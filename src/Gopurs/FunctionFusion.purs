@@ -1,8 +1,11 @@
 module Gopurs.FunctionFusion
   ( optimizeFunctionProducers
   , iteratorWorkerGuard
+  , countedProducerHot
+  , intAddFuncDelta
   , countedWorkerCallCount
   , countedCompositionOperands
+  , countedAdditionOperands
   ) where
 
 import Prelude hiding (one)
@@ -18,7 +21,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext)
@@ -382,3 +385,85 @@ countedCompositionOperands context params body = do
   fArg <- one innerArgs
   guard (tcoLocalName fArg == Just fParam)
   pure (Tuple (GoVar mBinding.name) (GoVar nBinding.name))
+
+-- Recognize pure total additive unary Int endomorphisms (\x -> x + delta,
+-- \x -> delta + x, \x -> x - delta) where delta is a literal or an already
+-- evaluated local Int64 variable, enabling zero-allocation IntAddFunc values
+-- and O(1) exact modulo-2^32 iteration in CountedIntApply.
+intAddFuncDelta :: ExprContext -> String -> TcoExpr -> Maybe GoExpr
+intAddFuncDelta context param body = case unwrapTcoExpr body of
+  Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpAdd) left right) ->
+    if tcoLocalName left == Just param then pureIntOperand context param right
+    else if tcoLocalName right == Just param then pureIntOperand context param left
+    else Nothing
+  Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) left right) | tcoLocalName left == Just param ->
+    map (\delta -> GoCall (GoVar "int64") [ GoPrefixOp "-" (GoCall (GoVar "int32") [ delta ]) ])
+      (pureIntOperand context param right)
+  _ -> Nothing
+
+pureIntOperand :: ExprContext -> String -> TcoExpr -> Maybe GoExpr
+pureIntOperand context param expr = case unwrapTcoExpr expr of
+  Syn.Lit (LitInt k) -> Just (GoCall (GoVar "int64") [ GoInt k ])
+  Syn.Local ident level -> do
+    let key = localId ident level
+    binding <- Map.lookup key context.bound
+    guard (binding.goType == TypeInt64 && binding.name /= param)
+    pure (GoVar binding.name)
+  _ -> Nothing
+
+-- Recognize higher-order iterator addition (\f x -> m f (n f x)) where m and n
+-- are already-evaluated local values. TryAddCountedIntIterators checks at
+-- runtime whether both are nonnegative counted iterators with non-overflowing
+-- sum and falls back to the original closure otherwise.
+countedAdditionOperands :: ExprContext -> Array String -> TcoExpr -> Maybe (Tuple GoExpr GoExpr)
+countedAdditionOperands context params body = do
+  Tuple fParam xParam <- two params
+  let Tuple outerHead outerSpine = collectGoSpine body
+      outerArgs = getGoSpineArgs outerSpine
+  mKey <- tcoLocalName outerHead
+  mBinding <- Map.lookup mKey context.bound
+  guard (mBinding.goType == TypeValue && mBinding.name /= fParam && mBinding.name /= xParam)
+  Tuple fArg1 innerApp <- two outerArgs
+  guard (tcoLocalName fArg1 == Just fParam)
+  let Tuple innerHead innerSpine = collectGoSpine innerApp
+      innerArgs = getGoSpineArgs innerSpine
+  nKey <- tcoLocalName innerHead
+  nBinding <- Map.lookup nKey context.bound
+  guard (nBinding.goType == TypeValue && nBinding.name /= fParam && nBinding.name /= xParam)
+  Tuple fArg2 xArg <- two innerArgs
+  guard (tcoLocalName fArg2 == Just fParam && tcoLocalName xArg == Just xParam)
+  pure (Tuple (GoVar mBinding.name) (GoVar nBinding.name))
+
+-- Split a compact counted-iterator producer (`if n >= 0 then CountedIntIteratorValue(n) else <cold>`)
+-- into an inlineable fast wrapper and an out-of-line cold negative recursion worker,
+-- mirroring AffineLoops.hot so callers inline the nonnegative path completely.
+countedProducerHot :: ExprContext -> Parameters -> GoType -> TcoExpr -> GoExpr -> Maybe GoExpr
+countedProducerHot context params resultType body fallback = do
+  guard (resultType == TypeValue)
+  counterName <- case params of
+    [ Tuple n TypeInt64 ] -> Just n
+    _ -> Nothing
+  { cond, yes } <- case unwrapTcoExpr body of
+    Syn.Branch branches _ -> case NEA.toArray branches of
+      [ Pair cond yes ] -> Just { cond, yes }
+      _ -> Nothing
+    _ -> Nothing
+  guard case unwrapTcoExpr cond of
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) left right) ->
+      tcoLocalName left == Just counterName && tcoIntLiteral 0 right
+    _ -> false
+  { fParam, xParam, innerBody } <- case unwrapTcoExpr yes of
+    Syn.Abs ps b -> case NEA.toArray ps of
+      [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+      _ -> Nothing
+    _ -> Nothing
+  let innerCtx = context { bound = Map.insert counterName { name: counterName, goType: TypeInt64 } context.bound }
+  countExpr <- countedWorkerCallCount innerCtx [ fParam, xParam ] innerBody
+  guard (countExpr == GoVar counterName)
+  let counterLoop = GoVar (counterName <> "_loop")
+  pure $ GoBlock
+    [ GoIfElse (GoBinOp ">=" counterLoop (GoCall (GoVar "int64") [ GoInt 0 ]))
+        [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ counterLoop ]) ]
+        []
+    , GoReturn fallback
+    ]

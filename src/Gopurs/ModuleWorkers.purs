@@ -111,6 +111,8 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } i
           i32RecColdName = "Call_" <> modNameStr <> "_" <> i32RecColdIdent
           i32RecWorkerIdent = "__gopurs_i32_" <> fn.ident
           i32RecWorkerName = "Call_" <> modNameStr <> "_" <> i32RecWorkerIdent
+          countedColdIdent = "__gopurs_cold_counted_" <> fn.ident
+          countedColdName = "Call_" <> modNameStr <> "_" <> countedColdIdent
           hot = if isSelfRecursive then
             case (if isReserved recordColdIdent recordColdName then Nothing
                   else RecordAffineLoops.hot target params resultType fn.body (makeColdCall recordColdName)) of
@@ -119,9 +121,13 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } i
                 else map (\fast -> { coldName: scalarColdName, fast, extra: [] })
                   (AffineLoops.hot translate workerContext target params resultType fn.body (makeColdCall scalarColdName))) of
                 Just found -> Just found
-                Nothing -> if isReserved i32RecColdIdent i32RecColdName || isReserved i32RecWorkerIdent i32RecWorkerName then Nothing
+                Nothing -> case (if isReserved i32RecColdIdent i32RecColdName || isReserved i32RecWorkerIdent i32RecWorkerName then Nothing
                   else map (\p -> { coldName: i32RecColdName, fast: p.fast, extra: [ p.worker ] })
-                    (Int32Recursion.plan modNameStr fn.ident params resultType fn.body (generated modNameStr i32RecWorkerName) (makeColdCall i32RecColdName))
+                    (Int32Recursion.plan modNameStr fn.ident params resultType fn.body (generated modNameStr i32RecWorkerName) (makeColdCall i32RecColdName))) of
+                  Just found -> Just found
+                  Nothing -> if isReserved countedColdIdent countedColdName then Nothing
+                    else map (\fast -> { coldName: countedColdName, fast, extra: [] })
+                      (FunctionFusion.countedProducerHot workerContext params resultType fn.body (makeColdCall countedColdName))
             else Nothing
           original = body false
           workerParams = if isSelfRecursive then loopParameters params else params

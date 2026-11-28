@@ -90,31 +90,50 @@ abstraction translate context@{ codegenStateRef, metadata, modNameStr, mbExpecte
       in
         { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
     else if consumed == 1 && nativeTypes == [ TypeInt64 ] && mbBodyType == Just Int then
-      let
-        nativeParams = Array.zipWith Tuple params nativeTypes
-        nativeBody = translate ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just TypeInt64 }) resBody.nextId grouped.body
-        nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
-          (coerceGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType TypeInt64) TypeInt64
-        expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
-      in
-        { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
-    else if consumed == 2 then
-      case FunctionFusion.countedWorkerCallCount context params grouped.body of
-        Just countExpr ->
+      case Array.index params 0 >>= \p -> FunctionFusion.intAddFuncDelta context p grouped.body of
+        Just deltaExpr ->
           { stmts: StmtEmpty
-          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIterator") [ countExpr, funcExpr ]
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "IntAddFunc") [ deltaExpr ]
           , exprType: TypeValue
           , nextId: resBody.nextId
           }
+        Nothing ->
+          let
+            nativeParams = Array.zipWith Tuple params nativeTypes
+            nativeBody = translate ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just TypeInt64 }) resBody.nextId grouped.body
+            nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+              (coerceGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType TypeInt64) TypeInt64
+            expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
+          in
+            { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
+    else if consumed == 2 then
+      case FunctionFusion.countedWorkerCallCount context params grouped.body of
+        Just countExpr ->
+          let
+            expr = GoCall (GoFuncBlock []
+              [ GoIfElse (GoBinOp ">=" countExpr (GoCall (GoVar "int64") [ GoInt 0 ]))
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ countExpr ]) ]
+                  []
+              , GoReturn funcExpr
+              ] TypeValue) []
+          in
+            { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
         Nothing -> case FunctionFusion.countedCompositionOperands context params grouped.body of
           Just (Tuple mExpr nExpr) ->
             { stmts: StmtEmpty
-            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIterators") [ mExpr, nExpr, funcExpr ]
+            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIteratorsFast") [ mExpr, nExpr ]
             , exprType: TypeValue
             , nextId: resBody.nextId
             }
-          Nothing ->
-            { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
+          Nothing -> case FunctionFusion.countedAdditionOperands context params grouped.body of
+            Just (Tuple mExpr nExpr) ->
+              { stmts: StmtEmpty
+              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "AddCountedIntIteratorsFast") [ mExpr, nExpr ]
+              , exprType: TypeValue
+              , nextId: resBody.nextId
+              }
+            Nothing ->
+              { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
     else
       { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
 

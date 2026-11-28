@@ -200,9 +200,11 @@ const (
 	TypeRecordData   = 25
 	TypeFunc11       = 26
 	TypeFunctionData = 27
-	TypeIntArray     = 28
-	TypeInt32Array   = 29
-	TypeStringArray  = 30
+	TypeIntArray       = 28
+	TypeInt32Array     = 29
+	TypeStringArray    = 30
+	TypeCountedIntIter = 31
+	TypeIntAddFunc     = 32
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -1075,7 +1077,7 @@ func (v Value) AnyVal() any {
 		if v.Type >= TypeRecord0 && v.Type <= TypeRecordData {
 			return RecordToMap(v)
 		}
-		if (v.Type >= TypeFunc && v.Type <= TypeFunc5) || (v.Type >= TypeFunc6 && v.Type <= TypeFunc11) {
+		if (v.Type >= TypeFunc && v.Type <= TypeFunc5) || (v.Type >= TypeFunc6 && v.Type <= TypeFunc11) || v.Type == TypeCountedIntIter || v.Type == TypeIntAddFunc {
 			return v
 		}
 		if v.UnsafePtr != nil {
@@ -2063,7 +2065,8 @@ func WithFunctionData(function Value, data any) Value {
 	}
 	switch function.Type {
 	case TypeFunc, TypeFunc2, TypeFunc3, TypeFunc4, TypeFunc5,
-		TypeFunc6, TypeFunc7, TypeFunc8, TypeFunc9, TypeFunc10, TypeFunc11:
+		TypeFunc6, TypeFunc7, TypeFunc8, TypeFunc9, TypeFunc10, TypeFunc11,
+		TypeCountedIntIter, TypeIntAddFunc:
 	default:
 		panic("WithFunctionData requires a function")
 	}
@@ -2103,11 +2106,92 @@ type countedIntPartial struct {
 	inner Value
 }
 
+func CountedIntIteratorValue(count int64) Value {
+	return Value{Type: TypeCountedIntIter, IntVal: count}
+}
+
+func IntAddFunc(delta int64) Value {
+	return Value{Type: TypeIntAddFunc, IntVal: delta}
+}
+
 func CountedIntIterator(count int64, fn Value) Value {
 	if count < 0 {
 		return fn
 	}
-	return WithFunctionData(fn, countedIntIter{count: count})
+	return Value{Type: TypeCountedIntIter, IntVal: count}
+}
+
+// TryComposeCountedIntIterators composes two nonnegative counted iterators
+// (\f x -> m (n f) x) by (f^b)^a = f^(a*b) with zero heap allocation whenever
+// a*b fits in int64. Returns Value{} (Type == 0) otherwise.
+func TryComposeCountedIntIterators(m, n Value) Value {
+	if m.Type == TypeCountedIntIter && n.Type == TypeCountedIntIter {
+		mc, nc := m.IntVal, n.IntVal
+		if mc == 0 || nc == 0 {
+			return Value{Type: TypeCountedIntIter, IntVal: 0}
+		}
+		if nc <= math.MaxInt64/mc {
+			return Value{Type: TypeCountedIntIter, IntVal: mc * nc}
+		}
+	}
+	return Value{}
+}
+
+// TryAddCountedIntIterators combines two nonnegative counted iterators
+// (\f x -> m f (n f x)) by f^a(f^b(x)) = f^(a+b)(x) with zero heap allocation
+// whenever a+b fits in int64. Returns Value{} (Type == 0) otherwise.
+func TryAddCountedIntIterators(m, n Value) Value {
+	if m.Type == TypeCountedIntIter && n.Type == TypeCountedIntIter {
+		mc, nc := m.IntVal, n.IntVal
+		if nc <= math.MaxInt64-mc {
+			return Value{Type: TypeCountedIntIter, IntVal: mc + nc}
+		}
+	}
+	return Value{}
+}
+
+//go:noinline
+func composeCountedIntIteratorsSlow(m, n Value) Value {
+	if c := TryComposeCountedIntIterators(m, n); c.Type != 0 {
+		return c
+	}
+	return Func2(func(f, x Value) Value {
+		return Apply2(m, Apply(n, f), x)
+	})
+}
+
+// ComposeCountedIntIteratorsFast composes two iterators (\f x -> m (n f) x)
+// with an inlineable zero-allocation fast path when both operands are
+// nonnegative 31-bit counted iterators (so m*n < 2^62 cannot overflow int64),
+// delegating wide 64-bit counts and non-counted iterators out-of-line so the
+// fast path stays within Go's inline budget (<= 80).
+func ComposeCountedIntIteratorsFast(m, n Value) Value {
+	if (m.Type^TypeCountedIntIter)|(n.Type^TypeCountedIntIter) == 0 && uint64(m.IntVal|n.IntVal) < (1<<31) {
+		m.IntVal *= n.IntVal
+		return m
+	}
+	return composeCountedIntIteratorsSlow(m, n)
+}
+
+//go:noinline
+func addCountedIntIteratorsSlow(m, n Value) Value {
+	if c := TryAddCountedIntIterators(m, n); c.Type != 0 {
+		return c
+	}
+	return Func2(func(f, x Value) Value {
+		return Apply2(m, f, Apply2(n, f, x))
+	})
+}
+
+// AddCountedIntIteratorsFast adds two iterators (\f x -> m f (n f x)) with an
+// inlineable zero-allocation fast path when both operands are nonnegative
+// 62-bit counted iterators (so m+n cannot overflow int64).
+func AddCountedIntIteratorsFast(m, n Value) Value {
+	if (m.Type^TypeCountedIntIter)|(n.Type^TypeCountedIntIter) == 0 && uint64(m.IntVal|n.IntVal) < (1<<62) {
+		m.IntVal += n.IntVal
+		return m
+	}
+	return addCountedIntIteratorsSlow(m, n)
 }
 
 // ComposeCountedIntIterators preserves exact counted-iteration metadata across
@@ -2115,19 +2199,8 @@ func CountedIntIterator(count int64, fn Value) Value {
 // whenever both operands are proven nonnegative counted iterators and a*b fits
 // in int64. Any non-counted operand or overflow retains fallback untouched.
 func ComposeCountedIntIterators(m, n, fallback Value) Value {
-	im, okm := FunctionData[countedIntIter](m)
-	if !okm || im.count < 0 {
-		return fallback
-	}
-	in, okn := FunctionData[countedIntIter](n)
-	if !okn || in.count < 0 {
-		return fallback
-	}
-	if im.count == 0 || in.count == 0 {
-		return CountedIntIterator(0, fallback)
-	}
-	if in.count <= math.MaxInt64/im.count {
-		return CountedIntIterator(im.count*in.count, fallback)
+	if c := TryComposeCountedIntIterators(m, n); c.Type != 0 {
+		return c
 	}
 	return fallback
 }
@@ -2144,6 +2217,9 @@ func makeCountedIntPartial(count int64, fn Value) Value {
 			}
 		}
 	}
+	if count > 0 && fn.Type == TypeIntAddFunc {
+		return Value{Type: TypeIntAddFunc, IntVal: int64(int32(uint32(count) * uint32(fn.IntVal)))}
+	}
 	return WithFunctionData(
 		Func(func(x Value) Value { return Int(CountedIntApply(count, fn, x.IntVal)) }),
 		countedIntPartial{count: count, inner: fn},
@@ -2153,7 +2229,8 @@ func makeCountedIntPartial(count int64, fn Value) Value {
 // CountedIntApply evaluates callback^remaining(result) for remaining >= 0.
 // Nested counted-iterator partial applications flatten by (g^m)^n(x) = g^(n*m)(x)
 // when n >= 0, m >= 0 and n*m fits in int64, preserving invocation order,
-// side effects and panic points identically.
+// side effects and panic points identically. Pure additive Int32 endomorphisms
+// (TypeIntAddFunc) collapse exactly in modulo-2^32 two's-complement arithmetic.
 func CountedIntApply(remaining int64, callback Value, result int64) int64 {
 	if remaining == 0 {
 		return result
@@ -2171,6 +2248,9 @@ func CountedIntApply(remaining int64, callback Value, result int64) int64 {
 		}
 		remaining *= partial.count
 		callback = partial.inner
+	}
+	if callback.Type == TypeIntAddFunc {
+		return int64(int32(uint32(result) + uint32(remaining)*uint32(callback.IntVal)))
 	}
 	if native, ok := FunctionData[func(int64) int64](callback); ok {
 		for ; remaining > 0; remaining-- {
@@ -2195,6 +2275,12 @@ func CountedIntApply(remaining int64, callback Value, result int64) int64 {
 }
 
 func Apply(f Value, arg Value) Value {
+	switch f.Type {
+	case TypeIntAddFunc:
+		return Int(IntAdd(arg.IntVal, f.IntVal))
+	case TypeCountedIntIter:
+		return makeCountedIntPartial(f.IntVal, arg)
+	}
 	if f.UnsafePtr == nil {
 		panic(fmt.Sprintf("PANIC in Apply: f.Type = %v, f.UnsafePtr is nil", f.Type))
 	}
@@ -2251,6 +2337,14 @@ func Apply(f Value, arg Value) Value {
 // overapplication keep their evaluation order.
 func Apply2(f Value, arg1, arg2 Value) Value {
 	switch f.Type {
+	case TypeCountedIntIter:
+		if f.IntVal == 0 {
+			return arg2
+		}
+		if arg1.Type == TypeIntAddFunc {
+			return Int(int64(int32(uint32(arg2.IntVal) + uint32(f.IntVal)*uint32(arg1.IntVal))))
+		}
+		return Int(CountedIntApply(f.IntVal, arg1, arg2.IntVal))
 	case TypeFunctionData:
 		fd := (*functionData)(f.UnsafePtr)
 		if iter, ok := fd.data.(countedIntIter); ok && iter.count >= 0 {
@@ -2476,7 +2570,7 @@ func Any(v any) Value {
 }
 
 func UncurriedApp2(fn Value, a, b Value) Value {
-	if fn.Type == TypeFunctionData {
+	if fn.Type == TypeFunctionData || fn.Type == TypeCountedIntIter {
 		return Apply2(fn, a, b)
 	}
 	if fn.Type == TypeFunc2 {
