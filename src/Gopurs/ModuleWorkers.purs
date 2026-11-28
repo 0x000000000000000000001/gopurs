@@ -39,8 +39,8 @@ type Worker =
 -- Use precisely the ABI published by ModuleBindings, including native record
 -- projections. A self-recursive singleton gets a loop; peers in larger groups
 -- remain ordinary calls. Module bodies begin with no captured local bindings.
-declaration :: TranslateExpr -> ExprContext -> Boolean -> Worker -> GoDecl
-declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } isSelfRecursive fn =
+declaration :: TranslateExpr -> ExprContext -> Map.Map String FunctionFusion.CountedSummary -> Boolean -> Worker -> GoDecl
+declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } countedCombinators isSelfRecursive fn =
   let
     info = Map.lookup fn.ident moduleFunctions
     params = namedParameters fn.args (case info of
@@ -101,7 +101,8 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } i
           target = AffineLoops.globalTarget modNameStr fn.ident
           isReserved ident name = Map.member ident moduleFunctions
             || any (\signature -> referenceName signature.reference == name) context.metadata.ffiFunctions
-          coldArgs = map (GoVar <<< fst) (loopParameters params)
+          workerParams = if isSelfRecursive then loopParameters params else params
+          coldArgs = map (GoVar <<< fst) workerParams
           makeColdCall name = GoCall (GoRef (SymbolReference (generated modNameStr name))) coldArgs
           recordColdIdent = "__gopurs_affine_cold_" <> fn.ident
           recordColdName = "Call_" <> modNameStr <> "_" <> recordColdIdent
@@ -128,9 +129,12 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } i
                   Nothing -> if isReserved countedColdIdent countedColdName then Nothing
                     else map (\fast -> { coldName: countedColdName, fast, extra: [] })
                       (FunctionFusion.countedProducerHot workerContext params resultType fn.body (makeColdCall countedColdName))
-            else Nothing
+            else if isReserved countedColdIdent countedColdName then Nothing
+              else case Map.lookup fn.ident countedCombinators of
+                Just summary -> map (\fast -> { coldName: countedColdName, fast, extra: [] })
+                  (FunctionFusion.countedCombinatorHot params resultType summary (makeColdCall countedColdName))
+                Nothing -> Nothing
           original = body false
-          workerParams = if isSelfRecursive then loopParameters params else params
           declare name workerBody = GoFunctionDecl
             { name: generated modNameStr name, params: workerParams, result: resultType, body: workerBody }
           workers = case hot of
@@ -141,7 +145,9 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } i
             Ref.modify_ (\state -> state { declarations = state.declarations <> workers }) codegenStateRef
             pure (case indexedWrapper translate context params fn.body of
               Just wrapper -> wrapper
-              Nothing -> boxedWrapper context fn.ident params resultType)
+              Nothing -> case elementaryIterWrapper workerContext fn.val fn.args fn.body of
+                Just iterVal -> iterVal
+                Nothing -> boxedWrapper context fn.ident params resultType)
   in
     GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> fn.ident), expression: value, goType: TypeValue }
 
@@ -239,6 +245,73 @@ indexedWrapper translate context params body = case params of
       [ GoFuncLit [ Tuple name TypeValue ] (flattenStmts result.stmts)
           (boxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType) TypeValue ])
   _ -> Nothing
+
+elementaryIterWrapper :: ExprContext -> TcoExpr -> Array String -> TcoExpr -> Maybe GoExpr
+elementaryIterWrapper workerContext val args body = case extractExprFuncType (getExprType val), args of
+  Just sig, [ _, _ ] | FunctionFusion.isEndoIteratorType (Just sig) ->
+    if FunctionFusion.isZeroIterator args body then
+      Just (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 0 ] ])
+    else if FunctionFusion.isOneIterator args body then
+      Just (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 1 ] ])
+    else Nothing
+  Just sig, [ nParam, fParam, xParam ]
+    | FunctionFusion.isEndoIteratorType (extractExprFuncType (functionResultAfter 1 sig)) ->
+      case FunctionFusion.countedSuccOperand workerContext [ fParam, xParam ] body of
+        Just (Tuple nExpr outerFirst) ->
+          let slowName = if outerFirst then "SuccCountedIterOuterSlow" else "SuccCountedIterInnerSlow"
+          in Just $ GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+            [ GoFuncBlock [ Tuple nParam TypeValue ]
+                [ GoIfElse
+                    (GoBinOp "&&"
+                      (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                      (GoBinOp "<" (GoCall (GoVar "uint64") [ GoStructAccess nExpr "IntVal" ]) (GoBinOp "<<" (GoInt 1) (GoInt 62))))
+                    [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                        [ GoBinOp "+" (GoStructAccess nExpr "IntVal") (GoCall (GoVar "int64") [ GoInt 1 ]) ]) ]
+                    []
+                , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") slowName) [ nExpr ])
+                ] TypeValue
+            ]
+        Nothing -> Nothing
+  Just sig, [ mParam, nParam, fParam, xParam ]
+    | FunctionFusion.isEndoIteratorType (extractExprFuncType (functionResultAfter 2 sig)) ->
+      case FunctionFusion.countedCompositionOperands workerContext [ fParam, xParam ] body of
+        Just (Tuple mExpr nExpr) ->
+          Just $ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2")
+            [ GoFuncBlock [ Tuple mParam TypeValue, Tuple nParam TypeValue ]
+                [ GoIfElse
+                    (GoBinOp "&&"
+                      (GoBinOp "&&"
+                        (GoBinOp "==" (GoStructAccess mExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                        (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter")))
+                      (GoBinOp "<"
+                        (GoCall (GoVar "uint64") [ GoBinOp "|" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ])
+                        (GoBinOp "<<" (GoInt 1) (GoInt 31))))
+                    [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                        [ GoBinOp "*" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ]) ]
+                    []
+                , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIteratorsSlow") [ mExpr, nExpr ])
+                ] TypeValue
+            ]
+        Nothing -> case FunctionFusion.countedAdditionOperands workerContext [ fParam, xParam ] body of
+          Just (Tuple mExpr nExpr) ->
+            Just $ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2")
+              [ GoFuncBlock [ Tuple mParam TypeValue, Tuple nParam TypeValue ]
+                  [ GoIfElse
+                      (GoBinOp "&&"
+                        (GoBinOp "&&"
+                          (GoBinOp "==" (GoStructAccess mExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                          (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter")))
+                        (GoBinOp "<"
+                          (GoCall (GoVar "uint64") [ GoBinOp "|" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ])
+                          (GoBinOp "<<" (GoInt 1) (GoInt 62))))
+                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                          [ GoBinOp "+" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ]) ]
+                      []
+                  , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "AddCountedIntIteratorsSlow") [ mExpr, nExpr ])
+                  ] TypeValue
+              ]
+          Nothing -> Nothing
+  _, _ -> Nothing
 
 -- Module wrappers group up to ten arguments; larger arities keep unary layers.
 -- LocalWorkers and anonymous closures retain their own grouping policies.

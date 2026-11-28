@@ -162,3 +162,38 @@ func TestEmitted(t *testing.T) {
   assert.ifError(run.error); assert.equal(run.status,0,run.stdout+run.stderr);
   if(process.env.GOPURS_RECORD_AFFINE_TEST_OUTPUT)writeFileSync(join(directory,'go-test.log'),run.stdout+run.stderr);
 });
+
+test('generalized record affine loops accept n <= 0, ascending loops and invariant delta parameter', t => {
+  const lte = (a, b) => binary(new S.OpIntOrd(S.OpLte.value), a, b);
+  const gte = (a, b) => binary(new S.OpIntOrd(S.OpGte.value), a, b);
+  const delta = local('delta', 2), lim = local('limit', 3);
+  const deltaName = localId(new Just('delta'))(2), limName = localId(new Just('limit'))(3);
+  const params3 = [...params, new Tuple(deltaName, i64)];
+  const params4 = [...params3, new Tuple(limName, i64)];
+  const upd = update(record, [['sum', add(sum, delta)]]);
+  const downBody = expr(new S.Branch([new S.Pair(lte(n, integer(0)), record)], call(variable(), [sub(n, integer(1)), upd, delta])));
+  const upBody = expr(new S.Branch([new S.Pair(gte(n, lim), record)], call(variable(), [add(n, integer(1)), upd, delta, lim])));
+  assert.notEqual(optimize(downBody, { params: params3 }), fallback);
+  assert.notEqual(optimize(upBody, { params: params4 }), fallback);
+  const dir = mkdtempSync(join(tmpdir(), 'record-affine-gen-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const print = (name, ps, body) => printGoDecl(new Go.GoFunctionDecl({ name: { owner: 'generated/Renamed', name }, params: ps.map(p => new Tuple(p.value0 + '_loop', p.value1)), result: recordType, body }));
+  writeFileSync(join(dir, 'go.mod'), 'module recordgen\n\ngo 1.22\n');
+  writeFileSync(join(dir, 'gen.go'), `package recordgen\n` +
+    print('Down', params3, optimize(downBody, { params: params3 })) + '\n' +
+    print('Up', params4, optimize(upBody, { params: params4 })) + '\n');
+  writeFileSync(join(dir, 'gen_test.go'), `package recordgen
+import "testing"
+type state = ${Go.goTypeToStr(recordType)}
+func TestGen(t *testing.T) {
+  s := state{sum: 10, tag: "ok"}
+  if got := Down(-3, s, 5); got.sum != 10 { t.Fatalf("Down neg: %v", got) }
+  if got := Down(1000, s, 7); got.sum != 7010 { t.Fatalf("Down 1000: %v", got) }
+  if got := Up(5, s, 3, 5); got.sum != 10 { t.Fatalf("Up eq: %v", got) }
+  if got := Up(2, s, 4, 102); got.sum != 410 { t.Fatalf("Up 2..102: %v", got) }
+}
+`);
+  const run = spawnSync('go', ['test', '-count=1', '-v', '.'], { cwd: dir, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+});

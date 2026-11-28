@@ -33,10 +33,11 @@ const int=cls('decodeJsonInt'),str=cls('decodeJsonString'),num=cls('decodeJsonNu
 const field=(key,decoder,tail=cls('gDecodeJsonNil'))=>app(cls('gDecodeJsonCons'),app(cls('decodeFieldId'),decoder),tail,symbol(key),erased,erased);
 const record=row=>app(cls('decodeRecord'),row,erased);
 const method=dict=>app(cls('decodeJson'),dict);
-const metadata=(text=true,stream=true,streamType=C.Int.value)=>{
+const metadata=(text=true,stream=true,streamType=C.Int.value,streamV2=false)=>{
  let types=Map.insert(ordString)('Data.Argonaut.Decode.Internal.Record.schemaDecoderABI1')(C.Int.value)(Map.empty);
  if(text)types=Map.insert(ordString)('Data.Argonaut.Decode.Parser.textDecoderABI1')(C.Int.value)(types);
  if(stream)types=Map.insert(ordString)('Data.Argonaut.Decode.Parser.streamDecoderABI1')(streamType)(types);
+ if(streamV2)types=Map.insert(ordString)('Data.Argonaut.Decode.Parser.streamDecoderABI2')(C.Int.value)(types);
  return {globalTypes:types};
 };
 function run(dict,extra=[],meta=metadata()) {
@@ -176,13 +177,13 @@ function checkEmitted(result,testCode,constructorCode='',includePortTests=false)
    writeFileSync(join(work,`record/${name}.go`),readFileSync(new URL(path,import.meta.url),'utf8').replace('package Parser','package Record'));
   writeFileSync(join(work,'record/record_test.go'),readFileSync(new URL('../../gopurs-argonaut-codecs/test/record-plan_test.go',import.meta.url)));
   if(includePortTests)writeFileSync(join(work,'record/stream_owned_test.go'),readFileSync(new URL('../../gopurs-argonaut-codecs/test/stream-owned_test.go',import.meta.url)));
-  writeFileSync(join(work,'record/workers.go'),'package Record\nimport "gopurs/output/gopurs_runtime"\n'+result.declarations.map(printGoDecl).filter(x=>x.startsWith('func ')).join('\n'));
+  writeFileSync(join(work,'record/workers.go'),'package Record\nimport "gopurs/output/gopurs_runtime"\n'+result.declarations.map(printGoDecl).filter(x=>x.startsWith('func ')||(x.startsWith('var cache_Probe___json_schema_')&&x.includes('_keys'))).join('\n'));
   if(constructorCode)writeFileSync(join(work,'record/constructors.go'),constructorCode.replace('package purescript','package Record'));
   writeFileSync(join(work,'record/emitted_test.go'),testCode);
   writeFileSync(join(work,'record/comparison_test.go'),`package Record
 import "gopurs/output/gopurs_runtime"
 func streamComparable(v gopurs_runtime.Value) any {
- switch v.Type {case gopurs_runtime.TypeString:return v.StrVal();case gopurs_runtime.TypeInt:return v.IntVal;case gopurs_runtime.TypeFloat:return gopurs_runtime.Unbox[float64](v);case gopurs_runtime.TypeBool:return v.BoolVal();case gopurs_runtime.TypeArray:
+ switch v.Type {case gopurs_runtime.TypeString:return v.StrVal();case gopurs_runtime.TypeInt:return v.IntVal;case gopurs_runtime.TypeFloat:return gopurs_runtime.Unbox[float64](v);case gopurs_runtime.TypeBool:return v.BoolVal();case gopurs_runtime.TypeArray,gopurs_runtime.TypeIntArray,gopurs_runtime.TypeInt32Array,gopurs_runtime.TypeStringArray,gopurs_runtime.TypeFloatArray:
  out:=make([]any,gopurs_runtime.ArrayLength(v));for i:=range out{out[i]=streamComparable(gopurs_runtime.ArrayAccess(v,i))};return out}
  out:=map[string]any{};for k,x:=range gopurs_runtime.RecordToMap(v){out[k]=streamComparable(x)};return out
 }
@@ -267,4 +268,63 @@ func TestEmittedStreamRepeatedContainers(t *testing.T){
  if newAlias||newRight[0].IntVal!=1{t.Fatal("fallback introduced an observable alias between two independent decoded arrays")}
 }
 `.replaceAll('Probe___json_schema_0_decode',worker));
+});
+
+test('stream ABI2 emits slab records, compact typed arrays, direct int64 and direct constructor calls',()=>{
+ const schema=record(field('seed',int,field('tags',app(cls('decodeArray'),str),field('scores',app(cls('decodeArray'),num),field('ids',app(cls('decodeArray'),int))))));
+ const result=run(schema,[],metadata(true,true,C.Int.value,true));
+ const code=streamFunctions(result);
+ assert.match(code,/p\.int64\(\)/);
+ assert.match(code,/p\.record4\(Get_Probe___json_schema_0_decode_keys\(\)/);
+ assert.match(code,/p\.floatArrayCopy\(/);
+ assert.match(code,/p\.stringArrayCopy\(/);
+ assert.match(code,/p\.intArrayCopy\(/);
+ checkEmitted(result,`package Record
+import("testing";"reflect";"strings";"unsafe";"gopurs/output/gopurs_runtime")
+func TestEmittedStreamABI2(t *testing.T){
+ plan:=newErrorPlan(testErrorSupport)
+ plan.fields=[]recordDecodeField{
+  {kind:&fieldKind{tag:kindInt}},
+  {kind:&fieldKind{tag:kindArray,inner:&fieldKind{tag:kindString}}},
+  {kind:&fieldKind{tag:kindArray,inner:&fieldKind{tag:kindNumber}}},
+  {kind:&fieldKind{tag:kindArray,inner:&fieldKind{tag:kindInt}}},
+ }
+ kind:=&fieldKind{tag:kindRecord,plan:plan}
+ original:=gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_ gopurs_runtime.Value)gopurs_runtime.Value{panic("opaque")}),&typedKind{kind:kind,errors:plan,worker:Probe___json_schema_0_decode})
+ plain:=argonautCompileTextSchema(original,Probe___json_schema_0_decode_text,Probe___json_schema_0_decode_text_accepts)
+ compiled:=argonautCompileStreamSchema(plain,Probe___json_schema_0_decode_stream)
+ fallback:=gopurs_runtime.Func(func(text gopurs_runtime.Value)gopurs_runtime.Value{return gopurs_runtime.Str("fallback:"+text.StrVal())})
+ big20:=strings.Repeat("1.5,",19)+"2.5"
+ bigStr20:=strings.Repeat("\\"a\\",",19)+"\\"b\\""
+ bigInt20:=strings.Repeat("7,",19)+"9"
+ cases:=[]struct{text string;accepted bool}{
+  {\`{"seed":0,"tags":[],"scores":[],"ids":[]}\`,true},
+  {\`{"seed":-0,"tags":["x","y\\nz"],"scores":[1,-0,2.25],"ids":[-5,0,42]}\`,true},
+  {\`{"seed":1e2,"tags":["only"],"scores":[3.5],"ids":[1.0,2e1,34359738368]}\`,true},
+  {\`{"seed":7,"tags":[\`+bigStr20+\`],"scores":[\`+big20+\`],"ids":[\`+bigInt20+\`]}\`,true},
+  {\`{"seed":01,"tags":[],"scores":[],"ids":[]}\`,false},
+  {\`{"seed":1.5,"tags":[],"scores":[],"ids":[]}\`,false},
+  {\`{"seed":7,"tags":[],"scores":[],"ids":[1.5]}\`,false},
+ }
+ for _,tc:=range cases {
+  val,ok:=argonautTryStreaming(Probe___json_schema_0_decode_stream,plan,kind,tc.text)
+  if ok!=tc.accepted { t.Fatalf("admission %q: got %v want %v", tc.text, ok, tc.accepted) }
+  if ok {
+   if sc:=gopurs_runtime.RecordGet(val,"scores"); sc.Type!=gopurs_runtime.TypeFloatArray { t.Fatalf("expected TypeFloatArray got %d", sc.Type) }
+   if tg:=gopurs_runtime.RecordGet(val,"tags"); tg.Type!=gopurs_runtime.TypeStringArray { t.Fatalf("expected TypeStringArray got %d", tg.Type) }
+  }
+  a,b:=DecodeJsonStringImpl(1,fallback,plain,tc.text),DecodeJsonStringImpl(1,fallback,compiled,tc.text)
+  if !reflect.DeepEqual(streamComparable(a),streamComparable(b)) { t.Fatalf("mismatch %q: %#v != %#v", tc.text, streamComparable(a), streamComparable(b)) }
+ }
+ // Verify zero cross-call backing sharing for slabs.
+ raw:=[]byte(\`{"seed":1,"tags":["alpha"],"scores":[1.25],"ids":[9]}\`)
+ text:=unsafe.String(unsafe.SliceData(raw),len(raw))
+ a,ok1:=argonautTryStreaming(Probe___json_schema_0_decode_stream,plan,kind,text)
+ b,ok2:=argonautTryStreaming(Probe___json_schema_0_decode_stream,plan,kind,text)
+ if !ok1||!ok2 { t.Fatal("expected stream") }
+ for i:=range raw { raw[i]='x' }
+ if !reflect.DeepEqual(streamComparable(a),streamComparable(b)) { t.Fatal("ownership") }
+ if gopurs_runtime.RecordGet(a,"scores").UnsafePtr == gopurs_runtime.RecordGet(b,"scores").UnsafePtr { t.Fatal("shared slab hdr") }
+}
+`);
 });

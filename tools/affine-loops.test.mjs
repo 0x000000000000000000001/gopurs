@@ -254,3 +254,76 @@ func TestAffine(t *testing.T) {
     assert.equal(run.status, 0, run.stdout + run.stderr);
     if (process.env.GOPURS_AFFINE_TEST_OUTPUT) writeFileSync(join(directory, 'go-test.log'), run.stdout + run.stderr);
 });
+
+test('generalized affine loops accept n <= 0, ascending loops and invariant delta/limit parameters', t => {
+    const lte = (a, b) => binary(new S.OpIntOrd(S.OpLte.value), a, b, C.Boolean.value);
+    const gte = (a, b) => binary(new S.OpIntOrd(S.OpGte.value), a, b, C.Boolean.value);
+    const gt = (a, b) => binary(new S.OpIntOrd(S.OpGt.value), a, b, C.Boolean.value);
+    const delta = local('delta', 2), limit = local('limit', 3);
+    const deltaName = Free.localId(new Just('delta'))(2), limitName = Free.localId(new Just('limit'))(3);
+    const params3 = [...params, new Tuple(deltaName, i64)];
+    const params4 = [...params3, new Tuple(limitName, i64)];
+
+    // 1. Countdown with n <= 0 and invariant delta parameter
+    const downLte = typed(int, expr(new S.Branch(
+        [new S.Pair(lte(counter, integer(0)), accumulator)],
+        call(variable(), [subtract(counter, integer(1)), add(accumulator, delta), delta]))));
+    // 2. Count-up i >= limit with invariant limit & delta
+    const upGte = typed(int, expr(new S.Branch(
+        [new S.Pair(gte(counter, limit), accumulator)],
+        call(variable(), [add(counter, integer(1)), add(accumulator, delta), delta, limit]))));
+    // 3. Count-up i > limit (inclusive) with constant delta = 7
+    const upGt = typed(int, expr(new S.Branch(
+        [new S.Pair(gt(counter, limit), accumulator)],
+        call(variable(), [add(counter, integer(1)), add(accumulator, integer(7)), limit]))));
+    const paramsUpGt = [...params, new Tuple(limitName, i64)];
+
+    const optDown = optimize(downLte, params3);
+    const optUpGte = optimize(upGte, params4);
+    const optUpGt = optimize(upGt, paramsUpGt);
+    assert.notEqual(optDown, sentinel);
+    assert.notEqual(optUpGte, sentinel);
+    assert.notEqual(optUpGt, sentinel);
+
+    const directory = mkdtempSync(join(tmpdir(), 'gopurs-affine-gen-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const printDecl = (name, ps, body) => Printer.printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name },
+        params: ps.map(p => new Tuple(p.value0 + '_loop', p.value1)), result: i64, body,
+    }));
+    const nL = counterName + '_loop', aL = accumulatorName + '_loop', dL = deltaName + '_loop', limL = limitName + '_loop';
+    const fbDown = Go.rawGo(`for ${nL} > 0 { ${nL} = int64(int32(${nL}-1)); ${aL} = int64(int32(${aL}+${dL})) }; return ${aL}`);
+    const fbUpGte = Go.rawGo(`for ${nL} < ${limL} { ${nL} = int64(int32(${nL}+1)); ${aL} = int64(int32(${aL}+${dL})) }; return ${aL}`);
+    const fbUpGt = Go.rawGo(`for ${nL} <= ${limL} { ${nL} = int64(int32(${nL}+1)); ${aL} = int64(int32(${aL}+7)) }; return ${aL}`);
+    writeFileSync(join(directory, 'go.mod'), 'module affinegen\n\ngo 1.22\n');
+    writeFileSync(join(directory, 'gen.go'), `package affinegen\n` +
+        printDecl('DownLte', params3, optimize(downLte, params3, i64, self, fbDown)) + '\n' +
+        printDecl('UpGte', params4, optimize(upGte, params4, i64, self, fbUpGte)) + '\n' +
+        printDecl('UpGt', paramsUpGt, optimize(upGt, paramsUpGt, i64, self, fbUpGt)) + '\n');
+    writeFileSync(join(directory, 'gen_test.go'), `package affinegen
+import "testing"
+func TestGeneralizedAffine(t *testing.T) {
+    // DownLte: negative n returns exact wide seed, positive n adds n*delta mod 2^32
+    if got := DownLte(-5, 4294967299, 3); got != 4294967299 { t.Fatalf("neg wide seed: %d", got) }
+    if got := DownLte(0, -4294967299, 3); got != -4294967299 { t.Fatalf("zero wide seed: %d", got) }
+    for _, n := range []int64{1, 10, 1000, 1000000} {
+        for _, d := range []int64{-2147483648, -7, 0, 1, 13, 2147483647} {
+            want := int64(int32(uint64(5) + uint64(n)*uint64(d)))
+            if got := DownLte(n, 5, d); got != want { t.Fatalf("DownLte(%d,5,%d)=%d want %d", n, d, got, want) }
+        }
+    }
+    // UpGte: i >= limit returns seed; i < limit adds (limit-i)*delta mod 2^32
+    if got := UpGte(10, 4294967299, 5, 10); got != 4294967299 { t.Fatalf("UpGte eq: %d", got) }
+    if got := UpGte(15, 4294967299, 5, 10); got != 4294967299 { t.Fatalf("UpGte gt: %d", got) }
+    if got := UpGte(-5, 10, 3, 15); got != 70 { t.Fatalf("UpGte(-5,10,3,15)=%d want 70", got) }
+    if got := UpGte(0, 0, -2, 1000000); got != -2000000 { t.Fatalf("UpGte large: %d", got) }
+    // UpGt: inclusive i..limit
+    if got := UpGt(6, 4294967299, 5); got != 4294967299 { t.Fatalf("UpGt empty: %d", got) }
+    if got := UpGt(5, 10, 5); got != 17 { t.Fatalf("UpGt single: %d", got) }
+    if got := UpGt(-2, 1, 3); got != 43 { t.Fatalf("UpGt(-2..3): %d", got) }
+}
+`);
+    const runGen = spawnSync('go', ['test', '-count=1', '-v', '.'], { cwd: directory, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
+    assert.ifError(runGen.error);
+    assert.equal(runGen.status, 0, runGen.stdout + runGen.stderr);
+});

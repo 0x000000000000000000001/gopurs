@@ -26,10 +26,10 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level)
 -- cached entry. Both modes call the same ordinary constructor source getters.
 -- The facade supplies the untouched original decoder through the source getter.
 build
-  :: { prefix :: String, name :: String, source :: String, textEnabled :: Boolean, streamEnabled :: Boolean }
+  :: { prefix :: String, name :: String, source :: String, textEnabled :: Boolean, streamEnabled :: Boolean, streamV2Enabled :: Boolean }
   -> Schema
   -> { sources :: Array (Tuple Ident NeutralExpr), declarations :: Array GoDecl }
-build { prefix, name, source, textEnabled, streamEnabled } schema =
+build { prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } schema =
   let
     qualified = prefix <> "_" <> sanitizeName name
     worker = qualified <> "_decode"
@@ -37,7 +37,7 @@ build { prefix, name, source, textEnabled, streamEnabled } schema =
     withStream = withText && streamEnabled && Stream.supported schema
     generated = emit prefix { direct: false, text: false } worker schema
       <> (if withText then emit prefix { direct: false, text: true } worker schema else [])
-      <> (if withStream then Stream.build { owner: prefix, recordValue, constructValue } worker schema else [])
+      <> (if withStream then Stream.build { owner: prefix, recordValue, constructValue, constructValueDirect, v2: streamV2Enabled } worker schema else [])
     ref = GoRef <<< SymbolReference <<< Symbol.generated prefix
     compiled = GoCall (GoRef (SymbolReference (Symbol.foreignSymbol "Data_Argonaut_Decode_Internal_Record" "argonautCompileSchema")))
       [ GoCall (ref ("Get_" <> prefix <> "_" <> sanitizeName source)) []
@@ -128,6 +128,13 @@ constructValue name value =
   in if Array.null levels then getter
     else if Array.length levels <= 10 then "gopurs_runtime.Apply" <> (if Array.length levels == 1 then "" else show (Array.length levels)) <> "(" <> getter <> ", " <> String.joinWith ", " (map local levels) <> ")"
     else foldl (\fn level -> "gopurs_runtime.Apply(" <> fn <> ", " <> local level <> ")") getter levels
+
+constructValueDirect :: String -> NeutralExpr -> String
+constructValueDirect name value =
+  let levels = valueLevels value
+      local level = "field_" <> show (unwrap level)
+  in if Array.null levels then "Get_" <> name <> "_construct()"
+    else "Call_" <> name <> "_construct(" <> String.joinWith ", " (map local levels) <> ")"
 
 -- Ordinary compositions consult the runtime plan and retain opaque callbacks.
 -- Reads in a proven program are complete and dispatch directly with no child tag.

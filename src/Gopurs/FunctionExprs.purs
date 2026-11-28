@@ -106,7 +106,7 @@ abstraction translate context@{ codegenStateRef, metadata, modNameStr, mbExpecte
             expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
           in
             { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
-    else if consumed == 2 then
+    else if consumed == 2 && FunctionFusion.isEndoIteratorType mbFuncTy then
       case FunctionFusion.countedWorkerCallCount context params grouped.body of
         Just countExpr ->
           let
@@ -118,22 +118,75 @@ abstraction translate context@{ codegenStateRef, metadata, modNameStr, mbExpecte
               ] TypeValue) []
           in
             { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
-        Nothing -> case FunctionFusion.countedCompositionOperands context params grouped.body of
-          Just (Tuple mExpr nExpr) ->
+        Nothing ->
+          if FunctionFusion.isZeroIterator params grouped.body then
             { stmts: StmtEmpty
-            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIteratorsFast") [ mExpr, nExpr ]
+            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 0 ] ]
             , exprType: TypeValue
             , nextId: resBody.nextId
             }
-          Nothing -> case FunctionFusion.countedAdditionOperands context params grouped.body of
-            Just (Tuple mExpr nExpr) ->
-              { stmts: StmtEmpty
-              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "AddCountedIntIteratorsFast") [ mExpr, nExpr ]
-              , exprType: TypeValue
-              , nextId: resBody.nextId
-              }
-            Nothing ->
-              { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
+          else if FunctionFusion.isOneIterator params grouped.body then
+            { stmts: StmtEmpty
+            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 1 ] ]
+            , exprType: TypeValue
+            , nextId: resBody.nextId
+            }
+          else case FunctionFusion.countedSuccOperand context params grouped.body of
+            Just (Tuple nExpr outerFirst) ->
+              let
+                slowName = if outerFirst then "SuccCountedIterOuterSlow" else "SuccCountedIterInnerSlow"
+                expr = GoCall (GoFuncBlock []
+                  [ GoIfElse
+                      (GoBinOp "&&"
+                        (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                        (GoBinOp "<" (GoCall (GoVar "uint64") [ GoStructAccess nExpr "IntVal" ]) (GoBinOp "<<" (GoInt 1) (GoInt 62))))
+                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                          [ GoBinOp "+" (GoStructAccess nExpr "IntVal") (GoCall (GoVar "int64") [ GoInt 1 ]) ]) ]
+                      []
+                  , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") slowName) [ nExpr ])
+                  ] TypeValue) []
+              in
+                { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+            Nothing -> case FunctionFusion.countedCompositionOperands context params grouped.body of
+              Just (Tuple mExpr nExpr) ->
+                let
+                  expr = GoCall (GoFuncBlock []
+                    [ GoIfElse
+                        (GoBinOp "&&"
+                          (GoBinOp "&&"
+                            (GoBinOp "==" (GoStructAccess mExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                            (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter")))
+                          (GoBinOp "<"
+                            (GoCall (GoVar "uint64") [ GoBinOp "|" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ])
+                            (GoBinOp "<<" (GoInt 1) (GoInt 31))))
+                        [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                            [ GoBinOp "*" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ]) ]
+                        []
+                    , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIteratorsSlow") [ mExpr, nExpr ])
+                    ] TypeValue) []
+                in
+                  { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+              Nothing -> case FunctionFusion.countedAdditionOperands context params grouped.body of
+                Just (Tuple mExpr nExpr) ->
+                  let
+                    expr = GoCall (GoFuncBlock []
+                      [ GoIfElse
+                          (GoBinOp "&&"
+                            (GoBinOp "&&"
+                              (GoBinOp "==" (GoStructAccess mExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+                              (GoBinOp "==" (GoStructAccess nExpr "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter")))
+                            (GoBinOp "<"
+                              (GoCall (GoVar "uint64") [ GoBinOp "|" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ])
+                              (GoBinOp "<<" (GoInt 1) (GoInt 62))))
+                          [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue")
+                              [ GoBinOp "+" (GoStructAccess mExpr "IntVal") (GoStructAccess nExpr "IntVal") ]) ]
+                          []
+                      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "AddCountedIntIteratorsSlow") [ mExpr, nExpr ])
+                      ] TypeValue) []
+                  in
+                    { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+                Nothing ->
+                  { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
     else
       { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
 

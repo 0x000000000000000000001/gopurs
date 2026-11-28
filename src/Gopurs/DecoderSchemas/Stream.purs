@@ -26,6 +26,8 @@ type Rendering =
   { owner :: String
   , recordValue :: Array (Tuple String Schema) -> String
   , constructValue :: String -> NeutralExpr -> String
+  , constructValueDirect :: String -> NeutralExpr -> String
+  , v2 :: Boolean
   }
 
 type Read = { key :: String, path :: String, schema :: Schema, nullable :: Boolean }
@@ -123,9 +125,11 @@ isInlineScalar = case _ of
   Scalar tag -> Array.elem tag [ "Int", "Number", "String", "Boolean" ]
   _ -> false
 
-inlineScalarRead :: String -> String -> String
-inlineScalarRead target = case _ of
-  "Int" -> "{ _n, _ok := p.number(); if !_ok { " <> failure <> " }; _i, _ok := intFromNumber(_n); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Int(_i) }"
+inlineScalarRead :: Boolean -> String -> String -> String
+inlineScalarRead v2 target = case _ of
+  "Int" -> if v2
+    then "{ _i, _ok := p.int64(); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Int(_i) }"
+    else "{ _n, _ok := p.number(); if !_ok { " <> failure <> " }; _i, _ok := intFromNumber(_n); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Int(_i) }"
   "String" -> "{ _v, _ok := p.string(true); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Str(_v) }"
   "Number" -> "{ _v, _ok := p.number(); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Float(_v) }"
   _ -> "{ _v, _ok := p.boolean(); if !_ok { " <> failure <> " }; " <> target <> " = gopurs_runtime.Bool(_v) }"
@@ -136,9 +140,22 @@ build rendering name schema
   | otherwise = []
 
 emit :: Rendering -> Boolean -> String -> Schema -> Array GoDecl
-emit rendering@{ owner } direct name schema = [ worker ] <> nested
+emit rendering@{ owner, v2 } direct name schema = keysDecls <> [ worker ] <> nested
   where
   recordType = TypeNamed <<< Symbol.foreignSymbol "Data_Argonaut_Decode_Internal_Record"
+  keysDecls = case schema of
+    ObjectSchema fields | v2 ->
+      let count = Array.length fields
+      in if count >= 1 && count <= 5 then
+          let slotKeys = Array.reverse (map fst fields)
+          in [ GoCachedValue
+                { identifier: Symbol.generated owner (name <> "_keys")
+                , goType: TypeInterface ("*gopurs_runtime.RecordKeys" <> show count)
+                , expression: GoCall (GoSelector (GoVar "gopurs_runtime") ("InternRecordKeys" <> show count)) (map GoString slotKeys)
+                }
+             ]
+         else []
+    _ -> []
   worker = GoFunctionDecl
     { name: Symbol.generated owner (name <> "_stream")
     , params:
@@ -173,9 +190,37 @@ call name kind = entry name <> "(plan, " <> kind <> ", p)"
 enter :: String -> String
 enter token = "if !p.enter() { " <> failure <> " }; if !p.take('" <> token <> "') { " <> failure <> " }\n"
 
+sequenceBodyV2 :: Boolean -> String -> Schema -> String
+sequenceBodyV2 direct name child = enter "[" <> case child of
+  Scalar "Number" ->
+    stackLoop "float64" "_v, _ok := p.number(); if !_ok { " "_v" "floatArrayCopy" "floatArrayOwned"
+  Scalar "String" ->
+    stackLoop "string" "_v, _ok := p.string(true); if !_ok { " "_v" "stringArrayCopy" "stringArrayOwned"
+  Scalar "Int" ->
+    stackLoop "int64" "_v, _ok := p.int64(); if !_ok { " "_v" "intArrayCopy" "intArrayOwned"
+  _ ->
+    let readItem = case child of
+          Scalar tag | isInlineScalar child -> "var value gopurs_runtime.Value\n" <> inlineScalarRead true "value" tag <> "\n"
+          _ -> "value, ok := " <> call (name <> "_item") (if direct || isDerived child then "nil" else "kind.inner")
+            <> "; if !ok { " <> failure <> " }\n"
+    in "var stack [16]gopurs_runtime.Value\nn := 0\nvar heap []gopurs_runtime.Value\nif !p.take(']') { for {\n"
+      <> readItem
+      <> "if heap != nil { heap = append(heap, value) } else if n < 16 { stack[n] = value; n++ } else { heap = make([]gopurs_runtime.Value, 17, 32); copy(heap, stack[:]); heap[16] = value }\n"
+      <> "if p.take(']') { break }; if !p.take(',') { " <> failure <> " }\n} }\n"
+      <> "p.leave()\nif heap != nil { return p.arrayValueOwned(heap), true }\nreturn p.arrayValueCopy(stack[:n]), true"
+  where
+  stackLoop elemTy readPrefix elemExpr copyFn ownedFn =
+    "var stack [16]" <> elemTy <> "\nn := 0\nvar heap []" <> elemTy <> "\nif !p.take(']') { for {\n"
+      <> readPrefix <> failure <> " }\n"
+      <> "if heap != nil { heap = append(heap, " <> elemExpr <> ") } else if n < 16 { stack[n] = " <> elemExpr <> "; n++ } else { heap = make([]" <> elemTy <> ", 17, 32); copy(heap, stack[:]); heap[16] = " <> elemExpr <> " }\n"
+      <> "if p.take(']') { break }; if !p.take(',') { " <> failure <> " }\n} }\n"
+      <> "p.leave()\nif heap != nil { return p." <> ownedFn <> "(heap), true }\nreturn p." <> copyFn <> "(stack[:n]), true"
+
 body :: Rendering -> Boolean -> String -> Schema -> String
-body rendering direct name = case _ of
-  Scalar "Int" -> "number, ok := p.number(); if !ok { " <> failure <> " }; value, ok := intFromNumber(number); if !ok { " <> failure <> " }; return gopurs_runtime.Int(value), true"
+body rendering@{ v2 } direct name = case _ of
+  Scalar "Int" -> if v2
+    then "value, ok := p.int64(); if !ok { " <> failure <> " }; return gopurs_runtime.Int(value), true"
+    else "number, ok := p.number(); if !ok { " <> failure <> " }; value, ok := intFromNumber(number); if !ok { " <> failure <> " }; return gopurs_runtime.Int(value), true"
   Scalar tag ->
     let Tuple method box = case tag of
           "String" -> Tuple "string(true)" "Str"
@@ -186,15 +231,15 @@ body rendering direct name = case _ of
     "if p.peek() == 'n' { if !p.null() { " <> failure <> " }; return plan.mkNothing(), true }\n"
       <> case child of
         Scalar tag | isInlineScalar child ->
-          "var value gopurs_runtime.Value\n" <> inlineScalarRead "value" tag <> "\nreturn plan.mkJust(value), true"
+          "var value gopurs_runtime.Value\n" <> inlineScalarRead v2 "value" tag <> "\nreturn plan.mkJust(value), true"
         _ ->
           "value, ok := " <> call (name <> "_item") (if direct || isDerived child then "nil" else "kind.inner")
             <> "; if !ok { " <> failure <> " }; return plan.mkJust(value), true"
-  Sequence child -> enter "["
+  Sequence child -> if v2 then sequenceBodyV2 direct name child else enter "["
     <> "var values []gopurs_runtime.Value\nif !p.take(']') { for {\n"
     <> (case child of
           Scalar tag | isInlineScalar child ->
-            "var value gopurs_runtime.Value\n" <> inlineScalarRead "value" tag <> "\n"
+            "var value gopurs_runtime.Value\n" <> inlineScalarRead false "value" tag <> "\n"
           _ ->
             "value, ok := " <> call (name <> "_item") (if direct || isDerived child then "nil" else "kind.inner")
               <> "; if !ok { " <> failure <> " }\n")
@@ -210,7 +255,7 @@ body rendering direct name = case _ of
 -- Only these containers entered a depth frame. Rejected parsers are discarded
 -- at the root, so restoring depth on failure adds no observable behavior.
 objectBody :: Rendering -> Boolean -> String -> Array (Tuple String Schema) -> String
-objectBody rendering direct name fields =
+objectBody rendering@{ v2 } direct name fields =
   (if direct then "" else "plan = kind.plan\n") <> enter "{"
     <> "var seen [" <> show (Array.length fields) <> "]bool\n_ = seen\n"
     <> String.joinWith "\n" (Array.mapWithIndex (\i _ -> "var value" <> show i <> " gopurs_runtime.Value") fields)
@@ -218,13 +263,18 @@ objectBody rendering direct name fields =
     <> String.joinWith "\n" (Array.mapWithIndex field fields)
     <> "\ndefault: " <> failure <> "\n}\nif p.take('}') { break }; if !p.take(',') { " <> failure <> " }\n} }\n"
     <> String.joinWith "\n" (Array.mapWithIndex absent fields)
-    <> "\np.leave(); return " <> rendering.recordValue fields <> ", true"
+    <> "\np.leave(); return " <> recordExpr <> ", true"
   where
+  count = Array.length fields
+  recordExpr = if v2 && count >= 1 && count <= 5 then
+    let values = Array.reverse (Array.mapWithIndex (\i _ -> "value" <> show i) fields)
+    in "p.record" <> show count <> "(Get_" <> name <> "_keys(), " <> String.joinWith ", " values <> ")"
+    else rendering.recordValue fields
   field i (Tuple key child) =
     let index = show i
         kind = if direct || isDerived child then "nil" else "plan.fields[" <> index <> "].kind"
         readStmt = case child of
-          Scalar tag | isInlineScalar child -> inlineScalarRead ("value" <> index) tag
+          Scalar tag | isInlineScalar child -> inlineScalarRead v2 ("value" <> index) tag
           _ -> "value, ok := " <> call (name <> "_field" <> index) kind <> "; if !ok { " <> failure <> " }; value" <> index <> " = value"
     in "case " <> quote key <> ":\nif seen[" <> index <> "] { " <> failure <> " }; seen[" <> index <> "] = true\n" <> readStmt
   absent i (Tuple _ child) =
@@ -234,7 +284,7 @@ objectBody rendering direct name fields =
     in "if !seen[" <> show i <> "] { " <> fallback <> " }"
 
 derivedBody :: Rendering -> Array Read -> String -> Program Schema -> String
-derivedBody rendering fields name program = enter "{"
+derivedBody rendering@{ v2 } fields name program = enter "{"
   <> "var values [" <> count <> "]gopurs_runtime.Value; var seen, nulls [" <> count <> "]bool\n_ = values; _ = seen; _ = nulls\n"
   <> "if !p.take('}') { for {\nkey, ok := p.string(false); if !ok || !p.take(':') { " <> failure <> " }\nswitch key {\n"
   <> String.joinWith "\n" (Array.mapWithIndex field fields)
@@ -245,7 +295,7 @@ derivedBody rendering fields name program = enter "{"
   field i read =
     let index = show i
         decode = case read.schema of
-          Scalar tag | isInlineScalar read.schema -> inlineScalarRead ("values[" <> index <> "]") tag
+          Scalar tag | isInlineScalar read.schema -> inlineScalarRead v2 ("values[" <> index <> "]") tag
           _ -> "value, ok := " <> call read.path "nil" <> "; if !ok { " <> failure <> " }; values[" <> index <> "] = value"
     in "case " <> quote read.key <> ":\nif seen[" <> index <> "] { " <> failure <> " }; seen[" <> index <> "] = true\n"
       <> if read.nullable then
@@ -253,7 +303,7 @@ derivedBody rendering fields name program = enter "{"
       else decode
 
 programCode :: Rendering -> Array Read -> String -> Program Schema -> String
-programCode rendering fields name = case _ of
+programCode rendering@{ v2 } fields name = case _ of
   ReadField level key optional nullable _ next ->
     let index = show (fromMaybe 0 (Array.findIndex (\field -> field.key == key) fields))
         variable = local level
@@ -267,7 +317,7 @@ programCode rendering fields name = case _ of
   Choices branches other -> String.joinWith "\n" (Array.mapWithIndex (\i (Tuple (Tuple level key) branch) ->
     "if " <> local level <> ".StrVal() == " <> quote key <> " {\n" <> programCode rendering fields (name <> "_case" <> show i) branch <> "\n}") branches)
     <> "\n" <> programCode rendering fields (name <> "_else") other
-  ReturnValue value -> "p.leave(); return " <> rendering.constructValue name value <> ", true"
+  ReturnValue value -> "p.leave(); return " <> (if v2 then rendering.constructValueDirect else rendering.constructValue) name value <> ", true"
   TypeMismatch _ -> failure
   where
   local :: Level -> String

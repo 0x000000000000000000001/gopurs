@@ -23,6 +23,7 @@ import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (adtPayloadTypes, boxGoExpr, getUnboxedADT)
 import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.ModuleWorkers as ModuleWorkers
+import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.ListFilter as ListFilter
 import Gopurs.NativeRecordArgs (workerArguments)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
@@ -132,6 +133,9 @@ workerResultType toGoType result =
 -- bindings. Each recursive group publishes its function declarations together.
 declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -> ModuleFunctions -> Array TcoBindingGroup -> Array GoDecl
 declarations translate metadata codegenStateRef modNameStr moduleFunctions groups =
+  let
+    countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
+  in
   Array.concatMap
     ( \group ->
         let
@@ -146,7 +150,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
             in
               case mutRecBinds of
                 Just fns ->
-                  map (ModuleWorkers.declaration translate context (group.recursive && Array.length group.bindings == 1)) fns
+                  map (ModuleWorkers.declaration translate context countedCombinators (group.recursive && Array.length group.bindings == 1)) fns
                 Nothing ->
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->

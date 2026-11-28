@@ -368,8 +368,14 @@ func TestFusedRangeFoldWorkersExactAndZeroAlloc(t *testing.T) {
 		{2, 2, 0},                     // singleton
 		{2, 500, 0},                   // primes up to 500 -> 21536
 		{2, 500, 100},                 // non-zero seed
-		{2, 1200, 0},                  // > 512 slice growth
-		{-40, 40, 7},                  // negatives, 0, -1, 1
+		{2, 1200, 0},                  // > 512 slice growth (dense odd-only heap path)
+		{2, 2, 10},                    // singleton lower==2
+		{2, 3, 0},                     // pair lower==2
+		{3, 100, 0},                   // lower > 2 (prime start, marks 2*p)
+		{4, 150, 7},                   // lower > 2 (composite start!)
+		{10, 1200, -5},                // lower > 2, > 1024 heap path
+		{2, 500, int64(1) << 40},      // wide noncanonical int64 seed (must narrow mod 2^32)
+		{-40, 40, 7},                  // negatives, 0, -1, 1 (falls back to general buffer)
 		{math.MaxInt32 - 3, math.MaxInt32, 0}, // MaxInt32 boundary
 	}
 	for _, tc := range cases {
@@ -432,4 +438,131 @@ func TestFusedRangeFoldZeroAllocations(t *testing.T) {
         env: { ...process.env, GOWORK: 'off' },
     });
     assert.equal(allocRes.status, 0, `0-alloc test failed:\n${allocRes.stdout}\n${allocRes.stderr}`);
+});
+
+test('LinearList recognizes imported Data.List.Types.List and standalone consuming filter', t => {
+    const intType = C.Int.value;
+    const boolType = C.Boolean.value;
+    const owner = 'Data.List.Types';
+    const ownerUnit = 'Data_List_Types';
+    const modName = 'ImportedListProbe';
+    const typeVarA = new C.TypeVar('a');
+    const listType = new C.ADT(`${owner}.List`, ['Data', 'List', 'Types', 'List'], [intType]);
+    const declListType = new C.ADT(`${owner}.List`, ['Data', 'List', 'Types', 'List'], [typeVarA]);
+    const ctorNames = Go.constructorNames(ownerUnit)('Cons');
+    const leafNames = Go.constructorNames(ownerUnit)('Nil');
+    const ctor = (name, ...vals) => typed(listType, expr(new S.CtorSaturated(
+        qualified(owner, name), C.SumType.value, 'List', name,
+        vals.map((v, i) => new Tuple(`value${i}`, v)))));
+    const field = (v, idx) => typed(idx === 0 ? intType : listType, expr(new S.Accessor(
+        v, new S.GetCtorField(qualified(owner, 'Cons'), C.SumType.value, 'List', 'Cons', `value${idx}`, idx))));
+    const tag = (name, v) => typed(boolType, expr(new S.PrimOp(new S.Op1(new S.OpIsTag(qualified(owner, name)), v))));
+    const cases = (retTy, scrut, onNil, onCons) => typed(retTy, expr(new S.Branch([
+        new S.Pair(tag('Nil', scrut), onNil),
+        new S.Pair(tag('Cons', scrut), onCons),
+    ], expr(new S.Fail('exhausted')))));
+
+    const transformType = new C.Func([listType], listType);
+    const rangeType = new C.Func([intType, intType], listType);
+    const rangeLoopType = new C.Func([intType, listType], listType);
+
+    // Standalone direct-recursive filter: keepEvens Nil = Nil; keepEvens (Cons h t) = if h `mod` 2 == 0 then Cons h (keepEvens t) else keepEvens t
+    const xs = local('xs', 0, listType);
+    const isEven = bin(boolType, new S.OpIntOrd(S.OpEq.value),
+        bin(intType, new S.OpIntNum(S.OpMod.value), field(xs, 0), integer(2)), integer(0));
+    const recTail = apply(listType, globalVar(modName, 'keepEvens', transformType), field(xs, 1));
+    const keepEvensFn = lambda(transformType, [['xs', 0]],
+        cases(listType, xs, ctor('Nil'),
+            typed(listType, expr(new S.Branch([new S.Pair(isEven, ctor('Cons', field(xs, 0), recTail))], recTail)))));
+
+    // Range builder using imported Data.List.Types.Cons/Nil
+    const rLo = local('lo', 0, intType), rHi = local('hi', 1, intType);
+    const rGo = local('go', 2, rangeLoopType), rCurr = local('curr', 3, intType), rAcc = local('acc', 4, listType);
+    const rLoop = lambda(rangeLoopType, [['curr', 3], ['acc', 4]],
+        typed(listType, expr(new S.Branch([
+            new S.Pair(bin(boolType, new S.OpIntOrd(S.OpLt.value), rCurr, rLo), rAcc),
+        ], apply(listType, rGo, bin(intType, new S.OpIntNum(S.OpSubtract.value), rCurr, integer(1)), ctor('Cons', rCurr, rAcc))))));
+    const mkRangeFn = lambda(rangeType, [['lo', 0], ['hi', 1]],
+        typed(listType, expr(new S.LetRec(2, [new Tuple('go', rLoop)], apply(listType, rGo, rHi, ctor('Nil'))))));
+
+    const freshFilterFn = lambda(rangeType, [['lo', 0], ['hi', 1]],
+        apply(listType, globalVar(modName, 'keepEvens', transformType),
+            apply(listType, globalVar(modName, 'mkRange', rangeType), local('lo', 0, intType), local('hi', 1, intType))));
+
+    const mod = {
+        name: modName,
+        bindings: [
+            { recursive: true, bindings: [new Tuple('keepEvens', keepEvensFn)] },
+            { recursive: false, bindings: [new Tuple('mkRange', mkRangeFn)] },
+            { recursive: false, bindings: [new Tuple('freshEvens', freshFilterFn)] },
+        ],
+        comments: [], imports: emptySet, exports: emptySet, reExports: emptySet,
+        dataTypes: emptyMap,
+        dataDecls: [], // <-- EMPTY! List is imported, NOT local!
+        classDecls: [], foreign: emptyMap, implementations: emptyMap, directives: emptyMap,
+    };
+    const metadata = withReboxFields({
+        elidedCtors: emptySet,
+        ctorTypes: map([
+            [`${ownerUnit}.Cons`, { vars: ['a'], fields: [typeVarA, declListType] }],
+            [`${ownerUnit}.Nil`, { vars: ['a'], fields: [] }],
+        ]),
+        pointerAdtPaths: map([[`${owner}.List`, { ctorName: 'Cons', arity: 1, sharedPairs: [] }]]),
+        pointerAdtNodes: singleton(ctorNames.baseStructName),
+        pointerAdtLeaves: map([[leafNames.baseStructName, { nodeBaseStruct: ctorNames.baseStructName, nodeCtor: 'Cons' }]]),
+        enumAdts: emptySet, enumCtors: emptySet,
+        globalTypes: emptyMap, globalFunctions: emptyMap, classDeclsFields: emptyMap,
+    });
+
+    const prepared = LinearList.prepare(metadata)(mod);
+    assert.equal(prepared.declarations.length, 1, 'imported Data.List.Types.List standalone filter must emit a consuming worker');
+    const code = CodeGen.translate(metadata)(mod);
+    assert.ok(code.includes('Call_ImportedListProbe_keepEvens__gopurs_linear_0('), 'fresh call must dispatch to consuming filter worker');
+    assert.ok(code.includes('__prev.V1 = __cur'), 'standalone filter must relink Cons cells in place');
+
+    const dir = mkdtempSync(join(tmpdir(), 'gopurs-imported-list-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, 'purescript'));
+    mkdirSync(join(dir, 'gopurs_runtime'));
+    writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
+    writeFileSync(join(dir, 'gopurs_runtime/runtime.go'), runtimeGoCode);
+    writeFileSync(join(dir, 'purescript/imported_types.go'), `package purescript
+type Constructor_Data_List_Types_Cons[T0 any] struct {
+    Rc int32
+    V0 T0
+    V1 *Constructor_Data_List_Types_Cons[T0]
+}
+`);
+    writeFileSync(join(dir, `purescript/${modName}.go`), code);
+    writeFileSync(join(dir, 'purescript/imported_test.go'), `package purescript
+import ("reflect"; "testing")
+func toSlice(xs *Constructor_Data_List_Types_Cons[int64]) []int64 {
+    var out []int64
+    for cur := xs; cur != nil; cur = cur.V1 { out = append(out, cur.V0) }
+    return out
+}
+func TestImportedStandaloneFilter(t *testing.T) {
+    got := toSlice(Call_${modName}_freshEvens(1, 10))
+    want := []int64{2, 4, 6, 8, 10}
+    if !reflect.DeepEqual(got, want) { t.Fatalf("got=%v want=%v", got, want) }
+    if gotEmpty := toSlice(Call_${modName}_freshEvens(1, 1)); len(gotEmpty) != 0 {
+        t.Fatalf("expected empty, got %v", gotEmpty)
+    }
+    // Verify consuming filter worker itself performs 0 allocations on an existing chain
+    n1 := &Constructor_Data_List_Types_Cons[int64]{V0: 1}
+    n2 := &Constructor_Data_List_Types_Cons[int64]{V0: 2}
+    n3 := &Constructor_Data_List_Types_Cons[int64]{V0: 3}
+    n4 := &Constructor_Data_List_Types_Cons[int64]{V0: 4}
+    allocs := testing.AllocsPerRun(20, func() {
+        n1.V1, n2.V1, n3.V1, n4.V1 = n2, n3, n4, nil
+        res := Call_${modName}_keepEvens__gopurs_linear_0(n1)
+        if res != n2 || res.V1 != n4 || res.V1.V1 != nil { panic("unexpected relink") }
+    })
+    if allocs != 0 { t.Fatalf("expected 0 allocs for in-place consuming filter, got %v", allocs) }
+}
+`);
+    const res = spawnSync('go', ['test', '-count=1', '-v', './purescript'], {
+        cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, GOWORK: 'off' },
+    });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
 });

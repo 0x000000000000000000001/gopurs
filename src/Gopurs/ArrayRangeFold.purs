@@ -76,16 +76,16 @@ emitGeneral translate context@{ codegenStateRef, modNameStr } nextId fn pipeline
       else translate ctx currentId value
   fallback <- ScalarArrayFold.emit fallbackTranslate fallbackContext captured.nextId fn [ pipeline.callback, ref 1, filtered ]
   let
-    predicate = case argType 2 of
+    predicateAt cur = case argType 2 of
       TypeFunc [ expected ] result ->
         coerceGoExpr codegenStateRef modNameStr (GoCall (arg 2)
-          [ coerceGoExpr codegenStateRef modNameStr (GoVar "current") TypeInt64 expected ]) result TypeBool
+          [ coerceGoExpr codegenStateRef modNameStr cur TypeInt64 expected ]) result TypeBool
       _ -> coerceGoExpr codegenStateRef modNameStr
         (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
-          [ arg 2, GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar "current" ] ]) TypeValue TypeBool
+          [ arg 2, GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ cur ] ]) TypeValue TypeBool
     start = scalar 3
     end = scalar 4
-    fast = loop predicate (scalar 1) start end
+    fast = loop predicateAt (scalar 1) start end
     slow = [ GoReturn (GoCall (GoFuncBlock [] (flattenStmts fallback.stmts <>
       [ GoReturn (coerceGoExpr codegenStateRef modNameStr fallback.expr fallback.exprType TypeInt64) ]) TypeInt64) []) ]
     admitted = GoBinOp "&&" (signed32 start) (signed32 end)
@@ -150,21 +150,67 @@ signed32 :: GoExpr -> GoExpr
 signed32 value = GoBinOp "==" value
   (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ value ] ])
 
-loop :: GoExpr -> GoExpr -> GoExpr -> GoExpr -> Array GoExpr
-loop predicate seed start end =
-  [ GoAssign "current" start
-  , GoAssign "last" end
-  , GoAssign "step" (GoCall (GoVar "int64") [ GoInt 1 ])
-  , GoAssign "total" seed
-  , GoIfElse (GoBinOp ">" (GoVar "current") (GoVar "last"))
-      [ GoMutate "step" (GoCall (GoVar "int64") [ GoInt (-1) ]) ] []
-  , GoFor "range_filter_fold"
-      [ GoIfElse predicate
-          [ GoMutate "total" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar "total", GoVar "current" ]) ] []
-      -- Inclusive endpoints, including descending and singleton ranges. Stop
-      -- before stepping beyond either endpoint; the traversal itself uses
-      -- int64 arithmetic, while only the accumulated sum wraps as PureScript Int.
-      , GoIfElse (GoBinOp "==" (GoVar "current") (GoVar "last")) [ GoReturn (GoVar "total") ] []
-      , GoMutate "current" (GoBinOp "+" (GoVar "current") (GoVar "step"))
+loop :: (GoExpr -> GoExpr) -> GoExpr -> GoExpr -> GoExpr -> Array GoExpr
+loop predicateAt seed start end =
+  let
+    i64 k = GoCall (GoVar "int64") [ GoInt k ]
+    i32 k = GoCall (GoVar "int32") [ GoInt k ]
+    stepAcc accName curName =
+      GoIfElse (predicateAt (GoVar curName))
+        [ GoMutate accName (GoBinOp "+" (GoVar accName) (GoCall (GoVar "int32") [ GoVar curName ])) ] []
+    -- Four independent int32 accumulators break the single-register CSEL
+    -- loop-carried dependency chain on ARM64 while preserving exact in-order
+    -- predicate evaluation and exact modulo-2^32 associative Int addition.
+    unrolled label limitExpr stepOp doneOp =
+      [ GoAssign "total0" (GoCall (GoVar "int32") [ GoVar "total" ])
+      , GoAssign "total1" (i32 0)
+      , GoAssign "total2" (i32 0)
+      , GoAssign "total3" (i32 0)
+      , GoAssign "limit4" limitExpr
+      , GoFor (label <> "_4")
+          [ GoIfElse (GoBinOp doneOp (GoVar "current") (GoVar "limit4"))
+              [ rawGo "break" ] []
+          , GoAssign "c0" (GoVar "current")
+          , GoAssign "c1" (GoBinOp stepOp (GoVar "current") (i64 1))
+          , GoAssign "c2" (GoBinOp stepOp (GoVar "current") (i64 2))
+          , GoAssign "c3" (GoBinOp stepOp (GoVar "current") (i64 3))
+          , stepAcc "total0" "c0"
+          , stepAcc "total1" "c1"
+          , stepAcc "total2" "c2"
+          , stepAcc "total3" "c3"
+          , GoMutate "current" (GoBinOp stepOp (GoVar "current") (i64 4))
+          ]
+      , GoMutate "total0"
+          (GoBinOp "+"
+            (GoBinOp "+" (GoVar "total0") (GoVar "total1"))
+            (GoBinOp "+" (GoVar "total2") (GoVar "total3")))
+      , GoFor label
+          [ GoIfElse (GoBinOp doneOp (GoVar "current") (GoVar "last"))
+              [ GoReturn (GoCall (GoVar "int64") [ GoVar "total0" ]) ] []
+          , stepAcc "total0" "current"
+          , GoMutate "current" (GoBinOp stepOp (GoVar "current") (i64 1))
+          ]
       ]
-  ]
+  in
+    [ GoAssign "current" start
+    , GoAssign "last" end
+    , GoAssign "total" seed
+    , GoIfElse (signed32 (GoVar "total"))
+        [ GoIfElse (GoBinOp "<=" (GoVar "current") (GoVar "last"))
+            (unrolled "range_filter_fold_up" (GoBinOp "-" (GoVar "last") (i64 3)) "+" ">")
+            (unrolled "range_filter_fold_down" (GoBinOp "+" (GoVar "last") (i64 3)) "-" "<")
+        ]
+        []
+    , GoAssign "step" (i64 1)
+    , GoIfElse (GoBinOp ">" (GoVar "current") (GoVar "last"))
+        [ GoMutate "step" (i64 (-1)) ] []
+    , GoFor "range_filter_fold"
+        [ GoIfElse (predicateAt (GoVar "current"))
+            [ GoMutate "total" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar "total", GoVar "current" ]) ] []
+        -- Inclusive endpoints, including descending and singleton ranges. Stop
+        -- before stepping beyond either endpoint; the traversal itself uses
+        -- int64 arithmetic, while only the accumulated sum wraps as PureScript Int.
+        , GoIfElse (GoBinOp "==" (GoVar "current") (GoVar "last")) [ GoReturn (GoVar "total") ] []
+        , GoMutate "current" (GoBinOp "+" (GoVar "current") (GoVar "step"))
+        ]
+    ]

@@ -286,9 +286,13 @@ func storesRuntimeValue(source *ffiSource, expression ast.Expr) bool {
 		"CountedIntIterator", "CountedIntIteratorValue", "IntAddFunc",
 		"ComposeCountedIntIterators", "TryComposeCountedIntIterators", "TryAddCountedIntIterators",
 		"ComposeCountedIntIteratorsFast", "AddCountedIntIteratorsFast",
+		"ComposeCountedIntIteratorsSlow", "AddCountedIntIteratorsSlow",
+		"SuccCountedIterOuterSlow", "SuccCountedIterInnerSlow",
 		"Wrap0", "Wrap1", "Wrap2", "Wrap3", "Wrap4", "Wrap5",
-		"Any", "AnyToValue", "Box", "Array", "Record", "RecordDict",
+		"Any", "AnyToValue", "Box", "Array", "IntArray", "Int32Array", "StringArray", "FloatArray", "Record", "RecordDict",
 		"RecordDict0", "RecordDict1", "RecordDict2", "RecordDict3", "RecordDict4", "RecordDict5",
+		"RecordShape1", "RecordShape2", "RecordShape3", "RecordShape4", "RecordShape5",
+		"InternRecordKeys1", "InternRecordKeys2", "InternRecordKeys3", "InternRecordKeys4", "InternRecordKeys5",
 		"Constructor", "Constructor0", "Constructor1", "Constructor2", "Constructor3", "Constructor4", "Constructor5":
 		return true
 	default:

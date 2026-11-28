@@ -205,6 +205,7 @@ const (
 	TypeStringArray    = 30
 	TypeCountedIntIter = 31
 	TypeIntAddFunc     = 32
+	TypeFloatArray     = 33
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -788,9 +789,10 @@ func BitXor(a Value, b Value) Value {
 }
 
 var (
-	emptyValueSlice  = []Value{}
-	emptyInt32Slice  = []int32{}
-	emptyStringSlice = []string{}
+	emptyValueSlice   = []Value{}
+	emptyInt32Slice   = []int32{}
+	emptyStringSlice  = []string{}
+	emptyFloat64Slice = []float64{}
 )
 
 func Array(v []Value) Value {
@@ -818,6 +820,22 @@ func StringArray(v []string) Value {
 	ptr := new([]string)
 	*ptr = v
 	return Value{Type: TypeStringArray, UnsafePtr: unsafe.Pointer(ptr)}
+}
+
+func FloatArray(v []float64) Value {
+	if len(v) == 0 {
+		return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(&emptyFloat64Slice)}
+	}
+	ptr := new([]float64)
+	*ptr = v
+	return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(ptr)}
+}
+
+func UnaryFunc(v Value) (func(Value) Value, bool) {
+	if v.Type == TypeFunc {
+		return *(*func(Value) Value)(unsafe.Pointer(&v.UnsafePtr)), true
+	}
+	return nil, false
 }
 
 func IntArray(v []int64) Value {
@@ -967,7 +985,7 @@ func EqualIntArrayValues(left, right Value) bool {
 }
 
 func ArrayValues(arr Value) []Value {
-	if arr.Type != TypeInt32Array && arr.Type != TypeIntArray && arr.Type != TypeStringArray {
+	if arr.Type != TypeInt32Array && arr.Type != TypeIntArray && arr.Type != TypeStringArray && arr.Type != TypeFloatArray {
 		if arr.UnsafePtr == nil {
 			return nil
 		}
@@ -996,10 +1014,54 @@ func arrayValuesSlow(arr Value) []Value {
 		}
 		return out
 	}
+	if arr.Type == TypeFloatArray {
+		src := *(*[]float64)(arr.UnsafePtr)
+		out := make([]Value, len(src))
+		for i, v := range src {
+			out[i] = Float(v)
+		}
+		return out
+	}
 	src := *(*[]int64)(arr.UnsafePtr)
 	out := make([]Value, len(src))
 	for i, v := range src {
 		out[i] = Int(v)
+	}
+	return out
+}
+
+func UnboxFloatArray(arr Value) []float64 {
+	if arr.Type == TypeFloatArray {
+		if arr.UnsafePtr == nil {
+			return make([]float64, 0)
+		}
+		src := *(*[]float64)(arr.UnsafePtr)
+		out := make([]float64, len(src))
+		copy(out, src)
+		return out
+	}
+	src := ArrayValues(arr)
+	out := make([]float64, len(src))
+	for i, v := range src {
+		out[i] = v.FloatVal()
+	}
+	return out
+}
+
+func UnboxStringArray(arr Value) []string {
+	if arr.Type == TypeStringArray {
+		if arr.UnsafePtr == nil {
+			return make([]string, 0)
+		}
+		src := *(*[]string)(arr.UnsafePtr)
+		out := make([]string, len(src))
+		copy(out, src)
+		return out
+	}
+	src := ArrayValues(arr)
+	out := make([]string, len(src))
+	for i, v := range src {
+		out[i] = StrValue(v)
 	}
 	return out
 }
@@ -1065,7 +1127,7 @@ func (v Value) AnyVal() any {
 		return v.IntVal != 0
 	case TypeArray:
 		return *(*[]Value)(v.UnsafePtr)
-	case TypeIntArray, TypeInt32Array, TypeStringArray:
+	case TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray:
 		return ArrayValues(v)
 	case TypeRecord:
 		return *(*map[string]Value)(v.UnsafePtr)
@@ -2151,7 +2213,7 @@ func TryAddCountedIntIterators(m, n Value) Value {
 }
 
 //go:noinline
-func composeCountedIntIteratorsSlow(m, n Value) Value {
+func ComposeCountedIntIteratorsSlow(m, n Value) Value {
 	if c := TryComposeCountedIntIterators(m, n); c.Type != 0 {
 		return c
 	}
@@ -2161,20 +2223,17 @@ func composeCountedIntIteratorsSlow(m, n Value) Value {
 }
 
 // ComposeCountedIntIteratorsFast composes two iterators (\f x -> m (n f) x)
-// with an inlineable zero-allocation fast path when both operands are
-// nonnegative 31-bit counted iterators (so m*n < 2^62 cannot overflow int64),
-// delegating wide 64-bit counts and non-counted iterators out-of-line so the
-// fast path stays within Go's inline budget (<= 80).
+// with a zero-allocation fast path when both operands are nonnegative 31-bit
+// counted iterators (so m*n < 2^62 cannot overflow int64).
 func ComposeCountedIntIteratorsFast(m, n Value) Value {
-	if (m.Type^TypeCountedIntIter)|(n.Type^TypeCountedIntIter) == 0 && uint64(m.IntVal|n.IntVal) < (1<<31) {
-		m.IntVal *= n.IntVal
-		return m
+	if m.Type == TypeCountedIntIter && n.Type == TypeCountedIntIter && uint64(m.IntVal|n.IntVal) < (1<<31) {
+		return Value{Type: TypeCountedIntIter, IntVal: m.IntVal * n.IntVal}
 	}
-	return composeCountedIntIteratorsSlow(m, n)
+	return ComposeCountedIntIteratorsSlow(m, n)
 }
 
 //go:noinline
-func addCountedIntIteratorsSlow(m, n Value) Value {
+func AddCountedIntIteratorsSlow(m, n Value) Value {
 	if c := TryAddCountedIntIterators(m, n); c.Type != 0 {
 		return c
 	}
@@ -2183,15 +2242,34 @@ func addCountedIntIteratorsSlow(m, n Value) Value {
 	})
 }
 
-// AddCountedIntIteratorsFast adds two iterators (\f x -> m f (n f x)) with an
-// inlineable zero-allocation fast path when both operands are nonnegative
-// 62-bit counted iterators (so m+n cannot overflow int64).
+// AddCountedIntIteratorsFast adds two iterators (\f x -> m f (n f x)) with a
+// zero-allocation fast path when both operands are nonnegative 62-bit counted
+// iterators (so m+n cannot overflow int64).
 func AddCountedIntIteratorsFast(m, n Value) Value {
-	if (m.Type^TypeCountedIntIter)|(n.Type^TypeCountedIntIter) == 0 && uint64(m.IntVal|n.IntVal) < (1<<62) {
-		m.IntVal += n.IntVal
-		return m
+	if m.Type == TypeCountedIntIter && n.Type == TypeCountedIntIter && uint64(m.IntVal|n.IntVal) < (1<<62) {
+		return Value{Type: TypeCountedIntIter, IntVal: m.IntVal + n.IntVal}
 	}
-	return addCountedIntIteratorsSlow(m, n)
+	return AddCountedIntIteratorsSlow(m, n)
+}
+
+//go:noinline
+func SuccCountedIterOuterSlow(n Value) Value {
+	if n.Type == TypeCountedIntIter && n.IntVal < math.MaxInt64 {
+		return Value{Type: TypeCountedIntIter, IntVal: n.IntVal + 1}
+	}
+	return Func2(func(f, x Value) Value {
+		return Apply(f, Apply2(n, f, x))
+	})
+}
+
+//go:noinline
+func SuccCountedIterInnerSlow(n Value) Value {
+	if n.Type == TypeCountedIntIter && n.IntVal < math.MaxInt64 {
+		return Value{Type: TypeCountedIntIter, IntVal: n.IntVal + 1}
+	}
+	return Func2(func(f, x Value) Value {
+		return Apply2(n, f, Apply(f, x))
+	})
 }
 
 // ComposeCountedIntIterators preserves exact counted-iteration metadata across
@@ -2221,9 +2299,58 @@ func makeCountedIntPartial(count int64, fn Value) Value {
 		return Value{Type: TypeIntAddFunc, IntVal: int64(int32(uint32(count) * uint32(fn.IntVal)))}
 	}
 	return WithFunctionData(
-		Func(func(x Value) Value { return Int(CountedIntApply(count, fn, x.IntVal)) }),
+		Func(func(x Value) Value { return CountedIterApply(count, fn, x) }),
 		countedIntPartial{count: count, inner: fn},
 	)
+}
+
+// CountedIterApply evaluates callback^remaining(result) for remaining >= 0 on
+// any Value type. Nested counted-iterator partial applications flatten by
+// (g^m)^n(x) = g^(n*m)(x) when n*m fits in int64, preserving invocation order,
+// side effects and panic points identically. Pure additive Int32 endomorphisms
+// (TypeIntAddFunc) collapse in O(1) modulo-2^32 two's-complement arithmetic.
+func CountedIterApply(remaining int64, callback Value, result Value) Value {
+	if remaining == 0 {
+		return result
+	}
+	for remaining > 0 {
+		partial, ok := FunctionData[countedIntPartial](callback)
+		if !ok || partial.count < 0 {
+			break
+		}
+		if partial.count == 0 {
+			return result
+		}
+		if partial.count > math.MaxInt64/remaining {
+			break
+		}
+		remaining *= partial.count
+		callback = partial.inner
+	}
+	if callback.Type == TypeIntAddFunc {
+		return Int(int64(int32(uint32(result.IntVal) + uint32(remaining)*uint32(callback.IntVal))))
+	}
+	if native, ok := FunctionData[func(int64) int64](callback); ok {
+		v := result.IntVal
+		for ; remaining > 0; remaining-- {
+			v = native(v)
+		}
+		return Int(v)
+	}
+	if callback.Type == TypeFunctionData && callback.UnsafePtr != nil {
+		callback = (*functionData)(callback.UnsafePtr).function
+	}
+	if callback.Type == TypeFunc && callback.UnsafePtr != nil {
+		fn := *(*func(Value) Value)(unsafe.Pointer(&callback.UnsafePtr))
+		for ; remaining > 0; remaining-- {
+			result = fn(result)
+		}
+		return result
+	}
+	for ; remaining > 0; remaining-- {
+		result = Apply(callback, result)
+	}
+	return result
 }
 
 // CountedIntApply evaluates callback^remaining(result) for remaining >= 0.
@@ -2344,11 +2471,11 @@ func Apply2(f Value, arg1, arg2 Value) Value {
 		if arg1.Type == TypeIntAddFunc {
 			return Int(int64(int32(uint32(arg2.IntVal) + uint32(f.IntVal)*uint32(arg1.IntVal))))
 		}
-		return Int(CountedIntApply(f.IntVal, arg1, arg2.IntVal))
+		return CountedIterApply(f.IntVal, arg1, arg2)
 	case TypeFunctionData:
 		fd := (*functionData)(f.UnsafePtr)
 		if iter, ok := fd.data.(countedIntIter); ok && iter.count >= 0 {
-			return Int(CountedIntApply(iter.count, arg1, arg2.IntVal))
+			return CountedIterApply(iter.count, arg1, arg2)
 		}
 		return Apply2(fd.function, arg1, arg2)
 	case TypeFunc2:
@@ -2487,6 +2614,9 @@ func ArrayAccess(arr Value, index int) Value {
 	if arr.Type == TypeStringArray {
 		return Str((*(*[]string)(arr.UnsafePtr))[index])
 	}
+	if arr.Type == TypeFloatArray {
+		return Float((*(*[]float64)(arr.UnsafePtr))[index])
+	}
 	return (*(*[]Value)(arr.UnsafePtr))[index]
 }
 
@@ -2499,6 +2629,9 @@ func ArrayLength(arr Value) int {
 	}
 	if arr.Type == TypeStringArray {
 		return len(*(*[]string)(arr.UnsafePtr))
+	}
+	if arr.Type == TypeFloatArray {
+		return len(*(*[]float64)(arr.UnsafePtr))
 	}
 	return len(*(*[]Value)(arr.UnsafePtr))
 }
@@ -2743,22 +2876,10 @@ func Unbox[T any](v any) T {
 		return any(ArrayValues(val)).(T)
 	case []int64:
 		return any(UnboxIntArray(val)).(T)
+	case []float64:
+		return any(UnboxFloatArray(val)).(T)
 	case []string:
-		if val.Type == TypeStringArray {
-			if val.UnsafePtr == nil {
-				return any(make([]string, 0)).(T)
-			}
-			src := *(*[]string)(val.UnsafePtr)
-			out := make([]string, len(src))
-			copy(out, src)
-			return any(out).(T)
-		}
-		src := ArrayValues(val)
-		out := make([]string, len(src))
-		for i, v2 := range src {
-			out[i] = StrValue(v2)
-		}
-		return any(out).(T)
+		return any(UnboxStringArray(val)).(T)
 	case []any:
 		if val.Type == TypeInt32Array {
 			var src []int32
@@ -2790,6 +2911,17 @@ func Unbox[T any](v any) T {
 			res := make([]any, len(src))
 			for i, v2 := range src {
 				res[i] = Str(v2)
+			}
+			return any(res).(T)
+		}
+		if val.Type == TypeFloatArray {
+			var src []float64
+			if val.UnsafePtr != nil {
+				src = *(*[]float64)(val.UnsafePtr)
+			}
+			res := make([]any, len(src))
+			for i, v2 := range src {
+				res[i] = Float(v2)
 			}
 			return any(res).(T)
 		}
@@ -2873,6 +3005,8 @@ func boxSlow(val any) Value {
 		return Array(v)
 	case []string:
 		return StringArray(v)
+	case []float64:
+		return FloatArray(v)
 
 	case Value:
 		return v
@@ -3273,6 +3407,12 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 				strs = *(*[]string)(value.UnsafePtr)
 			}
 			return foreignDataKey{kind: 7, pointer: unsafe.Pointer(unsafe.SliceData(strs)), length: len(strs)}, true
+		case TypeFloatArray:
+			var floats []float64
+			if value.UnsafePtr != nil {
+				floats = *(*[]float64)(value.UnsafePtr)
+			}
+			return foreignDataKey{kind: 8, pointer: unsafe.Pointer(unsafe.SliceData(floats)), length: len(floats)}, true
 		case TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			return foreignDataKey{kind: value.Type + 100, pointer: value.UnsafePtr}, true
 		}
@@ -3323,7 +3463,7 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 				values = *(*[]Value)(value.UnsafePtr)
 			}
 			node.source = values
-		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray {
+		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray {
 			node.source = ArrayValues(value)
 		} else {
 			node.source = RecordToMap(value)
@@ -3371,7 +3511,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")

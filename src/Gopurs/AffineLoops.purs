@@ -5,12 +5,14 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldl)
+import Data.Foldable (all, any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.ExprContext (ExprContext, LocalEnv, TranslateExpr, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.GoFunctions (Parameters)
@@ -21,43 +23,64 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-data Increment = Constant Int
-type Recurrence = { counter :: String, accumulator :: String, increment :: Increment, reads :: Array TcoExpr }
+data Increment
+  = Constant Int
+  | InvariantParam String
+
+data BoundExpr
+  = BoundConst Int
+  | BoundParam String
+
+data LoopKind
+  = DownEqZero
+  | DownLteZero
+  | UpEq BoundExpr
+  | UpGte BoundExpr
+  | UpGt BoundExpr
+
+type Recurrence =
+  { counter :: String
+  , accumulator :: String
+  , kind :: LoopKind
+  , increment :: Increment
+  , reads :: Array TcoExpr
+  }
 
 -- Match the complete pure recurrence before changing its execution count. The
 -- original loop remains the fallback for zero, negative and wide entry values.
--- Unused global reads retain their first demand in source order. Generated
--- PureScript getters memoize initialization; foreign getters return a binding
--- materialized at package initialization (Printer/FfiBridge). Reading a Var
--- never invokes the function or Effect it may contain. Calls, accessors,
--- callbacks and effects are not admitted as reads.
+-- Supports countdown (`n == 0`, `n <= 0`, `n < 1`), count-up (`i == limit`,
+-- `i >= limit`, `i > limit`), constant literal deltas, and loop-invariant Int
+-- parameters (for limit and/or delta).
 wrap :: TranslateExpr -> ExprContext -> (TcoExpr -> Boolean) -> Parameters -> GoType -> TcoExpr -> GoExpr -> GoExpr
 wrap translate context self params result body original = case recognize self params body of
   Just recurrence | result == TypeInt64 ->
     let
       counter = GoVar (recurrence.counter <> "_loop")
       accumulator = GoVar (recurrence.accumulator <> "_loop")
-      positive = GoBinOp ">" counter (integer 0)
-      bounded = GoBinOp "<=" counter (integer top)
-      signed = GoBinOp "==" accumulator (cast "int64" (cast "int32" accumulator))
-      admitted = GoBinOp "&&" (GoBinOp "&&" positive bounded) signed
-      -- The counter, constant/divisor and seed fit signed Int32. Both the
-      -- constant sum and positive remainder-period products fit Int64.
-      -- IntMul intentionally has JS
-      -- Number rounding semantics, so it cannot implement this exact sum.
-      total = GoBinOp "+" accumulator (incrementSum counter recurrence.increment)
+      { admitted: loopAdmitted, countExpr, earlyZero } = loopGuards counter recurrence.kind
+      admitted = GoBinOp "&&" loopAdmitted (signed32 accumulator)
+      total = GoBinOp "+" accumulator (incrementSum countExpr recurrence.increment)
       value = cast "int64" (cast "int32" total)
-    in GoBlock [ GoIfElse admitted (emitReads translate context recurrence.reads <> [ GoReturn value ]) [], original ]
+      bodyStmts = case earlyZero of
+        Just zeroCond ->
+          [ GoIfElse zeroCond [ GoReturn accumulator ] []
+          , GoIfElse admitted (emitReads translate context recurrence.reads <> [ GoReturn value ]) []
+          , original
+          ]
+        Nothing ->
+          [ GoIfElse admitted (emitReads translate context recurrence.reads <> [ GoReturn value ]) []
+          , original
+          ]
+    in GoBlock bodyStmts
   _ -> RecordAffineLoops.wrap self params result body original
 
--- A small constant-increment wrapper stays under Go's inline budget (cost <= 80)
--- while the complete original loop stays out-of-line as a cold helper. Because
--- n >= 1 executes at least one IntAdd narrowing, modulo-2^32 two's-complement
--- arithmetic is exact for every int64 seed. Pure `Data.Unit.unit` reads are
--- omitted since reading the singleton unit value has no observable effect.
+-- A small wrapper stays under Go's inline budget (cost <= 80) while the
+-- complete original loop stays out-of-line as a cold helper. Because n >= 1
+-- executes at least one IntAdd narrowing, modulo-2^32 two's-complement
+-- arithmetic is exact for every int64 seed and delta.
 hot :: TranslateExpr -> ExprContext -> (TcoExpr -> Boolean) -> Parameters -> GoType -> TcoExpr -> GoExpr -> Maybe GoExpr
 hot translate context self params result body fallback = case recognize self params body of
-  Just { counter: counterName, accumulator: accName, increment: Constant delta, reads }
+  Just { counter: counterName, accumulator: accName, kind, increment, reads }
     | result == TypeInt64 ->
       let
         observableReads = Array.filter (not <<< isPureUnitRead) reads
@@ -65,12 +88,72 @@ hot translate context self params result body fallback = case recognize self par
         let
           counter = GoVar (counterName <> "_loop")
           accumulator = GoVar (accName <> "_loop")
-          admitted = GoBinOp "<" (cast "uint64" (GoBinOp "-" counter (GoInt 1))) (GoInt top)
-          total = GoBinOp "+" accumulator (GoBinOp "*" counter (integer delta))
-          value = cast "int64" (cast "int32" total)
-        in Just (GoBlock [ GoIfElse admitted (emitReads translate context observableReads <> [ GoReturn value ]) [], GoReturn fallback ])
+          readStmts = emitReads translate context observableReads
+        in case kind of
+          DownEqZero ->
+            let
+              admitted = GoBinOp "<" (cast "uint64" (GoBinOp "-" counter (GoInt 1))) (GoInt top)
+              total = GoBinOp "+" accumulator (incrementSum counter increment)
+              value = cast "int64" (cast "int32" total)
+            in Just (GoBlock [ GoIfElse admitted (readStmts <> [ GoReturn value ]) [], GoReturn fallback ])
+          DownLteZero ->
+            let
+              admitted = GoBinOp "<" (cast "uint64" (GoBinOp "-" counter (GoInt 1))) (GoInt top)
+              total = GoBinOp "+" accumulator (incrementSum counter increment)
+              value = cast "int64" (cast "int32" total)
+            in Just (GoBlock
+              [ GoIfElse (GoBinOp "<=" counter (integer 0)) [ GoReturn accumulator ] []
+              , GoIfElse admitted (readStmts <> [ GoReturn value ]) []
+              , GoReturn fallback
+              ])
+          _ ->
+            let
+              { admitted, countExpr, earlyZero } = loopGuards counter kind
+              total = GoBinOp "+" accumulator (incrementSum countExpr increment)
+              value = cast "int64" (cast "int32" total)
+              early = case earlyZero of
+                Just zeroCond -> [ GoIfElse zeroCond [ GoReturn accumulator ] [] ]
+                Nothing -> []
+            in Just (GoBlock (early <> [ GoIfElse admitted (readStmts <> [ GoReturn value ]) [], GoReturn fallback ]))
       else Nothing
   _ -> Nothing
+
+loopGuards :: GoExpr -> LoopKind -> { admitted :: GoExpr, countExpr :: GoExpr, earlyZero :: Maybe GoExpr }
+loopGuards counter = case _ of
+  DownEqZero ->
+    { admitted: GoBinOp "&&" (GoBinOp ">" counter (integer 0)) (GoBinOp "<=" counter (integer top))
+    , countExpr: counter
+    , earlyZero: Nothing
+    }
+  DownLteZero ->
+    { admitted: GoBinOp "&&" (GoBinOp ">" counter (integer 0)) (GoBinOp "<=" counter (integer top))
+    , countExpr: counter
+    , earlyZero: Just (GoBinOp "<=" counter (integer 0))
+    }
+  UpEq bound ->
+    let lim = boundGoExpr bound
+        cnt = GoBinOp "-" lim counter
+        admitted = GoBinOp "&&" (GoBinOp "&&" (signed32 counter) (signed32 lim)) (GoBinOp "<" counter lim)
+    in { admitted, countExpr: cnt, earlyZero: Just (GoBinOp "==" counter lim) }
+  UpGte bound ->
+    let lim = boundGoExpr bound
+        cnt = GoBinOp "-" lim counter
+        admitted = GoBinOp "&&" (GoBinOp "&&" (signed32 counter) (signed32 lim)) (GoBinOp "<" counter lim)
+    in { admitted, countExpr: cnt, earlyZero: Just (GoBinOp ">=" counter lim) }
+  UpGt bound ->
+    let lim = boundGoExpr bound
+        cnt = GoBinOp "+" (GoBinOp "-" lim counter) (integer 1)
+        -- Require lim < MaxInt32 so the final `counter + 1` exits without int32 wrap.
+        admitted = GoBinOp "&&" (GoBinOp "&&" (signed32 counter) (GoBinOp "&&" (signed32 lim) (GoBinOp "<" lim (integer top)))) (GoBinOp "<=" counter lim)
+    in { admitted, countExpr: cnt, earlyZero: Just (GoBinOp ">" counter lim) }
+
+boundGoExpr :: BoundExpr -> GoExpr
+boundGoExpr = case _ of
+  BoundConst k -> integer k
+  BoundParam name -> GoVar (name <> "_loop")
+
+signed32 :: GoExpr -> GoExpr
+signed32 value = GoBinOp "==" value (cast "int64" (cast "int32" value))
 
 isPureUnitRead :: TcoExpr -> Boolean
 isPureUnitRead expr = case syntax expr of
@@ -79,34 +162,34 @@ isPureUnitRead expr = case syntax expr of
 
 recognize :: (TcoExpr -> Boolean) -> Parameters -> TcoExpr -> Maybe Recurrence
 recognize self params body = do
-  Tuple first second <- case params of
-    [ Tuple first TypeInt64, Tuple second TypeInt64 ] | first /= second -> Just (Tuple first second)
-    _ -> Nothing
+  guard (Array.length params >= 2)
+  guard (all (\(Tuple _ ty) -> ty == TypeInt64) params)
+  let names = map fst params
+  guard (Array.length (Array.nub names) == Array.length names)
   branch <- case syntax body of
     Syn.Branch branches step -> case NEA.toArray branches of
       [ Pair condition seed ] -> Just { condition, seed, step }
       _ -> Nothing
     _ -> Nothing
-  counter <- case syntax branch.condition of
-    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpEq) left right)
-      | literal 0 right -> localName left
-      | literal 0 left -> localName right
-    _ -> Nothing
-  guard (counter == first || counter == second)
-  let accumulator = if counter == first then second else first
-  guard (local accumulator branch.seed)
+  accumulator <- localName branch.seed
+  guard (Array.elem accumulator names)
   prefix <- strictReads 64 branch.step
   args <- case syntax prefix.body of
     Syn.App target args | self target -> Just (NEA.toArray args)
     Syn.UncurriedApp target args | self target -> Just args
     _ -> Nothing
-  Tuple nextCounter nextAccumulator <- case args of
-    [ a, b ] -> Just (if counter == first then Tuple a b else Tuple b a)
-    _ -> Nothing
-  guard (case syntax nextCounter of
-    Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) left right) -> local counter left && literal 1 right
-    _ -> false)
-  operand <- case syntax nextAccumulator of
+  guard (Array.length args == Array.length params)
+  let pairs = Array.zip names args
+  accArg <- map snd (Array.find (\(Tuple n _) -> n == accumulator) pairs)
+  -- Identify counter and invariant parameters from the recursive call arguments.
+  { counter, isUp } <- findCounter accumulator pairs
+  let invariants :: Set String
+      invariants = Set.fromFoldable $ Array.mapMaybe (\(Tuple n arg) ->
+        if n /= counter && n /= accumulator && local n arg then Just n else Nothing) pairs
+  -- Every parameter other than counter and accumulator must be loop-invariant.
+  guard (Set.size invariants == Array.length params - 2)
+  kind <- recognizeCondition counter isUp invariants branch.condition
+  operand <- case syntax accArg of
     Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpAdd) left right)
       | local accumulator left -> Just right
       | local accumulator right -> Just left
@@ -115,12 +198,71 @@ recognize self params body = do
   -- operand. The other operand and counter update are already proven pure;
   -- these demands therefore follow the step prefix in either argument order.
   suffix <- strictReads (64 - Array.length prefix.reads) operand
-  constant <- intLiteral suffix.body
-  guard (constant >= bottom && constant <= top)
-  pure { counter, accumulator, increment: Constant constant, reads: prefix.reads <> suffix.reads }
+  increment <- case intLiteral suffix.body of
+    Just constant | constant >= bottom && constant <= top -> Just (Constant constant)
+    _ -> do
+      paramName <- localName suffix.body
+      guard (Set.member paramName invariants)
+      pure (InvariantParam paramName)
+  pure { counter, accumulator, kind, increment, reads: prefix.reads <> suffix.reads }
+
+findCounter :: String -> Array (Tuple String TcoExpr) -> Maybe { counter :: String, isUp :: Boolean }
+findCounter accumulator pairs =
+  let
+    candidates = Array.mapMaybe (\(Tuple n arg) ->
+      if n == accumulator then Nothing
+      else case syntax arg of
+        Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) left right)
+          | local n left && literal 1 right -> Just { counter: n, isUp: false }
+        Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpAdd) left right)
+          | (local n left && literal 1 right) || (literal 1 left && local n right) -> Just { counter: n, isUp: true }
+        _ -> Nothing) pairs
+  in case candidates of
+    [ single ] -> Just single
+    _ -> Nothing
+
+recognizeCondition :: String -> Boolean -> Set String -> TcoExpr -> Maybe LoopKind
+recognizeCondition counter isUp invariants expr = case syntax expr of
+  Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd op) left right) ->
+    if not isUp then case op of
+      Syn.OpEq | (local counter left && literal 0 right) || (literal 0 left && local counter right) ->
+        Just DownEqZero
+      Syn.OpLte | local counter left && literal 0 right -> Just DownLteZero
+      Syn.OpGte | literal 0 left && local counter right -> Just DownLteZero
+      Syn.OpLt | local counter left && literal 1 right -> Just DownLteZero
+      Syn.OpGt | literal 1 left && local counter right -> Just DownLteZero
+      _ -> Nothing
+    else
+      let
+        boundOf e = case intLiteral e of
+          Just k | k >= bottom && k <= top -> Just (BoundConst k)
+          _ -> do
+            p <- localName e
+            guard (Set.member p invariants)
+            pure (BoundParam p)
+      in case op of
+        Syn.OpEq ->
+          let eqBound e = case boundOf e of
+                Just (BoundConst k) | k <= 0 -> Nothing
+                other -> UpEq <$> other
+          in if local counter left then eqBound right
+            else if local counter right then eqBound left
+            else Nothing
+        Syn.OpGte ->
+          if local counter left then UpGte <$> boundOf right else Nothing
+        Syn.OpLte ->
+          if local counter right then UpGte <$> boundOf left else Nothing
+        Syn.OpGt ->
+          if local counter left then UpGt <$> boundOf right else Nothing
+        Syn.OpLt ->
+          if local counter right then UpGt <$> boundOf left else Nothing
+        _ -> Nothing
+  _ -> Nothing
 
 incrementSum :: GoExpr -> Increment -> GoExpr
-incrementSum counter (Constant value) = GoBinOp "*" counter (integer value)
+incrementSum countExpr = case _ of
+  Constant value -> GoBinOp "*" countExpr (integer value)
+  InvariantParam name -> GoBinOp "*" countExpr (GoVar (name <> "_loop"))
 
 -- Match the whole suffix, including every local level, before discarding a
 -- binding. Locals, projections and arbitrary initializers keep the old loop.

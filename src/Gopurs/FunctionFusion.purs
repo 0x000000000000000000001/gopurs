@@ -2,18 +2,29 @@ module Gopurs.FunctionFusion
   ( optimizeFunctionProducers
   , iteratorWorkerGuard
   , countedProducerHot
+  , BaseGuard
+  , CountedExpr
+  , CountedSummary
+  , analyzeCountedCombinators
+  , countedCombinatorHot
   , intAddFuncDelta
   , countedWorkerCallCount
   , countedCompositionOperands
   , countedAdditionOperands
+  , countedSuccOperand
+  , isZeroIterator
+  , isOneIterator
+  , isEndoIteratorType
+  , isIntEndoIteratorCall
   ) where
 
 import Prelude hiding (one)
 
-import Control.Alternative (guard)
+import Control.Alternative (guard, (<|>))
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (foldl)
+import Data.Foldable (all, foldl)
+import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
@@ -21,10 +32,11 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
-import Gopurs.ExprAnalysis (unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext)
+import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
+import Gopurs.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, unwrapTcoExpr)
+import Gopurs.ExprContext (ExprContext, ModuleFunctions)
 import Gopurs.GoAst (GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.GoFunctions (Parameters)
 import Gopurs.WorkerNames as WorkerNames
@@ -38,18 +50,26 @@ import PureScript.Backend.Optimizer.Syntax as Syn
 
 type LocalRef = Tuple (Maybe Ident) Level
 type Group = BackendBindingGroup Ident NeutralExpr
+
+data BaseGuard = ZeroExact | ZeroOrLess
+
+derive instance Eq BaseGuard
+
 type Producer =
-  { counter :: LocalRef
+  { elemTy :: ExprType
+  , baseGuard :: BaseGuard
+  , counter :: LocalRef
   , callback :: LocalRef
   , seed :: LocalRef
   , body :: NeutralExpr
   }
 
 -- Run after PBO and before TCO. A nonnegative recursive function producer
--- can capture its count instead of constructing a chain of closures. Its
--- callback still runs only when the returned function is applied. Keeping a
--- branch before that function preserves the producer's public arity and its
--- original negative path, including evaluation before a partial application.
+-- (monomorphic Int, polymorphic forall a, or any concrete element type) can
+-- capture its count instead of constructing a chain of closures. Its callback
+-- still runs only when the returned function is applied. Keeping a branch
+-- before that function preserves the producer's public arity and its original
+-- negative path (for n == 0), including evaluation before partial application.
 optimizeFunctionProducers :: BackendModule -> BackendModule
 optimizeFunctionProducers mod =
   let
@@ -72,7 +92,7 @@ rewriteGroup moduleName identities acc group = case group.bindings of
       let
         worker = WorkerNames.fresh "__gopurs_counted_function_" name acc.names
         qualifiedWorker = Qualified (Just moduleName) worker
-        workerGroup = { recursive: true, bindings: [ Tuple worker (iteratorWorker qualifiedWorker) ] }
+        workerGroup = { recursive: true, bindings: [ Tuple worker (iteratorWorker producer.elemTy qualifiedWorker) ] }
         originalGroup = group { bindings = [ Tuple name (compactProducer qualifiedWorker producer) ] }
       in
         { names: WorkerNames.reserve worker acc.names
@@ -82,40 +102,63 @@ rewriteGroup moduleName identities acc group = case group.bindings of
   _ -> acc { bindings = Array.snoc acc.bindings group }
 
 -- Admission proves the complete recurrence before any worker is allocated or
--- emitted: identity at zero, decrement by one, then callback(previous f seed).
+-- emitted: identity at zero (or <= 0), decrement by one, then either
+-- callback(previous f seed) or previous f (callback seed).
 recognize :: ModuleName -> Set Ident -> Ident -> NeutralExpr -> Maybe Producer
 recognize current identities name expr = do
-  guard (annotation expr == Just producerType)
-  lambda <- abstractions producerType expr
+  outerTy <- annotation expr
+  elemTy <- extractProducerElemType outerTy
+  let pTy = producerTypeOf elemTy
+      fTy = functionTypeOf elemTy
+      cbTy = callbackTypeOf elemTy
+  lambda <- abstractions pTy expr
   counter <- one lambda.args
-  branch <- zeroCase counter lambda.body
-  guard (identitySeed current identities branch.seed)
-  previous <- recursiveStep current name counter branch.step
-  returned <- callbackChain previous.level previous.continuation
-  pure { counter, callback: returned.callback, seed: returned.seed, body: lambda.body }
+  branch <- zeroCase fTy counter lambda.body
+  guard (identitySeed elemTy current identities branch.seed)
+  previous <- recursiveStep pTy fTy current name counter branch.step
+  returned <- callbackChain elemTy cbTy fTy previous.level previous.continuation
+  pure
+    { elemTy
+    , baseGuard: branch.guardKind
+    , counter
+    , callback: returned.callback
+    , seed: returned.seed
+    , body: lambda.body
+    }
 
-type ZeroCase = { seed :: NeutralExpr, step :: NeutralExpr }
+extractProducerElemType :: ExprType -> Maybe ExprType
+extractProducerElemType ty = case normalize ty of
+  Func [ Int, Func [ a ] b, c ] d | a == b && b == c && c == d -> Just a
+  _ -> Nothing
 
-zeroCase :: LocalRef -> NeutralExpr -> Maybe ZeroCase
-zeroCase counter body = do
-  branch <- case at functionType body of
+type ZeroCase = { guardKind :: BaseGuard, seed :: NeutralExpr, step :: NeutralExpr }
+
+zeroCase :: ExprType -> LocalRef -> NeutralExpr -> Maybe ZeroCase
+zeroCase fTy counter body = do
+  branch <- case at fTy body of
     Just (Branch branches step) -> case NEA.toArray branches of
       [ Pair condition seed ] -> Just { condition, seed, step }
       _ -> Nothing
     _ -> Nothing
-  Tuple left right <- case at Boolean branch.condition of
-    Just (PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpEq) left right)) -> Just (Tuple left right)
+  guardKind <- case at Boolean branch.condition of
+    Just (PrimOp (Syn.Op2 (Syn.OpIntOrd op) left right)) -> case op of
+      Syn.OpEq | (local Int counter left && literal 0 right) || (literal 0 left && local Int counter right) ->
+        Just ZeroExact
+      Syn.OpLte | local Int counter left && literal 0 right -> Just ZeroOrLess
+      Syn.OpGte | literal 0 left && local Int counter right -> Just ZeroOrLess
+      Syn.OpLt | local Int counter left && literal 1 right -> Just ZeroOrLess
+      Syn.OpGt | literal 1 left && local Int counter right -> Just ZeroOrLess
+      _ -> Nothing
     _ -> Nothing
-  guard ((local Int counter left && literal 0 right) || (literal 0 left && local Int counter right))
-  pure { seed: branch.seed, step: branch.step }
+  pure { guardKind, seed: branch.seed, step: branch.step }
 
-recursiveStep :: ModuleName -> Ident -> LocalRef -> NeutralExpr -> Maybe { level :: Level, continuation :: NeutralExpr }
-recursiveStep current name counter expr = do
-  step <- case at functionType expr of
+recursiveStep :: ExprType -> ExprType -> ModuleName -> Ident -> LocalRef -> NeutralExpr -> Maybe { level :: Level, continuation :: NeutralExpr }
+recursiveStep pTy fTy current name counter expr = do
+  step <- case at fTy expr of
     Just (Let _ previous built continuation) -> Just { previous, built, continuation }
     _ -> Nothing
-  built <- application functionType step.built
-  qualified <- case at producerType built.head of
+  built <- application fTy step.built
+  qualified <- case at pTy built.head of
     Just (Var qualifiedName) -> Just qualifiedName
     _ -> Nothing
   guard (sameBinding current name qualified)
@@ -126,38 +169,55 @@ recursiveStep current name counter expr = do
   guard (local Int counter n && literal 1 amount)
   pure { level: step.previous, continuation: step.continuation }
 
-callbackChain :: Level -> NeutralExpr -> Maybe { callback :: LocalRef, seed :: LocalRef }
-callbackChain previous continuation = do
-  returned <- abstractions functionType continuation
+callbackChain :: ExprType -> ExprType -> ExprType -> Level -> NeutralExpr -> Maybe { callback :: LocalRef, seed :: LocalRef }
+callbackChain elemTy cbTy fTy previous continuation = do
+  returned <- abstractions fTy continuation
   Tuple callback seed <- two returned.args
-  applied <- application Int returned.body
-  guard (local callbackType callback applied.head)
-  inner <- one applied.args
-  nested <- application Int inner
-  guard (case at functionType nested.head of
+  applied <- application elemTy returned.body
+  outerFirst applied callback seed <|> innerFirst applied callback seed
+  where
+  -- f (prev f x)
+  outerFirst applied callback seed = do
+    guard (local cbTy callback applied.head)
+    inner <- one applied.args
+    nested <- application elemTy inner
+    guard (isPrev nested.head)
+    Tuple passedCallback passedSeed <- two nested.args
+    guard (local cbTy callback passedCallback && local elemTy seed passedSeed)
+    pure { callback, seed }
+
+  -- prev f (f x) — observationally identical in strict call-by-value
+  innerFirst applied callback seed = do
+    guard (isPrev applied.head)
+    Tuple passedCallback inner <- two applied.args
+    guard (local cbTy callback passedCallback)
+    nested <- application elemTy inner
+    guard (local cbTy callback nested.head)
+    passedSeed <- one nested.args
+    guard (local elemTy seed passedSeed)
+    pure { callback, seed }
+
+  isPrev expr = case at fTy expr of
     Just (Local _ level) -> level == previous
-    _ -> false)
-  Tuple passedCallback passedSeed <- two nested.args
-  guard (local callbackType callback passedCallback && local Int seed passedSeed)
-  pure { callback, seed }
+    _ -> false
 
 sameBinding :: ModuleName -> Ident -> Qualified Ident -> Boolean
 sameBinding current ident (Qualified moduleName found) =
   ident == found && (moduleName == Nothing || moduleName == Just current)
 
-identitySeed :: ModuleName -> Set Ident -> NeutralExpr -> Boolean
-identitySeed current identities seed = case at functionType seed of
+identitySeed :: ExprType -> ModuleName -> Set Ident -> NeutralExpr -> Boolean
+identitySeed elemTy current identities seed = case at (functionTypeOf elemTy) seed of
   Just (Var qualified@(Qualified _ ident)) -> sameBinding current ident qualified && Set.member ident identities
   _ -> isIdentity seed
 
-callbackType :: ExprType
-callbackType = Func [ Int ] Int
+callbackTypeOf :: ExprType -> ExprType
+callbackTypeOf elemTy = Func [ elemTy ] elemTy
 
-functionType :: ExprType
-functionType = Func [ callbackType, Int ] Int
+functionTypeOf :: ExprType -> ExprType
+functionTypeOf elemTy = Func [ callbackTypeOf elemTy, elemTy ] elemTy
 
-producerType :: ExprType
-producerType = Func [ Int, callbackType, Int ] Int
+producerTypeOf :: ExprType -> ExprType
+producerTypeOf elemTy = Func [ Int, callbackTypeOf elemTy, elemTy ] elemTy
 
 typed :: ExprType -> NeutralExpr -> NeutralExpr
 typed ty = NeutralExpr <<< Typed ty
@@ -168,37 +228,49 @@ reference ty (Tuple ident level) = typed ty (NeutralExpr (Local ident level))
 integer :: Int -> NeutralExpr
 integer value = typed Int (NeutralExpr (Lit (LitInt value)))
 
-workerCall :: Qualified Ident -> NeutralExpr -> NeutralExpr -> NeutralExpr -> NeutralExpr
-workerCall worker count callback seed = typed Int
-  (NeutralExpr (App (typed producerType (NeutralExpr (Var worker))) (NEA.cons' count [ callback, seed ])))
+workerCall :: ExprType -> Qualified Ident -> NeutralExpr -> NeutralExpr -> NeutralExpr -> NeutralExpr
+workerCall elemTy worker count callback seed = typed elemTy
+  (NeutralExpr (App (typed (producerTypeOf elemTy) (NeutralExpr (Var worker))) (NEA.cons' count [ callback, seed ])))
 
 compactProducer :: Qualified Ident -> Producer -> NeutralExpr
 compactProducer worker producer =
   let
+    elemTy = producer.elemTy
+    cbTy = callbackTypeOf elemTy
+    fTy = functionTypeOf elemTy
+    pTy = producerTypeOf elemTy
     count = reference Int producer.counter
-    condition = typed Boolean (NeutralExpr (PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) count (integer 0))))
-    loop = workerCall worker count (reference callbackType producer.callback) (reference Int producer.seed)
-    compact = typed functionType (NeutralExpr (Abs (NEA.cons' producer.callback [ producer.seed ]) loop))
-    -- Preserve the entire negative path before the returned lambda, including
-    -- its divergence and the evaluation boundary of a partial application.
-    body = typed functionType (NeutralExpr (Branch (NEA.singleton (Pair condition compact)) producer.body))
-  in typed producerType (NeutralExpr (Abs (NEA.singleton producer.counter) body))
+    loop = workerCall elemTy worker count (reference cbTy producer.callback) (reference elemTy producer.seed)
+    compact = typed fTy (NeutralExpr (Abs (NEA.cons' producer.callback [ producer.seed ]) loop))
+    identityFn = typed fTy (NeutralExpr (Abs (NEA.cons' producer.callback [ producer.seed ]) (reference elemTy producer.seed)))
+    body = case producer.baseGuard of
+      ZeroExact ->
+        -- Preserve the entire negative path before the returned lambda, including
+        -- its divergence and the evaluation boundary of a partial application.
+        let condition = typed Boolean (NeutralExpr (PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) count (integer 0))))
+        in typed fTy (NeutralExpr (Branch (NEA.singleton (Pair condition compact)) producer.body))
+      ZeroOrLess ->
+        let condition = typed Boolean (NeutralExpr (PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpLte) count (integer 0))))
+        in typed fTy (NeutralExpr (Branch (NEA.singleton (Pair condition identityFn)) compact))
+  in typed pTy (NeutralExpr (Abs (NEA.singleton producer.counter) body))
 
-iteratorWorker :: Qualified Ident -> NeutralExpr
-iteratorWorker worker =
+iteratorWorker :: ExprType -> Qualified Ident -> NeutralExpr
+iteratorWorker elemTy worker =
   let
+    cbTy = callbackTypeOf elemTy
+    pTy = producerTypeOf elemTy
     counter = Tuple (Just (Ident "remaining")) (Level 0)
     callback = Tuple (Just (Ident "callback")) (Level 1)
     seed = Tuple (Just (Ident "result")) (Level 2)
     count = reference Int counter
-    fn = reference callbackType callback
-    result = reference Int seed
+    fn = reference cbTy callback
+    result = reference elemTy seed
     done = typed Boolean (NeutralExpr (PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpEq) count (integer 0))))
     nextCount = typed Int (NeutralExpr (PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) count (integer 1))))
-    nextResult = typed Int (NeutralExpr (App fn (NEA.singleton result)))
-    recurse = workerCall worker nextCount fn nextResult
-    body = typed Int (NeutralExpr (Branch (NEA.singleton (Pair done result)) recurse))
-  in typed producerType (NeutralExpr (Abs (NEA.cons' counter [ callback, seed ]) body))
+    nextResult = typed elemTy (NeutralExpr (App fn (NEA.singleton result)))
+    recurse = workerCall elemTy worker nextCount fn nextResult
+    body = typed elemTy (NeutralExpr (Branch (NEA.singleton (Pair done result)) recurse))
+  in typed pTy (NeutralExpr (Abs (NEA.cons' counter [ callback, seed ]) body))
 
 -- Arrow grouping is irrelevant to this pattern. Representation-changing
 -- annotations, dictionary constraints and opaque base expressions are not.
@@ -289,15 +361,56 @@ tcoIntLiteral expected expr = case unwrapTcoExpr expr of
   Syn.Lit (LitInt found) -> found == expected
   _ -> false
 
--- Structural recognition of the counted-function iterator worker so
--- ModuleWorkers can dispatch nonnegative counts through CountedIntApply while
--- keeping the original loop intact for negative counts.
+-- Strict TAST gate for 2-argument endo-iterators `(t -> t) -> t -> t` (where
+-- `t` is any concrete type or type variable). Prevents polymorphic higher-order
+-- functions like `foldMap :: (a -> m) -> f a -> m` or `over`/`traverse` from
+-- ever emitting dead counted-iterator tag checks.
+isEndoIteratorType :: Maybe FunctionType -> Boolean
+isEndoIteratorType = case _ of
+  Just { fArgs: [ fnArg, xArg ], fRet } ->
+    case normalize fnArg of
+      Func [ a ] b ->
+        let na = normalize a
+        in na == normalize b && na == normalize xArg && na == normalize fRet
+      _ -> false
+  _ -> false
+
+-- Strict TAST gate for call sites applying a boxed function to `(IntAddFunc, seed)`.
+-- Emits the inline TypeCountedIntIter fast path only when both the seed and
+-- callee types are compatible with `(Int -> Int) -> Int -> Int`.
+isIntEndoIteratorCall :: ExprType -> Array ExprType -> Boolean
+isIntEndoIteratorCall fnTy argTys = case argTys of
+  [ cbTy, seedTy ] ->
+    let
+      isIntLike = case _ of
+        Int -> true
+        TypeVar _ -> true
+        _ -> false
+      cbOk = case normalize cbTy of
+        Func [ a ] b -> isIntLike a && isIntLike b
+        Any -> true
+        _ -> false
+      fnOk = case normalize fnTy of
+        Func [ Func [ a ] b, c ] d -> isIntLike a && isIntLike b && isIntLike c && isIntLike d
+        Any -> true
+        TypeVar _ -> true
+        _ -> false
+    in cbOk && isIntLike seedTy && fnOk
+  _ -> false
+
+-- Structural recognition of counted-iterator tail loops (both `(n, f, x)` and
+-- `Data.Function.applyN`-style `(f, n, x)`, both monomorphic `Int` and
+-- polymorphic `Value`, and both `n == 0` and `n <= 0`/`n < 1`).
 iteratorWorkerGuard :: String -> Parameters -> GoType -> TcoExpr -> Maybe GoExpr
 iteratorWorkerGuard workerIdent params resultType body = do
-  guard (resultType == TypeInt64)
-  { rem, cb, res } <- case params of
-    [ Tuple rem TypeInt64, Tuple cb TypeValue, Tuple res TypeInt64 ]
-      | rem /= cb && rem /= res && cb /= res -> Just { rem, cb, res }
+  guard (resultType == TypeInt64 || resultType == TypeValue)
+  { rem, cb, res, countFirst } <- case params of
+    [ Tuple rem TypeInt64, Tuple cb TypeValue, Tuple res rTy ]
+      | rTy == resultType && rem /= cb && rem /= res && cb /= res ->
+        Just { rem, cb, res, countFirst: true }
+    [ Tuple cb TypeValue, Tuple rem TypeInt64, Tuple res rTy ]
+      | rTy == resultType && rem /= cb && rem /= res && cb /= res ->
+        Just { rem, cb, res, countFirst: false }
     _ -> Nothing
   { cond, base, step } <- case unwrapTcoExpr body of
     Syn.Branch branches step -> case NEA.toArray branches of
@@ -305,19 +418,25 @@ iteratorWorkerGuard workerIdent params resultType body = do
       _ -> Nothing
     _ -> Nothing
   guard (tcoLocalName base == Just res)
-  guard case unwrapTcoExpr cond of
-    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpEq) left right) ->
-      (tcoLocalName left == Just rem && tcoIntLiteral 0 right)
-        || (tcoIntLiteral 0 left && tcoLocalName right == Just rem)
-    _ -> false
+  guardKind <- case unwrapTcoExpr cond of
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd op) left right) -> case op of
+      Syn.OpEq | (tcoLocalName left == Just rem && tcoIntLiteral 0 right)
+        || (tcoIntLiteral 0 left && tcoLocalName right == Just rem) -> Just ZeroExact
+      Syn.OpLte | tcoLocalName left == Just rem && tcoIntLiteral 0 right -> Just ZeroOrLess
+      Syn.OpGte | tcoIntLiteral 0 left && tcoLocalName right == Just rem -> Just ZeroOrLess
+      Syn.OpLt | tcoLocalName left == Just rem && tcoIntLiteral 1 right -> Just ZeroOrLess
+      Syn.OpGt | tcoIntLiteral 1 left && tcoLocalName right == Just rem -> Just ZeroOrLess
+      _ -> Nothing
+    _ -> Nothing
   let Tuple head spine = collectGoSpine step
       args = getGoSpineArgs spine
   guard case unwrapTcoExpr head of
     Syn.Var (Qualified _ (Ident target)) -> sanitizeName target == workerIdent
     _ -> false
-  { dec, cbArg, nextRes } <- case args of
-    [ dec, cbArg, nextRes ] -> Just { dec, cbArg, nextRes }
-    _ -> Nothing
+  { dec, cbArg, nextRes } <- case args, countFirst of
+    [ dec, cbArg, nextRes ], true -> Just { dec, cbArg, nextRes }
+    [ cbArg, dec, nextRes ], false -> Just { dec, cbArg, nextRes }
+    _, _ -> Nothing
   guard (tcoLocalName cbArg == Just cb)
   guard case unwrapTcoExpr dec of
     Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) left right) ->
@@ -332,10 +451,68 @@ iteratorWorkerGuard workerIdent params resultType body = do
   let remVar = GoVar (rem <> "_loop")
       cbVar = GoVar (cb <> "_loop")
       resVar = GoVar (res <> "_loop")
-  pure $ GoIfElse
-    (GoBinOp ">=" remVar (GoCall (GoVar "int64") [ GoInt 0 ]))
-    [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntApply") [ remVar, cbVar, resVar ]) ]
-    []
+      helperName = if resultType == TypeInt64 then "CountedIntApply" else "CountedIterApply"
+      applyCall = GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") helperName) [ remVar, cbVar, resVar ])
+  pure case guardKind of
+    ZeroExact ->
+      GoIfElse (GoBinOp ">=" remVar (GoCall (GoVar "int64") [ GoInt 0 ])) [ applyCall ] []
+    ZeroOrLess ->
+      GoBlock
+        [ GoIfElse (GoBinOp "<=" remVar (GoCall (GoVar "int64") [ GoInt 0 ])) [ GoReturn resVar ] []
+        , applyCall
+        ]
+
+-- Recognize elementary counted iterators: `\_ x -> x` (0) and `\f x -> f x` (1).
+isZeroIterator :: Array String -> TcoExpr -> Boolean
+isZeroIterator params body = case two params of
+  Just (Tuple _ xParam) -> tcoLocalName body == Just xParam
+  Nothing -> false
+
+isOneIterator :: Array String -> TcoExpr -> Boolean
+isOneIterator params body = case two params of
+  Just (Tuple fParam xParam) ->
+    let Tuple head spine = collectGoSpine body
+        args = getGoSpineArgs spine
+    in tcoLocalName head == Just fParam && case one args of
+      Just arg -> tcoLocalName arg == Just xParam
+      Nothing -> false
+  Nothing -> false
+
+-- Recognize successor combinators `\f x -> f (n f x)` (outerFirst = true) and
+-- `\f x -> n f (f x)` (outerFirst = false) where n is a bound Value local.
+countedSuccOperand :: ExprContext -> Array String -> TcoExpr -> Maybe (Tuple GoExpr Boolean)
+countedSuccOperand context params body = do
+  Tuple fParam xParam <- two params
+  let Tuple outerHead outerSpine = collectGoSpine body
+      outerArgs = getGoSpineArgs outerSpine
+  outerFirst fParam xParam outerHead outerArgs <|> innerFirst fParam xParam outerHead outerArgs
+  where
+  lookupIter fParam xParam expr = do
+    key <- tcoLocalName expr
+    binding <- Map.lookup key context.bound
+    guard (binding.goType == TypeValue && binding.name /= fParam && binding.name /= xParam)
+    pure (GoVar binding.name)
+
+  outerFirst fParam xParam outerHead outerArgs = do
+    guard (tcoLocalName outerHead == Just fParam)
+    innerApp <- one outerArgs
+    let Tuple innerHead innerSpine = collectGoSpine innerApp
+        innerArgs = getGoSpineArgs innerSpine
+    nExpr <- lookupIter fParam xParam innerHead
+    Tuple fArg xArg <- two innerArgs
+    guard (tcoLocalName fArg == Just fParam && tcoLocalName xArg == Just xParam)
+    pure (Tuple nExpr true)
+
+  innerFirst fParam xParam outerHead outerArgs = do
+    nExpr <- lookupIter fParam xParam outerHead
+    Tuple fArg innerApp <- two outerArgs
+    guard (tcoLocalName fArg == Just fParam)
+    let Tuple innerHead innerSpine = collectGoSpine innerApp
+        innerArgs = getGoSpineArgs innerSpine
+    guard (tcoLocalName innerHead == Just fParam)
+    xArg <- one innerArgs
+    guard (tcoLocalName xArg == Just xParam)
+    pure (Tuple nExpr false)
 
 -- Recognize the two-argument closure emitted by compactProducer around a
 -- module-local counted iterator worker so CountedIntIterator can attach its
@@ -353,7 +530,8 @@ countedWorkerCallCount context params body = do
   guard isLocal
   guard (String.contains (Pattern "__gopurs_counted_function_") workerName)
   info <- Map.lookup (sanitizeName workerName) context.moduleFunctions
-  guard (info.fArgs == [ TypeInt64, TypeValue, TypeInt64 ] && info.fRet == TypeInt64)
+  guard ((info.fArgs == [ TypeInt64, TypeValue, TypeInt64 ] && info.fRet == TypeInt64)
+    || (info.fArgs == [ TypeInt64, TypeValue, TypeValue ] && info.fRet == TypeValue))
   { countExpr, fArg, xArg } <- case args of
     [ countExpr, fArg, xArg ] -> Just { countExpr, fArg, xArg }
     _ -> Nothing
@@ -364,9 +542,7 @@ countedWorkerCallCount context params body = do
   pure (GoVar binding.name)
 
 -- Recognize higher-order iterator composition (\f x -> m (n f) x) where m and
--- n are already-evaluated local values. ComposeCountedIntIterators checks at
--- runtime whether both carry nonnegative counted-iterator metadata and falls
--- back to the original closure otherwise.
+-- n are already-evaluated local values.
 countedCompositionOperands :: ExprContext -> Array String -> TcoExpr -> Maybe (Tuple GoExpr GoExpr)
 countedCompositionOperands context params body = do
   Tuple fParam xParam <- two params
@@ -389,7 +565,7 @@ countedCompositionOperands context params body = do
 -- Recognize pure total additive unary Int endomorphisms (\x -> x + delta,
 -- \x -> delta + x, \x -> x - delta) where delta is a literal or an already
 -- evaluated local Int64 variable, enabling zero-allocation IntAddFunc values
--- and O(1) exact modulo-2^32 iteration in CountedIntApply.
+-- and O(1) exact modulo-2^32 iteration.
 intAddFuncDelta :: ExprContext -> String -> TcoExpr -> Maybe GoExpr
 intAddFuncDelta context param body = case unwrapTcoExpr body of
   Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpAdd) left right) ->
@@ -397,8 +573,12 @@ intAddFuncDelta context param body = case unwrapTcoExpr body of
     else if tcoLocalName right == Just param then pureIntOperand context param left
     else Nothing
   Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) left right) | tcoLocalName left == Just param ->
-    map (\delta -> GoCall (GoVar "int64") [ GoPrefixOp "-" (GoCall (GoVar "int32") [ delta ]) ])
-      (pureIntOperand context param right)
+    case unwrapTcoExpr right of
+      Syn.Lit (LitInt k) ->
+        let neg = if k == (-2147483648) then (-2147483648) else negate k
+        in Just (GoCall (GoVar "int64") [ GoInt neg ])
+      _ -> map (\delta -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntSub") [ GoCall (GoVar "int64") [ GoInt 0 ], delta ])
+        (pureIntOperand context param right)
   _ -> Nothing
 
 pureIntOperand :: ExprContext -> String -> TcoExpr -> Maybe GoExpr
@@ -412,9 +592,7 @@ pureIntOperand context param expr = case unwrapTcoExpr expr of
   _ -> Nothing
 
 -- Recognize higher-order iterator addition (\f x -> m f (n f x)) where m and n
--- are already-evaluated local values. TryAddCountedIntIterators checks at
--- runtime whether both are nonnegative counted iterators with non-overflowing
--- sum and falls back to the original closure otherwise.
+-- are already-evaluated local values.
 countedAdditionOperands :: ExprContext -> Array String -> TcoExpr -> Maybe (Tuple GoExpr GoExpr)
 countedAdditionOperands context params body = do
   Tuple fParam xParam <- two params
@@ -434,36 +612,529 @@ countedAdditionOperands context params body = do
   guard (tcoLocalName fArg2 == Just fParam && tcoLocalName xArg == Just xParam)
   pure (Tuple (GoVar mBinding.name) (GoVar nBinding.name))
 
--- Split a compact counted-iterator producer (`if n >= 0 then CountedIntIteratorValue(n) else <cold>`)
--- into an inlineable fast wrapper and an out-of-line cold negative recursion worker,
--- mirroring AffineLoops.hot so callers inline the nonnegative path completely.
+-- Split a compact counted-iterator producer into an inlineable fast wrapper
+-- (and an out-of-line cold negative worker when the original had `n == 0`).
 countedProducerHot :: ExprContext -> Parameters -> GoType -> TcoExpr -> GoExpr -> Maybe GoExpr
 countedProducerHot context params resultType body fallback = do
   guard (resultType == TypeValue)
   counterName <- case params of
     [ Tuple n TypeInt64 ] -> Just n
     _ -> Nothing
-  { cond, yes } <- case unwrapTcoExpr body of
-    Syn.Branch branches _ -> case NEA.toArray branches of
-      [ Pair cond yes ] -> Just { cond, yes }
-      _ -> Nothing
-    _ -> Nothing
-  guard case unwrapTcoExpr cond of
-    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) left right) ->
-      tcoLocalName left == Just counterName && tcoIntLiteral 0 right
-    _ -> false
-  { fParam, xParam, innerBody } <- case unwrapTcoExpr yes of
-    Syn.Abs ps b -> case NEA.toArray ps of
-      [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+  { cond, yes, no } <- case unwrapTcoExpr body of
+    Syn.Branch branches no -> case NEA.toArray branches of
+      [ Pair cond yes ] -> Just { cond, yes, no }
       _ -> Nothing
     _ -> Nothing
   let innerCtx = context { bound = Map.insert counterName { name: counterName, goType: TypeInt64 } context.bound }
-  countExpr <- countedWorkerCallCount innerCtx [ fParam, xParam ] innerBody
-  guard (countExpr == GoVar counterName)
-  let counterLoop = GoVar (counterName <> "_loop")
-  pure $ GoBlock
-    [ GoIfElse (GoBinOp ">=" counterLoop (GoCall (GoVar "int64") [ GoInt 0 ]))
-        [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ counterLoop ]) ]
-        []
-    , GoReturn fallback
-    ]
+      counterLoop = GoVar (counterName <> "_loop")
+      matchWorkerLambda expr = do
+        { fParam, xParam, innerBody } <- case unwrapTcoExpr expr of
+          Syn.Abs ps b -> case NEA.toArray ps of
+            [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+            _ -> Nothing
+          _ -> Nothing
+        countExpr <- countedWorkerCallCount innerCtx [ fParam, xParam ] innerBody
+        guard (countExpr == GoVar counterName)
+        pure unit
+      matchZeroLambda expr = do
+        { fParam, xParam, innerBody } <- case unwrapTcoExpr expr of
+          Syn.Abs ps b -> case NEA.toArray ps of
+            [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+            _ -> Nothing
+          _ -> Nothing
+        guard (isZeroIterator [ fParam, xParam ] innerBody)
+        pure unit
+  case unwrapTcoExpr cond of
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) left right)
+      | tcoLocalName left == Just counterName && tcoIntLiteral 0 right -> do
+          matchWorkerLambda yes
+          pure $ GoBlock
+            [ GoIfElse (GoBinOp ">=" counterLoop (GoCall (GoVar "int64") [ GoInt 0 ]))
+                [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ counterLoop ]) ]
+                []
+            , GoReturn fallback
+            ]
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpLte) left right)
+      | tcoLocalName left == Just counterName && tcoIntLiteral 0 right -> do
+          matchZeroLambda yes
+          matchWorkerLambda no
+          pure $ GoBlock
+            [ GoIfElse (GoBinOp "<=" counterLoop (GoCall (GoVar "int64") [ GoInt 0 ]))
+                [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 0 ] ]) ]
+                []
+            , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ counterLoop ])
+            ]
+    _ -> Nothing
+
+-- ---------------------------------------------------------------------------
+-- General counted-iterator DAG specialization for non-recursive combinator
+-- helpers (e.g., square, power, doubling, linear combinations over any
+-- counted-iterator producer and combinators in the module).
+-- ---------------------------------------------------------------------------
+
+data CountedExpr
+  = CConst Int
+  | CParam Int BaseGuard
+  | CSucc CountedExpr
+  | CAdd CountedExpr CountedExpr
+  | CMul CountedExpr CountedExpr
+
+derive instance Eq BaseGuard => Eq CountedExpr
+derive instance Ord BaseGuard => Ord CountedExpr
+
+derive instance Ord BaseGuard
+
+type CountedSummary =
+  { arity :: Int
+  , expr :: CountedExpr
+  }
+
+data CombinatorOp = OpSucc | OpAdd | OpMul
+
+analyzeCountedCombinators
+  :: String
+  -> ModuleFunctions
+  -> Array { recursive :: Boolean, bindings :: Array (Tuple Ident TcoExpr) }
+  -> Map String CountedSummary
+analyzeCountedCombinators modNameStr moduleFunctions groups =
+  (foldl step { env: Map.empty, ops: Map.empty, combinators: Map.empty } groups).combinators
+  where
+  isLocalMod mbMod = mbMod == Nothing
+    || map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr
+
+  step st group =
+    if group.recursive then
+      case group.bindings of
+        [ Tuple (Ident rawName) val ] ->
+          let ident = sanitizeName rawName
+          in case recognizeProducerSummary modNameStr moduleFunctions ident val of
+            Just guardKind ->
+              st { env = Map.insert ident { arity: 1, expr: CParam 0 guardKind } st.env }
+            Nothing -> st
+        _ -> st
+    else
+      foldl analyzeNonRec st group.bindings
+
+  analyzeNonRec st (Tuple (Ident rawName) val) =
+    let
+      ident = sanitizeName rawName
+      mbInfo = Map.lookup ident moduleFunctions
+      mbSig = extractFuncType val
+      mbAbs = extractUncurriedAbs val
+    in case mbAbs, mbSig of
+      Just { args, body }, Just sig ->
+        case args of
+          -- 0-arg value exported as 2-arg endo-iterator (e.g. zeroC, oneC)
+          [ fParam, xParam ] | isEndoIteratorType (Just sig) ->
+            if isZeroIterator [ fParam, xParam ] body then
+              st { env = Map.insert ident { arity: 0, expr: CConst 0 } st.env }
+            else if isOneIterator [ fParam, xParam ] body then
+              st { env = Map.insert ident { arity: 0, expr: CConst 1 } st.env }
+            else st
+          -- 3-arg succ combinator (n, f, x) -> f (n f x) or n f (f x)
+          [ nParam, fParam, xParam ]
+            | isEndoIteratorType (extractExprFuncType (functionResultAfter 1 sig)) ->
+              case matchSuccCombinator nParam fParam xParam body of
+                true -> st { ops = Map.insert ident OpSucc st.ops }
+                false -> analyzeHelper st ident mbInfo args body sig
+          -- 4-arg add / mul combinator (m, n, f, x)
+          [ mParam, nParam, fParam, xParam ]
+            | isEndoIteratorType (extractExprFuncType (functionResultAfter 2 sig)) ->
+              case matchBinaryCombinator mParam nParam fParam xParam body of
+                Just op -> st { ops = Map.insert ident op st.ops }
+                Nothing -> analyzeHelper st ident mbInfo args body sig
+          _ -> analyzeHelper st ident mbInfo args body sig
+      _, _ -> st
+
+  analyzeHelper st ident mbInfo args body sig =
+    let
+      k = Array.length args
+    in case mbInfo of
+      Just info
+        | k >= 1 && k <= 4
+        , info.arity == k
+        , info.fRet == TypeValue
+        , all (_ == TypeInt64) info.fArgs
+        , isEndoIteratorType (extractExprFuncType (functionResultAfter k sig)) ->
+          let paramMap = Map.fromFoldable (Array.mapWithIndex (\i p -> Tuple p i) args)
+          in case evalCountedExpr isLocalMod st.env st.ops paramMap Map.empty body of
+            Just expr | dagOpCount expr <= 8 ->
+              let summary = { arity: k, expr }
+                  st' = st { env = Map.insert ident summary st.env }
+              in if dagOpCount expr >= 1 then
+                st' { combinators = Map.insert ident summary st'.combinators }
+              else st'
+            _ -> st
+      _ -> st
+
+recognizeProducerSummary :: String -> ModuleFunctions -> String -> TcoExpr -> Maybe BaseGuard
+recognizeProducerSummary modNameStr moduleFunctions ident val = do
+  info <- Map.lookup ident moduleFunctions
+  guard (info.arity == 1 && info.fArgs == [ TypeInt64 ] && info.fRet == TypeValue)
+  { args, body } <- extractUncurriedAbs val
+  counterName <- one args
+  { cond, yes, no } <- case unwrapTcoExpr body of
+    Syn.Branch branches no -> case NEA.toArray branches of
+      [ Pair cond yes ] -> Just { cond, yes, no }
+      _ -> Nothing
+    _ -> Nothing
+  let
+    isLocalMod mbMod = mbMod == Nothing
+      || map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr
+    matchWorkerLambda expr = do
+      { fParam, xParam, innerBody } <- case unwrapTcoExpr expr of
+        Syn.Abs ps b -> case NEA.toArray ps of
+          [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+          _ -> Nothing
+        _ -> Nothing
+      let Tuple head spine = collectGoSpine innerBody
+          callArgs = getGoSpineArgs spine
+      Qualified mbMod (Ident workerName) <- case unwrapTcoExpr head of
+        Syn.Var qualified -> Just qualified
+        _ -> Nothing
+      guard (isLocalMod mbMod && String.contains (Pattern "__gopurs_counted_function_") workerName)
+      wInfo <- Map.lookup (sanitizeName workerName) moduleFunctions
+      guard ((wInfo.fArgs == [ TypeInt64, TypeValue, TypeInt64 ] && wInfo.fRet == TypeInt64)
+        || (wInfo.fArgs == [ TypeInt64, TypeValue, TypeValue ] && wInfo.fRet == TypeValue))
+      case callArgs of
+        [ countExpr, fArg, xArg ] ->
+          guard (tcoLocalName countExpr == Just counterName && tcoLocalName fArg == Just fParam && tcoLocalName xArg == Just xParam)
+        _ -> Nothing
+    matchZeroLambda expr = do
+      { fParam, xParam, innerBody } <- case unwrapTcoExpr expr of
+        Syn.Abs ps b -> case NEA.toArray ps of
+          [ a, c ] -> Just { fParam: localId (fst a) (snd a), xParam: localId (fst c) (snd c), innerBody: b }
+          _ -> Nothing
+        _ -> Nothing
+      guard (isZeroIterator [ fParam, xParam ] innerBody)
+  case unwrapTcoExpr cond of
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpGte) left right)
+      | tcoLocalName left == Just counterName && tcoIntLiteral 0 right -> do
+          matchWorkerLambda yes
+          pure ZeroExact
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntOrd Syn.OpLte) left right)
+      | tcoLocalName left == Just counterName && tcoIntLiteral 0 right -> do
+          matchZeroLambda yes
+          matchWorkerLambda no
+          pure ZeroOrLess
+    _ -> Nothing
+
+matchSuccCombinator :: String -> String -> String -> TcoExpr -> Boolean
+matchSuccCombinator nParam fParam xParam body =
+  let Tuple outerHead outerSpine = collectGoSpine body
+      outerArgs = getGoSpineArgs outerSpine
+      outerFirst = case outerArgs of
+        [ innerApp ] | tcoLocalName outerHead == Just fParam ->
+          let Tuple innerHead innerSpine = collectGoSpine innerApp
+          in tcoLocalName innerHead == Just nParam
+            && case getGoSpineArgs innerSpine of
+              [ fArg, xArg ] -> tcoLocalName fArg == Just fParam && tcoLocalName xArg == Just xParam
+              _ -> false
+        _ -> false
+      innerFirst = case outerArgs of
+        [ fArg, innerApp ] | tcoLocalName outerHead == Just nParam && tcoLocalName fArg == Just fParam ->
+          let Tuple innerHead innerSpine = collectGoSpine innerApp
+          in tcoLocalName innerHead == Just fParam
+            && case getGoSpineArgs innerSpine of
+              [ xArg ] -> tcoLocalName xArg == Just xParam
+              _ -> false
+        _ -> false
+  in outerFirst || innerFirst
+
+matchBinaryCombinator :: String -> String -> String -> String -> TcoExpr -> Maybe CombinatorOp
+matchBinaryCombinator mParam nParam fParam xParam body =
+  let Tuple outerHead outerSpine = collectGoSpine body
+      outerArgs = getGoSpineArgs outerSpine
+  in if tcoLocalName outerHead /= Just mParam then Nothing
+     else case outerArgs of
+       [ innerApp, xArg ] | tcoLocalName xArg == Just xParam ->
+         let Tuple innerHead innerSpine = collectGoSpine innerApp
+         in if tcoLocalName innerHead == Just nParam && case getGoSpineArgs innerSpine of
+              [ fArg ] -> tcoLocalName fArg == Just fParam
+              _ -> false
+            then Just OpMul else Nothing
+       [ fArg1, innerApp ] | tcoLocalName fArg1 == Just fParam ->
+         let Tuple innerHead innerSpine = collectGoSpine innerApp
+         in if tcoLocalName innerHead == Just nParam && case getGoSpineArgs innerSpine of
+              [ fArg2, xArg ] -> tcoLocalName fArg2 == Just fParam && tcoLocalName xArg == Just xParam
+              _ -> false
+            then Just OpAdd else Nothing
+       _ -> Nothing
+
+evalCountedExpr
+  :: (Maybe ModuleName -> Boolean)
+  -> Map String CountedSummary
+  -> Map String CombinatorOp
+  -> Map String Int
+  -> Map String CountedExpr
+  -> TcoExpr
+  -> Maybe CountedExpr
+evalCountedExpr isLocalMod env ops paramMap localEnv expr = case unwrapTcoExpr expr of
+  Syn.Let ident level bound cont -> do
+    boundVal <- evalCountedExpr isLocalMod env ops paramMap localEnv bound
+    evalCountedExpr isLocalMod env ops paramMap (Map.insert (localId ident level) boundVal localEnv) cont
+  Syn.Local ident level ->
+    Map.lookup (localId ident level) localEnv
+  Syn.Var (Qualified mbMod (Ident v)) | isLocalMod mbMod -> do
+    summary <- Map.lookup (sanitizeName v) env
+    guard (summary.arity == 0)
+    pure summary.expr
+  Syn.Abs _ _ -> do
+    { args, body: innerBody } <- extractUncurriedAbs expr
+    Tuple fParam xParam <- two args
+    if isZeroIterator [ fParam, xParam ] innerBody then pure (CConst 0)
+    else if isOneIterator [ fParam, xParam ] innerBody then pure (CConst 1)
+    else matchInlineSucc fParam xParam innerBody
+      <|> matchInlineBinary fParam xParam innerBody
+  Syn.UncurriedAbs _ _ -> do
+    { args, body: innerBody } <- extractUncurriedAbs expr
+    Tuple fParam xParam <- two args
+    if isZeroIterator [ fParam, xParam ] innerBody then pure (CConst 0)
+    else if isOneIterator [ fParam, xParam ] innerBody then pure (CConst 1)
+    else matchInlineSucc fParam xParam innerBody
+      <|> matchInlineBinary fParam xParam innerBody
+  Syn.App _ _ -> evalApp expr
+  Syn.UncurriedApp _ _ -> evalApp expr
+  _ -> Nothing
+  where
+  evalApp appExpr = do
+    let Tuple head spine = collectGoSpine appExpr
+        args = getGoSpineArgs spine
+    Qualified mbMod (Ident v) <- case unwrapTcoExpr head of
+      Syn.Var q -> Just q
+      _ -> Nothing
+    guard (isLocalMod mbMod)
+    let name = sanitizeName v
+    case Map.lookup name ops of
+      Just OpSucc -> do
+        a <- one args
+        CSucc <$> evalCountedExpr isLocalMod env ops paramMap localEnv a
+      Just OpAdd -> do
+        Tuple a b <- two args
+        CAdd <$> evalCountedExpr isLocalMod env ops paramMap localEnv a
+             <*> evalCountedExpr isLocalMod env ops paramMap localEnv b
+      Just OpMul -> do
+        Tuple a b <- two args
+        CMul <$> evalCountedExpr isLocalMod env ops paramMap localEnv a
+             <*> evalCountedExpr isLocalMod env ops paramMap localEnv b
+      Nothing -> do
+        summary <- Map.lookup name env
+        guard (summary.arity > 0 && summary.arity == Array.length args)
+        resolvedArgs <- traverse resolveIntArg args
+        pure (substCountedParams resolvedArgs summary.expr)
+  resolveIntArg arg = case unwrapTcoExpr arg of
+    Syn.Lit (LitInt k) | k >= 0 -> Just (LeftArg k)
+    Syn.Local ident level -> RightArg <$> Map.lookup (localId ident level) paramMap
+    _ -> Nothing
+
+  matchInlineSucc fParam xParam innerBody =
+    let Tuple outerHead outerSpine = collectGoSpine innerBody
+        outerArgs = getGoSpineArgs outerSpine
+        outerFirst = do
+          guard (tcoLocalName outerHead == Just fParam)
+          innerApp <- one outerArgs
+          let Tuple innerHead innerSpine = collectGoSpine innerApp
+          nKey <- tcoLocalName innerHead
+          guard (nKey /= fParam && nKey /= xParam)
+          ce <- Map.lookup nKey localEnv
+          Tuple fArg xArg <- two (getGoSpineArgs innerSpine)
+          guard (tcoLocalName fArg == Just fParam && tcoLocalName xArg == Just xParam)
+          pure (CSucc ce)
+        innerFirst = do
+          nKey <- tcoLocalName outerHead
+          guard (nKey /= fParam && nKey /= xParam)
+          ce <- Map.lookup nKey localEnv
+          Tuple fArg innerApp <- two outerArgs
+          guard (tcoLocalName fArg == Just fParam)
+          let Tuple innerHead innerSpine = collectGoSpine innerApp
+          guard (tcoLocalName innerHead == Just fParam)
+          xArg <- one (getGoSpineArgs innerSpine)
+          guard (tcoLocalName xArg == Just xParam)
+          pure (CSucc ce)
+    in outerFirst <|> innerFirst
+
+  matchInlineBinary fParam xParam innerBody =
+    let Tuple outerHead outerSpine = collectGoSpine innerBody
+        outerArgs = getGoSpineArgs outerSpine
+    in do
+      mKey <- tcoLocalName outerHead
+      guard (mKey /= fParam && mKey /= xParam)
+      mVal <- Map.lookup mKey localEnv
+      mulMatch mVal outerArgs <|> addMatch mVal outerArgs
+    where
+    mulMatch mVal outerArgs = do
+      Tuple innerApp xArg <- two outerArgs
+      guard (tcoLocalName xArg == Just xParam)
+      let Tuple innerHead innerSpine = collectGoSpine innerApp
+      nKey <- tcoLocalName innerHead
+      guard (nKey /= fParam && nKey /= xParam)
+      nVal <- Map.lookup nKey localEnv
+      fArg <- one (getGoSpineArgs innerSpine)
+      guard (tcoLocalName fArg == Just fParam)
+      pure (CMul mVal nVal)
+
+    addMatch mVal outerArgs = do
+      Tuple fArg1 innerApp <- two outerArgs
+      guard (tcoLocalName fArg1 == Just fParam)
+      let Tuple innerHead innerSpine = collectGoSpine innerApp
+      nKey <- tcoLocalName innerHead
+      guard (nKey /= fParam && nKey /= xParam)
+      nVal <- Map.lookup nKey localEnv
+      Tuple fArg2 xArg <- two (getGoSpineArgs innerSpine)
+      guard (tcoLocalName fArg2 == Just fParam && tcoLocalName xArg == Just xParam)
+      pure (CAdd mVal nVal)
+
+data IntArg = LeftArg Int | RightArg Int
+
+substCountedParams :: Array IntArg -> CountedExpr -> CountedExpr
+substCountedParams args = go
+  where
+  go = case _ of
+    CConst k -> CConst k
+    CParam i g -> case Array.index args i of
+      Just (LeftArg k) -> CConst k
+      Just (RightArg j) -> CParam j g
+      Nothing -> CParam i g
+    CSucc a -> CSucc (go a)
+    CAdd a b -> CAdd (go a) (go b)
+    CMul a b -> CMul (go a) (go b)
+
+dagOpCount :: CountedExpr -> Int
+dagOpCount root = Set.size (collectOps root Set.empty)
+  where
+  collectOps e seen = case e of
+    CConst _ -> seen
+    CParam _ _ -> seen
+    CSucc a -> Set.insert e (collectOps a seen)
+    CAdd a b -> Set.insert e (collectOps b (collectOps a seen))
+    CMul a b -> Set.insert e (collectOps b (collectOps a seen))
+
+data DagStep
+  = StepClamp String String
+  | StepOp { dst :: String, op :: String, lhs :: GoExpr, rhs :: GoExpr, guardVars :: Array String, guardShift :: Int }
+
+countedCombinatorHot :: Parameters -> GoType -> CountedSummary -> GoExpr -> Maybe GoExpr
+countedCombinatorHot params resultType summary fallback = do
+  guard (resultType == TypeValue && Array.length params == summary.arity)
+  guard (all (\p -> snd p == TypeInt64) params)
+  let
+    paramNames = map fst params
+    exactParams = collectExactParams summary.expr Set.empty
+    -- Hash-cons the DAG in topological order so repeated subexpressions
+    -- (like `mulC (c100 n) (c100 n)`) are computed once.
+    lowered = lowerDag paramNames summary.expr
+    zeroOrLessClamps = Array.mapMaybe
+      (\(Tuple idx name) ->
+        if Set.member idx lowered.clampedParams
+          then Just (StepClamp ("__ci_p" <> show idx) name)
+          else Nothing)
+      (Array.mapWithIndex Tuple paramNames)
+    exactNames = Array.mapMaybe (Array.index paramNames) (Array.fromFoldable exactParams)
+    -- Any ZeroExact param not already guarded by the first Mul/Add/Succ guard
+    -- must still be checked >= 0 before returning so negative inputs keep
+    -- their exact cold-path behavior.
+    needNonNeg = Set.fromFoldable exactNames
+    body = emitSteps zeroOrLessClamps needNonNeg Set.empty Set.empty lowered.steps lowered.result
+  pure $ GoBlock [ body, GoReturn fallback ]
+  where
+  collectExactParams e acc = case e of
+    CParam i ZeroExact -> Set.insert i acc
+    CSucc a -> collectExactParams a acc
+    CAdd a b -> collectExactParams b (collectExactParams a acc)
+    CMul a b -> collectExactParams b (collectExactParams a acc)
+    _ -> acc
+
+  i64 k = GoCall (GoVar "int64") [ GoInt k ]
+  u64 e = GoCall (GoVar "uint64") [ e ]
+  shiftLimit bits = GoBinOp "<<" (GoInt 1) (GoInt bits)
+
+  exprVarName = case _ of
+    GoVar v -> Just v
+    _ -> Nothing
+
+  lowerDag paramNames root =
+    let
+      go e st = case Map.lookup e st.memo of
+        Just ref -> Tuple ref st
+        Nothing -> case e of
+          CConst k -> Tuple (i64 k) st
+          CParam i ZeroExact ->
+            let ref = GoVar (case Array.index paramNames i of
+                  Just n -> n
+                  Nothing -> "")
+            in Tuple ref (st { memo = Map.insert e ref st.memo })
+          CParam i ZeroOrLess ->
+            let ref = GoVar ("__ci_p" <> show i)
+            in Tuple ref (st { memo = Map.insert e ref st.memo, clampedParams = Set.insert i st.clampedParams })
+          CSucc a ->
+            let Tuple va st1 = go a st
+                dst = "__ci_" <> show st1.next
+                ref = GoVar dst
+                vars = case exprVarName va of
+                  Just v -> [ v ]
+                  Nothing -> []
+                step = StepOp { dst, op: "+", lhs: va, rhs: i64 1, guardVars: vars, guardShift: 61 }
+            in Tuple ref (st1 { next = st1.next + 1, memo = Map.insert e ref st1.memo, steps = Array.snoc st1.steps step })
+          CAdd a b ->
+            let Tuple va st1 = go a st
+                Tuple vb st2 = go b st1
+                dst = "__ci_" <> show st2.next
+                ref = GoVar dst
+                vars = Array.nub (Array.catMaybes [ exprVarName va, exprVarName vb ])
+                step = StepOp { dst, op: "+", lhs: va, rhs: vb, guardVars: vars, guardShift: 61 }
+            in Tuple ref (st2 { next = st2.next + 1, memo = Map.insert e ref st2.memo, steps = Array.snoc st2.steps step })
+          CMul a b ->
+            let Tuple va st1 = go a st
+                Tuple vb st2 = go b st1
+                dst = "__ci_" <> show st2.next
+                ref = GoVar dst
+                vars = Array.nub (Array.catMaybes [ exprVarName va, exprVarName vb ])
+                step = StepOp { dst, op: "*", lhs: va, rhs: vb, guardVars: vars, guardShift: 31 }
+            in Tuple ref (st2 { next = st2.next + 1, memo = Map.insert e ref st2.memo, steps = Array.snoc st2.steps step })
+      Tuple result finalSt = go root { next: 0, memo: Map.empty, steps: [], clampedParams: Set.empty }
+    in { steps: finalSt.steps, result, clampedParams: finalSt.clampedParams }
+
+  emitSteps clamps needNonNeg lt31 lt61 steps result =
+    let
+      clampStmts = Array.concatMap (\c -> case c of
+        StepClamp dst src ->
+          [ GoAssign dst (GoVar src)
+          , GoIfElse (GoBinOp "<" (GoVar dst) (i64 0)) [ GoMutate dst (i64 0) ] []
+          ]
+        _ -> []) clamps
+      inner = emitOps needNonNeg lt31 lt61 steps result
+    in if Array.null clampStmts then inner else GoBlock (clampStmts <> [ inner ])
+
+  emitOps needNonNeg lt31 lt61 steps result = case Array.uncons steps of
+    Nothing ->
+      let remaining = Array.fromFoldable needNonNeg
+          retStmt = GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ result ])
+      in case remaining of
+        [] -> retStmt
+        _ ->
+          let cond = foldl1 (\a b -> GoBinOp "&&" a b) (map (\v -> GoBinOp ">=" (GoVar v) (i64 0)) remaining)
+          in GoIfElse cond [ retStmt ] []
+    Just { head: StepOp op, tail } ->
+      let
+        isProved v = if op.guardShift == 31 then Set.member v lt31 else Set.member v lt61
+        unchecked = Array.filter (not <<< isProved) op.guardVars
+        lt31' = if op.guardShift == 31 then foldl (flip Set.insert) lt31 unchecked else lt31
+        lt61' = foldl (flip Set.insert) lt61 unchecked
+        needNonNeg' = foldl (flip Set.delete) needNonNeg unchecked
+        isFinal = Array.null tail && Set.isEmpty needNonNeg' && result == GoVar op.dst
+        rhsExpr = GoBinOp op.op op.lhs op.rhs
+        bodyStmts = if isFinal
+          then [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ rhsExpr ]) ]
+          else [ GoAssign op.dst rhsExpr, emitOps needNonNeg' lt31' lt61' tail result ]
+      in case unchecked of
+        [] -> GoBlock bodyStmts
+        _ ->
+          let combined = foldl1 (\a b -> GoBinOp "|" a b) (map GoVar unchecked)
+              cond = GoBinOp "<" (u64 combined) (shiftLimit op.guardShift)
+          in GoIfElse cond bodyStmts []
+    Just { head: StepClamp _ _, tail } ->
+      emitOps needNonNeg lt31 lt61 tail result
+
+  foldl1 f arr = case Array.uncons arr of
+    Just { head, tail } -> foldl f head tail
+    Nothing -> GoVar "true"

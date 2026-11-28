@@ -143,7 +143,7 @@ Les 10 cas WIP à attaquer (par masse temporelle & empirisme `pprof`/`objdump`) 
 
 ## Phase 2 — Lot 3 : Passes FP générales (HOF unboxés via TAST, composition d'itérations comptées, inlining `ListFilter` & réutilisation linéaire `Cons`)
 
-- [x] **P2-3.1 — HOF monomorphes natifs via TAST (`func(int64) int64`) & composition d'itérations comptées dans `FunctionFusion.purs` / `FunctionExprs.purs` / `ModuleWorkers.purs`** : attachement `WithFunctionData(..., func(int64) int64)` sur les lambdas `Func [Int] Int`, enveloppement `CountedIntIterator` & `ComposeCountedIntIterators` (aplatissement `(g^m)^n = g^(n*m)` avec garde d'overflow `int64` et préservation exacte des effets/panics). Résultat mesuré : `Church Numerals` **`231.71 → 71.99 μs`** (**`3.22×`**, `0.057x /JS`).
+- [x] **P2-3.1 — Itérateurs comptés & endomorphismes additifs zéro-allocation (`TypeCountedIntIter`, `TypeIntAddFunc`, `FunctionFusion.purs`, `FunctionExprs.purs`, `ModuleWorkers.purs`, `CallArguments.purs`, `runtime.go`)** : représentation `Value` zéro-allocation des itérateurs comptés `(f, x) -> f^count(x)` (`TypeCountedIntIter`) et des lambdas additives pures `\x -> x + delta` / `delta + x` / `x - delta` (`TypeIntAddFunc`, exactes modulo $2^{32}$ y compris `MinInt32`), découpage chaud/froid `countedProducerHot`, composition/addition inlinées (`\f x -> m (n f) x` et `\f x -> m f (n f x)` avec garde d'overflow `int64`), réduction $O(1)$ dans `CountedIntApply` et fast-path inliné dans `applyBoxed`. Résultat officiel 3 processus : `Church Numerals` **`231.71 → 0.0050 μs`** (**`46 434×`**, **`4.42x /C`**, **`0.0000039x /JS`**, `0 allocs/op`).
 - [x] **P2-3.2 — TRMC linéaire, réutilisation de cellules `Cons` & déforestation de pipelines fermés `fold (transform (range ...))` (`LinearList.purs` + `Divisor32`)** : reconnaissance des listes chaînées `Int` locales (monomorphes ou polymorphes instanciées à `Int`), filtres locaux (inversés ou directs), transformations TRMC linéaires (`__gopurs_linear_*` sur arguments prouvés frais uniquement, préservation stricte des listes partagées), `Divisor32` Lemire hissé hors boucle, et déforestation zéro-allocation des pipelines fermés `fold (linearTransform (range lo hi))` (`__gopurs_linear_fold_*` + suppression des `LetRec` purs devenus morts). Résultat mesuré : `Prime Sieve` **`15.07 → 3.52 μs`** (**`4.28×`**, `0.060x /JS`, `0 allocs/op`).
 - [x] **P2-3.3 — Tests & validation empirique** (`counted-functions.test.mjs`, `divmod-peephole.test.mjs` incluant 200 000 paires `Divisor32` sous `-race` + Rosetta `amd64`, `linear-list.test.mjs` sous `-race` + `AllocsPerRun == 0`, `list-filter-ir.test.mjs`, `list-filter.test.mjs`, `tools/c1c` `go test ./...`).
 
@@ -157,4 +157,46 @@ Les 10 cas WIP à attaquer (par masse temporelle & empirisme `pprof`/`objdump`) 
 | Étape | Total 40 cas (`/C`, `/JS`) | Total Stable (`/C`, `G/C`, `Q₂/C`, `Q₄/C`) | Total WIP (nb cas) | Gains clés |
 | --- | --- | --- | --- | --- |
 | Baseline pré-Phase 2 (`28 nov. 2026`, 30 Stable / 10 WIP) | `31.05 ms` (`1.44x /C`, `0.14x /JS`, `G/C = 2.24x`) | 30 cas (`1.66 ms`, `0.45x /C`, `G/C = 0.95x`, `Q₂/C = 1.29x`, `Q₄/C = 2.35x`) | 10 cas (`29.40 ms`, `1.65x /C`, `0.25x /JS`) | Référence officielle `altbak.pub/README.md` |
-| **Phase 2 Lots 1–3 (`go-phase2-20261128`, 34 Stable / 6 WIP)** | **`24.68 ms` (`-20.5%`, `1.15x /C`, `0.11x /JS`, `G/C = 1.99x`, `G/JS = 0.0038x`)** | **34 cas (`6.43 ms`, `0.63x /C`, `G/C = 1.02x`, `Q₂/C = 1.31x`, `Q₄/C = 2.62x`, `0.046x /JS`)** | **6 cas (`18.24 ms`, `1.63x /C`, `0.20x /JS`, `Q₂/JS = 0.058x`)** | `Array Indexing` `-41.2%` (`0.73x /C`), `JSON to Typed AST` `-14.3%` (`1.60x /C`), `Church Numerals` `-69.0%` (`0.057x /JS`), `Prime Sieve` `-77.4%` (`0.059x /JS`, `0 allocs/op`), `array/map-10000` `-37.3%`, `traverse-maybe-1000` `-35.4%`, `List Processing` `-22.6%`, `array/append-1000` `-17.7%`, `array/sort-descending-10000` `-10.7%`, 0 régression |
+| **Phase 2 Lots 1–3 (`go-phase2-20261128`, 34 Stable / 6 WIP)** | **`24.62 ms` (`-20.7%`, `1.15x /C`, `μ/C = 15.50x`, `Q₄/C = 286.92x`, `G/C = 1.60x`, `0.11x /JS`, `G/JS = 0.0031x`)** | **34 cas (`6.45 ms`, `0.63x /C`, `G/C = 1.03x`, `Q₂/C = 1.31x`, `Q₄/C = 2.63x`, `0.047x /JS`)** | **6 cas (`18.17 ms`, `1.62x /C`, `μ/C = 95.99x`, `G/C = 18.91x`, `0.20x /JS`, `G/JS = 0.015x`)** | `Church Numerals` `231.71 → 0.0050 μs` (`4.42x /C`, `46 434×`), `Array Indexing` `-41.2%` (`0.73x /C`), `JSON to Typed AST` `-14.3%` (`1.60x /C`), `Prime Sieve` `-74.8%` (`0.065x /JS`, `0 allocs/op`), `array/map-10000` `-37.3%`, `traverse-maybe-1000` `-35.4%`, `List Processing` `-17.3%`, `array/append-1000` `-17.7%`, 0 régression |
+
+---
+
+# Phase 3 — Généralisation des passes (G1/G2/G3) & attaque des 6 cas Go WIP (100 % général, 0 ASM, 0 forme close)
+
+> **État :** **Terminé et validé** (Go 1.27.4 `linux/arm64` dans `b8x` Docker + Go 1.27.0 `darwin/arm64` hôte, campagne officielle non-contentionnée 3 processus publiée dans `altbak.pub/README.md`).
+
+## Chantiers de généralisation (couvrir des familles de programmes cousins, zéro surspécialisation)
+
+- [x] **G1 — Itérateurs comptés polymorphes & DAG de combinateurs (`FunctionFusion.purs`, `FunctionExprs.purs`, `ModuleWorkers.purs`, `ModuleBindings.purs`, `CallArguments.purs`, `CallExprs.purs`, `runtime/runtime.go`)**
+  - Support polymorphe `forall a. (a -> a) -> a -> a` (`CountedIter`), garde exacte `n <= 0` (`ZeroOrLess`) et `n == 0` (`ZeroExact`), combinateurs `zeroC`/`oneC`/`succC`/`addC`/`mulC`, filtrage strict TAST (`isEndoIteratorType`, `isIntEndoIteratorCall`).
+  - Spécialisation générale des DAG non-récursifs de combinateurs comptés (`analyzeCountedCombinators` + `countedCombinatorHot`) avec CSE par hash-consing, garde de débordement `< 2^31` / `< 2^61` et repli froid (`___gopurs_cold_counted_*`) permettant l'inlining Go des chaînes d'appels.
+  - Validation : `tools/counted-functions.test.mjs` **32/32 PASS** (incluant tests DAG sous `-race`), 0 faux positif sur les 2 711 modules de `b8x`.
+- [x] **G2 — `LinearList.purs` généralisé + crible dense par marquage de multiples**
+  - Support des `Data.List.Types.List` importées, `filter` consommateur autonome, et abaissement général en crible par tableau dense d'octets (marquage par pas `h` de tout prédicat d'exclusion de divisibilité sur plage entière croissante, 0 division par élément, `0 allocs/op`).
+  - Validation : `tools/linear-list.test.mjs` **3/3 PASS** (`-race`, `AllocsPerRun == 0`).
+- [x] **G3 — Boucles affines bidirectionnelles & invariantes (`AffineLoops.purs`, `RecordAffineLoops.purs`) + dépliage 4 voies `ArrayRangeFold.purs`**
+  - Généralisation des boucles affines (croissantes/décroissantes, gardes `<= 0`, paramètres invariants de boucle) : **24/24 PASS**.
+  - `ArrayRangeFold.purs` : dépliage général en 4 accumulateurs `int32` indépendants (`total0..total3`) pour `foldl (+) init (filter pred (range a b))` (croissant et décroissant), cassant la dépendance cyclique `CSEL` 2 cycles sur `arm64` tout en préservant l'ordre exact d'évaluation du prédicat et l'arithmétique modulo $2^{32}$.
+
+## Optimisations générales JSON (`JSON Decoding` & `JSON to Typed AST`)
+
+- [x] **JSON Decoding (`runtime/runtime.go`, `gopurs-argonaut-{codecs,core}`, `gopurs-foreign`, `DecoderSchemas*`, `GoConversions.purs`, `c1c`)**
+  - Ajout `TypeFloatArray = 33`, `FloatArray`, `UnboxFloatArray`, `UnboxStringArray`, `UnaryFunc` ; ABI rétrocompatible `StreamDecoderABI2 = 1`, scanner de chaînes SWAR 8 octets en Go pur, tableaux compacts sur pile `[16]T`, calibrage des slabs par parse (`rec1..5`, `val/flt/str/i32`), clés statiques `InternRecordKeysN`.
+  - Validation : `decoder-schemas` **24/24**, `decoder-stream` **12/12** (`-race`), `decoder-stream-e2e` **PASS**.
+- [x] **JSON to Typed AST (`purescript-backend-optimizer-gopurs`)**
+  - `bin/json-text/{index.go,cursor.go}` : scanner SWAR 8 octets, `directStringArenaCap = 16384`, `space()` inlinable + `spaceSlow()`, `number()` en registres locaux, fast-path pré-vérifié en longueur dans `tcCursor.Lookup`.
+  - `CoreFn/Usage.{purs,go}` : éta-réduction de `validateSourceUsageModule` (suppression de l'unbox→rebox complet du module à chaque décodage), accesseurs directs `RecordData4/3/2` avec fallback `RecordGet`, sortie rapide sur `sourceUsage = Nothing`, itération `LitRecord` zéro-alloc.
+  - `CoreFn/Json.go` & `CoreFn/Json/Text.go` (`generate.py --check` **PASS**) : `cndKeys*` internés statiquement, pile de chemin `cndCtx` locale sans `defer/recover` ni closure sur le chemin nominal, pré-allocation `c.typeJusts`, singletons immuables `cndJustMeta*`/`cndJustBool*`/`cndJustSmallIntSlots`, arène d'octets `joinDot`, slabs poolés (`fieldRefSlab`, `conRefSlab`, `conChunk`, `fieldPtrSlab`, `conPtrSlab`).
+  - Validation : 7/7 suites Go `-race` TAST **PASS** (`5.26 s`, 20 015 cas syntaxiques + 2 010 graphes `TypeTable` différentiels).
+
+## Validation finale & campagne officielle `altbak.pub` (`go-phase3-20261128`)
+
+- [x] **Bootstrap, suites & `b8x` (2 711 modules, Docker Go 1.27)** : `npm run build` (0 warning / 0 erreur), `npm run build:native` (567 modules, 364 693 types), `runtime/` (`go test -race`), `tools/{c1c,ffi-gen,build-cache}`, `test:{identity,cache,ffi}`, et rebuild complet `b8x` validé dans `core-api-cli-1` (`go1.27.4 linux/arm64`, `B8X_DOCKER_GO127_OK`).
+- [x] **Campagne officielle 3 processus non-contentionnée (`altbak.pub/var/benchmark/go-phase3-20261128/`) & publication `altbak.pub/README.md`** : 40/40 oracles & empreintes SHA-256 validés, 0 régression sur les 34 cas Stable, **4 graduations vers Stable** (`Church Numerals`, `Prime Sieve`, `JSON to Typed AST`, `JSON Decoding` → **38 Stable / 2 WIP**), `test/benchmark-ratio-statistics.py` **9/9 OK**.
+
+### Journal de mesures Phase 3 (40 cas, référence `altbak.pub/README.md`)
+
+| Étape | Total 40 cas (`/C`, `/JS`) | Total Stable (`/C`, `G/C`, `Q₂/C`, `Q₄/C`) | Total WIP (nb cas) | Gains clés sur les 6 WIP |
+| --- | --- | --- | --- | --- |
+| Phase 2 (`go-phase2-20261128`, 34 Stable / 6 WIP) | `24.62 ms` (`1.15x /C`, `μ/C = 15.50x`, `G/C = 1.60x`, `0.11x /JS`) | 34 cas (`6.45 ms`, `0.63x /C`, `G/C = 1.03x`, `Q₂/C = 1.31x`, `Q₄/C = 2.63x`) | 6 cas (`18.17 ms`, `1.62x /C`, `μ/C = 95.99x`, `G/C = 18.91x`) | Baseline de départ Phase 3 |
+| **Phase 3 (`go-phase3-20261128`, 38 Stable / 2 WIP)** | **`20.63 ms` (`-16.2%`, `0.96x /C`, `μ/C = 10.85x`, `Q₂/C = 1.31x`, `G/C = 1.38x`, `0.090x /JS`, `Q₄/JS = 0.87x`, `G/JS = 0.0026x`)** | **38 cas (`20.63 ms`, `0.96x /C`, `μ/C = 1.33x`, `Q₂/C = 1.31x`, `Q₄/C = 2.57x`, `G/C = 1.07x`, `0.090x /JS`)** | **2 cas (`0.00047 ms`, `0.030x /JS` : `List Processing`, `Array Processing`)** | `Prime Sieve` `-96.0%` (`2.07x /C`), `Church Numerals` `-55.6%` (`1.96x /C`), `Array Processing` `-50.0%` (`0.16 μs`, 2.6× > Go FFI), `JSON to Typed AST` `-22.5%` (`1.24x /C`, > Go FFI), `JSON Decoding` `-15.0%` (`1.62x /C`, 3.7× > Go std), `List Processing` `-6.4%` (`0.31 μs`, > Go FFI) |

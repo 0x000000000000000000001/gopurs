@@ -30,10 +30,11 @@ import Gopurs.ObjectTraverse as ObjectTraverse
 import Gopurs.TailRecEffect as TailRecEffect
 import Gopurs.PrivateSTRegions as PrivateSTRegions
 import Gopurs.CallAnalysis (CallTarget, collectGoSpine, getGoSpineArgs, curriedTarget, qualifiedTarget)
-import Gopurs.CallArguments (Arguments, applyBoxed)
+import Gopurs.CallArguments (Arguments, applyBoxed, applyBoxedIter)
 import Gopurs.CallArguments as CallArguments
+import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.CodegenState (FunctionInfo)
-import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -100,7 +101,11 @@ application translate context nextId expression =
             Nothing -> case directFunction context target (Array.length args) of
               Just info ->
                 let translated = directArguments translate context nextId info.fArgs args
-                in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity translated
+                    remFnTy = case extractExprFuncType (getExprType fn) of
+                      Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
+                      _ -> Any
+                    remArgTys = map getExprType (Array.drop info.arity args)
+                in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
               Nothing -> curriedCall translate context nextId fn args
 
 scalarFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
@@ -189,14 +194,22 @@ curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId f
     case resFn.exprType of
       TypeFunc fArgs fRet | Array.length args >= Array.length fArgs ->
         let translated = CallArguments.translate translate context Nothing { stmts: resFn.stmts, nextId: resFn.nextId } args
-        in nativeCall context resFn.expr fArgs fRet (Array.length fArgs) translated
+            arity = Array.length fArgs
+            remFnTy = case extractExprFuncType (getExprType fn) of
+              Just sig | arity <= Array.length sig.fArgs -> functionResultAfter arity sig
+              _ -> Any
+            remArgTys = map getExprType (Array.drop arity args)
+        in nativeCall context resFn.expr fArgs fRet arity remFnTy remArgTys translated
       _ | Array.length args <= 5 && hasNativeRecordArgument argumentTypes ->
         recordCallbackCall translate context resFn args
       _ ->
         let
           translated = CallArguments.translate translate context (Just Any) { stmts: resFn.stmts, nextId: resFn.nextId } args
           boxedArgs = CallArguments.boxRemaining context 0 translated
-          expr = applyBoxed (boxGoExpr codegenStateRef modNameStr resFn.expr resFn.exprType) boxedArgs
+          applyFn = if FunctionFusion.isIntEndoIteratorCall (getExprType fn) (map getExprType args)
+            then applyBoxedIter
+            else applyBoxed
+          expr = applyFn (boxGoExpr codegenStateRef modNameStr resFn.expr resFn.exprType) boxedArgs
         in
           { stmts: translated.stmts, expr, exprType: TypeValue, nextId: translated.nextId }
 
@@ -232,13 +245,14 @@ recordCallbackCall translate context@{ codegenStateRef, modNameStr } fn args =
 
 -- Coerce the native prefix and apply any surplus arguments to its boxed
 -- result. Boxing surplus arguments stays before prefix coercion, as before.
-nativeCall :: ExprContext -> GoExpr -> Array GoType -> GoType -> Int -> Arguments -> ExprResult
-nativeCall context@{ codegenStateRef, modNameStr } fn expected ret arity args =
+nativeCall :: ExprContext -> GoExpr -> Array GoType -> GoType -> Int -> ExprType -> Array ExprType -> Arguments -> ExprResult
+nativeCall context@{ codegenStateRef, modNameStr } fn expected ret arity remFnTy remArgTys args =
   let
     remaining = CallArguments.boxRemaining context arity args
     callArgs = CallArguments.coercePrefixBorrow context arity expected args
     call = GoCall fn callArgs
-    expr = if Array.null remaining then call else applyBoxed (boxGoExpr codegenStateRef modNameStr call ret) remaining
+    applyFn = if FunctionFusion.isIntEndoIteratorCall remFnTy remArgTys then applyBoxedIter else applyBoxed
+    expr = if Array.null remaining then call else applyFn (boxGoExpr codegenStateRef modNameStr call ret) remaining
     exprType = if Array.null remaining then ret else TypeValue
   in
     { stmts: args.stmts, expr, exprType, nextId: args.nextId }

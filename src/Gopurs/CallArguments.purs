@@ -7,6 +7,7 @@ module Gopurs.CallArguments
   , coercePrefixBorrow
   , boxRemaining
   , applyBoxed
+  , applyBoxedIter
   ) where
 
 import Prelude
@@ -111,3 +112,38 @@ applyBoxed fExpr argExprs =
     else if len == 1 then GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ fExpr, fromMaybe (rawGo "nil") (Array.index argExprs 0) ]
     else if len <= 10 then GoCall (GoSelector (GoVar "gopurs_runtime") ("Apply" <> show len)) (Array.cons fExpr argExprs)
     else applyBoxed (applyBoxed fExpr (Array.take 10 argExprs)) (Array.drop 10 argExprs)
+
+-- TAST-gated inline fast path for `(countedIter) (\x -> x + delta) seed`.
+-- Callers must prove via FunctionFusion.isIntEndoIteratorCall that the callee
+-- and seed types are compatible with `(Int -> Int) -> Int -> Int`.
+applyBoxedIter :: GoExpr -> Array GoExpr -> GoExpr
+applyBoxedIter fExpr argExprs = case argExprs of
+  [ GoCall (GoSelector (GoVar "gopurs_runtime") "IntAddFunc") [ deltaExpr ], seedExpr ] ->
+    GoCall (GoFuncBlock []
+      [ GoAssign "__fn" fExpr
+      , GoAssign "__delta" deltaExpr
+      , GoAssign "__seed" seedExpr
+      , GoIfElse (GoBinOp "==" (GoStructAccess (GoVar "__fn") "Type") (GoSelector (GoVar "gopurs_runtime") "TypeCountedIntIter"))
+          [ GoIfElse (GoBinOp "==" (GoStructAccess (GoVar "__fn") "IntVal") (GoCall (GoVar "int64") [ GoInt 0 ]))
+              [ GoReturn (GoVar "__seed") ]
+              []
+          , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int")
+              [ GoCall (GoVar "int64")
+                  [ GoCall (GoVar "int32")
+                      [ GoBinOp "+"
+                          (GoCall (GoVar "uint32") [ GoStructAccess (GoVar "__seed") "IntVal" ])
+                          (GoBinOp "*"
+                            (GoCall (GoVar "uint32") [ GoStructAccess (GoVar "__fn") "IntVal" ])
+                            (GoCall (GoVar "uint32") [ GoVar "__delta" ]))
+                      ]
+                  ]
+              ])
+          ]
+          []
+      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+          [ GoVar "__fn"
+          , GoCall (GoSelector (GoVar "gopurs_runtime") "IntAddFunc") [ GoVar "__delta" ]
+          , GoVar "__seed"
+          ])
+      ] TypeValue) []
+  _ -> applyBoxed fExpr argExprs
