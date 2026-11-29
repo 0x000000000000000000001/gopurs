@@ -40,7 +40,7 @@ totalInt parameters expression = case unwrapTcoExpr expression of
   PrimOp (Op1 OpIntNegate value) -> totalInt parameters value
   PrimOp (Op1 OpIntBitNot value) -> totalInt parameters value
   PrimOp (Op2 (OpIntNum operator) left right)
-    | operator == OpAdd || operator == OpSubtract || operator == OpMultiply -> totalInt parameters left && totalInt parameters right
+    | operator == OpAdd || operator == OpSubtract || operator == OpMultiply || operator == OpMod || operator == OpDivide -> totalInt parameters left && totalInt parameters right
   PrimOp (Op2 operator left right)
     | operator == OpIntBitAnd || operator == OpIntBitOr || operator == OpIntBitXor
     || operator == OpIntBitShiftLeft || operator == OpIntBitShiftRight || operator == OpIntBitZeroFillShiftRight ->

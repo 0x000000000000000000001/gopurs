@@ -635,3 +635,67 @@ fna_all_ascii:
 	SUBQ	R10, SI
 	MOVQ	SI, ret+16(FP)
 	RET
+
+// func sumLowerASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+TEXT ·sumLowerASCIIAsm(SB), NOSPLIT, $0-25
+	MOVQ	ptr+0(FP), SI
+	MOVQ	n+8(FP), CX
+	XORQ	DX, DX			// sum
+
+sl_loop:
+	TESTQ	CX, CX
+	JLE	sl_done
+	MOVBLZX	0(SI), AX
+	TESTL	$0x80, AX
+	JNZ	sl_non_ascii
+	LEAL	-0x41(AX), BX
+	CMPL	BX, $26
+	JAE	sl_add
+	ADDL	$32, AX
+sl_add:
+	ADDQ	AX, DX
+	INCQ	SI
+	DECQ	CX
+	JMP	sl_loop
+
+sl_done:
+	MOVQ	DX, sum+16(FP)
+	MOVB	$1, ok+24(FP)
+	RET
+
+sl_non_ascii:
+	MOVQ	$0, sum+16(FP)
+	MOVB	$0, ok+24(FP)
+	RET
+
+// func sumUpperASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+TEXT ·sumUpperASCIIAsm(SB), NOSPLIT, $0-25
+	MOVQ	ptr+0(FP), SI
+	MOVQ	n+8(FP), CX
+	XORQ	DX, DX
+
+su_loop:
+	TESTQ	CX, CX
+	JLE	su_done
+	MOVBLZX	0(SI), AX
+	TESTL	$0x80, AX
+	JNZ	su_non_ascii
+	LEAL	-0x61(AX), BX
+	CMPL	BX, $26
+	JAE	su_add
+	SUBL	$32, AX
+su_add:
+	ADDQ	AX, DX
+	INCQ	SI
+	DECQ	CX
+	JMP	su_loop
+
+su_done:
+	MOVQ	DX, sum+16(FP)
+	MOVB	$1, ok+24(FP)
+	RET
+
+su_non_ascii:
+	MOVQ	$0, sum+16(FP)
+	MOVB	$0, ok+24(FP)
+	RET

@@ -81,6 +81,36 @@ func IsASCII(s string) bool {
 	return FirstNonASCII(s) == len(s)
 }
 
+func SumLowerASCII(s string) (int64, bool) {
+	var sum int64
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b >= 0x80 {
+			return 0, false
+		}
+		if b >= 'A' && b <= 'Z' {
+			b += 32
+		}
+		sum += int64(b)
+	}
+	return sum, true
+}
+
+func SumUpperASCII(s string) (int64, bool) {
+	var sum int64
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b >= 0x80 {
+			return 0, false
+		}
+		if b >= 'a' && b <= 'z' {
+			b -= 32
+		}
+		sum += int64(b)
+	}
+	return sum, true
+}
+
 // IndexByteASCII locates the first occurrence of c in s and reports whether
 // every byte strictly before that match is ASCII (< 0x80).
 func IndexByteASCII(s string, c byte) (int, bool) {

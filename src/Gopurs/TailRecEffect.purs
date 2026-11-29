@@ -42,13 +42,20 @@ emitInline translate context@{ codegenStateRef, modNameStr } nextId dictionary s
       nextId [ dictionary, seed ]
     stateName = "tailRecEffect_state_" <> show captured.nextId
     loopName = "tailRecEffect_loop_" <> show captured.nextId
-    body = Step.emit translate context captured.nextId stateName loopName plan
+    fastST = Step.emitFastSTLoop translate context captured.nextId stateName plan
+    bodyStartId = case fastST of
+      Just f -> f.nextId
+      Nothing -> captured.nextId
+    fastStmts = case fastST of
+      Just f -> f.statements
+      Nothing -> []
+    body = Step.emit translate context bodyStartId stateName loopName plan
     initial = fromMaybe (rawGo "nil") (Array.index captured.exprs 1)
   in
     { stmts: captured.stmts
     , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
         [ GoFuncBlock [ Tuple "_" TypeValue ]
-            [ GoAssign stateName initial, GoFor loopName body.statements ] TypeValue ]
+            ([ GoAssign stateName initial ] <> fastStmts <> [ GoFor loopName body.statements ]) TypeValue ]
     , exprType: TypeValue
     , nextId: body.nextId
     }

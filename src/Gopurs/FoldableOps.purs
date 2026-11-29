@@ -1,31 +1,39 @@
 module Gopurs.FoldableOps
   ( emit
+  , emitScalarRefTraverseFold
   ) where
 
 import Prelude
 
 import Control.Alternative (guard)
+import Control.Monad.State (evalState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (foldl)
+import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Newtype (unwrap)
 import Data.String as String
-import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..))
+import Data.String.Pattern (Pattern(..), Replacement(..))
+import Data.Tuple (Tuple(..), snd)
 import Gopurs.AdtExprs as AdtExprs
 import Gopurs.ArrayIntrinsics.Source (arraySource)
 import Gopurs.ArrayTraverseTotal as ArrayTraverseTotal
-import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (applyBoxed)
+import Gopurs.ClosedIndexedFolds (validDescriptor)
 import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
+import Gopurs.ImmediateApplications.Scope (freshen, maximumLevel)
+import Gopurs.IndexedAddLanes as IndexedAddLanes
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
+import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName(..), Prop(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
+import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level)
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
@@ -38,7 +46,9 @@ emit translate context nextId expression fn args =
         Just r -> Just r
         Nothing -> case emitRefModify translate context nextId fn args of
           Just r -> Just r
-          Nothing -> emitTryPure translate context nextId fn args
+          Nothing -> case emitTryPure translate context nextId fn args of
+            Just r -> Just r
+            Nothing -> emitDirectFoldlWithIndex translate context nextId fn args
 
 named :: String -> String -> TcoExpr -> Boolean
 named modName name expr = case qualifiedTarget expr of
@@ -636,4 +646,418 @@ emitTryPure translate context@{ metadata, codegenStateRef, modNameStr } nextId f
         [ GoFuncBlock [ Tuple "_" TypeValue ] bodyStmts TypeValue ]
     , exprType: TypeValue
     , nextId: resVal.nextId
+    }
+
+-- ---- 6. Direct native foldlWithIndexImpl over pure scalar direct functions ----
+
+isPureScalarGoType :: GoType -> Boolean
+isPureScalarGoType = case _ of
+  TypeInt64 -> true
+  TypeFloat64 -> true
+  TypeString -> true
+  TypeBool -> true
+  _ -> false
+
+emitDirectFoldlWithIndex :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitDirectFoldlWithIndex translate context@{ metadata, modNameStr, moduleFunctions, codegenStateRef } nextId fn args = do
+  guard (named "Data.FoldableWithIndex" "foldlWithIndexImpl" fn && Array.length args == 3 && Array.null context.recVars)
+  cbArg <- Array.index args 0
+  seedArg <- Array.index args 1
+  arrArg <- Array.index args 2
+  { mbMod, name } <- curriedTarget context.bound cbArg
+  let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+  info <- if isLocal then Map.lookup name moduleFunctions
+    else do
+      mn <- mbMod
+      Map.lookup (unwrap mn <> "." <> name) metadata.globalFunctions
+  guard (info.arity == 3)
+  Tuple accTy elemTy <- case info.fArgs of
+    [ TypeInt64, a, e ] | info.fRet == a && isPureScalarGoType a && isPureScalarGoType e -> Just (Tuple a e)
+    _ -> Nothing
+  let
+    resSeed = translate (childContext context Nothing) nextId seedArg
+    resArr = translate ((childContext context Nothing) { mbExpectedGoType = Just (TypeNativeArray elemTy) }) resSeed.nextId arrArg
+    suffix = show resArr.nextId
+    accName = "directFoldI_acc_" <> suffix
+    srcName = "directFoldI_src_" <> suffix
+    idxName = "directFoldI_i_" <> suffix
+    valName = "directFoldI_v_" <> suffix
+    seedExpr = coerceGoExpr codegenStateRef modNameStr resSeed.expr resSeed.exprType accTy
+    callCb elemExpr =
+      GoMutate accName (GoCall (GoRef info.reference) [ GoCall (GoVar "int64") [ GoVar idxName ], GoVar accName, elemExpr ])
+    loopFor target elemExpr =
+      GoForRange (idxName <> ", " <> valName <> " := range " <> target) [ callCb elemExpr ]
+    loopStmts = case resArr.exprType of
+      TypeNativeArray inner ->
+        [ GoAssign srcName resArr.expr
+        , loopFor srcName (coerceGoExpr codegenStateRef modNameStr (GoVar valName) inner elemTy)
+        ]
+      _ -> case elemTy of
+        TypeString ->
+          [ GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ resArr.expr ])
+          , loopFor srcName (GoVar valName)
+          ]
+        TypeFloat64 ->
+          [ GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ resArr.expr ])
+          , loopFor srcName (GoVar valName)
+          ]
+        TypeInt64 ->
+          let inName = "directFoldI_in_" <> suffix
+          in
+            [ GoAssign inName resArr.expr
+            , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                [ GoAssign (srcName <> "_i32") (rawGo ("*(*[]int32)(" <> inName <> ".UnsafePtr)"))
+                , loopFor (srcName <> "_i32") (GoCall (GoVar "int64") [ GoVar valName ])
+                ]
+                [ GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    [ GoAssign (srcName <> "_i64") (rawGo ("*(*[]int64)(" <> inName <> ".UnsafePtr)"))
+                    , loopFor (srcName <> "_i64") (GoVar valName)
+                    ]
+                    [ GoAssign (srcName <> "_v") (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
+                    , loopFor (srcName <> "_v") (GoSelector (GoVar valName) "IntVal")
+                    ]
+                ]
+            ]
+        _ ->
+          [ GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ resArr.expr ])
+          , loopFor srcName (coerceGoExpr codegenStateRef modNameStr (GoVar valName) TypeValue elemTy)
+          ]
+    body = [ GoAssign accName seedExpr ] <> loopStmts
+  pure
+    { stmts: resSeed.stmts <> resArr.stmts
+    , expr: GoCall (GoFuncLit [] body (GoVar accName) accTy) []
+    , exprType: accTy
+    , nextId: resArr.nextId + 1
+    }
+
+-- ---- 7. Scalarized non-escaping Effect.Ref + traverse + ArrayFoldDescriptor fusion ----
+
+usesLevel :: Level -> TcoExpr -> Boolean
+usesLevel target (TcoExpr _ syntax) = case syntax of
+  Local _ lvl -> lvl == target
+  _ -> any (usesLevel target) syntax
+
+neutralExpr :: TcoExpr -> NeutralExpr
+neutralExpr (TcoExpr _ syntax) = NeutralExpr (map neutralExpr syntax)
+
+emitScalarRefTraverseFold
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> Maybe Ident
+  -> Level
+  -> TcoExpr
+  -> TcoExpr
+  -> Maybe ExprResult
+emitScalarRefTraverseFold translate context@{ metadata, modNameStr, moduleFunctions, codegenStateRef } nextId _refIdent refLvl refBinding refBody = do
+  guard (Array.null context.recVars)
+  -- 1. Recognize `ref <- Effect.Ref.new initExpr` (or `_new`)
+  let
+    stripDefer expr = case unwrapTcoExpr expr of
+      EffectDefer inner -> stripDefer inner
+      _ -> expr
+  initExpr <- case unwrapTcoExpr (stripDefer refBinding) of
+    UncurriedApp fn [ initArg ] | named "Effect.Ref" "_new" fn || namedPrefix "Effect.Ref" "new" fn -> Just initArg
+    _ ->
+      let Tuple fn spine = collectGoSpine (stripDefer refBinding)
+      in case getGoSpineArgs spine of
+        [ initArg ] | named "Effect.Ref" "_new" fn || namedPrefix "Effect.Ref" "new" fn -> Just initArg
+        _ -> Nothing
+  guard (getExprType initExpr == Int || ArrayTraverseTotal.totalInt [] initExpr)
+  -- 2. Recognize `res <- traverse (\x -> Ref.modify ... ref) xs; pure (fold res)`
+  Tuple resLvl { travBinding, travBody } <- case unwrapTcoExpr (stripDefer refBody) of
+    EffectBind _ rLvl tb tbody -> Just (Tuple rLvl { travBinding: tb, travBody: tbody })
+    _ -> Nothing
+  let
+    Tuple travFn travSpine = collectGoSpine (stripDefer travBinding)
+    travArgs = getGoSpineArgs travSpine
+  { indexed, cbArg, xsArg } <- case unwrapTcoExpr travFn, travArgs of
+    Accessor dict (GetProp "traverse"), [ appDict, cb, xs ]
+      | named "Data.Traversable" "traversableArray" dict && named "Effect" "applicativeEffect" appDict ->
+        Just { indexed: false, cbArg: cb, xsArg: xs }
+    Accessor dict (GetProp "traverseWithIndex"), [ appDict, cb, xs ]
+      | named "Data.TraversableWithIndex" "traversableWithIndexArray" dict && named "Effect" "applicativeEffect" appDict ->
+        Just { indexed: true, cbArg: cb, xsArg: xs }
+    _, [ dict, appDict, cb, xs ]
+      | namedPrefix "Data.Traversable" "traverse" travFn
+      && named "Data.Traversable" "traversableArray" dict
+      && named "Effect" "applicativeEffect" appDict ->
+        Just { indexed: false, cbArg: cb, xsArg: xs }
+    _, [ dict, appDict, cb, xs ]
+      | (namedPrefix "Data.TraversableWithIndex" "traverseWithIndex" travFn || namedPrefix "Data.TraversableWithIndex" "traverseWithIndexDefault" travFn)
+      && named "Data.TraversableWithIndex" "traversableWithIndexArray" dict
+      && named "Effect" "applicativeEffect" appDict ->
+        Just { indexed: true, cbArg: cb, xsArg: xs }
+    _, _ -> Nothing
+  -- Ref must never escape into xsArg or after traverse!
+  guard (not (usesLevel refLvl xsArg) && not (usesLevel refLvl travBody))
+  -- 3. Recognize pure Ref.modify on `refLvl` inside `cbArg`
+  { paramArr, paramLvls, curKey, curLvl, lets, stateExpr, valueExpr } <- case unwrapTcoExpr cbArg of
+    Abs params body -> do
+      let grouped = collectCurriedAbs params body
+          pArr = NEA.toArray grouped.args
+          expectedCount = if indexed then 2 else 1
+      guard (Array.length pArr == expectedCount)
+      let pLvls = map snd pArr
+          unwrappedBody = stripDefer grouped.body
+          Tuple modFn modSpine = collectGoSpine unwrappedBody
+      case getGoSpineArgs modSpine of
+        [ cbMod, refArg ] | named "Effect.Ref" "modifyImpl" modFn -> do
+          guard (case unwrapTcoExpr refArg of
+            Local _ l -> l == refLvl
+            _ -> false)
+          { ck, cl, mb } <- case unwrapTcoExpr cbMod of
+            Abs curParams b | NEA.length curParams == 1 ->
+              let Tuple cid clvl = NEA.head curParams
+              in Just { ck: localId cid clvl, cl: clvl, mb: b }
+            _ -> Nothing
+          let uMod = unwrapLets mb
+          Tuple se ve <- case unwrapTcoExpr uMod.body of
+            Lit (LitRecord props) | Array.length props == 2 -> do
+              sProp <- Array.find (\(Prop k _) -> k == "state") props
+              vProp <- Array.find (\(Prop k _) -> k == "value") props
+              case sProp, vProp of
+                Prop _ sE, Prop _ vE -> Just (Tuple sE vE)
+            _ -> Nothing
+          guard (not (usesLevel refLvl se) && not (usesLevel refLvl ve)
+            && not (any (\it -> usesLevel refLvl it.val) uMod.lets))
+          pure { paramArr: pArr, paramLvls: pLvls, curKey: ck, curLvl: cl, lets: uMod.lets, stateExpr: se, valueExpr: ve }
+        _ -> Nothing
+    _ -> Nothing
+  -- 4. Recognize `pure (fold res)` where `fold` has a valid ArrayFoldDescriptor
+  foldCall <- case unwrapTcoExpr (stripDefer travBody) of
+    EffectPure e -> Just e
+    _ -> Nothing
+  let
+    Tuple foldFn foldSpine = collectGoSpine foldCall
+    foldArgs = getGoSpineArgs foldSpine
+  guard (case foldArgs of
+    [ arg0 ] -> case unwrapTcoExpr arg0 of
+      Local _ l -> l == resLvl
+      _ -> false
+    _ -> false)
+  target <- curriedTarget context.bound foldFn
+  let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) target.mbMod == Just modNameStr || target.mbMod == Nothing
+  info <- if isLocal then Map.lookup target.name moduleFunctions
+    else do
+      mn <- target.mbMod
+      Map.lookup (unwrap mn <> "." <> target.name) metadata.globalFunctions
+  guard (info.arity == 1 && info.fArgs == [ TypeNativeArray TypeInt64 ] && info.fRet == TypeInt64)
+  descriptor <- info.arrayFold
+  guard (validDescriptor descriptor)
+  -- 5. Verify total integer state & value expressions
+  let
+    idxName = "refTrav_i_" <> show nextId
+    valName = "refTrav_v_" <> show nextId
+    bound1 = if indexed then
+      let Tuple iId iLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 0)
+          Tuple vId vLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 1)
+      in Map.insert (localId iId iLvl) { name: "int64(" <> idxName <> ")", goType: TypeInt64 }
+           (Map.insert (localId vId vLvl) { name: valName, goType: TypeInt64 } context.bound)
+      else
+      let Tuple vId vLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 0)
+      in Map.insert (localId vId vLvl) { name: valName, goType: TypeInt64 } context.bound
+    checkAcc = foldl (\acc item ->
+      { ok: acc.ok && isPureTotalValue bound1 acc.levels item.val
+      , levels: Array.snoc acc.levels item.lvl
+      }) { ok: true, levels: Array.snoc paramLvls curLvl } lets
+  guard (checkAcc.ok
+    && isPureTotalValue bound1 checkAcc.levels stateExpr
+    && isPureTotalValue bound1 checkAcc.levels valueExpr)
+  guard (ArrayTraverseTotal.totalInt checkAcc.levels stateExpr && ArrayTraverseTotal.totalInt checkAcc.levels valueExpr)
+  -- 6. Build the fused scalarized loop (ZERO EffectRef alloc, ZERO Mutex, ZERO output array alloc!)
+  let
+    resInit = translate (childContext context (Just Int)) (nextId + 1) initExpr
+    resXs = translate (childContext context Nothing) resInit.nextId xsArg
+    start = max (maximumLevel (neutralExpr refBody)) (maximumLevel descriptor.callback) + resXs.nextId + 1
+    foldedCallback = Tco.analyze [] (evalState (freshen descriptor.callback) start)
+    contribInfo = IndexedAddLanes.extractContribution foldedCallback
+    inlineContrib32 = do
+      cInfo <- contribInfo
+      _ <- IndexedAddLanes.inlineInt32Expr (Map.singleton (snd cInfo.value) 31)
+        (Map.fromFoldable [ Tuple (snd cInfo.index) (GoVar "__i"), Tuple (snd cInfo.value) (GoVar "__v") ])
+        cInfo.body
+      pure \idx32 val32 ->
+        fromMaybe (rawGo "int32(0)")
+          (IndexedAddLanes.inlineInt32Expr (Map.singleton (snd cInfo.value) 31)
+            (Map.fromFoldable [ Tuple (snd cInfo.index) idx32, Tuple (snd cInfo.value) val32 ])
+            cInfo.body)
+    foldFallback = case contribInfo of
+      Just cInfo ->
+        let
+          params = map (\(Tuple name level) -> Tuple (localId name level) TypeInt64) [ cInfo.index, cInfo.value ]
+          cbCtx = context
+            { depth = context.depth + 1, bound = bindParameters params context.bound
+            , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
+            , mbExpectedExprType = Just Int, mbExpectedGoType = Just TypeInt64 }
+          r = translate cbCtx (resXs.nextId + 1) cInfo.body
+        in { expr: GoFuncLit params (flattenStmts r.stmts) (coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64) TypeInt64
+           , nextId: r.nextId, isContrib: true }
+      Nothing -> case unwrapTcoExpr foldedCallback of
+        Abs parameters callbackBody ->
+          let
+            grouped = collectCurriedAbs parameters callbackBody
+            params = map (\(Tuple name level) -> Tuple (localId name level) TypeInt64) (NEA.toArray grouped.args)
+            cbCtx = context
+              { depth = context.depth + 1, bound = bindParameters params context.bound
+              , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
+              , mbExpectedExprType = Just Int, mbExpectedGoType = Just TypeInt64 }
+            r = translate cbCtx (resXs.nextId + 1) grouped.body
+          in { expr: GoFuncLit params (flattenStmts r.stmts) (coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64) TypeInt64
+             , nextId: r.nextId, isContrib: false }
+        _ -> { expr: rawGo "nil", nextId: resXs.nextId + 1, isContrib: false }
+    suffix = show foldFallback.nextId
+    xsName = "refTrav_xs_" <> suffix
+    curName = "refTrav_cur_" <> suffix
+    resName = "refTrav_res_" <> suffix
+    foldName = "refTrav_fold_" <> suffix
+    -- Try pure int32 body for state & value (eliminates IntAdd narrowing per element on []int32!)
+    pureInt32Step = do
+      step32 <- inlineContrib32
+      let
+        valLvl = if indexed then fromMaybe refLvl (map snd (Array.index paramArr 1)) else fromMaybe refLvl (map snd (Array.index paramArr 0))
+        baseMags = Map.fromFoldable ([ Tuple curLvl 31, Tuple valLvl 31 ] <>
+          if indexed then [ Tuple (fromMaybe refLvl (map snd (Array.index paramArr 0))) 31 ] else [])
+        baseEnv i32 v32 c32 = Map.fromFoldable ([ Tuple curLvl c32, Tuple valLvl v32 ] <>
+          if indexed then [ Tuple (fromMaybe refLvl (map snd (Array.index paramArr 0))) i32 ] else [])
+        -- Substitute lets sequentially in int32
+        evalLets mags env idx_ = case Array.index lets idx_ of
+          Nothing -> do
+            s32 <- IndexedAddLanes.inlineInt32Expr mags env stateExpr
+            v32 <- IndexedAddLanes.inlineInt32Expr mags env valueExpr
+            pure { s32, v32 }
+          Just item -> do
+            _ <- IndexedAddLanes.inlineInt32Expr mags env item.val
+            let letVar = "refTrav_l_" <> show idx_ <> "_" <> suffix
+            rest <- evalLets (Map.insert item.lvl 31 mags) (Map.insert item.lvl (GoVar letVar) env) (idx_ + 1)
+            pure rest
+      _ <- evalLets baseMags (baseEnv (GoVar "__i") (GoVar "__v") (GoVar "__c")) 0
+      pure \sliceTarget ->
+        let
+          cur32 = "refTrav_cur32_" <> suffix
+          res32 = "refTrav_res32_" <> suffix
+          i32Var = "refTrav_i32_" <> suffix
+          v32Var = "refTrav_v32_" <> suffix
+          buildLetStmts mags env idx_ = case Array.index lets idx_ of
+            Nothing ->
+              let s32 = fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags env stateExpr)
+                  v32 = fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags env valueExpr)
+              in [ GoMutate cur32 s32
+                 , GoMutate res32 (GoBinOp "+" (GoVar res32) (step32 (GoCall (GoVar "int32") [ GoVar i32Var ]) v32))
+                 ]
+            Just item ->
+              let val32 = fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags env item.val)
+                  letVar = "refTrav_l_" <> show idx_ <> "_" <> suffix
+              in [ GoAssign letVar val32 ]
+                <> buildLetStmts (Map.insert item.lvl 31 mags) (Map.insert item.lvl (GoVar letVar) env) (idx_ + 1)
+          loopStmts = buildLetStmts baseMags (baseEnv (GoCall (GoVar "int32") [ GoVar i32Var ]) (GoVar v32Var) (GoVar cur32)) 0
+        in
+          [ GoAssign cur32 (GoCall (GoVar "int32") [ GoVar curName ])
+          , GoAssign res32 (GoCall (GoVar "int32") [ GoVar resName ])
+          , GoForRange (i32Var <> ", " <> v32Var <> " := range " <> sliceTarget) loopStmts
+          , GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ rawGo sliceTarget ]) (GoInt 0))
+              [ GoMutate resName (GoCall (GoVar "int64") [ GoVar res32 ]) ] []
+          ]
+    -- General int64 loop for []int64 / []Value / general Int bodies
+    buildInt64Loop sliceTarget readElem nid =
+      let
+        elemVar = "refTrav_e_" <> suffix
+        initB = Map.insert curKey { name: curName, goType: TypeInt64 }
+          (if indexed then
+            let Tuple iId iLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 0)
+                Tuple vId vLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 1)
+            in Map.insert (localId iId iLvl) { name: "int64(" <> idxName <> ")", goType: TypeInt64 }
+                 (Map.insert (localId vId vLvl) { name: elemVar, goType: TypeInt64 } context.bound)
+            else
+            let Tuple vId vLvl = fromMaybe (Tuple Nothing refLvl) (Array.index paramArr 0)
+            in Map.insert (localId vId vLvl) { name: elemVar, goType: TypeInt64 } context.bound)
+        letAcc = foldl
+          (\acc item ->
+            let r = translate (childContext (context { bound = acc.bound }) Nothing) acc.nextId item.val
+                origKey = localId item.ident item.lvl
+                vName = origKey <> "_rt_" <> show r.nextId
+            in { stmts: acc.stmts <> flattenStmts r.stmts <> [ GoAssign vName r.expr ]
+               , bound: Map.insert origKey { name: vName, goType: r.exprType } acc.bound
+               , nextId: r.nextId + 1
+               })
+          { stmts: [], bound: initB, nextId: nid }
+          lets
+        rState = translate (childContext (context { bound = letAcc.bound }) (Just Int)) letAcc.nextId stateExpr
+        rVal = translate (childContext (context { bound = letAcc.bound }) (Just Int)) rState.nextId valueExpr
+        nxtVal = coerceGoExpr codegenStateRef modNameStr rState.expr rState.exprType TypeInt64
+        outVal = coerceGoExpr codegenStateRef modNameStr rVal.expr rVal.exprType TypeInt64
+        accUpdate = case inlineContrib32 of
+          Just step32 ->
+            GoMutate resName (GoBinOp "+" (GoVar resName)
+              (GoCall (GoVar "int64") [ step32 (GoCall (GoVar "int32") [ GoVar idxName ]) (GoCall (GoVar "int32") [ outVal ]) ]))
+          Nothing ->
+            if foldFallback.isContrib then
+              GoMutate resName (GoBinOp "+" (GoVar resName) (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar idxName ], outVal ]))
+            else
+              GoMutate resName (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar idxName ], GoVar resName, outVal ])
+        normStmt = if foldFallback.isContrib then
+          [ GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ rawGo sliceTarget ]) (GoInt 0))
+              [ GoMutate resName (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resName ] ]) ] [] ]
+          else []
+      in
+        { stmts:
+            [ GoForRange (idxName <> ", " <> valName <> " := range " <> sliceTarget)
+                ([ GoMutate "_" (GoVar idxName)
+                 , GoAssign elemVar readElem
+                 ] <> letAcc.stmts
+                   <> flattenStmts rState.stmts
+                   <> [ GoAssign ("refTrav_nxt_" <> suffix) nxtVal ]
+                   <> flattenStmts rVal.stmts
+                   <> [ accUpdate
+                      , GoMutate curName (GoVar ("refTrav_nxt_" <> suffix))
+                      ])
+            ] <> normStmt
+        , nextId: rVal.nextId
+        }
+    Tuple sourceStmts finalNid = case resXs.exprType of
+      TypeNativeArray TypeInt64 ->
+        let l = buildInt64Loop xsName (GoVar valName) (foldFallback.nextId + 1)
+        in Tuple l.stmts l.nextId
+      TypeNativeArray _ ->
+        let l = buildInt64Loop xsName (GoSelector (GoVar valName) "IntVal") (foldFallback.nextId + 1)
+        in Tuple l.stmts l.nextId
+      _ ->
+        let
+          s32 = "refTrav_s32_" <> suffix
+          s64 = "refTrav_s64_" <> suffix
+          sVal = "refTrav_sVal_" <> suffix
+          l32Fallback = buildInt64Loop s32 (GoCall (GoVar "int64") [ GoVar valName ]) (foldFallback.nextId + 1)
+          l64 = buildInt64Loop s64 (GoVar valName) l32Fallback.nextId
+          lVal = buildInt64Loop sVal (GoSelector (GoVar valName) "IntVal") l64.nextId
+          stmts32 = case pureInt32Step of
+            Just emit32 -> emit32 s32
+            Nothing -> l32Fallback.stmts
+        in Tuple
+          [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
+              ([ GoAssign s32 (rawGo ("*(*[]int32)(" <> xsName <> ".UnsafePtr)")) ] <> stmts32)
+              [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
+                  ([ GoAssign s64 (rawGo ("*(*[]int64)(" <> xsName <> ".UnsafePtr)")) ] <> l64.stmts)
+                  ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
+              ]
+          ] lVal.nextId
+    foldDecl = case inlineContrib32 of
+      Just _ -> []
+      Nothing -> [ GoAssign foldName foldFallback.expr ]
+    initInt = coerceGoExpr codegenStateRef modNameStr resInit.expr resInit.exprType TypeInt64
+    body = foldDecl <>
+      [ GoAssign curName initInt
+      , GoAssign xsName resXs.expr
+      , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+      ] <> sourceStmts
+    outExpr = GoCall (GoFuncLit [] body (GoVar resName) TypeInt64) []
+    retInt = case context.mbExpectedGoType, context.mbExpectedExprType of
+      Just TypeInt64, _ -> true
+      _, Just (ADT "Effect.Effect" _ [ Int ]) -> true
+      _, Just Int -> true
+      _, _ -> false
+  pure
+    { stmts: resInit.stmts <> resXs.stmts
+    , expr: if retInt then outExpr else boxGoExpr codegenStateRef modNameStr outExpr TypeInt64
+    , exprType: if retInt then TypeInt64 else TypeValue
+    , nextId: finalNid + 1
     }

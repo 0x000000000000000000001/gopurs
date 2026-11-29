@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -215,6 +216,8 @@ const (
 	TypeLazyFloat      = 39
 	TypeLazyBool       = 40
 	TypeLazyString     = 41
+	TypeObjectTable    = 42
+	TypeLazyStep       = 43
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -590,6 +593,17 @@ func IntAdd(a, b int64) int64 { return int64(int32(a + b)) }
 func IntSub(a, b int64) int64 { return int64(int32(a - b)) }
 
 func IntMul(a, b int64) int64 {
+	if int64(int32(a)) == a && int64(int32(b)) == b {
+		p := a * b
+		if uint64(p+(1<<53)) <= (2 << 53) {
+			return int64(int32(p))
+		}
+	}
+	return intMulSlow(a, b)
+}
+
+//go:noinline
+func intMulSlow(a, b int64) int64 {
 	// The reference Prelude uses (a * b) | 0: Number multiplication rounds
 	// before ToInt32. An exact integer product (or Math.imul) differs near
 	// the bounds. Reduce before converting, since a product can exceed int64.
@@ -1160,10 +1174,14 @@ func (v Value) AnyVal() any {
 			return map[string]Value{}
 		}
 		return *(*map[string]Value)(v.UnsafePtr)
+	case TypeObjectTable:
+		return AsObjectMap(v)
 	case TypeOrdMap:
 		return AsOrdMap(v)
 	case TypeLazy:
 		return (*LazyCell)(v.UnsafePtr)
+	case TypeLazyStep:
+		return (*LazyStepCell)(v.UnsafePtr)
 	case TypeLazyInt, TypeLazyFloat, TypeLazyBool, TypeLazyString:
 		return v
 	case TypeConstructor:
@@ -1331,6 +1349,9 @@ func ReadJSONObject(raw any) (JSONObjectView, bool) {
 func ReadJSONObjectValue(value Value) (JSONObjectView, bool) {
 	if value.Type == TypeObject && value.UnsafePtr != nil {
 		return JSONObjectView{boxed: *(*map[string]Value)(value.UnsafePtr)}, true
+	}
+	if value.Type == TypeObjectTable && value.UnsafePtr != nil {
+		return JSONObjectView{boxed: AsObjectMap(value)}, true
 	}
 	if value.Type == TypeAny && value.UnsafePtr != nil {
 		return ReadJSONObject(value.PtrVal())
@@ -2490,7 +2511,7 @@ func Apply(f Value, arg Value) Value {
 	case TypeFunc11:
 		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
 		return Func10(func(a, b, c, d, e, f, g, h, i, j Value) Value { return fn(arg, a, b, c, d, e, f, g, h, i, j) })
-	case TypeLazy, TypeLazyInt, TypeLazyFloat, TypeLazyBool, TypeLazyString:
+	case TypeLazy, TypeLazyStep, TypeLazyInt, TypeLazyFloat, TypeLazyBool, TypeLazyString:
 		return LazyForce(f)
 	default:
 		panic("Attempted to apply a non-function")
@@ -3049,6 +3070,8 @@ func boxSlow(val any) Value {
 		return OrdMapVal(v)
 	case *LazyCell:
 		return Value{Type: TypeLazy, UnsafePtr: unsafe.Pointer(v)}
+	case *LazyStepCell:
+		return Value{Type: TypeLazyStep, UnsafePtr: unsafe.Pointer(v)}
 
 	case Value:
 		return v
@@ -3455,7 +3478,7 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 				floats = *(*[]float64)(value.UnsafePtr)
 			}
 			return foreignDataKey{kind: 8, pointer: unsafe.Pointer(unsafe.SliceData(floats)), length: len(floats)}, true
-		case TypeObject, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			return foreignDataKey{kind: value.Type + 100, pointer: value.UnsafePtr}, true
 		}
 	}
@@ -3507,7 +3530,7 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 			node.source = values
 		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray {
 			node.source = ArrayValues(value)
-		} else if value.Type == TypeObject {
+		} else if value.Type == TypeObject || value.Type == TypeObjectTable {
 			node.source = AsObjectMap(value)
 		} else {
 			node.source = RecordToMap(value)
@@ -3555,7 +3578,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")
@@ -3618,10 +3641,15 @@ const (
 	stArrayStrs   uint8 = 2
 	stArrayFloats uint8 = 3
 	stArrayVals   uint8 = 4
+	stArrayInt32s uint8 = 5
+
+	STArrayEmptyKind  uint8 = stArrayEmpty
+	STArrayInt32sKind uint8 = stArrayInt32s
 )
 
 type STArray struct {
 	Kind   uint8
+	Ints32 []int32
 	Ints   []int64
 	Strs   []string
 	Floats []float64
@@ -3646,6 +3674,8 @@ func wrapSTArray(st *STArray) Value {
 
 func (st *STArray) Len() int {
 	switch st.Kind {
+	case stArrayInt32s:
+		return len(st.Ints32)
 	case stArrayInts:
 		return len(st.Ints)
 	case stArrayStrs:
@@ -3659,10 +3689,30 @@ func (st *STArray) Len() int {
 	}
 }
 
+func (st *STArray) promoteInt32ToInt64() {
+	if st.Kind != stArrayInt32s {
+		return
+	}
+	ints := make([]int64, len(st.Ints32), cap(st.Ints32))
+	for i, x := range st.Ints32 {
+		ints[i] = int64(x)
+	}
+	st.Ints32 = nil
+	st.Ints = ints
+	st.Kind = stArrayInts
+}
+
 func (st *STArray) promoteToVals() {
 	switch st.Kind {
 	case stArrayVals:
 		return
+	case stArrayInt32s:
+		vals := make([]Value, len(st.Ints32))
+		for i, x := range st.Ints32 {
+			vals[i] = Int(int64(x))
+		}
+		st.Ints32 = nil
+		st.Vals = vals
 	case stArrayInts:
 		vals := make([]Value, len(st.Ints))
 		for i, x := range st.Ints {
@@ -3696,6 +3746,13 @@ func STArrayNew() Value {
 
 func STArrayThaw(xs Value) Value {
 	switch xs.Type {
+	case TypeInt32Array:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayInt32s})
+		}
+		src := *(*[]int32)(xs.UnsafePtr)
+		buf := append([]int32(nil), src...)
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
@@ -3703,16 +3760,6 @@ func STArrayThaw(xs Value) Value {
 		src := *(*[]int64)(xs.UnsafePtr)
 		buf := make([]int64, len(src))
 		copy(buf, src)
-		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
-	case TypeInt32Array:
-		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInts})
-		}
-		src := *(*[]int32)(xs.UnsafePtr)
-		buf := make([]int64, len(src))
-		for i, v := range src {
-			buf[i] = int64(v)
-		}
 		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 	case TypeStringArray:
 		if xs.UnsafePtr == nil {
@@ -3740,6 +3787,11 @@ func STArrayThaw(xs Value) Value {
 
 func STArrayUnsafeThaw(xs Value) Value {
 	switch xs.Type {
+	case TypeInt32Array:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayInt32s})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: *(*[]int32)(xs.UnsafePtr)})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
@@ -3763,6 +3815,8 @@ func STArrayUnsafeThaw(xs Value) Value {
 func STArrayUnsafeFreeze(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		return Int32Array(st.Ints32)
 	case stArrayInts:
 		return IntArrayRaw(st.Ints)
 	case stArrayStrs:
@@ -3779,6 +3833,10 @@ func STArrayUnsafeFreeze(arr Value) Value {
 func STArrayFreeze(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		buf := make([]int32, len(st.Ints32))
+		copy(buf, st.Ints32)
+		return Int32Array(buf)
 	case stArrayInts:
 		buf := make([]int64, len(st.Ints))
 		copy(buf, st.Ints)
@@ -3803,6 +3861,10 @@ func STArrayFreeze(arr Value) Value {
 func STArrayClone(arr Value) Value {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		buf := make([]int32, len(st.Ints32))
+		copy(buf, st.Ints32)
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case stArrayInts:
 		buf := make([]int64, len(st.Ints))
 		copy(buf, st.Ints)
@@ -3831,10 +3893,10 @@ func STArrayLength(arr Value) int64 {
 func STArrayPushIntFast(arr Value, x int64) (int64, bool) {
 	if arr.Type == TypeSTArray {
 		st := (*STArray)(arr.UnsafePtr)
-		if st.Kind == stArrayInts && len(st.Ints) < cap(st.Ints) {
-			n := len(st.Ints)
-			st.Ints = st.Ints[:n+1]
-			st.Ints[n] = x
+		if st.Kind == stArrayInt32s && len(st.Ints32) < cap(st.Ints32) && int64(int32(x)) == x {
+			n := len(st.Ints32)
+			st.Ints32 = st.Ints32[:n+1]
+			st.Ints32[n] = int32(x)
 			return int64(n + 1), true
 		}
 	}
@@ -3844,8 +3906,8 @@ func STArrayPushIntFast(arr Value, x int64) (int64, bool) {
 func STArrayPeekIntFast(arr Value, i int64) (int64, bool) {
 	if arr.Type == TypeSTArray {
 		st := (*STArray)(arr.UnsafePtr)
-		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
-			return st.Ints[i], true
+		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) {
+			return int64(st.Ints32[i]), true
 		}
 	}
 	return 0, false
@@ -3854,8 +3916,8 @@ func STArrayPeekIntFast(arr Value, i int64) (int64, bool) {
 func STArrayPokeIntFast(arr Value, i int64, x int64) bool {
 	if arr.Type == TypeSTArray {
 		st := (*STArray)(arr.UnsafePtr)
-		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
-			st.Ints[i] = x
+		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) && int64(int32(x)) == x {
+			st.Ints32[i] = int32(x)
 			return true
 		}
 	}
@@ -3865,6 +3927,10 @@ func STArrayPokeIntFast(arr Value, i int64, x int64) bool {
 func STArrayPushInt(arr Value, x int64) int64 {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInt32s && int64(int32(x)) == x {
+			st.Ints32 = append(st.Ints32, int32(x))
+			return int64(len(st.Ints32))
+		}
 		if st.Kind == stArrayInts {
 			st.Ints = append(st.Ints, x)
 			return int64(len(st.Ints))
@@ -3876,11 +3942,26 @@ func STArrayPushInt(arr Value, x int64) int64 {
 //go:noinline
 func stArrayPushIntSlow(arr Value, x int64) int64 {
 	st := asSTArray(arr)
+	if st.Kind == stArrayInt32s {
+		if int64(int32(x)) == x {
+			st.Ints32 = append(st.Ints32, int32(x))
+			return int64(len(st.Ints32))
+		}
+		st.promoteInt32ToInt64()
+		st.Ints = append(st.Ints, x)
+		return int64(len(st.Ints))
+	}
 	if st.Kind == stArrayInts {
 		st.Ints = append(st.Ints, x)
 		return int64(len(st.Ints))
 	}
 	if st.Kind == stArrayEmpty {
+		if int64(int32(x)) == x {
+			st.Kind = stArrayInt32s
+			st.Ints32 = make([]int32, 1, 64)
+			st.Ints32[0] = int32(x)
+			return 1
+		}
 		st.Kind = stArrayInts
 		st.Ints = make([]int64, 1, 16)
 		st.Ints[0] = x
@@ -3897,6 +3978,12 @@ func STArrayPush(arr Value, x Value) int64 {
 	case stArrayEmpty:
 		switch x.Type {
 		case TypeInt:
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.Kind = stArrayInt32s
+				st.Ints32 = make([]int32, 1, 16)
+				st.Ints32[0] = int32(x.IntVal)
+				return 1
+			}
 			st.Kind = stArrayInts
 			st.Ints = []int64{x.IntVal}
 			return 1
@@ -3912,6 +3999,16 @@ func STArrayPush(arr Value, x Value) int64 {
 			st.Kind = stArrayVals
 			st.Vals = []Value{x}
 			return 1
+		}
+	case stArrayInt32s:
+		if x.Type == TypeInt {
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.Ints32 = append(st.Ints32, int32(x.IntVal))
+				return int64(len(st.Ints32))
+			}
+			st.promoteInt32ToInt64()
+			st.Ints = append(st.Ints, x.IntVal)
+			return int64(len(st.Ints))
 		}
 	case stArrayInts:
 		if x.Type == TypeInt {
@@ -3940,6 +4037,28 @@ func STArrayPush(arr Value, x Value) int64 {
 func STArrayPushAll(xs Value, arr Value) int64 {
 	st := asSTArray(arr)
 	switch xs.Type {
+	case TypeInt32Array:
+		if xs.UnsafePtr != nil {
+			src := *(*[]int32)(xs.UnsafePtr)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayInt32s
+			}
+			if st.Kind == stArrayInt32s {
+				st.Ints32 = append(st.Ints32, src...)
+				return int64(len(st.Ints32))
+			}
+			if st.Kind == stArrayInts {
+				base := len(st.Ints)
+				st.Ints = append(st.Ints, make([]int64, len(src))...)
+				for i, v := range src {
+					st.Ints[base+i] = int64(v)
+				}
+				return int64(len(st.Ints))
+			}
+		}
 	case TypeIntArray:
 		if xs.UnsafePtr != nil {
 			src := *(*[]int64)(xs.UnsafePtr)
@@ -3948,27 +4067,11 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 			}
 			if st.Kind == stArrayEmpty {
 				st.Kind = stArrayInts
+			} else if st.Kind == stArrayInt32s {
+				st.promoteInt32ToInt64()
 			}
 			if st.Kind == stArrayInts {
 				st.Ints = append(st.Ints, src...)
-				return int64(len(st.Ints))
-			}
-		}
-	case TypeInt32Array:
-		if xs.UnsafePtr != nil {
-			src := *(*[]int32)(xs.UnsafePtr)
-			if len(src) == 0 {
-				return int64(st.Len())
-			}
-			if st.Kind == stArrayEmpty {
-				st.Kind = stArrayInts
-			}
-			if st.Kind == stArrayInts {
-				base := len(st.Ints)
-				st.Ints = append(st.Ints, make([]int64, len(src))...)
-				for i, v := range src {
-					st.Ints[base+i] = int64(v)
-				}
 				return int64(len(st.Ints))
 			}
 		}
@@ -4013,6 +4116,9 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 func STArrayPeekInt(arr Value, i int64) (int64, bool) {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) {
+			return int64(st.Ints32[i]), true
+		}
 		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
 			return st.Ints[i], true
 		}
@@ -4023,6 +4129,12 @@ func STArrayPeekInt(arr Value, i int64) (int64, bool) {
 //go:noinline
 func stArrayPeekIntSlow(arr Value, i int64) (int64, bool) {
 	st := asSTArray(arr)
+	if st.Kind == stArrayInt32s {
+		if uint64(i) < uint64(len(st.Ints32)) {
+			return int64(st.Ints32[i]), true
+		}
+		return 0, false
+	}
 	if st.Kind == stArrayInts {
 		if uint64(i) < uint64(len(st.Ints)) {
 			return st.Ints[i], true
@@ -4040,6 +4152,9 @@ func stArrayPeekIntSlow(arr Value, i int64) (int64, bool) {
 func STArrayPeek(arr Value, i int64) (Value, bool) {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) {
+			return Value{Type: TypeInt, IntVal: int64(st.Ints32[i])}, true
+		}
 		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
 			return Value{Type: TypeInt, IntVal: st.Ints[i]}, true
 		}
@@ -4051,6 +4166,10 @@ func STArrayPeek(arr Value, i int64) (Value, bool) {
 func stArrayPeekSlow(arr Value, i int64) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		if uint64(i) < uint64(len(st.Ints32)) {
+			return Int(int64(st.Ints32[i])), true
+		}
 	case stArrayInts:
 		if uint64(i) < uint64(len(st.Ints)) {
 			return Int(st.Ints[i]), true
@@ -4079,6 +4198,10 @@ func STArrayPartialPeek(i int64, arr Value) Value {
 func STArrayPokeInt(arr Value, i int64, x int64) bool {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInt32s && uint64(i) < uint64(len(st.Ints32)) && int64(int32(x)) == x {
+			st.Ints32[i] = int32(x)
+			return true
+		}
 		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
 			st.Ints[i] = x
 			return true
@@ -4090,6 +4213,18 @@ func STArrayPokeInt(arr Value, i int64, x int64) bool {
 //go:noinline
 func stArrayPokeIntSlow(arr Value, i int64, x int64) bool {
 	st := asSTArray(arr)
+	if st.Kind == stArrayInt32s {
+		if uint64(i) < uint64(len(st.Ints32)) {
+			if int64(int32(x)) == x {
+				st.Ints32[i] = int32(x)
+				return true
+			}
+			st.promoteInt32ToInt64()
+			st.Ints[i] = x
+			return true
+		}
+		return false
+	}
 	if st.Kind == stArrayInts {
 		if uint64(i) < uint64(len(st.Ints)) {
 			st.Ints[i] = x
@@ -4108,6 +4243,19 @@ func stArrayPokeIntSlow(arr Value, i int64, x int64) bool {
 func STArrayPoke(arr Value, i int64, x Value) bool {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		if uint64(i) >= uint64(len(st.Ints32)) {
+			return false
+		}
+		if x.Type == TypeInt {
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.Ints32[i] = int32(x.IntVal)
+				return true
+			}
+			st.promoteInt32ToInt64()
+			st.Ints[i] = x.IntVal
+			return true
+		}
 	case stArrayInts:
 		if uint64(i) >= uint64(len(st.Ints)) {
 			return false
@@ -4149,6 +4297,12 @@ func STArrayPoke(arr Value, i int64, x Value) bool {
 func STArrayPop(arr Value) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		if n := len(st.Ints32); n > 0 {
+			v := st.Ints32[n-1]
+			st.Ints32 = st.Ints32[:n-1]
+			return Int(int64(v)), true
+		}
 	case stArrayInts:
 		if n := len(st.Ints); n > 0 {
 			v := st.Ints[n-1]
@@ -4180,6 +4334,12 @@ func STArrayPop(arr Value) (Value, bool) {
 func STArrayShift(arr Value) (Value, bool) {
 	st := asSTArray(arr)
 	switch st.Kind {
+	case stArrayInt32s:
+		if len(st.Ints32) > 0 {
+			v := st.Ints32[0]
+			st.Ints32 = st.Ints32[1:]
+			return Int(int64(v)), true
+		}
 	case stArrayInts:
 		if len(st.Ints) > 0 {
 			v := st.Ints[0]
@@ -4425,6 +4585,334 @@ func ConcatArrays(xss []Value) Value {
 
 // ---- Order-preserving O(n) typed Nub helpers ----
 
+//go:noinline
+func nubInt32Tier64(xs []int32, dst []int32) int {
+	var keys [64]int32
+	var used uint64
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & 63
+		for (used & (uint64(1) << idx)) != 0 {
+			if keys[idx] == v {
+				goto next64
+			}
+			idx = (idx + 1) & 63
+		}
+		used |= uint64(1) << idx
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next64:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt32Tier256(xs []int32, dst []int32) int {
+	var keys [256]int32
+	var used [4]uint64
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & 255
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next256
+			}
+			idx = (idx + 1) & 255
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next256:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt32Tier1024(xs []int32, dst []int32) int {
+	var keys [1024]int32
+	var used [16]uint64
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & 1023
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next1024
+			}
+			idx = (idx + 1) & 1023
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next1024:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt32Tier2048(xs []int32, dst []int32) int {
+	var keys [2048]int32
+	var used [32]uint64
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & 2047
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next2048
+			}
+			idx = (idx + 1) & 2047
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next2048:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt32Tier4096(xs []int32, dst []int32) int {
+	var keys [4096]int32
+	var used [64]uint64
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & 4095
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next4096
+			}
+			idx = (idx + 1) & 4095
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next4096:
+	}
+	return outLen
+}
+
+// NubInt32DedupInto deduplicates xs into dst (which must have len(dst) >= len(xs))
+// and returns the count of unique elements written, without escaping dst.
+func NubInt32DedupInto(xs []int32, dst []int32) int {
+	n := len(xs)
+	if n == 0 {
+		return 0
+	}
+	if n == 1 {
+		dst[0] = xs[0]
+		return 1
+	}
+	if n <= 32 {
+		return nubInt32Tier64(xs, dst)
+	}
+	if n <= 128 {
+		return nubInt32Tier256(xs, dst)
+	}
+	if n <= 512 {
+		return nubInt32Tier1024(xs, dst)
+	}
+	if n <= 1024 {
+		return nubInt32Tier2048(xs, dst)
+	}
+	if n <= 2048 {
+		return nubInt32Tier4096(xs, dst)
+	}
+	capSize := 8192
+	for capSize < n*2 {
+		capSize <<= 1
+	}
+	mask := uint32(capSize - 1)
+	keys := make([]int32, capSize)
+	used := make([]uint64, capSize>>6)
+	outLen := 0
+	for _, v := range xs {
+		h := uint32(v) * 2654435761
+		idx := (h ^ (h >> 16)) & mask
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto nextHeap32
+			}
+			idx = (idx + 1) & mask
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	nextHeap32:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt64Tier64(xs []int64, dst []int64) int {
+	var keys [64]int64
+	var used uint64
+	outLen := 0
+	for _, v := range xs {
+		idx := ((uint64(v) * 11400714819323198485) >> 58) & 63
+		for (used & (uint64(1) << idx)) != 0 {
+			if keys[idx] == v {
+				goto next64
+			}
+			idx = (idx + 1) & 63
+		}
+		used |= uint64(1) << idx
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next64:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt64Tier256(xs []int64, dst []int64) int {
+	var keys [256]int64
+	var used [4]uint64
+	outLen := 0
+	for _, v := range xs {
+		idx := ((uint64(v) * 11400714819323198485) >> 56) & 255
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next256
+			}
+			idx = (idx + 1) & 255
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next256:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt64Tier1024(xs []int64, dst []int64) int {
+	var keys [1024]int64
+	var used [16]uint64
+	outLen := 0
+	for _, v := range xs {
+		idx := ((uint64(v) * 11400714819323198485) >> 54) & 1023
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next1024
+			}
+			idx = (idx + 1) & 1023
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next1024:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt64Tier2048(xs []int64, dst []int64) int {
+	var keys [2048]int64
+	var used [32]uint64
+	outLen := 0
+	for _, v := range xs {
+		idx := ((uint64(v) * 11400714819323198485) >> 53) & 2047
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next2048
+			}
+			idx = (idx + 1) & 2047
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next2048:
+	}
+	return outLen
+}
+
+//go:noinline
+func nubInt64Tier4096(xs []int64, dst []int64) int {
+	var keys [4096]int64
+	var used [64]uint64
+	outLen := 0
+	for _, v := range xs {
+		idx := ((uint64(v) * 11400714819323198485) >> 52) & 4095
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto next4096
+			}
+			idx = (idx + 1) & 4095
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	next4096:
+	}
+	return outLen
+}
+
+// NubInt64DedupInto deduplicates xs into dst (which must have len(dst) >= len(xs))
+// and returns the count of unique elements written, without escaping dst.
+func NubInt64DedupInto(xs []int64, dst []int64) int {
+	n := len(xs)
+	if n == 0 {
+		return 0
+	}
+	if n == 1 {
+		dst[0] = xs[0]
+		return 1
+	}
+	if n <= 32 {
+		return nubInt64Tier64(xs, dst)
+	}
+	if n <= 128 {
+		return nubInt64Tier256(xs, dst)
+	}
+	if n <= 512 {
+		return nubInt64Tier1024(xs, dst)
+	}
+	if n <= 1024 {
+		return nubInt64Tier2048(xs, dst)
+	}
+	if n <= 2048 {
+		return nubInt64Tier4096(xs, dst)
+	}
+	capSize := 8192
+	for capSize < n*2 {
+		capSize <<= 1
+	}
+	mask := uint64(capSize - 1)
+	keys := make([]int64, capSize)
+	used := make([]uint64, capSize>>6)
+	outLen := 0
+	for _, v := range xs {
+		idx := (uint64(v) * 11400714819323198485) & mask
+		for (used[idx>>6] & (uint64(1) << (idx & 63))) != 0 {
+			if keys[idx] == v {
+				goto nextHeap64
+			}
+			idx = (idx + 1) & mask
+		}
+		used[idx>>6] |= uint64(1) << (idx & 63)
+		keys[idx] = v
+		dst[outLen] = v
+		outLen++
+	nextHeap64:
+	}
+	return outLen
+}
+
 func NubIntArray(xs []int64) []int64 {
 	n := len(xs)
 	if n <= 1 {
@@ -4432,40 +4920,79 @@ func NubIntArray(xs []int64) []int64 {
 		copy(out, xs)
 		return out
 	}
-	capSize := 16
-	for capSize < n*2 {
-		capSize <<= 1
+	out := make([]int64, n)
+	m := NubInt64DedupInto(xs, out)
+	return out[:m]
+}
+
+// SliceArrayCap returns a capacity-capped prefix view of length n preserving
+// the array's compact backing representation without copying elements.
+func SliceArrayCap(arr Value, n int) Value {
+	if arr.UnsafePtr == nil {
+		return arr
 	}
-	mask := uint64(capSize - 1)
-	var keys []int64
-	var used []uint8
-	if capSize <= 4096 {
-		var stackKeys [4096]int64
-		var stackUsed [4096]uint8
-		keys = stackKeys[:capSize]
-		used = stackUsed[:capSize]
-	} else {
-		keys = make([]int64, capSize)
-		used = make([]uint8, capSize)
-	}
-	out := make([]int64, 0, n)
-	for _, v := range xs {
-		idx := (uint64(v) * 11400714819323198485) & mask
-		found := false
-		for used[idx] != 0 {
-			if keys[idx] == v {
-				found = true
-				break
+	switch arr.Type {
+	case TypeInt32Array:
+		s := *(*[]int32)(arr.UnsafePtr)
+		if n <= 0 {
+			return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		}
+		if n >= len(s) {
+			if cap(s) == len(s) {
+				return arr
 			}
-			idx = (idx + 1) & mask
+			n = len(s)
 		}
-		if !found {
-			used[idx] = 1
-			keys[idx] = v
-			out = append(out, v)
+		return Int32Array(s[:n:n])
+	case TypeIntArray:
+		s := *(*[]int64)(arr.UnsafePtr)
+		if n <= 0 {
+			return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 		}
+		if n >= len(s) {
+			if cap(s) == len(s) {
+				return arr
+			}
+			n = len(s)
+		}
+		return IntArrayRaw(s[:n:n])
+	case TypeStringArray:
+		s := *(*[]string)(arr.UnsafePtr)
+		if n <= 0 {
+			return Value{Type: TypeStringArray, UnsafePtr: unsafe.Pointer(&emptyStringSlice)}
+		}
+		if n >= len(s) {
+			if cap(s) == len(s) {
+				return arr
+			}
+			n = len(s)
+		}
+		return StringArray(s[:n:n])
+	case TypeFloatArray:
+		s := *(*[]float64)(arr.UnsafePtr)
+		if n <= 0 {
+			return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(&emptyFloat64Slice)}
+		}
+		if n >= len(s) {
+			if cap(s) == len(s) {
+				return arr
+			}
+			n = len(s)
+		}
+		return FloatArray(s[:n:n])
+	default:
+		s := ArrayValues(arr)
+		if n <= 0 {
+			return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+		}
+		if n >= len(s) {
+			if arr.Type == TypeArray && cap(s) == len(s) {
+				return arr
+			}
+			n = len(s)
+		}
+		return Array(s[:n:n])
 	}
-	return out
 }
 
 func EnumFromToIntArray(from, to int64) []int64 {
@@ -4547,7 +5074,328 @@ func AsEffectRef(ref Value) *EffectRef {
 	return ref.AnyVal().(*EffectRef)
 }
 
-// ---- Native map[string]Value helpers for Foreign.Object ----
+// ---- Native map[string]Value & Compact Open-Addressing ObjectTable for Foreign.Object ----
+
+type ObjectTable struct {
+	Keys    []string
+	Hashes  []uint32
+	IntVals []int32
+	Vals    []Value
+	Index   []int32
+	Mask    uint32
+	IsInt32 bool
+}
+
+var emptyObjectTable = ObjectTable{Index: make([]int32, 8), Mask: 7, IsInt32: true}
+
+func hashObjectKey(s string) uint32 {
+	n := len(s)
+	if n == 0 {
+		return 0x9e3779b1
+	}
+	p := unsafe.Pointer(unsafe.StringData(s))
+	var x uint64
+	if n <= 8 {
+		if n >= 4 {
+			lo := uint64(*(*uint32)(p))
+			hi := uint64(*(*uint32)(unsafe.Add(p, n-4)))
+			x = (lo | (hi << 32)) ^ (uint64(n) * 0x9e3779b97f4a7c15)
+		} else if n >= 2 {
+			x = uint64(*(*uint16)(p)) | (uint64(*(*byte)(unsafe.Add(p, n-1))) << 16) | (uint64(n) << 24)
+		} else {
+			x = uint64(*(*byte)(p)) | (1 << 24)
+		}
+	} else {
+		x = uint64(n) * 0x9e3779b97f4a7c15
+		for i := 0; i <= n-8; i += 8 {
+			x = (x ^ *(*uint64)(unsafe.Add(p, i))) * 0x9e3779b97f4a7c15
+		}
+		x = (x ^ *(*uint64)(unsafe.Add(p, n-8))) * 0x9e3779b97f4a7c15
+	}
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	return uint32(x ^ (x >> 32))
+}
+
+func objectTableCap(n int) int {
+	need := (n*3)/2 + 1
+	c := 8
+	for c < need {
+		c <<= 1
+	}
+	return c
+}
+
+func NewObjectTable(capHint int, int32Mode bool) *ObjectTable {
+	idxCap := objectTableCap(capHint)
+	t := &ObjectTable{
+		Keys:    make([]string, 0, capHint),
+		Hashes:  make([]uint32, 0, capHint),
+		Index:   make([]int32, idxCap),
+		Mask:    uint32(idxCap - 1),
+		IsInt32: int32Mode,
+	}
+	if int32Mode {
+		t.IntVals = make([]int32, 0, capHint)
+	} else {
+		t.Vals = make([]Value, 0, capHint)
+	}
+	return t
+}
+
+func ObjectTableVal(t *ObjectTable) Value {
+	if t == nil || len(t.Keys) == 0 {
+		return Value{Type: TypeObjectTable, UnsafePtr: unsafe.Pointer(&emptyObjectTable)}
+	}
+	return Value{Type: TypeObjectTable, UnsafePtr: unsafe.Pointer(t)}
+}
+
+func (t *ObjectTable) promoteToVals() {
+	if !t.IsInt32 {
+		return
+	}
+	vals := make([]Value, len(t.IntVals), cap(t.IntVals))
+	for i, v := range t.IntVals {
+		vals[i] = Value{Type: TypeInt, IntVal: int64(v)}
+	}
+	t.IntVals = nil
+	t.Vals = vals
+	t.IsInt32 = false
+}
+
+func (t *ObjectTable) growIndex() {
+	newCap := len(t.Index) << 1
+	if newCap < 8 {
+		newCap = 8
+	}
+	idx := make([]int32, newCap)
+	mask := uint32(newCap - 1)
+	for i, h := range t.Hashes {
+		slot := h & mask
+		for idx[slot] != 0 {
+			slot = (slot + 1) & mask
+		}
+		idx[slot] = int32(i + 1)
+	}
+	t.Index = idx
+	t.Mask = mask
+}
+
+func (t *ObjectTable) valAt(i int) Value {
+	if t.IsInt32 {
+		return Value{Type: TypeInt, IntVal: int64(t.IntVals[i])}
+	}
+	return t.Vals[i]
+}
+
+func (t *ObjectTable) Set(k string, v Value) {
+	h := hashObjectKey(k)
+	mask := t.Mask
+	slot := h & mask
+	for {
+		idx := t.Index[slot]
+		if idx == 0 {
+			if (len(t.Keys)+1)*3 > len(t.Index)*2 {
+				t.growIndex()
+				mask = t.Mask
+				slot = h & mask
+				for t.Index[slot] != 0 {
+					slot = (slot + 1) & mask
+				}
+			}
+			t.Keys = append(t.Keys, k)
+			t.Hashes = append(t.Hashes, h)
+			if t.IsInt32 {
+				if v.Type == TypeInt && int64(int32(v.IntVal)) == v.IntVal {
+					t.IntVals = append(t.IntVals, int32(v.IntVal))
+				} else {
+					t.promoteToVals()
+					t.Vals = append(t.Vals, v)
+				}
+			} else {
+				t.Vals = append(t.Vals, v)
+			}
+			t.Index[slot] = int32(len(t.Keys))
+			return
+		}
+		pos := idx - 1
+		if t.Hashes[pos] == h && t.Keys[pos] == k {
+			if t.IsInt32 {
+				if v.Type == TypeInt && int64(int32(v.IntVal)) == v.IntVal {
+					t.IntVals[pos] = int32(v.IntVal)
+				} else {
+					t.promoteToVals()
+					t.Vals[pos] = v
+				}
+			} else {
+				t.Vals[pos] = v
+			}
+			return
+		}
+		slot = (slot + 1) & mask
+	}
+}
+
+func (t *ObjectTable) SetInt(k string, v int64) {
+	h := hashObjectKey(k)
+	mask := t.Mask
+	slot := h & mask
+	for {
+		idx := t.Index[slot]
+		if idx == 0 {
+			if (len(t.Keys)+1)*3 > len(t.Index)*2 {
+				t.growIndex()
+				mask = t.Mask
+				slot = h & mask
+				for t.Index[slot] != 0 {
+					slot = (slot + 1) & mask
+				}
+			}
+			t.Keys = append(t.Keys, k)
+			t.Hashes = append(t.Hashes, h)
+			if t.IsInt32 {
+				if int64(int32(v)) == v {
+					t.IntVals = append(t.IntVals, int32(v))
+				} else {
+					t.promoteToVals()
+					t.Vals = append(t.Vals, Value{Type: TypeInt, IntVal: v})
+				}
+			} else {
+				t.Vals = append(t.Vals, Value{Type: TypeInt, IntVal: v})
+			}
+			t.Index[slot] = int32(len(t.Keys))
+			return
+		}
+		pos := idx - 1
+		if t.Hashes[pos] == h && t.Keys[pos] == k {
+			if t.IsInt32 {
+				if int64(int32(v)) == v {
+					t.IntVals[pos] = int32(v)
+				} else {
+					t.promoteToVals()
+					t.Vals[pos] = Value{Type: TypeInt, IntVal: v}
+				}
+			} else {
+				t.Vals[pos] = Value{Type: TypeInt, IntVal: v}
+			}
+			return
+		}
+		slot = (slot + 1) & mask
+	}
+}
+
+func (t *ObjectTable) AddUniqueInt32(k string, h uint32, v int32) {
+	if (len(t.Keys)+1)*3 > len(t.Index)*2 {
+		t.growIndex()
+	}
+	mask := t.Mask
+	slot := h & mask
+	for t.Index[slot] != 0 {
+		slot = (slot + 1) & mask
+	}
+	t.Keys = append(t.Keys, k)
+	t.Hashes = append(t.Hashes, h)
+	if t.IsInt32 {
+		t.IntVals = append(t.IntVals, v)
+	} else {
+		t.Vals = append(t.Vals, Value{Type: TypeInt, IntVal: int64(v)})
+	}
+	t.Index[slot] = int32(len(t.Keys))
+}
+
+func (t *ObjectTable) AddUniqueInt(k string, h uint32, v int64) {
+	if (len(t.Keys)+1)*3 > len(t.Index)*2 {
+		t.growIndex()
+	}
+	mask := t.Mask
+	slot := h & mask
+	for t.Index[slot] != 0 {
+		slot = (slot + 1) & mask
+	}
+	t.Keys = append(t.Keys, k)
+	t.Hashes = append(t.Hashes, h)
+	if t.IsInt32 {
+		if int64(int32(v)) == v {
+			t.IntVals = append(t.IntVals, int32(v))
+		} else {
+			t.promoteToVals()
+			t.Vals = append(t.Vals, Value{Type: TypeInt, IntVal: v})
+		}
+	} else {
+		t.Vals = append(t.Vals, Value{Type: TypeInt, IntVal: v})
+	}
+	t.Index[slot] = int32(len(t.Keys))
+}
+
+func (t *ObjectTable) Lookup(k string) (Value, bool) {
+	if len(t.Keys) == 0 {
+		return Value{}, false
+	}
+	h := hashObjectKey(k)
+	mask := t.Mask
+	index := t.Index
+	hashes := t.Hashes
+	keys := t.Keys
+	slot := h & mask
+	for {
+		idx := index[slot]
+		if idx == 0 {
+			return Value{}, false
+		}
+		pos := idx - 1
+		if hashes[pos] == h && keys[pos] == k {
+			if t.IsInt32 {
+				return Value{Type: TypeInt, IntVal: int64(t.IntVals[pos])}, true
+			}
+			return t.Vals[pos], true
+		}
+		slot = (slot + 1) & mask
+	}
+}
+
+func ObjectTableSortedKeys(t *ObjectTable) []string {
+	keys := make([]string, len(t.Keys))
+	copy(keys, t.Keys)
+	sort.Strings(keys)
+	return keys
+}
+
+func (t *ObjectTable) AddUniqueVal(k string, h uint32, v Value) {
+	if (len(t.Keys)+1)*3 > len(t.Index)*2 {
+		t.growIndex()
+	}
+	mask := t.Mask
+	slot := h & mask
+	for t.Index[slot] != 0 {
+		slot = (slot + 1) & mask
+	}
+	t.Keys = append(t.Keys, k)
+	t.Hashes = append(t.Hashes, h)
+	if t.IsInt32 {
+		if v.Type == TypeInt && int64(int32(v.IntVal)) == v.IntVal {
+			t.IntVals = append(t.IntVals, int32(v.IntVal))
+		} else {
+			t.promoteToVals()
+			t.Vals = append(t.Vals, v)
+		}
+	} else {
+		t.Vals = append(t.Vals, v)
+	}
+	t.Index[slot] = int32(len(t.Keys))
+}
+
+func (t *ObjectTable) ToMap() map[string]Value {
+	out := make(map[string]Value, len(t.Keys))
+	if t.IsInt32 {
+		for i, k := range t.Keys {
+			out[k] = Value{Type: TypeInt, IntVal: int64(t.IntVals[i])}
+		}
+	} else {
+		for i, k := range t.Keys {
+			out[k] = t.Vals[i]
+		}
+	}
+	return out
+}
 
 func ObjectMap(m map[string]Value) Value {
 	if m == nil {
@@ -4561,6 +5409,9 @@ func ObjectMap(m map[string]Value) Value {
 func AsObjectMap(v Value) map[string]Value {
 	if v.Type == TypeObject && v.UnsafePtr != nil {
 		return *(*map[string]Value)(v.UnsafePtr)
+	}
+	if v.Type == TypeObjectTable && v.UnsafePtr != nil {
+		return (*ObjectTable)(v.UnsafePtr).ToMap()
 	}
 	if v.Type == TypeAny && v.UnsafePtr != nil {
 		raw := v.PtrVal()
@@ -4590,6 +5441,37 @@ func AsObjectMap(v Value) map[string]Value {
 }
 
 func ObjectLookup(m Value, k string) (Value, bool) {
+	if m.Type == TypeObjectTable && m.UnsafePtr != nil {
+		t := (*ObjectTable)(m.UnsafePtr)
+		if len(t.Keys) == 0 {
+			return Value{}, false
+		}
+		h := hashObjectKey(k)
+		mask := t.Mask
+		index := t.Index
+		hashes := t.Hashes
+		keys := t.Keys
+		slot := h & mask
+		for {
+			idx := index[slot]
+			if idx == 0 {
+				return Value{}, false
+			}
+			pos := idx - 1
+			if hashes[pos] == h && keys[pos] == k {
+				if t.IsInt32 {
+					return Value{Type: TypeInt, IntVal: int64(t.IntVals[pos])}, true
+				}
+				return t.Vals[pos], true
+			}
+			slot = (slot + 1) & mask
+		}
+	}
+	return objectLookupSlow(m, k)
+}
+
+//go:noinline
+func objectLookupSlow(m Value, k string) (Value, bool) {
 	if m.Type == TypeObject && m.UnsafePtr != nil {
 		val, ok := (*(*map[string]Value)(m.UnsafePtr))[k]
 		return val, ok
@@ -4603,6 +5485,9 @@ func ObjectLookup(m Value, k string) (Value, bool) {
 }
 
 func ObjectSize(m Value) int64 {
+	if m.Type == TypeObjectTable && m.UnsafePtr != nil {
+		return int64(len((*ObjectTable)(m.UnsafePtr).Keys))
+	}
 	if m.Type == TypeObject && m.UnsafePtr != nil {
 		return int64(len(*(*map[string]Value)(m.UnsafePtr)))
 	}
@@ -4613,6 +5498,10 @@ func ObjectSize(m Value) int64 {
 }
 
 func ObjectCopy(m Value) Value {
+	if m.Type == TypeObjectTable && m.UnsafePtr != nil {
+		src := (*ObjectTable)(m.UnsafePtr)
+		return ObjectMap(src.ToMap())
+	}
 	src := AsObjectMap(m)
 	dst := make(map[string]Value, len(src))
 	for k, v := range src {
@@ -4622,6 +5511,102 @@ func ObjectCopy(m Value) Value {
 }
 
 func ObjectUnion(m1 Value, m2 Value) Value {
+	if m1.Type == TypeObjectTable && m2.Type == TypeObjectTable && m1.UnsafePtr != nil && m2.UnsafePtr != nil {
+		a := (*ObjectTable)(m1.UnsafePtr)
+		b := (*ObjectTable)(m2.UnsafePtr)
+		na := len(a.Keys)
+		nb := len(b.Keys)
+		if na == 0 {
+			return m2
+		}
+		if nb == 0 {
+			return m1
+		}
+		total := na + nb
+		idxCap := objectTableCap(total)
+		index := make([]int32, idxCap)
+		mask := uint32(idxCap - 1)
+		keys := make([]string, na, total)
+		copy(keys, a.Keys)
+		hashes := make([]uint32, na, total)
+		copy(hashes, a.Hashes)
+		for i, h := range a.Hashes {
+			slot := h & mask
+			for index[slot] != 0 {
+				slot = (slot + 1) & mask
+			}
+			index[slot] = int32(i + 1)
+		}
+		if a.IsInt32 && b.IsInt32 {
+			intVals := make([]int32, na, total)
+			copy(intVals, a.IntVals)
+			bKeys := b.Keys
+			bVals := b.IntVals
+			for i, h := range b.Hashes {
+				bk := bKeys[i]
+				slot := h & mask
+				for {
+					idx := index[slot]
+					if idx == 0 {
+						pos := len(keys)
+						keys = append(keys, bk)
+						hashes = append(hashes, h)
+						intVals = append(intVals, bVals[i])
+						index[slot] = int32(pos + 1)
+						break
+					}
+					if hashes[idx-1] == h && keys[idx-1] == bk {
+						break
+					}
+					slot = (slot + 1) & mask
+				}
+			}
+			return ObjectTableVal(&ObjectTable{
+				Keys:    keys,
+				Hashes:  hashes,
+				IntVals: intVals,
+				Index:   index,
+				Mask:    mask,
+				IsInt32: true,
+			})
+		}
+		vals := make([]Value, na, total)
+		if a.IsInt32 {
+			for i, v := range a.IntVals {
+				vals[i] = Value{Type: TypeInt, IntVal: int64(v)}
+			}
+		} else {
+			copy(vals, a.Vals)
+		}
+		bKeys := b.Keys
+		for i, h := range b.Hashes {
+			bk := bKeys[i]
+			slot := h & mask
+			for {
+				idx := index[slot]
+				if idx == 0 {
+					pos := len(keys)
+					keys = append(keys, bk)
+					hashes = append(hashes, h)
+					vals = append(vals, b.valAt(i))
+					index[slot] = int32(pos + 1)
+					break
+				}
+				if hashes[idx-1] == h && keys[idx-1] == bk {
+					break
+				}
+				slot = (slot + 1) & mask
+			}
+		}
+		return ObjectTableVal(&ObjectTable{
+			Keys:    keys,
+			Hashes:  hashes,
+			Vals:    vals,
+			Index:   index,
+			Mask:    mask,
+			IsInt32: false,
+		})
+	}
 	a := AsObjectMap(m1)
 	b := AsObjectMap(m2)
 	capHint := len(a) + len(b)
@@ -4650,6 +5635,95 @@ func CharCode(c string) int64 {
 	if len(c) == 1 && c[0] < 0x80 {
 		return int64(c[0])
 	}
+	return charCodeSlow(c)
+}
+
+func ShowIntLength(n int64) int64 {
+	var u uint64
+	l := int64(1)
+	if n < 0 {
+		l = 2
+		u = uint64(-n)
+	} else {
+		u = uint64(n)
+	}
+	for u >= 10000 {
+		u /= 10000
+		l += 4
+	}
+	if u >= 100 {
+		u /= 100
+		l += 2
+	}
+	if u >= 10 {
+		l++
+	}
+	return l
+}
+
+func ShowNumberLength(n float64) int64 {
+	if n == 0 {
+		return 3
+	}
+	if math.IsNaN(n) {
+		return 3
+	}
+	if math.IsInf(n, 1) {
+		return 8
+	}
+	if math.IsInf(n, -1) {
+		return 9
+	}
+	absN := math.Abs(n)
+	if absN < 1e14 {
+		q := absN * 4
+		if math.Trunc(q) == q {
+			qi := uint64(q)
+			whole := qi >> 2
+			frac := qi & 3
+			l := int64(2)
+			if frac == 1 || frac == 3 {
+				l = 3
+			}
+			if n < 0 {
+				l++
+			}
+			if whole < 10 {
+				return l + 1
+			}
+			if whole < 100 {
+				return l + 2
+			}
+			if whole < 1000 {
+				return l + 3
+			}
+			return l + ShowIntLength(int64(whole))
+		}
+	}
+	return showNumberLengthSlow(n, absN)
+}
+
+//go:noinline
+func showNumberLengthSlow(n, absN float64) int64 {
+	var buf [32]byte
+	if absN >= 1e21 || absN < 1e-6 {
+		b := strconv.AppendFloat(buf[:0], n, 'e', -1, 64)
+		expIdx := bytes.IndexByte(b, 'e')
+		j := expIdx + 2
+		for j < len(b) && b[j] == '0' {
+			j++
+		}
+		return int64(expIdx + 2 + (len(b) - j))
+	}
+	b := strconv.AppendFloat(buf[:0], n, 'f', -1, 64)
+	if bytes.IndexByte(b, '.') < 0 {
+		return int64(len(b) + 2)
+	}
+	return int64(len(b))
+}
+
+//go:noinline
+func charCodeSlow(c string) int64 {
 	if len(c) == 0 {
 		return 0
 	}
@@ -4708,6 +5782,20 @@ func StringDropCU(idx int64, s string) string {
 	if idx <= 0 {
 		return s
 	}
+	if idx <= int64(len(s)) {
+		n := int(idx)
+		for i := 0; i < n; i++ {
+			if s[i] >= 0x80 {
+				return stringDropCUSlow(idx, s)
+			}
+		}
+		return s[n:]
+	}
+	return stringDropCUSlow(idx, s)
+}
+
+//go:noinline
+func stringDropCUSlow(idx int64, s string) string {
 	begin, split := stringUnitBoundaryCU(s, idx)
 	if begin >= len(s) {
 		return ""
@@ -4724,10 +5812,20 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 	if idx < 0 {
 		return "", false
 	}
-	// O(idx) ASCII fast-path
-	if idx < int64(len(s)) && firstNonASCIIPrefix(s[:idx+1]) > int(idx) {
-		return s[idx : idx+1], true
+	if idx < int64(len(s)) {
+		n := int(idx)
+		for i := 0; i <= n; i++ {
+			if s[i] >= 0x80 {
+				return stringCharAtCUSlow(idx, s)
+			}
+		}
+		return s[n : n+1], true
 	}
+	return stringCharAtCUSlow(idx, s)
+}
+
+//go:noinline
+func stringCharAtCUSlow(idx int64, s string) (string, bool) {
 	offset, split := stringUnitBoundaryCU(s, idx)
 	if offset >= len(s) {
 		return "", false
@@ -4758,6 +5856,11 @@ func StringUnconsCU(s string) (string, string, bool) {
 	if s[0] < 0x80 {
 		return s[:1], s[1:], true
 	}
+	return stringUnconsCUSlow(s)
+}
+
+//go:noinline
+func stringUnconsCUSlow(s string) (string, string, bool) {
 	if len(s) >= 3 && s[0] == 0xed && s[1] >= 0xa0 && s[1] <= 0xbf && s[2]&0xc0 == 0x80 {
 		return s[:3], s[3:], true
 	}
@@ -4771,6 +5874,84 @@ func StringUnconsCU(s string) (string, string, bool) {
 		return hStr, lStr + s[size:], true
 	}
 	return s[:size], s[size:], true
+}
+
+// showASCIIWeight maps each byte to its code-point sum contribution under
+// Data.Show.showStringImpl, or -1 for control/non-ASCII bytes that require
+// strconv.Quote fallback.
+var showASCIIWeight = func() [256]int16 {
+	var t [256]int16
+	for i := range t {
+		t[i] = -1
+	}
+	for c := 0x20; c < 0x7f; c++ {
+		t[c] = int16(c)
+	}
+	t['"'] = '\\' + '"'
+	t['\\'] = '\\' + '\\'
+	t['\n'] = '\\' + 'n'
+	t['\r'] = '\\' + 'r'
+	t['\t'] = '\\' + 't'
+	return t
+}()
+
+// SumShowStringASCII returns the exact sum of Unicode code points of
+// Data.Show.showStringImpl(s) for strings whose bytes all use the ASCII/standard
+// escape fast path (\n, \r, \t, \\, \"). Returns (0, false) otherwise.
+func SumShowStringASCII(s string) (int64, bool) {
+	var s0, s1, s2, s3 int64
+	s0 = '"' + '"'
+	i := 0
+	n := len(s)
+	for ; i <= n-4; i += 4 {
+		w0 := showASCIIWeight[s[i]]
+		w1 := showASCIIWeight[s[i+1]]
+		w2 := showASCIIWeight[s[i+2]]
+		w3 := showASCIIWeight[s[i+3]]
+		if (w0 | w1 | w2 | w3) < 0 {
+			return 0, false
+		}
+		s0 += int64(w0)
+		s1 += int64(w1)
+		s2 += int64(w2)
+		s3 += int64(w3)
+	}
+	sum := (s0 + s1) + (s2 + s3)
+	for ; i < n; i++ {
+		w := showASCIIWeight[s[i]]
+		if w < 0 {
+			return 0, false
+		}
+		sum += int64(w)
+	}
+	return sum, true
+}
+
+// WholeMatcher is implemented by native regex handles to return whole-match
+// text without boxing arguments or allocating intermediate record/array values.
+type WholeMatcher interface {
+	MatchWhole(s string) (string, bool)
+}
+
+func RegexMatchWhole(re Value, s string) (string, bool, bool) {
+	if re.Type == TypeAny && re.UnsafePtr != nil {
+		if m, ok := (*(*any)(re.UnsafePtr)).(WholeMatcher); ok {
+			t, matched := m.MatchWhole(s)
+			return t, matched, true
+		}
+	}
+	return "", false, false
+}
+
+func StringCountPrefixAndDropCU(p func(string) bool, str string, base int64) struct {
+	V0 int64
+	V1 string
+} {
+	c := StringCountPrefixCU(p, str)
+	return struct {
+		V0 int64
+		V1 string
+	}{base + c, StringDropCU(c, str)}
 }
 
 func StringCountPrefixCU(p func(string) bool, str string) int64 {
@@ -6202,8 +7383,100 @@ func LazyVal(v Value) Value {
 	}
 }
 
+type LazyStepCell struct {
+	prev  *LazyStepCell
+	fn    func(Value, int64) Value
+	val   Value // before force: val.IntVal holds arg; after force: memoized result
+	state atomic.Uint32 // 0=unforced, 1=computing, 2=done
+}
+
+func LazyDeferStep(prev Value, arg int64, fn func(Value, int64) Value) Value {
+	if prev.Type == TypeLazyStep && prev.UnsafePtr != nil {
+		return Value{
+			Type:      TypeLazyStep,
+			UnsafePtr: unsafe.Pointer(&LazyStepCell{prev: (*LazyStepCell)(prev.UnsafePtr), fn: fn, val: Value{IntVal: arg}}),
+		}
+	}
+	if prev.Type >= TypeLazyInt && prev.Type <= TypeLazyString {
+		base := &LazyStepCell{val: LazyForce(prev)}
+		base.state.Store(2)
+		return Value{
+			Type:      TypeLazyStep,
+			UnsafePtr: unsafe.Pointer(&LazyStepCell{prev: base, fn: fn, val: Value{IntVal: arg}}),
+		}
+	}
+	return LazyDefer(func() Value {
+		return fn(LazyForce(prev), arg)
+	})
+}
+
+//go:noinline
+func forceLazyStep(root *LazyStepCell) Value {
+	var stackBuf [128]*LazyStepCell
+	stack := stackBuf[:0]
+	completed := false
+	defer func() {
+		if !completed {
+			for _, c := range stack {
+				if c.state.Load() == 1 {
+					c.state.Store(0)
+				}
+			}
+		}
+	}()
+	cur := root
+	var v Value
+	for {
+		st := cur.state.Load()
+		if st == 2 {
+			v = cur.val
+			break
+		}
+		if st == 1 {
+			runtime.Gosched()
+			continue
+		}
+		if !cur.state.CompareAndSwap(0, 1) {
+			continue
+		}
+		stack = append(stack, cur)
+		cur = cur.prev
+	}
+	for i := len(stack) - 1; i >= 0; i-- {
+		c := stack[i]
+		v = c.fn(v, c.val.IntVal)
+		c.val = v
+		c.prev = nil
+		c.fn = nil
+		c.state.Store(2)
+	}
+	completed = true
+	return v
+}
+
+func LazyForceInt(v Value) int64 {
+	switch v.Type {
+	case TypeLazyStep:
+		c := (*LazyStepCell)(v.UnsafePtr)
+		if c.state.Load() == 2 {
+			return c.val.IntVal
+		}
+		return forceLazyStep(c).IntVal
+	case TypeLazyInt:
+		return v.IntVal
+	default:
+		return LazyForce(v).IntVal
+	}
+}
+
 func LazyForce(v Value) Value {
 	switch v.Type {
+	case TypeLazyStep:
+		c := (*LazyStepCell)(v.UnsafePtr)
+		if c.state.Load() == 2 {
+			return c.val
+		}
+		return forceLazyStep(c)
 	case TypeLazy:
 		c := (*LazyCell)(v.UnsafePtr)
 		if c.done.Load() != 0 {

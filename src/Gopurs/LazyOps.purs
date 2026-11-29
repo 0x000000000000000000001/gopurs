@@ -15,12 +15,12 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (applyBoxed)
-import Gopurs.ExprAnalysis (unwrapTcoExpr)
+import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..))
 import Gopurs.GoConversions (boxGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident, ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
 
@@ -230,11 +230,149 @@ translateForced translate context@{ codegenStateRef, modNameStr } nextId expr =
             rl = translate (childContext context Nothing) nextId expr
             lBox = boxGoExpr codegenStateRef modNameStr rl.expr rl.exprType
           in
-            { stmts: rl.stmts
-            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyForce") [ lBox ]
-            , exprType: TypeValue
-            , nextId: rl.nextId
-            }
+            if isLazyIntType (getExprType expr) then
+              { stmts: rl.stmts
+              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyForceInt") [ lBox ]
+              , exprType: TypeInt64
+              , nextId: rl.nextId
+              }
+            else
+              { stmts: rl.stmts
+              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyForce") [ lBox ]
+              , exprType: TypeValue
+              , nextId: rl.nextId
+              }
+
+isLazyIntType :: ExprType -> Boolean
+isLazyIntType = case _ of
+  ADT _ [ "Data", "Lazy", "Lazy" ] [ Int ] -> true
+  _ -> false
+
+type OuterFreeVar =
+  { key :: String
+  , lvl :: Level
+  , name :: String
+  , goType :: GoType
+  , exprType :: ExprType
+  }
+
+collectOuterFree :: Map.Map String { name :: String, goType :: GoType } -> TcoExpr -> Map.Map String OuterFreeVar
+collectOuterFree outerBound = go Map.empty
+  where
+  go acc expr = case expr of
+    TcoExpr _ (Typed ty (TcoExpr _ (Local mbIdent lvl))) ->
+      let key = localId mbIdent lvl
+      in case Map.lookup key outerBound of
+        Just entry ->
+          case Map.lookup key acc of
+            Just prev | isLazyIntType prev.exprType -> acc
+            _ -> Map.insert key { key, lvl, name: entry.name, goType: entry.goType, exprType: ty } acc
+        Nothing -> acc
+    TcoExpr _ (Local mbIdent lvl) ->
+      let key = localId mbIdent lvl
+      in case Map.lookup key outerBound of
+        Just entry ->
+          let ty = getExprType expr
+          in case Map.lookup key acc of
+            Just prev | isLazyIntType prev.exprType -> acc
+            _ -> Map.insert key { key, lvl, name: entry.name, goType: entry.goType, exprType: ty } acc
+        Nothing -> acc
+    TcoExpr _ syntax ->
+      Foldable.foldl go acc syntax
+
+-- Verify `target` occurs strictly once in `expr`, exclusively as the leaf of an
+-- unconditionally-evaluated `Data.Lazy.force (... target)` chain (never behind a
+-- branch, nested lambda, or nested defer).
+isStrictSingleLazyForce :: Level -> TcoExpr -> Boolean
+isStrictSingleLazyForce target expr =
+  let res = checkBody expr
+  in not res.unsafe && res.safeForces == 1
+  where
+  checkForced e = case unwrapTcoExpr e of
+    Local _ l | l == target -> { safeForces: 1, unsafe: false }
+    _ -> case extractInlineDeferBody e of
+      Just inner -> checkBody inner
+      Nothing -> case extractInlineBind e of
+        Just { lArg, fBody } ->
+          combineUsage (checkForced lArg) (if mentionsLevel target fBody then unsafeUsage else emptyUsage)
+        Nothing -> case extractInlineMap e of
+          Just { lArg, fBody } ->
+            combineUsage (checkForced lArg) (if mentionsLevel target fBody then unsafeUsage else emptyUsage)
+          Nothing ->
+            if mentionsLevel target e then unsafeUsage else emptyUsage
+
+  checkBody e = case unwrapTcoExpr e of
+    Local _ l ->
+      if l == target then unsafeUsage else emptyUsage
+    App _ _ ->
+      case collectGoSpine e of
+        Tuple fn spine ->
+          let args = getGoSpineArgs spine
+          in
+            if named "Data.Lazy" "force" fn then
+              case Array.uncons args of
+                Just { head, tail } ->
+                  Array.foldl (\acc a -> combineUsage acc (checkBody a)) (checkForced head) tail
+                Nothing -> emptyUsage
+            else if named "Data.Lazy" "defer" fn then
+              if mentionsLevel target e then unsafeUsage else emptyUsage
+            else
+              Array.foldl (\acc a -> combineUsage acc (checkBody a)) (checkBody fn) args
+    UncurriedApp fn args ->
+      Array.foldl (\acc a -> combineUsage acc (checkBody a)) (checkBody fn) args
+    PrimOp op ->
+      Foldable.foldl (\acc child -> combineUsage acc (checkBody child)) emptyUsage op
+    Let _ _ rhs inner ->
+      combineUsage (checkBody rhs) (checkBody inner)
+    _ ->
+      if mentionsLevel target e then unsafeUsage else emptyUsage
+
+replacePrevWithDefer :: Level -> TcoExpr -> TcoExpr
+replacePrevWithDefer target expr@(TcoExpr ann syntax) = case syntax of
+  Local _ l | l == target ->
+    TcoExpr ann
+      (App (TcoExpr ann (Var (Qualified (Just (ModuleName "Data.Lazy")) (Ident "defer"))))
+        (NEA.singleton (TcoExpr ann (Abs (NEA.singleton (Tuple Nothing target)) expr))))
+  Typed ty inner -> TcoExpr ann (Typed ty (replacePrevWithDefer target inner))
+  _ -> TcoExpr ann (map (replacePrevWithDefer target) syntax)
+
+tryEmitStep :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
+tryEmitStep translate context@{ codegenStateRef, modNameStr } nextId body = do
+  let
+    freeVars = Array.fromFoldable (Map.values (collectOuterFree context.bound body))
+    strictPrevCandidates = Array.filter (\v -> v.goType == TypeValue && isStrictSingleLazyForce v.lvl body) freeVars
+  prevVar <- case strictPrevCandidates of
+    [ v ] -> Just v
+    _ -> Nothing
+  let
+    otherVars = Array.filter (\v -> v.key /= prevVar.key) freeVars
+  mbArgVar <- case otherVars of
+    [] -> Just Nothing
+    [ v ] | v.goType == TypeInt64 -> Just (Just v)
+    _ -> Nothing
+  let
+    substBody = replacePrevWithDefer prevVar.lvl body
+    stepBound0 = Map.singleton prevVar.key { name: "_lazyPrev", goType: TypeValue }
+    stepBound = case mbArgVar of
+      Just av -> Map.insert av.key { name: "_lazyArg", goType: TypeInt64 } stepBound0
+      Nothing -> stepBound0
+    stepCtx = childContext (context { bound = stepBound, recVars = [] }) Nothing
+    rStep = translate stepCtx nextId substBody
+    rBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
+    argExpr = case mbArgVar of
+      Just av -> GoVar av.name
+      Nothing -> GoInt 0
+    fnStmts =
+      [ GoMutate "_" (GoVar "_lazyPrev")
+      , GoMutate "_" (GoVar "_lazyArg")
+      ] <> flattenStmts rStep.stmts <> [ GoReturn rBox ]
+    stepFn = GoFuncBlock [ Tuple "_lazyPrev" TypeValue, Tuple "_lazyArg" TypeInt64 ] fnStmts TypeValue
+  pure
+    { stmts: StmtEmpty
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyDeferStep") [ GoVar prevVar.name, argExpr, stepFn ]
+    , exprType: TypeValue
+    , nextId: rStep.nextId
+    }
 
 -- ---- 1. Data.Lazy.defer ----
 
@@ -261,18 +399,20 @@ emitDefer translate context@{ codegenStateRef, modNameStr } nextId fn args =
                 , exprType: TypeValue
                 , nextId: rb.nextId
                 }
-          else
-            let
-              rb = translate (childContext context Nothing) nextId body
-              bBox = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
-              fnLit = GoFuncBlock [] (flattenStmts rb.stmts <> [ GoReturn bBox ]) TypeValue
-            in
-              Just
-                { stmts: StmtEmpty
-                , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyDefer") [ fnLit ]
-                , exprType: TypeValue
-                , nextId: rb.nextId
-                }
+          else case tryEmitStep translate context nextId body of
+            Just stepRes -> Just stepRes
+            Nothing ->
+              let
+                rb = translate (childContext context Nothing) nextId body
+                bBox = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
+                fnLit = GoFuncBlock [] (flattenStmts rb.stmts <> [ GoReturn bBox ]) TypeValue
+              in
+                Just
+                  { stmts: StmtEmpty
+                  , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "LazyDefer") [ fnLit ]
+                  , exprType: TypeValue
+                  , nextId: rb.nextId
+                  }
         _ ->
           let
             rt = translate (childContext context Nothing) nextId thunk

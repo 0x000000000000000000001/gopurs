@@ -804,3 +804,248 @@ fna_all_ascii:
 	SUB	R10, R0, R0
 	MOVD	R0, ret+16(FP)
 	RET
+
+// func sumLowerASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+// Computes sum of ASCII-lowercased bytes using 64-byte NEON chunks.
+// Returns (0, false) if any byte >= 0x80 is present.
+TEXT ·sumLowerASCIIAsm(SB), NOSPLIT, $0-25
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+
+	MOVD	$0, R2			// total sum
+	VEOR	V16.B16, V16.B16, V16.B16 // OR of all loaded bytes (ASCII check)
+	MOVD	$0x41, R4		// 'A'
+	VDUP	R4, V20.B16
+	MOVD	$26, R4			// 'Z'-'A'+1
+	VDUP	R4, V21.B16
+
+sl_block:
+	LSR	$6, R1, R5		// number of 64-byte chunks
+	CBZ	R5, sl_check16
+	CMP	$60, R5
+	BLE	sl_block_start
+	MOVD	$60, R5			// max 60*4 = 240 <= 255 per byte lane
+
+sl_block_start:
+	MOVD	R5, R6
+	VEOR	V30.B16, V30.B16, V30.B16 // uppercase count accumulator
+
+sl_loop64:
+	VLD1.P	64(R0), [V1.B16, V2.B16, V3.B16, V4.B16]
+	VORR	V2.B16, V1.B16, V5.B16
+	VORR	V4.B16, V3.B16, V6.B16
+	VORR	V6.B16, V5.B16, V5.B16
+	VORR	V5.B16, V16.B16, V16.B16
+
+	VSUB	V20.B16, V1.B16, V7.B16
+	VSUB	V20.B16, V2.B16, V8.B16
+	VSUB	V20.B16, V3.B16, V9.B16
+	VSUB	V20.B16, V4.B16, V10.B16
+
+	VCMHI	V7.B16, V21.B16, V7.B16
+	VCMHI	V8.B16, V21.B16, V8.B16
+	VCMHI	V9.B16, V21.B16, V9.B16
+	VCMHI	V10.B16, V21.B16, V10.B16
+
+	VSUB	V7.B16, V30.B16, V30.B16
+	VSUB	V8.B16, V30.B16, V30.B16
+	VSUB	V9.B16, V30.B16, V30.B16
+	VSUB	V10.B16, V30.B16, V30.B16
+
+	// All ASCII bytes <= 127, so pairwise sum <= 254 fits in uint8.
+	VADD	V2.B16, V1.B16, V1.B16
+	VADD	V4.B16, V3.B16, V3.B16
+	VUADDLV	V1.B16, V11
+	VUADDLV	V3.B16, V12
+	VMOV	V11.H[0], R7
+	VMOV	V12.H[0], R8
+	ADD	R7, R2, R2
+	ADD	R8, R2, R2
+
+	SUBS	$1, R5, R5
+	BNE	sl_loop64
+
+	VUADDLV	V30.B16, V13
+	VMOV	V13.H[0], R7
+	ADD	R7<<5, R2, R2		// sum += 32 * upperCount
+
+	LSL	$6, R6, R7
+	SUB	R7, R1, R1
+	B	sl_block
+
+sl_check16:
+	CMP	$16, R1
+	BLT	sl_tail_check_ascii
+
+sl_loop16:
+	VLD1.P	16(R0), [V1.B16]
+	VORR	V1.B16, V16.B16, V16.B16
+	VSUB	V20.B16, V1.B16, V7.B16
+	VCMHI	V7.B16, V21.B16, V7.B16
+	VEOR	V30.B16, V30.B16, V30.B16
+	VSUB	V7.B16, V30.B16, V30.B16
+	VUADDLV	V1.B16, V11
+	VUADDLV	V30.B16, V13
+	VMOV	V11.H[0], R7
+	VMOV	V13.H[0], R8
+	ADD	R7, R2, R2
+	ADD	R8<<5, R2, R2
+	SUB	$16, R1
+	CMP	$16, R1
+	BGE	sl_loop16
+
+sl_tail_check_ascii:
+	VMOV	V16.D[0], R3
+	VMOV	V16.D[1], R4
+	ORR	R3, R4, R3
+	MOVD	$0x8080808080808080, R9
+	TST	R9, R3
+	BNE	sl_non_ascii
+
+sl_tail1:
+	CBZ	R1, sl_done
+	MOVBU.P	1(R0), R3
+	TST	$0x80, R3
+	BNE	sl_non_ascii
+	SUB	$0x41, R3, R4
+	CMP	$26, R4
+	BHS	sl_tail1_add
+	ADD	$32, R3, R3
+sl_tail1_add:
+	ADD	R3, R2, R2
+	SUB	$1, R1
+	B	sl_tail1
+
+sl_done:
+	MOVD	R2, sum+16(FP)
+	MOVD	$1, R3
+	MOVB	R3, ok+24(FP)
+	RET
+
+sl_non_ascii:
+	MOVD	$0, R2
+	MOVD	R2, sum+16(FP)
+	MOVB	ZR, ok+24(FP)
+	RET
+
+// func sumUpperASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+// Computes sum of ASCII-uppercased bytes using 64-byte NEON chunks.
+// Returns (0, false) if any byte >= 0x80 is present.
+TEXT ·sumUpperASCIIAsm(SB), NOSPLIT, $0-25
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+
+	MOVD	$0, R2
+	VEOR	V16.B16, V16.B16, V16.B16
+	MOVD	$0x61, R4		// 'a'
+	VDUP	R4, V20.B16
+	MOVD	$26, R4			// 'z'-'a'+1
+	VDUP	R4, V21.B16
+
+su_block:
+	LSR	$6, R1, R5
+	CBZ	R5, su_check16
+	CMP	$60, R5
+	BLE	su_block_start
+	MOVD	$60, R5
+
+su_block_start:
+	MOVD	R5, R6
+	VEOR	V30.B16, V30.B16, V30.B16
+
+su_loop64:
+	VLD1.P	64(R0), [V1.B16, V2.B16, V3.B16, V4.B16]
+	VORR	V2.B16, V1.B16, V5.B16
+	VORR	V4.B16, V3.B16, V6.B16
+	VORR	V6.B16, V5.B16, V5.B16
+	VORR	V5.B16, V16.B16, V16.B16
+
+	VSUB	V20.B16, V1.B16, V7.B16
+	VSUB	V20.B16, V2.B16, V8.B16
+	VSUB	V20.B16, V3.B16, V9.B16
+	VSUB	V20.B16, V4.B16, V10.B16
+
+	VCMHI	V7.B16, V21.B16, V7.B16
+	VCMHI	V8.B16, V21.B16, V8.B16
+	VCMHI	V9.B16, V21.B16, V9.B16
+	VCMHI	V10.B16, V21.B16, V10.B16
+
+	VSUB	V7.B16, V30.B16, V30.B16
+	VSUB	V8.B16, V30.B16, V30.B16
+	VSUB	V9.B16, V30.B16, V30.B16
+	VSUB	V10.B16, V30.B16, V30.B16
+
+	VADD	V2.B16, V1.B16, V1.B16
+	VADD	V4.B16, V3.B16, V3.B16
+	VUADDLV	V1.B16, V11
+	VUADDLV	V3.B16, V12
+	VMOV	V11.H[0], R7
+	VMOV	V12.H[0], R8
+	ADD	R7, R2, R2
+	ADD	R8, R2, R2
+
+	SUBS	$1, R5, R5
+	BNE	su_loop64
+
+	VUADDLV	V30.B16, V13
+	VMOV	V13.H[0], R7
+	SUB	R7<<5, R2, R2		// sum -= 32 * lowerCount
+
+	LSL	$6, R6, R7
+	SUB	R7, R1, R1
+	B	su_block
+
+su_check16:
+	CMP	$16, R1
+	BLT	su_tail_check_ascii
+
+su_loop16:
+	VLD1.P	16(R0), [V1.B16]
+	VORR	V1.B16, V16.B16, V16.B16
+	VSUB	V20.B16, V1.B16, V7.B16
+	VCMHI	V7.B16, V21.B16, V7.B16
+	VEOR	V30.B16, V30.B16, V30.B16
+	VSUB	V7.B16, V30.B16, V30.B16
+	VUADDLV	V1.B16, V11
+	VUADDLV	V30.B16, V13
+	VMOV	V11.H[0], R7
+	VMOV	V13.H[0], R8
+	ADD	R7, R2, R2
+	SUB	R8<<5, R2, R2
+	SUB	$16, R1
+	CMP	$16, R1
+	BGE	su_loop16
+
+su_tail_check_ascii:
+	VMOV	V16.D[0], R3
+	VMOV	V16.D[1], R4
+	ORR	R3, R4, R3
+	MOVD	$0x8080808080808080, R9
+	TST	R9, R3
+	BNE	su_non_ascii
+
+su_tail1:
+	CBZ	R1, su_done
+	MOVBU.P	1(R0), R3
+	TST	$0x80, R3
+	BNE	su_non_ascii
+	SUB	$0x61, R3, R4
+	CMP	$26, R4
+	BHS	su_tail1_add
+	SUB	$32, R3, R3
+su_tail1_add:
+	ADD	R3, R2, R2
+	SUB	$1, R1
+	B	su_tail1
+
+su_done:
+	MOVD	R2, sum+16(FP)
+	MOVD	$1, R3
+	MOVB	R3, ok+24(FP)
+	RET
+
+su_non_ascii:
+	MOVD	$0, R2
+	MOVD	R2, sum+16(FP)
+	MOVB	ZR, ok+24(FP)
+	RET

@@ -6,7 +6,7 @@ import Control.Alternative (guard)
 import Control.Monad.State (evalState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldM, foldr)
+import Data.Foldable (all, any, foldM, foldr)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Newtype (unwrap)
@@ -32,7 +32,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syntax
 
 maybeInt :: ExprType
@@ -143,7 +143,7 @@ emit translate context nextId mbIdent level producer continuation = do
 fallibleTotalMapper :: Int -> TcoExpr -> Maybe { parameters :: Array (Tuple (Maybe Ident) Level), body :: TcoExpr }
 fallibleTotalMapper arity callback = do
   signature <- extractFuncType callback
-  guard (signature.fArgs == Array.replicate arity Int && signature.fRet == maybeInt)
+  guard (Array.length signature.fArgs == arity && all (compatible Int) signature.fArgs && compatible maybeInt signature.fRet)
   case unwrapTcoExpr callback of
     Abs parameters body -> do
       let grouped = collectCurriedAbs parameters body
@@ -358,6 +358,28 @@ emitFallibleLoop translate context nextId traversal totalCb descriptor failureEx
     captured = CallArguments.capture { prefix: "traverseFold_arg_", markUsed: true }
       (\_ currentId argument -> translate (childContext context Nothing) currentId argument) nextId inputArg
     contribInfo = IndexedAddLanes.extractContribution folded
+    inlineStep32 = do
+      info <- contribInfo
+      _ <- IndexedAddLanes.inlineInt32Expr (Map.singleton (snd info.value) 31)
+        (Map.fromFoldable [ Tuple (snd info.index) (GoVar "__i"), Tuple (snd info.value) (GoVar "__v") ])
+        info.body
+      pure \idxExpr val32Expr ->
+        fromMaybe (rawGo "int32(0)")
+          (IndexedAddLanes.inlineInt32Expr (Map.singleton (snd info.value) 31)
+            (Map.fromFoldable [ Tuple (snd info.index) idxExpr, Tuple (snd info.value) val32Expr ])
+            info.body)
+    isNormalizedInt32 expr = case unwrapTcoExpr expr of
+      Lit (CoreFn.LitInt n) -> n >= (-2147483648) && n <= 2147483647
+      PrimOp (Op1 OpIntNegate _) -> true
+      PrimOp (Op1 OpIntBitNot _) -> true
+      PrimOp (Op2 (OpIntNum _) _ _) -> true
+      PrimOp (Op2 OpIntBitAnd _ _) -> true
+      PrimOp (Op2 OpIntBitOr _ _) -> true
+      PrimOp (Op2 OpIntBitXor _ _) -> true
+      PrimOp (Op2 OpIntBitShiftLeft _ _) -> true
+      PrimOp (Op2 OpIntBitShiftRight _ _) -> true
+      PrimOp (Op2 OpIntBitZeroFillShiftRight _ _) -> true
+      _ -> false
     foldLambda = case contribInfo of
       Just info ->
         let
@@ -400,18 +422,22 @@ emitFallibleLoop translate context nextId traversal totalCb descriptor failureEx
     boundContext = (childContext context (Just Int))
       { bound = bindParameters (Array.zip parameterNames parameterTypes) context.bound }
     canFail = hasNothing totalCb.body
-    stepUpdate valExpr =
-      if foldLambda.isContrib then
+    stepUpdate payloadAst valExpr = case inlineStep32 of
+      Just step32 | isNormalizedInt32 payloadAst ->
         GoMutate resultName (GoBinOp "+" (GoVar resultName)
-          (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar indexName ], valExpr ]))
-      else
-        GoMutate resultName (GoCall (GoVar foldName)
-          [ GoCall (GoVar "int64") [ GoVar indexName ], GoVar resultName, valExpr ])
+          (GoCall (GoVar "int64") [ step32 (GoCall (GoVar "int32") [ GoVar indexName ]) (GoCall (GoVar "int32") [ valExpr ]) ]))
+      _ ->
+        if foldLambda.isContrib then
+          GoMutate resultName (GoBinOp "+" (GoVar resultName)
+            (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar indexName ], valExpr ]))
+        else
+          GoMutate resultName (GoCall (GoVar foldName)
+            [ GoCall (GoVar "int64") [ GoVar indexName ], GoVar resultName, valExpr ])
     emitStep ctx id expr = case unwrapTcoExpr expr of
       CtorSaturated _ _ _ (Ident "Nothing") [] -> { stmts: [ rawGo ("goto " <> failLabel) ], nextId: id }
       CtorSaturated _ _ _ (Ident "Just") [ Tuple _ payload ] ->
         let translated = translate ctx id payload
-        in { stmts: flattenStmts translated.stmts <> [ stepUpdate (integer translated.expr translated.exprType) ]
+        in { stmts: flattenStmts translated.stmts <> [ stepUpdate payload (integer translated.expr translated.exprType) ]
            , nextId: translated.nextId }
       Branch branches otherwise ->
         foldr (\(Pair condition branchResult) remaining ->
@@ -432,10 +458,94 @@ emitFallibleLoop translate context nextId traversal totalCb descriptor failureEx
       [ GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ rawGo target ]) (GoInt 0))
           [ GoMutate resultName (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resultName ] ]) ] [] ]
       else []
+    fastGuardedInt32 = do
+      step32 <- inlineStep32
+      { cond, payload, invert } <- case unwrapTcoExpr totalCb.body of
+        Branch branches otherwise -> case NEA.toArray branches of
+          [ Pair c br ] -> case unwrapTcoExpr br, unwrapTcoExpr otherwise of
+            CtorSaturated _ _ _ (Ident "Just") [ Tuple _ p ], CtorSaturated _ _ _ (Ident "Nothing") [] ->
+              Just { cond: c, payload: p, invert: false }
+            CtorSaturated _ _ _ (Ident "Nothing") [], CtorSaturated _ _ _ (Ident "Just") [ Tuple _ p ] ->
+              Just { cond: c, payload: p, invert: true }
+            _, _ -> Nothing
+          _ -> Nothing
+        _ -> Nothing
+      { ordOp, lhs, rhs } <- case unwrapTcoExpr cond of
+        PrimOp (Op2 (OpIntOrd op) a b) -> Just { ordOp: op, lhs: a, rhs: b }
+        _ -> Nothing
+      let
+        ordStr = case ordOp of
+          OpEq -> if invert then "!=" else "=="
+          OpNotEq -> if invert then "==" else "!="
+          OpLt -> if invert then ">=" else "<"
+          OpLte -> if invert then ">" else "<="
+          OpGt -> if invert then "<=" else ">"
+          OpGte -> if invert then "<" else ">="
+        mags = case totalCb.parameters of
+          [ Tuple _ iLvl, Tuple _ vLvl ] -> Map.fromFoldable [ Tuple iLvl 31, Tuple vLvl 31 ]
+          [ Tuple _ vLvl ] -> Map.singleton vLvl 31
+          _ -> Map.empty
+        makeEnv i32 v32 = case totalCb.parameters of
+          [ Tuple _ iLvl, Tuple _ vLvl ] -> Map.fromFoldable [ Tuple iLvl i32, Tuple vLvl v32 ]
+          [ Tuple _ vLvl ] -> Map.singleton vLvl v32
+          _ -> Map.empty
+      _ <- IndexedAddLanes.inlineInt32Expr mags (makeEnv (GoVar "__i") (GoVar "__v")) lhs
+      _ <- IndexedAddLanes.inlineInt32Expr mags (makeEnv (GoVar "__i") (GoVar "__v")) rhs
+      _ <- IndexedAddLanes.inlineInt32Expr mags (makeEnv (GoVar "__i") (GoVar "__v")) payload
+      let
+        condAt i32 v32 =
+          let l = fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags (makeEnv i32 v32) lhs)
+              r = fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags (makeEnv i32 v32) rhs)
+          in GoBinOp ordStr l r
+        payloadAt i32 v32 =
+          fromMaybe (rawGo "int32(0)") (IndexedAddLanes.inlineInt32Expr mags (makeEnv i32 v32) payload)
+      pure \target ->
+        let
+          idxVar = variable "gIdx"
+          baseVar = variable "gBase"
+          chunkVar = variable "gChunk"
+          tailVal = variable "gV"
+          lane n = variable ("gL" <> show n)
+          iAt k = GoCall (GoVar "int32") [ GoBinOp "|" (GoVar baseVar) (GoInt k) ]
+          vAt k = GoIndex (GoVar chunkVar) (GoInt k)
+          allOk = GoBinOp "&&" (GoBinOp "&&" (condAt (iAt 0) (vAt 0)) (condAt (iAt 1) (vAt 1)))
+                               (GoBinOp "&&" (condAt (iAt 2) (vAt 2)) (condAt (iAt 3) (vAt 3)))
+          laneStep k =
+            let ik = iAt k
+            in GoMutate (lane k) (GoBinOp "+" (GoVar (lane k)) (step32 ik (payloadAt ik (vAt k))))
+        in
+          [ GoAssign (lane 0) (GoCall (GoVar "int32") [ GoVar resultName ])
+          , GoAssign (lane 1) (rawGo "int32(0)")
+          , GoAssign (lane 2) (rawGo "int32(0)")
+          , GoAssign (lane 3) (rawGo "int32(0)")
+          , GoAssign idxVar (GoInt 0)
+          , GoForRange ("; " <> idxVar <> " <= len(" <> target <> ")-4; " <> idxVar <> " += 4")
+              [ GoAssign chunkVar (rawGo (target <> "[" <> idxVar <> " : " <> idxVar <> "+4]"))
+              , GoAssign baseVar (rawGo (idxVar <> " &^ 3"))
+              , GoIfElse (GoPrefixOp "!" allOk) [ rawGo ("goto " <> failLabel) ] []
+              , laneStep 0
+              , laneStep 1
+              , laneStep 2
+              , laneStep 3
+              ]
+          , GoMutate (lane 0) (GoBinOp "+" (GoBinOp "+" (GoVar (lane 0)) (GoVar (lane 1))) (GoBinOp "+" (GoVar (lane 2)) (GoVar (lane 3))))
+          , GoForRange ("; " <> idxVar <> " < len(" <> target <> "); " <> idxVar <> "++")
+              [ GoAssign tailVal (GoIndex (rawGo target) (GoVar idxVar))
+              , GoIfElse (GoPrefixOp "!" (condAt (GoCall (GoVar "int32") [ GoVar idxVar ]) (GoVar tailVal)))
+                  [ rawGo ("goto " <> failLabel) ] []
+              , GoMutate (lane 0) (GoBinOp "+" (GoVar (lane 0))
+                  (step32 (GoCall (GoVar "int32") [ GoVar idxVar ]) (payloadAt (GoCall (GoVar "int32") [ GoVar idxVar ]) (GoVar tailVal))))
+              ]
+          , GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ rawGo target ]) (GoInt 0))
+              [ GoMutate resultName (GoCall (GoVar "int64") [ GoVar (lane 0) ]) ] []
+          ]
     emitFallibleSource target isInt32 elemType =
-      [ GoForRange (indexName <> ", " <> valueName <> " := range " <> target)
-          ([ GoMutate "_" (GoVar indexName) ] <> bindingsFor isInt32 elemType <> loopStep.stmts)
-      ] <> normalizeFor target
+      case if isInt32 then fastGuardedInt32 else Nothing of
+        Just emitFast -> emitFast target
+        Nothing ->
+          [ GoForRange (indexName <> ", " <> valueName <> " := range " <> target)
+              ([ GoMutate "_" (GoVar indexName) ] <> bindingsFor isInt32 elemType <> loopStep.stmts)
+          ] <> normalizeFor target
     sourceStmts = case inputType of
       TypeNativeArray inner ->
         [ GoAssign (variable "source") (GoVar inputName) ] <> emitFallibleSource (variable "source") false inner

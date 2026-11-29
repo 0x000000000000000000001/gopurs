@@ -75,3 +75,93 @@ func BenchmarkCountStringCodeUnitsRunWidths(b *testing.B) {
 		})
 	}
 }
+
+func TestSumCaseAndShowASCII(t *testing.T) {
+	refLower := func(s string) (int64, bool) {
+		var sum int64
+		for i := 0; i < len(s); i++ {
+			b := s[i]
+			if b >= 0x80 {
+				return 0, false
+			}
+			if b >= 'A' && b <= 'Z' {
+				b += 32
+			}
+			sum += int64(b)
+		}
+		return sum, true
+	}
+	refUpper := func(s string) (int64, bool) {
+		var sum int64
+		for i := 0; i < len(s); i++ {
+			b := s[i]
+			if b >= 0x80 {
+				return 0, false
+			}
+			if b >= 'a' && b <= 'z' {
+				b -= 32
+			}
+			sum += int64(b)
+		}
+		return sum, true
+	}
+	cases := []string{
+		"",
+		"a", "A", "@", "[", "`", "{", "Z", "z", "\x00", "\x7f", "\x80",
+		"Hello, World! 12345",
+		strings.Repeat("@AZ[az{09!\"\\\n\r\t ", 1),
+		strings.Repeat("@AZ[az{09!\"\\\n\r\t ", 7),
+		strings.Repeat("AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", 30),
+		strings.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 200), // > 4032 bytes (tests outer 60-chunk block!)
+		strings.Repeat("a", 5000) + "é",
+		"é" + strings.Repeat("A", 100),
+		strings.Repeat("A", 63) + "\x80" + strings.Repeat("A", 64),
+		strings.Repeat("A", 64) + "\x80",
+		strings.Repeat("A", 80) + "\x80",
+		strings.Repeat("line\"a\\b\tc\n123456789", 50),
+	}
+	for _, s := range cases {
+		gotL, okL := SumLowerASCII(s)
+		wantL, wantOkL := refLower(s)
+		if gotL != wantL || okL != wantOkL {
+			t.Fatalf("SumLowerASCII(len=%d): got (%d,%v), want (%d,%v)", len(s), gotL, okL, wantL, wantOkL)
+		}
+		gotU, okU := SumUpperASCII(s)
+		wantU, wantOkU := refUpper(s)
+		if gotU != wantU || okU != wantOkU {
+			t.Fatalf("SumUpperASCII(len=%d): got (%d,%v), want (%d,%v)", len(s), gotU, okU, wantU, wantOkU)
+		}
+	}
+	// Check SumShowStringASCII on printable + standard escapes and rejection on \x00 / \x7f / non-ASCII
+	showStr := strings.Repeat("line\"a\\b\tc\n\r123456789", 50)
+	gotS, okS := SumShowStringASCII(showStr)
+	if !okS {
+		t.Fatalf("SumShowStringASCII rejected valid ASCII escapes")
+	}
+	// Compute reference from escaped string
+	var wantS int64 = '"' + '"'
+	for i := 0; i < len(showStr); i++ {
+		switch showStr[i] {
+		case '"':
+			wantS += '\\' + '"'
+		case '\\':
+			wantS += '\\' + '\\'
+		case '\n':
+			wantS += '\\' + 'n'
+		case '\r':
+			wantS += '\\' + 'r'
+		case '\t':
+			wantS += '\\' + 't'
+		default:
+			wantS += int64(showStr[i])
+		}
+	}
+	if gotS != wantS {
+		t.Fatalf("SumShowStringASCII: got %d, want %d", gotS, wantS)
+	}
+	for _, bad := range []string{"\x00", "\x1f", "\x7f", "abcédef"} {
+		if _, ok := SumShowStringASCII(bad); ok {
+			t.Fatalf("SumShowStringASCII should reject %q", bad)
+		}
+	}
+}

@@ -150,6 +150,8 @@ emitSortDirect translate context@{ codegenStateRef, modNameStr } nextId fn args 
     sliceTyStr = goTypeToStr (TypeNativeArray goElem)
     srcExpr = case kind, resArr.exprType of
       PrimInt, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ resArr.expr ]
+      PrimString, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ resArr.expr ]
+      PrimNumber, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ resArr.expr ]
       _, _ -> coerceGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType (TypeNativeArray goElem)
     suffix = show resArr.nextId
     inName = "arraySortDirect_in_" <> suffix
@@ -343,25 +345,36 @@ emitUnzipZip translate context@{ metadata, codegenStateRef, modNameStr } nextId 
     prepared = AdtExprs.prepareSaturated metadata modNameStr (Just (ModuleName "Data.Tuple")) "Tuple" tupleExprTy
     f0Ty = (AdtExprs.saturatedFieldType prepared 0).goType
     f1Ty = (AdtExprs.saturatedFieldType prepared 1).goType
-    boxSlice varName sliceTy targetTy = case sliceTy, targetTy of
-      TypeNativeArray TypeInt64, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntArrayRaw") [ GoVar varName ]
-      _, _ -> coerceGoExpr codegenStateRef modNameStr (GoVar varName) sliceTy targetTy
+    xIsRawVal = resX.exprType == TypeValue && f0Ty == TypeValue
+    yIsRawVal = resY.exprType == TypeValue && f1Ty == TypeValue
+    boxSlice isRaw varName sliceTy targetTy =
+      if isRaw then GoVar varName
+      else case sliceTy, targetTy of
+        TypeNativeArray TypeInt64, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntArrayRaw") [ GoVar varName ]
+        _, _ -> coerceGoExpr codegenStateRef modNameStr (GoVar varName) sliceTy targetTy
     ctorRes = AdtExprs.saturated codegenStateRef prepared
-      { exprs: [ boxSlice lOut lSliceTy f0Ty
-               , boxSlice rOut rSliceTy f1Ty
+      { exprs: [ boxSlice xIsRawVal lOut lSliceTy f0Ty
+               , boxSlice yIsRawVal rOut rSliceTy f1Ty
                ]
       , exprTypes: [ f0Ty, f1Ty ]
       }
-    -- PureScript arrays are immutable; full-slice expression x[:n:n] caps capacity
-    -- at n so no subsequent append can ever alias the backing array, avoiding copy.
+    -- PureScript arrays are immutable; capping capacity at n (or SliceArrayCap
+    -- for boxed Value arrays to preserve TypeInt32Array without copying) ensures
+    -- no subsequent append can alias the backing array while avoiding all copies.
+    xInit = if xIsRawVal then resX.expr else toSlice resX.expr resX.exprType leftElemGoTy
+    yInit = if yIsRawVal then resY.expr else toSlice resY.expr resY.exprType rightElemGoTy
+    xLen = if xIsRawVal then GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar xSrc ] else GoCall (GoVar "len") [ GoVar xSrc ]
+    yLen = if yIsRawVal then GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar ySrc ] else GoCall (GoVar "len") [ GoVar ySrc ]
+    lInit = if xIsRawVal then GoCall (GoSelector (GoVar "gopurs_runtime") "SliceArrayCap") [ GoVar xSrc, GoVar nName ] else rawGo (xSrc <> "[:" <> nName <> ":" <> nName <> "]")
+    rInit = if yIsRawVal then GoCall (GoSelector (GoVar "gopurs_runtime") "SliceArrayCap") [ GoVar ySrc, GoVar nName ] else rawGo (ySrc <> "[:" <> nName <> ":" <> nName <> "]")
     body =
-      [ GoAssign xSrc (toSlice resX.expr resX.exprType leftElemGoTy)
-      , GoAssign ySrc (toSlice resY.expr resY.exprType rightElemGoTy)
-      , GoAssign nName (GoCall (GoVar "len") [ GoVar xSrc ])
-      , GoIfElse (GoBinOp "<" (GoCall (GoVar "len") [ GoVar ySrc ]) (GoVar nName))
-          [ GoMutate nName (GoCall (GoVar "len") [ GoVar ySrc ]) ] []
-      , GoAssign lOut (rawGo (xSrc <> "[:" <> nName <> ":" <> nName <> "]"))
-      , GoAssign rOut (rawGo (ySrc <> "[:" <> nName <> ":" <> nName <> "]"))
+      [ GoAssign xSrc xInit
+      , GoAssign ySrc yInit
+      , GoAssign nName xLen
+      , GoIfElse (GoBinOp "<" yLen (GoVar nName))
+          [ GoMutate nName yLen ] []
+      , GoAssign lOut lInit
+      , GoAssign rOut rInit
       ]
   pure
     { stmts: resX.stmts <> resY.stmts

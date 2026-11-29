@@ -75,10 +75,12 @@ application translate context nextId expression =
     Nothing -> sortedApplication fn args
 
   producerFold fn args = if not (ArrayProducerFold.onlyCurried expression) then Nothing else case args of
-    [ producer ] | getExprType producer == Array Int -> do
+    [ producer ] | ArrayProducerFold.compatibleIntArray producer -> do
       info <- directFunction context (curriedTarget context.bound fn) 1
       descriptor <- info.arrayFold
-      ArrayProducerFold.emit translate context nextId descriptor producer
+      case ArrayProducerFold.emit translate context nextId descriptor producer of
+        Just r -> Just r
+        Nothing -> ArrayProducerFold.emitValueFold translate context nextId descriptor (GoRef info.reference) producer
     [ producer ] | getExprType producer == String -> do
       info <- directFunction context (curriedTarget context.bound fn) 1
       if info.arity == 1 && info.fArgs == [ TypeString ] && info.fRet == TypeInt64 && CodePointFold.compatibleT (Func [ String ] Int) fn then do
@@ -139,7 +141,9 @@ scalarFold translate context nextId fn args = case CodePointFold.emit translate 
     Just fused -> Just fused
     Nothing -> case ScalarArrayFold.emit translate context nextId fn args of
       Just folded -> Just folded
-      Nothing -> ArrayIndexedFold.emit translate context nextId fn args
+      Nothing -> case ArrayProducerFold.emitIndexedFoldLanes translate context nextId fn args of
+        Just folded -> Just folded
+        Nothing -> ArrayIndexedFold.emit translate context nextId fn args
 
 -- Only a published native predicate slot enables lambda lowering here. Other
 -- calls retain their current translation. Capture every argument in source

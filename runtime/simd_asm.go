@@ -28,6 +28,12 @@ func indexByteASCIIAsm(ptr *byte, n int, c byte) (idx int, prefixASCII bool)
 //go:noescape
 func firstNonASCIIAsm(ptr *byte, n int) int
 
+//go:noescape
+func sumLowerASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+
+//go:noescape
+func sumUpperASCIIAsm(ptr *byte, n int) (sum int64, ok bool)
+
 func SumInt32(xs []int32) int32 {
 	if len(xs) == 0 {
 		return 0
@@ -68,6 +74,20 @@ func FirstNonASCII(s string) int {
 
 func IsASCII(s string) bool {
 	return FirstNonASCII(s) == len(s)
+}
+
+func SumLowerASCII(s string) (int64, bool) {
+	if len(s) == 0 {
+		return 0, true
+	}
+	return sumLowerASCIIAsm(unsafe.StringData(s), len(s))
+}
+
+func SumUpperASCII(s string) (int64, bool) {
+	if len(s) == 0 {
+		return 0, true
+	}
+	return sumUpperASCIIAsm(unsafe.StringData(s), len(s))
 }
 
 // IndexByteASCII locates the first occurrence of c in s and reports whether

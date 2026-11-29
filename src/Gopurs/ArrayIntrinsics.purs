@@ -9,21 +9,24 @@ module Gopurs.ArrayIntrinsics
 
 import Prelude
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
+import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
 import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
 import Gopurs.ArrayIntrinsics.Callback as Callback
-import Gopurs.CallAnalysis (CallTarget)
+import Gopurs.CallAnalysis (CallTarget, collectCurriedAbs)
 import Gopurs.CallArguments (Arguments, applyBoxed)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext)
+import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext, flattenStmts)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
 data ArrayIntrinsic = MapArray | FoldlArray | FilterArray
@@ -140,7 +143,103 @@ curriedFold { depth } accArgs =
 
 -- Native arrays and callback signatures are preserved on this path.
 emitUncurried :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
-emitUncurried translate context@{ codegenStateRef, modNameStr, depth } nextId args intrinsic =
+emitUncurried translate context nextId args intrinsic =
+  case intrinsic of
+    FoldlArray -> case emitInlineFoldLambda translate context nextId args of
+      Just r -> r
+      Nothing -> emitUncurriedDefault translate context nextId args intrinsic
+    _ -> emitUncurriedDefault translate context nextId args intrinsic
+
+emitInlineFoldLambda :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
+emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId args = do
+  { cbArg, seedArg, arrArg } <- case args of
+    [ cb, seed, arr ] -> Just { cbArg: cb, seedArg: seed, arrArg: arr }
+    _ -> Nothing
+  { accParam, elemParam, cbBody } <- case unwrapTcoExpr cbArg of
+    Abs params body ->
+      let grouped = collectCurriedAbs params body
+      in case NEA.toArray grouped.args of
+        [ a, e ] -> Just { accParam: a, elemParam: e, cbBody: grouped.body }
+        _ -> Nothing
+    UncurriedAbs params body -> case params of
+      [ a, e ] -> Just { accParam: a, elemParam: e, cbBody: body }
+      _ -> Nothing
+    _ -> Nothing
+  let
+    requestedElement = scalarArrayElement context arrArg
+    foldInitHint = case unwrapTcoExpr seedArg of
+      Lit (LitInt _) -> Just TypeInt64
+      Lit (LitNumber _) -> Just TypeFloat64
+      Lit (LitBoolean _) -> Just TypeBool
+      Lit (LitString _) -> Just TypeString
+      _ -> Nothing
+    effectiveSeed = if foldInitHint /= Nothing then unwrapTcoExprExpr seedArg else seedArg
+    rInit = translate (childContext context Nothing) nextId effectiveSeed
+    rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
+    rArr = case requestedElement, rArrRaw.expr of
+      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+      _, _ -> rArrRaw
+    suffix = show rArr.nextId
+    arrValName = "arr_val_fl_" <> suffix
+    arrGoName = "arr_go_fl_" <> suffix
+    resGoName = "res_go_fl_" <> suffix
+    vName = "v_fl_" <> suffix
+    elemVar = "elem_fl_" <> suffix
+    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+    elemType = source.elementType
+    inputType = fromMaybe elemType requestedElement
+    accTy = rInit.exprType
+    needsElemCoerce = elemType /= inputType
+    elemBindName = if needsElemCoerce then elemVar else vName
+    Tuple accIdent accLvl = accParam
+    Tuple elemIdent elemLvl = elemParam
+    bodyBound =
+      Map.insert (localId accIdent accLvl) { name: resGoName, goType: accTy }
+        (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
+    bodyCtx = childContext (context { bound = bodyBound }) Nothing
+    rBody = translate bodyCtx (rArr.nextId + 1) cbBody
+    isScalar = case _ of
+      TypeInt64 -> true
+      TypeFloat64 -> true
+      TypeBool -> true
+      TypeString -> true
+      _ -> false
+    compatibleAcc =
+      accTy == rBody.exprType
+      || accTy == TypeValue
+      || (isScalar accTy && (isScalar rBody.exprType || rBody.exprType == TypeValue))
+  if not compatibleAcc then Nothing
+  else
+    let
+      nextAccExpr = if accTy == TypeValue then
+        boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+      else
+        coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+      elemBindStmts = if needsElemCoerce then
+        [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+        , GoMutate "_" (GoVar elemVar)
+        ]
+      else
+        [ GoMutate "_" (GoVar vName) ]
+      loopStmts = elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+      iifeBodyStmts =
+        [ GoAssign arrValName rArr.expr
+        , GoMutate "_" (GoVar arrValName)
+        , GoAssign resGoName rInit.expr
+        , source.assignment
+        , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+        ]
+      foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+    in
+      Just
+        { stmts: rInit.stmts <> rArr.stmts
+        , expr: foldExpr
+        , exprType: accTy
+        , nextId: rBody.nextId
+        }
+
+emitUncurriedDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
+emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } nextId args intrinsic =
   let
     { arrValName, arrGoName, resGoName, iName, vName } = loopNames intrinsic depth
     callbackArity = case intrinsic of

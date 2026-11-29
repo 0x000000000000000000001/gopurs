@@ -13,6 +13,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType)
 import Gopurs.ExprContext (ExprContext, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.ArrayIndexedFold as ArrayIndexedFold
+import Gopurs.ArrayProducerFold as ArrayProducerFold
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isPureConstantExpr, rawGo)
 import Gopurs.GoSymbol (GoReference(..), generated, referenceName)
@@ -29,6 +30,7 @@ import Gopurs.ListFilter as ListFilter
 import Gopurs.Int32Recursion as Int32Recursion
 import Gopurs.TailAddLoops as TailAddLoops
 import Gopurs.CpsDefunc as CpsDefunc
+import Gopurs.StringOps as StringOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 
 type Worker =
@@ -76,7 +78,9 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
         let
           native = case ListFilter.worker context.metadata params resultType fn.val of
             Just filtered -> Just filtered
-            Nothing -> ArraySnoc.worker modNameStr fn.ident params resultType fn.body
+            Nothing -> case ArraySnoc.worker modNameStr fn.ident params resultType fn.body of
+              Just snoc -> Just snoc
+              Nothing -> StringOps.asciiCharPredWorker params resultType fn.val
           result = case native of
             Just lowered -> lowered
             Nothing -> translate workerContext 0 fn.body
@@ -244,7 +248,9 @@ indexedWrapper translate context params body = case params of
     let
       boxedContext = context { bound = bindParameters [ Tuple name TypeValue ] Map.empty }
       Tuple function spine = collectGoSpine body
-    result <- ArrayIndexedFold.emit translate boxedContext 0 function (getGoSpineArgs spine)
+    result <- case ArrayProducerFold.emitIndexedFoldLanes translate boxedContext 0 function (getGoSpineArgs spine) of
+      Just r -> Just r
+      Nothing -> ArrayIndexedFold.emit translate boxedContext 0 function (getGoSpineArgs spine)
     pure (GoCall (GoVar "gopurs_runtime.Func")
       [ GoFuncLit [ Tuple name TypeValue ] (flattenStmts result.stmts)
           (boxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType) TypeValue ])

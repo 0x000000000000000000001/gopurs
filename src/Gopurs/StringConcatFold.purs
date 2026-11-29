@@ -7,6 +7,8 @@ import Control.Monad.State (evalState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.ArrayIntrinsics.Source (arraySource)
 import Gopurs.ArrayProducerFold as ArrayProducerFold
@@ -17,7 +19,7 @@ import Gopurs.CodePointFold as CodePointFold
 import Gopurs.CodegenState (CodePointFoldDescriptor)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
-import Gopurs.GoConversions (coerceGoExpr)
+import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.ImmediateApplications.Scope (freshen, maximumLevel)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
@@ -35,7 +37,11 @@ emit :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExp
 emit translate context nextId descriptor producer =
   case emitCaseFold translate context nextId descriptor producer of
     Just r -> Just r
-    Nothing -> emitConcatFold translate context nextId descriptor producer
+    Nothing -> case emitFromCodePointArrayFold translate context nextId descriptor producer of
+      Just r -> Just r
+      Nothing -> case emitShowStringFold translate context nextId descriptor producer of
+        Just r -> Just r
+        Nothing -> emitConcatFold translate context nextId descriptor producer
 
 -- Single-pass ASCII fast path when a closed, total code-point fold consumes
 -- Data.String.Common.toLower or Data.String.Common.toUpper. Falls back to exact
@@ -116,27 +122,278 @@ emitCaseFold translate context nextId descriptor producer = do
     asciiStep =
       if directAdd then GoMutate accVar (rawGo (accVar <> " + int64(" <> bVar <> ")"))
       else GoMutate accVar (GoCall (GoVar cbVar) [ GoVar accVar, rawGo ("int64(" <> bVar <> ")") ])
-    finalReturn =
-      if directAdd && narrowSeed then GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]
-      else if directAdd then GoIfElse (rawGo ("len(" <> sVar <> ") > 0")) [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]) ] []
-      else GoVar accVar
     cbDecl = if directAdd then [] else [ GoAssign cbVar (GoFuncLit params bodyStmts bodyExpr TypeInt64) ]
-    body = cbDecl <>
-      [ GoAssign sVar sExpr
-      , GoAssign accVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
-      , GoForRange (iVar <> " := 0; " <> iVar <> " < len(" <> sVar <> "); " <> iVar <> "++")
-          [ GoAssign bVar (rawGo (sVar <> "[" <> iVar <> "]"))
-          , GoIfElse (rawGo (bVar <> " >= 128")) fallbackBlock []
-          , caseMapStmt
-          , asciiStep
-          ]
-      ] <> (if directAdd && not narrowSeed then [ finalReturn ] else [])
-    retExpr = if directAdd && narrowSeed then finalReturn else GoVar accVar
+    simdFnName = if isLower then "SumLowerASCII" else "SumUpperASCII"
+    sumVar = "caseFold_sum_" <> suffix
+    okVar = "caseFold_ok_" <> suffix
+    simdFastPath =
+      [ rawGo (sumVar <> ", " <> okVar <> " := gopurs_runtime." <> simdFnName <> "(" <> sVar <> ")")
+      , GoIfElse (GoVar okVar)
+          (if narrowSeed then
+            [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) (GoVar sumVar) ] ]) ]
+          else
+            [ GoIfElse (rawGo ("len(" <> sVar <> ") == 0"))
+                [ GoReturn (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) ]
+                [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) (GoVar sumVar) ] ]) ]
+            ])
+          fallbackBlock
+      ]
+    body = if directAdd then
+      [ GoAssign sVar sExpr ] <> simdFastPath
+      else cbDecl <>
+        [ GoAssign sVar sExpr
+        , GoAssign accVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+        , GoForRange (iVar <> " := 0; " <> iVar <> " < len(" <> sVar <> "); " <> iVar <> "++")
+            [ GoAssign bVar (rawGo (sVar <> "[" <> iVar <> "]"))
+            , GoIfElse (rawGo (bVar <> " >= 128")) fallbackBlock []
+            , caseMapStmt
+            , asciiStep
+            ]
+        ] <> [ GoReturn (GoVar accVar) ]
   pure
     { stmts: resStr.stmts
-    , expr: GoCall (GoFuncLit [] body retExpr TypeInt64) []
+    , expr: GoCall (GoFuncBlock [] body TypeInt64) []
     , exprType: TypeInt64
     , nextId: resStr.nextId + 1
+    }
+
+-- Zero-allocation fast path when a closed, total code-point fold consumes
+-- Data.String.CodePoints.fromCodePointArray xs. Validates Unicode scalar values
+-- (<= 0x10FFFF and not surrogate 0xD800..0xDFFF) while folding directly over xs,
+-- falling back to the exact fromCodePointArray string path if any invalid int appears.
+emitFromCodePointArrayFold :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
+emitFromCodePointArrayFold translate context nextId descriptor producer = do
+  guard (Array.null context.recVars && CodePointFold.validDescriptor descriptor && ArrayProducerFold.onlyCurried producer)
+  guard (CodePointFold.compatibleT String producer)
+  let Tuple function spine = collectGoSpine producer
+  guard (named "Data.String.CodePoints" "fromCodePointArray" function)
+  xsArg <- case getGoSpineArgs spine of
+    [ xs ] -> Just xs
+    _ -> Nothing
+  let
+    start = max (maximumLevel (neutral producer)) (maximumLevel descriptor.callback) + nextId + 1
+    callback = Tco.analyze [] (evalState (freshen descriptor.callback) start)
+  grouped <- CodePointFold.primitiveCallback callback
+  guard (totalInt (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
+  let
+    params = map (\(Tuple name level) -> Tuple (localId name level) TypeInt64) (NEA.toArray grouped.args)
+    callbackContext = context
+      { depth = context.depth + 1, bound = bindParameters params context.bound
+      , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
+      , mbExpectedExprType = Just Int, mbExpectedGoType = Just TypeInt64 }
+    coerce expression from to = coerceGoExpr context.codegenStateRef context.modNameStr expression from to
+    translatedBody = translate callbackContext nextId grouped.body
+    bodyStmts = flattenStmts translatedBody.stmts
+    bodyExpr = coerce translatedBody.expr translatedBody.exprType TypeInt64
+    accParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 0))
+    cpParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 1))
+    directAdd = Array.null bodyStmts && case bodyExpr of
+      GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar a, GoVar b ] ->
+        (a == accParam && b == cpParam) || (a == cpParam && b == accParam)
+      _ -> false
+    narrowSeed = descriptor.seed >= (bottom :: Int) && descriptor.seed <= (top :: Int)
+    resXs = translate (childContext context Nothing) translatedBody.nextId xsArg
+    resFn = translate (childContext context Nothing) resXs.nextId function
+    fnBox = coerce resFn.expr resFn.exprType TypeValue
+    suffix = show resFn.nextId
+    xsVar = "cpArrFold_xs_" <> suffix
+    cbVar = "cpArrFold_cb_" <> suffix
+    fullVar = "cpArrFold_full_" <> suffix
+    resVar = "cpArrFold_res_" <> suffix
+    offVar = "cpArrFold_off_" <> suffix
+    ptVar = "cpArrFold_pt_" <> suffix
+    wVar = "cpArrFold_w_" <> suffix
+    failLabel = "cpArrFold_slow_" <> suffix
+    fallbackStep =
+      if directAdd then GoMutate resVar (rawGo (resVar <> " + int64(" <> ptVar <> ")"))
+      else GoMutate resVar (GoCall (GoVar cbVar) [ GoVar resVar, rawGo ("int64(" <> ptVar <> ")") ])
+    fallbackReturn =
+      if directAdd then
+        if narrowSeed then GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resVar ] ]
+        else GoCall (GoFuncBlock []
+          [ GoIfElse (rawGo ("len(" <> fullVar <> ") > 0"))
+              [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resVar ] ]) ] []
+          , GoReturn (GoVar resVar)
+          ] TypeInt64) []
+      else GoVar resVar
+    xsBoxed = boxGoExpr context.codegenStateRef context.modNameStr (GoVar xsVar) resXs.exprType
+    slowBlock =
+      [ rawGo (failLabel <> ":")
+      , GoAssign fullVar (GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ fnBox, xsBoxed ]) "StrVal") [])
+      , GoAssign resVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+      , GoForRange (offVar <> " := 0; " <> offVar <> " < len(" <> fullVar <> ");")
+          [ GoAssign ptVar (rawGo ("rune(" <> fullVar <> "[" <> offVar <> "])"))
+          , GoAssign wVar (GoInt 1)
+          , GoIfElse (rawGo (ptVar <> " >= 128"))
+              [ GoMutate (ptVar <> ", " <> wVar) (GoCall (GoSelector (GoVar "gopurs_runtime") "DecodeStringCodePoint") [ rawGo (fullVar <> "[" <> offVar <> ":]") ]) ] []
+          , fallbackStep
+          , GoMutate offVar (rawGo (offVar <> " + " <> wVar))
+          ]
+      , GoReturn fallbackReturn
+      ]
+    invalidScalarCond exprStr = "uint64(" <> exprStr <> ") > 0x10FFFF || uint64(" <> exprStr <> "-0xD800) <= 0x7FF"
+    emitSliceLoop target readElem isInt32 =
+      let
+        accVar = "cpArrFold_acc_" <> suffix
+        iVar = "cpArrFold_i_" <> suffix
+        vVar = "cpArrFold_v_" <> suffix
+        cVar = "cpArrFold_c_" <> suffix
+        l0 = "cpArrFold_l0_" <> suffix
+        l1 = "cpArrFold_l1_" <> suffix
+        l2 = "cpArrFold_l2_" <> suffix
+        l3 = "cpArrFold_l3_" <> suffix
+        retAcc =
+          if narrowSeed then [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]) ]
+          else
+            [ GoIfElse (rawGo ("len(" <> target <> ") > 0"))
+                [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]) ] []
+            , GoReturn (GoVar accVar)
+            ]
+      in if directAdd && isInt32 then
+        [ GoAssign l0 (GoCall (GoVar "int32") [ GoInt descriptor.seed ])
+        , GoAssign l1 (rawGo "int32(0)")
+        , GoAssign l2 (rawGo "int32(0)")
+        , GoAssign l3 (rawGo "int32(0)")
+        , GoAssign iVar (GoInt 0)
+        , GoForRange ("; " <> iVar <> " <= len(" <> target <> ")-4; " <> iVar <> " += 4")
+            [ GoAssign cVar (rawGo (target <> "[" <> iVar <> " : " <> iVar <> "+4]"))
+            , GoIfElse (rawGo ("uint32(" <> cVar <> "[0]) > 0x10FFFF || uint32(" <> cVar <> "[0]-0xD800) <= 0x7FF || uint32(" <> cVar <> "[1]) > 0x10FFFF || uint32(" <> cVar <> "[1]-0xD800) <= 0x7FF || uint32(" <> cVar <> "[2]) > 0x10FFFF || uint32(" <> cVar <> "[2]-0xD800) <= 0x7FF || uint32(" <> cVar <> "[3]) > 0x10FFFF || uint32(" <> cVar <> "[3]-0xD800) <= 0x7FF"))
+                [ rawGo ("goto " <> failLabel) ] []
+            , GoMutate l0 (rawGo (l0 <> " + " <> cVar <> "[0]"))
+            , GoMutate l1 (rawGo (l1 <> " + " <> cVar <> "[1]"))
+            , GoMutate l2 (rawGo (l2 <> " + " <> cVar <> "[2]"))
+            , GoMutate l3 (rawGo (l3 <> " + " <> cVar <> "[3]"))
+            ]
+        , GoMutate l0 (rawGo ("(" <> l0 <> " + " <> l1 <> ") + (" <> l2 <> " + " <> l3 <> ")"))
+        , GoForRange ("; " <> iVar <> " < len(" <> target <> "); " <> iVar <> "++")
+            [ GoAssign vVar (rawGo (target <> "[" <> iVar <> "]"))
+            , GoIfElse (rawGo ("uint32(" <> vVar <> ") > 0x10FFFF || uint32(" <> vVar <> "-0xD800) <= 0x7FF"))
+                [ rawGo ("goto " <> failLabel) ] []
+            , GoMutate l0 (rawGo (l0 <> " + " <> vVar))
+            ]
+        , GoIfElse (rawGo ("len(" <> target <> ") > 0"))
+            [ GoReturn (GoCall (GoVar "int64") [ GoVar l0 ]) ]
+            [ GoReturn (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) ]
+        ]
+      else if directAdd then
+        [ GoAssign accVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+        , GoForRange ("_, " <> vVar <> " := range " <> target)
+            [ GoAssign cVar (rawGo (readElem vVar))
+            , GoIfElse (rawGo (invalidScalarCond cVar)) [ rawGo ("goto " <> failLabel) ] []
+            , GoMutate accVar (rawGo (accVar <> " + " <> cVar))
+            ]
+        ] <> retAcc
+      else
+        [ GoAssign accVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+        , GoForRange ("_, " <> vVar <> " := range " <> target)
+            [ GoAssign cVar (rawGo (readElem vVar))
+            , GoIfElse (rawGo (invalidScalarCond cVar)) [ rawGo ("goto " <> failLabel) ] []
+            , GoMutate accVar (GoCall (GoVar cbVar) [ GoVar accVar, GoVar cVar ])
+            ]
+        , GoReturn (GoVar accVar)
+        ]
+    dispatch = case resXs.exprType of
+      TypeNativeArray TypeInt64 -> emitSliceLoop xsVar identity false
+      TypeNativeArray _ -> emitSliceLoop xsVar (\v -> v <> ".IntVal") false
+      _ ->
+        let
+          s32 = "cpArrFold_s32_" <> suffix
+          s64 = "cpArrFold_s64_" <> suffix
+          sVal = "cpArrFold_sVal_" <> suffix
+        in
+          [ GoIfElse (rawGo (xsVar <> ".Type == gopurs_runtime.TypeInt32Array"))
+              ([ GoAssign s32 (rawGo ("*(*[]int32)(" <> xsVar <> ".UnsafePtr)")) ] <> emitSliceLoop s32 (\v -> "int64(" <> v <> ")") true)
+              [ GoIfElse (rawGo (xsVar <> ".Type == gopurs_runtime.TypeIntArray"))
+                  ([ GoAssign s64 (rawGo ("*(*[]int64)(" <> xsVar <> ".UnsafePtr)")) ] <> emitSliceLoop s64 identity false)
+                  ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsVar ]) ] <> emitSliceLoop sVal (\v -> v <> ".IntVal") false)
+              ]
+          ]
+    cbDecl = if directAdd then [] else [ GoAssign cbVar (GoFuncLit params bodyStmts bodyExpr TypeInt64) ]
+    body = cbDecl <> [ GoAssign xsVar resXs.expr ] <> dispatch <> slowBlock
+  pure
+    { stmts: resXs.stmts <> resFn.stmts
+    , expr: GoCall (GoFuncBlock [] body TypeInt64) []
+    , exprType: TypeInt64
+    , nextId: resFn.nextId + 1
+    }
+
+-- Zero-allocation fast path when an additive code-point fold consumes
+-- Data.Show.showStringImpl s (or Data.Show.show showString s). Uses a 256-entry
+-- static table for ASCII + standard escapes (\n, \r, \t, \\, \") and falls back
+-- to the exact show implementation for other control chars or non-ASCII bytes.
+emitShowStringFold :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
+emitShowStringFold translate context nextId descriptor producer = do
+  guard (Array.null context.recVars && CodePointFold.validDescriptor descriptor && ArrayProducerFold.onlyCurried producer)
+  guard (CodePointFold.compatibleT String producer)
+  let Tuple function spine = collectGoSpine producer
+  let args = getGoSpineArgs spine
+  Tuple showFn sArg <- case args of
+    [ s ] | named "Data.Show" "showStringImpl" function -> Just (Tuple function s)
+    [ dict, s ] | namedPrefix "Data.Show" "show" function && named "Data.Show" "showString" dict ->
+      Just (Tuple (TcoExpr (case producer of TcoExpr a _ -> a) (App function (NEA.singleton dict))) s)
+    _ -> Nothing
+  guard (CodePointFold.compatibleT String sArg)
+  let
+    start = max (maximumLevel (neutral producer)) (maximumLevel descriptor.callback) + nextId + 1
+    callback = Tco.analyze [] (evalState (freshen descriptor.callback) start)
+  grouped <- CodePointFold.primitiveCallback callback
+  guard (totalInt (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
+  let
+    params = map (\(Tuple name level) -> Tuple (localId name level) TypeInt64) (NEA.toArray grouped.args)
+    callbackContext = context
+      { depth = context.depth + 1, bound = bindParameters params context.bound
+      , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
+      , mbExpectedExprType = Just Int, mbExpectedGoType = Just TypeInt64 }
+    coerce expression from to = coerceGoExpr context.codegenStateRef context.modNameStr expression from to
+    translatedBody = translate callbackContext nextId grouped.body
+    bodyStmts = flattenStmts translatedBody.stmts
+    bodyExpr = coerce translatedBody.expr translatedBody.exprType TypeInt64
+    accParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 0))
+    cpParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 1))
+    directAdd = Array.null bodyStmts && case bodyExpr of
+      GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar a, GoVar b ] ->
+        (a == accParam && b == cpParam) || (a == cpParam && b == accParam)
+      _ -> false
+  guard directAdd
+  let
+    resStr = translate (childContext context (Just String)) translatedBody.nextId sArg
+    sExpr = coerce resStr.expr resStr.exprType TypeString
+    resFn = translate (childContext context Nothing) resStr.nextId showFn
+    fnBox = coerce resFn.expr resFn.exprType TypeValue
+    suffix = show resFn.nextId
+    sVar = "showFold_s_" <> suffix
+    sumVar = "showFold_sum_" <> suffix
+    okVar = "showFold_ok_" <> suffix
+    fullVar = "showFold_full_" <> suffix
+    resVar = "showFold_res_" <> suffix
+    offVar = "showFold_off_" <> suffix
+    ptVar = "showFold_pt_" <> suffix
+    wVar = "showFold_w_" <> suffix
+    -- Note: showString always produces at least 2 chars (""), so int32 wrap always applies.
+    body =
+      [ GoAssign sVar sExpr
+      , rawGo (sumVar <> ", " <> okVar <> " := gopurs_runtime.SumShowStringASCII(" <> sVar <> ")")
+      , GoIfElse (GoVar okVar)
+          [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) (GoVar sumVar) ] ]) ]
+          [ GoAssign fullVar (GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
+              [ fnBox, GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar sVar ] ]) "StrVal") [])
+          , GoAssign resVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+          , GoForRange (offVar <> " := 0; " <> offVar <> " < len(" <> fullVar <> ");")
+              [ GoAssign ptVar (rawGo ("rune(" <> fullVar <> "[" <> offVar <> "])"))
+              , GoAssign wVar (GoInt 1)
+              , GoIfElse (rawGo (ptVar <> " >= 128"))
+                  [ GoMutate (ptVar <> ", " <> wVar) (GoCall (GoSelector (GoVar "gopurs_runtime") "DecodeStringCodePoint") [ rawGo (fullVar <> "[" <> offVar <> ":]") ]) ] []
+              , GoMutate resVar (rawGo (resVar <> " + int64(" <> ptVar <> ")"))
+              , GoMutate offVar (rawGo (offVar <> " + " <> wVar))
+              ]
+          , GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resVar ] ])
+          ]
+      ]
+  pure
+    { stmts: resStr.stmts <> resFn.stmts
+    , expr: GoCall (GoFuncBlock [] body TypeInt64) []
+    , exprType: TypeInt64
+    , nextId: resFn.nextId + 1
     }
 
 emitConcatFold :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
@@ -290,6 +547,12 @@ emitConcatFold translate context nextId descriptor producer = do
 named :: String -> String -> TcoExpr -> Boolean
 named moduleName name expression = case qualifiedTarget expression of
   Just target -> target.mbMod == Just (ModuleName moduleName) && target.name == name
+  Nothing -> false
+
+namedPrefix :: String -> String -> TcoExpr -> Boolean
+namedPrefix moduleName base expression = case qualifiedTarget expression of
+  Just target -> target.mbMod == Just (ModuleName moduleName)
+    && (target.name == base || String.indexOf (Pattern (base <> "__")) target.name == Just 0)
   Nothing -> false
 
 neutral :: TcoExpr -> NeutralExpr
