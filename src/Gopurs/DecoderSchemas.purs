@@ -79,7 +79,7 @@ specializeDecoderSchemas metadata mod
     -- workers and constructor getters. Failed names still advance the counter.
     if Array.any (\existing -> existing == name || isJust (String.stripPrefix (Pattern (name <> "_")) existing)) (Set.toUnfoldable state.names) then put next *> allocate schema original
     else do
-      let generated = Workers.build { prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } schema
+      let generated = Workers.build { metadata, prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } schema
       put next
         { names = Set.insert source (Set.insert name state.names)
         , sources = state.sources <> [ Tuple (Ident source) (NeutralExpr (Typed CoreFn.Any original)) ] <> generated.sources

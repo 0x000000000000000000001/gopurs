@@ -269,3 +269,143 @@ func TestHoistedArrayReads(t *testing.T) {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /--- PASS: TestHoistedArrayReads/);
 });
+
+test('Int32Loops scalarizes nested native records, preserves simultaneous updates and proves non-negative div/mod', t => {
+    const innerTy = new Go.TypeRecord([new Tuple('e', i64), new Tuple('f', i64)]);
+    const midTy = new Go.TypeRecord([new Tuple('c', i64), new Tuple('d', innerTy)]);
+    const deepTy = new Go.TypeRecord([new Tuple('a', i64), new Tuple('b', midTy)]);
+    const r = variable('r');
+    const field = (obj, k) => new Go.GoRecordFieldAccess(obj, k);
+    const deepParams = [new Tuple('remaining', i64), new Tuple('r', deepTy)];
+    const deepStmts = [
+        Go.rawGo('var __t0 ' + Go.goTypeToStr(deepTy)),
+        Go.rawGo('{'),
+        new Go.GoIfElse(binary('==', n, integer(0)), [
+            new Go.GoMutate('__t0', r),
+            Go.rawGo('goto end_branch_0'),
+        ], []),
+        Go.rawGo('}'),
+        Go.rawGo('{'),
+        new Go.GoMutate('remaining_loop', runtime('IntSub', n, integer(1))),
+        new Go.GoMutate('r_loop', new Go.GoRecordUpdateNative(deepTy, r, [
+            new Tuple('a', runtime('IntAdd', field(r, 'a'), integer(1))),
+            new Tuple('b', new Go.GoRecordUpdateNative(midTy, field(r, 'b'), [
+                new Tuple('c', runtime('IntAdd', field(field(r, 'b'), 'c'), integer(2))),
+                new Tuple('d', new Go.GoRecordUpdateNative(innerTy, field(field(r, 'b'), 'd'), [
+                    new Tuple('e', runtime('IntAdd', field(field(field(r, 'b'), 'd'), 'e'), integer(3))),
+                    new Tuple('f', runtime('IntAdd', field(field(field(r, 'b'), 'd'), 'f'), runtime('IntModPos64', n, integer(5)))),
+                ])),
+            ])),
+        ])),
+        again,
+        Go.rawGo('}'),
+        Go.rawGo('end_branch_0:'),
+        new Go.GoReturn(variable('__t0')),
+    ];
+    const deepCode = printGoExpr(loop('again')(deepParams)(deepTy)(deepStmts));
+    assert.match(deepCode, /\(uint64\(remaining_loop\)\) <= \(2147483647\)/);
+    assert.match(deepCode, /r_rf_0_loop := int32\(r_loop\.a\)/);
+    assert.match(deepCode, /r_rf_3_loop := int32\(r_loop\.b\.d\.f\)/);
+    assert.match(deepCode, /int32\(\(uint32\(remaining\)\) % \(uint32\(5\)\)\)/);
+    assert.doesNotMatch(deepCode.split('} else {')[0], /clone :=/, 'nested record updates must be scalarized in fast path');
+
+    // Simultaneous cross-field swap + untouched wide int64 leaf + String leaf.
+    const mixTy = new Go.TypeRecord([
+        new Tuple('x', i64),
+        new Tuple('y', i64),
+        new Tuple('tag', Go.TypeString.value),
+        new Tuple('untouched', i64),
+    ]);
+    const mixParams = [new Tuple('remaining', i64), new Tuple('r', mixTy)];
+    const mixStmts = [
+        new Go.GoIfElse(binary('<=', n, integer(0)), [new Go.GoReturn(r)], []),
+        new Go.GoMutate('remaining_loop', runtime('IntSub', n, integer(1))),
+        new Go.GoMutate('r_loop', new Go.GoRecordUpdateNative(mixTy, r, [
+            new Tuple('x', field(r, 'y')),
+            new Tuple('y', runtime('IntAdd', field(r, 'x'), runtime('IntDivPos64', n, integer(3)))),
+        ])),
+        again,
+    ];
+    const mixCode = printGoExpr(loop('again')(mixParams)(mixTy)(mixStmts));
+    assert.match(mixCode, /r_rf_0_loop := int32\(r_loop\.x\)/);
+    assert.match(mixCode, /r_rf_1_loop := int32\(r_loop\.y\)/);
+    assert.doesNotMatch(mixCode, /r_rf_3_loop := int32/, 'untouched Int64 leaf must not add an int32 guard');
+    assert.match(mixCode, /int32\(\(uint32\(remaining\)\) \/ \(uint32\(3\)\)\)/);
+
+    // Count-up non-negative loop with mod/div.
+    const upParams = [new Tuple('remaining', i64), new Tuple('seed', i64)];
+    const upStmts = [
+        new Go.GoIfElse(binary('>=', n, integer(50)), [new Go.GoReturn(seed)], []),
+        new Go.GoMutate('remaining_loop', runtime('IntAdd', n, integer(3))),
+        new Go.GoMutate('seed_loop', runtime('IntAdd', seed, runtime('IntModPos64', n, integer(7)))),
+        again,
+    ];
+    const upCode = printGoExpr(loop('again')(upParams)(i64)(upStmts));
+    assert.match(upCode, /\(uint64\(remaining_loop\)\) <= \(2147483647\)/);
+    assert.match(upCode, /int32\(\(uint32\(remaining\)\) % \(uint32\(7\)\)\)/);
+
+    const directory = mkdtempSync(join(tmpdir(), 'gopurs-int32-rec-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    mkdirSync(join(directory, 'gopurs_runtime'), { recursive: true });
+    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
+    const deepDecl = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'DeepAfter' }, params: loopParameters(deepParams), result: deepTy, body: loop('again')(deepParams)(deepTy)(deepStmts),
+    }));
+    const deepOrig = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'DeepBefore' }, params: loopParameters(deepParams), result: deepTy, body: new Go.GoFor('again', [...iterationBindings(deepParams), ...deepStmts]),
+    }));
+    const mixDecl = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'MixAfter' }, params: loopParameters(mixParams), result: mixTy, body: loop('again')(mixParams)(mixTy)(mixStmts),
+    }));
+    const mixOrig = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'MixBefore' }, params: loopParameters(mixParams), result: mixTy, body: new Go.GoFor('again', [...iterationBindings(mixParams), ...mixStmts]),
+    }));
+    const upDecl = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'UpAfter' }, params: loopParameters(upParams), result: i64, body: loop('again')(upParams)(i64)(upStmts),
+    }));
+    const upOrig = printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name: 'UpBefore' }, params: loopParameters(upParams), result: i64, body: new Go.GoFor('again', [...iterationBindings(upParams), ...upStmts]),
+    }));
+    writeFileSync(join(directory, 'rec_test.go'), `package rec
+import ("testing"; "gopurs/output/gopurs_runtime")
+${deepOrig}
+${deepDecl}
+${mixOrig}
+${mixDecl}
+${upOrig}
+${upDecl}
+func TestRecordAndNonNegLoops(t *testing.T) {
+    for _, count := range []int64{0, 1, 5, 17, 1000} {
+        for _, base := range []int64{-2147483648, -7, 0, 2147483647, 4294967295} {
+            in := ${Go.goTypeToStr(deepTy)}{base, ${Go.goTypeToStr(midTy)}{base, ${Go.goTypeToStr(innerTy)}{base, base}}}
+            if got, want := DeepAfter(count, in), DeepBefore(count, in); got != want {
+                t.Fatalf("Deep(%d, %d): got %+v want %+v", count, base, got, want)
+            }
+        }
+    }
+    for _, count := range []int64{-5, -1, 0, 1, 2, 10, 40} {
+        for _, x := range []int64{-2147483648, -3, 0, 17, 2147483647, 4294967295} {
+            in := ${Go.goTypeToStr(mixTy)}{x, x + 5, "keep", 4294967295}
+            if got, want := MixAfter(count, in), MixBefore(count, in); got != want {
+                t.Fatalf("Mix(%d, %d): got %+v want %+v", count, x, got, want)
+            }
+        }
+    }
+    for _, start := range []int64{-10, -3, -1, 0, 1, 7, 49, 50, 100} {
+        for _, s := range []int64{-5, 0, 2147483647, 4294967295} {
+            if got, want := UpAfter(start, s), UpBefore(start, s); got != want {
+                t.Fatalf("Up(%d, %d): got %d want %d", start, s, got, want)
+            }
+        }
+    }
+}
+`);
+    const res = spawnSync('go', ['test', '-race', '-count=1', '-v', '.'], {
+        cwd: directory, encoding: 'utf8', timeout: 60_000,
+        env: { ...process.env, GOWORK: 'off' },
+    });
+    assert.ifError(res.error);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /--- PASS: TestRecordAndNonNegLoops/);
+});

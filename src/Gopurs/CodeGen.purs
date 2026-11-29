@@ -131,6 +131,8 @@ globalTypeDemands mod = foldl
   (Set.fromFoldable
     [ "Data.Argonaut.Decode.Internal.Record.schemaDecoderABI1"
     , "Data.Argonaut.Decode.Parser.textDecoderABI1"
+    , "Data.Argonaut.Decode.Parser.streamDecoderABI1"
+    , "Data.Argonaut.Decode.Parser.streamDecoderABI2"
     , "Data.Argonaut.Decode.Internal.Record.borrowObject"
     , RegexMatchProjection.helperName
     , RegexMatchProjection.adapterName

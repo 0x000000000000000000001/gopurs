@@ -111,30 +111,30 @@ emit translate context nextId descriptor producer = do
             , GoMutate "concatFold_offset" (rawGo "concatFold_offset + concatFold_width")
             ]
         ] finishResult TypeInt64
-    callFinish tailExpr remaining =
-      GoCall (GoVar "concatFold_finish")
+    callFinish finishVar tailExpr remaining =
+      GoCall (GoVar finishVar)
         ([ tailExpr, remaining ]
           <> (if directAdd then [ GoVar "concatFold_acc" ] else [])
           <> (if trackAny then [ GoVar "concatFold_result" ] else []))
-    asciiLoop text remaining =
+    asciiLoop finishVar text remaining =
       GoForRange ("concatFold_offset := 0; concatFold_offset < len(" <> text <> "); concatFold_offset++")
         [ GoAssign "concatFold_b" (rawGo (text <> "[concatFold_offset]"))
         , GoIfElse (rawGo "concatFold_b >= 128")
-            [ GoReturn (callFinish (rawGo (text <> "[concatFold_offset:]")) remaining) ] []
+            [ GoReturn (callFinish finishVar (rawGo (text <> "[concatFold_offset:]")) remaining) ] []
         , GoMutate "concatFold_acc" (rawGo "concatFold_acc + int64(concatFold_b)")
         ]
-    ascii text remaining =
+    ascii finishVar text remaining =
       if trackAny then
         GoIfElse (rawGo ("len(" <> text <> ") > 0"))
           [ GoMutate "concatFold_any" (rawGo "true")
-          , asciiLoop text remaining
+          , asciiLoop finishVar text remaining
           ] []
       else if directAdd then
-        asciiLoop text remaining
+        asciiLoop finishVar text remaining
       else
         GoForRange ("concatFold_offset := 0; concatFold_offset < len(" <> text <> "); concatFold_offset++")
           [ GoIfElse (rawGo (text <> "[concatFold_offset] >= 128"))
-              [ GoReturn (callFinish (rawGo (text <> "[concatFold_offset:]")) remaining) ] []
+              [ GoReturn (callFinish finishVar (rawGo (text <> "[concatFold_offset:]")) remaining) ] []
           , GoMutate "concatFold_result" (GoCall (arg 0) [ GoVar "concatFold_result", rawGo ("int64(" <> text <> "[concatFold_offset])") ])
           ]
     accInit =
@@ -149,20 +149,33 @@ emit translate context nextId descriptor producer = do
       else if directAdd then
         [ GoMutate "concatFold_result" (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar "concatFold_acc" ] ]) ]
       else []
+    runLoop elemTy valuesVar finishVar =
+      [ GoAssign finishVar (makeFinish elemTy)
+      , ascii finishVar "concatFold_initial" (GoVar valuesVar)
+      , GoForRange ("concatFold_index, concatFold_value := range " <> valuesVar)
+          [ GoAssign "concatFold_text" (coerce (GoVar "concatFold_value") elemTy TypeString)
+          , ascii finishVar "concatFold_text" (rawGo (valuesVar <> "[concatFold_index+1:]"))
+          ]
+      ] <> accFinish
+    stringArrayFastPath =
+      if argType 4 == TypeValue then
+        [ GoIfElse
+            (GoBinOp "==" (GoSelector (GoVar "concatFold_source") "Type") (GoSelector (GoVar "gopurs_runtime") "TypeStringArray"))
+            ([ rawGo "var concatFold_strings []string"
+             , GoIfElse (GoBinOp "!=" (GoSelector (GoVar "concatFold_source") "UnsafePtr") (rawGo "nil"))
+                 [ GoMutate "concatFold_strings" (rawGo "*(*[]string)(concatFold_source.UnsafePtr)") ] []
+             ] <> runLoop TypeString "concatFold_strings" "concatFold_finish_s" <> [ GoReturn (GoVar "concatFold_result") ])
+            []
+        ]
+      else []
     body =
       [ GoAssign "concatFold_source" (arg 4)
       , GoAssign "concatFold_initial" (coerce (arg 3) (argType 3) TypeString)
       , GoAssign "concatFold_result" (coerce (arg 1) (argType 1) TypeInt64)
-      , source.assignment
+      ] <> accInit <> stringArrayFastPath <>
+      [ source.assignment
       , GoAssign "concatFold_values" (rawGo source.target)
-      ] <> accInit <>
-      [ GoAssign "concatFold_finish" (makeFinish source.elementType)
-      , ascii "concatFold_initial" (GoVar "concatFold_values")
-      , GoForRange "concatFold_index, concatFold_value := range concatFold_values"
-          [ GoAssign "concatFold_text" (coerce (GoVar "concatFold_value") source.elementType TypeString)
-          , ascii "concatFold_text" (rawGo "concatFold_values[concatFold_index+1:]")
-          ]
-      ] <> accFinish
+      ] <> runLoop source.elementType "concatFold_values" "concatFold_finish"
   pure { stmts: captured.stmts, expr: GoCall (GoFuncLit [] body (GoVar "concatFold_result") TypeInt64) []
        , exprType: TypeInt64, nextId: captured.nextId }
 

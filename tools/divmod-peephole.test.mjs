@@ -20,6 +20,7 @@ const binary = (op, left, right) => new Go.GoBinOp(op, left, right);
 test('Int32Loops narrows constant positive IntModPos64, IntDivPos64 and power-of-two mask on native slots', () => {
   const n = variable('n'), acc = variable('acc');
   const params = [new Tuple('n', i64), new Tuple('acc', i64)];
+  // Proven non-negative countdown counter lowers to unsigned uint32 mod/div.
   const stmts = [
     new Go.GoIfElse(binary('==', n, integer(0)), [new Go.GoReturn(acc)], []),
     new Go.GoMutate('n_loop', runtime('IntSub', n, integer(1))),
@@ -27,7 +28,8 @@ test('Int32Loops narrows constant positive IntModPos64, IntDivPos64 and power-of
     new Go.GoContinue('again'),
   ];
   const code = printGoExpr(loop('again')(params)(i64)(stmts));
-  assert.match(code, /IntModPos32\(n, int32\(3\)\)/);
+  assert.match(code, /\(uint64\(n_loop\)\) <= \(2147483647\)/);
+  assert.match(code, /int32\(\(uint32\(n\)\) % \(uint32\(3\)\)\)/);
   assert.doesNotMatch(code, /IntModPos64\(int64\(n\)/);
 
   const divStmts = [
@@ -37,7 +39,27 @@ test('Int32Loops narrows constant positive IntModPos64, IntDivPos64 and power-of
     new Go.GoContinue('again'),
   ];
   const divCode = printGoExpr(loop('again')(params)(i64)(divStmts));
-  assert.match(divCode, /IntDivPos32\(n, int32\(5\)\)/);
+  assert.match(divCode, /\(uint64\(n_loop\)\) <= \(2147483647\)/);
+  assert.match(divCode, /int32\(\(uint32\(n\)\) \/ \(uint32\(5\)\)\)/);
+
+  // Unproven signed slot keeps Euclidean IntModPos32 / IntDivPos32.
+  const signedModStmts = [
+    new Go.GoIfElse(binary('==', n, integer(0)), [new Go.GoReturn(acc)], []),
+    new Go.GoMutate('n_loop', runtime('IntSub', n, integer(1))),
+    new Go.GoMutate('acc_loop', runtime('IntAdd', acc, runtime('IntModPos64', acc, integer(3)))),
+    new Go.GoContinue('again'),
+  ];
+  const signedModCode = printGoExpr(loop('again')(params)(i64)(signedModStmts));
+  assert.match(signedModCode, /IntModPos32\(acc, int32\(3\)\)/);
+
+  const signedDivStmts = [
+    new Go.GoIfElse(binary('==', n, integer(0)), [new Go.GoReturn(acc)], []),
+    new Go.GoMutate('n_loop', runtime('IntSub', n, integer(1))),
+    new Go.GoMutate('acc_loop', runtime('IntAdd', acc, runtime('IntDivPos64', acc, integer(5)))),
+    new Go.GoContinue('again'),
+  ];
+  const signedDivCode = printGoExpr(loop('again')(params)(i64)(signedDivStmts));
+  assert.match(signedDivCode, /IntDivPos32\(acc, int32\(5\)\)/);
 
   const maskStmts = [
     new Go.GoIfElse(binary('==', n, integer(0)), [new Go.GoReturn(acc)], []),

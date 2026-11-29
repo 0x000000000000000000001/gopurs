@@ -11,6 +11,7 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
+import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.DecoderSchemas.Stream as Stream
 import Gopurs.DecoderSchemas.Types (Program(..), Schema(..), textComplete)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, sanitizeName)
@@ -26,10 +27,10 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level)
 -- cached entry. Both modes call the same ordinary constructor source getters.
 -- The facade supplies the untouched original decoder through the source getter.
 build
-  :: { prefix :: String, name :: String, source :: String, textEnabled :: Boolean, streamEnabled :: Boolean, streamV2Enabled :: Boolean }
+  :: { metadata :: CodegenMetadata, prefix :: String, name :: String, source :: String, textEnabled :: Boolean, streamEnabled :: Boolean, streamV2Enabled :: Boolean }
   -> Schema
   -> { sources :: Array (Tuple Ident NeutralExpr), declarations :: Array GoDecl }
-build { prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } schema =
+build { metadata, prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } schema =
   let
     qualified = prefix <> "_" <> sanitizeName name
     worker = qualified <> "_decode"
@@ -37,7 +38,7 @@ build { prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } sche
     withStream = withText && streamEnabled && Stream.supported schema
     generated = emit prefix { direct: false, text: false } worker schema
       <> (if withText then emit prefix { direct: false, text: true } worker schema else [])
-      <> (if withStream then Stream.build { owner: prefix, recordValue, constructValue, constructValueDirect, v2: streamV2Enabled } worker schema else [])
+      <> (if withStream then Stream.build { metadata, owner: prefix, recordValue, constructValue, constructValueDirect, v2: streamV2Enabled } worker schema else [])
     ref = GoRef <<< SymbolReference <<< Symbol.generated prefix
     compiled = GoCall (GoRef (SymbolReference (Symbol.foreignSymbol "Data_Argonaut_Decode_Internal_Record" "argonautCompileSchema")))
       [ GoCall (ref ("Get_" <> prefix <> "_" <> sanitizeName source)) []
@@ -50,7 +51,8 @@ build { prefix, name, source, textEnabled, streamEnabled, streamV2Enabled } sche
       , expression: if withStream then GoCall (GoRef (SymbolReference (Symbol.foreignSymbol "Data_Argonaut_Decode_Parser" "argonautCompileStreamSchema")))
           [ textCompiled, ref (worker <> "_stream") ] else textCompiled
       }
-  in { sources: programSources prefix worker schema, declarations: generated <> [ getter ] }
+    streamSources = if withStream && streamV2Enabled then Stream.derivedStreamSources metadata prefix worker schema else []
+  in { sources: programSources prefix worker schema <> streamSources, declarations: generated <> [ getter ] }
 
 quote :: String -> String
 quote = printGoExpr <<< GoString

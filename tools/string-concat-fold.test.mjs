@@ -113,3 +113,46 @@ func inputFactory()[]string{trace+="P";if fail=="P"{panic(marker)};if emptyParts
 func main(){for _,c:=range []struct{emptyParts,emptyInitial bool;want int64}{{false,false,81},{true,false,90},{true,true,7}}{trace="";emptyParts=c.emptyParts;emptyInitial=c.emptyInitial;if result:=run();result!=c.want||trace!="CIP"{panic(fmt.Sprint(result,trace))}};for _,stage:=range []string{"I","P"}{fail=stage;trace="";func(){defer func(){if recover()!=marker{panic("wrong panic")}}();run();panic("missing panic")}();want:="CI";if stage=="P"{want="CIP"};if trace!=want{panic(trace)}};fmt.Println("capture order, empty array, factory panics and alias mutation: ok")}
 `);
 });
+
+test('TypeStringArray boxed input runs zero-allocation fast path on ASCII and agrees on Unicode/malformed suffix',t=>{
+ const context={metadata,modNameStr:'OpaqueStringArray',depth:0,bound:emptyMap,recVars:[],loopCtx:[],tcoIdent:Nothing.value,
+  options:{isTail:false,inEffectBlock:false},mbExpectedExprType:Nothing.value,mbExpectedGoType:Nothing.value,codegenStateRef:{value:{declarations:[],globalId:0,reboxPairs:emptySet}}};
+ const strip=x=>{let n=x.value1;while(n instanceof S.Typed)n=n.value1.value1;return n;};
+ const translator=()=>id=>value=>{const n=strip(value);let expr,exprType;if(n instanceof S.PrimOp){const a=strip(n.value0.value1),b=strip(n.value0.value2);expr=new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'),'IntAdd'),[new Go.GoVar('x_'+a.value1),new Go.GoVar('x_'+b.value1)]);exprType=Go.TypeInt64.value;}else if(n instanceof S.Lit){expr=Go.rawGo('int64('+n.value0.value0+')');exprType=Go.TypeInt64.value;}else if(n instanceof S.Var){expr=Go.rawGo('gopurs_runtime.Value{}');exprType=Go.TypeValue.value;}else if(n instanceof S.Local&&n.value1===3){expr=Go.rawGo('initial');exprType=Go.TypeString.value;}else {expr=Go.rawGo('input');exprType=Go.TypeValue.value;}return {stmts:StmtEmpty.value,expr,exprType,nextId:id+1};};
+ const result=emit(translator)(context)(0)({callback:sum,seed:0})(analyze(concat()));assert.ok(result instanceof Just);
+ const body=flattenStmts(result.value0.stmts).map(printGoExpr).join('\n')+'\nreturn '+printGoExpr(result.value0.expr);
+ assert.match(body,/TypeStringArray/);
+ const dir=mkdtempSync(join(tmpdir(),'gopurs-concat-strarr-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ mkdirSync(join(dir,'gopurs_runtime'));writeFileSync(join(dir,'go.mod'),'module gopurs/output\n\ngo 1.22\n');
+ writeFileSync(join(dir,'gopurs_runtime/runtime.go'),runtimeGoCode);for(const f of runtimeSimdFiles)writeFileSync(join(dir,'gopurs_runtime',f.name),f.content);
+ writeFileSync(join(dir,'strarr_test.go'),`package strarr
+import("testing";gopurs_runtime "gopurs/output/gopurs_runtime")
+func run(initial string, input gopurs_runtime.Value) int64 {${body}}
+func refSum(initial string, parts []string) int64 {
+ joined := gopurs_runtime.ConcatStrings(initial, parts, func(s string) string { return s })
+ var acc int64
+ for off := 0; off < len(joined); {
+  cp, w := gopurs_runtime.DecodeStringCodePoint(joined[off:])
+  acc = gopurs_runtime.IntAdd(acc, int64(cp))
+  off += w
+ }
+ return acc
+}
+func TestStringArrayFastPath(t *testing.T) {
+ samples := [][]string{nil, {}, {"ab", "cd"}, {"", "a", "é", "𝄞"}, {"\\xed\\xa0\\x80", "\\xed\\xb0\\x80"}}
+ for _, parts := range samples {
+  want := refSum("pre", parts)
+  if got := run("pre", gopurs_runtime.StringArray(parts)); got != want { t.Fatalf("StringArray %q: got %d want %d", parts, got, want) }
+  boxed := make([]gopurs_runtime.Value, len(parts)); for i, s := range parts { boxed[i] = gopurs_runtime.Str(s) }
+  if got := run("pre", gopurs_runtime.Array(boxed)); got != want { t.Fatalf("Array %q: got %d want %d", parts, got, want) }
+ }
+ many := make([]string, 1000); for i := range many { many[i] = "ab" }
+ sa := gopurs_runtime.StringArray(many)
+ if allocs := testing.AllocsPerRun(50, func() { if run("", sa) != 195000 { t.Fatal("bad sum") } }); allocs != 0 {
+  t.Fatalf("expected 0 allocs on ASCII TypeStringArray, got %v", allocs)
+ }
+}
+`);
+ const res=spawnSync('go',['test','-race','-count=1','-v','.'],{cwd:dir,encoding:'utf8',timeout:60000,env:{...process.env,GOWORK:'off'}});
+ assert.ifError(res.error);assert.equal(res.status,0,res.stdout+res.stderr);assert.match(res.stdout,/--- PASS: TestStringArrayFastPath/);
+});

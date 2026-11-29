@@ -19,7 +19,7 @@ import { collectImports } from '../output/Gopurs.GoImports/index.js';
 import { instantiateGenericGoType } from '../output/Gopurs.GoTypes/index.js';
 import { printGoDecl } from '../output/Gopurs.Printer/index.js';
 import { translate } from '../output/Gopurs.CodeGen/index.js';
-import { empty as emptySet } from '../output/Data.Set/index.js';
+import * as Set from '../output/Data.Set/index.js';
 import { withGlobalTypes, withReboxFields } from './codegen-metadata.mjs';
 
 const global=(m,n)=>new E(new S.Var(new C.Qualified(m===null?Nothing.value:new Just(m),n)));
@@ -160,10 +160,10 @@ test('derived emission shares original constructors and keeps choices, nullable 
 });
 
 function constructors(result) {
- const compilerMetadata=withReboxFields({elidedCtors:emptySet,ctorTypes:Map.empty,pointerAdtPaths:Map.empty,pointerAdtNodes:emptySet,
-  pointerAdtLeaves:Map.empty,enumAdts:emptySet,enumCtors:emptySet,globalFunctions:Map.empty,globalTypes:Map.empty,classDeclsFields:Map.empty});
+ const compilerMetadata=withReboxFields({elidedCtors:Set.empty,ctorTypes:Map.empty,pointerAdtPaths:Map.empty,pointerAdtNodes:Set.empty,
+  pointerAdtLeaves:Map.empty,enumAdts:Set.empty,enumCtors:Set.empty,globalFunctions:Map.empty,globalTypes:Map.empty,classDeclsFields:Map.empty});
  return translate(compilerMetadata)({name:'Probe',bindings:[{recursive:false,bindings:result.module.bindings.at(-1).bindings.filter(p=>p.value0.endsWith('_construct'))}],
-  comments:[],imports:emptySet,exports:emptySet,reExports:emptySet,dataTypes:Map.empty,dataDecls:[],classDecls:[],foreign:Map.empty,implementations:Map.empty,directives:Map.empty});
+  comments:[],imports:Set.empty,exports:Set.empty,reExports:Set.empty,dataTypes:Map.empty,dataDecls:[],classDecls:[],foreign:Map.empty,implementations:Map.empty,directives:Map.empty});
 }
 function checkEmitted(result,testCode,constructorCode='',includePortTests=false) {
  const work=mkdtempSync(join(tmpdir(),'gopurs-stream-emission-'));
@@ -327,4 +327,217 @@ func TestEmittedStreamABI2(t *testing.T){
  if gopurs_runtime.RecordGet(a,"scores").UnsafePtr == gopurs_runtime.RecordGet(b,"scores").UnsafePtr { t.Fatal("shared slab hdr") }
 }
 `);
+});
+
+test('stream ABI2 uses uint64 seenMask, p.key(), inlined optional scalars, single-pass UTF-8/escapes and verified p.just slab',()=>{
+ const nested=record(field('city',str,field('note',app(cls('decodeJsonMaybe'),str))));
+ const schema=record(field('id',int,field('label',app(cls('decodeJsonMaybe'),str),field('profile',app(cls('decodeJsonMaybe'),nested)))));
+ const result=run(schema,[],metadata(true,true,C.Int.value,true));
+ const code=streamFunctions(result);
+ assert.match(code,/var seenMask uint64/);
+ assert.match(code,/p\.key\(\)/);
+ assert.match(code,/p\.just\(plan,/);
+ assert.doesNotMatch(code,/var seen \[/);
+ checkEmitted(result,`package Record
+import("testing";"reflect";"runtime";"unsafe";"gopurs/output/gopurs_runtime")
+type testJustBox struct{ Rc uint32; V0 gopurs_runtime.Value }
+func TestEmittedStreamABI2JustSlabAndUTF8(t *testing.T){
+ const justTag int64 = 930809136
+ nothingVal:=gopurs_runtime.Value{Type:gopurs_runtime.TypeConstructor,IntVal:justTag}
+ realJust:=gopurs_runtime.Func(func(v gopurs_runtime.Value)gopurs_runtime.Value{
+  return gopurs_runtime.Value{Type:gopurs_runtime.TypeConstructor,IntVal:justTag,UnsafePtr:unsafe.Pointer(&testJustBox{Rc:1,V0:v})}
+ })
+ realSupport:=gopurs_runtime.RecordDict(
+  []string{"atKey","missingValue","typeMismatch","named","atIndex","leftOf","nothing","just","isRight","rightValue","left","right"},
+  []gopurs_runtime.Value{testErrAtKey,testErrMissing,testErrTypeMismatch,testErrNamed,testErrAtIndex,testLeftOf,nothingVal,realJust,testIsRight,testRightValue,testLeft,testRight})
+ realPlan:=newErrorPlan(realSupport)
+ if !realPlan.justSlabOK || realPlan.justTag != justTag { t.Fatalf("expected verified just slab, got ok=%v tag=%d", realPlan.justSlabOK, realPlan.justTag) }
+ fakePlan:=newErrorPlan(testErrorSupport)
+ if fakePlan.justSlabOK { t.Fatal("synthetic record just must not enable just slab") }
+ subPlan:=newErrorPlan(realSupport)
+ subPlan.fields=[]recordDecodeField{{kind:&fieldKind{tag:kindString}},{kind:&fieldKind{tag:kindMaybe,inner:&fieldKind{tag:kindString}}}}
+ realPlan.fields=[]recordDecodeField{
+  {kind:&fieldKind{tag:kindInt}},
+  {kind:&fieldKind{tag:kindMaybe,inner:&fieldKind{tag:kindString}}},
+  {kind:&fieldKind{tag:kindMaybe,inner:&fieldKind{tag:kindRecord,plan:subPlan}}},
+ }
+ kind:=&fieldKind{tag:kindRecord,plan:realPlan}
+ original:=gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_ gopurs_runtime.Value)gopurs_runtime.Value{panic("opaque")}),&typedKind{kind:kind,errors:realPlan,worker:Probe___json_schema_0_decode})
+ plain:=argonautCompileTextSchema(original,Probe___json_schema_0_decode_text,Probe___json_schema_0_decode_text_accepts)
+ compiled:=argonautCompileStreamSchema(plain,Probe___json_schema_0_decode_stream)
+ fallback:=gopurs_runtime.Func(func(text gopurs_runtime.Value)gopurs_runtime.Value{return gopurs_runtime.Str("fallback:"+text.StrVal())})
+ cases:=[]struct{text string;accepted bool}{
+  {\`{"id":1,"label":"Montréal","profile":{"city":"東京","note":"café\\n\\uD83D\\uDE00"}}\`,true},
+  {\`{"id":2,"\\u006cabel":"\\uD800\\u0041","profile":{"city":"Zürich","note":null}}\`,true},
+  {\`{"id":3,"profile":null}\`,true},
+  {\`{"id":4,"label":null,"profile":{"city":"Lyon"}}\`,true},
+  {\`{"id":5,"label":"\\uD800\\uZZZZ"}\`,false},
+  {\`{"id":6,"id":7}\`,false},
+  {\`{"label":"missing-id"}\`,false},
+  {\`{"id":8,"profile":{"note":"missing-city"}}\`,false},
+ }
+ unboxMaybe:=func(v gopurs_runtime.Value)(any,bool){
+  if v.Type!=gopurs_runtime.TypeConstructor||v.IntVal!=justTag { t.Fatalf("unexpected maybe type=%d tag=%d", v.Type, v.IntVal) }
+  if v.UnsafePtr==nil { return nil,false }
+  box:=(*testJustBox)(v.UnsafePtr)
+  if box.Rc!=1 { t.Fatalf("expected Rc=1 got %d", box.Rc) }
+  return box.V0,true
+ }
+ for _,tc:=range cases {
+  v,ok:=argonautTryStreaming(Probe___json_schema_0_decode_stream,realPlan,kind,tc.text)
+  if ok!=tc.accepted { t.Fatalf("admission %q: got %v want %v", tc.text, ok, tc.accepted) }
+  if ok {
+   lbl,hasLbl:=unboxMaybe(gopurs_runtime.RecordGet(v,"label"))
+   if hasLbl && tc.text[6]=='1' && lbl.(gopurs_runtime.Value).StrVal()!="Montréal" { t.Fatalf("bad utf8 label: %q", lbl.(gopurs_runtime.Value).StrVal()) }
+   if hasLbl && tc.text[6]=='2' && lbl.(gopurs_runtime.Value).StrVal()!="\\ufffdA" { t.Fatalf("bad surrogate label: %q", lbl.(gopurs_runtime.Value).StrVal()) }
+   prof,hasProf:=unboxMaybe(gopurs_runtime.RecordGet(v,"profile"))
+   if hasProf {
+    note,hasNote:=unboxMaybe(gopurs_runtime.RecordGet(prof.(gopurs_runtime.Value),"note"))
+    if hasNote && tc.text[6]=='1' && note.(gopurs_runtime.Value).StrVal()!="café\\n😀" { t.Fatalf("bad note: %q", note.(gopurs_runtime.Value).StrVal()) }
+   }
+  }
+  a,b:=DecodeJsonStringImpl(1,fallback,plain,tc.text),DecodeJsonStringImpl(1,fallback,compiled,tc.text)
+  if !reflect.DeepEqual(a.Type,b.Type) { t.Fatalf("type mismatch %q", tc.text) }
+  if a.Type==gopurs_runtime.TypeString {
+   if a.StrVal()!=b.StrVal() { t.Fatalf("fallback mismatch %q", tc.text) }
+  } else if gopurs_runtime.RecordGet(a,"ok").BoolVal()!=gopurs_runtime.RecordGet(b,"ok").BoolVal() {
+   t.Fatalf("ok mismatch %q", tc.text)
+  }
+ }
+ // Verify GC survival and zero cross-call sharing on p.just slabs.
+ raw:=[]byte(\`{"id":9,"label":"owned-é","profile":{"city":"Paris","note":"ok\\t1"}}\`)
+ text:=unsafe.String(unsafe.SliceData(raw),len(raw))
+ a,ok1:=argonautTryStreaming(Probe___json_schema_0_decode_stream,realPlan,kind,text)
+ b,ok2:=argonautTryStreaming(Probe___json_schema_0_decode_stream,realPlan,kind,text)
+ if !ok1||!ok2 { t.Fatal("expected stream") }
+ for i:=range raw { raw[i]='x' }
+ runtime.GC()
+ la,lb:=gopurs_runtime.RecordGet(a,"label"),gopurs_runtime.RecordGet(b,"label")
+ if la.UnsafePtr==lb.UnsafePtr { t.Fatal("cross-call just slab alias") }
+ if (*testJustBox)(la.UnsafePtr).V0.StrVal()!="owned-é" || (*testJustBox)(lb.UnsafePtr).V0.StrVal()!="owned-é" { t.Fatal("corrupted after GC") }
+}
+`);
+});
+
+test('stream ABI2 derived decoders emit zero-copy tags, typed constructors, optional scalar pairs, scalar arrays and record arrays',()=>{
+ const itemRec=record(field('price',num,field('quantity',int,field('sku',str))));
+ const probeCtor=(name,...fields)=>new E(new S.CtorSaturated(new C.Qualified(new Just('Probe'),name),C.SumType.value,'Ev',name,fields.map((v,i)=>new Tuple('value'+i,v))));
+ const body=bind(9,getField('tag'),new E(new S.Branch([
+  new S.Pair(equal(access('Right',9),literal('view')),
+   bind(3,getField('path',str),bind(4,getField('duration',int,"getFieldOptional'"),ctor('Right',probeCtor('View',access('Right',3),access('Right',4)))))),
+  new S.Pair(equal(access('Right',9),literal('purchase')),
+   bind(3,getField('orderId',int),bind(4,getField('items',app(cls('decodeArray'),itemRec)),ctor('Right',probeCtor('Purchase',access('Right',3),access('Right',4)))))),
+  new S.Pair(equal(access('Right',9),literal('metrics')),
+   bind(3,getField('labels',app(cls('decodeArray'),str)),bind(4,getField('scores',app(cls('decodeArray'),num)),bind(5,getField('ids',app(cls('decodeArray'),int)),
+    ctor('Right',probeCtor('Metrics',access('Right',3),access('Right',4),access('Right',5))))))),
+  new S.Pair(equal(access('Right',9),literal('strictOpt')),
+   bind(4,getField('duration',int,'getFieldOptional'),ctor('Right',probeCtor('StrictOpt',access('Right',4))))),
+ ],mismatch('unknown tag'))));
+
+ const maybeIntType=new C.ADT('Data.Maybe.Maybe',['Data','Maybe','Maybe'],[C.Int.value]);
+ const itemRowType=new C.Record(new C.Row([new Tuple('price',C.Number.value),new Tuple('quantity',C.Int.value),new Tuple('sku',C.String.value)],Nothing.value));
+ let ctorTypes=Map.empty;
+ ctorTypes=Map.insert(ordString)('Data_Maybe.Just')({vars:['a'],fields:[new C.TypeVar('a')]})(ctorTypes);
+ ctorTypes=Map.insert(ordString)('Data_Maybe.Nothing')({vars:['a'],fields:[]})(ctorTypes);
+ ctorTypes=Map.insert(ordString)('Probe.View')({vars:[],fields:[C.String.value,maybeIntType]})(ctorTypes);
+ ctorTypes=Map.insert(ordString)('Probe.Purchase')({vars:[],fields:[C.Int.value,new C.Array(itemRowType)]})(ctorTypes);
+ ctorTypes=Map.insert(ordString)('Probe.Metrics')({vars:[],fields:[new C.Array(C.String.value),new C.Array(C.Number.value),new C.Array(C.Int.value)]})(ctorTypes);
+ ctorTypes=Map.insert(ordString)('Probe.StrictOpt')({vars:[],fields:[maybeIntType]})(ctorTypes);
+ const pointerAdtPaths=Map.insert(ordString)('Data.Maybe.Maybe')({ctorName:'Just',arity:1,sharedPairs:[]})(Map.empty);
+ const pointerAdtLeaves=Map.insert(ordString)('Data_Data_Maybe_Nothing')({nodeBaseStruct:'Data_Data_Maybe_Just',nodeCtor:'Just'})(Map.empty);
+ const fullMeta=withReboxFields({
+  ...metadata(true,true,C.Int.value,true),
+  elidedCtors:Set.empty,ctorTypes,pointerAdtPaths,pointerAdtNodes:Set.empty,pointerAdtLeaves,
+  enumAdts:Set.empty,enumCtors:Set.empty,globalFunctions:Map.empty,classDeclsFields:Map.empty,
+ });
+ const mod={name:'Probe',bindings:[{recursive:false,bindings:[new Tuple('ev',dictionary(bind(1,borrow,body))),new Tuple('decode',method(app(cls('decodeArray'),global('Probe','ev'))))]}]};
+ const result=specializeDecoderSchemas(fullMeta)(mod);
+ const code=streamFunctions(result);
+ const worker=`Probe_${result.module.bindings[0].bindings.at(-1).value1.value0.value1}_decode`;
+ assert.match(code,/p\.string\(false\)/,'non-escaping discriminator uses borrowed string');
+ assert.match(code,/_typed_stream\(p \*argonautStreamParser\) \(\[\]struct\{/,'record array decoded into native struct slice');
+ assert.match(code,/_typed_stream\(p \*argonautStreamParser\) \(\[\]string, bool\)/);
+ assert.match(code,/_typed_stream\(p \*argonautStreamParser\) \(\[\]float64, bool\)/);
+ assert.match(code,/_typed_stream\(p \*argonautStreamParser\) \(\[\]int64, bool\)/);
+ assert.match(code,new RegExp(`Call_${worker}_item_next_case0_next_next_stream_construct\\(`));
+ assert.match(code,new RegExp(`Call_${worker}_item_next_case1_next_next_stream_construct\\(`));
+
+ const ctorMod={name:'Probe',bindings:[{recursive:false,bindings:result.module.bindings.at(-1).bindings.filter(p=>p.value0.endsWith('_construct'))}],
+  comments:[],imports:Set.empty,exports:Set.empty,reExports:Set.empty,dataTypes:Map.empty,dataDecls:[
+   {name:'Ev',vars:[],constructors:[
+    {name:'View',fields:[C.String.value,maybeIntType]},
+    {name:'Purchase',fields:[C.Int.value,new C.Array(itemRowType)]},
+    {name:'Metrics',fields:[new C.Array(C.String.value),new C.Array(C.Number.value),new C.Array(C.Int.value)]},
+    {name:'StrictOpt',fields:[maybeIntType]},
+   ]},
+  ],classDecls:[],foreign:Map.empty,implementations:Map.empty,directives:Map.empty};
+ const ctorCode=translate(fullMeta)(ctorMod);
+ const streamCtor0=ctorCode.match(new RegExp(`func Call_${worker}_item_next_case0_next_next_stream_construct[\\s\\S]*?\\n\\}`))?.[0]??'';
+ const streamCtor1=ctorCode.match(new RegExp(`func Call_${worker}_item_next_case1_next_next_stream_construct[\\s\\S]*?\\n\\}`))?.[0]??'';
+ assert.match(streamCtor0,/\(__local_var_3 string, __local_var_\d+ bool, __local_var_4 int64\)/);
+ assert.doesNotMatch(streamCtor0,/Rebox_|CoerceToStruct/);
+ assert.match(streamCtor1,/\(__local_var_3 int64, __local_var_4 \[\]struct\{/);
+ assert.doesNotMatch(streamCtor1,/RecordGet|ArrayValues/);
+
+ const maybeStructDecl='\ntype Constructor_Data_Maybe_Just[T_a any] struct { Rc uint32; V0 T_a }\n';
+ checkEmitted(result,`package Record
+import("testing";"unsafe";"gopurs/output/gopurs_runtime")
+func TestEmittedStreamABI2DerivedTyped(t *testing.T){
+ const justTag int64 = 930809136
+ nothingVal:=gopurs_runtime.Value{Type:gopurs_runtime.TypeConstructor,IntVal:justTag}
+ realJust:=gopurs_runtime.Func(func(v gopurs_runtime.Value)gopurs_runtime.Value{
+  return gopurs_runtime.Value{Type:gopurs_runtime.TypeConstructor,IntVal:justTag,UnsafePtr:unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc:1,V0:v})}
+ })
+ support:=gopurs_runtime.RecordDict(
+  []string{"atKey","missingValue","typeMismatch","named","atIndex","leftOf","nothing","just","isRight","rightValue","left","right"},
+  []gopurs_runtime.Value{testErrAtKey,testErrMissing,testErrTypeMismatch,testErrNamed,testErrAtIndex,testLeftOf,nothingVal,realJust,testIsRight,testRightValue,testLeft,testRight})
+ plan:=newErrorPlan(support);kind:=&fieldKind{tag:kindArray}
+ valid:=\`[{"tag":"view","path":"/home","duration":42},{"path":"/none","tag":"view","duration":null},{"tag":"view","path":"/absent"},{"tag":"purchase","orderId":7,"items":[{"sku":"a","quantity":2,"price":9.5},{"price":1.25,"sku":"b","quantity":1}]},{"tag":"purchase","orderId":8,"items":[]},{"tag":"metrics","labels":["x","y"],"scores":[1.5,-2],"ids":[10,20]},{"tag":"strictOpt"},{"tag":"strictOpt","duration":5}]\`
+ fast,ok:=argonautTryStreaming(${worker}_stream,plan,kind,valid)
+ if !ok { t.Fatal("expected stream admission") }
+ if gopurs_runtime.ArrayLength(fast)!=8 { t.Fatalf("len=%d", gopurs_runtime.ArrayLength(fast)) }
+ v0:=(*Constructor_Probe_View)(gopurs_runtime.ArrayAccess(fast,0).UnsafePtr)
+ if v0.V0!="/home"||v0.V1==nil||v0.V1.V0!=42 { t.Fatalf("v0=%+v", v0) }
+ v1:=(*Constructor_Probe_View)(gopurs_runtime.ArrayAccess(fast,1).UnsafePtr)
+ if v1.V0!="/none"||v1.V1!=nil { t.Fatalf("v1=%+v", v1) }
+ v2:=(*Constructor_Probe_View)(gopurs_runtime.ArrayAccess(fast,2).UnsafePtr)
+ if v2.V0!="/absent"||v2.V1!=nil { t.Fatalf("v2=%+v", v2) }
+ p3:=(*Constructor_Probe_Purchase)(gopurs_runtime.ArrayAccess(fast,3).UnsafePtr)
+ if p3.V0!=7||len(p3.V1)!=2||p3.V1[0].sku!="a"||p3.V1[0].quantity!=2||p3.V1[0].price!=9.5||p3.V1[1].sku!="b" { t.Fatalf("p3=%+v", p3) }
+ p4:=(*Constructor_Probe_Purchase)(gopurs_runtime.ArrayAccess(fast,4).UnsafePtr)
+ if p4.V0!=8||len(p4.V1)!=0 { t.Fatalf("p4=%+v", p4) }
+ m5:=(*Constructor_Probe_Metrics)(gopurs_runtime.ArrayAccess(fast,5).UnsafePtr)
+ if len(m5.V0)!=2||m5.V0[1]!="y"||len(m5.V1)!=2||m5.V1[0]!=1.5||len(m5.V2)!=2||m5.V2[1]!=20 { t.Fatalf("m5=%+v", m5) }
+ s6:=(*Constructor_Probe_StrictOpt)(gopurs_runtime.ArrayAccess(fast,6).UnsafePtr)
+ if s6.V0!=nil { t.Fatalf("s6=%+v", s6) }
+ s7:=(*Constructor_Probe_StrictOpt)(gopurs_runtime.ArrayAccess(fast,7).UnsafePtr)
+ if s7.V0==nil||s7.V0.V0!=5 { t.Fatalf("s7=%+v", s7) }
+ for _,bad:=range []string{
+  \`[{"tag":"strictOpt","duration":null}]\`,
+  \`[{"tag":"purchase","orderId":1,"items":[{"sku":"a","quantity":1}]}]\`,
+  \`[{"tag":"purchase","orderId":1,"items":[{"sku":"a","quantity":1,"price":1,"extra":2}]}]\`,
+  \`[{"tag":"purchase","orderId":1,"items":[{"sku":"a","sku":"b","quantity":1,"price":1}]}]\`,
+  \`[{"tag":"other"}]\`,
+ }{
+  if _,ok:=argonautTryStreaming(${worker}_stream,plan,kind,bad); ok { t.Fatalf("unexpected admission %q", bad) }
+ }
+}
+`,ctorCode+maybeStructDecl);
+});
+
+test('stream ABI2 derived record-array specialization respects sharedRecords fallback',()=>{
+ const itemRec=record(field('price',num,field('quantity',int,field('sku',str))));
+ const body=bind(9,getField('tag'),new E(new S.Branch([
+  new S.Pair(equal(access('Right',9),literal('purchase')),
+   bind(4,getField('items',app(cls('decodeArray'),itemRec)),ctor('Right',access('Right',4)))),
+ ],mismatch('unknown'))));
+ const sharedMeta=withReboxFields({
+  ...metadata(true,true,C.Int.value,true),
+  sharedRecords:Set.singleton('r(5:pricen8:quantityi3:skus)'),
+  elidedCtors:Set.empty,ctorTypes:Map.empty,pointerAdtPaths:Map.empty,pointerAdtNodes:Set.empty,pointerAdtLeaves:Map.empty,
+  enumAdts:Set.empty,enumCtors:Set.empty,globalFunctions:Map.empty,classDeclsFields:Map.empty,
+ });
+ const mod={name:'Probe',bindings:[{recursive:false,bindings:[new Tuple('ev',dictionary(bind(1,borrow,body))),new Tuple('decode',method(app(cls('decodeArray'),global('Probe','ev'))))]}]};
+ const result=specializeDecoderSchemas(sharedMeta)(mod);
+ assert.doesNotMatch(streamFunctions(result),/_typed_stream\(p \*argonautStreamParser\) \(\[\]struct\{/);
 });
