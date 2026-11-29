@@ -14,6 +14,9 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
@@ -27,7 +30,7 @@ import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Pair(..))
 
 failure :: ExprContext -> Int -> TcoExpr -> String -> ExprResult
 failure { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr msg =
@@ -55,8 +58,9 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
     computedBranches = foldl
       ( \acc (Pair condExpr bodyExpr) ->
           let
+            effectiveBody = fromMaybe bodyExpr (reuseIdentityCtor condExpr bodyExpr)
             resCond = translate (context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) acc.nextId condExpr
-            resBody = translateBody (context { depth = (depth + 1), tcoIdent = Nothing, options = { isTail, inEffectBlock: false } }) resCond.nextId bodyExpr
+            resBody = translateBody (context { depth = (depth + 1), tcoIdent = Nothing, options = { isTail, inEffectBlock: false } }) resCond.nextId effectiveBody
           in
             { nextId: resBody.nextId, results: acc.results <> [ { cond: resCond, body: resBody } ] }
       )
@@ -122,7 +126,79 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
       Nothing ->
         StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr resDef.expr resDef.exprType expectedGoType)) <> StmtLeaf (rawGo "}")
   in
-    { stmts: declTmp <> buildIfs <> defStmts <> StmtLeaf (rawGo (labelName <> ":")), expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+    case matchAdtSwitch computedBranches.results of
+      Just { scrutinee, arms } ->
+        let
+          caseStmts = foldl
+            (\acc { hash, body } ->
+              acc
+                <> StmtLeaf (rawGo ("case " <> hash <> ":"))
+                <> body.stmts
+                <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType))
+                <> StmtLeaf (rawGo ("goto " <> labelName))
+            )
+            StmtEmpty
+            arms
+          switchBlock =
+            StmtLeaf (rawGo ("if " <> scrutinee <> ".Type == 9 {"))
+              <> StmtLeaf (rawGo ("switch " <> scrutinee <> ".IntVal {"))
+              <> caseStmts
+              <> StmtLeaf (rawGo "} }")
+        in
+          { stmts: declTmp <> switchBlock <> defStmts <> StmtLeaf (rawGo (labelName <> ":")), expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+      Nothing ->
+        { stmts: declTmp <> buildIfs <> defStmts <> StmtLeaf (rawGo (labelName <> ":")), expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+
+-- PureScript ADTs are immutable: when a branch tests `OpIsTag C v` and returns
+-- `C (v.0) (v.1) ... (v.k-1)`, returning `v` directly is 100% equivalent with zero allocation.
+reuseIdentityCtor :: TcoExpr -> TcoExpr -> Maybe TcoExpr
+reuseIdentityCtor condExpr bodyExpr = case unwrapTcoExpr condExpr of
+  PrimOp (Op1 (OpIsTag ctorQual) scrut) -> case unwrapTcoExpr scrut of
+    Local _ scrutLvl -> case unwrapTcoExpr bodyExpr of
+      CtorSaturated bodyCtor _ _ _ props
+        | bodyCtor == ctorQual && not (Array.null props)
+        && Array.all (\(Tuple idx (Tuple _ fieldExpr)) -> isSameCtorField ctorQual scrutLvl idx fieldExpr) (Array.mapWithIndex Tuple props) ->
+            Just scrut
+      _ -> Nothing
+    _ -> Nothing
+  _ -> Nothing
+  where
+  isSameCtorField ctorQual scrutLvl expectedIdx expr = case unwrapTcoExpr expr of
+    Accessor base (GetCtorField fieldCtor _ _ _ _ fieldIdx)
+      | fieldCtor == ctorQual && fieldIdx == expectedIdx -> case unwrapTcoExpr base of
+          Local _ baseLvl -> baseLvl == scrutLvl
+          _ -> false
+    _ -> false
+
+-- Detect 3+ pure ADT tag checks `(v.Type == 9 && v.IntVal == H)` on the same scrutinee
+-- with distinct tag hashes so Go can emit a jump table / binary search switch.
+matchAdtSwitch
+  :: Array { cond :: ExprResult, body :: ExprResult }
+  -> Maybe { scrutinee :: String, arms :: Array { hash :: String, body :: ExprResult } }
+matchAdtSwitch results =
+  if Array.length results < 3 then Nothing
+  else do
+    parsed <- traverse parseArm results
+    first <- Array.head parsed
+    let scrut = first.scrutinee
+    if not (Array.all (\a -> a.scrutinee == scrut) parsed) then Nothing
+    else
+      let hashes = map _.hash parsed
+      in if Array.length (Array.nub hashes) /= Array.length hashes then Nothing
+      else Just { scrutinee: scrut, arms: map (\a -> { hash: a.hash, body: a.body }) parsed }
+  where
+  parseArm { cond, body } = case cond.stmts, cond.expr of
+    StmtEmpty, GoRaw { text } -> do
+      inner <- String.stripPrefix (Pattern "(") text >>= String.stripSuffix (Pattern ")")
+      let parts = String.split (Pattern ".Type == 9 && ") inner
+      case parts of
+        [ varLeft, rhs ] -> do
+          hash <- String.stripPrefix (Pattern (varLeft <> ".IntVal == ")) rhs
+          if not (String.contains (Pattern " ") varLeft) && not (String.contains (Pattern " ") hash) then
+            Just { scrutinee: varLeft, hash, body }
+          else Nothing
+        _ -> Nothing
+    _, _ -> Nothing
 
 isConcreteGoType :: GoType -> Boolean
 isConcreteGoType = case _ of

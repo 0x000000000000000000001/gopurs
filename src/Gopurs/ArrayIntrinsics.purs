@@ -12,7 +12,7 @@ import Data.Array as Array
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
-import Gopurs.ArrayIntrinsics.Source (arraySource)
+import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
 import Gopurs.ArrayIntrinsics.Callback as Callback
 import Gopurs.CallAnalysis (CallTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed)
@@ -22,11 +22,13 @@ import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..),
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
 data ArrayIntrinsic = MapArray | FoldlArray | FilterArray
+
+derive instance Eq ArrayIntrinsic
 
 data Convention = Curried | Uncurried
 
@@ -60,7 +62,11 @@ loopNames intrinsic depth =
 -- curried arguments belong to the application of the intrinsic's result.
 emitCurried :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
 emitCurried translate context@{ codegenStateRef, modNameStr } nextId fn args intrinsic = case intrinsic of
-  FoldlArray -> emitCurriedFold translate context nextId fn args
+  FoldlArray ->
+    if Array.length args == 3 && not (isIntArrayFold fn args) && canUnboxCurriedFold context args then
+      emitUncurried translate context nextId args FoldlArray
+    else
+      emitCurriedFold translate context nextId fn args
   _ ->
     let
       result = emitUncurried translate context nextId (Array.take 2 args) intrinsic
@@ -143,16 +149,29 @@ emitUncurried translate context@{ codegenStateRef, modNameStr, depth } nextId ar
     mbFnArityInfo = Array.head args >>= Callback.worker context callbackArity
     sourceIndex = if callbackArity == 2 then 2 else 1
     requestedElement = Array.index args sourceIndex >>= scalarArrayElement context
+    foldInitHint = case intrinsic, Array.index args 1 of
+      FoldlArray, Just seedExpr -> case unwrapTcoExpr seedExpr of
+        Lit (LitInt _) -> Just TypeInt64
+        Lit (LitNumber _) -> Just TypeFloat64
+        Lit (LitBoolean _) -> Just TypeBool
+        Lit (LitString _) -> Just TypeString
+        _ -> Nothing
+      _, _ -> Nothing
+    callbackHints = case intrinsic of
+      FoldlArray -> [ foldInitHint, requestedElement ]
+      _ -> []
     worker = case mbFnArityInfo of
       Just info -> GoRef info.reference
       Nothing -> rawGo "nil"
     -- Known native workers still evaluate their source callback argument once.
     -- Keep every captured native type, including the callback's result type.
     accArgs = CallArguments.capture { prefix: "arrayIntrinsic_arg_", markUsed: true }
-      (\index argumentId arg -> case if index == 0 then Callback.nativeLambda translate context argumentId callbackArity arg else Nothing of
+      (\index argumentId arg -> case if index == 0 then Callback.nativeLambdaWithHints translate context argumentId callbackArity callbackHints foldInitHint arg else Nothing of
         Just native -> native
         Nothing ->
-          let result = translate (childContext context Nothing) argumentId arg
+          let
+            effectiveArg = if intrinsic == FoldlArray && index == 1 && foldInitHint /= Nothing then unwrapTcoExprExpr arg else arg
+            result = translate (childContext context Nothing) argumentId effectiveArg
           in case index == sourceIndex, requestedElement, result.expr of
             true, Just TypeInt64, GoUnboxIntArray source -> result { expr = source, exprType = TypeValue }
             _, _, _ -> result)
@@ -222,7 +241,7 @@ emitUncurried translate context@{ codegenStateRef, modNameStr, depth } nextId ar
           arrExpr = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 2)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 2)
 
-          source = arraySource arrValName arrGoName arrExprType
+          source = borrowedArraySource requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
 
           inputType = fromMaybe elemType requestedElement
@@ -272,6 +291,28 @@ emitUncurried translate context@{ codegenStateRef, modNameStr, depth } nextId ar
           freshFilterExpr = if resultElement == TypeValue && Array.length args == 2 then GoFreshFilterArray filterExpr else filterExpr
         in
           { stmts: accArgs.stmts, expr: freshFilterExpr, exprType: TypeNativeArray resultElement, nextId: accArgs.nextId }
+
+canUnboxCurriedFold :: ExprContext -> Array TcoExpr -> Boolean
+canUnboxCurriedFold context args = case args of
+  [ cb, seed, arr ] ->
+    let
+      isLambda = case unwrapTcoExpr cb of
+        Abs _ _ -> true
+        _ -> false
+      scalarSeed = case unwrapTcoExpr seed of
+        Lit (LitInt _) -> true
+        Lit (LitNumber _) -> true
+        Lit (LitBoolean _) -> true
+        Lit (LitString _) -> true
+        _ -> false
+      scalarArr = scalarArrayElement context arr /= Nothing
+    in isLambda && (scalarSeed || scalarArr)
+  _ -> false
+
+unwrapTcoExprExpr :: TcoExpr -> TcoExpr
+unwrapTcoExprExpr expr@(TcoExpr _ syntax) = case syntax of
+  Typed _ inner -> unwrapTcoExprExpr inner
+  _ -> expr
 
 -- Scalar views are read-only: remove only an explicit Int-array copy and
 -- normalize each selected element when producing the fresh result buffer.

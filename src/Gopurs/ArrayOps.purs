@@ -1,0 +1,634 @@
+module Gopurs.ArrayOps
+  ( emit
+  , emitEffectST
+  , stringComparator
+  , numberComparator
+  , MapMaybePlan(..)
+  , analyzeMapMaybe
+  , UnfoldStepPlan(..)
+  , analyzeUnfoldr
+  , analyzeUnfoldr1
+  ) where
+
+import Prelude
+
+import Control.Alternative (guard)
+import Data.Array as Array
+import Data.Array.NonEmpty as NEA
+import Data.Map as Map
+import Data.Maybe (Maybe(..))
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
+import Data.Traversable (traverse)
+import Data.Tuple (Tuple(..))
+import Gopurs.AdtExprs as AdtExprs
+import Gopurs.ArrayIntrinsics.Source (arraySource)
+import Gopurs.ArraySort as ArraySort
+import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
+import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
+import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
+import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.GoTypes (exprTypeToGoType)
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.FreeVars (localId)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level, Pair(..))
+
+emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emit translate context nextId expression fn args =
+  case emitNub translate context nextId fn args of
+    Just r -> Just r
+    Nothing -> case emitSortDirect translate context nextId fn args of
+      Just r -> Just r
+      Nothing -> case emitMapMaybe translate context nextId expression fn args of
+        Just r -> Just r
+        Nothing -> case emitUnzipZip translate context nextId expression fn args of
+          Just r -> Just r
+          Nothing -> case emitEnumFromTo translate context nextId expression fn args of
+            Just r -> Just r
+            Nothing -> emitUnfoldr translate context nextId expression fn args
+
+-- ---- Canonical primitive dictionary & comparator checks ----
+
+named :: String -> String -> TcoExpr -> Boolean
+named modName name expr = case qualifiedTarget expr of
+  Just target -> target.mbMod == Just (ModuleName modName) && target.name == name
+  Nothing -> false
+
+namedPrefix :: String -> String -> TcoExpr -> Boolean
+namedPrefix modName base expr = case qualifiedTarget expr of
+  Just target -> target.mbMod == Just (ModuleName modName)
+    && (target.name == base || String.indexOf (Pattern (base <> "__")) target.name == Just 0)
+  Nothing -> false
+
+stringComparator :: TcoExpr -> Boolean
+stringComparator expr = case unwrapTcoExpr expr of
+  Accessor dict (GetProp "compare") -> named "Data.Ord" "ordString" dict
+  _ ->
+    let Tuple fn spine = collectGoSpine expr
+    in (named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
+          [ dict ] -> named "Data.Ord" "ordString" dict
+          _ -> false)
+      || named "Data.Ord" "ordStringImpl" fn
+
+numberComparator :: TcoExpr -> Boolean
+numberComparator expr = case unwrapTcoExpr expr of
+  Accessor dict (GetProp "compare") -> named "Data.Ord" "ordNumber" dict
+  _ ->
+    let Tuple fn spine = collectGoSpine expr
+    in named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
+      [ dict ] -> named "Data.Ord" "ordNumber" dict
+      _ -> false
+
+data PrimKind = PrimInt | PrimString | PrimNumber
+
+primFromOrd :: TcoExpr -> Maybe PrimKind
+primFromOrd dict
+  | named "Data.Ord" "ordInt" dict = Just PrimInt
+  | named "Data.Ord" "ordString" dict = Just PrimString
+  | named "Data.Ord" "ordNumber" dict = Just PrimNumber
+  | otherwise = Nothing
+
+primFromComp :: TcoExpr -> Maybe PrimKind
+primFromComp comp
+  | ArraySort.intComparator comp = Just PrimInt
+  | stringComparator comp = Just PrimString
+  | numberComparator comp = Just PrimNumber
+  | otherwise = Nothing
+
+primFromEq :: TcoExpr -> Maybe PrimKind
+primFromEq dict
+  | named "Data.Eq" "eqInt" dict = Just PrimInt
+  | named "Data.Eq" "eqString" dict = Just PrimString
+  | named "Data.Eq" "eqNumber" dict = Just PrimNumber
+  | otherwise = Nothing
+
+-- ---- 1. Data.Array.nub / nubBy / nubEq on canonical primitive Ord/Eq ----
+
+emitNub :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitNub translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  Tuple kind arrArg <- case args of
+    [ a0, a1 ]
+      | namedPrefix "Data.Array" "nub" fn -> (\k -> Tuple k a1) <$> primFromOrd a0
+      | namedPrefix "Data.Array" "nubBy" fn -> (\k -> Tuple k a1) <$> primFromComp a0
+      | namedPrefix "Data.Array" "nubEq" fn -> (\k -> Tuple k a1) <$> primFromEq a0
+    _ -> Nothing
+  let
+    resArr = translate (childContext context Nothing) nextId arrArg
+    Tuple runtimeFn goElem = case kind of
+      PrimInt -> Tuple "NubIntArray" TypeInt64
+      PrimString -> Tuple "NubStringArray" TypeString
+      PrimNumber -> Tuple "NubFloatArray" TypeFloat64
+    nativeArg = case kind, resArr.exprType of
+      PrimInt, TypeNativeArray TypeInt64 -> resArr.expr
+      PrimInt, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ resArr.expr ]
+      _, _ -> coerceGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType (TypeNativeArray goElem)
+  pure
+    { stmts: resArr.stmts
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") runtimeFn) [ nativeArg ]
+    , exprType: TypeNativeArray goElem
+    , nextId: resArr.nextId
+    }
+
+-- ---- 2. Data.Array.sort / sortBy on canonical Int / String / Number ----
+
+emitSortDirect :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSortDirect translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  Tuple kind arrArg <- case args of
+    [ a0, a1 ]
+      | namedPrefix "Data.Array" "sort" fn -> (\k -> Tuple k a1) <$> primFromOrd a0
+      | namedPrefix "Data.Array" "sortBy" fn -> (\k -> Tuple k a1) <$> primFromComp a0
+    _ -> Nothing
+  -- Keep Int sorting on ArraySort / slices.Sort cleanly; here we handle String, Number, and Int directly
+  let
+    resArr = translate (childContext context Nothing) nextId arrArg
+    goElem = case kind of
+      PrimInt -> TypeInt64
+      PrimString -> TypeString
+      PrimNumber -> TypeFloat64
+    sliceTyStr = goTypeToStr (TypeNativeArray goElem)
+    srcExpr = case kind, resArr.exprType of
+      PrimInt, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ resArr.expr ]
+      _, _ -> coerceGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType (TypeNativeArray goElem)
+    suffix = show resArr.nextId
+    inName = "arraySortDirect_in_" <> suffix
+    outName = "arraySortDirect_out_" <> suffix
+    slices name = GoRaw { text: "slices." <> name, imports: [ "slices" ] }
+    body =
+      [ GoAssign inName srcExpr
+      , GoAssign outName (GoCall (GoVar "make") [ rawGo sliceTyStr, GoCall (GoVar "len") [ GoVar inName ] ])
+      , GoCall (GoVar "copy") [ GoVar outName, GoVar inName ]
+      , GoIfElse (GoBinOp ">=" (GoCall (GoVar "len") [ GoVar outName ]) (GoInt 2))
+          [ GoCall (slices "Sort") [ GoVar outName ] ] []
+      ]
+  pure
+    { stmts: resArr.stmts
+    , expr: GoCall (GoFuncLit [] body (GoVar outName) (TypeNativeArray goElem)) []
+    , exprType: TypeNativeArray goElem
+    , nextId: resArr.nextId + 1
+    }
+
+-- ---- 3. Data.Array.mapMaybe on lambda returning Maybe T ----
+
+data MapMaybePlan
+  = MMNothing
+  | MMJust TcoExpr
+  | MMFail String
+  | MMLet (Maybe Ident) Level TcoExpr MapMaybePlan
+  | MMBranch (Array (Tuple TcoExpr MapMaybePlan)) MapMaybePlan
+
+analyzeMapMaybe :: TcoExpr -> Maybe MapMaybePlan
+analyzeMapMaybe expr = case unwrapTcoExpr expr of
+  Branch branches def ->
+    MMBranch
+      <$> traverse (\(Pair c b) -> Tuple c <$> analyzeMapMaybe b) (NEA.toArray branches)
+      <*> analyzeMapMaybe def
+  Let ident lvl val body -> MMLet ident lvl val <$> analyzeMapMaybe body
+  CtorSaturated (Qualified owner _) _ _ (Ident name) fields | owner == Just (ModuleName "Data.Maybe") ->
+    case name, fields of
+      "Nothing", [] -> Just MMNothing
+      "Just", [ Tuple _ val ] -> Just (MMJust val)
+      _, _ -> Nothing
+  Fail msg -> Just (MMFail msg)
+  _ -> Nothing
+
+firstJustType :: MapMaybePlan -> Maybe ExprType
+firstJustType = case _ of
+  MMJust val -> case getExprType val of
+    Any -> Nothing
+    t -> Just t
+  MMLet _ _ _ body -> firstJustType body
+  MMBranch branches def ->
+    case Array.findMap (\(Tuple _ b) -> firstJustType b) branches of
+      Just t -> Just t
+      Nothing -> firstJustType def
+  _ -> Nothing
+
+emitMapMaybePlan :: TranslateExpr -> ExprContext -> Int -> String -> GoType -> MapMaybePlan -> { stmts :: Array GoExpr, nextId :: Int }
+emitMapMaybePlan translate context@{ codegenStateRef, modNameStr } nextId outName outElemTy = case _ of
+  MMNothing -> { stmts: [], nextId }
+  MMJust val ->
+    let r = translate (childContext context Nothing) nextId val
+        coerced = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType outElemTy
+    in { stmts: flattenStmts r.stmts <> [ GoMutate outName (GoCall (GoVar "append") [ GoVar outName, coerced ]) ], nextId: r.nextId }
+  MMFail msg -> { stmts: [ GoCall (GoVar "panic") [ GoString msg ] ], nextId }
+  MMLet ident lvl val body ->
+    let r = translate (childContext context Nothing) nextId val
+        origKey = localId ident lvl
+        varName = origKey <> "_mm_" <> show r.nextId
+        bound' = Map.insert origKey { name: varName, goType: r.exprType } context.bound
+        rest = emitMapMaybePlan translate (context { bound = bound' }) (r.nextId + 1) outName outElemTy body
+    in { stmts: flattenStmts r.stmts <> [ GoAssign varName r.expr ] <> rest.stmts, nextId: rest.nextId }
+  MMBranch branches def ->
+    let
+      step acc (Tuple cond body) =
+        let tc = translate (childContext context Nothing) acc.nextId cond
+            tb = emitMapMaybePlan translate context tc.nextId outName outElemTy body
+        in { stmts: tc.stmts, cond: coerceGoExpr codegenStateRef modNameStr tc.expr tc.exprType TypeBool, body: tb.stmts, nextId: tb.nextId }
+      buildChain idx nid = case Array.index branches idx of
+        Nothing -> emitMapMaybePlan translate context nid outName outElemTy def
+        Just br ->
+          let res = step { nextId: nid } br
+              elseRes = buildChain (idx + 1) res.nextId
+          in { stmts: flattenStmts res.stmts <> [ GoIfElse res.cond res.body elseRes.stmts ], nextId: elseRes.nextId }
+    in buildChain 0 nextId
+
+emitMapMaybe :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitMapMaybe translate context@{ metadata, modNameStr } nextId expression fn args = do
+  guard (namedPrefix "Data.Array" "mapMaybe" fn && Array.length args == 2)
+  cb <- Array.index args 0
+  arrArg <- Array.index args 1
+  Tuple paramKey bodyPlan <- case unwrapTcoExpr cb of
+    Abs params body | NEA.length params == 1 -> do
+      let Tuple ident lvl = NEA.head params
+      plan <- analyzeMapMaybe body
+      pure (Tuple (localId ident lvl) plan)
+    _ -> Nothing
+  let
+    outElemExprTy = case getExprType expression of
+      Array t -> t
+      _ -> Any
+    outElemGoTy = case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr outElemExprTy of
+      TypeValue -> case context.mbExpectedGoType of
+        Just (TypeNativeArray t) -> t
+        _ -> case firstJustType bodyPlan of
+          Just t -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr t
+          Nothing -> TypeValue
+      t -> t
+    inElemExprTy = case getExprType arrArg of
+      Array t -> t
+      _ -> Any
+    inElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inElemExprTy
+    resArr = translate (childContext context Nothing) nextId arrArg
+    suffix = show resArr.nextId
+    inName = "mapMaybe_in_" <> suffix
+    srcName = "mapMaybe_src_" <> suffix
+    outName = "mapMaybe_out_" <> suffix
+    elemName = "mapMaybe_v_" <> suffix
+    src = case resArr.exprType, inElemGoTy of
+      TypeNativeArray inner, _ -> { assign: GoAssign srcName (GoVar inName), elemGo: inner }
+      TypeValue, TypeInt64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar inName ]), elemGo: TypeInt64 }
+      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ GoVar inName ]), elemGo: TypeString }
+      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxFloatArray") [ GoVar inName ]), elemGo: TypeFloat64 }
+      _, _ ->
+        let s = arraySource inName srcName resArr.exprType
+        in { assign: s.assignment, elemGo: s.elementType }
+    bodyBound = Map.insert paramKey { name: elemName, goType: src.elemGo } context.bound
+    emitted = emitMapMaybePlan translate (context { bound = bodyBound }) (resArr.nextId + 1) outName outElemGoTy bodyPlan
+    outSliceStr = goTypeToStr (TypeNativeArray outElemGoTy)
+    loopBody =
+      [ GoAssign inName resArr.expr
+      , src.assign
+      , GoAssign outName (GoCall (GoVar "make") [ rawGo outSliceStr, GoInt 0, GoCall (GoVar "len") [ GoVar srcName ] ])
+      , GoForRange ("_, " <> elemName <> " := range " <> srcName) emitted.stmts
+      ]
+  pure
+    { stmts: resArr.stmts
+    , expr: GoCall (GoFuncLit [] loopBody (GoVar outName) (TypeNativeArray outElemGoTy)) []
+    , exprType: TypeNativeArray outElemGoTy
+    , nextId: emitted.nextId
+    }
+
+-- ---- 4. Algebraic fusion: Data.Array.unzip (Data.Array.zip xs ys) ----
+
+matchZipArgs :: TcoExpr -> Maybe (Tuple TcoExpr TcoExpr)
+matchZipArgs expr = case unwrapTcoExpr expr of
+  UncurriedApp fn args | named "Data.Array" "zipWithImpl" fn && Array.length args == 3 -> do
+    f0 <- Array.index args 0
+    guard (named "Data.Tuple" "Tuple" f0)
+    Tuple <$> Array.index args 1 <*> Array.index args 2
+  _ ->
+    let Tuple fn spine = collectGoSpine expr
+        args = getGoSpineArgs spine
+    in case args of
+      [ a, b ] | namedPrefix "Data.Array" "zip" fn -> Just (Tuple a b)
+      [ f0, a, b ] | namedPrefix "Data.Array" "zipWith" fn && named "Data.Tuple" "Tuple" f0 -> Just (Tuple a b)
+      _ -> Nothing
+
+emitUnzipZip :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitUnzipZip translate context@{ metadata, codegenStateRef, modNameStr } nextId expression fn args = do
+  guard (namedPrefix "Data.Array" "unzip" fn && Array.length args == 1)
+  arg0 <- Array.index args 0
+  Tuple xsExpr ysExpr <- matchZipArgs arg0
+  let
+    Tuple leftFromExpr rightFromExpr = case getExprType expression of
+      ADT _ [ "Data", "Tuple", "Tuple" ] [ Array l, Array r ] -> Tuple l r
+      _ -> Tuple Any Any
+    leftElemExprTy = case leftFromExpr, getExprType xsExpr of
+      Any, Array l -> l
+      l, _ -> l
+    rightElemExprTy = case rightFromExpr, getExprType ysExpr of
+      Any, Array r -> r
+      r, _ -> r
+    leftElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr leftElemExprTy
+    rightElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr rightElemExprTy
+    resX = translate (childContext context Nothing) nextId xsExpr
+    resY = translate (childContext context Nothing) resX.nextId ysExpr
+    suffix = show resY.nextId
+    xSrc = "unzipZip_x_" <> suffix
+    ySrc = "unzipZip_y_" <> suffix
+    nName = "unzipZip_n_" <> suffix
+    lOut = "unzipZip_l_" <> suffix
+    rOut = "unzipZip_r_" <> suffix
+    toSlice expr' exprTy elemGo = case exprTy, elemGo of
+      TypeNativeArray _, _ -> expr'
+      TypeValue, TypeInt64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ expr' ]
+      TypeValue, TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ expr' ]
+      TypeValue, TypeFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr' ]
+      _, _ -> coerceGoExpr codegenStateRef modNameStr expr' exprTy (TypeNativeArray elemGo)
+    lSliceTy = TypeNativeArray leftElemGoTy
+    rSliceTy = TypeNativeArray rightElemGoTy
+    tupleExprTy = ADT "Data.Tuple.Tuple" [ "Data", "Tuple", "Tuple" ] [ Array leftElemExprTy, Array rightElemExprTy ]
+    prepared = AdtExprs.prepareSaturated metadata modNameStr (Just (ModuleName "Data.Tuple")) "Tuple" tupleExprTy
+    f0Ty = (AdtExprs.saturatedFieldType prepared 0).goType
+    f1Ty = (AdtExprs.saturatedFieldType prepared 1).goType
+    boxSlice varName sliceTy targetTy = case sliceTy, targetTy of
+      TypeNativeArray TypeInt64, TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntArrayRaw") [ GoVar varName ]
+      _, _ -> coerceGoExpr codegenStateRef modNameStr (GoVar varName) sliceTy targetTy
+    ctorRes = AdtExprs.saturated codegenStateRef prepared
+      { exprs: [ boxSlice lOut lSliceTy f0Ty
+               , boxSlice rOut rSliceTy f1Ty
+               ]
+      , exprTypes: [ f0Ty, f1Ty ]
+      }
+    -- PureScript arrays are immutable; full-slice expression x[:n:n] caps capacity
+    -- at n so no subsequent append can ever alias the backing array, avoiding copy.
+    body =
+      [ GoAssign xSrc (toSlice resX.expr resX.exprType leftElemGoTy)
+      , GoAssign ySrc (toSlice resY.expr resY.exprType rightElemGoTy)
+      , GoAssign nName (GoCall (GoVar "len") [ GoVar xSrc ])
+      , GoIfElse (GoBinOp "<" (GoCall (GoVar "len") [ GoVar ySrc ]) (GoVar nName))
+          [ GoMutate nName (GoCall (GoVar "len") [ GoVar ySrc ]) ] []
+      , GoAssign lOut (rawGo (xSrc <> "[:" <> nName <> ":" <> nName <> "]"))
+      , GoAssign rOut (rawGo (ySrc <> "[:" <> nName <> ":" <> nName <> "]"))
+      ]
+  pure
+    { stmts: resX.stmts <> resY.stmts
+    , expr: GoCall (GoFuncLit [] body ctorRes.expr ctorRes.exprType) []
+    , exprType: ctorRes.exprType
+    , nextId: resY.nextId + 1
+    }
+
+-- ---- 5. Data.Enum.enumFromTo on Array Int ----
+
+emitEnumFromTo :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitEnumFromTo translate context@{ codegenStateRef, modNameStr } nextId expression fn args = do
+  guard (namedPrefix "Data.Enum" "enumFromTo" fn)
+  let
+    expectsIntArray = getExprType expression == Array Int
+      || context.mbExpectedGoType == Just (TypeNativeArray TypeInt64)
+      || context.mbExpectedExprType == Just (Array Int)
+  Tuple fromArg toArg <- case args of
+    [ a, b ] | expectsIntArray ->
+      Just (Tuple a b)
+    [ enumDict, unfoldDict, a, b ]
+      | named "Data.Enum" "enumInt" enumDict
+      && (named "Data.Unfoldable1" "unfoldable1Array" unfoldDict || named "Data.Unfoldable" "unfoldableArray" unfoldDict) ->
+        Just (Tuple a b)
+    _ -> Nothing
+  let
+    resA = translate (childContext context Nothing) nextId fromArg
+    resB = translate (childContext context Nothing) resA.nextId toArg
+    aInt = coerceGoExpr codegenStateRef modNameStr resA.expr resA.exprType TypeInt64
+    bInt = coerceGoExpr codegenStateRef modNameStr resB.expr resB.exprType TypeInt64
+  pure
+    { stmts: resA.stmts <> resB.stmts
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "EnumFromToIntArray") [ aInt, bInt ]
+    , exprType: TypeNativeArray TypeInt64
+    , nextId: resB.nextId
+    }
+
+-- ---- 6. Data.Unfoldable.unfoldr / Data.Unfoldable1.unfoldr1 on Array ----
+
+data UnfoldStepPlan
+  = USStop
+  | USYield TcoExpr TcoExpr
+  | USYieldLast TcoExpr
+  | USFail String
+  | USLet (Maybe Ident) Level TcoExpr UnfoldStepPlan
+  | USBranch (Array (Tuple TcoExpr UnfoldStepPlan)) UnfoldStepPlan
+
+analyzeUnfoldr :: TcoExpr -> Maybe UnfoldStepPlan
+analyzeUnfoldr expr = case unwrapTcoExpr expr of
+  Branch branches def ->
+    USBranch
+      <$> traverse (\(Pair c b) -> Tuple c <$> analyzeUnfoldr b) (NEA.toArray branches)
+      <*> analyzeUnfoldr def
+  Let ident lvl val body -> USLet ident lvl val <$> analyzeUnfoldr body
+  CtorSaturated (Qualified owner _) _ _ (Ident name) fields | owner == Just (ModuleName "Data.Maybe") ->
+    case name, fields of
+      "Nothing", [] -> Just USStop
+      "Just", [ Tuple _ inner ] -> case unwrapTcoExpr inner of
+        CtorSaturated (Qualified tOwner _) _ _ (Ident "Tuple") [ Tuple _ elemExpr, Tuple _ nextExpr ]
+          | tOwner == Just (ModuleName "Data.Tuple") -> Just (USYield elemExpr nextExpr)
+        _ -> Nothing
+      _, _ -> Nothing
+  Fail msg -> Just (USFail msg)
+  _ -> Nothing
+
+analyzeUnfoldr1 :: TcoExpr -> Maybe UnfoldStepPlan
+analyzeUnfoldr1 expr = case unwrapTcoExpr expr of
+  Branch branches def ->
+    USBranch
+      <$> traverse (\(Pair c b) -> Tuple c <$> analyzeUnfoldr1 b) (NEA.toArray branches)
+      <*> analyzeUnfoldr1 def
+  Let ident lvl val body -> USLet ident lvl val <$> analyzeUnfoldr1 body
+  CtorSaturated (Qualified tOwner _) _ _ (Ident "Tuple") [ Tuple _ elemExpr, Tuple _ mbNext ]
+    | tOwner == Just (ModuleName "Data.Tuple") -> case unwrapTcoExpr mbNext of
+      CtorSaturated (Qualified mOwner _) _ _ (Ident "Nothing") [] | mOwner == Just (ModuleName "Data.Maybe") ->
+        Just (USYieldLast elemExpr)
+      CtorSaturated (Qualified mOwner _) _ _ (Ident "Just") [ Tuple _ nextExpr ] | mOwner == Just (ModuleName "Data.Maybe") ->
+        Just (USYield elemExpr nextExpr)
+      _ -> Nothing
+  Fail msg -> Just (USFail msg)
+  _ -> Nothing
+
+firstYieldType :: UnfoldStepPlan -> Maybe ExprType
+firstYieldType = case _ of
+  USYield elemExpr _ -> case getExprType elemExpr of
+    Any -> Nothing
+    t -> Just t
+  USYieldLast elemExpr -> case getExprType elemExpr of
+    Any -> Nothing
+    t -> Just t
+  USLet _ _ _ body -> firstYieldType body
+  USBranch branches def ->
+    case Array.findMap (\(Tuple _ b) -> firstYieldType b) branches of
+      Just t -> Just t
+      Nothing -> firstYieldType def
+  _ -> Nothing
+
+emitUnfoldPlan :: TranslateExpr -> ExprContext -> Int -> String -> String -> GoType -> GoType -> UnfoldStepPlan -> { stmts :: Array GoExpr, nextId :: Int }
+emitUnfoldPlan translate context@{ codegenStateRef, modNameStr } nextId outName stateName elemGoTy stateGoTy = case _ of
+  USStop -> { stmts: [ rawGo "break" ], nextId }
+  USYield elemExpr nextExpr ->
+    let rE = translate (childContext context Nothing) nextId elemExpr
+        rN = translate (childContext context Nothing) rE.nextId nextExpr
+        eVal = coerceGoExpr codegenStateRef modNameStr rE.expr rE.exprType elemGoTy
+        nVal = coerceGoExpr codegenStateRef modNameStr rN.expr rN.exprType stateGoTy
+    in { stmts: flattenStmts rE.stmts <> flattenStmts rN.stmts <>
+          [ GoMutate outName (GoCall (GoVar "append") [ GoVar outName, eVal ])
+          , GoMutate stateName nVal
+          ]
+       , nextId: rN.nextId
+       }
+  USYieldLast elemExpr ->
+    let rE = translate (childContext context Nothing) nextId elemExpr
+        eVal = coerceGoExpr codegenStateRef modNameStr rE.expr rE.exprType elemGoTy
+    in { stmts: flattenStmts rE.stmts <>
+          [ GoMutate outName (GoCall (GoVar "append") [ GoVar outName, eVal ])
+          , rawGo "break"
+          ]
+       , nextId: rE.nextId
+       }
+  USFail msg -> { stmts: [ GoCall (GoVar "panic") [ GoString msg ] ], nextId }
+  USLet ident lvl val body ->
+    let r = translate (childContext context Nothing) nextId val
+        origKey = localId ident lvl
+        varName = origKey <> "_uf_" <> show r.nextId
+        bound' = Map.insert origKey { name: varName, goType: r.exprType } context.bound
+        rest = emitUnfoldPlan translate (context { bound = bound' }) (r.nextId + 1) outName stateName elemGoTy stateGoTy body
+    in { stmts: flattenStmts r.stmts <> [ GoAssign varName r.expr ] <> rest.stmts, nextId: rest.nextId }
+  USBranch branches def ->
+    let
+      buildChain idx nid = case Array.index branches idx of
+        Nothing -> emitUnfoldPlan translate context nid outName stateName elemGoTy stateGoTy def
+        Just (Tuple cond body) ->
+          let tc = translate (childContext context Nothing) nid cond
+              tb = emitUnfoldPlan translate context tc.nextId outName stateName elemGoTy stateGoTy body
+              elseRes = buildChain (idx + 1) tb.nextId
+          in { stmts: flattenStmts tc.stmts <>
+                [ GoIfElse (coerceGoExpr codegenStateRef modNameStr tc.expr tc.exprType TypeBool) tb.stmts elseRes.stmts ]
+             , nextId: elseRes.nextId
+             }
+    in buildChain 0 nextId
+
+emitUnfoldr :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitUnfoldr translate context@{ metadata, modNameStr } nextId expression fn args = do
+  { isUnfold1, stepArg, initArg } <- case unwrapTcoExpr fn, args of
+    Accessor dict (GetProp "unfoldr"), [ s, i ] | named "Data.Unfoldable" "unfoldableArray" dict ->
+      Just { isUnfold1: false, stepArg: s, initArg: i }
+    Accessor dict (GetProp "unfoldr1"), [ s, i ] | named "Data.Unfoldable1" "unfoldable1Array" dict ->
+      Just { isUnfold1: true, stepArg: s, initArg: i }
+    _, [ dict, s, i ] | namedPrefix "Data.Unfoldable" "unfoldr" fn && named "Data.Unfoldable" "unfoldableArray" dict ->
+      Just { isUnfold1: false, stepArg: s, initArg: i }
+    _, [ dict, s, i ] | namedPrefix "Data.Unfoldable1" "unfoldr1" fn && named "Data.Unfoldable1" "unfoldable1Array" dict ->
+      Just { isUnfold1: true, stepArg: s, initArg: i }
+    _, [ _, _, _, _, s, i ] | named "Data.Unfoldable" "unfoldrArrayImpl" fn ->
+      Just { isUnfold1: false, stepArg: s, initArg: i }
+    _, [ _, _, _, _, s, i ] | named "Data.Unfoldable1" "unfoldr1ArrayImpl" fn ->
+      Just { isUnfold1: true, stepArg: s, initArg: i }
+    _, _ -> Nothing
+  Tuple paramKey plan <- case unwrapTcoExpr stepArg of
+    Abs params body | NEA.length params == 1 -> do
+      let Tuple ident lvl = NEA.head params
+      p <- if isUnfold1 then analyzeUnfoldr1 body else analyzeUnfoldr body
+      pure (Tuple (localId ident lvl) p)
+    _ -> Nothing
+  let
+    elemExprTy = case getExprType expression of
+      Array t -> t
+      _ -> Any
+    elemGoTy = case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elemExprTy of
+      TypeValue -> case context.mbExpectedGoType of
+        Just (TypeNativeArray t) -> t
+        _ -> case firstYieldType plan of
+          Just t -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr t
+          Nothing -> TypeValue
+      t -> t
+    resInit = translate (childContext context Nothing) nextId initArg
+    stateGoTy = resInit.exprType
+    suffix = show resInit.nextId
+    stateName = "unfoldr_s_" <> suffix
+    outName = "unfoldr_out_" <> suffix
+    bodyBound = Map.insert paramKey { name: stateName, goType: stateGoTy } context.bound
+    emitted = emitUnfoldPlan translate (context { bound = bodyBound }) (resInit.nextId + 1) outName stateName elemGoTy stateGoTy plan
+    outSliceStr = goTypeToStr (TypeNativeArray elemGoTy)
+    loopBody =
+      [ GoAssign stateName resInit.expr
+      , GoAssign outName (GoCall (GoVar "make") [ rawGo outSliceStr, GoInt 0, GoInt 64 ])
+      , GoFor ("unfoldr_loop_" <> suffix) emitted.stmts
+      ]
+  pure
+    { stmts: resInit.stmts
+    , expr: GoCall (GoFuncLit [] loopBody (GoVar outName) (TypeNativeArray elemGoTy)) []
+    , exprType: TypeNativeArray elemGoTy
+    , nextId: emitted.nextId
+    }
+
+-- ---- 7. Direct Data.Array.ST uncurried effect calls ----
+
+isCanonicalJust :: TcoExpr -> Boolean
+isCanonicalJust expr = named "Data.Maybe" "Just" expr
+
+isCanonicalNothing :: TcoExpr -> Boolean
+isCanonicalNothing expr = case unwrapTcoExpr expr of
+  CtorSaturated (Qualified (Just (ModuleName "Data.Maybe")) _) _ _ (Ident "Nothing") [] -> true
+  _ -> named "Data.Maybe" "Nothing" expr
+
+emitEffectST :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  target <- qualifiedTarget fn
+  guard (target.mbMod == Just (ModuleName "Data.Array.ST"))
+  let
+    rt name = GoSelector (GoVar "gopurs_runtime") name
+    tr1 a = translate (childContext context Nothing) nextId a
+    tr2 a b =
+      let ra = translate (childContext context Nothing) nextId a
+          rb = translate (childContext context Nothing) ra.nextId b
+      in Tuple ra rb
+    tr3 a b c =
+      let ra = translate (childContext context Nothing) nextId a
+          rb = translate (childContext context Nothing) ra.nextId b
+          rc = translate (childContext context Nothing) rb.nextId c
+      in { ra, rb, rc }
+    box r = boxGoExpr codegenStateRef modNameStr r.expr r.exprType
+    asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+  case target.name, args of
+    "thawImpl", [ xs ] ->
+      let r = tr1 xs
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
+    "unsafeThawImpl", [ xs ] ->
+      let r = tr1 xs
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
+    "freezeImpl", [ arr ] ->
+      let r = tr1 arr
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
+    "unsafeFreezeImpl", [ arr ] ->
+      let r = tr1 arr
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayUnsafeFreeze") [ box r ], exprType: TypeValue, nextId: r.nextId }
+    "cloneImpl", [ arr ] ->
+      let r = tr1 arr
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayClone") [ box r ], exprType: TypeValue, nextId: r.nextId }
+    "lengthImpl", [ arr ] ->
+      let r = tr1 arr
+      in Just { stmts: r.stmts, expr: GoCall (rt "STArrayLength") [ box r ], exprType: TypeInt64, nextId: r.nextId }
+    "pushImpl", [ val, arr ] ->
+      let Tuple rv ra = tr2 val arr
+          callExpr = case rv.exprType of
+            TypeInt64 -> GoCall (GoFuncBlock [ Tuple "_arr" TypeValue, Tuple "_x" TypeInt64 ]
+              [ rawGo "if _n, _ok := gopurs_runtime.STArrayPushIntFast(_arr, _x); _ok { return _n }"
+              , GoReturn (GoCall (rt "STArrayPushInt") [ GoVar "_arr", GoVar "_x" ])
+              ] TypeInt64) [ box ra, rv.expr ]
+            _ -> GoCall (rt "STArrayPush") [ box ra, box rv ]
+      in Just { stmts: rv.stmts <> ra.stmts, expr: callExpr, exprType: TypeInt64, nextId: ra.nextId }
+    "pokeImpl", [ idx, val, arr ] ->
+      let { ra: ri, rb: rv, rc: rarr } = tr3 idx val arr
+          callExpr = case rv.exprType of
+            TypeInt64 -> GoCall (GoFuncBlock [ Tuple "_arr" TypeValue, Tuple "_i" TypeInt64, Tuple "_x" TypeInt64 ]
+              [ rawGo "if gopurs_runtime.STArrayPokeIntFast(_arr, _i, _x) { return true }"
+              , GoReturn (GoCall (rt "STArrayPokeInt") [ GoVar "_arr", GoVar "_i", GoVar "_x" ])
+              ] TypeBool) [ box rarr, asInt ri, rv.expr ]
+            _ -> GoCall (rt "STArrayPoke") [ box rarr, asInt ri, box rv ]
+      in Just { stmts: ri.stmts <> rv.stmts <> rarr.stmts, expr: callExpr, exprType: TypeBool, nextId: rarr.nextId }
+    "peekImpl", [ justFn, nothingVal, idx, arr ] | isCanonicalJust justFn && isCanonicalNothing nothingVal ->
+      let Tuple ri rarr = tr2 idx arr
+          maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
+          peekCall = GoCall (GoFuncBlock [ Tuple "_arr" TypeValue, Tuple "_i" TypeInt64 ]
+            [ rawGo "if _iv, _ok := gopurs_runtime.STArrayPeekIntFast(_arr, _i); _ok { return struct{V0 gopurs_runtime.Value; V1 bool}{gopurs_runtime.Value{Type: gopurs_runtime.TypeInt, IntVal: _iv}, true} }"
+            , rawGo "_v, _ok := gopurs_runtime.STArrayPeek(_arr, _i)"
+            , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+            ] maybeStructTy) [ box rarr, asInt ri ]
+      in Just { stmts: ri.stmts <> rarr.stmts, expr: peekCall, exprType: maybeStructTy, nextId: rarr.nextId }
+    _, _ -> Nothing

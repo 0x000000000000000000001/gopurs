@@ -19,7 +19,7 @@ import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Fail, Let), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Branch, CtorSaturated, EffectBind, EffectDefer, EffectPure, Fail, Let, PrimEffect, UncurriedEffectApp), Level, Pair(..))
 
 -- A syntactic lambda is an inert value. All of its terminal action paths must
 -- expose the canonical Step constructor before any translation is attempted.
@@ -124,7 +124,10 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
             }
           Nothing ->
             let actionResult = translate ((childContext context Nothing) { options = { isTail: false, inEffectBlock: true } }) (nextId + 1) expr
-            in actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
+            in case unwrapTcoExpr expr of
+              UncurriedEffectApp _ _ -> actionResult
+              PrimEffect _ -> actionResult
+              _ -> actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
       result = if action then runAction value else translate (childContext context Nothing) (nextId + 1) value
       name = localId ident level <> "_" <> show nextId
       bound = Map.insert (localId ident level) { name, goType: result.exprType } context.bound

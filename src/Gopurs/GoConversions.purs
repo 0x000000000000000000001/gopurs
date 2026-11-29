@@ -73,6 +73,13 @@ coerceGoExpr stateRef moduleName expr source@(TypeStructPointer pointer) TypeVal
 coerceGoExpr stateRef moduleName expr TypeValue target@(TypeStructPointer pointer) | hasTypedArguments pointer =
   let source = boxedPointerType pointer
   in coerceGoExpr stateRef moduleName (unboxGoExpr stateRef moduleName expr TypeValue source) source target
+coerceGoExpr stateRef moduleName expr (TypeStructValue "Data.Maybe.Maybe" sourceFields) (TypeStructPointer { fullName: "Data.Maybe.Maybe", baseStructName: "Data_Data_Maybe_Just", fullPath, typeArgs }) =
+  let
+    sourceSlot = slotType sourceFields 0
+    targetArg = slotType typeArgs 0
+    converted = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V0") sourceSlot targetArg
+  in
+    rawGo ("func() *" <> fullPath <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn &" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr converted <> "}\n\t\t\t\t}\n\t\t\t\treturn nil\n\t\t\t}()")
 coerceGoExpr stateRef moduleName expr source@(TypeStructValue sourceAdt _) target@(TypeStructPointer { fullName: targetAdt }) | sourceAdt == targetAdt =
   -- Native sums also box to Value payloads. Use the coercion above, rather
   -- than interpreting those fields directly as the target's typed arguments.
@@ -127,9 +134,25 @@ boxNativeExpr _ _ expr (TypeNamed _) = GoCall (GoSelector (GoVar "gopurs_runtime
 boxNativeExpr _ _ expr (TypePointer _) = GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ expr ]
 boxNativeExpr _ _ expr (TypeNativeArray TypeValue) = boxValueArray expr
 boxNativeExpr _ _ expr (TypeNativeArray TypeInt64) = boxIntArray expr
+boxNativeExpr _ _ expr (TypeNativeArray TypeString) = GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ expr ]
+boxNativeExpr _ _ expr (TypeNativeArray TypeFloat64) = GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ expr ]
 boxNativeExpr stateRef moduleName expr (TypeNativeArray inner) = boxArray (boxGoExpr stateRef moduleName) expr inner
 boxNativeExpr _ _ expr TypeUint32 = rawGo ("gopurs_runtime.Value{Type: 9, IntVal: int64(" <> printGoExpr expr <> "), UnsafePtr: nil}")
 boxNativeExpr _ _ expr (TypeGenericParam _) = expr
+boxNativeExpr stateRef moduleName expr fnTy@(TypeFunc argTypes retType) | Array.length argTypes >= 1 && Array.length argTypes <= 5 =
+  let
+    boxParams = Array.mapWithIndex (\i _ -> Tuple ("boxFnArg" <> show i) TypeValue) argTypes
+    unboxedArgs = Array.mapWithIndex (\i t -> unboxGoExpr stateRef moduleName (GoVar ("boxFnArg" <> show i)) TypeValue t) argTypes
+    called = GoCall (GoVar "nativeFn") unboxedArgs
+    boxedRet = boxGoExpr stateRef moduleName called retType
+    funcName = case Array.length argTypes of
+      1 -> "Func"
+      n -> "Func" <> show n
+    boxedClosure = GoCall (GoSelector (GoVar "gopurs_runtime") funcName) [ GoFuncLit boxParams [] boxedRet TypeValue ]
+  in
+    GoCall (GoFuncLit [ Tuple "nativeFn" fnTy ] []
+      (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedClosure, GoVar "nativeFn" ])
+      TypeValue) [ expr ]
 boxNativeExpr _ _ expr (TypeFunc _ _) = expr
 -- Multiple results describe declarations, never a boxed PureScript value.
 boxNativeExpr _ _ _ (TypeResults _) = rawGo "func() gopurs_runtime.Value { panic(\"cannot box multiple Go results\") }()"
@@ -179,17 +202,21 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeNativeArray TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ expr ]
   TypeNativeArray inner -> unboxArray (coerceGoExpr stateRef moduleName) expr inner
   TypeGenericParam _ -> expr
-  -- Structurally admitted Int-list filters request this one callback ABI.
-  -- Capture an opaque boxed producer once, even for empty input; each element
-  -- still invokes the original callback through its ordinary runtime entry.
-  TypeFunc [ TypeInt64 ] TypeBool ->
-    GoCall (GoFuncLit [ Tuple "boxedPredicate" TypeValue ] []
-      (GoFuncLit [ Tuple "predicateInput" TypeInt64 ] []
-        (GoBinOp "!="
-          (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
-            [ GoVar "boxedPredicate", GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar "predicateInput" ] ]) "IntVal")
-          (GoInt 0)) TypeBool)
-      (TypeFunc [ TypeInt64 ] TypeBool)) [ expr ]
+  TypeFunc argTypes retType | Array.length argTypes >= 1 && Array.length argTypes <= 3 ->
+    let
+      params = Array.mapWithIndex (\i t -> Tuple ("fnArg" <> show i) t) argTypes
+      boxedArgs = Array.mapWithIndex (\i t -> boxGoExpr stateRef moduleName (GoVar ("fnArg" <> show i)) t) argTypes
+      applyName = case Array.length argTypes of
+        1 -> "Apply"
+        n -> "Apply" <> show n
+      applied = GoCall (GoSelector (GoVar "gopurs_runtime") applyName) (Array.cons (GoVar "boxedFn") boxedArgs)
+      unboxedRet = unboxGoExpr stateRef moduleName applied TypeValue retType
+      typeStr = goTypeToStr desiredType
+    in
+      GoCall (GoFuncBlock [ Tuple "boxedFn" TypeValue ]
+        [ rawGo ("if _native, _ok := gopurs_runtime.FunctionData[" <> typeStr <> "](boxedFn); _ok { return _native }")
+        , GoReturn (GoFuncLit params [] unboxedRet retType)
+        ] desiredType) [ expr ]
   TypeFunc _ _ -> expr
   TypeResults _ -> rawGo ("func() " <> goTypeToStr desiredType <> " { panic(\"cannot unbox multiple Go results\") }()")
   TypeStructValue adtName fields ->
@@ -207,6 +234,8 @@ boxValueArray expression = case expression of
   where
   constructedArray (GoBoxIntArray _) = true
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ _ ]) = true
+  constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ _ ]) = true
+  constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ _ ]) = true
   constructedArray _ = false
 
 -- Int(v).IntVal is exactly v, including values outside Int32. The roundtrip

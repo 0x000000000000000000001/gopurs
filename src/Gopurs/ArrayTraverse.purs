@@ -15,10 +15,10 @@ import Gopurs.ArrayTraverseTotal as ArrayTraverseTotal
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed)
 import Gopurs.CallArguments as CallArguments
-import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..))
-import Gopurs.GoConversions (boxGoExpr)
+import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -148,8 +148,11 @@ captureArguments translate context nextId traversal =
   CallArguments.capture { prefix: traversal.plan.prefix <> "_arg_", markUsed: true }
     translateArgument nextId traversal.args
   where
+  inputIsInt = case Array.index traversal.args (traversal.callbackOffset + 1) of
+    Just inArg -> getExprType inArg == Array Int
+    Nothing -> false
   translateArgument index currentId arg =
-    case if index == traversal.callbackOffset then nativeCallback translate context currentId traversal.indexed arg else Nothing of
+    case if index == traversal.callbackOffset then nativeCallback translate context currentId traversal.indexed inputIsInt arg else Nothing of
       Just native -> native
       Nothing -> translate (childContext context Nothing) currentId arg
 
@@ -165,6 +168,15 @@ emitLoop { metadata, codegenStateRef, modNameStr } { indexed, callbackOffset, ar
     callbackResultType = case callbackType of
       TypeFunc _ resultType -> resultType
       _ -> TypeValue
+    inputIsInt = case Array.index args (callbackOffset + 1) of
+      Just inArg -> getExprType inArg == Array Int
+      Nothing -> false
+    outputIsInt = case Array.index args callbackOffset >>= extractFuncType of
+      Just sig -> case sig.fRet of
+        ADT _ [ "Data", "Maybe", "Maybe" ] [ Int ] -> true
+        ADT _ [ "Data", "Either", "Either" ] [ _, Int ] -> true
+        _ -> false
+      Nothing -> false
     suffix = show captured.nextId
     callbackName = plan.prefix <> "_callback_" <> suffix
     inputName = plan.prefix <> "_input_" <> suffix
@@ -179,6 +191,10 @@ emitLoop { metadata, codegenStateRef, modNameStr } { indexed, callbackOffset, ar
     inputType = if hasInput then argumentType (callbackOffset + 1) else TypeValue
     source = case inputType of
       TypeNativeArray elementType -> { expr: input, elementType }
+      _ | hasInput && inputIsInt ->
+        { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ input ]
+        , elementType: TypeInt64
+        }
       _ ->
         { expr: rawArray input
         , elementType: TypeValue
@@ -190,19 +206,32 @@ emitLoop { metadata, codegenStateRef, modNameStr } { indexed, callbackOffset, ar
       { moduleName: adtModule, ctorName: plan.success, index: 0 }
       { expr: GoVar resultName, exprType: callbackResultType, sourceType: plan.sourceType }
     prepared = AdtExprs.prepareSaturated metadata modNameStr adtModule plan.success plan.sourceType
-    arrayValue = boxGoExpr codegenStateRef modNameStr (GoVar outputName) (TypeNativeArray TypeValue)
+    arrayValue =
+      if outputIsInt then
+        GoCall (GoSelector (GoVar "gopurs_runtime") "IntArrayRaw") [ GoVar outputName ]
+      else
+        boxGoExpr codegenStateRef modNameStr (GoVar outputName) (TypeNativeArray TypeValue)
     success = AdtExprs.saturated codegenStateRef prepared { exprs: [ arrayValue ], exprTypes: [ TypeValue ] }
     boxedSuccess = boxGoExpr codegenStateRef modNameStr success.expr success.exprType
     indexExpr = GoCall (GoVar "int64") [ GoVar indexName ]
-    value = boxGoExpr codegenStateRef modNameStr (GoVar valueName) source.elementType
+    cbElemParamType = case callbackType of
+      TypeFunc fArgs _ -> fromMaybe TypeValue (Array.index fArgs (if indexed then 1 else 0))
+      _ -> TypeValue
+    value = coerceGoExpr codegenStateRef modNameStr (GoVar valueName) source.elementType cbElemParamType
     callbackCall = case callbackType of
       TypeFunc _ _ -> GoCall callback (if indexed then [ indexExpr, value ] else [ value ])
       _ -> applyBoxed callback
         (if indexed then [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ indexExpr ], value ] else [ value ])
+    storedValue =
+      if outputIsInt then
+        coerceGoExpr codegenStateRef modNameStr payload.expr payload.exprType TypeInt64
+      else
+        boxGoExpr codegenStateRef modNameStr payload.expr payload.exprType
+    outputSliceTypeStr = if outputIsInt then "[]int64" else "[]gopurs_runtime.Value"
     loop =
       [ GoAssign resultName callbackCall
       , GoIfElse (tag plan.success)
-          [ GoMutate (outputName <> "[" <> indexName <> "]") (boxGoExpr codegenStateRef modNameStr payload.expr payload.exprType) ]
+          [ GoMutate (outputName <> "[" <> indexName <> "]") storedValue ]
           [ GoIfElse (tag plan.failure)
               [ GoIfElse (GoPrefixOp "!" (GoVar failedName))
                   [ GoMutate errorName (boxGoExpr codegenStateRef modNameStr (GoVar resultName) callbackResultType)
@@ -216,7 +245,7 @@ emitLoop { metadata, codegenStateRef, modNameStr } { indexed, callbackOffset, ar
     -- every element before sequence selects the first error.
     body =
       [ GoAssign valuesName source.expr
-      , GoAssign outputName (GoCall (GoVar "make") [ rawGo "[]gopurs_runtime.Value", GoCall (GoVar "len") [ GoVar valuesName ] ])
+      , GoAssign outputName (GoCall (GoVar "make") [ rawGo outputSliceTypeStr, GoCall (GoVar "len") [ GoVar valuesName ] ])
       , GoAssign errorName (rawGo "gopurs_runtime.Value{}")
       , GoAssign failedName (rawGo "false")
       , GoForRange (indexName <> ", " <> valueName <> " := range " <> valuesName) loop
@@ -238,17 +267,13 @@ emitLoop { metadata, codegenStateRef, modNameStr } { indexed, callbackOffset, ar
   where
   rawArray input = GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ input ]
 
--- This callback is consumed only by the known traversal, so it needs no boxed
--- function ABI. Adjacent lambdas are values: capturing them here preserves the
--- original evaluation stage, including when the traversal is partially applied.
--- Do not cross a let/call between lambdas: its evaluation belongs to each first
--- application. The ordinary callback path retains that behavior.
-nativeCallback :: TranslateExpr -> ExprContext -> Int -> Boolean -> TcoExpr -> Maybe ExprResult
-nativeCallback translate context nextId indexed callback = case unwrapTcoExpr callback of
+nativeCallback :: TranslateExpr -> ExprContext -> Int -> Boolean -> Boolean -> TcoExpr -> Maybe ExprResult
+nativeCallback translate context nextId indexed inputIsInt callback = case unwrapTcoExpr callback of
   Abs args body -> do
     let
       grouped = collectCurriedAbs args body
-      parameterTypes = if indexed then [ TypeInt64, TypeValue ] else [ TypeValue ]
+      elemTy = if inputIsInt then TypeInt64 else TypeValue
+      parameterTypes = if indexed then [ TypeInt64, elemTy ] else [ elemTy ]
     guard (NonEmptyArray.length grouped.args == Array.length parameterTypes)
     let
       names = map (\(Tuple ident level) -> localId ident level) (NonEmptyArray.toArray grouped.args)

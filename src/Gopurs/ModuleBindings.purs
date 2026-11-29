@@ -23,6 +23,7 @@ import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (adtPayloadTypes, boxGoExpr, getUnboxedADT)
 import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.ModuleWorkers as ModuleWorkers
+import Gopurs.MutualTailRec as MutualTailRec
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.ListFilter as ListFilter
 import Gopurs.NativeRecordArgs (workerArguments)
@@ -92,10 +93,20 @@ bindingSignature metadata modNameStr (Tuple (Ident name) value) =
         let
           annotation = extractFuncType value
           parameters = case annotation of
-            Just { fArgs, fRet } -> workerArguments toGoType args body
-              (Array.take (Array.length args) fArgs)
-              (if Array.length args < Array.length fArgs then Any else fRet)
-              <> Array.replicate (Array.length args - Array.length fArgs) TypeValue
+            Just { fArgs, fRet } ->
+              let
+                baseParams = workerArguments toGoType args body
+                  (Array.take (Array.length args) fArgs)
+                  (if Array.length args < Array.length fArgs then Any else fRet)
+                  <> Array.replicate (Array.length args - Array.length fArgs) TypeValue
+                effectiveRet = if Array.length args < Array.length fArgs then Any else fRet
+              in
+                Array.mapWithIndex
+                  (\idx goTy -> case goTy, Array.index fArgs idx of
+                    TypeValue, Just paramExprTy -> fromMaybe TypeValue (scalarFnParam toGoType fArgs effectiveRet idx paramExprTy)
+                    _, _ -> goTy
+                  )
+                  baseParams
             Nothing -> Array.replicate (Array.length args) TypeValue
           result = case annotation of
             Just { fArgs, fRet } | Array.length args >= Array.length fArgs ->
@@ -115,6 +126,34 @@ bindingSignature metadata modNameStr (Tuple (Ident name) value) =
 -- The instantiated pointer layout is already established by the TAST and ADT
 -- metadata. Publish that same layout to callers and retain the canonical box
 -- only in the public getter. No body-specific or consumer-name rule is needed.
+isScalarGoType :: GoType -> Boolean
+isScalarGoType = case _ of
+  TypeInt64 -> true
+  TypeFloat64 -> true
+  TypeBool -> true
+  TypeString -> true
+  _ -> false
+
+-- Unbox monomorphic unary scalar->scalar function parameters (`Int -> Int`,
+-- `Number -> Number`, `String -> Boolean`, etc.) to native Go `func(A) R`,
+-- preserving FunctionFusion's `[ Int, Value, Int ] -> Int` counted-iterator ABI.
+scalarFnParam :: (ExprType -> GoType) -> Array ExprType -> ExprType -> Int -> ExprType -> Maybe GoType
+scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
+  Func [ a ] r ->
+    let
+      aGo = toGoType a
+      rGo = toGoType r
+      isCountedIter = Array.length allArgs == 3 && idx == 1
+        && map toGoType (Array.index allArgs 0) == Just TypeInt64
+        && map toGoType (Array.index allArgs 2) == Just TypeInt64
+        && aGo == TypeInt64 && rGo == TypeInt64
+        && (toGoType retTy == TypeInt64 || toGoType retTy == TypeValue)
+    in
+      if isScalarGoType aGo && isScalarGoType rGo && not isCountedIter then
+        Just (TypeFunc [ aGo ] rGo)
+      else Nothing
+  _ -> Nothing
+
 workerResultType :: (ExprType -> GoType) -> ExprType -> GoType
 workerResultType toGoType result =
   let native = toGoType result
@@ -150,7 +189,10 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
             in
               case mutRecBinds of
                 Just fns ->
-                  map (ModuleWorkers.declaration translate context countedCombinators (group.recursive && Array.length group.bindings == 1)) fns
+                  case if group.recursive && Array.length fns >= 2 then MutualTailRec.declarations translate context fns else Nothing of
+                    Just sccDecls -> sccDecls
+                    Nothing ->
+                      map (ModuleWorkers.declaration translate context countedCombinators (group.recursive && Array.length group.bindings == 1)) fns
                 Nothing ->
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->

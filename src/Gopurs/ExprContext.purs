@@ -42,8 +42,10 @@ type ModuleFunctions = Map String FunctionInfo
 
 type LoopTarget =
   { ident :: String
+  , loopLabel :: String
   , loopParams :: Array String
   , goTypes :: Array GoType
+  , extraMutates :: Array (Tuple String GoExpr)
   }
 
 type LoopContext = Array LoopTarget

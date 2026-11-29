@@ -88,6 +88,9 @@ justBranch :: Level -> NeutralExpr -> Maybe { success :: NeutralExpr, failure ::
 justBranch level expression = case strip expression of
   Branch branches failure -> case NEA.toArray branches of
     [ Pair condition success ] | justTest level condition -> Just { success, failure }
+    [ Pair cond1 b1, Pair cond2 b2 ]
+      | justTest level cond1 && nothingTest level cond2 -> Just { success: b1, failure: b2 }
+      | nothingTest level cond1 && justTest level cond2 -> Just { success: b2, failure: b1 }
     _ -> Nothing
   _ -> Nothing
 
@@ -95,6 +98,14 @@ justTest :: Level -> NeutralExpr -> Boolean
 justTest level expression = case strip expression of
   PrimOp (Op1 (OpIsTag ctor) value) -> ctor == just && local level value
   _ -> false
+
+nothingTest :: Level -> NeutralExpr -> Boolean
+nothingTest level expression = case strip expression of
+  PrimOp (Op1 (OpIsTag ctor) value) -> ctor == nothing && local level value
+  _ -> false
+
+nothing :: Qualified Ident
+nothing = Qualified (Just (ModuleName "Data.Maybe")) (Ident "Nothing")
 
 wholeHead :: (NeutralExpr -> Boolean) -> Level -> NeutralExpr -> Boolean
 wholeHead adapter level expression = case application expression of

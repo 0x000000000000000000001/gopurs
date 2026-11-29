@@ -27,7 +27,7 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (Level)
 
 abstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> NonEmptyArray (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
-abstraction translate context@{ codegenStateRef, metadata, modNameStr, mbExpectedExprType } nextId tcoExpr args body =
+abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr args body =
   let
     grouped = collectCurriedAbs args body
     consumed = NonEmptyArray.length grouped.args
@@ -42,6 +42,26 @@ abstraction translate context@{ codegenStateRef, metadata, modNameStr, mbExpecte
 
     paramsWithTypes = boxedParameters (toArray grouped.args)
     params = map fst paramsWithTypes
+  in
+    case mbExpectedGoType of
+      Just targetTy@(TypeFunc expectedArgs expectedRet) | consumed == Array.length expectedArgs ->
+        let
+          nativeParams = Array.zipWith Tuple params expectedArgs
+          nativeRes = translate
+            ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just expectedRet })
+            nextId grouped.body
+          retExpr = coerceGoExpr codegenStateRef modNameStr nativeRes.expr nativeRes.exprType expectedRet
+        in
+          { stmts: StmtEmpty
+          , expr: GoFuncLit nativeParams (flattenStmts nativeRes.stmts) retExpr expectedRet
+          , exprType: targetTy
+          , nextId: nativeRes.nextId
+          }
+      _ -> boxedAbstraction translate context nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params
+
+boxedAbstraction :: TranslateExpr -> ExprContext -> Int -> { args :: NonEmptyArray (Tuple (Maybe Ident) Level), body :: TcoExpr } -> Int -> Maybe FunctionType -> Maybe ExprType -> Parameters -> Array String -> ExprResult
+boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params =
+  let
     resBody = translate (closureContext context paramsWithTypes mbBodyType) nextId grouped.body
 
     -- Anonymous curried closures group by five. Do not substitute the module

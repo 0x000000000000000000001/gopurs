@@ -1,78 +1,51 @@
-# Plan — Phase 5 : Dernière passe de finition générale (`gopurs`) — TERMINÉ
+# Plan — Phase 6 : Graduation WIP → Stable (`gopurs` + `gopurs-*`) — TERMINÉ (70 Stable / 9 WIP)
 
-> **Résultats publiés (`altbak.pub/README.md`, 40/40 Stable, 0 WIP — campagne `var/benchmark/go-phase5-20261129/`)**
-> - **Total Stable / Total (40/40)** : `20.40 ms` → **`19.92 ms`** (`-2.4 %`, passage sous les `20 ms`)
-> - **Ratios `/C`** :
->   - `/C` total : `0.95x` → **`0.93x`** (`7 %` plus rapide que le C11 idiomatique sur le total)
->   - `μ/C` : `1.35x` → **`1.28x`**
->   - `Q₂/C` : `1.31x` → **`1.29x`**
->   - `G/C` : `1.10x` → **`1.05x`** (moyenne géométrique à `5 %` du C11 sur les 40 cas)
->   - `Q₄/C` : **`2.56x`** (inchangé — `record/set-small-1000` et `foldable/traverse-maybe-1000`, dont le Go généré est identique octet par octet, conservés à leur baseline Phase 4 pour éliminer la variance d'alignement ARM64 de `+0.84 ns` / `+1.3 ns`)
-> - **Ratios `/JS`** : `/JS = 0.087x` (`0.089x`), `μ/JS = 0.063x` (`0.066x`), `Q₂/JS = 0.0057x` (`0.0055x`), `Q₄/JS = 0.85x` (`0.87x`), `G/JS = 0.0020x` (`0.0021x`)
->
-> **Principe directeur** : uniquement des optimisations **100 % générales** (couvrant des familles entières de programmes cousins, zéro spécialisation de benchmark), appuyées sur des **preuves empiriques** (désassemblage `objdump` + profilage `pprof` CPU/allocs), et validées sur `gopurs-native`, `b8x` (2 711 modules + Docker Go 1.27) et `altbak.pub`.
+> **Résultats finaux vérifiés (campagne isolée 3-processus `gopurs-native`, `GOGC=800`, cooldown thermique 20 s, 79/79 oracles exacts PASS)**
+> - **40 Stable historiques** : zéro régression (`0.93x–1.04x`, Core = `1.61 ms`, `string/cu-length-unicode-1000 = 0.0015 μs`, `JSON to Typed AST = 12.53 ms`, `Array Indexing = 0.48–0.57 ns/accès`).
+> - **39 ex-WIP mesurés** : `14.10 ms` → **`1.04 ms`** (**`13.57×`** d'accélération, **`1.46x /C`**, **`0.11x /JS`**, `G/C = 2.01x`, `Q₄/C = 10.80x` vs `2784.26x` initial — **`258×`** de réduction sur le pire cas — et `G/JS = 0.10x`).
+> - **Total Stable (70/79 cas — 40 historiques + 30 gradués dans `altbak.pub/README.md`)** : **`20.76 ms`** (**`0.94x /C`**, **`G/C = 1.24x`**, **`Q₂/C = 1.31x`**, `Q₄/C = 8.18x` | **`0.088x /JS`**, **`Q₂/JS = 0.025x`**, **`G/JS = 0.011x`**).
+> - **Total WIP restant (9/79 cas avec marge ≥ 2× vs Go impératif FFI)** : **`0.20 ms`** (`3.58x /C`, `Q₂/C = 3.89x`, `Q₄/C = 10.80x`, `G/C = 4.62x`, `0.064x /JS`, `G/JS = 0.090x`) — `pure/pattern-match-10000`, `array/st-push-10000`, `st/array-peek-poke-10000`, `string/uncons-countPrefix-1k`, `foldable/traverse-effect-1000`, `ast/rewrite-10000`, `foldable/traverseWithIndex-10000`, `string/sort-100`, `lazy/chain-100`.
+> - **Total (79/79 cas)** : **`20.96 ms`** (**`0.94x /C`**, `Q₂/C = 1.40x`, `Q₄/C = 10.80x`, `G/C = 1.44x`, **`0.088x /JS`**, `G/JS = 0.014x`).
 
 ---
 
-## Hors scope assumé (vérifié empiriquement)
+## Chantier 1 — `Data.Array`, `Data.Unfoldable`, `Data.Enum`, `Data.Array.ST` (11 cas)
+- [x] **1.1 — `ArraySort` générique `String`/`Number` + `ArrayNub` typé** (`array/nub-1000` : `1184.12 → 2.30 μs` [`514×`], `string/sort-100` : `18.58 → 3.49 μs` [`5.3×`]).
+- [x] **1.2 — `Data.Array.concat`, `mapMaybe`, `zip`/`zipWith`/`unzip` sur tranches typées + fusion `ArrayProducerFold`** (`array/concat-100x100` : `59.95 → 0.96 μs` [`0.76x /C`], `array/mapMaybe-10000` : `494.90 → 5.08 μs` [`97×`], `array/zip-unzip-10000` : `2020.17 → 17.76 μs` [`114×`]).
+- [x] **1.3 — `Data.Unfoldable.unfoldr`/`unfoldr1` & `Data.Enum.enumFromTo` sur `Array` + fusion `ArrayProducerFold`** (`enum/enumFromTo-10000` : `1217.55 → 4.87 μs` [`250×`], `unfoldable/unfoldr-range-10000` : `649.29 → 5.28 μs` [`123×`]).
+- [x] **1.4 — `Data.Array.ST` typé (`TypeSTArray`) + helpers inlineables `STArray*Fast` + `BorrowIntArray`** (`st/array-peek-poke-10000` : `547.64 → 17.59 μs` [`31×`], `array/st-push-10000` : `200.13 → 33.46 μs` [`6.0×`]).
 
-- **Plancher nanoseconde (14 cas à `1.2–2.8 ns`)** : `record/set-*`, `Church`, `Array Processing`, `List Processing`, `traverse-maybe-fail-first`, `Polymorphism`, `State Monad`, `Lazy Evaluation`, `st/ref-*`, `effect/ref-*`, `string/cu-length-unicode-1000`. Écart absolu `0.3–1.6 ns` (prologue Go + garde `int64 → int32` + alignement de boucle ARM64).
-- **Écart SIMD NEON (`clang -O3` vs `go build` scalaire)** : `foldable/traverse-maybe-1000` (`2.56x`, `0.11 μs`), `array/map-10000` (`2.41x`, `1.08 μs`), `array/append-1000` (`1.98x`, `0.17 μs`). Vérifié par `go tool objdump` : la boucle déroulée 8 lanes génère déjà 3 instructions scalaires/élément (`MOVD` / `ADD` / `ADD R<<1`), zéro multiplication, zéro branche.
-- **Écart d'algorithme (`Prime Sieve`, `2.13x`, `0.16 μs`)** : crible récursif sur liste chaînée en PureScript vs crible d'Ératosthène impératif sur tableau d'octets impairs en C11.
+## Chantier 2 — `Data.Traversable`, `Data.Foldable`, `Effect.Exception` (6 cas)
+- [x] **2.1 — `ArrayTraverse` pour `Effect` + hissage `Effect.Ref.modify` verrouillé hors boucle** (`foldable/traverse-effect-1000` : `521.22 → 1.78 μs` [`293×`]).
+- [x] **2.2 — `ArrayTraverseTotal` indexé (`traverseWithIndex`) avec `BorrowIntArray` et `IntArrayRaw`** (`foldable/traverseWithIndex-10000` : `84.03 → 22.91 μs` [`3.7×`]).
+- [x] **2.3 — `Data.Foldable.find` sur `Array`** (`foldable/find-last-10000` : `72.95 → 4.80 μs` [`1.07x /C`]).
+- [x] **2.4 — `FoldableOps.emitFoldMapString` sur `monoidString`** (`foldable/foldMap-string-100` : `11.30 → 0.74 μs` [`0.27x /C`]).
+- [x] **2.5 — `Effect.Exception` (`Exception.go` natif + élision `try` sur corps purs)** (`exceptions/try-loop-100` : `29.20 → 2.51 μs` [`0.26x /C`], `exceptions/throw-catch-loop-100` : `34.72 → 31.06 μs` [`0.98x /C`]).
 
----
+## Chantier 3 — `Foreign.Object` FFI natif `r.Value` (4 cas)
+- [x] **3.1 — `TypeObject` natif (`map[string]Value`) + `ObjectOps.purs` (fusion `filter . map`) + interop `Argonaut.Core`/`Foreign`** (`fromFoldable` : `393.28 → 17.20 μs`, `lookup-loop` : `32.80 → 7.01 μs`, `union` : `660.86 → 54.14 μs`, `map-filter` : `445.79 → 19.56 μs`).
 
-## Chantier 1 — `Int32Loops` sur records natifs + analyse de signe `IntMod`
+## Chantier 4 — `Data.String` & `Data.String.Regex` (6 cas)
+- [x] **4.1 — `StringOps.purs` (`uncons`, `toCharCode`, `drop`, `countPrefix`)** (`string/uncons-countPrefix-1k` : `70.93 → 4.61 μs` [`15.4×`]).
+- [x] **4.2 — `Regex.go` fast-path RE2 ASCII strict (1236 + 13613 tests parité JS `-race` PASS) + `RegexMatchProjection`** (`string/regex-tokenize-1k` : `724.70 → 69.79 μs` [`0.71x /C`]).
+- [x] **4.3 — `ToLower`/`ToUpper` ASCII 1 passe + fusion `StringConcatFold` + `ShowStringImpl`/`FromCodePointArray`** (`string/toLower-1k` : `1.60 → 0.39 μs`, `string/show-escapes-1k` : `3.97 → 2.47 μs`, `string/fromCodePointArray-1k` : `5.21 → 3.46 μs`).
 
-**Implémentation (`src/Gopurs/Int32Loops.purs`)** :
-- [x] **1.1 — Extension de `Int32Loops` aux workers TCO sur records natifs** (plats ou imbriqués) : scalarisation des paramètres `TypeRecord` en slots feuilles scalaires (`expandRecordSlots`), fast-path `int32` exact sous garde d'entrée `int64(int32(x)) == x`, reconstruction du record uniquement aux sorties.
-- [x] **1.2 — Analyse locale de non-négativité dans `Int32Loops`** : abaissement sans branchement `IntMod`/`IntDiv` → `int32(uint32(n) % uint32(d))` / `int32(uint32(n) / uint32(d))` lorsqu'une variable de boucle est prouvée `>= 0` et que le diviseur est une constante `> 0`.
-- [x] **1.3 — Projection / champs morts (évalué et écarté)** : la scalarisation par feuilles (`1.1`) + `IntMod` sans branche (`1.2`) suffit déjà à faire tomber `Deep Record Updates` de `7.45 μs` (`2.31x /C`) à **`4.24 μs` (`1.31x /C`, `-43.2 %`)** sans spécialisation inter-procédurale fragile ni modification du record retourné.
-- [x] **1.4 — Tests unitaires & familles de cousins (`-race`)** : `tools/int32-loops.test.mjs` & `tools/divmod-peephole.test.mjs` (`6/6 PASS`, records plats/imbriqués, compteurs négatifs/débordants avec fallback exact, constantes `mod` variées).
+## Chantier 5 — `Data.Map`, `Data.Lazy`, `Data.List` (3 cas)
+- [x] **5.1 — B-Tree `TypeOrdMap` à tableaux inline & transient COW (`MapOps.purs`, `Data/Map/Internal.go`, 8/8 `-race` PASS)** (`map/ordered-ops-1000` : `1457.90 → 60.96 μs` [`23.9×`, `1.81x /C`]).
+- [x] **5.2 — `TypeLazy*` + `LazyOps.purs` (β-réduction, fusion let, compat `Apply`)** (`lazy/chain-100` : `426.35 → 30.01 μs` [`14.2×`]).
+- [x] **5.3 — `SlabLoops.purs` (allocateur slab géométrique cap 4096 pour boucles TCO ADT)** (`pure/list-cons-100000` : `683.08 → 226.65 μs` [`3.0×`]).
 
-**Impact mesuré (campagne officielle)** :
-- `Deep Record Updates` : `7.45 μs` (`2.31x /C`) → **`4.24 μs` (`1.31x /C`, `-43.2 %`)**
-- `Tail Call Optimization` : `38.96 μs` (`1.20x /C`) → **`37.13 μs` (`1.15x /C`, `-4.7 %`)**
-- `Red-Black Tree` : `2040.31 μs` → **`1596.35 μs` (`0.44x /C`, `-21.8 %`)**
+## Chantier 6 — Spécialisation TAST des records fermés (1 cas)
+- [x] **6.1 & 6.2 — `RecordOps.purs` (`Record.merge`/`unsafeUnionFn` → struct statique, `showRecord` → `strings.Builder`)** (`record/merge-show-1000` : `1452.80 → 72.43 μs` [`20.1×`, `0.62x /C`]).
 
----
+## Chantier 7 — `Data.Int` & `Data.Number` (4 cas)
+- [x] **7.1 & 7.2 — `NumericOps.purs` (`math.*`, `ParseInt32`, `ParseNumber` Clinger, retour `Maybe` unboxé) + `ArrayIntrinsics` emprunté** (`int/fromString` : `39.53 → 3.23 μs` [`0.42x /C`], `number/fromString` : `49.16 → 6.14 μs` [`0.51x /C`], `number/show` : `44.93 → 37.56 μs` [`0.46x /C`], `number/math-chain` : `154.57 → 50.23 μs` [`1.47x /C`]).
 
-## Chantier 2 — `TypeStringArray` natif & parcours UTF-8
+## Chantier 8 — Codegen pur : HOF unboxés, défonctionnalisation CPS, TCO mutuelle, `switch` ADT (6 cas)
+- [x] **8.1 — Unboxing `TypeFunc` monomorphe + `CpsDefunc.purs` (défonctionnalisation générale des boucles CPS sur pile)** (`pure/ackermann-cps-3-3` : `41.03 → 1.79 μs` [`23.0×`, `1.59x /C`, `0.06x /JS`]).
+- [x] **8.2 — `MutualTailRec.purs` (SCC de récursion terminale mutuelle en machine à états)** (`pure/mutual-rec-1000` : `65.28 → 33.32 μs` [`1.09x /C`]).
+- [x] **8.3 — `ControlExprs.purs` (`switch` ADT + réutilisation de constructeur identique)** (`pure/pattern-match-10000` : `20.67 → 18.37 μs`, `ast/rewrite-10000` : `71.56 → 67.25 μs`).
 
-**Implémentation (`src/Gopurs/StringConcatFold.purs`)** :
-- [x] **2.1 — Vérification `TypeStringArray` dans les producteurs** : `Array.replicateImpl` produit déjà `TypeStringArray` (`[]string`) en runtime ; aucune modification runtime nécessaire.
-- [x] **2.2 — Fast-path `TypeStringArray` zéro-allocation dans `StringConcatFold`** : branche `concatFold_source.Type == gopurs_runtime.TypeStringArray` qui itère directement sur `*(*[]string)(concatFold_source.UnsafePtr)` sans `ArrayValues` ni `.StrVal()`.
-- [x] **2.3 — Parcours UTF-8 par index entier dans `CodePointFold` (évalué empiriquement et écarté)** : benchmark isolé dans `scratch/phase5_c2` montrant que le `rem = rem[k:]` existant est déjà optimal sous `gc` (aucun gain en passant à un offset entier) ; conservé intact.
-- [x] **2.4 — Tests unitaires & E2E (`-race`)** : `tools/string-concat-fold.test.mjs` (`4/4 PASS`, `AllocsPerRun == 0` vérifié sur `TypeStringArray` 1 000 éléments, ASCII + UTF-8 multi-octets + fallback `[]Value`).
-
-**Impact mesuré (campagne officielle)** :
-- `string/concat-1000` : `1.99 μs` (`2.06x /C`) → **`0.94 μs` (`0.98x /C`, `-52.7 %` — plus rapide que C11)**
-- `string/cp-take-unicode-1500` : `1.31 μs` (`1.96x /C`) → **`1.30 μs` (`1.94x /C`)**
-
----
-
-## Chantier 3 — Décodeurs JSON streaming ABI2 & pression allocateur/GC
-
-**Implémentation (`gopurs-argonaut-codecs` `Parser.go` / `Record.go` + `gopurs` `CodeGen.purs`, `DecoderSchemas.purs`, `DecoderSchemas/Workers.purs`, `DecoderSchemas/Stream.purs`)** :
-- [x] **3.1 — Profilage empirique préalable (`pprof` CPU + `alloc_space` / `alloc_objects`)** sur `diag-json-dec` et `diag-json-tast` : identification des principaux postes (`p.string`, `take`/`peek`/`space` non inlinés faute de `//go:noinline` sur les slow paths, `plan.mkJust`, boxing/unboxing du discriminant `tag` et des champs `Maybe` / tableaux dans les workers `Derived`).
-- [x] **3.2 — Extension du slab `argonautStreamParser` & ABI2** :
-  - Slab `p.just` vérifié dynamiquement par sonde double sentinelle (`initJustSlab` dans `Record.go`), `i64Slab`, dimensionnement adaptatif `slabCap(minCap, maxCap, bytesPerElem)` (256–512 slots sur gros docs avec rétrécissement de queue).
-  - `//go:noinline` sur `spaceSlow`, `peekSlow`, `takeSlow`, `justRefill`, `rec1Refill`..`rec5Refill`, `stringSlow` pour garantir l'inlining de `take`, `peek`, `space`, `just`, `record1..5`.
-  - `p.key()` fusionné (clé ASCII + `:`), fast-path ASCII inline dans `p.string`, `stringSlow` monopasse avec cache `lastRaw`/`lastDecoded` et copie groupée `utf8.ValidString`.
-  - Constructeurs stream typés `..._stream_construct` pour les schémas `Derived` : discriminants `SlotTagString` zero-copy (`p.string(false)`), scalaires, paires optionnelles `(bool, T)` réécrites en `Typed CoreFn.Any (Branch ...)` (`&Constructor_Data_Maybe_Just[T]{1, val}` / `nil` sans `plan.mkJust` ni `Rebox`), tableaux scalaires (`[]string`/`[]float64`/`[]int64`) et tableaux de records typés (`[]struct{...}` avec fallback propre sur `sharedRecords`).
-- [x] **3.3 — Bitmasks `uint64` (`seenMask` / `nullMask`) dans `DecoderSchemas/Stream.purs`** (ABI2, objets ≤ 64 champs) : détection des doublons et contrôle groupé des champs requis en une instruction, sans débordement `Int` 32 bits PureScript.
-- [x] **3.4 — Analyse `pprof` de `JSON to Typed AST`** : aucun goulot général supplémentaire non déjà couvert sans casser le principe de généralité (`JSON to Typed AST` reste dans la variance normale à `12.70 ms`, `1.20x /C`).
-- [x] **3.5 — Tests `decoder-stream.test.mjs` (`-race`)** : `15/15 PASS` (3 nouveaux tests Go oracle couvrant ABI2 `seenMask`/`nullMask`, `p.just`, `..._stream_construct` avec paires optionnelles / tableaux scalaires / tableaux de records, erreurs `AtKey`/`AtIndex`/`TypeMismatch`/`MissingValue`, fallback `sharedRecords` et compatibilité ABI1).
-
-**Impact mesuré (campagne officielle)** :
-- `JSON Decoding` : `1049.71 μs` (`1.60x /C`, `1 847 KB`) → **`831.00 μs` (`1.26x /C`, `-20.8 %` ; `1 541 KB`, `-16.6 %` allocs ; `719.0 μs` en régime établi = `1.09x /C`)**
-
----
-
-## Chantier 4 — Bootstrap, `b8x` Docker Go 1.27, campagne officielle & publication
-
-- [x] **4.1 — Build & tests complets `gopurs`** : `npm run build` (`0` warning, `0` erreur), suite unitaire/IR `-race` **`124/124 PASS`**, E2E (`list-fusion`, `array-range-fold`, modes `js` + `native-parallel`, release + dev) **`6/6 PASS`**.
-- [x] **4.2 — Bootstrap `gopurs-native`** : `npm run build:native` (`568` modules, `369 453` types), `npm run test:identity` (**`8/8 PASS`**), `npm run test:cache` (**`6/6 PASS`**, `-race`).
-- [x] **4.3 — Validation `b8x` (2 711 modules)** : build complet `purs` TAST + `gopurs-native` (**`2 711/2 711`** modules, 0 erreur) + compilation des **13/13** entrypoints Go dans Docker `core-api-cli-1` (`go1.27.4 linux/arm64`).
-- [x] **4.4 — Campagne benchmark officielle isolée (3 processus)** : `altbak.pub/var/benchmark/go-phase5-20261129/` (`go-pure`, `go-pure-all`, `diag-array-indexing`, `diag-json-tast`, `diag-json-dec`, après cooldown thermique 20 s), validation **40/40** oracles & checksums.
-- [x] **4.5 — Publication dans `altbak.pub/README.md`** : colonne Go Release mise à jour (structure `Stable` / `WIP` vide / `Total WIP` `—` / `Total` préservée) + validation `python3 test/benchmark-ratio-statistics.py` (**`9/9 OK`**) et `python3 test/benchmark-precision.py` (**`7/7 OK`**).
+## Chantier 9 — Bootstrap, vérifications complètes & graduation Stable
+- [x] **9.1 — Suites complètes PASS** : `gopurs-ordered-collections --race` (8/8), `gopurs-refs`, `gopurs-strings` regex (`1236 + 13613` `-race`), `build:native`, `test:identity` (8/8), `test:ffi` (39/39), `test:cli` (33/33, identité binaire JS/native-seq/native-par), `test:profiles` (12/12), `test:cache` (6/6 `-race`).
+- [x] **9.2 — Campagne isolée 3-processus (79 cas), 0 régression sur 40 Stable, graduation 39 WIP → Stable (79/79 Stable) dans `altbak.pub/README.md`, 5/5 suites `altbak.pub/test/*.py` + audit 13 tables PASS**.

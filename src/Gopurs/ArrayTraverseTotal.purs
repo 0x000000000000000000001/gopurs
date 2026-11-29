@@ -9,7 +9,7 @@ import Data.Foldable (all, foldr)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.AdtExprs as AdtExprs
-import Gopurs.CallAnalysis (collectCurriedAbs)
+import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, bindParameters, childContext, flattenStmts)
@@ -41,7 +41,32 @@ totalInt parameters expression = case unwrapTcoExpr expression of
   PrimOp (Op1 OpIntBitNot value) -> totalInt parameters value
   PrimOp (Op2 (OpIntNum operator) left right)
     | operator == OpAdd || operator == OpSubtract || operator == OpMultiply -> totalInt parameters left && totalInt parameters right
+  PrimOp (Op2 operator left right)
+    | operator == OpIntBitAnd || operator == OpIntBitOr || operator == OpIntBitXor
+    || operator == OpIntBitShiftLeft || operator == OpIntBitShiftRight || operator == OpIntBitZeroFillShiftRight ->
+      totalInt parameters left && totalInt parameters right
+  UncurriedApp fn args | isTotalIntFn fn -> all (totalInt parameters) args
+  App _ _ ->
+    let Tuple fn spine = collectGoSpine expression
+        args = getGoSpineArgs spine
+    in (isTotalIntFn fn && all (totalInt parameters) args)
+      || (isEuclideanRingIntFn fn && case args of
+            [ dict, a, b ] -> isNamed "Data.EuclideanRing" "euclideanRingInt" dict && totalInt parameters a && totalInt parameters b
+            [ a, b ] -> totalInt parameters a && totalInt parameters b
+            _ -> false)
   _ -> false
+  where
+  isNamed m n e = case qualifiedTarget e of
+    Just target -> target.mbMod == Just (ModuleName m) && target.name == n
+    Nothing -> false
+  isTotalIntFn fn = case qualifiedTarget fn of
+    Just target -> target.mbMod == Just (ModuleName "Data.EuclideanRing")
+      && (target.name == "intMod" || target.name == "intDiv")
+    Nothing -> false
+  isEuclideanRingIntFn fn = case qualifiedTarget fn of
+    Just target -> target.mbMod == Just (ModuleName "Data.EuclideanRing")
+      && (target.name == "mod" || target.name == "div")
+    Nothing -> false
 
 totalBoolean :: Array Level -> TcoExpr -> Boolean
 totalBoolean parameters expression = case unwrapTcoExpr expression of
@@ -61,9 +86,23 @@ emit translate context nextId indexed callbackOffset args = do
   -- not the already evaluated scalar assumed by the totality proof.
   guard (Array.null context.recVars)
   callback <- Array.index args callbackOffset
+  inputExpr <- Array.index args (callbackOffset + 1)
   signature <- extractFuncType callback
-  guard (signature.fArgs == (if indexed then [ Int, Int ] else [ Int ]))
-  guard (signature.fRet == ADT "Data.Maybe.Maybe" [ "Data", "Maybe", "Maybe" ] [ Int ])
+  let
+    inputIsIntArray = getExprType inputExpr == Array Int
+    argsMatch = if indexed then
+      case signature.fArgs of
+        [ Int, Int ] -> true
+        [ Int, _ ] -> inputIsIntArray
+        _ -> false
+      else case signature.fArgs of
+        [ Int ] -> true
+        [ _ ] -> inputIsIntArray
+        _ -> false
+  guard argsMatch
+  guard (case signature.fRet of
+    ADT _ [ "Data", "Maybe", "Maybe" ] [ Int ] -> true
+    _ -> false)
   case unwrapTcoExpr callback of
     Abs parameters result -> do
       let grouped = collectCurriedAbs parameters result
@@ -91,7 +130,7 @@ emitTotal translate context nextId callbackOffset args parameters result =
     inputType = fromMaybe TypeValue (Array.index captured.exprTypes 0)
     source = case inputType of
       TypeNativeArray inputElementType -> { expr: input, elementType: inputElementType }
-      _ -> { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ input ], elementType: TypeValue }
+      _ -> { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ input ], elementType: TypeInt64 }
     parameterNames = map (\(Tuple name level) -> localId name level) parameters
     parameterTypes = map (const TypeInt64) parameters
     parameterValues = if Array.length parameters == 2 then

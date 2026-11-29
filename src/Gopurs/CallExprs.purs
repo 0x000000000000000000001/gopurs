@@ -26,6 +26,14 @@ import Gopurs.CodePointFold as CodePointFold
 import Gopurs.CodePointTakeFold as CodePointTakeFold
 import Gopurs.StringConcatFold as StringConcatFold
 import Gopurs.ArraySort as ArraySort
+import Gopurs.ArrayOps as ArrayOps
+import Gopurs.FoldableOps as FoldableOps
+import Gopurs.ObjectOps as ObjectOps
+import Gopurs.StringOps as StringOps
+import Gopurs.MapOps as MapOps
+import Gopurs.LazyOps as LazyOps
+import Gopurs.RecordOps as RecordOps
+import Gopurs.NumericOps as NumericOps
 import Gopurs.ObjectTraverse as ObjectTraverse
 import Gopurs.TailRecEffect as TailRecEffect
 import Gopurs.PrivateSTRegions as PrivateSTRegions
@@ -83,7 +91,23 @@ application translate context nextId expression =
 
   sortedApplication fn args = case ArraySort.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> scalarApplication fn args
+    Nothing -> case ArrayOps.emit translate context nextId expression fn args of
+      Just result -> result
+      Nothing -> case FoldableOps.emit translate context nextId expression fn args of
+        Just result -> result
+        Nothing -> case ObjectOps.emit translate context nextId expression fn args of
+          Just result -> result
+          Nothing -> case StringOps.emit translate context nextId expression fn args of
+            Just result -> result
+            Nothing -> case MapOps.emit translate context nextId expression fn args of
+              Just result -> result
+              Nothing -> case LazyOps.emit translate context nextId expression fn args of
+                Just result -> result
+                Nothing -> case RecordOps.emit translate context nextId expression fn args of
+                  Just result -> result
+                  Nothing -> case NumericOps.emit translate context nextId expression fn args of
+                    Just result -> result
+                    Nothing -> scalarApplication fn args
 
   scalarApplication fn args = case scalarFold translate context nextId fn args of
     Just result -> result
@@ -162,8 +186,11 @@ directArguments translate context@{ codegenStateRef, modNameStr } nextId expecte
                 Just binding -> binding.goType == TypeValue
                 Nothing -> false
             _, _ -> false
+          argExpectedGo = case Array.index expected index of
+            Just t@(TypeFunc _ _) -> Just t
+            _ -> if preserveBoxedString then Just TypeValue else Nothing
           argCtx = (childContext context Nothing)
-            { mbExpectedGoType = if preserveBoxedString then Just TypeValue else Nothing }
+            { mbExpectedGoType = argExpectedGo }
           result = translate argCtx acc.nextId arg
         in
           { stmts: acc.stmts <> result.stmts
@@ -262,7 +289,17 @@ uncurriedApplication translate context nextId expression fn args =
   -- Uncurried calls recognize intrinsics before considering a tail jump.
   case ArraySort.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> uncurriedScalarApplication translate context nextId expression fn args
+    Nothing -> case ArrayOps.emit translate context nextId expression fn args of
+      Just result -> result
+      Nothing -> case ObjectOps.emit translate context nextId expression fn args of
+        Just result -> result
+        Nothing -> case StringOps.emit translate context nextId expression fn args of
+          Just result -> result
+          Nothing -> case RecordOps.emit translate context nextId expression fn args of
+            Just result -> result
+            Nothing -> case NumericOps.emit translate context nextId expression fn args of
+              Just result -> result
+              Nothing -> uncurriedScalarApplication translate context nextId expression fn args
 
 uncurriedScalarApplication :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> ExprResult
 uncurriedScalarApplication translate context nextId expression fn args =
@@ -289,7 +326,10 @@ uncurriedArrayApplication translate context nextId expression fn args =
               Nothing -> uncurriedCall translate context 10 nextId fn args
 
 effectApplication :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> ExprResult
-effectApplication translate context = uncurriedCall translate context 5
+effectApplication translate context nextId fn args =
+  case ArrayOps.emitEffectST translate context nextId fn args of
+    Just result -> result
+    Nothing -> uncurriedCall translate context 5 nextId fn args
 
 -- Effect applications and ordinary uncurried applications differ only in
 -- the largest runtime wrapper they select. Both box their final result.
@@ -325,21 +365,36 @@ tailCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> L
 tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedExprType } nextId expression args target =
   let
     -- Translate all operands outside tail position before updating the loop
-    -- slots. Their references use the current iteration's immutable parameters
-    -- (GoFunctions.iterationBindings), not slots changed by earlier assignments.
-    translated = CallArguments.translate translate context Nothing { stmts: StmtEmpty, nextId } args
+    -- slots. Pass native TypeFunc expectations directly so CPS continuations
+    -- avoid boxed Func/WithFunctionData wrappers.
+    translated = Array.foldl
+      (\acc (Tuple index arg) ->
+        let
+          argExpectedGo = case Array.index target.goTypes index of
+            Just t@(TypeFunc _ _) -> Just t
+            _ -> Nothing
+          result = translate ((childContext context Nothing) { mbExpectedGoType = argExpectedGo }) acc.nextId arg
+        in
+          { stmts: acc.stmts <> result.stmts
+          , exprs: Array.snoc acc.exprs result.expr
+          , exprTypes: Array.snoc acc.exprTypes result.exprType
+          , nextId: result.nextId
+          })
+      { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId }
+      (Array.mapWithIndex Tuple args)
     assigns = Array.mapWithIndex
       (\index param -> GoMutate param (coerceGoExpr codegenStateRef modNameStr
         (fromMaybe (rawGo "nil") (Array.index translated.exprs index))
         (fromMaybe TypeValue (Array.index translated.exprTypes index))
         (fromMaybe TypeValue (Array.index target.goTypes index))))
       target.loopParams
+    extraAssigns = map (\(Tuple name val) -> GoMutate name val) target.extraMutates
     expectedGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
       (case getExprType expression of
         Any -> fromMaybe Any mbExpectedExprType
         ty -> ty)
   in
-    { stmts: translated.stmts <> foldMap StmtLeaf assigns <> StmtLeaf (GoContinue target.ident)
+    { stmts: translated.stmts <> foldMap StmtLeaf extraAssigns <> foldMap StmtLeaf assigns <> StmtLeaf (GoContinue target.loopLabel)
     , expr: rawGo ("func() " <> goTypeToStr expectedGoType <> " { panic(\"unreachable\") }()")
     , exprType: expectedGoType
     , nextId: translated.nextId

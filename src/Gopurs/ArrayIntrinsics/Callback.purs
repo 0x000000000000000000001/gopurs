@@ -1,4 +1,4 @@
-module Gopurs.ArrayIntrinsics.Callback (nativeLambda, worker) where
+module Gopurs.ArrayIntrinsics.Callback (nativeLambda, nativeLambdaWithHints, worker) where
 
 import Prelude
 
@@ -25,19 +25,31 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs))
 -- Only adjacent lambdas are fused. A let/call producing the next lambda keeps
 -- its original application stage through the ordinary boxed callback path.
 nativeLambda :: TranslateExpr -> ExprContext -> Int -> Int -> TcoExpr -> Maybe ExprResult
-nativeLambda translate context@{ metadata, modNameStr } nextId arity expression = case unwrapTcoExpr expression of
+nativeLambda translate context nextId arity expression =
+  nativeLambdaWithHints translate context nextId arity [] Nothing expression
+
+nativeLambdaWithHints :: TranslateExpr -> ExprContext -> Int -> Int -> Array (Maybe GoType) -> Maybe GoType -> TcoExpr -> Maybe ExprResult
+nativeLambdaWithHints translate context@{ metadata, modNameStr } nextId arity hints retHint expression = case unwrapTcoExpr expression of
   Abs args body -> do
     let grouped = collectCurriedAbs args body
-    signature <- extractFuncType expression
-    guard (NEA.length grouped.args == arity && Array.length signature.fArgs == arity)
+    guard (NEA.length grouped.args == arity)
     let
-      types = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) signature.fArgs
+      mbSig = extractFuncType expression
+      rawTypes = case mbSig of
+        Just sig | Array.length sig.fArgs == arity ->
+          map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) sig.fArgs
+        _ -> Array.replicate arity TypeValue
+      types = Array.mapWithIndex (\i ty -> case ty, Array.index hints i of
+        TypeValue, Just (Just hintTy) -> hintTy
+        _, _ -> ty
+      ) rawTypes
       names = map (\(Tuple ident level) -> localId ident level) (NEA.toArray grouped.args)
       params = Array.zip names types
+      expectedRetExpr = map _.fRet mbSig
       result = translate
         (context { depth = context.depth + 1, bound = bindParameters params context.bound
           , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
-          , mbExpectedExprType = Just signature.fRet, mbExpectedGoType = Nothing }) nextId grouped.body
+          , mbExpectedExprType = expectedRetExpr, mbExpectedGoType = retHint }) nextId grouped.body
     pure { stmts: StmtEmpty, expr: GoFuncLit params (flattenStmts result.stmts) result.expr result.exprType
       , exprType: TypeFunc types result.exprType, nextId: result.nextId }
   _ -> Nothing

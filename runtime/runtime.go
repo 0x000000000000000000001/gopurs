@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -206,6 +207,14 @@ const (
 	TypeCountedIntIter = 31
 	TypeIntAddFunc     = 32
 	TypeFloatArray     = 33
+	TypeSTArray        = 34
+	TypeObject         = 35
+	TypeOrdMap         = 36
+	TypeLazy           = 37
+	TypeLazyInt        = 38
+	TypeLazyFloat      = 39
+	TypeLazyBool       = 40
+	TypeLazyString     = 41
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -831,6 +840,17 @@ func FloatArray(v []float64) Value {
 	return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(ptr)}
 }
 
+// IntArrayRaw boxes an owned []int64 slice directly as TypeIntArray in O(1)
+// without scanning or reallocating to int32.
+func IntArrayRaw(v []int64) Value {
+	if len(v) == 0 {
+		return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+	}
+	ptr := new([]int64)
+	*ptr = v
+	return Value{Type: TypeIntArray, UnsafePtr: unsafe.Pointer(ptr)}
+}
+
 func UnaryFunc(v Value) (func(Value) Value, bool) {
 	if v.Type == TypeFunc {
 		return *(*func(Value) Value)(unsafe.Pointer(&v.UnsafePtr)), true
@@ -1133,6 +1153,19 @@ func (v Value) AnyVal() any {
 		return *(*map[string]Value)(v.UnsafePtr)
 	case TypeAny:
 		return v.PtrVal()
+	case TypeSTArray:
+		return (*STArray)(v.UnsafePtr)
+	case TypeObject:
+		if v.UnsafePtr == nil {
+			return map[string]Value{}
+		}
+		return *(*map[string]Value)(v.UnsafePtr)
+	case TypeOrdMap:
+		return AsOrdMap(v)
+	case TypeLazy:
+		return (*LazyCell)(v.UnsafePtr)
+	case TypeLazyInt, TypeLazyFloat, TypeLazyBool, TypeLazyString:
+		return v
 	case TypeConstructor:
 		return v
 	default:
@@ -1296,6 +1329,9 @@ func ReadJSONObject(raw any) (JSONObjectView, bool) {
 // Value-level FFI callers avoid allocating an interface box for a Value merely
 // to unwrap its TypeAny payload again.
 func ReadJSONObjectValue(value Value) (JSONObjectView, bool) {
+	if value.Type == TypeObject && value.UnsafePtr != nil {
+		return JSONObjectView{boxed: *(*map[string]Value)(value.UnsafePtr)}, true
+	}
 	if value.Type == TypeAny && value.UnsafePtr != nil {
 		return ReadJSONObject(value.PtrVal())
 	}
@@ -2454,6 +2490,8 @@ func Apply(f Value, arg Value) Value {
 	case TypeFunc11:
 		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
 		return Func10(func(a, b, c, d, e, f, g, h, i, j Value) Value { return fn(arg, a, b, c, d, e, f, g, h, i, j) })
+	case TypeLazy, TypeLazyInt, TypeLazyFloat, TypeLazyBool, TypeLazyString:
+		return LazyForce(f)
 	default:
 		panic("Attempted to apply a non-function")
 	}
@@ -3007,6 +3045,10 @@ func boxSlow(val any) Value {
 		return StringArray(v)
 	case []float64:
 		return FloatArray(v)
+	case *OrdMap:
+		return OrdMapVal(v)
+	case *LazyCell:
+		return Value{Type: TypeLazy, UnsafePtr: unsafe.Pointer(v)}
 
 	case Value:
 		return v
@@ -3413,7 +3455,7 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 				floats = *(*[]float64)(value.UnsafePtr)
 			}
 			return foreignDataKey{kind: 8, pointer: unsafe.Pointer(unsafe.SliceData(floats)), length: len(floats)}, true
-		case TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeObject, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			return foreignDataKey{kind: value.Type + 100, pointer: value.UnsafePtr}, true
 		}
 	}
@@ -3465,6 +3507,8 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 			node.source = values
 		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray {
 			node.source = ArrayValues(value)
+		} else if value.Type == TypeObject {
+			node.source = AsObjectMap(value)
 		} else {
 			node.source = RecordToMap(value)
 		}
@@ -3511,7 +3555,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")
@@ -3564,4 +3608,3039 @@ func (graph *foreignDataGraph) convert(input any) any {
 		}
 	}
 	return node.result
+}
+
+// ---- Typed STArray runtime (zero interface{} boxing for Data.Array.ST) ----
+
+const (
+	stArrayEmpty  uint8 = 0
+	stArrayInts   uint8 = 1
+	stArrayStrs   uint8 = 2
+	stArrayFloats uint8 = 3
+	stArrayVals   uint8 = 4
+)
+
+type STArray struct {
+	Kind   uint8
+	Ints   []int64
+	Strs   []string
+	Floats []float64
+	Vals   []Value
+}
+
+func asSTArray(v Value) *STArray {
+	if v.Type == TypeSTArray && v.UnsafePtr != nil {
+		return (*STArray)(v.UnsafePtr)
+	}
+	if v.Type == TypeAny && v.UnsafePtr != nil {
+		if st, ok := (*(*any)(v.UnsafePtr)).(*STArray); ok {
+			return st
+		}
+	}
+	return &STArray{}
+}
+
+func wrapSTArray(st *STArray) Value {
+	return Value{Type: TypeSTArray, UnsafePtr: unsafe.Pointer(st)}
+}
+
+func (st *STArray) Len() int {
+	switch st.Kind {
+	case stArrayInts:
+		return len(st.Ints)
+	case stArrayStrs:
+		return len(st.Strs)
+	case stArrayFloats:
+		return len(st.Floats)
+	case stArrayVals:
+		return len(st.Vals)
+	default:
+		return 0
+	}
+}
+
+func (st *STArray) promoteToVals() {
+	switch st.Kind {
+	case stArrayVals:
+		return
+	case stArrayInts:
+		vals := make([]Value, len(st.Ints))
+		for i, x := range st.Ints {
+			vals[i] = Int(x)
+		}
+		st.Ints = nil
+		st.Vals = vals
+	case stArrayStrs:
+		vals := make([]Value, len(st.Strs))
+		for i, s := range st.Strs {
+			vals[i] = Str(s)
+		}
+		st.Strs = nil
+		st.Vals = vals
+	case stArrayFloats:
+		vals := make([]Value, len(st.Floats))
+		for i, f := range st.Floats {
+			vals[i] = Float(f)
+		}
+		st.Floats = nil
+		st.Vals = vals
+	default:
+		st.Vals = make([]Value, 0)
+	}
+	st.Kind = stArrayVals
+}
+
+func STArrayNew() Value {
+	return wrapSTArray(&STArray{})
+}
+
+func STArrayThaw(xs Value) Value {
+	switch xs.Type {
+	case TypeIntArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayInts})
+		}
+		src := *(*[]int64)(xs.UnsafePtr)
+		buf := make([]int64, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+	case TypeInt32Array:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayInts})
+		}
+		src := *(*[]int32)(xs.UnsafePtr)
+		buf := make([]int64, len(src))
+		for i, v := range src {
+			buf[i] = int64(v)
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+	case TypeStringArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayStrs})
+		}
+		src := *(*[]string)(xs.UnsafePtr)
+		buf := make([]string, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
+	case TypeFloatArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayFloats})
+		}
+		src := *(*[]float64)(xs.UnsafePtr)
+		buf := make([]float64, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: buf})
+	default:
+		src := ArrayValues(xs)
+		buf := make([]Value, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayVals, Vals: buf})
+	}
+}
+
+func STArrayUnsafeThaw(xs Value) Value {
+	switch xs.Type {
+	case TypeIntArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayInts})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: *(*[]int64)(xs.UnsafePtr)})
+	case TypeStringArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayStrs})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: *(*[]string)(xs.UnsafePtr)})
+	case TypeFloatArray:
+		if xs.UnsafePtr == nil {
+			return wrapSTArray(&STArray{Kind: stArrayFloats})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: *(*[]float64)(xs.UnsafePtr)})
+	default:
+		return STArrayThaw(xs)
+	}
+}
+
+func STArrayUnsafeFreeze(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		return IntArrayRaw(st.Ints)
+	case stArrayStrs:
+		return StringArray(st.Strs)
+	case stArrayFloats:
+		return FloatArray(st.Floats)
+	case stArrayVals:
+		return Array(st.Vals)
+	default:
+		return Array(nil)
+	}
+}
+
+func STArrayFreeze(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		buf := make([]int64, len(st.Ints))
+		copy(buf, st.Ints)
+		return IntArrayRaw(buf)
+	case stArrayStrs:
+		buf := make([]string, len(st.Strs))
+		copy(buf, st.Strs)
+		return StringArray(buf)
+	case stArrayFloats:
+		buf := make([]float64, len(st.Floats))
+		copy(buf, st.Floats)
+		return FloatArray(buf)
+	case stArrayVals:
+		buf := make([]Value, len(st.Vals))
+		copy(buf, st.Vals)
+		return Array(buf)
+	default:
+		return Array(nil)
+	}
+}
+
+func STArrayClone(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		buf := make([]int64, len(st.Ints))
+		copy(buf, st.Ints)
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+	case stArrayStrs:
+		buf := make([]string, len(st.Strs))
+		copy(buf, st.Strs)
+		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
+	case stArrayFloats:
+		buf := make([]float64, len(st.Floats))
+		copy(buf, st.Floats)
+		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: buf})
+	case stArrayVals:
+		buf := make([]Value, len(st.Vals))
+		copy(buf, st.Vals)
+		return wrapSTArray(&STArray{Kind: stArrayVals, Vals: buf})
+	default:
+		return wrapSTArray(&STArray{})
+	}
+}
+
+func STArrayLength(arr Value) int64 {
+	return int64(asSTArray(arr).Len())
+}
+
+func STArrayPushIntFast(arr Value, x int64) (int64, bool) {
+	if arr.Type == TypeSTArray {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && len(st.Ints) < cap(st.Ints) {
+			n := len(st.Ints)
+			st.Ints = st.Ints[:n+1]
+			st.Ints[n] = x
+			return int64(n + 1), true
+		}
+	}
+	return 0, false
+}
+
+func STArrayPeekIntFast(arr Value, i int64) (int64, bool) {
+	if arr.Type == TypeSTArray {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
+			return st.Ints[i], true
+		}
+	}
+	return 0, false
+}
+
+func STArrayPokeIntFast(arr Value, i int64, x int64) bool {
+	if arr.Type == TypeSTArray {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
+			st.Ints[i] = x
+			return true
+		}
+	}
+	return false
+}
+
+func STArrayPushInt(arr Value, x int64) int64 {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts {
+			st.Ints = append(st.Ints, x)
+			return int64(len(st.Ints))
+		}
+	}
+	return stArrayPushIntSlow(arr, x)
+}
+
+//go:noinline
+func stArrayPushIntSlow(arr Value, x int64) int64 {
+	st := asSTArray(arr)
+	if st.Kind == stArrayInts {
+		st.Ints = append(st.Ints, x)
+		return int64(len(st.Ints))
+	}
+	if st.Kind == stArrayEmpty {
+		st.Kind = stArrayInts
+		st.Ints = make([]int64, 1, 16)
+		st.Ints[0] = x
+		return 1
+	}
+	st.promoteToVals()
+	st.Vals = append(st.Vals, Int(x))
+	return int64(len(st.Vals))
+}
+
+func STArrayPush(arr Value, x Value) int64 {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayEmpty:
+		switch x.Type {
+		case TypeInt:
+			st.Kind = stArrayInts
+			st.Ints = []int64{x.IntVal}
+			return 1
+		case TypeString:
+			st.Kind = stArrayStrs
+			st.Strs = []string{StrValue(x)}
+			return 1
+		case TypeFloat:
+			st.Kind = stArrayFloats
+			st.Floats = []float64{x.FloatVal()}
+			return 1
+		default:
+			st.Kind = stArrayVals
+			st.Vals = []Value{x}
+			return 1
+		}
+	case stArrayInts:
+		if x.Type == TypeInt {
+			st.Ints = append(st.Ints, x.IntVal)
+			return int64(len(st.Ints))
+		}
+	case stArrayStrs:
+		if x.Type == TypeString {
+			st.Strs = append(st.Strs, StrValue(x))
+			return int64(len(st.Strs))
+		}
+	case stArrayFloats:
+		if x.Type == TypeFloat {
+			st.Floats = append(st.Floats, x.FloatVal())
+			return int64(len(st.Floats))
+		}
+	case stArrayVals:
+		st.Vals = append(st.Vals, x)
+		return int64(len(st.Vals))
+	}
+	st.promoteToVals()
+	st.Vals = append(st.Vals, x)
+	return int64(len(st.Vals))
+}
+
+func STArrayPushAll(xs Value, arr Value) int64 {
+	st := asSTArray(arr)
+	switch xs.Type {
+	case TypeIntArray:
+		if xs.UnsafePtr != nil {
+			src := *(*[]int64)(xs.UnsafePtr)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayInts
+			}
+			if st.Kind == stArrayInts {
+				st.Ints = append(st.Ints, src...)
+				return int64(len(st.Ints))
+			}
+		}
+	case TypeInt32Array:
+		if xs.UnsafePtr != nil {
+			src := *(*[]int32)(xs.UnsafePtr)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayInts
+			}
+			if st.Kind == stArrayInts {
+				base := len(st.Ints)
+				st.Ints = append(st.Ints, make([]int64, len(src))...)
+				for i, v := range src {
+					st.Ints[base+i] = int64(v)
+				}
+				return int64(len(st.Ints))
+			}
+		}
+	case TypeStringArray:
+		if xs.UnsafePtr != nil {
+			src := *(*[]string)(xs.UnsafePtr)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayStrs
+			}
+			if st.Kind == stArrayStrs {
+				st.Strs = append(st.Strs, src...)
+				return int64(len(st.Strs))
+			}
+		}
+	case TypeFloatArray:
+		if xs.UnsafePtr != nil {
+			src := *(*[]float64)(xs.UnsafePtr)
+			if len(src) == 0 {
+				return int64(st.Len())
+			}
+			if st.Kind == stArrayEmpty {
+				st.Kind = stArrayFloats
+			}
+			if st.Kind == stArrayFloats {
+				st.Floats = append(st.Floats, src...)
+				return int64(len(st.Floats))
+			}
+		}
+	}
+	vals := ArrayValues(xs)
+	if len(vals) == 0 {
+		return int64(st.Len())
+	}
+	st.promoteToVals()
+	st.Vals = append(st.Vals, vals...)
+	return int64(len(st.Vals))
+}
+
+func STArrayPeekInt(arr Value, i int64) (int64, bool) {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
+			return st.Ints[i], true
+		}
+	}
+	return stArrayPeekIntSlow(arr, i)
+}
+
+//go:noinline
+func stArrayPeekIntSlow(arr Value, i int64) (int64, bool) {
+	st := asSTArray(arr)
+	if st.Kind == stArrayInts {
+		if uint64(i) < uint64(len(st.Ints)) {
+			return st.Ints[i], true
+		}
+		return 0, false
+	}
+	if st.Kind == stArrayVals {
+		if uint64(i) < uint64(len(st.Vals)) {
+			return st.Vals[i].IntVal, true
+		}
+	}
+	return 0, false
+}
+
+func STArrayPeek(arr Value, i int64) (Value, bool) {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
+			return Value{Type: TypeInt, IntVal: st.Ints[i]}, true
+		}
+	}
+	return stArrayPeekSlow(arr, i)
+}
+
+//go:noinline
+func stArrayPeekSlow(arr Value, i int64) (Value, bool) {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		if uint64(i) < uint64(len(st.Ints)) {
+			return Int(st.Ints[i]), true
+		}
+	case stArrayStrs:
+		if uint64(i) < uint64(len(st.Strs)) {
+			return Str(st.Strs[i]), true
+		}
+	case stArrayFloats:
+		if uint64(i) < uint64(len(st.Floats)) {
+			return Float(st.Floats[i]), true
+		}
+	case stArrayVals:
+		if uint64(i) < uint64(len(st.Vals)) {
+			return st.Vals[i], true
+		}
+	}
+	return Value{}, false
+}
+
+func STArrayPartialPeek(i int64, arr Value) Value {
+	v, _ := STArrayPeek(arr, i)
+	return v
+}
+
+func STArrayPokeInt(arr Value, i int64, x int64) bool {
+	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayInts && uint64(i) < uint64(len(st.Ints)) {
+			st.Ints[i] = x
+			return true
+		}
+	}
+	return stArrayPokeIntSlow(arr, i, x)
+}
+
+//go:noinline
+func stArrayPokeIntSlow(arr Value, i int64, x int64) bool {
+	st := asSTArray(arr)
+	if st.Kind == stArrayInts {
+		if uint64(i) < uint64(len(st.Ints)) {
+			st.Ints[i] = x
+			return true
+		}
+		return false
+	}
+	if uint64(i) < uint64(st.Len()) {
+		st.promoteToVals()
+		st.Vals[i] = Int(x)
+		return true
+	}
+	return false
+}
+
+func STArrayPoke(arr Value, i int64, x Value) bool {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		if uint64(i) >= uint64(len(st.Ints)) {
+			return false
+		}
+		if x.Type == TypeInt {
+			st.Ints[i] = x.IntVal
+			return true
+		}
+	case stArrayStrs:
+		if uint64(i) >= uint64(len(st.Strs)) {
+			return false
+		}
+		if x.Type == TypeString {
+			st.Strs[i] = StrValue(x)
+			return true
+		}
+	case stArrayFloats:
+		if uint64(i) >= uint64(len(st.Floats)) {
+			return false
+		}
+		if x.Type == TypeFloat {
+			st.Floats[i] = x.FloatVal()
+			return true
+		}
+	case stArrayVals:
+		if uint64(i) >= uint64(len(st.Vals)) {
+			return false
+		}
+		st.Vals[i] = x
+		return true
+	default:
+		return false
+	}
+	st.promoteToVals()
+	st.Vals[i] = x
+	return true
+}
+
+func STArrayPop(arr Value) (Value, bool) {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		if n := len(st.Ints); n > 0 {
+			v := st.Ints[n-1]
+			st.Ints = st.Ints[:n-1]
+			return Int(v), true
+		}
+	case stArrayStrs:
+		if n := len(st.Strs); n > 0 {
+			v := st.Strs[n-1]
+			st.Strs = st.Strs[:n-1]
+			return Str(v), true
+		}
+	case stArrayFloats:
+		if n := len(st.Floats); n > 0 {
+			v := st.Floats[n-1]
+			st.Floats = st.Floats[:n-1]
+			return Float(v), true
+		}
+	case stArrayVals:
+		if n := len(st.Vals); n > 0 {
+			v := st.Vals[n-1]
+			st.Vals = st.Vals[:n-1]
+			return v, true
+		}
+	}
+	return Value{}, false
+}
+
+func STArrayShift(arr Value) (Value, bool) {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayInts:
+		if len(st.Ints) > 0 {
+			v := st.Ints[0]
+			st.Ints = st.Ints[1:]
+			return Int(v), true
+		}
+	case stArrayStrs:
+		if len(st.Strs) > 0 {
+			v := st.Strs[0]
+			st.Strs = st.Strs[1:]
+			return Str(v), true
+		}
+	case stArrayFloats:
+		if len(st.Floats) > 0 {
+			v := st.Floats[0]
+			st.Floats = st.Floats[1:]
+			return Float(v), true
+		}
+	case stArrayVals:
+		if len(st.Vals) > 0 {
+			v := st.Vals[0]
+			st.Vals = st.Vals[1:]
+			return v, true
+		}
+	}
+	return Value{}, false
+}
+
+func STArrayUnshift(arr Value, x Value) int64 {
+	st := asSTArray(arr)
+	if st.Kind == stArrayEmpty {
+		return STArrayPush(arr, x)
+	}
+	st.promoteToVals()
+	st.Vals = append([]Value{x}, st.Vals...)
+	return int64(len(st.Vals))
+}
+
+func STArrayUnshiftAll(xs Value, arr Value) int64 {
+	st := asSTArray(arr)
+	vals := ArrayValues(xs)
+	if len(vals) == 0 {
+		return int64(st.Len())
+	}
+	st.promoteToVals()
+	out := make([]Value, 0, len(vals)+len(st.Vals))
+	out = append(out, vals...)
+	out = append(out, st.Vals...)
+	st.Vals = out
+	return int64(len(st.Vals))
+}
+
+func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
+	st := asSTArray(arr)
+	st.promoteToVals()
+	n := int64(len(st.Vals))
+	s := start
+	if s < 0 {
+		s = n + s
+		if s < 0 {
+			s = 0
+		}
+	} else if s > n {
+		s = n
+	}
+	c := count
+	if c < 0 {
+		c = 0
+	}
+	if s+c > n {
+		c = n - s
+	}
+	removed := make([]Value, c)
+	copy(removed, st.Vals[s:s+c])
+	ins := ArrayValues(xs)
+	newArr := make([]Value, 0, int(n-c)+len(ins))
+	newArr = append(newArr, st.Vals[:s]...)
+	newArr = append(newArr, ins...)
+	newArr = append(newArr, st.Vals[s+c:]...)
+	st.Vals = newArr
+	return Array(removed)
+}
+
+type stValSortSlice struct {
+	xs      []Value
+	compare func(Value, Value) Value
+	toInt   func(Value) int64
+}
+
+func (s stValSortSlice) Len() int           { return len(s.xs) }
+func (s stValSortSlice) Less(i, j int) bool { return s.toInt(s.compare(s.xs[i], s.xs[j])) < 0 }
+func (s stValSortSlice) Swap(i, j int)      { s.xs[i], s.xs[j] = s.xs[j], s.xs[i] }
+
+func STArraySortBy(compare func(Value, Value) Value, toInt func(Value) int64, arr Value) Value {
+	st := asSTArray(arr)
+	st.promoteToVals()
+	sort.Stable(stValSortSlice{xs: st.Vals, compare: compare, toInt: toInt})
+	return arr
+}
+
+func STArrayToAssocArray(arr Value) Value {
+	st := asSTArray(arr)
+	n := st.Len()
+	res := make([]Value, n)
+	for i := 0; i < n; i++ {
+		v, _ := STArrayPeek(arr, int64(i))
+		res[i] = RecordDict2("index", "value", Int(int64(i)), v)
+	}
+	return Array(res)
+}
+
+// ---- Homogeneous typed ConcatArrays ----
+
+func ConcatArrays(xss []Value) Value {
+	if len(xss) == 0 {
+		return Array(nil)
+	}
+	total := 0
+	allInt32 := true
+	allInt := true
+	allStr := true
+	allFloat := true
+	for _, v := range xss {
+		switch v.Type {
+		case TypeInt32Array:
+			if v.UnsafePtr != nil {
+				n := len(*(*[]int32)(v.UnsafePtr))
+				if n > 0 {
+					total += n
+					allStr = false
+					allFloat = false
+				}
+			}
+		case TypeIntArray:
+			if v.UnsafePtr != nil {
+				n := len(*(*[]int64)(v.UnsafePtr))
+				if n > 0 {
+					total += n
+					allInt32 = false
+					allStr = false
+					allFloat = false
+				}
+			}
+		case TypeStringArray:
+			if v.UnsafePtr != nil {
+				n := len(*(*[]string)(v.UnsafePtr))
+				if n > 0 {
+					total += n
+					allInt32 = false
+					allInt = false
+					allFloat = false
+				}
+			}
+		case TypeFloatArray:
+			if v.UnsafePtr != nil {
+				n := len(*(*[]float64)(v.UnsafePtr))
+				if n > 0 {
+					total += n
+					allInt32 = false
+					allInt = false
+					allStr = false
+				}
+			}
+		case TypeArray:
+			if v.UnsafePtr != nil {
+				n := len(*(*[]Value)(v.UnsafePtr))
+				if n > 0 {
+					total += n
+					allInt32 = false
+					allInt = false
+					allStr = false
+					allFloat = false
+				}
+			}
+		default:
+			vs := ArrayValues(v)
+			if len(vs) > 0 {
+				total += len(vs)
+				allInt32 = false
+				allInt = false
+				allStr = false
+				allFloat = false
+			}
+		}
+	}
+	if total == 0 {
+		return Array(nil)
+	}
+	if allInt32 {
+		out := make([]int32, total)
+		off := 0
+		for _, v := range xss {
+			if v.Type == TypeInt32Array && v.UnsafePtr != nil {
+				off += copy(out[off:], *(*[]int32)(v.UnsafePtr))
+			}
+		}
+		return Int32Array(out)
+	}
+	if allInt {
+		out := make([]int64, total)
+		off := 0
+		for _, v := range xss {
+			if v.UnsafePtr == nil {
+				continue
+			}
+			if v.Type == TypeIntArray {
+				off += copy(out[off:], *(*[]int64)(v.UnsafePtr))
+			} else if v.Type == TypeInt32Array {
+				for _, x := range *(*[]int32)(v.UnsafePtr) {
+					out[off] = int64(x)
+					off++
+				}
+			}
+		}
+		return IntArrayRaw(out)
+	}
+	if allStr {
+		out := make([]string, total)
+		off := 0
+		for _, v := range xss {
+			if v.Type == TypeStringArray && v.UnsafePtr != nil {
+				off += copy(out[off:], *(*[]string)(v.UnsafePtr))
+			}
+		}
+		return StringArray(out)
+	}
+	if allFloat {
+		out := make([]float64, total)
+		off := 0
+		for _, v := range xss {
+			if v.Type == TypeFloatArray && v.UnsafePtr != nil {
+				off += copy(out[off:], *(*[]float64)(v.UnsafePtr))
+			}
+		}
+		return FloatArray(out)
+	}
+	out := make([]Value, 0, total)
+	for _, v := range xss {
+		out = append(out, ArrayValues(v)...)
+	}
+	return Array(out)
+}
+
+// ---- Order-preserving O(n) typed Nub helpers ----
+
+func NubIntArray(xs []int64) []int64 {
+	n := len(xs)
+	if n <= 1 {
+		out := make([]int64, n)
+		copy(out, xs)
+		return out
+	}
+	capSize := 16
+	for capSize < n*2 {
+		capSize <<= 1
+	}
+	mask := uint64(capSize - 1)
+	var keys []int64
+	var used []uint8
+	if capSize <= 4096 {
+		var stackKeys [4096]int64
+		var stackUsed [4096]uint8
+		keys = stackKeys[:capSize]
+		used = stackUsed[:capSize]
+	} else {
+		keys = make([]int64, capSize)
+		used = make([]uint8, capSize)
+	}
+	out := make([]int64, 0, n)
+	for _, v := range xs {
+		idx := (uint64(v) * 11400714819323198485) & mask
+		found := false
+		for used[idx] != 0 {
+			if keys[idx] == v {
+				found = true
+				break
+			}
+			idx = (idx + 1) & mask
+		}
+		if !found {
+			used[idx] = 1
+			keys[idx] = v
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func EnumFromToIntArray(from, to int64) []int64 {
+	if from == to {
+		return []int64{from}
+	}
+	if from < to {
+		n := to - from + 1
+		out := make([]int64, n)
+		for i := int64(0); i < n; i++ {
+			out[i] = from + i
+		}
+		return out
+	}
+	n := from - to + 1
+	out := make([]int64, n)
+	for i := int64(0); i < n; i++ {
+		out[i] = from - i
+	}
+	return out
+}
+
+func NubStringArray(xs []string) []string {
+	n := len(xs)
+	if n <= 1 {
+		out := make([]string, n)
+		copy(out, xs)
+		return out
+	}
+	seen := make(map[string]struct{}, n)
+	out := make([]string, 0, n)
+	for _, s := range xs {
+		if _, ok := seen[s]; !ok {
+			seen[s] = struct{}{}
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func NubFloatArray(xs []float64) []float64 {
+	n := len(xs)
+	if n <= 1 {
+		out := make([]float64, n)
+		copy(out, xs)
+		return out
+	}
+	seen := make(map[float64]struct{}, n)
+	seenNaN := false
+	out := make([]float64, 0, n)
+	for _, f := range xs {
+		if math.IsNaN(f) {
+			if !seenNaN {
+				seenNaN = true
+				out = append(out, f)
+			}
+			continue
+		}
+		if _, ok := seen[f]; !ok {
+			seen[f] = struct{}{}
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// ---- Thread-safe Effect.Ref runtime representation ----
+
+type EffectRef struct {
+	Mu  sync.Mutex
+	Val Value
+}
+
+func NewEffectRef(val Value) Value {
+	return Any(&EffectRef{Val: val})
+}
+
+func AsEffectRef(ref Value) *EffectRef {
+	return ref.AnyVal().(*EffectRef)
+}
+
+// ---- Native map[string]Value helpers for Foreign.Object ----
+
+func ObjectMap(m map[string]Value) Value {
+	if m == nil {
+		m = make(map[string]Value)
+	}
+	ptr := new(map[string]Value)
+	*ptr = m
+	return Value{Type: TypeObject, UnsafePtr: unsafe.Pointer(ptr)}
+}
+
+func AsObjectMap(v Value) map[string]Value {
+	if v.Type == TypeObject && v.UnsafePtr != nil {
+		return *(*map[string]Value)(v.UnsafePtr)
+	}
+	if v.Type == TypeAny && v.UnsafePtr != nil {
+		raw := v.PtrVal()
+		switch m := raw.(type) {
+		case map[string]Value:
+			return m
+		case map[string]any:
+			out := make(map[string]Value, len(m))
+			for k, x := range m {
+				out[k] = AnyToValue(x)
+			}
+			return out
+		case JSONObject:
+			n := m.JSONLength()
+			out := make(map[string]Value, n)
+			for i := 0; i < n; i++ {
+				k, x := m.JSONEntry(i)
+				out[k] = AnyToValue(x)
+			}
+			return out
+		}
+	}
+	if v.Type == TypeRecord || (v.Type >= TypeRecord0 && v.Type <= TypeRecordData) {
+		return RecordToMap(v)
+	}
+	return nil
+}
+
+func ObjectLookup(m Value, k string) (Value, bool) {
+	if m.Type == TypeObject && m.UnsafePtr != nil {
+		val, ok := (*(*map[string]Value)(m.UnsafePtr))[k]
+		return val, ok
+	}
+	if obj, ok := ReadJSONObjectValue(m); ok {
+		if raw, found := obj.Lookup(k); found {
+			return AnyToValue(raw), true
+		}
+	}
+	return Value{}, false
+}
+
+func ObjectSize(m Value) int64 {
+	if m.Type == TypeObject && m.UnsafePtr != nil {
+		return int64(len(*(*map[string]Value)(m.UnsafePtr)))
+	}
+	if obj, ok := ReadJSONObjectValue(m); ok {
+		return int64(obj.Length())
+	}
+	return 0
+}
+
+func ObjectCopy(m Value) Value {
+	src := AsObjectMap(m)
+	dst := make(map[string]Value, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return ObjectMap(dst)
+}
+
+func ObjectUnion(m1 Value, m2 Value) Value {
+	a := AsObjectMap(m1)
+	b := AsObjectMap(m2)
+	capHint := len(a) + len(b)
+	dst := make(map[string]Value, capHint)
+	for k, v := range b {
+		dst[k] = v
+	}
+	for k, v := range a {
+		dst[k] = v
+	}
+	return ObjectMap(dst)
+}
+
+func ObjectSortedKeys(m map[string]Value) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// ---- Fast ASCII-first String/Char helpers ----
+
+func CharCode(c string) int64 {
+	if len(c) == 1 && c[0] < 0x80 {
+		return int64(c[0])
+	}
+	if len(c) == 0 {
+		return 0
+	}
+	if len(c) >= 3 && c[0] == 0xed && c[1] >= 0xa0 && c[1] <= 0xbf && c[2]&0xc0 == 0x80 {
+		return int64(rune(c[0]&0x0f)<<12 | rune(c[1]&0x3f)<<6 | rune(c[2]&0x3f))
+	}
+	r, _ := utf8.DecodeRuneInString(c)
+	return int64(r)
+}
+
+func firstNonASCIIPrefix(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return i
+		}
+	}
+	return len(s)
+}
+
+func stringUnitBoundaryCU(s string, index int64) (int, bool) {
+	if index <= 0 {
+		return 0, false
+	}
+	limit := int(index)
+	if limit > len(s) {
+		limit = len(s)
+	}
+	ascii := firstNonASCIIPrefix(s[:limit])
+	if ascii >= int(index) {
+		return int(index), false
+	}
+	for i, unit := ascii, int64(ascii); i < len(s); {
+		if unit == index {
+			return i, false
+		}
+		var r rune
+		var size int
+		if len(s)-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			r, size = rune(s[i]&0x0f)<<12|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f), 3
+		} else {
+			r, size = utf8.DecodeRuneInString(s[i:])
+		}
+		if r > 0xffff {
+			if unit+1 == index {
+				return i, true
+			}
+			unit++
+		}
+		unit++
+		i += size
+	}
+	return len(s), false
+}
+
+func StringDropCU(idx int64, s string) string {
+	if idx <= 0 {
+		return s
+	}
+	begin, split := stringUnitBoundaryCU(s, idx)
+	if begin >= len(s) {
+		return ""
+	}
+	if !split {
+		return s[begin:]
+	}
+	r, size := utf8.DecodeRuneInString(s[begin:])
+	lo := uint16(0xDC00 + ((r - 0x10000) & 0x3FF))
+	return string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)}) + s[begin+size:]
+}
+
+func StringCharAtCU(idx int64, s string) (string, bool) {
+	if idx < 0 {
+		return "", false
+	}
+	// O(idx) ASCII fast-path
+	if idx < int64(len(s)) && firstNonASCIIPrefix(s[:idx+1]) > int(idx) {
+		return s[idx : idx+1], true
+	}
+	offset, split := stringUnitBoundaryCU(s, idx)
+	if offset >= len(s) {
+		return "", false
+	}
+	var r rune
+	var size int
+	if len(s)-offset >= 3 && s[offset] == 0xed && s[offset+1] >= 0xa0 && s[offset+1] <= 0xbf && s[offset+2]&0xc0 == 0x80 {
+		r, size = rune(s[offset]&0x0f)<<12|rune(s[offset+1]&0x3f)<<6|rune(s[offset+2]&0x3f), 3
+	} else {
+		r, size = utf8.DecodeRuneInString(s[offset:])
+	}
+	if r > 0xffff {
+		u := r - 0x10000
+		if split {
+			lo := uint16(0xDC00 + (u & 0x3FF))
+			return string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)}), true
+		}
+		hi := uint16(0xD800 + (u >> 10))
+		return string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)}), true
+	}
+	return s[offset : offset+size], true
+}
+
+func StringUnconsCU(s string) (string, string, bool) {
+	if len(s) == 0 {
+		return "", "", false
+	}
+	if s[0] < 0x80 {
+		return s[:1], s[1:], true
+	}
+	if len(s) >= 3 && s[0] == 0xed && s[1] >= 0xa0 && s[1] <= 0xbf && s[2]&0xc0 == 0x80 {
+		return s[:3], s[3:], true
+	}
+	r, size := utf8.DecodeRuneInString(s)
+	if r > 0xffff {
+		u := r - 0x10000
+		hi := uint16(0xD800 + (u >> 10))
+		lo := uint16(0xDC00 + (u & 0x3FF))
+		hStr := string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)})
+		lStr := string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)})
+		return hStr, lStr + s[size:], true
+	}
+	return s[:size], s[size:], true
+}
+
+func StringCountPrefixCU(p func(string) bool, str string) int64 {
+	count := int64(0)
+	for i := 0; i < len(str); {
+		if str[i] < 0x80 {
+			if !p(str[i : i+1]) {
+				return count
+			}
+			count++
+			i++
+			continue
+		}
+		var r rune
+		var size int
+		if len(str)-i >= 3 && str[i] == 0xed && str[i+1] >= 0xa0 && str[i+1] <= 0xbf && str[i+2]&0xc0 == 0x80 {
+			r, size = rune(str[i]&0x0f)<<12|rune(str[i+1]&0x3f)<<6|rune(str[i+2]&0x3f), 3
+		} else {
+			r, size = utf8.DecodeRuneInString(str[i:])
+		}
+		if r > 0xffff {
+			u := r - 0x10000
+			hi := uint16(0xD800 + (u >> 10))
+			lo := uint16(0xDC00 + (u & 0x3FF))
+			if !p(string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)})) {
+				return count
+			}
+			count++
+			if !p(string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)})) {
+				return count
+			}
+		} else if !p(str[i : i+size]) {
+			return count
+		}
+		count++
+		i += size
+	}
+	return count
+}
+
+
+// ============================================================================
+// Persistent Ordered Map (B-Tree with Inline Arrays & Transient COW Ownership)
+// ============================================================================
+
+const (
+	ordMaxItems = 11
+	ordMinItems = 5
+	ordSplitMid = (ordMaxItems + 1) / 2 // 6: left=6, promoted=1, right=5
+)
+
+var ordMapTxSeq atomic.Uint64
+
+func nextOrdMapTx() uint64 {
+	return ordMapTxSeq.Add(1)
+}
+
+type ordIntNode struct {
+	keys     [ordMaxItems + 1]int64
+	vals     [ordMaxItems + 1]Value
+	children [ordMaxItems + 2]*ordIntNode
+	owner    uint64
+	n        uint8
+	leaf     bool
+}
+
+type OrdMapItem struct {
+	Key Value
+	Val Value
+}
+
+type ordValNode struct {
+	items    [ordMaxItems + 1]OrdMapItem
+	children [ordMaxItems + 2]*ordValNode
+	owner    uint64
+	n        uint8
+	leaf     bool
+}
+
+type OrdMap struct {
+	intRoot *ordIntNode
+	valRoot *ordValNode
+	size    int
+}
+
+var ordMapEmptyInstance = OrdMap{}
+
+var OrdMapEmptyVal = Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&ordMapEmptyInstance)}
+
+func OrdMapVal(m *OrdMap) Value {
+	if m == nil || m.size == 0 {
+		return OrdMapEmptyVal
+	}
+	return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(m)}
+}
+
+func AsOrdMap(v Value) *OrdMap {
+	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
+		return (*OrdMap)(v.UnsafePtr)
+	}
+	if v.Type == TypeAny {
+		if m, ok := v.PtrVal().(*OrdMap); ok && m != nil {
+			return m
+		}
+	}
+	return &ordMapEmptyInstance
+}
+
+func OrdMapSize(v Value) int64 {
+	return int64(AsOrdMap(v).size)
+}
+
+func OrdMapIsEmpty(v Value) bool {
+	return AsOrdMap(v).size == 0
+}
+
+func OrdMapSingleton(k, v Value) Value {
+	if k.Type == TypeInt {
+		root := &ordIntNode{n: 1, leaf: true}
+		root.keys[0] = k.IntVal
+		root.vals[0] = v
+		return OrdMapVal(&OrdMap{intRoot: root, size: 1})
+	}
+	root := &ordValNode{n: 1, leaf: true}
+	root.items[0] = OrdMapItem{Key: k, Val: v}
+	return OrdMapVal(&OrdMap{valRoot: root, size: 1})
+}
+
+func OrdMapSingletonVal(k, v Value) Value {
+	root := &ordValNode{n: 1, leaf: true}
+	root.items[0] = OrdMapItem{Key: k, Val: v}
+	return OrdMapVal(&OrdMap{valRoot: root, size: 1})
+}
+
+// --- ordIntNode methods ---
+
+func (n *ordIntNode) writable(tx uint64) *ordIntNode {
+	if tx != 0 && n.owner == tx {
+		return n
+	}
+	c := *n
+	c.owner = tx
+	return &c
+}
+
+func (n *ordIntNode) find(k int64) (int, bool) {
+	lo, hi := 0, int(n.n)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if n.keys[mid] < k {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < int(n.n) && n.keys[lo] == k {
+		return lo, true
+	}
+	return lo, false
+}
+
+func (n *ordIntNode) lookup(k int64) (Value, bool) {
+	cur := n
+	for cur != nil {
+		lo, hi := 0, int(cur.n)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if cur.keys[mid] < k {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		if lo < int(cur.n) && cur.keys[lo] == k {
+			return cur.vals[lo], true
+		}
+		if cur.leaf {
+			return Value{}, false
+		}
+		cur = cur.children[lo]
+	}
+	return Value{}, false
+}
+
+func (n *ordIntNode) insert(k int64, v Value, tx uint64) (*ordIntNode, int64, Value, *ordIntNode, bool) {
+	i, found := n.find(k)
+	nn := n.writable(tx)
+	if found {
+		nn.vals[i] = v
+		return nn, 0, Value{}, nil, true
+	}
+	var replaced bool
+	var splitK int64
+	var splitV Value
+	var rightChild *ordIntNode
+	if nn.leaf {
+		copy(nn.keys[i+1:nn.n+1], nn.keys[i:nn.n])
+		copy(nn.vals[i+1:nn.n+1], nn.vals[i:nn.n])
+		nn.keys[i] = k
+		nn.vals[i] = v
+		nn.n++
+	} else {
+		var childNew *ordIntNode
+		childNew, splitK, splitV, rightChild, replaced = nn.children[i].insert(k, v, tx)
+		nn.children[i] = childNew
+		if rightChild != nil {
+			copy(nn.keys[i+1:nn.n+1], nn.keys[i:nn.n])
+			copy(nn.vals[i+1:nn.n+1], nn.vals[i:nn.n])
+			copy(nn.children[i+2:nn.n+2], nn.children[i+1:nn.n+1])
+			nn.keys[i] = splitK
+			nn.vals[i] = splitV
+			nn.children[i+1] = rightChild
+			nn.n++
+		}
+	}
+	if int(nn.n) > ordMaxItems {
+		upK := nn.keys[ordSplitMid]
+		upV := nn.vals[ordSplitMid]
+		rn := nn.n - ordSplitMid - 1
+		right := &ordIntNode{owner: tx, n: rn, leaf: nn.leaf}
+		copy(right.keys[:rn], nn.keys[ordSplitMid+1:nn.n])
+		copy(right.vals[:rn], nn.vals[ordSplitMid+1:nn.n])
+		for j := ordSplitMid; j < int(nn.n); j++ {
+			nn.vals[j] = Value{}
+		}
+		if !nn.leaf {
+			copy(right.children[:rn+1], nn.children[ordSplitMid+1:nn.n+1])
+			for j := ordSplitMid + 1; j <= int(nn.n); j++ {
+				nn.children[j] = nil
+			}
+		}
+		nn.n = ordSplitMid
+		return nn, upK, upV, right, replaced
+	}
+	return nn, 0, Value{}, nil, replaced
+}
+
+func (n *ordIntNode) delete(k int64, tx uint64) (*ordIntNode, bool) {
+	i, found := n.find(k)
+	if n.leaf {
+		if !found {
+			return n, false
+		}
+		nn := n.writable(tx)
+		copy(nn.keys[i:nn.n-1], nn.keys[i+1:nn.n])
+		copy(nn.vals[i:nn.n-1], nn.vals[i+1:nn.n])
+		nn.n--
+		nn.vals[nn.n] = Value{}
+		return nn, true
+	}
+	if found {
+		nn := n.writable(tx)
+		predChild, predK, predV := nn.children[i].deleteMax(tx)
+		nn.keys[i] = predK
+		nn.vals[i] = predV
+		nn.children[i] = predChild
+		nn.rebalanceChild(i, tx)
+		return nn, true
+	}
+	childNew, deleted := n.children[i].delete(k, tx)
+	if !deleted {
+		return n, false
+	}
+	nn := n.writable(tx)
+	nn.children[i] = childNew
+	nn.rebalanceChild(i, tx)
+	return nn, true
+}
+
+func (n *ordIntNode) deleteMax(tx uint64) (*ordIntNode, int64, Value) {
+	nn := n.writable(tx)
+	if nn.leaf {
+		last := int(nn.n) - 1
+		k, v := nn.keys[last], nn.vals[last]
+		nn.vals[last] = Value{}
+		nn.n--
+		return nn, k, v
+	}
+	lastChild := int(nn.n)
+	childNew, k, v := nn.children[lastChild].deleteMax(tx)
+	nn.children[lastChild] = childNew
+	nn.rebalanceChild(lastChild, tx)
+	return nn, k, v
+}
+
+func (n *ordIntNode) rebalanceChild(i int, tx uint64) {
+	child := n.children[i]
+	if int(child.n) >= ordMinItems {
+		return
+	}
+	if i > 0 && int(n.children[i-1].n) > ordMinItems {
+		left := n.children[i-1].writable(tx)
+		c := child.writable(tx)
+		copy(c.keys[1:c.n+1], c.keys[:c.n])
+		copy(c.vals[1:c.n+1], c.vals[:c.n])
+		c.keys[0] = n.keys[i-1]
+		c.vals[0] = n.vals[i-1]
+		if !left.leaf {
+			copy(c.children[1:c.n+2], c.children[:c.n+1])
+			c.children[0] = left.children[left.n]
+			left.children[left.n] = nil
+		}
+		c.n++
+		leftLast := int(left.n) - 1
+		n.keys[i-1] = left.keys[leftLast]
+		n.vals[i-1] = left.vals[leftLast]
+		left.vals[leftLast] = Value{}
+		left.n--
+		n.children[i-1] = left
+		n.children[i] = c
+		return
+	}
+	if i < int(n.n) && int(n.children[i+1].n) > ordMinItems {
+		right := n.children[i+1].writable(tx)
+		c := child.writable(tx)
+		c.keys[c.n] = n.keys[i]
+		c.vals[c.n] = n.vals[i]
+		if !right.leaf {
+			c.children[c.n+1] = right.children[0]
+			copy(right.children[:right.n], right.children[1:right.n+1])
+			right.children[right.n] = nil
+		}
+		c.n++
+		n.keys[i] = right.keys[0]
+		n.vals[i] = right.vals[0]
+		copy(right.keys[:right.n-1], right.keys[1:right.n])
+		copy(right.vals[:right.n-1], right.vals[1:right.n])
+		right.n--
+		right.vals[right.n] = Value{}
+		n.children[i] = c
+		n.children[i+1] = right
+		return
+	}
+	if i > 0 {
+		left := n.children[i-1].writable(tx)
+		ln := int(left.n)
+		left.keys[ln] = n.keys[i-1]
+		left.vals[ln] = n.vals[i-1]
+		copy(left.keys[ln+1:ln+1+int(child.n)], child.keys[:child.n])
+		copy(left.vals[ln+1:ln+1+int(child.n)], child.vals[:child.n])
+		if !child.leaf {
+			copy(left.children[ln+1:ln+1+int(child.n)+1], child.children[:child.n+1])
+		}
+		left.n = uint8(ln + 1 + int(child.n))
+		copy(n.keys[i-1:n.n-1], n.keys[i:n.n])
+		copy(n.vals[i-1:n.n-1], n.vals[i:n.n])
+		copy(n.children[i:n.n], n.children[i+1:n.n+1])
+		n.vals[n.n-1] = Value{}
+		n.children[n.n] = nil
+		n.n--
+		n.children[i-1] = left
+	} else {
+		c := child.writable(tx)
+		right := n.children[1]
+		cn := int(c.n)
+		c.keys[cn] = n.keys[0]
+		c.vals[cn] = n.vals[0]
+		copy(c.keys[cn+1:cn+1+int(right.n)], right.keys[:right.n])
+		copy(c.vals[cn+1:cn+1+int(right.n)], right.vals[:right.n])
+		if !right.leaf {
+			copy(c.children[cn+1:cn+1+int(right.n)+1], right.children[:right.n+1])
+		}
+		c.n = uint8(cn + 1 + int(right.n))
+		copy(n.keys[0:n.n-1], n.keys[1:n.n])
+		copy(n.vals[0:n.n-1], n.vals[1:n.n])
+		copy(n.children[1:n.n], n.children[2:n.n+1])
+		n.vals[n.n-1] = Value{}
+		n.children[n.n] = nil
+		n.n--
+		n.children[0] = c
+	}
+}
+
+func (n *ordIntNode) foldlInt(acc int64, f func(int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, n.vals[i])
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlInt(acc, f)
+		acc = f(acc, n.vals[i])
+	}
+	return n.children[n.n].foldlInt(acc, f)
+}
+
+func (n *ordIntNode) foldlWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, Int(n.keys[i]), n.vals[i])
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlWithKey(acc, f)
+		acc = f(acc, Int(n.keys[i]), n.vals[i])
+	}
+	return n.children[n.n].foldlWithKey(acc, f)
+}
+
+func (n *ordIntNode) foldrWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+	if n.leaf {
+		for i := int(n.n) - 1; i >= 0; i-- {
+			acc = f(acc, Int(n.keys[i]), n.vals[i])
+		}
+		return acc
+	}
+	acc = n.children[n.n].foldrWithKey(acc, f)
+	for i := int(n.n) - 1; i >= 0; i-- {
+		acc = f(acc, Int(n.keys[i]), n.vals[i])
+		acc = n.children[i].foldrWithKey(acc, f)
+	}
+	return acc
+}
+
+func (n *ordIntNode) mapValues(f func(Value) Value) *ordIntNode {
+	if n == nil {
+		return nil
+	}
+	nn := &ordIntNode{n: n.n, leaf: n.leaf}
+	copy(nn.keys[:n.n], n.keys[:n.n])
+	for i := 0; i < int(n.n); i++ {
+		nn.vals[i] = f(n.vals[i])
+	}
+	if !n.leaf {
+		for i := 0; i <= int(n.n); i++ {
+			nn.children[i] = n.children[i].mapValues(f)
+		}
+	}
+	return nn
+}
+
+// --- ordValNode methods ---
+
+func (n *ordValNode) writable(tx uint64) *ordValNode {
+	if tx != 0 && n.owner == tx {
+		return n
+	}
+	c := *n
+	c.owner = tx
+	return &c
+}
+
+func (n *ordValNode) findCmp(k Value, cmp func(Value, Value) int) (int, bool) {
+	lo, hi := 0, int(n.n)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		c := cmp(k, n.items[mid].Key)
+		if c > 0 {
+			lo = mid + 1
+		} else if c < 0 {
+			hi = mid
+		} else {
+			return mid, true
+		}
+	}
+	return lo, false
+}
+
+func (n *ordValNode) findStr(k string) (int, bool) {
+	lo, hi := 0, int(n.n)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		mk := StrValue(n.items[mid].Key)
+		if mk < k {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < int(n.n) && StrValue(n.items[lo].Key) == k {
+		return lo, true
+	}
+	return lo, false
+}
+
+func (n *ordValNode) lookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
+	cur := n
+	for cur != nil {
+		i, found := cur.findCmp(k, cmp)
+		if found {
+			return cur.items[i].Val, true
+		}
+		if cur.leaf {
+			return Value{}, false
+		}
+		cur = cur.children[i]
+	}
+	return Value{}, false
+}
+
+func (n *ordValNode) lookupStr(k string) (Value, bool) {
+	cur := n
+	for cur != nil {
+		i, found := cur.findStr(k)
+		if found {
+			return cur.items[i].Val, true
+		}
+		if cur.leaf {
+			return Value{}, false
+		}
+		cur = cur.children[i]
+	}
+	return Value{}, false
+}
+
+func (n *ordValNode) insertCmp(k, v Value, cmp func(Value, Value) int, replaceKey bool, tx uint64) (*ordValNode, OrdMapItem, *ordValNode, bool) {
+	i, found := n.findCmp(k, cmp)
+	nn := n.writable(tx)
+	if found {
+		if replaceKey {
+			nn.items[i].Key = k
+		}
+		nn.items[i].Val = v
+		return nn, OrdMapItem{}, nil, true
+	}
+	var replaced bool
+	var splitItem OrdMapItem
+	var rightChild *ordValNode
+	if nn.leaf {
+		copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+		nn.items[i] = OrdMapItem{Key: k, Val: v}
+		nn.n++
+	} else {
+		var childNew *ordValNode
+		childNew, splitItem, rightChild, replaced = nn.children[i].insertCmp(k, v, cmp, replaceKey, tx)
+		nn.children[i] = childNew
+		if rightChild != nil {
+			copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+			copy(nn.children[i+2:nn.n+2], nn.children[i+1:nn.n+1])
+			nn.items[i] = splitItem
+			nn.children[i+1] = rightChild
+			nn.n++
+		}
+	}
+	if int(nn.n) > ordMaxItems {
+		up := nn.items[ordSplitMid]
+		rn := nn.n - ordSplitMid - 1
+		right := &ordValNode{owner: tx, n: rn, leaf: nn.leaf}
+		copy(right.items[:rn], nn.items[ordSplitMid+1:nn.n])
+		for j := ordSplitMid; j < int(nn.n); j++ {
+			nn.items[j] = OrdMapItem{}
+		}
+		if !nn.leaf {
+			copy(right.children[:rn+1], nn.children[ordSplitMid+1:nn.n+1])
+			for j := ordSplitMid + 1; j <= int(nn.n); j++ {
+				nn.children[j] = nil
+			}
+		}
+		nn.n = ordSplitMid
+		return nn, up, right, replaced
+	}
+	return nn, OrdMapItem{}, nil, replaced
+}
+
+func (n *ordValNode) insertStr(k string, kv, v Value, tx uint64) (*ordValNode, OrdMapItem, *ordValNode, bool) {
+	i, found := n.findStr(k)
+	nn := n.writable(tx)
+	if found {
+		nn.items[i].Val = v
+		return nn, OrdMapItem{}, nil, true
+	}
+	var replaced bool
+	var splitItem OrdMapItem
+	var rightChild *ordValNode
+	if nn.leaf {
+		copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+		nn.items[i] = OrdMapItem{Key: kv, Val: v}
+		nn.n++
+	} else {
+		var childNew *ordValNode
+		childNew, splitItem, rightChild, replaced = nn.children[i].insertStr(k, kv, v, tx)
+		nn.children[i] = childNew
+		if rightChild != nil {
+			copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+			copy(nn.children[i+2:nn.n+2], nn.children[i+1:nn.n+1])
+			nn.items[i] = splitItem
+			nn.children[i+1] = rightChild
+			nn.n++
+		}
+	}
+	if int(nn.n) > ordMaxItems {
+		up := nn.items[ordSplitMid]
+		rn := nn.n - ordSplitMid - 1
+		right := &ordValNode{owner: tx, n: rn, leaf: nn.leaf}
+		copy(right.items[:rn], nn.items[ordSplitMid+1:nn.n])
+		for j := ordSplitMid; j < int(nn.n); j++ {
+			nn.items[j] = OrdMapItem{}
+		}
+		if !nn.leaf {
+			copy(right.children[:rn+1], nn.children[ordSplitMid+1:nn.n+1])
+			for j := ordSplitMid + 1; j <= int(nn.n); j++ {
+				nn.children[j] = nil
+			}
+		}
+		nn.n = ordSplitMid
+		return nn, up, right, replaced
+	}
+	return nn, OrdMapItem{}, nil, replaced
+}
+
+func (n *ordValNode) deleteCmp(k Value, cmp func(Value, Value) int, tx uint64) (*ordValNode, bool) {
+	i, found := n.findCmp(k, cmp)
+	if n.leaf {
+		if !found {
+			return n, false
+		}
+		nn := n.writable(tx)
+		copy(nn.items[i:nn.n-1], nn.items[i+1:nn.n])
+		nn.n--
+		nn.items[nn.n] = OrdMapItem{}
+		return nn, true
+	}
+	if found {
+		nn := n.writable(tx)
+		predChild, predItem := nn.children[i].deleteMax(tx)
+		nn.items[i] = predItem
+		nn.children[i] = predChild
+		nn.rebalanceChild(i, tx)
+		return nn, true
+	}
+	childNew, deleted := n.children[i].deleteCmp(k, cmp, tx)
+	if !deleted {
+		return n, false
+	}
+	nn := n.writable(tx)
+	nn.children[i] = childNew
+	nn.rebalanceChild(i, tx)
+	return nn, true
+}
+
+func (n *ordValNode) deleteStr(k string, tx uint64) (*ordValNode, bool) {
+	i, found := n.findStr(k)
+	if n.leaf {
+		if !found {
+			return n, false
+		}
+		nn := n.writable(tx)
+		copy(nn.items[i:nn.n-1], nn.items[i+1:nn.n])
+		nn.n--
+		nn.items[nn.n] = OrdMapItem{}
+		return nn, true
+	}
+	if found {
+		nn := n.writable(tx)
+		predChild, predItem := nn.children[i].deleteMax(tx)
+		nn.items[i] = predItem
+		nn.children[i] = predChild
+		nn.rebalanceChild(i, tx)
+		return nn, true
+	}
+	childNew, deleted := n.children[i].deleteStr(k, tx)
+	if !deleted {
+		return n, false
+	}
+	nn := n.writable(tx)
+	nn.children[i] = childNew
+	nn.rebalanceChild(i, tx)
+	return nn, true
+}
+
+func (n *ordValNode) deleteMax(tx uint64) (*ordValNode, OrdMapItem) {
+	nn := n.writable(tx)
+	if nn.leaf {
+		last := int(nn.n) - 1
+		item := nn.items[last]
+		nn.items[last] = OrdMapItem{}
+		nn.n--
+		return nn, item
+	}
+	lastChild := int(nn.n)
+	childNew, item := nn.children[lastChild].deleteMax(tx)
+	nn.children[lastChild] = childNew
+	nn.rebalanceChild(lastChild, tx)
+	return nn, item
+}
+
+func (n *ordValNode) rebalanceChild(i int, tx uint64) {
+	child := n.children[i]
+	if int(child.n) >= ordMinItems {
+		return
+	}
+	if i > 0 && int(n.children[i-1].n) > ordMinItems {
+		left := n.children[i-1].writable(tx)
+		c := child.writable(tx)
+		copy(c.items[1:c.n+1], c.items[:c.n])
+		c.items[0] = n.items[i-1]
+		if !left.leaf {
+			copy(c.children[1:c.n+2], c.children[:c.n+1])
+			c.children[0] = left.children[left.n]
+			left.children[left.n] = nil
+		}
+		c.n++
+		leftLast := int(left.n) - 1
+		n.items[i-1] = left.items[leftLast]
+		left.items[leftLast] = OrdMapItem{}
+		left.n--
+		n.children[i-1] = left
+		n.children[i] = c
+		return
+	}
+	if i < int(n.n) && int(n.children[i+1].n) > ordMinItems {
+		right := n.children[i+1].writable(tx)
+		c := child.writable(tx)
+		c.items[c.n] = n.items[i]
+		if !right.leaf {
+			c.children[c.n+1] = right.children[0]
+			copy(right.children[:right.n], right.children[1:right.n+1])
+			right.children[right.n] = nil
+		}
+		c.n++
+		n.items[i] = right.items[0]
+		copy(right.items[:right.n-1], right.items[1:right.n])
+		right.n--
+		right.items[right.n] = OrdMapItem{}
+		n.children[i] = c
+		n.children[i+1] = right
+		return
+	}
+	if i > 0 {
+		left := n.children[i-1].writable(tx)
+		ln := int(left.n)
+		left.items[ln] = n.items[i-1]
+		copy(left.items[ln+1:ln+1+int(child.n)], child.items[:child.n])
+		if !child.leaf {
+			copy(left.children[ln+1:ln+1+int(child.n)+1], child.children[:child.n+1])
+		}
+		left.n = uint8(ln + 1 + int(child.n))
+		copy(n.items[i-1:n.n-1], n.items[i:n.n])
+		copy(n.children[i:n.n], n.children[i+1:n.n+1])
+		n.items[n.n-1] = OrdMapItem{}
+		n.children[n.n] = nil
+		n.n--
+		n.children[i-1] = left
+	} else {
+		c := child.writable(tx)
+		right := n.children[1]
+		cn := int(c.n)
+		c.items[cn] = n.items[0]
+		copy(c.items[cn+1:cn+1+int(right.n)], right.items[:right.n])
+		if !right.leaf {
+			copy(c.children[cn+1:cn+1+int(right.n)+1], right.children[:right.n+1])
+		}
+		c.n = uint8(cn + 1 + int(right.n))
+		copy(n.items[0:n.n-1], n.items[1:n.n])
+		copy(n.children[1:n.n], n.children[2:n.n+1])
+		n.items[n.n-1] = OrdMapItem{}
+		n.children[n.n] = nil
+		n.n--
+		n.children[0] = c
+	}
+}
+
+func (n *ordValNode) foldlInt(acc int64, f func(int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, n.items[i].Val)
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlInt(acc, f)
+		acc = f(acc, n.items[i].Val)
+	}
+	return n.children[n.n].foldlInt(acc, f)
+}
+
+func (n *ordValNode) foldlWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, n.items[i].Key, n.items[i].Val)
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlWithKey(acc, f)
+		acc = f(acc, n.items[i].Key, n.items[i].Val)
+	}
+	return n.children[n.n].foldlWithKey(acc, f)
+}
+
+func (n *ordValNode) foldrWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+	if n.leaf {
+		for i := int(n.n) - 1; i >= 0; i-- {
+			acc = f(acc, n.items[i].Key, n.items[i].Val)
+		}
+		return acc
+	}
+	acc = n.children[n.n].foldrWithKey(acc, f)
+	for i := int(n.n) - 1; i >= 0; i-- {
+		acc = f(acc, n.items[i].Key, n.items[i].Val)
+		acc = n.children[i].foldrWithKey(acc, f)
+	}
+	return acc
+}
+
+func (n *ordValNode) mapValues(f func(Value) Value) *ordValNode {
+	if n == nil {
+		return nil
+	}
+	nn := &ordValNode{n: n.n, leaf: n.leaf}
+	for i := 0; i < int(n.n); i++ {
+		nn.items[i] = OrdMapItem{Key: n.items[i].Key, Val: f(n.items[i].Val)}
+	}
+	if !n.leaf {
+		for i := 0; i <= int(n.n); i++ {
+			nn.children[i] = n.children[i].mapValues(f)
+		}
+	}
+	return nn
+}
+
+// --- Conversions between intRoot and valRoot (cold polymorphic fallback) ---
+
+func ordIntNodeToVal(n *ordIntNode, tx uint64) *ordValNode {
+	if n == nil {
+		return nil
+	}
+	vn := &ordValNode{owner: tx, n: n.n, leaf: n.leaf}
+	for i := 0; i < int(n.n); i++ {
+		vn.items[i] = OrdMapItem{Key: Int(n.keys[i]), Val: n.vals[i]}
+	}
+	if !n.leaf {
+		for i := 0; i <= int(n.n); i++ {
+			vn.children[i] = ordIntNodeToVal(n.children[i], tx)
+		}
+	}
+	return vn
+}
+
+func ordIntCmp(a, b Value) int {
+	if a.IntVal < b.IntVal {
+		return -1
+	}
+	if a.IntVal > b.IntVal {
+		return 1
+	}
+	return 0
+}
+
+func ordFloatCmp(a, b Value) int {
+	fa, fb := a.FloatVal(), b.FloatVal()
+	if fa < fb {
+		return -1
+	}
+	if fa > fb {
+		return 1
+	}
+	return 0
+}
+
+// --- High-level persistent & transient OrdMap operations ---
+
+func ordIntRootInsert(root *ordIntNode, size int, k int64, v Value, tx uint64) (*ordIntNode, int) {
+	if root == nil {
+		r := &ordIntNode{owner: tx, n: 1, leaf: true}
+		r.keys[0] = k
+		r.vals[0] = v
+		return r, 1
+	}
+	newRoot, splitK, splitV, rightNode, replaced := root.insert(k, v, tx)
+	if !replaced {
+		size++
+	}
+	if rightNode != nil {
+		nr := &ordIntNode{owner: tx, n: 1, leaf: false}
+		nr.keys[0] = splitK
+		nr.vals[0] = splitV
+		nr.children[0] = newRoot
+		nr.children[1] = rightNode
+		return nr, size
+	}
+	return newRoot, size
+}
+
+func ordIntRootDelete(root *ordIntNode, size int, k int64, tx uint64) (*ordIntNode, int, bool) {
+	if root == nil {
+		return nil, 0, false
+	}
+	newRoot, deleted := root.delete(k, tx)
+	if !deleted {
+		return root, size, false
+	}
+	if newRoot.n == 0 {
+		if !newRoot.leaf {
+			newRoot = newRoot.children[0]
+		} else {
+			newRoot = nil
+		}
+	}
+	return newRoot, size - 1, true
+}
+
+func ordValRootInsertCmp(root *ordValNode, size int, k, v Value, cmp func(Value, Value) int, replaceKey bool, tx uint64) (*ordValNode, int) {
+	if root == nil {
+		r := &ordValNode{owner: tx, n: 1, leaf: true}
+		r.items[0] = OrdMapItem{Key: k, Val: v}
+		return r, 1
+	}
+	newRoot, splitItem, rightNode, replaced := root.insertCmp(k, v, cmp, replaceKey, tx)
+	if !replaced {
+		size++
+	}
+	if rightNode != nil {
+		nr := &ordValNode{owner: tx, n: 1, leaf: false}
+		nr.items[0] = splitItem
+		nr.children[0] = newRoot
+		nr.children[1] = rightNode
+		return nr, size
+	}
+	return newRoot, size
+}
+
+func ordValRootInsertStr(root *ordValNode, size int, k string, kv, v Value, tx uint64) (*ordValNode, int) {
+	if root == nil {
+		r := &ordValNode{owner: tx, n: 1, leaf: true}
+		r.items[0] = OrdMapItem{Key: kv, Val: v}
+		return r, 1
+	}
+	newRoot, splitItem, rightNode, replaced := root.insertStr(k, kv, v, tx)
+	if !replaced {
+		size++
+	}
+	if rightNode != nil {
+		nr := &ordValNode{owner: tx, n: 1, leaf: false}
+		nr.items[0] = splitItem
+		nr.children[0] = newRoot
+		nr.children[1] = rightNode
+		return nr, size
+	}
+	return newRoot, size
+}
+
+func ordValRootDeleteCmp(root *ordValNode, size int, k Value, cmp func(Value, Value) int, tx uint64) (*ordValNode, int, bool) {
+	if root == nil {
+		return nil, 0, false
+	}
+	newRoot, deleted := root.deleteCmp(k, cmp, tx)
+	if !deleted {
+		return root, size, false
+	}
+	if newRoot.n == 0 {
+		if !newRoot.leaf {
+			newRoot = newRoot.children[0]
+		} else {
+			newRoot = nil
+		}
+	}
+	return newRoot, size - 1, true
+}
+
+func ordValRootDeleteStr(root *ordValNode, size int, k string, tx uint64) (*ordValNode, int, bool) {
+	if root == nil {
+		return nil, 0, false
+	}
+	newRoot, deleted := root.deleteStr(k, tx)
+	if !deleted {
+		return root, size, false
+	}
+	if newRoot.n == 0 {
+		if !newRoot.leaf {
+			newRoot = newRoot.children[0]
+		} else {
+			newRoot = nil
+		}
+	}
+	return newRoot, size - 1, true
+}
+
+// --- Public Int-keyed OrdMap API ---
+
+func OrdMapLookupInt(k int64, m Value) (Value, bool) {
+	om := AsOrdMap(m)
+	if om.intRoot != nil {
+		return om.intRoot.lookup(k)
+	}
+	if om.valRoot != nil {
+		return om.valRoot.lookupCmp(Int(k), ordIntCmp)
+	}
+	return Value{}, false
+}
+
+func OrdMapInsertInt(k int64, v Value, m Value) Value {
+	om := AsOrdMap(m)
+	if om.valRoot != nil {
+		nr, ns := ordValRootInsertCmp(om.valRoot, om.size, Int(k), v, ordIntCmp, false, 0)
+		return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+	}
+	nr, ns := ordIntRootInsert(om.intRoot, om.size, k, v, 0)
+	return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
+}
+
+func OrdMapDeleteInt(k int64, m Value) Value {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return m
+	}
+	if om.valRoot != nil {
+		nr, ns, del := ordValRootDeleteCmp(om.valRoot, om.size, Int(k), ordIntCmp, 0)
+		if !del {
+			return m
+		}
+		return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+	}
+	nr, ns, del := ordIntRootDelete(om.intRoot, om.size, k, 0)
+	if !del {
+		return m
+	}
+	return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
+}
+
+// OrdMapIntTx is a single-goroutine transient COW builder for Int-keyed Maps.
+// Shared nodes from the initial persistent Map are copy-on-written; nodes
+// created during this transaction are mutated in place until Finish().
+type OrdMapIntTx struct {
+	intRoot *ordIntNode
+	valRoot *ordValNode
+	size    int
+	tx      uint64
+}
+
+func OrdMapBeginInt(m Value) OrdMapIntTx {
+	om := AsOrdMap(m)
+	return OrdMapIntTx{
+		intRoot: om.intRoot,
+		valRoot: om.valRoot,
+		size:    om.size,
+		tx:      nextOrdMapTx(),
+	}
+}
+
+func (b *OrdMapIntTx) Insert(k int64, v Value) {
+	if b.valRoot != nil {
+		b.valRoot, b.size = ordValRootInsertCmp(b.valRoot, b.size, Int(k), v, ordIntCmp, false, b.tx)
+		return
+	}
+	b.intRoot, b.size = ordIntRootInsert(b.intRoot, b.size, k, v, b.tx)
+}
+
+func (b *OrdMapIntTx) Delete(k int64) {
+	if b.size == 0 {
+		return
+	}
+	if b.valRoot != nil {
+		b.valRoot, b.size, _ = ordValRootDeleteCmp(b.valRoot, b.size, Int(k), ordIntCmp, b.tx)
+		return
+	}
+	b.intRoot, b.size, _ = ordIntRootDelete(b.intRoot, b.size, k, b.tx)
+}
+
+func (b *OrdMapIntTx) Finish() Value {
+	if b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	return OrdMapVal(&OrdMap{intRoot: b.intRoot, valRoot: b.valRoot, size: b.size})
+}
+
+// --- Public String-keyed OrdMap API ---
+
+func OrdMapLookupStr(k string, m Value) (Value, bool) {
+	om := AsOrdMap(m)
+	if om.valRoot != nil {
+		return om.valRoot.lookupStr(k)
+	}
+	return Value{}, false
+}
+
+func OrdMapInsertStr(k string, v Value, m Value) Value {
+	om := AsOrdMap(m)
+	nr, ns := ordValRootInsertStr(om.valRoot, om.size, k, Str(k), v, 0)
+	return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+}
+
+func OrdMapDeleteStr(k string, m Value) Value {
+	om := AsOrdMap(m)
+	if om.valRoot == nil {
+		return m
+	}
+	nr, ns, del := ordValRootDeleteStr(om.valRoot, om.size, k, 0)
+	if !del {
+		return m
+	}
+	return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+}
+
+type OrdMapStrTx struct {
+	root *ordValNode
+	size int
+	tx   uint64
+}
+
+func OrdMapBeginStr(m Value) OrdMapStrTx {
+	om := AsOrdMap(m)
+	return OrdMapStrTx{root: om.valRoot, size: om.size, tx: nextOrdMapTx()}
+}
+
+func (b *OrdMapStrTx) Insert(k string, v Value) {
+	b.root, b.size = ordValRootInsertStr(b.root, b.size, k, Str(k), v, b.tx)
+}
+
+func (b *OrdMapStrTx) Delete(k string) {
+	if b.size == 0 {
+		return
+	}
+	b.root, b.size, _ = ordValRootDeleteStr(b.root, b.size, k, b.tx)
+}
+
+func (b *OrdMapStrTx) Finish() Value {
+	if b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	return OrdMapVal(&OrdMap{valRoot: b.root, size: b.size})
+}
+
+// --- Public Float64-keyed OrdMap API ---
+
+func OrdMapLookupNum(k float64, m Value) (Value, bool) {
+	om := AsOrdMap(m)
+	if om.valRoot != nil {
+		return om.valRoot.lookupCmp(Float(k), ordFloatCmp)
+	}
+	return Value{}, false
+}
+
+func OrdMapInsertNum(k float64, v Value, m Value) Value {
+	om := AsOrdMap(m)
+	nr, ns := ordValRootInsertCmp(om.valRoot, om.size, Float(k), v, ordFloatCmp, false, 0)
+	return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+}
+
+func OrdMapDeleteNum(k float64, m Value) Value {
+	om := AsOrdMap(m)
+	if om.valRoot == nil {
+		return m
+	}
+	nr, ns, del := ordValRootDeleteCmp(om.valRoot, om.size, Float(k), ordFloatCmp, 0)
+	if !del {
+		return m
+	}
+	return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
+}
+
+// --- Public Generic Comparator OrdMap API ---
+
+func (m *OrdMap) LookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
+	if m == nil || m.size == 0 {
+		return Value{}, false
+	}
+	if m.valRoot != nil {
+		return m.valRoot.lookupCmp(k, cmp)
+	}
+	// Polymorphic comparator on an Int-optimized tree: walk intRoot without allocating.
+	cur := m.intRoot
+	for cur != nil {
+		lo, hi := 0, int(cur.n)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			c := cmp(k, Int(cur.keys[mid]))
+			if c > 0 {
+				lo = mid + 1
+			} else if c < 0 {
+				hi = mid
+			} else {
+				return cur.vals[mid], true
+			}
+		}
+		if cur.leaf {
+			return Value{}, false
+		}
+		cur = cur.children[lo]
+	}
+	return Value{}, false
+}
+
+func (m *OrdMap) InsertCmp(k, v Value, cmp func(Value, Value) int) *OrdMap {
+	if m == nil || m.size == 0 {
+		nr, ns := ordValRootInsertCmp(nil, 0, k, v, cmp, false, 0)
+		return &OrdMap{valRoot: nr, size: ns}
+	}
+	root := m.valRoot
+	if root == nil && m.intRoot != nil {
+		root = ordIntNodeToVal(m.intRoot, 0)
+	}
+	nr, ns := ordValRootInsertCmp(root, m.size, k, v, cmp, false, 0)
+	return &OrdMap{valRoot: nr, size: ns}
+}
+
+func (m *OrdMap) DeleteCmp(k Value, cmp func(Value, Value) int) *OrdMap {
+	if m == nil || m.size == 0 {
+		return m
+	}
+	root := m.valRoot
+	if root == nil && m.intRoot != nil {
+		root = ordIntNodeToVal(m.intRoot, 0)
+	}
+	nr, ns, del := ordValRootDeleteCmp(root, m.size, k, cmp, 0)
+	if !del {
+		return m
+	}
+	return &OrdMap{valRoot: nr, size: ns}
+}
+
+func (m *OrdMap) Size() int {
+	if m == nil {
+		return 0
+	}
+	return m.size
+}
+
+func (m *OrdMap) FoldlWithKey(z Value, f func(Value, Value, Value) Value) Value {
+	if m == nil || m.size == 0 {
+		return z
+	}
+	if m.intRoot != nil {
+		return m.intRoot.foldlWithKey(z, f)
+	}
+	return m.valRoot.foldlWithKey(z, f)
+}
+
+func (m *OrdMap) FoldrWithKey(z Value, f func(Value, Value, Value) Value) Value {
+	if m == nil || m.size == 0 {
+		return z
+	}
+	if m.intRoot != nil {
+		return m.intRoot.foldrWithKey(z, f)
+	}
+	return m.valRoot.foldrWithKey(z, f)
+}
+
+func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
+	if m == nil || m.size == 0 {
+		return &ordMapEmptyInstance
+	}
+	if m.intRoot != nil {
+		return &OrdMap{intRoot: m.intRoot.mapValues(f), size: m.size}
+	}
+	return &OrdMap{valRoot: m.valRoot.mapValues(f), size: m.size}
+}
+
+func (m *OrdMap) UnionWithCmp(other *OrdMap, cmp func(Value, Value) int, combine func(Value, Value) Value, sameOrdering bool) *OrdMap {
+	if m == nil || m.size == 0 {
+		if other == nil {
+			return &ordMapEmptyInstance
+		}
+		return other
+	}
+	if other == nil || other.size == 0 {
+		return m
+	}
+	tx := nextOrdMapTx()
+	if sameOrdering && m.size <= other.size/4 {
+		root := other.valRoot
+		if root == nil && other.intRoot != nil {
+			root = ordIntNodeToVal(other.intRoot, tx)
+		}
+		size := other.size
+		m.FoldlWithKey(Value{}, func(_, k, v Value) Value {
+			if existing, ok := root.lookupCmp(k, cmp); ok {
+				root, size = ordValRootInsertCmp(root, size, k, combine(v, existing), cmp, true, tx)
+			} else {
+				root, size = ordValRootInsertCmp(root, size, k, v, cmp, false, tx)
+			}
+			return Value{}
+		})
+		return &OrdMap{valRoot: root, size: size}
+	}
+	root := m.valRoot
+	if root == nil && m.intRoot != nil {
+		root = ordIntNodeToVal(m.intRoot, tx)
+	}
+	size := m.size
+	other.FoldlWithKey(Value{}, func(_, k, v Value) Value {
+		if existing, ok := root.lookupCmp(k, cmp); ok {
+			root, size = ordValRootInsertCmp(root, size, k, combine(existing, v), cmp, false, tx)
+		} else {
+			root, size = ordValRootInsertCmp(root, size, k, v, cmp, false, tx)
+		}
+		return Value{}
+	})
+	return &OrdMap{valRoot: root, size: size}
+}
+
+func (m *OrdMap) IntersectionWithCmp(other *OrdMap, cmp func(Value, Value) int, combine func(Value, Value) Value) *OrdMap {
+	if m == nil || m.size == 0 || other == nil || other.size == 0 {
+		return &ordMapEmptyInstance
+	}
+	smaller, larger := m, other
+	swapped := false
+	if m.size > other.size {
+		smaller, larger = other, m
+		swapped = true
+	}
+	tx := nextOrdMapTx()
+	var root *ordValNode
+	size := 0
+	smaller.FoldlWithKey(Value{}, func(_, k, v Value) Value {
+		if ov, ok := larger.LookupCmp(k, cmp); ok {
+			var nv Value
+			if !swapped {
+				nv = combine(v, ov)
+			} else {
+				nv = combine(ov, v)
+			}
+			root, size = ordValRootInsertCmp(root, size, k, nv, cmp, false, tx)
+		}
+		return Value{}
+	})
+	if size == 0 {
+		return &ordMapEmptyInstance
+	}
+	return &OrdMap{valRoot: root, size: size}
+}
+
+func (m *OrdMap) DifferenceCmp(other *OrdMap, cmp func(Value, Value) int) *OrdMap {
+	if m == nil || m.size == 0 || other == nil || other.size == 0 {
+		return m
+	}
+	tx := nextOrdMapTx()
+	root := m.valRoot
+	if root == nil && m.intRoot != nil {
+		root = ordIntNodeToVal(m.intRoot, tx)
+	}
+	size := m.size
+	other.FoldlWithKey(Value{}, func(_, k, _ Value) Value {
+		root, size, _ = ordValRootDeleteCmp(root, size, k, cmp, tx)
+		return Value{}
+	})
+	if size == 0 {
+		return &ordMapEmptyInstance
+	}
+	return &OrdMap{valRoot: root, size: size}
+}
+
+func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return z
+	}
+	if om.intRoot != nil {
+		return om.intRoot.foldlInt(z, f)
+	}
+	return om.valRoot.foldlInt(z, f)
+}
+
+func OrdMapFoldlVal(m Value, z Value, f func(Value, Value) Value) Value {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return z
+	}
+	return om.FoldlWithKey(z, func(acc, _, v Value) Value { return f(acc, v) })
+}
+
+func OrdMapFoldlWithKeyVal(m Value, z Value, f func(Value, Value, Value) Value) Value {
+	return AsOrdMap(m).FoldlWithKey(z, f)
+}
+
+// ============================================================================
+// Native LazyCell & Zero-Allocation Immediate Lazy Values
+// ============================================================================
+
+type LazyCell struct {
+	fn   func() Value
+	val  Value
+	mu   sync.Mutex
+	done atomic.Uint32
+}
+
+//go:noinline
+func (c *LazyCell) forceSlow() Value {
+	c.mu.Lock()
+	if c.done.Load() == 0 {
+		fn := c.fn
+		c.val = fn()
+		c.fn = nil
+		c.done.Store(1)
+	}
+	v := c.val
+	c.mu.Unlock()
+	return v
+}
+
+func LazyDefer(fn func() Value) Value {
+	return Value{Type: TypeLazy, UnsafePtr: unsafe.Pointer(&LazyCell{fn: fn})}
+}
+
+func LazyDeferFunc(thunk Value) Value {
+	return LazyDefer(func() Value {
+		return Apply(thunk, Value{})
+	})
+}
+
+func LazyInt(v int64) Value {
+	return Value{Type: TypeLazyInt, IntVal: v}
+}
+
+func LazyFloat(v float64) Value {
+	return Value{Type: TypeLazyFloat, IntVal: int64(math.Float64bits(v))}
+}
+
+func LazyBool(v bool) Value {
+	if v {
+		return Value{Type: TypeLazyBool, IntVal: 1}
+	}
+	return Value{Type: TypeLazyBool, IntVal: 0}
+}
+
+func LazyString(v string) Value {
+	s := Str(v)
+	s.Type = TypeLazyString
+	return s
+}
+
+func LazyVal(v Value) Value {
+	switch v.Type {
+	case TypeInt:
+		return Value{Type: TypeLazyInt, IntVal: v.IntVal}
+	case TypeFloat:
+		return Value{Type: TypeLazyFloat, IntVal: v.IntVal}
+	case TypeBool:
+		return Value{Type: TypeLazyBool, IntVal: v.IntVal}
+	case TypeString:
+		v.Type = TypeLazyString
+		return v
+	default:
+		c := &LazyCell{val: v}
+		c.done.Store(1)
+		return Value{Type: TypeLazy, UnsafePtr: unsafe.Pointer(c)}
+	}
+}
+
+func LazyForce(v Value) Value {
+	switch v.Type {
+	case TypeLazy:
+		c := (*LazyCell)(v.UnsafePtr)
+		if c.done.Load() != 0 {
+			return c.val
+		}
+		return c.forceSlow()
+	case TypeLazyInt:
+		return Value{Type: TypeInt, IntVal: v.IntVal}
+	case TypeLazyFloat:
+		return Value{Type: TypeFloat, IntVal: v.IntVal}
+	case TypeLazyBool:
+		return Value{Type: TypeBool, IntVal: v.IntVal}
+	case TypeLazyString:
+		v.Type = TypeString
+		return v
+	default:
+		return Apply(v, Value{})
+	}
+}
+
+func ordAlwaysGT(_, _ Value) int { return 1 }
+
+func OrdMapFilterKeys(m Value, pred func(Value) bool) Value {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return OrdMapEmptyVal
+	}
+	tx := nextOrdMapTx()
+	if om.intRoot != nil {
+		var root *ordIntNode
+		size := 0
+		om.intRoot.foldlWithKey(Value{}, func(_, k, v Value) Value {
+			if pred(k) {
+				root, size = ordIntRootInsert(root, size, k.IntVal, v, tx)
+			}
+			return Value{}
+		})
+		if size == 0 {
+			return OrdMapEmptyVal
+		}
+		return OrdMapVal(&OrdMap{intRoot: root, size: size})
+	}
+	var root *ordValNode
+	size := 0
+	om.valRoot.foldlWithKey(Value{}, func(_, k, v Value) Value {
+		if pred(k) {
+			root, size = ordValRootInsertCmp(root, size, k, v, ordAlwaysGT, false, tx)
+		}
+		return Value{}
+	})
+	if size == 0 {
+		return OrdMapEmptyVal
+	}
+	return OrdMapVal(&OrdMap{valRoot: root, size: size})
+}
+
+func OrdMapKeys(m Value) []Value {
+	om := AsOrdMap(m)
+	res := make([]Value, 0, om.size)
+	om.FoldlWithKey(Value{}, func(_, k, _ Value) Value {
+		res = append(res, k)
+		return Value{}
+	})
+	return res
+}
+
+func OrdMapValues(m Value) []Value {
+	om := AsOrdMap(m)
+	res := make([]Value, 0, om.size)
+	om.FoldlWithKey(Value{}, func(_, _, v Value) Value {
+		res = append(res, v)
+		return Value{}
+	})
+	return res
+}
+
+// ============================================================================
+// Direct Builder Formatters for Closed-Record Show & ASCII-Fast CU Length
+// ============================================================================
+
+func AppendShowInt(b *strings.Builder, n int64) {
+	var buf [24]byte
+	b.Write(strconv.AppendInt(buf[:0], n, 10))
+}
+
+func AppendShowBool(b *strings.Builder, v bool) {
+	if v {
+		b.WriteString("true")
+	} else {
+		b.WriteString("false")
+	}
+}
+
+func AppendShowChar(b *strings.Builder, c string) {
+	b.WriteByte('\'')
+	b.WriteString(c)
+	b.WriteByte('\'')
+}
+
+func AppendShowNumber(b *strings.Builder, n float64) {
+	if n == 0 {
+		b.WriteString("0.0")
+		return
+	}
+	if math.IsNaN(n) {
+		b.WriteString("NaN")
+		return
+	}
+	if math.IsInf(n, 1) {
+		b.WriteString("Infinity")
+		return
+	}
+	if math.IsInf(n, -1) {
+		b.WriteString("-Infinity")
+		return
+	}
+	absN := math.Abs(n)
+	var buf [32]byte
+	if absN >= 1e21 || absN < 1e-6 {
+		out := strconv.AppendFloat(buf[:0], n, 'e', -1, 64)
+		idx := -1
+		for i, c := range out {
+			if c == 'e' {
+				idx = i
+				break
+			}
+		}
+		b.Write(out[:idx+2])
+		exp := out[idx+2:]
+		for len(exp) > 0 && exp[0] == '0' {
+			exp = exp[1:]
+		}
+		b.Write(exp)
+		return
+	}
+	out := strconv.AppendFloat(buf[:0], n, 'f', -1, 64)
+	hasDot := false
+	for _, c := range out {
+		if c == '.' {
+			hasDot = true
+			break
+		}
+	}
+	b.Write(out)
+	if !hasDot {
+		b.WriteString(".0")
+	}
+}
+
+func AppendShowString(b *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 0x20 && c < 0x7f) || c == '\n' || c == '\r' || c == '\t') {
+			b.WriteString(strconv.Quote(s))
+			return
+		}
+	}
+	b.WriteByte('"')
+	start := 0
+	for i := 0; i < len(s); i++ {
+		var esc byte
+		switch s[i] {
+		case '"':
+			esc = '"'
+		case '\\':
+			esc = '\\'
+		case '\n':
+			esc = 'n'
+		case '\r':
+			esc = 'r'
+		case '\t':
+			esc = 't'
+		default:
+			continue
+		}
+		if i > start {
+			b.WriteString(s[start:i])
+		}
+		b.WriteByte('\\')
+		b.WriteByte(esc)
+		start = i + 1
+	}
+	if start < len(s) {
+		b.WriteString(s[start:])
+	}
+	b.WriteByte('"')
+}
+
+func StringLengthCU(s string) int64 {
+	if firstNonASCIIPrefix(s) == len(s) {
+		return int64(len(s))
+	}
+	units := int64(0)
+	for i := 0; i < len(s); {
+		if s[i] < 0x80 {
+			units++
+			i++
+			continue
+		}
+		if len(s)-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			units++
+			i += 3
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r > 0xffff {
+			units += 2
+		} else {
+			units++
+		}
+		i += size
+	}
+	return units
+}
+
+// ============================================================================
+// Zero-Copy Borrowed String/Float Arrays & Fast Exact Int/Number Parsers
+// ============================================================================
+
+func BorrowStringArray(arr Value) []string {
+	if arr.Type == TypeStringArray {
+		if arr.UnsafePtr == nil {
+			return make([]string, 0)
+		}
+		return *(*[]string)(arr.UnsafePtr)
+	}
+	return UnboxStringArray(arr)
+}
+
+func BorrowFloatArray(arr Value) []float64 {
+	if arr.Type == TypeFloatArray {
+		if arr.UnsafePtr == nil {
+			return make([]float64, 0)
+		}
+		return *(*[]float64)(arr.UnsafePtr)
+	}
+	return UnboxFloatArray(arr)
+}
+
+func ParseInt32(s string) (int64, bool) {
+	n := len(s)
+	if n == 0 {
+		return 0, false
+	}
+	i := 0
+	neg := false
+	if s[0] == '-' {
+		neg = true
+		i = 1
+	} else if s[0] == '+' {
+		i = 1
+	}
+	if i >= n {
+		return 0, false
+	}
+	var acc uint64
+	for ; i < n; i++ {
+		d := s[i] - '0'
+		if d > 9 {
+			return 0, false
+		}
+		acc = acc*10 + uint64(d)
+		if acc > 2147483648 {
+			return 0, false
+		}
+	}
+	if neg {
+		if acc > 2147483648 {
+			return 0, false
+		}
+		return -int64(acc), true
+	}
+	if acc > 2147483647 {
+		return 0, false
+	}
+	return int64(acc), true
+}
+
+func ParseInt32Radix(radix int64, s string) (int64, bool) {
+	if radix == 10 {
+		return ParseInt32(s)
+	}
+	if radix < 2 || radix > 36 || len(s) == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(s, int(radix), 32)
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+var pow10Exact = [23]float64{
+	1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10,
+	1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+}
+
+func ParseNumber(s string) (float64, bool) {
+	n := len(s)
+	if n == 0 {
+		return 0, false
+	}
+	i := 0
+	neg := false
+	if s[0] == '-' {
+		neg = true
+		i = 1
+	} else if s[0] == '+' {
+		i = 1
+	}
+	if i >= n {
+		return 0, false
+	}
+	// Quick invalid first character rejection (avoids strconv.NumError heap alloc)
+	c0 := s[i]
+	if (c0 < '0' || c0 > '9') && c0 != '.' {
+		return 0, false
+	}
+
+	var mant uint64
+	sigDigits := 0
+	totalDigits := 0
+	fracDigits := 0
+	seenDot := false
+	exact := true
+
+	for i < n {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			totalDigits++
+			d := uint64(c - '0')
+			if sigDigits > 0 || d != 0 {
+				sigDigits++
+				if sigDigits <= 15 {
+					mant = mant*10 + d
+				} else {
+					exact = false
+				}
+			}
+			if seenDot {
+				if sigDigits <= 15 {
+					fracDigits++
+				} else {
+					exact = false
+				}
+			}
+			i++
+		} else if c == '.' && !seenDot {
+			seenDot = true
+			i++
+		} else {
+			break
+		}
+	}
+
+	if totalDigits == 0 {
+		return 0, false
+	}
+
+	expVal := 0
+	if i < n && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		expNeg := false
+		if i < n && (s[i] == '-' || s[i] == '+') {
+			expNeg = s[i] == '-'
+			i++
+		}
+		if i >= n || s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+		for i < n && s[i] >= '0' && s[i] <= '9' {
+			if expVal < 10000 {
+				expVal = expVal*10 + int(s[i]-'0')
+			}
+			i++
+		}
+		if expNeg {
+			expVal = -expVal
+		}
+	}
+
+	if i != n {
+		return 0, false
+	}
+
+	if exact {
+		if mant == 0 {
+			if neg {
+				return math.Copysign(0, -1), true
+			}
+			return 0, true
+		}
+		exp10 := expVal - fracDigits
+		if exp10 >= 0 && exp10 <= 22 {
+			v := float64(mant) * pow10Exact[exp10]
+			if neg {
+				v = -v
+			}
+			return v, true
+		}
+		if exp10 < 0 && exp10 >= -22 {
+			v := float64(mant) / pow10Exact[-exp10]
+			if neg {
+				v = -v
+			}
+			return v, true
+		}
+	}
+
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return v, true
+}
+
+func intClampFloat(v float64) int64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	if v >= 2147483647.0 {
+		return 2147483647
+	}
+	if v <= -2147483648.0 {
+		return -2147483648
+	}
+	return int64(int32(v))
+}
+
+func IntFloor(n float64) int64 {
+	return intClampFloat(math.Floor(n))
+}
+
+func IntCeil(n float64) int64 {
+	return intClampFloat(math.Ceil(n))
+}
+
+func IntRound(n float64) int64 {
+	return intClampFloat(math.Round(n))
 }

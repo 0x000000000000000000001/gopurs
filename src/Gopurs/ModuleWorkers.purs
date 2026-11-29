@@ -1,4 +1,4 @@
-module Gopurs.ModuleWorkers (declaration) where
+module Gopurs.ModuleWorkers (declaration, boxedWrapper) where
 
 import Prelude
 import Data.Array as Array
@@ -20,6 +20,7 @@ import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, curriedFunction, loopParameters, namedParameters)
 import Gopurs.Printer (printGoExpr)
 import Gopurs.Int32Loops as Int32Loops
+import Gopurs.SlabLoops as SlabLoops
 import Gopurs.AffineLoops as AffineLoops
 import Gopurs.RecordAffineLoops as RecordAffineLoops
 import Gopurs.ArraySnoc as ArraySnoc
@@ -27,6 +28,7 @@ import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.ListFilter as ListFilter
 import Gopurs.Int32Recursion as Int32Recursion
 import Gopurs.TailAddLoops as TailAddLoops
+import Gopurs.CpsDefunc as CpsDefunc
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 
 type Worker =
@@ -48,7 +50,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
       Nothing -> [])
     expectedBodyType = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
     loop = if isSelfRecursive then
-      [ { ident: fn.ident, loopParams: map fst (loopParameters params), goTypes: map snd params } ]
+      [ { ident: fn.ident, loopLabel: fn.ident, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
       else []
     workerContext = context
       { depth = 0
@@ -64,7 +66,9 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
       Just signature -> signature.fRet
       Nothing -> TypeValue
     tailAdd = if isSelfRecursive then
-      TailAddLoops.worker translate workerContext fn.ident params resultType fn.body
+      case TailAddLoops.worker translate workerContext fn.ident params resultType fn.body of
+        Just loopBody -> Just loopBody
+        Nothing -> CpsDefunc.worker translate workerContext fn.ident params resultType fn.body
       else Nothing
     body boxed = case tailAdd of
       Just loopBody -> loopBody
@@ -86,7 +90,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
         in if isSelfRecursive then
           let
             looped = AffineLoops.wrap translate workerContext (AffineLoops.globalTarget modNameStr fn.ident) params resultType fn.body
-              (Int32Loops.loop fn.ident params resultType guardedStatements)
+              (SlabLoops.optimize (Int32Loops.loop fn.ident params resultType guardedStatements))
           in case if boxed then Nothing else FunctionFusion.iteratorWorkerGuard fn.ident params resultType fn.body of
             Just guardStmt -> GoBlock [ guardStmt, looped ]
             Nothing -> looped

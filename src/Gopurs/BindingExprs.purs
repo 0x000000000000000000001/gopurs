@@ -26,6 +26,7 @@ import Gopurs.LocalWorkers as LocalWorkers
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.ArrayTraverseFold as ArrayTraverseFold
 import Gopurs.StringSplitFold as StringSplitFold
+import Gopurs.LazyOps as LazyOps
 import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..))
@@ -38,11 +39,13 @@ nonRecursive translate context nextId mbIdent lvl binding body =
     Just result -> result
     Nothing -> case StringSplitFold.emit translate context nextId mbIdent lvl binding body of
       Just result -> result
-      Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
+      Nothing -> case LazyOps.fuseLet translate context nextId mbIdent lvl binding body of
         Just result -> result
-        Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+        Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
           Just result -> result
-          Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+          Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+            Just result -> result
+            Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
 
 nonRecursiveBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNameStr, moduleFunctions, bound } nextId mbIdent lvl binding body =
@@ -87,6 +90,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
           actualGoType = fromMaybe
             ( if expectedGoTypeFromAst == TypeValue
                 || (resBinding.exprType == TypeValue && isCompositeGoType expectedGoTypeFromAst)
+                || isSameAdtStructValue expectedGoTypeFromAst resBinding.exprType
               then resBinding.exprType
               else expectedGoTypeFromAst
             )
@@ -155,7 +159,7 @@ recursive translate context@{ metadata, depth, modNameStr, recVars, moduleFuncti
                   ( \acc worker ->
                       let
                         { oldName, newName, params } = worker
-                        currentLoopCtx = [ { ident: newName, loopParams: map fst (loopParameters params), goTypes: map snd params } ]
+                        currentLoopCtx = [ { ident: newName, loopLabel: newName, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
                         -- Peer bindings keep the provisional view; only the function
                         -- table sees results inferred for earlier bodies in the group.
                         loopBound = bindParameters params published.bound
@@ -278,3 +282,7 @@ initializeRecursiveValues translate context@{ codegenStateRef, modNameStr, depth
     result = translate (context { depth = depth + 1, bound = allocated.newBound, tcoIdent = Nothing }) initialized.nextId body
   in
     { stmts: foldMap StmtLeaf declarations <> initialized.stmts <> result.stmts, expr: result.expr, exprType: result.exprType, nextId: result.nextId }
+
+isSameAdtStructValue :: GoType -> GoType -> Boolean
+isSameAdtStructValue (TypeStructPointer { fullName }) (TypeStructValue adtName _) = fullName == adtName
+isSameAdtStructValue _ _ = false

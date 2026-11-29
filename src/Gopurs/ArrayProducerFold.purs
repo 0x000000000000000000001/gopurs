@@ -12,6 +12,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.ArrayIndexedFold (readOnlyScalar, scalarType)
+import Gopurs.ArrayOps as ArrayOps
 import Gopurs.ArraySort as ArraySort
 import Gopurs.IndexedAddLanes as IndexedAddLanes
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
@@ -28,13 +29,17 @@ import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Array, Boolean, Int), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..))
 
 data ProducerPlan
   = ConcatPlan (Array TcoExpr)
   | MapPlan (Array TcoExpr)
   | FilterPlan (Array TcoExpr)
   | SortPlan (Array TcoExpr)
+  | EnumFromToPlan TcoExpr TcoExpr
+  | UnfoldrPlan String ArrayOps.UnfoldStepPlan TcoExpr
+  | MapMaybePlan String ArrayOps.MapMaybePlan TcoExpr
+  | ConcatManyPlan TcoExpr
 
 data SourceKind
   = SrcInt32
@@ -55,6 +60,10 @@ emit translate context nextId descriptor producer = do
       MapPlan args -> args
       FilterPlan args -> args
       SortPlan args -> args
+      EnumFromToPlan fromArg toArg -> [ fromArg, toArg ]
+      UnfoldrPlan _ _ initArg -> [ initArg ]
+      MapMaybePlan _ _ arrArg -> [ arrArg ]
+      ConcatManyPlan xssArg -> [ xssArg ]
     -- Imported levels are alpha-renamed independently for every insertion.
     -- The closed callback has no free references to reinterpret in this module.
     start = max (maximumLevel (neutral producer)) (maximumLevel descriptor.callback) + nextId + 1
@@ -354,30 +363,202 @@ emit translate context nextId descriptor producer = do
       Just _, ConcatPlan _ -> true
       Just _, FilterPlan _ -> true
       Just _, SortPlan _ -> true
+      Just _, EnumFromToPlan _ _ -> true
+      Just _, UnfoldrPlan _ _ _ -> true
+      Just _, MapMaybePlan _ _ _ -> true
+      Just _, ConcatManyPlan _ -> true
       Just _, MapPlan args -> case Array.head args of
         Just mapper -> IndexedAddLanes.eligible mapper foldedCallback
         Nothing -> false
       Nothing, _ -> false
     contribDecl = case contribLambda of
-      Just c | usesContrib -> [ GoAssign contribName c.expr ]
+      Just c | usesContrib -> case plan, inlineContrib32 SrcInt64 of
+        EnumFromToPlan _ _, Just _ -> []
+        UnfoldrPlan _ _ _, Just _ -> []
+        MapMaybePlan _ _ _, Just _ -> []
+        _, _ -> [ GoAssign contribName c.expr ]
       _ -> []
     foldDecl = case plan, contribLambda of
       FilterPlan _, Just _ -> []
+      EnumFromToPlan _ _, Just _ -> []
+      UnfoldrPlan _ _ _, Just _ -> []
+      MapMaybePlan _ _ _, Just _ -> []
       _, _ -> [ GoAssign callbackName folding.expr ]
     leftLengthExpr = case argType 0 of
       TypeNativeArray _ -> GoCall (GoVar "len") [ GoVar (argName 0) ]
       _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar (argName 0) ]
-    loopStmts = case plan of
-      MapPlan _ -> withIntSource 1 mappedLoop
-      FilterPlan _ -> withIntSource 1 filterBody
-      SortPlan _ -> withIntSource 0 sortLoop
-      ConcatPlan _ ->
-        [ GoAssign offsetName leftLengthExpr ]
+    yieldStep elemExpr = case inlineContrib32 SrcInt64 of
+      Just step32 ->
+        [ GoMutate resultName (GoBinOp "+" (GoVar resultName) (GoCall (GoVar "int64") [ step32 (GoVar outIndexName) elemExpr ]))
+        , GoMutate outIndexName (GoBinOp "+" (GoVar outIndexName) (rawGo "int64(1)"))
+        ]
+      Nothing -> case contribLambda of
+        Just _ ->
+          [ GoMutate resultName (GoBinOp "+" (GoVar resultName) (GoCall (GoVar contribName) [ GoVar outIndexName, elemExpr ]))
+          , GoMutate outIndexName (GoBinOp "+" (GoVar outIndexName) (rawGo "int64(1)"))
+          ]
+        Nothing ->
+          [ GoMutate resultName (GoCall (GoVar callbackName) [ GoVar outIndexName, GoVar resultName, elemExpr ])
+          , GoMutate outIndexName (GoBinOp "+" (GoVar outIndexName) (rawGo "int64(1)"))
+          ]
+    wrapContrib = case contribLambda of
+      Just _ ->
+        [ GoIfElse (GoBinOp ">" (GoVar outIndexName) (rawGo "int64(0)"))
+            [ GoMutate resultName (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resultName ] ]) ] []
+        ]
+      Nothing -> []
+    enumFromToStmts =
+      let
+        fromName = variable "from"
+        toName = variable "to"
+        curName = variable "cur"
+      in
+        [ GoAssign fromName (integer (arg 0) (argType 0))
+        , GoAssign toName (integer (arg 1) (argType 1))
+        , GoAssign outIndexName (rawGo "int64(0)")
+        , GoIfElse (GoBinOp "<=" (GoVar fromName) (GoVar toName))
+            [ GoForRange (curName <> " := " <> fromName <> "; " <> curName <> " <= " <> toName <> "; " <> curName <> "++")
+                (yieldStep (GoVar curName))
+            ]
+            [ GoForRange (curName <> " := " <> fromName <> "; " <> curName <> " >= " <> toName <> "; " <> curName <> "--")
+                (yieldStep (GoVar curName))
+            ]
+        ] <> wrapContrib
+    emitUnfoldFold ctx nid stateName stateGoTy = case _ of
+      ArrayOps.USStop -> { stmts: [ rawGo "break" ], nextId: nid }
+      ArrayOps.USYield elemExpr nextExpr ->
+        let rE = translate (childContext ctx Nothing) nid elemExpr
+            rN = translate (childContext ctx Nothing) rE.nextId nextExpr
+            eVal = integer rE.expr rE.exprType
+            nVal = coerceGoExpr context.codegenStateRef context.modNameStr rN.expr rN.exprType stateGoTy
+        in { stmts: flattenStmts rE.stmts <> flattenStmts rN.stmts <> yieldStep eVal <> [ GoMutate stateName nVal ]
+           , nextId: rN.nextId
+           }
+      ArrayOps.USYieldLast elemExpr ->
+        let rE = translate (childContext ctx Nothing) nid elemExpr
+            eVal = integer rE.expr rE.exprType
+        in { stmts: flattenStmts rE.stmts <> yieldStep eVal <> [ rawGo "break" ]
+           , nextId: rE.nextId
+           }
+      ArrayOps.USFail msg -> { stmts: [ GoCall (GoVar "panic") [ GoString msg ] ], nextId: nid }
+      ArrayOps.USLet ident lvl val bodyExpr ->
+        let r = translate (childContext ctx Nothing) nid val
+            origKey = localId ident lvl
+            vName = origKey <> "_apuf_" <> show r.nextId
+            bound' = Map.insert origKey { name: vName, goType: r.exprType } ctx.bound
+            rest = emitUnfoldFold (ctx { bound = bound' }) (r.nextId + 1) stateName stateGoTy bodyExpr
+        in { stmts: flattenStmts r.stmts <> [ GoAssign vName r.expr ] <> rest.stmts, nextId: rest.nextId }
+      ArrayOps.USBranch branches def ->
+        let
+          buildChain idx curNid = case Array.index branches idx of
+            Nothing -> emitUnfoldFold ctx curNid stateName stateGoTy def
+            Just (Tuple cond bodyExpr) ->
+              let tc = translate (childContext ctx Nothing) curNid cond
+                  tb = emitUnfoldFold ctx tc.nextId stateName stateGoTy bodyExpr
+                  elseRes = buildChain (idx + 1) tb.nextId
+              in { stmts: flattenStmts tc.stmts <>
+                    [ GoIfElse (coerceGoExpr context.codegenStateRef context.modNameStr tc.expr tc.exprType TypeBool) tb.stmts elseRes.stmts ]
+                 , nextId: elseRes.nextId
+                 }
+        in buildChain 0 nid
+    emitMapMaybeFold ctx nid tag = case _ of
+      ArrayOps.MMNothing -> { stmts: [], nextId: nid }
+      ArrayOps.MMJust val ->
+        let r = translate (childContext ctx Nothing) nid val
+            eVal = integer r.expr r.exprType
+        in { stmts: flattenStmts r.stmts <> yieldStep eVal, nextId: r.nextId }
+      ArrayOps.MMFail msg -> { stmts: [ GoCall (GoVar "panic") [ GoString msg ] ], nextId: nid }
+      ArrayOps.MMLet ident lvl val bodyExpr ->
+        let r = translate (childContext ctx Nothing) nid val
+            origKey = localId ident lvl
+            vName = origKey <> "_apmm_" <> tag <> "_" <> show r.nextId
+            bound' = Map.insert origKey { name: vName, goType: r.exprType } ctx.bound
+            rest = emitMapMaybeFold (ctx { bound = bound' }) (r.nextId + 1) tag bodyExpr
+        in { stmts: flattenStmts r.stmts <> [ GoAssign vName r.expr ] <> rest.stmts, nextId: rest.nextId }
+      ArrayOps.MMBranch branches def ->
+        let
+          buildChain idx curNid = case Array.index branches idx of
+            Nothing -> emitMapMaybeFold ctx curNid tag def
+            Just (Tuple cond bodyExpr) ->
+              let tc = translate (childContext ctx Nothing) curNid cond
+                  tb = emitMapMaybeFold ctx tc.nextId tag bodyExpr
+                  elseRes = buildChain (idx + 1) tb.nextId
+              in { stmts: flattenStmts tc.stmts <>
+                    [ GoIfElse (coerceGoExpr context.codegenStateRef context.modNameStr tc.expr tc.exprType TypeBool) tb.stmts elseRes.stmts ]
+                 , nextId: elseRes.nextId
+                 }
+        in buildChain 0 nid
+    concatManyStmts =
+      let
+        outerName = variable "outer"
+        subName = variable "sub"
+        sub32 = variable "sub32"
+        sub64 = variable "sub64"
+        subVal = variable "subVal"
+        outerExpr = case argType 0 of
+          TypeNativeArray TypeValue -> arg 0
+          _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ arg 0 ]
+      in
+        [ GoAssign offsetName (GoInt 0)
+        , GoAssign outerName outerExpr
+        , GoForRange ("_, " <> subName <> " := range " <> outerName)
+            [ GoIfElse (rawGo (subName <> ".UnsafePtr == nil")) [ rawGo "continue" ] []
+            , GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                ([ GoAssign sub32 (rawGo ("*(*[]int32)(" <> subName <> ".UnsafePtr)")) ]
+                  <> concatLoop { target: sub32, kind: SrcInt32 } "laneM32" (Just (GoVar offsetName)) (GoVar offsetName)
+                  <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub32 ])) ])
+                [ GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeIntArray"))
+                    ([ GoAssign sub64 (rawGo ("*(*[]int64)(" <> subName <> ".UnsafePtr)")) ]
+                      <> concatLoop { target: sub64, kind: SrcInt64 } "laneM64" (Just (GoVar offsetName)) (GoVar offsetName)
+                      <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub64 ])) ])
+                    ([ GoAssign subVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar subName ]) ]
+                      <> concatLoop { target: subVal, kind: SrcValue } "laneMV" (Just (GoVar offsetName)) (GoVar offsetName)
+                      <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar subVal ])) ])
+                ]
+            ]
+        ]
+    Tuple loopStmts finalNextId = case plan of
+      MapPlan _ -> Tuple (withIntSource 1 mappedLoop) (nextAfterContrib + 1)
+      FilterPlan _ -> Tuple (withIntSource 1 filterBody) (nextAfterContrib + 1)
+      SortPlan _ -> Tuple (withIntSource 0 sortLoop) (nextAfterContrib + 1)
+      ConcatPlan _ -> Tuple
+        ([ GoAssign offsetName leftLengthExpr ]
           <> withIntSource 0 (\src -> concatLoop src "laneL" Nothing (GoInt 0))
-          <> withIntSource 1 (\src -> concatLoop src "laneR" (Just (GoVar offsetName)) (GoVar offsetName))
+          <> withIntSource 1 (\src -> concatLoop src "laneR" (Just (GoVar offsetName)) (GoVar offsetName)))
+        (nextAfterContrib + 1)
+      EnumFromToPlan _ _ -> Tuple enumFromToStmts (nextAfterContrib + 1)
+      UnfoldrPlan paramKey stepPlan _ ->
+        let
+          stateName = variable "ufState"
+          stateGoTy = argType 0
+          bodyBound = Map.insert paramKey { name: stateName, goType: stateGoTy } context.bound
+          emitted = emitUnfoldFold (context { bound = bodyBound }) (nextAfterContrib + 1) stateName stateGoTy stepPlan
+        in Tuple
+          ([ GoAssign stateName (arg 0)
+           , GoAssign outIndexName (rawGo "int64(0)")
+           , GoFor (variable "ufLoop") emitted.stmts
+           ] <> wrapContrib)
+          emitted.nextId
+      MapMaybePlan paramKey mmPlan _ ->
+        let
+          renderMM sourceInfo =
+            let
+              tag = case sourceInfo.kind of
+                SrcInt32 -> "i32"
+                SrcInt64 -> "i64"
+                SrcValue -> "val"
+              bodyBound = Map.insert paramKey { name: itemName, goType: TypeInt64 } context.bound
+              emitted = emitMapMaybeFold (context { bound = bodyBound }) (nextAfterContrib + 1) tag mmPlan
+            in
+              [ GoAssign outIndexName (rawGo "int64(0)")
+              , GoForRange ("_, " <> valueName <> " := range " <> sourceInfo.target)
+                  ([ GoAssign itemName (elemInt64 (GoVar valueName) sourceInfo.kind) ] <> emitted.stmts)
+              ] <> wrapContrib
+        in Tuple (withIntSource 0 renderMM) (nextAfterContrib + 64)
+      ConcatManyPlan _ -> Tuple concatManyStmts (nextAfterContrib + 1)
     body = foldDecl <> contribDecl <> [ GoAssign resultName (GoCall (GoVar "int64") [ GoInt descriptor.seed ]) ] <> loopStmts
   pure { stmts: captured.stmts, expr: GoCall (GoFuncLit [] body (GoVar resultName) TypeInt64) []
-       , exprType: TypeInt64, nextId: nextAfterContrib + 1 }
+       , exprType: TypeInt64, nextId: finalNextId }
   where
   integer expression from = coerceGoExpr context.codegenStateRef context.modNameStr expression from TypeInt64
 
@@ -395,45 +576,102 @@ recognizeProducer producer = case unwrapTcoExpr producer of
     { lt, eq, gt } <- ArraySort.staticOrderingConversion conversion
     guard (lt < 0 && eq == 0 && gt > 0)
     pure (SortPlan [ input ])
+  UncurriedApp fn [ _, _, _, _, stepArg, initArg ] -> do
+    target <- qualifiedTarget fn
+    isUnfold1 <-
+      if target.mbMod == Just (ModuleName "Data.Unfoldable") && target.name == "unfoldrArrayImpl" then Just false
+      else if target.mbMod == Just (ModuleName "Data.Unfoldable1") && target.name == "unfoldr1ArrayImpl" then Just true
+      else Nothing
+    recognizeUnfoldStep isUnfold1 stepArg initArg
   _ -> do
     guard (onlyCurried producer)
     let Tuple function spine = collectGoSpine producer
-    target <- qualifiedTarget function
     let arguments = getGoSpineArgs spine
-    if target.mbMod == Just (ModuleName "Data.Semigroup") && target.name == "concatArray" then do
-      guard (Array.length arguments == 2)
-      pure (ConcatPlan arguments)
-    else if target.mbMod == Just (ModuleName "Data.Functor") && target.name == "arrayMap" then do
-      guard (Array.length arguments == 2)
-      callback <- Array.head arguments
-      signature <- extractFuncType callback
-      guard (signature.fArgs == [ Int ] && signature.fRet == Int && closedPrimitiveCallback 1 (neutral callback))
-      case unwrapTcoExpr callback of
-        Abs parameters body -> do
-          let grouped = collectCurriedAbs parameters body
-          guard (NEA.length grouped.args == 1 && readOnlyScalar (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
-          pure (MapPlan arguments)
-        _ -> Nothing
-    else if target.mbMod == Just (ModuleName "Data.Array") && target.name == "filter" then do
-      guard (Array.length arguments == 2)
-      predicate <- Array.head arguments
-      guard (scalarPredicate predicate)
-      pure (FilterPlan arguments)
-    else if target.mbMod == Just (ModuleName "Data.Array") && (target.name == "sortBy" || String.indexOf (Pattern "sortBy__") target.name == Just 0) then do
-      guard (Array.length arguments == 2)
-      comparator <- Array.head arguments
-      guard (ArraySort.intComparator comparator)
-      input <- Array.index arguments 1
-      pure (SortPlan [ input ])
-    else if target.mbMod == Just (ModuleName "Data.Array") && target.name == "sort" then do
-      guard (Array.length arguments == 2)
-      dictionary <- Array.head arguments
-      guard (case qualifiedTarget dictionary of
-        Just d -> d.mbMod == Just (ModuleName "Data.Ord") && d.name == "ordInt"
-        Nothing -> false)
-      input <- Array.index arguments 1
-      pure (SortPlan [ input ])
-    else Nothing
+    case unwrapTcoExpr function, arguments of
+      Accessor dict (GetProp "unfoldr"), [ stepArg, initArg ] | isNamed "Data.Unfoldable" "unfoldableArray" dict ->
+        recognizeUnfoldStep false stepArg initArg
+      Accessor dict (GetProp "unfoldr1"), [ stepArg, initArg ] | isNamed "Data.Unfoldable1" "unfoldable1Array" dict ->
+        recognizeUnfoldStep true stepArg initArg
+      _, _ -> do
+        target <- qualifiedTarget function
+        if target.mbMod == Just (ModuleName "Data.Semigroup") && target.name == "concatArray" then do
+          guard (Array.length arguments == 2)
+          pure (ConcatPlan arguments)
+        else if target.mbMod == Just (ModuleName "Data.Array") && hasPrefix "concat" target.name then do
+          guard (Array.length arguments == 1)
+          xssArg <- Array.head arguments
+          pure (ConcatManyPlan xssArg)
+        else if target.mbMod == Just (ModuleName "Data.Enum") && hasPrefix "enumFromTo" target.name then
+          case arguments of
+            [ a, b ] -> pure (EnumFromToPlan a b)
+            [ enumDict, unfoldDict, a, b ]
+              | isNamed "Data.Enum" "enumInt" enumDict
+              && (isNamed "Data.Unfoldable1" "unfoldable1Array" unfoldDict || isNamed "Data.Unfoldable" "unfoldableArray" unfoldDict) ->
+                pure (EnumFromToPlan a b)
+            _ -> Nothing
+        else if target.mbMod == Just (ModuleName "Data.Unfoldable") && hasPrefix "unfoldr" target.name then
+          case arguments of
+            [ dict, stepArg, initArg ] | isNamed "Data.Unfoldable" "unfoldableArray" dict ->
+              recognizeUnfoldStep false stepArg initArg
+            [ _, _, _, _, stepArg, initArg ] | target.name == "unfoldrArrayImpl" ->
+              recognizeUnfoldStep false stepArg initArg
+            _ -> Nothing
+        else if target.mbMod == Just (ModuleName "Data.Unfoldable1") && hasPrefix "unfoldr1" target.name then
+          case arguments of
+            [ dict, stepArg, initArg ] | isNamed "Data.Unfoldable1" "unfoldable1Array" dict ->
+              recognizeUnfoldStep true stepArg initArg
+            [ _, _, _, _, stepArg, initArg ] | target.name == "unfoldr1ArrayImpl" ->
+              recognizeUnfoldStep true stepArg initArg
+            _ -> Nothing
+        else if target.mbMod == Just (ModuleName "Data.Array") && hasPrefix "mapMaybe" target.name then
+          case arguments of
+            [ cbArg, arrArg ] -> case unwrapTcoExpr cbArg of
+              Abs params body | NEA.length params == 1 -> do
+                let Tuple ident lvl = NEA.head params
+                plan <- ArrayOps.analyzeMapMaybe body
+                pure (MapMaybePlan (localId ident lvl) plan arrArg)
+              _ -> Nothing
+            _ -> Nothing
+        else if target.mbMod == Just (ModuleName "Data.Functor") && target.name == "arrayMap" then do
+          guard (Array.length arguments == 2)
+          callback <- Array.head arguments
+          signature <- extractFuncType callback
+          guard (signature.fArgs == [ Int ] && signature.fRet == Int && closedPrimitiveCallback 1 (neutral callback))
+          case unwrapTcoExpr callback of
+            Abs parameters body -> do
+              let grouped = collectCurriedAbs parameters body
+              guard (NEA.length grouped.args == 1 && readOnlyScalar (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
+              pure (MapPlan arguments)
+            _ -> Nothing
+        else if target.mbMod == Just (ModuleName "Data.Array") && target.name == "filter" then do
+          guard (Array.length arguments == 2)
+          predicate <- Array.head arguments
+          guard (scalarPredicate predicate)
+          pure (FilterPlan arguments)
+        else if target.mbMod == Just (ModuleName "Data.Array") && (target.name == "sortBy" || String.indexOf (Pattern "sortBy__") target.name == Just 0) then do
+          guard (Array.length arguments == 2)
+          comparator <- Array.head arguments
+          guard (ArraySort.intComparator comparator)
+          input <- Array.index arguments 1
+          pure (SortPlan [ input ])
+        else if target.mbMod == Just (ModuleName "Data.Array") && target.name == "sort" then do
+          guard (Array.length arguments == 2)
+          dictionary <- Array.head arguments
+          guard (isNamed "Data.Ord" "ordInt" dictionary)
+          input <- Array.index arguments 1
+          pure (SortPlan [ input ])
+        else Nothing
+  where
+  hasPrefix base name = name == base || String.indexOf (Pattern (base <> "__")) name == Just 0
+  isNamed modName name expr = case qualifiedTarget expr of
+    Just d -> d.mbMod == Just (ModuleName modName) && d.name == name
+    Nothing -> false
+  recognizeUnfoldStep isUnfold1 stepArg initArg = case unwrapTcoExpr stepArg of
+    Abs params body | NEA.length params == 1 -> do
+      let Tuple ident lvl = NEA.head params
+      stepPlan <- if isUnfold1 then ArrayOps.analyzeUnfoldr1 body else ArrayOps.analyzeUnfoldr body
+      pure (UnfoldrPlan (localId ident lvl) stepPlan initArg)
+    _ -> Nothing
 
 scalarPredicate :: TcoExpr -> Boolean
 scalarPredicate predicate = case extractFuncType predicate of

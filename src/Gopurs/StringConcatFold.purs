@@ -32,7 +32,115 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 -- other byte, retain that accumulator and concatenate/decode only the suffix;
 -- this preserves WTF8 normalization and arbitrary malformed byte boundaries.
 emit :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
-emit translate context nextId descriptor producer = do
+emit translate context nextId descriptor producer =
+  case emitCaseFold translate context nextId descriptor producer of
+    Just r -> Just r
+    Nothing -> emitConcatFold translate context nextId descriptor producer
+
+-- Single-pass ASCII fast path when a closed, total code-point fold consumes
+-- Data.String.Common.toLower or Data.String.Common.toUpper. Falls back to exact
+-- Unicode strings.ToLower / strings.ToUpper on the first non-ASCII byte (>= 128).
+emitCaseFold :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
+emitCaseFold translate context nextId descriptor producer = do
+  guard (Array.null context.recVars && CodePointFold.validDescriptor descriptor && ArrayProducerFold.onlyCurried producer)
+  guard (CodePointFold.compatibleT String producer)
+  let Tuple function spine = collectGoSpine producer
+  isLower <-
+    if named "Data.String.Common" "toLower" function then Just true
+    else if named "Data.String.Common" "toUpper" function then Just false
+    else Nothing
+  strArg <- case getGoSpineArgs spine of
+    [ s ] -> Just s
+    _ -> Nothing
+  guard (CodePointFold.compatibleT String strArg)
+  let
+    start = max (maximumLevel (neutral producer)) (maximumLevel descriptor.callback) + nextId + 1
+    callback = Tco.analyze [] (evalState (freshen descriptor.callback) start)
+  grouped <- CodePointFold.primitiveCallback callback
+  guard (totalInt (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
+  let
+    params = map (\(Tuple name level) -> Tuple (localId name level) TypeInt64) (NEA.toArray grouped.args)
+    callbackContext = context
+      { depth = context.depth + 1, bound = bindParameters params context.bound
+      , tcoIdent = Nothing, loopCtx = [], options = { isTail: true, inEffectBlock: false }
+      , mbExpectedExprType = Just Int, mbExpectedGoType = Just TypeInt64 }
+    coerce expression from to = coerceGoExpr context.codegenStateRef context.modNameStr expression from to
+    translatedBody = translate callbackContext nextId grouped.body
+    bodyStmts = flattenStmts translatedBody.stmts
+    bodyExpr = coerce translatedBody.expr translatedBody.exprType TypeInt64
+    accParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 0))
+    cpParam = fromMaybe "" (map (\(Tuple name _) -> name) (Array.index params 1))
+    directAdd = Array.null bodyStmts && case bodyExpr of
+      GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar a, GoVar b ] ->
+        (a == accParam && b == cpParam) || (a == cpParam && b == accParam)
+      _ -> false
+    narrowSeed = descriptor.seed >= (bottom :: Int) && descriptor.seed <= (top :: Int)
+    resStr = translate (childContext context (Just String)) translatedBody.nextId strArg
+    sExpr = coerce resStr.expr resStr.exprType TypeString
+    suffix = show resStr.nextId
+    sVar = "caseFold_s_" <> suffix
+    accVar = "caseFold_acc_" <> suffix
+    cbVar = "caseFold_cb_" <> suffix
+    iVar = "caseFold_i_" <> suffix
+    bVar = "caseFold_b_" <> suffix
+    fullVar = "caseFold_full_" <> suffix
+    resVar = "caseFold_res_" <> suffix
+    offVar = "caseFold_off_" <> suffix
+    ptVar = "caseFold_pt_" <> suffix
+    wVar = "caseFold_w_" <> suffix
+    stringsFn = GoRaw { text: if isLower then "strings.ToLower" else "strings.ToUpper", imports: [ "strings" ] }
+    caseMapStmt =
+      if isLower then
+        GoIfElse (rawGo (bVar <> " >= 'A' && " <> bVar <> " <= 'Z'")) [ GoMutate bVar (rawGo (bVar <> " + 32")) ] []
+      else
+        GoIfElse (rawGo (bVar <> " >= 'a' && " <> bVar <> " <= 'z'")) [ GoMutate bVar (rawGo (bVar <> " - 32")) ] []
+    fallbackStep =
+      if directAdd then GoMutate resVar (rawGo (resVar <> " + int64(" <> ptVar <> ")"))
+      else GoMutate resVar (GoCall (GoVar cbVar) [ GoVar resVar, rawGo ("int64(" <> ptVar <> ")") ])
+    fallbackReturn =
+      if directAdd then GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar resVar ] ]
+      else GoVar resVar
+    fallbackBlock =
+      [ GoAssign fullVar (GoCall stringsFn [ GoVar sVar ])
+      , GoAssign resVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+      , GoForRange (offVar <> " := 0; " <> offVar <> " < len(" <> fullVar <> ");")
+          [ GoAssign ptVar (rawGo ("rune(" <> fullVar <> "[" <> offVar <> "])"))
+          , GoAssign wVar (GoInt 1)
+          , GoIfElse (rawGo (ptVar <> " >= 128"))
+              [ GoMutate (ptVar <> ", " <> wVar) (GoCall (GoSelector (GoVar "gopurs_runtime") "DecodeStringCodePoint") [ rawGo (fullVar <> "[" <> offVar <> ":]") ]) ] []
+          , fallbackStep
+          , GoMutate offVar (rawGo (offVar <> " + " <> wVar))
+          ]
+      , GoReturn fallbackReturn
+      ]
+    asciiStep =
+      if directAdd then GoMutate accVar (rawGo (accVar <> " + int64(" <> bVar <> ")"))
+      else GoMutate accVar (GoCall (GoVar cbVar) [ GoVar accVar, rawGo ("int64(" <> bVar <> ")") ])
+    finalReturn =
+      if directAdd && narrowSeed then GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]
+      else if directAdd then GoIfElse (rawGo ("len(" <> sVar <> ") > 0")) [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoVar accVar ] ]) ] []
+      else GoVar accVar
+    cbDecl = if directAdd then [] else [ GoAssign cbVar (GoFuncLit params bodyStmts bodyExpr TypeInt64) ]
+    body = cbDecl <>
+      [ GoAssign sVar sExpr
+      , GoAssign accVar (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+      , GoForRange (iVar <> " := 0; " <> iVar <> " < len(" <> sVar <> "); " <> iVar <> "++")
+          [ GoAssign bVar (rawGo (sVar <> "[" <> iVar <> "]"))
+          , GoIfElse (rawGo (bVar <> " >= 128")) fallbackBlock []
+          , caseMapStmt
+          , asciiStep
+          ]
+      ] <> (if directAdd && not narrowSeed then [ finalReturn ] else [])
+    retExpr = if directAdd && narrowSeed then finalReturn else GoVar accVar
+  pure
+    { stmts: resStr.stmts
+    , expr: GoCall (GoFuncLit [] body retExpr TypeInt64) []
+    , exprType: TypeInt64
+    , nextId: resStr.nextId + 1
+    }
+
+emitConcatFold :: TranslateExpr -> ExprContext -> Int -> CodePointFoldDescriptor -> TcoExpr -> Maybe ExprResult
+emitConcatFold translate context nextId descriptor producer = do
   guard (Array.null context.recVars && CodePointFold.validDescriptor descriptor && ArrayProducerFold.onlyCurried producer)
   guard (CodePointFold.compatibleT String producer)
   let Tuple function spine = collectGoSpine producer

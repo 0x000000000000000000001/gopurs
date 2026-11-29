@@ -79,15 +79,20 @@ annotate type_ expression@(TcoExpr annotation _) = TcoExpr annotation (Typed typ
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult
 coerceResult { metadata, codegenStateRef, modNameStr, mbExpectedGoType } expression expected result =
   case mbExpectedGoType of
+    -- Pure workers accepting []int64 borrow boxed IntArrays via CallArguments.coercePrefixBorrow
+    -- rather than defensively cloning them through UnboxIntArray.
+    Just (TypeNativeArray TypeInt64) | result.exprType == TypeValue -> result
     Just target -> result
       { expr = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType target
       , exprType = target
       }
     Nothing -> inferredResult
   where
-  inferredResult = case result.exprType of
-    TypeStructPointer _ -> result
-    _ ->
+  inferredResult = case result.exprType, expected of
+    TypeStructPointer _, _ -> result
+    TypeStructValue actual _, TypeStructPointer { fullName } | actual == fullName -> result
+    TypeFunc _ _, TypeValue -> result
+    _, _ ->
       -- A typed callback/application may already produce the canonical boxed
       -- composite. Preserve it here instead of rebuilding records, arrays and
       -- ADTs solely to satisfy an annotation and boxing them at the next use.

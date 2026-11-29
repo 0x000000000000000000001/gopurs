@@ -26,6 +26,7 @@ import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, curriedFunction, iterationBindings, loopParameters, namedParameters)
 import Gopurs.Int32Loops as Int32Loops
+import Gopurs.SlabLoops as SlabLoops
 import Gopurs.AffineLoops as AffineLoops
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
@@ -90,7 +91,7 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
     nativeName = workerName modNameStr name
     resultType = result.exprType
     body = flattenStmts result.stmts <> [ GoReturn result.expr ]
-    looped = Int32Loops.loop name params resultType body
+    looped = SlabLoops.optimize (Int32Loops.loop name params resultType body)
     closedLoop source =
       let
         allowed = Set.fromFoldable (map fst params)

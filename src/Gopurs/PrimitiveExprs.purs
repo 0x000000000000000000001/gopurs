@@ -357,25 +357,54 @@ literalMagnitude value
 -- the same view. Admit the canonical, typed operation before lowering its
 -- calls; similarly named functions and other comparisons keep their fallback.
 stringLengthComparison :: TranslateExpr -> ExprContext -> Int -> BackendOperator2 -> TcoExpr -> TcoExpr -> Maybe ExprResult
-stringLengthComparison translate context nextId operator lhs rhs = do
-  negate <- case operator of
-    OpIntOrd OpEq -> Just false
-    OpIntOrd OpNotEq -> Just true
-    _ -> Nothing
-  left <- lengthInput context lhs
-  right <- lengthInput context rhs
+stringLengthComparison translate context nextId operator lhs rhs =
+  case stringLengthZeroComparison translate context nextId operator lhs rhs of
+    Just r -> Just r
+    Nothing -> do
+      negate <- case operator of
+        OpIntOrd OpEq -> Just false
+        OpIntOrd OpNotEq -> Just true
+        _ -> Nothing
+      left <- lengthInput context lhs
+      right <- lengthInput context rhs
+      let
+        child = childContext context (Just String)
+        res1 = translate child nextId left
+        res2 = translate child res1.nextId right
+        operand result = wrapInStmts context.recVars result.stmts TypeValue
+          (boxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType)
+        equal = GoCall (GoSelector (GoVar "gopurs_runtime") "StringCodeUnitsLengthsEqual")
+          [ operand res1, operand res2 ]
+      -- Keep each operand's statements with its value. Hoisting the right-hand
+      -- statements ahead of the left-hand call would change evaluation order.
+      pure { stmts: StmtEmpty, expr: if negate then GoPrefixOp "!" equal else equal
+        , exprType: TypeBool, nextId: res2.nextId }
+
+-- A string has zero UTF-16 code units if and only if it has zero UTF-8 bytes.
+-- Lowering `length s == 0` / `> 0` / `!= 0` / `<= 0` avoids O(len(s)) scans.
+stringLengthZeroComparison :: TranslateExpr -> ExprContext -> Int -> BackendOperator2 -> TcoExpr -> TcoExpr -> Maybe ExprResult
+stringLengthZeroComparison translate context nextId operator lhs rhs = do
+  Tuple strExpr checkEmpty <- case integerLiteral rhs, lengthInput context lhs of
+    Just 0, Just s -> case operator of
+      OpIntOrd OpEq -> Just (Tuple s true)
+      OpIntOrd OpLte -> Just (Tuple s true)
+      OpIntOrd OpNotEq -> Just (Tuple s false)
+      OpIntOrd OpGt -> Just (Tuple s false)
+      _ -> Nothing
+    _, _ -> case integerLiteral lhs, lengthInput context rhs of
+      Just 0, Just s -> case operator of
+        OpIntOrd OpEq -> Just (Tuple s true)
+        OpIntOrd OpGte -> Just (Tuple s true)
+        OpIntOrd OpNotEq -> Just (Tuple s false)
+        OpIntOrd OpLt -> Just (Tuple s false)
+        _ -> Nothing
+      _, _ -> Nothing
   let
     child = childContext context (Just String)
-    res1 = translate child nextId left
-    res2 = translate child res1.nextId right
-    operand result = wrapInStmts context.recVars result.stmts TypeValue
-      (boxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType)
-    equal = GoCall (GoSelector (GoVar "gopurs_runtime") "StringCodeUnitsLengthsEqual")
-      [ operand res1, operand res2 ]
-  -- Keep each operand's statements with its value. Hoisting the right-hand
-  -- statements ahead of the left-hand call would change evaluation order.
-  pure { stmts: StmtEmpty, expr: if negate then GoPrefixOp "!" equal else equal
-    , exprType: TypeBool, nextId: res2.nextId }
+    res = translate child nextId strExpr
+    sExpr = unboxGoExpr context.codegenStateRef context.modNameStr res.expr res.exprType TypeString
+    cmpOp = if checkEmpty then "==" else "!="
+  pure { stmts: res.stmts, expr: GoBinOp cmpOp (GoCall (GoVar "len") [ sExpr ]) (GoInt 0), exprType: TypeBool, nextId: res.nextId }
 
 lengthInput :: ExprContext -> TcoExpr -> Maybe TcoExpr
 lengthInput context expression = case unwrapTcoExpr expression of
