@@ -30,8 +30,9 @@ import Data.Int.Bits as Bits
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String.CodeUnits (toCharArray)
 import Data.Tuple (Tuple(..))
-import Gopurs.GoAst (GoExpr(..))
+import Gopurs.GoAst (GoExpr(..), rawGo)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Literal(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -41,9 +42,6 @@ import PureScript.Backend.Optimizer.Syntax as Syn
 -- | Maximum absolute constant multiplier guaranteeing exact IEEE-754 float64
 -- | multiplication for every signed Int32 operand:
 -- | 4194303 * 2147483648 = 2^53 - 2^31 < 2^53.
-maxExactFactor :: Int
-maxExactFactor = 4194303
-
 maxExactFactorNum :: Number
 maxExactFactorNum = 4194303.0
 
@@ -84,6 +82,7 @@ data StepUpdate
 data ProgressionBound
   = ConstBound Int
   | ExprBound GoExpr
+  | MutableBound String -- caller-owned mutable int64 var (avoids redundant local copy)
 
 zeroLinear :: Boolean -> LinearContrib
 zeroLinear touchesAcc =
@@ -350,14 +349,17 @@ emitSingleProgReturn prefix loBound hiExpr baseStep constraints contrib accExpr 
       outOfRangeCond =
         let baseCond = GoBinOp ">" prep.loUse prep.hiUse
         in if prep.usesEmpty then GoBinOp "||" (GoVar prep.emptyVar) baseCond else baseCond
+      zeroDelta = contrib.slope == 0 && contrib.constTerm == 0 && contrib.varTerm == Nothing
       delta = emitLinearDelta prefix (GoVar countVar) prep.loUse prep.step contrib
     pure
       ( prep.setupStmts
-          <> [ GoIfElse outOfRangeCond [ GoReturn accExpr ] []
-             , GoAssign countVar prep.countExpr
-             ]
-          <> delta.stmts
-          <> [ GoReturn (wrapAcc accExpr delta.expr) ]
+          <> [ GoIfElse outOfRangeCond [ GoReturn accExpr ] [] ]
+          <> (if zeroDelta then
+                [ GoReturn (wrapAcc accExpr (uint64Lit 0)) ]
+              else
+                [ GoAssign countVar prep.countExpr ]
+                  <> delta.stmts
+                  <> [ GoReturn (wrapAcc accExpr delta.expr) ])
       )
 
 -- | Emit statements computing `<prefix>_cnt` (uint64) and `<prefix>_sum` (uint64)
@@ -386,7 +388,7 @@ emitFilteredProg prefix loBound hiExpr baseStep constraints contrib = do
     let
       inRangeCond =
         let baseCond = GoBinOp "<=" prep.loUse prep.hiUse
-        in if prep.usesEmpty then GoBinOp "&&" (GoUnaryOp "!" (GoVar prep.emptyVar)) baseCond else baseCond
+        in if prep.usesEmpty then GoBinOp "&&" (GoBinOp "==" (GoVar prep.emptyVar) (rawGo "false")) baseCond else baseCond
       delta = emitLinearDelta prefix (GoVar countVar) prep.loUse prep.step contrib
       bodyStmts =
         [ GoMutate countVar prep.countExpr ]
@@ -420,7 +422,9 @@ prepareProg
   -> Maybe PreparedProg
 prepareProg prefix loBound hiExpr baseStep constraints = do
   let
-    loVar = prefix <> "_lo"
+    loVar = case loBound of
+      MutableBound existing -> existing
+      _ -> prefix <> "_lo"
     hiVar = prefix <> "_hi"
     emptyVar = prefix <> "_empty"
     lowerBounds = Array.mapMaybe (\c -> case c of
@@ -437,6 +441,7 @@ prepareProg prefix loBound hiExpr baseStep constraints = do
     initialConstLo = if hasLower then Nothing else case loBound of
       ConstBound k -> Just k
       ExprBound _ -> Nothing
+      MutableBound _ -> Nothing
 
   folded <- foldCongruences loVar emptyVar initialConstLo baseStep congruences
   if folded.staticallyEmpty then
@@ -452,11 +457,15 @@ prepareProg prefix loBound hiExpr baseStep constraints = do
       }
   else do
     let
+      isMutableExisting = case loBound of
+        MutableBound _ -> true
+        _ -> false
       needsLoVar = hasLower || not (Array.null folded.runtimeStmts)
       loInit = case loBound of
         ConstBound k -> integer k
         ExprBound e -> e
-      loSetup = if needsLoVar then [ GoAssign loVar loInit ] else []
+        MutableBound v -> GoVar v
+      loSetup = if needsLoVar && not isMutableExisting then [ GoAssign loVar loInit ] else []
       hiSetup = if hasUpper then [ GoAssign hiVar hiExpr ] else []
       loUse = case folded.constLo of
         Just k | not needsLoVar -> integer k
@@ -485,7 +494,7 @@ prepareProg prefix loBound hiExpr baseStep constraints = do
         let kExpr = boundRefExpr ub.ref ub.delta
         in GoIfElse (GoBinOp "<" kExpr (GoVar hiVar)) [ GoMutate hiVar kExpr ] []) upperBounds
 
-      emptySetup = if folded.usesEmpty then [ GoAssign emptyVar (GoBool false) ] else []
+      emptySetup = if folded.usesEmpty then [ GoAssign emptyVar (rawGo "false") ] else []
       spanExpr = cast "uint64" (GoBinOp "-" hiUse loUse)
       countExpr = case powerOf2Shift folded.step of
         Just 0 -> GoBinOp "+" spanExpr (uint64Lit 1)
@@ -512,7 +521,7 @@ emitLinearDelta
   -> Int
   -> LinearContrib
   -> { stmts :: Array GoExpr, expr :: GoExpr }
-emitLinearDelta prefix countExpr firstExpr step contrib =
+emitLinearDelta _prefix countExpr firstExpr step contrib =
   let
     varPart = case contrib.varTerm of
       Nothing -> Nothing
@@ -531,24 +540,25 @@ emitLinearDelta prefix countExpr firstExpr step contrib =
         in { stmts: [], expr }
   else
     let
-      triVar = prefix <> "_tri"
-      triStmt = GoAssign triVar (GoBinOp ">>" (GoBinOp "*" countExpr (GoBinOp "-" countExpr (uint64Lit 1))) (GoInt 1))
-      slopeFirst = case contrib.slope of
-        1 -> cast "uint64" firstExpr
-        (-1) -> GoBinOp "-" (uint64Lit 0) (cast "uint64" firstExpr)
-        s -> GoBinOp "*" (uint64Signed s) (cast "uint64" firstExpr)
+      triExpr = GoBinOp ">>" (GoBinOp "*" countExpr (GoBinOp "-" countExpr (uint64Lit 1))) (GoInt 1)
+      slopeFirst = case extractIntConst firstExpr of
+        Just firstConst -> uint64Signed (contrib.slope * firstConst)
+        Nothing -> case contrib.slope of
+          1 -> toUint64Expr firstExpr
+          (-1) -> GoBinOp "-" (uint64Lit 0) (toUint64Expr firstExpr)
+          s -> GoBinOp "*" (uint64Signed s) (toUint64Expr firstExpr)
       baseTerm = fromMaybe slopeFirst (combineAdd (Just slopeFirst) interceptOpt)
       slopeStepNum = Int.toNumber contrib.slope * Int.toNumber step
       stepFactorExpr = case Int.fromNumber slopeStepNum of
         Just p -> uint64Signed p
         Nothing -> GoBinOp "*" (uint64Signed contrib.slope) (uint64Lit step)
       triTerm = case Int.fromNumber slopeStepNum of
-        Just 1 -> GoVar triVar
-        Just (-1) -> GoBinOp "-" (uint64Lit 0) (GoVar triVar)
-        _ -> GoBinOp "*" stepFactorExpr (GoVar triVar)
+        Just 1 -> triExpr
+        Just (-1) -> GoBinOp "-" (uint64Lit 0) triExpr
+        _ -> GoBinOp "*" stepFactorExpr triExpr
       linearPart = GoBinOp "*" countExpr baseTerm
     in
-      { stmts: [ triStmt ]
+      { stmts: []
       , expr: GoBinOp "+" linearPart triTerm
       }
 
@@ -606,12 +616,12 @@ foldCongruences loVar emptyVar initialConstLo baseStep congruences =
               pure (st { constLo = Just nextLo, step = lcm })
         Nothing ->
           let
-            diffExpr = GoBinOp "-" (integer r) (GoVar loVar)
+            diffExpr = if r == 0 then rawGo ("-" <> loVar) else GoBinOp "-" (integer r) (GoVar loVar)
             gCheck = if g == 1 then [] else
               let remExpr = case powerOf2Shift g of
                     Just _ -> GoBinOp "&" diffExpr (integer (g - 1))
                     Nothing -> GoBinOp "%" diffExpr (integer g)
-              in [ GoIfElse (GoBinOp "!=" remExpr (integer 0)) [ GoMutate emptyVar (GoBool true) ] [] ]
+              in [ GoIfElse (GoBinOp "!=" remExpr (integer 0)) [ GoMutate emptyVar (rawGo "true") ] [] ]
             scaledDiff = if g == 1 then diffExpr else GoBinOp "/" diffExpr (integer g)
             advanceStmts = if m1 == 1 then []
               else case powerOf2Shift m1 of
@@ -637,7 +647,7 @@ foldCongruences loVar emptyVar initialConstLo baseStep congruences =
                     ]
             guardedAdvance = if g == 1 then advanceStmts
               else if Array.null advanceStmts then []
-              else [ GoIfElse (GoUnaryOp "!" (GoVar emptyVar)) advanceStmts [] ]
+              else [ GoIfElse (GoBinOp "==" (GoVar emptyVar) (rawGo "false")) advanceStmts [] ]
           in pure
             { step: lcm
             , constLo: Nothing
@@ -745,5 +755,30 @@ integer = cast "int64" <<< GoInt
 uint64Lit :: Int -> GoExpr
 uint64Lit = cast "uint64" <<< GoInt
 
+extractIntConst :: GoExpr -> Maybe Int
+extractIntConst = case _ of
+  GoInt n -> Just n
+  GoCall (GoVar "int64") [ GoInt n ] -> Just n
+  _ -> Nothing
+
+toUint64Expr :: GoExpr -> GoExpr
+toUint64Expr expr = case extractIntConst expr of
+  Just n -> uint64Signed n
+  Nothing -> cast "uint64" expr
+
+-- | Unsigned 32-bit two's-complement representation of a signed Int as a
+-- | valid non-negative Go uint64 constant (exact modulo 2^32 for all Int32).
 uint64Signed :: Int -> GoExpr
-uint64Signed n = cast "uint64" (integer n)
+uint64Signed n
+  | n >= 0 = uint64Lit n
+  | otherwise =
+      let
+        hi = Bits.zshr n 16
+        lo = Bits.and n 65535
+        hex4 v = pad4 (Int.toStringAs Int.hexadecimal v)
+        pad4 s = case Array.length (Array.fromFoldable (toCharArray s)) of
+          1 -> "000" <> s
+          2 -> "00" <> s
+          3 -> "0" <> s
+          _ -> s
+      in rawGo ("uint64(0x" <> hex4 hi <> hex4 lo <> ")")

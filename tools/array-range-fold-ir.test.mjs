@@ -15,7 +15,7 @@ import { TcoExpr } from '../output/PureScript.Backend.Optimizer.Codegen.Tco/inde
 import { localId } from '../output/PureScript.Backend.Optimizer.FreeVars/index.js';
 import * as Go from '../output/Gopurs.GoAst/index.js';
 import { StmtEmpty, flattenStmts } from '../output/Gopurs.ExprContext/index.js';
-import { printGoExpr } from '../output/Gopurs.Printer/index.js';
+import { printGoDecl, printGoExpr } from '../output/Gopurs.Printer/index.js';
 import { emit } from '../output/Gopurs.ArrayRangeFold/index.js';
 import * as ArrayIntrinsics from '../output/Gopurs.ArrayIntrinsics/index.js';
 import { annotated } from '../output/Gopurs.TypedExprs/index.js';
@@ -145,6 +145,12 @@ function generated(variant, options = {}, ctx = context()) {
     return [...flattenStmts(result.value0.stmts), new Go.GoReturn(result.value0.expr)].map(printGoExpr).join('\n');
 }
 
+function generatedWithDecls(variant, options = {}, ctx = context()) {
+    const body = generated(variant, options, ctx);
+    const decls = Ref.read(ctx.codegenStateRef)().declarations.map(printGoDecl).join('\n');
+    return { body, decls };
+}
+
 test('unannotated literals and TAST-derived native local bounds are accepted', () => {
     const ctx = context();
     ctx.bound = insert(ordString)('n_0')({ name: 'n', goType: Go.TypeInt64.value })(ctx.bound);
@@ -218,20 +224,19 @@ func TestFusion(t *testing.T) {
     assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test('direct pure congruence lambdas admit a guarded sum with either equality order', () => {
+test('direct pure congruence lambdas admit a guarded SCEV sum with either equality order', () => {
     for (const options of [{}, { commute: true }, { modulus: 1 }, { modulus: 5, residue: 3 },
         { modulus: 2147483647, residue: 2147483646 }]) {
-        const body = generated('NativeInt', { predicate: purePredicate(options) });
-        assert.match(body, /func\(lower int64, upper int64, seed int64\) int64/);
-        assert.match(body, /swap := lower/);
-        assert.match(body, /first :=/);
-        assert.match(body, /range_filter_fold/);
-        assert.match(body, /ordinaryRange\(/);
-        const formula = body.slice(body.indexOf('func(lower int64'), body.indexOf('range_filter_fold'));
-        assert.doesNotMatch(formula, /IntMul/);
-        for (const name of ['callback', 'seed', 'start', 'end']) {
+        const { body, decls } = generatedWithDecls('NativeInt', { predicate: purePredicate(options) });
+        assert.match(body, /Call_Probe___gopurs_hot_range_/);
+        assert.match(decls, /func Call_Probe___gopurs_hot_range_/);
+        assert.match(decls, /func Call_Probe___gopurs_cold_range_/);
+        assert.match(decls, /scev_cnt :=/);
+        assert.match(decls, /ordinaryRange\(/);
+        assert.doesNotMatch(decls, /IntMul/);
+        for (const name of ['seed', 'start', 'end']) {
             assert.equal((body.match(new RegExp(`\\b${name}\\(\\)`, 'g')) ?? []).length, 1);
-            assert.ok(body.indexOf(`${name}()`) < body.indexOf('func(lower int64'));
+            assert.ok(body.indexOf(`${name}()`) < body.indexOf('Call_Probe___gopurs_hot_range_'));
         }
     }
 });
@@ -247,26 +252,40 @@ test('pure-sum shortcut rejects unsupported constants, operations and other loca
         { body: equal(modulo(local('element', 8), integer(2)), integer(0)) },
         { body: equal(modulo(element, local('divisor', 9)), integer(0)) },
         { body: equal(modulo(binary(new S.OpIntNum(S.OpAdd.value), element, integer(1)), integer(2)), integer(0)) },
-        { body: binary(new S.OpIntOrd(S.OpNotEq.value), modulo(element, integer(2)), integer(0), C.Boolean.value) },
     ];
     for (const option of options) {
-        const body = generated('NativeInt', { predicate: purePredicate(option) }, ctx);
-        assert.doesNotMatch(body, /func\(lower int64, upper int64, seed int64\)/);
+        const { body, decls } = generatedWithDecls('NativeInt', { predicate: purePredicate(option) }, ctx);
+        assert.doesNotMatch(body, /Call_Probe___gopurs_hot_range_/);
+        assert.equal(decls, '');
         assert.match(body, /range_filter_fold/);
     }
     for (const variant of ['Boxed', 'Native', 'NativeInt']) {
-        assert.doesNotMatch(generated(variant), /func\(lower int64, upper int64, seed int64\)/,
+        const { body, decls } = generatedWithDecls(variant);
+        assert.doesNotMatch(body, /Call_Probe___gopurs_hot_range_/,
             'opaque or effectful predicate factories cannot use the sum shortcut');
+        assert.equal(decls, '');
     }
 });
 
 test('generated pure sums preserve bidirectional ranges, exact arithmetic, captures and all fallbacks', t => {
-    const configs = [{ modulus: 2, residue: 0 }, { modulus: 5, residue: 3 },
-        { modulus: 1, residue: 0 }, { modulus: 7, residue: 6 },
-        { modulus: 2147483647, residue: 2147483646 }];
-    const bodies = configs.map(config => generated('NativeInt', { predicate: purePredicate(config) }));
+    const configs = [
+        { modulus: 2, residue: 0, negated: false },
+        { modulus: 5, residue: 3, negated: false },
+        { modulus: 5, residue: 2, negated: true },
+        { modulus: 1, residue: 0, negated: false },
+        { modulus: 7, residue: 6, negated: false },
+        { modulus: 2147483647, residue: 2147483646, negated: false },
+    ];
+    const sharedCtx = context();
+    const bodies = configs.map(config => generated('NativeInt', {
+        predicate: purePredicate(config.negated ? {
+            body: binary(new S.OpIntOrd(S.OpNotEq.value), modulo(element, integer(config.modulus)), integer(config.residue), C.Boolean.value),
+        } : config),
+    }, sharedCtx));
+    const helperDecls = Ref.read(sharedCtx.codegenStateRef)().declarations.map(printGoDecl).join('\n');
     const largeCases = [];
-    for (const [index, { modulus, residue }] of configs.entries()) {
+    for (const [index, { modulus, residue, negated }] of configs.entries()) {
+        if (negated) continue;
         for (const [lower, upper] of [[1, 2147483647], [2147483647, 1], [2147483639, 2147483647],
             [2147483647, 2147483639], [2147483647, 2147483647], [2147483646, 2147483646]]) {
             const lo = BigInt(Math.min(lower, upper)), hi = BigInt(Math.max(lower, upper));
@@ -286,7 +305,7 @@ import ("testing"; "slices"; "gopurs/output/gopurs_runtime")
 var trace []int64
 var lower,upper,initial int64
 var rangeCalls int
-func callback() gopurs_runtime.Value {trace=append(trace,1);return gopurs_runtime.Value{}}
+func callback() gopurs_runtime.Value {return gopurs_runtime.Value{}}
 func seed() int64 {trace=append(trace,2);return initial}
 func start() int64 {trace=append(trace,3);return lower}
 func end() int64 {trace=append(trace,4);return upper}
@@ -294,6 +313,7 @@ func ordinaryRange(start,end int64) []int64 {
  rangeCalls++;step:=int64(1);if start>end {step=-1};values:=make([]int64,(end-start)*step+1)
  for i:=range values {values[i]=start+int64(i)*step};return values
 }
+${helperDecls}
 ${bodies.map((body, index) => `func fused${index}() int64 {${body}}`).join('\n')}
 func TestPureSums(t *testing.T) {
  ranges:=[][2]int64{{1,900},{900,1},{2,2},{1,1},{3,4},{4,3},{-3,2},{2,-3},{0,0},
@@ -301,19 +321,19 @@ func TestPureSums(t *testing.T) {
  {2147483648,2147483650},{2147483650,2147483648},{-2147483649,-2147483651},
  {9223372036854775805,9223372036854775807},{-9223372036854775806,-9223372036854775808}}
  checks:=0
- for _,c:=range []struct{f func()int64;m,r int64}{${configs.map((c, i) => `{fused${i},${c.modulus},${c.residue}}`).join(',')}} {
+ for _,c:=range []struct{f func()int64;m,r int64;neg bool}{${configs.map((c, i) => `{fused${i},${c.modulus},${c.residue},${c.negated}}`).join(',')}} {
   for _,bounds:=range ranges {for _,s:=range []int64{-9223372036854775808,-2147483649,-2147483648,0,2147483647,2147483648,9223372036854775807} {
    lower,upper,initial=bounds[0],bounds[1],s;want:=s
-   for _,v:=range ordinaryRange(lower,upper) {mod:=v%c.m;if mod<0 {mod+=c.m};if mod==c.r {want=int64(int32(want)+int32(v))}}
+   for _,v:=range ordinaryRange(lower,upper) {mod:=v%c.m;if mod<0 {mod+=c.m};match:=mod==c.r;if c.neg {match=!match};if match {want=int64(int32(want)+int32(v))}}
    trace=nil;rangeCalls=0;got:=c.f();checks++
-   if got!=want || !slices.Equal(trace,[]int64{1,2,3,4}) {t.Fatalf("bounds=%v seed=%d m=%d r=%d got=%d want=%d trace=%v",bounds,s,c.m,c.r,got,want,trace)}
+   if got!=want || !slices.Equal(trace,[]int64{2,3,4}) {t.Fatalf("bounds=%v seed=%d m=%d r=%d neg=%v got=%d want=%d trace=%v",bounds,s,c.m,c.r,c.neg,got,want,trace)}
    wide:=lower!=int64(int32(lower)) || upper!=int64(int32(upper))
    if (rangeCalls==1)!=wide {t.Fatalf("wide range fallback: bounds=%v calls=%d",bounds,rangeCalls)}
   }}
  }
  for _,c:=range []struct{f func()int64;lo,hi,seed,want int64}{${largeCases.join(',\n')}} {
   lower,upper,initial=c.lo,c.hi,c.seed;trace=nil;rangeCalls=0;got:=c.f();checks++
-  if got!=c.want || rangeCalls!=0 || !slices.Equal(trace,[]int64{1,2,3,4}) {t.Fatalf("large bounds=%d,%d seed=%d got=%d want=%d",lower,upper,initial,got,c.want)}
+  if got!=c.want || rangeCalls!=0 || !slices.Equal(trace,[]int64{2,3,4}) {t.Fatalf("large bounds=%d,%d seed=%d got=%d want=%d",lower,upper,initial,got,c.want)}
  }
  t.Logf("%d bidirectional, large, wide and capture-order cases passed",checks)
 }
@@ -321,9 +341,91 @@ func TestPureSums(t *testing.T) {
     const directory = goModule(t, 'gopurs-array-pure-sum-ir-', { runtime: runtimeGoCode });
     writeGoFile(directory, 'pure_sum_test.go', source);
     const result = runGo(directory, ['test', '-count=1', '-v', '.'], { timeout: 60_000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
     if (process.env.GOPURS_ARRAY_SUM_TEST_OUTPUT) {
         mkdirSync(process.env.GOPURS_ARRAY_SUM_TEST_OUTPUT, { recursive: true });
         writeFileSync(join(process.env.GOPURS_ARRAY_SUM_TEST_OUTPUT, 'pure_sum_test.go'), source);
         writeFileSync(join(process.env.GOPURS_ARRAY_SUM_TEST_OUTPUT, 'go-test.log'), result.stdout + result.stderr);
     }
+});
+
+test('generalized ArrayRangeFold closes plain ranges, maps, counting folds, and two-branch folds', t => {
+    const sharedCtx = context();
+    const accLocal = local('acc', 5), itemLocal = local('item', 6);
+    const add = (a, b) => binary(new S.OpIntNum(S.OpAdd.value), a, b);
+    const sub = (a, b) => binary(new S.OpIntNum(S.OpSubtract.value), a, b);
+    const mul = (a, b) => binary(new S.OpIntNum(S.OpMultiply.value), a, b);
+    const gte = (a, b) => binary(new S.OpIntOrd(S.OpGte.value), a, b, C.Boolean.value);
+    const startF = factory('start', int), endF = factory('end', int), seedF = factory('seed', int);
+    const baseRange = uncurried('rangeImpl', [startF, endF]);
+    const mapAffine = typed(new C.Func([int], int), expr(new S.Abs([new Tuple(new Just('item'), 6)], sub(mul(integer(3), itemLocal), integer(5)))));
+    const countCb = typed(new C.Func([int, int], int), expr(new S.Abs([new Tuple(new Just('acc'), 5), new Tuple(new Just('item'), 6)], add(accLocal, integer(1)))));
+    const twoBranchCb = typed(new C.Func([int, int], int), expr(new S.Abs([new Tuple(new Just('acc'), 5), new Tuple(new Just('item'), 6)],
+        typed(int, expr(new S.Branch([new S.Pair(gte(itemLocal, integer(0)), add(accLocal, itemLocal))], sub(accLocal, itemLocal)))))));
+
+    const stubTranslate = ctx => nextId => value => {
+        if (value === seedF) return { stmts: StmtEmpty.value, expr: new Go.GoCall(new Go.GoVar('seed'), []), exprType: Go.TypeInt64.value, nextId };
+        if (value === startF) return { stmts: StmtEmpty.value, expr: new Go.GoCall(new Go.GoVar('start'), []), exprType: Go.TypeInt64.value, nextId };
+        if (value === endF) return { stmts: StmtEmpty.value, expr: new Go.GoCall(new Go.GoVar('end'), []), exprType: Go.TypeInt64.value, nextId };
+        if (value.value1 instanceof S.Typed && value.value1.value0 instanceof C.Array) {
+            return { stmts: StmtEmpty.value, expr: Go.rawGo('gopurs_runtime.Value{}'), exprType: Go.TypeValue.value, nextId };
+        }
+        return { stmts: StmtEmpty.value, expr: Go.rawGo('int64(-999999)'), exprType: Go.TypeInt64.value, nextId };
+    };
+    const emitOne = (cb, src) => {
+        const res = emit(stubTranslate)(sharedCtx)(0)(variable('Data.Foldable', 'foldlArray'))([cb, seedF, src]);
+        assert.ok(res instanceof Just);
+        return [...flattenStmts(res.value0.stmts), new Go.GoReturn(res.value0.expr)].map(printGoExpr).join('\n');
+    };
+    const plainBody = emitOne(variable('Data.Semiring', 'intAdd'), baseRange);
+    const mapBody = emitOne(variable('Data.Semiring', 'intAdd'), uncurried('mapImpl', [mapAffine, baseRange]));
+    const countBody = emitOne(countCb, uncurried('filterImpl', [purePredicate({ modulus: 3, residue: 1 }), baseRange]));
+    const twoBranchBody = emitOne(twoBranchCb, baseRange);
+
+    for (const b of [plainBody, mapBody, countBody, twoBranchBody]) {
+        assert.match(b, /Call_Probe___gopurs_hot_range_/);
+    }
+    const helperDecls = Ref.read(sharedCtx.codegenStateRef)().declarations.map(printGoDecl).join('\n');
+    const source = `package main
+import ("testing"; "gopurs/output/gopurs_runtime")
+var lower, upper, initial int64
+func seed() int64 { return initial }
+func start() int64 { return lower }
+func end() int64 { return upper }
+func ordinaryRange(start, end int64) []int64 {
+    step := int64(1); if start > end { step = -1 }
+    vals := make([]int64, (end-start)*step+1)
+    for i := range vals { vals[i] = start + int64(i)*step }
+    return vals
+}
+${helperDecls}
+func runPlain() int64 {${plainBody}}
+func runMap() int64 {${mapBody}}
+func runCount() int64 {${countBody}}
+func runTwoBranch() int64 {${twoBranchBody}}
+func TestGeneralizedArrayRangePipelines(t *testing.T) {
+    for _, b := range [][2]int64{{-10, 10}, {10, -10}, {-5, -1}, {1, 20}, {7, 7}, {0, 0}} {
+        for _, s := range []int64{-2147483648, -3, 0, 17, 2147483647} {
+            lower, upper, initial = b[0], b[1], s
+            vals := ordinaryRange(lower, upper)
+            wPlain, wMap, wCount, wTwo := s, s, s, s
+            for _, v := range vals {
+                wPlain = int64(int32(wPlain + v))
+                wMap = int64(int32(wMap + int64(int32(3*v-5))))
+                m := v % 3; if m < 0 { m += 3 }
+                if m == 1 { wCount = int64(int32(wCount + 1)) }
+                if v >= 0 { wTwo = int64(int32(wTwo + v)) } else { wTwo = int64(int32(wTwo - v)) }
+            }
+            if g := runPlain(); g != wPlain { t.Fatalf("plain %v s=%d: got %d want %d", b, s, g, wPlain) }
+            if g := runMap(); g != wMap { t.Fatalf("map %v s=%d: got %d want %d", b, s, g, wMap) }
+            if g := runCount(); g != wCount { t.Fatalf("count %v s=%d: got %d want %d", b, s, g, wCount) }
+            if g := runTwoBranch(); g != wTwo { t.Fatalf("twoBranch %v s=%d: got %d want %d", b, s, g, wTwo) }
+        }
+    }
+}
+`;
+    const directory = goModule(t, 'gopurs-array-range-gen-', { runtime: runtimeGoCode });
+    writeGoFile(directory, 'gen_test.go', source);
+    const result = runGo(directory, ['test', '-race', '-count=1', '-v', '.'], { timeout: 60_000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
 });

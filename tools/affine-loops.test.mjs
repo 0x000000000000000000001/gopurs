@@ -56,7 +56,7 @@ test('affine admission proves the entire recurrence and the exact self target', 
         assert.notEqual(result, sentinel);
         const code = Printer.printGoExpr(result);
         assert.match(code, /int64\(int32\(/);
-        assert.match(code, /\*.*int64\(/);
+        if (increment !== 0 && increment !== 1) assert.match(code, /\*.*uint64\(/);
         assert.doesNotMatch(code, /IntMul/);
         assert.match(code, /2147483647/);
         assert.equal(result.value0.at(-1), sentinel, 'fallback is unchanged');
@@ -73,12 +73,14 @@ test('affine admission proves the entire recurrence and the exact self target', 
 test('affine admission rejects calls, effects, changing increments and altered recurrences', () => {
     const options = [
         { target: variable('different') }, { target: variable('repeat', 'Foreign') },
-        { decrement: subtract(counter, integer(2)) }, { decrement: add(counter, integer(1)) },
-        { update: add(accumulator, counter) }, { update: subtract(accumulator, integer(1)) },
+        { decrement: subtract(counter, integer(0)) }, { decrement: add(counter, integer(-1)) },
+        { decrement: subtract(counter, accumulator) },
+        { update: binary(new S.OpIntNum(S.OpMultiply.value), accumulator, integer(2)) },
         { update: call(variable('observe'), [accumulator]) },
         { update: add(accumulator, integer(4294967295)) },
         { seed: counter }, { seed: add(accumulator, integer(1)) },
-        { condition: binary(new S.OpIntOrd(S.OpLt.value), counter, integer(0), C.Boolean.value) },
+        { condition: binary(new S.OpIntOrd(S.OpNotEq.value), counter, integer(0), C.Boolean.value) },
+        { condition: binary(new S.OpIntOrd(S.OpGt.value), counter, integer(0), C.Boolean.value) },
         { step: call(variable(), [subtract(counter, integer(1)), accumulator, integer(1)]) },
         { step: expr(new S.EffectPure(integer(1))) },
     ];
@@ -326,4 +328,152 @@ func TestGeneralizedAffine(t *testing.T) {
     const runGen = spawnSync('go', ['test', '-count=1', '-v', '.'], { cwd: directory, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
     assert.ifError(runGen.error);
     assert.equal(runGen.status, 0, runGen.stdout + runGen.stderr);
+});
+
+test('unified SCEV closes degree-1, arbitrary step, congruence, bitmask, interval and two-branch loops exactly', t => {
+    const lt = (a, b) => binary(new S.OpIntOrd(S.OpLt.value), a, b, C.Boolean.value);
+    const gt = (a, b) => binary(new S.OpIntOrd(S.OpGt.value), a, b, C.Boolean.value);
+    const gte = (a, b) => binary(new S.OpIntOrd(S.OpGte.value), a, b, C.Boolean.value);
+    const lte = (a, b) => binary(new S.OpIntOrd(S.OpLte.value), a, b, C.Boolean.value);
+    const eq = (a, b) => binary(new S.OpIntOrd(S.OpEq.value), a, b, C.Boolean.value);
+    const neq = (a, b) => binary(new S.OpIntOrd(S.OpNotEq.value), a, b, C.Boolean.value);
+    const mul = (a, b) => binary(new S.OpIntNum(S.OpMultiply.value), a, b);
+    const bitAnd = (a, b) => binary(S.OpIntBitAnd.value, a, b);
+    const boolAnd = (a, b) => binary(S.OpBooleanAnd.value, a, b, C.Boolean.value);
+    const cond = (c, y, n) => typed(int, expr(new S.Branch([new S.Pair(c, y)], n)));
+
+    const loParam = local('lo', 2), hiParam = local('hi', 3);
+    const loName = Free.localId(new Just('lo'))(2), hiName = Free.localId(new Just('hi'))(3);
+    const params3Lo = [...params, new Tuple(loName, i64)];
+    const params3Hi = [...params, new Tuple(hiName, i64)];
+    const params4 = [...params, new Tuple(loName, i64), new Tuple(hiName, i64)];
+
+    // 1. Degree-1 affine sum: `sum (3*i - 5)` descending `i >= lo` by step 1
+    const affineDeg1 = typed(int, expr(new S.Branch(
+        [new S.Pair(lt(counter, loParam), accumulator)],
+        call(variable(), [subtract(counter, integer(1)), add(accumulator, subtract(mul(integer(3), counter), integer(5))), loParam]))));
+
+    // 2. Step 3 descending with congruence `i mod 5 == 1` (CRT / step+congruence composition!)
+    const step3Mod5 = typed(int, expr(new S.Branch(
+        [new S.Pair(lt(counter, integer(-10)), accumulator)],
+        call(variable(), [subtract(counter, integer(3)),
+            cond(eq(modulo(counter, integer(5)), integer(1)), add(accumulator, counter), accumulator)]))));
+
+    // 3. Negated congruence `i mod 5 /= 2`, Shape 2 (branch around two self-calls)
+    const mod5Neq2 = typed(int, expr(new S.Branch(
+        [new S.Pair(gt(counter, hiParam), accumulator)],
+        typed(int, expr(new S.Branch(
+            [new S.Pair(neq(modulo(counter, integer(5)), integer(2)),
+                call(variable(), [add(counter, integer(1)), add(accumulator, integer(1)), hiParam]))],
+            call(variable(), [add(counter, integer(1)), accumulator, hiParam])))))));
+
+    // 4. Two-branch affine `if (i & 3) == 1 then acc + (2*i + 1) else acc - i` (Shape 3 flattened!)
+    const twoBranch = typed(int, expr(new S.Branch(
+        [ new S.Pair(gt(counter, hiParam), accumulator)
+        , new S.Pair(eq(bitAnd(counter, integer(3)), integer(1)),
+            call(variable(), [add(counter, integer(1)), add(accumulator, add(mul(integer(2), counter), integer(1))), hiParam]))
+        ],
+        call(variable(), [add(counter, integer(1)), subtract(accumulator, counter), hiParam]))));
+
+    // 5. Interval + CRT conjunction: `i >= lo && i <= hi && i mod 2 == 0 && i mod 3 == 1`
+    const crtInterval = typed(int, expr(new S.Branch(
+        [new S.Pair(lt(counter, integer(-20)), accumulator)],
+        call(variable(), [subtract(counter, integer(1)),
+            cond(boolAnd(boolAnd(gte(counter, loParam), lte(counter, hiParam)),
+                boolAnd(eq(modulo(counter, integer(2)), integer(0)), eq(modulo(counter, integer(3)), integer(1)))),
+                add(accumulator, counter), accumulator),
+            loParam, hiParam]))));
+
+    for (const [label, node, ps] of [
+        ['affineDeg1', affineDeg1, params3Lo],
+        ['step3Mod5', step3Mod5, params],
+        ['mod5Neq2', mod5Neq2, params3Hi],
+        ['twoBranch', twoBranch, params3Hi],
+        ['crtInterval', crtInterval, params4],
+    ]) {
+        assert.notEqual(optimize(node, ps), sentinel, `${label} must be recognized by unified SCEV`);
+    }
+
+    const directory = mkdtempSync(join(tmpdir(), 'gopurs-scev-family-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const printDecl = (name, ps, body) => Printer.printGoDecl(new Go.GoFunctionDecl({
+        name: { owner: 'generated/Probe', name },
+        params: ps.map(p => new Tuple(p.value0 + '_loop', p.value1)), result: i64, body,
+    }));
+    const fbSentinel = Go.rawGo('return -999999999');
+    writeFileSync(join(directory, 'go.mod'), 'module scevfamily\n\ngo 1.22\n');
+    writeFileSync(join(directory, 'scev.go'), `package scevfamily\n` +
+        printDecl('AffineDeg1', params3Lo, optimize(affineDeg1, params3Lo, i64, self, fbSentinel)) + '\n' +
+        printDecl('Step3Mod5', params, optimize(step3Mod5, params, i64, self, fbSentinel)) + '\n' +
+        printDecl('Mod5Neq2', params3Hi, optimize(mod5Neq2, params3Hi, i64, self, fbSentinel)) + '\n' +
+        printDecl('TwoBranch', params3Hi, optimize(twoBranch, params3Hi, i64, self, fbSentinel)) + '\n' +
+        printDecl('CrtInterval', params4, optimize(crtInterval, params4, i64, self, fbSentinel)) + '\n');
+    writeFileSync(join(directory, 'scev_test.go'), `package scevfamily
+import "testing"
+
+func euclMod(x, m int64) int64 { r := x % m; if r < 0 { r += m }; return r }
+
+func TestUnifiedSCEVFamily(t *testing.T) {
+    for _, lo := range []int64{-12, -1, 0, 1, 7} {
+        for _, n := range []int64{-15, -5, 0, 1, 10, 35} {
+            for _, seed := range []int64{-2147483648, -7, 0, 2147483647} {
+                want := seed
+                for i := n; i >= lo; i-- { want = int64(int32(want + int64(int32(3*i - 5)))) }
+                if got := AffineDeg1(n, seed, lo); got != want {
+                    t.Fatalf("AffineDeg1(%d,%d,%d)=%d want %d", n, seed, lo, got, want)
+                }
+            }
+        }
+    }
+    for _, n := range []int64{-15, -10, -9, -1, 0, 1, 11, 20, 47} {
+        for _, seed := range []int64{-17, 0, 2147483647} {
+            want := seed
+            for i := n; i >= -10; i -= 3 {
+                if euclMod(i, 5) == 1 { want = int64(int32(want + i)) }
+            }
+            if got := Step3Mod5(n, seed); got != want {
+                t.Fatalf("Step3Mod5(%d,%d)=%d want %d", n, seed, got, want)
+            }
+        }
+    }
+    for _, lo := range []int64{-8, -2, 0, 2, 5} {
+        for _, hi := range []int64{-9, -2, 2, 3, 19} {
+            for _, seed := range []int64{-1, 0, 42} {
+                want := seed
+                for i := lo; i <= hi; i++ {
+                    if euclMod(i, 5) != 2 { want = int64(int32(want + 1)) }
+                }
+                if got := Mod5Neq2(lo, seed, hi); got != want {
+                    t.Fatalf("Mod5Neq2(%d,%d,%d)=%d want %d", lo, seed, hi, got, want)
+                }
+                want2 := seed
+                for i := lo; i <= hi; i++ {
+                    if (i & 3) == 1 { want2 = int64(int32(want2 + int64(int32(2*i+1)))) } else { want2 = int64(int32(want2 - i)) }
+                }
+                if got := TwoBranch(lo, seed, hi); got != want2 {
+                    t.Fatalf("TwoBranch(%d,%d,%d)=%d want %d", lo, seed, hi, got, want2)
+                }
+            }
+        }
+    }
+    for _, n := range []int64{-25, -5, 0, 15, 40} {
+        for _, lo := range []int64{-15, -3, 0, 5} {
+            for _, hi := range []int64{-10, 0, 10, 30} {
+                want := int64(13)
+                for i := n; i >= -20; i-- {
+                    if i >= lo && i <= hi && euclMod(i, 2) == 0 && euclMod(i, 3) == 1 {
+                        want = int64(int32(want + i))
+                    }
+                }
+                if got := CrtInterval(n, 13, lo, hi); got != want {
+                    t.Fatalf("CrtInterval(%d,13,%d,%d)=%d want %d", n, lo, hi, got, want)
+                }
+            }
+        }
+    }
+}
+`);
+    const runFamily = spawnSync('go', ['test', '-race', '-count=1', '-v', '.'], { cwd: directory, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
+    assert.ifError(runFamily.error);
+    assert.equal(runFamily.status, 0, runFamily.stdout + runFamily.stderr);
 });

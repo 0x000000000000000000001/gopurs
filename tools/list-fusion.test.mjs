@@ -189,15 +189,21 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
         if (profile === "release") {
           const source = readFileSync(join(directory, "output/purescript/p_root/0_gopurs_package.go"), "utf8");
-          const admitted = ["residueScore", "scalarResidueScore", "nearMaxScore"].map((name) => {
-            const start = source.indexOf(`func Call_Main_${name}(`);
+          const workerBody = (name) => {
+            const start = source.indexOf(`func ${name}(`);
             assert.ok(start >= 0, `${name}: generated worker exists`);
             const end = source.indexOf("\nfunc ", start + 1);
-            const worker = source.slice(start, end < 0 ? source.length : end);
-            for (const pattern of [/first :=/, /count :=/, /last :=/, /int64\(2147483647\)/, /int64\(int32\(/]) {
-              assert.match(worker, pattern, `${name}: guarded arithmetic sum replaces repeated additions`);
+            return source.slice(start, end < 0 ? source.length : end);
+          };
+          const admitted = ["residueScore", "scalarResidueScore", "nearMaxScore"].map((name) => {
+            const worker = workerBody(`Call_Main_${name}`);
+            // `residueScore`/`nearMaxScore` may hoist their hot local loop to `___gopurs_hot_local_*`.
+            const hotMatch = worker.match(/Call_Main___gopurs_hot_local_\d+/);
+            const checked = hotMatch ? workerBody(hotMatch[0]) : worker;
+            for (const pattern of [/scev_cnt :=/, /int64\(2147483647\)/, /int64\(int32\(/]) {
+              assert.match(checked, pattern, `${name}: guarded SCEV arithmetic sum replaces repeated additions`);
             }
-            return worker;
+            return checked;
           });
           writeFileSync(join(directory, "logs/release-congruence.go"), admitted.join("\n"));
         }

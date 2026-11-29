@@ -4,38 +4,291 @@ import Prelude
 
 import Control.Alternative (guard)
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
+import Data.Foldable (foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing)
+import Data.Set as Set
 import Data.Tuple (Tuple(..))
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ArrayIntrinsics.Callback as Callback
 import Gopurs.CallAnalysis (qualifiedTarget)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext, flattenStmts)
-import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (coerceGoExpr)
+import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.ScalarArrayFold as ScalarArrayFold
+import Gopurs.ScalarEvolution as SCEV
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (Level(..))
+import PureScript.Backend.Optimizer.Syntax (Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-type Pipeline =
-  { callback :: TcoExpr, seed :: TcoExpr, predicate :: TcoExpr
-  , start :: TcoExpr, end :: TcoExpr, range :: TcoExpr, filtered :: TcoExpr
+data Stage
+  = FilterStage TcoExpr TcoExpr -- predicate, original filterImpl node
+  | MapStage TcoExpr TcoExpr    -- mapper, original mapImpl node
+
+type RangePipeline =
+  { callback :: TcoExpr
+  , seed :: TcoExpr
+  , stages :: Array Stage -- innermost (closest to rangeImpl) to outermost
+  , start :: TcoExpr
+  , end :: TcoExpr
+  , range :: TcoExpr
   }
 
--- The exact Int-add fold has no effects and cannot fail. Interleaving its
--- private accumulator updates with the predicate therefore preserves the
--- predicate's invocation order, even for an opaque/effectful callback. Only
--- this immediately consumed range/filter pipeline loses its arrays.
+type FilterLoopPipeline =
+  { callback :: TcoExpr
+  , seed :: TcoExpr
+  , predicate :: TcoExpr
+  , start :: TcoExpr
+  , end :: TcoExpr
+  , range :: TcoExpr
+  , filtered :: TcoExpr
+  }
+
+-- | Recognize `foldlArray callback seed (stages (rangeImpl start end))`:
+-- | 1. When all stages & fold step reduce to a pure closed degree-<=1 SCEV
+-- |    domain update (zero effects, zero captures), emit a compact hot/cold
+-- |    SCEV helper pair via `Gopurs.ScalarEvolution`.
+-- | 2. Otherwise, for `foldlArray intAdd seed (filterImpl pred (rangeImpl a b))`
+-- |    (dynamic/opaque/effectful predicate), emit the zero-allocation 4-way
+-- |    unrolled int32 loop preserving exact in-order predicate evaluation.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId fn args = do
-  pipeline <- recognize context fn args
-  emitGeneral translate context nextId fn pipeline
+  pipeline <- recognizePipeline context fn args
+  case analyzePurePipeline pipeline of
+    Just update -> emitPureSCEV translate context nextId fn pipeline update
+    Nothing -> case toFilterLoopPipeline pipeline of
+      Just flp -> emitGeneral translate context nextId fn flp
+      Nothing -> Nothing
 
-emitGeneral :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Pipeline -> Maybe ExprResult
+toFilterLoopPipeline :: RangePipeline -> Maybe FilterLoopPipeline
+toFilterLoopPipeline p = case p.stages of
+  [ FilterStage predicate filtered ] | named "Data.Semiring" "intAdd" p.callback ->
+    Just
+      { callback: p.callback
+      , seed: p.seed
+      , predicate
+      , start: p.start
+      , end: p.end
+      , range: p.range
+      , filtered
+      }
+  _ -> Nothing
+
+recognizePipeline :: ExprContext -> TcoExpr -> Array TcoExpr -> Maybe RangePipeline
+recognizePipeline context fn args = do
+  guard (named "Data.Foldable" "foldlArray" fn)
+  Tuple callback (Tuple seed source) <- case args of
+    [ callback, seed, source ] -> Just (Tuple callback (Tuple seed source))
+    _ -> Nothing
+  guard (integerTerm context seed && getExprType source == Array Int)
+  { stages, start, end, range } <- peelStages 0 source
+  guard (integerTerm context start && integerTerm context end)
+  pure { callback, seed, stages, start, end, range }
+
+peelStages :: Int -> TcoExpr -> Maybe { stages :: Array Stage, start :: TcoExpr, end :: TcoExpr, range :: TcoExpr }
+peelStages depth expr = do
+  guard (depth <= 4)
+  case uncurried "rangeImpl" expr of
+    Just (Tuple start end) ->
+      Just { stages: [], start, end, range: expr }
+    Nothing -> case uncurried "filterImpl" expr of
+      Just (Tuple predicate inner) -> do
+        guard (getExprType inner == Array Int && getExprType predicate == Func [ Int ] Boolean)
+        rest <- peelStages (depth + 1) inner
+        pure (rest { stages = Array.snoc rest.stages (FilterStage predicate expr) })
+      Nothing -> case uncurried "mapImpl" expr of
+        Just (Tuple mapper inner) -> do
+          guard (getExprType inner == Array Int && getExprType mapper == Func [ Int ] Int)
+          rest <- peelStages (depth + 1) inner
+          pure (rest { stages = Array.snoc rest.stages (MapStage mapper expr) })
+        Nothing -> Nothing
+
+-- | Reduce a pure closed `range -> [filter/map]* -> foldl` pipeline to a single
+-- | `SCEV.StepUpdate` on the range induction variable. Rejects any opaque call,
+-- | capture, effect, or non-affine expression.
+analyzePurePipeline :: RangePipeline -> Maybe SCEV.StepUpdate
+analyzePurePipeline pipeline = do
+  -- Compose stages from innermost (range element `x`) to outermost.
+  let
+    initState =
+      { elem: { slope: 1, constTerm: 0, varTerm: Nothing, touchesAcc: true }
+      , isIdentity: true
+      , filter: Nothing :: Maybe SCEV.DomainFilter
+      }
+  stageState <- foldl applyStage (Just initState) pipeline.stages
+  -- Now compose the fold callback `\acc y -> ...` with `stageState.elem` and `stageState.filter`.
+  if named "Data.Semiring" "intAdd" pipeline.callback then
+    case stageState.filter of
+      Nothing -> Just (SCEV.Unconditional stageState.elem)
+      Just f -> Just (SCEV.Conditional f stageState.elem (SCEV.zeroLinear false))
+  else do
+    { accKey, itemKey, body } <- extractTwoArgAbs pipeline.callback
+    case unwrapTcoExpr body of
+      Syn.Branch arms fallback -> case NEA.toArray arms of
+        [ Pair condExpr yesExpr ] | stageState.isIdentity && isNothing stageState.filter -> do
+          f <- SCEV.recognizeFilter itemKey Set.empty identity condExpr
+          tContrib <- recognizeAccDelta accKey itemKey yesExpr
+          eContrib <- recognizeAccDelta accKey itemKey fallback
+          pure (SCEV.Conditional f tContrib eContrib)
+        _ -> Nothing
+      _ -> do
+        cbContrib <- recognizeAccDelta accKey itemKey body
+        composed <- composeLinear cbContrib stageState.elem
+        case stageState.filter of
+          Nothing -> Just (SCEV.Unconditional composed)
+          Just f -> Just (SCEV.Conditional f composed (SCEV.zeroLinear false))
+  where
+  applyStage acc stage = do
+    st <- acc
+    case stage of
+      FilterStage pred _ -> do
+        -- Admit filters directly on the range variable (before any non-identity map).
+        guard st.isIdentity
+        { argKey, body } <- extractOneArgAbs pred
+        f <- SCEV.recognizeFilter argKey Set.empty identity body
+        combined <- case st.filter of
+          Nothing -> Just f
+          Just prev -> do
+            guard (not prev.negated && not f.negated)
+            let cs = prev.constraints <> f.constraints
+            guard (Array.length cs <= 4)
+            pure { constraints: cs, negated: false }
+        pure (st { filter = Just combined })
+      MapStage mapper _ -> do
+        { argKey, body } <- extractOneArgAbs mapper
+        m <- SCEV.recognizeLinear argKey Set.empty identity body
+        composed <- composeLinear m st.elem
+        let isId = composed.slope == 1 && composed.constTerm == 0 && composed.varTerm == Nothing
+        pure (st { elem = composed, isIdentity = isId })
+
+-- | Substitute `inner` (`a*x + b`) into `outer` (`c*y + d`): `c*(a*x + b) + d`.
+composeLinear :: SCEV.LinearContrib -> SCEV.LinearContrib -> Maybe SCEV.LinearContrib
+composeLinear outer inner = do
+  scaled <- SCEV.scaleLinear outer.slope inner
+  let constOnly = { slope: 0, constTerm: outer.constTerm, varTerm: outer.varTerm, touchesAcc: outer.touchesAcc }
+  summed <- SCEV.addLinear scaled constOnly
+  pure (summed { touchesAcc = outer.touchesAcc })
+
+recognizeAccDelta :: String -> String -> TcoExpr -> Maybe SCEV.LinearContrib
+recognizeAccDelta accKey itemKey expr =
+  if isLocal accKey expr then Just (SCEV.zeroLinear false)
+  else case unwrapTcoExpr expr of
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpAdd) l r)
+      | isLocal accKey l -> SCEV.recognizeLinear itemKey Set.empty identity r
+      | isLocal accKey r -> SCEV.recognizeLinear itemKey Set.empty identity l
+    Syn.PrimOp (Syn.Op2 (Syn.OpIntNum Syn.OpSubtract) l r)
+      | isLocal accKey l -> SCEV.recognizeLinear itemKey Set.empty identity r >>= SCEV.negateLinear
+    _ -> Nothing
+
+extractOneArgAbs :: TcoExpr -> Maybe { argKey :: String, body :: TcoExpr }
+extractOneArgAbs expr = case unwrapTcoExpr expr of
+  Syn.Abs params body -> case NEA.toArray params of
+    [ Tuple ident level ] -> Just { argKey: localId ident level, body }
+    _ -> Nothing
+  _ -> Nothing
+
+extractTwoArgAbs :: TcoExpr -> Maybe { accKey :: String, itemKey :: String, body :: TcoExpr }
+extractTwoArgAbs expr = case unwrapTcoExpr expr of
+  Syn.Abs params body -> case NEA.toArray params of
+    [ Tuple id1 lvl1, Tuple id2 lvl2 ] ->
+      Just { accKey: localId id1 lvl1, itemKey: localId id2 lvl2, body }
+    [ Tuple id1 lvl1 ] -> case unwrapTcoExpr body of
+      Syn.Abs params2 body2 -> case NEA.toArray params2 of
+        [ Tuple id2 lvl2 ] ->
+          Just { accKey: localId id1 lvl1, itemKey: localId id2 lvl2, body: body2 }
+        _ -> Nothing
+      _ -> Nothing
+    _ -> Nothing
+  _ -> Nothing
+
+isLocal :: String -> TcoExpr -> Boolean
+isLocal key expr = case unwrapTcoExpr expr of
+  Syn.Local ident level -> localId ident level == key
+  _ -> false
+
+-- | Emit a clean hot/cold helper pair for any pure closed SCEV range pipeline.
+-- | Arguments `[seed, start, end]` are evaluated strictly left-to-right at the
+-- | call site; the hot helper stays under Go's inlining threshold for general
+-- | progressions while delegating wide noncanonical int64 bounds to the cold
+-- | materialized pipeline.
+emitPureSCEV :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> RangePipeline -> SCEV.StepUpdate -> Maybe ExprResult
+emitPureSCEV translate context@{ codegenStateRef, modNameStr } nextId fn pipeline update = do
+  let
+    values = [ pipeline.seed, pipeline.start, pipeline.end ]
+    captured = CallArguments.capture { prefix: "rangeFold_arg_", markUsed: true }
+      (\_ currentId value -> translate (childContext context Nothing) currentId value)
+      nextId values
+    arg index = fromMaybe (rawGo "nil") (Array.index captured.exprs index)
+    argType index = fromMaybe TypeValue (Array.index captured.exprTypes index)
+    scalar index = coerceGoExpr codegenStateRef modNameStr (arg index) (argType index) TypeInt64
+
+    -- Build the cold fallback function body using parameter locals `seed_c`,
+    -- `start_c`, `end_c` so no call-site expression is ever re-evaluated.
+    coldParamNames = [ "seed_c", "start_c", "end_c" ]
+    coldRefs = Array.mapWithIndex (\index original ->
+      let
+        pName = fromMaybe "p" (Array.index coldParamNames index)
+        name = Just (Ident ("rangeFoldCold" <> show index))
+        level = Level (-1 - index)
+        TcoExpr analysis _ = original
+        local = TcoExpr analysis (Syn.Local name level)
+        value = TcoExpr analysis (Syn.Typed (getExprType original) local)
+      in { value, key: localId name level, binding: { name: pName, goType: TypeInt64 } }) values
+    coldRef index = fromMaybe pipeline.seed (map _.value (Array.index coldRefs index))
+    coldContext = (childContext context (Just Int))
+      { bound = Array.foldl (\env entry -> Map.insert entry.key entry.binding env) context.bound coldRefs }
+    coldRange = replaceArguments pipeline.range [ coldRef 1, coldRef 2 ]
+    coldSource = foldl (\inner stage -> case stage of
+      FilterStage pred orig -> replaceArguments orig [ pred, inner ]
+      MapStage mapper orig -> replaceArguments orig [ mapper, inner ]) coldRange pipeline.stages
+    coldResult = case ScalarArrayFold.emit translate coldContext 0 fn [ pipeline.callback, coldRef 0, coldSource ] of
+      Just folded -> folded
+      Nothing ->
+        let
+          TcoExpr analysis _ = fn
+          callExpr = TcoExpr analysis (Syn.Typed Int (TcoExpr analysis (Syn.UncurriedApp fn [ pipeline.callback, coldRef 0, coldSource ])))
+        in translate coldContext 0 callExpr
+    coldBody = GoBlock
+      (flattenStmts coldResult.stmts
+        <> [ GoReturn (coerceGoExpr codegenStateRef modNameStr coldResult.expr coldResult.exprType TypeInt64) ])
+
+  scevStmts <- SCEV.emitDomainSum "scev" (SCEV.MutableBound "start_h") (GoVar "end_h") 1 update (GoVar "seed_h")
+
+  let
+    coldParams = map (\n -> Tuple n TypeInt64) coldParamNames
+    hotParams = [ Tuple "seed_h" TypeInt64, Tuple "start_h" TypeInt64, Tuple "end_h" TypeInt64 ]
+    hotRef = unsafePerformEffect do
+      state <- Ref.read codegenStateRef
+      let
+        coldName = "Call_" <> modNameStr <> "___gopurs_cold_range_" <> show state.globalId
+        hotName = "Call_" <> modNameStr <> "___gopurs_hot_range_" <> show (state.globalId + 1)
+        coldSym = generated modNameStr coldName
+        hotSym = generated modNameStr hotName
+        coldDecl = GoFunctionDecl { name: coldSym, params: coldParams, result: TypeInt64, body: coldBody }
+        admitted = GoBinOp "&&" (SCEV.signed32 (GoVar "start_h")) (SCEV.signed32 (GoVar "end_h"))
+        fastBranch =
+          [ GoIfElse (GoBinOp ">" (GoVar "start_h") (GoVar "end_h"))
+              [ rawGo "start_h, end_h = end_h, start_h" ] []
+          ] <> scevStmts
+        coldCall = GoCall (GoRef (SymbolReference coldSym)) [ GoVar "seed_h", GoVar "start_h", GoVar "end_h" ]
+        hotBody = GoBlock [ GoIfElse admitted fastBranch [], GoReturn coldCall ]
+        hotDecl = GoFunctionDecl { name: hotSym, params: hotParams, result: TypeInt64, body: hotBody }
+      Ref.modify_ (\cur -> cur
+        { globalId = cur.globalId + 2
+        , declarations = cur.declarations <> [ coldDecl, hotDecl ]
+        }) codegenStateRef
+      pure (SymbolReference hotSym)
+    callExpr = GoCall (GoRef hotRef) [ scalar 0, scalar 1, scalar 2 ]
+  pure { stmts: captured.stmts, expr: callExpr, exprType: TypeInt64, nextId: captured.nextId }
+
+emitGeneral :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> FilterLoopPipeline -> Maybe ExprResult
 emitGeneral translate context@{ codegenStateRef, modNameStr } nextId fn pipeline = do
   let
     values = [ pipeline.callback, pipeline.seed, pipeline.predicate, pipeline.start, pipeline.end ]
@@ -49,17 +302,11 @@ emitGeneral translate context@{ codegenStateRef, modNameStr } nextId fn pipeline
     arg index = fromMaybe (rawGo "nil") (Array.index captured.exprs index)
     argType index = fromMaybe TypeValue (Array.index captured.exprTypes index)
     scalar index = coerceGoExpr codegenStateRef modNameStr (arg index) (argType index) TypeInt64
-    -- Reconstruct the ordinary pipeline from references to already evaluated
-    -- captures. Wide Int values keep rangeImpl's existing overflow/allocation
-    -- behavior, without repeating seed, predicate creation or either bound.
     references = Array.mapWithIndex (\index original ->
       let name = Just (Ident ("rangeFoldCaptured" <> show index))
           level = Level (-1)
           TcoExpr analysis _ = original
           local = TcoExpr analysis (Syn.Local name level)
-          -- The capture's native callback ABI is already in context.bound.
-          -- Reapplying its source Func annotation requests boxed Value and
-          -- would erase that ABI before ArrayIntrinsics can call it directly.
           value = case index, argType index of
             2, TypeFunc _ _ -> local
             _, _ -> TcoExpr analysis (Syn.Typed (getExprType original) local)
@@ -68,8 +315,6 @@ emitGeneral translate context@{ codegenStateRef, modNameStr } nextId fn pipeline
     fallbackContext = context { bound = Array.foldl (\env entry -> Map.insert entry.key entry.binding env) context.bound references }
     range = replaceArguments pipeline.range [ ref 3, ref 4 ]
     filtered = replaceArguments pipeline.filtered [ ref 2, range ]
-    -- ScalarArrayFold recognizes the builtin by name; translate that known
-    -- callback as its original capture too, rather than evaluating its getter.
     fallbackTranslate ctx currentId value =
       if named "Data.Semiring" "intAdd" value then
         { stmts: StmtEmpty, expr: arg 0, exprType: argType 0, nextId: currentId }
@@ -88,30 +333,10 @@ emitGeneral translate context@{ codegenStateRef, modNameStr } nextId fn pipeline
     fast = loop predicateAt (scalar 1) start end
     slow = [ GoReturn (GoCall (GoFuncBlock [] (flattenStmts fallback.stmts <>
       [ GoReturn (coerceGoExpr codegenStateRef modNameStr fallback.expr fallback.exprType TypeInt64) ]) TypeInt64) []) ]
-    admitted = GoBinOp "&&" (signed32 start) (signed32 end)
+    admitted = GoBinOp "&&" (SCEV.signed32 start) (SCEV.signed32 end)
     expr = GoCall (GoFuncBlock [] [ GoIfElse admitted fast slow ] TypeInt64) []
   pure { stmts: captured.stmts, expr, exprType: TypeInt64, nextId: fallback.nextId }
 
-recognize :: ExprContext -> TcoExpr -> Array TcoExpr -> Maybe Pipeline
-recognize context fn args = do
-  guard (named "Data.Foldable" "foldlArray" fn)
-  Tuple callback (Tuple seed filtered) <- case args of
-    [ callback, seed, filtered ] -> Just (Tuple callback (Tuple seed filtered))
-    _ -> Nothing
-  guard (named "Data.Semiring" "intAdd" callback)
-  guard (integerTerm context seed && getExprType filtered == Array Int)
-  Tuple predicate range <- uncurried "filterImpl" filtered
-  guard (getExprType range == Array Int)
-  guard case getExprType predicate of
-    Func [ Int ] Boolean -> true
-    _ -> false
-  Tuple start end <- uncurried "rangeImpl" range
-  guard (integerTerm context start && integerTerm context end)
-  pure { callback, seed, predicate, start, end, range, filtered }
-
--- PBO can omit Typed around literals and local references. Literal syntax
--- proves Int directly; a local may use the native parameter representation
--- already established from TAST. An unannotated call still remains unknown.
 integerTerm :: ExprContext -> TcoExpr -> Boolean
 integerTerm context value
   | getExprType value == Int = true
@@ -140,15 +365,9 @@ replaceArguments original@(TcoExpr analysis syntax) args = case syntax of
   Syn.UncurriedApp fn _ -> TcoExpr analysis (Syn.UncurriedApp fn args)
   _ -> original
 
--- capture always returns variable references; keeping that invariant here
--- avoids raw rendering of expressions into the fallback's local environment.
 variableName :: GoExpr -> String
 variableName (GoVar name) = name
 variableName _ = "rangeFold_invalid_capture"
-
-signed32 :: GoExpr -> GoExpr
-signed32 value = GoBinOp "==" value
-  (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ value ] ])
 
 loop :: (GoExpr -> GoExpr) -> GoExpr -> GoExpr -> GoExpr -> Array GoExpr
 loop predicateAt seed start end =
@@ -158,9 +377,6 @@ loop predicateAt seed start end =
     stepAcc accName curName =
       GoIfElse (predicateAt (GoVar curName))
         [ GoMutate accName (GoBinOp "+" (GoVar accName) (GoCall (GoVar "int32") [ GoVar curName ])) ] []
-    -- Four independent int32 accumulators break the single-register CSEL
-    -- loop-carried dependency chain on ARM64 while preserving exact in-order
-    -- predicate evaluation and exact modulo-2^32 associative Int addition.
     unrolled label limitExpr stepOp doneOp =
       [ GoAssign "total0" (GoCall (GoVar "int32") [ GoVar "total" ])
       , GoAssign "total1" (i32 0)
@@ -195,7 +411,7 @@ loop predicateAt seed start end =
     [ GoAssign "current" start
     , GoAssign "last" end
     , GoAssign "total" seed
-    , GoIfElse (signed32 (GoVar "total"))
+    , GoIfElse (SCEV.signed32 (GoVar "total"))
         [ GoIfElse (GoBinOp "<=" (GoVar "current") (GoVar "last"))
             (unrolled "range_filter_fold_up" (GoBinOp "-" (GoVar "last") (i64 3)) "+" ">")
             (unrolled "range_filter_fold_down" (GoBinOp "+" (GoVar "last") (i64 3)) "-" "<")
@@ -207,9 +423,6 @@ loop predicateAt seed start end =
     , GoFor "range_filter_fold"
         [ GoIfElse (predicateAt (GoVar "current"))
             [ GoMutate "total" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar "total", GoVar "current" ]) ] []
-        -- Inclusive endpoints, including descending and singleton ranges. Stop
-        -- before stepping beyond either endpoint; the traversal itself uses
-        -- int64 arithmetic, while only the accumulated sum wraps as PureScript Int.
         , GoIfElse (GoBinOp "==" (GoVar "current") (GoVar "last")) [ GoReturn (GoVar "total") ] []
         , GoMutate "current" (GoBinOp "+" (GoVar "current") (GoVar "step"))
         ]

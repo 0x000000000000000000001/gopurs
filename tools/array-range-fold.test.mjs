@@ -198,20 +198,23 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
         if (profile === "release") {
           const source = readFileSync(join(directory, "output/purescript/p_root/0_gopurs_package.go"), "utf8");
           const worker = (name) => {
-            const start = source.indexOf(`func Call_Main_${name}(`);
+            const start = source.indexOf(`func ${name}(`);
             assert.ok(start >= 0, `${name}: generated worker exists`);
             const end = source.indexOf("\nfunc ", start + 1);
             return source.slice(start, end < 0 ? source.length : end);
           };
           const admitted = ["sumEven", "sumResidue", "observedPureSum"].map((name) => {
-            const body = worker(name);
-            for (const pattern of [/first :=/, /count :=/, /last :=/, /int64\(int32\(/, /range_filter_fold/]) {
-              assert.match(body, pattern, `${name}: exact arithmetic sum with original loop fallback`);
+            const body = worker(`Call_Main_${name}`);
+            const hotMatch = body.match(/Call_Main___gopurs_hot_range_\d+/);
+            assert.ok(hotMatch, `${name}: delegates pure range pipeline to hot SCEV helper`);
+            const hotBody = worker(hotMatch[0]);
+            for (const pattern of [/scev_cnt :=/, /int64\(int32\(/, /___gopurs_cold_range_/]) {
+              assert.match(hotBody, pattern, `${name}: exact SCEV arithmetic sum with cold fallback`);
             }
-            return body;
+            return body + "\n" + hotBody;
           });
           for (const name of ["sumRange", "observedSum"]) {
-            assert.doesNotMatch(worker(name), /count :=/, `${name}: dynamic or effectful predicate keeps its invocations`);
+            assert.doesNotMatch(worker(`Call_Main_${name}`), /___gopurs_hot_range_|scev_cnt :=/, `${name}: dynamic or effectful predicate keeps its invocations`);
           }
           writeFileSync(join(directory, "logs/release-congruence.go"), admitted.join("\n"));
         }

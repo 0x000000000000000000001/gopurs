@@ -93,7 +93,7 @@ type PreparedModule =
 prepareModule :: CodegenMetadata -> BackendModule -> PreparedModule
 prepareModule metadata inputMod =
   let
-    projected = ListFusion.optimize (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
+    projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
     constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
     constructors = ConstructorFold.optimize constants
     schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))

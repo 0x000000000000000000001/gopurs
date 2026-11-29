@@ -200,3 +200,30 @@ Les 10 cas WIP à attaquer (par masse temporelle & empirisme `pprof`/`objdump`) 
 | --- | --- | --- | --- | --- |
 | Phase 2 (`go-phase2-20261128`, 34 Stable / 6 WIP) | `24.62 ms` (`1.15x /C`, `μ/C = 15.50x`, `G/C = 1.60x`, `0.11x /JS`) | 34 cas (`6.45 ms`, `0.63x /C`, `G/C = 1.03x`, `Q₂/C = 1.31x`, `Q₄/C = 2.63x`) | 6 cas (`18.17 ms`, `1.62x /C`, `μ/C = 95.99x`, `G/C = 18.91x`) | Baseline de départ Phase 3 |
 | **Phase 3 (`go-phase3-20261128`, 38 Stable / 2 WIP)** | **`20.63 ms` (`-16.2%`, `0.96x /C`, `μ/C = 10.85x`, `Q₂/C = 1.31x`, `G/C = 1.38x`, `0.090x /JS`, `Q₄/JS = 0.87x`, `G/JS = 0.0026x`)** | **38 cas (`20.63 ms`, `0.96x /C`, `μ/C = 1.33x`, `Q₂/C = 1.31x`, `Q₄/C = 2.57x`, `G/C = 1.07x`, `0.090x /JS`)** | **2 cas (`0.00047 ms`, `0.030x /JS` : `List Processing`, `Array Processing`)** | `Prime Sieve` `-96.0%` (`2.07x /C`), `Church Numerals` `-55.6%` (`1.96x /C`), `Array Processing` `-50.0%` (`0.16 μs`, 2.6× > Go FFI), `JSON to Typed AST` `-22.5%` (`1.24x /C`, > Go FFI), `JSON Decoding` `-15.0%` (`1.62x /C`, 3.7× > Go std), `List Processing` `-6.4%` (`0.31 μs`, > Go FFI) |
+
+---
+
+# Phase 4 — SCEV unifié degré ≤ 1 & convergence `List`/`Array` (40/40 cas Stable, 0 WIP)
+
+> **État :** **Terminé et validé** (Go 1.27.4 `linux/arm64` dans `b8x` Docker + Go 1.27.0 `darwin/arm64` hôte, campagne officielle non-contentionnée 3 processus publiée dans `altbak.pub/README.md` — **40/40 cas en Stable, 0 WIP**).
+
+## Architecture générale (Option A, 3 garde-fous respectés)
+
+- [x] **Moteur SCEV unifié (`src/Gopurs/ScalarEvolution.purs`)** — **zéro cas spécial** (`lower == 1`, `mod 2 == 0`, `seed == 0` bannis ; uniquement réduction de force générale pour toute puissance de 2 `2^k` et propagation de constantes standard) :
+  - Contributions polynomiales degré ≤ 1 `slope * i + constTerm + coeff * var` avec facteur borné (`<= 4194303`) garantissant l'exactitude IEEE-754 de `IntMul` et arithmétique `uint64` sans débordement jusqu'à $N = 2^{32}$ (`tri = (N*(N-1)) >> 1`), constantes négatives encodées en `uint64(0x...)` exactes modulo $2^{32}$, et préservation exacte des graines `int64` non-canoniques (`touchesAcc`).
+  - Algèbre de domaine filtré : bornes d'intervalle (`< / <= / > / >= / == / /=`), congruences (`i mod m == r`, `/= r`), masques bit-à-bit `(i & (2^k - 1)) == r` / `/= r`, négation, conjonction `&&` (composition CRT / `lcm(step, m)` + inverse modulaire compile-time), disjonction De Morgan `||`, et mises à jour conditionnelles à deux branches affines `if cond(i) then acc + f₁(i) else acc + f₂(i)`.
+- [x] **Extension `AffineLoops.purs`** : pas constant quelconque `±s`, 6 conditions d'arrêt (`DownEq`/`DownLt`/`DownLte`/`UpEq`/`UpGte`/`UpGt`) à bornes constantes ou paramètres invariants, 3 formes de branches conditionnelles + `Let` intermédiaire, split chaud/froid générique (les boucles `acc + (n mod d)` type `TCO` restent volontairement hors SCEV).
+- [x] **Généralisation `ListFusion.purs` & `ArrayRangeFold.purs`** :
+  - `ListFusion.purs` (`optimizeWith (Just metadata)` dans `CodeGen.purs`) : support des `Data.List.Types.List` importées, pipelines `Data.List.{range,filter,map,foldl}`, `filter`/`map` optionnels, pas `s >= 1`, bornes dynamiques dans le scope englobant (`inScope`), éléments transformés et `OpIntBitAnd`.
+  - `ArrayRangeFold.purs` : pipelines `rangeImpl -> [filterImpl/mapImpl]* -> foldlArray` (plages simples, `map` affine, comptage `\acc _ -> acc + 1`, deux branches affines) abaissés via `ScalarEvolution.emitDomainSum` avec split chaud/froid générique (`___gopurs_hot_range_*` / `___gopurs_cold_range_*`), tout en conservant la boucle déroulée 4 voies zéro-alloc pour les prédicats dynamiques/opaques/à effets.
+
+## Validation & résultats officiels (`go-phase4-20261128`, 40/40 Stable)
+
+- [x] **Suites & `b8x`** : `npm run build` (0 warning / 0 erreur), `npm run build:native` (568 modules, 367 542 types), 55/55 tests unitaires & famille de cousins `-race` (`affine-loops`, `list-fusion-ir`, `array-range-fold-ir`), `record-affine-loops` + `counted-functions` + `linear-list` (44/44), `test:identity` (8/8), `test:cache` (6/6 `-race`), E2E `list-fusion` + `array-range-fold` en modes `js` et `native-parallel`, rebuild complet `b8x` (2 711 modules, 0 warning / 0 erreur, 0 faux positif SCEV) validé sous Docker Go 1.27 (`B8X_PHASE4_DOCKER_GO127_OK`), et `benchmark-ratio-statistics.py` **9/9 OK**.
+
+| Étape | Total 40 cas (`/C`, `/JS`) | `μ/C` | `Q₂/C` | `Q₄/C` | `G/C` | `Q₄/JS` | `G/JS` | Statut |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Phase 3 (`go-phase3-20261128`) | `20.63 ms` (`0.96x /C`, `0.090x /JS`) | `10.85x` | `1.31x` | `268.45x` | `1.38x` | `0.87x` | `0.0026x` | 38 Stable / 2 WIP |
+| **Phase 4 (`go-phase4-20261128`)** | **`20.40 ms` (`0.95x /C`, `0.089x /JS`)** | **`1.35x`** | **`1.31x`** | **`2.56x`** | **`1.10x`** | **`0.87x`** | **`0.0021x`** | **40 Stable / 0 WIP** |
+
+Gains clés sur les 2 derniers cas gradués en Stable : `List Processing` `0.31 → 0.0020 μs` (`-99.4%`, `268.45x → 1.70x /C`), `Array Processing` `0.16 → 0.0027 μs` (`-98.3%`, `114.90x → 1.95x /C`).

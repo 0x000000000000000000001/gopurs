@@ -128,8 +128,6 @@ for (const [name, options] of [
     ['unevaluated seeds', { seed: apply(int, variable('Foreign', 'seed'), integer(0)) }],
     ['shared input lists', { produced: local('shared', 1, new C.ADT('FusionProbe.Chain', ['FusionProbe', 'Chain'], [int])) }],
     ['nonempty producer seeds', { initialList: local('shared', 1, new C.ADT('FusionProbe.Chain', ['FusionProbe', 'Chain'], [int])) }],
-    ['different recurrences', { stride: 2 }],
-    ['transformed elements', { element: current => number(S.OpAdd.value, current, integer(1)) }],
     ['captured range bounds', { bound: local('lower', 98, int) }],
     ['unproved constructor layouts', { constructors: [{ name: 'End', fields: [] }, { name: 'Link', fields: [int, int] }] }],
 ]) {
@@ -138,6 +136,61 @@ for (const [name, options] of [
         assert.deepEqual(optimize(source), source);
     });
 }
+
+test('generalized fusion admits arbitrary constant steps, transformed elements, and in-scope dynamic bounds', () => {
+    for (const options of [
+        { stride: 2 },
+        { stride: 3 },
+        { element: current => number(S.OpAdd.value, current, integer(1)) },
+        { bound: local('n', 0, int) },
+    ]) {
+        const source = fixture(options);
+        const result = optimize(source);
+        assert.notDeepEqual(consume(result), consume(source));
+        const constructors = [], loops = [];
+        inspect(consume(result), node => {
+            if (node instanceof S.CtorSaturated) constructors.push(node);
+            if (node instanceof S.LetRec) loops.push(node);
+        });
+        assert.equal(constructors.length, 0);
+        assert.equal(loops.length, 1);
+    }
+});
+
+test('generalized fusion lowers Data.List range/filter/map/foldl pipelines into scalar loops', () => {
+    const listTy = new C.ADT('Data.List.Types.List', ['Data', 'List', 'Types', 'List'], [int]);
+    const x = local('x', 2, int);
+    const pred = lambda(new C.Func([int], bool), [['x', 2]],
+        order(S.OpEq.value, number(S.OpMod.value, x, integer(3)), integer(1)));
+    const mapper = lambda(new C.Func([int], int), [['x', 2]],
+        number(S.OpAdd.value, number(S.OpMultiply.value, integer(2), x), integer(5)));
+    const pipeline = apply(int, variable('Data.List', 'foldl'),
+        variable('Data.Semiring', 'intAdd'),
+        integer(0),
+        apply(listTy, variable('Data.List', 'map'), mapper,
+            apply(listTy, variable('Data.List', 'filter'), pred,
+                apply(listTy, variable('Data.List', 'range'), local('a', 0, int), local('b', 1, int)))));
+    const mod = {
+        name: 'StdListProbe',
+        bindings: [{
+            recursive: false,
+            bindings: [new Tuple('run', lambda(new C.Func([int, int], int), [['a', 0], ['b', 1]], pipeline))],
+        }],
+        dataDecls: [], classDecls: [], dataTypes: emptyMap, foreign: emptyMap, implementations: emptyMap,
+        directives: emptyMap, comments: [], imports: emptySet, exports: emptySet, reExports: emptySet,
+    };
+    const result = optimize(mod);
+    const body = result.bindings[0].bindings[0].value1;
+    assert.notDeepEqual(body, mod.bindings[0].bindings[0].value1);
+    const loops = [];
+    let hasListCall = false;
+    inspect(body, node => {
+        if (node instanceof S.LetRec) loops.push(node);
+        if (node instanceof S.Var && node.value0.value0?.value0 === 'Data.List') hasListCall = true;
+    });
+    assert.equal(loops.length, 1);
+    assert.equal(hasListCall, false, 'Data.List range/filter/map/foldl are fully fused into a scalar loop');
+});
 
 test('each fusion has distinct local levels beyond all binders in its containing function', () => {
     const source = fixture({ consumer: pipeline => number(S.OpAdd.value, pipeline, pipeline) });
