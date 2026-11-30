@@ -551,16 +551,22 @@ data StdStage
 
 recognizeStdFoldl :: { head :: NeutralExpr, args :: Array NeutralExpr } -> Maybe { callback :: NeutralExpr, seed :: NeutralExpr, source :: NeutralExpr }
 recognizeStdFoldl { head, args } =
-  if qualifiedVar "Data.List" "foldl" head || qualifiedVar "Data.List.Types" "foldl" head then
-    case args of
-      [ callback, seed, source ] -> Just { callback, seed, source }
-      _ -> Nothing
-  else if qualifiedVar "Data.Foldable" "foldl" head then
-    case args of
-      [ dict, callback, seed, source ] | qualifiedVar "Data.List.Types" "foldableList" dict ->
-        Just { callback, seed, source }
-      _ -> Nothing
-  else Nothing
+  case strip head of
+    Accessor dict (GetProp "foldl") | qualifiedVar "Data.List.Types" "foldableList" dict ->
+      case args of
+        [ callback, seed, source ] -> Just { callback, seed, source }
+        _ -> Nothing
+    _ ->
+      if qualifiedVar "Data.List" "foldl" head || qualifiedVar "Data.List.Types" "foldl" head then
+        case args of
+          [ callback, seed, source ] -> Just { callback, seed, source }
+          _ -> Nothing
+      else if qualifiedVar "Data.Foldable" "foldl" head then
+        case args of
+          [ dict, callback, seed, source ] | qualifiedVar "Data.List.Types" "foldableList" dict ->
+            Just { callback, seed, source }
+          _ -> Nothing
+      else Nothing
 
 peelStdStages :: Int -> NeutralExpr -> Maybe { startExpr :: NeutralExpr, endExpr :: NeutralExpr, stages :: Array StdStage }
 peelStdStages depth expr = do
@@ -578,7 +584,7 @@ peelStdStages depth expr = do
         rest <- peelStdStages (depth + 1) inner
         pure (rest { stages = Array.snoc rest.stages (StdFilter argRef pBody) })
       _ -> Nothing
-  else if qualifiedVar "Data.List" "map" app.head || qualifiedVar "Data.List.Types" "map" app.head then
+  else if qualifiedVar "Data.List" "map" app.head || qualifiedVar "Data.List.Types" "map" app.head || qualifiedVar "Data.List.Types" "listMap" app.head then
     case app.args of
       [ mapFn, inner ] -> do
         { args: mArgs, body: mBody } <- pure (abstractions mapFn)

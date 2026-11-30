@@ -32,6 +32,7 @@ import Gopurs.FoldableOps as FoldableOps
 import Gopurs.ObjectOps as ObjectOps
 import Gopurs.StringOps as StringOps
 import Gopurs.MapOps as MapOps
+import Gopurs.ListOps as ListOps
 import Gopurs.LazyOps as LazyOps
 import Gopurs.RecordOps as RecordOps
 import Gopurs.NumericOps as NumericOps
@@ -53,7 +54,7 @@ import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 
 application :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 application translate context nextId expression =
@@ -93,7 +94,12 @@ application translate context nextId expression =
           Just result -> Just result
           Nothing -> StringConcatFold.emit translate context nextId descriptor producer
         else Nothing
-    _ -> Nothing
+    _ -> case CodePointFold.extractInlineDescriptor expression of
+      Just { descriptor, input } ->
+        case CodePointTakeFold.emit translate context nextId descriptor input of
+          Just result -> Just result
+          Nothing -> StringConcatFold.emit translate context nextId descriptor input
+      Nothing -> Nothing
 
   sortedApplication fn args = case ArraySort.emit translate context nextId fn args of
     Just result -> result
@@ -107,15 +113,17 @@ application translate context nextId expression =
             Just result -> result
             Nothing -> case MapOps.emit translate context nextId expression fn args of
               Just result -> result
-              Nothing -> case LazyOps.emit translate context nextId expression fn args of
+              Nothing -> case ListOps.emit translate context nextId expression fn args of
                 Just result -> result
-                Nothing -> case RecordOps.emit translate context nextId expression fn args of
+                Nothing -> case LazyOps.emit translate context nextId expression fn args of
                   Just result -> result
-                  Nothing -> case NumericOps.emit translate context nextId expression fn args of
+                  Nothing -> case RecordOps.emit translate context nextId expression fn args of
                     Just result -> result
-                    Nothing -> case emitSemigroupoidFn translate context nextId fn args of
+                    Nothing -> case NumericOps.emit translate context nextId expression fn args of
                       Just result -> result
-                      Nothing -> scalarApplication fn args
+                      Nothing -> case emitSemigroupoidFn translate context nextId fn args of
+                        Just result -> result
+                        Nothing -> scalarApplication fn args
 
   scalarApplication fn args = case scalarFold translate context nextId fn args of
     Just result -> result
@@ -150,30 +158,17 @@ application translate context nextId expression =
 
 emitSemigroupoidFn :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitSemigroupoidFn translate context@{ codegenStateRef, modNameStr } nextId fn args = do
-  target <- qualifiedTarget fn
-  isFlipped <-
-    if target.mbMod == Just (ModuleName "Control.Semigroupoid") then
-      if target.name == "compose" || String.indexOf (Pattern "compose__") target.name == Just 0 then Just false
-      else if target.name == "composeFlipped" || String.indexOf (Pattern "composeFlipped__") target.name == Just 0 then Just true
-      else Nothing
-    else Nothing
-  dict <- Array.index args 0
-  dictTarget <- qualifiedTarget dict
-  if dictTarget.mbMod == Just (ModuleName "Control.Semigroupoid") && dictTarget.name == "semigroupoidFn" then pure unit else Nothing
-  fArg <- Array.index args 1
-  gArg <- Array.index args 2
-  let Tuple outer inner = if isFlipped then Tuple gArg fArg else Tuple fArg gArg
-  case Array.index args 3 of
-    Just xArg ->
+  { outer, inner, xArg, rest } <- matchSemigroupoidCompose fn args
+  case xArg of
+    Just xExpr ->
       let
-        rest = Array.drop 4 args
         TcoExpr ann _ = fn
         applyOrBeta fnExpr argExpr = case unwrapTcoExpr fnExpr of
           Abs params body -> case NEA.toArray params of
             [ Tuple pId pLvl ] -> TcoExpr ann (Let pId pLvl argExpr body)
             _ -> TcoExpr ann (App fnExpr (NEA.singleton argExpr))
           _ -> TcoExpr ann (App fnExpr (NEA.singleton argExpr))
-        composed = applyOrBeta outer (applyOrBeta inner xArg)
+        composed = applyOrBeta outer (applyOrBeta inner xExpr)
         finalExpr = case NEA.fromArray rest of
           Just restNea -> TcoExpr ann (App composed restNea)
           Nothing -> composed
@@ -213,6 +208,29 @@ emitSemigroupoidFn translate context@{ codegenStateRef, modNameStr } nextId fn a
             , exprType: TypeValue
             , nextId: ri.nextId + 1
             }
+  where
+  matchSemigroupoidCompose fnExpr callArgs = case unwrapTcoExpr fnExpr of
+    Accessor base (GetProp "compose") -> do
+      baseTarget <- qualifiedTarget base
+      if baseTarget.mbMod == Just (ModuleName "Control.Semigroupoid") && baseTarget.name == "semigroupoidFn" then pure unit else Nothing
+      outer <- Array.index callArgs 0
+      inner <- Array.index callArgs 1
+      pure { outer, inner, xArg: Array.index callArgs 2, rest: Array.drop 3 callArgs }
+    _ -> do
+      target <- qualifiedTarget fnExpr
+      isFlipped <-
+        if target.mbMod == Just (ModuleName "Control.Semigroupoid") then
+          if target.name == "compose" || String.indexOf (Pattern "compose__") target.name == Just 0 then Just false
+          else if target.name == "composeFlipped" || String.indexOf (Pattern "composeFlipped__") target.name == Just 0 then Just true
+          else Nothing
+        else Nothing
+      dict <- Array.index callArgs 0
+      dictTarget <- qualifiedTarget dict
+      if dictTarget.mbMod == Just (ModuleName "Control.Semigroupoid") && dictTarget.name == "semigroupoidFn" then pure unit else Nothing
+      fArg <- Array.index callArgs 1
+      gArg <- Array.index callArgs 2
+      let Tuple outer inner = if isFlipped then Tuple gArg fArg else Tuple fArg gArg
+      pure { outer, inner, xArg: Array.index callArgs 3, rest: Array.drop 4 callArgs }
 
 scalarFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 scalarFold translate context nextId fn args = case CodePointFold.emit translate context nextId fn args of

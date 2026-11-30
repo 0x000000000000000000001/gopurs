@@ -28,6 +28,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 data ArrayIntrinsic = MapArray | FoldlArray | FilterArray
 
@@ -201,16 +202,17 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
         (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
     bodyCtx = childContext (context { bound = bodyBound }) Nothing
     rBody = translate bodyCtx (rArr.nextId + 1) cbBody
-    isScalar = case _ of
+    isUnboxedAcc = case _ of
       TypeInt64 -> true
       TypeFloat64 -> true
       TypeBool -> true
       TypeString -> true
+      TypeRecord _ -> true
       _ -> false
     compatibleAcc =
       accTy == rBody.exprType
       || accTy == TypeValue
-      || (isScalar accTy && rBody.exprType == TypeValue)
+      || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
   if not compatibleAcc then Nothing
   else
     let
@@ -433,9 +435,15 @@ canUnboxCurriedFold context args = case args of
         Lit (LitNumber _) -> true
         Lit (LitBoolean _) -> true
         Lit (LitString _) -> true
+        Lit (LitRecord _) -> true
         _ -> false
       scalarArr = scalarArrayElement context arr /= Nothing
-    in isLambda && (scalarSeed || scalarArr)
+      nativeRecordArr = case getExprType arr of
+        Array element -> case exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr element of
+          TypeRecord _ -> true
+          _ -> false
+        _ -> false
+    in isLambda && (scalarSeed || scalarArr || nativeRecordArr)
   _ -> false
 
 unwrapTcoExprExpr :: TcoExpr -> TcoExpr
@@ -457,16 +465,25 @@ scalarArrayElement { metadata, modNameStr } expression = case getExprType expres
       _ -> Nothing
   _ -> Nothing
 
--- Require the resolved intrinsic and concrete scalar callback. Outer Typed
--- annotations on the seed can describe the enclosing application, so only a
--- literal establishes its Int type here; opaque/dynamic seeds keep the copies.
+-- Require the resolved intrinsic, concrete scalar callback, and a fresh
+-- filter array source that actually needs normalizeFreshIntArrayRoundtrip.
+-- Other Array Int folds safely use the unboxed emitInlineFoldLambda path.
 isIntArrayFold :: TcoExpr -> Array TcoExpr -> Boolean
 isIntArrayFold fn args = case unwrapTcoExpr fn, args of
-  Var (Qualified (Just (ModuleName "Data.Foldable")) (Ident "foldlArray")), [ callback, seed, _ ] ->
+  Var (Qualified (Just (ModuleName "Data.Foldable")) (Ident "foldlArray")), [ callback, seed, arr ] ->
     case extractFuncType callback, unwrapTcoExpr seed of
-      Just { fArgs: [ Int, Int ], fRet: Int }, Lit (LitInt _) -> true
+      Just { fArgs: [ Int, Int ], fRet: Int }, Lit (LitInt _) -> isFilterSource arr
       _, _ -> false
   _, _ -> false
+  where
+  isFilterSource e = case unwrapTcoExpr e of
+    App f _ -> isFilterTarget f
+    UncurriedApp f _ -> isFilterTarget f
+    _ -> false
+  isFilterTarget f = case unwrapTcoExpr f of
+    Var (Qualified (Just (ModuleName "Data.Array")) (Ident n)) -> n == "filter" || n == "filterImpl"
+    Syn.TypeApp inner _ -> isFilterTarget inner
+    _ -> false
 
 normalizeFreshIntArrayRoundtrip :: String -> GoExpr -> GoExpr
 normalizeFreshIntArrayRoundtrip suffix expr = case expr of

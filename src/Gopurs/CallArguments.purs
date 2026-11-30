@@ -96,6 +96,8 @@ coercePrefixBorrow { codegenStateRef, modNameStr } arity expected args =
       in case from, to of
         TypeValue, TypeNativeArray TypeInt64 ->
           GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ expr ]
+        TypeValue, TypeNativeArray TypeFloat64 ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr ]
         _, _ -> coerceGoExpr codegenStateRef modNameStr expr from to)
     (Array.take arity args.exprs)
 

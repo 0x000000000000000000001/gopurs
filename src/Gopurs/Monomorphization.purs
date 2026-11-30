@@ -146,6 +146,41 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
           [ "Data.Argonaut.Decode.Combinators.getField"
           , "Data.Argonaut.Decode.Combinators.getFieldOptional"
           , "Data.Argonaut.Decode.Combinators.getFieldOptional'"
+          -- Inline-always class-method accessors and primitive comparison wrappers
+          -- must stay at call sites so same-module dictionary dependencies remain
+          -- visible to BindingGroups topological sorting and foreignSemantics fires.
+          , "Data.Ord.compare"
+          , "Data.Ord.lessThan"
+          , "Data.Ord.greaterThan"
+          , "Data.Ord.lessThanOrEq"
+          , "Data.Ord.greaterThanOrEq"
+          , "Data.Eq.eq"
+          , "Data.Eq.notEq"
+          , "Data.Semiring.add"
+          , "Data.Semiring.mul"
+          , "Data.Semiring.zero"
+          , "Data.Semiring.one"
+          , "Data.Ring.sub"
+          -- Keep container/monadic bulk intrinsics at call sites so explicit
+          -- Ord/Foldable/Monad dictionaries remain visible to FoldableOps/MapOps.
+          , "Data.Foldable.foldM"
+          , "Effect.Exception.try"
+          , "Data.Map.Internal.fromFoldableWith"
+          , "Data.Map.Internal.alter"
+          -- Keep Generic and Data.List bulk operations visible to GenericFusion/ListOps.
+          , "Data.Eq.Generic.genericEq"
+          , "Data.Ord.Generic.genericCompare"
+          , "Data.Show.Generic.genericShow"
+          , "Data.List.sortBy"
+          , "Data.List.sort"
+          , "Data.List.groupBy"
+          , "Data.List.group"
+          , "Data.List.groupAll"
+          , "Data.List.groupAllBy"
+          , "Data.List.zipWith"
+          , "Data.List.filter"
+          , "Data.List.reverse"
+          , "Data.List.Types.listMap"
           ]
       }
     rawInstantiations = foldl (collectInstantiations globalAstMap) Map.empty modules

@@ -1,4 +1,4 @@
-module Gopurs.CodePointFold (optimize, emit, emitBounded, describe, validDescriptor, compatibleT, primitiveCallback) where
+module Gopurs.CodePointFold (optimize, emit, emitBounded, describe, extractInlineDescriptor, validDescriptor, compatibleT, primitiveCallback) where
 
 import Prelude
 
@@ -347,6 +347,33 @@ describe original = do
 
 validDescriptor :: CodePointFoldDescriptor -> Boolean
 validDescriptor descriptor = closed [] descriptor.callback && isJust (primitiveCallback (Tco.analyze [] descriptor.callback))
+
+-- Recognize an inline `Data.Foldable.foldlArray callback seed (Data.String.CodePoints.toCodePointArray input)`
+-- (including after PBO inlines a composed helper such as `foldl f 0 <<< toCodePointArray`)
+-- so `StringConcatFold`, `CodePointTakeFold`, and `StringSplitFold` apply uniformly.
+extractInlineDescriptor :: Tco.TcoExpr -> Maybe { descriptor :: CodePointFoldDescriptor, input :: Tco.TcoExpr }
+extractInlineDescriptor expr = do
+  let Tuple fn spine = collectGoSpine expr
+  guard (named "Data.Foldable" "foldlArray" fn)
+  Tuple callback (Tuple seed converted) <- case getGoSpineArgs spine of
+    [ callback, seed, converted ] -> Just (Tuple callback (Tuple seed converted))
+    _ -> Nothing
+  guard (compatibleT Int seed && compatibleT (Array Int) converted)
+  initial <- case unwrapTcoExpr seed of
+    Lit (LitInt value) -> Just value
+    _ -> Nothing
+  let Tuple conversion convSpine = collectGoSpine converted
+  guard (named "Data.String.CodePoints" "toCodePointArray" conversion)
+  guard (compatibleT (Func [ String ] (Array Int)) conversion)
+  input <- case getGoSpineArgs convSpine of
+    [ input ] -> Just input
+    _ -> Nothing
+  guard (compatibleT String input)
+  let descriptor = { callback: tcoToNeutral callback, seed: initial }
+  guard (validDescriptor descriptor)
+  pure { descriptor, input }
+  where
+  tcoToNeutral (Tco.TcoExpr _ syntax) = NeutralExpr (map tcoToNeutral syntax)
 
 -- Inspect all Typed layers rather than allowing an outer Int to hide an inner
 -- contradiction. Captures still use the existing scalar annotation proof for

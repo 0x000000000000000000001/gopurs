@@ -49,23 +49,40 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           preserveNativeSum = expectedGoType == TypeValue && case result.exprType, getUnboxedADT type_ of
             TypeStructValue actual _, Just (Tuple expected _) -> actual == expected
             _, _ -> false
+          -- An erased/uninstantiated TAST annotation (`TypeVar`, `Any`, `TypeApp`)
+          -- carries no concrete layout requirement when the consumer did not ask
+          -- for `TypeValue`; avoid spuriously boxing native records/sums/scalars
+          -- only to unbox them again at the next consumer.
+          preserveErasedNative = mbExpectedGoType == Nothing && expectedGoType == TypeValue && isErasedType type_ && case result.exprType of
+            TypeRecord _ -> true
+            TypeStructValue _ _ -> true
+            TypeInt64 -> true
+            TypeFloat64 -> true
+            TypeBool -> true
+            TypeString -> true
+            TypeNativeArray _ -> true
+            _ -> false
         in
-          if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum then result
+          if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum || preserveErasedNative then result
           else coerceResult context expression expectedGoType result
   where
   -- Translate only the selected branch: translation can register helpers in
   -- codegenStateRef even though the callback has a pure interface.
   translateValue expectedGoType value =
     let
-      -- A freshly constructed Tuple can allocate its final annotated layout
-      -- directly. Existing producers keep their representation until consumed.
+      -- A freshly constructed Tuple or unboxable sum can allocate its final
+      -- annotated layout directly. Existing producers keep their representation.
       constructorExpected = case unwrapTcoExpr value, expectedGoType of
         CtorSaturated _ _ _ (Ident "Tuple") _, TypeStructPointer pointer
           | pointer.fullName == "Data.Tuple.Tuple" -> Just expectedGoType
+        CtorSaturated _ _ _ _ _, TypeStructValue _ _ -> Just expectedGoType
         Branch _ _, TypeInt64 -> Just TypeInt64
         _, _ -> mbExpectedGoType
+      nextExpectedExprType = case mbExpectedExprType of
+        Just existing | isErasedType type_ && not (isErasedType existing) -> Just existing
+        _ -> Just type_
     in
-      translate (context { mbExpectedExprType = Just type_, mbExpectedGoType = constructorExpected }) nextId value
+      translate (context { mbExpectedExprType = nextExpectedExprType, mbExpectedGoType = constructorExpected }) nextId value
 
   -- Move the annotation onto a binding's result while preserving its TCO
   -- annotation, tail position and effect context.
@@ -76,12 +93,21 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
 annotate :: ExprType -> TcoExpr -> TcoExpr
 annotate type_ expression@(TcoExpr annotation _) = TcoExpr annotation (Typed type_ expression)
 
+isErasedType :: ExprType -> Boolean
+isErasedType = case _ of
+  Any -> true
+  TypeVar _ -> true
+  TypeApp _ _ -> true
+  Record (Row _ (Just _)) -> true
+  _ -> false
+
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult
 coerceResult { metadata, codegenStateRef, modNameStr, mbExpectedGoType } expression expected result =
   case mbExpectedGoType of
-    -- Pure workers accepting []int64 borrow boxed IntArrays via CallArguments.coercePrefixBorrow
-    -- rather than defensively cloning them through UnboxIntArray.
+    -- Pure workers accepting []int64 / []float64 borrow boxed arrays via
+    -- CallArguments.coercePrefixBorrow rather than defensively cloning them.
     Just (TypeNativeArray TypeInt64) | result.exprType == TypeValue -> result
+    Just (TypeNativeArray TypeFloat64) | result.exprType == TypeValue -> result
     Just target -> result
       { expr = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType target
       , exprType = target

@@ -89,20 +89,25 @@ recognizeAdditiveCodePointCallback context partsLevel callback = case unwrapTcoE
         | isLocalLevel accLevel rhs -> Just lhs
       _ -> Nothing
     guard (onlyCurried consumerCall && ArrayTraverseFold.annotated Int consumerCall)
-    let Tuple fn spine = collectGoSpine consumerCall
-    arg <- case getGoSpineArgs spine of
-      [ a ] -> Just a
-      _ -> Nothing
-    guard (isLocalLevel partLevel arg)
-    target <- qualifiedTarget fn
-    let isLocal = target.mbMod == Nothing || map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) target.mbMod == Just context.modNameStr
-    info <- if isLocal then Map.lookup target.name context.moduleFunctions else do
-      owner <- target.mbMod
-      Map.lookup (unwrap owner <> "." <> target.name) context.metadata.globalFunctions
-    guard (info.arity == 1 && info.fArgs == [ TypeString ] && info.fRet == TypeInt64)
-    descriptor <- info.codePointFold
-    guard (CodePointFold.validDescriptor descriptor)
-    pure descriptor
+    case CodePointFold.extractInlineDescriptor consumerCall of
+      Just { descriptor, input } | isLocalLevel partLevel input -> do
+        guard (CodePointFold.validDescriptor descriptor)
+        pure descriptor
+      _ -> do
+        let Tuple fn spine = collectGoSpine consumerCall
+        arg <- case getGoSpineArgs spine of
+          [ a ] -> Just a
+          _ -> Nothing
+        guard (isLocalLevel partLevel arg)
+        target <- qualifiedTarget fn
+        let isLocal = target.mbMod == Nothing || map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) target.mbMod == Just context.modNameStr
+        info <- if isLocal then Map.lookup target.name context.moduleFunctions else do
+          owner <- target.mbMod
+          Map.lookup (unwrap owner <> "." <> target.name) context.metadata.globalFunctions
+        guard (info.arity == 1 && info.fArgs == [ TypeString ] && info.fRet == TypeInt64)
+        descriptor <- info.codePointFold
+        guard (CodePointFold.validDescriptor descriptor)
+        pure descriptor
   _ -> Nothing
 
 recognizeSeed :: Level -> TcoExpr -> Maybe SeedMode

@@ -35,7 +35,9 @@ bindEffect translate context nextId mbIdent lvl binding body =
         Just result -> result
         Nothing -> case FoldableOps.emitScalarRefTraverseFold translate context nextId mbIdent lvl binding body of
           Just result -> result
-          Nothing -> ordinaryBind translate context nextId mbIdent lvl binding body
+          Nothing -> case FoldableOps.emitImmediateEffect translate context nextId mbIdent lvl binding body of
+            Just result -> result
+            Nothing -> ordinaryBind translate context nextId mbIdent lvl binding body
 
 ordinaryBind :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, options: { isTail } } nextId mbIdent lvl binding body =
@@ -50,13 +52,19 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
     originalName = localId mbIdent lvl
     name = originalName <> "_" <> show nextId
     newBound = Map.insert originalName { name, goType: TypeValue } bound
-    resBinding = translate (context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) (nextId + 1) realBinding
+    bindingContext = context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }
+    executedBinding = if wasStripped then Nothing else ImmediateEffectBranches.emit translate bindingContext (nextId + 1) realBinding
+    resBinding = case executedBinding of
+      Just result -> result
+      Nothing -> translate bindingContext (nextId + 1) realBinding
     bodyContext = context { depth = (depth + 1), bound = newBound, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
     executedBody = ImmediateEffectBranches.emit translate bodyContext resBinding.nextId body
     resBody = case executedBody of
       Just result -> result
       Nothing -> translate bodyContext resBinding.nextId body
-    bindingExpr = if wasStripped then boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType else executeIfOpaque realBinding (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType)
+    bindingExpr = case executedBinding of
+      Just _ -> boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType
+      Nothing -> if wasStripped then boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType else executeIfOpaque realBinding (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType)
     bodyExpr = case executedBody of
       Just _ -> resBody.expr
       Nothing -> executeIfOpaque body resBody.expr

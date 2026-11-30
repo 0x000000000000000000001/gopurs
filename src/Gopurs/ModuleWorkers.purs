@@ -2,7 +2,8 @@ module Gopurs.ModuleWorkers (declaration, boxedWrapper) where
 
 import Prelude
 import Data.Array as Array
-import Data.Foldable (any)
+import Data.Array.NonEmpty as NEA
+import Data.Foldable (all, any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
@@ -14,8 +15,10 @@ import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprTyp
 import Gopurs.ExprContext (ExprContext, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.ArrayIndexedFold as ArrayIndexedFold
 import Gopurs.ArrayProducerFold as ArrayProducerFold
+import Gopurs.BindingExprs as BindingExprs
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isPureConstantExpr, rawGo)
+import Gopurs.ControlExprs as ControlExprs
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, isPureConstantExpr, rawGo, sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated, referenceName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, curriedFunction, loopParameters, namedParameters)
@@ -34,7 +37,7 @@ import Gopurs.StringOps as StringOps
 import Gopurs.MapOps as MapOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ModuleName(..))
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Pair(..))
 
 type Worker =
   { ident :: String
@@ -73,7 +76,9 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
     tailAdd = if isSelfRecursive then
       case TailAddLoops.worker translate workerContext fn.ident params resultType fn.body of
         Just loopBody -> Just loopBody
-        Nothing -> CpsDefunc.worker translate workerContext fn.ident params resultType fn.body
+        Nothing -> case CpsDefunc.worker translate workerContext fn.ident params resultType fn.body of
+          Just loopBody -> Just loopBody
+          Nothing -> effectTailLoop translate context fn.ident params resultType fn.body
       else Nothing
     body boxed = case tailAdd of
       Just loopBody -> loopBody
@@ -165,6 +170,124 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
                   Nothing -> boxedWrapper context fn.ident params resultType)
   in
     GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> fn.ident), expression: value, goType: TypeValue }
+
+-- Self-tail-recursive Effect-returning worker lowering:
+-- For `f p1..pn = <Effect tree with tail self-calls inside EffectBind/Branch>`,
+-- hoist the single `Func(func(_ Value) Value { ... })` outside the `for` loop
+-- and copy parameters into closure-local loop variables so repeated execution
+-- of the returned Effect remains 100% referentially transparent with zero
+-- per-iteration closure allocations.
+effectTailLoop
+  :: TranslateExpr
+  -> ExprContext
+  -> String
+  -> Parameters
+  -> GoType
+  -> TcoExpr
+  -> Maybe GoExpr
+effectTailLoop translate context@{ codegenStateRef, modNameStr } fnIdent params resultType body =
+  if resultType /= TypeValue || Array.null params || not (isEffectTailLoop fnIdent (Array.length params) body) then Nothing
+  else
+    let
+      lParams = loopParameters params
+      effLoopNames = Array.mapWithIndex (\i _ -> "__eff_lp_" <> show i) params
+      effLoopCtx = [ { ident: fnIdent, loopLabel: fnIdent, loopParams: effLoopNames, goTypes: map snd params, extraMutates: [] } ]
+      initLoopVars = Array.zipWith (\lpName (Tuple origLoopName _) -> GoAssign lpName (GoVar origLoopName)) effLoopNames lParams
+      bindLoopVars = Array.zipWith (\(Tuple paramName ty) lpName -> rawGo ("var " <> paramName <> " " <> goTypeToStr ty <> " = " <> lpName)) params effLoopNames
+      markUsedVars = map (\(Tuple paramName _) -> GoMutate "_" (GoVar paramName)) params
+      effCtx = context
+        { depth = 0
+        , bound = bindParameters params Map.empty
+        , tcoIdent = Just fnIdent
+        , loopCtx = effLoopCtx
+        , options = { isTail: true, inEffectBlock: true }
+        , mbExpectedExprType = Nothing
+        , mbExpectedGoType = Nothing
+        }
+      runEffectTail ctx nextId expr =
+        if ctx.options.isTail && not (Array.null ctx.loopCtx) then
+          let tailCtx = ctx { options = { isTail: true, inEffectBlock: true } }
+          in case unwrapTcoExpr expr of
+            Branch cases fb ->
+              ControlExprs.branchWith translate runEffectTail
+                (tailCtx { mbExpectedExprType = Nothing, mbExpectedGoType = Just TypeValue })
+                nextId cases fb
+            EffectDefer inner ->
+              runEffectTail tailCtx nextId inner
+            Let mbIdent lvl rhs inner ->
+              BindingExprs.nonRecursive runEffectTail tailCtx nextId mbIdent lvl rhs inner
+            _ ->
+              translate tailCtx nextId expr
+        else
+          translate ctx nextId expr
+      res = runEffectTail effCtx 0 body
+      retVal = boxGoExpr codegenStateRef modNameStr res.expr res.exprType
+      loopStmts =
+        [ GoIfElse (rawGo "false") [ GoContinue fnIdent ] [] ]
+        <> bindLoopVars
+        <> markUsedVars
+        <> flattenStmts res.stmts
+        <> [ GoReturn retVal ]
+      closureStmts = initLoopVars <> [ GoFor fnIdent loopStmts ]
+      thunk = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+        [ GoFuncBlock [ Tuple "_" TypeValue ] closureStmts TypeValue ]
+    in Just (GoBlock [ GoReturn thunk ])
+
+isEffectTailLoop :: String -> Int -> TcoExpr -> Boolean
+isEffectTailLoop fnIdent arity root =
+  let res = checkTail false root
+  in res.ok && res.hasEffectTailCall
+  where
+  isSelfVar expr = case qualifiedTarget expr of
+    Just target -> sanitizeName target.name == fnIdent
+    Nothing -> false
+
+  mentionsSelf expr = case unwrapTcoExpr expr of
+    Var _ -> isSelfVar expr
+    syn -> any mentionsSelf syn
+
+  checkTail inBind expr = case unwrapTcoExpr expr of
+    EffectPure val ->
+      { ok: not (mentionsSelf val), hasEffectTailCall: false }
+    EffectBind _ _ rhs tailBody ->
+      if mentionsSelf rhs then { ok: false, hasEffectTailCall: false }
+      else checkTail true tailBody
+    EffectDefer inner ->
+      if inBind then { ok: false, hasEffectTailCall: false }
+      else checkTail inBind inner
+    Let _ _ rhs inner ->
+      if mentionsSelf rhs then { ok: false, hasEffectTailCall: false }
+      else if inBind && hasBranchOutsideEffect inner then { ok: false, hasEffectTailCall: false }
+      else checkTail inBind inner
+    Branch cases fb ->
+      let
+        condOk = all (\(Pair c _) -> not (mentionsSelf c)) cases
+        branchRes = map (\(Pair _ b) -> checkTail inBind b) (NEA.toArray cases)
+        fbRes = checkTail inBind fb
+        allRes = Array.snoc branchRes fbRes
+      in
+        { ok: condOk && all _.ok allRes
+        , hasEffectTailCall: any _.hasEffectTailCall allRes
+        }
+    Fail _ ->
+      { ok: true, hasEffectTailCall: false }
+    App _ _ ->
+      let
+        Tuple head spine = collectGoSpine expr
+        args = getGoSpineArgs spine
+      in
+        if isSelfVar head && Array.length args == arity && all (not <<< mentionsSelf) args then
+          { ok: true, hasEffectTailCall: inBind }
+        else
+          { ok: false, hasEffectTailCall: false }
+    _ ->
+      { ok: false, hasEffectTailCall: false }
+
+  hasBranchOutsideEffect expr = case unwrapTcoExpr expr of
+    Branch _ _ -> true
+    Let _ _ _ inner -> hasBranchOutsideEffect inner
+    EffectDefer _ -> true
+    _ -> false
 
 -- When a 1-argument self-recursive worker over a nullable pointer ADT returns
 -- a pure scalar constant immediately on `param == nil`, guard direct self-calls

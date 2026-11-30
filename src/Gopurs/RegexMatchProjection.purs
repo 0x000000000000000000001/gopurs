@@ -157,13 +157,26 @@ nothing = Qualified (Just (ModuleName "Data.Maybe")) (Ident "Nothing")
 wholeHead :: (NeutralExpr -> Boolean) -> Level -> NeutralExpr -> Boolean
 wholeHead adapter level expression = case application expression of
   Just (Tuple fn [ value ]) -> named "Data.Array.NonEmpty" "head" fn && payload level value
-  Just (Tuple fn [ head, value ]) -> adapter fn
-    && named "Data.Array" "head" head && payload level value
+  Just (Tuple fn [ head, value ])
+    | adapter fn
+    , named "Data.Array" "head" head
+    , payload level value
     -- PBO retains the result annotation on this application but can introduce
     -- an unannotated Var for its monomorphized callee.
-    && (named "Data.Array.NonEmpty" "adaptMaybe" fn
-      || map normalize (annotation expression) == Just matchedStringType)
+    , named "Data.Array.NonEmpty" "adaptMaybe" fn
+        || map normalize (annotation expression) == Just matchedStringType -> true
+  -- Inlined `adaptMaybe head x` = `fromJust partial (Data.Array.head x)`
+  Just (Tuple fn [ _, inner ])
+    | namedOrMono "Data.Maybe" "fromJust" fn
+    , Just (Tuple headFn [ value ]) <- application inner
+    , namedOrMono "Data.Array" "head" headFn
+    , payload level value -> true
   _ -> false
+  where
+  namedOrMono owner base expr = case strip expr of
+    Var (Qualified (Just (ModuleName m)) (Ident n)) ->
+      m == owner && (n == base || String.indexOf (Pattern (base <> "__")) n == Just 0)
+    _ -> false
 
 payload :: Level -> NeutralExpr -> Boolean
 payload level expression = case strip expression of

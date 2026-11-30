@@ -22,11 +22,12 @@ import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.GoSymbol (generated)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendSyntax(..), Level, Pair(..))
 
 data KeyOrd = OrdInt | OrdString | OrdNumber
 
@@ -49,17 +50,21 @@ emit translate context nextId _expression fn args
               Just r -> Just r
               Nothing -> case emitDelete translate context nextId fn args of
                 Just r -> Just r
-                Nothing -> case emitSetOp translate context nextId fn args of
+                Nothing -> case emitAlter translate context nextId fn args of
                   Just r -> Just r
-                  Nothing -> case emitFilterWithKey translate context nextId fn args of
+                  Nothing -> case emitFromFoldableWith translate context nextId fn args of
                     Just r -> Just r
-                    Nothing -> case emitSize translate context nextId fn args of
+                    Nothing -> case emitSetOp translate context nextId fn args of
                       Just r -> Just r
-                      Nothing -> case emitIsEmpty translate context nextId fn args of
+                      Nothing -> case emitFilterWithKey translate context nextId fn args of
                         Just r -> Just r
-                        Nothing -> case emitFoldl translate context nextId fn args of
+                        Nothing -> case emitSize translate context nextId fn args of
                           Just r -> Just r
-                          Nothing -> emitArrayFoldBatch translate context nextId fn args
+                          Nothing -> case emitIsEmpty translate context nextId fn args of
+                            Just r -> Just r
+                            Nothing -> case emitFoldl translate context nextId fn args of
+                              Just r -> Just r
+                              Nothing -> emitArrayFoldBatch translate context nextId fn args
 
 namedIn :: String -> String -> String -> TcoExpr -> Boolean
 namedIn currentMod modName name expr = case qualifiedTarget expr of
@@ -127,6 +132,135 @@ usesLevel :: Level -> TcoExpr -> Boolean
 usesLevel target expr = case unwrapTcoExpr expr of
   Local _ lvl -> lvl == target
   syntax -> Foldable.any (usesLevel target) syntax
+
+-- Extract an inline Ord dictionary's `compare` lambda directly (stripping
+-- unused outer lets such as Eq superclass dictionaries) so Map/Set operations
+-- avoid allocating Ord$Dict/Eq$Dict/Rebox and calling RecordGet + Apply2.
+extractInlineOrdCompare
+  :: TcoExpr
+  -> Maybe
+       { lets :: Array { ident :: Maybe Ident, lvl :: Level, val :: TcoExpr }
+       , xParam :: Tuple (Maybe Ident) Level
+       , yParam :: Tuple (Maybe Ident) Level
+       , body :: TcoExpr
+       }
+extractInlineOrdCompare = go []
+  where
+  go acc expr = case unwrapTcoExpr expr of
+    Let ident lvl val rest -> go (Array.snoc acc { ident, lvl, val }) rest
+    CtorSaturated (Qualified (Just (ModuleName "Data.Ord")) _) _ _ _ fields -> case fields of
+      [ _, Tuple _ cmp ] -> fromCmp acc cmp
+      [ Tuple _ rec ] -> fromRec acc rec
+      _ -> Nothing
+    Lit (LitRecord props) -> fromProps acc props
+    _ -> Nothing
+  fromRec acc rec = case unwrapTcoExpr rec of
+    Lit (LitRecord props) -> fromProps acc props
+    _ -> Nothing
+  fromProps acc props = do
+    Prop _ cmp <- Array.find (\(Prop k _) -> k == "compare") props
+    fromCmp acc cmp
+  fromCmp acc cmp = case unwrapTcoExpr cmp of
+    Abs p b ->
+      let grouped = collectCurriedAbs p b
+      in case NEA.toArray grouped.args of
+        [ xP, yP ] ->
+          -- Keep only lets actually referenced by the compare body (transitively).
+          let
+            usedLets = Array.foldr
+              (\item st ->
+                if Foldable.any (usesLevel item.lvl) st.roots then
+                  { kept: Array.cons item st.kept, roots: Array.cons item.val st.roots }
+                else st)
+              { kept: [], roots: [ grouped.body ] }
+              acc
+          in Just { lets: usedLets.kept, xParam: xP, yParam: yP, body: grouped.body }
+        _ -> Nothing
+    _ -> Nothing
+
+-- Emit a native Go `func(Value, Value) int` comparator from an Ord dictionary
+-- (or compareInt closure). Inlines literal Ord$Dict.compare directly when visible;
+-- otherwise extracts `RecordGet(dict, "compare")` once.
+emitOrdCmpFunc
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> Maybe TcoExpr
+  -> TcoExpr
+  -> { stmts :: StmtTree, cmpExpr :: GoExpr, nextId :: Int }
+emitOrdCmpFunc translate context@{ codegenStateRef, modNameStr } nextId mbDict cmpArg =
+  case mbDict >>= extractInlineOrdCompare of
+    Just info ->
+      let
+        suffix = show nextId
+        aVar = "ordCmp_a_" <> suffix
+        bVar = "ordCmp_b_" <> suffix
+        Tuple mbX xLvl = info.xParam
+        Tuple mbY yLvl = info.yParam
+        letAcc = Foldable.foldl
+          (\st item ->
+            let
+              rl = translate (childContext st.ctx Nothing) st.nid item.val
+              vName = localId item.ident item.lvl <> "_oc_" <> show rl.nextId
+              b2 = Map.insert (localId item.ident item.lvl) { name: vName, goType: rl.exprType } st.ctx.bound
+            in
+              { ctx: st.ctx { bound = b2 }
+              , stmts: st.stmts <> rl.stmts <> StmtLeaf (GoAssign vName rl.expr) <> StmtLeaf (GoMutate "_" (GoVar vName))
+              , nid: rl.nextId + 1
+              })
+          { ctx: context, stmts: StmtEmpty, nid: nextId + 1 }
+          info.lets
+        bodyBound = Map.insert (localId mbY yLvl) { name: bVar, goType: TypeValue }
+          (Map.insert (localId mbX xLvl) { name: aVar, goType: TypeValue } letAcc.ctx.bound)
+        bodyCtx = (childContext (letAcc.ctx { bound = bodyBound }) Nothing) { mbExpectedGoType = Just TypeUint32 }
+        rBody = translate bodyCtx letAcc.nid info.body
+        tagVar = "ordCmp_tag_" <> suffix
+        tagExpr = case rBody.exprType of
+          TypeUint32 -> rBody.expr
+          _ -> GoCall (GoVar "uint32") [ GoSelector (boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType) "IntVal" ]
+        cmpBody = flattenStmts rBody.stmts
+          <> [ GoAssign tagVar tagExpr
+             , rawGo ("switch " <> tagVar <> " { case " <> orderingLtHash <> ": return -1; case " <> orderingEqHash <> ": return 0; default: return 1 }")
+             ]
+      in
+        { stmts: letAcc.stmts
+        , cmpExpr: GoFuncBlock [ Tuple aVar TypeValue, Tuple bVar TypeValue ] cmpBody (TypeInterface "int")
+        , nextId: rBody.nextId
+        }
+    Nothing ->
+      let
+        boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+      in case mbDict of
+        Just dictArg ->
+          let
+            rc = translate boxedCtx nextId dictArg
+            cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
+            fnVar = "ordCmp_fn_" <> show rc.nextId
+            closure = GoFuncBlock [ Tuple "_a" TypeValue, Tuple "_b" TypeValue ]
+              [ rawGo ("switch uint32(gopurs_runtime.Apply2(" <> fnVar <> ", _a, _b).IntVal) { case " <> orderingLtHash <> ": return -1; case " <> orderingEqHash <> ": return 0; default: return 1 }") ]
+              (TypeInterface "int")
+          in
+            { stmts: rc.stmts
+                <> StmtLeaf (GoAssign fnVar (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ cBox, GoString "compare" ]))
+                <> StmtLeaf (GoMutate "_" (GoVar fnVar))
+            , cmpExpr: closure
+            , nextId: rc.nextId + 1
+            }
+        Nothing ->
+          let
+            rc = translate (childContext context Nothing) nextId cmpArg
+            cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
+            fnVar = "ordCmp_i_" <> show rc.nextId
+            closure = GoFuncBlock [ Tuple "_a" TypeValue, Tuple "_b" TypeValue ]
+              [ rawGo ("return int(gopurs_runtime.Apply2(" <> fnVar <> ", _a, _b).IntVal)") ]
+              (TypeInterface "int")
+          in
+            { stmts: rc.stmts
+                <> StmtLeaf (GoAssign fnVar cBox)
+                <> StmtLeaf (GoMutate "_" (GoVar fnVar))
+            , cmpExpr: closure
+            , nextId: rc.nextId + 1
+            }
 
 -- ---- 1. Data.Map.Internal.lookupImpl / lookup ----
 
@@ -241,34 +375,21 @@ emitLookup translate context@{ codegenStateRef, modNameStr } nextId fn args =
   emitCustomCmpLookup mbDict cmpArg keyArg mapArg =
     let
       boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
-      rk = translate boxedCtx rc.nextId keyArg
+      cmp = emitOrdCmpFunc translate context nextId mbDict cmpArg
+      rk = translate boxedCtx cmp.nextId keyArg
       rm = translate (childContext context Nothing) rk.nextId mapArg
       kBox = boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType
       mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-      rc = case mbDict of
-        Just dictArg -> translate boxedCtx nextId dictArg
-        Nothing -> translate (childContext context Nothing) nextId cmpArg
-      cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
-      lookupCall = case mbDict of
-        Just _ ->
-          GoCall (GoFuncBlock [ Tuple "_dict" TypeValue, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
-            [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
-            , GoIfElse (rawGo "_om.Size() == 0")
-                [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ rawGo "gopurs_runtime.Value{}", rawGo "false" ]) ] []
-            , rawGo "_cmpFn := gopurs_runtime.RecordGet(_dict, \"compare\")"
-            , rawGo ("_v, _ok := _om.LookupCmp(_k, " <> ordCmpClosure <> ")")
-            , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
-            ] maybeStructTy) [ cBox, kBox, mBox ]
-        Nothing ->
-          GoCall (GoFuncBlock [ Tuple "_cmp" TypeValue, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
-            [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
-            , GoIfElse (rawGo "_om.Size() == 0")
-                [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ rawGo "gopurs_runtime.Value{}", rawGo "false" ]) ] []
-            , rawGo "_v, _ok := _om.LookupCmp(_k, func(_a, _b gopurs_runtime.Value) int { return int(gopurs_runtime.Apply2(_cmp, _a, _b).IntVal) })"
-            , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
-            ] maybeStructTy) [ cBox, kBox, mBox ]
+      cmpTy = TypeFunc [ TypeValue, TypeValue ] (TypeInterface "int")
+      lookupCall = GoCall (GoFuncBlock [ Tuple "_cmp" cmpTy, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
+        [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
+        , GoIfElse (rawGo "_om.Size() == 0")
+            [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ rawGo "gopurs_runtime.Value{}", rawGo "false" ]) ] []
+        , rawGo "_v, _ok := _om.LookupCmp(_k, _cmp)"
+        , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+        ] maybeStructTy) [ cmp.cmpExpr, kBox, mBox ]
     in
-      { stmts: rc.stmts <> rk.stmts <> rm.stmts
+      { stmts: cmp.stmts <> rk.stmts <> rm.stmts
       , expr: lookupCall
       , exprType: maybeStructTy
       , nextId: rm.nextId
@@ -313,21 +434,20 @@ emitMember translate context@{ codegenStateRef, modNameStr } nextId fn args =
   emitCustomCmpMember ordArg keyArg mapArg =
     let
       boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
-      rc = translate boxedCtx nextId ordArg
-      rk = translate boxedCtx rc.nextId keyArg
+      cmp = emitOrdCmpFunc translate context nextId (Just ordArg) ordArg
+      rk = translate boxedCtx cmp.nextId keyArg
       rm = translate (childContext context Nothing) rk.nextId mapArg
-      cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
       kBox = boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType
       mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-      memberCall = GoCall (GoFuncBlock [ Tuple "_dict" TypeValue, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
+      cmpTy = TypeFunc [ TypeValue, TypeValue ] (TypeInterface "int")
+      memberCall = GoCall (GoFuncBlock [ Tuple "_cmp" cmpTy, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
         [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
         , GoIfElse (rawGo "_om.Size() == 0") [ GoReturn (rawGo "false") ] []
-        , rawGo "_cmpFn := gopurs_runtime.RecordGet(_dict, \"compare\")"
-        , rawGo ("_, _ok := _om.LookupCmp(_k, " <> ordCmpClosure <> ")")
+        , rawGo "_, _ok := _om.LookupCmp(_k, _cmp)"
         , GoReturn (GoVar "_ok")
-        ] TypeBool) [ cBox, kBox, mBox ]
+        ] TypeBool) [ cmp.cmpExpr, kBox, mBox ]
     in
-      { stmts: rc.stmts <> rk.stmts <> rm.stmts
+      { stmts: cmp.stmts <> rk.stmts <> rm.stmts
       , expr: memberCall
       , exprType: TypeBool
       , nextId: rm.nextId
@@ -377,28 +497,19 @@ emitInsert translate context@{ codegenStateRef, modNameStr } nextId fn args =
   emitCustomCmpInsert mbDict cmpArg keyArg valArg mapArg =
     let
       boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
-      rc = case mbDict of
-        Just dictArg -> translate boxedCtx nextId dictArg
-        Nothing -> translate (childContext context Nothing) nextId cmpArg
-      rk = translate boxedCtx rc.nextId keyArg
+      cmp = emitOrdCmpFunc translate context nextId mbDict cmpArg
+      rk = translate boxedCtx cmp.nextId keyArg
       rv = translate boxedCtx rk.nextId valArg
       rm = translate (childContext context Nothing) rv.nextId mapArg
-      cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
       kBox = boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType
       vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
       mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-      insertCall = case mbDict of
-        Just _ ->
-          GoCall (GoFuncBlock [ Tuple "_dict" TypeValue, Tuple "_k" TypeValue, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
-            [ rawGo "_cmpFn := gopurs_runtime.RecordGet(_dict, \"compare\")"
-            , GoReturn (rawGo ("gopurs_runtime.OrdMapVal(gopurs_runtime.AsOrdMap(_m).InsertCmp(_k, _v, " <> ordCmpClosure <> "))"))
-            ] TypeValue) [ cBox, kBox, vBox, mBox ]
-        Nothing ->
-          GoCall (GoFuncBlock [ Tuple "_cmp" TypeValue, Tuple "_k" TypeValue, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
-            [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(gopurs_runtime.AsOrdMap(_m).InsertCmp(_k, _v, func(_a, _b gopurs_runtime.Value) int { return int(gopurs_runtime.Apply2(_cmp, _a, _b).IntVal) }))")
-            ] TypeValue) [ cBox, kBox, vBox, mBox ]
+      cmpTy = TypeFunc [ TypeValue, TypeValue ] (TypeInterface "int")
+      insertCall = GoCall (GoFuncBlock [ Tuple "_cmp" cmpTy, Tuple "_k" TypeValue, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
+        [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(gopurs_runtime.AsOrdMap(_m).InsertCmp(_k, _v, _cmp))")
+        ] TypeValue) [ cmp.cmpExpr, kBox, vBox, mBox ]
     in
-      { stmts: rc.stmts <> rk.stmts <> rv.stmts <> rm.stmts
+      { stmts: cmp.stmts <> rk.stmts <> rv.stmts <> rm.stmts
       , expr: insertCall
       , exprType: TypeValue
       , nextId: rm.nextId
@@ -537,34 +648,229 @@ emitDelete translate context@{ codegenStateRef, modNameStr } nextId fn args =
   emitCustomCmpDelete mbDict cmpArg keyArg mapArg =
     let
       boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
-      rc = case mbDict of
-        Just dictArg -> translate boxedCtx nextId dictArg
-        Nothing -> translate (childContext context Nothing) nextId cmpArg
-      rk = translate boxedCtx rc.nextId keyArg
+      cmp = emitOrdCmpFunc translate context nextId mbDict cmpArg
+      rk = translate boxedCtx cmp.nextId keyArg
       rm = translate (childContext context Nothing) rk.nextId mapArg
-      cBox = boxGoExpr codegenStateRef modNameStr rc.expr rc.exprType
       kBox = boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType
       mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-      deleteCall = case mbDict of
-        Just _ ->
-          GoCall (GoFuncBlock [ Tuple "_dict" TypeValue, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
-            [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
-            , GoIfElse (rawGo "_om.Size() == 0") [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(_om)") ] []
-            , rawGo "_cmpFn := gopurs_runtime.RecordGet(_dict, \"compare\")"
-            , GoReturn (rawGo ("gopurs_runtime.OrdMapVal(_om.DeleteCmp(_k, " <> ordCmpClosure <> "))"))
-            ] TypeValue) [ cBox, kBox, mBox ]
-        Nothing ->
-          GoCall (GoFuncBlock [ Tuple "_cmp" TypeValue, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
-            [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
-            , GoIfElse (rawGo "_om.Size() == 0") [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(_om)") ] []
-            , GoReturn (rawGo "gopurs_runtime.OrdMapVal(_om.DeleteCmp(_k, func(_a, _b gopurs_runtime.Value) int { return int(gopurs_runtime.Apply2(_cmp, _a, _b).IntVal) }))")
-            ] TypeValue) [ cBox, kBox, mBox ]
+      cmpTy = TypeFunc [ TypeValue, TypeValue ] (TypeInterface "int")
+      deleteCall = GoCall (GoFuncBlock [ Tuple "_cmp" cmpTy, Tuple "_k" TypeValue, Tuple "_m" TypeValue ]
+        [ rawGo "_om := gopurs_runtime.AsOrdMap(_m)"
+        , GoIfElse (rawGo "_om.Size() == 0") [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(_om)") ] []
+        , GoReturn (rawGo "gopurs_runtime.OrdMapVal(_om.DeleteCmp(_k, _cmp))")
+        ] TypeValue) [ cmp.cmpExpr, kBox, mBox ]
     in
-      { stmts: rc.stmts <> rk.stmts <> rm.stmts
+      { stmts: cmp.stmts <> rk.stmts <> rm.stmts
       , expr: deleteCall
       , exprType: TypeValue
       , nextId: rm.nextId
       }
+
+-- ---- 3a. Data.Map.Internal.alter & Data.Map.Internal.fromFoldableWith ----
+
+emitAlterCallback
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> TcoExpr
+  -> { stmts :: StmtTree, expr :: GoExpr, nextId :: Int }
+emitAlterCallback translate context@{ codegenStateRef, modNameStr } nextId fnArg =
+  let
+    maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
+    maybeExprTy = ADT "Data.Maybe.Maybe" [ "Data", "Maybe", "Maybe" ] [ Any ]
+    retTy = TypeResults [ TypeValue, TypeBool ]
+  in case unwrapTcoExpr fnArg of
+    Abs p b | NEA.length p == 1 ->
+      let
+        Tuple mbCur curLvl = NEA.head p
+        suffix = show nextId
+        curVar = "mapAlt_cur_" <> suffix
+        resVar = "mapAlt_res_" <> suffix
+        curBind = GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_oldV", GoVar "_ok" ]
+        bodyCtx = (childContext context (Just maybeExprTy))
+          { bound = Map.insert (localId mbCur curLvl) { name: curVar, goType: maybeStructTy } context.bound
+          , mbExpectedGoType = Just maybeStructTy
+          }
+        rBody = translate bodyCtx (nextId + 1) b
+        bodyStmts = case rBody.exprType of
+          TypeStructValue "Data.Maybe.Maybe" _ ->
+            [ GoAssign curVar curBind
+            , GoMutate "_" (GoVar curVar)
+            ] <> flattenStmts rBody.stmts
+              <> [ GoAssign resVar rBody.expr
+                 , GoReturn (rawGo (resVar <> ".V0, " <> resVar <> ".V1"))
+                 ]
+          _ ->
+            let
+              vBox = boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+              justHash = hashString "Data_Data_Maybe_Just"
+              justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
+              v0 = GoConstructorAccess (GoVar resVar) justSym [ TypeValue ] 0 false
+              unboxedVar = "mapAlt_v0_" <> suffix
+            in
+              [ GoAssign curVar curBind
+              , GoMutate "_" (GoVar curVar)
+              ] <> flattenStmts rBody.stmts
+                <> [ GoAssign resVar vBox
+                   , GoIfElse (rawGo (resVar <> ".Type == 9 && " <> resVar <> ".IntVal == " <> justHash <> " && " <> resVar <> ".UnsafePtr != nil"))
+                       [ GoAssign unboxedVar v0
+                       , GoReturn (rawGo (unboxedVar <> ", true"))
+                       ]
+                       [ GoReturn (rawGo "gopurs_runtime.Value{}, false") ]
+                   ]
+      in
+        { stmts: StmtEmpty
+        , expr: GoFuncBlock [ Tuple "_oldV" TypeValue, Tuple "_ok" TypeBool ] bodyStmts retTy
+        , nextId: rBody.nextId
+        }
+    _ ->
+      let
+        rf = translate (childContext context Nothing) nextId fnArg
+        fVar = "mapAlt_fn_" <> show rf.nextId
+        fBox = boxGoExpr codegenStateRef modNameStr rf.expr rf.exprType
+        resVar = "mapAlt_res_" <> show rf.nextId
+        unboxedVar = "mapAlt_v0_" <> show rf.nextId
+        justHash = hashString "Data_Data_Maybe_Just"
+        justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
+        inBox = boxGoExpr codegenStateRef modNameStr
+          (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_oldV", GoVar "_ok" ])
+          maybeStructTy
+        v0 = GoConstructorAccess (GoVar resVar) justSym [ TypeValue ] 0 false
+        cb = GoFuncBlock [ Tuple "_oldV" TypeValue, Tuple "_ok" TypeBool ]
+          [ GoAssign resVar (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar fVar, inBox ])
+          , GoIfElse (rawGo (resVar <> ".Type == 9 && " <> resVar <> ".IntVal == " <> justHash <> " && " <> resVar <> ".UnsafePtr != nil"))
+              [ GoAssign unboxedVar v0
+              , GoReturn (rawGo (unboxedVar <> ", true"))
+              ]
+              [ GoReturn (rawGo "gopurs_runtime.Value{}, false") ]
+          ] retTy
+      in
+        { stmts: rf.stmts <> StmtLeaf (GoAssign fVar fBox) <> StmtLeaf (GoMutate "_" (GoVar fVar))
+        , expr: cb
+        , nextId: rf.nextId + 1
+        }
+
+emitAlter :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitAlter translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (namedPrefixIn modNameStr "Data.Map.Internal" "alter" fn)
+  { ordArg, fnArg, kArg, mArg } <- case args of
+    [ o, f, k, m ] -> Just { ordArg: o, fnArg: f, kArg: k, mArg: m }
+    _ -> Nothing
+  case extractOrdKind ordArg of
+    Just kind | kind == OrdInt || kind == OrdString ->
+      let
+        Tuple keyExpected keyGoTy = case kind of
+          OrdInt -> Tuple Int TypeInt64
+          _ -> Tuple String TypeString
+        helper = case kind of
+          OrdInt -> "OrdMapAlterInt"
+          _ -> "OrdMapAlterStr"
+        rFn = emitAlterCallback translate context nextId fnArg
+        rk = translate (childContext context (Just keyExpected)) rFn.nextId kArg
+        rm = translate (childContext context Nothing) rk.nextId mArg
+        kCoerced = coerceGoExpr codegenStateRef modNameStr rk.expr rk.exprType keyGoTy
+        mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
+      in Just
+        { stmts: rFn.stmts <> rk.stmts <> rm.stmts
+        , expr: GoCall (GoSelector (GoVar "gopurs_runtime") helper) [ kCoerced, mBox, rFn.expr ]
+        , exprType: TypeValue
+        , nextId: rm.nextId
+        }
+    _ ->
+      let
+        boxedCtx = (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+        cmp = emitOrdCmpFunc translate context nextId (Just ordArg) ordArg
+        rFn = emitAlterCallback translate context cmp.nextId fnArg
+        rk = translate boxedCtx rFn.nextId kArg
+        rm = translate (childContext context Nothing) rk.nextId mArg
+        kBox = boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType
+        mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
+        cmpTy = TypeFunc [ TypeValue, TypeValue ] (TypeInterface "int")
+        alterTy = TypeFunc [ TypeValue, TypeBool ] (TypeResults [ TypeValue, TypeBool ])
+        call = GoCall (GoFuncBlock [ Tuple "_cmp" cmpTy, Tuple "_k" TypeValue, Tuple "_m" TypeValue, Tuple "_f" alterTy ]
+          [ GoReturn (rawGo "gopurs_runtime.OrdMapVal(gopurs_runtime.AsOrdMap(_m).AlterCmp(_k, _cmp, _f))") ] TypeValue)
+          [ cmp.cmpExpr, kBox, mBox, rFn.expr ]
+      in Just
+        { stmts: cmp.stmts <> rFn.stmts <> rk.stmts <> rm.stmts
+        , expr: call
+        , exprType: TypeValue
+        , nextId: rm.nextId
+        }
+
+emitFromFoldableWith :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitFromFoldableWith translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (namedPrefixIn modNameStr "Data.Map.Internal" "fromFoldableWith" fn)
+  { ordArg, combArg, arrArg } <- case args of
+    [ o, foldDict, c, a ] | named "Data.Foldable" "foldableArray" foldDict ->
+      Just { ordArg: o, combArg: c, arrArg: a }
+    _ -> Nothing
+  kind <- extractOrdKind ordArg
+  guard (kind == OrdInt || kind == OrdString)
+  let
+    rComb = emitCombineCallback translate context nextId combArg
+    rArr = translate (childContext context Nothing) rComb.nextId arrArg
+    suffix = show rArr.nextId
+    valsVar = "mapFFW_vals_" <> suffix
+    helperName = case kind of
+      OrdInt -> "OrdMapFromPairsIntWith"
+      _ -> "OrdMapFromPairsStrWith"
+    kRetTy = case kind of
+      OrdInt -> TypeResults [ TypeInt64, TypeValue ]
+      _ -> TypeResults [ TypeString, TypeValue ]
+    tupleSym = generated "Data_Tuple" "Constructor_Data_Tuple_Tuple"
+    resultExpr = case kind, rArr.exprType of
+      OrdString, TypeNativeArray (TypeStructPointer ptr)
+        | ptr.structName == "Constructor_Data_Tuple_Tuple", [ TypeString, vGoTy ] <- ptr.typeArgs ->
+            let
+              pVar = "mapFFW_p_" <> suffix
+              vBox = boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar pVar) "V1") vGoTy
+              getFn = GoFuncBlock [ Tuple "_i" (TypeInterface "int") ]
+                [ GoAssign pVar (GoIndex (GoVar valsVar) (GoVar "_i"))
+                , GoAssign "_v" vBox
+                , GoReturn (rawGo (pVar <> ".V0, _v"))
+                ] kRetTy
+            in GoCall (GoFuncBlock [ Tuple valsVar rArr.exprType ]
+                [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") helperName)
+                    [ GoCall (GoVar "len") [ GoVar valsVar ], getFn, rComb.expr ]) ] TypeValue)
+                [ rArr.expr ]
+      OrdInt, TypeNativeArray (TypeStructPointer ptr)
+        | ptr.structName == "Constructor_Data_Tuple_Tuple", [ TypeInt64, vGoTy ] <- ptr.typeArgs ->
+            let
+              pVar = "mapFFW_p_" <> suffix
+              vBox = boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar pVar) "V1") vGoTy
+              getFn = GoFuncBlock [ Tuple "_i" (TypeInterface "int") ]
+                [ GoAssign pVar (GoIndex (GoVar valsVar) (GoVar "_i"))
+                , GoAssign "_v" vBox
+                , GoReturn (rawGo (pVar <> ".V0, _v"))
+                ] kRetTy
+            in GoCall (GoFuncBlock [ Tuple valsVar rArr.exprType ]
+                [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") helperName)
+                    [ GoCall (GoVar "len") [ GoVar valsVar ], getFn, rComb.expr ]) ] TypeValue)
+                [ rArr.expr ]
+      _, _ ->
+        let
+          arrBox = boxGoExpr codegenStateRef modNameStr rArr.expr rArr.exprType
+          kAccess = GoConstructorAccess (GoIndex (GoVar valsVar) (GoVar "_i")) tupleSym [ TypeValue, TypeValue ] 0 false
+          vAccess = GoConstructorAccess (GoIndex (GoVar valsVar) (GoVar "_i")) tupleSym [ TypeValue, TypeValue ] 1 false
+          kRead = case kind of
+            OrdInt -> GoSelector kAccess "IntVal"
+            _ -> GoCall (GoSelector kAccess "StrVal") []
+          getFn = GoFuncBlock [ Tuple "_i" (TypeInterface "int") ]
+            [ GoAssign "_k" kRead
+            , GoAssign "_v" vAccess
+            , GoReturn (rawGo "_k, _v")
+            ] kRetTy
+        in GoCall (GoFuncBlock [ Tuple "_arr" TypeValue ]
+            [ GoAssign valsVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_arr" ])
+            , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") helperName)
+                [ GoCall (GoVar "len") [ GoVar valsVar ], getFn, rComb.expr ])
+            ] TypeValue) [ arrBox ]
+  pure
+    { stmts: rComb.stmts <> rArr.stmts
+    , expr: resultExpr
+    , exprType: TypeValue
+    , nextId: rArr.nextId + 1
+    }
 
 -- ---- 3b. Data.Map.Internal / Data.Set linear merge operations (union / intersection / difference) ----
 
@@ -830,17 +1136,23 @@ emitFoldl translate context@{ codegenStateRef, modNameStr } nextId fn args = do
             valVar = "mapFold_val_" <> suffix
           if rInit.exprType == TypeInt64 then do
             let
+              isIntSet = case foldKind, getExprType mapArg of
+                FoldSetKeys, ADT _ _ [ Int, _ ] -> true
+                _, _ -> false
+              Tuple helperFn valGoTy = if isIntSet
+                then Tuple "OrdMapFoldlIntKeys" TypeInt64
+                else Tuple intHelper TypeValue
               bodyCtx = (childContext context (Just Int))
-                { bound = Map.insert valId { name: valVar, goType: TypeValue }
+                { bound = Map.insert valId { name: valVar, goType: valGoTy }
                     (Map.insert accId { name: accVar, goType: TypeInt64 } context.bound)
                 }
               rBody = translate bodyCtx (rMap.nextId + 1) body
               bodyInt = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeInt64
-              cb = GoFuncBlock [ Tuple accVar TypeInt64, Tuple valVar TypeValue ]
+              cb = GoFuncBlock [ Tuple accVar TypeInt64, Tuple valVar valGoTy ]
                 (flattenStmts rBody.stmts <> [ GoReturn bodyInt ]) TypeInt64
             pure
               { stmts: rInit.stmts <> rMap.stmts
-              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") intHelper) [ mBox, rInit.expr, cb ]
+              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") helperFn) [ mBox, rInit.expr, cb ]
               , exprType: TypeInt64
               , nextId: rBody.nextId
               }
@@ -963,38 +1275,183 @@ emitFoldlWithKey translate context@{ codegenStateRef, modNameStr } nextId stepAr
       }
 
 -- ---- 6. General Linear-Accumulator Transient COW Batch Loops ----
--- Recognizes Array.foldl (\m x -> Map.insert/delete ... m) initMap arr
--- when intermediate maps are linearly owned (m only passed to insert/delete).
+-- Recognizes Array.foldl (\m x -> Map.insert/delete/alter ... m) initMap arr
+-- (including conditional lookup-then-mutate branches) when intermediate maps
+-- are linearly owned (m only passed to read-only lookup or tail mutation).
 
-data BatchMapOp
-  = BatchInsert KeyOrd TcoExpr TcoExpr
-  | BatchDelete KeyOrd TcoExpr
+data BatchOrd
+  = BatchInt
+  | BatchStr
+  | BatchCmp (Maybe TcoExpr) TcoExpr
 
-matchBatchBody :: Level -> TcoExpr -> Maybe BatchMapOp
-matchBatchBody mapLvl body = case collectGoSpine body of
-  Tuple fn spine ->
-    let args = getGoSpineArgs spine
-    in case args of
-      [ cmpArg, k, v, m ] | named "Data.Map.Internal" "insertImpl" fn -> do
-        guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v))
-        kind <- extractOrdKind cmpArg
-        guard (kind == OrdInt || kind == OrdString)
-        Just (BatchInsert kind k v)
-      [ ordArg, k, v, m ] | namedPrefix "Data.Map.Internal" "insert" fn -> do
-        guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v))
-        kind <- extractOrdKind ordArg
-        guard (kind == OrdInt || kind == OrdString)
-        Just (BatchInsert kind k v)
-      [ cmpArg, k, m ] | named "Data.Map.Internal" "deleteImpl" fn -> do
-        guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k))
-        kind <- extractOrdKind cmpArg
-        guard (kind == OrdInt || kind == OrdString)
-        Just (BatchDelete kind k)
-      [ ordArg, k, m ] | namedPrefix "Data.Map.Internal" "delete" fn -> do
-        guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k))
-        kind <- extractOrdKind ordArg
-        guard (kind == OrdInt || kind == OrdString)
-        Just (BatchDelete kind k)
+data BatchLeafOp
+  = BatchNoOp
+  | BatchInsert BatchOrd TcoExpr TcoExpr
+  | BatchDelete BatchOrd TcoExpr
+  | BatchAlter BatchOrd TcoExpr TcoExpr
+
+data BatchMapBody
+  = BatchSingle BatchLeafOp
+  | BatchCondLookup
+      { ord :: BatchOrd
+      , condLets :: Array { ident :: Maybe Ident, lvl :: Level, val :: TcoExpr }
+      , lookupIdent :: Maybe Ident
+      , lookupLvl :: Level
+      , lookupKey :: TcoExpr
+      , condBody :: TcoExpr
+      , thenOp :: BatchLeafOp
+      , elseOp :: BatchLeafOp
+      }
+
+extractBatchOrd :: String -> Boolean -> TcoExpr -> Maybe BatchOrd
+extractBatchOrd modNameStr isCompareInt expr = case extractOrdKind expr of
+  Just OrdInt -> Just BatchInt
+  Just OrdString -> Just BatchStr
+  Just OrdNumber -> Nothing
+  Nothing ->
+    if isCompareInt then Just (BatchCmp (extractCompareIntDict modNameStr expr) expr)
+    else Just (BatchCmp (Just expr) expr)
+
+batchOrdOfLeaf :: BatchLeafOp -> Maybe BatchOrd
+batchOrdOfLeaf = case _ of
+  BatchNoOp -> Nothing
+  BatchInsert o _ _ -> Just o
+  BatchDelete o _ -> Just o
+  BatchAlter o _ _ -> Just o
+
+sameBatchOrdKind :: BatchOrd -> BatchOrd -> Boolean
+sameBatchOrdKind BatchInt BatchInt = true
+sameBatchOrdKind BatchStr BatchStr = true
+sameBatchOrdKind (BatchCmp _ _) (BatchCmp _ _) = true
+sameBatchOrdKind _ _ = false
+
+matchBatchLeaf :: String -> Level -> TcoExpr -> Maybe BatchLeafOp
+matchBatchLeaf modNameStr mapLvl rawBody =
+  let body = peelLets rawBody
+  in if isLocalLevel mapLvl body then Just BatchNoOp
+  else case collectGoSpine body of
+    Tuple fn spine ->
+      let args = getGoSpineArgs spine
+      in case args of
+        [ cmpArg, k, v, m ] | named "Data.Map.Internal" "insertImpl" fn -> do
+          guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v) && not (usesLevel mapLvl cmpArg))
+          ord <- extractBatchOrd modNameStr true cmpArg
+          Just (BatchInsert ord k v)
+        [ ordArg, k, v, m ] | namedPrefix "Data.Map.Internal" "insert" fn -> do
+          guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v) && not (usesLevel mapLvl ordArg))
+          ord <- extractBatchOrd modNameStr false ordArg
+          Just (BatchInsert ord k v)
+        [ cmpArg, k, m ] | named "Data.Map.Internal" "deleteImpl" fn -> do
+          guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl cmpArg))
+          ord <- extractBatchOrd modNameStr true cmpArg
+          Just (BatchDelete ord k)
+        [ ordArg, k, m ] | namedPrefix "Data.Map.Internal" "delete" fn -> do
+          guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl ordArg))
+          ord <- extractBatchOrd modNameStr false ordArg
+          Just (BatchDelete ord k)
+        [ ordArg, f, k, m ] | namedPrefix "Data.Map.Internal" "alter" fn -> do
+          guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl f) && not (usesLevel mapLvl ordArg))
+          ord <- extractBatchOrd modNameStr false ordArg
+          Just (BatchAlter ord f k)
+        _ -> Nothing
+  where
+  peelLets e = case unwrapTcoExpr e of
+    Let _ lvl val rest | not (usesLevel mapLvl val) && (not (usesLevel lvl rest) || isUnusedEqLet lvl rest) -> peelLets rest
+    _ -> e
+  isUnusedEqLet lvl rest = case collectGoSpine rest of
+    Tuple _ sp ->
+      let as = getGoSpineArgs sp
+      in case Array.head as of
+        Just firstArg -> case extractInlineOrdCompare firstArg of
+          Just info -> not (Foldable.any (usesLevel lvl) (Array.cons info.body (map _.val info.lets)))
+            && not (Foldable.any (usesLevel lvl) (Array.drop 1 as))
+          Nothing -> false
+        Nothing -> false
+
+extractLookupCall :: String -> Level -> TcoExpr -> Maybe { ord :: BatchOrd, key :: TcoExpr }
+extractLookupCall modNameStr mapLvl expr = case collectGoSpine expr of
+  Tuple fn spine -> case getGoSpineArgs spine of
+    [ justArg, nothingArg, cmpArg, k, m ]
+      | namedIn modNameStr "Data.Map.Internal" "lookupImpl" fn && isCanonicalJust justArg && isCanonicalNothing nothingArg
+      && isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl cmpArg) -> do
+          ord <- extractBatchOrd modNameStr true cmpArg
+          Just { ord, key: k }
+    [ ordArg, k, m ]
+      | namedPrefixIn modNameStr "Data.Map.Internal" "lookup" fn
+      && isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl ordArg) -> do
+          ord <- extractBatchOrd modNameStr false ordArg
+          Just { ord, key: k }
+    _ -> Nothing
+
+extractCondLookup
+  :: String
+  -> Level
+  -> Array { ident :: Maybe Ident, lvl :: Level, val :: TcoExpr }
+  -> TcoExpr
+  -> Maybe
+       { ord :: BatchOrd
+       , condLets :: Array { ident :: Maybe Ident, lvl :: Level, val :: TcoExpr }
+       , lookupIdent :: Maybe Ident
+       , lookupLvl :: Level
+       , lookupKey :: TcoExpr
+       , condBody :: TcoExpr
+       }
+extractCondLookup modNameStr mapLvl acc expr = case unwrapTcoExpr expr of
+  Let ident lvl val rest ->
+    case extractLookupCall modNameStr mapLvl val of
+      Just lk | not (usesLevel mapLvl rest) ->
+        let
+          -- Drop lets that are not referenced by lookupKey or rest (e.g. Eq superclass dicts).
+          usedLets = Array.foldr
+            (\item st ->
+              if Foldable.any (usesLevel item.lvl) st.roots then
+                { kept: Array.cons item st.kept, roots: Array.cons item.val st.roots }
+              else st)
+            { kept: [], roots: [ lk.key, rest ] }
+            acc
+        in Just
+          { ord: lk.ord
+          , condLets: usedLets.kept
+          , lookupIdent: ident
+          , lookupLvl: lvl
+          , lookupKey: lk.key
+          , condBody: rest
+          }
+      _ | not (usesLevel mapLvl val) ->
+        extractCondLookup modNameStr mapLvl (Array.snoc acc { ident, lvl, val }) rest
+      _ -> Nothing
+  _ -> Nothing
+
+matchBatchBody :: String -> Level -> TcoExpr -> Maybe BatchMapBody
+matchBatchBody modNameStr mapLvl body =
+  case matchBatchLeaf modNameStr mapLvl body of
+    Just BatchNoOp -> Nothing
+    Just op -> Just (BatchSingle op)
+    Nothing -> case unwrapTcoExpr body of
+      Branch branches fallback -> case NEA.toArray branches of
+        [ Pair cond thenExpr ] -> do
+          lk <- extractCondLookup modNameStr mapLvl [] cond
+          thenOp <- matchBatchLeaf modNameStr mapLvl thenExpr
+          elseOp <- matchBatchLeaf modNameStr mapLvl fallback
+          let
+            checkOrd op = case batchOrdOfLeaf op of
+              Nothing -> true
+              Just o -> sameBatchOrdKind lk.ord o
+          guard (checkOrd thenOp && checkOrd elseOp)
+          guard (case thenOp, elseOp of
+            BatchNoOp, BatchNoOp -> false
+            _, _ -> true)
+          Just (BatchCondLookup
+            { ord: lk.ord
+            , condLets: lk.condLets
+            , lookupIdent: lk.lookupIdent
+            , lookupLvl: lk.lookupLvl
+            , lookupKey: lk.lookupKey
+            , condBody: lk.condBody
+            , thenOp
+            , elseOp
+            })
+        _ -> Nothing
       _ -> Nothing
 
 isLocalLevel :: Level -> TcoExpr -> Boolean
@@ -1021,11 +1478,19 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
     _ -> Nothing
   case NEA.toArray params of
     [ Tuple _ mapLvl, Tuple mbElemIdent elemLvl ] -> do
-      op <- matchBatchBody mapLvl body
+      batchBody <- matchBatchBody modNameStr mapLvl body
       let
-        kind = case op of
-          BatchInsert k _ _ -> k
-          BatchDelete k _ -> k
+        batchOrd = case batchBody of
+          BatchSingle op -> case batchOrdOfLeaf op of
+            Just o -> o
+            Nothing -> BatchInt
+          BatchCondLookup rec -> rec.ord
+        -- Ensure comparator does not depend on loop element variable so we hoist it once.
+        cmpDependsOnElem = case batchOrd of
+          BatchCmp mbD cArg -> usesLevel elemLvl cArg || Foldable.any (usesLevel elemLvl) mbD
+          _ -> false
+      guard (not cmpDependsOnElem)
+      let
         rInit = translate (childContext context Nothing) nextId initArg
         rArr = translate (childContext context Nothing) rInit.nextId arrArg
         initBox = boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType
@@ -1033,18 +1498,6 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
         elemId = localId mbElemIdent elemLvl
         elemVar = "mapBatch_el_" <> suffix
         txVar = "mapBatch_tx_" <> suffix
-        beginFn = case kind of
-          OrdInt -> "OrdMapBeginInt"
-          _ -> "OrdMapBeginStr"
-        keyExpected = case kind of
-          OrdInt -> Int
-          _ -> String
-        keyGoTy = case kind of
-          OrdInt -> TypeInt64
-          _ -> TypeString
-        -- Avoid boxing native Go slices (`[]T`) back into `[]r_.Value`: iterate
-        -- directly over the native slice with its unboxed element Go type.
-        -- Otherwise, borrow `[]int64` directly when the array holds `Int`.
         arrSpec = case rArr.exprType of
           TypeNativeArray elemGoTy ->
             { arrParamTy: TypeNativeArray elemGoTy
@@ -1060,50 +1513,124 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
               , elemGoTy: TypeInt64
               , rangeExpr: "gopurs_runtime.BorrowIntArray(_arr)"
               }
+            else if getExprType arrArg == Array String then
+              { arrParamTy: TypeValue
+              , arrArgExpr: arrBox
+              , elemGoTy: TypeString
+              , rangeExpr: "gopurs_runtime.BorrowStringArray(_arr)"
+              }
             else
               { arrParamTy: TypeValue
               , arrArgExpr: arrBox
               , elemGoTy: TypeValue
               , rangeExpr: "gopurs_runtime.ArrayValues(_arr)"
               }
-        elemCtx = (childContext context (Just keyExpected))
+        Tuple keyExpected keyGoTy = case batchOrd of
+          BatchInt -> Tuple (Just Int) TypeInt64
+          BatchStr -> Tuple (Just String) TypeString
+          BatchCmp _ _ -> Tuple Nothing TypeValue
+        elemCtx = (childContext context keyExpected)
           { bound = Map.insert elemId { name: elemVar, goType: arrSpec.elemGoTy } context.bound }
-      case op of
-        BatchDelete _ kExpr -> do
-          let
-            rk = translate elemCtx (rArr.nextId + 1) kExpr
-            kCoerced = coerceGoExpr codegenStateRef modNameStr rk.expr rk.exprType keyGoTy
-            loopStmts = flattenStmts rk.stmts <> [ GoCall (GoSelector (GoVar txVar) "Delete") [ kCoerced ] ]
-            blockStmts =
-              [ rawGo (txVar <> " := gopurs_runtime." <> beginFn <> "(_init)")
-              , GoForRange ("_, " <> elemVar <> " := range " <> arrSpec.rangeExpr) loopStmts
-              , GoReturn (GoCall (GoSelector (GoVar txVar) "Finish") [])
-              ]
-          pure
-            { stmts: rInit.stmts <> rArr.stmts
-            , expr: GoCall (GoFuncBlock [ Tuple "_init" TypeValue, Tuple "_arr" arrSpec.arrParamTy ] blockStmts TypeValue) [ initBox, arrSpec.arrArgExpr ]
-            , exprType: TypeValue
-            , nextId: rk.nextId
+        boxedElemCtx = (childContext (context { bound = elemCtx.bound }) Nothing) { mbExpectedGoType = Just TypeValue }
+        translateKey ctx nid kExpr = case batchOrd of
+          BatchCmp _ _ ->
+            let rk = translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just TypeValue }) nid kExpr
+            in { stmts: rk.stmts, expr: boxGoExpr codegenStateRef modNameStr rk.expr rk.exprType, nextId: rk.nextId }
+          _ ->
+            let rk = translate (ctx { mbExpectedExprType = keyExpected, mbExpectedGoType = Nothing }) nid kExpr
+            in { stmts: rk.stmts, expr: coerceGoExpr codegenStateRef modNameStr rk.expr rk.exprType keyGoTy, nextId: rk.nextId }
+        emitLeaf ctx nid = case _ of
+          BatchNoOp -> { stmts: [], nextId: nid }
+          BatchDelete _ kExpr ->
+            let rk = translateKey ctx nid kExpr
+            in { stmts: flattenStmts rk.stmts <> [ GoCall (GoSelector (GoVar txVar) "Delete") [ rk.expr ] ]
+               , nextId: rk.nextId
+               }
+          BatchInsert _ kExpr vExpr ->
+            let
+              rk = translateKey ctx nid kExpr
+              rv = translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) rk.nextId vExpr
+              vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
+            in { stmts: flattenStmts (rk.stmts <> rv.stmts) <> [ GoCall (GoSelector (GoVar txVar) "Insert") [ rk.expr, vBox ] ]
+               , nextId: rv.nextId
+               }
+          BatchAlter _ fExpr kExpr ->
+            let
+              rf = emitAlterCallback translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nid fExpr
+              rk = translateKey ctx rf.nextId kExpr
+            in { stmts: flattenStmts (rf.stmts <> rk.stmts) <> [ GoCall (GoSelector (GoVar txVar) "Alter") [ rk.expr, rf.expr ] ]
+               , nextId: rk.nextId
+               }
+        cmpSetup = case batchOrd of
+          BatchInt ->
+            { preStmts: StmtEmpty
+            , txInit: rawGo (txVar <> " := gopurs_runtime.OrdMapBeginInt(_init)")
+            , nextId: rArr.nextId + 1
             }
-        BatchInsert _ kExpr vExpr -> do
-          let
-            rk = translate elemCtx (rArr.nextId + 1) kExpr
-            rv = translate (elemCtx { mbExpectedExprType = Nothing }) rk.nextId vExpr
-            kCoerced = coerceGoExpr codegenStateRef modNameStr rk.expr rk.exprType keyGoTy
-            vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
-            loopStmts = flattenStmts (rk.stmts <> rv.stmts)
-              <> [ GoCall (GoSelector (GoVar txVar) "Insert") [ kCoerced, vBox ] ]
-            blockStmts =
-              [ rawGo (txVar <> " := gopurs_runtime." <> beginFn <> "(_init)")
-              , GoForRange ("_, " <> elemVar <> " := range " <> arrSpec.rangeExpr) loopStmts
-              , GoReturn (GoCall (GoSelector (GoVar txVar) "Finish") [])
-              ]
-          pure
-            { stmts: rInit.stmts <> rArr.stmts
-            , expr: GoCall (GoFuncBlock [ Tuple "_init" TypeValue, Tuple "_arr" arrSpec.arrParamTy ] blockStmts TypeValue) [ initBox, arrSpec.arrArgExpr ]
-            , exprType: TypeValue
-            , nextId: rv.nextId
+          BatchStr ->
+            { preStmts: StmtEmpty
+            , txInit: rawGo (txVar <> " := gopurs_runtime.OrdMapBeginStr(_init)")
+            , nextId: rArr.nextId + 1
             }
+          BatchCmp mbD cArg ->
+            let
+              cmp = emitOrdCmpFunc translate context (rArr.nextId + 1) mbD cArg
+              cmpVar = "mapBatch_cmp_" <> suffix
+            in
+              { preStmts: cmp.stmts <> StmtLeaf (GoAssign cmpVar cmp.cmpExpr) <> StmtLeaf (GoMutate "_" (GoVar cmpVar))
+              , txInit: rawGo (txVar <> " := gopurs_runtime.OrdMapBeginCmp(_init, " <> cmpVar <> ")")
+              , nextId: cmp.nextId
+              }
+        loopRes = case batchBody of
+          BatchSingle op -> emitLeaf boxedElemCtx cmpSetup.nextId op
+          BatchCondLookup rec ->
+            let
+              letAcc = Foldable.foldl
+                (\st item ->
+                  let
+                    rl = translate (childContext st.ctx Nothing) st.nid item.val
+                    vName = localId item.ident item.lvl <> "_mbc_" <> show rl.nextId
+                    b2 = Map.insert (localId item.ident item.lvl) { name: vName, goType: rl.exprType } st.ctx.bound
+                  in
+                    { ctx: st.ctx { bound = b2 }
+                    , stmts: st.stmts <> flattenStmts rl.stmts <> [ GoAssign vName rl.expr, GoMutate "_" (GoVar vName) ]
+                    , nid: rl.nextId + 1
+                    })
+                { ctx: elemCtx, stmts: [], nid: cmpSetup.nextId }
+                rec.condLets
+              rk = translateKey letAcc.ctx letAcc.nid rec.lookupKey
+              lkSuffix = show rk.nextId
+              lkValVar = "mapBatch_lv_" <> lkSuffix
+              lkOkVar = "mapBatch_ok_" <> lkSuffix
+              lkStructVar = "mapBatch_lk_" <> lkSuffix
+              maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
+              condBound = Map.insert (localId rec.lookupIdent rec.lookupLvl) { name: lkStructVar, goType: maybeStructTy } letAcc.ctx.bound
+              rCond = translate (childContext (letAcc.ctx { bound = condBound }) (Just Boolean)) (rk.nextId + 1) rec.condBody
+              condBool = coerceGoExpr codegenStateRef modNameStr rCond.expr rCond.exprType TypeBool
+              rThen = emitLeaf boxedElemCtx rCond.nextId rec.thenOp
+              rElse = emitLeaf boxedElemCtx rThen.nextId rec.elseOp
+              lkStmts = flattenStmts rk.stmts
+                <> [ GoAssign ("mapBatch_k_" <> lkSuffix) rk.expr
+                   , rawGo (lkValVar <> ", " <> lkOkVar <> " := " <> txVar <> ".Lookup(mapBatch_k_" <> lkSuffix <> ")")
+                   , GoAssign lkStructVar (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar lkValVar, GoVar lkOkVar ])
+                   , GoMutate "_" (GoVar lkStructVar)
+                   ]
+            in
+              { stmts: letAcc.stmts <> lkStmts <> flattenStmts rCond.stmts <> [ GoIfElse condBool rThen.stmts rElse.stmts ]
+              , nextId: rElse.nextId
+              }
+        blockStmts =
+          [ cmpSetup.txInit
+          , GoForRange ("_, " <> elemVar <> " := range " <> arrSpec.rangeExpr)
+              (Array.cons (GoMutate "_" (GoVar elemVar)) loopRes.stmts)
+          , GoReturn (GoCall (GoSelector (GoVar txVar) "Finish") [])
+          ]
+      pure
+        { stmts: rInit.stmts <> rArr.stmts <> cmpSetup.preStmts
+        , expr: GoCall (GoFuncBlock [ Tuple "_init" TypeValue, Tuple "_arr" arrSpec.arrParamTy ] blockStmts TypeValue) [ initBox, arrSpec.arrArgExpr ]
+        , exprType: TypeValue
+        , nextId: loopRes.nextId
+        }
     _ -> Nothing
 
 -- ---- 7. Let-bound Set.fromFoldable bulk construction & Data.Map.Internal.fromFoldableWith worker ----

@@ -39,6 +39,9 @@ import Gopurs.ThunkFusion (optimizeThunkProducers)
 import Gopurs.FunctionFusion (optimizeFunctionProducers)
 import Gopurs.ListFusion as ListFusion
 import Gopurs.ImmediateApplications (optimizeImmediateApplications)
+import Gopurs.RecordBuilderFusion as RecordBuilderFusion
+import Gopurs.GenericFusion as GenericFusion
+import Gopurs.RecursiveEtaExpand as RecursiveEtaExpand
 import Gopurs.RegexMatchProjection as RegexMatchProjection
 import Gopurs.Ownership as Ownership
 import Gopurs.LinearList as LinearList
@@ -97,7 +100,7 @@ prepareModule metadata inputMod =
     projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
     constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
     constructors = ConstructorFold.optimize constants
-    schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))
+    schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))))))
     owned = Ownership.prepare metadata schemas.module
     linear = LinearList.prepare metadata owned.module
   in

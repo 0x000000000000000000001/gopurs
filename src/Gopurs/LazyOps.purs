@@ -22,7 +22,7 @@ import Gopurs.GoConversions (boxGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level(..))
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId _expression fn args =
@@ -101,7 +101,11 @@ countLazyUsage inDefer target expr = case unwrapTcoExpr expr of
           else if named "Data.Lazy" "defer" fn then
             case args of
               [ thunk ] -> case unwrapTcoExpr thunk of
-                Abs params inner | NEA.length params == 1 -> countLazyUsage true target inner
+                Abs params inner
+                  | NEA.length params == 1
+                  , Tuple _ paramLvl <- NEA.head params
+                  , not (mentionsLevel paramLvl inner) ->
+                      countLazyUsage true target inner
                 _ -> countLazyUsage false target thunk
               _ -> Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer target a)) emptyUsage args
           else
@@ -146,14 +150,17 @@ namedPrefix modName base expr = case qualifiedTarget expr of
     && (target.name == base || String.indexOf (Pattern (base <> "__")) target.name == Just 0)
   Nothing -> false
 
--- Extract body from `Data.Lazy.defer (\_ -> body)`
+-- Extract body from `Data.Lazy.defer (\_ -> body)` (only when the Unit parameter is unused)
 extractInlineDeferBody :: TcoExpr -> Maybe TcoExpr
 extractInlineDeferBody expr = case collectGoSpine expr of
   Tuple fn spine ->
     case getGoSpineArgs spine of
       [ thunk ] | named "Data.Lazy" "defer" fn ->
         case unwrapTcoExpr thunk of
-          Abs params body | NEA.length params == 1 -> Just body
+          Abs params body
+            | NEA.length params == 1
+            , Tuple _ paramLvl <- NEA.head params
+            , not (mentionsLevel paramLvl body) -> Just body
           _ -> Nothing
       _ -> Nothing
 
@@ -332,7 +339,7 @@ replacePrevWithDefer target expr@(TcoExpr ann syntax) = case syntax of
   Local _ l | l == target ->
     TcoExpr ann
       (App (TcoExpr ann (Var (Qualified (Just (ModuleName "Data.Lazy")) (Ident "defer"))))
-        (NEA.singleton (TcoExpr ann (Abs (NEA.singleton (Tuple Nothing target)) expr))))
+        (NEA.singleton (TcoExpr ann (Abs (NEA.singleton (Tuple Nothing (Level (-1)))) expr))))
   Typed ty inner -> TcoExpr ann (Typed ty (replacePrevWithDefer target inner))
   _ -> TcoExpr ann (map (replacePrevWithDefer target) syntax)
 
@@ -381,7 +388,10 @@ emitDefer translate context@{ codegenStateRef, modNameStr } nextId fn args =
   case args of
     [ thunk ] | named "Data.Lazy" "defer" fn ->
       case unwrapTcoExpr thunk of
-        Abs params body | NEA.length params == 1 ->
+        Abs params body
+          | NEA.length params == 1
+          , Tuple _ paramLvl <- NEA.head params
+          , not (mentionsLevel paramLvl body) ->
           if isTrivialImmediate body then
             let
               rb = translate (childContext context Nothing) nextId body

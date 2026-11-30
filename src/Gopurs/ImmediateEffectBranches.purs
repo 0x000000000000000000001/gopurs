@@ -48,10 +48,10 @@ execute isEffectInt translate context nextId expression = case emit translate co
   Nothing ->
     let
       known = isEffectNode expression
-      -- EffectExprs.wrap clears these expected types and disables tail calls
-      -- inside its closure. Keep that same boundary when removing the closure.
+      -- Preserve tail loop context when already executing inside a hoisted
+      -- effectTailLoop; outside such loops context.options.isTail is false.
       translated = translate (context
-        { options = { isTail: false, inEffectBlock: known }
+        { options = { isTail: context.options.isTail, inEffectBlock: known }
         , mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId expression
       boxed = boxGoExpr context.codegenStateRef context.modNameStr translated.expr translated.exprType
       valueResult = if known then boxed else GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")

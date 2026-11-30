@@ -1,5 +1,7 @@
 module Gopurs.GoTypes
   ( isClosedRowTail
+  , flattenRow
+  , closedRowFields
   , isCompositeGoType
   , visibleRecordFields
   , printExprType
@@ -54,11 +56,29 @@ printExprType = case _ of
   TypeVar v -> "(TypeVar " <> v <> ")"
   Any -> "Any"
 
--- Only an absent tail proves that a row is closed. An unknown tail (Any)
--- may contain additional fields, which a native struct would discard.
+-- Only an absent tail (possibly through nested Row chains) proves that a row
+-- is closed. An unknown tail (Any or TypeVar) may contain additional fields,
+-- which a native struct would discard.
 isClosedRowTail :: Maybe ExprType -> Boolean
 isClosedRowTail Nothing = true
+isClosedRowTail (Just (Row _ tail)) = isClosedRowTail tail
 isClosedRowTail _ = false
+
+-- Flatten nested Row chains (e.g. Row [] (Just (Row [a: Int] Nothing))
+-- produced by row-variable substitution) into a single field array and final tail.
+flattenRow :: ExprType -> { fields :: Array (Tuple String ExprType), tail :: Maybe ExprType }
+flattenRow = case _ of
+  Row fields Nothing -> { fields, tail: Nothing }
+  Row fields (Just rest@(Row _ _)) ->
+    let flat = flattenRow rest
+    in { fields: fields <> flat.fields, tail: flat.tail }
+  Row fields tail -> { fields, tail }
+  other -> { fields: [], tail: Just other }
+
+closedRowFields :: ExprType -> Maybe (Array (Tuple String ExprType))
+closedRowFields row = case flattenRow row of
+  { fields, tail: Nothing } -> Just fields
+  _ -> Nothing
 
 -- Composite annotations describe a value's shape, not a requirement to copy
 -- it into a native representation. A boxed producer can remain boxed until a
@@ -96,7 +116,7 @@ exprTypeToGoType _ _ _ _ _ String = TypeString
 exprTypeToGoType _ _ _ _ _ Char = TypeString
 exprTypeToGoType _ _ _ _ _ Boolean = TypeBool
 exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr (Array ty) = TypeNativeArray (exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr ty)
-exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr (Record (Row fields tail)) | isClosedRowTail tail =
+exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr (Record row) | Just fields <- closedRowFields row =
   recordGoType sharedRecords (exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr) fields
 exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
@@ -120,7 +140,7 @@ exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr ty = case app
 -- Ordinary type variables fall back to Value. In a generic declaration,
 -- variables listed in typeVars can instead become Go type parameters.
 exprTypeToGenericGoType :: Set.Set String -> PointerAdtPaths -> Set.Set String -> Set.Set String -> Array String -> String -> ExprType -> GoType
-exprTypeToGenericGoType sharedRecords ptrPaths enumAdts elided typeVars modNameStr (Record (Row fields tail)) | isClosedRowTail tail =
+exprTypeToGenericGoType sharedRecords ptrPaths enumAdts elided typeVars modNameStr (Record row) | Just fields <- closedRowFields row =
   recordGoType sharedRecords (exprTypeToGenericGoType sharedRecords ptrPaths enumAdts elided typeVars modNameStr) fields
 exprTypeToGenericGoType _ _ _ _ typeVars _ (TypeVar v) | Array.elem v typeVars = TypeGenericParam v
 exprTypeToGenericGoType sharedRecords ptrPaths enumAdts elided typeVars modNameStr ty = case appliedAdt ty of

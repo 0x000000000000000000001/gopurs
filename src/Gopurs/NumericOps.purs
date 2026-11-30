@@ -9,18 +9,95 @@ import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (qualifiedTarget)
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext)
-import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
 import Gopurs.GoConversions (coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(CtorSaturated, Lit))
+import PureScript.Backend.Optimizer.FfiSupport (hashString)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(Accessor, CtorSaturated, Lit))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId _expression fn args =
   case emitIntOps translate context nextId fn args of
     Just r -> Just r
-    Nothing -> emitNumberOps translate context nextId fn args
+    Nothing -> case emitNumberOps translate context nextId fn args of
+      Just r -> Just r
+      Nothing -> emitScalarOrdCompare translate context nextId fn args
+
+emitScalarOrdCompare :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitScalarOrdCompare translate context nextId fn args =
+  case emitOrdImpl translate context nextId fn args of
+    Just r -> Just r
+    Nothing -> emitOrdDictCompare translate context nextId fn args
+
+-- Inline `Data.Ord.ord{Int,Number,String,Char,Boolean}Impl lt eq gt x y` when
+-- `lt`/`eq`/`gt` are the canonical `Data.Ordering` enum tags (`LT`/`EQ`/`GT`).
+emitOrdImpl :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitOrdImpl translate context nextId fn args = case args of
+  [ ltArg, eqArg, gtArg, aArg, bArg ] -> do
+    kind <-
+      if named "Data.Ord" "ordIntImpl" fn then Just TypeInt64
+      else if named "Data.Ord" "ordNumberImpl" fn then Just TypeFloat64
+      else if named "Data.Ord" "ordStringImpl" fn || named "Data.Ord" "ordCharImpl" fn then Just TypeString
+      else if named "Data.Ord" "ordBooleanImpl" fn then Just TypeBool
+      else Nothing
+    if isOrderingCtor "LT" ltArg && isOrderingCtor "EQ" eqArg && isOrderingCtor "GT" gtArg then
+      emitInlineOrdCmp translate context nextId kind aArg bArg
+    else
+      Nothing
+  _ -> Nothing
+
+isOrderingCtor :: String -> TcoExpr -> Boolean
+isOrderingCtor ctorName expr = case unwrapTcoExpr expr of
+  CtorSaturated (Qualified (Just (ModuleName "Data.Ordering")) _) _ _ (Ident name) [] -> name == ctorName
+  _ -> named "Data.Ordering" ctorName expr
+
+emitOrdDictCompare :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitOrdDictCompare translate context nextId fn args = do
+  Tuple dict (Tuple aArg bArg) <- case unwrapTcoExpr fn, args of
+    Accessor d (GetProp "compare"), [ a, b ] -> Just (Tuple d (Tuple a b))
+    _, [ d, a, b ] | named "Data.Ord" "compare" fn -> Just (Tuple d (Tuple a b))
+    _, _ -> Nothing
+  kind <-
+    if named "Data.Ord" "ordInt" dict then Just TypeInt64
+    else if named "Data.Ord" "ordNumber" dict then Just TypeFloat64
+    else if named "Data.Ord" "ordString" dict || named "Data.Ord" "ordChar" dict then Just TypeString
+    else if named "Data.Ord" "ordBoolean" dict then Just TypeBool
+    else Nothing
+  emitInlineOrdCmp translate context nextId kind aArg bArg
+
+emitInlineOrdCmp :: TranslateExpr -> ExprContext -> Int -> GoType -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitInlineOrdCmp translate context@{ codegenStateRef, modNameStr } nextId kind aArg bArg =
+  let
+    rA = translate ((childContext context Nothing) { mbExpectedGoType = Just kind }) nextId aArg
+    rB = translate ((childContext context Nothing) { mbExpectedGoType = Just kind }) rA.nextId bArg
+    aGo = coerceGoExpr codegenStateRef modNameStr rA.expr rA.exprType kind
+    bGo = coerceGoExpr codegenStateRef modNameStr rB.expr rB.exprType kind
+    ltTag = rawGo ("uint32(" <> hashString (constructorNames "Data_Ordering" "LT").baseStructName <> ")")
+    eqTag = rawGo ("uint32(" <> hashString (constructorNames "Data_Ordering" "EQ").baseStructName <> ")")
+    gtTag = rawGo ("uint32(" <> hashString (constructorNames "Data_Ordering" "GT").baseStructName <> ")")
+    xVar = "ordCmp_x_" <> show rB.nextId
+    yVar = "ordCmp_y_" <> show rB.nextId
+    bodyStmts = case kind of
+      TypeBool ->
+        [ GoIfElse (GoBinOp "&&" (GoPrefixOp "!" (GoVar xVar)) (GoVar yVar)) [ GoReturn ltTag ] []
+        , GoIfElse (GoBinOp "==" (GoVar xVar) (GoVar yVar)) [ GoReturn eqTag ] []
+        , GoReturn gtTag
+        ]
+      _ ->
+        [ GoIfElse (GoBinOp "<" (GoVar xVar) (GoVar yVar)) [ GoReturn ltTag ] []
+        , GoIfElse (GoBinOp "==" (GoVar xVar) (GoVar yVar)) [ GoReturn eqTag ] []
+        , GoReturn gtTag
+        ]
+    cmpCall = GoCall (GoFuncBlock [ Tuple xVar kind, Tuple yVar kind ] bodyStmts TypeUint32) [ aGo, bGo ]
+  in
+    Just
+      { stmts: rA.stmts <> rB.stmts
+      , expr: cmpCall
+      , exprType: TypeUint32
+      , nextId: rB.nextId + 1
+      }
 
 unwrapFn :: TcoExpr -> TcoExpr
 unwrapFn expr = case unwrapTcoExpr expr of

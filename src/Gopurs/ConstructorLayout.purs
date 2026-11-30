@@ -155,25 +155,35 @@ prepare form metadata modNameStr fallbackModule name ctorType =
 withExpectedRepresentation :: Maybe GoType -> PreparedConstructor -> PreparedConstructor
 withExpectedRepresentation expected prepared =
   let
+    withStructAdt = case expected, prepared.adtFullName of
+      Just (TypeStructValue adtName _), Nothing ->
+        let
+          parts = String.split (Pattern ".") adtName
+          adtMod = String.joinWith "_" (Array.take (Array.length parts - 1) parts)
+        in
+          if adtMod == prepared.layout.identity.moduleName then
+            prepared { adtFullName = Just adtName }
+          else prepared
+      _, _ -> prepared
     chosen = case expected of
-      Just TypeValue -> Just (map (const TypeValue) prepared.typeArgs)
+      Just TypeValue -> Just (map (const TypeValue) withStructAdt.typeArgs)
       Just (TypeStructPointer pointer)
-        | pointer.baseStructName == prepared.layout.identity.baseStructName
-            || (case prepared.leafPointerType of
+        | pointer.baseStructName == withStructAdt.layout.identity.baseStructName
+            || (case withStructAdt.leafPointerType of
               Just (TypeStructPointer leaf) -> pointer.baseStructName == leaf.baseStructName
               _ -> false) -> Just pointer.typeArgs
       _ -> Nothing
   in
     case chosen of
-      Just args | Array.length args == Array.length prepared.typeArgs -> prepared
+      Just args | Array.length args == Array.length withStructAdt.typeArgs -> withStructAdt
         { typeArgs = args
         , fieldTypeArgs = args
-        , pointerType = structPointer prepared.layout.identity args
+        , pointerType = structPointer withStructAdt.layout.identity args
         , leafPointerType = map (case _ of
             TypeStructPointer pointer -> structPointer pointer args
-            other -> other) prepared.leafPointerType
+            other -> other) withStructAdt.leafPointerType
         }
-      _ -> prepared
+      _ -> withStructAdt
 
 fieldType :: CodegenMetadata -> String -> ConstructorFields -> Array GoType -> Int -> GoType
 fieldType metadata modNameStr info args index = case Array.index info.fields index of

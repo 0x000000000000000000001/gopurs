@@ -15,7 +15,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.FfiBridge.Structured as Structured
 import Gopurs.FfiBridge.TypeSupport (flattenFuncArgs, getTastArgType, getTastReturnType, isPointerNode, isRuntimeValueNode, isStandardPursFunc, isUncurriedFunction, printTypeNode, resolveNewtype)
 import Gopurs.FfiTypes (TypeNode(..))
-import Gopurs.GoTypes (isClosedRowTail)
+import Gopurs.GoTypes (closedRowFields)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 boxedArgument :: Array DataDecl -> Maybe ExprType -> Int -> TypeNode -> Array String
@@ -186,7 +186,7 @@ fromValue dataDecls (TNamed anyT) mbTast valName depth | anyT == "any" || anyT =
     resolvedTast = map (resolveNewtype dataDecls) mbTast
   in
     case resolvedTast of
-      Just (Record (Row fields tail)) | isClosedRowTail tail ->
+      Just (Record row) | Just fields <- closedRowFields row ->
         let
           fieldStr = map
             ( \(Tuple fK fT) ->
@@ -259,7 +259,7 @@ toValue dataDecls (TArray elem) mbTast valName | printTypeNode elem /= "gopurs_r
       _ -> Nothing
   in
   "func() gopurs_runtime.Value {\n\t\t\tres_arr := make([]gopurs_runtime.Value, len(" <> valName <> "))\n\t\t\tfor i, v := range " <> valName <> " { res_arr[i] = " <> toValue dataDecls elem itemTast "v" <> " }\n\t\t\treturn gopurs_runtime.Array(res_arr)\n\t\t}()"
-toValue dataDecls (TMap _ _) (Just (Record (Row fields tail))) valName | isClosedRowTail tail =
+toValue dataDecls (TMap _ _) (Just (Record row)) valName | Just fields <- closedRowFields row =
   let
     fieldStr = map
       ( \(Tuple fK fT) ->
@@ -285,7 +285,7 @@ toValue dataDecls (TNamed anyT) mbTast valName | anyT == "any" || anyT == "inter
     resolvedTast = map (resolveNewtype dataDecls) mbTast
   in
     case resolvedTast of
-      Just (Record (Row fields tail)) | isClosedRowTail tail ->
+      Just (Record row) | Just fields <- closedRowFields row ->
         let
           fieldStr = map
             ( \(Tuple fK fT) ->

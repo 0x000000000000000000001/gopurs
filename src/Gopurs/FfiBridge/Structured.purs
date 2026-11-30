@@ -14,7 +14,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.FfiBridge.TypeSupport (printTypeNode)
 import Gopurs.FfiTypes (StructField, TypeNode(..))
 import Gopurs.GoAst (capitalize)
-import Gopurs.GoTypes (isClosedRowTail, visibleRecordFields)
+import Gopurs.GoTypes (closedRowFields, flattenRow, visibleRecordFields)
 import Gopurs.Printer (quoteGoString)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
@@ -63,17 +63,17 @@ isLegacy _ = false
 
 validate :: TypeNode -> ExprType -> Maybe String
 validate go _ | isLegacy go = Nothing
-validate go (Record (Row fields tail))
-  | not (isClosedRowTail tail) = Just "Open PureScript record rows cannot be converted to a Go struct; use a closed record."
-  | otherwise = case layout go of
-      Just members -> validateFields members (visibleRecordFields fields)
-      Nothing -> case go of
-        TNamed "gopurs_runtime.Value" -> Nothing
-        TNamed "any" -> Nothing
-        TNamed "interface{}" -> Nothing
-        TMap _ _ -> Nothing
-        TPointer _ -> Just "A non-nullable PureScript record requires a Go struct value; use Nullable Record for a *Struct."
-        _ -> Just "A PureScript record requires a locally declared Go struct whose fields can be checked."
+validate go (Record row) = case closedRowFields row of
+  Nothing -> Just "Open PureScript record rows cannot be converted to a Go struct; use a closed record."
+  Just fields -> case layout go of
+    Just members -> validateFields members (visibleRecordFields fields)
+    Nothing -> case go of
+      TNamed "gopurs_runtime.Value" -> Nothing
+      TNamed "any" -> Nothing
+      TNamed "interface{}" -> Nothing
+      TMap _ _ -> Nothing
+      TPointer _ -> Just "A non-nullable PureScript record requires a Go struct value; use Nullable Record for a *Struct."
+      _ -> Just "A PureScript record requires a locally declared Go struct whose fields can be checked."
 validate (TArray item) (Array tast) = validate item tast
 validate (TPointer item) (ADT "Data.Nullable.Nullable" _ [tast]) = validate item tast
 validate (TIdentified _ _ (Just underlying)) tast = validate underlying tast
@@ -145,9 +145,10 @@ fromValue convert go tast value = case shape go, tast of
     "func() " <> printTypeNode go <> " { _nullable := " <> value
       <> "; if _nullable.Type == gopurs_runtime.TypeAny { if _nullable.PtrVal() == nil { return nil }; if _pointer, _ok := _nullable.PtrVal().(" <> printTypeNode go <> "); _ok { return _pointer } }; _record := "
       <> fromValue convert item itemTast "_nullable" <> "; return &_record }()"
-  _, Record (Row labels _) -> case layout go of
+  _, Record row -> case layout go of
     Just fields ->
       let
+        labels = (flattenRow row).fields
         entries = map (\item -> item.field.name <> ": " <> fromValue convert item.field.type item.tast ("gopurs_runtime.RecordGet(_source, " <> quoteGoString item.label <> ")")) (matchFields fields (visibleRecordFields labels))
       in
         "func() " <> printTypeNode go <> " { _source := " <> value <> "; _ = _source; return " <> printTypeNode go <> "{" <> String.joinWith ", " entries <> "} }()"
@@ -164,9 +165,10 @@ toValue convert go tast value = case shape go, tast of
   TPointer item, ADT "Data.Nullable.Nullable" _ [itemTast] ->
     "func() gopurs_runtime.Value { _nullable := " <> value <> "; if _nullable == nil { return gopurs_runtime.Any(nil) }; return "
       <> toValue convert item itemTast "(*_nullable)" <> " }()"
-  _, Record (Row labels _) -> case layout go of
+  _, Record row -> case layout go of
     Just fields ->
       let
+        labels = (flattenRow row).fields
         matched = matchFields fields (visibleRecordFields labels)
         keys = map (quoteGoString <<< _.label) matched
         values = map (\item -> toValue convert item.field.type item.tast ("_source." <> item.field.name)) matched

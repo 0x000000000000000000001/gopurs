@@ -18,7 +18,7 @@ import Effect.Ref (Ref)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr)
-import Gopurs.GoTypes (exprTypeToGoType, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
+import Gopurs.GoTypes (exprTypeToGoType, flattenRow, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 type RecordExpr =
@@ -33,7 +33,7 @@ prepareLiteral metadata modNameStr baseExprType mbExpectedExprType =
       Record _ -> baseExprType
       _ -> fromMaybe baseExprType mbExpectedExprType
     mbRecordType = case exprType of
-      Record (Row fields _) -> Just fields
+      Record row -> Just (flattenRow row).fields
       _ -> Nothing
     recordType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr exprType
     recordFields = case mbRecordType of
