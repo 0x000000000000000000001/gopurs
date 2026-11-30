@@ -18,6 +18,7 @@ import Gopurs.GoAst (GoExpr(..), GoType(..))
 import Gopurs.GoConversions (boxGoExpr)
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
+import Gopurs.ArrayOps as ArrayOps
 import Gopurs.FoldableOps as FoldableOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident)
@@ -30,9 +31,11 @@ bindEffect translate context nextId mbIdent lvl binding body =
     Just result -> result
     Nothing -> case ImmediateFfiEffects.invokeBoundThunk translate context nextId mbIdent lvl binding body of
       Just result -> result
-      Nothing -> case FoldableOps.emitScalarRefTraverseFold translate context nextId mbIdent lvl binding body of
+      Nothing -> case ArrayOps.emitBindST translate context nextId mbIdent lvl binding body of
         Just result -> result
-        Nothing -> ordinaryBind translate context nextId mbIdent lvl binding body
+        Nothing -> case FoldableOps.emitScalarRefTraverseFold translate context nextId mbIdent lvl binding body of
+          Just result -> result
+          Nothing -> ordinaryBind translate context nextId mbIdent lvl binding body
 
 ordinaryBind :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, options: { isTail } } nextId mbIdent lvl binding body =

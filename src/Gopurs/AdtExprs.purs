@@ -110,14 +110,14 @@ prepareSaturatedAs metadata modNameStr mbMod name ctorType expected =
           && source.symbol == target.symbol
           && source.typeArgs == target.typeArgs
       _, _ -> false
-    -- An explicitly requested canonical Maybe (Array Int) pointer keeps its
-    -- buffer native. The ordinary sum ABI still uses Value payloads.
+    -- An explicitly requested typed Maybe pointer keeps composite payloads
+    -- native (e.g. Maybe (Array Int) or Maybe (Tuple a b)) without boxing and
+    -- reboxing nested lists/tuples across the Value boundary.
     nativeArrayMaybePointer = case expected, fromMaybe prepared.pointerType prepared.leafPointerType of
       Just (TypeStructPointer target), TypeStructPointer source ->
         prepared.adtFullName == Just "Data.Maybe.Maybe"
-          && ctorType == ADT "Data.Maybe.Maybe" [ "Data", "Maybe", "Maybe" ] [ Array Int ]
           && (name == "Just" || name == "Nothing")
-          && source.typeArgs == [ TypeNativeArray TypeInt64 ]
+          && Array.length source.typeArgs == 1
           && source.baseStructName == target.baseStructName
           && source.fullPath == target.fullPath
           && source.symbol == target.symbol

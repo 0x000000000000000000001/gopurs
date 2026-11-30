@@ -10,9 +10,10 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.CallAnalysis (qualifiedTarget)
+import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.FoldableOps as FoldableOps
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
@@ -50,14 +51,18 @@ recognize { metadata, modNameStr } callback = case unwrapTcoExpr callback of
   _ -> Nothing
 
 analyze :: Boolean -> TcoExpr -> Maybe StepPlan
-analyze action expression = case unwrapTcoExpr expression of
+analyze action expression = analyzeAt 0 action expression
+
+analyzeAt :: Int -> Boolean -> TcoExpr -> Maybe StepPlan
+analyzeAt depth action expression = case unwrapTcoExpr expression of
   Branch branches fallback -> Branches
-    <$> traverse (\(Pair condition body) -> Tuple condition <$> analyze action body) (NEA.toArray branches)
-    <*> analyze action fallback
-  Let ident level binding body -> BindValue ident level binding <$> analyze action body
-  EffectDefer body | action -> analyze true body
-  EffectPure result | action -> analyze false result
-  EffectBind ident level binding body | action -> BindAction ident level binding <$> analyze true body
+    <$> traverse (\(Pair condition body) -> Tuple condition <$> analyzeAt depth action body) (NEA.toArray branches)
+    <*> analyzeAt depth action fallback
+  Let ident level binding body -> BindValue ident level binding <$> analyzeAt depth action body
+  EffectDefer body | action -> analyzeAt depth true body
+  EffectPure result | action -> analyzeAt depth false result
+  EffectBind ident level binding body | action -> BindAction ident level binding <$> analyzeAt depth true body
+  App _ _ | action -> analyzeMapStep depth expression
   CtorSaturated (Qualified owner _) _ _ (Ident name) fields | not action -> do
     guard (owner == Just (ModuleName "Control.Monad.Rec.Class"))
     value <- case fields of
@@ -69,6 +74,49 @@ analyze action expression = case unwrapTcoExpr expression of
       _ -> Nothing
   Fail message -> Just (Failure message)
   _ -> Nothing
+
+-- Recognize `Done <$> eff` / `Loop <$> eff` (lowered by PBO as `liftA1 applicativeEffect Done eff`
+-- or `map functorEffect Done eff` or `mapEffect Done eff`) as `BindAction v eff (Done/Loop v)`.
+analyzeMapStep :: Int -> TcoExpr -> Maybe StepPlan
+analyzeMapStep depth expression = do
+  let Tuple fn spine = collectGoSpine expression
+  let args = getGoSpineArgs spine
+  Tuple mapper innerAction <- case qualifiedTarget fn, args of
+    Just t, [ dict, f, act ]
+      | t.mbMod == Just (ModuleName "Control.Applicative") && t.name == "liftA1" && isEffectDict "Effect" "applicativeEffect" dict ->
+          Just (Tuple f act)
+      | t.mbMod == Just (ModuleName "Data.Functor") && t.name == "map" && isEffectDict "Effect" "functorEffect" dict ->
+          Just (Tuple f act)
+      | t.mbMod == Just (ModuleName "Control.Applicative") && t.name == "liftA1" && isEffectDict "Control.Monad.ST.Internal" "applicativeST" dict ->
+          Just (Tuple f act)
+      | t.mbMod == Just (ModuleName "Data.Functor") && t.name == "map" && isEffectDict "Control.Monad.ST.Internal" "functorST" dict ->
+          Just (Tuple f act)
+    Just t, [ f, act ]
+      | t.mbMod == Just (ModuleName "Effect") && t.name == "mapEffect" -> Just (Tuple f act)
+      | t.mbMod == Just (ModuleName "Control.Monad.ST.Internal") && t.name == "map_" -> Just (Tuple f act)
+    _, _ -> Nothing
+  let synthIdent = Just (Ident "tailRecMap")
+  let synthLevel = Level (900000 + depth)
+  let TcoExpr ann _ = expression
+  let synthRef = TcoExpr ann (Local synthIdent synthLevel)
+  case stepCtorOf mapper of
+    Just "Done" -> Just (BindAction synthIdent synthLevel innerAction (Done synthRef))
+    Just "Loop" -> Just (BindAction synthIdent synthLevel innerAction (Loop synthRef))
+    _ -> case unwrapTcoExpr mapper of
+      Abs params body -> case NEA.toArray params of
+        [ Tuple pIdent pLevel ] -> BindAction pIdent pLevel innerAction <$> analyzeAt (depth + 1) false body
+        _ -> Nothing
+      _ -> Nothing
+  where
+  isEffectDict modName name dict = case qualifiedTarget dict of
+    Just t -> t.mbMod == Just (ModuleName modName) && t.name == name
+    Nothing -> false
+  stepCtorOf expr = case unwrapTcoExpr expr of
+    Var (Qualified (Just (ModuleName "Control.Monad.Rec.Class")) (Ident name))
+      | name == "Done" || name == "Loop" -> Just name
+    CtorDef _ (ProperName "Step") (Ident name) _
+      | name == "Done" || name == "Loop" -> Just name
+    _ -> Nothing
 
 type Emission = { statements :: Array GoExpr, nextId :: Int }
 
@@ -117,19 +165,21 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
       -- execute in effect context, and opaque actions keep their ordinary Apply.
       runAction expr = case unwrapTcoExpr expr of
         EffectDefer inner -> runAction inner
-        _ -> case ImmediateFfiEffects.invokeBoundThunkExpr context expr of
-          Just invoked ->
-            { stmts: StmtEmpty
-            , expr: boxGoExpr codegenStateRef modNameStr invoked.adapted.expr invoked.adapted.exprType
-            , exprType: TypeValue
-            , nextId: nextId + 1
-            }
-          Nothing ->
-            let actionResult = translate ((childContext context Nothing) { options = { isTail: false, inEffectBlock: true } }) (nextId + 1) expr
-            in case unwrapTcoExpr expr of
-              UncurriedEffectApp _ _ -> actionResult
-              PrimEffect _ -> actionResult
-              _ -> actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
+        _ -> case FoldableOps.emitRefModifyImmediate translate (childContext context Nothing) (nextId + 1) expr of
+          Just imm -> imm
+          Nothing -> case ImmediateFfiEffects.invokeBoundThunkExpr context expr of
+            Just invoked ->
+              { stmts: StmtEmpty
+              , expr: boxGoExpr codegenStateRef modNameStr invoked.adapted.expr invoked.adapted.exprType
+              , exprType: TypeValue
+              , nextId: nextId + 1
+              }
+            Nothing ->
+              let actionResult = translate ((childContext context Nothing) { options = { isTail: false, inEffectBlock: true } }) (nextId + 1) expr
+              in case unwrapTcoExpr expr of
+                UncurriedEffectApp _ _ -> actionResult
+                PrimEffect _ -> actionResult
+                _ -> actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
       result = if action then runAction value else translate (childContext context Nothing) (nextId + 1) value
       name = localId ident level <> "_" <> show nextId
       bound = Map.insert (localId ident level) { name, goType: result.exprType } context.bound

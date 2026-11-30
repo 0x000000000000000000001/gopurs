@@ -635,27 +635,44 @@ emitFold translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     v32Var = "objFold_v32_" <> suffix
     srcVar = "objFold_src_" <> suffix
     accVar = "objFold_acc_" <> suffix
+    accSnapVar = "objFold_cur_" <> suffix
     kVar = "objFold_k_" <> suffix
     vVar = "objFold_v_" <> suffix
     keysVar = "objFold_keys_" <> suffix
     bodyBound =
-      Map.insert (localId accIdent accLvl) { name: accVar, goType: accGoTy }
+      Map.insert (localId accIdent accLvl) { name: accSnapVar, goType: accGoTy }
         (Map.insert (localId kIdent kLvl) { name: kVar, goType: TypeString }
           (Map.insert (localId vIdent vLvl) { name: vVar, goType: TypeValue } context.bound))
     bodyCtx = childContext (context { bound = bodyBound }) Nothing
     resStep = translate bodyCtx (resObj.nextId + 1) cbBody
-    nextAcc = coerceGoExpr codegenStateRef modNameStr resStep.expr resStep.exprType accGoTy
+    isScalarAcc = case _ of
+      TypeInt64 -> true
+      TypeFloat64 -> true
+      TypeBool -> true
+      TypeString -> true
+      _ -> false
+    compatibleAcc =
+      accGoTy == resStep.exprType
+      || accGoTy == TypeValue
+      || (isScalarAcc accGoTy && resStep.exprType == TypeValue)
+  guard compatibleAcc
+  let
+    nextAcc =
+      if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr resStep.expr resStep.exprType
+      else coerceGoExpr codegenStateRef modNameStr resStep.expr resStep.exprType accGoTy
     stepHasStmts = not (Array.null (flattenStmts resStep.stmts))
     stepFnVar = "objFold_step_" <> suffix
     stepDecls =
       if stepHasStmts then
         [ GoAssign stepFnVar
-            (GoFuncBlock [ Tuple accVar accGoTy, Tuple kVar TypeString, Tuple vVar TypeValue ]
-              ([ GoMutate "_" (GoVar accVar), GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resStep.stmts <> [ GoReturn nextAcc ])
+            (GoFuncBlock [ Tuple accSnapVar accGoTy, Tuple kVar TypeString, Tuple vVar TypeValue ]
+              ([ GoMutate "_" (GoVar accSnapVar), GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resStep.stmts <> [ GoReturn nextAcc ])
               accGoTy)
         ]
       else []
-    effStepStmts = if stepHasStmts then [] else flattenStmts resStep.stmts
+    effStepStmts =
+      if stepHasStmts then []
+      else [ GoAssign accSnapVar (GoVar accVar), GoMutate "_" (GoVar accSnapVar) ] <> flattenStmts resStep.stmts
     effNextAcc kArg = if stepHasStmts then GoCall (GoVar stepFnVar) [ GoVar accVar, kArg, GoVar vVar ] else nextAcc
     objBox = boxGoExpr codegenStateRef modNameStr resObj.expr resObj.exprType
     tblLoopStmt = if orderIndependent then

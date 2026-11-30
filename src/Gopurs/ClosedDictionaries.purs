@@ -6,8 +6,10 @@ import Control.Monad.State (State, get, put, runState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
+import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
+import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.ClosedDictionaries.Admission as Admission
@@ -21,17 +23,22 @@ type RewriteContext =
   { moduleName :: ModuleName
   , metadata :: CodegenMetadata
   , shared :: Admission.SharedDictionaries
+  , allowedLocalTypes :: Map.Map String ExprType
+  , strictRefs :: Boolean
   }
 
 type LiftState =
   { next :: Int
   , names :: Set.Set String
   , lifted :: Array (Tuple Ident NeutralExpr)
+  , liftedByKey :: Map.Map Admission.ApplicationKey { ident :: Ident, type :: ExprType }
   }
 
 -- Closed dictionary constructions belong in lazy module-level cached getters.
--- Reuse proven original bindings first, then lift the outermost annotated sites.
--- Traversal order fixes fresh names and the order of the final binding group.
+-- Reuse proven original bindings first, then lift the outermost admissible sites.
+-- Recursive groups and LetRec bodies may only lift constructions referencing
+-- imported modules or strictly earlier non-recursive local bindings so generated
+-- sync.Once getters can never form init cycles.
 cacheClosedDictionaries :: CodegenMetadata -> BackendModule -> BackendModule
 cacheClosedDictionaries metadata mod =
   let
@@ -40,39 +47,94 @@ cacheClosedDictionaries metadata mod =
       Set.empty
       (Array.concatMap _.bindings mod.bindings)
 
-    context = { moduleName: mod.name, metadata, shared: Admission.sharedDictionaries metadata mod }
-    initial = { next: 0, names: existing, lifted: [] }
+    baseContext =
+      { moduleName: mod.name
+      , metadata
+      , shared: Admission.sharedDictionaries metadata mod
+      , allowedLocalTypes: Map.empty
+      , strictRefs: false
+      }
+    initial = { next: 0, names: existing, lifted: [], liftedByKey: Map.empty }
 
-    Tuple rewritten liftedState = runState (traverse (rewriteGroup context) mod.bindings) initial
+    Tuple rewritten liftedState = runState (rewriteGroups baseContext mod.bindings) initial
   in
     if Array.null liftedState.lifted then mod { bindings = rewritten }
     else mod
       { bindings = rewritten <> [ { recursive: false, bindings: liftedState.lifted } ]
       }
 
-rewriteGroup :: RewriteContext -> BackendBindingGroup Ident NeutralExpr -> State LiftState (BackendBindingGroup Ident NeutralExpr)
-rewriteGroup context group
-  | group.recursive = pure group
-  | otherwise = do
-      bindings <- traverse
-        (\(Tuple ident expr) -> Tuple ident <$> rewriteBelowRoot context expr)
-        group.bindings
-      pure group { bindings = bindings }
+rewriteGroups :: RewriteContext -> Array (BackendBindingGroup Ident NeutralExpr) -> State LiftState (Array (BackendBindingGroup Ident NeutralExpr))
+rewriteGroups context groups = go context.allowedLocalTypes groups []
+  where
+  go allowed rest acc = case Array.uncons rest of
+    Nothing -> pure acc
+    Just { head: group, tail } -> do
+      if group.recursive then do
+        -- Strictly earlier non-recursive local bindings cannot depend on this
+        -- group (even when this group is recursive), so referencing them inside
+        -- a sync.Once getter is guaranteed cycle-free.
+        let groupCtx = context { allowedLocalTypes = allowed, strictRefs = true }
+        group' <- rewriteGroupRec groupCtx group
+        go allowed tail (Array.snoc acc group')
+      else do
+        Tuple nextAllowed bindings' <- rewriteNonRecBindings context allowed group.bindings []
+        go nextAllowed tail (Array.snoc acc (group { bindings = bindings' }))
+
+rewriteGroupRec :: RewriteContext -> BackendBindingGroup Ident NeutralExpr -> State LiftState (BackendBindingGroup Ident NeutralExpr)
+rewriteGroupRec context group = do
+  bindings <- traverse
+    (\(Tuple ident expr) -> Tuple ident <$> rewriteBelowRoot context expr)
+    group.bindings
+  pure group { bindings = bindings }
+
+-- Inside a non-recursive binding group, PBO orders bindings topologically
+-- (earlier bindings never depend on later ones). Thread `allowedLocalTypes`
+-- sequentially across bindings so later bindings in the same group (e.g.
+-- `stepVm` after `monadExceptT`) can lift closed dictionaries referencing
+-- strictly earlier bindings in the same group.
+rewriteNonRecBindings
+  :: RewriteContext
+  -> Map.Map String ExprType
+  -> Array (Tuple Ident NeutralExpr)
+  -> Array (Tuple Ident NeutralExpr)
+  -> State LiftState (Tuple (Map.Map String ExprType) (Array (Tuple Ident NeutralExpr)))
+rewriteNonRecBindings context allowed rest acc = case Array.uncons rest of
+  Nothing -> pure (Tuple allowed acc)
+  Just { head: Tuple ident@(Ident name) expr, tail } -> do
+    let bindCtx = context { allowedLocalTypes = allowed, strictRefs = false }
+    expr' <- rewriteBelowRoot bindCtx expr
+    let
+      nextAllowed = case Admission.inferBindingType context.metadata context.moduleName allowed expr of
+        Just ty -> Map.insert name ty allowed
+        Nothing -> allowed
+    rewriteNonRecBindings context nextAllowed tail (Array.snoc acc (Tuple ident expr'))
 
 -- A top-level body already has a getter. A rejected annotation also protects
--- its root from being reconsidered without that annotation. In both cases,
--- preserve all wrappers and visit only descendants; LetRec is a hard barrier.
+-- its root from being reconsidered without that annotation. Inside LetRec,
+-- restrict lifting to imported + strictly earlier non-recursive local refs.
 rewriteBelowRoot :: RewriteContext -> NeutralExpr -> State LiftState NeutralExpr
-rewriteBelowRoot context original@(NeutralExpr syn) =
+rewriteBelowRoot context (NeutralExpr syn) =
   case syn of
-    LetRec _ _ _ -> pure original
+    LetRec level bindings body -> do
+      let recCtx = context { strictRefs = true }
+      bindings' <- traverse (\(Tuple ident expr) -> Tuple ident <$> rewriteExpr recCtx expr) bindings
+      body' <- rewriteExpr recCtx body
+      pure (NeutralExpr (LetRec level bindings' body'))
     Typed ty body -> NeutralExpr <<< Typed ty <$> rewriteBelowRoot context body
     TypeApp body ty -> NeutralExpr <<< flip TypeApp ty <$> rewriteBelowRoot context body
     Accessor target prop@(GetProp "eq") | Admission.isScalarEqArray target ->
       pure (NeutralExpr (Accessor target prop))
+    Accessor target prop@(GetProp "show") | Admission.isShowRecord target ->
+      pure (NeutralExpr (Accessor target prop))
     App fn args | isEqGlobal fn ->
       case Array.uncons (NEA.toArray args) of
         Just { head: dict, tail: rest } | Admission.isScalarEqArray dict -> do
+          rest' <- traverse (rewriteExpr context) rest
+          pure (NeutralExpr (App fn (NEA.cons' dict rest')))
+        _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
+    App fn args | isShowGlobal fn ->
+      case Array.uncons (NEA.toArray args) of
+        Just { head: dict, tail: rest } | Admission.isShowRecord dict -> do
           rest' <- traverse (rewriteExpr context) rest
           pure (NeutralExpr (App fn (NEA.cons' dict rest')))
         _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
@@ -85,30 +147,53 @@ isEqGlobal (NeutralExpr syn) = case syn of
   Var (Qualified (Just (ModuleName "Data.Eq")) (Ident "eq")) -> true
   _ -> false
 
+isShowGlobal :: NeutralExpr -> Boolean
+isShowGlobal (NeutralExpr syn) = case syn of
+  Typed _ inner -> isShowGlobal inner
+  TypeApp inner _ -> isShowGlobal inner
+  Var (Qualified (Just (ModuleName "Data.Show")) (Ident name)) ->
+    name == "show" || String.take 6 name == "show__"
+  _ -> false
+
 rewriteExpr :: RewriteContext -> NeutralExpr -> State LiftState NeutralExpr
 rewriteExpr context expr = case Admission.reusable context.shared expr of
   Just known -> pure (reference context.moduleName known.ident known.type)
-  Nothing -> case Admission.liftable context.metadata context.moduleName expr of
+  Nothing -> case Admission.liftable context.metadata context.moduleName context.allowedLocalTypes context.strictRefs expr of
     Just ty -> liftDictionary context.moduleName ty expr
     Nothing -> rewriteBelowRoot context expr
 
 reference :: ModuleName -> Ident -> ExprType -> NeutralExpr
 reference moduleName ident ty = NeutralExpr (Typed ty (NeutralExpr (Var (Qualified (Just moduleName) ident))))
 
--- Store the accepted expression verbatim: its children are not rewritten and
--- this new site is not deduplicated with other lifts or added to the reuse index.
+-- Deduplicate structurally identical imported/closed dictionary applications
+-- so repeated uses inside loops share a single cached sync.Once getter.
+-- Identical ApplicationKeys evaluate to the exact same runtime dictionary value
+-- regardless of parametric type-variable renaming at different call sites.
 liftDictionary :: ModuleName -> ExprType -> NeutralExpr -> State LiftState NeutralExpr
 liftDictionary moduleName ty expr = do
   st <- get
-  let
-    allocated = allocate st.names st.next
-    ident = Ident allocated.name
-  put st
-    { next = allocated.next
-    , names = Set.insert allocated.name st.names
-    , lifted = Array.snoc st.lifted (Tuple ident expr)
-    }
-  pure (reference moduleName ident ty)
+  case Admission.applicationKey (stripOuterTyped expr) of
+    Just key | Just prev <- Map.lookup key st.liftedByKey ->
+      pure (reference moduleName prev.ident ty)
+    mbKey -> do
+      let
+        allocated = allocate st.names st.next
+        ident = Ident allocated.name
+        nextMap = case mbKey of
+          Just key -> Map.insert key { ident, type: ty } st.liftedByKey
+          Nothing -> st.liftedByKey
+      put st
+        { next = allocated.next
+        , names = Set.insert allocated.name st.names
+        , lifted = Array.snoc st.lifted (Tuple ident expr)
+        , liftedByKey = nextMap
+        }
+      pure (reference moduleName ident ty)
+
+stripOuterTyped :: NeutralExpr -> NeutralExpr
+stripOuterTyped (NeutralExpr (Typed _ inner)) = stripOuterTyped inner
+stripOuterTyped (NeutralExpr (TypeApp inner _)) = stripOuterTyped inner
+stripOuterTyped expr = expr
 
 allocate :: Set.Set String -> Int -> { name :: String, next :: Int }
 allocate names index =

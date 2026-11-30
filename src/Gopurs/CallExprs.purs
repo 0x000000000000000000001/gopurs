@@ -6,6 +6,7 @@ module Gopurs.CallExprs
 
 import Prelude
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldMap)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -36,6 +37,7 @@ import Gopurs.RecordOps as RecordOps
 import Gopurs.NumericOps as NumericOps
 import Gopurs.ObjectTraverse as ObjectTraverse
 import Gopurs.TailRecEffect as TailRecEffect
+import Gopurs.TailRecPure as TailRecPure
 import Gopurs.PrivateSTRegions as PrivateSTRegions
 import Gopurs.CallAnalysis (CallTarget, collectGoSpine, getGoSpineArgs, curriedTarget, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed, applyBoxedIter)
@@ -48,8 +50,8 @@ import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
 import Gopurs.GoTypes (exprTypeToGoType)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Qualified(..))
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
@@ -66,9 +68,11 @@ application translate context nextId expression =
         Just result -> result
         Nothing -> case TailRecEffect.emit translate context nextId fn args of
           Just result -> result
-          Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
+          Nothing -> case TailRecPure.emit translate context nextId fn args of
             Just result -> result
-            Nothing -> regularApplication fn args
+            Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
+              Just result -> result
+              Nothing -> regularApplication fn args
   where
   regularApplication fn args = case producerFold fn args of
     Just result -> result
@@ -109,7 +113,9 @@ application translate context nextId expression =
                   Just result -> result
                   Nothing -> case NumericOps.emit translate context nextId expression fn args of
                     Just result -> result
-                    Nothing -> scalarApplication fn args
+                    Nothing -> case emitSemigroupoidFn translate context nextId fn args of
+                      Just result -> result
+                      Nothing -> scalarApplication fn args
 
   scalarApplication fn args = case scalarFold translate context nextId fn args of
     Just result -> result
@@ -141,6 +147,72 @@ application translate context nextId expression =
                       remArgTys = map getExprType (Array.drop info.arity args)
                   in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
                 Nothing -> curriedCall translate context nextId fn args
+
+emitSemigroupoidFn :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSemigroupoidFn translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  target <- qualifiedTarget fn
+  isFlipped <-
+    if target.mbMod == Just (ModuleName "Control.Semigroupoid") then
+      if target.name == "compose" || String.indexOf (Pattern "compose__") target.name == Just 0 then Just false
+      else if target.name == "composeFlipped" || String.indexOf (Pattern "composeFlipped__") target.name == Just 0 then Just true
+      else Nothing
+    else Nothing
+  dict <- Array.index args 0
+  dictTarget <- qualifiedTarget dict
+  if dictTarget.mbMod == Just (ModuleName "Control.Semigroupoid") && dictTarget.name == "semigroupoidFn" then pure unit else Nothing
+  fArg <- Array.index args 1
+  gArg <- Array.index args 2
+  let Tuple outer inner = if isFlipped then Tuple gArg fArg else Tuple fArg gArg
+  case Array.index args 3 of
+    Just xArg ->
+      let
+        rest = Array.drop 4 args
+        TcoExpr ann _ = fn
+        applyOrBeta fnExpr argExpr = case unwrapTcoExpr fnExpr of
+          Abs params body -> case NEA.toArray params of
+            [ Tuple pId pLvl ] -> TcoExpr ann (Let pId pLvl argExpr body)
+            _ -> TcoExpr ann (App fnExpr (NEA.singleton argExpr))
+          _ -> TcoExpr ann (App fnExpr (NEA.singleton argExpr))
+        composed = applyOrBeta outer (applyOrBeta inner xArg)
+        finalExpr = case NEA.fromArray rest of
+          Just restNea -> TcoExpr ann (App composed restNea)
+          Nothing -> composed
+      in Just (translate context nextId finalExpr)
+    Nothing ->
+      let
+        isIntFn e = case extractExprFuncType (getExprType e) of
+          Just { fArgs: [ Int ], fRet: Int } -> true
+          _ -> false
+        ro = translate (childContext context Nothing) nextId outer
+        ri = translate (childContext context Nothing) ro.nextId inner
+        oBox = boxGoExpr codegenStateRef modNameStr ro.expr ro.exprType
+        iBox = boxGoExpr codegenStateRef modNameStr ri.expr ri.exprType
+        suffix = show ri.nextId
+        oVar = "compose_outer_" <> suffix
+        iVar = "compose_inner_" <> suffix
+        xVar = "compose_x_" <> suffix
+      in
+        if isIntFn outer && isIntFn inner then
+          Just
+            { stmts: ro.stmts <> ri.stmts
+            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeIntFn") [ oBox, iBox ]
+            , exprType: TypeValue
+            , nextId: ri.nextId + 1
+            }
+        else
+          Just
+            { stmts: ro.stmts <> ri.stmts <> StmtLeaf (GoAssign oVar oBox) <> StmtLeaf (GoAssign iVar iBox)
+            , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                [ GoFuncLit [ Tuple xVar TypeValue ] []
+                    (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
+                      [ GoVar oVar
+                      , GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar iVar, GoVar xVar ]
+                      ])
+                    TypeValue
+                ]
+            , exprType: TypeValue
+            , nextId: ri.nextId + 1
+            }
 
 scalarFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 scalarFold translate context nextId fn args = case CodePointFold.emit translate context nextId fn args of

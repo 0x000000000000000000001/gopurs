@@ -34,7 +34,7 @@ grouped original = do
   guard (case original of
     GoCall (GoVar "int64") [ _ ] -> true
     GoCall (GoSelector (GoVar "gopurs_runtime") operation) [ _, _ ] ->
-      Array.elem operation [ "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntDivPos64", "IntModPos64" ]
+      Array.elem operation intReadGroupOps
     _ -> false)
   reads <- scalar original
   source <- reads.source
@@ -57,6 +57,12 @@ fresh prefix variables = if Array.any (\suffix -> Array.elem (prefix <> suffix) 
 empty :: Reads
 empty = { source: Nothing, keys: [], variables: [] }
 
+intReadGroupOps :: Array String
+intReadGroupOps =
+  [ "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntDivPos64", "IntModPos64"
+  , "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr"
+  ]
+
 scalar :: GoExpr -> Maybe Reads
 scalar = case _ of
   GoInt _ -> Just empty
@@ -67,7 +73,7 @@ scalar = case _ of
   field@(GoRecordFieldAccess _ _) -> nativeField field
   GoCall (GoVar cast) [ value ] | cast == "int64" || cast == "int32" -> scalar value
   GoCall (GoSelector (GoVar "gopurs_runtime") operation) [ left, right ]
-    | Array.elem operation [ "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntDivPos64", "IntModPos64" ] -> do
+    | Array.elem operation intReadGroupOps -> do
         leftReads <- scalar left
         rightReads <- scalar right
         combine leftReads rightReads

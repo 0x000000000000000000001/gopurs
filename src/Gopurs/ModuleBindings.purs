@@ -22,6 +22,7 @@ import Gopurs.GoAst (GoDecl(..), GoType(..), sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (adtPayloadTypes, boxGoExpr, getUnboxedADT)
 import Gopurs.GoTypes (exprTypeToGoType)
+import Gopurs.MapOps as MapOps
 import Gopurs.ModuleWorkers as ModuleWorkers
 import Gopurs.MutualTailRec as MutualTailRec
 import Gopurs.FunctionFusion as FunctionFusion
@@ -160,6 +161,8 @@ workerResultType toGoType result =
   in case native, getUnboxedADT result of
     TypeStructPointer pointer, Just (Tuple "Data.Tuple.Tuple" _)
       | Array.any erasedCompositeSlot pointer.typeArgs -> native
+    TypeStructPointer pointer, Just (Tuple "Data.Maybe.Maybe" _)
+      | Array.any erasedCompositeSlot pointer.typeArgs -> native
     _, Just (Tuple adtName adt) -> TypeStructValue adtName (adt.signature (adtPayloadTypes toGoType result))
     _, Nothing -> native
   where
@@ -174,6 +177,7 @@ declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -
 declarations translate metadata codegenStateRef modNameStr moduleFunctions groups =
   let
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
+    localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
   in
   Array.concatMap
     ( \group ->
@@ -192,7 +196,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
                   case if group.recursive && Array.length fns >= 2 then MutualTailRec.declarations translate context fns else Nothing of
                     Just sccDecls -> sccDecls
                     Nothing ->
-                      map (ModuleWorkers.declaration translate context countedCombinators (group.recursive && Array.length group.bindings == 1)) fns
+                      map (ModuleWorkers.declaration translate context countedCombinators localInsertWithOrd (group.recursive && Array.length group.bindings == 1)) fns
                 Nothing ->
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->

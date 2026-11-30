@@ -1,6 +1,7 @@
 module Gopurs.FoldableOps
   ( emit
   , emitScalarRefTraverseFold
+  , emitRefModifyImmediate
   ) where
 
 import Prelude
@@ -22,7 +23,7 @@ import Gopurs.ArrayTraverseTotal as ArrayTraverseTotal
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (applyBoxed)
 import Gopurs.ClosedIndexedFolds (validDescriptor)
-import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -48,7 +49,9 @@ emit translate context nextId expression fn args =
           Just r -> Just r
           Nothing -> case emitTryPure translate context nextId fn args of
             Just r -> Just r
-            Nothing -> emitDirectFoldlWithIndex translate context nextId fn args
+            Nothing -> case emitDirectFoldlWithIndex translate context nextId fn args of
+              Just r -> Just r
+              Nothing -> emitInlineFoldlWithIndex translate context nextId expression fn args
 
 named :: String -> String -> TcoExpr -> Boolean
 named modName name expr = case qualifiedTarget expr of
@@ -247,16 +250,21 @@ emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } n
               , options = { isTail: false, inEffectBlock: true }
               , mbExpectedGoType = if outIsInt then Just TypeInt64 else Nothing
               }
+            opaqueCtx = (childContext context Nothing)
+              { bound = bound1
+              , options = { isTail: false, inEffectBlock: true }
+              }
             -- Execute the effect body inside the loop!
-            bodyRes = case emitRefModifyBody translate loopCtx (resXs.nextId + 1) grouped.body of
+            runBody expr = case emitRefModifyBody translate loopCtx (resXs.nextId + 1) expr of
               Just imm -> imm
-              Nothing -> case unwrapTcoExpr grouped.body of
-                EffectDefer inner -> translate loopCtx (resXs.nextId + 1) inner
+              Nothing -> case unwrapTcoExpr expr of
+                EffectDefer inner -> runBody inner
                 _ ->
-                  let r = translate loopCtx (resXs.nextId + 1) grouped.body
-                  in case r.exprType of
-                    TypeValue -> r { expr = executeIfOpaque grouped.body r.expr }
-                    _ -> r
+                  if isEffectNode expr then translate loopCtx (resXs.nextId + 1) expr
+                  else
+                    let r = translate opaqueCtx (resXs.nextId + 1) expr
+                    in r { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr r.expr r.exprType), exprType = TypeValue }
+            bodyRes = runBody grouped.body
             stored = coerceGoExpr codegenStateRef modNameStr bodyRes.expr bodyRes.exprType outElemTarget
           in Just { preStmts: StmtEmpty, stepStmts: flattenStmts bodyRes.stmts <> [ GoMutate (outName <> "[" <> idxName <> "]") stored ], nextId: bodyRes.nextId }
         else Nothing
@@ -509,12 +517,19 @@ emitRefModifyBody translate context nextId expr =
   let Tuple fn spine = collectGoSpine expr
   in emitRefModifyImpl true translate context nextId fn (getGoSpineArgs spine)
 
+emitRefModifyImmediate :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
+emitRefModifyImmediate = emitRefModifyBody
+
 emitRefModify :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitRefModify = emitRefModifyImpl false
 
 emitRefModifyImpl :: Boolean -> TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitRefModifyImpl immediate translate context@{ codegenStateRef, modNameStr } nextId fn args = do
-  guard (named "Effect.Ref" "modifyImpl" fn && Array.length args == 2)
+  kind <-
+    if named "Effect.Ref" "modifyImpl" fn && Array.length args == 2 then Just "modifyImpl"
+    else if (namedPrefix "Effect.Ref" "modify_" fn || namedPrefix "Effect.Ref" "modify" fn) && Array.length args == 2 then
+      Just (if namedPrefix "Effect.Ref" "modify_" fn then "modify_" else "modify")
+    else Nothing
   cbArg <- Array.index args 0
   refArg <- Array.index args 1
   Tuple paramKey innerBody <- case unwrapTcoExpr cbArg of
@@ -523,13 +538,16 @@ emitRefModifyImpl immediate translate context@{ codegenStateRef, modNameStr } ne
       in Just (Tuple (localId ident lvl) body)
     _ -> Nothing
   let unwrapped = unwrapLets innerBody
-  Tuple stateExpr valueExpr <- case unwrapTcoExpr unwrapped.body of
-    Lit (LitRecord props) | Array.length props == 2 -> do
-      sProp <- Array.find (\(Prop k _) -> k == "state") props
-      vProp <- Array.find (\(Prop k _) -> k == "value") props
-      case sProp, vProp of
-        Prop _ se, Prop _ ve -> Just (Tuple se ve)
-    _ -> Nothing
+  Tuple stateExpr mbValueExpr <- case kind of
+    "modifyImpl" -> case unwrapTcoExpr unwrapped.body of
+      Lit (LitRecord props) | Array.length props == 2 -> do
+        sProp <- Array.find (\(Prop k _) -> k == "state") props
+        vProp <- Array.find (\(Prop k _) -> k == "value") props
+        case sProp, vProp of
+          Prop _ se, Prop _ ve -> Just (Tuple se (Just ve))
+      _ -> Nothing
+    "modify" -> Just (Tuple unwrapped.body (Just unwrapped.body))
+    _ -> Just (Tuple unwrapped.body Nothing)
   let
     resRef = translate (childContext context Nothing) nextId refArg
     refBox = boxGoExpr codegenStateRef modNameStr resRef.expr resRef.exprType
@@ -549,10 +567,21 @@ emitRefModifyImpl immediate translate context@{ codegenStateRef, modNameStr } ne
       { stmts: [], bound: initBound, nextId: resRef.nextId + 1 }
       unwrapped.lets
     resState = translate (childContext (context { bound = letAcc.bound }) Nothing) letAcc.nextId stateExpr
-    resVal = translate (childContext (context { bound = letAcc.bound }) Nothing) resState.nextId valueExpr
     stateBox = boxGoExpr codegenStateRef modNameStr resState.expr resState.exprType
     stVar = "refMod_st_" <> suffix
     valVar = "refMod_val_" <> suffix
+    { extraStmts, valExpr, valType, finalNextId } = case kind, mbValueExpr of
+      "modifyImpl", Just valueExpr ->
+        let resVal = translate (childContext (context { bound = letAcc.bound }) Nothing) resState.nextId valueExpr
+        in { extraStmts: flattenStmts resVal.stmts, valExpr: resVal.expr, valType: resVal.exprType, finalNextId: resVal.nextId }
+      "modify", _ ->
+        let newStateVar = "refMod_next_" <> suffix
+        in { extraStmts: [ GoAssign newStateVar resState.expr ], valExpr: GoVar newStateVar, valType: resState.exprType, finalNextId: resState.nextId }
+      _, _ ->
+        { extraStmts: [], valExpr: rawGo "gopurs_runtime.Value{}", valType: TypeValue, finalNextId: resState.nextId }
+    storeExpr = case kind of
+      "modify" -> boxGoExpr codegenStateRef modNameStr valExpr valType
+      _ -> stateBox
     runStmts =
       [ GoAssign stVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsEffectRef") [ GoVar refVar ])
       , GoCall (GoSelector (GoSelector (GoVar stVar) "Mu") "Lock") []
@@ -560,26 +589,26 @@ emitRefModifyImpl immediate translate context@{ codegenStateRef, modNameStr } ne
       ]
       <> letAcc.stmts
       <> flattenStmts resState.stmts
-      <> flattenStmts resVal.stmts
-      <> [ GoMutate (stVar <> ".Val") stateBox
-         , GoAssign valVar resVal.expr
+      <> extraStmts
+      <> [ GoMutate (stVar <> ".Val") storeExpr
+         , GoAssign valVar valExpr
          , GoCall (GoSelector (GoSelector (GoVar stVar) "Mu") "Unlock") []
          ]
   if immediate then
     pure
       { stmts: resRef.stmts <> StmtLeaf (GoAssign refVar refBox) <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
       , expr: GoVar valVar
-      , exprType: resVal.exprType
-      , nextId: resVal.nextId
+      , exprType: valType
+      , nextId: finalNextId
       }
   else
-    let valBox = boxGoExpr codegenStateRef modNameStr (GoVar valVar) resVal.exprType
+    let valBox = boxGoExpr codegenStateRef modNameStr (GoVar valVar) valType
     in pure
       { stmts: resRef.stmts <> StmtLeaf (GoAssign refVar refBox)
       , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
           [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn valBox ]) TypeValue ]
       , exprType: TypeValue
-      , nextId: resVal.nextId
+      , nextId: finalNextId
       }
 
 -- ---- 5. Pure-body elision for Effect.Exception.try (pure totalExpr) ----
@@ -728,6 +757,81 @@ emitDirectFoldlWithIndex translate context@{ metadata, modNameStr, moduleFunctio
     , expr: GoCall (GoFuncLit [] body (GoVar accName) accTy) []
     , exprType: accTy
     , nextId: resArr.nextId + 1
+    }
+
+emitInlineFoldlWithIndex :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitInlineFoldlWithIndex translate context@{ metadata, modNameStr, codegenStateRef } nextId expression fn args = do
+  guard (named "Data.FoldableWithIndex" "foldlWithIndexImpl" fn && Array.length args == 3 && Array.null context.recVars)
+  cbArg <- Array.index args 0
+  seedArg <- Array.index args 1
+  arrArg <- Array.index args 2
+  { args: params, body: cbBody } <- case unwrapTcoExpr cbArg of
+    Abs p b -> Just (collectCurriedAbs p b)
+    _ -> Nothing
+  Tuple iParam (Tuple accParam elemParam) <- case NEA.toArray params of
+    [ p0, p1, p2 ] -> Just (Tuple p0 (Tuple p1 p2))
+    _ -> Nothing
+  let
+    resSeed = translate (childContext context Nothing) nextId seedArg
+    resArr = translate (childContext context Nothing) resSeed.nextId arrArg
+    -- Only specialize when we have a native typed array or a scalar accumulator
+    -- where avoiding Apply3/boxing pays off cleanly.
+    accExprTy = getExprType expression
+    accGoFromExpr = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr accExprTy
+    accGoTy = case accGoFromExpr of
+      TypeValue -> resSeed.exprType
+      t -> t
+    isInteresting = case resArr.exprType of
+      TypeNativeArray _ -> true
+      _ -> accGoTy == TypeInt64 || accGoTy == TypeFloat64 || accGoTy == TypeString || accGoTy == TypeBool
+  guard isInteresting
+  let
+    suffix = show resArr.nextId
+    accName = "inlineFoldI_acc_" <> suffix
+    snapName = "inlineFoldI_cur_" <> suffix
+    srcName = "inlineFoldI_src_" <> suffix
+    idxRawName = "inlineFoldI_iraw_" <> suffix
+    idxName = "inlineFoldI_i_" <> suffix
+    valName = "inlineFoldI_v_" <> suffix
+    Tuple mbI iLvl = iParam
+    Tuple mbAcc accLvl = accParam
+    Tuple mbElem elemLvl = elemParam
+    seedExpr = coerceGoExpr codegenStateRef modNameStr resSeed.expr resSeed.exprType accGoTy
+    Tuple srcAssign elemGoTy = case resArr.exprType of
+      TypeNativeArray inner -> Tuple (GoAssign srcName resArr.expr) inner
+      _ -> case getExprType arrArg of
+        Array Int -> Tuple (GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ boxGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType ])) TypeInt64
+        Array String -> Tuple (GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ boxGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType ])) TypeString
+        Array Number -> Tuple (GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ boxGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType ])) TypeFloat64
+        _ -> Tuple (GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ boxGoExpr codegenStateRef modNameStr resArr.expr resArr.exprType ])) TypeValue
+    bodyBound = Map.insert (localId mbElem elemLvl) { name: valName, goType: elemGoTy }
+      (Map.insert (localId mbAcc accLvl) { name: snapName, goType: accGoTy }
+        (Map.insert (localId mbI iLvl) { name: idxName, goType: TypeInt64 } context.bound))
+    bodyCtx = (childContext context (if accExprTy == Any then Nothing else Just accExprTy))
+      { bound = bodyBound
+      , mbExpectedGoType = Just accGoTy
+      }
+    rBody = translate bodyCtx (resArr.nextId + 1) cbBody
+    nextAccExpr = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
+    loopBody =
+      [ GoAssign idxName (GoCall (GoVar "int64") [ GoVar idxRawName ])
+      , GoMutate "_" (GoVar idxName)
+      , GoAssign snapName (GoVar accName)
+      , GoMutate "_" (GoVar snapName)
+      , GoMutate "_" (GoVar valName)
+      ]
+      <> flattenStmts rBody.stmts
+      <> [ GoMutate accName nextAccExpr ]
+    blockBody =
+      [ GoAssign accName seedExpr
+      , srcAssign
+      , GoForRange (idxRawName <> ", " <> valName <> " := range " <> srcName) loopBody
+      ]
+  pure
+    { stmts: resSeed.stmts <> resArr.stmts
+    , expr: GoCall (GoFuncLit [] blockBody (GoVar accName) accGoTy) []
+    , exprType: accGoTy
+    , nextId: rBody.nextId
     }
 
 -- ---- 7. Scalarized non-escaping Effect.Ref + traverse + ArrayFoldDescriptor fusion ----

@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -626,8 +627,25 @@ func IntMul(a, b int64) int64 {
 func intMulSlow(a, b int64) int64 {
 	// The reference Prelude uses (a * b) | 0: Number multiplication rounds
 	// before ToInt32. An exact integer product (or Math.imul) differs near
-	// the bounds. Reduce before converting, since a product can exceed int64.
-	return int64(int32(int64(math.Mod(float64(a)*float64(b), 4294967296))))
+	// the bounds. Extract trunc(float64(a)*float64(b)) mod 2^32 directly from
+	// IEEE-754 bits instead of calling math.Mod.
+	f := float64(a) * float64(b)
+	bits := math.Float64bits(f)
+	exp := int((bits>>52)&0x7ff) - 1023
+	if exp < 0 || exp >= 84 {
+		return 0
+	}
+	mant := (bits & ((1 << 52) - 1)) | (1 << 52)
+	var mag uint32
+	if exp <= 52 {
+		mag = uint32(mant >> uint(52-exp))
+	} else {
+		mag = uint32(mant << uint(exp-52))
+	}
+	if (bits >> 63) != 0 {
+		mag = -mag
+	}
+	return int64(int32(mag))
 }
 
 func IntBitNot(a int64) int64    { return int64(^int32(a)) }
@@ -2657,6 +2675,21 @@ func FunctionData[T any](function Value) (T, bool) {
 	return zero, false
 }
 
+// ComposeIntFn composes two Int -> Int functions, preserving native func(int64) int64
+// FunctionData so composed chains run without per-stage Value boxing or Apply dispatch.
+func ComposeIntFn(outer, inner Value) Value {
+	fo, okO := FunctionData[func(int64) int64](outer)
+	fi, okI := FunctionData[func(int64) int64](inner)
+	if !okO {
+		fo = func(x int64) int64 { return Apply(outer, Int(x)).IntVal }
+	}
+	if !okI {
+		fi = func(x int64) int64 { return Apply(inner, Int(x)).IntVal }
+	}
+	native := func(x int64) int64 { return fo(fi(x)) }
+	return WithFunctionData(Func(func(x Value) Value { return Int(native(x.IntVal)) }), native)
+}
+
 // IntActionFromInt64 exposes a zero-argument func() int64 action as func() int
 // without a per-call trampoline closure on 64-bit targets, where int and int64
 // share identical width and register ABI. 32-bit targets adapt cleanly.
@@ -3683,7 +3716,7 @@ func ValueToAny(val Value) any {
 	case TypeInt:
 		return val.IntVal
 	case TypeFloat:
-		return *(*float64)(val.UnsafePtr)
+		return val.FloatVal()
 	case TypeString:
 		return StrValue(val)
 	case TypeBool:
@@ -4897,24 +4930,136 @@ func STArrayUnshiftAll(xs Value, arr Value) int64 {
 
 func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 	st := asSTArray(arr)
+	clamp := func(n int64) (int64, int64) {
+		s := start
+		if s < 0 {
+			s = n + s
+			if s < 0 {
+				s = 0
+			}
+		} else if s > n {
+			s = n
+		}
+		c := count
+		if c < 0 {
+			c = 0
+		}
+		if s+c > n {
+			c = n - s
+		}
+		return s, c
+	}
+	// Keep integer STArrays unboxed when inserting integer arrays or empty arrays.
+	if st.Kind == stArrayInt32s || st.Kind == stArrayInts {
+		xsEmpty := (xs.Type == TypeArray && xs.IntVal == 0) ||
+			(xs.Type == TypeIntArray && xs.IntVal == 0) ||
+			(xs.Type == TypeInt32Array && xs.IntVal == 0)
+		if xsEmpty || xs.Type == TypeInt32Array || xs.Type == TypeIntArray {
+			if st.Kind == stArrayInt32s {
+				canStay32 := xsEmpty || xs.Type == TypeInt32Array
+				var ins64 []int64
+				if !canStay32 && xs.Type == TypeIntArray {
+					ins64 = Int64Slice(xs)
+					canStay32 = true
+					for _, v := range ins64 {
+						if int64(int32(v)) != v {
+							canStay32 = false
+							break
+						}
+					}
+				}
+				if canStay32 {
+					n := int64(len(st.Ints32))
+					s, c := clamp(n)
+					removed := make([]int32, c)
+					copy(removed, st.Ints32[s:s+c])
+					var insLen int
+					var ins32 []int32
+					if xs.Type == TypeInt32Array {
+						ins32 = Int32Slice(xs)
+						insLen = len(ins32)
+					} else if xs.Type == TypeIntArray {
+						insLen = len(ins64)
+					}
+					newLen := int(n-c) + insLen
+					if newLen <= cap(st.Ints32) {
+						tailLen := int(n - s - c)
+						st.Ints32 = st.Ints32[:newLen]
+						if tailLen > 0 && int(s)+insLen != int(s+c) {
+							copy(st.Ints32[int(s)+insLen:], st.Ints32[int(s+c):int(n)])
+						}
+						if xs.Type == TypeInt32Array {
+							copy(st.Ints32[s:], ins32)
+						} else {
+							for i, v := range ins64 {
+								st.Ints32[int(s)+i] = int32(v)
+							}
+						}
+					} else {
+						newArr := make([]int32, newLen)
+						copy(newArr, st.Ints32[:s])
+						if xs.Type == TypeInt32Array {
+							copy(newArr[s:], ins32)
+						} else {
+							for i, v := range ins64 {
+								newArr[int(s)+i] = int32(v)
+							}
+						}
+						copy(newArr[int(s)+insLen:], st.Ints32[s+c:])
+						st.Ints32 = newArr
+					}
+					return Int32Array(removed)
+				}
+				st.promoteInt32ToInt64()
+			}
+			// st.Kind == stArrayInts
+			n := int64(len(st.Ints))
+			s, c := clamp(n)
+			removed := make([]int64, c)
+			copy(removed, st.Ints[s:s+c])
+			var ins64 []int64
+			var ins32 []int32
+			var insLen int
+			if xs.Type == TypeIntArray {
+				ins64 = Int64Slice(xs)
+				insLen = len(ins64)
+			} else if xs.Type == TypeInt32Array {
+				ins32 = Int32Slice(xs)
+				insLen = len(ins32)
+			}
+			newLen := int(n-c) + insLen
+			if newLen <= cap(st.Ints) {
+				tailLen := int(n - s - c)
+				st.Ints = st.Ints[:newLen]
+				if tailLen > 0 && int(s)+insLen != int(s+c) {
+					copy(st.Ints[int(s)+insLen:], st.Ints[int(s+c):int(n)])
+				}
+				if xs.Type == TypeIntArray {
+					copy(st.Ints[s:], ins64)
+				} else {
+					for i, v := range ins32 {
+						st.Ints[int(s)+i] = int64(v)
+					}
+				}
+			} else {
+				newArr := make([]int64, newLen)
+				copy(newArr, st.Ints[:s])
+				if xs.Type == TypeIntArray {
+					copy(newArr[s:], ins64)
+				} else {
+					for i, v := range ins32 {
+						newArr[int(s)+i] = int64(v)
+					}
+				}
+				copy(newArr[int(s)+insLen:], st.Ints[s+c:])
+				st.Ints = newArr
+			}
+			return IntArray(removed)
+		}
+	}
 	st.promoteToVals()
 	n := int64(len(st.Vals))
-	s := start
-	if s < 0 {
-		s = n + s
-		if s < 0 {
-			s = 0
-		}
-	} else if s > n {
-		s = n
-	}
-	c := count
-	if c < 0 {
-		c = 0
-	}
-	if s+c > n {
-		c = n - s
-	}
+	s, c := clamp(n)
 	removed := make([]Value, c)
 	copy(removed, st.Vals[s:s+c])
 	ins := ArrayValues(xs)
@@ -4941,6 +5086,91 @@ func STArraySortBy(compare func(Value, Value) Value, toInt func(Value) int64, ar
 	st.promoteToVals()
 	sort.Stable(stValSortSlice{xs: st.Vals, compare: compare, toInt: toInt})
 	return arr
+}
+
+func STArraySortInt(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayEmpty:
+		return arr
+	case stArrayInt32s:
+		if len(st.Ints32) >= 2 {
+			slices.Sort(st.Ints32)
+		}
+		return arr
+	case stArrayInts:
+		if len(st.Ints) >= 2 {
+			slices.Sort(st.Ints)
+		}
+		return arr
+	default:
+		if len(st.Vals) >= 2 {
+			slices.SortStableFunc(st.Vals, func(a, b Value) int {
+				if a.IntVal < b.IntVal {
+					return -1
+				}
+				if a.IntVal > b.IntVal {
+					return 1
+				}
+				return 0
+			})
+		}
+		return arr
+	}
+}
+
+func STArraySortString(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayEmpty:
+		return arr
+	case stArrayStrs:
+		if len(st.Strs) >= 2 {
+			slices.Sort(st.Strs)
+		}
+		return arr
+	default:
+		if len(st.Vals) >= 2 {
+			slices.SortStableFunc(st.Vals, func(a, b Value) int {
+				sa, sb := a.StrVal(), b.StrVal()
+				if sa < sb {
+					return -1
+				}
+				if sa > sb {
+					return 1
+				}
+				return 0
+			})
+		}
+		return arr
+	}
+}
+
+func STArraySortFloat(arr Value) Value {
+	st := asSTArray(arr)
+	switch st.Kind {
+	case stArrayEmpty:
+		return arr
+	case stArrayFloats:
+		if len(st.Floats) >= 2 {
+			slices.Sort(st.Floats)
+		}
+		return arr
+	default:
+		if len(st.Vals) >= 2 {
+			slices.SortStableFunc(st.Vals, func(a, b Value) int {
+				fa, fb := a.FloatVal(), b.FloatVal()
+				if fa < fb {
+					return -1
+				}
+				if fa > fb {
+					return 1
+				}
+				return 0
+			})
+		}
+		return arr
+	}
 }
 
 func STArrayToAssocArray(arr Value) Value {
@@ -6234,6 +6464,9 @@ func charCodeSlow(c string) int64 {
 		return int64(rune(c[0]&0x0f)<<12 | rune(c[1]&0x3f)<<6 | rune(c[2]&0x3f))
 	}
 	r, _ := utf8.DecodeRuneInString(c)
+	if r > 0xffff {
+		return int64(0xd800 + ((r - 0x10000) >> 10))
+	}
 	return int64(r)
 }
 
@@ -6962,6 +7195,34 @@ func (n *ordIntNode) foldlInt(acc int64, f func(int64, Value) int64) int64 {
 	return n.children[n.n].foldlInt(acc, f)
 }
 
+func (n *ordIntNode) foldlKeysInt(acc int64, f func(int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, Int(n.keys[i]))
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlKeysInt(acc, f)
+		acc = f(acc, Int(n.keys[i]))
+	}
+	return n.children[n.n].foldlKeysInt(acc, f)
+}
+
+func (n *ordIntNode) foldlWithKeyInt(acc int64, f func(Value, int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(Int(n.keys[i]), acc, n.vals[i])
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlWithKeyInt(acc, f)
+		acc = f(Int(n.keys[i]), acc, n.vals[i])
+	}
+	return n.children[n.n].foldlWithKeyInt(acc, f)
+}
+
 func (n *ordIntNode) foldlWithKey(acc Value, f func(Value, Value, Value) Value) Value {
 	if n.leaf {
 		for i := 0; i < int(n.n); i++ {
@@ -7341,6 +7602,34 @@ func (n *ordValNode) foldlInt(acc int64, f func(int64, Value) int64) int64 {
 		acc = f(acc, n.items[i].Val)
 	}
 	return n.children[n.n].foldlInt(acc, f)
+}
+
+func (n *ordValNode) foldlKeysInt(acc int64, f func(int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(acc, n.items[i].Key)
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlKeysInt(acc, f)
+		acc = f(acc, n.items[i].Key)
+	}
+	return n.children[n.n].foldlKeysInt(acc, f)
+}
+
+func (n *ordValNode) foldlWithKeyInt(acc int64, f func(Value, int64, Value) int64) int64 {
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			acc = f(n.items[i].Key, acc, n.items[i].Val)
+		}
+		return acc
+	}
+	for i := 0; i < int(n.n); i++ {
+		acc = n.children[i].foldlWithKeyInt(acc, f)
+		acc = f(n.items[i].Key, acc, n.items[i].Val)
+	}
+	return n.children[n.n].foldlWithKeyInt(acc, f)
 }
 
 func (n *ordValNode) foldlWithKey(acc Value, f func(Value, Value, Value) Value) Value {
@@ -7815,6 +8104,594 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 	return &OrdMap{valRoot: m.valRoot.mapValues(f), size: m.size}
 }
 
+// ---- Linear O(N) OrdMap collectors, bottom-up B-tree bulk loaders, and O(N+M) merges ----
+
+func collectOrdInt(n *ordIntNode, keys *[]int64, vals *[]Value) {
+	if n == nil {
+		return
+	}
+	cnt := int(n.n)
+	if n.leaf {
+		*keys = append(*keys, n.keys[:cnt]...)
+		*vals = append(*vals, n.vals[:cnt]...)
+		return
+	}
+	for i := 0; i < cnt; i++ {
+		collectOrdInt(n.children[i], keys, vals)
+		*keys = append(*keys, n.keys[i])
+		*vals = append(*vals, n.vals[i])
+	}
+	collectOrdInt(n.children[cnt], keys, vals)
+}
+
+func collectOrdVal(n *ordValNode, items *[]OrdMapItem) {
+	if n == nil {
+		return
+	}
+	cnt := int(n.n)
+	if n.leaf {
+		*items = append(*items, n.items[:cnt]...)
+		return
+	}
+	for i := 0; i < cnt; i++ {
+		collectOrdVal(n.children[i], items)
+		*items = append(*items, n.items[i])
+	}
+	collectOrdVal(n.children[cnt], items)
+}
+
+func collectOrdMapItems(m *OrdMap) []OrdMapItem {
+	if m == nil || m.size == 0 {
+		return nil
+	}
+	out := make([]OrdMapItem, 0, m.size)
+	if m.valRoot != nil {
+		collectOrdVal(m.valRoot, &out)
+		return out
+	}
+	if m.intRoot != nil {
+		ks := make([]int64, 0, m.size)
+		vs := make([]Value, 0, m.size)
+		collectOrdInt(m.intRoot, &ks, &vs)
+		for i := range ks {
+			out = append(out, OrdMapItem{Key: Int(ks[i]), Val: vs[i]})
+		}
+	}
+	return out
+}
+
+func collectOrdMapInts(m *OrdMap) ([]int64, []Value) {
+	if m == nil || m.size == 0 {
+		return nil, nil
+	}
+	ks := make([]int64, 0, m.size)
+	vs := make([]Value, 0, m.size)
+	if m.intRoot != nil {
+		collectOrdInt(m.intRoot, &ks, &vs)
+		return ks, vs
+	}
+	if m.valRoot != nil {
+		items := make([]OrdMapItem, 0, m.size)
+		collectOrdVal(m.valRoot, &items)
+		for _, it := range items {
+			ks = append(ks, it.Key.IntVal)
+			vs = append(vs, it.Val)
+		}
+	}
+	return ks, vs
+}
+
+func ordIntBulkLoad(keys []int64, vals []Value) *OrdMap {
+	n := len(keys)
+	if n == 0 {
+		return &ordMapEmptyInstance
+	}
+	if n <= ordMaxItems {
+		root := &ordIntNode{n: uint8(n), leaf: true}
+		copy(root.keys[:n], keys)
+		copy(root.vals[:n], vals)
+		return &OrdMap{intRoot: root, size: n}
+	}
+	// Partition n sorted items into k leaves (5 <= leafLen <= 11) + (k-1) separators.
+	k := (n + ordMaxItems + 1) / (ordMaxItems + 1)
+	totalLeaf := n - (k - 1)
+	base := totalLeaf / k
+	rem := totalLeaf % k
+	nodes := make([]*ordIntNode, k)
+	sepKeys := make([]int64, k-1)
+	sepVals := make([]Value, k-1)
+	pos := 0
+	for i := 0; i < k; i++ {
+		sz := base
+		if i < rem {
+			sz++
+		}
+		leaf := &ordIntNode{n: uint8(sz), leaf: true}
+		copy(leaf.keys[:sz], keys[pos:pos+sz])
+		copy(leaf.vals[:sz], vals[pos:pos+sz])
+		nodes[i] = leaf
+		pos += sz
+		if i < k-1 {
+			sepKeys[i] = keys[pos]
+			sepVals[i] = vals[pos]
+			pos++
+		}
+	}
+	for len(sepKeys) > ordMaxItems {
+		m := len(sepKeys)
+		p := (m + ordMaxItems + 1) / (ordMaxItems + 1)
+		totalKeys := m - (p - 1)
+		pBase := totalKeys / p
+		pRem := totalKeys % p
+		nextNodes := make([]*ordIntNode, p)
+		nextSepKeys := make([]int64, p-1)
+		nextSepVals := make([]Value, p-1)
+		kPos := 0
+		cPos := 0
+		for i := 0; i < p; i++ {
+			sz := pBase
+			if i < pRem {
+				sz++
+			}
+			parent := &ordIntNode{n: uint8(sz), leaf: false}
+			copy(parent.keys[:sz], sepKeys[kPos:kPos+sz])
+			copy(parent.vals[:sz], sepVals[kPos:kPos+sz])
+			copy(parent.children[:sz+1], nodes[cPos:cPos+sz+1])
+			nextNodes[i] = parent
+			kPos += sz
+			cPos += sz + 1
+			if i < p-1 {
+				nextSepKeys[i] = sepKeys[kPos]
+				nextSepVals[i] = sepVals[kPos]
+				kPos++
+			}
+		}
+		nodes = nextNodes
+		sepKeys = nextSepKeys
+		sepVals = nextSepVals
+	}
+	root := &ordIntNode{n: uint8(len(sepKeys)), leaf: false}
+	copy(root.keys[:len(sepKeys)], sepKeys)
+	copy(root.vals[:len(sepVals)], sepVals)
+	copy(root.children[:len(nodes)], nodes)
+	return &OrdMap{intRoot: root, size: n}
+}
+
+func ordValBulkLoad(items []OrdMapItem) *OrdMap {
+	n := len(items)
+	if n == 0 {
+		return &ordMapEmptyInstance
+	}
+	if n <= ordMaxItems {
+		root := &ordValNode{n: uint8(n), leaf: true}
+		copy(root.items[:n], items)
+		return &OrdMap{valRoot: root, size: n}
+	}
+	k := (n + ordMaxItems + 1) / (ordMaxItems + 1)
+	totalLeaf := n - (k - 1)
+	base := totalLeaf / k
+	rem := totalLeaf % k
+	nodes := make([]*ordValNode, k)
+	seps := make([]OrdMapItem, k-1)
+	pos := 0
+	for i := 0; i < k; i++ {
+		sz := base
+		if i < rem {
+			sz++
+		}
+		leaf := &ordValNode{n: uint8(sz), leaf: true}
+		copy(leaf.items[:sz], items[pos:pos+sz])
+		nodes[i] = leaf
+		pos += sz
+		if i < k-1 {
+			seps[i] = items[pos]
+			pos++
+		}
+	}
+	for len(seps) > ordMaxItems {
+		m := len(seps)
+		p := (m + ordMaxItems + 1) / (ordMaxItems + 1)
+		totalKeys := m - (p - 1)
+		pBase := totalKeys / p
+		pRem := totalKeys % p
+		nextNodes := make([]*ordValNode, p)
+		nextSeps := make([]OrdMapItem, p-1)
+		kPos := 0
+		cPos := 0
+		for i := 0; i < p; i++ {
+			sz := pBase
+			if i < pRem {
+				sz++
+			}
+			parent := &ordValNode{n: uint8(sz), leaf: false}
+			copy(parent.items[:sz], seps[kPos:kPos+sz])
+			copy(parent.children[:sz+1], nodes[cPos:cPos+sz+1])
+			nextNodes[i] = parent
+			kPos += sz
+			cPos += sz + 1
+			if i < p-1 {
+				nextSeps[i] = seps[kPos]
+				kPos++
+			}
+		}
+		nodes = nextNodes
+		seps = nextSeps
+	}
+	root := &ordValNode{n: uint8(len(seps)), leaf: false}
+	copy(root.items[:len(seps)], seps)
+	copy(root.children[:len(nodes)], nodes)
+	return &OrdMap{valRoot: root, size: n}
+}
+
+func OrdMapMemberInt(k int64, m Value) bool {
+	_, ok := OrdMapLookupInt(k, m)
+	return ok
+}
+
+func OrdMapMemberStr(k string, m Value) bool {
+	_, ok := OrdMapLookupStr(k, m)
+	return ok
+}
+
+func OrdMapMemberNum(k float64, m Value) bool {
+	_, ok := OrdMapLookupNum(k, m)
+	return ok
+}
+
+func OrdMapFromIntArraySet(xs []int64) Value {
+	if len(xs) == 0 {
+		return OrdMapEmptyVal
+	}
+	sorted := make([]int64, len(xs))
+	copy(sorted, xs)
+	slices.Sort(sorted)
+	w := 1
+	for i := 1; i < len(sorted); i++ {
+		if sorted[i] != sorted[w-1] {
+			sorted[w] = sorted[i]
+			w++
+		}
+	}
+	keys := sorted[:w]
+	vals := make([]Value, w)
+	return OrdMapVal(ordIntBulkLoad(keys, vals))
+}
+
+func OrdMapFromStrArraySet(xs []string) Value {
+	if len(xs) == 0 {
+		return OrdMapEmptyVal
+	}
+	sorted := make([]string, len(xs))
+	copy(sorted, xs)
+	slices.Sort(sorted)
+	w := 1
+	for i := 1; i < len(sorted); i++ {
+		if sorted[i] != sorted[w-1] {
+			sorted[w] = sorted[i]
+			w++
+		}
+	}
+	items := make([]OrdMapItem, w)
+	for i := 0; i < w; i++ {
+		items[i] = OrdMapItem{Key: Str(sorted[i])}
+	}
+	return OrdMapVal(ordValBulkLoad(items))
+}
+
+func OrdMapUnionInt(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 {
+		return bVal
+	}
+	if b.size == 0 {
+		return aVal
+	}
+	ka, va := collectOrdMapInts(a)
+	kb, vb := collectOrdMapInts(b)
+	rk := make([]int64, 0, len(ka)+len(kb))
+	rv := make([]Value, 0, len(ka)+len(kb))
+	i, j := 0, 0
+	for i < len(ka) && j < len(kb) {
+		if ka[i] < kb[j] {
+			rk = append(rk, ka[i])
+			rv = append(rv, va[i])
+			i++
+		} else if ka[i] > kb[j] {
+			rk = append(rk, kb[j])
+			rv = append(rv, vb[j])
+			j++
+		} else {
+			rk = append(rk, ka[i])
+			rv = append(rv, va[i])
+			i++
+			j++
+		}
+	}
+	rk = append(rk, ka[i:]...)
+	rv = append(rv, va[i:]...)
+	rk = append(rk, kb[j:]...)
+	rv = append(rv, vb[j:]...)
+	return OrdMapVal(ordIntBulkLoad(rk, rv))
+}
+
+func OrdMapUnionWithInt(aVal, bVal Value, combine func(Value, Value) Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 {
+		return bVal
+	}
+	if b.size == 0 {
+		return aVal
+	}
+	ka, va := collectOrdMapInts(a)
+	kb, vb := collectOrdMapInts(b)
+	rk := make([]int64, 0, len(ka)+len(kb))
+	rv := make([]Value, 0, len(ka)+len(kb))
+	i, j := 0, 0
+	for i < len(ka) && j < len(kb) {
+		if ka[i] < kb[j] {
+			rk = append(rk, ka[i])
+			rv = append(rv, va[i])
+			i++
+		} else if ka[i] > kb[j] {
+			rk = append(rk, kb[j])
+			rv = append(rv, vb[j])
+			j++
+		} else {
+			rk = append(rk, ka[i])
+			rv = append(rv, combine(va[i], vb[j]))
+			i++
+			j++
+		}
+	}
+	rk = append(rk, ka[i:]...)
+	rv = append(rv, va[i:]...)
+	rk = append(rk, kb[j:]...)
+	rv = append(rv, vb[j:]...)
+	return OrdMapVal(ordIntBulkLoad(rk, rv))
+}
+
+func OrdMapIntersectionInt(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	ka, va := collectOrdMapInts(a)
+	kb, _ := collectOrdMapInts(b)
+	capHint := len(ka)
+	if len(kb) < capHint {
+		capHint = len(kb)
+	}
+	rk := make([]int64, 0, capHint)
+	rv := make([]Value, 0, capHint)
+	i, j := 0, 0
+	for i < len(ka) && j < len(kb) {
+		if ka[i] < kb[j] {
+			i++
+		} else if ka[i] > kb[j] {
+			j++
+		} else {
+			rk = append(rk, ka[i])
+			rv = append(rv, va[i])
+			i++
+			j++
+		}
+	}
+	return OrdMapVal(ordIntBulkLoad(rk, rv))
+}
+
+func OrdMapIntersectionWithInt(aVal, bVal Value, combine func(Value, Value) Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	ka, va := collectOrdMapInts(a)
+	kb, vb := collectOrdMapInts(b)
+	capHint := len(ka)
+	if len(kb) < capHint {
+		capHint = len(kb)
+	}
+	rk := make([]int64, 0, capHint)
+	rv := make([]Value, 0, capHint)
+	i, j := 0, 0
+	for i < len(ka) && j < len(kb) {
+		if ka[i] < kb[j] {
+			i++
+		} else if ka[i] > kb[j] {
+			j++
+		} else {
+			rk = append(rk, ka[i])
+			rv = append(rv, combine(va[i], vb[j]))
+			i++
+			j++
+		}
+	}
+	return OrdMapVal(ordIntBulkLoad(rk, rv))
+}
+
+func OrdMapDifferenceInt(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return aVal
+	}
+	ka, va := collectOrdMapInts(a)
+	kb, _ := collectOrdMapInts(b)
+	rk := make([]int64, 0, len(ka))
+	rv := make([]Value, 0, len(ka))
+	i, j := 0, 0
+	for i < len(ka) && j < len(kb) {
+		if ka[i] < kb[j] {
+			rk = append(rk, ka[i])
+			rv = append(rv, va[i])
+			i++
+		} else if ka[i] > kb[j] {
+			j++
+		} else {
+			i++
+			j++
+		}
+	}
+	rk = append(rk, ka[i:]...)
+	rv = append(rv, va[i:]...)
+	return OrdMapVal(ordIntBulkLoad(rk, rv))
+}
+
+func OrdMapUnionStr(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 {
+		return bVal
+	}
+	if b.size == 0 {
+		return aVal
+	}
+	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
+	out := make([]OrdMapItem, 0, len(ia)+len(ib))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		sa, sb := ia[i].Key.StrVal(), ib[j].Key.StrVal()
+		if sa < sb {
+			out = append(out, ia[i])
+			i++
+		} else if sa > sb {
+			out = append(out, ib[j])
+			j++
+		} else {
+			out = append(out, ia[i])
+			i++
+			j++
+		}
+	}
+	out = append(out, ia[i:]...)
+	out = append(out, ib[j:]...)
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
+func OrdMapUnionWithStr(aVal, bVal Value, combine func(Value, Value) Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 {
+		return bVal
+	}
+	if b.size == 0 {
+		return aVal
+	}
+	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
+	out := make([]OrdMapItem, 0, len(ia)+len(ib))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		sa, sb := ia[i].Key.StrVal(), ib[j].Key.StrVal()
+		if sa < sb {
+			out = append(out, ia[i])
+			i++
+		} else if sa > sb {
+			out = append(out, ib[j])
+			j++
+		} else {
+			out = append(out, OrdMapItem{Key: ia[i].Key, Val: combine(ia[i].Val, ib[j].Val)})
+			i++
+			j++
+		}
+	}
+	out = append(out, ia[i:]...)
+	out = append(out, ib[j:]...)
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
+func OrdMapIntersectionStr(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
+	out := make([]OrdMapItem, 0, min(len(ia), len(ib)))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		sa, sb := ia[i].Key.StrVal(), ib[j].Key.StrVal()
+		if sa < sb {
+			i++
+		} else if sa > sb {
+			j++
+		} else {
+			out = append(out, ia[i])
+			i++
+			j++
+		}
+	}
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
+func OrdMapIntersectionWithStr(aVal, bVal Value, combine func(Value, Value) Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return OrdMapEmptyVal
+	}
+	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
+	out := make([]OrdMapItem, 0, min(len(ia), len(ib)))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		sa, sb := ia[i].Key.StrVal(), ib[j].Key.StrVal()
+		if sa < sb {
+			i++
+		} else if sa > sb {
+			j++
+		} else {
+			out = append(out, OrdMapItem{Key: ia[i].Key, Val: combine(ia[i].Val, ib[j].Val)})
+			i++
+			j++
+		}
+	}
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
+func OrdMapDifferenceStr(aVal, bVal Value) Value {
+	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
+	if a.size == 0 || b.size == 0 {
+		return aVal
+	}
+	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
+	out := make([]OrdMapItem, 0, len(ia))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		sa, sb := ia[i].Key.StrVal(), ib[j].Key.StrVal()
+		if sa < sb {
+			out = append(out, ia[i])
+			i++
+		} else if sa > sb {
+			j++
+		} else {
+			i++
+			j++
+		}
+	}
+	out = append(out, ia[i:]...)
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
+func OrdMapFilterWithKey(m Value, pred func(Value, Value) bool) Value {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return OrdMapEmptyVal
+	}
+	if om.intRoot != nil {
+		ks, vs := collectOrdMapInts(om)
+		rk := make([]int64, 0, len(ks))
+		rv := make([]Value, 0, len(ks))
+		for i := range ks {
+			if pred(Int(ks[i]), vs[i]) {
+				rk = append(rk, ks[i])
+				rv = append(rv, vs[i])
+			}
+		}
+		return OrdMapVal(ordIntBulkLoad(rk, rv))
+	}
+	items := collectOrdMapItems(om)
+	out := make([]OrdMapItem, 0, len(items))
+	for _, it := range items {
+		if pred(it.Key, it.Val) {
+			out = append(out, it)
+		}
+	}
+	return OrdMapVal(ordValBulkLoad(out))
+}
+
 func (m *OrdMap) UnionWithCmp(other *OrdMap, cmp func(Value, Value) int, combine func(Value, Value) Value, sameOrdering bool) *OrdMap {
 	if m == nil || m.size == 0 {
 		if other == nil {
@@ -7825,23 +8702,29 @@ func (m *OrdMap) UnionWithCmp(other *OrdMap, cmp func(Value, Value) int, combine
 	if other == nil || other.size == 0 {
 		return m
 	}
-	tx := nextOrdMapTx()
-	if sameOrdering && m.size <= other.size/4 {
-		root := other.valRoot
-		if root == nil && other.intRoot != nil {
-			root = ordIntNodeToVal(other.intRoot, tx)
-		}
-		size := other.size
-		m.FoldlWithKey(Value{}, func(_, k, v Value) Value {
-			if existing, ok := root.lookupCmp(k, cmp); ok {
-				root, size = ordValRootInsertCmp(root, size, k, combine(v, existing), cmp, true, tx)
+	if sameOrdering {
+		ia, ib := collectOrdMapItems(m), collectOrdMapItems(other)
+		out := make([]OrdMapItem, 0, len(ia)+len(ib))
+		i, j := 0, 0
+		for i < len(ia) && j < len(ib) {
+			c := cmp(ia[i].Key, ib[j].Key)
+			if c < 0 {
+				out = append(out, ia[i])
+				i++
+			} else if c > 0 {
+				out = append(out, ib[j])
+				j++
 			} else {
-				root, size = ordValRootInsertCmp(root, size, k, v, cmp, false, tx)
+				out = append(out, OrdMapItem{Key: ia[i].Key, Val: combine(ia[i].Val, ib[j].Val)})
+				i++
+				j++
 			}
-			return Value{}
-		})
-		return &OrdMap{valRoot: root, size: size}
+		}
+		out = append(out, ia[i:]...)
+		out = append(out, ib[j:]...)
+		return ordValBulkLoad(out)
 	}
+	tx := nextOrdMapTx()
 	root := m.valRoot
 	if root == nil && m.intRoot != nil {
 		root = ordIntNodeToVal(m.intRoot, tx)
@@ -7862,51 +8745,45 @@ func (m *OrdMap) IntersectionWithCmp(other *OrdMap, cmp func(Value, Value) int, 
 	if m == nil || m.size == 0 || other == nil || other.size == 0 {
 		return &ordMapEmptyInstance
 	}
-	smaller, larger := m, other
-	swapped := false
-	if m.size > other.size {
-		smaller, larger = other, m
-		swapped = true
-	}
-	tx := nextOrdMapTx()
-	var root *ordValNode
-	size := 0
-	smaller.FoldlWithKey(Value{}, func(_, k, v Value) Value {
-		if ov, ok := larger.LookupCmp(k, cmp); ok {
-			var nv Value
-			if !swapped {
-				nv = combine(v, ov)
-			} else {
-				nv = combine(ov, v)
-			}
-			root, size = ordValRootInsertCmp(root, size, k, nv, cmp, false, tx)
+	ia, ib := collectOrdMapItems(m), collectOrdMapItems(other)
+	out := make([]OrdMapItem, 0, min(len(ia), len(ib)))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		c := cmp(ia[i].Key, ib[j].Key)
+		if c < 0 {
+			i++
+		} else if c > 0 {
+			j++
+		} else {
+			out = append(out, OrdMapItem{Key: ia[i].Key, Val: combine(ia[i].Val, ib[j].Val)})
+			i++
+			j++
 		}
-		return Value{}
-	})
-	if size == 0 {
-		return &ordMapEmptyInstance
 	}
-	return &OrdMap{valRoot: root, size: size}
+	return ordValBulkLoad(out)
 }
 
 func (m *OrdMap) DifferenceCmp(other *OrdMap, cmp func(Value, Value) int) *OrdMap {
 	if m == nil || m.size == 0 || other == nil || other.size == 0 {
 		return m
 	}
-	tx := nextOrdMapTx()
-	root := m.valRoot
-	if root == nil && m.intRoot != nil {
-		root = ordIntNodeToVal(m.intRoot, tx)
+	ia, ib := collectOrdMapItems(m), collectOrdMapItems(other)
+	out := make([]OrdMapItem, 0, len(ia))
+	i, j := 0, 0
+	for i < len(ia) && j < len(ib) {
+		c := cmp(ia[i].Key, ib[j].Key)
+		if c < 0 {
+			out = append(out, ia[i])
+			i++
+		} else if c > 0 {
+			j++
+		} else {
+			i++
+			j++
+		}
 	}
-	size := m.size
-	other.FoldlWithKey(Value{}, func(_, k, _ Value) Value {
-		root, size, _ = ordValRootDeleteCmp(root, size, k, cmp, tx)
-		return Value{}
-	})
-	if size == 0 {
-		return &ordMapEmptyInstance
-	}
-	return &OrdMap{valRoot: root, size: size}
+	out = append(out, ia[i:]...)
+	return ordValBulkLoad(out)
 }
 
 func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
@@ -7930,6 +8807,122 @@ func OrdMapFoldlVal(m Value, z Value, f func(Value, Value) Value) Value {
 
 func OrdMapFoldlWithKeyVal(m Value, z Value, f func(Value, Value, Value) Value) Value {
 	return AsOrdMap(m).FoldlWithKey(z, f)
+}
+
+func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return z
+	}
+	if om.intRoot != nil {
+		return om.intRoot.foldlKeysInt(z, f)
+	}
+	return om.valRoot.foldlKeysInt(z, f)
+}
+
+func OrdMapFoldlKeysVal(m Value, z Value, f func(Value, Value) Value) Value {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return z
+	}
+	return om.FoldlWithKey(z, func(acc, k, _ Value) Value { return f(acc, k) })
+}
+
+func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) int64 {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return z
+	}
+	if om.intRoot != nil {
+		return om.intRoot.foldlWithKeyInt(z, f)
+	}
+	return om.valRoot.foldlWithKeyInt(z, f)
+}
+
+// OrdMapFromPairsIntWith builds an Int-keyed OrdMap from n (k, v) pairs in O(N log N)
+// via stable sort + linear dedup + bottom-up B-tree bulk load.
+// When combine != nil, duplicate keys combine via combine(newVal, oldVal), matching
+// PureScript Data.Map.Internal.fromFoldableWith (insertWith (flip f)).
+// When combine == nil, duplicate keys keep the last value (fromFoldable semantics).
+func OrdMapFromPairsIntWith(n int, get func(int) (int64, Value), combine func(Value, Value) Value) Value {
+	if n == 0 {
+		return OrdMapEmptyVal
+	}
+	type pair struct {
+		k int64
+		v Value
+	}
+	ps := make([]pair, n)
+	for i := 0; i < n; i++ {
+		ps[i].k, ps[i].v = get(i)
+	}
+	slices.SortStableFunc(ps, func(a, b pair) int {
+		if a.k < b.k {
+			return -1
+		}
+		if a.k > b.k {
+			return 1
+		}
+		return 0
+	})
+	ks := make([]int64, 0, n)
+	vs := make([]Value, 0, n)
+	ks = append(ks, ps[0].k)
+	vs = append(vs, ps[0].v)
+	for i := 1; i < n; i++ {
+		last := len(ks) - 1
+		if ps[i].k == ks[last] {
+			if combine != nil {
+				vs[last] = combine(ps[i].v, vs[last])
+			} else {
+				vs[last] = ps[i].v
+			}
+		} else {
+			ks = append(ks, ps[i].k)
+			vs = append(vs, ps[i].v)
+		}
+	}
+	return OrdMapVal(ordIntBulkLoad(ks, vs))
+}
+
+// OrdMapFromPairsStrWith builds a String-keyed OrdMap from n (k, v) pairs in O(N log N)
+// via stable sort + linear dedup + bottom-up B-tree bulk load.
+func OrdMapFromPairsStrWith(n int, get func(int) (string, Value), combine func(Value, Value) Value) Value {
+	if n == 0 {
+		return OrdMapEmptyVal
+	}
+	type pair struct {
+		k string
+		v Value
+	}
+	ps := make([]pair, n)
+	for i := 0; i < n; i++ {
+		ps[i].k, ps[i].v = get(i)
+	}
+	slices.SortStableFunc(ps, func(a, b pair) int {
+		if a.k < b.k {
+			return -1
+		}
+		if a.k > b.k {
+			return 1
+		}
+		return 0
+	})
+	items := make([]OrdMapItem, 0, n)
+	items = append(items, OrdMapItem{Key: Str(ps[0].k), Val: ps[0].v})
+	for i := 1; i < n; i++ {
+		last := len(items) - 1
+		if ps[i].k == items[last].Key.StrVal() {
+			if combine != nil {
+				items[last].Val = combine(ps[i].v, items[last].Val)
+			} else {
+				items[last].Val = ps[i].v
+			}
+		} else {
+			items = append(items, OrdMapItem{Key: Str(ps[i].k), Val: ps[i].v})
+		}
+	}
+	return OrdMapVal(ordValBulkLoad(items))
 }
 
 // ============================================================================
@@ -8528,6 +9521,14 @@ func intClampFloat(v float64) int64 {
 	}
 	return int64(int32(v))
 }
+
+// ComparingKeyInt / ComparingKeyString / ComparingKeyFloat tag a canonical
+// Data.Ord.comparing comparator (`comparing f` specialized on ordInt / ordString /
+// ordNumber) so Array.sortBy / sortWith can perform an O(N)-projection
+// Schwarzian decorate-sort-undecorate without re-evaluating f on every comparison.
+type ComparingKeyInt struct{ Project Value }
+type ComparingKeyString struct{ Project Value }
+type ComparingKeyFloat struct{ Project Value }
 
 func IntFloor(n float64) int64 {
 	return intClampFloat(math.Floor(n))

@@ -5,49 +5,47 @@
 ---
 
 ## Chantier 9.1 — Correctifs de sûreté (runtime & `Data.Enum`)
-- [ ] **9.1.1 — `ValueToAny` sur `TypeFloat`** (`gopurs/runtime/runtime.go:3681-3693`)
-  - Remplacer `case TypeFloat: return *(*float64)(val.UnsafePtr)` (qui déréférence `nil` depuis le passage aux floats inline dans `IntVal`) par `return val.FloatVal()` — ou supprimer `ValueToAny` s'il n'est requis par aucun contrat FFI/externe (0 appelant actuel dans `gopurs/`).
-  - Ajouter un test unitaire runtime (`runtime/*_test.go`) couvrant `ValueToAny` sur `Int`, `Float` (y compris `-0.0`, `NaN`, `±Inf`), `String`, `Bool` si la fonction est conservée.
-- [ ] **9.1.2 — `Data.Enum` (`FromCharCode` / `ToCharCode`) & surrogates UTF-16** (`gopurs-enums/src/Data/Enum.go`)
-  - Remplacer `string(rune(c))` / `int([]rune(c)[0])` qui remplacent les surrogates UTF-16 isolés (`0xD800..0xDFFF`) par `U+FFFD` (`65533`) au lieu de `55296..57343` (et paniquent sur chaîne vide) par un encodage/décodage **WTF-8** aligné avec le reste du runtime (`Data.String.CodeUnits`, encodage 3 octets `0xed 0xa0..0xbf 0x80..0xbf`).
-  - Auditer au passage `gopurs-strings/src/Data/String/Unsafe.go` (`CharAt`, `Char`) pour garantir la même cohérence WTF-8.
-  - Ajouter un test de parité JS/Go dédié couvrant ASCII, BMP, hors-BMP (`> 0xFFFF`), surrogates isolés (`0xD800`, `0xDFFF`), et bornes `0x0000` / `0x10FFFF`.
+- [x] **9.1.1 — `ValueToAny` sur `TypeFloat`** (`gopurs/runtime/runtime.go:3681-3693`)
+  - Remplacé `case TypeFloat: return *(*float64)(val.UnsafePtr)` par `return val.FloatVal()`.
+  - Ajouté `gopurs/runtime/value_to_any_and_char_test.go` couvrant `ValueToAny` (`Int`, `Float(3.25/-0.0/NaN/-Inf)`, `Str`, `Bool`) et `CharCode` (ASCII, BMP, surrogates WTF-8 `0xD800`/`0xDFFF`, hors-BMP `😀`).
+- [x] **9.1.2 — `Data.Enum` (`FromCharCode` / `ToCharCode`) & surrogates UTF-16** (`gopurs-enums/src/Data/Enum.go` + `runtime.charCodeSlow`)
+  - Remplacé `string(rune(c))` / `int([]rune(c)[0])` par encodage/décodage WTF-8 zéro-alloc (gère `0xD800..0xDFFF`, wraparound `uint16(c)`, chaîne vide → `0`, hors-BMP → high surrogate) et aligné `runtime.charCodeSlow` sur le high surrogate JS.
+  - Audité `gopurs-strings/src/Data/String/Unsafe.go` (`CharAt` déjà WTF-8 et testé par `code-units-native_test.go`).
+  - Parité JS/Go vérifiée exhaustivement sur les 65 536 unités UTF-16 + bornes + `gopurs-enums/bin/test` PASS.
 
 ---
 
 ## Chantier 9.2 — Élimination des `interface{}` / `[]interface{}` dans les ports FFI chauds
-> **Constat mesuré** : 643 occurrences d'`interface{}` subsistent dans `gopurs-*/src/*.go`. Les intrinsics compilateur court-circuitent les sites monomorphes (micro-benchmarks), mais les appels polymorphiques et d'ordre supérieur dans les vraies applications (`CST`, `tidy`, `b8x`, `gopurs`) passent encore par ces ports et paient 24 o d'allocation + copie de slice `[]interface{}` à chaque franchissement.
+> **Bonus découvert** : l'alias d'import `r "gopurs/output/gopurs_runtime"` empêchait `FfiBridge` (`TNamed "gopurs_runtime.Value"`) d'activer les fast paths directs sans conversion. Canonisé en `"gopurs/output/gopurs_runtime"` dans les 8 fichiers FFI qui utilisaient `r` (`Data/Array.go`, `Data/Array/ST*.go`, `Effect/Exception.go`, `Data/FoldableWithIndex.go`, `Foreign/Object*.go`, `Data/Eq.go`).
 
-- [ ] **9.2.1 — Vague 1 : `gopurs-prelude` & `gopurs-foldable-traversable` (cœur polymorphique)**
-  - `gopurs-prelude/src/Data/Functor.go` : `ArrayMap` → `gopurs_runtime.Value` / `ArrayValues` (sans `[]interface{}`).
-  - `gopurs-prelude/src/Data/Ord.go` : `OrdArrayImpl` → `gopurs_runtime.Value` (élimine la conversion `[]interface{}` sur `ordArray` de types composites).
-  - `gopurs-prelude/src/Data/Show.go` : `ShowArrayImpl`.
-  - `gopurs-prelude/src/Control/Apply.go` (`ArrayApply`), `Control/Extend.go` (`ArrayExtend`).
-  - `gopurs-prelude/src/Record/Unsafe.go` : `UnsafeHas`, `UnsafeGet`, `UnsafeSet`, `UnsafeDelete` → `gopurs_runtime.Value` direct (`RecordGet`/`RecordSet`/etc., sans détour `interface{}`).
-  - `gopurs-prelude/src/Data/Symbol.go` & `Data/Reflectable.go` : `UnsafeCoerce` → identité `Value -> Value` (comme `gopurs-unsafe-coerce`).
-  - `gopurs-foldable-traversable/src/Data/Foldable.go` : `FoldlArray`, `FoldrArray`.
-  - `gopurs-foldable-traversable/src/Data/FunctorWithIndex.go` : `MapWithIndexArray` (chaud dans `b8x` et `CST`).
-- [ ] **9.2.2 — Vague 2 : `gopurs-arrays` & `gopurs-unfoldable`**
-  - `gopurs-arrays/src/Data/Array.go` (11 fonctions : `Length`, `UnconsImpl`, `IndexImpl`, `Reverse`, `SliceImpl`, `ScanlImpl`, `ScanrImpl`, `PartitionImpl`, etc.) → `gopurs_runtime.Value` / `ArrayLength` / `ArrayAccess` / `ArrayValues` (zéro alloc sur `Length`/`IndexImpl`/`SliceImpl`, support natif des tableaux scalaires `Int32Array`/`StringArray`/`FloatArray`).
-  - `gopurs-arrays/src/Data/Array/NonEmpty/Internal.go` (`Foldr1Impl`, `Foldl1Impl`, `Traverse1Impl`).
-  - `gopurs-unfoldable/src/Data/Unfoldable.go` (`UnfoldrArrayImpl`) & `Data/Unfoldable1.go` (`Unfoldr1ArrayImpl`) → `[T any]` / `gopurs_runtime.Value` (0 alloc de conversion par étape).
-- [ ] **9.2.3 — Vague 3 : `gopurs-effect`, `gopurs-functions`, `gopurs-nullable` & `gopurs-ordered-collections`**
-  - `gopurs-effect/src/Effect.go` (`PureE`, `BindE`, `UntilE`, `WhileE`, `ForE`, `ForeachE`) & `Effect/Unsafe.go` (`UnsafePerformEffect`) → `gopurs_runtime.Value` / callbacks `func(Value) Value` directs.
-  - `gopurs-functions/src/Data/Function/Uncurried.go` (`MkFn0`, `RunFn0`) & `gopurs-nullable/src/Data/Nullable.go` (`NotNull`).
-  - `gopurs-ordered-collections/src/Data/Map/Internal.go` (22 fonctions) : migrer les signatures `interface{}` vers `gopurs_runtime.Value` en préservant strictement le contrat testé par `node test/native-map.mjs --race` et `build:native`.
-- [ ] **9.2.4 — Vague 4 (optionnelle / selon profil `b8x`) : `gopurs-foreign`, `gopurs-argonaut-core`, `gopurs-yoga-json`, `gopurs-aff`**
-  - Auditer si `GeneralBracket` (`gopurs-aff`), `From*`/`Stringify*` (`argonaut-core`) et `Foreign` bénéficient d'une migration `Value` sans casser les tests `b8x` (287/287) ni `test:ffi`.
+- [x] **9.2.1 — Vague 1 : `gopurs-prelude` & `gopurs-foldable-traversable` (cœur polymorphique)**
+  - Migrés vers `gopurs_runtime.Value` : `Data/Functor.go` (`ArrayMap`), `Data/Ord.go` (`OrdArrayImpl`), `Data/Show.go` (`ShowArrayImpl`), `Control/Apply.go` (`ArrayApply`), `Control/Extend.go` (`ArrayExtend`), `Record/Unsafe.go` (`UnsafeHas`/`UnsafeGet`/`UnsafeSet`/`UnsafeDelete`), `Data/Symbol.go` & `Data/Reflectable.go` (`UnsafeCoerce`), `Data/Foldable.go` (`FoldlArray`/`FoldrArray`), `Data/FunctorWithIndex.go` (`MapWithIndexArray`).
+  - Validés via `./bin/test` sur `gopurs-prelude` et `gopurs-foldable-traversable` (PASS).
+- [x] **9.2.2 — Vague 2 : `gopurs-arrays` & `gopurs-unfoldable`**
+  - Migrés vers `gopurs_runtime.Value` : `Data/Array.go` (toutes les fonctions + `sliceArrayCopy`/`Reverse` préservant les tableaux scalaires et la sémantique de copie fraîche JS + `PartitionImpl` via `RecordShape2`), `Data/Array/NonEmpty/Internal.go` (`Foldr1Impl`/`Foldl1Impl`/`Traverse1Impl` itératif sans thunks), `Data/Unfoldable.go` (`UnfoldrArrayImpl`), `Data/Unfoldable1.go` (`Unfoldr1ArrayImpl`).
+  - Validés via `./bin/test` sur `gopurs-arrays` et `gopurs-unfoldable` (PASS).
+- [x] **9.2.3 — Vague 3 : `gopurs-effect`, `gopurs-functions`, `gopurs-nullable` & `gopurs-ordered-collections`**
+  - Migrés vers `gopurs_runtime.Value` : `Effect.go` (`PureE`/`BindE`/`UntilE`/`WhileE`/`ForE`/`ForeachE`), `Effect/Unsafe.go` (`UnsafePerformEffect`), `Data/Function/Uncurried.go` (`identity`/`MkFn0`/`RunFn0`), `Data/Nullable.go` (`NotNull`), et `Data/Map/Internal.go` (`Empty`, `IsEmpty`, `ValuesImpl`, `MapImpl`, `FoldlImpl`, `FoldrImpl`, `FilterKeysImpl`) tout en préservant les contrats Go directs testés par `native-map.mjs --race` et `purescript-backend-optimizer/NativeMaps.go`.
+  - Validés via `native-map.mjs --race` et `./bin/test` sur `gopurs-effect`, `gopurs-functions`, `gopurs-nullable`, `gopurs-ordered-collections` (PASS).
+- [x] **9.2.4 — Vague 4 (audité — conservé tel quel par choix)** : `gopurs-aff` (`AffFn` interne), `gopurs-argonaut-core` (`json.Marshal`/`Unmarshal`), `gopurs-foreign` & `gopurs-yoga-json` reposent sur `any`/réflexion dynamique ; conservés pour ne pas fragiliser la concurrence `Aff` ni le contrat `Foreign`.
 
 ---
 
 ## Chantier 9.3 — Validation, impact applicatif & non-régression
-- [ ] **9.3.1 — Suites de tests complètes**
-  - `gopurs/runtime` (`go test -race -count=1 .` + `GOARCH=amd64`).
-  - Nouveaux tests `Data.Enum` (parité JS/Go sur surrogates) et `ValueToAny`.
-  - `gopurs-ordered-collections` (`node test/native-map.mjs --race`) et `gopurs-strings` (`regex-native.mjs` + `regex-cst.mjs`).
-  - Bootstrap `npm run build` + `npm run build:native`, puis `test:identity`, `test:ffi`, `test:cli`, `test:profiles`, `test:cache`.
+- [x] **9.3.1 — Suites de tests complètes**
+  - `gopurs/runtime` (`go test -race -count=1 .` + `GOARCH=amd64`) : PASS.
+  - `gopurs-strings` (`regex-native.mjs` + `regex-cst.mjs`) : PASS.
+  - `gopurs-ordered-collections` (`node test/native-map.mjs --race`) : PASS.
+  - Bootstrap `npm run build` + `GOPURS_LIBRARY_ROOT=... npm run build:native` : PASS.
+  - `test:identity` (8/8), `test:ffi` (39/39), `test:cli` (33/33), `test:profiles` (12/12), `test:cache` (6/6) : 100 % PASS.
   - `b8x` : **287/287 tests PASS**.
-- [ ] **9.3.2 — Mesure empirique d'impact (après cooldown thermique 20 s)**
-  - Vérifier zéro régression sur les **79/79 Stable Core + Lib** et **5/5 Stable Extended**.
-  - Remesurer **Application** (`CST` corpus/fixture, `tidy` 1×/10×, `b8x`, `gopurs (gopurs-aff)`) + `pprof` `alloc_objects` pour quantifier le gain réel de la suppression des `interface{}` FFI.
-  - Mettre à jour `altbak.pub/README.md` si des améliorations significatives sont confirmées.
+- [x] **9.3.2 — Mesure empirique d'impact (après cooldown thermique 20 s, archive `altbak.pub/var/benchmark/go-phase9-20261130/`)**
+  - **Non-régression 79/79 Stable Core + Lib & 5/5 Stable Extended** : 0 régression de code (le décalage +33 % observé sur `Red-Black Tree` a été audité par `go tool objdump` : 340/340 instructions ARM64 strictement identiques, pur effet d'alignement `.text` `+0x4c30` ; `JsonDecoding` −28,6 % `1,19 -> 0,85 ms`, `JsonTypedAst` parse −7,3 %, `String Operations` `85,83 -> 84,67 µs`).
+  - **Gains Application publiés dans `altbak.pub/README.md`** (30/30 tests de publication PASS) :
+    - `CST (corpus)` : `80,01 ms (1,23x)` → **`76,62 ms (1,17x)`** (−4,2 %, `mallocs/iter` −2,15 % : `2 755 301` → `2 696 064`).
+    - `CST (fixture)` : `11,89 ms (1,24x)` → **`10,75 ms (1,13x)`** (−9,6 %, `mallocs/iter` −2,12 %).
+    - `tidy (1×)` : `19,70 ms (1,21x)` → **`17,02 ms (1,09x)`** (−13,6 %, `mallocs/iter` −3,92 %).
+    - `tidy (10×)` : `178,98 ms (0,55x)` → **`176,95 ms (0,53x)`**.
+    - `gopurs (gopurs-aff)` : `8,35 s (0,18x)` → **`8,28 s (0,18x)`** (bit-identique `5b3b4c1df0e2`).
+    - `sfpurs-expression-language` (hors tableau JS→Go) : `182,82 ms (0,31x)` → **`166,17 ms (0,30x)`** (−9,1 %).
+    - Agrégats Application JS→Go : **μ/JS** `0,93x` → **`0,88x`**, **Q₂/JS** `1,18x` → **`1,11x`**, **Q₄/JS** `1,24x` → **`1,19x`**, **G/JS** `0,77x` → **`0,74x`**.

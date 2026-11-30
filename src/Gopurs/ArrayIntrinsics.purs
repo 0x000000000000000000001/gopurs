@@ -183,6 +183,7 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     arrValName = "arr_val_fl_" <> suffix
     arrGoName = "arr_go_fl_" <> suffix
     resGoName = "res_go_fl_" <> suffix
+    accSnapName = "acc_fl_" <> suffix
     vName = "v_fl_" <> suffix
     elemVar = "elem_fl_" <> suffix
     source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
@@ -193,8 +194,10 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     elemBindName = if needsElemCoerce then elemVar else vName
     Tuple accIdent accLvl = accParam
     Tuple elemIdent elemLvl = elemParam
+    -- Escaping closures must capture this iteration's immutable accumulator snapshot,
+    -- never the outer mutable loop variable overwritten on the next iteration.
     bodyBound =
-      Map.insert (localId accIdent accLvl) { name: resGoName, goType: accTy }
+      Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
         (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
     bodyCtx = childContext (context { bound = bodyBound }) Nothing
     rBody = translate bodyCtx (rArr.nextId + 1) cbBody
@@ -207,7 +210,7 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     compatibleAcc =
       accTy == rBody.exprType
       || accTy == TypeValue
-      || (isScalar accTy && (isScalar rBody.exprType || rBody.exprType == TypeValue))
+      || (isScalar accTy && rBody.exprType == TypeValue)
   if not compatibleAcc then Nothing
   else
     let
@@ -215,13 +218,17 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
         boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
       else
         coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+      accSnapStmts =
+        [ GoAssign accSnapName (GoVar resGoName)
+        , GoMutate "_" (GoVar accSnapName)
+        ]
       elemBindStmts = if needsElemCoerce then
         [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
         , GoMutate "_" (GoVar elemVar)
         ]
       else
         [ GoMutate "_" (GoVar vName) ]
-      loopStmts = elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+      loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
       iifeBodyStmts =
         [ GoAssign arrValName rArr.expr
         , GoMutate "_" (GoVar arrValName)
@@ -345,19 +352,42 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
 
           inputType = fromMaybe elemType requestedElement
           input = coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType
-          call = callCallback [ GoVar resGoName, input ] [ initExprType, inputType ]
-          loopBody = GoMutate resGoName (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType initExprType)
+          callbackRetType = case mbFnArityInfo of
+            Just info -> info.fRet
+            Nothing -> case capturedType of
+              TypeFunc expected ret | Array.length expected == callbackArity -> ret
+              _ -> TypeValue
+          isScalarAcc = case _ of
+            TypeInt64 -> true
+            TypeFloat64 -> true
+            TypeBool -> true
+            TypeString -> true
+            _ -> false
+          -- A seed literal of one constructor of a sum type (e.g. `GoVar root` for `GoExpr`)
+          -- must widen to `TypeValue` when the callback returns a different constructor or `TypeValue`.
+          accType =
+            if initExprType == callbackRetType then initExprType
+            else if isScalarAcc initExprType && callbackRetType == TypeValue then initExprType
+            else TypeValue
+          initAccExpr =
+            if accType == TypeValue then boxGoExpr codegenStateRef modNameStr initExpr initExprType
+            else initExpr
+          call = callCallback [ GoVar resGoName, input ] [ accType, inputType ]
+          nextAccExpr =
+            if accType == TypeValue then boxGoExpr codegenStateRef modNameStr call.expr call.exprType
+            else coerceGoExpr codegenStateRef modNameStr call.expr call.exprType accType
+          loopBody = GoMutate resGoName nextAccExpr
 
           iifeBodyStmts = capturedCallback <>
-            [ GoAssign resGoName initExpr
+            [ GoAssign resGoName initAccExpr
             , source.assignment
             , GoForRange ("_, " <> vName <> " := range " <> source.target) [ loopBody ]
             ]
           foldExpr = GoCall (GoFuncLit []
             (Array.cons (GoAssign arrValName arrExpr) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts))
-            (GoVar resGoName) initExprType) []
+            (GoVar resGoName) accType) []
         in
-          { stmts: accArgs.stmts, expr: foldExpr, exprType: initExprType, nextId: accArgs.nextId }
+          { stmts: accArgs.stmts, expr: foldExpr, exprType: accType, nextId: accArgs.nextId }
 
       FilterArray ->
         let

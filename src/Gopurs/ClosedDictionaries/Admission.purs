@@ -1,9 +1,13 @@
 module Gopurs.ClosedDictionaries.Admission
-  ( SharedDictionaries
+  ( ApplicationKey
+  , SharedDictionaries
+  , applicationKey
   , sharedDictionaries
   , reusable
   , liftable
+  , inferBindingType
   , isScalarEqArray
+  , isShowRecord
   ) where
 
 import Prelude
@@ -18,7 +22,7 @@ import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.ClosedDictionaries.Scope (closedConstruction)
+import Gopurs.ClosedDictionaries.Scope (closedConstruction, safeModuleRefs)
 import Gopurs.CodegenState (CodegenMetadata)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName, Qualified(..))
@@ -100,11 +104,35 @@ applicationResult ty args = case Array.uncons args of
       (CoreFn.Func (map (\(Tuple path types) -> CoreFn.ADT (String.joinWith "." path) path types) constraints) body) args
     CoreFn.Func params result -> do
       { head: param, tail: remaining } <- Array.uncons params
-      let substitution = unify param arg Map.empty
-      guard (substitute substitution param == arg)
+      let
+        normParam = normalizeTypeApp param
+        normArg = normalizeTypeApp arg
+        substitution = unify normParam normArg Map.empty
+      guard (normalizeTypeApp (substitute substitution normParam) == normArg)
       let next = if Array.null remaining then result else CoreFn.Func remaining result
       applicationResult (substitute substitution next) rest
     _ -> Nothing
+
+-- Flatten left-nested TypeApp chains onto ADT heads so `TypeApp (ADT C []) [T]`
+-- (e.g. `Control.Category.categoryFn`) matches `ADT C [T]` from constraints.
+normalizeTypeApp :: ExprType -> ExprType
+normalizeTypeApp = case _ of
+  CoreFn.TypeApp fn args ->
+    let normArgs = map normalizeTypeApp args
+    in case normalizeTypeApp fn of
+      CoreFn.ADT name path existing -> CoreFn.ADT name path (existing <> normArgs)
+      CoreFn.TypeApp inner existing -> CoreFn.TypeApp inner (existing <> normArgs)
+      other -> CoreFn.TypeApp other normArgs
+  CoreFn.ADT name path args -> CoreFn.ADT name path (map normalizeTypeApp args)
+  CoreFn.Array item -> CoreFn.Array (normalizeTypeApp item)
+  CoreFn.Func params ret -> CoreFn.Func (map normalizeTypeApp params) (normalizeTypeApp ret)
+  CoreFn.ForAll vars body -> CoreFn.ForAll vars (normalizeTypeApp body)
+  CoreFn.ConstrainedType cs body ->
+    CoreFn.ConstrainedType (map (\(Tuple p ts) -> Tuple p (map normalizeTypeApp ts)) cs) (normalizeTypeApp body)
+  CoreFn.Record row -> CoreFn.Record (normalizeTypeApp row)
+  CoreFn.Row fields tail ->
+    CoreFn.Row (map (\(Tuple k v) -> Tuple k (normalizeTypeApp v)) fields) (map normalizeTypeApp tail)
+  other -> other
 
 monomorphic :: ExprType -> Boolean
 monomorphic = case _ of
@@ -123,36 +151,133 @@ monomorphic = case _ of
       Just row -> monomorphic row
   _ -> true
 
--- A new getter requires either an outer class annotation or an inferred
--- monomorphic imported class application, plus a closed construction.
-liftable :: CodegenMetadata -> ModuleName -> NeutralExpr -> Maybe ExprType
-liftable metadata current expr = do
-  guard (isApplication expr)
-  ty <- case annotatedType expr of
-    Just annotated -> Just annotated
-    Nothing -> do
-      inferred <- inferredImportedType metadata current expr
-      guard (monomorphic inferred)
-      pure inferred
-  className <- dictionaryClass ty
-  guard (Map.member className metadata.classDeclsFields)
-  guard (closedConstruction expr)
-  pure ty
+-- Reject dynamic Any, higher-rank ForAll/ConstrainedType, and open Any rows,
+-- while permitting free parametric type variables (such as `s` in `Bind (StateT s Effect)`).
+noHigherRankOrAny :: ExprType -> Boolean
+noHigherRankOrAny = case _ of
+  CoreFn.Any -> false
+  CoreFn.ForAll _ _ -> false
+  CoreFn.ConstrainedType _ _ -> false
+  CoreFn.ADT _ _ args -> Array.all noHigherRankOrAny args
+  CoreFn.Array item -> noHigherRankOrAny item
+  CoreFn.Func args result -> Array.all noHigherRankOrAny args && noHigherRankOrAny result
+  CoreFn.TypeApp fn args -> noHigherRankOrAny fn && Array.all noHigherRankOrAny args
+  CoreFn.Record row -> noHigherRankOrAny row
+  CoreFn.Row fields tail -> Array.all (\(Tuple _ field) -> noHigherRankOrAny field) fields
+    && case tail of
+      Nothing -> true
+      Just row -> noHigherRankOrAny row
+  _ -> true
 
-inferredImportedType :: CodegenMetadata -> ModuleName -> NeutralExpr -> Maybe ExprType
-inferredImportedType metadata current expr = case strip expr of
-  Var (Qualified (Just moduleName@(CoreFn.ModuleName name)) (Ident ident)) -> do
-    guard (moduleName /= current)
-    LookupTable.lookup (name <> "." <> ident) metadata.globalTypes
+-- Prefix free type variables in an argument type so unifying a polymorphic
+-- function parameter cannot capture an argument's own type variable names.
+freshenTypeVars :: String -> ExprType -> ExprType
+freshenTypeVars prefix = go
+  where
+  go = case _ of
+    CoreFn.TypeVar v -> CoreFn.TypeVar (prefix <> v)
+    CoreFn.ADT n p args -> CoreFn.ADT n p (map go args)
+    CoreFn.Array item -> CoreFn.Array (go item)
+    CoreFn.Func args res -> CoreFn.Func (map go args) (go res)
+    CoreFn.TypeApp fn args -> CoreFn.TypeApp (go fn) (map go args)
+    CoreFn.Record row -> CoreFn.Record (go row)
+    CoreFn.Row fields tail -> CoreFn.Row (map (\(Tuple k v) -> Tuple k (go v)) fields) (map go tail)
+    other -> other
+
+-- Strip outer rank-1 ForAll quantifiers (e.g. `equalFieldsNil :: forall row. EqualFields Nil row`).
+peelForAll :: ExprType -> ExprType
+peelForAll (CoreFn.ForAll _ body) = peelForAll body
+peelForAll ty = ty
+
+-- Saturated dictionary type: peel outer ForAll quantifiers only; reject
+-- remaining ConstrainedType or Func (which are partial applications, not dicts).
+saturatedDictionaryClass :: ExprType -> Maybe String
+saturatedDictionaryClass = case _ of
+  CoreFn.ADT name _ _ -> Just name
+  CoreFn.ForAll _ ty -> saturatedDictionaryClass ty
+  CoreFn.TypeApp ty _ -> saturatedDictionaryClass ty
+  _ -> Nothing
+
+-- A new getter requires either an outer class annotation or an inferred
+-- saturated dictionary application, plus a closed, cycle-free construction.
+-- When `strictRefs` is true (recursive groups / LetRec), every Var reference
+-- must be strictly imported or in `allowedLocals`.
+liftable :: CodegenMetadata -> ModuleName -> Map.Map String ExprType -> Boolean -> NeutralExpr -> Maybe ExprType
+liftable metadata current allowedLocalTypes strictRefs expr = do
+  let allowedLocals = Map.keys allowedLocalTypes
+  guard (isApplication expr)
+  guard (closedConstruction expr)
+  guard (not strictRefs || safeModuleRefs current allowedLocals expr)
+  case annotatedType expr of
+    Just annotated -> do
+      className <- dictionaryClass annotated
+      guard (Map.member className metadata.classDeclsFields)
+      pure annotated
+    Nothing -> do
+      inferred <- inferredLiftableType metadata current allowedLocalTypes expr
+      let peeled = peelForAll inferred
+      guard (noHigherRankOrAny peeled)
+      className <- saturatedDictionaryClass peeled
+      guard (Map.member className metadata.classDeclsFields)
+      pure peeled
+
+-- Infer the type of a strictly earlier non-recursive local binding in the
+-- current module (using either its outer TAST annotation or closed inference)
+-- so subsequent bindings can lift dictionary constructions that reference it.
+inferBindingType :: CodegenMetadata -> ModuleName -> Map.Map String ExprType -> NeutralExpr -> Maybe ExprType
+inferBindingType metadata current allowedLocalTypes expr =
+  case annotatedType expr of
+    Just ty -> Just ty
+    Nothing -> inferredLiftableType metadata current allowedLocalTypes expr
+
+inferredLiftableType :: CodegenMetadata -> ModuleName -> Map.Map String ExprType -> NeutralExpr -> Maybe ExprType
+inferredLiftableType metadata current allowedLocalTypes expr = case strip expr of
+  Var (Qualified (Just moduleName@(CoreFn.ModuleName name)) (Ident ident)) ->
+    if moduleName == current then
+      case Map.lookup ident allowedLocalTypes of
+        Just ty -> Just ty
+        Nothing -> Nothing
+    else
+      LookupTable.lookup (name <> "." <> ident) metadata.globalTypes
+  Var (Qualified Nothing (Ident ident)) ->
+    Map.lookup ident allowedLocalTypes
   App fn args -> infer fn (toArray args)
   UncurriedApp fn args -> infer fn args
   _ -> Nothing
   where
+  -- Compiler-synthesized constraint arguments (`PrimUndefined` for erased
+  -- Row.Cons/Row.Union/RowToList, and closed record literals for IsSymbol /
+  -- Reflectable) match their declared constraint parameter positionally.
+  argSpec idx argExpr = case strip argExpr of
+    PrimUndefined -> Just Nothing
+    Lit (CoreFn.LitRecord _) | closedConstruction argExpr -> Just Nothing
+    _ -> do
+      t <- peelForAll <$> inferredLiftableType metadata current allowedLocalTypes argExpr
+      guard (noHigherRankOrAny t)
+      pure (Just (freshenTypeVars ("__cd_" <> show idx <> "_") t))
   infer fn args = do
-    fnType <- inferredImportedType metadata current fn
-    argTypes <- traverse (inferredImportedType metadata current) args
-    guard (Array.all monomorphic argTypes)
-    applicationResult fnType argTypes
+    fnType <- inferredLiftableType metadata current allowedLocalTypes fn
+    specs <- traverse (\(Tuple i a) -> argSpec i a) (Array.mapWithIndex Tuple args)
+    applySpecs fnType specs
+  applySpecs ty specs = case Array.uncons specs of
+    Nothing -> Just ty
+    Just { head: mbArg, tail: rest } -> case ty of
+      CoreFn.ForAll _ body -> applySpecs body specs
+      CoreFn.ConstrainedType constraints body -> applySpecs
+        (CoreFn.Func (map (\(Tuple path types) -> CoreFn.ADT (String.joinWith "." path) path types) constraints) body) specs
+      CoreFn.Func params result -> do
+        { head: param, tail: remaining } <- Array.uncons params
+        let next = if Array.null remaining then result else CoreFn.Func remaining result
+        case mbArg of
+          Nothing -> applySpecs next rest
+          Just arg -> do
+            let
+              normParam = normalizeTypeApp param
+              normArg = normalizeTypeApp arg
+              substitution = unify normParam normArg Map.empty
+            guard (normalizeTypeApp (substitute substitution normParam) == normArg)
+            applySpecs (substitute substitution next) rest
+      _ -> Nothing
 
 isApplication :: NeutralExpr -> Boolean
 isApplication expr = case strip expr of
@@ -195,4 +320,25 @@ isScalarEqArray expr = case strip expr of
   isScalarEqDict arg = case strip arg of
     Var (Qualified (Just (CoreFn.ModuleName "Data.Eq")) (Ident name)) ->
       name == "eqInt" || name == "eqNumber" || name == "eqString" || name == "eqBoolean" || name == "eqChar"
+    _ -> false
+
+-- Data.Show.showRecord applied to a closed showRecordFields chain is lowered
+-- directly by RecordOps.emitShowRecord into an unboxed strings.Builder block.
+-- Lifting it to a cached dictionary getter hides the spine from RecordOps.
+isShowRecord :: NeutralExpr -> Boolean
+isShowRecord expr = case collectApp expr of
+  Tuple fn args ->
+    isShowRecordFn fn && Array.length args == 3
+  where
+  collectApp e = case strip e of
+    App f as ->
+      let Tuple root prev = collectApp f
+      in Tuple root (prev <> toArray as)
+    UncurriedApp f as ->
+      let Tuple root prev = collectApp f
+      in Tuple root (prev <> as)
+    _ -> Tuple e []
+  isShowRecordFn fn = case strip fn of
+    Var (Qualified (Just (CoreFn.ModuleName "Data.Show")) (Ident name)) ->
+      name == "showRecord" || String.take 12 name == "showRecord__"
     _ -> false

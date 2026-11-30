@@ -16,22 +16,130 @@ import Gopurs.CallArguments (applyBoxed)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
-import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Pair(..))
 
 -- The standard Int comparator is pure and fully known. Preserve any dynamic
 -- Ordering conversion, including all of its calls; closed pure Ordering -> Int
 -- literal lambdas (such as Data.Array.sortBy's) specialize directly to native
--- comparisons without per-element closures. Custom Ord or comparison functions
--- keep their ordinary FFI path.
+-- comparisons without per-element closures. Other comparators with static
+-- Ordering -> Int conversions stay on their native Go slice type, run an O(N)
+-- Schwarzian sort when tagged with ComparingKeyInt/String/Float, and fall back
+-- to direct slices.SortStableFunc without FFI boxing.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emit translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args = do
+emit translate context nextId fn args = do
   guard (named "Data.Array" "sortByImpl" fn && Array.length args == 3)
   comparator <- Array.head args
-  guard (intComparator comparator)
+  if intComparator comparator then
+    emitIntSortByImpl translate context nextId args
+  else
+    emitGeneralSortByImpl translate context nextId args
+
+emitGeneralSortByImpl :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
+emitGeneralSortByImpl translate context@{ codegenStateRef, modNameStr } nextId args = do
+  compArg <- Array.index args 0
+  toIntArg <- Array.index args 1
+  arrArg <- Array.index args 2
+  conv <- staticOrderingConversion toIntArg
+  let
+    rComp = translate (childContext context Nothing) nextId compArg
+    rArr = translate (childContext context Nothing) rComp.nextId arrArg
+    compBox = boxGoExpr codegenStateRef modNameStr rComp.expr rComp.exprType
+    Tuple isNative elemGoTy = case rArr.exprType of
+      TypeNativeArray inner -> Tuple true inner
+      _ -> Tuple false TypeValue
+    retGoTy = if isNative then TypeNativeArray elemGoTy else TypeValue
+    elemTyStr = goTypeToStr elemGoTy
+    sliceTyStr = "[]" <> elemTyStr
+    slices name = GoRaw { text: "slices." <> name, imports: [ "slices" ] }
+    ltHash = hashString "Data_Data_Ordering_LT"
+    eqHash = hashString "Data_Data_Ordering_EQ"
+    returnOut outVar =
+      if isNative then GoReturn (GoVar outVar)
+      else GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ GoVar outVar ])
+    schwarzianBranch tagName keyGoTyStr keyExtract =
+      let
+        fillLoop =
+          if elemGoTy == TypeValue then
+            [ GoForRange "_i, _v := range _src"
+                [ rawGo ("_keys[_i] = _sk{k: gopurs_runtime.Apply(_ck.Project, _v)." <> keyExtract <> ", i: _i}") ]
+            ]
+          else
+            [ GoIfElse (rawGo ("_projFn, _hasNative := gopurs_runtime.FunctionData[func(" <> elemTyStr <> ") gopurs_runtime.Value](_ck.Project); _hasNative"))
+                [ GoForRange "_i, _v := range _src"
+                    [ rawGo ("_keys[_i] = _sk{k: _projFn(_v)." <> keyExtract <> ", i: _i}") ]
+                ]
+                [ GoForRange "_i, _v := range _src"
+                    [ GoAssign "_vBox" (boxGoExpr codegenStateRef modNameStr (GoVar "_v") elemGoTy)
+                    , rawGo ("_keys[_i] = _sk{k: gopurs_runtime.Apply(_ck.Project, _vBox)." <> keyExtract <> ", i: _i}")
+                    ]
+                ]
+            ]
+        cmpKeys = GoFuncBlock [ Tuple "_ka" (TypeInterface "_sk"), Tuple "_kb" (TypeInterface "_sk") ]
+          [ rawGo "if _ka.k < _kb.k { return -1 }"
+          , rawGo "if _ka.k > _kb.k { return 1 }"
+          , rawGo "return 0"
+          ] (TypeInterface "int")
+      in
+        GoIfElse (rawGo ("_ck, _ok := gopurs_runtime.FunctionData[gopurs_runtime." <> tagName <> "](_comp); _ok"))
+          ( [ rawGo ("type _sk struct { k " <> keyGoTyStr <> "; i int }")
+            , rawGo "_keys := make([]_sk, len(_src))"
+            ]
+            <> fillLoop
+            <> [ GoCall (slices "SortStableFunc") [ GoVar "_keys", cmpKeys ]
+               , GoForRange "_j, _kv := range _keys" [ rawGo "_out[_j] = _src[_kv.i]" ]
+               , returnOut "_out"
+               ]
+          ) []
+    schwarzianChecks =
+      if conv.lt < 0 && conv.eq == 0 && conv.gt > 0 then
+        [ schwarzianBranch "ComparingKeyInt" "int64" "IntVal"
+        , schwarzianBranch "ComparingKeyString" "string" "StrVal()"
+        , schwarzianBranch "ComparingKeyFloat" "float64" "FloatVal()"
+        ]
+      else []
+    generalCmp =
+      let
+        bodyStmts =
+          if elemGoTy == TypeValue then
+            [ rawGo ("switch uint32(gopurs_runtime.Apply2(_comp, _a, _b).IntVal) { case " <> ltHash <> ": return " <> show conv.lt <> "; case " <> eqHash <> ": return " <> show conv.eq <> "; default: return " <> show conv.gt <> " }") ]
+          else
+            [ GoAssign "_aBox" (boxGoExpr codegenStateRef modNameStr (GoVar "_a") elemGoTy)
+            , GoAssign "_bBox" (boxGoExpr codegenStateRef modNameStr (GoVar "_b") elemGoTy)
+            , rawGo ("switch uint32(gopurs_runtime.Apply2(_comp, _aBox, _bBox).IntVal) { case " <> ltHash <> ": return " <> show conv.lt <> "; case " <> eqHash <> ": return " <> show conv.eq <> "; default: return " <> show conv.gt <> " }")
+            ]
+      in GoFuncBlock [ Tuple "_a" elemGoTy, Tuple "_b" elemGoTy ] bodyStmts (TypeInterface "int")
+    srcAssign =
+      if isNative then GoAssign "_src" (GoVar "_in")
+      else GoAssign "_src" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_in" ])
+    inParamTy = if isNative then TypeNativeArray elemGoTy else TypeValue
+    inArgExpr = if isNative then rArr.expr else boxGoExpr codegenStateRef modNameStr rArr.expr rArr.exprType
+    fnBody =
+      [ srcAssign
+      , GoAssign "_out" (GoCall (GoVar "make") [ rawGo sliceTyStr, GoCall (GoVar "len") [ GoVar "_src" ] ])
+      , GoIfElse (rawGo "len(_src) < 2")
+          [ GoCall (GoVar "copy") [ GoVar "_out", GoVar "_src" ]
+          , returnOut "_out"
+          ] []
+      ]
+      <> schwarzianChecks
+      <> [ GoCall (GoVar "copy") [ GoVar "_out", GoVar "_src" ]
+         , GoCall (slices "SortStableFunc") [ GoVar "_out", generalCmp ]
+         , returnOut "_out"
+         ]
+  pure
+    { stmts: rComp.stmts <> rArr.stmts
+    , expr: GoCall (GoFuncBlock [ Tuple "_comp" TypeValue, Tuple "_in" inParamTy ] fnBody retGoTy) [ compBox, inArgExpr ]
+    , exprType: retGoTy
+    , nextId: rArr.nextId
+    }
+
+emitIntSortByImpl :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
+emitIntSortByImpl translate context@{ metadata, codegenStateRef, modNameStr } nextId args = do
   let
     staticConversion = Array.index args 1 >>= staticOrderingConversion
     captured = CallArguments.capture { prefix: "arraySort_arg_", markUsed: true }
