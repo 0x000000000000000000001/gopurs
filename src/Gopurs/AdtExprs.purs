@@ -218,26 +218,26 @@ getField metadata codegenStateRef modNameStr { moduleName: mbMod, ctorName, inde
           Just ty -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty
           Nothing -> TypeValue
 
-        typeArgs = case object.exprType of
-          TypeStructPointer { typeArgs: tArgs } -> tArgs
-          _ -> ConstructorLayout.typeArguments metadata modNameStr Nothing
-            (fromMaybe [] (map _.vars ctorLayout.constructorFields)) object.sourceType
-
         isNative = case object.exprType of
-          TypeStructPointer _ -> true
+          TypeStructPointer { baseStructName } -> baseStructName == ctorLayout.identity.baseStructName
           _ -> false
 
-        actualFieldType = case object.exprType of
-          TypeStructPointer { typeArgs: tArgs } ->
-            case ctorLayout.constructorFields of
-              Just ctorInfo ->
-                let
-                  env = Map.fromFoldable (Array.zip ctorInfo.vars tArgs)
-                  genericTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors ctorInfo.vars modNameStr (fromMaybe (TypeVar "") (Array.index fields idx))
-                in
-                  instantiateGenericGoType env genericTy
-              Nothing -> expectedType
-          _ -> expectedType
+        -- Boxed `gopurs_runtime.Value` payloads always carry erased `Value`
+        -- type arguments (enforced by `boxGoExpr` and `NativeAdts.boxExpr`).
+        -- Only a matching native constructor pointer uses specialized typeArgs.
+        typeArgs = case object.exprType of
+          TypeStructPointer { baseStructName, typeArgs: tArgs }
+            | baseStructName == ctorLayout.identity.baseStructName -> tArgs
+          _ -> map (const TypeValue) (fromMaybe [] (map _.vars ctorLayout.constructorFields))
+
+        actualFieldType = case ctorLayout.constructorFields of
+          Just ctorInfo ->
+            let
+              env = Map.fromFoldable (Array.zip ctorInfo.vars typeArgs)
+              genericTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors ctorInfo.vars modNameStr (fromMaybe (TypeVar "") (Array.index fields idx))
+            in
+              instantiateGenericGoType env genericTy
+          Nothing -> expectedType
 
         exprAccess =
           if isNative then

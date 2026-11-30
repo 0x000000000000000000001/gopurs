@@ -107,3 +107,36 @@ func TestRecordSetRetainsClosureAcrossGC(t *testing.T) {
 		t.Fatal("fields lost after GC")
 	}
 }
+
+func TestRecordUpdateInsertsNewKeysAcrossCompactShapes(t *testing.T) {
+	// PBO lowers Record.Unsafe.unsafeSet (used by Monoid/Semigroup Record instances)
+	// into BackendSyntax.Update, so RecordUpdate1/2/3 and RecordSetDict must extend
+	// records when keys are not yet present without mutating the source.
+	r0 := RecordDict0()
+	r1 := RecordUpdate1(r0, "tailRowIndices", Int(1))
+	r2 := RecordUpdate1(r1, "ctors", Int(2))
+	r3 := RecordUpdate1(r2, "aScore", Int(3))
+	r4 := RecordUpdate1(r3, "k4", Int(4))
+	r5 := RecordUpdate1(r4, "k5", Int(5))
+	r6 := RecordUpdate1(r5, "k6", Int(6))
+	if RecordGet(r6, "tailRowIndices").IntVal != 1 || RecordGet(r6, "ctors").IntVal != 2 ||
+		RecordGet(r6, "aScore").IntVal != 3 || RecordGet(r6, "k4").IntVal != 4 ||
+		RecordGet(r6, "k5").IntVal != 5 || RecordGet(r6, "k6").IntVal != 6 {
+		t.Fatal("RecordUpdate1 lost inserted keys across shape promotions")
+	}
+	if len(RecordToMap(r1)) != 1 || len(RecordToMap(r2)) != 2 || len(RecordToMap(r3)) != 3 {
+		t.Fatal("RecordUpdate1 mutated source record")
+	}
+	u2 := RecordUpdate2(r2, "ctors", Int(20), "extra", Int(99))
+	if RecordGet(u2, "tailRowIndices").IntVal != 1 || RecordGet(u2, "ctors").IntVal != 20 || RecordGet(u2, "extra").IntVal != 99 {
+		t.Fatal("RecordUpdate2 failed mixed update + insert")
+	}
+	u3 := RecordUpdate3(r3, "aScore", Int(30), "x", Int(7), "y", Int(8))
+	if RecordGet(u3, "aScore").IntVal != 30 || RecordGet(u3, "x").IntVal != 7 || RecordGet(u3, "y").IntVal != 8 || RecordGet(u3, "ctors").IntVal != 2 {
+		t.Fatal("RecordUpdate3 failed mixed update + insert")
+	}
+	sd := RecordSetDict(r2, []string{"ctors", "n1", "n2", "n3"}, []Value{Int(22), Int(11), Int(12), Int(13)})
+	if RecordGet(sd, "ctors").IntVal != 22 || RecordGet(sd, "n3").IntVal != 13 || RecordGet(sd, "tailRowIndices").IntVal != 1 {
+		t.Fatal("RecordSetDict failed mixed update + insert")
+	}
+}

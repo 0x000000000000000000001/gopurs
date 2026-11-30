@@ -2166,6 +2166,131 @@ func RecordUpdateDict(orig Value, keys []string, vals []Value) Value {
 	return Record(m)
 }
 
+// RecordSetDict applies BackendSyntax.Update (including Record.Unsafe.unsafeSet),
+// updating existing fields on compact shapes in-place or extending when new keys appear.
+func RecordSetDict(orig Value, keys []string, vals []Value) Value {
+	switch orig.Type {
+	case TypeRecord1:
+		clone := *(*RecordData1)(orig.UnsafePtr)
+		allFound := true
+		for i, k := range keys {
+			if clone.K0 == k {
+				clone.V0 = vals[i]
+			} else {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			return Value{Type: TypeRecord1, UnsafePtr: unsafe.Pointer(&clone)}
+		}
+	case TypeRecord2, TypeRecord2Int32:
+		shape, v0, v1 := RecordFields2(orig)
+		allFound := true
+		for i, k := range keys {
+			if shape.K0 == k {
+				v0 = vals[i]
+			} else if shape.K1 == k {
+				v1 = vals[i]
+			} else {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			return RecordShape2(shape, v0, v1)
+		}
+	case TypeRecord3:
+		clone := *(*RecordData3)(orig.UnsafePtr)
+		allFound := true
+		for i, k := range keys {
+			if clone.K0 == k {
+				clone.V0 = vals[i]
+			} else if clone.K1 == k {
+				clone.V1 = vals[i]
+			} else if clone.K2 == k {
+				clone.V2 = vals[i]
+			} else {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+		}
+	case TypeRecord4:
+		clone := *(*RecordData4)(orig.UnsafePtr)
+		allFound := true
+		for i, k := range keys {
+			if clone.K0 == k {
+				clone.V0 = vals[i]
+			} else if clone.K1 == k {
+				clone.V1 = vals[i]
+			} else if clone.K2 == k {
+				clone.V2 = vals[i]
+			} else if clone.K3 == k {
+				clone.V3 = vals[i]
+			} else {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+		}
+	case TypeRecord5:
+		clone := *(*RecordData5)(orig.UnsafePtr)
+		allFound := true
+		for i, k := range keys {
+			if clone.K0 == k {
+				clone.V0 = vals[i]
+			} else if clone.K1 == k {
+				clone.V1 = vals[i]
+			} else if clone.K2 == k {
+				clone.V2 = vals[i]
+			} else if clone.K3 == k {
+				clone.V3 = vals[i]
+			} else if clone.K4 == k {
+				clone.V4 = vals[i]
+			} else {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+		}
+	case TypeRecordData:
+		r := (*RecordData)(orig.UnsafePtr)
+		newVals := make([]Value, len(r.Vals))
+		copy(newVals, r.Vals)
+		allFound := true
+		for i, k := range keys {
+			found := false
+			for j, rk := range r.Keys {
+				if rk == k {
+					newVals[j] = vals[i]
+					found = true
+					break
+				}
+			}
+			if !found {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+			return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+		}
+	}
+	cur := orig
+	for i, k := range keys {
+		cur = RecordSet(cur, k, vals[i])
+	}
+	return cur
+}
+
 func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 	switch orig.Type {
 	case TypeRecord1:
@@ -2178,7 +2303,7 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 			out.V0 = v1
 			return Value{Type: TypeRecord1, UnsafePtr: unsafe.Pointer(&out)}
 		}
-		return orig
+		return RecordDict2(src.K0, k1, src.V0, v1)
 	case TypeRecord2, TypeRecord2Int32:
 		shape, f0, f1 := RecordFields2(orig)
 		if shape.K0 == k1 {
@@ -2192,7 +2317,7 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 			}
 			f1 = v1
 		} else {
-			return orig
+			return RecordDict3(shape.K0, shape.K1, k1, f0, f1, v1)
 		}
 		return RecordShape2(shape, f0, f1)
 	case TypeRecord3:
@@ -2219,7 +2344,7 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 			out.V2 = v1
 			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&out)}
 		}
-		return orig
+		return RecordDict4(src.K0, src.K1, src.K2, k1, src.V0, src.V1, src.V2, v1)
 	case TypeRecord4:
 		src := (*RecordData4)(orig.UnsafePtr)
 		if src.K0 == k1 {
@@ -2251,7 +2376,7 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 			out.V3 = v1
 			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&out)}
 		}
-		return orig
+		return RecordDict5(src.K0, src.K1, src.K2, src.K3, k1, src.V0, src.V1, src.V2, src.V3, v1)
 	case TypeRecord5:
 		src := (*RecordData5)(orig.UnsafePtr)
 		if src.K0 == k1 {
@@ -2290,7 +2415,7 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 			out.V4 = v1
 			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
 		}
-		return orig
+		return RecordSet(orig, k1, v1)
 	case TypeRecordData:
 		r := (*RecordData)(orig.UnsafePtr)
 		idx := -1
@@ -2300,7 +2425,10 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 				break
 			}
 		}
-		if idx < 0 || r.Vals[idx] == v1 {
+		if idx < 0 {
+			return RecordSet(orig, k1, v1)
+		}
+		if r.Vals[idx] == v1 {
 			return orig
 		}
 		newVals := make([]Value, len(r.Vals))
@@ -2309,32 +2437,42 @@ func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
 		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
 		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
 	}
-	return RecordUpdateDict(orig, []string{k1}, []Value{v1})
+	return RecordSet(orig, k1, v1)
 }
 
 func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 	switch orig.Type {
 	case TypeRecord2, TypeRecord2Int32:
 		shape, f0, f1 := RecordFields2(orig)
+		m1, m2 := true, true
 		if shape.K0 == k1 {
 			f0 = v1
 		} else if shape.K1 == k1 {
 			f1 = v1
+		} else {
+			m1 = false
 		}
 		if shape.K0 == k2 {
 			f0 = v2
 		} else if shape.K1 == k2 {
 			f1 = v2
+		} else {
+			m2 = false
 		}
-		return RecordShape2(shape, f0, f1)
+		if m1 && m2 {
+			return RecordShape2(shape, f0, f1)
+		}
 	case TypeRecord3:
 		clone := *(*RecordData3)(orig.UnsafePtr)
+		m1, m2 := true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
 			clone.V1 = v1
 		} else if clone.K2 == k1 {
 			clone.V2 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2342,10 +2480,15 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 			clone.V1 = v2
 		} else if clone.K2 == k2 {
 			clone.V2 = v2
+		} else {
+			m2 = false
 		}
-		return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 {
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecord4:
 		clone := *(*RecordData4)(orig.UnsafePtr)
+		m1, m2 := true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
@@ -2354,6 +2497,8 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 			clone.V2 = v1
 		} else if clone.K3 == k1 {
 			clone.V3 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2363,10 +2508,15 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 			clone.V2 = v2
 		} else if clone.K3 == k2 {
 			clone.V3 = v2
+		} else {
+			m2 = false
 		}
-		return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 {
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecord5:
 		clone := *(*RecordData5)(orig.UnsafePtr)
+		m1, m2 := true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
@@ -2377,6 +2527,8 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 			clone.V3 = v1
 		} else if clone.K4 == k1 {
 			clone.V4 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2388,36 +2540,48 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 			clone.V3 = v2
 		} else if clone.K4 == k2 {
 			clone.V4 = v2
+		} else {
+			m2 = false
 		}
-		return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 {
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecordData:
 		r := (*RecordData)(orig.UnsafePtr)
 		newVals := make([]Value, len(r.Vals))
 		copy(newVals, r.Vals)
+		m1, m2 := false, false
 		for j, rk := range r.Keys {
 			if rk == k1 {
 				newVals[j] = v1
+				m1 = true
 			}
 			if rk == k2 {
 				newVals[j] = v2
+				m2 = true
 			}
 		}
-		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
-		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+		if m1 && m2 {
+			newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+			return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+		}
 	}
-	return RecordUpdateDict(orig, []string{k1, k2}, []Value{v1, v2})
+	return RecordSetDict(orig, []string{k1, k2}, []Value{v1, v2})
 }
 
 func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 string, v3 Value) Value {
 	switch orig.Type {
 	case TypeRecord3:
 		clone := *(*RecordData3)(orig.UnsafePtr)
+		m1, m2, m3 := true, true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
 			clone.V1 = v1
 		} else if clone.K2 == k1 {
 			clone.V2 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2425,6 +2589,8 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V1 = v2
 		} else if clone.K2 == k2 {
 			clone.V2 = v2
+		} else {
+			m2 = false
 		}
 		if clone.K0 == k3 {
 			clone.V0 = v3
@@ -2432,10 +2598,15 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V1 = v3
 		} else if clone.K2 == k3 {
 			clone.V2 = v3
+		} else {
+			m3 = false
 		}
-		return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 && m3 {
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecord4:
 		clone := *(*RecordData4)(orig.UnsafePtr)
+		m1, m2, m3 := true, true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
@@ -2444,6 +2615,8 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V2 = v1
 		} else if clone.K3 == k1 {
 			clone.V3 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2453,6 +2626,8 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V2 = v2
 		} else if clone.K3 == k2 {
 			clone.V3 = v2
+		} else {
+			m2 = false
 		}
 		if clone.K0 == k3 {
 			clone.V0 = v3
@@ -2462,10 +2637,15 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V2 = v3
 		} else if clone.K3 == k3 {
 			clone.V3 = v3
+		} else {
+			m3 = false
 		}
-		return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 && m3 {
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecord5:
 		clone := *(*RecordData5)(orig.UnsafePtr)
+		m1, m2, m3 := true, true, true
 		if clone.K0 == k1 {
 			clone.V0 = v1
 		} else if clone.K1 == k1 {
@@ -2476,6 +2656,8 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V3 = v1
 		} else if clone.K4 == k1 {
 			clone.V4 = v1
+		} else {
+			m1 = false
 		}
 		if clone.K0 == k2 {
 			clone.V0 = v2
@@ -2487,6 +2669,8 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V3 = v2
 		} else if clone.K4 == k2 {
 			clone.V4 = v2
+		} else {
+			m2 = false
 		}
 		if clone.K0 == k3 {
 			clone.V0 = v3
@@ -2498,27 +2682,37 @@ func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 stri
 			clone.V3 = v3
 		} else if clone.K4 == k3 {
 			clone.V4 = v3
+		} else {
+			m3 = false
 		}
-		return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+		if m1 && m2 && m3 {
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+		}
 	case TypeRecordData:
 		r := (*RecordData)(orig.UnsafePtr)
 		newVals := make([]Value, len(r.Vals))
 		copy(newVals, r.Vals)
+		m1, m2, m3 := false, false, false
 		for j, rk := range r.Keys {
 			if rk == k1 {
 				newVals[j] = v1
+				m1 = true
 			}
 			if rk == k2 {
 				newVals[j] = v2
+				m2 = true
 			}
 			if rk == k3 {
 				newVals[j] = v3
+				m3 = true
 			}
 		}
-		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
-		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+		if m1 && m2 && m3 {
+			newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+			return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+		}
 	}
-	return RecordUpdateDict(orig, []string{k1, k2, k3}, []Value{v1, v2, v3})
+	return RecordSetDict(orig, []string{k1, k2, k3}, []Value{v1, v2, v3})
 }
 
 func RecordUpdate(orig Value, updates map[string]Value) Value {

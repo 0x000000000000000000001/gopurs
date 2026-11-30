@@ -7,7 +7,7 @@ import Prelude
 import Control.Monad.State (State, evalState, get, put)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (foldl, foldr)
+import Data.Foldable (any, foldl, foldr)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set as Set
@@ -33,9 +33,20 @@ optimize :: BackendModule -> BackendModule
 optimize mod = mod
   { bindings = map (\group -> group
       { bindings = map (\(Tuple name expr) ->
-          Tuple name (evalState (rewrite Map.empty Map.empty expr) (maximumLevel expr + 1))) group.bindings
+          if containsRecordBuilderOp expr then
+            Tuple name (evalState (rewrite Map.empty Map.empty expr) (maximumLevel expr + 1))
+          else
+            Tuple name expr) group.bindings
       }) mod.bindings
   }
+
+containsRecordBuilderOp :: NeutralExpr -> Boolean
+containsRecordBuilderOp (NeutralExpr syn) = case syn of
+  Var (Qualified (Just (ModuleName m)) (Ident n)) ->
+    (m == "Record.Builder" && (n == "copyRecord" || n == "unsafeInsert" || n == "unsafeModify" || n == "unsafeDelete" || n == "unsafeRename"))
+    || (m == "Record.Unsafe" && (n == "unsafeSet" || n == "unsafeDelete"))
+    || (m == "Record.Unsafe.Union" && n == "unsafeUnionFn")
+  _ -> any containsRecordBuilderOp syn
 
 type TypeEnv = Map.Map Level ExprType
 
@@ -68,7 +79,12 @@ freshLevel = do
 rewrite :: TypeEnv -> PendingBuilders -> NeutralExpr -> State Int NeutralExpr
 rewrite env pending expr@(NeutralExpr syn) = case syn of
   Typed ty inner -> do
-    mbEval <- tryEvalBuilderM env pending (Just ty) expr
+    let isLetOrWrapped = case inner of
+          NeutralExpr (Let _ _ _ _) -> true
+          NeutralExpr (Typed _ _) -> true
+          NeutralExpr (TypeApp _ _) -> true
+          _ -> false
+    mbEval <- if isLetOrWrapped then pure Nothing else tryEvalBuilderM env pending (Just ty) expr
     case mbEval of
       Just eval | eval.state.didFuse ->
         pure (wrapPrefix eval.prefix (materialize env (withResultType (Just ty) eval.state)))
@@ -187,18 +203,19 @@ tryEvalBuilderM env pending hintType expr@(NeutralExpr syn) = case syn of
         else pure Nothing
       Nothing -> do
         -- Non-builder Let inside a builder RHS (e.g. `let tmp = { tag: "v1" } in unsafeUnionFn tmp r`):
-        -- preserve the Let in prefix and continue evaluating the body.
+        -- only rewrite rhs if body actually evaluates to a builder (prevents O(2^N) re-traversal on deep Lets).
         if anyLevelUsed pending rhs then pure Nothing
         else do
-          rhs' <- rewrite env Map.empty rhs
-          let env' = recordLocalType env lvl rhs'
+          let env' = recordLocalType env lvl rhs
           mbBody <- tryEvalBuilderM env' pending hintType body
           case mbBody of
-            Just bodyEval -> pure (Just
-              { prefix: Array.cons { ident: mbId, level: lvl, value: rhs' } bodyEval.prefix
-              , state: bodyEval.state
-              , consumed: bodyEval.consumed
-              })
+            Just bodyEval -> do
+              rhs' <- rewrite env Map.empty rhs
+              pure (Just
+                { prefix: Array.cons { ident: mbId, level: lvl, value: rhs' } bodyEval.prefix
+                , state: bodyEval.state
+                , consumed: bodyEval.consumed
+                })
             Nothing -> pure Nothing
 
   App fn args | Just (Tuple mbId lvl) <- singleAbsParam fn, [ arg ] <- NEA.toArray args ->

@@ -132,7 +132,7 @@ writeGoExpr out goExpr = case goExpr of
       keysStr = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) props)
       writeGeneric o =
         let
-          out1 = emitMany o [ "gopurs_runtime.RecordUpdateDict(" ]
+          out1 = emitMany o [ "gopurs_runtime.RecordSetDict(" ]
           out2 = writeGoExpr out1 orig
           out3 = emitMany out2 [ ", []string{", keysStr, "}, []gopurs_runtime.Value{" ]
           out4 = writeExprArray out3 (map (\(Tuple _ v) -> v) props)

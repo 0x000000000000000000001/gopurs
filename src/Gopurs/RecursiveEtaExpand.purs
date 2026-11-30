@@ -139,11 +139,17 @@ isPureHoistable expr = case strip expr of
   CtorSaturated _ _ _ _ fields -> all (isPureHoistable <<< snd) fields
   _ -> false
 
-exprSize :: NeutralExpr -> Int
-exprSize (NeutralExpr syn) = case syn of
-  Typed _ inner -> exprSize inner
-  Syn.TypeApp inner _ -> exprSize inner
-  _ -> 1 + foldl (\n child -> n + exprSize child) 0 syn
+exprSizeCapped :: Int -> NeutralExpr -> Int
+exprSizeCapped limit = go 0
+  where
+  go acc _ | acc > limit = acc
+  go acc (NeutralExpr syn) = case syn of
+    Typed _ inner -> go acc inner
+    Syn.TypeApp inner _ -> go acc inner
+    _ -> foldl go (acc + 1) syn
+
+exprSizeExceeds :: Int -> NeutralExpr -> Boolean
+exprSizeExceeds limit expr = exprSizeCapped limit expr > limit
 
 mentionsAnyLevel :: Set.Set Level -> NeutralExpr -> Boolean
 mentionsAnyLevel targets (NeutralExpr syn) = case syn of
@@ -216,7 +222,7 @@ simplifyLet original mbIdent lvl rhs body =
     CtorSaturated ctor _ _ _ fields ->
       case tryElimDeadCtor lvl ctor fields body of
         Just eliminated -> eliminated
-        Nothing -> pure (NeutralExpr (Let mbIdent lvl rhs body))
+        Nothing -> pure (NeutralExpr (Let mbIdent lvl rhs (rewriteDeadCtor lvl ctor Map.empty body)))
     Let aId aLvl aVal aInner | isPureRhs aVal && canFloatLetRhs aInner -> do
       -- Float leading pure Let out of RHS with fresh level so dead-ctor & Case-of-Case cascade
       fl <- freshLevel
@@ -247,7 +253,7 @@ canFloatLetRhs = go 0
 -- directly into its sole non-closure application site, beta-reducing its args.
 tryInlineSingleUseLambda :: Level -> NeutralExpr -> NeutralExpr -> Maybe (State Int NeutralExpr)
 tryInlineSingleUseLambda target rhs body = do
-  guard (exprSize rhs <= 80)
+  guard (not (exprSizeExceeds 80 rhs))
   guard (not (hasRecursion rhs))
   guard (isPureLetLambda 0 rhs)
   let stats = analyzeSingleApp target false body
@@ -623,6 +629,7 @@ isTagMatchOn target body = case strip body of
 type RhsBranchStats =
   { ctorLeaves :: Int
   , otherLeaves :: Int
+  , ctorCounts :: Map.Map (Qualified Ident) Int
   , valid :: Boolean
   }
 
@@ -633,17 +640,21 @@ inspectRhsBranch depth expr
       Branch cases fb | NEA.length cases <= 3 ->
         let
           leafStats d e
-            | d > 12 = { ctorLeaves: 0, otherLeaves: 1, valid: false }
+            | d > 12 = { ctorLeaves: 0, otherLeaves: 1, ctorCounts: Map.empty, valid: false }
             | otherwise = case strip e of
-                CtorSaturated _ _ _ _ _ -> { ctorLeaves: 1, otherLeaves: 0, valid: true }
-                Fail _ -> { ctorLeaves: 0, otherLeaves: 0, valid: true }
+                CtorSaturated c _ _ _ _ ->
+                  { ctorLeaves: 1, otherLeaves: 0, ctorCounts: Map.singleton c 1, valid: true }
+                Fail _ ->
+                  { ctorLeaves: 0, otherLeaves: 0, ctorCounts: Map.empty, valid: true }
                 Let _ _ val inner | isPureRhs val -> leafStats (d + 1) inner
                 Branch subCases subFb | NEA.length subCases <= 3 ->
                   foldl (\acc (Pair _ b) -> merge acc (leafStats (d + 1) b)) (leafStats (d + 1) subFb) subCases
-                _ -> { ctorLeaves: 0, otherLeaves: 1, valid: true }
+                _ ->
+                  { ctorLeaves: 0, otherLeaves: 1, ctorCounts: Map.empty, valid: true }
           merge s1 s2 =
             { ctorLeaves: s1.ctorLeaves + s2.ctorLeaves
             , otherLeaves: s1.otherLeaves + s2.otherLeaves
+            , ctorCounts: Map.unionWith (+) s1.ctorCounts s2.ctorCounts
             , valid: s1.valid && s2.valid
             }
           total = foldl (\acc (Pair _ b) -> merge acc (leafStats (depth + 1) b)) (leafStats (depth + 1) fb) cases
@@ -651,15 +662,33 @@ inspectRhsBranch depth expr
       Let _ _ val inner | isPureRhs val -> inspectRhsBranch (depth + 1) inner
       _ -> Nothing
 
+caseOfCaseAddedNodes :: RhsBranchStats -> NeutralExpr -> Int
+caseOfCaseAddedNodes stats body = case strip body of
+  Branch cases fb ->
+    let
+      armAdded acc (Pair cond armBody) =
+        if acc > 120 then acc
+        else case strip cond of
+          PrimOp (Op1 (OpIsTag c) _) ->
+            let uses = fromMaybe 0 (Map.lookup c stats.ctorCounts) + stats.otherLeaves
+            in if uses > 1 then acc + (uses - 1) * exprSizeCapped 121 armBody else acc
+          _ -> acc + 121
+      fbAdded =
+        if stats.otherLeaves > 1 then (stats.otherLeaves - 1) * exprSizeCapped 121 fb
+        else 0
+    in foldl armAdded fbAdded cases
+  _ -> 121
+
 tryFuseCaseOfCase :: Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> Maybe (State Int NeutralExpr)
 tryFuseCaseOfCase mbIdent target rhs body = do
-  guard (not (hasRecursion body))
   guard (isTagMatchOn target body)
+  guard (not (exprSizeExceeds 1200 body))
+  guard (not (hasRecursion body))
   stats <- inspectRhsBranch 0 rhs
-  -- Prevent code blowup: allow at most 1 non-constructor leaf unless body is tiny
-  guard (stats.otherLeaves <= 1 || exprSize body <= 45)
-  -- Also require total branches fused to be reasonable
   guard (stats.ctorLeaves + stats.otherLeaves <= 10)
+  guard (stats.otherLeaves <= 2)
+  -- Strictly bound net AST duplication across all constructor arms and fallback
+  guard (caseOfCaseAddedNodes stats body <= 120)
   pure (pushIntoRhs mbIdent target body rhs)
 
 pushIntoRhs :: Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> State Int NeutralExpr
@@ -679,13 +708,14 @@ pushIntoRhs mbIdent target body rhs = case strip rhs of
       inner'' <- applyToLeaf inner'
       pure (NeutralExpr (Let id' l' val' inner''))
     Branch _ _ -> pushIntoRhs mbIdent target body leaf
-    CtorSaturated ctor _ _ _ _ -> do
-      freshBody <- freshen body
-      case selectMatchingBranch target ctor freshBody of
+    CtorSaturated ctor _ _ _ _ ->
+      case selectMatchingBranch target ctor body of
         Just (Tuple true _) -> pure leaf
-        Just (Tuple false selected) ->
-          simplifyLet selected mbIdent target leaf selected
-        Nothing ->
+        Just (Tuple false selected) -> do
+          freshSelected <- freshen selected
+          simplifyLet freshSelected mbIdent target leaf freshSelected
+        Nothing -> do
+          freshBody <- freshen body
           simplifyLet leaf mbIdent target leaf freshBody
     _ -> do
       freshBody <- freshen body
@@ -1166,7 +1196,7 @@ inlineSingleUseDestructuredHelpers mod =
       else Array.mapMaybe (\(Tuple name expr) ->
         if Map.member name mod.foreign then Nothing
         else if fromMaybe 0 (Map.lookup name varCounts) /= 1 then Nothing
-        else if hasRecursion expr || exprSize expr > 300 then Nothing
+        else if hasRecursion expr || exprSizeExceeds 300 expr then Nothing
         else
           let peeled = peelOuterAbs expr
           in if Array.null peeled.params || not (hasCtorBranch 0 peeled.body) then Nothing
