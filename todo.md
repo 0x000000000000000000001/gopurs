@@ -1,60 +1,53 @@
-# Plan — Phase 8 : Performance Applicative (`Application`, `Extended`, `Comptime`) & Graduation Stable
+# Plan — Phase 9 : Correctifs de sûreté (`ValueToAny`, `Data.Enum`) & Élimination des `interface{}` dans les ports FFI `gopurs-*`
 
-> **Statut** : **Terminé** (2026-11-29 / 2026-11-30). **Extended (5/5)** et **Application (6/6)** gradués **Stable** dans `altbak.pub/README.md`, zéro régression sur les **79/79 Stable** Core + Lib, `b8x` **287/287** tests verts, toutes suites `gopurs` + bibliothèques `-race` vertes.
+> **Origine** : Audit externe (suite à la discussion Discourse) croisé avec l'état réel de la base locale post-Phase 8. Les gros points déjà réglés en Phases 5–8 (`Data.Array.ST` alias `unsafeFreeze` + `splice` clampé, `IntMul` chemin rapide entier, `Ord*Impl` scalaires `[T any]`, intrinsics `Effect`/`ST`) ne sont pas répétés ici ; ce plan couvre uniquement les **points encore réellement ouverts** dans le code local.
 
 ---
 
-## Chantier 8.1 — Remesure complète (baseline Phase 7) & mise à jour `README.md`
-- [x] **8.1.1 — Table Application** : recompilé et remesuré `CST` (corpus `107,68 ms` / `1,72x`, fixture `15,12 ms` / `1,62x`), `tidy` (1× `22,21 ms` / `1,47x`, 10× `222,18 ms` / `0,70x`), `b8x` (287 tests `11,42 s` / `1,09x`), et complété avec `gopurs (gopurs-aff)` self-hosted (`8,54 s` vs JS `44,72 s` = `0,19x /JS`).
-- [x] **8.1.2 — Table Extended** : remesuré `File I/O`, `STArray Operations`, `String Operations` (`513,29 μs` / `2,00x`), `Aff Operations`, `Parallelism` (`./bin/run --x`).
-- [x] **8.1.3 — Rewrite / `sfpurs-expression-language`** : remesuré (`181,93 ms` vs JS `553,48 ms` = `0,33x /JS`), tables `Compilation times` conservées.
-- [x] **8.1.4 — Baseline Phase 7 publiée et archivée** dans `altbak.pub/var/benchmark/phase8-baseline-20261129/`.
+## Chantier 9.1 — Correctifs de sûreté (runtime & `Data.Enum`)
+- [ ] **9.1.1 — `ValueToAny` sur `TypeFloat`** (`gopurs/runtime/runtime.go:3681-3693`)
+  - Remplacer `case TypeFloat: return *(*float64)(val.UnsafePtr)` (qui déréférence `nil` depuis le passage aux floats inline dans `IntVal`) par `return val.FloatVal()` — ou supprimer `ValueToAny` s'il n'est requis par aucun contrat FFI/externe (0 appelant actuel dans `gopurs/`).
+  - Ajouter un test unitaire runtime (`runtime/*_test.go`) couvrant `ValueToAny` sur `Int`, `Float` (y compris `-0.0`, `NaN`, `±Inf`), `String`, `Bool` si la fonction est conservée.
+- [ ] **9.1.2 — `Data.Enum` (`FromCharCode` / `ToCharCode`) & surrogates UTF-16** (`gopurs-enums/src/Data/Enum.go`)
+  - Remplacer `string(rune(c))` / `int([]rune(c)[0])` qui remplacent les surrogates UTF-16 isolés (`0xD800..0xDFFF`) par `U+FFFD` (`65533`) au lieu de `55296..57343` (et paniquent sur chaîne vide) par un encodage/décodage **WTF-8** aligné avec le reste du runtime (`Data.String.CodeUnits`, encodage 3 octets `0xed 0xa0..0xbf 0x80..0xbf`).
+  - Auditer au passage `gopurs-strings/src/Data/String/Unsafe.go` (`CharAt`, `Char`) pour garantir la même cohérence WTF-8.
+  - Ajouter un test de parité JS/Go dédié couvrant ASCII, BMP, hors-BMP (`> 0xFFFF`), surrogates isolés (`0xD800`, `0xDFFF`), et bornes `0x0000` / `0x10FFFF`.
 
-## Chantier 8.2 — Profilage empirique `pprof` (CPU + heap/allocs) multi-applications
-- [x] **8.2.1 — Profilage `CST` (corpus) & `tidy` (10×)** : CPU + `alloc_objects`/`alloc_space` + vue `GOGC=800` → identifié les hotspots réels : `RecordShape2` (`{column, line}`), `Rebox` O(N) sur `Tuple (Array (StructPointer|Record))`, `Dodo.go__print` (arbres ADT imbriqués), `apply2Slow` (workers locaux multi-args curried), `Data.String.Regex` fallback `regexp2`, `Data.Map.Internal` `fromMapVal` / `Ord` custom, `Box[string]` FFI.
-- [x] **8.2.2 — Profilage `b8x` & `Extended / String Operations`** : identifié `Regex.replace` / `split` + `Array.length (split ...)` + `take` codepoints/codeunits + `Unsafe.Coerce` boxing.
-- [x] **8.2.3 — Profilage `gopurs-native` self-hosted** : validé le profil PBO/emit (`8,54 s` → `8,35 s`, `0,18x /JS`, 5,5× plus rapide que Node/V8).
-- [x] **8.2.4 — Synthèse hiérarchisée** des leviers 100 % généralistes.
+---
 
-## Chantier 8.3 — Benchmarks diagnostiques ciblés (miroir des hotspots `pprof`)
-- [x] **8.3.1 — Suite `phase8-diag` (4 méso-benchmarks JS vs Go)** :
-  - `diag1_parser_cps` (combinateur CPS / backtracking) : `8,79 ms` (`2,33x`, `367k` allocs) → `6,86 ms` (`1,88x`, `248k` allocs)
-  - `diag2_doc_tree_stack` (pretty-printer / pile ADT) : `14,27 ms` (`1,00x`, `1,97M` allocs) → **`10,18 ms` (`0,73x`, `1 816` allocs = ×1 083 moins d'allocs)**
-  - `diag3_regex_lexer_replace` (regex lexer + replace) : `0,79 ms` (`4,36x`) → **`0,10 ms` (`0,55x`, ×7,9)**
-  - `diag4_ordmap_coerce_unfold` (`OrdMap` custom + `unsafeCoerce` + `unfoldr`) : `58,29 ms` (`6,57x`, `189 MB`) → **`9,21 ms` (`1,04x`, `3,37 MB`, ×6,3 et ×56 moins de RAM)**
+## Chantier 9.2 — Élimination des `interface{}` / `[]interface{}` dans les ports FFI chauds
+> **Constat mesuré** : 643 occurrences d'`interface{}` subsistent dans `gopurs-*/src/*.go`. Les intrinsics compilateur court-circuitent les sites monomorphes (micro-benchmarks), mais les appels polymorphiques et d'ordre supérieur dans les vraies applications (`CST`, `tidy`, `b8x`, `gopurs`) passent encore par ces ports et paient 24 o d'allocation + copie de slice `[]interface{}` à chaque franchissement.
 
-## Chantier 8.4 — Passes généralistes compilateur & runtime (guidées par `pprof`)
-- [x] **8.4.1 — Densité mémoire ADT, Records & Tableaux** :
-  - `TypeRecord2Int32` (tag `44`) : records à 2 `int32` empaquetés en valeur (`0` alloc tas, `0` scan GC) → `-10,4 ms` / `-9,6 %` mallocs/iter sur `CST`.
-  - `SlabLoops.purs` : slab différé (`cap=1 → 4 → 8...`) + extraction récursive d'arbres `GoConstructor` / `GoBoxStructPointer` imbriqués.
-  - `SharedContainerLayout.purs` : effacement de `Tuple` contenant `Array (StructPointer|Record)` en `[Value, Value]` (supprime les `Rebox` O(N) = `-2,46M` allocs dans `CST`).
-  - `Array1..4` (allocation unique fusionnée `{hdr; elems}` ABI-compatible `*[]Value`) + `Int32Array`/`IntArray`/`StringArray`/`FloatArray` sans en-tête (`IntVal=len`, `UnsafePtr=SliceData`) + `ValueSlice`/`Int32Slice`/`Int64Slice`/`StringSlice`/`Float64Slice`/`ArrayLength` inlinables.
-  - `GoConversions/Rebox.purs` : annulation `Rebox_{B->A}(Rebox_{A->B}(x)) → x` + propagation `mbExpectedGoType` (`CallExprs`, `ModuleWorkers`, `MutualTailRec`, `PrivateSTRegions`, `BindingExprs`).
-  - `ArrayOps.purs` : suppression du `cap=64` codé en dur dans `unfoldr`.
-- [x] **8.4.2 — Budget d'inlining Go, `Fail[T]`, `StructGetters` & Dictionnaires fermés** :
-  - `runtime.Fail[T]` (`//go:noinline`) dans `ControlExprs.purs`.
-  - `ModuleDeclarations.purs` : `StructGetters` zéro allocation (`c.Vi` direct).
-  - `ClosedDictionaries.purs` + `Admission.purs` : inférence et hoisting des applications monomorphes importées, avec protection d'`eq (eqArray eq<Scalar>)` pour préserver `ArrayEquality` SIMD.
-  - `FfiBridge/Values.purs` : `Str`/`Bool`/`Float`/`StringArray`/`FloatArray` directs (élimine `Box[string]`).
-  - `ArrayIntrinsics/Index.purs` : `Maybe` déboxé (`TypeStructValue`).
-- [x] **8.4.3 — Closures, Lambda Lifting, `MapOps` & `UnsafeCoerce`** :
-  - `LocalWorkers.purs` : `Func2..Func10` pour les workers locaux multi-arguments + **Lambda Lifting** (`liftNonRecursive`) des workers non-échappants (`≤ 8` captures concrètes).
-  - `MapOps.purs` : `LookupCmp`/`InsertCmp`/`DeleteCmp` directs sur `Ord` custom + garde de sûreté `isPureAdtMap` (compatibilité 100 % avec `purescript-ordered-collections` upstream ADT pur, ex. `b8x`).
-  - `gopurs-unsafe-coerce/src/Unsafe/Coerce.go` : identité `Value → Value` sans boxing tas.
-- [x] **8.4.4 — Strings, Regex & Runtime** :
-  - `gopurs-strings/src/Data/String/Regex.go` : support `(?:...)` + `/u` `\p{Lu,Ll,L,N,Nd,P,S,Z,Zs}` en DFA ASCII + `searchDFA` + `ReplaceFast` + `TestFast`.
-  - `StringOps.purs` + `RegexMatchProjection.purs` + `runtime.go` : `ConcatString3/4`, `StringSplitLength`, `StringTakeCPFast`, `StringTakeCU`, `RegexReplace`, `RegexTest`, projection `Regex.match` → `Regex.test`, `RecordUpdate1/2/3` avec no-op zéro alloc.
+- [ ] **9.2.1 — Vague 1 : `gopurs-prelude` & `gopurs-foldable-traversable` (cœur polymorphique)**
+  - `gopurs-prelude/src/Data/Functor.go` : `ArrayMap` → `gopurs_runtime.Value` / `ArrayValues` (sans `[]interface{}`).
+  - `gopurs-prelude/src/Data/Ord.go` : `OrdArrayImpl` → `gopurs_runtime.Value` (élimine la conversion `[]interface{}` sur `ordArray` de types composites).
+  - `gopurs-prelude/src/Data/Show.go` : `ShowArrayImpl`.
+  - `gopurs-prelude/src/Control/Apply.go` (`ArrayApply`), `Control/Extend.go` (`ArrayExtend`).
+  - `gopurs-prelude/src/Record/Unsafe.go` : `UnsafeHas`, `UnsafeGet`, `UnsafeSet`, `UnsafeDelete` → `gopurs_runtime.Value` direct (`RecordGet`/`RecordSet`/etc., sans détour `interface{}`).
+  - `gopurs-prelude/src/Data/Symbol.go` & `Data/Reflectable.go` : `UnsafeCoerce` → identité `Value -> Value` (comme `gopurs-unsafe-coerce`).
+  - `gopurs-foldable-traversable/src/Data/Foldable.go` : `FoldlArray`, `FoldrArray`.
+  - `gopurs-foldable-traversable/src/Data/FunctorWithIndex.go` : `MapWithIndexArray` (chaud dans `b8x` et `CST`).
+- [ ] **9.2.2 — Vague 2 : `gopurs-arrays` & `gopurs-unfoldable`**
+  - `gopurs-arrays/src/Data/Array.go` (11 fonctions : `Length`, `UnconsImpl`, `IndexImpl`, `Reverse`, `SliceImpl`, `ScanlImpl`, `ScanrImpl`, `PartitionImpl`, etc.) → `gopurs_runtime.Value` / `ArrayLength` / `ArrayAccess` / `ArrayValues` (zéro alloc sur `Length`/`IndexImpl`/`SliceImpl`, support natif des tableaux scalaires `Int32Array`/`StringArray`/`FloatArray`).
+  - `gopurs-arrays/src/Data/Array/NonEmpty/Internal.go` (`Foldr1Impl`, `Foldl1Impl`, `Traverse1Impl`).
+  - `gopurs-unfoldable/src/Data/Unfoldable.go` (`UnfoldrArrayImpl`) & `Data/Unfoldable1.go` (`Unfoldr1ArrayImpl`) → `[T any]` / `gopurs_runtime.Value` (0 alloc de conversion par étape).
+- [ ] **9.2.3 — Vague 3 : `gopurs-effect`, `gopurs-functions`, `gopurs-nullable` & `gopurs-ordered-collections`**
+  - `gopurs-effect/src/Effect.go` (`PureE`, `BindE`, `UntilE`, `WhileE`, `ForE`, `ForeachE`) & `Effect/Unsafe.go` (`UnsafePerformEffect`) → `gopurs_runtime.Value` / callbacks `func(Value) Value` directs.
+  - `gopurs-functions/src/Data/Function/Uncurried.go` (`MkFn0`, `RunFn0`) & `gopurs-nullable/src/Data/Nullable.go` (`NotNull`).
+  - `gopurs-ordered-collections/src/Data/Map/Internal.go` (22 fonctions) : migrer les signatures `interface{}` vers `gopurs_runtime.Value` en préservant strictement le contrat testé par `node test/native-map.mjs --race` et `build:native`.
+- [ ] **9.2.4 — Vague 4 (optionnelle / selon profil `b8x`) : `gopurs-foreign`, `gopurs-argonaut-core`, `gopurs-yoga-json`, `gopurs-aff`**
+  - Auditer si `GeneralBracket` (`gopurs-aff`), `From*`/`Stringify*` (`argonaut-core`) et `Foreign` bénéficient d'une migration `Value` sans casser les tests `b8x` (287/287) ni `test:ffi`.
 
-## Chantier 8.5 — Vérification complète, campagnes finales & graduation **Stable**
-- [x] **8.5.1 — Non-régression & tests complets** :
-  - `runtime`: `go test -race -count=1 .` PASS + `GOARCH=amd64` PASS.
-  - `gopurs-ordered-collections`: `node test/native-map.mjs --race` PASS.
-  - `gopurs-strings`: `regex-native.mjs` (1 236 cas) PASS + `regex-cst.mjs` (13 613 cas) PASS.
-  - `gopurs`: `build:native` PASS, `test:identity` (8/8), `test:ffi` (39/39), `test:cli` (33/33), `test:profiles` (12/12), `test:cache` (6/6 `-race`) — **100 % PASS**.
-  - `b8x`: **287/287 tests PASS** (×3 runs).
-  - **79/79 Stable Core + Lib**: **zéro régression** vérifié (`Core 14`: `1,69 ms`, `Lib 62`: `0,79 ms`, `ArrayIndexing`: `0,50–0,57 ns/accès`, `JsonTypedAst`: `13,50 ms`, `JsonDecoding`: `1,19 ms`).
-- [x] **8.5.2 — Campagnes finales isolées** (après cooldown thermique 20 s, archivées dans `altbak.pub/var/benchmark/go-phase8-20261129/`) :
-  - **Extended (5/5)** : `String Operations` `513,29 μs` (`2,00x`) → **`85,83 μs` (`0,33x /JS`, ×6,0)** ; `STArray` `0,13 μs` → **`0,083 μs` (`0,090x /JS`)** ; `Aff` `10,62 ms` → **`10,25 ms` (`1,01x /JS`)** ; `μ/JS` `0,83x` → **`0,50x`**, `Q₂/JS` `0,91x` → **`0,33x`**, `Q₄/JS` `2,00x` → **`1,01x`**, `G/JS` `0,41x` → **`0,27x`**.
-  - **Application (6/6)** : `CST (corpus)` `107,68 ms` (`1,72x`) → **`80,01 ms` (`1,23x /JS`)** ; `CST (fixture)` `15,12 ms` (`1,62x`) → **`11,89 ms` (`1,24x /JS`)** ; `tidy (1×)` `22,21 ms` (`1,47x`) → **`19,70 ms` (`1,21x /JS`)** ; `tidy (10×)` `222,18 ms` (`0,70x`) → **`178,98 ms` (`0,55x /JS`)** ; `b8x (287 tests)` **`12,00 s` (`1,15x /JS`)** ; `gopurs (gopurs-aff)` `8,54 s` (`0,19x`) → **`8,35 s` (`0,18x /JS`, sha256 identique)** ; `μ/JS` `1,13x` → **`0,93x`**, `Q₄/JS` `1,72x` → **`1,24x`**, `G/JS` `0,92x` → **`0,77x`**.
-  - **`sfpurs-expression-language`** : `182,82 ms` vs JS `589,70 ms` (**`0,31x /JS`**, ×3,23).
-- [x] **8.5.3 — Publication & graduation Stable** dans `altbak.pub/README.md` (`Extended` 5/5 et `Application` 6/6 gradués **Stable**).
+---
+
+## Chantier 9.3 — Validation, impact applicatif & non-régression
+- [ ] **9.3.1 — Suites de tests complètes**
+  - `gopurs/runtime` (`go test -race -count=1 .` + `GOARCH=amd64`).
+  - Nouveaux tests `Data.Enum` (parité JS/Go sur surrogates) et `ValueToAny`.
+  - `gopurs-ordered-collections` (`node test/native-map.mjs --race`) et `gopurs-strings` (`regex-native.mjs` + `regex-cst.mjs`).
+  - Bootstrap `npm run build` + `npm run build:native`, puis `test:identity`, `test:ffi`, `test:cli`, `test:profiles`, `test:cache`.
+  - `b8x` : **287/287 tests PASS**.
+- [ ] **9.3.2 — Mesure empirique d'impact (après cooldown thermique 20 s)**
+  - Vérifier zéro régression sur les **79/79 Stable Core + Lib** et **5/5 Stable Extended**.
+  - Remesurer **Application** (`CST` corpus/fixture, `tidy` 1×/10×, `b8x`, `gopurs (gopurs-aff)`) + `pprof` `alloc_objects` pour quantifier le gain réel de la suppression des `interface{}` FFI.
+  - Mettre à jour `altbak.pub/README.md` si des améliorations significatives sont confirmées.
