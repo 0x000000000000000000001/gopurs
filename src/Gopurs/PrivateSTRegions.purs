@@ -17,7 +17,7 @@ import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident, ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (Ident, Literal(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(..), Level, Pair(..))
 
@@ -217,7 +217,11 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
     LetValue ident level value body -> continue ident level (pureValue nextId value) body
     NewRef level initial body ->
       let
-        result = pureValue nextId initial
+        initCtx = case unwrapTcoExpr initial of
+          CtorSaturated _ _ _ _ _ -> (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+          Lit (LitRecord _) -> (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+          _ -> childContext context Nothing
+        result = translate initCtx nextId initial
         ty = case result.exprType of
           TypeString -> TypeString
           TypeBool -> TypeBool
@@ -238,7 +242,11 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
     ReadRef level -> localResult level
     WriteRef level expression ->
       let target = cell level
-          result = pureValue nextId expression
+          writeCtx = case target.goType, unwrapTcoExpr expression of
+            TypeValue, CtorSaturated _ _ _ _ _ -> (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+            TypeValue, Lit (LitRecord _) -> (childContext context Nothing) { mbExpectedGoType = Just TypeValue }
+            _, _ -> childContext context Nothing
+          result = translate writeCtx nextId expression
       in { stmts: result.stmts <> StmtLeaf (GoMutate target.name
             (coerceGoExpr codegenStateRef modNameStr result.expr result.exprType target.goType))
          , expr: GoVar target.name, exprType: target.goType, nextId: result.nextId }
@@ -271,7 +279,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
                , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
                    [ GoVar name, rawGo "gopurs_runtime.Value{}" ]
                , exprType: TypeValue, nextId: result.nextId + 1 } }
-        prepare start action = { before: StmtEmpty, result: generate translate context locals start action }
+        prepare start stepAction = { before: StmtEmpty, result: generate translate context locals start stepAction }
         testPlan = prepare nextId condition
         bodyPlan = prepare testPlan.result.nextId body
         test = testPlan.result

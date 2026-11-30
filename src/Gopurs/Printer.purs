@@ -211,7 +211,7 @@ writeGoExpr out goExpr = case goExpr of
         let
           out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
           out2 = writeGoExpr out1 orig
-          out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " {\nreturn " ]
+          out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " && origVal.Type != gopurs_runtime.TypeRecord2Int32 {\nreturn " ]
           out4 = writeFallback out3
           out5 = emit out4 "\n}\nkeys, v0, v1 := gopurs_runtime.RecordFields2(origVal)\n"
           out6 = writeJoined "\n"

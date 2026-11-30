@@ -43,13 +43,13 @@ import Gopurs.CallArguments as CallArguments
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, LoopTarget, TranslateExpr, StmtTree(..), childContext)
+import Gopurs.ExprContext (ExprContext, ExprResult, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
 
@@ -124,15 +124,23 @@ application translate context nextId expression =
           in case ArrayIntrinsics.recognize ArrayIntrinsics.Curried context.modNameStr target (Array.length args) of
             Just intrinsic ->
               ArrayIntrinsics.emitCurried translate context nextId fn args intrinsic
-            Nothing -> case directFunction context target (Array.length args) of
-              Just info ->
-                let translated = directArguments translate context nextId info.fArgs args
+            Nothing -> case liftedFunction context target (Array.length args) of
+              Just lifted ->
+                let translated = directArguments translate context nextId lifted.fArgs args
                     remFnTy = case extractExprFuncType (getExprType fn) of
-                      Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
+                      Just sig | lifted.arity <= Array.length sig.fArgs -> functionResultAfter lifted.arity sig
                       _ -> Any
-                    remArgTys = map getExprType (Array.drop info.arity args)
-                in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
-              Nothing -> curriedCall translate context nextId fn args
+                    remArgTys = map getExprType (Array.drop lifted.arity args)
+                in nativeCallWithPrefix context (GoRef lifted.ref) lifted.captures lifted.fArgs lifted.fRet lifted.arity remFnTy remArgTys translated
+              Nothing -> case directFunction context target (Array.length args) of
+                Just info ->
+                  let translated = directArguments translate context nextId info.fArgs args
+                      remFnTy = case extractExprFuncType (getExprType fn) of
+                        Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
+                        _ -> Any
+                      remArgTys = map getExprType (Array.drop info.arity args)
+                  in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
+                Nothing -> curriedCall translate context nextId fn args
 
 scalarFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 scalarFold translate context nextId fn args = case CodePointFold.emit translate context nextId fn args of
@@ -192,6 +200,8 @@ directArguments translate context@{ codegenStateRef, modNameStr } nextId expecte
             _, _ -> false
           argExpectedGo = case Array.index expected index of
             Just t@(TypeFunc _ _) -> Just t
+            Just TypeValue | isConstructedComposite arg -> Just TypeValue
+            Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
             _ -> if preserveBoxedString then Just TypeValue else Nothing
           argCtx = (childContext context Nothing)
             { mbExpectedGoType = argExpectedGo }
@@ -204,6 +214,14 @@ directArguments translate context@{ codegenStateRef, modNameStr } nextId expecte
           })
       { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId }
       (Array.mapWithIndex Tuple args)
+
+liftedFunction :: ExprContext -> Maybe CallTarget -> Int -> Maybe LiftedLocal
+liftedFunction { liftedLocals } target count = do
+  { mbMod, name } <- target
+  if mbMod /= Nothing then Nothing
+  else do
+    lifted <- Map.lookup name liftedLocals
+    if count >= lifted.arity && lifted.arity >= 1 then Just lifted else Nothing
 
 -- A direct worker must be saturated; partial calls retain the boxed path.
 directFunction :: ExprContext -> Maybe CallTarget -> Int -> Maybe FunctionInfo
@@ -235,7 +253,7 @@ curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId f
         recordCallbackCall translate context resFn args
       _ ->
         let
-          translated = CallArguments.translate translate context (Just Any) { stmts: resFn.stmts, nextId: resFn.nextId } args
+          translated = translateBoxedComposites translate context (Just Any) { stmts: resFn.stmts, nextId: resFn.nextId } args
           boxedArgs = CallArguments.boxRemaining context 0 translated
           applyFn = if FunctionFusion.isIntEndoIteratorCall (getExprType fn) (map getExprType args)
             then applyBoxedIter
@@ -277,10 +295,13 @@ recordCallbackCall translate context@{ codegenStateRef, modNameStr } fn args =
 -- Coerce the native prefix and apply any surplus arguments to its boxed
 -- result. Boxing surplus arguments stays before prefix coercion, as before.
 nativeCall :: ExprContext -> GoExpr -> Array GoType -> GoType -> Int -> ExprType -> Array ExprType -> Arguments -> ExprResult
-nativeCall context@{ codegenStateRef, modNameStr } fn expected ret arity remFnTy remArgTys args =
+nativeCall context fn = nativeCallWithPrefix context fn []
+
+nativeCallWithPrefix :: ExprContext -> GoExpr -> Array GoExpr -> Array GoType -> GoType -> Int -> ExprType -> Array ExprType -> Arguments -> ExprResult
+nativeCallWithPrefix context@{ codegenStateRef, modNameStr } fn prefix expected ret arity remFnTy remArgTys args =
   let
     remaining = CallArguments.boxRemaining context arity args
-    callArgs = CallArguments.coercePrefixBorrow context arity expected args
+    callArgs = prefix <> CallArguments.coercePrefixBorrow context arity expected args
     call = GoCall fn callArgs
     applyFn = if FunctionFusion.isIntEndoIteratorCall remFnTy remArgTys then applyBoxedIter else applyBoxed
     expr = if Array.null remaining then call else applyFn (boxGoExpr codegenStateRef modNameStr call ret) remaining
@@ -341,8 +362,12 @@ uncurriedCall :: TranslateExpr -> ExprContext -> Int -> Int -> TcoExpr -> Array 
 uncurriedCall translate context@{ codegenStateRef, modNameStr } maxArity nextId fn args =
   let
     resFn = translate (childContext context Nothing) nextId fn
-    translated = CallArguments.translate translate context Nothing { stmts: resFn.stmts, nextId: resFn.nextId } args
     len = Array.length args
+    translated = case resFn.exprType of
+      TypeFunc fArgs _ | Array.length fArgs == len ->
+        CallArguments.translate translate context Nothing { stmts: resFn.stmts, nextId: resFn.nextId } args
+      _ ->
+        translateBoxedComposites translate context Nothing { stmts: resFn.stmts, nextId: resFn.nextId } args
     goFuncName = if len >= 2 && len <= maxArity then "UncurriedApp" <> show len else "UncurriedApp"
     expr = case resFn.exprType of
       TypeFunc fArgs fRet | Array.length fArgs == len ->
@@ -376,6 +401,8 @@ tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedEx
         let
           argExpectedGo = case Array.index target.goTypes index of
             Just t@(TypeFunc _ _) -> Just t
+            Just TypeValue | isConstructedComposite arg -> Just TypeValue
+            Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
             _ -> Nothing
           result = translate ((childContext context Nothing) { mbExpectedGoType = argExpectedGo }) acc.nextId arg
         in
@@ -403,3 +430,26 @@ tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedEx
     , exprType: expectedGoType
     , nextId: translated.nextId
     }
+
+isConstructedComposite :: TcoExpr -> Boolean
+isConstructedComposite arg = case unwrapTcoExpr arg of
+  CtorSaturated _ _ _ _ _ -> true
+  Lit (LitRecord _) -> true
+  _ -> false
+
+translateBoxedComposites :: TranslateExpr -> ExprContext -> Maybe ExprType -> { stmts :: StmtTree, nextId :: Int } -> Array TcoExpr -> Arguments
+translateBoxedComposites translate context expected initial args =
+  Array.foldl
+    (\acc arg ->
+      let
+        argCtx = (childContext context expected)
+          { mbExpectedGoType = if isConstructedComposite arg then Just TypeValue else Nothing }
+        result = translate argCtx acc.nextId arg
+      in
+        { stmts: acc.stmts <> result.stmts
+        , exprs: Array.snoc acc.exprs result.expr
+        , exprTypes: Array.snoc acc.exprTypes result.exprType
+        , nextId: result.nextId
+        })
+    { stmts: initial.stmts, exprs: [], exprTypes: [], nextId: initial.nextId }
+    args

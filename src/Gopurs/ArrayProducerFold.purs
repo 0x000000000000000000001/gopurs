@@ -197,12 +197,12 @@ emit translate context nextId descriptor producer = do
           [ GoAssign baseName (GoVar inputName) ] <> render { target: baseName, kind: SrcValue }
         _ ->
           [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-              ([ GoAssign (baseName <> "_i32") (rawGo ("*(*[]int32)(" <> inputName <> ".UnsafePtr)")) ]
+              ([ GoAssign (baseName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
                 <> render { target: baseName <> "_i32", kind: SrcInt32 })
               [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                  ([ GoAssign (baseName <> "_i") (rawGo ("*(*[]int64)(" <> inputName <> ".UnsafePtr)")) ]
+                  ([ GoAssign (baseName <> "_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
                     <> render { target: baseName <> "_i", kind: SrcInt64 })
-                  ([ GoAssign (baseName <> "_v") (rawGo ("*(*[]gopurs_runtime.Value)(" <> inputName <> ".UnsafePtr)")) ]
+                  ([ GoAssign (baseName <> "_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
                     <> render { target: baseName <> "_v", kind: SrcValue })
               ]
           ]
@@ -624,11 +624,11 @@ emit translate context nextId descriptor producer = do
         , GoForRange ("_, " <> subName <> " := range " <> outerName)
             [ GoIfElse (rawGo (subName <> ".UnsafePtr == nil")) [ rawGo "continue" ] []
             , GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                ([ GoAssign sub32 (rawGo ("*(*[]int32)(" <> subName <> ".UnsafePtr)")) ]
+                ([ GoAssign sub32 (rawGo ("gopurs_runtime.Int32Slice(" <> subName <> ")")) ]
                   <> concatLoop { target: sub32, kind: SrcInt32 } "laneM32" (Just (GoVar offsetName)) (GoVar offsetName)
                   <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub32 ])) ])
                 [ GoIfElse (rawGo (subName <> ".Type == gopurs_runtime.TypeIntArray"))
-                    ([ GoAssign sub64 (rawGo ("*(*[]int64)(" <> subName <> ".UnsafePtr)")) ]
+                    ([ GoAssign sub64 (rawGo ("gopurs_runtime.Int64Slice(" <> subName <> ")")) ]
                       <> concatLoop { target: sub64, kind: SrcInt64 } "laneM64" (Just (GoVar offsetName)) (GoVar offsetName)
                       <> [ GoMutate offsetName (GoBinOp "+" (GoVar offsetName) (GoCall (GoVar "len") [ GoVar sub64 ])) ])
                     ([ GoAssign subVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar subName ]) ]
@@ -944,7 +944,7 @@ emitValueFold translate context nextId descriptor fnRef argExpr = do
     body =
       [ GoAssign valName resArg.expr
       , GoIfElse (rawGo (valName <> ".Type == gopurs_runtime.TypeInt32Array"))
-          [ GoAssign src32Name (rawGo ("*(*[]int32)(" <> valName <> ".UnsafePtr)"))
+          [ GoAssign src32Name (rawGo ("gopurs_runtime.Int32Slice(" <> valName <> ")"))
           , GoAssign foldName foldLambda.expr
           , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
           , IndexedAddLanes.emitContribution32 { source: src32Name, prefix: "valFold_lane_" <> suffix, result: resName, offset: Nothing }
@@ -1061,14 +1061,14 @@ emitIndexedFoldLanes translate context nextId fn args = do
                 Nothing -> lanes64 i32Slice "lane32" (\v -> GoCall (GoVar "int64") [ v ]) i32Fallback
             in
               [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                  [ GoAssign i32Slice (rawGo ("*(*[]int32)(" <> inputName <> ".UnsafePtr)"))
+                  [ GoAssign i32Slice (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
                   , i32Loop
                   ]
                   [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                      [ GoAssign i64Slice (rawGo ("*(*[]int64)(" <> inputName <> ".UnsafePtr)"))
+                      [ GoAssign i64Slice (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
                       , lanes64 i64Slice "lane64" identity i64Fallback
                       ]
-                      [ GoAssign valuesName (rawGo ("*(*[]gopurs_runtime.Value)(" <> inputName <> ".UnsafePtr)"))
+                      [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
                       , lanes64 valuesName "laneV" (\v -> GoSelector v "IntVal") valFallback
                       ]
                   ]

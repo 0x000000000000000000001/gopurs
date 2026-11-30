@@ -86,7 +86,12 @@ integerReadsWithShape mbShape prefix input keys body =
       GoIndex (GoSelector (GoVar dataName) "IntVals") (GoInt index)) keys
   in
     if size >= 1 && size <= 5 then
-      "if " <> input <> ".Type == gopurs_runtime.TypeRecord" <> count <> " && " <> input <> ".UnsafePtr != nil {\n"
+      let
+        typeCheck = if size == 2 then
+          "(" <> input <> ".Type == gopurs_runtime.TypeRecord2 || " <> input <> ".Type == gopurs_runtime.TypeRecord2Int32)"
+          else input <> ".Type == gopurs_runtime.TypeRecord" <> count
+      in
+      "if " <> typeCheck <> " && " <> input <> ".UnsafePtr != nil {\n"
         <> compactLoad <> "if " <> compactKeyCheck <> " {\n"
         <> body compactValues <> "\n}\n}\n"
     else if size > 5 then
@@ -131,7 +136,12 @@ integerReadsStrictShape mbShape prefix input keys body =
   in
     case mbShape of
       Just shapeExpr | size >= 1 && size <= 5 ->
-        "if " <> input <> ".Type == gopurs_runtime.TypeRecord" <> count <> " && " <> input <> ".UnsafePtr != nil {\n"
+        let
+          typeCheck = if size == 2 then
+            "(" <> input <> ".Type == gopurs_runtime.TypeRecord2 || " <> input <> ".Type == gopurs_runtime.TypeRecord2Int32)"
+            else input <> ".Type == gopurs_runtime.TypeRecord" <> count
+        in
+        "if " <> typeCheck <> " && " <> input <> ".UnsafePtr != nil {\n"
           <> compactLoad <> "if " <> keysName <> " == " <> printGoExpr shapeExpr <> " {\n"
           <> body compactValues <> "\n}\n}\n"
       Just shapeExpr | size > 5 ->

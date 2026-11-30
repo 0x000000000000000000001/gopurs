@@ -209,7 +209,7 @@ emit translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args 
       _, Just ascending ->
         [ GoAssign "arraySort_input" (argument 2)
         , GoIfElse (rawGo "arraySort_input.Type == gopurs_runtime.TypeInt32Array")
-            ([ GoAssign "arraySort_ints32" (rawGo "*(*[]int32)(arraySort_input.UnsafePtr)")
+            ([ GoAssign "arraySort_ints32" (rawGo "gopurs_runtime.Int32Slice(arraySort_input)")
              , GoAssign "arraySort_output" (GoCall (GoVar "make") [ rawGo "[]int64", GoCall (GoVar "len") [ GoVar "arraySort_ints32" ] ])
              , GoForRange "index, value := range arraySort_ints32"
                  [ GoMutate "arraySort_output[index]" (GoCall (GoVar "int64") [ GoVar "value" ]) ]
@@ -217,11 +217,11 @@ emit translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args 
              ] <> directSortBody ascending <> [ GoReturn (GoVar "arraySort_output") ])
             []
         , GoIfElse (rawGo "arraySort_input.Type == gopurs_runtime.TypeIntArray")
-            ([ GoAssign "arraySort_ints" (rawGo "*(*[]int64)(arraySort_input.UnsafePtr)") ]
+            ([ GoAssign "arraySort_ints" (rawGo "gopurs_runtime.Int64Slice(arraySort_input)") ]
               <> directSortFrom "arraySort_ints" ascending
               <> [ GoReturn (GoVar "arraySort_output") ])
             []
-        , GoAssign "arraySort_values" (rawGo "*(*[]gopurs_runtime.Value)(arraySort_input.UnsafePtr)")
+        , GoAssign "arraySort_values" (rawGo "gopurs_runtime.ValueSlice(arraySort_input)")
         , GoAssign "arraySort_output" (GoCall (GoVar "make") [ rawGo "[]int64", GoCall (GoVar "len") [ GoVar "arraySort_values" ] ])
         , GoForRange "index, value := range arraySort_values"
             [ GoMutate "arraySort_output[index]" (GoSelector (GoVar "value") "IntVal") ]
@@ -231,17 +231,17 @@ emit translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args 
         [ GoAssign "arraySort_input" (argument 2)
         , rawGo "var arraySort_output []int64"
         , GoIfElse (rawGo "arraySort_input.Type == gopurs_runtime.TypeInt32Array")
-            [ GoAssign "arraySort_ints32" (rawGo "*(*[]int32)(arraySort_input.UnsafePtr)")
+            [ GoAssign "arraySort_ints32" (rawGo "gopurs_runtime.Int32Slice(arraySort_input)")
             , GoMutate "arraySort_output" (GoCall (GoVar "make") [ rawGo "[]int64", GoCall (GoVar "len") [ GoVar "arraySort_ints32" ] ])
             , GoForRange "index, value := range arraySort_ints32"
                 [ GoMutate "arraySort_output[index]" (GoCall (GoVar "int64") [ GoVar "value" ]) ]
             ]
             [ GoIfElse (rawGo "arraySort_input.Type == gopurs_runtime.TypeIntArray")
-                [ GoAssign "arraySort_ints" (rawGo "*(*[]int64)(arraySort_input.UnsafePtr)")
+                [ GoAssign "arraySort_ints" (rawGo "gopurs_runtime.Int64Slice(arraySort_input)")
                 , GoMutate "arraySort_output" (GoCall (GoVar "make") [ rawGo "[]int64", GoCall (GoVar "len") [ GoVar "arraySort_ints" ] ])
                 , GoCall (GoVar "copy") [ GoVar "arraySort_output", GoVar "arraySort_ints" ]
                 ]
-                [ GoAssign "arraySort_values" (rawGo "*(*[]gopurs_runtime.Value)(arraySort_input.UnsafePtr)")
+                [ GoAssign "arraySort_values" (rawGo "gopurs_runtime.ValueSlice(arraySort_input)")
                 , GoMutate "arraySort_output" (GoCall (GoVar "make") [ rawGo "[]int64", GoCall (GoVar "len") [ GoVar "arraySort_values" ] ])
                 , GoForRange "index, value := range arraySort_values"
                     [ GoMutate "arraySort_output[index]" (GoSelector (GoVar "value") "IntVal") ]

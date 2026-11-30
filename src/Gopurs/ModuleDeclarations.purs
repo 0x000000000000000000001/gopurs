@@ -40,9 +40,16 @@ constructors { sharedRecords, pointerAdtPaths, enumAdts, elidedCtors, classDecls
                   (\i f ->
                     let
                       field = "c.V" <> show i
-                      -- Enum fields store constructor tags, not boxed foreign integers.
+                      -- Enum fields store constructor tags; Value / generic slots
+                      -- are already gopurs_runtime.Value in the erased getter cast.
                       boxed = case Array.index goFieldTypes i of
+                        Just TypeValue -> field
+                        Just (TypeGenericParam _) -> field
                         Just TypeUint32 -> "gopurs_runtime.Value{Type: 9, IntVal: int64(" <> field <> ")}"
+                        Just TypeInt64 -> "gopurs_runtime.Int(" <> field <> ")"
+                        Just TypeFloat64 -> "gopurs_runtime.Float(" <> field <> ")"
+                        Just TypeString -> "gopurs_runtime.Str(" <> field <> ")"
+                        Just TypeBool -> "gopurs_runtime.Bool(" <> field <> ")"
                         _ -> "gopurs_runtime.Box(" <> field <> ")"
                     in
                       "\t\tcase \"" <> f.name <> "\": return " <> boxed)

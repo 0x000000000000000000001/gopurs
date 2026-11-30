@@ -43,7 +43,7 @@ failure { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tc
       )
     expectedGoTypeStr = goTypeToStr expectedGoType
   in
-    { stmts: StmtEmpty, expr: rawGo ("func() " <> expectedGoTypeStr <> " { panic(" <> printGoExpr (GoString msg) <> ") }()"), exprType: expectedGoType, nextId }
+    { stmts: StmtEmpty, expr: rawGo ("gopurs_runtime.Fail[" <> expectedGoTypeStr <> "](" <> printGoExpr (GoString msg) <> ")"), exprType: expectedGoType, nextId }
 
 branch :: TranslateExpr -> ExprContext -> Int -> NonEmptyArray (Pair TcoExpr) -> TcoExpr -> ExprResult
 branch translate = branchWith translate translate
@@ -255,11 +255,12 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
       Map.member ("$gopursBoundThunk$" <> key) bound
         || Map.member ("$gopursStatelessThunk$" <> key) bound
     resolve key =
-      if hasThunkBinding key || Map.member key moduleFunctions then Nothing
+      if hasThunkBinding key || Map.member key moduleFunctions || Map.member key context.liftedLocals then Nothing
       else case Map.lookup key bound of
         Just binding
           | isConcreteGoType binding.goType
-          , not (Map.member binding.name moduleFunctions) ->
+          , not (Map.member binding.name moduleFunctions)
+          , not (Map.member binding.name context.liftedLocals) ->
               Just { key, binding }
         _ -> Nothing
     resolved = Array.mapMaybe resolve keys
@@ -278,6 +279,7 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
         coldContext = context
           { bound = coldBound
           , moduleFunctions = coldModuleFunctions
+          , liftedLocals = Map.empty
           , depth = 0
           , tcoIdent = Nothing
           , loopCtx = []

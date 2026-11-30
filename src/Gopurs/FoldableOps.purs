@@ -378,12 +378,12 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
         in Tuple
           [ GoAssign inName resXs.expr
           , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
-              [ GoAssign s32 (rawGo ("*(*[]int32)(" <> inName <> ".UnsafePtr)"))
+              [ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
               , stmt32
               , GoReturn nothingExpr
               ] []
           , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
-              [ GoAssign s64 (rawGo ("*(*[]int64)(" <> inName <> ".UnsafePtr)"))
+              [ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
               , loop64.stmt
               , GoReturn nothingExpr
               ] []
@@ -706,11 +706,11 @@ emitDirectFoldlWithIndex translate context@{ metadata, modNameStr, moduleFunctio
           in
             [ GoAssign inName resArr.expr
             , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                [ GoAssign (srcName <> "_i32") (rawGo ("*(*[]int32)(" <> inName <> ".UnsafePtr)"))
+                [ GoAssign (srcName <> "_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
                 , loopFor (srcName <> "_i32") (GoCall (GoVar "int64") [ GoVar valName ])
                 ]
                 [ GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
-                    [ GoAssign (srcName <> "_i64") (rawGo ("*(*[]int64)(" <> inName <> ".UnsafePtr)"))
+                    [ GoAssign (srcName <> "_i64") (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
                     , loopFor (srcName <> "_i64") (GoVar valName)
                     ]
                     [ GoAssign (srcName <> "_v") (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
@@ -1034,9 +1034,9 @@ emitScalarRefTraverseFold translate context@{ metadata, modNameStr, moduleFuncti
             Nothing -> l32Fallback.stmts
         in Tuple
           [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
-              ([ GoAssign s32 (rawGo ("*(*[]int32)(" <> xsName <> ".UnsafePtr)")) ] <> stmts32)
+              ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsName <> ")")) ] <> stmts32)
               [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
-                  ([ GoAssign s64 (rawGo ("*(*[]int64)(" <> xsName <> ".UnsafePtr)")) ] <> l64.stmts)
+                  ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsName <> ")")) ] <> l64.stmts)
                   ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
               ]
           ] lVal.nextId

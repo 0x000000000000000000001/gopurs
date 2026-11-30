@@ -48,7 +48,7 @@ emit translate context@{ codegenStateRef, modNameStr } nextId fn args = do
         [ GoAssign "scalarFold_input" (arg 2)
         , GoAssign "scalarFold_result" initial
         , GoIfElse (rawGo "scalarFold_input.Type == gopurs_runtime.TypeInt32Array")
-            [ GoAssign "scalarFold_ints32" (rawGo "*(*[]int32)(scalarFold_input.UnsafePtr)")
+            [ GoAssign "scalarFold_ints32" (rawGo "gopurs_runtime.Int32Slice(scalarFold_input)")
             , GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ GoVar "scalarFold_ints32" ]) (GoInt 0))
                 [ GoMutate "scalarFold_result"
                     (GoCall (GoVar "int64")

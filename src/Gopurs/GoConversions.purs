@@ -23,6 +23,8 @@ import Gopurs.GoAst (rawGo, GoExpr(..), GoDecl, GoType(..), StructPointer, goTyp
 import Gopurs.GoConversions.NativeAdts (UnboxedADT, unboxableADTs, getUnboxedADT, adtPayloadTypes) as NativeAdts
 import Gopurs.GoConversions.NativeAdts (slotType)
 import Gopurs.GoConversions.Rebox as Rebox
+import Gopurs.GoSymbol (GoReference(..))
+import Gopurs.GoSymbol as Symbol
 import Gopurs.Printer (printGoExpr)
 import Gopurs.RecordShapeGuard as RecordShapeGuard
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
@@ -61,7 +63,11 @@ coerceGoExpr stateRef moduleName expr source target@(TypeStructValue adtName fie
 coerceGoExpr _ _ expr (TypeStructPointer source) (TypeStructPointer target)
   | source.baseStructName == target.baseStructName && source.fullPath == target.fullPath && source.typeArgs == target.typeArgs = expr
 coerceGoExpr stateRef moduleName expr (TypeStructPointer source) (TypeStructPointer target)
-  | source.baseStructName == target.baseStructName = Rebox.request stateRef moduleName expr source target
+  | source.baseStructName == target.baseStructName =
+      case expr of
+        GoCall (GoRef (SymbolReference sym)) [ inner ]
+          | sym == Symbol.generated moduleName (Rebox.functionName moduleName target source) -> inner
+        _ -> Rebox.request stateRef moduleName expr source target
 coerceGoExpr stateRef moduleName expr source@(TypeStructPointer _) target@(TypeStructPointer _) =
   unboxGoExpr stateRef moduleName (boxGoExpr stateRef moduleName expr source) TypeValue target
 

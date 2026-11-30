@@ -289,6 +289,30 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
             _, _ -> context.bound
           resPred = translate (childContext (context { bound = filterBound }) Nothing) resMap.nextId cbBody
           predBool = coerceGoExpr codegenStateRef modNameStr resPred.expr resPred.exprType TypeBool
+          mapHasStmts = not (Array.null (flattenStmts resMap.stmts))
+          predHasStmts = not (Array.null (flattenStmts resPred.stmts))
+          mapStepVar = "objOp_mstep_" <> suffix
+          predStepVar = "objOp_pstep_" <> suffix
+          fusedStepDecls =
+            (if mapHasStmts then
+              [ GoAssign mapStepVar
+                  (GoFuncBlock [ Tuple kVar TypeString, Tuple vVar TypeValue ]
+                    ([ GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resMap.stmts <> [ GoReturn resMap.expr ])
+                    resMap.exprType)
+              ]
+            else [])
+            <>
+            (if predHasStmts then
+              [ GoAssign predStepVar
+                  (GoFuncBlock [ Tuple kVar TypeString, Tuple mvVar resMap.exprType ]
+                    ([ GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar mvVar) ] <> flattenStmts resPred.stmts <> [ GoReturn predBool ])
+                    TypeBool)
+              ]
+            else [])
+          effMapStmts = if mapHasStmts then [] else flattenStmts resMap.stmts
+          effMapExpr = if mapHasStmts then GoCall (GoVar mapStepVar) [ GoVar kVar, GoVar vVar ] else resMap.expr
+          effPredStmts = if predHasStmts then [] else flattenStmts resPred.stmts
+          effPredExpr = if predHasStmts then GoCall (GoVar predStepVar) [ GoVar kVar, GoVar mvVar ] else predBool
           outIsInt = resMap.exprType == TypeInt64
           outIntHint = if outIsInt || resMap.exprType == TypeValue then "true" else "false"
           addUniqueStmt = if outIsInt then
@@ -301,10 +325,10 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
             [ GoMutate "_" (GoVar kVar)
             , GoMutate "_" (GoVar vVar)
             ]
-            <> flattenStmts resMap.stmts
-            <> [ GoAssign mvVar resMap.expr ]
-            <> flattenStmts resPred.stmts
-            <> [ GoIfElse predBool [ addUniqueStmt ] [] ]
+            <> effMapStmts
+            <> [ GoAssign mvVar effMapExpr ]
+            <> effPredStmts
+            <> [ GoIfElse effPredExpr [ addUniqueStmt ] [] ]
           tblBranch =
             [ GoAssign tblVar (rawGo ("(*gopurs_runtime.ObjectTable)(" <> objVar <> ".UnsafePtr)"))
             , GoAssign keysVar (rawGo (tblVar <> ".Keys"))
@@ -330,14 +354,16 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
             [ GoMutate "_" (GoVar kVar)
             , GoMutate "_" (GoVar vVar)
             ]
-            <> flattenStmts resMap.stmts
-            <> [ GoAssign mvVar resMap.expr ]
-            <> flattenStmts resPred.stmts
-            <> [ GoIfElse predBool
+            <> effMapStmts
+            <> [ GoAssign mvVar effMapExpr ]
+            <> effPredStmts
+            <> [ GoIfElse effPredExpr
                    [ GoMutate (dstVar <> "[" <> kVar <> "]") (boxGoExpr codegenStateRef modNameStr (GoVar mvVar) resMap.exprType) ]
                    []
                ]
           body =
+            fusedStepDecls
+            <>
             [ GoAssign objVar objBox
             , GoIfElse (rawGo (objVar <> ".Type == gopurs_runtime.TypeObjectTable && " <> objVar <> ".UnsafePtr != nil")) tblBranch []
             , GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsObjectMap") [ GoVar objVar ])
@@ -383,6 +409,18 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
           _, _ -> context.bound
         bodyCtx = childContext (context { bound = bodyBound }) Nothing
         resBody = translate bodyCtx (rObj.nextId + 1) cbBody
+        bodyHasStmts = not (Array.null (flattenStmts resBody.stmts))
+        stepVar = "objOp_step_" <> suffix
+        bodyStepDecls =
+          if bodyHasStmts then
+            [ GoAssign stepVar
+                (GoFuncBlock [ Tuple kVar TypeString, Tuple vVar TypeValue ]
+                  ([ GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resBody.stmts <> [ GoReturn resBody.expr ])
+                  resBody.exprType)
+            ]
+          else []
+        effBodyStmts = if bodyHasStmts then [] else flattenStmts resBody.stmts
+        effBodyExpr = if bodyHasStmts then GoCall (GoVar stepVar) [ GoVar kVar, GoVar vVar ] else resBody.expr
         tblBranch = case kind of
           KindMapVal -> emitTableMap
           KindMapKV -> emitTableMap
@@ -395,8 +433,8 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
                 [ GoMutate "_" (GoVar kVar)
                 , GoMutate "_" (GoVar vVar)
                 ]
-                <> flattenStmts resBody.stmts
-                <> [ GoAssign mvVar resBody.expr
+                <> effBodyStmts
+                <> [ GoAssign mvVar effBodyExpr
                    , GoIfElse (rawGo (outValVar <> " != nil"))
                        [ rawGo (outValVar <> "[" <> iVar <> "] = gopurs_runtime.Value{Type: gopurs_runtime.TypeInt, IntVal: " <> mvVar <> "}") ]
                        [ GoIfElse (rawGo ("int64(int32(" <> mvVar <> ")) == " <> mvVar))
@@ -432,12 +470,12 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
               ]
           else
             let
-              boxedRes = boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType
+              boxedRes = boxGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType
               storeStep =
                 [ GoMutate "_" (GoVar kVar)
                 , GoMutate "_" (GoVar vVar)
                 ]
-                <> flattenStmts resBody.stmts
+                <> effBodyStmts
                 <> [ GoMutate (outValVar <> "[" <> iVar <> "]") boxedRes ]
             in
               [ GoAssign tblVar (rawGo ("(*gopurs_runtime.ObjectTable)(" <> objVar <> ".UnsafePtr)"))
@@ -461,7 +499,7 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
               ]
         emitTableFilter =
           let
-            predExpr = coerceGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType TypeBool
+            predExpr = coerceGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType TypeBool
           in
             [ GoAssign tblVar (rawGo ("(*gopurs_runtime.ObjectTable)(" <> objVar <> ".UnsafePtr)"))
             , GoAssign keysVar (rawGo (tblVar <> ".Keys"))
@@ -476,7 +514,7 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
                      , GoAssign vVar (rawGo ("gopurs_runtime.Value{Type: gopurs_runtime.TypeInt, IntVal: int64(" <> ivVar <> "[" <> iVar <> "])}"))
                      , GoMutate "_" (GoVar vVar)
                      ]
-                     <> flattenStmts resBody.stmts
+                     <> effBodyStmts
                      <> [ GoIfElse predExpr
                             [ rawGo (tdstVar <> ".AddUniqueInt32(" <> kVar <> ", " <> hashesVar <> "[" <> iVar <> "], " <> ivVar <> "[" <> iVar <> "])") ]
                             []
@@ -491,7 +529,7 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
                      , GoAssign vVar (rawGo (vsVar <> "[" <> iVar <> "]"))
                      , GoMutate "_" (GoVar vVar)
                      ]
-                     <> flattenStmts resBody.stmts
+                     <> effBodyStmts
                      <> [ GoIfElse predExpr
                             [ rawGo (tdstVar <> ".AddUniqueVal(" <> kVar <> ", " <> hashesVar <> "[" <> iVar <> "], " <> vVar <> ")") ]
                             []
@@ -504,20 +542,22 @@ emitMapFilter translate context@{ codegenStateRef, modNameStr } nextId fn args =
           , GoMutate "_" (GoVar vVar)
           ] <> case kind of
           KindMapVal ->
-            flattenStmts resBody.stmts <> [ GoMutate (dstVar <> "[" <> kVar <> "]") (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) ]
+            effBodyStmts <> [ GoMutate (dstVar <> "[" <> kVar <> "]") (boxGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType) ]
           KindMapKV ->
-            flattenStmts resBody.stmts <> [ GoMutate (dstVar <> "[" <> kVar <> "]") (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) ]
+            effBodyStmts <> [ GoMutate (dstVar <> "[" <> kVar <> "]") (boxGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType) ]
           KindFilterKV ->
-            flattenStmts resBody.stmts <>
-              [ GoIfElse (coerceGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType TypeBool)
+            effBodyStmts <>
+              [ GoIfElse (coerceGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType TypeBool)
                   [ GoMutate (dstVar <> "[" <> kVar <> "]") (GoVar vVar) ] []
               ]
           KindFilterVal ->
-            flattenStmts resBody.stmts <>
-              [ GoIfElse (coerceGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType TypeBool)
+            effBodyStmts <>
+              [ GoIfElse (coerceGoExpr codegenStateRef modNameStr effBodyExpr resBody.exprType TypeBool)
                   [ GoMutate (dstVar <> "[" <> kVar <> "]") (GoVar vVar) ] []
               ]
         body =
+          bodyStepDecls
+          <>
           [ GoAssign objVar objBox
           , GoIfElse (rawGo (objVar <> ".Type == gopurs_runtime.TypeObjectTable && " <> objVar <> ".UnsafePtr != nil")) tblBranch []
           , GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsObjectMap") [ GoVar objVar ])
@@ -605,6 +645,18 @@ emitFold translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     bodyCtx = childContext (context { bound = bodyBound }) Nothing
     resStep = translate bodyCtx (resObj.nextId + 1) cbBody
     nextAcc = coerceGoExpr codegenStateRef modNameStr resStep.expr resStep.exprType accGoTy
+    stepHasStmts = not (Array.null (flattenStmts resStep.stmts))
+    stepFnVar = "objFold_step_" <> suffix
+    stepDecls =
+      if stepHasStmts then
+        [ GoAssign stepFnVar
+            (GoFuncBlock [ Tuple accVar accGoTy, Tuple kVar TypeString, Tuple vVar TypeValue ]
+              ([ GoMutate "_" (GoVar accVar), GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resStep.stmts <> [ GoReturn nextAcc ])
+              accGoTy)
+        ]
+      else []
+    effStepStmts = if stepHasStmts then [] else flattenStmts resStep.stmts
+    effNextAcc kArg = if stepHasStmts then GoCall (GoVar stepFnVar) [ GoVar accVar, kArg, GoVar vVar ] else nextAcc
     objBox = boxGoExpr codegenStateRef modNameStr resObj.expr resObj.exprType
     tblLoopStmt = if orderIndependent then
       GoIfElse (rawGo (tblVar <> ".IsInt32"))
@@ -614,23 +666,23 @@ emitFold translate context@{ codegenStateRef, modNameStr } nextId fn args = do
                , GoMutate "_" (GoVar kVar)
                , GoAssign vVar (rawGo ("gopurs_runtime.Value{Type: gopurs_runtime.TypeInt, IntVal: int64(" <> v32Var <> ")}"))
                , GoMutate "_" (GoVar vVar)
-               ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+               ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoVar kVar)) ])
           else
             GoForRange ("_, " <> v32Var <> " := range " <> tblVar <> ".IntVals")
               ([ GoAssign vVar (rawGo ("gopurs_runtime.Value{Type: gopurs_runtime.TypeInt, IntVal: int64(" <> v32Var <> ")}"))
                , GoMutate "_" (GoVar vVar)
-               ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+               ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoString "")) ])
         ]
         [ if keyUsed then
             GoForRange (iVar <> ", " <> vVar <> " := range " <> tblVar <> ".Vals")
               ([ GoAssign kVar (rawGo (tblVar <> ".Keys[" <> iVar <> "]"))
                , GoMutate "_" (GoVar kVar)
                , GoMutate "_" (GoVar vVar)
-               ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+               ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoVar kVar)) ])
           else
             GoForRange ("_, " <> vVar <> " := range " <> tblVar <> ".Vals")
               ([ GoMutate "_" (GoVar vVar)
-               ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+               ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoString "")) ])
         ]
       else
       GoBlock
@@ -639,20 +691,22 @@ emitFold translate context@{ codegenStateRef, modNameStr } nextId fn args = do
             ([ GoMutate "_" (GoVar kVar)
              , rawGo (vVar <> ", _ := " <> tblVar <> ".Lookup(" <> kVar <> ")")
              , GoMutate "_" (GoVar vVar)
-             ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+             ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoVar kVar)) ])
         ]
     mapLoopStmt = if orderIndependent then
       GoForRange (kVar <> ", " <> vVar <> " := range " <> srcVar)
-        ([ GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+        ([ GoMutate "_" (GoVar kVar), GoMutate "_" (GoVar vVar) ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoVar kVar)) ])
       else
       GoBlock
         [ GoAssign keysVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ObjectSortedKeys") [ GoVar srcVar ])
         , GoForRange ("_, " <> kVar <> " := range " <> keysVar)
             ([ GoAssign vVar (rawGo (srcVar <> "[" <> kVar <> "]"))
              , GoMutate "_" (GoVar vVar)
-             ] <> flattenStmts resStep.stmts <> [ GoMutate accVar nextAcc ])
+             ] <> effStepStmts <> [ GoMutate accVar (effNextAcc (GoVar kVar)) ])
         ]
     body =
+      stepDecls
+      <>
       [ GoAssign objVar objBox
       , GoAssign accVar resInit.expr
       , GoIfElse (rawGo (objVar <> ".Type == gopurs_runtime.TypeObjectTable && " <> objVar <> ".UnsafePtr != nil"))

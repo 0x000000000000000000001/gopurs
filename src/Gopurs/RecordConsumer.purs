@@ -100,7 +100,7 @@ emit plans translate context nextId ident level binding body = do
     coldInputName = "recordConsumer_cold_input"
     coldBound = Map.insert countId { name: coldCountName, goType: countBound.goType }
       (Map.singleton inputId { name: coldInputName, goType: inputBound.goType })
-    coldContext = context { bound = coldBound, depth = 0, tcoIdent = Nothing, loopCtx = [], recVars = [] }
+    coldContext = context { bound = coldBound, liftedLocals = Map.empty, depth = 0, tcoIdent = Nothing, loopCtx = [], recVars = [] }
     fallback = BindingExprs.nonRecursive translate coldContext nextId ident level binding body
     unwrappedFallback = case fallback.exprType, fallback.expr of
       TypeInt64, expr -> Just expr

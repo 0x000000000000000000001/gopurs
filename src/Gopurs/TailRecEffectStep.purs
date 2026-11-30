@@ -343,18 +343,16 @@ emitFastSTLoop translate context@{ codegenStateRef, modNameStr } nextId stateNam
           , GoIfElse guardCond
               [ GoAssign stVar (rawGo ("(*gopurs_runtime.STArray)(" <> arrVar <> ".UnsafePtr)"))
               , GoIfElse kindAndBounds
-                  [ GoIfElse (GoBinOp "<=" (GoVar stateName) (GoVar toVar))
+                  ([ GoIfElse (GoBinOp "<=" (GoVar stateName) (GoVar toVar))
                       [ GoAssign sVar (rawGo (stVar <> ".Ints32"))
                       , GoIfElse (rawGo (toVar <> " < int64(len(" <> sVar <> "))"))
-                          (loopSub (rawGo (sVar <> "[" <> stateName <> " : " <> toVar <> "+1]"))
-                            <> flattenStmts resDone.stmts
-                            <> [ GoReturn doneBox ])
+                          (loopSub (rawGo (sVar <> "[" <> stateName <> " : " <> toVar <> "+1]")))
                           ([ GoIfElse (rawGo (stateName <> " < int64(len(" <> sVar <> "))"))
                                (loopSub (rawGo (sVar <> "[" <> stateName <> ":]"))) []
                            ] <> flattenStmts resDoneN.stmts <> [ GoReturn doneNBox ])
-                      ]
-                      (flattenStmts resDone.stmts <> [ GoReturn doneBox ])
-                  ] []
+                      ] []
+                   ] <> flattenStmts resDone.stmts <> [ GoReturn doneBox ])
+                  []
               ] []
           ]
       pure { statements: stmts, nextId: resDoneN.nextId + 1 }

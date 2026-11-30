@@ -2,6 +2,8 @@ module Gopurs.StringOps
   ( emit
   , asciiCharPredWorker
   , fuseCountPrefixLet
+  , emitSplitLength
+  , emitConcatChain
   ) where
 
 import Prelude
@@ -36,15 +38,165 @@ emit translate context nextId _expression fn args =
     Just r -> Just r
     Nothing -> case emitDrop translate context nextId fn args of
       Just r -> Just r
-      Nothing -> case emitCharAt translate context nextId fn args of
+      Nothing -> case emitTakeCU translate context nextId fn args of
         Just r -> Just r
-        Nothing -> case emitUncons translate context nextId fn args of
+        Nothing -> case emitTakeCP translate context nextId fn args of
           Just r -> Just r
-          Nothing -> case emitCountPrefix translate context nextId fn args of
+          Nothing -> case emitCharAt translate context nextId fn args of
             Just r -> Just r
-            Nothing -> case emitRegexMatchWhole translate context nextId fn args of
+            Nothing -> case emitUncons translate context nextId fn args of
               Just r -> Just r
-              Nothing -> emitLength translate context nextId fn args
+              Nothing -> case emitCountPrefix translate context nextId fn args of
+                Just r -> Just r
+                Nothing -> case emitRegexMatchWhole translate context nextId fn args of
+                  Just r -> Just r
+                  Nothing -> case emitRegexReplace translate context nextId fn args of
+                    Just r -> Just r
+                    Nothing -> case emitRegexTest translate context nextId fn args of
+                      Just r -> Just r
+                      Nothing -> emitLength translate context nextId fn args
+
+emitSplitLength :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
+emitSplitLength translate context@{ codegenStateRef, modNameStr } nextId expr = do
+  let Tuple fn spine = collectGoSpine expr
+  guard (named "Data.String.Common" "split" fn)
+  Tuple sepArg sArg <- case getGoSpineArgs spine of
+    [ sep, s ] -> Just (Tuple sep s)
+    _ -> Nothing
+  let
+    rSep = translate (childContext context (Just String)) nextId sepArg
+    rS = translate (childContext context (Just String)) rSep.nextId sArg
+    sepStr = coerceGoExpr codegenStateRef modNameStr rSep.expr rSep.exprType TypeString
+    sStr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+  pure
+    { stmts: rSep.stmts <> rS.stmts
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "StringSplitLength") [ sepStr, sStr ]
+    , exprType: TypeInt64
+    , nextId: rS.nextId
+    }
+
+emitConcatChain :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitConcatChain translate context@{ codegenStateRef, modNameStr } nextId e1 e2 =
+  let
+    parts = collectParts e1 <> collectParts e2
+  in
+    if Array.length parts < 3 then Nothing
+    else
+      let
+        translated = foldl
+          (\acc p ->
+            let r = translate (childContext context (Just String)) acc.nextId p
+                s = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeString
+            in { stmts: acc.stmts <> r.stmts, exprs: Array.snoc acc.exprs s, nextId: r.nextId }
+          )
+          { stmts: StmtEmpty, exprs: [], nextId }
+          parts
+        combine xs = case xs of
+          [ a ] -> a
+          [ a, b ] -> GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatString") [ a, b ]
+          [ a, b, c ] -> GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatString3") [ a, b, c ]
+          [ a, b, c, d ] -> GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatString4") [ a, b, c, d ]
+          _ ->
+            let
+              chunk = Array.take 4 xs
+              rest = Array.drop 4 xs
+              headExpr = combine chunk
+            in
+              combine (Array.cons headExpr rest)
+      in
+        Just
+          { stmts: translated.stmts
+          , expr: combine translated.exprs
+          , exprType: TypeString
+          , nextId: translated.nextId
+          }
+  where
+  collectParts expr = case unwrapTcoExpr expr of
+    PrimOp (Op2 OpStringAppend l r) -> collectParts l <> collectParts r
+    _ -> [ expr ]
+
+emitTakeCP :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitTakeCP translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.CodePoints" "take" fn)
+  Tuple nArg sArg <- case args of
+    [ n, s ] -> Just (Tuple n s)
+    _ -> Nothing
+  let
+    rn = translate (childContext context (Just Int)) nextId nArg
+    rs = translate (childContext context (Just String)) rn.nextId sArg
+    rFn = translate (childContext context Nothing) rs.nextId fn
+    nInt = coerceGoExpr codegenStateRef modNameStr rn.expr rn.exprType TypeInt64
+    sStr = coerceGoExpr codegenStateRef modNameStr rs.expr rs.exprType TypeString
+    fnBox = coerceGoExpr codegenStateRef modNameStr rFn.expr rFn.exprType TypeValue
+    call = GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ]
+      [ rawGo "_res, _ok := gopurs_runtime.StringTakeCPFast(_n, _s)"
+      , GoIfElse (GoVar "_ok")
+          [ GoReturn (GoVar "_res") ]
+          [ GoReturn (GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+              [ fnBox, GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar "_n" ], GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar "_s" ] ]) "StrVal") []) ]
+      ] TypeString) [ nInt, sStr ]
+  pure
+    { stmts: rn.stmts <> rs.stmts <> rFn.stmts
+    , expr: call
+    , exprType: TypeString
+    , nextId: rFn.nextId
+    }
+
+emitRegexReplace :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitRegexReplace translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.Regex" "replace" fn)
+  { reArg, replArg, sArg } <- case args of
+    [ re, repl, s ] -> Just { reArg: re, replArg: repl, sArg: s }
+    _ -> Nothing
+  let
+    rRe = translate (childContext context Nothing) nextId reArg
+    rRepl = translate (childContext context (Just String)) rRe.nextId replArg
+    rS = translate (childContext context (Just String)) rRepl.nextId sArg
+    rFn = translate (childContext context Nothing) rS.nextId fn
+    reBox = coerceGoExpr codegenStateRef modNameStr rRe.expr rRe.exprType TypeValue
+    replStr = coerceGoExpr codegenStateRef modNameStr rRepl.expr rRepl.exprType TypeString
+    sStr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+    fnBox = coerceGoExpr codegenStateRef modNameStr rFn.expr rFn.exprType TypeValue
+    call = GoCall (GoFuncBlock [ Tuple "_re" TypeValue, Tuple "_repl" TypeString, Tuple "_s" TypeString ]
+      [ rawGo "_res, _ok := gopurs_runtime.RegexReplace(_re, _repl, _s)"
+      , GoIfElse (GoVar "_ok")
+          [ GoReturn (GoVar "_res") ]
+          [ GoReturn (GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply3")
+              [ fnBox, GoVar "_re", GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar "_repl" ], GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar "_s" ] ]) "StrVal") []) ]
+      ] TypeString) [ reBox, replStr, sStr ]
+  pure
+    { stmts: rRe.stmts <> rRepl.stmts <> rS.stmts <> rFn.stmts
+    , expr: call
+    , exprType: TypeString
+    , nextId: rFn.nextId
+    }
+
+emitRegexTest :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitRegexTest translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.Regex" "test" fn)
+  Tuple reArg sArg <- case args of
+    [ re, s ] -> Just (Tuple re s)
+    _ -> Nothing
+  let
+    rRe = translate (childContext context Nothing) nextId reArg
+    rS = translate (childContext context (Just String)) rRe.nextId sArg
+    rFn = translate (childContext context Nothing) rS.nextId fn
+    reBox = coerceGoExpr codegenStateRef modNameStr rRe.expr rRe.exprType TypeValue
+    sStr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+    fnBox = coerceGoExpr codegenStateRef modNameStr rFn.expr rFn.exprType TypeValue
+    call = GoCall (GoFuncBlock [ Tuple "_re" TypeValue, Tuple "_s" TypeString ]
+      [ rawGo "_res, _ok := gopurs_runtime.RegexTest(_re, _s)"
+      , GoIfElse (GoVar "_ok")
+          [ GoReturn (GoVar "_res") ]
+          [ GoReturn (GoBinOp "!=" (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+              [ fnBox, GoVar "_re", GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoVar "_s" ] ]) "IntVal") (GoInt 0)) ]
+      ] TypeBool) [ reBox, sStr ]
+  pure
+    { stmts: rRe.stmts <> rS.stmts <> rFn.stmts
+    , expr: call
+    , exprType: TypeBool
+    , nextId: rFn.nextId
+    }
 
 emitRegexMatchWhole :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitRegexMatchWhole translate context@{ codegenStateRef, modNameStr } nextId fn args = do
@@ -207,6 +359,36 @@ emitDrop translate context@{ codegenStateRef, modNameStr } nextId fn args = do
           , GoReturn (rawGo "_s[_k:]")
           ] []
       , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ])
+      ] TypeString) [ nInt, sStr ]
+  pure
+    { stmts: rn.stmts <> rs.stmts
+    , expr: call
+    , exprType: TypeString
+    , nextId: rs.nextId
+    }
+
+emitTakeCU :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitTakeCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.CodeUnits" "take" fn)
+  Tuple nArg sArg <- case args of
+    [ n, s ] -> Just (Tuple n s)
+    _ -> Nothing
+  let
+    rn = translate (childContext context (Just Int)) nextId nArg
+    rs = translate (childContext context (Just String)) rn.nextId sArg
+    nInt = coerceGoExpr codegenStateRef modNameStr rn.expr rn.exprType TypeInt64
+    sStr = coerceGoExpr codegenStateRef modNameStr rs.expr rs.exprType TypeString
+    call = GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ]
+      [ GoIfElse (rawGo "_n <= 0") [ GoReturn (GoString "") ] []
+      , GoIfElse (rawGo "_n <= int64(len(_s))")
+          [ GoAssign "_k" (rawGo "int(_n)")
+          , GoForRange "_i := 0; _i < _k; _i++"
+              [ GoIfElse (rawGo "_s[_i] >= 0x80")
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ]) ] []
+              ]
+          , GoReturn (rawGo "_s[:_k]")
+          ] []
+      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ])
       ] TypeString) [ nInt, sStr ]
   pure
     { stmts: rn.stmts <> rs.stmts

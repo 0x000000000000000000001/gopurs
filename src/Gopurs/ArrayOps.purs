@@ -560,7 +560,7 @@ emitUnfoldr translate context@{ metadata, modNameStr } nextId expression fn args
     outSliceStr = goTypeToStr (TypeNativeArray elemGoTy)
     loopBody =
       [ GoAssign stateName resInit.expr
-      , GoAssign outName (GoCall (GoVar "make") [ rawGo outSliceStr, GoInt 0, GoInt 64 ])
+      , rawGo ("var " <> outName <> " " <> outSliceStr)
       , GoFor ("unfoldr_loop_" <> suffix) emitted.stmts
       ]
   pure

@@ -3,6 +3,7 @@ module Gopurs.ClosedDictionaries.Admission
   , sharedDictionaries
   , reusable
   , liftable
+  , isScalarEqArray
   ) where
 
 import Prelude
@@ -122,16 +123,36 @@ monomorphic = case _ of
       Just row -> monomorphic row
   _ -> true
 
--- A new getter requires an outer class annotation and a closed application.
--- Unlike annotation-lost reuse, it need not infer a monomorphic imported type.
-liftable :: CodegenMetadata -> NeutralExpr -> Maybe ExprType
-liftable metadata expr = do
+-- A new getter requires either an outer class annotation or an inferred
+-- monomorphic imported class application, plus a closed construction.
+liftable :: CodegenMetadata -> ModuleName -> NeutralExpr -> Maybe ExprType
+liftable metadata current expr = do
   guard (isApplication expr)
-  ty <- annotatedType expr
+  ty <- case annotatedType expr of
+    Just annotated -> Just annotated
+    Nothing -> do
+      inferred <- inferredImportedType metadata current expr
+      guard (monomorphic inferred)
+      pure inferred
   className <- dictionaryClass ty
   guard (Map.member className metadata.classDeclsFields)
   guard (closedConstruction expr)
   pure ty
+
+inferredImportedType :: CodegenMetadata -> ModuleName -> NeutralExpr -> Maybe ExprType
+inferredImportedType metadata current expr = case strip expr of
+  Var (Qualified (Just moduleName@(CoreFn.ModuleName name)) (Ident ident)) -> do
+    guard (moduleName /= current)
+    LookupTable.lookup (name <> "." <> ident) metadata.globalTypes
+  App fn args -> infer fn (toArray args)
+  UncurriedApp fn args -> infer fn args
+  _ -> Nothing
+  where
+  infer fn args = do
+    fnType <- inferredImportedType metadata current fn
+    argTypes <- traverse (inferredImportedType metadata current) args
+    guard (Array.all monomorphic argTypes)
+    applicationResult fnType argTypes
 
 isApplication :: NeutralExpr -> Boolean
 isApplication expr = case strip expr of
@@ -157,3 +178,21 @@ strip (NeutralExpr syn) = case syn of
   Typed _ inner -> strip inner
   TypeApp inner _ -> strip inner
   _ -> syn
+
+isScalarEqArray :: NeutralExpr -> Boolean
+isScalarEqArray expr = case strip expr of
+  App fn args -> isEqArrayFn fn && case toArray args of
+    [ arg ] -> isScalarEqDict arg
+    _ -> false
+  UncurriedApp fn args -> isEqArrayFn fn && case args of
+    [ arg ] -> isScalarEqDict arg
+    _ -> false
+  _ -> false
+  where
+  isEqArrayFn fn = case strip fn of
+    Var (Qualified (Just (CoreFn.ModuleName "Data.Eq")) (Ident "eqArray")) -> true
+    _ -> false
+  isScalarEqDict arg = case strip arg of
+    Var (Qualified (Just (CoreFn.ModuleName "Data.Eq")) (Ident name)) ->
+      name == "eqInt" || name == "eqNumber" || name == "eqString" || name == "eqBoolean" || name == "eqChar"
+    _ -> false

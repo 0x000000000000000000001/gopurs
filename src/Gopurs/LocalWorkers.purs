@@ -2,6 +2,7 @@ module Gopurs.LocalWorkers
   ( parameters
   , signature
   , needsWrapper
+  , liftNonRecursive
   , emit
   ) where
 
@@ -9,7 +10,7 @@ import Prelude
 import Data.Array as Array
 import Data.Foldable (any, foldMap, foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
@@ -20,7 +21,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, flattenStmts)
+import Gopurs.ExprContext (ExprContext, ExprResult, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -78,6 +79,133 @@ onlyCurriedApplications expression = case unwrapTcoExpr expression of
   App fn _ -> onlyCurriedApplications fn
   Local _ _ -> true
   _ -> false
+
+-- Lambda-lift a non-escaping standalone local function to a top-level Go
+-- function, passing its captured free variables as explicit parameters.
+-- Avoids allocating Go closure objects on every entry to the enclosing function
+-- and allows Go to devirtualize and inline direct calls.
+liftNonRecursive
+  :: TranslateExpr
+  -> ExprContext
+  -> Parameters
+  -> Maybe GoType
+  -> TcoExpr
+  -> Maybe LiftedLocal
+liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleFunctions, liftedLocals, recVars } params expectedRet body =
+  if not (Array.null recVars) || Array.null params then Nothing
+  else
+    let
+      free = Array.fromFoldable (freeLocalsIn (Set.fromFoldable (map fst params)) body)
+      hasThunkBinding key =
+        Map.member ("$gopursBoundThunk$" <> key) bound
+          || Map.member ("$gopursStatelessThunk$" <> key) bound
+      classify acc key = case acc of
+        Nothing -> Nothing
+        Just st ->
+          if hasThunkBinding key || Map.member key moduleFunctions then Nothing
+          else case Map.lookup key bound of
+            Nothing -> Nothing
+            Just binding -> case Map.lookup binding.name liftedLocals of
+              Just liftedInfo ->
+                Just
+                  { usedLifted: Array.snoc st.usedLifted { key, name: binding.name, info: liftedInfo }
+                  , rawCaptureKeys: st.rawCaptureKeys <> liftedInfo.captureKeys
+                  }
+              Nothing ->
+                if Map.member binding.name moduleFunctions then Nothing
+                else Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
+    in
+      case foldl classify (Just { usedLifted: [], rawCaptureKeys: [] }) free of
+        Nothing -> Nothing
+        Just { usedLifted, rawCaptureKeys } ->
+          let
+            uniqueCapKeys = Array.nub rawCaptureKeys
+            resolveCap key =
+              if hasThunkBinding key || Map.member key moduleFunctions then Nothing
+              else case Map.lookup key bound of
+                Just binding
+                  | isConcreteGoType binding.goType
+                  , not (Map.member binding.name moduleFunctions)
+                  , not (Map.member binding.name liftedLocals) ->
+                      Just { key, binding }
+                _ -> Nothing
+            resolved = Array.mapMaybe resolveCap uniqueCapKeys
+          in
+            if Array.length uniqueCapKeys > 8 || Array.length resolved /= Array.length uniqueCapKeys then Nothing
+            else
+              let
+                capParams = Array.mapWithIndex (\i entry -> Tuple ("__cap_" <> show i) entry.binding.goType) resolved
+                capNameByKey = Map.fromFoldable (Array.mapWithIndex (\i entry -> Tuple entry.key ("__cap_" <> show i)) resolved)
+                liftedBound0 = foldl
+                  (\acc (Tuple i entry) -> Map.insert entry.key { name: "__cap_" <> show i, goType: entry.binding.goType } acc)
+                  Map.empty
+                  (Array.mapWithIndex Tuple resolved)
+                liftedBound1 = foldl
+                  (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc)
+                  liftedBound0
+                  usedLifted
+                liftedBound = bindParameters params liftedBound1
+                remappedLifted = foldl
+                  (\acc u ->
+                    let caps' = map (\ck -> GoVar (fromMaybe "" (Map.lookup ck capNameByKey))) u.info.captureKeys
+                    in Map.insert u.name (u.info { captures = caps' }) acc
+                  )
+                  Map.empty
+                  usedLifted
+                globalOnlyFunctions = Map.filter (\info -> case info.reference of
+                  LocalReference _ -> false
+                  _ -> true) moduleFunctions
+                liftedCtx = context
+                  { depth = 0
+                  , bound = liftedBound
+                  , moduleFunctions = globalOnlyFunctions
+                  , liftedLocals = remappedLifted
+                  , tcoIdent = Nothing
+                  , loopCtx = []
+                  , recVars = []
+                  , options = { isTail: false, inEffectBlock: false }
+                  , mbExpectedExprType = Nothing
+                  , mbExpectedGoType = expectedRet
+                  }
+                resBody = translate liftedCtx 0 body
+                resultType = resBody.exprType
+                funcBody = GoBlock (iterationBindings params <> flattenStmts resBody.stmts <> [ GoReturn resBody.expr ])
+                declRef = unsafePerformEffect do
+                  state <- Ref.read codegenStateRef
+                  let
+                    liftedName = "Call_" <> modNameStr <> "___gopurs_lifted_" <> show state.globalId
+                    sym = generated modNameStr liftedName
+                    decl = GoFunctionDecl
+                      { name: sym
+                      , params: capParams <> loopParameters params
+                      , result: resultType
+                      , body: funcBody
+                      }
+                  Ref.modify_ (\current -> current
+                    { globalId = current.globalId + 1
+                    , declarations = current.declarations <> [ decl ]
+                    }) codegenStateRef
+                  pure (SymbolReference sym)
+              in
+                Just
+                  { ref: declRef
+                  , fArgs: map snd params
+                  , fRet: resultType
+                  , arity: Array.length params
+                  , captures: map (\entry -> GoVar entry.binding.name) resolved
+                  , captureKeys: map _.key resolved
+                  }
+
+isConcreteGoType :: GoType -> Boolean
+isConcreteGoType = case _ of
+  TypeResults _ -> false
+  TypeGenericParam _ -> false
+  TypePointer inner -> isConcreteGoType inner
+  TypeNativeArray inner -> isConcreteGoType inner
+  TypeRecord fields -> Array.all (isConcreteGoType <<< snd) fields
+  TypeFunc args ret -> Array.all isConcreteGoType args && isConcreteGoType ret
+  TypeStructValue _ args -> Array.all isConcreteGoType args
+  _ -> true
 
 -- The translated body determines the native result. Only the curried wrapper
 -- crosses Value. Declarations stay separate so recursive callers can place the
@@ -167,9 +295,10 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
     boxedResult = boxGoExpr codegenStateRef modNameStr call resultType
     wrapper = if Array.null params then
       curriedFunction [ Tuple "_" TypeValue ] TypeValue (GoBlock [ GoReturn boxedResult ])
-      else Array.foldr (\(Tuple param _) inner ->
-        GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-          [ GoFuncLit [ Tuple (param <> "_loop_val") TypeValue ] [] inner TypeValue ]) boxedResult params
+      else curriedFunction
+        (map (\(Tuple param _) -> Tuple (param <> "_loop_val") TypeValue) params)
+        TypeValue
+        (GoBlock [ GoReturn boxedResult ])
     assignments = case hoistedHot of
       Just _ -> []
       Nothing ->

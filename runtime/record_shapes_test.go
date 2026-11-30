@@ -67,8 +67,18 @@ func TestRecordShapesSharingAndUpdates(t *testing.T) {
 			t.Fatal("shape was not shared")
 		}
 	}
-	if one.UnsafePtr == set.UnsafePtr || one.UnsafePtr == updated.UnsafePtr {
+	if one.Type == TypeRecord2Int32 {
+		if one.IntVal == set.IntVal || one.IntVal == updated.IntVal {
+			t.Fatal("inline int32 record update did not produce distinct packed values")
+		}
+	} else if one.UnsafePtr == set.UnsafePtr || one.UnsafePtr == updated.UnsafePtr {
 		t.Fatal("update reused record storage")
+	}
+	heapRec := RecordShape2(&shape, Str("x"), Int(2))
+	heapSet := RecordSet(heapRec, "a", Int(20))
+	heapUpd := RecordUpdateDict(heapRec, []string{"b"}, []Value{Str("y")})
+	if heapRec.UnsafePtr == heapSet.UnsafePtr || heapRec.UnsafePtr == heapUpd.UnsafePtr {
+		t.Fatal("heap record update reused storage")
 	}
 	for _, tc := range []struct {
 		record Value
@@ -119,10 +129,15 @@ var recordShapeAllocationSink Value
 
 func TestRecordShapesAllocationCounts(t *testing.T) {
 	shape := RecordKeys2{"a", "b"}
-	static := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordShape2(&shape, Int(1), Int(2)) })
-	dynamic := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordDict2("a", "b", Int(1), Int(2)) })
-	if static != 1 || dynamic != 2 {
-		t.Fatalf("allocation counts static=%v dynamic=%v", static, dynamic)
+	staticInt := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordShape2(&shape, Int(1), Int(2)) })
+	dynamicInt := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordDict2("a", "b", Int(1), Int(2)) })
+	if staticInt != 0 || dynamicInt != 1 {
+		t.Fatalf("int32 allocation counts static=%v dynamic=%v", staticInt, dynamicInt)
 	}
-	t.Logf("allocation counts static=%v dynamic=%v", static, dynamic)
+	static := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordShape2(&shape, Str("x"), Int(2)) })
+	dynamic := testing.AllocsPerRun(100, func() { recordShapeAllocationSink = RecordDict2("a", "b", Str("x"), Int(2)) })
+	if static != 1 || dynamic != 2 {
+		t.Fatalf("heap allocation counts static=%v dynamic=%v", static, dynamic)
+	}
+	t.Logf("allocation counts staticInt=%v dynamicInt=%v static=%v dynamic=%v", staticInt, dynamicInt, static, dynamic)
 }

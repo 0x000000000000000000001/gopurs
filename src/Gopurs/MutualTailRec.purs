@@ -80,7 +80,7 @@ declarations translate context@{ codegenStateRef, modNameStr, moduleFunctions } 
             , loopCtx = targets
             , options = { isTail: true, inEffectBlock: false }
             , mbExpectedExprType = expectedBodyType
-            , mbExpectedGoType = if sharedRet == TypeValue then Nothing else Just sharedRet
+            , mbExpectedGoType = Just sharedRet
             }
           res = translate workerCtx acc.nextId fn.body
           retExpr = coerceGoExpr codegenStateRef modNameStr res.expr res.exprType sharedRet

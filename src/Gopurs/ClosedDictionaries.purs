@@ -4,6 +4,7 @@ import Prelude
 
 import Control.Monad.State (State, get, put, runState)
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
@@ -12,9 +13,9 @@ import Data.Tuple (Tuple(..))
 import Gopurs.ClosedDictionaries.Admission as Admission
 import Gopurs.CodegenState (CodegenMetadata)
 import PureScript.Backend.Optimizer.Convert (BackendBindingGroup, BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName, Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 
 type RewriteContext =
   { moduleName :: ModuleName
@@ -67,12 +68,27 @@ rewriteBelowRoot context original@(NeutralExpr syn) =
     LetRec _ _ _ -> pure original
     Typed ty body -> NeutralExpr <<< Typed ty <$> rewriteBelowRoot context body
     TypeApp body ty -> NeutralExpr <<< flip TypeApp ty <$> rewriteBelowRoot context body
+    Accessor target prop@(GetProp "eq") | Admission.isScalarEqArray target ->
+      pure (NeutralExpr (Accessor target prop))
+    App fn args | isEqGlobal fn ->
+      case Array.uncons (NEA.toArray args) of
+        Just { head: dict, tail: rest } | Admission.isScalarEqArray dict -> do
+          rest' <- traverse (rewriteExpr context) rest
+          pure (NeutralExpr (App fn (NEA.cons' dict rest')))
+        _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
     _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
+
+isEqGlobal :: NeutralExpr -> Boolean
+isEqGlobal (NeutralExpr syn) = case syn of
+  Typed _ inner -> isEqGlobal inner
+  TypeApp inner _ -> isEqGlobal inner
+  Var (Qualified (Just (ModuleName "Data.Eq")) (Ident "eq")) -> true
+  _ -> false
 
 rewriteExpr :: RewriteContext -> NeutralExpr -> State LiftState NeutralExpr
 rewriteExpr context expr = case Admission.reusable context.shared expr of
   Just known -> pure (reference context.moduleName known.ident known.type)
-  Nothing -> case Admission.liftable context.metadata expr of
+  Nothing -> case Admission.liftable context.metadata context.moduleName expr of
     Just ty -> liftDictionary context.moduleName ty expr
     Nothing -> rewriteBelowRoot context expr
 

@@ -313,12 +313,12 @@ emitLoop translate context nextId traversal mapper descriptor lastLevel =
         [ GoAssign (variable "source") (GoVar inputName) ] <> emitForSource { target: variable "source", elementType: inner, isInt32: false }
       _ ->
         [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign (variable "source_i32") (rawGo ("*(*[]int32)(" <> inputName <> ".UnsafePtr)")) ]
+            ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
               <> emitForSource { target: variable "source_i32", elementType: TypeInt64, isInt32: true })
             [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign (variable "source_i") (rawGo ("*(*[]int64)(" <> inputName <> ".UnsafePtr)")) ]
+                ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
                   <> emitForSource { target: variable "source_i", elementType: TypeInt64, isInt32: false })
-                ([ GoAssign (variable "source_v") (rawGo ("*(*[]gopurs_runtime.Value)(" <> inputName <> ".UnsafePtr)")) ]
+                ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
                   <> emitForSource { target: variable "source_v", elementType: TypeValue, isInt32: false })
             ]
         ]
@@ -551,12 +551,12 @@ emitFallibleLoop translate context nextId traversal totalCb descriptor failureEx
         [ GoAssign (variable "source") (GoVar inputName) ] <> emitFallibleSource (variable "source") false inner
       _ ->
         [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
-            ([ GoAssign (variable "source_i32") (rawGo ("*(*[]int32)(" <> inputName <> ".UnsafePtr)")) ]
+            ([ GoAssign (variable "source_i32") (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")")) ]
               <> emitFallibleSource (variable "source_i32") true TypeInt64)
             [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
-                ([ GoAssign (variable "source_i") (rawGo ("*(*[]int64)(" <> inputName <> ".UnsafePtr)")) ]
+                ([ GoAssign (variable "source_i") (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")")) ]
                   <> emitFallibleSource (variable "source_i") false TypeInt64)
-                ([ GoAssign (variable "source_v") (rawGo ("*(*[]gopurs_runtime.Value)(" <> inputName <> ".UnsafePtr)")) ]
+                ([ GoAssign (variable "source_v") (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")")) ]
                   <> emitFallibleSource (variable "source_v") false TypeValue)
             ]
         ]

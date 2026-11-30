@@ -54,6 +54,7 @@ import Gopurs.AdtExprs as AdtExprs
 import Gopurs.ConstructorExprs as ConstructorExprs
 import Gopurs.LiteralExprs as LiteralExprs
 import Gopurs.ArrayIntrinsics as ArrayIntrinsics
+import Gopurs.StringOps as StringOps
 import Gopurs.ClosedDictionaries (cacheClosedDictionaries)
 import Gopurs.ClosedScalar as ClosedScalar
 import Gopurs.ConstructorFold as ConstructorFold
@@ -135,6 +136,7 @@ globalTypeDemands mod = foldl
     , "Data.Argonaut.Decode.Parser.streamDecoderABI2"
     , "Data.Argonaut.Decode.Internal.Record.borrowObject"
     , RegexMatchProjection.helperName
+    , RegexMatchProjection.testHelperName
     , RegexMatchProjection.adapterName
     ]) mod.bindings
   where
@@ -396,13 +398,16 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
           in
             AdtExprs.isTag metadata codegenStateRef modNameStr mbMod tag resE
 
-        PrimOp (Op1 OpArrayLength e) ->
-          let
-            resE = recur child nextId e
-          in
-            case resE.exprType of
-              TypeNativeArray _ -> { stmts: resE.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoCall (GoVar "int64") [ GoCall (GoVar "len") [ resE.expr ] ] ], exprType: TypeValue, nextId: resE.nextId }
-              _ -> { stmts: resE.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoCall (GoVar "int64") [ GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType ] ] ], exprType: TypeValue, nextId: resE.nextId }
+        PrimOp (Op1 OpArrayLength e)
+          | Just result <- StringOps.emitSplitLength recur child nextId e ->
+              result
+          | otherwise ->
+              let
+                resE = recur child nextId e
+              in
+                case resE.exprType of
+                  TypeNativeArray _ -> { stmts: resE.stmts, expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ resE.expr ] ], exprType: TypeInt64, nextId: resE.nextId }
+                  _ -> { stmts: resE.stmts, expr: GoCall (GoVar "int64") [ GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType ] ], exprType: TypeInt64, nextId: resE.nextId }
 
         PrimOp (Op2 OpBooleanAnd e1 e2) ->
           ControlExprs.booleanAnd recur context nextId e1 e2
@@ -412,6 +417,10 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
 
         PrimOp (Op2 OpArrayIndex e1 e2) ->
           ArrayIntrinsics.unsafeIndex recur context nextId e1 e2
+
+        PrimOp (Op2 OpStringAppend e1 e2)
+          | Just result <- StringOps.emitConcatChain recur child nextId e1 e2 ->
+              result
 
         PrimOp (Op2 op2 e1 e2)
           | Just result <- PrimitiveExprs.stringLengthComparison recur context nextId op2 e1 e2 ->

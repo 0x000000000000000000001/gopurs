@@ -51,11 +51,16 @@ array translateExpr context@{ codegenStateRef, modNameStr } nextId elements =
           , nextId: values.nextId
           }
       Nothing ->
-        let boxed = Array.zipWith (boxGoExpr codegenStateRef modNameStr) values.exprs values.exprTypes
+        let
+          boxed = Array.zipWith (boxGoExpr codegenStateRef modNameStr) values.exprs values.exprTypes
+          arrExpr = case Array.length boxed of
+            0 -> GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ rawGo "nil" ]
+            n | n <= 4 -> GoCall (GoSelector (GoVar "gopurs_runtime") ("Array" <> show n)) boxed
+            _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "Array")
+              [ rawGo ("[]gopurs_runtime.Value{" <> String.joinWith ", " (map printGoExpr boxed) <> "}") ]
         in
           { stmts: values.stmts
-          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Array")
-              [ rawGo ("[]gopurs_runtime.Value{" <> String.joinWith ", " (map printGoExpr boxed) <> "}") ]
+          , expr: arrExpr
           , exprType: TypeValue
           , nextId: values.nextId
           }

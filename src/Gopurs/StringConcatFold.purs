@@ -302,9 +302,9 @@ emitFromCodePointArrayFold translate context nextId descriptor producer = do
           sVal = "cpArrFold_sVal_" <> suffix
         in
           [ GoIfElse (rawGo (xsVar <> ".Type == gopurs_runtime.TypeInt32Array"))
-              ([ GoAssign s32 (rawGo ("*(*[]int32)(" <> xsVar <> ".UnsafePtr)")) ] <> emitSliceLoop s32 (\v -> "int64(" <> v <> ")") true)
+              ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsVar <> ")")) ] <> emitSliceLoop s32 (\v -> "int64(" <> v <> ")") true)
               [ GoIfElse (rawGo (xsVar <> ".Type == gopurs_runtime.TypeIntArray"))
-                  ([ GoAssign s64 (rawGo ("*(*[]int64)(" <> xsVar <> ".UnsafePtr)")) ] <> emitSliceLoop s64 identity false)
+                  ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsVar <> ")")) ] <> emitSliceLoop s64 identity false)
                   ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsVar ]) ] <> emitSliceLoop sVal (\v -> v <> ".IntVal") false)
               ]
           ]
@@ -528,7 +528,7 @@ emitConcatFold translate context nextId descriptor producer = do
             (GoBinOp "==" (GoSelector (GoVar "concatFold_source") "Type") (GoSelector (GoVar "gopurs_runtime") "TypeStringArray"))
             ([ rawGo "var concatFold_strings []string"
              , GoIfElse (GoBinOp "!=" (GoSelector (GoVar "concatFold_source") "UnsafePtr") (rawGo "nil"))
-                 [ GoMutate "concatFold_strings" (rawGo "*(*[]string)(concatFold_source.UnsafePtr)") ] []
+                 [ GoMutate "concatFold_strings" (rawGo "gopurs_runtime.StringSlice(concatFold_source)") ] []
              ] <> runLoop TypeString "concatFold_strings" "concatFold_finish_s" <> [ GoReturn (GoVar "concatFold_result") ])
             []
         ]

@@ -68,7 +68,7 @@ emit translate context@{ codegenStateRef, modNameStr } nextId fn args = do
         TypeValue, TypeValue ->
           [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeInt32Array && arrayEq_rightValue.Type == gopurs_runtime.TypeInt32Array")
               [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualInt32Array")
-                  [ rawGo "*(*[]int32)(arrayEq_leftValue.UnsafePtr)", rawGo "*(*[]int32)(arrayEq_rightValue.UnsafePtr)" ]) ]
+                  [ rawGo "gopurs_runtime.Int32Slice(arrayEq_leftValue)", rawGo "gopurs_runtime.Int32Slice(arrayEq_rightValue)" ]) ]
               [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayValues") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
           ]
         _, _ -> []

@@ -61,7 +61,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
       , loopCtx = loop
       , options = { isTail: isSelfRecursive, inEffectBlock: false }
       , mbExpectedExprType = expectedBodyType
-      , mbExpectedGoType = if Array.null fn.args || resultType == TypeValue then Nothing else Just resultType
+      , mbExpectedGoType = if Array.null fn.args then Nothing else Just resultType
       }
     resultType = case info of
       Just signature | Array.length fn.args < Array.length signature.fArgs -> TypeValue

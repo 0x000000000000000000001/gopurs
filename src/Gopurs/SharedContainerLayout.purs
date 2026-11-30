@@ -20,13 +20,24 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 canonicalContainerArguments :: PointerAdtPaths -> Set.Set String -> Set.Set String -> String -> Array ExprType -> Array GoType -> Array GoType
 canonicalContainerArguments paths enums elided name args mapped =
   if Array.length args /= Array.length mapped then mapped
-  else if sharedPair name args then map (const TypeValue) mapped
+  else if sharedPair name args || deepReboxTuple name mapped then map (const TypeValue) mapped
   else case args of
     [ element ] | name == "Data.List.Types.List" && pointer name 1 -> case applied element [] of
       Just pair | sharedPair pair.name pair.args -> map (const TypeValue) mapped
       _ -> mapped
     _ -> mapped
   where
+  -- A Tuple carrying a typed native slice of structs/records triggers O(N)
+  -- deep-copy Rebox loops on every Value boundary. Share boxed Value slots
+  -- while keeping primitive arrays ([]int64, []string, []float64) native.
+  deepReboxTuple fullName goArgs = fullName == "Data.Tuple.Tuple"
+    && pointer fullName 2
+    && Array.any isDeepReboxArray goArgs
+
+  isDeepReboxArray = case _ of
+    TypeNativeArray (TypeStructPointer _) -> true
+    TypeNativeArray (TypeRecord _) -> true
+    _ -> false
   pointer fullName arity = case Map.lookup fullName paths of
     Just info | info.arity == arity ->
       let

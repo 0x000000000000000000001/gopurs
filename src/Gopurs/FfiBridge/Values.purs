@@ -210,6 +210,9 @@ boxScalar :: TypeNode -> String -> String
 boxScalar (TNamed "gopurs_runtime.Value") valName = valName
 boxScalar (TNamed "int64") valName = "gopurs_runtime.Int(" <> valName <> ")"
 boxScalar (TNamed "int") valName = "gopurs_runtime.Int(int64(" <> valName <> "))"
+boxScalar (TNamed "string") valName = "gopurs_runtime.Str(" <> valName <> ")"
+boxScalar (TNamed "bool") valName = "gopurs_runtime.Bool(" <> valName <> ")"
+boxScalar (TNamed "float64") valName = "gopurs_runtime.Float(" <> valName <> ")"
 boxScalar _ valName = "gopurs_runtime.Box(" <> valName <> ")"
 
 -- A Value already has the required representation, even for PS records and
@@ -346,12 +349,16 @@ workerReturn dataDecls tast = case _ of
         [ "\treturn " <> indented ]
     TArray (TNamed "int64") ->
       [ "\treturn gopurs_runtime.IntArray(go_res)" ]
+    TArray (TNamed "string") ->
+      [ "\treturn gopurs_runtime.StringArray(go_res)" ]
+    TArray (TNamed "float64") ->
+      [ "\treturn gopurs_runtime.FloatArray(go_res)" ]
     TArray elem | not (isRuntimeValueNode elem) ->
       [ "\tout := make([]gopurs_runtime.Value, len(go_res))"
-      , "\tfor i, v := range go_res { out[i] = gopurs_runtime.Box(v) }"
+      , "\tfor i, v := range go_res { out[i] = " <> boxScalar elem "v" <> " }"
       , "\treturn gopurs_runtime.Array(out)"
       ]
-    _ -> [ "\treturn gopurs_runtime.Box(go_res)" ]
+    _ -> [ "\treturn " <> boxScalar t "go_res" ]
 
 isForeign :: Maybe ExprType -> Boolean
 isForeign (Just (ADT "Foreign.Foreign" _ _)) = true

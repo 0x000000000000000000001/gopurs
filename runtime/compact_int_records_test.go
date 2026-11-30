@@ -11,11 +11,16 @@ var compactIntRecordSink Value
 
 func TestCompactIntRecordsAllocation(t *testing.T) {
 	shape := &RecordKeys2{"a", "b"}
-	makeRecord := func() { compactIntRecordSink = RecordShape2(shape, Int(1), Int(2)) }
-	allocs := testing.AllocsPerRun(100, makeRecord)
+	makeRecord32 := func() { compactIntRecordSink = RecordShape2(shape, Int(1), Int(2)) }
+	allocs32 := testing.AllocsPerRun(100, makeRecord32)
+	if allocs32 != 0 {
+		t.Fatalf("int32 pair allocs=%v want=0", allocs32)
+	}
+	makeRecord64 := func() { compactIntRecordSink = RecordShape2(shape, Int(math.MaxInt64), Int(math.MinInt64)) }
+	allocs64 := testing.AllocsPerRun(100, makeRecord64)
 	wantSize := unsafe.Sizeof((*RecordKeys2)(nil)) + 2*unsafe.Sizeof(int64(0))
-	if unsafe.Sizeof(RecordData2Int{}) != wantSize || allocs != 1 {
-		t.Fatalf("size=%d want=%d allocs=%v", unsafe.Sizeof(RecordData2Int{}), wantSize, allocs)
+	if unsafe.Sizeof(RecordData2Int{}) != wantSize || allocs64 != 1 {
+		t.Fatalf("size=%d want=%d allocs64=%v", unsafe.Sizeof(RecordData2Int{}), wantSize, allocs64)
 	}
 }
 
@@ -24,7 +29,7 @@ func TestCompactIntRecordsLimitsAndAPIs(t *testing.T) {
 	pairs := [][2]int64{{math.MinInt64, math.MaxInt64}, {-1, 0}, {math.MinInt32, math.MaxInt32}, {4294967295, 2147483648}}
 	for _, pair := range pairs {
 		record := RecordShape2(shape, Int(pair[0]), Int(pair[1]))
-		if record.Type != TypeRecord2 || record.IntVal != record2IntLayout {
+		if record.Type != TypeRecord2Int32 && (record.Type != TypeRecord2 || record.IntVal != record2IntLayout) {
 			t.Fatal("wrong representation")
 		}
 		if RecordGet(record, "left").IntVal != pair[0] || RecordGet(record, "right").IntVal != pair[1] {
@@ -67,12 +72,12 @@ func TestCompactIntRecordsUpdatesAndCoexistence(t *testing.T) {
 	updatedGeneric := RecordUpdateDict(initial, []string{"b"}, []Value{Str("other")})
 	updatedCompact := RecordUpdateDict(updatedGeneric, []string{"b"}, []Value{Int(math.MinInt64)})
 	for _, record := range []Value{initial, compact, updatedCompact} {
-		if record.IntVal != record2IntLayout {
+		if record.Type != TypeRecord2Int32 && record.IntVal != record2IntLayout {
 			t.Fatal("lost compact layout")
 		}
 	}
 	for _, record := range []Value{generic, updatedGeneric} {
-		if record.IntVal != 0 {
+		if record.Type != TypeRecord2 || record.IntVal != 0 {
 			t.Fatal("generic layout not restored")
 		}
 	}
@@ -81,7 +86,7 @@ func TestCompactIntRecordsUpdatesAndCoexistence(t *testing.T) {
 		if keys != shape {
 			t.Fatal("shape changed")
 		}
-		if record.Type != TypeRecord2 {
+		if record.Type != TypeRecord2 && record.Type != TypeRecord2Int32 {
 			t.Fatal("public type changed")
 		}
 	}

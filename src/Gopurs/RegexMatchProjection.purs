@@ -1,4 +1,4 @@
-module Gopurs.RegexMatchProjection (optimize, rewrite, helperName, helperType, adapterName) where
+module Gopurs.RegexMatchProjection (optimize, rewrite, helperName, helperType, testHelperName, adapterName) where
 
 import Prelude
 
@@ -24,6 +24,9 @@ import PureScript.Backend.Optimizer.Syntax as Syn
 helperName :: String
 helperName = "Data.String.Regex.matchWholeImpl"
 
+testHelperName :: String
+testHelperName = "Data.String.Regex.test"
+
 adapterName :: String
 adapterName = "Data.Array.NonEmpty.adaptMaybe"
 
@@ -36,17 +39,61 @@ matchedStringType = ADT "Data.Maybe.Maybe" [ "Data", "Maybe", "Maybe" ] [ String
 helperType :: ExprType
 helperType = Func [ ADT "Data.String.Regex.Regex" [ "Data", "String", "Regex", "Regex" ] [], String ] resultType
 
+testHelperType :: ExprType
+testHelperType = Func [ ADT "Data.String.Regex.Regex" [ "Data", "String", "Regex", "Regex" ] [], String ] Boolean
+
 -- The port explicitly opts into this contract. Older ports retain Regex.match.
 -- Source references introduced here are included in the usual worker/cache
 -- dependency collection because this pass runs before prepareModule finishes.
 optimize :: CodegenMetadata -> BackendModule -> BackendModule
-optimize metadata mod
-  | map normalize (LookupTable.lookup helperName metadata.globalTypes) /= Just helperType = mod
-  | otherwise = mod { bindings = map (\group -> group { bindings = map (\(Tuple name value) -> Tuple name (visit value)) group.bindings }) mod.bindings }
+optimize metadata mod =
+  let
+    canMatchWhole = map normalize (LookupTable.lookup helperName metadata.globalTypes) == Just helperType
+    canTest = map normalize (LookupTable.lookup testHelperName metadata.globalTypes) == Just testHelperType
+  in
+    if not canMatchWhole && not canTest then mod
+    else mod { bindings = map (\group -> group { bindings = map (\(Tuple name value) -> Tuple name (visit canMatchWhole canTest value)) group.bindings }) mod.bindings }
   where
-  visit original@(NeutralExpr syntax) = case rewriteWith (standardAdapter metadata) original of
-    Just rewritten -> rewritten
-    Nothing -> NeutralExpr (map visit syntax)
+  visit canMatchWhole canTest original =
+    let
+      rewritten = case if canMatchWhole then rewriteWith (standardAdapter metadata) original else Nothing of
+        Just r -> r
+        Nothing -> case if canTest then rewriteExistence original else Nothing of
+          Just r -> r
+          Nothing -> original
+    in
+      case rewritten of
+        NeutralExpr syntax -> NeutralExpr (map (visit canMatchWhole canTest) syntax)
+
+-- Project `let m = Regex.match re s in body` to `Regex.test re s` when `m` is
+-- only ever tag-tested (`Just` / `Nothing`) and its capture array is unused.
+rewriteExistence :: NeutralExpr -> Maybe NeutralExpr
+rewriteExistence original = do
+  binding <- case strip original of
+    Let ident level value body -> Just { ident, level, value, body }
+    _ -> Nothing
+  Tuple fn args <- application binding.value
+  guard (named "Data.String.Regex" "match" fn && Array.length args == 2)
+  arguments <- NEA.fromArray args
+  guard (onlyTagTested binding.level binding.body)
+  let call = typed Boolean (NeutralExpr (App
+        (typed testHelperType (NeutralExpr (Var (Qualified (Just (ModuleName "Data.String.Regex")) (Ident "test")))))
+        arguments))
+      body' = replaceTagTests binding.ident binding.level binding.body
+  pure (replace original (NeutralExpr (Let binding.ident binding.level call body')))
+
+onlyTagTested :: Level -> NeutralExpr -> Boolean
+onlyTagTested level expression@(NeutralExpr syntax)
+  | justTest level expression || nothingTest level expression = true
+  | otherwise = case strip expression of
+      Local _ found | found == level -> false
+      _ -> all (onlyTagTested level) syntax
+
+replaceTagTests :: Maybe Ident -> Level -> NeutralExpr -> NeutralExpr
+replaceTagTests ident level expression@(NeutralExpr syntax)
+  | justTest level expression = replace expression (typed Boolean (NeutralExpr (Local ident level)))
+  | nothingTest level expression = replace expression (typed Boolean (NeutralExpr (PrimOp (Op1 OpBooleanNot (typed Boolean (NeutralExpr (Local ident level)))))))
+  | otherwise = NeutralExpr (map (replaceTagTests ident level) syntax)
 
 -- Admit the complete match/Just/head/Just consumer, then replace only the
 -- observed whole-match value. Unknown uses, aliases, escapes, extra groups,

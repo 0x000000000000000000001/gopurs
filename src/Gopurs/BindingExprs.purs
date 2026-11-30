@@ -63,20 +63,44 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
       Just abs | Array.length abs.args > 0 ->
         let
           params = LocalWorkers.parameters context abs.args binding
-          loopBound = bindParameters params bound
-          resBodyMut = translate (context { depth = (depth + 1), bound = loopBound, tcoIdent = (Just name), loopCtx = [], options = { isTail: true, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) (nextId + 1) abs.body
-          -- The binding is non-recursive: infer its native result before
-          -- publishing the signature to callers. Only its curried wrapper
-          -- crosses the Value boundary, which can otherwise copy whole lists.
-          trueFRet = resBodyMut.exprType
-          localModuleFunctions = Map.insert name (LocalWorkers.signature context name params trueFRet) moduleFunctions
+          annotatedRetExpected = case extractExprFuncType (getExprType binding) of
+            Just sig ->
+              let retExprTy = functionResultAfter (Array.length abs.args) sig
+                  retGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr retExprTy
+              in if retGoTy == TypeValue then Just TypeValue else Nothing
+            Nothing -> Nothing
           keepWrapper = LocalWorkers.needsWrapper originalName (Array.length params) body
-          worker = LocalWorkers.emit translate context name params keepWrapper true Nothing resBodyMut
-
-          newBound = Map.insert originalName { name, goType: TypeValue } bound
-          resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resBodyMut.nextId body
+          mbLifted = if not keepWrapper then LocalWorkers.liftNonRecursive translate context params annotatedRetExpected abs.body else Nothing
         in
-          { stmts: foldMap StmtLeaf (worker.declarations <> worker.assignments) <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
+          case mbLifted of
+            Just lifted ->
+              let
+                newBound = Map.insert originalName { name, goType: TypeValue } bound
+                newLiftedLocals = Map.insert name lifted context.liftedLocals
+                localModuleFunctions =
+                  if Array.null lifted.captures then
+                    Map.insert name
+                      { arrayFold: Nothing, codePointFold: Nothing, reference: lifted.ref, fArgs: lifted.fArgs, fRet: lifted.fRet, arity: lifted.arity }
+                      moduleFunctions
+                  else moduleFunctions
+                resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, liftedLocals = newLiftedLocals, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) (nextId + 1) body
+              in
+                resBodyOuter
+            Nothing ->
+              let
+                loopBound = bindParameters params bound
+                resBodyMut = translate (context { depth = (depth + 1), bound = loopBound, tcoIdent = (Just name), loopCtx = [], options = { isTail: true, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = annotatedRetExpected }) (nextId + 1) abs.body
+                -- The binding is non-recursive: infer its native result before
+                -- publishing the signature to callers. Only its curried wrapper
+                -- crosses the Value boundary, which can otherwise copy whole lists.
+                trueFRet = resBodyMut.exprType
+                localModuleFunctions = Map.insert name (LocalWorkers.signature context name params trueFRet) moduleFunctions
+                worker = LocalWorkers.emit translate context name params keepWrapper true Nothing resBodyMut
+
+                newBound = Map.insert originalName { name, goType: TypeValue } bound
+                resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resBodyMut.nextId body
+              in
+                { stmts: foldMap StmtLeaf (worker.declarations <> worker.assignments) <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
 
       _ ->
         let

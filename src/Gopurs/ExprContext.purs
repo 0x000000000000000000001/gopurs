@@ -1,6 +1,7 @@
 module Gopurs.ExprContext
   ( LocalBinding
   , LocalEnv
+  , LiftedLocal
   , ModuleFunctions
   , LoopTarget
   , LoopContext
@@ -26,8 +27,18 @@ import Data.Tuple (Tuple(..))
 import Effect.Ref (Ref)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.GoAst (GoExpr(..), GoType)
+import Gopurs.GoSymbol (GoReference)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType)
+
+type LiftedLocal =
+  { ref :: GoReference
+  , fArgs :: Array GoType
+  , fRet :: GoType
+  , arity :: Int
+  , captures :: Array GoExpr
+  , captureKeys :: Array String
+  }
 
 type LocalBinding =
   { name :: String
@@ -100,6 +111,7 @@ type ExprContext =
   , modNameStr :: String
   , recVars :: Array String
   , moduleFunctions :: ModuleFunctions
+  , liftedLocals :: Map String LiftedLocal
   , bound :: LocalEnv
   , tcoIdent :: Maybe String
   , loopCtx :: LoopContext

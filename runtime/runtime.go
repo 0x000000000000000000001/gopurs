@@ -218,6 +218,7 @@ const (
 	TypeLazyString     = 41
 	TypeObjectTable    = 42
 	TypeLazyStep       = 43
+	TypeRecord2Int32   = 44
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -514,6 +515,11 @@ func CountStringCodeUnits(s string) int {
 // representation. Each operand already combines its valid surrogate pairs;
 // only a trailing high surrogate and a leading low surrogate can form a new
 // pair at the join. Preserve all other bytes, including isolated surrogates.
+func hasTrailingHighSurrogate(s string) bool {
+	n := len(s)
+	return n >= 3 && s[n-3] == 0xed && s[n-2]&0xf0 == 0xa0 && s[n-1]&0xc0 == 0x80
+}
+
 func ConcatString(left, right string) string {
 	n := len(left)
 	if n >= 3 && len(right) >= 3 &&
@@ -524,6 +530,20 @@ func ConcatString(left, right string) string {
 		return left[:n-3] + string(0x10000+(high<<10)+low) + right[3:]
 	}
 	return left + right
+}
+
+func ConcatString3(a, b, c string) string {
+	if !hasTrailingHighSurrogate(a) && !hasTrailingHighSurrogate(b) {
+		return a + b + c
+	}
+	return ConcatString(ConcatString(a, b), c)
+}
+
+func ConcatString4(a, b, c, d string) string {
+	if !hasTrailingHighSurrogate(a) && !hasTrailingHighSurrogate(b) && !hasTrailingHighSurrogate(c) {
+		return a + b + c + d
+	}
+	return ConcatString(ConcatString(ConcatString(a, b), c), d)
 }
 
 // ConcatStrings implements a strict fold of the canonical string append. The
@@ -814,9 +834,99 @@ func BitXor(a Value, b Value) Value {
 var (
 	emptyValueSlice   = []Value{}
 	emptyInt32Slice   = []int32{}
+	emptyInt64Slice   = []int64{}
 	emptyStringSlice  = []string{}
 	emptyFloat64Slice = []float64{}
 )
+
+func ValueSlice(v Value) []Value {
+	if v.UnsafePtr == nil {
+		return emptyValueSlice
+	}
+	return *(*[]Value)(v.UnsafePtr)
+}
+
+func Int32Slice(v Value) []int32 {
+	if v.IntVal <= 0 || v.UnsafePtr == nil {
+		return emptyInt32Slice
+	}
+	return unsafe.Slice((*int32)(v.UnsafePtr), int(v.IntVal))
+}
+
+func Int64Slice(v Value) []int64 {
+	if v.IntVal <= 0 || v.UnsafePtr == nil {
+		return emptyInt64Slice
+	}
+	return unsafe.Slice((*int64)(v.UnsafePtr), int(v.IntVal))
+}
+
+func StringSlice(v Value) []string {
+	if v.IntVal <= 0 || v.UnsafePtr == nil {
+		return emptyStringSlice
+	}
+	return unsafe.Slice((*string)(v.UnsafePtr), int(v.IntVal))
+}
+
+func Float64Slice(v Value) []float64 {
+	if v.IntVal <= 0 || v.UnsafePtr == nil {
+		return emptyFloat64Slice
+	}
+	return unsafe.Slice((*float64)(v.UnsafePtr), int(v.IntVal))
+}
+
+type arrayBox1 struct {
+	hdr   []Value
+	elems [1]Value
+}
+
+type arrayBox2 struct {
+	hdr   []Value
+	elems [2]Value
+}
+
+type arrayBox3 struct {
+	hdr   []Value
+	elems [3]Value
+}
+
+type arrayBox4 struct {
+	hdr   []Value
+	elems [4]Value
+}
+
+func Array1(a Value) Value {
+	box := new(arrayBox1)
+	box.elems[0] = a
+	box.hdr = box.elems[:]
+	return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&box.hdr)}
+}
+
+func Array2(a, b Value) Value {
+	box := new(arrayBox2)
+	box.elems[0] = a
+	box.elems[1] = b
+	box.hdr = box.elems[:]
+	return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&box.hdr)}
+}
+
+func Array3(a, b, c Value) Value {
+	box := new(arrayBox3)
+	box.elems[0] = a
+	box.elems[1] = b
+	box.elems[2] = c
+	box.hdr = box.elems[:]
+	return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&box.hdr)}
+}
+
+func Array4(a, b, c, d Value) Value {
+	box := new(arrayBox4)
+	box.elems[0] = a
+	box.elems[1] = b
+	box.elems[2] = c
+	box.elems[3] = d
+	box.hdr = box.elems[:]
+	return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&box.hdr)}
+}
 
 func Array(v []Value) Value {
 	if len(v) == 0 {
@@ -829,40 +939,32 @@ func Array(v []Value) Value {
 
 func Int32Array(v []int32) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 	}
-	ptr := new([]int32)
-	*ptr = v
-	return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(ptr)}
+	return Value{Type: TypeInt32Array, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 func StringArray(v []string) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeStringArray, UnsafePtr: unsafe.Pointer(&emptyStringSlice)}
+		return Value{Type: TypeStringArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyStringSlice)}
 	}
-	ptr := new([]string)
-	*ptr = v
-	return Value{Type: TypeStringArray, UnsafePtr: unsafe.Pointer(ptr)}
+	return Value{Type: TypeStringArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 func FloatArray(v []float64) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(&emptyFloat64Slice)}
+		return Value{Type: TypeFloatArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyFloat64Slice)}
 	}
-	ptr := new([]float64)
-	*ptr = v
-	return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(ptr)}
+	return Value{Type: TypeFloatArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 // IntArrayRaw boxes an owned []int64 slice directly as TypeIntArray in O(1)
 // without scanning or reallocating to int32.
 func IntArrayRaw(v []int64) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 	}
-	ptr := new([]int64)
-	*ptr = v
-	return Value{Type: TypeIntArray, UnsafePtr: unsafe.Pointer(ptr)}
+	return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 func UnaryFunc(v Value) (func(Value) Value, bool) {
@@ -874,21 +976,17 @@ func UnaryFunc(v Value) (func(Value) Value, bool) {
 
 func IntArray(v []int64) Value {
 	if len(v) == 0 {
-		return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
+		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 	}
 	compact := make([]int32, len(v))
 	for i, x := range v {
 		n := int32(x)
 		if int64(n) != x {
-			ptr := new([]int64)
-			*ptr = v
-			return Value{Type: TypeIntArray, UnsafePtr: unsafe.Pointer(ptr)}
+			return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 		}
 		compact[i] = n
 	}
-	ptr := new([]int32)
-	*ptr = compact
-	return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(ptr)}
+	return Value{Type: TypeInt32Array, IntVal: int64(len(compact)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(compact))}
 }
 
 func EqualInt32Array(a, b []int32) bool {
@@ -920,7 +1018,7 @@ func EqualIntArray(a, b []int64) bool {
 func EqualIntArrayWithValue(native []int64, boxed Value) bool {
 	switch boxed.Type {
 	case TypeInt32Array:
-		rhs := *(*[]int32)(boxed.UnsafePtr)
+		rhs := Int32Slice(boxed)
 		if len(native) != len(rhs) {
 			return false
 		}
@@ -931,9 +1029,9 @@ func EqualIntArrayWithValue(native []int64, boxed Value) bool {
 		}
 		return true
 	case TypeIntArray:
-		return EqualIntArray(native, *(*[]int64)(boxed.UnsafePtr))
+		return EqualIntArray(native, Int64Slice(boxed))
 	default:
-		rhs := *(*[]Value)(boxed.UnsafePtr)
+		rhs := ValueSlice(boxed)
 		if len(native) != len(rhs) {
 			return false
 		}
@@ -949,12 +1047,12 @@ func EqualIntArrayWithValue(native []int64, boxed Value) bool {
 func EqualIntArrayValues(left, right Value) bool {
 	switch left.Type {
 	case TypeInt32Array:
-		lhs := *(*[]int32)(left.UnsafePtr)
+		lhs := Int32Slice(left)
 		switch right.Type {
 		case TypeInt32Array:
-			return EqualInt32Array(lhs, *(*[]int32)(right.UnsafePtr))
+			return EqualInt32Array(lhs, Int32Slice(right))
 		case TypeIntArray:
-			rhs := *(*[]int64)(right.UnsafePtr)
+			rhs := Int64Slice(right)
 			if len(lhs) != len(rhs) {
 				return false
 			}
@@ -965,7 +1063,7 @@ func EqualIntArrayValues(left, right Value) bool {
 			}
 			return true
 		default:
-			rhs := *(*[]Value)(right.UnsafePtr)
+			rhs := ValueSlice(right)
 			if len(lhs) != len(rhs) {
 				return false
 			}
@@ -977,12 +1075,12 @@ func EqualIntArrayValues(left, right Value) bool {
 			return true
 		}
 	case TypeIntArray:
-		return EqualIntArrayWithValue(*(*[]int64)(left.UnsafePtr), right)
+		return EqualIntArrayWithValue(Int64Slice(left), right)
 	default:
-		lhs := *(*[]Value)(left.UnsafePtr)
+		lhs := ValueSlice(left)
 		switch right.Type {
 		case TypeInt32Array:
-			rhs := *(*[]int32)(right.UnsafePtr)
+			rhs := Int32Slice(right)
 			if len(lhs) != len(rhs) {
 				return false
 			}
@@ -993,7 +1091,7 @@ func EqualIntArrayValues(left, right Value) bool {
 			}
 			return true
 		case TypeIntArray:
-			rhs := *(*[]int64)(right.UnsafePtr)
+			rhs := Int64Slice(right)
 			if len(lhs) != len(rhs) {
 				return false
 			}
@@ -1004,7 +1102,7 @@ func EqualIntArrayValues(left, right Value) bool {
 			}
 			return true
 		default:
-			rhs := *(*[]Value)(right.UnsafePtr)
+			rhs := ValueSlice(right)
 			if len(lhs) != len(rhs) {
 				return false
 			}
@@ -1023,7 +1121,7 @@ func ArrayValues(arr Value) []Value {
 		if arr.UnsafePtr == nil {
 			return nil
 		}
-		return *(*[]Value)(arr.UnsafePtr)
+		return ValueSlice(arr)
 	}
 	return arrayValuesSlow(arr)
 }
@@ -1033,7 +1131,7 @@ func arrayValuesSlow(arr Value) []Value {
 		return nil
 	}
 	if arr.Type == TypeInt32Array {
-		src := *(*[]int32)(arr.UnsafePtr)
+		src := Int32Slice(arr)
 		out := make([]Value, len(src))
 		for i, v := range src {
 			out[i] = Int(int64(v))
@@ -1041,7 +1139,7 @@ func arrayValuesSlow(arr Value) []Value {
 		return out
 	}
 	if arr.Type == TypeStringArray {
-		src := *(*[]string)(arr.UnsafePtr)
+		src := StringSlice(arr)
 		out := make([]Value, len(src))
 		for i, v := range src {
 			out[i] = Str(v)
@@ -1049,14 +1147,14 @@ func arrayValuesSlow(arr Value) []Value {
 		return out
 	}
 	if arr.Type == TypeFloatArray {
-		src := *(*[]float64)(arr.UnsafePtr)
+		src := Float64Slice(arr)
 		out := make([]Value, len(src))
 		for i, v := range src {
 			out[i] = Float(v)
 		}
 		return out
 	}
-	src := *(*[]int64)(arr.UnsafePtr)
+	src := Int64Slice(arr)
 	out := make([]Value, len(src))
 	for i, v := range src {
 		out[i] = Int(v)
@@ -1069,7 +1167,7 @@ func UnboxFloatArray(arr Value) []float64 {
 		if arr.UnsafePtr == nil {
 			return make([]float64, 0)
 		}
-		src := *(*[]float64)(arr.UnsafePtr)
+		src := Float64Slice(arr)
 		out := make([]float64, len(src))
 		copy(out, src)
 		return out
@@ -1087,7 +1185,7 @@ func UnboxStringArray(arr Value) []string {
 		if arr.UnsafePtr == nil {
 			return make([]string, 0)
 		}
-		src := *(*[]string)(arr.UnsafePtr)
+		src := StringSlice(arr)
 		out := make([]string, len(src))
 		copy(out, src)
 		return out
@@ -1105,7 +1203,7 @@ func UnboxIntArray(arr Value) []int64 {
 		if arr.UnsafePtr == nil {
 			return make([]int64, 0)
 		}
-		src := *(*[]int32)(arr.UnsafePtr)
+		src := Int32Slice(arr)
 		out := make([]int64, len(src))
 		for i, v := range src {
 			out[i] = int64(v)
@@ -1116,12 +1214,12 @@ func UnboxIntArray(arr Value) []int64 {
 		if arr.UnsafePtr == nil {
 			return make([]int64, 0)
 		}
-		src := *(*[]int64)(arr.UnsafePtr)
+		src := Int64Slice(arr)
 		out := make([]int64, len(src))
 		copy(out, src)
 		return out
 	}
-	src := *(*[]Value)(arr.UnsafePtr)
+	src := ValueSlice(arr)
 	out := make([]int64, len(src))
 	for i, v := range src {
 		out[i] = v.IntVal
@@ -1136,7 +1234,7 @@ func BorrowIntArray(arr Value) []int64 {
 		if arr.UnsafePtr == nil {
 			return make([]int64, 0)
 		}
-		return *(*[]int64)(arr.UnsafePtr)
+		return Int64Slice(arr)
 	}
 	return UnboxIntArray(arr)
 }
@@ -1160,7 +1258,7 @@ func (v Value) AnyVal() any {
 	case TypeBool:
 		return v.IntVal != 0
 	case TypeArray:
-		return *(*[]Value)(v.UnsafePtr)
+		return ValueSlice(v)
 	case TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray:
 		return ArrayValues(v)
 	case TypeRecord:
@@ -1187,7 +1285,7 @@ func (v Value) AnyVal() any {
 	case TypeConstructor:
 		return v
 	default:
-		if v.Type >= TypeRecord0 && v.Type <= TypeRecordData {
+		if (v.Type >= TypeRecord0 && v.Type <= TypeRecordData) || v.Type == TypeRecord2Int32 {
 			return RecordToMap(v)
 		}
 		if (v.Type >= TypeFunc && v.Type <= TypeFunc5) || (v.Type >= TypeFunc6 && v.Type <= TypeFunc11) || v.Type == TypeCountedIntIter || v.Type == TypeIntAddFunc {
@@ -1356,7 +1454,7 @@ func ReadJSONObjectValue(value Value) (JSONObjectView, bool) {
 	if value.Type == TypeAny && value.UnsafePtr != nil {
 		return ReadJSONObject(value.PtrVal())
 	}
-	if value.Type == TypeRecord || (value.Type >= TypeRecord0 && value.Type <= TypeRecordData) {
+	if value.Type == TypeRecord || (value.Type >= TypeRecord0 && value.Type <= TypeRecordData) || value.Type == TypeRecord2Int32 {
 		return JSONObjectView{boxed: RecordToMap(value)}, true
 	}
 	return JSONObjectView{}, false
@@ -1536,13 +1634,22 @@ type RecordData2Int struct {
 
 func RecordShape2(keys *RecordKeys2, v0, v1 Value) Value {
 	if v0.Type == TypeInt && v1.Type == TypeInt {
+		i0, i1 := int32(v0.IntVal), int32(v1.IntVal)
+		if int64(i0) == v0.IntVal && int64(i1) == v1.IntVal {
+			packed := int64(uint64(uint32(i0)) | (uint64(uint32(i1)) << 32))
+			return Value{Type: TypeRecord2Int32, IntVal: packed, UnsafePtr: unsafe.Pointer(keys)}
+		}
 		return Value{Type: TypeRecord2, IntVal: record2IntLayout, UnsafePtr: unsafe.Pointer(&RecordData2Int{keys, v0.IntVal, v1.IntVal})}
 	}
 	return Value{Type: TypeRecord2, UnsafePtr: unsafe.Pointer(&RecordData2{keys, v0, v1})}
 }
 
-// RecordFields2 reads either two-field payload layout without exposing a cast.
+// RecordFields2 reads any two-field payload layout without exposing a cast.
 func RecordFields2(record Value) (*RecordKeys2, Value, Value) {
+	if record.Type == TypeRecord2Int32 {
+		u := uint64(record.IntVal)
+		return (*RecordKeys2)(record.UnsafePtr), Int(int64(int32(u))), Int(int64(int32(u >> 32)))
+	}
 	if record.IntVal == record2IntLayout {
 		r := (*RecordData2Int)(record.UnsafePtr)
 		return r.RecordKeys2, Int(r.V0), Int(r.V1)
@@ -1553,6 +1660,10 @@ func RecordFields2(record Value) (*RecordKeys2, Value, Value) {
 
 // RecordIntFields2 reads both IntVal payloads directly without boxing values.
 func RecordIntFields2(record Value) (*RecordKeys2, int64, int64) {
+	if record.Type == TypeRecord2Int32 {
+		u := uint64(record.IntVal)
+		return (*RecordKeys2)(record.UnsafePtr), int64(int32(u)), int64(int32(u >> 32))
+	}
 	if record.IntVal == record2IntLayout {
 		r := (*RecordData2Int)(record.UnsafePtr)
 		return r.RecordKeys2, r.V0, r.V1
@@ -1691,7 +1802,7 @@ func RecordToMap(obj Value) map[string]Value {
 	case TypeRecord1:
 		r := (*RecordData1)(obj.UnsafePtr)
 		res[r.K0] = r.V0
-	case TypeRecord2:
+	case TypeRecord2, TypeRecord2Int32:
 		keys, v0, v1 := RecordFields2(obj)
 		res[keys.K0] = v0
 		res[keys.K1] = v1
@@ -1780,7 +1891,7 @@ func RecordGet(obj Value, key string) Value {
 		if r.K0 == key {
 			return r.V0
 		}
-	case TypeRecord2:
+	case TypeRecord2, TypeRecord2Int32:
 		keys, v0, v1 := RecordFields2(obj)
 		if keys.K0 == key {
 			return v0
@@ -1861,7 +1972,7 @@ func RecordSet(orig Value, key string, value Value) Value {
 			return RecordShape1(r.RecordKeys1, value)
 		}
 		return RecordDict2(r.K0, key, r.V0, value)
-	case TypeRecord2:
+	case TypeRecord2, TypeRecord2Int32:
 		keys, v0, v1 := RecordFields2(orig)
 		switch key {
 		case keys.K0:
@@ -1962,7 +2073,7 @@ func RecordUpdateDict(orig Value, keys []string, vals []Value) Value {
 			}
 		}
 		return Value{Type: TypeRecord1, UnsafePtr: unsafe.Pointer(&clone)}
-	case TypeRecord2:
+	case TypeRecord2, TypeRecord2Int32:
 		shape, v0, v1 := RecordFields2(orig)
 		for i, k := range keys {
 			if shape.K0 == k {
@@ -2037,14 +2148,357 @@ func RecordUpdateDict(orig Value, keys []string, vals []Value) Value {
 }
 
 func RecordUpdate1(orig Value, k1 string, v1 Value) Value {
+	switch orig.Type {
+	case TypeRecord1:
+		src := (*RecordData1)(orig.UnsafePtr)
+		if src.K0 == k1 {
+			if src.V0 == v1 {
+				return orig
+			}
+			out := *src
+			out.V0 = v1
+			return Value{Type: TypeRecord1, UnsafePtr: unsafe.Pointer(&out)}
+		}
+		return orig
+	case TypeRecord2, TypeRecord2Int32:
+		shape, f0, f1 := RecordFields2(orig)
+		if shape.K0 == k1 {
+			if f0 == v1 {
+				return orig
+			}
+			f0 = v1
+		} else if shape.K1 == k1 {
+			if f1 == v1 {
+				return orig
+			}
+			f1 = v1
+		} else {
+			return orig
+		}
+		return RecordShape2(shape, f0, f1)
+	case TypeRecord3:
+		src := (*RecordData3)(orig.UnsafePtr)
+		if src.K0 == k1 {
+			if src.V0 == v1 {
+				return orig
+			}
+			out := *src
+			out.V0 = v1
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K1 == k1 {
+			if src.V1 == v1 {
+				return orig
+			}
+			out := *src
+			out.V1 = v1
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K2 == k1 {
+			if src.V2 == v1 {
+				return orig
+			}
+			out := *src
+			out.V2 = v1
+			return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&out)}
+		}
+		return orig
+	case TypeRecord4:
+		src := (*RecordData4)(orig.UnsafePtr)
+		if src.K0 == k1 {
+			if src.V0 == v1 {
+				return orig
+			}
+			out := *src
+			out.V0 = v1
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K1 == k1 {
+			if src.V1 == v1 {
+				return orig
+			}
+			out := *src
+			out.V1 = v1
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K2 == k1 {
+			if src.V2 == v1 {
+				return orig
+			}
+			out := *src
+			out.V2 = v1
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K3 == k1 {
+			if src.V3 == v1 {
+				return orig
+			}
+			out := *src
+			out.V3 = v1
+			return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&out)}
+		}
+		return orig
+	case TypeRecord5:
+		src := (*RecordData5)(orig.UnsafePtr)
+		if src.K0 == k1 {
+			if src.V0 == v1 {
+				return orig
+			}
+			out := *src
+			out.V0 = v1
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K1 == k1 {
+			if src.V1 == v1 {
+				return orig
+			}
+			out := *src
+			out.V1 = v1
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K2 == k1 {
+			if src.V2 == v1 {
+				return orig
+			}
+			out := *src
+			out.V2 = v1
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K3 == k1 {
+			if src.V3 == v1 {
+				return orig
+			}
+			out := *src
+			out.V3 = v1
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
+		} else if src.K4 == k1 {
+			if src.V4 == v1 {
+				return orig
+			}
+			out := *src
+			out.V4 = v1
+			return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&out)}
+		}
+		return orig
+	case TypeRecordData:
+		r := (*RecordData)(orig.UnsafePtr)
+		idx := -1
+		for j, rk := range r.Keys {
+			if rk == k1 {
+				idx = j
+				break
+			}
+		}
+		if idx < 0 || r.Vals[idx] == v1 {
+			return orig
+		}
+		newVals := make([]Value, len(r.Vals))
+		copy(newVals, r.Vals)
+		newVals[idx] = v1
+		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+	}
 	return RecordUpdateDict(orig, []string{k1}, []Value{v1})
 }
 
 func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
+	switch orig.Type {
+	case TypeRecord2, TypeRecord2Int32:
+		shape, f0, f1 := RecordFields2(orig)
+		if shape.K0 == k1 {
+			f0 = v1
+		} else if shape.K1 == k1 {
+			f1 = v1
+		}
+		if shape.K0 == k2 {
+			f0 = v2
+		} else if shape.K1 == k2 {
+			f1 = v2
+		}
+		return RecordShape2(shape, f0, f1)
+	case TypeRecord3:
+		clone := *(*RecordData3)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		}
+		return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecord4:
+		clone := *(*RecordData4)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		} else if clone.K3 == k1 {
+			clone.V3 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		} else if clone.K3 == k2 {
+			clone.V3 = v2
+		}
+		return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecord5:
+		clone := *(*RecordData5)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		} else if clone.K3 == k1 {
+			clone.V3 = v1
+		} else if clone.K4 == k1 {
+			clone.V4 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		} else if clone.K3 == k2 {
+			clone.V3 = v2
+		} else if clone.K4 == k2 {
+			clone.V4 = v2
+		}
+		return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecordData:
+		r := (*RecordData)(orig.UnsafePtr)
+		newVals := make([]Value, len(r.Vals))
+		copy(newVals, r.Vals)
+		for j, rk := range r.Keys {
+			if rk == k1 {
+				newVals[j] = v1
+			}
+			if rk == k2 {
+				newVals[j] = v2
+			}
+		}
+		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+	}
 	return RecordUpdateDict(orig, []string{k1, k2}, []Value{v1, v2})
 }
 
 func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 string, v3 Value) Value {
+	switch orig.Type {
+	case TypeRecord3:
+		clone := *(*RecordData3)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		}
+		if clone.K0 == k3 {
+			clone.V0 = v3
+		} else if clone.K1 == k3 {
+			clone.V1 = v3
+		} else if clone.K2 == k3 {
+			clone.V2 = v3
+		}
+		return Value{Type: TypeRecord3, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecord4:
+		clone := *(*RecordData4)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		} else if clone.K3 == k1 {
+			clone.V3 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		} else if clone.K3 == k2 {
+			clone.V3 = v2
+		}
+		if clone.K0 == k3 {
+			clone.V0 = v3
+		} else if clone.K1 == k3 {
+			clone.V1 = v3
+		} else if clone.K2 == k3 {
+			clone.V2 = v3
+		} else if clone.K3 == k3 {
+			clone.V3 = v3
+		}
+		return Value{Type: TypeRecord4, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecord5:
+		clone := *(*RecordData5)(orig.UnsafePtr)
+		if clone.K0 == k1 {
+			clone.V0 = v1
+		} else if clone.K1 == k1 {
+			clone.V1 = v1
+		} else if clone.K2 == k1 {
+			clone.V2 = v1
+		} else if clone.K3 == k1 {
+			clone.V3 = v1
+		} else if clone.K4 == k1 {
+			clone.V4 = v1
+		}
+		if clone.K0 == k2 {
+			clone.V0 = v2
+		} else if clone.K1 == k2 {
+			clone.V1 = v2
+		} else if clone.K2 == k2 {
+			clone.V2 = v2
+		} else if clone.K3 == k2 {
+			clone.V3 = v2
+		} else if clone.K4 == k2 {
+			clone.V4 = v2
+		}
+		if clone.K0 == k3 {
+			clone.V0 = v3
+		} else if clone.K1 == k3 {
+			clone.V1 = v3
+		} else if clone.K2 == k3 {
+			clone.V2 = v3
+		} else if clone.K3 == k3 {
+			clone.V3 = v3
+		} else if clone.K4 == k3 {
+			clone.V4 = v3
+		}
+		return Value{Type: TypeRecord5, UnsafePtr: unsafe.Pointer(&clone)}
+	case TypeRecordData:
+		r := (*RecordData)(orig.UnsafePtr)
+		newVals := make([]Value, len(r.Vals))
+		copy(newVals, r.Vals)
+		for j, rk := range r.Keys {
+			if rk == k1 {
+				newVals[j] = v1
+			}
+			if rk == k2 {
+				newVals[j] = v2
+			}
+			if rk == k3 {
+				newVals[j] = v3
+			}
+		}
+		newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+		return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+	}
 	return RecordUpdateDict(orig, []string{k1, k2, k3}, []Value{v1, v2, v3})
 }
 
@@ -2459,6 +2913,14 @@ func CountedIntApply(remaining int64, callback Value, result int64) int64 {
 }
 
 func Apply(f Value, arg Value) Value {
+	if f.Type == TypeFunc && f.UnsafePtr != nil {
+		return (*(*func(Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg)
+	}
+	return applySlow(f, arg)
+}
+
+//go:noinline
+func applySlow(f Value, arg Value) Value {
 	switch f.Type {
 	case TypeIntAddFunc:
 		return Int(IntAdd(arg.IntVal, f.IntVal))
@@ -2522,6 +2984,14 @@ func Apply(f Value, arg Value) Value {
 // A smaller arity falls back to sequential application so curried functions and
 // overapplication keep their evaluation order.
 func Apply2(f Value, arg1, arg2 Value) Value {
+	if f.Type == TypeFunc2 && f.UnsafePtr != nil {
+		return (*(*func(Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2)
+	}
+	return apply2Slow(f, arg1, arg2)
+}
+
+//go:noinline
+func apply2Slow(f Value, arg1, arg2 Value) Value {
 	switch f.Type {
 	case TypeCountedIntIter:
 		if f.IntVal == 0 {
@@ -2571,6 +3041,14 @@ func Apply2(f Value, arg1, arg2 Value) Value {
 }
 
 func Apply3(f Value, arg1, arg2, arg3 Value) Value {
+	if f.Type == TypeFunc3 && f.UnsafePtr != nil {
+		return (*(*func(Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3)
+	}
+	return apply3Slow(f, arg1, arg2, arg3)
+}
+
+//go:noinline
+func apply3Slow(f Value, arg1, arg2, arg3 Value) Value {
 	switch f.Type {
 	case TypeFunctionData:
 		return Apply3((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3)
@@ -2605,6 +3083,14 @@ func Apply3(f Value, arg1, arg2, arg3 Value) Value {
 }
 
 func Apply4(f Value, arg1, arg2, arg3, arg4 Value) Value {
+	if f.Type == TypeFunc4 && f.UnsafePtr != nil {
+		return (*(*func(Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4)
+	}
+	return apply4Slow(f, arg1, arg2, arg3, arg4)
+}
+
+//go:noinline
+func apply4Slow(f Value, arg1, arg2, arg3, arg4 Value) Value {
 	switch f.Type {
 	case TypeFunctionData:
 		return Apply4((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4)
@@ -2664,41 +3150,38 @@ func Apply5(f Value, arg1, arg2, arg3, arg4, arg5 Value) Value {
 }
 
 func ArrayAccess(arr Value, index int) Value {
+	if arr.Type == TypeArray {
+		return ValueSlice(arr)[index]
+	}
 	if arr.Type == TypeInt32Array {
-		return Int(int64((*(*[]int32)(arr.UnsafePtr))[index]))
+		return Int(int64(Int32Slice(arr)[index]))
 	}
 	if arr.Type == TypeIntArray {
-		return Int((*(*[]int64)(arr.UnsafePtr))[index])
+		return Int(Int64Slice(arr)[index])
 	}
 	if arr.Type == TypeStringArray {
-		return Str((*(*[]string)(arr.UnsafePtr))[index])
+		return Str(StringSlice(arr)[index])
 	}
 	if arr.Type == TypeFloatArray {
-		return Float((*(*[]float64)(arr.UnsafePtr))[index])
+		return Float(Float64Slice(arr)[index])
 	}
-	return (*(*[]Value)(arr.UnsafePtr))[index]
+	return ValueSlice(arr)[index]
 }
 
 func ArrayLength(arr Value) int {
-	if arr.Type == TypeInt32Array {
-		return len(*(*[]int32)(arr.UnsafePtr))
+	if arr.Type == TypeArray {
+		if arr.UnsafePtr == nil {
+			return 0
+		}
+		return len(*(*[]Value)(arr.UnsafePtr))
 	}
-	if arr.Type == TypeIntArray {
-		return len(*(*[]int64)(arr.UnsafePtr))
-	}
-	if arr.Type == TypeStringArray {
-		return len(*(*[]string)(arr.UnsafePtr))
-	}
-	if arr.Type == TypeFloatArray {
-		return len(*(*[]float64)(arr.UnsafePtr))
-	}
-	return len(*(*[]Value)(arr.UnsafePtr))
+	return int(arr.IntVal)
 }
 
 //go:noinline
 func SumIntArraySlow(input Value, result int64) int64 {
 	if input.Type == TypeIntArray {
-		items := *(*[]int64)(input.UnsafePtr)
+		items := Int64Slice(input)
 		if len(items) < 8 {
 			for _, v := range items {
 				result = IntAdd(result, v)
@@ -2723,7 +3206,7 @@ func SumIntArraySlow(input Value, result int64) int64 {
 		}
 		return int64(int32((((result + a0) + (a1 + a2)) + ((a3 + a4) + (a5 + a6))) + a7))
 	}
-	items := *(*[]Value)(input.UnsafePtr)
+	items := ValueSlice(input)
 	if len(items) < 8 {
 		for _, v := range items {
 			result = IntAdd(result, v.IntVal)
@@ -2762,41 +3245,61 @@ func Any(v any) Value {
 }
 
 func UncurriedApp2(fn Value, a, b Value) Value {
-	if fn.Type == TypeFunctionData || fn.Type == TypeCountedIntIter {
-		return Apply2(fn, a, b)
-	}
 	if fn.Type == TypeFunc2 {
 		return (*(*func(Value, Value) Value)(unsafe.Pointer(&fn.UnsafePtr)))(a, b)
+	}
+	return uncurriedApp2Slow(fn, a, b)
+}
+
+//go:noinline
+func uncurriedApp2Slow(fn Value, a, b Value) Value {
+	if fn.Type == TypeFunctionData || fn.Type == TypeCountedIntIter {
+		return Apply2(fn, a, b)
 	}
 	return Apply(Apply(fn, a), b)
 }
 
 func UncurriedApp3(fn Value, a, b, c Value) Value {
-	if fn.Type == TypeFunctionData {
-		return Apply3(fn, a, b, c)
-	}
 	if fn.Type == TypeFunc3 {
 		return (*(*func(Value, Value, Value) Value)(unsafe.Pointer(&fn.UnsafePtr)))(a, b, c)
+	}
+	return uncurriedApp3Slow(fn, a, b, c)
+}
+
+//go:noinline
+func uncurriedApp3Slow(fn Value, a, b, c Value) Value {
+	if fn.Type == TypeFunctionData {
+		return Apply3(fn, a, b, c)
 	}
 	return Apply(Apply(Apply(fn, a), b), c)
 }
 
 func UncurriedApp4(fn Value, a, b, c, d Value) Value {
-	if fn.Type == TypeFunctionData {
-		return Apply4(fn, a, b, c, d)
-	}
 	if fn.Type == TypeFunc4 {
 		return (*(*func(Value, Value, Value, Value) Value)(unsafe.Pointer(&fn.UnsafePtr)))(a, b, c, d)
+	}
+	return uncurriedApp4Slow(fn, a, b, c, d)
+}
+
+//go:noinline
+func uncurriedApp4Slow(fn Value, a, b, c, d Value) Value {
+	if fn.Type == TypeFunctionData {
+		return Apply4(fn, a, b, c, d)
 	}
 	return Apply(Apply(Apply(Apply(fn, a), b), c), d)
 }
 
 func UncurriedApp5(fn Value, a, b, c, d, e Value) Value {
-	if fn.Type == TypeFunctionData {
-		return Apply5(fn, a, b, c, d, e)
-	}
 	if fn.Type == TypeFunc5 {
 		return (*(*func(Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&fn.UnsafePtr)))(a, b, c, d, e)
+	}
+	return uncurriedApp5Slow(fn, a, b, c, d, e)
+}
+
+//go:noinline
+func uncurriedApp5Slow(fn Value, a, b, c, d, e Value) Value {
+	if fn.Type == TypeFunctionData {
+		return Apply5(fn, a, b, c, d, e)
 	}
 	return Apply(Apply(Apply(Apply(Apply(fn, a), b), c), d), e)
 }
@@ -2943,7 +3446,7 @@ func Unbox[T any](v any) T {
 		if val.Type == TypeInt32Array {
 			var src []int32
 			if val.UnsafePtr != nil {
-				src = *(*[]int32)(val.UnsafePtr)
+				src = Int32Slice(val)
 			}
 			res := make([]any, len(src))
 			for i, v2 := range src {
@@ -2954,7 +3457,7 @@ func Unbox[T any](v any) T {
 		if val.Type == TypeIntArray {
 			var src []int64
 			if val.UnsafePtr != nil {
-				src = *(*[]int64)(val.UnsafePtr)
+				src = Int64Slice(val)
 			}
 			res := make([]any, len(src))
 			for i, v2 := range src {
@@ -2965,7 +3468,7 @@ func Unbox[T any](v any) T {
 		if val.Type == TypeStringArray {
 			var src []string
 			if val.UnsafePtr != nil {
-				src = *(*[]string)(val.UnsafePtr)
+				src = StringSlice(val)
 			}
 			res := make([]any, len(src))
 			for i, v2 := range src {
@@ -2976,7 +3479,7 @@ func Unbox[T any](v any) T {
 		if val.Type == TypeFloatArray {
 			var src []float64
 			if val.UnsafePtr != nil {
-				src = *(*[]float64)(val.UnsafePtr)
+				src = Float64Slice(val)
 			}
 			res := make([]any, len(src))
 			for i, v2 := range src {
@@ -2984,7 +3487,7 @@ func Unbox[T any](v any) T {
 			}
 			return any(res).(T)
 		}
-		arr := *(*[]Value)(val.UnsafePtr)
+		arr := ValueSlice(val)
 		res := make([]any, len(arr))
 		for i, v2 := range arr {
 			res[i] = v2
@@ -3251,7 +3754,7 @@ func ExtractVariant(variant interface{}) (string, interface{}, bool) {
 					return str, nil, true
 				}
 			}
-		} else if val.Type == TypeRecord2 {
+		} else if val.Type == TypeRecord2 || val.Type == TypeRecord2Int32 {
 			keys, v0, v1 := RecordFields2(val)
 			var str string
 			var valVal interface{}
@@ -3451,31 +3954,31 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 		case TypeArray:
 			var values []Value
 			if value.UnsafePtr != nil {
-				values = *(*[]Value)(value.UnsafePtr)
+				values = ValueSlice(value)
 			}
 			return foreignDataContainerKey(values)
 		case TypeIntArray:
 			var ints []int64
 			if value.UnsafePtr != nil {
-				ints = *(*[]int64)(value.UnsafePtr)
+				ints = Int64Slice(value)
 			}
 			return foreignDataKey{kind: 5, pointer: unsafe.Pointer(unsafe.SliceData(ints)), length: len(ints)}, true
 		case TypeInt32Array:
 			var ints []int32
 			if value.UnsafePtr != nil {
-				ints = *(*[]int32)(value.UnsafePtr)
+				ints = Int32Slice(value)
 			}
 			return foreignDataKey{kind: 6, pointer: unsafe.Pointer(unsafe.SliceData(ints)), length: len(ints)}, true
 		case TypeStringArray:
 			var strs []string
 			if value.UnsafePtr != nil {
-				strs = *(*[]string)(value.UnsafePtr)
+				strs = StringSlice(value)
 			}
 			return foreignDataKey{kind: 7, pointer: unsafe.Pointer(unsafe.SliceData(strs)), length: len(strs)}, true
 		case TypeFloatArray:
 			var floats []float64
 			if value.UnsafePtr != nil {
-				floats = *(*[]float64)(value.UnsafePtr)
+				floats = Float64Slice(value)
 			}
 			return foreignDataKey{kind: 8, pointer: unsafe.Pointer(unsafe.SliceData(floats)), length: len(floats)}, true
 		case TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
@@ -3525,7 +4028,7 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 		if value.Type == TypeArray {
 			var values []Value
 			if value.UnsafePtr != nil {
-				values = *(*[]Value)(value.UnsafePtr)
+				values = ValueSlice(value)
 			}
 			node.source = values
 		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray {
@@ -3578,7 +4081,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord2Int32, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")
@@ -3750,14 +4253,14 @@ func STArrayThaw(xs Value) Value {
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInt32s})
 		}
-		src := *(*[]int32)(xs.UnsafePtr)
+		src := Int32Slice(xs)
 		buf := append([]int32(nil), src...)
 		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
 		}
-		src := *(*[]int64)(xs.UnsafePtr)
+		src := Int64Slice(xs)
 		buf := make([]int64, len(src))
 		copy(buf, src)
 		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
@@ -3765,7 +4268,7 @@ func STArrayThaw(xs Value) Value {
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayStrs})
 		}
-		src := *(*[]string)(xs.UnsafePtr)
+		src := StringSlice(xs)
 		buf := make([]string, len(src))
 		copy(buf, src)
 		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: buf})
@@ -3773,7 +4276,7 @@ func STArrayThaw(xs Value) Value {
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayFloats})
 		}
-		src := *(*[]float64)(xs.UnsafePtr)
+		src := Float64Slice(xs)
 		buf := make([]float64, len(src))
 		copy(buf, src)
 		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: buf})
@@ -3791,22 +4294,22 @@ func STArrayUnsafeThaw(xs Value) Value {
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInt32s})
 		}
-		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: *(*[]int32)(xs.UnsafePtr)})
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: Int32Slice(xs)})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
 		}
-		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: *(*[]int64)(xs.UnsafePtr)})
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: Int64Slice(xs)})
 	case TypeStringArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayStrs})
 		}
-		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: *(*[]string)(xs.UnsafePtr)})
+		return wrapSTArray(&STArray{Kind: stArrayStrs, Strs: StringSlice(xs)})
 	case TypeFloatArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayFloats})
 		}
-		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: *(*[]float64)(xs.UnsafePtr)})
+		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: Float64Slice(xs)})
 	default:
 		return STArrayThaw(xs)
 	}
@@ -4039,7 +4542,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 	switch xs.Type {
 	case TypeInt32Array:
 		if xs.UnsafePtr != nil {
-			src := *(*[]int32)(xs.UnsafePtr)
+			src := Int32Slice(xs)
 			if len(src) == 0 {
 				return int64(st.Len())
 			}
@@ -4061,7 +4564,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 		}
 	case TypeIntArray:
 		if xs.UnsafePtr != nil {
-			src := *(*[]int64)(xs.UnsafePtr)
+			src := Int64Slice(xs)
 			if len(src) == 0 {
 				return int64(st.Len())
 			}
@@ -4077,7 +4580,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 		}
 	case TypeStringArray:
 		if xs.UnsafePtr != nil {
-			src := *(*[]string)(xs.UnsafePtr)
+			src := StringSlice(xs)
 			if len(src) == 0 {
 				return int64(st.Len())
 			}
@@ -4091,7 +4594,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 		}
 	case TypeFloatArray:
 		if xs.UnsafePtr != nil {
-			src := *(*[]float64)(xs.UnsafePtr)
+			src := Float64Slice(xs)
 			if len(src) == 0 {
 				return int64(st.Len())
 			}
@@ -4466,7 +4969,7 @@ func ConcatArrays(xss []Value) Value {
 		switch v.Type {
 		case TypeInt32Array:
 			if v.UnsafePtr != nil {
-				n := len(*(*[]int32)(v.UnsafePtr))
+				n := len(Int32Slice(v))
 				if n > 0 {
 					total += n
 					allStr = false
@@ -4475,7 +4978,7 @@ func ConcatArrays(xss []Value) Value {
 			}
 		case TypeIntArray:
 			if v.UnsafePtr != nil {
-				n := len(*(*[]int64)(v.UnsafePtr))
+				n := len(Int64Slice(v))
 				if n > 0 {
 					total += n
 					allInt32 = false
@@ -4485,7 +4988,7 @@ func ConcatArrays(xss []Value) Value {
 			}
 		case TypeStringArray:
 			if v.UnsafePtr != nil {
-				n := len(*(*[]string)(v.UnsafePtr))
+				n := len(StringSlice(v))
 				if n > 0 {
 					total += n
 					allInt32 = false
@@ -4495,7 +4998,7 @@ func ConcatArrays(xss []Value) Value {
 			}
 		case TypeFloatArray:
 			if v.UnsafePtr != nil {
-				n := len(*(*[]float64)(v.UnsafePtr))
+				n := len(Float64Slice(v))
 				if n > 0 {
 					total += n
 					allInt32 = false
@@ -4505,7 +5008,7 @@ func ConcatArrays(xss []Value) Value {
 			}
 		case TypeArray:
 			if v.UnsafePtr != nil {
-				n := len(*(*[]Value)(v.UnsafePtr))
+				n := len(ValueSlice(v))
 				if n > 0 {
 					total += n
 					allInt32 = false
@@ -4533,7 +5036,7 @@ func ConcatArrays(xss []Value) Value {
 		off := 0
 		for _, v := range xss {
 			if v.Type == TypeInt32Array && v.UnsafePtr != nil {
-				off += copy(out[off:], *(*[]int32)(v.UnsafePtr))
+				off += copy(out[off:], Int32Slice(v))
 			}
 		}
 		return Int32Array(out)
@@ -4546,9 +5049,9 @@ func ConcatArrays(xss []Value) Value {
 				continue
 			}
 			if v.Type == TypeIntArray {
-				off += copy(out[off:], *(*[]int64)(v.UnsafePtr))
+				off += copy(out[off:], Int64Slice(v))
 			} else if v.Type == TypeInt32Array {
-				for _, x := range *(*[]int32)(v.UnsafePtr) {
+				for _, x := range Int32Slice(v) {
 					out[off] = int64(x)
 					off++
 				}
@@ -4561,7 +5064,7 @@ func ConcatArrays(xss []Value) Value {
 		off := 0
 		for _, v := range xss {
 			if v.Type == TypeStringArray && v.UnsafePtr != nil {
-				off += copy(out[off:], *(*[]string)(v.UnsafePtr))
+				off += copy(out[off:], StringSlice(v))
 			}
 		}
 		return StringArray(out)
@@ -4571,7 +5074,7 @@ func ConcatArrays(xss []Value) Value {
 		off := 0
 		for _, v := range xss {
 			if v.Type == TypeFloatArray && v.UnsafePtr != nil {
-				off += copy(out[off:], *(*[]float64)(v.UnsafePtr))
+				off += copy(out[off:], Float64Slice(v))
 			}
 		}
 		return FloatArray(out)
@@ -4933,7 +5436,7 @@ func SliceArrayCap(arr Value, n int) Value {
 	}
 	switch arr.Type {
 	case TypeInt32Array:
-		s := *(*[]int32)(arr.UnsafePtr)
+		s := Int32Slice(arr)
 		if n <= 0 {
 			return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 		}
@@ -4945,7 +5448,7 @@ func SliceArrayCap(arr Value, n int) Value {
 		}
 		return Int32Array(s[:n:n])
 	case TypeIntArray:
-		s := *(*[]int64)(arr.UnsafePtr)
+		s := Int64Slice(arr)
 		if n <= 0 {
 			return Value{Type: TypeInt32Array, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 		}
@@ -4957,7 +5460,7 @@ func SliceArrayCap(arr Value, n int) Value {
 		}
 		return IntArrayRaw(s[:n:n])
 	case TypeStringArray:
-		s := *(*[]string)(arr.UnsafePtr)
+		s := StringSlice(arr)
 		if n <= 0 {
 			return Value{Type: TypeStringArray, UnsafePtr: unsafe.Pointer(&emptyStringSlice)}
 		}
@@ -4969,7 +5472,7 @@ func SliceArrayCap(arr Value, n int) Value {
 		}
 		return StringArray(s[:n:n])
 	case TypeFloatArray:
-		s := *(*[]float64)(arr.UnsafePtr)
+		s := Float64Slice(arr)
 		if n <= 0 {
 			return Value{Type: TypeFloatArray, UnsafePtr: unsafe.Pointer(&emptyFloat64Slice)}
 		}
@@ -5434,7 +5937,7 @@ func AsObjectMap(v Value) map[string]Value {
 			return out
 		}
 	}
-	if v.Type == TypeRecord || (v.Type >= TypeRecord0 && v.Type <= TypeRecordData) {
+	if v.Type == TypeRecord || (v.Type >= TypeRecord0 && v.Type <= TypeRecordData) || v.Type == TypeRecord2Int32 {
 		return RecordToMap(v)
 	}
 	return nil
@@ -5778,6 +6281,36 @@ func stringUnitBoundaryCU(s string, index int64) (int, bool) {
 	return len(s), false
 }
 
+func StringTakeCU(idx int64, s string) string {
+	if idx <= 0 {
+		return ""
+	}
+	if idx <= int64(len(s)) {
+		n := int(idx)
+		for i := 0; i < n; i++ {
+			if s[i] >= 0x80 {
+				return stringTakeCUSlow(idx, s)
+			}
+		}
+		return s[:n]
+	}
+	return stringTakeCUSlow(idx, s)
+}
+
+//go:noinline
+func stringTakeCUSlow(idx int64, s string) string {
+	end, split := stringUnitBoundaryCU(s, idx)
+	if end >= len(s) {
+		return s
+	}
+	if !split {
+		return s[:end]
+	}
+	r, _ := utf8.DecodeRuneInString(s[end:])
+	hi := uint16(0xD800 + ((r - 0x10000) >> 10))
+	return s[:end] + string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)})
+}
+
 func StringDropCU(idx int64, s string) string {
 	if idx <= 0 {
 		return s
@@ -5927,6 +6460,14 @@ func SumShowStringASCII(s string) (int64, bool) {
 	return sum, true
 }
 
+// Fail panics with msg out-of-line so pattern-match failure branches do not
+// inflate callers' Go inline budgets with closure literals.
+//
+//go:noinline
+func Fail[T any](msg string) T {
+	panic(msg)
+}
+
 // WholeMatcher is implemented by native regex handles to return whole-match
 // text without boxing arguments or allocating intermediate record/array values.
 type WholeMatcher interface {
@@ -5941,6 +6482,88 @@ func RegexMatchWhole(re Value, s string) (string, bool, bool) {
 		}
 	}
 	return "", false, false
+}
+
+// RegexReplacer is implemented by native regex handles to replace without
+// boxing strings or indirect curried calls.
+type RegexReplacer interface {
+	ReplaceFast(replacement, s string) string
+}
+
+func RegexReplace(re Value, replacement, s string) (string, bool) {
+	if re.Type == TypeAny && re.UnsafePtr != nil {
+		if m, ok := (*(*any)(re.UnsafePtr)).(RegexReplacer); ok {
+			return m.ReplaceFast(replacement, s), true
+		}
+	}
+	return "", false
+}
+
+// RegexTester is implemented by native regex handles to test match existence
+// without boxing strings or indirect curried calls.
+type RegexTester interface {
+	TestFast(s string) bool
+}
+
+func RegexTest(re Value, s string) (bool, bool) {
+	if re.Type == TypeAny && re.UnsafePtr != nil {
+		if m, ok := (*(*any)(re.UnsafePtr)).(RegexTester); ok {
+			return m.TestFast(s), true
+		}
+	}
+	return false, false
+}
+
+// StringSplitLength computes len(strings.Split(s, sep)) without allocating the
+// intermediate []string slice.
+func StringSplitLength(sep, s string) int64 {
+	if len(sep) == 0 {
+		return int64(utf8.RuneCountInString(s))
+	}
+	return int64(strings.Count(s, sep) + 1)
+}
+
+// StringTakeCPFast returns the first n code points of s without allocating a
+// clone when the prefix is well-formed UTF-8 and does not pin a huge backing buffer.
+func StringTakeCPFast(n int64, s string) (string, bool) {
+	if n <= 0 || len(s) == 0 {
+		return "", true
+	}
+	if n <= int64(len(s)) {
+		k := int(n)
+		ascii := true
+		for i := 0; i < k; i++ {
+			if s[i] >= 0x80 {
+				ascii = false
+				break
+			}
+		}
+		if ascii {
+			if len(s) > 256 && k*4 < len(s) {
+				return strings.Clone(s[:k]), true
+			}
+			return s[:k], true
+		}
+	}
+	offset := 0
+	for rem := n; rem > 0 && offset < len(s); rem-- {
+		if s[offset] < 0x80 {
+			offset++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(s[offset:])
+		if (r == utf8.RuneError && sz == 1) || (r >= 0xD800 && r <= 0xDFFF) {
+			return "", false
+		}
+		offset += sz
+	}
+	if offset == len(s) {
+		return s, true
+	}
+	if len(s) > 256 && offset*4 < len(s) {
+		return strings.Clone(s[:offset]), true
+	}
+	return s[:offset], true
 }
 
 func StringCountPrefixAndDropCU(p func(string) bool, str string, base int64) struct {
@@ -7701,7 +8324,7 @@ func BorrowStringArray(arr Value) []string {
 		if arr.UnsafePtr == nil {
 			return make([]string, 0)
 		}
-		return *(*[]string)(arr.UnsafePtr)
+		return StringSlice(arr)
 	}
 	return UnboxStringArray(arr)
 }
@@ -7711,7 +8334,7 @@ func BorrowFloatArray(arr Value) []float64 {
 		if arr.UnsafePtr == nil {
 			return make([]float64, 0)
 		}
-		return *(*[]float64)(arr.UnsafePtr)
+		return Float64Slice(arr)
 	}
 	return UnboxFloatArray(arr)
 }

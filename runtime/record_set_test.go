@@ -14,7 +14,9 @@ func TestRecordSetCompactPromotionAndReplacement(t *testing.T) {
 		orig := records[i]
 		next := RecordSet(orig, key, Int(int64(i+1)))
 		wantType := TypeRecordData
-		if i < 5 {
+		if i == 1 {
+			wantType = TypeRecord2Int32
+		} else if i < 5 {
 			wantType = TypeRecord1 + i
 		}
 		if next.Type != wantType {
