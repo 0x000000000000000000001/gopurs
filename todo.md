@@ -1,70 +1,144 @@
-# Plan d'optimisation générale `gopurs` (Chantier 10 — Audit comparatif `gopurs` vs `googoo`)
+# Chantier 11 — Frontend Rust `purescript-iris` → TAST (`corefn.json`)
 
-> **Méthode** : Chaque point ci-dessous provient de l'inspection directe du code Go généré côte à côte entre `gopurs` (Wave 3B) et `googoo` (`5fa1227`) sur les 100 benchmarks communs d'`altbak.pub`. Toutes les optimisations sont **100 % générales** (s'appuyant sur TAST, `sourceUsage`, et les idiomes PureScript standard — aucun hack spécifique aux benchmarks) et validées par *baby steps* empiriques.
->
-> **Baselines officielles de référence** (`altbak.pub/README.md` Wave 3B + `googoo`) :
-> - `gopurs` : `92 Stable` (`21.23 ms`, `0.94x` C11) + `11 WIP` (`1.31 ms`, `2.07x` C11, `G/C = 8.28x`) = `22.54 ms` (`0.97x` C11). Sur les 100 cas communs : `5.03 ms` (`gopurs`) vs `29.13 ms` (`googoo`) vs `6.04 ms` (`C11`).
-> - Objectif : faire passer un maximum des **11 WIP** sous la barre **Stable** (`< JS` et `<= 3.2x C11`) tout en comblant les écarts sur les cas Stable où `googoo` devance `gopurs`.
+## Objectif & Architecture cible
 
----
+Remplacer la 1re brique du pipeline de compilation (le fork Haskell `htdocs/purescript`, lent) par un fork Rust minimal et rebasable de `purescript-iris`, **sans toucher au reste de la chaîne** :
 
-## Phase 10.1 — Propreté Codegen, `Safe.Coerce`, Thunks `Effect` & `Effect.Ref` locales
-- [x] **10.1.1 — Suppression des boucles `for` & slabs morts dans les fonctions non-récursives** (`gopurs` emitter)
-  - Éviter d'émettre `label: for { if false { continue label } ... }`, les copies `*_loop` et les allocateurs `__slab_*` dans les fonctions spécialisées monomorphiques qui ne contiennent aucun `continue` (`popQ__...`, `pushQ__...`, `runParser__...`, `collect`, etc.).
-  - Débloque l'inlining du compilateur Go sur les petits helpers chauds à travers toute la suite.
-- [x] **10.1.2 — Effacement de `Safe.Coerce.coerce` & bêta-réduction des thunks `Effect` immédiats** (`gopurs`)
-  - Effacer `Safe.Coerce.coerce` en identité (comme `Unsafe.Coerce.unsafeCoerce`) au lieu d'émettre `Call_Safe_Coerce_coerce(r_.Value{})`.
-  - Bêta-réduire toute liaison `let f = \_ -> body in f unit` mono-usage non-récursive (ex. `when cond (liftEffect ...)` dans `TransformersReaderStateEffect1000`).
-- [x] **10.1.3 — `Effect.Ref` locales non-échappantes sans mutex / promues en registre** (`gopurs` + `gopurs/runtime`)
-  - `EffectRefHoist` (hoist `AsEffectRef`, `Mu.Lock`/`Unlock`, valeur `int64` unboxée et paramètres invariants hors de `effectTailLoop`), `//go:noinline` sur les wrappers retournant une boucle en closure (contourne le bug d'inlining de closure clonée Go 1.27), et fast-path `IntMul` inlineable (`cost 75 <= 80`).
-  - *Résultat mesuré* : `transformers/reader-state-effect-1000` **`5.35 μs` → `2.34 μs`** (`0.44x`, **`2.15x` C11** — sous la barre **Stable** `<= 3.2x C11` !). 100/100 oracles OK.
+```text
+Avant :  purs (Haskell, htdocs/purescript)  ──▶ corefn.json (TAST) ──▶ gopurs-native (Go + PBO) ──▶ Go
+Après :  iris (Rust, htdocs/purescript-iris) ──▶ corefn.json (TAST) ──▶ gopurs-native (Go + PBO) ──▶ Go
+```
 
----
+Ce découplage profite directement à tous les backends consommateurs du TAST (`gopurs`, `phpurs`, `javapurs`, `purust`, `sharpurs`), évite le piège historique des backends forkés dans le compilateur, et s'appuie sur le fait déjà mesuré que la frontière `corefn.json` ne coûte que ~422 ms sur `b8x` (2 711 modules).
 
-## Phase 10.2 — `Data.String.Regex.replace'` & Fusion `CodeUnits`/`Char`
-- [x] **10.2.1 — Migration `_ReplaceBy` vers `ReplaceBySpan` & moteur linéaire ASCII captures** (`gopurs-strings/src/Data/String/Regex.go` + `gopurs/runtime` + `StringOps.purs`)
-  - Ajout de `linearCapturePlan` + `ReplaceBySpan` sans pont `[]any`/`func(any) any` ni `FfiBridge`, plus spécialisation directe des lambdas inline dans `StringOps.emitRegexReplaceBy`. Parité JS/Go vérifiée sur 1 236 + 13 613 cas (`regex-native.mjs`, `regex-cst.mjs`).
-  - *Résultat mesuré* : `string/regex-replace-fn-500` **`571.49 μs` → `204.40 μs`** (**`0.36x` C11**, **`0.67x` JS `302.98 μs`**, **`0.51x` `googoo`** — **Stable** !).
-- [x] **10.2.2 — Fusion `CodeUnits` (`foldl` / `fromCharArray <<< map <<< toCharArray`) & `Char` ASCII/Latin-1 rapide** (`gopurs` + `gopurs/runtime`)
-  - `CharToEnumValue` inlineable (table `latin1CharValues[256]`, zéro `sync.Once` / `CharCode`), fusion streaming `fromCharArray (map f (toCharArray s))` (zéro `[]string`) et `foldl f z (toCharArray s)` (zéro `[]string`), préservant 100 % des paires de surrogates UTF-16/WTF-8.
-  - *Résultat mesuré* : `string/char-enum-fold-2000` **`35.98 μs` → `19.95 μs`** (**`3.18x` C11**, **`0.55x` JS**, **`0.88x` `googoo`** — **Stable** !). 100/100 oracles OK.
+### Remotes & règle de maintenance du fork
+- Dépôt local : `/Users/0x1/Documents/htdocs/purescript-iris`
+- `origin` : `https://github.com/0x000000000000000000001/purescript-iris`
+- `upstream` : `https://github.com/PureFunctor/purescript-iris`
+- **Isolation maximale (rebasable)** : tout l'émetteur TAST vit dans un nouveau crate additif `compiler-backend/tcorefn` (+ un câblage CLI minimal dans `compiler-executable/`). Zéro couplage au backend JS (`compiler-backend/javascript`) ni à son abaissement (`compiler-backend/functional`), même si `compiler-backend/functional/src/convert/evidence.rs` sert de référence de lecture pour la résolution d'évidence d'Iris.
 
----
+### Contrat normatif de référence (`htdocs/purescript`)
+Les deux spécifications officielles du fork Haskell font foi :
+- [CORE_FN_TYPES.md](file:///Users/0x1/Documents/htdocs/purescript/CORE_FN_TYPES.md) — `typeTable`, 17 `CoreFnType`, `TypeApp`, `dataDecls`, `classDecls`, `foreignAnnotations`, `PSString` UTF-16.
+- [CORE_FN_USAGE.md](file:///Users/0x1/Documents/htdocs/purescript/CORE_FN_USAGE.md) — `bindingUsage` / `variableUse`, `lastLocalUse`, invariants vérifiés par `validateSourceUsageModule`.
+- Implémentation Haskell de référence : `htdocs/purescript/src/Language/PureScript/CoreFn/{Ann,Binders,CSE,Desugar,Expr,Laziness,Meta,Module,Optimizer,ToJSON,Usage,Usage/Analysis}.hs` (~3 522 lignes au total).
+- Décodeurs consommateurs : `htdocs/purescript-backend-optimizer/src/PureScript/Backend/Optimizer/CoreFn/{Json.purs,Json.go,Usage.purs,Usage.go}`.
 
-## Phase 10.3 — Fusion de flux `List` & Spécialisations `Array`
-- [x] **10.3.1 — Fusion `List` producteur → consommateur (`foldl` sur `map`/`filter`/`zipWith`/`reverse`)** (`gopurs`)
-  - Fusionner `foldl f z (zipWith h mapped (reverse mapped))` où `mapped = map g (filter p xs)` (y compris sous `EffectPure`), ainsi que `foldl (zipWith g xs (reverse xs))`, `foldl (reverse xs)` et `foldl (map g (filter p xs))` en boucles sur tranche contiguë sans liste intermédiaire.
-  - *Résultat mesuré* : `list/pipeline-10000` **`51.95 μs` → `41.43 μs`** (**`2.91x` C11**, **`0.63x` JS `66.20 μs`** — **Stable** !).
-- [x] **10.3.2 — Transformée de Schwartz typée pour `Array.sortBy (Ord.comparing k)`, `Array.partition` typé & fusion `foldl <<< mapWithIndex`/`reverse`** (`gopurs` + `gopurs/runtime`)
-  - Merge-sort stable bottom-up O(N log N) (`SortStableIntKeys`/`StringKeys`/`FloatKeys`), unboxing d'arrays de records scalaires (fast-path `keys0`), `Array.partition` typé en `struct{ P_no []T; P_yes []T }` et fusion `foldl <<< reverse` / `foldl <<< mapWithIndex`.
-  - *Résultats mesurés* : `array/sortWith-records-2000` **`134.48 μs` → `33.24 μs`** (**4.05× plus rapide**, devance `googoo` `35.30 μs` !), `array/partition-span-5000` **`50.08 μs` → `19.58 μs`** (**2.56× plus rapide** !). 100/100 oracles OK.
+### Critères de succès (double exigence)
+1. **Parité de contrat & sémantique** : chaque `corefn.json` produit par `iris` passe sans modification `decodeModule` (JS + Go) et `validateSourceUsageModule`, et produit 100 % des oracles attendus.
+2. **Parité d'optimisation PBO + `gopurs`** : les performances Go sur `altbak.pub` à partir du TAST `iris` doivent égaler la baseline officielle `altbak.pub/README.md` (produite depuis `htdocs/purescript`), preuve que PBO optimise aussi agressivement la forme CoreFn émise par `iris`.
 
 ---
 
-## Phase 10.4 — `Data.Map` / `Data.Set` : mode table native linéaire & clés composites typées
-- [x] **10.4.1 — Fast paths natifs `OrdMap` (bitset 64-aligné, index-map SoA `String` & `Tuple Int String`, promotion linéaire `LinearOrdMapLoops`)** (`gopurs/runtime` + `gopurs`)
-  - `ordIntFlat` (bitset 64-aligné pour `Set Int` + table dense $O(1)$), `ordStrOAMap` & `ordTupleISOAMap` (SoA open-addressed index-map 4 B/slot sans pointeurs + tri paresseux `sync.Once` accéléré par `ordStrPrefix8` et tri par baquets bornés sur `k0`), `OrdMapIntTx` (`smallBits` stack zéro-alloc pour `Set Int` avec `Data.Unit.unit`, `asc`, spill B-tree CoW) et passe `LinearOrdMapLoops` promouvant les accumulateurs `Map`/`Set Int` linéaires dans les boucles `GoFor` (y compris sous `GoFuncLit` / `Array.foldl`).
-  - Couverture `-race` ajoutée dans `runtime/ordmap_bulk_test.go` + `native-map.mjs` OK + 100/100 oracles OK.
-  - *Résultats mesurés* : `set/ops-1000` **`53.35 μs` → `9.93 μs`** (**`1.32x` C11 — Stable !**), `map/string-keys-1000` **`131.76 μs` → `47.61 μs`** (**`3.06x` C11 — Stable !**), `map/composite-key-1000` **`199.70 μs` → `45.40 μs`** (sous bruit CPU, **`~36–40 μs` à froid — Stable !**), `graph/bfs-topo-500` **`122.98 μs` → `35.35 μs`** (**3.5× plus rapide**, devance `googoo` `36.03 μs` et JS `93.41 μs` !).
+## Phase 11.1 — Setup du fork, baseline & audit empirique frontend
+
+- [ ] Cloner `https://github.com/0x000000000000000000001/purescript-iris` dans `/Users/0x1/Documents/htdocs/purescript-iris`.
+- [ ] Ajouter le remote `upstream` sur `https://github.com/PureFunctor/purescript-iris` et vérifier `git fetch upstream` + branche de travail.
+- [ ] Valider la baseline upstream : `cargo build --release` et `cargo test`.
+- [ ] **Test empirique précoce du typechecker Iris (avant d'écrire l'émetteur)** :
+  - Lancer le check frontend d'Iris sur `htdocs/purescript/tests/purs/tast/TastCoverage.purs` et `TypedApplyTCO.purs`.
+  - Tester le check frontend d'Iris sur les 3 corpus cibles (`altbak.pub` 411 modules, `gopurs` 586 modules, `b8x` 2 711 modules) pour lister dès J1 les éventuels écarts/bugs frontend d'Iris (typechecker, `spago`, re-exports, `Prim.Row`/`Coercible`, syntaxe).
+- [ ] Cartographier les structures exactes exposées par `compiler-frontend/{checking,lowering,resolving,indexing,syntax}` (`checking::core`, `checking::evidence`, `checking::tree`, `checking::interners`, `checking::context`).
+- [ ] Créer un outil léger de diff structurel `diff-tast` (dans `tools/` ou `scratch/`) qui compare deux `corefn.json` (`purs` vs `iris`) en résolvant les indices `typeTable` (locaux et instables) et en normalisant les `bindingId` locaux, pour valider chaque étape en cycles courts (< 5 s).
 
 ---
 
-## Phase 10.5 — Retours `Either`/`Maybe`/`Tuple` unboxés & Closures `Parser`/`WriterT`
-- [x] **10.5.1 — Retours `Either E A` / `Maybe A` / `Tuple A B` typés par valeur, `PBO` `Typed` unwrapping & `StringCharAtCU` inlinable** (`purescript-backend-optimizer` + `gopurs`)
-  - PBO `Semantics.purs` (`untypedExpr` dans `shouldUnpack*`/`shouldEtaReduce`/`EffectBind`) + directives `arity=1` (`monadStateT`/`monadExceptT`/`monadThrow*`/`monadError*`/`monadReaderT`/`monadWriterT` dans `Defaults.purs`).
-  - `NativeAdts.purs` (`nativeSlot` unboxe scalaires `int64`/`float64`/`bool`/`string`, `Tuple` imbriqués et `TypeFunc` unaires), `ConstructorLayout.purs` (récupération `adtFullName` sur `Any`), `ControlExprs.purs` (`joinStructValues`), `ModuleBindings.purs` (`extractModuleAbs` + `unusedModuleArgs`), `BindingExprs.purs` & `LocalWorkers.purs` (workers récursifs non-loop typés, hoisting localrec fermé, lifting local dans les fonctions récursives, `inlineSingleUseBinding`), `CallExprs.purs` (élision des arguments purs inutilisés), `StringOps.purs` (`emitCharAt` → `struct{V0 string; V1 bool}`), `runtime/runtime.go` (`StringCharAtCU` chemin rapide inlinable + cache `atomic.Pointer[string]` Go 1.22).
-  - *Résultats mesurés* (`-benchmem` / `AppAllBin`) : `transformers/state-except-eval-1000` **`17.45 μs` → `3.61 μs`** (**`1.62x` C11 — Stable !**), `parser/combinator-expr-100` **`154.0 μs` → `54.4 μs`** (`7,401` → `1,801 allocs/op`, **bat JS `66.33 μs`** !), `graph/bfs-topo-500` **`35.35 μs` → `26.6 μs`** (`1,535 allocs/op`, bat `googoo` `36.03 μs` et JS `93.41 μs`), `either/traverse-either-1000` **`10.14 μs` → `8.14 μs`**.
-- [x] **10.5.2 — Élimination des doubles closures `Endo` / `WriterT`, projection `Tuple` sursaturée & hoisting de captures** (`gopurs`)
-  - `AdtExprs.purs` (`unboxedSignature` respectant `expected` `TypeStructValue` et `adtPayloadTypes`), `CallExprs.purs` (`emitTupleProjection` sursaturée + `emitPartialConstructor` natif), `FunctionExprs.purs` (`hoistFieldCaptures` extrayant les projections de `Tuple`/`Record` hors des closures).
-  - *Résultats mesurés* (`-benchmem`) : `transformers/writer-tell-1000` **`58.6 μs` → `16.89 μs`** (`73.6 KB` → `49.1 KB/op`, zéro `Rebox`/`r_.Apply`/`Cons[Value]`, **bat `googoo` `17.30 μs` et JS `28.05 μs`** !). 100/100 oracles OK.
+## Phase 11.2 — Crate `compiler-backend/tcorefn` : IR CoreFn Rust & sérialisation JSON exacte
+
+- [ ] Créer le crate additif `compiler-backend/tcorefn` et l'enregistrer dans le `Cargo.toml` du workspace.
+- [ ] Modéliser l'IR CoreFn + TAST en Rust (`ast.rs`, `types.rs`, `usage.rs`, `meta.rs`) aligné 1-pour-1 sur `CoreFn/{Module,Expr,Binders,Ann,Meta}.hs` :
+  - Top-level `Module` : `sourceSpan`, `moduleName` (tableau de segments), `modulePath`, `imports`, `exports`, `reExports` (map `ModuleName -> [Ident]`), `foreign`, `foreignAnnotations`, `decls`, `dataDecls`, `classDecls`, `builtWith`, `comments` (`LineComment` / `BlockComment`, requis pour les directives `@inline` de PBO), `typeTable`.
+  - Les 17 variantes `CoreFnType` : `Int`, `Number`, `String`, `Boolean`, `Char`, `Unit`, `Any`, `TypeLevelString`, `Array`, `TypeVar`, `Adt {fqn, args}`, `TypeApp {constructor, args}`, `Func {args, ret}`, `Row {fields: [{label, type}], tail}`, `Record {row}`, `ForAll {vars, body}`, `ConstrainedType {constraints: [{fqn, args}], body}`.
+  - `Ann` : `sourceSpan`, `type` (`tid | null`), `meta` (`IsConstructor {constructorType: ProductType|SumType, identifiers}`, `IsNewtype`, `IsTypeClassConstructor`, `IsForeign`, `IsWhere`, `IsSyntheticApp`), `bindingUsage`, `variableUse`.
+  - `DataDecl` avec alias de compatibilité (`name`/`typeName`, `vars`/`typeVars`, `constructors[].{name, constructorName, fields, fieldTypes}`) et `ClassDecl` (`name`, `vars`, `superclasses`, `methods`).
+  - `Constructor` (`typeName`, `name`, `constructorName`, `fields`) et `ConstructorBinder` (`typeName`, `name`, `constructorName`, `binders`).
+- [ ] Implémenter `to_json.rs` avec :
+  - `TypeTable` interné, dédupliqué, et **strictement déterministe** (clés/tables stables entre deux builds pour préserver les hash du `build-cache` de `gopurs`).
+  - Encodage `PSString` exact (UTF-8 JSON standard, ou tableau d'entiers UTF-16 pour les lone surrogates).
+  - Encodage exact des littéraux numériques (`IntLiteral` 32-bit signé y compris `-2147483648`, `NumberLiteral`), `CharLiteral`, `BooleanLiteral`, `ArrayLiteral`, `ObjectLiteral` (tableau de paires `[label, val]`).
+- [ ] **Vérification empirique** : tests unitaires Rust sérialisant des modules couvrant les 17 `CoreFnType`, tous les nœuds `Expr`/`Binder`/`Meta`/`Usage`, puis round-trip validé directement par `decodeModule` de PBO (JS + Go) et `FromJSON.hs`.
 
 ---
 
-## Phase 10.6 — Bootstrap, Validation Complète & Campagne `altbak.pub`
-- [x] **10.6.1 — Bootstrap & non-régression complète**
-  - Bootstrap natif complet (`npm run build:native` avec `purescript-backend-optimizer` local et `GOPURS_LIBRARY_ROOT`, 586 modules / 401 169 types → `bin/gopurs-native` + `bin/gopurs.js`, 0 warnings / 0 errors).
-  - Correctifs de scalabilité & `--dev` validés par les suites réelles : `TcoAnalysis.usages` $O(\text{depth})$ dans `BindingExprs.purs` & `FunctionExprs.purs` (éliminant un parcours $O(N^2)$ détecté sur `b8x`), et `guardReboxingFuncSlots` dans `ModuleBindings.purs` (protégeant `--dev` d'une chaîne `Rebox` $O(N^2)$ sur `writer-tell-1000` : `20,266 μs` → `73.09 μs`).
-  - Suites passées : `purescript-backend-optimizer` (`spago test -p backend-optimizer` + 40 tests autonomes), `gopurs/runtime` (`-race` + compilation `GOARCH=amd64`), `gopurs-strings` (`regex-native` 1 236 cas + `regex-cst` 13 613 cas), `gopurs-ordered-collections` (`native-map` 8/8 incluant concurrence), `gopurs` (`test:ffi` 39/39, `test:cli` 33/33, `test:profiles` 12/12, `test:cache` 6/6, `test:cache-codecs` 15/15, `test:identity` 8/8), **`b8x` complet (2 711 modules, 287/287 tests passés en 10.28 s)**.
-- [x] **10.6.2 — Campagne officielle 3 tours & publication `altbak.pub/README.md`**
-  - Cooldown 20 s, 3 tours séquentiels non-concurrentiels (`GOGC=800`, `-pgo=off`) sur `go-pure`, `go-dev`, `go-ffi`, `go-fficc` (12/12 exécutions, 100/100 oracles validés à chaque tour ; archive `altbak.pub/var/benchmark/go-phase10-20261201/campaign-phase10-final-go.json`).
-  - **8/11 cas WIP gradués en Stable** (`<= 3.20x C11` et `< JS`) → **100/103 Stable** (`21.52 ms`, `0.92x C11`, `G/C = 1.04x`, `Q₄/C = 3.13x`, `Q₄/JS = 0.85x`) et **3/103 WIP** (`0.098 ms`, tous 3 battent JS et 2/3 battent `googoo`). Total 103/103 : **`21.62 ms`** (`0.93x C11`, `G/C = 1.11x`, `Q₄/C = 22.44x` vs `69.32x` Wave 3B). `altbak.pub/README.md` mis à jour en préservant les 6 colonnes Go (`googoo-pure` inclus).
+## Phase 11.3 — Conversion `checking` → CoreFn + TAST (`simplifyType`, déclarations, expressions, `Evidence`, `TypeApp`)
+
+- [ ] **Traduction des types (`simplify_type.rs`)** depuis `checking::core` → `CoreFnType` :
+  - Primitives (`Prim.Int`, `Number`, `String`, `Boolean`, `Char`, `Array`, `Record`, `Function`, `Data.Unit.Unit`), `TypeLevelString`, `TypeVar` (et noms de skolems/quantificateurs stables).
+  - `Adt` vs `TypeApp` (HKT / application sur variable de type).
+  - `Func` (arité/ordre aligné sur `Desugar.hs`), `Row` préservant l'ordre exact des labels + `tail` (`null` si fermé), `ForAll` avec `vars` ordonnés, `ConstrainedType` préservé.
+  - Expansion des synonymes de types avec garde anti-cycles (newtypes récursifs).
+- [ ] **Déclarations de module (`decls.rs`)** :
+  - `dataDecls` (ADT + newtypes, ordre exact des constructeurs et champs) + bindings constructeurs (`Constructor` avec `IsConstructor ProductType|SumType` ou `IsNewtype`).
+  - `classDecls` (`name`, `vars`, `superclasses`, `methods`) + constructeur de dictionnaire (`IsTypeClassConstructor`) + accesseurs de méthodes et de superclasses respectant les conventions de `purs` pour que le class-member inlining de PBO fonctionne à l'identique.
+  - `foreign` + `foreignAnnotations` (type déclaré complet avec `ForAll` et `ConstrainedType`).
+  - `imports`, `exports`, `reExports`, `comments` (en particulier les commentaires `@inline` consommés par PBO).
+- [ ] **Expressions, Binders & Evidence (`expr.rs`, `binder.rs`, `evidence.rs`)** :
+  - Valeurs, groupes `NonRec` / `Rec` (SCC), clauses `where` (`IsWhere`), lambdas (`Abs`), applications (`App`, `IsSyntheticApp`), `Accessor`, `ObjectUpdate` (y compris `copy` + updates imbriqués).
+  - Résolution d'évidence (`checking::evidence`) → passage de dictionnaires, instances (paramétrées, superclasses, instances dérivées `Newtype`/`Generic`/`Eq`/`Ord`/`Functor`, `Prim.Row`/`Coercible`/`Symbol`), en s'appuyant sur la logique d'Iris (`compiler-backend/functional/src/convert/evidence.rs`) mais en produisant directement la forme CoreFn de `purs`.
+  - **`TypeApp` (TAST v3)** : émettre `Expr::TypeApp { expression, typeArgument }` pour toutes les instanciations polymorphes **explicites (`@T`) ET implicites** introduites par `checking`, avec `ann.type` instancié à chaque étape.
+  - **`Case` & `Binder`** : `VarBinder`, `NullBinder`, `LiteralBinder`, `ConstructorBinder` (`IsConstructor` / `IsNewtype`), `NamedBinder`, gardes (`isGuarded` + `expressions`), désucrage `do`/`ado`/sections/opérateurs/punning.
+  - Propagation systématique de `ann.type` sur chaque nœud d'expression, binding, binder et import.
+- [ ] **Vérification empirique baby-step** :
+  - Compiler `TastCoverage.purs` et `TypedApplyTCO.purs` avec `htdocs/purescript` vs `iris`, exécuter `diff-tast`, éliminer chaque écart de type, `TypeApp`, `dataDecls`, `classDecls`, `foreignAnnotations`, `meta`.
+
+---
+
+## Phase 11.4 — Passes CoreFn (`Optimizer`, `CSE` typé, `Laziness`, `Usage`)
+
+Porter les 4 passes purement CoreFn → CoreFn de `htdocs/purescript` dans `compiler-backend/tcorefn/src/passes/` :
+
+- [ ] `optimizer.rs` (réf. `CoreFn/Optimizer.hs`) : `optimizeDataFunctionApply` (`$` / `#`) en traversant les `TypeApp` sans perdre les instanciations ni les annotations de résultat (test de référence : `TypedApplyTCO.purs`).
+- [ ] `cse.rs` (réf. `CoreFn/CSE.hs`) : élimination de sous-expressions communes sensible aux types (`ann.type`) pour ne jamais partager deux instanciations de types distincts.
+- [ ] `laziness.rs` (réf. `CoreFn/Laziness.hs`) : transformation paresseuse des valeurs/dictionnaires récursifs (instances mutuellement récursives, etc.), indispensable pour préserver la sémantique stricte en Go/JS.
+- [ ] `usage.rs` (réf. `CoreFn/Usage/Analysis.hs`, ~376 lignes) : calcul conservatif de `bindingUsage` (`bindingId`, `maxUses`, `hasEscapingUseContext`) et `variableUse` (`bindingId`, `lastLocalUse: true | null`), strictement conforme à `CORE_FN_USAGE.md`.
+- [ ] **Vérification empirique** :
+  - Porter les cas clés de `htdocs/purescript/tests/TestCoreFn.hs` (unused, single/repeated uses, exclusive branches, failed guards, uses after `case`, captures, recursion, shadowing, nested patterns, aliases) en tests Rust.
+  - Faire valider la sortie par `validateSourceUsageModule` (`purescript-backend-optimizer/src/PureScript/Backend/Optimizer/CoreFn/Usage.{purs,go}`).
+
+---
+
+## Phase 11.5 — Intégration CLI, émission incrémentale & compatibilité `spago` / `gopurs`
+
+- [ ] Exposer le backend TAST dans la CLI d'Iris (ex. `iris build --codegen corefn` / sous-commande dédiée) et un mode/shim compatible avec l'invocation `purs compile --codegen corefn -o <output> ...` pour pouvoir brancher `iris` en remplacement direct de `purs` dans `spago`, `altbak.pub`, `gopurs` et `b8x` sans réécrire les outils consommateurs.
+- [ ] Vérifier le contrat exact de `modulePath` dans `corefn.json` (chemin relatif/absolu attendu par `gopurs` pour localiser les fichiers FFI `.go` adjacents aux `.purs` et pour les diagnostics).
+- [ ] Implémenter l'écriture **incrémentale et atomique** de `output/<Module>/corefn.json` :
+  - Ne réécrire le fichier sur disque que si le module a été recompilé et que le contenu diffère (évite d'invalider inutilement les mtimes et le `build-cache` de `gopurs`).
+  - Supprimer ou signaler proprement les modules obsolètes selon le comportement attendu par `gopurs`.
+- [ ] **Vérification empirique** : vérifier sur un mini-projet avec FFI `.go` que `iris → output/<Module>/corefn.json → gopurs-native` détecte le FFI, compile, exécute, et obtient 100 % de cache hit au 2e build sans modification.
+
+---
+
+## Phase 11.6 — Validation différentielle progressive & benchmarks
+
+Avancer par paliers croissants de complexité, avec vérification scientifique à chaque palier :
+
+### Palier 1 — Suites TAST & `purescript-backend-optimizer`
+- [ ] Compiler et valider `htdocs/purescript/tests/purs/tast/TastCoverage.purs` + `TypedApplyTCO.purs` via `iris` → `diff-tast` contre `htdocs/purescript`.
+- [ ] Exécuter la suite de tests `purescript-backend-optimizer` (`typeapp`, `class-member-scope`, `newtype-erasure`, `source-usage`, `foreign-annotations`, etc.) sur les `corefn.json` émis par `iris`.
+
+### Palier 2 — `altbak.pub` (411 modules, 103 benchmarks)
+- [ ] Compiler tout `altbak.pub` via `iris` → `corefn.json` → `gopurs-native` → Go.
+- [ ] Vérifier **100 % des oracles** (zéro divergence fonctionnelle).
+- [ ] **Contrôle scientifique de parité de performances** : mesurer les 103 benchmarks Go et comparer à la baseline officielle `altbak.pub/README.md` (produite depuis `htdocs/purescript` : `21.62 ms` / `0.93x` C11).
+  - Toute régression significative sur un benchmark indique une divergence de forme CoreFn (`TypeApp`, `IsNewtype`, dictionnaires, `Usage`, `@inline`) qui bloque une passe PBO → isoler le module via `diff-tast`, corriger dans `compiler-backend/tcorefn`, re-mesurer.
+
+### Palier 3 — Bootstrap self-host `gopurs` (586 modules, 401k+ types)
+- [ ] Ajouter un sélecteur opt-in (ex. `GOPURS_FRONTEND=iris`) dans le flow de build de `gopurs`.
+- [ ] Exécuter le bootstrap complet `build:native` via `iris` → `gopurs-native`.
+- [ ] Diff sur le code Go généré (`purs` vs `iris`) et validation de toutes les suites `gopurs` :
+  - `test:ffi`, `test:cli`, `test:profiles`, `test:cache`, `test:cache-codecs`, `test:identity`, `gopurs/runtime` (`go test -race ./...`), `gopurs-strings`, `gopurs-ordered-collections`.
+
+### Palier 4 — `b8x` fullstack (2 711 modules, 287 tests) & benchmark temps de compilation
+- [ ] Compiler `b8x` complet via `iris` → `corefn.json` → `gopurs-native` et vérifier **287/287 tests**.
+- [ ] Mesurer scientifiquement les temps de compilation (cold build + incremental 1-file edit) sur `altbak.pub` (411 mod.), `gopurs` (586 mod.) et `b8x` (2 711 mod.) :
+  - Frontend seul : `purs (Haskell)` vs `iris (Rust)`.
+  - Pipeline complet : `purs → gopurs-native → go build` vs `iris → gopurs-native → go build`.
+- [ ] Documenter les résultats et décider du basculement par défaut (en gardant `purs` comme fallback de comparaison tant que nécessaire).
+
+---
+
+## Risques identifiés & garde-fous
+
+1. **Gaps frontend dans `purescript-iris` upstream** : Iris est plus jeune que `purs` 0.15 ; sur 2 711 modules (`b8x`), certains coins du typechecker (`Prim.Row`, `Coercible`, alias/re-exports, `ado`, instances complexes) peuvent diverger. **Garde-fou** : l'audit empirique de Phase 11.1 les révèle avant d'écrire l'émetteur ; tout correctif frontend doit rester minimal et proprement isolé pour remonter en PR upstream ou rebaser facilement.
+2. **Sensibilité de PBO aux conventions de forme CoreFn** : PBO ne dépend pas seulement de la sémantique mais aussi de motifs structurels (`IsNewtype`, `IsTypeClassConstructor`, forme des accesseurs de dictionnaires, commentaires `@inline`, `TypeApp`, `Usage`). **Garde-fou** : le diff structurel `diff-tast` (Phases 11.1–11.4) + la vérification de parité de perfs sur les 103 benchmarks `altbak.pub` (Palier 2).
+3. **Dérive du fork** : garder toute la logique dans `compiler-backend/tcorefn` et éviter de modifier `compiler-frontend/*` sauf nécessité avérée, afin que `git rebase upstream/main` reste fluide.
