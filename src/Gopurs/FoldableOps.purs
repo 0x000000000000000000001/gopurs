@@ -1736,11 +1736,11 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
                   rStep = translate stepCtx (rXs.nextId + 1) lam.body
                   stepResVar = "foldM_step_" <> suffix
                   updateStmts = case rStep.exprType of
-                    TypeStructValue "Data.Either.Either" _ ->
+                    TypeStructValue "Data.Either.Either" [ lTy, rTy, _ ] ->
                       [ GoAssign stepResVar rStep.expr
                       , GoIfElse (GoSelector (GoVar stepResVar) "V2")
-                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V1") TypeValue accGoTy) ]
-                          [ GoMutate leftVar (GoSelector (GoVar stepResVar) "V0"), GoMutate isRightVar (rawGo "false"), rawGo "break" ]
+                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V1") rTy accGoTy) ]
+                          [ GoMutate leftVar (boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") lTy), GoMutate isRightVar (rawGo "false"), rawGo "break" ]
                       ]
                     _ ->
                       let
@@ -1819,10 +1819,10 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
                   rStep = translate stepCtx (rXs.nextId + 1) lam.body
                   stepResVar = "foldM_step_" <> suffix
                   updateStmts = case rStep.exprType of
-                    TypeStructValue "Data.Maybe.Maybe" _ ->
+                    TypeStructValue "Data.Maybe.Maybe" [ jTy, _ ] ->
                       [ GoAssign stepResVar rStep.expr
                       , GoIfElse (GoSelector (GoVar stepResVar) "V1")
-                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") TypeValue accGoTy) ]
+                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") jTy accGoTy) ]
                           [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
                       ]
                     _ ->

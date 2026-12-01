@@ -111,6 +111,7 @@ type ExprContext =
   , modNameStr :: String
   , recVars :: Array String
   , moduleFunctions :: ModuleFunctions
+  , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
   , bound :: LocalEnv
   , tcoIdent :: Maybe String

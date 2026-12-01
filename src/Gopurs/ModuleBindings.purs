@@ -7,20 +7,25 @@ module Gopurs.ModuleBindings
 import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty (fromArray)
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), snd)
 import Effect.Ref (Ref)
-import Gopurs.CallAnalysis (extractUncurriedAbs)
+import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
+import Gopurs.ControlExprs as ControlExprs
 import Gopurs.EffectExprs as EffectExprs
-import Gopurs.ExprAnalysis (extractFuncType)
+import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
 import Gopurs.ExprContext (ModuleFunctions, TranslateExpr, wrapInStmts)
 import Gopurs.GoAst (GoDecl(..), GoType(..), sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated)
-import Gopurs.GoConversions (adtPayloadTypes, boxGoExpr, getUnboxedADT)
+import Gopurs.GoConversions (boxGoExpr, workerResultType)
 import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.MapOps as MapOps
 import Gopurs.ModuleWorkers as ModuleWorkers
@@ -31,8 +36,8 @@ import Gopurs.NativeRecordArgs (workerArguments)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Typed))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
 
 type TcoBindingGroup =
   { recursive :: Boolean
@@ -81,6 +86,24 @@ boxedSignature :: String -> String -> FunctionInfo
 boxedSignature modNameStr name =
   { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> sanitizeName name)), fArgs: [], fRet: TypeValue, arity: 0 }
 
+-- Unwrap leading pure-function LetRec bindings floated above a module lambda
+-- (e.g. `f = let rec go = \a -> ... in \x y -> ...`), turning the CAF into a
+-- direct native Go function while preserving exact scoping and purity.
+extractModuleAbs :: TcoExpr -> Maybe { args :: Array String, body :: TcoExpr }
+extractModuleAbs expr = case extractUncurriedAbs expr of
+  Just abs -> Just abs
+  Nothing -> case expr of
+    TcoExpr _ (Typed _ inner) -> extractModuleAbs inner
+    TcoExpr analysis (LetRec lvl binds inner)
+      | Array.all (\(Tuple _ v) -> case extractUncurriedAbs v of
+          Just bAbs -> not (Array.null bAbs.args)
+          Nothing -> false) (NEA.toArray binds) ->
+          case extractUncurriedAbs inner of
+            Just { args, body } | not (Array.null args) ->
+              Just { args, body: TcoExpr analysis (LetRec lvl binds body) }
+            _ -> Nothing
+    _ -> Nothing
+
 -- Syntax fixes worker arity. A computation between lambdas leaves a boxed
 -- function result; fully consumed native sums use their specialized ABI.
 -- Read-only record projections are selected here and reused by ModuleWorkers.
@@ -89,7 +112,7 @@ bindingSignature metadata modNameStr (Tuple (Ident name) value) =
   let
     fallback = boxedSignature modNameStr name
     toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
-    signature = case extractUncurriedAbs value of
+    signature = case extractModuleAbs value of
       Just { args, body } ->
         let
           annotation = extractFuncType value
@@ -111,7 +134,7 @@ bindingSignature metadata modNameStr (Tuple (Ident name) value) =
             Nothing -> Array.replicate (Array.length args) TypeValue
           result = case annotation of
             Just { fArgs, fRet } | Array.length args >= Array.length fArgs ->
-              workerResultType toGoType fRet
+              guardReboxingFuncSlots metadata modNameStr body (workerResultType toGoType fRet)
             _ -> TypeValue
         in
           fallback
@@ -155,22 +178,6 @@ scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
       else Nothing
   _ -> Nothing
 
-workerResultType :: (ExprType -> GoType) -> ExprType -> GoType
-workerResultType toGoType result =
-  let native = toGoType result
-  in case native, getUnboxedADT result of
-    TypeStructPointer pointer, Just (Tuple "Data.Tuple.Tuple" _)
-      | Array.any erasedCompositeSlot pointer.typeArgs -> native
-    TypeStructPointer pointer, Just (Tuple "Data.Maybe.Maybe" _)
-      | Array.any erasedCompositeSlot pointer.typeArgs -> native
-    _, Just (Tuple adtName adt) -> TypeStructValue adtName (adt.signature (adtPayloadTypes toGoType result))
-    _, Nothing -> native
-  where
-  erasedCompositeSlot = case _ of
-    TypeNativeArray _ -> true
-    TypeStructPointer _ -> true
-    _ -> false
-
 -- Declarations and loop bodies share the same child translator as local
 -- bindings. Each recursive group publishes its function declarations together.
 declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -> ModuleFunctions -> Array TcoBindingGroup -> Array GoDecl
@@ -178,18 +185,29 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
   let
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
+    unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
+      (\(Tuple (Ident name) val) -> case extractModuleAbs val of
+        Just { args, body } ->
+          let
+            used = ControlExprs.freeLocals Set.empty body
+            unused = map (\arg -> not (Set.member arg used)) args
+          in if Array.any identity unused then Just (Tuple (sanitizeName name) unused) else Nothing
+        Nothing -> Nothing
+      )
+      (Array.concatMap _.bindings groups)
   in
   Array.concatMap
     ( \group ->
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, unusedModuleArgs, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =
             let
-              mutRecBinds = traverse (\(Tuple (Ident name) val) -> map (\abs -> { ident: sanitizeName name, args: abs.args, body: abs.body, val: val }) (extractUncurriedAbs val)) binds
+              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbs
+              mutRecBinds = traverse (\(Tuple (Ident name) val) -> map (\abs -> { ident: sanitizeName name, args: abs.args, body: abs.body, val: val }) (extractor val)) binds
             in
               case mutRecBinds of
                 Just fns ->
@@ -221,3 +239,66 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
 annotationType :: TcoExpr -> ExprType
 annotationType (TcoExpr _ (Typed ty _)) = ty
 annotationType _ = Any
+
+-- Keep a `TypeFunc` slot whose parameter/return carries a typed generic ADT
+-- pointer (requiring recursive `Rebox` if it ever crosses `Value`) only when
+-- every tail return constructs that slot directly as an `Abs` or 1-arg-missing
+-- partial constructor. Otherwise erase that slot to `TypeValue` to prevent
+-- O(N^2) recursive Rebox chains across non-inlined combinators (e.g. `--dev`).
+guardReboxingFuncSlots :: CodegenMetadata -> String -> TcoExpr -> GoType -> GoType
+guardReboxingFuncSlots metadata modNameStr body = case _ of
+  TypeStructValue adtName slots | Array.any isReboxingFuncType slots ->
+    let
+      checked = Array.mapWithIndex
+        (\slotIdx slotTy ->
+          if isReboxingFuncType slotTy && not (allTailReturnsDirectFunc metadata modNameStr slotIdx body) then
+            TypeValue
+          else slotTy
+        )
+        slots
+    in TypeStructValue adtName checked
+  other -> other
+  where
+  hasTypedStructPtr = case _ of
+    TypeStructPointer { typeArgs } -> Array.any (\ta -> ta /= TypeValue) typeArgs
+    TypeStructValue _ fs -> Array.any hasTypedStructPtr fs
+    TypeRecord fs -> Array.any (hasTypedStructPtr <<< snd) fs
+    TypeFunc as r -> Array.any hasTypedStructPtr as || hasTypedStructPtr r
+    _ -> false
+
+  isReboxingFuncType = case _ of
+    TypeFunc as r -> Array.any hasTypedStructPtr as || hasTypedStructPtr r
+    _ -> false
+
+allTailReturnsDirectFunc :: CodegenMetadata -> String -> Int -> TcoExpr -> Boolean
+allTailReturnsDirectFunc metadata modNameStr slotIdx = go
+  where
+  go expr = case unwrapTcoExpr expr of
+    Let _ _ _ inner -> go inner
+    LetRec _ _ inner -> go inner
+    Branch bs def ->
+      Array.all (\(Pair _ b) -> go b) (NEA.toArray bs) && go def
+    Fail _ -> true
+    CtorSaturated _ _ _ _ fields ->
+      case Array.index fields slotIdx of
+        Just (Tuple _ fieldExpr) -> isDirectFuncProducer fieldExpr
+        Nothing -> false
+    _ -> false
+
+  isDirectFuncProducer expr = case unwrapTcoExpr expr of
+    Abs _ _ -> true
+    App _ _ ->
+      let
+        Tuple fn spine = collectGoSpine expr
+        partialArgs = getGoSpineArgs spine
+      in case unwrapTcoExpr fn of
+        Var (Qualified mbMod (Ident ctorName)) | not (Array.null partialArgs) ->
+          let
+            modKey = case mbMod of
+              Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+              Nothing -> modNameStr
+          in case Map.lookup (modKey <> "." <> ctorName) metadata.ctorTypes of
+            Just ctorInfo -> Array.length partialArgs + 1 == Array.length ctorInfo.fields
+            Nothing -> false
+        _ -> false
+    _ -> false

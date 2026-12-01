@@ -49,12 +49,13 @@ import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprTyp
 import Gopurs.ExprContext (ExprContext, ExprResult, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..))
 
 application :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 application translate context nextId expression =
@@ -65,19 +66,124 @@ application translate context nextId expression =
     -- Curried calls give a tail jump priority over intrinsic recognition.
     case tailTarget context fn of
       Just target -> tailCall translate context nextId expression args target
-      Nothing -> case ObjectTraverse.emit translate context nextId (qualifiedTarget fn) args of
+      Nothing -> case eraseCoerce fn args of
         Just result -> result
-        Nothing -> case TailRecEffect.emit translate context nextId fn args of
+        Nothing -> case ObjectTraverse.emit translate context nextId (qualifiedTarget fn) args of
           Just result -> result
-          Nothing -> case TailRecPure.emit translate context nextId fn args of
+          Nothing -> case TailRecEffect.emit translate context nextId fn args of
             Just result -> result
-            Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
+            Nothing -> case TailRecPure.emit translate context nextId fn args of
               Just result -> result
-              Nothing -> regularApplication fn args
+              Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
+                Just result -> result
+                Nothing -> regularApplication fn args
   where
-  regularApplication fn args = case producerFold fn args of
+  eraseCoerce fn args = case qualifiedTarget fn of
+    Just { mbMod: Just modName, name: "coerce" } | unwrap modName == "Safe.Coerce" ->
+      case Array.uncons args of
+        Just { tail } -> case Array.uncons tail of
+          Just { head: value, tail: rest } ->
+            Just (case NEA.fromArray rest of
+              Nothing -> translate context nextId value
+              Just extra ->
+                let TcoExpr exprAnalysis _ = expression
+                in application translate context nextId (TcoExpr exprAnalysis (App value extra)))
+          Nothing -> Nothing
+        Nothing -> Nothing
+    Just { mbMod: Just modName, name: "unsafeCoerce" } | unwrap modName == "Unsafe.Coerce" ->
+      case Array.uncons args of
+        Just { head: value, tail: rest } ->
+          Just (case NEA.fromArray rest of
+            Nothing -> translate context nextId value
+            Just extra ->
+              let TcoExpr exprAnalysis _ = expression
+              in application translate context nextId (TcoExpr exprAnalysis (App value extra)))
+        Nothing -> Nothing
+    _ -> Nothing
+
+  regularApplication fn args = case emitTupleProjection fn args of
     Just result -> result
-    Nothing -> sortedApplication fn args
+    Nothing -> case emitPartialConstructor fn args of
+      Just result -> result
+      Nothing -> case producerFold fn args of
+        Just result -> result
+        Nothing -> sortedApplication fn args
+
+  -- Project `Data.Tuple.fst` / `Data.Tuple.snd` directly off a value-typed Tuple
+  -- without boxing into a heap pointer and calling the runtime helper.
+  emitTupleProjection fn args = case qualifiedTarget fn, Array.uncons args of
+    Just { mbMod: Just modName, name }, Just { head: tupleArg, tail: rest }
+      | unwrap modName == "Data.Tuple" && (name == "fst" || name == "snd") ->
+          let resArg = translate (childContext context Nothing) nextId tupleArg
+          in case resArg.exprType of
+            TypeStructValue "Data.Tuple.Tuple" [ t0, t1 ] ->
+              let
+                field = if name == "fst" then "V0" else "V1"
+                fieldTy = if name == "fst" then t0 else t1
+                projected = { stmts: resArg.stmts, expr: GoSelector resArg.expr field, exprType: fieldTy, nextId: resArg.nextId }
+              in Just case rest of
+                [] -> projected
+                _ -> case fieldTy of
+                  TypeFunc fArgs fRet | Array.length rest >= Array.length fArgs ->
+                    let
+                      arity = Array.length fArgs
+                      translated = directArguments translate context projected.nextId fArgs rest
+                      remFnTy = case extractExprFuncType (getExprType fn) of
+                        Just sig | (1 + arity) <= Array.length sig.fArgs -> functionResultAfter (1 + arity) sig
+                        _ -> Any
+                      remArgTys = map getExprType (Array.drop arity rest)
+                      called = nativeCall context projected.expr fArgs fRet arity remFnTy remArgTys translated
+                    in called { stmts = projected.stmts <> called.stmts }
+                  _ ->
+                    let
+                      translated = translateBoxedComposites translate context (Just Any) { stmts: projected.stmts, nextId: projected.nextId } rest
+                      boxedArgs = CallArguments.boxRemaining context 0 translated
+                      expr = applyBoxed (boxGoExpr context.codegenStateRef context.modNameStr projected.expr projected.exprType) boxedArgs
+                    in { stmts: translated.stmts, expr, exprType: TypeValue, nextId: translated.nextId }
+            _ -> Nothing
+    _, _ -> Nothing
+
+  -- Specialize a 1-missing-argument partial constructor application (e.g. `Cons v`)
+  -- into a direct closure building the saturated constructor, preserving strict
+  -- eager evaluation of supplied arguments and honoring native TypeFunc expectations.
+  emitPartialConstructor fn args = case unwrapTcoExpr fn of
+    Var qual@(Qualified mbMod (Ident ctorName)) | not (Array.null args) ->
+      let
+        modKey = case mbMod of
+          Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+          Nothing -> context.modNameStr
+      in case Map.lookup (modKey <> "." <> ctorName) context.metadata.ctorTypes of
+        Just ctorInfo | Array.length args + 1 == Array.length ctorInfo.fields ->
+          let
+            TcoExpr exprAn _ = expression
+            evalArgs = Array.foldl
+              (\acc (Tuple idx argExpr) ->
+                let
+                  rArg = translate (childContext context Nothing) acc.nextId argExpr
+                  varName = "__pctor_app_" <> show nextId <> "_" <> show idx
+                  synKey = localId (Just (Ident varName)) (Level (-1))
+                  TcoExpr argAn _ = argExpr
+                  synExpr = TcoExpr argAn (Local (Just (Ident varName)) (Level (-1)))
+                in
+                  { stmts: acc.stmts <> rArg.stmts <> StmtLeaf (GoAssign varName rArg.expr)
+                  , bound: Map.insert synKey { name: varName, goType: rArg.exprType } acc.bound
+                  , synArgs: Array.snoc acc.synArgs synExpr
+                  , nextId: rArg.nextId
+                  })
+              { stmts: StmtEmpty, bound: context.bound, synArgs: [], nextId: nextId + 1 }
+              (Array.mapWithIndex Tuple args)
+            paIdent = Just (Ident ("__pa_" <> show nextId))
+            paLvl = Level (900000 + nextId)
+            paExpr = TcoExpr exprAn (Local paIdent paLvl)
+            allArgs = Array.snoc evalArgs.synArgs paExpr
+            namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) allArgs
+            ctorBody = TcoExpr exprAn (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields)
+            absExpr = TcoExpr exprAn (Abs (NEA.singleton (Tuple paIdent paLvl)) ctorBody)
+            rAbs = translate (context { bound = evalArgs.bound }) evalArgs.nextId absExpr
+          in
+            Just (rAbs { stmts = evalArgs.stmts <> rAbs.stmts })
+        _ -> Nothing
+    _ -> Nothing
 
   producerFold fn args = if not (ArrayProducerFold.onlyCurried expression) then Nothing else case args of
     [ producer ] | ArrayProducerFold.compatibleIntArray producer -> do
@@ -148,7 +254,8 @@ application translate context nextId expression =
                 in nativeCallWithPrefix context (GoRef lifted.ref) lifted.captures lifted.fArgs lifted.fRet lifted.arity remFnTy remArgTys translated
               Nothing -> case directFunction context target (Array.length args) of
                 Just info ->
-                  let translated = directArguments translate context nextId info.fArgs args
+                  let unusedFlags = fromMaybe [] (directUnusedFlags context target)
+                      translated = directArgumentsWithUnused translate context nextId unusedFlags info.fArgs args
                       remFnTy = case extractExprFuncType (getExprType fn) of
                         Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
                         _ -> Any
@@ -247,7 +354,47 @@ scalarFold translate context nextId fn args = case CodePointFold.emit translate 
 -- calls retain their current translation. Capture every argument in source
 -- order before entering the worker, including boxed callback factories.
 directArguments :: TranslateExpr -> ExprContext -> Int -> Array GoType -> Array TcoExpr -> Arguments
-directArguments translate context@{ codegenStateRef, modNameStr } nextId expected args =
+directArguments translate context nextId expected args =
+  directArgumentsWithUnused translate context nextId [] expected args
+
+directUnusedFlags :: ExprContext -> Maybe CallTarget -> Maybe (Array Boolean)
+directUnusedFlags { modNameStr, unusedModuleArgs } target = do
+  { mbMod, name } <- target
+  let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+  if isLocal then Map.lookup name unusedModuleArgs else Nothing
+
+lookupDirectArity :: ExprContext -> Maybe CallTarget -> Maybe Int
+lookupDirectArity { metadata, modNameStr, moduleFunctions } target = do
+  { mbMod, name } <- target
+  let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+  info <- if isLocal then Map.lookup name moduleFunctions
+    else do
+      mn <- mbMod
+      Map.lookup (unwrap mn <> "." <> name) metadata.globalFunctions
+  if info.arity >= 1 then Just info.arity else Nothing
+
+isGuaranteedPureTotal :: ExprContext -> TcoExpr -> Boolean
+isGuaranteedPureTotal context expr = case unwrapTcoExpr expr of
+  Var _ -> true
+  Local _ _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  Abs _ _ -> true
+  UncurriedAbs _ _ -> true
+  UncurriedEffectAbs _ _ -> true
+  App fn callArgs ->
+    case lookupDirectArity context (curriedTarget context.bound fn) of
+      Just arity ->
+        NEA.length callArgs < arity
+          && Array.all (isGuaranteedPureTotal context) (NEA.toArray callArgs)
+      Nothing -> false
+  _ -> false
+
+directArgumentsWithUnused :: TranslateExpr -> ExprContext -> Int -> Array Boolean -> Array GoType -> Array TcoExpr -> Arguments
+directArgumentsWithUnused translate context@{ codegenStateRef, modNameStr } nextId unusedFlags expected args =
   let predicateType = TypeFunc [ TypeInt64 ] TypeBool
   in if Array.elem predicateType expected then
     CallArguments.capture { prefix: "nativePredicate_arg_", markUsed: false }
@@ -281,27 +428,36 @@ directArguments translate context@{ codegenStateRef, modNameStr } nextId expecte
       nextId args
     else Array.foldl
       (\acc (Tuple index arg) ->
-        let
-          preserveBoxedString = case Array.index expected index, unwrapTcoExpr arg of
-            Just TypeValue, Local ident level | getExprType arg == String ->
-              case Map.lookup (localId ident level) context.bound of
-                Just binding -> binding.goType == TypeValue
-                Nothing -> false
-            _, _ -> false
-          argExpectedGo = case Array.index expected index of
-            Just t@(TypeFunc _ _) -> Just t
-            Just TypeValue | isConstructedComposite arg -> Just TypeValue
-            Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
-            _ -> if preserveBoxedString then Just TypeValue else Nothing
-          argCtx = (childContext context Nothing)
-            { mbExpectedGoType = argExpectedGo }
-          result = translate argCtx acc.nextId arg
-        in
-          { stmts: acc.stmts <> result.stmts
-          , exprs: Array.snoc acc.exprs result.expr
-          , exprTypes: Array.snoc acc.exprTypes result.exprType
-          , nextId: result.nextId
-          })
+        if Array.index unusedFlags index == Just true && isGuaranteedPureTotal context arg then
+          let expTy = fromMaybe TypeValue (Array.index expected index)
+          in
+            { stmts: acc.stmts
+            , exprs: Array.snoc acc.exprs (zeroGoExpr expTy)
+            , exprTypes: Array.snoc acc.exprTypes expTy
+            , nextId: acc.nextId
+            }
+        else
+          let
+            preserveBoxedString = case Array.index expected index, unwrapTcoExpr arg of
+              Just TypeValue, Local ident level | getExprType arg == String ->
+                case Map.lookup (localId ident level) context.bound of
+                  Just binding -> binding.goType == TypeValue
+                  Nothing -> false
+              _, _ -> false
+            argExpectedGo = case Array.index expected index of
+              Just t@(TypeFunc _ _) -> Just t
+              Just TypeValue | isConstructedComposite arg -> Just TypeValue
+              Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
+              _ -> if preserveBoxedString then Just TypeValue else Nothing
+            argCtx = (childContext context Nothing)
+              { mbExpectedGoType = argExpectedGo }
+            result = translate argCtx acc.nextId arg
+          in
+            { stmts: acc.stmts <> result.stmts
+            , exprs: Array.snoc acc.exprs result.expr
+            , exprTypes: Array.snoc acc.exprTypes result.exprType
+            , nextId: result.nextId
+            })
       { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId }
       (Array.mapWithIndex Tuple args)
 
@@ -332,13 +488,14 @@ curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId f
   in
     case resFn.exprType of
       TypeFunc fArgs fRet | Array.length args >= Array.length fArgs ->
-        let translated = CallArguments.translate translate context Nothing { stmts: resFn.stmts, nextId: resFn.nextId } args
+        let translated = directArguments translate context resFn.nextId fArgs args
             arity = Array.length fArgs
             remFnTy = case extractExprFuncType (getExprType fn) of
               Just sig | arity <= Array.length sig.fArgs -> functionResultAfter arity sig
               _ -> Any
             remArgTys = map getExprType (Array.drop arity args)
-        in nativeCall context resFn.expr fArgs fRet arity remFnTy remArgTys translated
+            called = nativeCall context resFn.expr fArgs fRet arity remFnTy remArgTys translated
+        in called { stmts = resFn.stmts <> called.stmts }
       _ | Array.length args <= 5 && hasNativeRecordArgument argumentTypes ->
         recordCallbackCall translate context resFn args
       _ ->

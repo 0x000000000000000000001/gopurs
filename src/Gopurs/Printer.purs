@@ -2,6 +2,7 @@ module Gopurs.Printer where
 
 import Prelude
 import Data.Array as Array
+import Data.Foldable (any)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.Tuple (Tuple(..))
@@ -402,7 +403,11 @@ writeGoDecl out = case _ of
       emit out2 "\n}\n"
   GoFunctionDecl { name, params, result, body } ->
     let
-      noinline = if String.contains (String.Pattern "___gopurs_cold_") name.name then "//go:noinline\n" else ""
+      noinline =
+        if String.contains (String.Pattern "___gopurs_cold_") name.name || returnsLoopClosure body then
+          "//go:noinline\n"
+        else
+          ""
       out1 = emitMany out [ noinline, "func ", name.name, "(" ]
       out2 = writeParams out1 params
       out3 = emitMany out2 [ ") ", goTypeToStr result, " {\n" ]
@@ -414,6 +419,27 @@ writeGoDecl out = case _ of
       , "\nfunc init() {\n" ]) body) "\n}\n"
   GoForeignGetter { name, value } ->
     emitMany out [ "func ", name.name, "() gopurs_runtime.Value {\n\treturn ", value.name, "\n}" ]
+
+returnsLoopClosure :: GoExpr -> Boolean
+returnsLoopClosure = case _ of
+  GoBlock [ GoReturn expr ] -> exprReturnsLoopClosure expr
+  GoReturn expr -> exprReturnsLoopClosure expr
+  _ -> false
+  where
+  exprReturnsLoopClosure = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ GoFuncBlock _ stmts _ ] -> any containsLoop stmts
+    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ GoFuncLit _ stmts body _ ] -> any containsLoop stmts || containsLoop body
+    GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ fn, _ ] -> exprReturnsLoopClosure fn
+    GoFuncBlock _ stmts _ -> any containsLoop stmts
+    GoFuncLit _ stmts body _ -> any containsLoop stmts || containsLoop body
+    _ -> false
+
+  containsLoop = case _ of
+    GoFor _ _ -> true
+    GoForRange _ _ -> true
+    GoBlock inner -> any containsLoop inner
+    GoIfElse _ y n -> any containsLoop y || any containsLoop n
+    _ -> false
 
 printParams :: Array (Tuple String GoType) -> String
 printParams params = withOut (\out -> writeParams out params)

@@ -4,6 +4,9 @@ module Gopurs.LocalWorkers
   , needsWrapper
   , liftNonRecursive
   , emit
+  , emitTopLevel
+  , freeLocalsIn
+  , isConcreteGoType
   ) where
 
 import Prelude
@@ -27,6 +30,7 @@ import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, curriedFunction, iterationBindings, loopParameters, namedParameters)
 import Gopurs.Int32Loops as Int32Loops
+import Gopurs.LinearOrdMapLoops as LinearOrdMapLoops
 import Gopurs.SlabLoops as SlabLoops
 import Gopurs.AffineLoops as AffineLoops
 import Gopurs.GoTypes (exprTypeToGoType)
@@ -91,8 +95,8 @@ liftNonRecursive
   -> Maybe GoType
   -> TcoExpr
   -> Maybe LiftedLocal
-liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleFunctions, liftedLocals, recVars } params expectedRet body =
-  if not (Array.null recVars) || Array.null params then Nothing
+liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleFunctions, liftedLocals } params expectedRet body =
+  if Array.null params then Nothing
   else
     let
       free = Array.fromFoldable (freeLocalsIn (Set.fromFoldable (map fst params)) body)
@@ -109,15 +113,20 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
               Just liftedInfo ->
                 Just
                   { usedLifted: Array.snoc st.usedLifted { key, name: binding.name, info: liftedInfo }
+                  , usedHoisted: st.usedHoisted
                   , rawCaptureKeys: st.rawCaptureKeys <> liftedInfo.captureKeys
                   }
               Nothing ->
-                if Map.member binding.name moduleFunctions then Nothing
-                else Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
+                case Map.lookup binding.name moduleFunctions of
+                  Just info -> case info.reference of
+                    SymbolReference _ ->
+                      Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: binding.name } })
+                    _ -> Nothing
+                  Nothing -> Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
     in
-      case foldl classify (Just { usedLifted: [], rawCaptureKeys: [] }) free of
+      case foldl classify (Just { usedLifted: [], usedHoisted: [], rawCaptureKeys: [] }) free of
         Nothing -> Nothing
-        Just { usedLifted, rawCaptureKeys } ->
+        Just { usedLifted, usedHoisted, rawCaptureKeys } ->
           let
             uniqueCapKeys = Array.nub rawCaptureKeys
             resolveCap key =
@@ -144,7 +153,11 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
                   (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc)
                   liftedBound0
                   usedLifted
-                liftedBound = bindParameters params liftedBound1
+                liftedBound2 = foldl
+                  (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc)
+                  liftedBound1
+                  usedHoisted
+                liftedBound = bindParameters params liftedBound2
                 remappedLifted = foldl
                   (\acc u ->
                     let caps' = map (\ck -> GoVar (fromMaybe "" (Map.lookup ck capNameByKey))) u.info.captureKeys
@@ -219,7 +232,10 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
     nativeName = workerName modNameStr name
     resultType = result.exprType
     body = flattenStmts result.stmts <> [ GoReturn result.expr ]
-    looped = SlabLoops.optimize (Int32Loops.loop name params resultType body)
+    hasBodyLoop = case loopBody of
+      Just _ -> SlabLoops.hasContinue name body
+      Nothing -> false
+    looped = LinearOrdMapLoops.optimize params (SlabLoops.optimize (Int32Loops.loop name params resultType body))
     closedLoop source =
       let
         allowed = Set.fromFoldable (map fst params)
@@ -268,10 +284,10 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
           makeSplit (AffineLoops.hot translate context)
       _ -> Nothing
     functionBody = case loopBody of
-      Just source -> AffineLoops.wrap translate context (AffineLoops.localTarget bound name) params resultType source looped
-      Nothing -> GoBlock (iterationBindings params <> body)
+      Just source | hasBodyLoop -> AffineLoops.wrap translate context (AffineLoops.localTarget bound name) params resultType source looped
+      _ -> GoBlock body
     funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) params) <> ") " <> goTypeToStr resultType
-    funcLiteral = GoFuncBlock (loopParameters params) [ functionBody ] resultType
+    funcLiteral = GoFuncBlock (if hasBodyLoop then loopParameters params else params) [ functionBody ] resultType
     inlineInit = standalone && not (mentionsName nativeName functionBody)
     wrapperDeclarations =
       if keepWrapper then
@@ -306,6 +322,33 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
           <> if keepWrapper then [ GoMutate name wrapper ] else []
   in
     { declarations, assignments, hoisted: hoistedHot }
+
+-- Emit a closed recursive local worker directly as a top-level Go function
+-- declaration (eliminating per-call Go closure allocation and allowing local
+-- helpers inside it to lambda-lift without capturing a LocalReference).
+emitTopLevel :: TranslateExpr -> ExprContext -> String -> String -> Parameters -> Maybe TcoExpr -> ExprResult -> GoReference
+emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName loopName params loopBody result =
+  let
+    resultType = result.exprType
+    body = flattenStmts result.stmts <> [ GoReturn result.expr ]
+    hasBodyLoop = case loopBody of
+      Just _ -> SlabLoops.hasContinue loopName body
+      Nothing -> false
+    looped = LinearOrdMapLoops.optimize params (SlabLoops.optimize (Int32Loops.loop loopName params resultType body))
+    functionBody = case loopBody of
+      Just source | hasBodyLoop -> AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
+      _ -> GoBlock body
+    sym = generated modNameStr symName
+    decl = GoFunctionDecl
+      { name: sym
+      , params: if hasBodyLoop then loopParameters params else params
+      , result: resultType
+      , body: functionBody
+      }
+  in
+    unsafePerformEffect do
+      Ref.modify_ (\current -> current { declarations = current.declarations <> [ decl ] }) codegenStateRef
+      pure (SymbolReference sym)
 
 mentionsName :: String -> GoExpr -> Boolean
 mentionsName target = go

@@ -145,7 +145,13 @@ prepare form metadata modNameStr fallbackModule name ctorType =
       (Map.lookup identity.baseStructName metadata.pointerAdtLeaves)
     adtFullName = case ctorType of
       ADT fullName _ _ -> Just fullName
-      _ -> Nothing
+      _ -> case identity.key of
+        "Data_Tuple.Tuple" -> Just "Data.Tuple.Tuple"
+        "Data_Maybe.Just" -> Just "Data.Maybe.Maybe"
+        "Data_Maybe.Nothing" -> Just "Data.Maybe.Maybe"
+        "Data_Either.Left" -> Just "Data.Either.Either"
+        "Data_Either.Right" -> Just "Data.Either.Either"
+        _ -> Nothing
   in
     { layout: ctorLayout, fieldTypeArgs: typeArgs, typeArgs, pointerType, leafPointerType, adtFullName }
 

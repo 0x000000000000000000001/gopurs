@@ -1,5 +1,6 @@
 module Gopurs.SlabLoops
   ( optimize
+  , hasContinue
   ) where
 
 import Prelude
@@ -9,6 +10,8 @@ import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.GoAst (GoExpr(..), GoType, rawGo, structTypeName)
 
@@ -30,16 +33,32 @@ optimize = case _ of
   GoBlock stmts -> GoBlock (map optimize stmts)
   other -> other
 
+hasContinue :: String -> Array GoExpr -> Boolean
+hasContinue label = Array.any go
+  where
+  needle = Pattern ("continue " <> label)
+  go = case _ of
+    GoContinue target -> target == label
+    GoBlock inner -> Array.any go inner
+    GoIfElse _ yes no -> Array.any go yes || Array.any go no
+    GoFor _ inner -> Array.any go inner
+    GoForRange _ inner -> Array.any go inner
+    GoRaw code -> String.contains needle code.text
+    _ -> false
+
 optimizeFor :: String -> Array GoExpr -> GoExpr
 optimizeFor label stmts =
-  let
-    initial = { slabs: Map.empty, decls: [], nextPtr: 0 }
-    res = rewriteStmts initial stmts
-  in
-    if Array.null res.state.decls then
-      GoFor label stmts
-    else
-      GoBlock (res.state.decls <> [ GoFor label res.stmts ])
+  if not (hasContinue label stmts) then
+    GoFor label stmts
+  else
+    let
+      initial = { slabs: Map.empty, decls: [], nextPtr: 0 }
+      res = rewriteStmts initial stmts
+    in
+      if Array.null res.state.decls then
+        GoFor label stmts
+      else
+        GoBlock (res.state.decls <> [ GoFor label res.stmts ])
 
 rewriteStmts :: SlabState -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 rewriteStmts state stmts =

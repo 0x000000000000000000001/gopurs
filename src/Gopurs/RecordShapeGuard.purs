@@ -1,4 +1,4 @@
-module Gopurs.RecordShapeGuard (integerReads, integerReadsWithShape, integerReadsStrictShape, internShapeExpr, internKeysExpr) where
+module Gopurs.RecordShapeGuard (integerReads, integerReadsWithShape, integerReadsStrictShape, valueReads, internShapeExpr, internKeysExpr) where
 
 import Prelude
 
@@ -55,6 +55,28 @@ internKeysExpr stateRef modNameStr keys = unsafePerformEffect do
 -- Callers admit unique labels and use only side-effect-free IntVal projections.
 integerReads :: String -> String -> Array String -> (Array GoExpr -> String) -> String
 integerReads = integerReadsWithShape Nothing
+
+-- Validate complete shape for 1..5-field records and pass the direct Value fields
+-- (d.V0, d.V1, ...) to the caller for side-effect-free scalar/value projections.
+valueReads :: String -> String -> Array String -> (Array GoExpr -> String) -> String
+valueReads prefix input keys body =
+  let
+    size = Array.length keys
+    count = show size
+    dataName = prefix <> "_data"
+    keysName = dataName <> ".RecordKeys" <> count
+    quote key = printGoExpr (GoString key)
+    compactLabels = String.joinWith " && " (Array.mapWithIndex
+      (\index key -> keysName <> ".K" <> show index <> " == " <> quote key) keys)
+    compactValues = Array.mapWithIndex (\index _ ->
+      GoSelector (GoVar dataName) ("V" <> show index)) keys
+  in
+    if size >= 1 && size <= 5 then
+      "if " <> input <> ".Type == gopurs_runtime.TypeRecord" <> count <> " && " <> input <> ".UnsafePtr != nil {\n"
+        <> dataName <> " := (*gopurs_runtime.RecordData" <> count <> ")(" <> input <> ".UnsafePtr)\n"
+        <> "if " <> keysName <> " != nil && " <> compactLabels <> " {\n"
+        <> body compactValues <> "\n}\n}\n"
+    else ""
 
 integerReadsWithShape :: Maybe GoExpr -> String -> String -> Array String -> (Array GoExpr -> String) -> String
 integerReadsWithShape mbShape prefix input keys body =

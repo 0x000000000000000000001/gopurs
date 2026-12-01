@@ -3,6 +3,7 @@ module Gopurs.GoConversions.NativeAdts
   , unboxableADTs
   , getUnboxedADT
   , adtPayloadTypes
+  , workerResultType
   , slotType
   , zeroGoExpr
   ) where
@@ -34,12 +35,64 @@ type UnboxedADT =
   , unboxExpr :: (GoExpr -> GoType -> GoExpr) -> Array GoType -> GoExpr -> GoExpr
   }
 
--- Only closed records avoid the box here. Arrays, ADT pointers and scalars
--- keep their existing Value payload so no traversal or coercion changes.
+-- Scalar primitives, closed records, nested Tuples, and concrete unary
+-- functions stay unboxed by value inside Maybe/Either/Tuple. Other payloads
+-- remain Value so existing traversals and dynamic boundaries keep their
+-- representation.
 nativeSlot :: GoType -> GoType
 nativeSlot t = case t of
+  TypeInt64 -> TypeInt64
+  TypeFloat64 -> TypeFloat64
+  TypeBool -> TypeBool
+  TypeString -> TypeString
   TypeRecord _ -> t
+  TypeStructPointer { fullName: "Data.Tuple.Tuple", typeArgs: [ a, b ] } ->
+    TypeStructValue "Data.Tuple.Tuple" [ nativeSlot a, nativeSlot b ]
+  TypeStructValue "Data.Tuple.Tuple" [ a, b ] ->
+    TypeStructValue "Data.Tuple.Tuple" [ nativeSlot a, nativeSlot b ]
+  TypeFunc [ a ] r | a /= TypeValue && r /= TypeValue && isConcreteSlot a && isConcreteSlot r -> t
   _ -> TypeValue
+  where
+  isConcreteSlot = case _ of
+    TypeResults _ -> false
+    TypeGenericParam _ -> false
+    TypePointer inner -> isConcreteSlot inner
+    TypeNativeArray inner -> isConcreteSlot inner
+    TypeRecord fields -> Array.all (\(Tuple _ ft) -> isConcreteSlot ft) fields
+    TypeFunc args ret -> Array.all isConcreteSlot args && isConcreteSlot ret
+    TypeStructValue _ args -> Array.all isConcreteSlot args
+    _ -> true
+
+slotExprToGoType :: (ExprType -> GoType) -> ExprType -> GoType
+slotExprToGoType toGoType = case _ of
+  Func [ a ] r ->
+    let
+      aGo = toGoType a
+      rGo = toGoType r
+    in if aGo /= TypeValue && rGo /= TypeValue then TypeFunc [ aGo ] rGo else TypeValue
+  -- Erased `Endo Function t` (or any binary `c a a` applied to Prim.Function and t).
+  TypeApp (TypeApp (TypeVar c) [ TypeVar a, TypeVar b ]) [ ADT "Prim.Function" _ [], t ]
+    | a == b && c /= a ->
+        let tGo = toGoType t
+        in if tGo /= TypeValue then TypeFunc [ tGo ] tGo else TypeValue
+  other -> toGoType other
+
+workerResultType :: (ExprType -> GoType) -> ExprType -> GoType
+workerResultType toGoType result =
+  let native = toGoType result
+  in case native, getUnboxedADT result of
+    TypeStructPointer pointer, Just (Tuple "Data.Tuple.Tuple" _)
+      | Array.any erasedCompositeSlot pointer.typeArgs -> native
+    TypeStructPointer pointer, Just (Tuple "Data.Maybe.Maybe" _)
+      | Array.any erasedCompositeSlot pointer.typeArgs -> native
+    _, Just (Tuple adtName adt) -> TypeStructValue adtName (adt.signature (adtPayloadTypes toGoType result))
+    _, Nothing -> native
+  where
+  erasedCompositeSlot = case _ of
+    TypeNativeArray _ -> true
+    TypeStructPointer { fullName: "Data.Tuple.Tuple", typeArgs } -> Array.any erasedCompositeSlot typeArgs
+    TypeStructPointer _ -> true
+    _ -> false
 
 slotType :: Array GoType -> Int -> GoType
 slotType types index = fromMaybe TypeValue (Array.index types index)
@@ -67,8 +120,8 @@ zeroGoExpr t = case t of
 -- Payload argument types of a known Maybe/Either/Tuple instantiation.
 adtPayloadTypes :: (ExprType -> GoType) -> ExprType -> Array GoType
 adtPayloadTypes toGoType = case _ of
-  ADT _ _ args -> map toGoType args
-  TypeApp fn args -> adtPayloadTypes toGoType fn <> map toGoType args
+  ADT _ _ args -> map (slotExprToGoType toGoType) args
+  TypeApp fn args -> adtPayloadTypes toGoType fn <> map (slotExprToGoType toGoType) args
   _ -> []
 
 -- Slot callbacks belong to GoConversions. Keeping them explicit lets native
@@ -120,7 +173,7 @@ unboxableADTs = Map.fromFoldable
             v0 = unboxSlot (rawGo "(*(*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(_v.UnsafePtr)).V0") (slotType signature 0)
             v1 = unboxSlot (rawGo "(*(*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(_v.UnsafePtr)).V1") (slotType signature 1)
           in
-            rawGo ("func() " <> structType <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn " <> structType <> "{V0: " <> printGoExpr v0 <> ", V1: " <> printGoExpr v1 <> "}\n\t\t\t}()")
+            rawGo ("func() " <> structType <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.UnsafePtr == nil {\n\t\t\t\t\treturn " <> structType <> "{}\n\t\t\t\t}\n\t\t\t\treturn " <> structType <> "{V0: " <> printGoExpr v0 <> ", V1: " <> printGoExpr v1 <> "}\n\t\t\t}()")
       }
   , Tuple "Data.Either.Either"
       { signature: \types -> [ nativeSlot (slotType types 0), nativeSlot (slotType types 1), TypeBool ]

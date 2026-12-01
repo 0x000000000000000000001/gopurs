@@ -61,45 +61,39 @@ emitGeneralSortByImpl translate context@{ codegenStateRef, modNameStr } nextId a
     returnOut outVar =
       if isNative then GoReturn (GoVar outVar)
       else GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ GoVar outVar ])
-    schwarzianBranch tagName keyGoTyStr keyExtract =
+    schwarzianBranch tagName keyStructName sortFnName keyExtract =
       let
         fillLoop =
           if elemGoTy == TypeValue then
             [ GoForRange "_i, _v := range _src"
-                [ rawGo ("_keys[_i] = _sk{k: gopurs_runtime.Apply(_ck.Project, _v)." <> keyExtract <> ", i: _i}") ]
+                [ rawGo ("_keys[_i] = gopurs_runtime." <> keyStructName <> "{K: gopurs_runtime.Apply(_ck.Project, _v)." <> keyExtract <> ", I: _i}") ]
             ]
           else
             [ GoIfElse (rawGo ("_projFn, _hasNative := gopurs_runtime.FunctionData[func(" <> elemTyStr <> ") gopurs_runtime.Value](_ck.Project); _hasNative"))
                 [ GoForRange "_i, _v := range _src"
-                    [ rawGo ("_keys[_i] = _sk{k: _projFn(_v)." <> keyExtract <> ", i: _i}") ]
+                    [ rawGo ("_keys[_i] = gopurs_runtime." <> keyStructName <> "{K: _projFn(_v)." <> keyExtract <> ", I: _i}") ]
                 ]
                 [ GoForRange "_i, _v := range _src"
                     [ GoAssign "_vBox" (boxGoExpr codegenStateRef modNameStr (GoVar "_v") elemGoTy)
-                    , rawGo ("_keys[_i] = _sk{k: gopurs_runtime.Apply(_ck.Project, _vBox)." <> keyExtract <> ", i: _i}")
+                    , rawGo ("_keys[_i] = gopurs_runtime." <> keyStructName <> "{K: gopurs_runtime.Apply(_ck.Project, _vBox)." <> keyExtract <> ", I: _i}")
                     ]
                 ]
             ]
-        cmpKeys = GoFuncBlock [ Tuple "_ka" (TypeInterface "_sk"), Tuple "_kb" (TypeInterface "_sk") ]
-          [ rawGo "if _ka.k < _kb.k { return -1 }"
-          , rawGo "if _ka.k > _kb.k { return 1 }"
-          , rawGo "return 0"
-          ] (TypeInterface "int")
       in
         GoIfElse (rawGo ("_ck, _ok := gopurs_runtime.FunctionData[gopurs_runtime." <> tagName <> "](_comp); _ok"))
-          ( [ rawGo ("type _sk struct { k " <> keyGoTyStr <> "; i int }")
-            , rawGo "_keys := make([]_sk, len(_src))"
+          ( [ rawGo ("_keys := make([]gopurs_runtime." <> keyStructName <> ", len(_src))")
             ]
             <> fillLoop
-            <> [ GoCall (slices "SortStableFunc") [ GoVar "_keys", cmpKeys ]
-               , GoForRange "_j, _kv := range _keys" [ rawGo "_out[_j] = _src[_kv.i]" ]
+            <> [ GoCall (GoSelector (GoVar "gopurs_runtime") sortFnName) [ GoVar "_keys" ]
+               , GoForRange "_j, _kv := range _keys" [ rawGo "_out[_j] = _src[_kv.I]" ]
                , returnOut "_out"
                ]
           ) []
     schwarzianChecks =
       if conv.lt < 0 && conv.eq == 0 && conv.gt > 0 then
-        [ schwarzianBranch "ComparingKeyInt" "int64" "IntVal"
-        , schwarzianBranch "ComparingKeyString" "string" "StrVal()"
-        , schwarzianBranch "ComparingKeyFloat" "float64" "FloatVal()"
+        [ schwarzianBranch "ComparingKeyInt" "SortKeyInt" "SortStableIntKeys" "IntVal"
+        , schwarzianBranch "ComparingKeyString" "SortKeyString" "SortStableStringKeys" "StrVal()"
+        , schwarzianBranch "ComparingKeyFloat" "SortKeyFloat" "SortStableFloatKeys" "FloatVal()"
         ]
       else []
     generalCmp =

@@ -5,7 +5,7 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, any)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), isJust)
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
@@ -18,13 +18,15 @@ import Gopurs.ArrayProducerFold as ArrayProducerFold
 import Gopurs.BindingExprs as BindingExprs
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ControlExprs as ControlExprs
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, isPureConstantExpr, rawGo, sanitizeName)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isPureConstantExpr, rawGo, sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated, referenceName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.GoFunctions (Parameters, curriedFunction, loopParameters, namedParameters)
+import Gopurs.GoFunctions (Parameters, curriedFunction, iterationBindings, loopParameters, namedParameters)
 import Gopurs.Printer (printGoExpr)
 import Gopurs.Int32Loops as Int32Loops
+import Gopurs.LinearOrdMapLoops as LinearOrdMapLoops
 import Gopurs.SlabLoops as SlabLoops
+import Gopurs.EffectRefHoist as EffectRefHoist
 import Gopurs.AffineLoops as AffineLoops
 import Gopurs.RecordAffineLoops as RecordAffineLoops
 import Gopurs.ArraySnoc as ArraySnoc
@@ -80,47 +82,57 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
           Just loopBody -> Just loopBody
           Nothing -> effectTailLoop translate context fn.ident params resultType fn.body
       else Nothing
-    body boxed = case tailAdd of
+    buildStatements boxed =
+      let
+        native = case ListFilter.worker context.metadata params resultType fn.val of
+          Just filtered -> Just filtered
+          Nothing -> case ArraySnoc.worker modNameStr fn.ident params resultType fn.body of
+            Just snoc -> Just snoc
+            Nothing -> case MapOps.fromFoldableWithWorker workerContext localInsertWithOrd fn.ident params resultType fn.body of
+              Just mapBuilt -> Just mapBuilt
+              Nothing -> StringOps.asciiCharPredWorker params resultType fn.val
+        result = case native of
+          Just lowered -> lowered
+          Nothing -> translate workerContext 0 fn.body
+        returning = if boxed then boxGoExpr codegenStateRef modNameStr result.expr result.exprType
+          else coerceGoExpr codegenStateRef modNameStr result.expr result.exprType resultType
+        statements = flattenStmts result.stmts <> [ GoReturn returning ]
+        workerName = "Call_" <> modNameStr <> "_" <> fn.ident
+      in
+        if isSelfRecursive && not boxed then
+          guardNullableSelfCalls workerName params statements
+        else statements
+
+    wrapBody boxed usesLoopParams guardedStatements = case tailAdd of
       Just loopBody -> loopBody
       Nothing ->
         let
-          native = case ListFilter.worker context.metadata params resultType fn.val of
-            Just filtered -> Just filtered
-            Nothing -> case ArraySnoc.worker modNameStr fn.ident params resultType fn.body of
-              Just snoc -> Just snoc
-              Nothing -> case MapOps.fromFoldableWithWorker workerContext localInsertWithOrd fn.ident params resultType fn.body of
-                Just mapBuilt -> Just mapBuilt
-                Nothing -> StringOps.asciiCharPredWorker params resultType fn.val
-          result = case native of
-            Just lowered -> lowered
-            Nothing -> translate workerContext 0 fn.body
-          returning = if boxed then boxGoExpr codegenStateRef modNameStr result.expr result.exprType
-            else coerceGoExpr codegenStateRef modNameStr result.expr result.exprType resultType
-          statements = flattenStmts result.stmts <> [ GoReturn returning ]
-          workerName = "Call_" <> modNameStr <> "_" <> fn.ident
-          guardedStatements = if isSelfRecursive && not boxed then
-            guardNullableSelfCalls workerName params statements
-            else statements
-        in if isSelfRecursive then
-          let
-            looped = AffineLoops.wrap translate workerContext (AffineLoops.globalTarget modNameStr fn.ident) params resultType fn.body
-              (SlabLoops.optimize (Int32Loops.loop fn.ident params resultType guardedStatements))
-          in case if boxed then Nothing else FunctionFusion.iteratorWorkerGuard fn.ident params resultType fn.body of
-            Just guardStmt -> GoBlock [ guardStmt, looped ]
-            Nothing -> looped
-          else GoBlock (flattenTailReturn statements)
+          hasBodyLoop = isSelfRecursive && SlabLoops.hasContinue fn.ident guardedStatements
+        in
+          if hasBodyLoop then
+            let
+              looped = AffineLoops.wrap translate workerContext (AffineLoops.globalTarget modNameStr fn.ident) params resultType fn.body
+                (LinearOrdMapLoops.optimize params (SlabLoops.optimize (Int32Loops.loop fn.ident params resultType guardedStatements)))
+            in case if boxed then Nothing else FunctionFusion.iteratorWorkerGuard fn.ident params resultType fn.body of
+              Just guardStmt -> GoBlock [ guardStmt, looped ]
+              Nothing -> looped
+          else if usesLoopParams then
+            GoBlock (iterationBindings params <> flattenTailReturn guardedStatements)
+          else
+            GoBlock (flattenTailReturn guardedStatements)
+
     value = if Array.null fn.args then
       -- A zero-argument abstraction still defers its whole body until called.
       curriedFunction [ Tuple "_" TypeValue ] TypeValue
-        (body true)
+        (wrapBody true false (buildStatements true))
       else
         let
           workerName = "Call_" <> modNameStr <> "_" <> fn.ident
           target = AffineLoops.globalTarget modNameStr fn.ident
           isReserved ident name = Map.member ident moduleFunctions
             || any (\signature -> referenceName signature.reference == name) context.metadata.ffiFunctions
-          workerParams = if isSelfRecursive then loopParameters params else params
-          coldArgs = map (GoVar <<< fst) workerParams
+          hotParams = if isSelfRecursive then loopParameters params else params
+          coldArgs = map (GoVar <<< fst) hotParams
           makeColdCall name = GoCall (GoRef (SymbolReference (generated modNameStr name))) coldArgs
           recordColdIdent = "__gopurs_affine_cold_" <> fn.ident
           recordColdName = "Call_" <> modNameStr <> "_" <> recordColdIdent
@@ -152,7 +164,13 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
                 Just summary -> map (\fast -> { coldName: countedColdName, fast, extra: [] })
                   (FunctionFusion.countedCombinatorHot params resultType summary (makeColdCall countedColdName))
                 Nothing -> Nothing
-          original = body false
+          guardedFalse = case tailAdd of
+            Just _ -> []
+            Nothing -> buildStatements false
+          hasBodyLoop = isSelfRecursive && not (isJust tailAdd) && SlabLoops.hasContinue fn.ident guardedFalse
+          usesLoopParams = isSelfRecursive && (isJust tailAdd || isJust hot || hasBodyLoop)
+          workerParams = if usesLoopParams then loopParameters params else params
+          original = wrapBody false usesLoopParams guardedFalse
           declare name workerBody = GoFunctionDecl
             { name: generated modNameStr name, params: workerParams, result: resultType, body: workerBody }
           workers = case hot of
@@ -192,9 +210,6 @@ effectTailLoop translate context@{ codegenStateRef, modNameStr } fnIdent params 
       lParams = loopParameters params
       effLoopNames = Array.mapWithIndex (\i _ -> "__eff_lp_" <> show i) params
       effLoopCtx = [ { ident: fnIdent, loopLabel: fnIdent, loopParams: effLoopNames, goTypes: map snd params, extraMutates: [] } ]
-      initLoopVars = Array.zipWith (\lpName (Tuple origLoopName _) -> GoAssign lpName (GoVar origLoopName)) effLoopNames lParams
-      bindLoopVars = Array.zipWith (\(Tuple paramName ty) lpName -> rawGo ("var " <> paramName <> " " <> goTypeToStr ty <> " = " <> lpName)) params effLoopNames
-      markUsedVars = map (\(Tuple paramName _) -> GoMutate "_" (GoVar paramName)) params
       effCtx = context
         { depth = 0
         , bound = bindParameters params Map.empty
@@ -222,13 +237,14 @@ effectTailLoop translate context@{ codegenStateRef, modNameStr } fnIdent params 
           translate ctx nextId expr
       res = runEffectTail effCtx 0 body
       retVal = boxGoExpr codegenStateRef modNameStr res.expr res.exprType
+      rawBodyStmts = flattenStmts res.stmts <> [ GoReturn retVal ]
+      invHoisted = EffectRefHoist.hoistInvariantParams params lParams effLoopNames rawBodyStmts
       loopStmts =
         [ GoIfElse (rawGo "false") [ GoContinue fnIdent ] [] ]
-        <> bindLoopVars
-        <> markUsedVars
-        <> flattenStmts res.stmts
-        <> [ GoReturn retVal ]
-      closureStmts = initLoopVars <> [ GoFor fnIdent loopStmts ]
+        <> invHoisted.loopStmts
+      closureStmts = case EffectRefHoist.hoist params effLoopNames invHoisted.preLoop loopStmts of
+        Just hoisted -> hoisted.preLoop <> [ GoFor fnIdent hoisted.loopStmts ]
+        Nothing -> invHoisted.preLoop <> [ GoFor fnIdent loopStmts ]
       thunk = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
         [ GoFuncBlock [ Tuple "_" TypeValue ] closureStmts TypeValue ]
     in Just (GoBlock [ GoReturn thunk ])

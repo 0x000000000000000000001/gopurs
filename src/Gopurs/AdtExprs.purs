@@ -25,6 +25,7 @@ import Gopurs.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.ExprContext (ExprResult, LocalEnv, StmtTree(..))
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName, getStructName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr, unboxableADTs)
+import Gopurs.GoConversions.NativeAdts (adtPayloadTypes)
 import Gopurs.GoTypes (exprTypeToGoType, instantiateGenericGoType, structFieldGoType)
 import Gopurs.ConstructorLayout (PreparedConstructor)
 import Gopurs.ConstructorLayout as ConstructorLayout
@@ -84,6 +85,7 @@ newtype SaturatedConstructor = SaturatedConstructor
   , prepared :: PreparedConstructor
   , nativeTuplePointer :: Boolean
   , nativeArrayMaybePointer :: Boolean
+  , unboxedSignature :: Maybe (Array GoType)
   }
 
 prepareSaturated :: CodegenMetadata -> String -> Maybe ModuleName -> String -> ExprType -> SaturatedConstructor
@@ -124,18 +126,31 @@ prepareSaturatedAs metadata modNameStr mbMod name ctorType expected =
           && source.fullName == target.fullName
           && source.typeArgs == target.typeArgs
       _, _ -> false
+    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    unboxedSignature = case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs >>= \adt -> Just (Tuple fn adt) of
+      Just (Tuple fn adt) -> Just case expected of
+        Just (TypeStructValue targetAdt targetSig) | targetAdt == fn -> targetSig
+        Nothing ->
+          let
+            payloadTypes = adtPayloadTypes toGoType ctorType
+            slotInputs = if Array.length payloadTypes >= Array.length prepared.typeArgs && not (Array.null payloadTypes)
+              then payloadTypes
+              else prepared.typeArgs
+          in adt.signature slotInputs
+        _ -> adt.signature prepared.typeArgs
+      Nothing -> Nothing
   in
-    SaturatedConstructor { metadata, modNameStr, name, prepared, nativeTuplePointer, nativeArrayMaybePointer }
+    SaturatedConstructor { metadata, modNameStr, name, prepared, nativeTuplePointer, nativeArrayMaybePointer, unboxedSignature }
 
 saturatedFieldType :: SaturatedConstructor -> Int -> { exprType :: ExprType, goType :: GoType }
-saturatedFieldType (SaturatedConstructor { metadata, modNameStr, prepared, nativeTuplePointer, nativeArrayMaybePointer }) fieldIdx =
+saturatedFieldType (SaturatedConstructor { metadata, modNameStr, prepared, nativeTuplePointer, nativeArrayMaybePointer, unboxedSignature }) fieldIdx =
   let
     expectedExprType = fromMaybe Any (Array.index prepared.layout.fields.fields fieldIdx)
     fallbackType = ConstructorLayout.fieldType metadata modNameStr prepared.layout.fields prepared.fieldTypeArgs fieldIdx
     expectedType = if nativeTuplePointer || nativeArrayMaybePointer then fallbackType else case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs of
       Just adt ->
         let
-          signature = adt.signature prepared.typeArgs
+          signature = fromMaybe (adt.signature prepared.typeArgs) unboxedSignature
         in
           case adt.fieldIndex prepared.layout.identity.baseStructName fieldIdx >>= \slot -> Array.index signature slot of
             Just slotType -> slotType
@@ -147,7 +162,7 @@ saturatedFieldType (SaturatedConstructor { metadata, modNameStr, prepared, nativ
 -- Fields arrive in source order, already translated and immediately coerced.
 -- ConstructorExprs owns reuse and statement assembly after field translation.
 saturated :: Ref CodegenState -> SaturatedConstructor -> { exprs :: Array GoExpr, exprTypes :: Array GoType } -> AdtExpr
-saturated codegenStateRef (SaturatedConstructor { metadata, modNameStr, name, prepared, nativeTuplePointer, nativeArrayMaybePointer }) accProps =
+saturated codegenStateRef (SaturatedConstructor { metadata, modNameStr, name, prepared, nativeTuplePointer, nativeArrayMaybePointer, unboxedSignature }) accProps =
   let
     { structName, baseStructName } = prepared.layout.identity
     native =
@@ -167,9 +182,9 @@ saturated codegenStateRef (SaturatedConstructor { metadata, modNameStr, name, pr
     else case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs >>= \adt -> Just (Tuple fn adt) of
       Just (Tuple fn adt) ->
         let
-          signature = adt.signature prepared.typeArgs
+          signature = fromMaybe (adt.signature prepared.typeArgs) unboxedSignature
         in
-          { expr: GoStructValue fn signature (adt.mapConstructor prepared.typeArgs name accProps.exprs)
+          { expr: GoStructValue fn signature (adt.mapConstructor signature name accProps.exprs)
           , exprType: TypeStructValue fn signature
           }
       Nothing -> case prepared.leafPointerType of

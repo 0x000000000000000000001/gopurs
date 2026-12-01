@@ -1,7 +1,10 @@
 package gopurs_runtime
 
 import (
+	"fmt"
+	"math"
 	"math/rand"
+	"sync"
 	"testing"
 )
 
@@ -184,4 +187,251 @@ func TestOrdMapSetAndMergeOps(t *testing.T) {
 	if sumWK != (1+10)+(1+51) {
 		t.Fatalf("OrdMapFoldlWithKeyInt = %d, want %d", sumWK, 63)
 	}
+}
+
+func TestOrdIntFlatBitsetNegativeAndExtremes(t *testing.T) {
+	// Negative / offset ranges exercising 64-aligned bitset union/inter/diff.
+	a := []int64{-130, -65, -64, -1, 0, 1, 63, 64, 127}
+	b := []int64{-65, -2, -1, 63, 65, 200}
+	ma := OrdMapFromIntArraySet(a)
+	mb := OrdMapFromIntArraySet(b)
+	setA := map[int64]bool{}
+	setB := map[int64]bool{}
+	for _, x := range a {
+		setA[x] = true
+	}
+	for _, x := range b {
+		setB[x] = true
+	}
+	mu := OrdMapUnionInt(ma, mb)
+	mi := OrdMapIntersectionInt(ma, mb)
+	md := OrdMapDifferenceInt(ma, mb)
+	for x := int64(-150); x <= 220; x++ {
+		if OrdMapMemberInt(x, mu) != (setA[x] || setB[x]) {
+			t.Fatalf("neg union mismatch at %d", x)
+		}
+		if OrdMapMemberInt(x, mi) != (setA[x] && setB[x]) {
+			t.Fatalf("neg inter mismatch at %d", x)
+		}
+		if OrdMapMemberInt(x, md) != (setA[x] && !setB[x]) {
+			t.Fatalf("neg diff mismatch at %d", x)
+		}
+	}
+	// Extreme int64 values must safely bypass bitset without signed overflow.
+	extA := OrdMapFromIntArraySet([]int64{math.MinInt64, -1, 0, math.MaxInt64})
+	extB := OrdMapFromIntArraySet([]int64{math.MinInt64, 1, math.MaxInt64})
+	extU := OrdMapUnionInt(extA, extB)
+	extI := OrdMapIntersectionInt(extA, extB)
+	extD := OrdMapDifferenceInt(extA, extB)
+	if OrdMapSize(extU) != 5 || OrdMapSize(extI) != 2 || OrdMapSize(extD) != 2 {
+		t.Fatalf("extreme sizes got u=%d i=%d d=%d", OrdMapSize(extU), OrdMapSize(extI), OrdMapSize(extD))
+	}
+	if !OrdMapMemberInt(math.MinInt64, extI) || !OrdMapMemberInt(math.MaxInt64, extI) {
+		t.Fatalf("extreme intersection missing MinInt64/MaxInt64")
+	}
+	if !OrdMapMemberInt(-1, extD) || !OrdMapMemberInt(0, extD) {
+		t.Fatalf("extreme difference missing -1/0")
+	}
+}
+
+func TestOrdMapIntTxModesAndSpills(t *testing.T) {
+	unitVal := Any(nil) // matches Data.Unit.unit runtime representation
+	start := OrdMapSingleton(Int(5), unitVal)
+	tx := OrdMapBeginInt(start)
+	if tx.mode != ordIntTxSmallBits {
+		t.Fatalf("expected ordIntTxSmallBits for singleton unit Set, got mode=%d", tx.mode)
+	}
+	tx.Insert(0, unitVal)
+	tx.Insert(511, unitVal)
+	tx.Insert(5, unitVal) // duplicate
+	if tx.Size() != 3 || !tx.Member(0) || !tx.Member(5) || !tx.Member(511) || tx.Member(6) {
+		t.Fatalf("smallBits membership/size mismatch: size=%d", tx.Size())
+	}
+	tx.Delete(5)
+	if tx.Size() != 2 || tx.Member(5) {
+		t.Fatalf("smallBits delete failed")
+	}
+	// Spill on key >= 1024.
+	tx.Insert(2048, unitVal)
+	if tx.mode != ordIntTxTree || tx.Size() != 3 || !tx.Member(0) || !tx.Member(511) || !tx.Member(2048) {
+		t.Fatalf("spill to tree failed: mode=%d size=%d", tx.mode, tx.Size())
+	}
+	res := tx.Finish()
+	if OrdMapSize(res) != 3 || !OrdMapMemberInt(2048, res) || OrdMapMemberInt(5, res) {
+		t.Fatalf("finished spilled map mismatch")
+	}
+	// Immutability: original singleton untouched.
+	if OrdMapSize(start) != 1 || !OrdMapMemberInt(5, start) {
+		t.Fatalf("original singleton mutated")
+	}
+
+	// Ascending bulk load -> dense intFlat.
+	txAsc := OrdMapBeginInt(OrdMapEmptyVal)
+	for i := int64(0); i < 64; i++ {
+		txAsc.Insert(i, Int(i*10))
+	}
+	if txAsc.mode != ordIntTxAsc {
+		t.Fatalf("expected ordIntTxAsc, got mode=%d", txAsc.mode)
+	}
+	denseVal := txAsc.Finish()
+	if om := AsOrdMap(denseVal); om.intFlat == nil || !om.intFlat.dense {
+		t.Fatalf("expected dense intFlat from ascending tx")
+	}
+	for i := int64(0); i < 64; i++ {
+		if v, ok := OrdMapLookupInt(i, denseVal); !ok || v.IntVal != i*10 {
+			t.Fatalf("dense lookup %d failed", i)
+		}
+	}
+}
+
+func TestOrdStrOAMapConcurrentAndOps(t *testing.T) {
+	pairsA := make([]string, 200)
+	for i := range pairsA {
+		pairsA[i] = fmt.Sprintf("key_%03d", (i*37)%200)
+	}
+	ma := OrdMapFromPairsStrWith(len(pairsA), func(i int) (string, Value) {
+		return pairsA[i], Int(int64(i))
+	}, func(newV, oldV Value) Value {
+		return Int(newV.IntVal + oldV.IntVal)
+	})
+	mb := OrdMapFromPairsStrWith(100, func(i int) (string, Value) {
+		return fmt.Sprintf("key_%03d", i*2), Int(1000)
+	}, func(newV, oldV Value) Value { return newV })
+	mu := OrdMapUnionWithStr(ma, mb, func(a, b Value) Value { return Int(a.IntVal + b.IntVal) })
+	mi := OrdMapIntersectionWithStr(ma, mb, func(a, b Value) Value { return Int(a.IntVal + b.IntVal) })
+	md := OrdMapDifferenceStr(ma, mb)
+	mf := OrdMapFilterWithKeyStr(mu, func(k string, v Value) bool { return len(k) == 7 && v.IntVal%2 == 0 })
+
+	if OrdMapSize(mu) != 200 || OrdMapSize(mi) != 100 || OrdMapSize(md) != 100 {
+		t.Fatalf("str OA set op sizes got u=%d i=%d d=%d", OrdMapSize(mu), OrdMapSize(mi), OrdMapSize(md))
+	}
+
+	// Concurrent lazy sorting under -race must yield identical strictly ascending order.
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			prev := ""
+			count := int64(0)
+			OrdMapFoldlWithKeyStrInt(mf, 0, func(k string, acc int64, v Value) int64 {
+				if count > 0 && k <= prev {
+					errs <- fmt.Errorf("out of order: %q <= %q", k, prev)
+				}
+				prev = k
+				count++
+				return acc + v.IntVal
+			})
+			if count != OrdMapSize(mf) {
+				errs <- fmt.Errorf("count mismatch: %d != %d", count, OrdMapSize(mf))
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}
+
+func TestOrdTupleISOAMapBucketFallbackAndRace(t *testing.T) {
+	type tk struct {
+		k0 int64
+		k1 string
+	}
+	mkKey := func(k0 int64, k1 string) Value {
+		return Any(tk{k0: k0, k1: k1})
+	}
+	extract := func(v Value) (int64, string) {
+		p := v.PtrVal().(tk)
+		return p.k0, p.k1
+	}
+
+	// 1. Compact k0 range exercising bucket sizes 1, 2, <=8, and >16 plus deletions & immutability.
+	tx := OrdMapBeginTupleIntStrCap(OrdMapEmptyVal, 128, true, extract)
+	// Bucket 0: 1 item; Bucket 1: 2 items; Bucket 2: 6 items; Bucket 3: 25 items.
+	tx.Insert(0, "solo", mkKey(0, "solo"), Int(1))
+	tx.Insert(1, "zz", mkKey(1, "zz"), Int(2))
+	tx.Insert(1, "aa", mkKey(1, "aa"), Int(3))
+	for i := 5; i >= 0; i-- {
+		s := fmt.Sprintf("m_%02d", i)
+		tx.Insert(2, s, mkKey(2, s), Int(int64(i)))
+	}
+	for i := 0; i < 25; i++ {
+		s := fmt.Sprintf("longprefix_%02d", (i*13)%25)
+		tx.Alter(3, s, mkKey(3, s), func(oldV Value, ok bool) (Value, bool) {
+			if !ok {
+				return Int(1), true
+			}
+			return Int(oldV.IntVal + 1), true
+		})
+	}
+	tx.Delete(2, "m_03")
+	m1 := tx.Finish()
+
+	// take=false must preserve m1 while mutating m2.
+	tx2 := OrdMapBeginTupleIntStrCap(m1, 8, false, extract)
+	tx2.Delete(0, "solo")
+	m2 := tx2.Finish()
+	if !OrdMapMemberTupleIntStr(0, "solo", m1, extract) || OrdMapMemberTupleIntStr(0, "solo", m2, extract) {
+		t.Fatalf("take=false immutability violated")
+	}
+
+	// Concurrent lazy sort under -race.
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hasPrev := false
+			var prevK0 int64
+			var prevK1 string
+			count := int64(0)
+			OrdMapFoldlWithKeyInt(m1, 0, func(k Value, acc int64, v Value) int64 {
+				k0, k1 := extract(k)
+				if hasPrev && (k0 < prevK0 || (k0 == prevK0 && k1 <= prevK1)) {
+					errs <- fmt.Errorf("bucket sort order error: (%d,%q) <= (%d,%q)", k0, k1, prevK0, prevK1)
+				}
+				prevK0, prevK1, hasPrev = k0, k1, true
+				count++
+				return acc + v.IntVal
+			})
+			if count != OrdMapSize(m1) {
+				errs <- fmt.Errorf("tuple fold count %d != %d", count, OrdMapSize(m1))
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+
+	// 2. Wide/extreme k0 range exercising non-bucket fallback sort.
+	txWide := OrdMapBeginTupleIntStrCap(OrdMapEmptyVal, 16, true, extract)
+	wideKeys := []tk{
+		{math.MaxInt64, "b"},
+		{math.MinInt64, "z"},
+		{math.MaxInt64, "a"},
+		{0, "mid"},
+		{100000, "big"},
+		{-100000, "neg"},
+	}
+	for i, wk := range wideKeys {
+		txWide.Insert(wk.k0, wk.k1, mkKey(wk.k0, wk.k1), Int(int64(i)))
+	}
+	mWide := txWide.Finish()
+	hasPrev := false
+	var prevK0 int64
+	var prevK1 string
+	OrdMapFoldlWithKeyInt(mWide, 0, func(k Value, acc int64, v Value) int64 {
+		k0, k1 := extract(k)
+		if hasPrev && (k0 < prevK0 || (k0 == prevK0 && k1 <= prevK1)) {
+			t.Fatalf("wide fallback sort order error: (%d,%q) <= (%d,%q)", k0, k1, prevK0, prevK1)
+		}
+		prevK0, prevK1, hasPrev = k0, k1, true
+		return acc + 1
+	})
 }

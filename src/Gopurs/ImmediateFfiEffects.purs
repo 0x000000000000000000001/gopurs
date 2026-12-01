@@ -2,6 +2,7 @@ module Gopurs.ImmediateFfiEffects
   ( translate
   , direct
   , bindThunk
+  , sinkPureEffectRef
   , invokeBoundThunk
   , invokeBoundThunkExpr
   ) where
@@ -33,7 +34,7 @@ import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName)
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, App, EffectBind, Let, LetRec, Lit, Local, UncurriedAbs, UncurriedEffectAbs, Var), Level(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, EffectBind, Let, LetRec, Lit, Local, UncurriedAbs, UncurriedEffectAbs, Var), Level(..))
 
 -- A directly adjacent bind is the only permitted consumer. In particular, a
 -- captured, replayed or saved action keeps the existing boxed representation
@@ -137,6 +138,80 @@ bindThunk translateExpr context nextId actionIdent actionLevel factory@(TcoExpr 
           , exprType: resBody.exprType
           , nextId: resBody.nextId
           }
+
+-- A Let-bound pure Effect.Ref action (modify/modify_/modifyImpl/read/write)
+-- whose binding is consumed exactly once directly as an EffectBind action
+-- (not inside any nested lambda/closure) can be sunk into its EffectBind site
+-- so FoldableOps.emitImmediateEffect executes it inline without allocating a
+-- Go closure.
+sinkPureEffectRef :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+sinkPureEffectRef translateExpr context nextId actionIdent actionLevel binding body = do
+  guard context.options.inEffectBlock
+  let Tuple target spine = collectGoSpine binding
+  qt <- qualifiedTarget target
+  modName <- qt.mbMod
+  let name = qt.name
+  guard (unwrap modName == "Effect.Ref")
+  let args = getGoSpineArgs spine
+  guard
+    ( ( (name == "modifyImpl" || String.take 6 name == "modify")
+        && Array.length args == 2
+        && allPureRefArgs args
+      )
+      || ( (name == "read" || name == "write")
+           && Array.length args >= 1
+           && allPureRefArgs args
+         )
+    )
+  guard (usedOnceDirectEffectBindAction actionIdent actionLevel body)
+  let rewrittenBody = sinkStatelessAction actionIdent actionLevel binding body
+  Just (translateExpr context nextId rewrittenBody)
+  where
+  allPureRefArgs = Array.all isPureRefArg
+  isPureRefArg expr = case unwrapTcoExpr expr of
+    Local _ _ -> true
+    Var _ -> true
+    Lit _ -> true
+    Abs _ _ -> true
+    UncurriedAbs _ _ -> true
+    Accessor inner _ -> isPureRefArg inner
+    _ -> false
+
+  usedOnceDirectEffectBindAction ident level root =
+    let usage = inspect root
+    in usage.valid && usage.count == 1
+    where
+    same i l = i == ident && l == level
+    empty = { valid: true, count: 0 }
+    invalid = { valid: false, count: 0 }
+    combine a b = { valid: a.valid && b.valid, count: a.count + b.count }
+    inspect (TcoExpr _ syntax) = case syntax of
+      Local i l | same i l -> invalid
+      EffectBind resI resL action cont ->
+        let
+          aUse = case unwrapTcoExpr action of
+            Local i l | same i l -> { valid: true, count: 1 }
+            _ -> inspect action
+          cUse = if same resI resL then empty else inspect cont
+        in combine aUse cUse
+      Let i l val inner ->
+        let
+          vUse = inspect val
+          iUse = if same i l then empty else inspect inner
+        in combine vUse iUse
+      Abs args inner ->
+        if Array.any (\(Tuple i l) -> same i l) (NEA.toArray args) then empty
+        else if usesLocal ident level inner then invalid else empty
+      UncurriedAbs args inner ->
+        if Array.any (\(Tuple i l) -> same i l) args then empty
+        else if usesLocal ident level inner then invalid else empty
+      UncurriedEffectAbs args inner ->
+        if Array.any (\(Tuple i l) -> same i l) args then empty
+        else if usesLocal ident level inner then invalid else empty
+      LetRec l bindings inner ->
+        if Array.any (\(Tuple i _) -> same (Just i) l) (NEA.toArray bindings) then empty
+        else if any (\(Tuple _ v) -> usesLocal ident level v) bindings || usesLocal ident level inner then invalid else empty
+      _ -> foldl (\acc child -> combine acc (inspect child)) empty syntax
 
 invokeBoundThunk :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
 invokeBoundThunk translateExpr context nextId resultIdent resultLevel action continuation = do

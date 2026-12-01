@@ -4,6 +4,7 @@ module Gopurs.ControlExprs
   , branchWith
   , booleanAnd
   , booleanOr
+  , freeLocals
   ) where
 
 import Prelude
@@ -92,7 +93,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
           nubbed = Array.nub (map goTypeToStr allTypes)
         in
           if Array.length nubbed == 1 then fromMaybe TypeValue (Array.head allTypes)
-          else TypeValue
+          else fromMaybe TypeValue (joinStructValues allTypes)
 
     tmpVar = "__t" <> show computedBranches.nextId
     declTmp = StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr expectedGoType))
@@ -210,6 +211,19 @@ isConcreteGoType = case _ of
   TypeFunc args ret -> Array.all isConcreteGoType args && isConcreteGoType ret
   TypeStructValue _ args -> Array.all isConcreteGoType args
   _ -> true
+
+joinStructValues :: Array GoType -> Maybe GoType
+joinStructValues types = case Array.uncons types of
+  Just { head: first@(TypeStructValue _ _), tail: rest } -> Array.foldM joinOne first rest
+  _ -> Nothing
+  where
+  joinOne (TypeStructValue n1 f1) (TypeStructValue n2 f2)
+    | n1 == n2 && Array.length f1 == Array.length f2 =
+        Just (TypeStructValue n1 (Array.zipWith joinSlot f1 f2))
+  joinOne _ _ = Nothing
+  joinSlot a b
+    | a == b = a
+    | otherwise = fromMaybe TypeValue (joinOne a b)
 
 hasHeavyFallback :: TcoExpr -> Boolean
 hasHeavyFallback (TcoExpr _ syntax) = case syntax of

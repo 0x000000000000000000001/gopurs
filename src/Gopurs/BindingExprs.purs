@@ -6,20 +6,24 @@ module Gopurs.BindingExprs
 import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty (NonEmptyArray, toArray)
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (any, foldMap, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.CallAnalysis (extractUncurriedAbs)
+import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, printTcoExprShape, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
-import Gopurs.GoConversions (coerceGoExpr)
+import Gopurs.GoConversions (coerceGoExpr, workerResultType)
+import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoTypes (exprTypeToGoType, isCompositeGoType, printExprType)
 import Gopurs.GoFunctions (loopParameters)
 import Gopurs.LocalWorkers as LocalWorkers
@@ -28,13 +32,14 @@ import Gopurs.ArrayTraverseFold as ArrayTraverseFold
 import Gopurs.StringSplitFold as StringSplitFold
 import Gopurs.StringOps as StringOps
 import Gopurs.LazyOps as LazyOps
+import Gopurs.ListOps as ListOps
 import Gopurs.MapOps as MapOps
 import Gopurs.ArrayOps as ArrayOps
 import Gopurs.Printer (printGoExpr)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident(..))
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..), TcoUsage(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Local), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
 
 nonRecursive :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursive translate context nextId mbIdent lvl binding body =
@@ -46,15 +51,21 @@ nonRecursive translate context nextId mbIdent lvl binding body =
         Just result -> result
         Nothing -> case StringOps.fuseCountPrefixLet translate context nextId mbIdent lvl binding body of
           Just result -> result
-          Nothing -> case MapOps.emitLetSetFromFoldable translate context nextId mbIdent lvl binding body of
+          Nothing -> case ListOps.fuseLetZipReverse translate context nextId mbIdent lvl binding body of
             Just result -> result
-            Nothing -> case ArrayOps.emitLetBindST translate context nextId mbIdent lvl binding body of
+            Nothing -> case MapOps.emitLetSetFromFoldable translate context nextId mbIdent lvl binding body of
               Just result -> result
-              Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
+              Nothing -> case ArrayOps.emitLetBindST translate context nextId mbIdent lvl binding body of
                 Just result -> result
-                Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+                Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
                   Just result -> result
-                  Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+                  Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+                    Just result -> result
+                    Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
+                      Just result -> result
+                      Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                        Just result -> result
+                        Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
 
 nonRecursiveBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNameStr, moduleFunctions, bound } nextId mbIdent lvl binding body =
@@ -69,11 +80,12 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
       Just abs | Array.length abs.args > 0 ->
         let
           params = LocalWorkers.parameters context abs.args binding
+          toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
           annotatedRetExpected = case extractExprFuncType (getExprType binding) of
             Just sig ->
               let retExprTy = functionResultAfter (Array.length abs.args) sig
-                  retGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr retExprTy
-              in if retGoTy == TypeValue then Just TypeValue else Nothing
+                  retGoTy = workerResultType toGoType retExprTy
+              in if retGoTy == TypeValue then Just TypeValue else Just retGoTy
             Nothing -> Nothing
           keepWrapper = LocalWorkers.needsWrapper originalName (Array.length params) body
           mbLifted = if not keepWrapper then LocalWorkers.liftNonRecursive translate context params annotatedRetExpected abs.body else Nothing
@@ -139,22 +151,23 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
           { stmts: resBinding.stmts <> StmtLeaf (rawGo ("// TAST (Let): " <> name <> " shape=" <> printTcoExprShape binding <> " bindingType=" <> printExprType (getExprType binding))) <> letStmt <> resBody.stmts, expr: resBody.expr, exprType: resBody.exprType, nextId: resBody.nextId }
 
 recursive :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Level -> NonEmptyArray (Tuple Ident TcoExpr) -> TcoExpr -> ExprResult
-recursive translate context@{ metadata, depth, modNameStr, recVars, moduleFunctions } nextId (TcoExpr tcoAnalysis _) lvl bindings body =
+recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recVars, moduleFunctions } nextId (TcoExpr tcoAnalysis _) lvl bindings body =
   let
     allocated = allocateRecursive context nextId lvl (toArray bindings)
     combinedRecVars = recVars <> map (\(Tuple (Ident i) _) -> sanitizeName i) (toArray bindings)
 
     isLoop = (unwrap tcoAnalysis).role.isLoop
-    mutRecBinds =
-      if isLoop then
-        traverse (\(Tuple (Ident name) val) -> map (\abs -> { rawIdent: name, ident: sanitizeName name, args: abs.args, body: abs.body, val }) (extractUncurriedAbs val)) (toArray bindings)
-      else Nothing
+    parsedFns =
+      traverse (\(Tuple (Ident name) val) -> map (\abs -> { rawIdent: name, ident: sanitizeName name, args: abs.args, body: abs.body, val }) (extractUncurriedAbs val)) (toArray bindings)
+    mutRecBinds = case parsedFns of
+      Just allFns | isLoop || Array.all (\fn -> not (Array.null fn.args)) allFns -> Just allFns
+      _ -> Nothing
   in
     case mutRecBinds of
       Just allFns ->
         let
           fns = pruneUnreachablePeers lvl allFns body
-          standaloneGroup = Array.length fns == 1
+          standaloneGroup = isLoop && Array.length fns == 1
           -- Resolve parameters once, then publish every provisional signature
           -- before translating any body. The annotated return is provisional:
           -- bodies refine the function table in source order.
@@ -169,16 +182,53 @@ recursive translate context@{ metadata, depth, modNameStr, recVars, moduleFuncti
                   -- argument list. Only consume the worker's actual binders:
                   -- a recursive lookup may return a function still to apply.
                   expectedReturn = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
+                  toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
                   resultType = case expectedReturn of
-                    Just ty -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty
+                    Just ty -> workerResultType toGoType ty
                     Nothing -> TypeValue
                 in
                   { oldName, newName, params, expectedReturn, resultType, body: fn.body }
             )
             fns
+          hoistTarget = case workers of
+            [ worker ] ->
+              let
+                keepW = LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) body
+                  || Array.any (\peer -> LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) peer.val) fns
+                allowed = Set.insert worker.oldName (Set.fromFoldable (map fst worker.params))
+                freeKeys = Array.fromFoldable (LocalWorkers.freeLocalsIn allowed worker.body)
+                isHoistedFree key = case Map.lookup key context.bound of
+                  Just b -> case Map.lookup b.name moduleFunctions of
+                    Just info -> case info.reference of
+                      SymbolReference _ -> true
+                      _ -> false
+                    Nothing -> false
+                  Nothing -> false
+                concreteSig = Array.all (LocalWorkers.isConcreteGoType <<< snd) worker.params
+                  && LocalWorkers.isConcreteGoType worker.resultType
+              in
+                if not keepW && concreteSig && Array.all isHoistedFree freeKeys then
+                  let
+                    hoistSymName = unsafePerformEffect do
+                      state <- Ref.read codegenStateRef
+                      Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
+                      pure ("Call_" <> modNameStr <> "___gopurs_localrec_" <> show state.globalId)
+                    hoistedFreeBound = foldl (\acc k -> case Map.lookup k context.bound of
+                      Just b -> Map.insert k b acc
+                      Nothing -> acc) Map.empty freeKeys
+                  in Just { worker, symName: hoistSymName, ref: SymbolReference (generated modNameStr hoistSymName), freeBound: hoistedFreeBound }
+                else Nothing
+            _ -> Nothing
+
           published = foldl
             (\acc worker ->
-              { functions: Map.insert worker.newName (LocalWorkers.signature context worker.newName worker.params worker.resultType) acc.functions
+              let
+                baseSig = LocalWorkers.signature context worker.newName worker.params worker.resultType
+                sig = case hoistTarget of
+                  Just ht | ht.worker.newName == worker.newName -> baseSig { reference = ht.ref }
+                  _ -> baseSig
+              in
+              { functions: Map.insert worker.newName sig acc.functions
               -- The local value is the boxed curried wrapper. Saturated calls
               -- obtain the native ABI from the separate function table.
               , bound: Map.insert worker.oldName { name: worker.newName, goType: TypeValue } acc.bound
@@ -192,23 +242,81 @@ recursive translate context@{ metadata, depth, modNameStr, recVars, moduleFuncti
                   ( \acc worker ->
                       let
                         { oldName, newName, params } = worker
-                        currentLoopCtx = [ { ident: newName, loopLabel: newName, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
+                        currentLoopCtx =
+                          if isLoop then
+                            [ { ident: newName, loopLabel: newName, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
+                          else []
+                        isHoistedWorker = case hoistTarget of
+                          Just ht -> ht.worker.newName == newName
+                          Nothing -> false
+                        hoistGlobalFns = Map.filter (\info -> case info.reference of
+                          LocalReference _ -> false
+                          _ -> true) acc.moduleFunctions
                         -- Peer bindings keep the provisional view; only the function
                         -- table sees results inferred for earlier bodies in the group.
-                        loopBound = bindParameters params published.bound
-                        resBodyMut = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = acc.moduleFunctions, bound = loopBound, tcoIdent = (Just newName), loopCtx = currentLoopCtx, options = { isTail: true, inEffectBlock: false }, mbExpectedExprType = worker.expectedReturn, mbExpectedGoType = Just worker.resultType }) acc.nextId worker.body
+                        workerBound = case hoistTarget of
+                          Just ht | ht.worker.newName == newName ->
+                            bindParameters params (Map.insert oldName { name: newName, goType: TypeValue } ht.freeBound)
+                          _ -> bindParameters params published.bound
+                        workerCtx =
+                          if isHoistedWorker then
+                            context
+                              { depth = 0
+                              , recVars = combinedRecVars
+                              , moduleFunctions = hoistGlobalFns
+                              , liftedLocals = Map.empty
+                              , bound = workerBound
+                              , tcoIdent = (if isLoop then Just newName else Nothing)
+                              , loopCtx = currentLoopCtx
+                              , options = { isTail: isLoop, inEffectBlock: false }
+                              , mbExpectedExprType = worker.expectedReturn
+                              , mbExpectedGoType = Just worker.resultType
+                              }
+                          else
+                            context
+                              { depth = (depth + 1)
+                              , recVars = combinedRecVars
+                              , moduleFunctions = acc.moduleFunctions
+                              , bound = workerBound
+                              , tcoIdent = (if isLoop then Just newName else Nothing)
+                              , loopCtx = currentLoopCtx
+                              , options = { isTail: isLoop, inEffectBlock: false }
+                              , mbExpectedExprType = worker.expectedReturn
+                              , mbExpectedGoType = Just worker.resultType
+                              }
+                        resBodyMut0 = translate workerCtx acc.nextId worker.body
+                        -- Hoisted and non-loop recursive workers call themselves via the published
+                        -- native signature (`worker.resultType`), so match that exact return ABI.
+                        resBodyMut =
+                          if (isLoop && not isHoistedWorker) || resBodyMut0.exprType == worker.resultType then resBodyMut0
+                          else resBodyMut0
+                            { expr = coerceGoExpr codegenStateRef modNameStr resBodyMut0.expr resBodyMut0.exprType worker.resultType
+                            , exprType = worker.resultType
+                            }
                         trueFRet = resBodyMut.exprType
                         keepWrapper = LocalWorkers.needsWrapper oldName (Array.length params) body
                           || Array.any (\peer -> LocalWorkers.needsWrapper oldName (Array.length params) peer.val) fns
-                        emitted = LocalWorkers.emit translate (context { bound = published.bound }) newName params keepWrapper standaloneGroup (Just worker.body) resBodyMut
-                        baseSig = LocalWorkers.signature context newName params trueFRet
-                        finalSig = case emitted.hoisted of
-                          Just ref -> baseSig { reference = ref }
-                          Nothing -> baseSig
-                        newFunctions = Map.insert newName finalSig acc.moduleFunctions
-                        newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
                       in
-                        { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, newBound: newBound2 }
+                        case hoistTarget of
+                          Just ht | ht.worker.newName == newName ->
+                            let
+                              emittedRef = LocalWorkers.emitTopLevel translate (workerCtx { bound = Map.insert oldName { name: newName, goType: TypeValue } ht.freeBound }) ht.symName newName params (if isLoop then Just worker.body else Nothing) resBodyMut
+                              finalSig = (LocalWorkers.signature context newName params trueFRet) { reference = emittedRef }
+                              newFunctions = Map.insert newName finalSig acc.moduleFunctions
+                              newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
+                            in
+                              { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, newBound: newBound2 }
+                          _ ->
+                            let
+                              emitted = LocalWorkers.emit translate (context { bound = published.bound }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
+                              baseSig = LocalWorkers.signature context newName params trueFRet
+                              finalSig = case emitted.hoisted of
+                                Just ref -> baseSig { reference = ref }
+                                Nothing -> baseSig
+                              newFunctions = Map.insert newName finalSig acc.moduleFunctions
+                              newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
+                            in
+                              { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, newBound: newBound2 }
                   )
                   { declarations: [], stmts: [], nextId: allocated.nextId, moduleFunctions: published.functions, newBound: published.bound }
                   workers
@@ -319,3 +427,155 @@ initializeRecursiveValues translate context@{ codegenStateRef, modNameStr, depth
 isSameAdtStructValue :: GoType -> GoType -> Boolean
 isSameAdtStructValue (TypeStructPointer { fullName }) (TypeStructValue adtName _) = fullName == adtName
 isSameAdtStructValue _ _ = false
+
+-- Beta-reduce a single-use non-recursive local lambda (`let f = \x -> e in ... (f a) ...`)
+-- or saturate a single-use partial constructor (`let c = Cons v in ... (c tail) ...`)
+-- while eagerly evaluating partial-constructor arguments at the Let site to preserve strictness.
+inlineSingleUseBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+inlineSingleUseBinding translate context@{ metadata, modNameStr } nextId mbIdent lvl binding body =
+  case unwrapTcoExpr binding of
+    Abs params fnBody ->
+      let
+        paramArr = NEA.toArray params
+        arity = Array.length paramArr
+      in
+        if arity > 0 && usedExactlyOnceAsSaturatedApp mbIdent lvl arity body then
+          let
+            rewritten = replaceSaturatedApp mbIdent lvl arity
+              (\appAnalysis callArgs ->
+                foldl (\acc (Tuple (Tuple pId pLvl) argExpr) -> TcoExpr appAnalysis (Let pId pLvl argExpr acc))
+                  fnBody
+                  (Array.reverse (Array.zip paramArr callArgs)))
+              body
+          in
+            Just (translate context nextId rewritten)
+        else Nothing
+    _ ->
+      let
+        Tuple fn spine = collectGoSpine binding
+        partialArgs = getGoSpineArgs spine
+      in
+        case unwrapTcoExpr fn of
+          Var qual@(Qualified mbMod (Ident ctorName))
+            | not (Array.null partialArgs) ->
+                let
+                  modKey = case mbMod of
+                    Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+                    Nothing -> modNameStr
+                in case Map.lookup (modKey <> "." <> ctorName) metadata.ctorTypes of
+                  Just ctorInfo ->
+                    let
+                      totalArity = Array.length ctorInfo.fields
+                      partialLen = Array.length partialArgs
+                      remaining = totalArity - partialLen
+                    in
+                      if remaining > 0 && usedExactlyOnceAsSaturatedApp mbIdent lvl remaining body then
+                        let
+                          evalArgs = foldl
+                            (\acc (Tuple idx argExpr) ->
+                              let
+                                rArg = translate (childContext context Nothing) acc.nextId argExpr
+                                varName = "__pctor_" <> show nextId <> "_" <> show idx
+                                synKey = localId (Just (Ident varName)) (Level (-1))
+                                TcoExpr argAn _ = argExpr
+                                synExpr = TcoExpr argAn (Local (Just (Ident varName)) (Level (-1)))
+                              in
+                                { stmts: acc.stmts <> rArg.stmts <> StmtLeaf (GoAssign varName rArg.expr)
+                                , bound: Map.insert synKey { name: varName, goType: rArg.exprType } acc.bound
+                                , synArgs: Array.snoc acc.synArgs synExpr
+                                , nextId: rArg.nextId
+                                })
+                            { stmts: StmtEmpty, bound: context.bound, synArgs: [], nextId: nextId + 1 }
+                            (Array.mapWithIndex Tuple partialArgs)
+                          rewritten = replaceSaturatedApp mbIdent lvl remaining
+                            (\appAnalysis restArgs ->
+                              let
+                                allArgs = evalArgs.synArgs <> restArgs
+                                namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) allArgs
+                              in
+                                TcoExpr appAnalysis (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields))
+                            body
+                          rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
+                        in
+                          Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
+                      else Nothing
+                  Nothing -> Nothing
+          _ -> Nothing
+
+usedExactlyOnceAsSaturatedApp :: Maybe Ident -> Level -> Int -> TcoExpr -> Boolean
+usedExactlyOnceAsSaturatedApp targetIdent targetLvl expectedArity root@(TcoExpr (TcoAnalysis { usages: rootUsages }) _) =
+  case Map.lookup targetRef rootUsages of
+    Just (TcoUsage u) | u.total == 1 && u.call == 1 && Set.member expectedArity u.arities ->
+      let res = inspect root
+      in res.valid && res.count == 1
+    _ -> false
+  where
+  targetRef = TcoLocal targetIdent targetLvl
+  same i l = i == targetIdent && l == targetLvl
+  empty = { valid: true, count: 0 }
+  invalid = { valid: false, count: 0 }
+  combine a b = { valid: a.valid && b.valid, count: a.count + b.count }
+  hasTarget (TcoAnalysis { usages }) = Map.member targetRef usages
+  inspectChild acc child@(TcoExpr childAn _) =
+    if not acc.valid || acc.count > 1 || not (hasTarget childAn) then acc
+    else combine acc (inspect child)
+  inspect (TcoExpr an syntax) =
+    if not (hasTarget an) then empty
+    else case syntax of
+      Local i l | same i l -> invalid
+      App fn args ->
+        case unwrapTcoExpr fn of
+          Local i l | same i l ->
+            if NEA.length args == expectedArity then
+              foldl inspectChild { valid: true, count: 1 } args
+            else invalid
+          _ -> foldl inspectChild (inspect fn) args
+      Let i l v inner ->
+        let acc1 = inspect v
+        in if same i l then acc1 else inspectChild acc1 inner
+      Abs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) (NEA.toArray ps) then empty else inspect inner
+      UncurriedAbs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) ps then empty else inspect inner
+      UncurriedEffectAbs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) ps then empty else inspect inner
+      LetRec l binds inner ->
+        if Array.any (\(Tuple i _) -> same (Just i) l) (NEA.toArray binds) then empty
+        else foldl (\acc (Tuple _ v) -> inspectChild acc v) (inspect inner) binds
+      _ -> foldl inspectChild empty syntax
+
+replaceSaturatedApp
+  :: Maybe Ident
+  -> Level
+  -> Int
+  -> (TcoAnalysis -> Array TcoExpr -> TcoExpr)
+  -> TcoExpr
+  -> TcoExpr
+replaceSaturatedApp targetIdent targetLvl expectedArity mkReplacement = go
+  where
+  targetRef = TcoLocal targetIdent targetLvl
+  same i l = i == targetIdent && l == targetLvl
+  hasTarget (TcoAnalysis { usages }) = Map.member targetRef usages
+  go expr@(TcoExpr analysis syntax) =
+    if not (hasTarget analysis) then expr
+    else case syntax of
+      App fn args ->
+        case unwrapTcoExpr fn of
+          Local i l | same i l && NEA.length args == expectedArity ->
+            mkReplacement analysis (map go (NEA.toArray args))
+          _ -> TcoExpr analysis (App (go fn) (map go args))
+      Let i l v inner ->
+        TcoExpr analysis (Let i l (go v) (if same i l then inner else go inner))
+      Abs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) (NEA.toArray ps) then expr
+        else TcoExpr analysis (Abs ps (go inner))
+      UncurriedAbs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) ps then expr
+        else TcoExpr analysis (UncurriedAbs ps (go inner))
+      UncurriedEffectAbs ps inner ->
+        if Array.any (\(Tuple i l) -> same i l) ps then expr
+        else TcoExpr analysis (UncurriedEffectAbs ps (go inner))
+      LetRec l binds inner ->
+        if Array.any (\(Tuple i _) -> same (Just i) l) (NEA.toArray binds) then expr
+        else TcoExpr analysis (LetRec l (map (\(Tuple i v) -> Tuple i (go v)) binds) (go inner))
+      _ -> TcoExpr analysis (map go syntax)

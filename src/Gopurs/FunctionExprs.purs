@@ -9,22 +9,27 @@ import Gopurs.GoSymbol (generated)
 import Data.Array as Array
 import Data.Array.NonEmpty (NonEmptyArray, toArray)
 import Data.Array.NonEmpty as NonEmptyArray
+import Data.Foldable (foldl)
+import Data.Map (Map)
+import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.Tuple (Tuple(..), fst)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectCurriedAbs)
-import Gopurs.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, getExprType)
-import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts)
+import Gopurs.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
+import Gopurs.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts)
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..))
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, curriedFunction, hasNativeRecordArgument)
 import Gopurs.GoTypes (exprTypeToGoType)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident)
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..))
 
 abstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> NonEmptyArray (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
 abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr args body =
@@ -47,17 +52,22 @@ abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType,
       Just targetTy@(TypeFunc expectedArgs expectedRet) | consumed == Array.length expectedArgs ->
         let
           nativeParams = Array.zipWith Tuple params expectedArgs
+          hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
           nativeRes = translate
-            ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just expectedRet })
-            nextId grouped.body
+            ((closureContext (context { bound = hoisted.bound }) nativeParams mbBodyType) { mbExpectedGoType = Just expectedRet })
+            hoisted.nextId hoisted.body
           retExpr = coerceGoExpr codegenStateRef modNameStr nativeRes.expr nativeRes.exprType expectedRet
         in
-          { stmts: StmtEmpty
+          { stmts: hoisted.stmts
           , expr: GoFuncLit nativeParams (flattenStmts nativeRes.stmts) retExpr expectedRet
           , exprType: targetTy
           , nextId: nativeRes.nextId
           }
-      _ -> boxedAbstraction translate context nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params
+      _ ->
+        let
+          hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
+          res = boxedAbstraction translate (context { bound = hoisted.bound }) hoisted.nextId (grouped { body = hoisted.body }) consumed mbFuncTy mbBodyType paramsWithTypes params
+        in res { stmts = hoisted.stmts <> res.stmts }
 
 boxedAbstraction :: TranslateExpr -> ExprContext -> Int -> { args :: NonEmptyArray (Tuple (Maybe Ident) Level), body :: TcoExpr } -> Int -> Maybe FunctionType -> Maybe ExprType -> Parameters -> Array String -> ExprResult
 boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params =
@@ -285,3 +295,148 @@ closureContext context params expected = (childContext context expected)
   , mbExpectedGoType = Just TypeValue
   , options = { isTail: context.options.isTail, inEffectBlock: false }
   }
+
+-- Hoist field projections on immutable value-struct Tuples and closed Records
+-- out of closures when the struct itself is never otherwise referenced inside
+-- the closure, shrinking Go closure environments and eliminating dead GC scans.
+hoistFieldCaptures
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> Set String
+  -> TcoExpr
+  -> { stmts :: StmtTree, bound :: LocalEnv, body :: TcoExpr, nextId :: Int }
+hoistFieldCaptures translate context nextId paramKeys body@(TcoExpr (TcoAnalysis { usages: bodyUsages }) _) =
+  let
+    candidateRefs = foldl
+      (\acc ref -> case ref of
+        TcoLocal mbIdent lvl ->
+          let k = localId mbIdent lvl
+          in if Set.member k paramKeys then acc
+             else case Map.lookup k context.bound of
+               Just binding | isHoistableStruct binding.goType -> Array.snoc acc ref
+               _ -> acc
+        _ -> acc
+      )
+      []
+      (Map.keys bodyUsages)
+  in
+    if Array.null candidateRefs then
+      { stmts: StmtEmpty, bound: context.bound, body, nextId }
+    else
+      let
+        hasCandidate (TcoAnalysis { usages }) = Array.any (\ref -> Map.member ref usages) candidateRefs
+        scanned = scanUses hasCandidate paramKeys { bare: Set.empty, fields: Map.empty } body
+        eligible = Array.concatMap
+          (\(Tuple varKey accMap) ->
+            if Set.member varKey scanned.bare then []
+            else case Map.lookup varKey context.bound of
+              Just binding | isHoistableStruct binding.goType ->
+                map (\(Tuple accKey accExpr) -> { varKey, accKey, accExpr }) (Map.toUnfoldable accMap)
+              _ -> []
+          )
+          (Map.toUnfoldable scanned.fields :: Array (Tuple String (Map String TcoExpr)))
+      in
+        if Array.null eligible then
+          { stmts: StmtEmpty, bound: context.bound, body, nextId }
+        else
+          let
+            built = foldl
+              (\acc item ->
+                let
+                  resField = translate (childContext context Nothing) acc.nextId item.accExpr
+                in case resField.stmts of
+                  StmtEmpty ->
+                    let
+                      capLvl = Level (800000 + acc.nextId)
+                      capIdent = Just (Ident ("__fcap_" <> show acc.nextId))
+                      capKey = localId capIdent capLvl
+                      capGoName = "__fcap_" <> show acc.nextId
+                    in
+                      { stmts: acc.stmts <> StmtLeaf (GoAssign capGoName resField.expr)
+                      , bound: Map.insert capKey { name: capGoName, goType: resField.exprType } acc.bound
+                      , repls: Map.insert (Tuple item.varKey item.accKey) (Tuple capIdent capLvl) acc.repls
+                      , nextId: resField.nextId + 1
+                      }
+                  _ -> acc
+              )
+              { stmts: StmtEmpty, bound: context.bound, repls: Map.empty, nextId }
+              eligible
+            rewritten = if Map.isEmpty built.repls then body else rewriteUses hasCandidate paramKeys built.repls body
+          in
+            { stmts: built.stmts, bound: built.bound, body: rewritten, nextId: built.nextId }
+  where
+  isHoistableStruct = case _ of
+    TypeStructValue "Data.Tuple.Tuple" _ -> true
+    TypeRecord _ -> true
+    _ -> false
+
+  accessorKey = case _ of
+    GetProp prop -> Just ("P:" <> prop)
+    GetCtorField _ _ _ _ _ idx -> Just ("F:" <> show idx)
+    _ -> Nothing
+
+  scanUses :: (TcoAnalysis -> Boolean) -> Set String -> { bare :: Set String, fields :: Map String (Map String TcoExpr) } -> TcoExpr -> { bare :: Set String, fields :: Map String (Map String TcoExpr) }
+  scanUses hasCandidate shadowed acc expr@(TcoExpr an syntax) =
+    if not (hasCandidate an) then acc
+    else case syntax of
+      Accessor base accessor ->
+        case unwrapTcoExpr base, accessorKey accessor of
+          Local ident lvl, Just aKey ->
+            let k = localId ident lvl
+            in if Set.member k shadowed then acc
+               else
+                 let inner = fromMaybe Map.empty (Map.lookup k acc.fields)
+                 in acc { fields = Map.insert k (Map.insert aKey expr inner) acc.fields }
+          _, _ -> scanUses hasCandidate shadowed acc base
+      Local ident lvl ->
+        let k = localId ident lvl
+        in if Set.member k shadowed then acc else acc { bare = Set.insert k acc.bare }
+      Let ident lvl val inner ->
+        let acc1 = scanUses hasCandidate shadowed acc val
+        in scanUses hasCandidate (Set.insert (localId ident lvl) shadowed) acc1 inner
+      EffectBind ident lvl val inner ->
+        let acc1 = scanUses hasCandidate shadowed acc val
+        in scanUses hasCandidate (Set.insert (localId ident lvl) shadowed) acc1 inner
+      Abs ps inner ->
+        scanUses hasCandidate (foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps) acc inner
+      UncurriedAbs ps inner ->
+        scanUses hasCandidate (foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps) acc inner
+      UncurriedEffectAbs ps inner ->
+        scanUses hasCandidate (foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps) acc inner
+      LetRec lvl binds inner ->
+        let shadowed' = foldl (\s (Tuple i _) -> Set.insert (localId (Just i) lvl) s) shadowed binds
+            acc1 = foldl (\a (Tuple _ v) -> scanUses hasCandidate shadowed' a v) acc binds
+        in scanUses hasCandidate shadowed' acc1 inner
+      _ -> foldl (scanUses hasCandidate shadowed) acc syntax
+
+  rewriteUses :: (TcoAnalysis -> Boolean) -> Set String -> Map (Tuple String String) (Tuple (Maybe Ident) Level) -> TcoExpr -> TcoExpr
+  rewriteUses hasCandidate shadowed repls expr@(TcoExpr ann syntax) =
+    if not (hasCandidate ann) then expr
+    else case syntax of
+      Accessor base accessor ->
+        case unwrapTcoExpr base, accessorKey accessor of
+          Local ident lvl, Just aKey ->
+            let k = localId ident lvl
+            in if Set.member k shadowed then TcoExpr ann (Accessor (rewriteUses hasCandidate shadowed repls base) accessor)
+               else case Map.lookup (Tuple k aKey) repls of
+                 Just (Tuple capIdent capLvl) -> TcoExpr ann (Local capIdent capLvl)
+                 Nothing -> TcoExpr ann (Accessor (rewriteUses hasCandidate shadowed repls base) accessor)
+          _, _ -> TcoExpr ann (Accessor (rewriteUses hasCandidate shadowed repls base) accessor)
+      Let ident lvl val inner ->
+        TcoExpr ann (Let ident lvl (rewriteUses hasCandidate shadowed repls val) (rewriteUses hasCandidate (Set.insert (localId ident lvl) shadowed) repls inner))
+      EffectBind ident lvl val inner ->
+        TcoExpr ann (EffectBind ident lvl (rewriteUses hasCandidate shadowed repls val) (rewriteUses hasCandidate (Set.insert (localId ident lvl) shadowed) repls inner))
+      Abs ps inner ->
+        let shadowed' = foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps
+        in TcoExpr ann (Abs ps (rewriteUses hasCandidate shadowed' repls inner))
+      UncurriedAbs ps inner ->
+        let shadowed' = foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps
+        in TcoExpr ann (UncurriedAbs ps (rewriteUses hasCandidate shadowed' repls inner))
+      UncurriedEffectAbs ps inner ->
+        let shadowed' = foldl (\s (Tuple i l) -> Set.insert (localId i l) s) shadowed ps
+        in TcoExpr ann (UncurriedEffectAbs ps (rewriteUses hasCandidate shadowed' repls inner))
+      LetRec lvl binds inner ->
+        let shadowed' = foldl (\s (Tuple i _) -> Set.insert (localId (Just i) lvl) s) shadowed binds
+        in TcoExpr ann (LetRec lvl (map (\(Tuple i v) -> Tuple i (rewriteUses hasCandidate shadowed' repls v)) binds) (rewriteUses hasCandidate shadowed' repls inner))
+      _ -> TcoExpr ann (map (rewriteUses hasCandidate shadowed repls) syntax)

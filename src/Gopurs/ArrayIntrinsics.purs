@@ -16,7 +16,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
 import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
 import Gopurs.ArrayIntrinsics.Callback as Callback
-import Gopurs.CallAnalysis (CallTarget, collectCurriedAbs)
+import Gopurs.CallAnalysis (CallTarget, collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
@@ -167,7 +167,41 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
       _ -> Nothing
     _ -> Nothing
   let
-    requestedElement = scalarArrayElement context arrArg
+    matchToCharArray expr =
+      let Tuple h spine = collectGoSpine expr
+      in case getGoSpineArgs spine of
+        [ sArg ] -> case qualifiedTarget h of
+          Just { mbMod: Just (ModuleName "Data.String.CodeUnits"), name: "toCharArray" } -> Just sArg
+          _ -> Nothing
+        _ -> Nothing
+    matchArrayReverse expr =
+      let Tuple h spine = collectGoSpine expr
+      in case getGoSpineArgs spine of
+        [ xs ] -> case qualifiedTarget h of
+          Just { mbMod: Just (ModuleName "Data.Array"), name: "reverse" } -> Just xs
+          _ -> Nothing
+        _ -> Nothing
+    matchMapWithIndex expr =
+      let Tuple h spine = collectGoSpine expr
+      in case getGoSpineArgs spine of
+        [ fArg, xs ] -> case qualifiedTarget h of
+          Just { mbMod: Just (ModuleName "Data.FunctorWithIndex"), name: "mapWithIndexArray" } ->
+            extractTwoArgLambda fArg <#> \lam -> { idxP: lam.a, valP: lam.b, mBody: lam.body, innerXs: xs }
+          _ -> Nothing
+        [ dict, fArg, xs ] -> case qualifiedTarget h, qualifiedTarget dict of
+          Just { mbMod: Just (ModuleName "Data.FunctorWithIndex"), name: n }, Just { mbMod: Just (ModuleName "Data.FunctorWithIndex"), name: "functorWithIndexArray" }
+            | n == "mapWithIndex" ->
+                extractTwoArgLambda fArg <#> \lam -> { idxP: lam.a, valP: lam.b, mBody: lam.body, innerXs: xs }
+          _, _ -> Nothing
+        _ -> Nothing
+    extractTwoArgLambda fArg = case unwrapTcoExpr fArg of
+      Abs params body ->
+        let grouped = collectCurriedAbs params body
+        in case NEA.toArray grouped.args of
+          [ a, b ] -> Just { a, b, body: grouped.body }
+          _ -> Nothing
+      UncurriedAbs [ a, b ] body -> Just { a, b, body }
+      _ -> Nothing
     foldInitHint = case unwrapTcoExpr seedArg of
       Lit (LitInt _) -> Just TypeInt64
       Lit (LitNumber _) -> Just TypeFloat64
@@ -176,32 +210,6 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
       _ -> Nothing
     effectiveSeed = if foldInitHint /= Nothing then unwrapTcoExprExpr seedArg else seedArg
     rInit = translate (childContext context Nothing) nextId effectiveSeed
-    rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
-    rArr = case requestedElement, rArrRaw.expr of
-      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
-      _, _ -> rArrRaw
-    suffix = show rArr.nextId
-    arrValName = "arr_val_fl_" <> suffix
-    arrGoName = "arr_go_fl_" <> suffix
-    resGoName = "res_go_fl_" <> suffix
-    accSnapName = "acc_fl_" <> suffix
-    vName = "v_fl_" <> suffix
-    elemVar = "elem_fl_" <> suffix
-    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
-    elemType = source.elementType
-    inputType = fromMaybe elemType requestedElement
-    accTy = rInit.exprType
-    needsElemCoerce = elemType /= inputType
-    elemBindName = if needsElemCoerce then elemVar else vName
-    Tuple accIdent accLvl = accParam
-    Tuple elemIdent elemLvl = elemParam
-    -- Escaping closures must capture this iteration's immutable accumulator snapshot,
-    -- never the outer mutable loop variable overwritten on the next iteration.
-    bodyBound =
-      Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
-        (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
-    bodyCtx = childContext (context { bound = bodyBound }) Nothing
-    rBody = translate bodyCtx (rArr.nextId + 1) cbBody
     isUnboxedAcc = case _ of
       TypeInt64 -> true
       TypeFloat64 -> true
@@ -209,43 +217,296 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
       TypeString -> true
       TypeRecord _ -> true
       _ -> false
-    compatibleAcc =
-      accTy == rBody.exprType
-      || accTy == TypeValue
-      || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
-  if not compatibleAcc then Nothing
-  else
-    let
-      nextAccExpr = if accTy == TypeValue then
-        boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+  case matchToCharArray arrArg of
+    Just sArg ->
+      let
+        rS = translate (childContext context (Just String)) rInit.nextId sArg
+        sStr = coerceGoExpr codegenStateRef modNameStr rS.expr rS.exprType TypeString
+        suffix = show rS.nextId
+        sVar = "str_fl_" <> suffix
+        resGoName = "res_go_fl_" <> suffix
+        accSnapName = "acc_fl_" <> suffix
+        vName = "v_fl_" <> suffix
+        c2Name = "c2_fl_" <> suffix
+        has2Name = "has2_fl_" <> suffix
+        szName = "sz_fl_" <> suffix
+        accTy = rInit.exprType
+        Tuple accIdent accLvl = accParam
+        Tuple elemIdent elemLvl = elemParam
+        bodyBound =
+          Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
+            (Map.insert (localId elemIdent elemLvl) { name: vName, goType: TypeString } context.bound)
+        bodyCtx = childContext (context { bound = bodyBound }) Nothing
+        rBody = translate bodyCtx (rS.nextId + 1) cbBody
+        compatibleAcc =
+          accTy == rBody.exprType
+          || accTy == TypeValue
+          || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
+      in if not compatibleAcc then Nothing
       else
-        coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
-      accSnapStmts =
-        [ GoAssign accSnapName (GoVar resGoName)
-        , GoMutate "_" (GoVar accSnapName)
-        ]
-      elemBindStmts = if needsElemCoerce then
-        [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
-        , GoMutate "_" (GoVar elemVar)
-        ]
-      else
-        [ GoMutate "_" (GoVar vName) ]
-      loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
-      iifeBodyStmts =
-        [ GoAssign arrValName rArr.expr
-        , GoMutate "_" (GoVar arrValName)
-        , GoAssign resGoName rInit.expr
-        , source.assignment
-        , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
-        ]
-      foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
-    in
-      Just
-        { stmts: rInit.stmts <> rArr.stmts
-        , expr: foldExpr
-        , exprType: accTy
-        , nextId: rBody.nextId
-        }
+        let
+          nextAccExpr = if accTy == TypeValue then
+            boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+          else
+            coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+          stepStmts =
+            [ GoAssign accSnapName (GoVar resGoName)
+            , GoMutate "_" (GoVar accSnapName)
+            , GoMutate "_" (GoVar vName)
+            ]
+            <> flattenStmts rBody.stmts
+            <> [ GoMutate resGoName nextAccExpr ]
+          iifeBodyStmts =
+            [ GoAssign sVar sStr
+            , GoAssign resGoName rInit.expr
+            , GoForRange ("_i := 0; _i < len(" <> sVar <> ");")
+                [ rawGo ("var " <> vName <> " string")
+                , rawGo ("var " <> c2Name <> " string")
+                , rawGo ("var " <> has2Name <> " bool")
+                , GoIfElse (rawGo (sVar <> "[_i] < 0x80"))
+                    [ GoMutate vName (rawGo (sVar <> "[_i : _i+1]"))
+                    , rawGo "_i++"
+                    ]
+                    [ rawGo ("var " <> szName <> " int")
+                    , rawGo (vName <> ", " <> c2Name <> ", " <> szName <> ", " <> has2Name <> " = gopurs_runtime.DecodeCodeUnit(" <> sVar <> "[_i:])")
+                    , rawGo ("_i += " <> szName)
+                    ]
+                , GoForRange ""
+                    ( stepStmts
+                      <> [ GoIfElse (rawGo ("!" <> has2Name)) [ rawGo "break" ] []
+                         , GoMutate vName (GoVar c2Name)
+                         , GoMutate has2Name (rawGo "false")
+                         ]
+                    )
+                ]
+            ]
+          foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+        in
+          Just
+            { stmts: rInit.stmts <> rS.stmts
+            , expr: foldExpr
+            , exprType: accTy
+            , nextId: rBody.nextId
+            }
+    Nothing -> case matchArrayReverse arrArg of
+      Just innerXs ->
+        let
+          requestedElement = scalarArrayElement context innerXs
+          rArrRaw = translate (childContext context Nothing) rInit.nextId innerXs
+          rArr = case requestedElement, rArrRaw.expr of
+            Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+            _, _ -> rArrRaw
+          suffix = show rArr.nextId
+          arrValName = "arr_val_flr_" <> suffix
+          arrGoName = "arr_go_flr_" <> suffix
+          resGoName = "res_go_flr_" <> suffix
+          accSnapName = "acc_flr_" <> suffix
+          idxName = "i_flr_" <> suffix
+          vName = "v_flr_" <> suffix
+          elemVar = "elem_flr_" <> suffix
+          source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+          elemType = source.elementType
+          inputType = fromMaybe elemType requestedElement
+          accTy = rInit.exprType
+          needsElemCoerce = elemType /= inputType
+          elemBindName = if needsElemCoerce then elemVar else vName
+          Tuple accIdent accLvl = accParam
+          Tuple elemIdent elemLvl = elemParam
+          bodyBound =
+            Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
+              (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
+          bodyCtx = childContext (context { bound = bodyBound }) Nothing
+          rBody = translate bodyCtx (rArr.nextId + 1) cbBody
+          compatibleAcc =
+            accTy == rBody.exprType
+            || accTy == TypeValue
+            || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
+        in
+          if not compatibleAcc then Nothing
+          else
+            let
+              nextAccExpr = if accTy == TypeValue then
+                boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+              else
+                coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+              elemBindStmts = if needsElemCoerce then
+                [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+                , GoMutate "_" (GoVar elemVar)
+                ]
+              else
+                [ GoMutate "_" (GoVar vName) ]
+              loopStmts =
+                [ GoAssign accSnapName (GoVar resGoName)
+                , GoMutate "_" (GoVar accSnapName)
+                , GoAssign vName (rawGo (source.target <> "[" <> idxName <> "]"))
+                ]
+                <> elemBindStmts
+                <> flattenStmts rBody.stmts
+                <> [ GoMutate resGoName nextAccExpr ]
+              iifeBodyStmts =
+                [ GoAssign arrValName rArr.expr
+                , GoMutate "_" (GoVar arrValName)
+                , GoAssign resGoName rInit.expr
+                , source.assignment
+                , GoForRange (idxName <> " := len(" <> source.target <> ") - 1; " <> idxName <> " >= 0; " <> idxName <> "--") loopStmts
+                ]
+              foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+            in
+              Just
+                { stmts: rInit.stmts <> rArr.stmts
+                , expr: foldExpr
+                , exprType: accTy
+                , nextId: rBody.nextId
+                }
+      Nothing -> case matchMapWithIndex arrArg of
+        Just mwi ->
+          let
+            requestedElement = scalarArrayElement context mwi.innerXs
+            rArrRaw = translate (childContext context Nothing) rInit.nextId mwi.innerXs
+            rArr = case requestedElement, rArrRaw.expr of
+              Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+              _, _ -> rArrRaw
+            suffix = show rArr.nextId
+            arrValName = "arr_val_flmi_" <> suffix
+            arrGoName = "arr_go_flmi_" <> suffix
+            resGoName = "res_go_flmi_" <> suffix
+            accSnapName = "acc_flmi_" <> suffix
+            irawName = "iraw_flmi_" <> suffix
+            idxName = "i_flmi_" <> suffix
+            rawVName = "rawv_flmi_" <> suffix
+            inVar = "in_flmi_" <> suffix
+            mappedVar = "mv_flmi_" <> suffix
+            source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+            elemType = source.elementType
+            inputType = fromMaybe elemType requestedElement
+            needsInCoerce = elemType /= inputType
+            inBindName = if needsInCoerce then inVar else rawVName
+            Tuple idxIdent idxLvl = mwi.idxP
+            Tuple valIdent valLvl = mwi.valP
+            mapBound =
+              Map.insert (localId idxIdent idxLvl) { name: idxName, goType: TypeInt64 }
+                (Map.insert (localId valIdent valLvl) { name: inBindName, goType: inputType } context.bound)
+            rMap = translate (childContext (context { bound = mapBound }) Nothing) (rArr.nextId + 1) mwi.mBody
+            accTy = rInit.exprType
+            Tuple accIdent accLvl = accParam
+            Tuple elemIdent elemLvl = elemParam
+            bodyBound =
+              Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
+                (Map.insert (localId elemIdent elemLvl) { name: mappedVar, goType: rMap.exprType } context.bound)
+            rBody = translate (childContext (context { bound = bodyBound }) Nothing) rMap.nextId cbBody
+            compatibleAcc =
+              accTy == rBody.exprType
+              || accTy == TypeValue
+              || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
+          in
+            if not compatibleAcc then Nothing
+            else
+              let
+                nextAccExpr = if accTy == TypeValue then
+                  boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+                else
+                  coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+                inBindStmts = if needsInCoerce then
+                  [ GoAssign inVar (coerceGoExpr codegenStateRef modNameStr (GoVar rawVName) elemType inputType)
+                  , GoMutate "_" (GoVar inVar)
+                  ]
+                else
+                  [ GoMutate "_" (GoVar rawVName) ]
+                loopStmts =
+                  [ GoAssign accSnapName (GoVar resGoName)
+                  , GoMutate "_" (GoVar accSnapName)
+                  , GoAssign idxName (rawGo ("int64(" <> irawName <> ")"))
+                  , GoMutate "_" (GoVar idxName)
+                  ]
+                  <> inBindStmts
+                  <> flattenStmts rMap.stmts
+                  <> [ GoAssign mappedVar rMap.expr
+                     , GoMutate "_" (GoVar mappedVar)
+                     ]
+                  <> flattenStmts rBody.stmts
+                  <> [ GoMutate resGoName nextAccExpr ]
+                iifeBodyStmts =
+                  [ GoAssign arrValName rArr.expr
+                  , GoMutate "_" (GoVar arrValName)
+                  , GoAssign resGoName rInit.expr
+                  , source.assignment
+                  , GoForRange (irawName <> ", " <> rawVName <> " := range " <> source.target) loopStmts
+                  ]
+                foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+              in
+                Just
+                  { stmts: rInit.stmts <> rArr.stmts
+                  , expr: foldExpr
+                  , exprType: accTy
+                  , nextId: rBody.nextId
+                  }
+        Nothing ->
+          let
+            requestedElement = scalarArrayElement context arrArg
+            rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
+            rArr = case requestedElement, rArrRaw.expr of
+              Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+              _, _ -> rArrRaw
+            suffix = show rArr.nextId
+            arrValName = "arr_val_fl_" <> suffix
+            arrGoName = "arr_go_fl_" <> suffix
+            resGoName = "res_go_fl_" <> suffix
+            accSnapName = "acc_fl_" <> suffix
+            vName = "v_fl_" <> suffix
+            elemVar = "elem_fl_" <> suffix
+            source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+            elemType = source.elementType
+            inputType = fromMaybe elemType requestedElement
+            accTy = rInit.exprType
+            needsElemCoerce = elemType /= inputType
+            elemBindName = if needsElemCoerce then elemVar else vName
+            Tuple accIdent accLvl = accParam
+            Tuple elemIdent elemLvl = elemParam
+            -- Escaping closures must capture this iteration's immutable accumulator snapshot,
+            -- never the outer mutable loop variable overwritten on the next iteration.
+            bodyBound =
+              Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
+                (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
+            bodyCtx = childContext (context { bound = bodyBound }) Nothing
+            rBody = translate bodyCtx (rArr.nextId + 1) cbBody
+            compatibleAcc =
+              accTy == rBody.exprType
+              || accTy == TypeValue
+              || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
+          in
+            if not compatibleAcc then Nothing
+            else
+              let
+                nextAccExpr = if accTy == TypeValue then
+                  boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+                else
+                  coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+                accSnapStmts =
+                  [ GoAssign accSnapName (GoVar resGoName)
+                  , GoMutate "_" (GoVar accSnapName)
+                  ]
+                elemBindStmts = if needsElemCoerce then
+                  [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+                  , GoMutate "_" (GoVar elemVar)
+                  ]
+                else
+                  [ GoMutate "_" (GoVar vName) ]
+                loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+                iifeBodyStmts =
+                  [ GoAssign arrValName rArr.expr
+                  , GoMutate "_" (GoVar arrValName)
+                  , GoAssign resGoName rInit.expr
+                  , source.assignment
+                  , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+                  ]
+                foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+              in
+                Just
+                  { stmts: rInit.stmts <> rArr.stmts
+                  , expr: foldExpr
+                  , exprType: accTy
+                  , nextId: rBody.nextId
+                  }
 
 emitUncurriedDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
 emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } nextId args intrinsic =

@@ -45,13 +45,86 @@ emit translate context nextId expression fn args =
     Just r -> Just r
     Nothing -> case emitSortDirect translate context nextId fn args of
       Just r -> Just r
-      Nothing -> case emitMapMaybe translate context nextId expression fn args of
+      Nothing -> case emitPartition translate context nextId fn args of
         Just r -> Just r
-        Nothing -> case emitUnzipZip translate context nextId expression fn args of
+        Nothing -> case emitMapMaybe translate context nextId expression fn args of
           Just r -> Just r
-          Nothing -> case emitEnumFromTo translate context nextId expression fn args of
+          Nothing -> case emitUnzipZip translate context nextId expression fn args of
             Just r -> Just r
-            Nothing -> emitUnfoldr translate context nextId expression fn args
+            Nothing -> case emitEnumFromTo translate context nextId expression fn args of
+              Just r -> Just r
+              Nothing -> emitUnfoldr translate context nextId expression fn args
+
+-- Native typed Data.Array.partition / partitionImpl for inline 1-arg predicate
+-- lambdas, avoiding boxed closure calls and boxed record construction.
+emitPartition :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitPartition translate context@{ codegenStateRef, metadata, modNameStr } nextId fn args = do
+  guard (namedPrefix "Data.Array" "partition" fn || named "Data.Array" "partitionImpl" fn)
+  Tuple predArg xsArg <- case args of
+    [ p, xs ] -> Just (Tuple p xs)
+    _ -> Nothing
+  Tuple param predBody <- case unwrapTcoExpr predArg of
+    Abs params body | NEA.length params == 1 -> Just (Tuple (NEA.head params) body)
+    UncurriedAbs [ p ] body -> Just (Tuple p body)
+    _ -> Nothing
+  let
+    rXs = translate (childContext context Nothing) nextId xsArg
+    suffix = show rXs.nextId
+    srcValVar = "part_in_" <> suffix
+    srcVar = "part_src_" <> suffix
+    elemVar = "part_x_" <> suffix
+    yesVar = "part_yes_" <> suffix
+    noVar = "part_no_" <> suffix
+    hintedElemTy = case getExprType xsArg of
+      Array inner ->
+        let gt = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inner
+        in case gt of
+          TypeInt64 -> Just TypeInt64
+          TypeFloat64 -> Just TypeFloat64
+          TypeString -> Just TypeString
+          _ -> Nothing
+      _ -> Nothing
+    { setupStmts, elemGoTy } = case rXs.exprType, hintedElemTy of
+      TypeNativeArray inner, _ ->
+        { setupStmts: [ GoAssign srcVar rXs.expr ], elemGoTy: inner }
+      TypeValue, Just TypeInt64 ->
+        { setupStmts: [ GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ rXs.expr ]) ], elemGoTy: TypeInt64 }
+      TypeValue, Just TypeFloat64 ->
+        { setupStmts: [ GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ rXs.expr ]) ], elemGoTy: TypeFloat64 }
+      TypeValue, Just TypeString ->
+        { setupStmts: [ GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ rXs.expr ]) ], elemGoTy: TypeString }
+      _, _ ->
+        let s = arraySource srcValVar srcVar rXs.exprType
+        in { setupStmts: [ GoAssign srcValVar rXs.expr, s.assignment ], elemGoTy: s.elementType }
+    Tuple pIdent pLvl = param
+    predCtx = (childContext context (Just Boolean))
+      { bound = Map.insert (localId pIdent pLvl) { name: elemVar, goType: elemGoTy } context.bound
+      , mbExpectedGoType = Just TypeBool
+      }
+    rPred = translate predCtx (rXs.nextId + 1) predBody
+    condExpr = coerceGoExpr codegenStateRef modNameStr rPred.expr rPred.exprType TypeBool
+    sliceTy = TypeNativeArray elemGoTy
+    sliceTyStr = goTypeToStr sliceTy
+    recTy = TypeRecord [ Tuple "no" sliceTy, Tuple "yes" sliceTy ]
+    bodyStmts =
+      setupStmts
+      <> [ GoAssign yesVar (GoCall (GoVar "make") [ rawGo sliceTyStr, GoInt 0, rawGo ("len(" <> srcVar <> ")/2") ])
+         , GoAssign noVar (GoCall (GoVar "make") [ rawGo sliceTyStr, GoInt 0, rawGo ("len(" <> srcVar <> ")/2") ])
+         , GoForRange ("_, " <> elemVar <> " := range " <> srcVar)
+             ([ GoMutate "_" (GoVar elemVar) ]
+               <> flattenStmts rPred.stmts
+               <> [ GoIfElse condExpr
+                      [ GoMutate yesVar (GoCall (GoVar "append") [ GoVar yesVar, GoVar elemVar ]) ]
+                      [ GoMutate noVar (GoCall (GoVar "append") [ GoVar noVar, GoVar elemVar ]) ]
+                  ])
+         ]
+    resExpr = GoCall (GoFuncLit [] bodyStmts (GoRecordDict recTy [ Tuple "no" (GoVar noVar), Tuple "yes" (GoVar yesVar) ]) recTy) []
+  pure
+    { stmts: rXs.stmts
+    , expr: resExpr
+    , exprType: recTy
+    , nextId: rPred.nextId
+    }
 
 -- ---- Canonical primitive dictionary & comparator checks ----
 
