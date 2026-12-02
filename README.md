@@ -2,11 +2,8 @@
 
 <img height="160" alt="gopurs" src="https://github.com/user-attachments/assets/b013e7c3-fac6-4ee8-9d4c-f39ac8c2c921" />
 
-**Compile PureScript applications to fast, native Go executables.** gopurs uses a
-type-preserving PureScript IR (`tcorefn`) and whole-program optimization to emit
-unboxed, statically typed Go code that approaches hand-written C at runtime while
-compiling **4–11× faster** than the Node.js compiler host. Your PureScript code
-can call any Go library through the foreign function interface (FFI).
+**Compile PureScript to native Go executables — near C speed at runtime, faster than `purs → JS` to build.**
+gopurs uses a type-preserving IR (`tcorefn`) to emit unboxed, statically typed Go code and lets PureScript call Go libraries directly through FFI.
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -14,50 +11,51 @@ and the guides at its tag. This guide targets the version in this checkout:
 `gopurs@0.1.1`.
 <!-- gopurs:source-version:end -->
 
-The supported targets are Linux amd64, Linux arm64 and macOS arm64.
-Consult the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md) for qualification evidence.
+Supported targets: Linux amd64, Linux arm64 and macOS arm64.
+See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md) for qualification evidence.
 
-## Performance at a glance
+## Performance
 
-All numbers below come from the reproducible [altbak.pub benchmark suite](https://github.com/0x000000000000000000001/altbak.pub)
-measured on an Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8).
+Benchmarked on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full tables in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
 
-### Runtime performance (generated Go binaries)
+### Runtime
 
-- **C-level throughput on 106 PureScript benchmarks:** **`22.34 ms`** total vs **`23.33 ms`** for hand-written C (`clang -O3`, **`0.96x /C`**, geometric mean **`1.20x /C`**; on the 100 stable benchmarks, **`21.52 ms`** = **`0.92x /C`**, **`G/C = 1.04x`**).
-- **11× faster than V8 JavaScript:** **`22.34 ms`** vs **`250.63 ms`** for official `purs` → JS/V8 (**`0.089x /JS`** total, **`Q₂/JS = 0.042x`** — ~24× faster at the median), **7.4× faster** than `purs-backend-es` + V8 (`166.18 ms`), and **2.8× faster** than hand-written imperative JS FFI (`62.86 ms`).
-- **True multicore parallelism & native rewrites:** **21.8× faster** than Node/V8 on the multicore `Parallelism` workload (`655.9 ms` vs `14.28 s`), **5.5× faster** running the self-hosted `gopurs` compiler (`8.28 s` vs `45.75 s`), and **3× faster** than PHP (`0.13 ms` vs `0.40 ms`) as a FrankenPHP Go extension (`symfony/expression-language`).
+```mermaid
+xychart-beta
+    title "106 PureScript benchmarks — Total runtime (ms, lower is better)"
+    x-axis ["gopurs", "C (-O3)", "googoo*", "JS FFI", "purs-backend-es", "purs (JS)"]
+    y-axis "ms" 0 --> 260
+    bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
+```
 
-| Suite ([altbak.pub](https://github.com/0x000000000000000000001/altbak.pub)) | PureScript → **gopurs** (Release) | Reference baseline | Speedup |
+<sub>*`googoo` compiles 103/106 benchmarks; `gopurs` passes 106/106 (`21.52 ms` = `0.92x /C` on the 100 stable benchmarks).</sub>
+
+| Workload | **gopurs** | Baseline | Speedup |
 | --- | ---: | ---: | ---: |
-| [100 stable micro-benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **21.52 ms** | 23.33 ms (C `-O3`) | **1.08× faster** (`0.92x /C`, `G = 1.04x`) |
-| [All 106 micro-benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** | 250.63 ms (`purs` → V8 JS) | **11.2× faster** (`Q₂ = 0.042x`, `G = 0.016x`) |
-| [All 106 micro-benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** (106/106) | 30.47 ms (`googoo`, 103/106) / 5,027 ms (`psgo`) | **1.36×** vs `googoo` · **225×** vs `psgo` |
-| [Multicore `Parallelism`](https://github.com/0x000000000000000000001/altbak.pub#extended-results) | **655.9 ms** | 14,275 ms (Node/V8) | **21.8× faster** (`0.046x /JS`) |
-| [Self-hosted compiler (`gopurs-aff`)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) | **8.28 s** | 45.75 s (Node/V8) | **5.5× faster** (`0.18x /JS`) |
-| [FrankenPHP ext (`expression-language`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results) | **0.13 ms** | 0.40 ms (PHP / Zend) | **3.0× faster** (`0.33x /PHP`) |
+| [106 PureScript benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** | 23.33 ms (C `-O3`) | **1.04×** (`0.96x /C`) |
+| [106 PureScript benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** | 250.63 ms (`purs` → V8 JS) | **11.2×** (`Q₂ = 24×`) |
+| [Multicore `Parallelism`](https://github.com/0x000000000000000000001/altbak.pub#extended-results) | **655.9 ms** | 14.28 s (Node/V8) | **21.8×** |
+| [Self-hosted compiler (`gopurs-aff`)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) | **8.28 s** | 45.75 s (Node/V8) | **5.5×** |
+| [FrankenPHP ext (`expression-language`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results) | **0.13 ms** | 0.40 ms (PHP / Zend) | **3.0×** |
 
-### Compilation speed (self-hosted native compiler)
+### Compilation speed
 
-gopurs compiles itself to a standalone native Go binary (`bin/gopurs-native`) with
-content-addressed incremental caches, `--dev` iteration mode, and exact Go AST runtime pruning:
+```mermaid
+xychart-beta
+    title "b8x (2,711 modules) — End-to-end compile time, 4 scenarios (s, lower is better)"
+    x-axis ["iris + gopurs --dev", "purs (JS)", "iris + gopurs", "purs + gopurs --dev", "purs + gopurs"]
+    y-axis "s" 0 --> 130
+    bar [32.40, 48.17, 64.86, 81.17, 120.91]
+```
 
-- **4.4× to 10.9× faster than the JS compiler host:** across **51 real PureScript repositories** (`b8x` with 2,707 modules + 50 `gopurs-*` libraries, byte-identical output verified 51/51), cold backend compilation drops from **`371.20 s`** (Node/JS) to **`84.55 s`** (Go Release, **`0.23x /JS`**) and **`33.97 s`** (Go `--dev`, **`0.09x /JS`**).
-- **Faster end-to-end than `purs → JS` on a 2,711-module production app (`b8x`):** paired with the Rust [iris](https://github.com/purefunctor/purescript-iris) frontend, `iris + gopurs --dev + go build -N -l` builds a standalone native arm64 executable in **`19.79 s` cold** (vs **`26.23 s`** for unoptimized `purs → JS`, **`0.75x /JS`**) and **`7.68 s`** on a shared-utility cascade edit (vs **`19.61 s`** for `purs → JS`, **`0.39x /JS`**) — **`32.40 s` total** (`0.67x /JS`). Full PBO-optimized Release takes **`35.56 s` cold** (`1.36x /JS`) where `purs-backend-es` on Node runs out of memory past 16 GiB at ~150 s.
-- **Within `1.21x` of single-process Rust (`googoo`) in one-shot disk mode:** on the common `altbak.pub` corpus (`App` & `AppAll`, `GOPURS_DAEMON=0`), `iris + gopurs --dev + go build -N -l` totals **`5.90 s`** vs **`4.86 s`** for `googoo` (**`1.21x`**, `G = 1.21x`, and **`0.98x`** on `AppAll` structural incremental edits) while supporting 100% of PureScript and Go FFI libraries.
+<sub>`b8x` (`Test.Main`, one-shot disk `GOPURS_DAEMON=0`, cold + 3 incremental scenarios). On the same 2,711 modules, `purs-backend-es` OOMs past 16 GiB at ~150 s.</sub>
 
-| Compilation benchmark ([altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#compilation-times)) | Baseline | **gopurs** (Release) | **gopurs `--dev`** |
+| Benchmark | Baseline | **gopurs** Release | **gopurs `--dev`** |
 | --- | ---: | ---: | ---: |
-| [51 projects cold backend](https://github.com/0x000000000000000000001/altbak.pub#-to-go) (`b8x` + 50 `gopurs-*`) | 371.20 s (JS host) | **84.55 s** (`0.23x`, `4.4×` faster) | **33.97 s** (`0.09x`, `10.9×` faster) |
-| [`b8x` 2,711 modules end-to-end](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) — Cold (`iris` + Go) | 26.23 s (`purs → JS`) | **35.56 s** (`1.36x`) | **19.79 s** (**`0.75x`**, faster than JS) |
-| [`b8x` 2,711 modules end-to-end](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) — 4-scenario total (`iris` + Go) | 48.17 s (`purs → JS`) | **64.86 s** (`1.35x`) | **32.40 s** (**`0.67x`**, 33% faster than JS) |
-| [`altbak.pub` `App` & `AppAll` end-to-end](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides) — 6-scenario total (`GOPURS_DAEMON=0`) | 4.86 s (`googoo`) | **7.73 s** (`1.59x`, `G = 1.41x`) | **5.90 s** (**`1.21x`**, `G = 1.21x`) |
-
-### Why gopurs is fast
-
-- **Type-preserving IR (`tcorefn`):** unlike standard PureScript CoreFn, types are not erased — gopurs receives complete ADT layouts (`dataDecls`), type-class dictionaries (`classDecls`), row order, and call-site type instantiations (`TypeApp`), emitting unboxed Go primitives, native structs, and direct specialized calls instead of boxed closures.
-- **Whole-program optimization & pruning:** combines `purescript-backend-optimizer` (inlining, monomorphization, specialization, fusion) with `--main` module/declaration tree-shaking and exact `go/ast` pruning of `gopurs_runtime` (`-72%` to `-96%` runtime lines).
-- **Fast incremental Go builds:** compact binary cache codecs (`GW2`), stat-based input hashing, balanced Go package coalescing, and a `--dev` profile (`go build -gcflags=all="-N -l"`) tailored for rapid iteration.
+| [51 projects cold backend](https://github.com/0x000000000000000000001/altbak.pub#-to-go) (`b8x` + 50 libs) | 371.20 s (Node/JS host) | **84.55 s** (`4.4×`) | **33.97 s** (`10.9×`) |
+| [`b8x` 2,711 mod. cold](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) (`iris` + Go) | 26.23 s (`purs → JS`) | **35.56 s** (`1.36x`) | **19.79 s** (`0.75x`) |
+| [`b8x` 2,711 mod. total](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) (`iris` + Go, 4 scenarios) | 48.17 s (`purs → JS`) | **64.86 s** (`1.35x`) | **32.40 s** (`0.67x`) |
+| [`altbak.pub` end-to-end](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides) (`GOPURS_DAEMON=0`) | 4.86 s (`googoo`) | **7.73 s** (`1.59x`) | **5.90 s** (`1.21x`) |
 
 ## Getting started
 
@@ -92,14 +90,9 @@ npx gopurs --main Main      # Generate Go source and go.mod in output/
 
 ## What gopurs provides
 
-- **Go library support.** The quickstart uses `gopurs-console` to implement
-  `Effect.Console.log` in Go. For your own foreign functions, see the
-  [Go FFI guide](docs/ffi-idiomatic.md). Existing ports and their
-  revisions are listed in the [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
-- **Typed Go generation.** The backend uses PureScript type information when
-  generating records, constructors, type-class dictionaries and specialized functions.
-- **Build profiles.** Release is the default. Use `--dev` to spend less time
-  optimizing while you iterate. Both profiles support incremental builds.
+- **Typed Go generation.** Uses `tcorefn` type information (ADT layouts, type-class shapes, call-site instantiations) to emit unboxed Go structs, primitives and specialized calls.
+- **Whole-program optimization & pruning.** Combines `purescript-backend-optimizer` with `--main` tree-shaking and exact `go/ast` pruning of `gopurs_runtime`.
+- **Fast profiles & Go FFI.** Release is the default; `--dev` (`go build -N -l`) speeds up iteration with incremental binary caches (`GW2`). See the [Go FFI guide](docs/ffi-idiomatic.md) and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
 
 ## Find the right guide
 
@@ -140,12 +133,11 @@ checkout layout, Go overrides, lockfiles and isolated test runs.
 
 ## Benchmarks
 
-Full benchmark tables, hardware details, and archived raw JSON samples are published in the
+Full benchmark tables, hardware details and archived samples live in the
 [altbak.pub README](https://github.com/0x000000000000000000001/altbak.pub#go)
 ([compilation times](https://github.com/0x000000000000000000001/altbak.pub#compilation-times),
 [application benchmarks](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results)).
-The [benchmark protocol](docs/benchmark-protocol.md) explains how to measure compiler time
-and generated-program performance separately.
+See the [benchmark protocol](docs/benchmark-protocol.md) for measurement details.
 
 ## Credits and license
 
