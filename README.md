@@ -16,7 +16,7 @@ See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/
 
 ## Performance
 
-Benchmarked on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full tables in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
+Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full tables in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
 
 ### Runtime
 
@@ -28,15 +28,7 @@ xychart-beta
     bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
 ```
 
-<sub>*`googoo` compiles 103/106 benchmarks; `gopurs` passes 106/106 (`21.52 ms` = `0.92x /C` on the 100 stable benchmarks).</sub>
-
-| Workload | **gopurs** | Baseline | Speedup |
-| --- | ---: | ---: | ---: |
-| [106 PureScript benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** | 23.33 ms (C `-O3`) | **1.04×** (`0.96x /C`) |
-| [106 PureScript benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) | **22.34 ms** | 250.63 ms (`purs` → V8 JS) | **11.2×** (`Q₂ = 24×`) |
-| [Multicore `Parallelism`](https://github.com/0x000000000000000000001/altbak.pub#extended-results) | **655.9 ms** | 14.28 s (Node/V8) | **21.8×** |
-| [Self-hosted compiler (`gopurs-aff`)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) | **8.28 s** | 45.75 s (Node/V8) | **5.5×** |
-| [FrankenPHP ext (`expression-language`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results) | **0.13 ms** | 0.40 ms (PHP / Zend) | **3.0×** |
+<sub>*`googoo` compiles 103/106 benchmarks; `gopurs` passes 106/106 (`0.96x /C`, `11.2×` faster than `purs → JS`). See full tables: [106 micro-benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) · [multicore `Parallelism` (`21.8× /JS`)](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [applications (`5.5×` self-hosted)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [FrankenPHP rewrite (`3.0× /PHP`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results).</sub>
 
 ### Compilation speed
 
@@ -48,14 +40,17 @@ xychart-beta
     bar [32.40, 48.17, 64.86, 81.17, 120.91]
 ```
 
-<sub>`b8x` (`Test.Main`, one-shot disk `GOPURS_DAEMON=0`, cold + 3 incremental scenarios). On the same 2,711 modules, `purs-backend-es` OOMs past 16 GiB at ~150 s.</sub>
+<sub>`b8x` (`Test.Main`, one-shot disk `GOPURS_DAEMON=0`, cold + 3 incremental edits; `purs-backend-es` OOMs past 16 GiB at ~150 s). See full tables: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain) · [51 projects cold backend (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go).</sub>
 
-| Benchmark | Baseline | **gopurs** Release | **gopurs `--dev`** |
-| --- | ---: | ---: | ---: |
-| [51 projects cold backend](https://github.com/0x000000000000000000001/altbak.pub#-to-go) (`b8x` + 50 libs) | 371.20 s (Node/JS host) | **84.55 s** (`4.4×`) | **33.97 s** (`10.9×`) |
-| [`b8x` 2,711 mod. cold](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) (`iris` + Go) | 26.23 s (`purs → JS`) | **35.56 s** (`1.36x`) | **19.79 s** (`0.75x`) |
-| [`b8x` 2,711 mod. total](https://github.com/0x000000000000000000001/altbak.pub#-to-anything) (`iris` + Go, 4 scenarios) | 48.17 s (`purs → JS`) | **64.86 s** (`1.35x`) | **32.40 s** (`0.67x`) |
-| [`altbak.pub` end-to-end](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides) (`GOPURS_DAEMON=0`) | 4.86 s (`googoo`) | **7.73 s** (`1.59x`) | **5.90 s** (`1.21x`) |
+```mermaid
+xychart-beta
+    title "altbak.pub (App & AppAll) — End-to-end compile time vs googoo, 6 scenarios (s, lower is better)"
+    x-axis ["googoo", "iris + gopurs --dev", "iris + gopurs"]
+    y-axis "s" 0 --> 9
+    bar [4.86, 5.90, 7.73]
+```
+
+<sub>One-shot disk (`GOPURS_DAEMON=0`), cold + incremental (`1.21x` total in `--dev`, `0.98x` on `AppAll` structural incremental). See full table: [`gopurs` & `googoo` head-to-head](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides).</sub>
 
 ## Getting started
 
