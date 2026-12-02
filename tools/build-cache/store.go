@@ -991,18 +991,22 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 			}
 		}
 	}
-	directories := make([]string, 0, len(parents))
+	byDepth := map[int][]string{}
+	depths := make([]int, 0, 8)
 	for directory := range parents {
-		directories = append(directories, directory)
-	}
-	sort.Slice(directories, func(i, j int) bool {
-		if len(directories[i]) == len(directories[j]) {
-			return directories[i] < directories[j]
+		depth := strings.Count(directory, string(filepath.Separator))
+		if _, ok := byDepth[depth]; !ok {
+			depths = append(depths, depth)
 		}
-		return len(directories[i]) > len(directories[j])
-	})
-	for _, directory := range directories {
-		if err := syncDirectory(directory); err != nil {
+		byDepth[depth] = append(byDepth[depth], directory)
+	}
+	sort.Slice(depths, func(i, j int) bool { return depths[i] > depths[j] })
+	for _, depth := range depths {
+		level := byDepth[depth]
+		sort.Strings(level)
+		if err := boundedEach(len(level), func(i int) error {
+			return syncDirectory(level[i])
+		}); err != nil {
 			return err
 		}
 	}

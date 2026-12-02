@@ -126,15 +126,30 @@ coerceGoExpr stateRef moduleName expr (TypeStructValue "Data.Maybe.Maybe" source
   let
     sourceSlot = slotType sourceFields 0
     targetArg = slotType typeArgs 0
-    converted = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V0") sourceSlot targetArg
   in
-    rawGo ("func() *" <> fullPath <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn &" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr converted <> "}\n\t\t\t\t}\n\t\t\t\treturn nil\n\t\t\t}()")
+    case expr of
+      GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw { text: "false" } ] ->
+        rawGo ("(*" <> fullPath <> ")(nil)")
+      GoStructValue "Data.Maybe.Maybe" _ [ inner, GoRaw { text: "true" } ] ->
+        let converted = coerceGoExpr stateRef moduleName inner sourceSlot targetArg
+        in rawGo ("(&" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr converted <> "})")
+      _ ->
+        let converted = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V0") sourceSlot targetArg
+        in rawGo ("func() *" <> fullPath <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn &" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr converted <> "}\n\t\t\t\t}\n\t\t\t\treturn nil\n\t\t\t}()")
 coerceGoExpr stateRef moduleName expr (TypeStructValue "Data.Tuple.Tuple" [ s0, s1 ]) (TypeStructPointer { fullName: "Data.Tuple.Tuple", fullPath, typeArgs: [ t0, t1 ] }) =
-  let
-    c0 = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V0") s0 t0
-    c1 = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V1") s1 t1
-  in
-    rawGo ("func() *" <> fullPath <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn &" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr c0 <> ", V1: " <> printGoExpr c1 <> "}\n\t\t\t}()")
+  case expr of
+    GoStructValue "Data.Tuple.Tuple" _ [ e0, e1 ] ->
+      let
+        c0 = coerceGoExpr stateRef moduleName e0 s0 t0
+        c1 = coerceGoExpr stateRef moduleName e1 s1 t1
+      in
+        rawGo ("(&" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr c0 <> ", V1: " <> printGoExpr c1 <> "})")
+    _ ->
+      let
+        c0 = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V0") s0 t0
+        c1 = coerceGoExpr stateRef moduleName (GoSelector (GoVar "_v") "V1") s1 t1
+      in
+        rawGo ("func() *" <> fullPath <> " {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn &" <> fullPath <> "{Rc: 1, V0: " <> printGoExpr c0 <> ", V1: " <> printGoExpr c1 <> "}\n\t\t\t}()")
 coerceGoExpr stateRef moduleName expr source@(TypeStructValue sourceAdt _) target@(TypeStructPointer { fullName: targetAdt }) | sourceAdt == targetAdt =
   -- Native sums also box to Value payloads. Use the coercion above, rather
   -- than interpreting those fields directly as the target's typed arguments.
@@ -191,7 +206,7 @@ boxNativeExpr _ _ expr (TypeNativeArray TypeValue) = boxValueArray expr
 boxNativeExpr _ _ expr (TypeNativeArray TypeInt64) = boxIntArray expr
 boxNativeExpr _ _ expr (TypeNativeArray TypeString) = GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ expr ]
 boxNativeExpr _ _ expr (TypeNativeArray TypeFloat64) = GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ expr ]
-boxNativeExpr stateRef moduleName expr (TypeNativeArray inner) = boxArray (boxGoExpr stateRef moduleName) expr inner
+boxNativeExpr stateRef moduleName expr (TypeNativeArray inner) = boxArray stateRef moduleName (boxGoExpr stateRef moduleName) expr inner
 boxNativeExpr _ _ expr TypeUint32 = rawGo ("gopurs_runtime.Value{Type: 9, IntVal: int64(" <> printGoExpr expr <> "), UnsafePtr: nil}")
 boxNativeExpr _ _ expr (TypeGenericParam _) = expr
 boxNativeExpr stateRef moduleName expr fnTy@(TypeFunc argTypes retType) | Array.length argTypes >= 1 && Array.length argTypes <= 5 =
@@ -255,7 +270,7 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
     _ -> GoUnboxIntArray expr
   TypeNativeArray TypeFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxFloatArray") [ expr ]
   TypeNativeArray TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ expr ]
-  TypeNativeArray inner -> unboxArray (coerceGoExpr stateRef moduleName) expr inner
+  TypeNativeArray inner -> unboxArray stateRef moduleName (coerceGoExpr stateRef moduleName) expr inner
   TypeGenericParam _ -> expr
   TypeFunc argTypes retType | Array.length argTypes >= 1 && Array.length argTypes <= 3 ->
     let
@@ -339,17 +354,21 @@ boxRecordBody boxField fields =
   in
     "\t_ = orig\n\treturn " <> boxedRecord
 
+registerRecordBoxer :: Ref CodegenState -> String -> Array (Tuple String GoType) -> GoExpr
+registerRecordBoxer stateRef moduleName fields =
+  let
+    name = "BoxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
+  in
+    unsafePerformEffect do
+      state <- Ref.read stateRef
+      unless (Map.member name state.recordBoxers) $
+        Ref.modify_ (\s -> s { recordBoxers = Map.insert name fields s.recordBoxers }) stateRef
+      pure (GoRef (SymbolReference (Symbol.generated moduleName name)))
+
 boxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
 boxRecord stateRef moduleName boxField expr fields
   | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
-      let
-        name = "BoxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
-      in
-        unsafePerformEffect do
-          state <- Ref.read stateRef
-          unless (Map.member name state.recordBoxers) $
-            Ref.modify_ (\s -> s { recordBoxers = Map.insert name fields s.recordBoxers }) stateRef
-          pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName name))) [ expr ])
+      GoCall (registerRecordBoxer stateRef moduleName fields) [ expr ]
   | otherwise =
       rawGo ("func() gopurs_runtime.Value {\n\t\t\t\torig := " <> printGoExpr expr <> "\n" <> boxRecordBody boxField fields <> "\n\t\t\t\t}()")
 
@@ -402,12 +421,36 @@ unboxRecord stateRef moduleName coerceField expr fields
       let recordType = goTypeToStr (TypeRecord fields)
       in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody coerceField fields <> "\n\t\t\t\t}()")
 
-boxArray :: (GoExpr -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
-boxArray boxElement expr inner =
+boxArray :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
+boxArray _ _ _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
+  GoCall (GoSelector (GoVar "gopurs_runtime") "BoxStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName) ]
+boxArray stateRef moduleName _ expr (TypeStructPointer pointer)
+  | hasTypedArguments pointer && not (containsGenericParam (TypeStructPointer pointer)) =
+      case boxedPointerType pointer of
+        TypeStructPointer target ->
+          let reboxFn = Rebox.requestRef stateRef moduleName pointer target
+          in GoCall (GoSelector (GoVar "gopurs_runtime") "BoxReboxedStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName), reboxFn ]
+        _ ->
+          rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxGoExpr stateRef moduleName (GoVar "v") (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
+boxArray stateRef moduleName _ expr (TypeRecord fields)
+  | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
+      GoCall (GoSelector (GoVar "gopurs_runtime") "MapBoxSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
+boxArray _ _ boxElement expr inner =
   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxElement (GoVar "v") inner) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 
-unboxArray :: (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
-unboxArray coerceElement expr inner =
+unboxArray :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
+unboxArray _ _ _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
+  GoCall (rawGo ("gopurs_runtime.UnboxStructPtrSlice[" <> pointer.fullPath <> "]")) [ expr ]
+unboxArray stateRef moduleName _ expr (TypeStructPointer pointer)
+  | hasTypedArguments pointer && not (containsGenericParam (TypeStructPointer pointer)) =
+      case boxedPointerType pointer of
+        TypeStructPointer source ->
+          let reboxFn = Rebox.requestRef stateRef moduleName source pointer
+          in GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxReboxedStructPtrSlice") [ expr, reboxFn ]
+        _ ->
+          let arrayType = goTypeToStr (TypeNativeArray (TypeStructPointer pointer))
+          in rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr (coerceGoExpr stateRef moduleName (GoVar "v") TypeValue (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
+unboxArray _ _ coerceElement expr inner =
   let
     arrayType = goTypeToStr (TypeNativeArray inner)
     hoistedRecordFastPath = case inner of

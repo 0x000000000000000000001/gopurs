@@ -6,7 +6,7 @@ import Data.Foldable (any)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.Tuple (Tuple(..))
-import Gopurs.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), goTypeToStr, isPureConstantExpr, recordFieldName, recordLabelUnits)
+import Gopurs.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), goTypeToStr, isAliasGetterExpr, isPureConstantExpr, isStatelessFuncExpr, recordFieldName, recordLabelUnits)
 import Gopurs.Printer.Builder (Out, emit, emitMany, withOut)
 import Gopurs.GoCode (BoundGoCode, renderBoundCode)
 import Gopurs.GoSymbol (GoSymbol, RenderContext, referenceName)
@@ -371,7 +371,13 @@ writeGoDeclVar out { identifier: symbol, expression, goType } =
     identifier = symbol.name
     typeStr = goTypeToStr goType
   in
-    if isPureConstantExpr expression then
+    if (goType == TypeValue && isStatelessFuncExpr expression) || isAliasGetterExpr identifier expression then
+      let
+        out1 = emitMany out [ "func Get_", identifier, "() ", typeStr, " {\n\treturn " ]
+        out2 = writeGoExpr out1 expression
+      in
+        emit out2 "\n}"
+    else if isPureConstantExpr expression then
       let
         out1 = emitMany out [ "var cache_", identifier, " ", typeStr, " = " ]
         out2 = writeGoExpr out1 expression
@@ -459,8 +465,12 @@ declaredSymbols :: GoFile -> Array GoSymbol
 declaredSymbols file = Array.concatMap (Array.concatMap symbols) file.declarationGroups
   where
   symbols = case _ of
-    GoCachedValue { identifier, expression } ->
-      let prefixes = if isPureConstantExpr expression then [ "cache_", "Get_" ] else [ "cache_", "once_", "Get_" ]
+    GoCachedValue { identifier, expression, goType } ->
+      let
+        prefixes =
+          if (goType == TypeValue && isStatelessFuncExpr expression) || isAliasGetterExpr identifier.name expression then [ "Get_" ]
+          else if isPureConstantExpr expression then [ "cache_", "Get_" ]
+          else [ "cache_", "once_", "Get_" ]
       in map (\prefix -> identifier { name = prefix <> identifier.name }) prefixes
     GoStructDecl { name } -> [ name ]
     GoFunctionDecl { name } -> [ name ]

@@ -546,16 +546,23 @@ comparingOrdTag expr =
 boxedWrapper :: ExprContext -> String -> Parameters -> GoType -> GoExpr
 boxedWrapper { codegenStateRef, modNameStr } name params resultType =
   let
-    wrapperParams = map (\(Tuple param _) -> param <> "_box") params
-    call = GoCall (GoRef (SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> name))))
-      (map (\(Tuple param ty) -> coerceGoExpr codegenStateRef modNameStr (GoVar (param <> "_box")) TypeValue ty) params)
-    boxed = boxGoExpr codegenStateRef modNameStr call resultType
+    workerRef = GoRef (SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> name)))
     arity = Array.length params
-    wrapperName = if arity == 1 then "gopurs_runtime.Func" else "gopurs_runtime.Func" <> show arity
+    funcMethod = if arity == 1 then "Func" else "Func" <> show arity
+    allBoxed = resultType == TypeValue && all (\(Tuple _ ty) -> ty == TypeValue) params
   in
-    if arity <= 10 then
-      GoCall (GoVar wrapperName) [ GoFuncLit (map (\param -> Tuple param TypeValue) wrapperParams) [] boxed TypeValue ]
-    else Array.foldr
-      (\param inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-        [ GoFuncLit [ Tuple param TypeValue ] [] inner TypeValue ])
-      boxed wrapperParams
+    if arity >= 1 && arity <= 10 && allBoxed then
+      GoCall (GoSelector (GoVar "gopurs_runtime") funcMethod) [ workerRef ]
+    else
+      let
+        wrapperParams = map (\(Tuple param _) -> param <> "_box") params
+        call = GoCall workerRef
+          (map (\(Tuple param ty) -> coerceGoExpr codegenStateRef modNameStr (GoVar (param <> "_box")) TypeValue ty) params)
+        boxed = boxGoExpr codegenStateRef modNameStr call resultType
+      in
+        if arity <= 10 then
+          GoCall (GoSelector (GoVar "gopurs_runtime") funcMethod) [ GoFuncLit (map (\param -> Tuple param TypeValue) wrapperParams) [] boxed TypeValue ]
+        else Array.foldr
+          (\param inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+            [ GoFuncLit [ Tuple param TypeValue ] [] inner TypeValue ])
+          boxed wrapperParams

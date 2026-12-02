@@ -1469,9 +1469,9 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 				if hasCache && hasOnce {
 					graph.unite(id, cache)
 					graph.unite(id, once)
-					if worker, ok := graph.bySymbol[SourceSymbol{unit.input.Owner, "Call_" + suffix}]; ok {
-						graph.unite(id, worker)
-					}
+				}
+				if worker, ok := graph.bySymbol[SourceSymbol{unit.input.Owner, "Call_" + suffix}]; ok {
+					graph.unite(id, worker)
 				}
 			}
 		}

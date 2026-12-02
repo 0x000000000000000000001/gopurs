@@ -176,9 +176,83 @@ func (operation *ffiAffOperation) stop(reason Value) <-chan struct{} {
 
 var StructGetters = map[int64]func(unsafe.Pointer, string) Value{}
 
+type valueDictLayout struct {
+	Rc uint32
+	V0 Value
+}
+
+const (
+	valueDictBaseOffset  = unsafe.Offsetof(valueDictLayout{}.V0)
+	valueDictFieldStride = unsafe.Sizeof(Value{})
+)
+
+type valueDictMeta struct {
+	name   string
+	fields []string
+}
+
+var StructValueDicts = map[int64]valueDictMeta{}
+
+func BoxStructPtrSlice[T any](arr []*T, tag int64) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(v)}
+	}
+	return Array(boxed)
+}
+
+func UnboxStructPtrSlice[T any](v Value) []*T {
+	arr := ArrayValues(v)
+	out := make([]*T, len(arr))
+	for i, elem := range arr {
+		out[i] = CoerceToStruct[T](elem)
+	}
+	return out
+}
+
+func BoxReboxedStructPtrSlice[Src any, Dst any](arr []*Src, tag int64, rebox func(*Src) *Dst) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(rebox(v))}
+	}
+	return Array(boxed)
+}
+
+func UnboxReboxedStructPtrSlice[Src any, Dst any](v Value, rebox func(*Src) *Dst) []*Dst {
+	arr := ArrayValues(v)
+	out := make([]*Dst, len(arr))
+	for i, elem := range arr {
+		out[i] = rebox(CoerceToStruct[Src](elem))
+	}
+	return out
+}
+
+func MapBoxSlice[T any](arr []T, fn func(T) Value) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = fn(v)
+	}
+	return Array(boxed)
+}
+
+func RegisterValueDict(tag int64, name string, fields ...string) {
+	StructValueDicts[tag] = valueDictMeta{name: name, fields: fields}
+}
+
+func readValueDictField(ptr unsafe.Pointer, name string, fields []string, key string) Value {
+	for i, f := range fields {
+		if f == key {
+			return *(*Value)(unsafe.Add(ptr, valueDictBaseOffset+uintptr(i)*valueDictFieldStride))
+		}
+	}
+	panic("Key not found in dictionary " + name + ": " + key)
+}
+
 type structGetterSlot struct {
-	tag int64
-	fn  func(unsafe.Pointer, string) Value
+	tag    int64
+	fn     func(unsafe.Pointer, string) Value
+	name   string
+	fields []string
 }
 
 var structGetterFast [2048]atomic.Pointer[structGetterSlot]
@@ -1986,11 +2060,18 @@ func RecordGet(obj Value, key string) Value {
 	case TypeConstructor:
 		slotIdx := uint64(obj.IntVal) & 2047
 		if slot := structGetterFast[slotIdx].Load(); slot != nil && slot.tag == obj.IntVal {
-			return slot.fn(obj.UnsafePtr, key)
+			if slot.fn != nil {
+				return slot.fn(obj.UnsafePtr, key)
+			}
+			return readValueDictField(obj.UnsafePtr, slot.name, slot.fields, key)
 		}
 		if getter, ok := StructGetters[obj.IntVal]; ok {
 			structGetterFast[slotIdx].Store(&structGetterSlot{tag: obj.IntVal, fn: getter})
 			return getter(obj.UnsafePtr, key)
+		}
+		if meta, ok := StructValueDicts[obj.IntVal]; ok {
+			structGetterFast[slotIdx].Store(&structGetterSlot{tag: obj.IntVal, name: meta.name, fields: meta.fields})
+			return readValueDictField(obj.UnsafePtr, meta.name, meta.fields, key)
 		}
 	}
 	strVal := ""

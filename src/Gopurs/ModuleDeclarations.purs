@@ -35,31 +35,44 @@ constructors { sharedRecords, pointerAdtPaths, enumAdts, elidedCtors, classDecls
             Nothing -> [ structDecl ]
             Just info ->
               let
-                typeParamsGetter = if Array.null decl.vars then "" else "[" <> String.joinWith ", " (map (const "gopurs_runtime.Value") decl.vars) <> "]"
-                cases = Array.mapWithIndex
-                  (\i f ->
-                    let
-                      field = "c.V" <> show i
-                      -- Enum fields store constructor tags; Value / generic slots
-                      -- are already gopurs_runtime.Value in the erased getter cast.
-                      boxed = case Array.index goFieldTypes i of
-                        Just TypeValue -> field
-                        Just (TypeGenericParam _) -> field
-                        Just TypeUint32 -> "gopurs_runtime.Value{Type: 9, IntVal: int64(" <> field <> ")}"
-                        Just TypeInt64 -> "gopurs_runtime.Int(" <> field <> ")"
-                        Just TypeFloat64 -> "gopurs_runtime.Float(" <> field <> ")"
-                        Just TypeString -> "gopurs_runtime.Str(" <> field <> ")"
-                        Just TypeBool -> "gopurs_runtime.Bool(" <> field <> ")"
-                        _ -> "gopurs_runtime.Box(" <> field <> ")"
-                    in
-                      "\t\tcase \"" <> f.name <> "\": return " <> boxed)
-                  info.fields
                 pkgNameStr = String.replaceAll (Pattern ".") (Replacement "_") (unwrap mod.name)
                 baseStructName = (constructorNames pkgNameStr ctor.name).baseStructName
                 hashStr = hashString baseStructName
-                -- The registration body remains an opaque fragment with its
-                -- runtime/unsafe dependencies; its declaration is structured.
-                body = rawGo ("\tgopurs_runtime.StructGetters[" <> hashStr <> "] = func(ptr unsafe.Pointer, key string) gopurs_runtime.Value {\n\t\tc := (*" <> structName <> typeParamsGetter <> ")(ptr)\n\t\t_ = c\n\t\tswitch key {\n" <> String.joinWith "\n" cases <> "\n\t\tdefault: panic(\"Key not found in dictionary " <> structName <> ": \" + key)\n\t\t}\n\t}")
+                allValueFields = Array.all (\ty -> case ty of
+                  TypeValue -> true
+                  TypeGenericParam _ -> true
+                  _ -> false) goFieldTypes
+                body = if allValueFields then
+                  let
+                    fieldArgs = map (\f -> "\"" <> f.name <> "\"") info.fields
+                    argsList = String.joinWith ", " ([ hashStr, "\"" <> structName <> "\"" ] <> fieldArgs)
+                  in
+                    rawGo ("\tgopurs_runtime.RegisterValueDict(" <> argsList <> ")")
+                else
+                  let
+                    typeParamsGetter = if Array.null decl.vars then "" else "[" <> String.joinWith ", " (map (const "gopurs_runtime.Value") decl.vars) <> "]"
+                    cases = Array.mapWithIndex
+                      (\i f ->
+                        let
+                          field = "c.V" <> show i
+                          -- Enum fields store constructor tags; Value / generic slots
+                          -- are already gopurs_runtime.Value in the erased getter cast.
+                          boxed = case Array.index goFieldTypes i of
+                            Just TypeValue -> field
+                            Just (TypeGenericParam _) -> field
+                            Just TypeUint32 -> "gopurs_runtime.Value{Type: 9, IntVal: int64(" <> field <> ")}"
+                            Just TypeInt64 -> "gopurs_runtime.Int(" <> field <> ")"
+                            Just TypeFloat64 -> "gopurs_runtime.Float(" <> field <> ")"
+                            Just TypeString -> "gopurs_runtime.Str(" <> field <> ")"
+                            Just TypeBool -> "gopurs_runtime.Bool(" <> field <> ")"
+                            _ -> "gopurs_runtime.Box(" <> field <> ")"
+                        in
+                          "\t\tcase \"" <> f.name <> "\": return " <> boxed)
+                      info.fields
+                  in
+                    -- The registration body remains an opaque fragment with its
+                    -- runtime/unsafe dependencies; its declaration is structured.
+                    rawGo ("\tgopurs_runtime.StructGetters[" <> hashStr <> "] = func(ptr unsafe.Pointer, key string) gopurs_runtime.Value {\n\t\tc := (*" <> structName <> typeParamsGetter <> ")(ptr)\n\t\t_ = c\n\t\tswitch key {\n" <> String.joinWith "\n" cases <> "\n\t\tdefault: panic(\"Key not found in dictionary " <> structName <> ": \" + key)\n\t\t}\n\t}")
               in
                 [ structDecl, GoInitDecl (generated modNameStr ("register/" <> structName)) body ])
       decl.constructors)

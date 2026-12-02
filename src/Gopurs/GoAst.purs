@@ -8,7 +8,7 @@ import Data.String as String
 import Data.String (Pattern(..), Replacement(..))
 import PureScript.Backend.Optimizer.CoreFn (ModuleName)
 import Gopurs.GoCode (GoCode, opaqueCode)
-import Gopurs.GoSymbol (GoReference, GoSymbol, generated)
+import Gopurs.GoSymbol (GoReference(..), GoSymbol, generated)
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Data.Array as Array
@@ -313,3 +313,43 @@ isPureConstantExpr = case _ of
       (map fromEnum (CodePoints.toCodePointArray text)) && case Array.head (map fromEnum (CodePoints.toCodePointArray text)) of
         Just first -> (first >= 48 && first <= 57) || first == 45
         Nothing -> false
+
+-- Top-level stateless gopurs_runtime.Func..Func10 expressions wrap a package-level
+-- function or non-capturing function literal stored in static .rodata. They
+-- allocate zero heap memory and return an identical function pointer on every
+-- call, so they need neither var cache_ nor sync.Once.
+isStatelessFuncExpr :: GoExpr -> Boolean
+isStatelessFuncExpr = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ arg ] | isRuntimeFuncName fn -> isStaticFuncArg arg
+  GoCall (GoVar name) [ arg ] | isQualifiedRuntimeFuncName name -> isStaticFuncArg arg
+  _ -> false
+  where
+  isRuntimeFuncName = case _ of
+    "Func" -> true
+    "Func2" -> true
+    "Func3" -> true
+    "Func4" -> true
+    "Func5" -> true
+    "Func6" -> true
+    "Func7" -> true
+    "Func8" -> true
+    "Func9" -> true
+    "Func10" -> true
+    _ -> false
+  isQualifiedRuntimeFuncName name = case String.stripPrefix (Pattern "gopurs_runtime.") name of
+    Just rest -> isRuntimeFuncName rest
+    Nothing -> false
+  isStaticFuncArg = case _ of
+    GoRef _ -> true
+    GoFuncLit _ _ _ _ -> true
+    GoFuncBlock _ _ _ -> true
+    _ -> false
+
+-- A top-level getter whose body is just a zero-arg call to another Get_* getter
+-- needs no cache_ var or sync.Once: the target getter already caches or computes
+-- the value directly.
+isAliasGetterExpr :: String -> GoExpr -> Boolean
+isAliasGetterExpr selfIdentifier = case _ of
+  GoCall (GoRef (SymbolReference sym)) [] ->
+    String.take 4 sym.name == "Get_" && sym.name /= ("Get_" <> selfIdentifier)
+  _ -> false

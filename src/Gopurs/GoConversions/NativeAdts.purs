@@ -142,9 +142,16 @@ unboxableADTs = Map.fromFoldable
       , boxExpr: \boxSlot types expr ->
           let
             slot = nativeSlot (slotType types 0)
-            payload = boxSlot (GoSelector (GoVar "_v") "V0") slot
+            justTag = hashString "Data_Data_Maybe_Just"
           in
-            rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> hashString "Data_Data_Maybe_Just" <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr payload <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> hashString "Data_Data_Maybe_Just" <> "}\n\t\t\t}()")
+            case expr of
+              GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw { text: "false" } ] ->
+                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> "}")
+              GoStructValue "Data.Maybe.Maybe" _ [ inner, GoRaw { text: "true" } ] ->
+                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr (boxSlot inner slot) <> "})}")
+              _ ->
+                let payload = boxSlot (GoSelector (GoVar "_v") "V0") slot
+                in rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr payload <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> "}\n\t\t\t}()")
       , unboxExpr: \unboxSlot types expr ->
           let
             slot = nativeSlot (slotType types 0)
@@ -162,10 +169,17 @@ unboxableADTs = Map.fromFoldable
       , boxExpr: \boxSlot types expr ->
           let
             signature = [ nativeSlot (slotType types 0), nativeSlot (slotType types 1) ]
-            v0 = boxSlot (GoSelector (GoVar "_v") "V0") (slotType signature 0)
-            v1 = boxSlot (GoSelector (GoVar "_v") "V1") (slotType signature 1)
+            tupleTag = hashString "Data_Data_Tuple_Tuple"
           in
-            rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> hashString "Data_Data_Tuple_Tuple" <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v0 <> ", V1: " <> printGoExpr v1 <> "})}\n\t\t\t}()")
+            case expr of
+              GoStructValue "Data.Tuple.Tuple" _ [ e0, e1 ] ->
+                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> tupleTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e0 (slotType signature 0)) <> ", V1: " <> printGoExpr (boxSlot e1 (slotType signature 1)) <> "})}")
+              _ ->
+                let
+                  v0 = boxSlot (GoSelector (GoVar "_v") "V0") (slotType signature 0)
+                  v1 = boxSlot (GoSelector (GoVar "_v") "V1") (slotType signature 1)
+                in
+                  rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> tupleTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v0 <> ", V1: " <> printGoExpr v1 <> "})}\n\t\t\t}()")
       , unboxExpr: \unboxSlot types expr ->
           let
             signature = [ nativeSlot (slotType types 0), nativeSlot (slotType types 1) ]
@@ -198,10 +212,20 @@ unboxableADTs = Map.fromFoldable
           let
             left = nativeSlot (slotType types 0)
             right = nativeSlot (slotType types 1)
-            v0 = boxSlot (GoSelector (GoVar "_v") "V0") left
-            v1 = boxSlot (GoSelector (GoVar "_v") "V1") right
+            rightTag = hashString "Data_Data_Either_Right"
+            leftTag = hashString "Data_Data_Either_Left"
           in
-            rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V2 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> hashString "Data_Data_Either_Right" <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v1 <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> hashString "Data_Data_Either_Left" <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v0 <> "})}\n\t\t\t}()")
+            case expr of
+              GoStructValue "Data.Either.Either" _ [ e0, _, GoRaw { text: "false" } ] ->
+                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> leftTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e0 left) <> "})}")
+              GoStructValue "Data.Either.Either" _ [ _, e1, GoRaw { text: "true" } ] ->
+                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> rightTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e1 right) <> "})}")
+              _ ->
+                let
+                  v0 = boxSlot (GoSelector (GoVar "_v") "V0") left
+                  v1 = boxSlot (GoSelector (GoVar "_v") "V1") right
+                in
+                  rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V2 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> rightTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v1 <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> leftTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v0 <> "})}\n\t\t\t}()")
       , unboxExpr: \unboxSlot types expr ->
           let
             left = nativeSlot (slotType types 0)

@@ -59,17 +59,23 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
       Nothing -> translate bindingContext (nextId + 1) realBinding
     bodyContext = context { depth = (depth + 1), bound = newBound, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
     executedBody = ImmediateEffectBranches.emit translate bodyContext resBinding.nextId body
+    opaqueBody = case executedBody of
+      Just _ -> false
+      Nothing -> not (isEffectNode body)
     resBody = case executedBody of
       Just result -> result
-      Nothing -> translate bodyContext resBinding.nextId body
+      Nothing ->
+        let effectiveBodyCtx = if opaqueBody then bodyContext { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyContext
+        in translate effectiveBodyCtx resBinding.nextId body
     bindingExpr = case executedBinding of
       Just _ -> boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType
       Nothing -> if wasStripped then boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType else executeIfOpaque realBinding (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType)
     bodyExpr = case executedBody of
       Just _ -> resBody.expr
-      Nothing -> executeIfOpaque body resBody.expr
+      Nothing -> if opaqueBody then executeIfOpaque body (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) else resBody.expr
+    bodyType = if opaqueBody then TypeValue else resBody.exprType
   in
-    { stmts: resBinding.stmts <> StmtLeaf (GoAssign name bindingExpr) <> resBody.stmts, expr: bodyExpr, exprType: resBody.exprType, nextId: resBody.nextId }
+    { stmts: resBinding.stmts <> StmtLeaf (GoAssign name bindingExpr) <> resBody.stmts, expr: bodyExpr, exprType: bodyType, nextId: resBody.nextId }
 
 pureValue :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 pureValue translate context@{ depth, mbExpectedExprType } nextId binding =

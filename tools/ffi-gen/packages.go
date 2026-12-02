@@ -184,9 +184,9 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 				if hasCache && hasOnce {
 					graph.unite(id, cache)
 					graph.unite(id, once)
-					if worker, ok := graph.bySymbol[SourceSymbol{unit.input.Owner, "Call_" + suffix}]; ok {
-						graph.unite(id, worker)
-					}
+				}
+				if worker, ok := graph.bySymbol[SourceSymbol{unit.input.Owner, "Call_" + suffix}]; ok {
+					graph.unite(id, worker)
 				}
 			}
 		}

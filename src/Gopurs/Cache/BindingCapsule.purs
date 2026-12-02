@@ -74,7 +74,7 @@ encode context reader current entries
   | otherwise = case rows of
       Nothing -> pure Nothing
       Just coverage -> do
-        payload <- Wire.write (Map.mapMaybe identity entries)
+        payload <- Wire.writeV2 (Map.mapMaybe identity entries)
         let envelope =
               { codec, context, reader
               , anchors: Array.sortBy (\a b -> Wire.compareKey a.owner b.owner) $ Array.mapMaybe

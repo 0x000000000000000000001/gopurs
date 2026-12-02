@@ -372,6 +372,24 @@ func TestWireArtifacts(t *testing.T) {
 	if err := validateWire([]byte(valid)); err != nil {
 		t.Fatal(err)
 	}
+	// GW2 binary-ASCII wire validation: 0='!', 1='#', 2='$', 3='%', 4='&'
+	// 2 strings: a1"a", h1"d800"; 4 nodes: U, T, S0, R1(0->1), C0(1->3); 1 type: 0; root: 4
+	validV2 := "GW2\n$a#ah#d800'UTS!R#!#C!#$#!&"
+	if err := validateWire([]byte(validV2)); err != nil {
+		t.Fatalf("rejected valid GW2: %v", err)
+	}
+	for _, invalidV2 := range []string{
+		"GW2\n",
+		"GW2\n!#U!!extra",
+		"GW2\n#h#0061#U!!",  // non-canonical hex for printable ASCII 'a'
+		"GW2\n#a!#C!!!#!#",  // empty ctor tag
+		"GW2\n!$A#!#!#",     // self-referencing node 0
+		"GW2\n#a#a#U!R$!!#!#", // duplicate record field
+	} {
+		if validateWire([]byte(invalidV2)) == nil {
+			t.Fatalf("accepted invalid GW2: %q", invalidV2)
+		}
+	}
 	for _, invalid := range []string{`null`, `["unknown"]`, `["string","d80"]`, `["string",4]`, `["int",42]`, `["int","01"]`, `["number","NaN"]`, `["int","9223372036854775808"]`, `["ctor","",[]]`, `["record",[["0061",["unit"]],["0061",["unit"]]]]`, `["array",{}]`} {
 		if validateWire([]byte(invalid)) == nil {
 			t.Fatalf("accepted invalid wire: %s", invalid)

@@ -1,5 +1,6 @@
 module Gopurs.GoConversions.Rebox
   ( request
+  , requestRef
   , generate
   , functionName
   , CoerceField
@@ -38,9 +39,13 @@ functionName moduleName source target =
 -- The converter has already established equal runtime constructor identities.
 -- Requesting a helper records the directed pair; it does not render fields yet.
 request :: Ref CodegenState -> String -> GoExpr -> StructPointer -> StructPointer -> GoExpr
-request stateRef moduleName expr source target = unsafePerformEffect do
+request stateRef moduleName expr source target =
+  GoCall (requestRef stateRef moduleName source target) [ expr ]
+
+requestRef :: Ref CodegenState -> String -> StructPointer -> StructPointer -> GoExpr
+requestRef stateRef moduleName source target = unsafePerformEffect do
   registerPair stateRef (TypeStructPointer source) (TypeStructPointer target)
-  pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName (functionName moduleName source target)))) [ expr ])
+  pure (GoRef (SymbolReference (Symbol.generated moduleName (functionName moduleName source target))))
 
 registerPair :: Ref CodegenState -> GoType -> GoType -> Effect Unit
 registerPair stateRef source target = do

@@ -96,7 +96,7 @@ hashModuleBindings :: Set String -> Module Ann -> Effect (Array NamedHash)
 hashModuleBindings keep (Module mod) =
   let decls = map (map locationless) mod.decls
   in traverse (\binding@(Binding _ ident _) -> do
-    hash <- Wire.hash <$> Wire.write binding
+    hash <- Wire.hashV2 binding
     pure { name: unwrap mod.name <> "." <> unwrap ident, hash })
     (Array.filter (\(Binding _ ident _) -> Set.member (unwrap mod.name <> "." <> unwrap ident) keep) (Array.concatMap flatten decls))
   where
@@ -108,9 +108,9 @@ moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) 
   let decls = map (map locationless) mod.decls
   let flatDecls = Array.concatMap flatten decls
   let canonical = Module (mod { span = emptySpan, imports = map (map locationless) mod.imports, decls = map shapeBind decls })
-  shape <- Wire.hash <$> Wire.write canonical
+  shape <- Wire.hashV2 canonical
   bindings <- traverse (\binding@(Binding _ ident _) -> do
-    hash <- Wire.hash <$> Wire.write binding
+    hash <- Wire.hashV2 binding
     pure { name: unwrap mod.name <> "." <> unwrap ident, hash }) (Array.filter (\(Binding _ ident _) -> keep (unwrap mod.name <> "." <> unwrap ident)) flatDecls)
   let
     exported = Set.fromFoldable mod.exports
@@ -129,8 +129,8 @@ moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) 
       , sharedPairs: Set.toUnfoldable (collectSharedContainerPairs [ origMod ]) :: Array (Array ExprType)
       , sharedRecords: moduleRecordObservations origMod
       }
-  metaHash <- Wire.hash <$> Wire.write metaRecord
-  barrierHash <- Wire.hash <$> Wire.write (moduleExportedBarriers origMod)
+  metaHash <- Wire.hashV2 metaRecord
+  barrierHash <- Wire.hashV2 (moduleExportedBarriers origMod)
   pure { name: unwrap mod.name, shape, bindings, metaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
   where
   flatten (NonRec binding) = [ binding ]

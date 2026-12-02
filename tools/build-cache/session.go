@@ -237,10 +237,40 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 			return nil
 		}
 		result.Status = "closed"
-		return os.RemoveAll(stage)
+		return removeAllParallel(stage)
 	default:
 		return fmt.Errorf("unknown driver cache operation")
 	}
+}
+
+func removeAllParallel(root string) error {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return os.RemoveAll(root)
+	}
+	var targets []string
+	for _, entry := range entries {
+		child := filepath.Join(root, entry.Name())
+		if entry.IsDir() && (entry.Name() == "prior" || entry.Name() == "modules" || entry.Name() == "workspace") {
+			sub, subErr := os.ReadDir(child)
+			if subErr == nil && len(sub) > 0 {
+				for _, s := range sub {
+					targets = append(targets, filepath.Join(child, s.Name()))
+				}
+				continue
+			}
+		}
+		targets = append(targets, child)
+	}
+	if len(targets) > 1 {
+		_ = boundedEach(len(targets), func(i int) error {
+			return os.RemoveAll(targets[i])
+		})
+	}
+	return os.RemoveAll(root)
 }
 
 func readSessionParts(stage string, state buildSession, req SessionRequest, result *SessionResponse) error {

@@ -154,7 +154,7 @@ preloadProjection jobs directives encodedSeed = case hush (jsonParser encodedSee
   Nothing -> pure Nothing
   Just (seed :: { root :: String, cacheRoot :: String, context :: String }) -> do
     captured <- readCapturedProof seed.cacheRoot
-    directivesKey <- liftEffect (Wire.hash <$> Wire.write directives)
+    directivesKey <- liftEffect (Wire.hashV2 directives)
     case captured of
       Just saved | saved.value.schema == proofSchema && saved.value.context == seed.context
         && saved.value.directives == directivesKey -> do
@@ -230,7 +230,7 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
   frozen <- readFrozenHashes session
   committed <- snapshotStamp (session.stage <> "/prior/manifest.json")
   currentStamp <- snapshotStamp (session.stage <> "/session.json")
-  directivesKey <- liftEffect (Wire.hash <$> Wire.write directives)
+  directivesKey <- liftEffect (Wire.hashV2 directives)
   case saved, frozen, committed, currentStamp of
     Just captured@{ value: old }, Just sourceHashes, Just stamp, Just current
       | old.schema == proofSchema && old.context == session.context && old.directives == directivesKey && old.snapshot == stamp -> do
@@ -883,7 +883,7 @@ publishPersistentImpl session jobs cache = do
     Nothing -> pure unit
     Just snapshot -> do
       void $ attempt (FS.mkdir (directory session.cacheRoot))
-      directives <- liftEffect (Wire.hash <$> Wire.write cache.prepared.directives)
+      directives <- liftEffect (Wire.hashV2 cache.prepared.directives)
       previousProof <- case cache.proof of
         Just _ -> pure Nothing
         Nothing -> readProof session.cacheRoot
@@ -904,7 +904,7 @@ publishPersistentImpl session jobs cache = do
             if Map.isEmpty cache.updatedPayloads then pure proof.payloads
             else do
               written <- mapPreparationJobs jobs (\(Tuple name values) -> do
-                encoded <- liftEffect (Wire.write (map (map normalizeInstantiation) values))
+                encoded <- liftEffect (Wire.writeV2 (map (map normalizeInstantiation) values))
                 let hash = Wire.hash encoded
                 writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
                 pure { name, hash }) (Map.toUnfoldable cache.updatedPayloads :: Array _)
@@ -920,7 +920,7 @@ publishPersistentImpl session jobs cache = do
               Just proj -> do
                 fragments <- Metrics.measure "prepare projection fragments" \_ ->
                   mapPreparationJobs jobs (\fragment -> do
-                    encoded <- liftEffect (Wire.write fragment)
+                    encoded <- liftEffect (Wire.writeV2 fragment)
                     let hash = Wire.hash encoded
                     writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
                     pure hash) (Projection.split proj)
@@ -964,14 +964,14 @@ publishPersistentImpl session jobs cache = do
               (\groups (Tuple name values) -> Map.insertWith Map.union (owner name) (Map.singleton name values) groups)
               Map.empty (Map.toUnfoldable cache.mono.instantiations :: Array _)
           payloads <- Metrics.measure "prepare specialization payloads" \_ -> mapPreparationJobs jobs (\(Tuple name values) -> do
-            encoded <- liftEffect (Wire.write (map (map normalizeInstantiation) values))
+            encoded <- liftEffect (Wire.writeV2 (map (map normalizeInstantiation) values))
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure { name, hash }) (Map.toUnfoldable grouped :: Array _)
           interfaces <- Metrics.measure "prepare source interfaces" \_ ->
             liftEffect (Map.fromFoldable <$> traverse (\mod@(Module value) -> Tuple (unwrap value.name) <$> moduleInterface mod) (Array.fromFoldable cache.sourceModules))
           projection <- Metrics.measure "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
-            encoded <- liftEffect (Wire.write fragment)
+            encoded <- liftEffect (Wire.writeV2 fragment)
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure hash) (Projection.split
@@ -1006,7 +1006,7 @@ publishCapsule session jobs cache state = case cache.metadataDemandKeys, cache.m
     else do
       -- Join all encoders before writing any object or publishing its proof.
       -- Wire's mutable encoder state belongs to each independent invocation.
-      encoded <- mapPreparationJobs jobs (liftEffect <<< Wire.write)
+      encoded <- mapPreparationJobs jobs (liftEffect <<< Wire.writeV2)
         (ProjectionCapsule.create coverage projection)
       fragments <- traverse (\text -> do
         let digest = Wire.hash text

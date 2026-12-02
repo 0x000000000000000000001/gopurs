@@ -180,7 +180,7 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
       Nothing -> pure unit
       Just file -> do
         hashes <- liftEffect $ traverse (\(Module m) -> do
-          digest <- Wire.hash <$> Wire.write (Module m)
+          digest <- Wire.hashV2 (Module m)
           pure (unwrap m.name <> " " <> digest)) (Array.fromFoldable modules)
         FS.writeTextFile UTF8 file (Data.String.joinWith "\n" hashes <> "\n")
     rawSourceHashes <- case knownHashes of

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -337,9 +338,11 @@ func validateReadOwners(data []byte) error {
 // Lossless wire values have explicit, stable tags. Strings are UTF-16 code units
 // (including isolated surrogates); Numbers are IEEE-754 bits, preserving -0/NaN.
 // Domain codecs must additionally validate their named constructors before use.
-// Zero-allocation streaming validator over raw JSON bytes; falls back to
-// json.Unmarshal only if an unusual JSON string escape is present.
+// Accepts both compact GW2 binary-ASCII wire artifacts and legacy JSON v1 wire.
 func validateWire(data []byte) error {
+	if len(data) >= 4 && data[0] == 'G' && data[1] == 'W' && data[2] == '2' && data[3] == '\n' {
+		return validateWireV2(data)
+	}
 	p := wireParser{b: data}
 	ok, syntaxErr := p.value(0)
 	if syntaxErr {
@@ -355,6 +358,229 @@ func validateWire(data []byte) error {
 	p.skipWS()
 	if p.i != len(p.b) {
 		return validateWireSlow(data)
+	}
+	return nil
+}
+
+var gw2DecodeTable = func() [128]int8 {
+	var t [128]int8
+	for i := range t {
+		t[i] = -1
+	}
+	const alpha = "!#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+	for i := 0; i < len(alpha); i++ {
+		t[alpha[i]] = int8(i)
+	}
+	return t
+}()
+
+func validateWireV2(data []byte) error {
+	pos := 4
+	n := len(data)
+	readUVarint := func() (uint32, bool) {
+		var val uint64
+		var mult uint64 = 1
+		digits := 0
+		for {
+			if pos >= n {
+				return 0, false
+			}
+			b := data[pos]
+			pos++
+			if b >= 128 {
+				return 0, false
+			}
+			d := gw2DecodeTable[b]
+			if d < 0 {
+				return 0, false
+			}
+			if d < 46 {
+				if digits > 0 && d == 0 {
+					return 0, false
+				}
+				val += uint64(d) * mult
+				if val > 0xffffffff {
+					return 0, false
+				}
+				return uint32(val), true
+			}
+			val += uint64(d-46) * mult
+			if val > 0xffffffff || digits >= 5 {
+				return 0, false
+			}
+			mult *= 46
+			digits++
+		}
+	}
+	readCount := func() (int, bool) {
+		v, ok := readUVarint()
+		if !ok || v > 0x7fffffff {
+			return 0, false
+		}
+		return int(v), true
+	}
+	numStrings, ok := readCount()
+	if !ok {
+		return fmt.Errorf("wire-v2-strings")
+	}
+	type span struct{ start, end int }
+	strSpans := make([]span, numStrings)
+	for s := 0; s < numStrings; s++ {
+		if pos >= n {
+			return fmt.Errorf("wire-v2-string-tag")
+		}
+		tag := data[pos]
+		pos++
+		switch tag {
+		case 'a':
+			length, ok := readCount()
+			if !ok || pos+length > n {
+				return fmt.Errorf("wire-v2-ascii-len")
+			}
+			for j := 0; j < length; j++ {
+				b := data[pos+j]
+				if b < 0x20 || b > 0x7e {
+					return fmt.Errorf("wire-v2-ascii-byte")
+				}
+			}
+			strSpans[s] = span{pos, pos + length}
+			pos += length
+		case 'h':
+			units, ok := readCount()
+			if !ok || units > (n-pos)/4 {
+				return fmt.Errorf("wire-v2-hex-len")
+			}
+			allPrintableASCII := true
+			for j := 0; j < units; j++ {
+				var u uint16
+				for k := 0; k < 4; k++ {
+					b := data[pos+j*4+k]
+					var nibble uint16
+					switch {
+					case b >= '0' && b <= '9':
+						nibble = uint16(b - '0')
+					case b >= 'a' && b <= 'f':
+						nibble = uint16(b-'a') + 10
+					default:
+						return fmt.Errorf("wire-v2-hex-char")
+					}
+					u = (u << 4) | nibble
+				}
+				if u < 0x20 || u > 0x7e {
+					allPrintableASCII = false
+				}
+			}
+			if allPrintableASCII {
+				return fmt.Errorf("wire-v2-hex-noncanonical")
+			}
+			strSpans[s] = span{pos, pos + units*4}
+			pos += units * 4
+		default:
+			return fmt.Errorf("wire-v2-string-kind")
+		}
+	}
+	numNodes, ok := readCount()
+	if !ok {
+		return fmt.Errorf("wire-v2-nodes")
+	}
+	var recFields []int
+	for i := 0; i < numNodes; i++ {
+		if pos >= n {
+			return fmt.Errorf("wire-v2-node-tag")
+		}
+		tag := data[pos]
+		pos++
+		switch tag {
+		case 'U', 'F', 'T':
+		case 'I':
+			if _, ok := readUVarint(); !ok {
+				return fmt.Errorf("wire-v2-int")
+			}
+		case 'N':
+			if pos+16 > n {
+				return fmt.Errorf("wire-v2-num-len")
+			}
+			for j := 0; j < 16; j++ {
+				b := data[pos+j]
+				if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) {
+					return fmt.Errorf("wire-v2-num-hex")
+				}
+			}
+			pos += 16
+		case 'S':
+			idx, ok := readCount()
+			if !ok || idx >= numStrings {
+				return fmt.Errorf("wire-v2-str-ref")
+			}
+		case 'A':
+			count, ok := readCount()
+			if !ok {
+				return fmt.Errorf("wire-v2-arr-len")
+			}
+			for j := 0; j < count; j++ {
+				ref, ok := readCount()
+				if !ok || ref >= i {
+					return fmt.Errorf("wire-v2-arr-ref")
+				}
+			}
+		case 'C':
+			tagIdx, ok := readCount()
+			if !ok || tagIdx >= numStrings {
+				return fmt.Errorf("wire-v2-ctor-tag")
+			}
+			if strSpans[tagIdx].start == strSpans[tagIdx].end {
+				return fmt.Errorf("wire-v2-ctor-empty-tag")
+			}
+			count, ok := readCount()
+			if !ok {
+				return fmt.Errorf("wire-v2-ctor-arity")
+			}
+			for j := 0; j < count; j++ {
+				ref, ok := readCount()
+				if !ok || ref >= i {
+					return fmt.Errorf("wire-v2-ctor-ref")
+				}
+			}
+		case 'R':
+			count, ok := readCount()
+			if !ok {
+				return fmt.Errorf("wire-v2-rec-len")
+			}
+			recFields = recFields[:0]
+			for j := 0; j < count; j++ {
+				fieldIdx, ok := readCount()
+				if !ok || fieldIdx >= numStrings {
+					return fmt.Errorf("wire-v2-rec-field")
+				}
+				sp := strSpans[fieldIdx]
+				for _, prev := range recFields {
+					if prev == fieldIdx || (prev >= 0 && bytes.Equal(data[strSpans[prev].start:strSpans[prev].end], data[sp.start:sp.end])) {
+						return fmt.Errorf("wire-v2-rec-dup-field")
+					}
+				}
+				recFields = append(recFields, fieldIdx)
+				ref, ok := readCount()
+				if !ok || ref >= i {
+					return fmt.Errorf("wire-v2-rec-ref")
+				}
+			}
+		default:
+			return fmt.Errorf("wire-v2-node-kind")
+		}
+	}
+	numTypes, ok := readCount()
+	if !ok {
+		return fmt.Errorf("wire-v2-types")
+	}
+	for t := 0; t < numTypes; t++ {
+		ref, ok := readCount()
+		if !ok || ref >= numNodes {
+			return fmt.Errorf("wire-v2-type-ref")
+		}
+	}
+	rootRef, ok := readCount()
+	if !ok || rootRef >= numNodes || pos != n {
+		return fmt.Errorf("wire-v2-root")
 	}
 	return nil
 }

@@ -79,7 +79,7 @@ buildWithHeaders pendingHeaders session ffi config preparedInput reusableModules
                     liftEffect (Ref.modify_ (Map.insert name value) preparedReaders)
                     pure value
                 | otherwise -> do
-                    fingerprint <- liftEffect (Wire.hash <$> Wire.write value)
+                    fingerprint <- liftEffect (Wire.hashV2 value)
                     case Map.lookup name cache.keys of
                       Just keys | keys.prepared == fingerprint -> do
                         liftEffect (Ref.modify_ (Map.insert name value) preparedReaders)

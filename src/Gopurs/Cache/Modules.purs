@@ -103,7 +103,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
     case hush (jsonParser text) >>= hush <<< decodeJson of
       Just values -> pure (Map.fromFoldable (map (\memo -> Tuple memo.name memo) (values :: Array Memo)))
       Nothing -> throwError (error "Invalid private module cache index")
-  seed <- Metrics.measure "optimizer seed" \_ -> liftEffect (Wire.hash <$> Wire.write (Tuple session.context prepared.directives))
+  seed <- Metrics.measure "optimizer seed" \_ -> liftEffect (Wire.hashV2 (Tuple session.context prepared.directives))
   let
     modules = Array.fromFoldable prepared.modules
     sameContext = case Array.head modules of
@@ -134,7 +134,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
         let hashable = case prepared.exportedGlobalTypes of
               Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
               Nothing -> prepared.metadata
-        Wire.hash <$> Wire.write hashable
+        Wire.hashV2 hashable
   keyed <- Metrics.measure "module prefix keys" \_ -> pure $ foldl add { prefix: seed, keys: Map.empty } fingerprints
   changedPrepared <- Metrics.measure "module changed keys" \_ -> pure $ Set.fromFoldable (Array.mapMaybe
       (\(Tuple name keys) -> case Map.lookup name candidates of
@@ -217,7 +217,7 @@ preparedFingerprint sourceKeys reusable mod@(Module m) = case Map.lookup (unwrap
   Just previous -> pure (Tuple (unwrap m.name) previous.prepared)
   Nothing -> case sourceKeys >>= Map.lookup (unwrap m.name) of
     Just digest -> pure (Tuple (unwrap m.name) digest)
-    Nothing -> Tuple (unwrap m.name) <$> liftEffect (Wire.hash <$> Wire.write mod)
+    Nothing -> Tuple (unwrap m.name) <$> liftEffect (Wire.hashV2 mod)
 
 keysFor :: ModuleCache -> String -> Aff Keys
 keysFor cache name = case Map.lookup name cache.keys of
@@ -584,7 +584,7 @@ implementationDigest memo name value = liftEffect do
   case Map.lookup name entries of
     Just digest -> pure digest
     Nothing -> do
-      digest <- Wire.hash <$> Wire.write value
+      digest <- Wire.hashV2 value
       Ref.modify_ (Map.insert name digest) memo
       pure digest
 
@@ -783,9 +783,9 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
       FS.writeTextFile UTF8 (directory <> "reads.json") readsText
       publishBindingCapsule cache name owned
       parts <- liftEffect $ sequence
-            [ Wire.write ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: Map.lookup name observations } :: CachedBackend)
-            , Wire.write backend.implementations
-            , Wire.write backend.directives
+            [ Wire.writeV2 ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: Map.lookup name observations } :: CachedBackend)
+            , Wire.writeV2 backend.implementations
+            , Wire.writeV2 backend.directives
             ]
       liftEffect (Ref.modify_ (Map.delete name) cache.reads)
       traverse (\(Tuple i text) -> FS.writeTextFile UTF8 (directory <> show i <> ".json") text $> Wire.hash text)
@@ -797,9 +797,9 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
       demandedTypesFor demandKeys =
         Map.fromFoldable (Array.mapMaybe (\k -> Tuple k <$> LookupTable.lookup k metadata.globalTypes) (Array.fromFoldable demandKeys))
       environment proof workers demandKeys = liftEffect do
-        workerKey <- Wire.hash <$> Wire.write workers
-        demandedKey <- Wire.hash <$> Wire.write (demandedTypesFor demandKeys)
-        Wire.hash <$> Wire.write
+        workerKey <- Wire.hashV2 workers
+        demandedKey <- Wire.hashV2 (demandedTypesFor demandKeys)
+        Wire.hashV2
           { context: cache.session.context, metadata: cache.metadata, workers: workerKey, demandedTypes: demandedKey, backend: digests
           , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: proof
           }
@@ -848,7 +848,7 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
           Just previous -> restore previous
           Nothing -> do
             functions <- Output.emitPreparedModule cache.session.output ffi metadata coreFnModule backend preparedModule
-            text <- liftEffect (Wire.write functions)
+            text <- liftEffect (Wire.writeV2 functions)
             FS.writeTextFile UTF8 (directory <> "3.json") text
             pure { functions, workers: Wire.hash text }
         pure (Tuple environmentKey emitted)

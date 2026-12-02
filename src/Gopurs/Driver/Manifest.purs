@@ -72,7 +72,7 @@ writeAtomic stage path text = do
 
 writeGlobalFunctions :: String -> String -> ModuleFunctions -> Aff Unit
 writeGlobalFunctions stage output functions = do
-  text <- liftEffect (Wire.write functions)
+  text <- liftEffect (Wire.writeV2 functions)
   writeAtomic stage (globalFunctionsPath output) text
 
 readFfiDigests :: String -> Aff (Maybe (Map String String))
@@ -84,7 +84,7 @@ readFfiDigests output = do
 
 writeFfiDigests :: String -> String -> Map String String -> Aff Unit
 writeFfiDigests stage output digests = do
-  text <- liftEffect (Wire.write digests)
+  text <- liftEffect (Wire.writeV2 digests)
   writeAtomic stage (ffiDigestsPath output) text
 
 moduleInterface :: Module Ann -> Effect String
@@ -101,7 +101,7 @@ moduleInterface (Module value) = do
       , foreign: value.foreign
       , declarations
       } :: Interface
-  Wire.hash <$> Wire.write interface
+  Wire.hashV2 interface
 
 declarationTypes :: Array (Bind Ann) -> Array (Tuple Ident (Maybe ExprType))
 declarationTypes = Array.concatMap \bind -> case bind of
@@ -119,7 +119,7 @@ buildManifestWithCache = buildManifestWithInterfaces Map.empty
 -- source interfaces, even when the optional build-manifest sidecar is absent.
 buildManifestWithInterfaces :: Map String String -> Maybe Manifest -> String -> String -> InlineDirectiveMap -> Array (Module Ann) -> Map String String -> Effect Manifest
 buildManifestWithInterfaces known previous _output context directives modules sourceHashes = do
-  directivesKey <- Wire.hash <$> Wire.write directives
+  directivesKey <- Wire.hashV2 directives
   let cached = case previous of
         Just saved | saved.schema == 1 && saved.context == context && saved.directives == directivesKey -> saved.modules
         _ -> Map.empty
@@ -146,7 +146,7 @@ writeManifest :: String -> String -> Manifest -> Aff Unit
 writeManifest stage output manifest = do
   let directory = output
   void $ attempt (FS.mkdir directory)
-  text <- liftEffect (Wire.write manifest)
+  text <- liftEffect (Wire.writeV2 manifest)
   writeAtomic stage (manifestPath output) text
 
 readManifest :: String -> Aff (Maybe Manifest)

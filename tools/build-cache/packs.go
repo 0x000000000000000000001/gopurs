@@ -193,26 +193,42 @@ func (w *packWriter) flush() error {
 	if err := privateDirectory(directory); err != nil {
 		return err
 	}
-	changed := false
+	type pendingPack struct {
+		group *packGroup
+		pack  string
+		path  string
+		data  []byte
+	}
+	nonEmpty := make([]*packGroup, 0, packGroups)
 	for _, group := range w.groups {
-		if group == nil || len(group.objects) == 0 {
-			continue
+		if group != nil && len(group.objects) > 0 {
+			nonEmpty = append(nonEmpty, group)
 		}
-		sort.Slice(group.objects, func(i, j int) bool { return group.objects[i].sha < group.objects[j].sha })
+	}
+	if len(nonEmpty) == 0 {
+		return nil
+	}
+	packs := make([]pendingPack, len(nonEmpty))
+	if err := boundedEach(len(nonEmpty), func(i int) error {
+		group := nonEmpty[i]
+		sort.Slice(group.objects, func(a, b int) bool { return group.objects[a].sha < group.objects[b].sha })
+		total := 0
+		for j := range group.objects {
+			total += len(group.objects[j].data)
+		}
 		var content bytes.Buffer
-		for i := range group.objects {
-			group.objects[i].offset = int64(content.Len())
-			content.Write(group.objects[i].data)
+		content.Grow(total)
+		for j := range group.objects {
+			group.objects[j].offset = int64(content.Len())
+			content.Write(group.objects[j].data)
 		}
 		data := content.Bytes()
 		pack := digest(data)
 		path := filepath.Join(directory, pack+".pack")
 		if !fileMatches(path, Object{SHA256: pack, Bytes: int64(len(data))}) {
-			if err := atomicReplaceFile(path, data, 0600); err != nil {
+			if err := atomicReplaceFileFast(path, data, 0600); err != nil {
 				return err
 			}
-			// An existing handle still names the replaced inode. No producer
-			// runs during flush; subsequent reads must open the repaired file.
 			w.store.packs.mu.Lock()
 			if file := w.store.packs.files[pack]; file != nil {
 				_ = file.Close()
@@ -220,13 +236,20 @@ func (w *packWriter) flush() error {
 			}
 			w.store.packs.mu.Unlock()
 		}
-		for _, object := range group.objects {
-			w.store.packs.entries[object.sha] = packEntry{Pack: pack, Offset: object.offset, Bytes: int64(len(object.data))}
-		}
-		changed = true
-	}
-	if !changed {
+		packs[i] = pendingPack{group: group, pack: pack, path: path, data: data}
 		return nil
+	}); err != nil {
+		return err
+	}
+	// Persist every renamed pack file in the packs directory before committing
+	// index.json, which itself atomically writes and syncs the directory.
+	if err := syncDirectory(directory); err != nil {
+		return err
+	}
+	for _, item := range packs {
+		for _, object := range item.group.objects {
+			w.store.packs.entries[object.sha] = packEntry{Pack: item.pack, Offset: object.offset, Bytes: int64(len(object.data))}
+		}
 	}
 	return w.writeIndex()
 }
@@ -240,10 +263,7 @@ func (s *store) writePackIndex() error {
 	if err != nil {
 		return err
 	}
-	if err := atomicWrite(filepath.Join(directory, "index.json"), data, 0600); err != nil {
-		return err
-	}
-	return syncDirectory(directory)
+	return atomicWrite(filepath.Join(directory, "index.json"), data, 0600)
 }
 
 func (w *packWriter) writeIndex() error {

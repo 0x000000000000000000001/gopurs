@@ -288,3 +288,80 @@ func TestIdentity(t *testing.T) {
   const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], { cwd: directory, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 120000 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test("GW2 compact binary-ASCII wire round-trips and matches byte-for-byte between JS and Go", t => {
+  const codec = Wire.codecTuple(Wire.codecArray(Wire.codecString))(Wire.codecTuple(Wire.codecArray(Wire.codecInt))(Wire.codecArray(Wire.codecNumber)));
+  const strings = ["", "abc", "hello world", "💻", "\ud800x\udfff", "\u0000\n\t"];
+  const ints = [0, 1, -1, 45, 46, 2115, 2116, 2147483647, -2147483648];
+  const nums = [0, -0, 1.5, Infinity, -Infinity, Scalars.bitsNumber("7ff8000000000042")];
+  const sample = { value0: strings, value1: { value0: ints, value1: nums } };
+  const v2 = Wire.writeV2(codec)(sample)();
+  assert.ok(v2.startsWith("GW2\n"));
+  const decoded = Wire.read(codec)(v2);
+  assert.ok(decoded instanceof Maybe.Just);
+  assert.equal(Wire.writeV2(codec)(decoded.value0)(), v2);
+  assert.equal(Wire.hashV2(codec)(sample)(), Wire.hash(v2));
+
+  // Build an identical graph via the raw JS and Go encoder APIs and assert exact byte equality.
+  const e = Scalars.encCreate();
+  const u = Scalars.encUnit(e)();
+  const bf = Scalars.encBool(e)(false)();
+  const bt = Scalars.encBool(e)(true)();
+  const i0 = Scalars.encInt(e)(-2147483648)();
+  const i1 = Scalars.encInt(e)(2147483647)();
+  const i2 = Scalars.encInt(e)(46)();
+  const n0 = Scalars.encNumber(e)(-0)();
+  const s0 = Scalars.encString(e)("ascii-key")();
+  const s1 = Scalars.encString(e)("💻\ud800")();
+  const a0 = Scalars.encArray(e)([u, bf, bt, i0, i1, i2, n0, s0, s1])();
+  const r0 = Scalars.encRecord(e)(["alpha", "beta"])([s0, a0])();
+  const c0 = Scalars.encCtor2(e)("Pair")(r0)(s1)();
+  const t0 = Scalars.encType(e)(c0)();
+  assert.equal(t0, 0);
+  const jsV2 = Scalars.encFinishV2(e)(c0)();
+  const jsHash = Scalars.encHashV2(e)(c0)();
+
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-wire-v2-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  copyFileSync(new URL("../src/Gopurs/Cache/Wire.go", import.meta.url), join(directory, "wire.go"));
+  writeFileSync(join(directory, "go.mod"), "module wire.test\n\ngo 1.22\n");
+  writeFileSync(join(directory, "wire_v2_test.go"), `package Gopurs_Cache_Wire
+import (
+  "math"
+  "testing"
+)
+func TestGW2Parity(t *testing.T) {
+  e := EncCreate()
+  u := EncUnit(e, nil)
+  bf := EncBool(e, false, nil)
+  bt := EncBool(e, true, nil)
+  i0 := EncInt(e, -2147483648, nil)
+  i1 := EncInt(e, 2147483647, nil)
+  i2 := EncInt(e, 46, nil)
+  n0 := EncNumber(e, math.Copysign(0, -1), nil)
+  s0 := EncString(e, "ascii-key", nil)
+  s1 := EncString(e, UnitsString("d83ddcbbd800"), nil)
+  a0 := EncArray(e, []int64{u, bf, bt, i0, i1, i2, n0, s0, s1}, nil)
+  r0 := EncRecord(e, []string{"alpha", "beta"}, []int64{s0, a0}, nil)
+  c0 := EncCtor2(e, "Pair", r0, s1, nil)
+  if EncType(e, c0, nil) != 0 { t.Fatal("type index mismatch") }
+  goV2 := EncFinishV2(e, c0, nil)
+  goHash := EncHashV2(e, c0, nil)
+  wantV2 := ${JSON.stringify(jsV2)}
+  wantHash := ${JSON.stringify(jsHash)}
+  if goV2 != wantV2 { t.Fatalf("GW2 bytes differ:\\n got: %q\\nwant: %q", goV2, wantV2) }
+  if goHash != wantHash { t.Fatalf("GW2 hash differs: %s != %s", goHash, wantHash) }
+  d := DecParse(goV2)
+  if !DecOk(d) || DecRoot(d) != c0 || DecTypeCount(d) != 1 || DecTypeNode(d, 0) != c0 {
+    t.Fatal("GW2 decode failed")
+  }
+  if DecCtorTag(d, c0) != "Pair" || DecCtorArity(d, c0) != 2 { t.Fatal("ctor mismatch") }
+  if DecIntVal(d, i0) != -2147483648 || DecIntVal(d, i1) != 2147483647 || DecIntVal(d, i2) != 46 { t.Fatal("int mismatch") }
+  if math.Float64bits(DecNumberVal(d, n0)) != math.Float64bits(math.Copysign(0, -1)) { t.Fatal("-0 mismatch") }
+  if StringUnits(DecStringVal(d, s1)) != "d83ddcbbd800" { t.Fatal("surrogate mismatch") }
+  if DecOk(DecParse("GW2\\n#h#0061#U!!")) { t.Fatal("accepted non-canonical hex") }
+}
+`);
+  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], { cwd: directory, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 120000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
