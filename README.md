@@ -95,6 +95,7 @@ npx gopurs --main Main      # Generate Go source and go.mod in output/
 | --- | --- |
 | Build my first application | [Hello World quickstart](docs/quickstart.md) |
 | Write a Go implementation for a foreign import | [Go FFI guide](docs/ffi-idiomatic.md) |
+| Browse minimal examples (with and without FFI) | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) ([all examples](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
 | Explore HTTP, JSON and SQLite together | [Task list API example](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) |
 | Set up the pinned toolchain | [Nix guide](docs/nix.md#typed-frontend-and-development-shell) |
 | Use compiler flags or select a compiler host | [CLI reference](docs/cli.md) |

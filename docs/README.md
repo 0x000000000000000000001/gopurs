@@ -10,6 +10,7 @@ release, use the documentation at its tag.
 | Build a first application | [Quickstart](quickstart.md) |
 | Move an existing JS project to Go | [Migration](migration.md#from-a-javascript-project) |
 | Write a Go foreign function | [Go FFI](ffi-idiomatic.md) |
+| Browse minimal examples (with and without FFI) | [Hello World](../examples/hello-world/README.md), [Hello FFI](../examples/hello-ffi/README.md) ([all examples](../examples/README.md)) |
 | Follow a complete HTTP/JSON/SQLite example | [Task list API](../examples/task-list-api/README.md) |
 | Find a command or setting | [CLI reference](cli.md) |
 | Fix an error or check support | [Troubleshooting](troubleshooting.md), [limitations](limitations.md) |

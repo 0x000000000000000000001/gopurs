@@ -1,0 +1,16 @@
+package purescript
+
+import (
+	gopurs_runtime "gopurs/output/gopurs_runtime"
+)
+
+type Constructor_Data_DivisionRing_DivisionRing[T_a any] struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+	V1 gopurs_runtime.Value
+}
+
+//gopurs:init-v1:00670065006e006500720061007400650064002f0044006100740061005f004400690076006900730069006f006e00520069006e0067:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f0044006100740061005f004400690076006900730069006f006e00520069006e0067005f004400690076006900730069006f006e00520069006e0067
+func init() {
+	gopurs_runtime.RegisterValueDict(2548491258, "Constructor_Data_DivisionRing_DivisionRing", "Ring0", "recip")
+}

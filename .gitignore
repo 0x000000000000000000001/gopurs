@@ -1,5 +1,7 @@
 node_modules/
 output/
+!examples/hello-world/output/
+!examples/hello-ffi/output/
 !examples/task-list-api/output/
 output.bak/
 output-es/

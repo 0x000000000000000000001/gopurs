@@ -159,6 +159,9 @@ Then run the same `spago build`, `npx gopurs --main Main` and `go build` steps.
 
 Use the [Go FFI guide](ffi-idiomatic.md) to call your own Go code, or the
 [migration walkthrough](migration.md#from-a-javascript-project) to port an
-existing application. The
+existing application. Browse the runnable
+[Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md)
+and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md)
+examples (including their generated Go output), or see the
 [task list API example](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md)
-shows HTTP, JSON and SQLite working together.
+for HTTP, JSON and SQLite working together.
