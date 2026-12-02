@@ -16,9 +16,11 @@ See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/
 
 ## Performance
 
-Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) ([benchmark protocol](docs/benchmark-protocol.md)).
 
 ### Runtime
+
+**11× faster than V8 JavaScript — and on par with hand-written C (`-O3`).**
 
 ```mermaid
 xychart-beta
@@ -32,6 +34,8 @@ xychart-beta
 
 ### Compilation speed
 
+**Faster end-to-end than `purs → JS` on a 2,711-module app** (`iris` + `--dev`), and **4.4×–10.9× faster** than running `gopurs` on Node.js.
+
 ```mermaid
 xychart-beta
     title "b8x — 2,711 modules (s)"
@@ -41,6 +45,8 @@ xychart-beta
 ```
 
 <sub>End-to-end 4-scenario total (`GOPURS_DAEMON=0`; `purs-backend-es` OOMs >16 GiB). Tables: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain) · [51 projects cold (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go).</sub>
+
+**Within `1.21×` of `googoo` — a single-process native Rust compiler — while written in PureScript itself (self-hosted to Go).**
 
 ```mermaid
 xychart-beta
@@ -125,14 +131,6 @@ generate Go applications. See [contributing](CONTRIBUTING.md) and
 
 The [library development guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/development.md#libraries) covers
 checkout layout, Go overrides, lockfiles and isolated test runs.
-
-## Benchmarks
-
-Full benchmark tables, hardware details and archived samples live in the
-[altbak.pub README](https://github.com/0x000000000000000000001/altbak.pub#go)
-([compilation times](https://github.com/0x000000000000000000001/altbak.pub#compilation-times),
-[application benchmarks](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results)).
-See the [benchmark protocol](docs/benchmark-protocol.md) for measurement details.
 
 ## Credits and license
 
