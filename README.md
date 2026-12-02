@@ -16,41 +16,41 @@ See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/
 
 ## Performance
 
-Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full tables in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
 
 ### Runtime
 
 ```mermaid
 xychart-beta
-    title "106 PureScript benchmarks — Total runtime (ms, lower is better)"
-    x-axis ["gopurs", "C (-O3)", "googoo*", "JS FFI", "purs-backend-es", "purs (JS)"]
+    title "106 benchmarks (ms)"
+    x-axis ["gopurs", "C -O3", "googoo*", "JS FFI", "backend-es", "purs JS"]
     y-axis "ms" 0 --> 260
     bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
 ```
 
-<sub>*`googoo` compiles 103/106 benchmarks; `gopurs` passes 106/106 (`0.96x /C`, `11.2×` faster than `purs → JS`). See full tables: [106 micro-benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) · [multicore `Parallelism` (`21.8× /JS`)](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [applications (`5.5×` self-hosted)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [FrankenPHP rewrite (`3.0× /PHP`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results).</sub>
+<sub>*`googoo` compiles 103/106; `gopurs` passes 106/106 (`0.96x /C`, `11.2×` vs JS). Tables: [106 benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go) · [Parallelism (`21.8×`)](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications (`5.5×`)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [FrankenPHP (`3.0×`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results).</sub>
 
 ### Compilation speed
 
 ```mermaid
 xychart-beta
-    title "b8x (2,711 modules) — End-to-end compile time, 4 scenarios (s, lower is better)"
-    x-axis ["iris + gopurs --dev", "purs (JS)", "iris + gopurs", "purs + gopurs --dev", "purs + gopurs"]
+    title "b8x — 2,711 modules (s)"
+    x-axis ["iris --dev", "purs JS", "iris Rel", "purs --dev", "purs Rel"]
     y-axis "s" 0 --> 130
     bar [32.40, 48.17, 64.86, 81.17, 120.91]
 ```
 
-<sub>`b8x` (`Test.Main`, one-shot disk `GOPURS_DAEMON=0`, cold + 3 incremental edits; `purs-backend-es` OOMs past 16 GiB at ~150 s). See full tables: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain) · [51 projects cold backend (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go).</sub>
+<sub>End-to-end 4-scenario total (`GOPURS_DAEMON=0`; `purs-backend-es` OOMs >16 GiB). Tables: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain) · [51 projects cold (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go).</sub>
 
 ```mermaid
 xychart-beta
-    title "altbak.pub (App & AppAll) — End-to-end compile time vs googoo, 6 scenarios (s, lower is better)"
-    x-axis ["googoo", "iris + gopurs --dev", "iris + gopurs"]
+    title "altbak.pub vs googoo (s)"
+    x-axis ["googoo", "gopurs --dev", "gopurs Rel"]
     y-axis "s" 0 --> 9
     bar [4.86, 5.90, 7.73]
 ```
 
-<sub>One-shot disk (`GOPURS_DAEMON=0`), cold + incremental (`1.21x` total in `--dev`, `0.98x` on `AppAll` structural incremental). See full table: [`gopurs` & `googoo` head-to-head](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides).</sub>
+<sub>End-to-end 6-scenario total (`iris` + `gopurs`, `GOPURS_DAEMON=0`). Table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides).</sub>
 
 ## Getting started
 
