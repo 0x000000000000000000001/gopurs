@@ -73,4 +73,6 @@ type CodegenState =
   { declarations :: Array GoDecl
   , globalId :: Int
   , reboxPairs :: Set.Set (Tuple GoType GoType)
+  , recordUnboxers :: Map String (Array (Tuple String GoType))
+  , recordBoxers :: Map String (Array (Tuple String GoType))
   }

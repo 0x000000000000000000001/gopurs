@@ -384,7 +384,283 @@ func privateDirectory(path string) error {
 }
 
 func snapshot(spec Spec) (Snapshot, error) {
-	return snapshotWithFingerprints(spec, fingerprints)
+	return snapshotWithFingerprints(spec, fingerprintsFor(pruneMainOption(spec), ffiDirOption(spec)))
+}
+
+func pruneMainOption(spec Spec) string {
+	for _, opt := range spec.Options {
+		if opt.Name == "prune-main" && opt.Value != "" {
+			return opt.Value
+		}
+	}
+	return ""
+}
+
+func ffiDirOption(spec Spec) string {
+	for _, opt := range spec.Options {
+		if opt.Name == "ffi" && opt.Value != "" {
+			return opt.Value
+		}
+	}
+	return ""
+}
+
+// Compute the transitive module import/re-export closure starting from rootModule,
+// including any modules referenced directly from handwritten Go FFI files of reachable
+// modules (for example JSURI.go calling Get_Effect_Exception_error() without a
+// PureScript import of Effect.Exception).
+// Returns nil (no pruning) if rootModule's corefn.json is missing or unreadable so
+// downstream error handling preserves exact diagnostics.
+func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[string]bool, error) {
+	if rootModule == "" {
+		return nil, nil
+	}
+	rootFile := filepath.Join(outputDir, rootModule, "corefn.json")
+	if _, err := os.Stat(rootFile); err != nil {
+		return nil, nil
+	}
+	outputEntries, err := os.ReadDir(outputDir)
+	if err != nil {
+		return nil, nil
+	}
+	goModToPursMod := make(map[string]string, len(outputEntries))
+	for _, entry := range outputEntries {
+		name := entry.Name()
+		if name == "" || name[0] == '.' {
+			continue
+		}
+		goModToPursMod[strings.ReplaceAll(name, ".", "_")] = name
+	}
+	ffiSearchRoots := collectPruneFFIRoots(workspace, ffiDir)
+
+	type corefnHeader struct {
+		Imports []struct {
+			ModuleName []string `json:"moduleName"`
+		} `json:"imports"`
+		ReExports  json.RawMessage `json:"reExports"`
+		ModulePath string          `json:"modulePath"`
+		Foreign    []string        `json:"foreign"`
+	}
+	seen := map[string]bool{rootModule: true}
+	frontier := []string{rootModule}
+	for len(frontier) > 0 {
+		discovered := make([][]string, len(frontier))
+		if err := boundedEach(len(frontier), func(i int) error {
+			mod := frontier[i]
+			data, err := os.ReadFile(filepath.Join(outputDir, mod, "corefn.json"))
+			if err != nil {
+				return nil
+			}
+			var hdr corefnHeader
+			if err := json.Unmarshal(data, &hdr); err != nil {
+				return nil
+			}
+			deps := make([]string, 0, len(hdr.Imports))
+			for _, imp := range hdr.Imports {
+				if len(imp.ModuleName) > 0 {
+					deps = append(deps, strings.Join(imp.ModuleName, "."))
+				}
+			}
+			if len(hdr.ReExports) > 0 && hdr.ReExports[0] == '{' {
+				var re map[string]json.RawMessage
+				if err := json.Unmarshal(hdr.ReExports, &re); err == nil {
+					for k := range re {
+						deps = append(deps, k)
+					}
+				}
+			}
+			if len(hdr.Foreign) > 0 && workspace != "" {
+				if ffiBytes := readPruneFFI(workspace, mod, hdr.ModulePath, ffiSearchRoots); len(ffiBytes) > 0 {
+					deps = append(deps, scanFFIModuleRefs(ffiBytes, goModToPursMod)...)
+				}
+			}
+			discovered[i] = deps
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		next := []string{}
+		for _, deps := range discovered {
+			for _, dep := range deps {
+				if dep == "" || seen[dep] {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(outputDir, dep, "corefn.json")); err == nil {
+					seen[dep] = true
+					next = append(next, dep)
+				}
+			}
+		}
+		frontier = next
+	}
+	return seen, nil
+}
+
+func collectPruneFFIRoots(workspace, ffiDir string) []string {
+	if workspace == "" {
+		return nil
+	}
+	roots := []string{}
+	for _, name := range []string{".spago", "spago.d"} {
+		dir := filepath.Join(workspace, name)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			pkgDir := filepath.Join(dir, entry.Name())
+			children, err := os.ReadDir(pkgDir)
+			if err != nil {
+				continue
+			}
+			versions := []string{}
+			for _, child := range children {
+				if !strings.HasPrefix(child.Name(), "v") {
+					continue
+				}
+				path := filepath.Join(pkgDir, child.Name())
+				if info, err := os.Stat(path); err == nil && info.IsDir() {
+					versions = append(versions, path)
+				}
+			}
+			if len(versions) == 0 {
+				roots = append(roots, pkgDir)
+			} else {
+				roots = append(roots, versions...)
+			}
+		}
+	}
+	if ffiDir != "" {
+		roots = append(roots, filepath.Join(workspace, ffiDir))
+	}
+	roots = append(roots, workspace)
+	return roots
+}
+
+func readPruneFFI(workspace, modName, modPath string, roots []string) []byte {
+	if modPath != "" {
+		candidate := modPath
+		if strings.HasSuffix(candidate, ".purs") {
+			candidate = strings.TrimSuffix(candidate, ".purs") + ".go"
+		}
+		if data, err := os.ReadFile(absolute(workspace, candidate)); err == nil {
+			return data
+		}
+	}
+	relSlash := filepath.FromSlash(strings.ReplaceAll(modName, ".", "/"))
+	for _, root := range roots {
+		for _, candidate := range []string{
+			filepath.Join(root, "src", relSlash) + ".go",
+			filepath.Join(root, "src", modName) + ".go",
+			filepath.Join(root, modName) + ".go",
+		} {
+			if data, err := os.ReadFile(candidate); err == nil {
+				return data
+			}
+		}
+	}
+	return nil
+}
+
+func isGoIdentByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func scanFFIModuleRefs(src []byte, goModToPursMod map[string]string) []string {
+	var deps []string
+	var added map[string]bool
+	matchPrefix := func(rest string) {
+		// Find longest <GoMod> prefix followed by '_' that maps to an existing output module.
+		for idx := len(rest) - 1; idx > 0; idx-- {
+			if rest[idx] != '_' {
+				continue
+			}
+			if mod, ok := goModToPursMod[rest[:idx]]; ok {
+				if added == nil {
+					added = map[string]bool{}
+				}
+				if !added[mod] {
+					added[mod] = true
+					deps = append(deps, mod)
+				}
+				return
+			}
+		}
+	}
+	n := len(src)
+	for i := 0; i < n; {
+		b := src[i]
+		// Skip line comments
+		if b == '/' && i+1 < n && src[i+1] == '/' {
+			i += 2
+			for i < n && src[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		// Skip block comments
+		if b == '/' && i+1 < n && src[i+1] == '*' {
+			i += 2
+			for i+1 < n && !(src[i] == '*' && src[i+1] == '/') {
+				i++
+			}
+			if i+1 < n {
+				i += 2
+			}
+			continue
+		}
+		// Skip string/rune/raw string literals
+		if b == '"' || b == '\'' {
+			q := b
+			i++
+			for i < n && src[i] != q {
+				if src[i] == '\\' && i+1 < n {
+					i += 2
+				} else {
+					i++
+				}
+			}
+			if i < n {
+				i++
+			}
+			continue
+		}
+		if b == '`' {
+			i++
+			for i < n && src[i] != '`' {
+				i++
+			}
+			if i < n {
+				i++
+			}
+			continue
+		}
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' {
+			start := i
+			i++
+			for i < n && isGoIdentByte(src[i]) {
+				i++
+			}
+			tok := string(src[start:i])
+			switch {
+			case strings.HasPrefix(tok, "Get_"):
+				matchPrefix(tok[4:])
+			case strings.HasPrefix(tok, "Call_"):
+				matchPrefix(tok[5:])
+			case strings.HasPrefix(tok, "New_"):
+				matchPrefix(tok[4:])
+			case strings.HasPrefix(tok, "Is_"):
+				matchPrefix(tok[3:])
+			case strings.HasPrefix(tok, "Value_"):
+				matchPrefix(tok[6:])
+			case tok[0] >= 'A' && tok[0] <= 'Z' && strings.ContainsRune(tok, '_'):
+				matchPrefix(tok)
+			}
+			continue
+		}
+		i++
+	}
+	return deps
 }
 
 func snapshotWithFingerprints(spec Spec, observe func(string, []Input) ([]Fingerprint, error)) (Snapshot, error) {
@@ -471,39 +747,49 @@ func baseSnapshot(spec Spec, observed *Snapshot) (Snapshot, bool) {
 }
 
 func fingerprints(root string, inputs []Input) ([]Fingerprint, error) {
-	items := append([]Input{}, inputs...)
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	result := make([]Fingerprint, len(items))
-	for i, input := range items {
-		if input.Name == "" || (i > 0 && items[i-1].Name == input.Name) {
-			return nil, fmt.Errorf("duplicate/empty input name")
+	return fingerprintsFor("", "")(root, inputs)
+}
+
+func fingerprintsFor(pruneMain, ffiDir string) func(string, []Input) ([]Fingerprint, error) {
+	return func(root string, inputs []Input) ([]Fingerprint, error) {
+		items := append([]Input{}, inputs...)
+		sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+		result := make([]Fingerprint, len(items))
+		for i, input := range items {
+			if input.Name == "" || (i > 0 && items[i-1].Name == input.Name) {
+				return nil, fmt.Errorf("duplicate/empty input name")
+			}
 		}
-	}
-	if err := boundedEach(len(items), func(i int) error {
-		input := items[i]
-		f, err := fingerprint(root, input)
-		if err != nil {
-			return err
+		if err := boundedEach(len(items), func(i int) error {
+			input := items[i]
+			f, err := fingerprintWithPrune(root, input, pruneMain, ffiDir)
+			if err != nil {
+				return err
+			}
+			result[i] = f
+			return nil
+		}); err != nil {
+			return nil, err
 		}
-		result[i] = f
-		return nil
-	}); err != nil {
-		return nil, err
+		return result, nil
 	}
-	return result, nil
 }
 
 func fingerprint(root string, input Input) (Fingerprint, error) {
-	f, _, _, err := observeInput(root, input, false)
+	return fingerprintWithPrune(root, input, "", "")
+}
+
+func fingerprintWithPrune(root string, input Input, pruneMain, ffiDir string) (Fingerprint, error) {
+	f, _, _, err := observeInput(root, input, false, pruneMain, ffiDir)
 	return f, err
 }
 
 // The resolver consumes exactly the bytes/entries whose fingerprint it records.
 func readObservation(root string, input Input) (Fingerprint, []byte, []os.DirEntry, error) {
-	return observeInput(root, input, true)
+	return observeInput(root, input, true, "", "")
 }
 
-func observeInput(root string, input Input, retainBytes bool) (Fingerprint, []byte, []os.DirEntry, error) {
+func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir string) (Fingerprint, []byte, []os.DirEntry, error) {
 	f := Fingerprint{Name: input.Name, Kind: input.Kind, Path: absolute(root, input.Path), State: "missing"}
 	if input.Kind != "file" && input.Kind != "directory" && input.Kind != "tast" {
 		return f, nil, nil, fmt.Errorf("unknown input kind")
@@ -560,11 +846,21 @@ func observeInput(root string, input Input, retainBytes bool) (Fingerprint, []by
 	}
 	parts := []string{}
 	if input.Kind == "tast" {
+		var allowed map[string]bool
+		if pruneMain != "" {
+			allowed, err = reachableTastModules(root, f.Path, pruneMain, ffiDir)
+			if err != nil {
+				return f, nil, nil, err
+			}
+		}
 		// Hash independent modules concurrently, preserving the inventory order
 		// in the content key. Every task finishes before the snapshot is used.
 		modules := make([][]string, len(entries))
 		if err := boundedEach(len(entries), func(i int) error {
 			entry := entries[i]
+			if allowed != nil && !allowed[entry.Name()] {
+				return nil
+			}
 			path := filepath.Join(f.Path, entry.Name())
 			info, err := os.Stat(path)
 			if os.IsNotExist(err) {
@@ -677,14 +973,14 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		return atomicReplaceFile(path, data, 0644)
+		return atomicReplaceFileFast(path, data, 0644)
 	}); err != nil {
 		return err
 	}
-	// Each file's contents are durable before its rename. Join all writers, then
-	// persist directory entries once per directory before deletion or commit.
-	// Include byte-identical outputs: a previous failed/interrupted publication
-	// may have left their renames visible without reaching this barrier.
+	// Join all writers, then persist directory entries once per directory before
+	// deletion or commit. Include byte-identical outputs: a previous failed or
+	// interrupted publication may have left their renames visible without
+	// reaching this barrier.
 	parents := map[string]bool{}
 	root := filepath.Clean(s.root)
 	for _, path := range paths {
@@ -699,8 +995,6 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 	for directory := range parents {
 		directories = append(directories, directory)
 	}
-	// A newly created directory's entries precede the entry naming it in its
-	// parent. Descending path length orders every descendant before its ancestors.
 	sort.Slice(directories, func(i, j int) bool {
 		if len(directories[i]) == len(directories[j]) {
 			return directories[i] < directories[j]
@@ -724,9 +1018,9 @@ func (s store) putObject(data []byte) (Object, error) {
 	return obj, atomicWrite(path, data, 0600)
 }
 
-// Stage owns the publication lock and joins all writers before syncing this
-// one directory. Until that barrier, these immutable objects are private hints:
-// no journal, output or manifest can refer to the new transaction yet.
+// Stage owns the publication lock and joins all writers before the final
+// atomic manifest commit. Atomic temp+rename prevents partial reads without
+// incurring thousands of per-object fsync stalls on APFS.
 func (s store) putStagedObject(data []byte) (Object, error) {
 	return s.putStagedObjectExpected(data, nil)
 }
@@ -740,7 +1034,7 @@ func (s store) putStagedObjectExpected(data []byte, expected *Object) (Object, e
 	if fileMatches(path, obj) {
 		return obj, nil
 	}
-	return obj, atomicReplaceFile(path, data, 0600)
+	return obj, atomicReplaceFileFast(path, data, 0600)
 }
 
 // validateObject is the read-only variant used by parallel lookup. It never
@@ -1163,6 +1457,26 @@ func atomicReplaceFile(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func atomicReplaceFileFast(path string, data []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".gopurs-txn-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(mode); err != nil {
 		f.Close()
 		return err
 	}

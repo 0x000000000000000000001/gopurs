@@ -48,6 +48,10 @@ function resolveOptimizer(root) {
   try {
     const lock = readJson(join(root, "spago.lock"));
     const entry = lock.packages?.["backend-optimizer"];
+    if (entry?.type === "local" && entry.path) {
+      const local = resolve(root, entry.path);
+      if (existsSync(join(local, "spago.yaml"))) return local;
+    }
     if (entry?.type === "git" && entry.rev) {
       const fetched = join(root, ".spago/p/backend-optimizer", entry.rev);
       if (existsSync(join(fetched, "spago.yaml"))) return fetched;

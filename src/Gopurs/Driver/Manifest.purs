@@ -11,6 +11,7 @@ import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
+import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
@@ -89,7 +90,8 @@ writeFfiDigests stage output digests = do
 moduleInterface :: Module Ann -> Effect String
 moduleInterface (Module value) = do
   let
-    declarations = Map.fromFoldable (declarationTypes value.decls)
+    exported = Set.fromFoldable value.exports
+    declarations = Map.fromFoldable (Array.filter (\(Tuple ident _) -> Set.member ident exported) (declarationTypes value.decls))
     interface =
       { imports: map (\(Import _ name) -> unwrap name) value.imports
       , exports: value.exports

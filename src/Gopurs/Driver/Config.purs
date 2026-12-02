@@ -26,6 +26,7 @@ type CompilerConfig =
   , forceBuild :: Boolean
   , goPackages :: Boolean
   , buildManifest :: Boolean
+  , noPrune :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -43,6 +44,7 @@ readConfig = do
   forceBuild <- Process.lookupEnv "GOPURS_FORCE_BUILD"
   goPackages <- Process.lookupEnv "GOPURS_GO_PACKAGES"
   buildManifest <- Process.lookupEnv "GOPURS_BUILD_MANIFEST"
+  noPrune <- Process.lookupEnv "GOPURS_NO_PRUNE"
   pure
     { mainModule: args.mbMainModule
     , explicitMain: Array.elem "--main" argv
@@ -57,6 +59,7 @@ readConfig = do
     , forceBuild: forceBuild == Just "1" || Array.elem "--force" argv
     , goPackages: goPackages == Just "1"
     , buildManifest: buildManifest == Just "1"
+    , noPrune: noPrune == Just "1"
     }
 
 readJobs :: String -> Int -> Effect Int

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 
 	"gopurs/c1c"
 )
@@ -220,7 +221,7 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 		result.Status = "ready"
 		return nil
 	case "packages":
-		return preparePackageSession(stage, &state, req.Entries, result)
+		return preparePackageSessionWithForce(stage, &state, req.Entries, req.Force, result)
 	case "validate-ffi":
 		if err := validateSessionFFI(stage, state, req.Entries); err != nil {
 			return err
@@ -344,6 +345,13 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	if err != nil {
 		return err
 	}
+	var allowed map[string]bool
+	if prune := pruneMainOption(spec); prune != "" {
+		allowed, err = reachableTastModules(spec.Workspace, spec.Output, prune, ffiDirOption(spec))
+		if err != nil {
+			return err
+		}
+	}
 	moduleParts := make([][]string, len(entries))
 	moduleHashes := make([]frozenSourceHash, len(entries))
 	moduleInputs := make([]frozenInput, len(entries))
@@ -363,6 +371,9 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	}
 	if err := boundedEach(len(entries), func(i int) error {
 		entry := entries[i]
+		if allowed != nil && !allowed[entry.Name()] {
+			return nil
+		}
 		dir := filepath.Join(spec.Output, entry.Name())
 		info, err := os.Stat(dir)
 		if os.IsNotExist(err) {
@@ -639,6 +650,47 @@ func saveSession(stage string, state buildSession) error {
 	return atomicWrite(filepath.Join(stage, "session.json"), data, 0600)
 }
 
+var (
+	ffiSummaryMemMu sync.RWMutex
+	ffiSummaryMem   = map[string]*c1c.FileFFISummary{}
+)
+
+func loadOrComputeFFISummary(stage string, state buildSession, cacheDir string, file packageSource) (*c1c.FileFFISummary, error) {
+	cacheKey := digest([]byte("ffi-reach-v1\x00" + file.Path + "\x00" + file.SHA256))
+	ffiSummaryMemMu.RLock()
+	cached := ffiSummaryMem[cacheKey]
+	ffiSummaryMemMu.RUnlock()
+	if cached != nil {
+		return cached, nil
+	}
+	diskPath := filepath.Join(cacheDir, cacheKey+".json")
+	if raw, err := os.ReadFile(diskPath); err == nil {
+		var summary c1c.FileFFISummary
+		if json.Unmarshal(raw, &summary) == nil {
+			ffiSummaryMemMu.Lock()
+			ffiSummaryMem[cacheKey] = &summary
+			ffiSummaryMemMu.Unlock()
+			return &summary, nil
+		}
+	}
+	data, err := readPackageSource(stage, state, file)
+	if err != nil {
+		return nil, fmt.Errorf("incremental cache: %w", err)
+	}
+	summary, err := c1c.SummarizeFFIFile(file.Path, string(data))
+	if err != nil {
+		return nil, err
+	}
+	if encoded, err := json.Marshal(summary); err == nil {
+		_ = os.MkdirAll(cacheDir, 0700)
+		_ = atomicReplaceFileFast(diskPath, encoded, 0600)
+	}
+	ffiSummaryMemMu.Lock()
+	ffiSummaryMem[cacheKey] = summary
+	ffiSummaryMemMu.Unlock()
+	return summary, nil
+}
+
 func validateSessionFFI(stage string, state buildSession, entries []string) error {
 	if !state.Planned {
 		return fmt.Errorf("FFI validation requires frozen build inputs")
@@ -650,40 +702,59 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 	if err != nil {
 		return fmt.Errorf("incremental cache: %w", err)
 	}
-	sources := map[string]string{}
-	missing := false
+	cacheDir := filepath.Join(cacheDirectory(state.Spec), "ffi-reach-v1")
+	var ffiFiles []packageSource
+	var genFiles []packageSource
 	for _, file := range files {
-		if !strings.HasPrefix(file.Owner, "ffi/") {
-			continue
+		if strings.HasPrefix(file.Owner, "ffi/") {
+			ffiFiles = append(ffiFiles, file)
+		} else {
+			genFiles = append(genFiles, file)
 		}
-		data, err := readPackageSource(stage, state, file)
+	}
+	ffiSummaries := make([]*c1c.FileFFISummary, len(ffiFiles))
+	if err := boundedEach(len(ffiFiles), func(i int) error {
+		summary, err := loadOrComputeFFISummary(stage, state, cacheDir, ffiFiles[i])
 		if err != nil {
-			return fmt.Errorf("incremental cache: %w", err)
+			return err
 		}
-		source := string(data)
-		sources[file.Path] = source
-		missing = missing || strings.Contains(source, c1c.MissingFFIMarker)
+		ffiSummaries[i] = summary
+		return nil
+	}); err != nil {
+		return err
+	}
+	missing := false
+	for _, s := range ffiSummaries {
+		if s != nil && len(s.Missing) > 0 {
+			missing = true
+			break
+		}
 	}
 	if !missing {
 		return nil
 	}
-	// Resolve reachability only when a stub exists. Normal incremental builds
-	// can keep their unchanged generated declarations in the lazy source cache.
-	for _, file := range files {
-		if strings.HasPrefix(file.Owner, "ffi/") {
-			continue
-		}
-		data, err := readPackageSource(stage, state, file)
+	// Resolve reachability only when a stub exists. Cached per-SHA256 summaries
+	// let unchanged generated files stay lazy in the source cache without
+	// materializing or re-parsing them.
+	genSummaries := make([]*c1c.FileFFISummary, len(genFiles))
+	if err := boundedEach(len(genFiles), func(i int) error {
+		summary, err := loadOrComputeFFISummary(stage, state, cacheDir, genFiles[i])
 		if err != nil {
-			return fmt.Errorf("incremental cache: %w", err)
+			return err
 		}
-		sources[file.Path] = string(data)
+		genSummaries[i] = summary
+		return nil
+	}); err != nil {
+		return err
 	}
+	allSummaries := make([]*c1c.FileFFISummary, 0, len(ffiSummaries)+len(genSummaries))
+	allSummaries = append(allSummaries, ffiSummaries...)
+	allSummaries = append(allSummaries, genSummaries...)
 	roots := make([]string, 0, len(entries))
 	for _, module := range entries {
 		roots = append(roots, "Get_"+strings.ReplaceAll(module, ".", "_")+"_main")
 	}
-	return c1c.CheckMissingFFI(sources, roots)
+	return c1c.CheckMissingFFISummaries(allSummaries, roots)
 }
 
 func publishSession(stage string, state buildSession, req SessionRequest, result *SessionResponse) error {

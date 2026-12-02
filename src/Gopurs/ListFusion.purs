@@ -3,7 +3,6 @@ module Gopurs.ListFusion (optimize, optimizeWith) where
 import Prelude
 
 import Control.Alternative (guard)
-import Control.Monad.State (State, evalState, get, put)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, foldl)
@@ -16,6 +15,9 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), snd)
+import Effect (Effect)
+import Effect.Ref as ERef
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.ImmediateApplications.Scope (maximumLevel)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
@@ -55,7 +57,9 @@ optimizeWith mbMetadata mod =
         map (Tuple name) (recognizeMapper mbMetadata mod name value)) bindings
       ctx = { current: mod.name, folders, filters, mappers }
   in mod { bindings = map (\group -> group { bindings = map (\(Tuple name value) ->
-    Tuple name (evalState (rewrite ctx Set.empty value) (maximumLevel value + 1))) group.bindings }) mod.bindings }
+    Tuple name (unsafePerformEffect do
+      levelRef <- ERef.new (maximumLevel value + 1)
+      rewrite levelRef ctx Set.empty value)) group.bindings }) mod.bindings }
 
 type FusionCtx =
   { current :: ModuleName
@@ -64,25 +68,44 @@ type FusionCtx =
   , mappers :: Map.Map Ident Mapper
   }
 
-rewrite :: FusionCtx -> Set Ref -> NeutralExpr -> State Int NeutralExpr
-rewrite ctx inScope original@(NeutralExpr syntax) = do
-  base <- get
-  case fuse ctx inScope base original of
-    Just { expr: result, usedLevels } -> put (base + usedLevels) *> pure result
-    Nothing -> case syntax of
-      Abs args body -> do
-        let nextScope = foldl (\s ref -> Set.insert ref s) inScope (NEA.toArray args)
-        NeutralExpr <<< Abs args <$> rewrite ctx nextScope body
-      Let ident level val body -> do
-        val' <- rewrite ctx inScope val
-        body' <- rewrite ctx (Set.insert (Tuple ident level) inScope) body
-        pure (NeutralExpr (Let ident level val' body'))
-      LetRec level bindings body -> do
-        let nextScope = foldl (\s (Tuple ident _) -> Set.insert (Tuple (Just ident) level) s) inScope (NEA.toArray bindings)
-        bindings' <- traverse (\(Tuple ident v) -> Tuple ident <$> rewrite ctx nextScope v) bindings
-        body' <- rewrite ctx nextScope body
-        pure (NeutralExpr (LetRec level bindings' body'))
-      _ -> NeutralExpr <$> traverse (rewrite ctx inScope) syntax
+isLeafSyntax :: forall a. BackendSyntax a -> Boolean
+isLeafSyntax = case _ of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  PrimUndefined -> true
+  Fail _ -> true
+  CtorDef _ _ _ _ -> true
+  _ -> false
+
+rewrite :: ERef.Ref Int -> FusionCtx -> Set Ref -> NeutralExpr -> Effect NeutralExpr
+rewrite levelRef ctx inScope original@(NeutralExpr syntax)
+  | isLeafSyntax syntax = pure original
+  | otherwise = do
+      base <- ERef.read levelRef
+      case fuse ctx inScope base original of
+        Just { expr: result, usedLevels } -> do
+          ERef.write (base + usedLevels) levelRef
+          pure result
+        Nothing -> case syntax of
+          Abs args body -> do
+            let nextScope = foldl (\s ref -> Set.insert ref s) inScope (NEA.toArray args)
+            body' <- rewrite levelRef ctx nextScope body
+            pure (NeutralExpr (Abs args body'))
+          Let ident level val body -> do
+            val' <- rewrite levelRef ctx inScope val
+            body' <- rewrite levelRef ctx (Set.insert (Tuple ident level) inScope) body
+            pure (NeutralExpr (Let ident level val' body'))
+          LetRec level bindings body -> do
+            let nextScope = foldl (\s (Tuple ident _) -> Set.insert (Tuple (Just ident) level) s) inScope (NEA.toArray bindings)
+            bindings' <- traverse (\(Tuple ident v) -> Tuple ident <$> rewrite levelRef ctx nextScope v) bindings
+            body' <- rewrite levelRef ctx nextScope body
+            pure (NeutralExpr (LetRec level bindings' body'))
+          _ -> NeutralExpr <$> traverse (rewrite levelRef ctx inScope) syntax
 
 strip :: NeutralExpr -> BackendSyntax NeutralExpr
 strip (NeutralExpr syntax) = case syntax of

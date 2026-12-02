@@ -1,5 +1,6 @@
 module Gopurs.GlobalTypes
   ( buildGlobalTypes
+  , buildExportedGlobalTypes
   ) where
 
 import Prelude
@@ -10,6 +11,7 @@ import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
+import Data.Set as Set
 import Data.Tuple (Tuple(..))
 import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), Expr(..), ExprType(..), Ident(..), Module(..))
 import PureScript.Backend.Optimizer.Monomorphize (getExprAnn)
@@ -21,6 +23,27 @@ import PureScript.Backend.Optimizer.Monomorphize (getExprAnn)
 -- after transitive collection, and codegen keeps it for original global names.
 buildGlobalTypes :: Array (Module Ann) -> Map String ExprType
 buildGlobalTypes = Array.foldl addModuleTypes Map.empty
+
+-- Public interface projection: only exported declarations and foreign imports
+-- enter the shared metadata fingerprint so private edits never invalidate
+-- unrelated modules.
+buildExportedGlobalTypes :: Array (Module Ann) -> Map String ExprType
+buildExportedGlobalTypes = Array.foldl addExportedModuleTypes Map.empty
+
+addExportedModuleTypes :: Map String ExprType -> Module Ann -> Map String ExprType
+addExportedModuleTypes types (Module mod) =
+  let
+    moduleName = unwrap mod.name
+    exported = Set.fromFoldable mod.exports
+    addExportedBind acc = case _ of
+      NonRec binding@(Binding _ ident _) ->
+        if Set.member ident exported then addBindingType moduleName acc binding else acc
+      Rec bindings ->
+        Array.foldl (\a b@(Binding _ ident _) -> if Set.member ident exported then addBindingType moduleName a b else a) acc bindings
+    withDefinitions = Array.foldl addExportedBind types mod.decls
+    foreignTypes = Map.toUnfoldable mod.foreign :: Array (Tuple Ident (Maybe ExprType))
+  in
+    foldl (addForeignType moduleName) withDefinitions foreignTypes
 
 addModuleTypes :: Map String ExprType -> Module Ann -> Map String ExprType
 addModuleTypes types (Module mod) =

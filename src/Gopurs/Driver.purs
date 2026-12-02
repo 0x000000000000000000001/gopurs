@@ -5,7 +5,7 @@ import Prelude
 import Data.Either (Either(..))
 import Data.Map as Map
 import Data.Newtype (unwrap)
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
@@ -22,8 +22,8 @@ import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
 import Gopurs.Driver.Output (writeEntryPoints, writeRuntime, writePackageFiles)
-import Gopurs.Driver.Prepare (PreparedCache, prepareModulesDeltaForProfile, prepareModulesWithCacheForProfile)
-import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithProjectionForProfile, publishPersistent)
+import Gopurs.Driver.Prepare (PreparedCache, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
+import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithResidentForProfile, publishPersistent)
 import Gopurs.Driver.Manifest as Manifest
 import Gopurs.Cache.Modules as ModuleCache
 import Gopurs.Host.Metrics as Metrics
@@ -95,19 +95,20 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
       liftEffect (Ref.write Map.empty backends)
       liftEffect $ Console.error ("[gopurs] cache miss: " <> session.reason)
       cached <- liftEffect (Ref.read cacheRef)
+      let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session }) config.mainModule else Nothing
       preparedBase <- Metrics.measure "prepare delta" \_ ->
         if config.forceBuild then do
           BuildCache.materializeAllInputs session
-          prepareModulesWithCacheForProfile config.devMode session.input session.count config.prepareJobs config.mainModule directives
+          prepareModulesWithOptionsForProfile config.devMode declDce Nothing session.input session.count config.prepareJobs config.mainModule directives
         else if config.buildManifest && config.optimizerJobs > 1 then
-          preparePersistentWithProjectionForProfile config.devMode projected session config.prepareJobs config.mainModule directives
+          preparePersistentWithResidentForProfile config.devMode declDce cached projected session config.prepareJobs config.mainModule directives
         else case cached of
           Just previous -> do
             BuildCache.materializeAllInputs session
             prepareModulesDeltaForProfile config.devMode session.input session.count config.prepareJobs config.mainModule directives previous
           Nothing -> do
             BuildCache.materializeAllInputs session
-            prepareModulesWithCacheForProfile config.devMode session.input session.count config.prepareJobs config.mainModule directives
+            prepareModulesWithOptionsForProfile config.devMode declDce Nothing session.input session.count config.prepareJobs config.mainModule directives
       -- The anchored compact proof already establishes this exact source
       -- delta. The optional manifest adds no evidence on that path; leave it
       -- for the next full preparation, where an older sidecar is conservative.
@@ -141,11 +142,15 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           liftEffect $ Console.error ("[gopurs] build manifest: " <> show (Map.size manifestChanged) <> " changed, " <> show interfaceChanged <> " interface, " <> show (Set.size withCache.reusable) <> " reusable")
           Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
         Nothing -> case withCache.compactSourceDelta of
-          Just _ -> liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable (committed preparation proof)")
+          Just _ -> do
+            let totalModules = Array.length (Array.fromFoldable withCache.prepared.modules)
+            liftEffect $ Console.error ("[gopurs] build manifest: " <> show (totalModules - Set.size withCache.reusable) <> " changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable (committed preparation proof)")
           Nothing -> pure unit
       let prepared = withCache.prepared
       HeaderPreload.withDecodedPreload config.prepareJobs rawHeaders \headers -> do
-        frozen <- Metrics.measure "freeze FFI" \_ -> BuildCache.plan session prepared.sources
+        frozen <- case prepared.frozenFfi of
+          Just already -> pure already
+          Nothing -> Metrics.measure "freeze FFI" \_ -> BuildCache.plan session prepared.sources
         let ffi = Map.fromFoldable (map (\source -> Tuple source.name source) frozen)
         let currentFfi = Map.fromFoldable (map (\source -> Tuple source.name source.digest) frozen)
         memoryFfi <- liftEffect (Ref.read ffiDigestsRef)
@@ -184,7 +189,13 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           else pure Nothing
         if config.goPackages then do
           request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
-          Metrics.measure "Go packages" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
+          res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
+          case res of
+            Right _ -> pure unit
+            Left err | String.contains (Pattern "missing Go export data") (message err) -> do
+              requestWithExports <- Metrics.measure "Go exports (fallback)" \_ -> BuildCache.packagesWithExports session prepared.mainModules
+              Metrics.measure "Go packages (fallback)" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules requestWithExports (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
+            Left err -> throwError err
         else
           Metrics.measure "entry points" \_ -> writeEntryPoints session.output prepared.mainModules
         diagnostics <- liftEffect Diagnostics.recorded
@@ -197,7 +208,10 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           Metrics.measure "reads publish" \_ -> ModuleCache.publishReads session.stage session.cacheRoot (Array.filter (not <<< flip Set.member restoredNames) moduleNames)
           Metrics.measure "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
         liftEffect do
-          Ref.write (Just withCache) cacheRef
+          let nextCache = case withCache.materialize, cached of
+                Just _, Just prev | isNothing prev.materialize -> Just prev
+                _, _ -> Just withCache
+          Ref.write nextCache cacheRef
           Ref.write currentFfi ffiDigestsRef
 
   case config.allocationProfile of

@@ -1,5 +1,5 @@
 module Gopurs.Driver.Cache
-  ( Session, SourceModule, FrozenFFI, ReusedMemo, PartText, begin, withSession, withSessionUsing, plan, materialize, materializeSync, materializeInputs, materializeAllInputs, readParts, readCapsule, validateFFI, packages, publish, close ) where
+  ( Session, SourceModule, FrozenFFI, ReusedMemo, PartText, begin, withSession, withSessionUsing, plan, materialize, materializeSync, materializeInputs, materializeAllInputs, readParts, readCapsule, validateFFI, packages, packagesWithExports, publish, close ) where
 
 import Prelude
 
@@ -80,7 +80,12 @@ beginRequest config = (request "begin")
       , { name: "input-format", value: "tast-v1" }
       , { name: "ffi-signature", value: "v2" }
       , { name: "ffi-validation", value: "explicit-main-v1" }
-      ] <> if config.devMode then [ { name: "optimization-profile", value: "dev-v5" } ] else []
+      ]
+      <> (if config.devMode then [ { name: "optimization-profile", value: "dev-v6" } ] else [])
+      <> (if config.explicitMain && not config.noPrune then case config.mainModule of
+            Just name -> [ { name: "prune-main", value: name }, { name: "prune-decls", value: "v1" } ]
+            Nothing -> []
+          else [])
   }
 
 -- Own the speculative fiber independently of session acquisition. Even a failed
@@ -177,6 +182,9 @@ validateFFI session entries = void $ exchange ((request "validate-ffi") { stage 
 
 packages :: Session -> Array String -> Aff String
 packages session entries = _.packageRequest <$> exchange ((request "packages") { stage = session.stage, entries = entries })
+
+packagesWithExports :: Session -> Array String -> Aff String
+packagesWithExports session entries = _.packageRequest <$> exchange ((request "packages") { stage = session.stage, entries = entries, force = true })
 
 publish :: Session -> Array String -> Boolean -> Array ReusedMemo -> Aff Unit
 publish session entries diagnostics reused = void $ exchange ((request "publish") { stage = session.stage, entries = entries, diagnostics = diagnostics, moduleCache = true, reused = reused })

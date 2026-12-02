@@ -124,11 +124,10 @@ effectOrder = do
           assert.match(result.stderr, /cache miss: forced/);
           const reports = [...result.stderr.matchAll(/module cache: optimized=(\d+), reused=(\d+), emitted=(\d+), restored=(\d+)/g)];
           assert.equal(reports.length, 1, `${label}: one completed module-cache report`);
-          const count = readdirSync(output, { withFileTypes: true }).filter(entry =>
-            entry.isDirectory() && existsSync(join(output, entry.name, 'corefn.json'))).length;
+          const count = manifest.modules.length;
           assert.ok(count > 0);
           assert.deepEqual(reports[0].slice(1).map(Number), [count, 0, count, 0],
-            `${label}: the full oracle must optimize and emit every module without reuse`);
+            `${label}: the full oracle must optimize and emit every active module without reuse`);
         }
       }
       return result;

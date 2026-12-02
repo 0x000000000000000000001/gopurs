@@ -511,3 +511,224 @@ func main(){fmt.Print(tuples.Tuple().V0 + native.MakeNative().V0)}
 		t.Fatalf("unrelated layouts changed: %s", got)
 	}
 }
+
+func TestPackagesParallelizePureVarsAndRegisterInits(t *testing.T) {
+	directory := packageEvidence(t)
+	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
+	packagePut(t, directory, "gopurs_runtime/runtime.go", `package gopurs_runtime
+import "unsafe"
+type Value struct{ IntVal int64 }
+type RecordShape struct{ Keys []string }
+var StructGetters = map[uint64]func(unsafe.Pointer, string) Value{}
+func Int(n int64) Value { return Value{IntVal: n} }
+func InternRecordShape(keys []string) *RecordShape { return &RecordShape{Keys: keys} }
+`)
+	request := PackageRequest{
+		BindRequest: BindRequest{
+			PackagePath: "gopurs/output/purescript",
+			GoVersion:   "go1.22",
+			Arch:        "arm64",
+			Files: []SourceInput{
+				{
+					Owner: "generated/ModA", Module: "ModA", Path: "ModA.go",
+					Initializers: []SourceSymbol{{"generated/ModA", "register/Constructor_ModA_Box"}},
+					Content: `package purescript
+import (
+	"unsafe"
+	"gopurs/output/gopurs_runtime"
+)
+type Constructor_ModA_Box struct{ V0 int64 }
+func init() {
+	gopurs_runtime.StructGetters[1] = func(p unsafe.Pointer, k string) gopurs_runtime.Value {
+		return gopurs_runtime.Int((*Constructor_ModA_Box)(p).V0)
+	}
+}
+var ShapeA = gopurs_runtime.InternRecordShape([]string{"a"})
+var ValA = gopurs_runtime.Int(10)
+func GetA() int64 { _ = ShapeA; return ValA.IntVal }
+`,
+				},
+				{
+					Owner: "generated/ModB", Module: "ModB", Path: "ModB.go",
+					Initializers: []SourceSymbol{{"generated/ModB", "register/Constructor_ModB_Box"}},
+					Content: `package purescript
+import (
+	"unsafe"
+	"gopurs/output/gopurs_runtime"
+)
+type Constructor_ModB_Box struct{ V0 int64 }
+func init() {
+	gopurs_runtime.StructGetters[2] = func(p unsafe.Pointer, k string) gopurs_runtime.Value {
+		return gopurs_runtime.Int((*Constructor_ModB_Box)(p).V0)
+	}
+}
+var ShapeB = gopurs_runtime.InternRecordShape([]string{"b"})
+var ValB = gopurs_runtime.Int(32)
+func GetB() int64 { _ = ShapeB; return ValB.IntVal }
+`,
+				},
+			},
+		},
+		Entries: []SourceSymbol{{"generated/ModA", "GetA"}, {"generated/ModB", "GetB"}},
+	}
+	request.Exports = packageExports(t, directory, "unsafe", "gopurs/output/gopurs_runtime")
+	result, err := packageSources(request, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Packages) < 2 {
+		t.Fatalf("expected >= 2 independent packages, got %d: %+v", len(result.Packages), result.Packages)
+	}
+	pkgByName := map[string]GoPackage{}
+	for _, pkg := range result.Packages {
+		pkgByName[pkg.Name] = pkg
+	}
+	entryA := filepath.Base(result.Entries[0].Package)
+	entryB := filepath.Base(result.Entries[1].Package)
+	if entryA == entryB {
+		t.Fatalf("expected ModA and ModB in distinct packages, both in %s", entryA)
+	}
+	// Neither module's entry package may depend on the other's.
+	for _, dep := range pkgByName[entryA].Dependencies {
+		if dep == entryB {
+			t.Fatalf("ModA (%s) artificially depends on ModB (%s)", entryA, entryB)
+		}
+	}
+	for _, dep := range pkgByName[entryB].Dependencies {
+		if dep == entryA {
+			t.Fatalf("ModB (%s) artificially depends on ModA (%s)", entryB, entryA)
+		}
+	}
+	for _, file := range result.Files {
+		packagePut(t, directory, "purescript/"+file.Path, file.Content)
+	}
+	packagePut(t, directory, "main.go", fmt.Sprintf(`package main
+import (
+	"fmt"
+	"gopurs/output/gopurs_runtime"
+	_ "gopurs/output/purescript/init_all"
+	a %q
+	b %q
+)
+func main() {
+	fmt.Printf("%%d/%%d", a.GetA()+b.GetB(), len(gopurs_runtime.StructGetters))
+}
+`, result.Entries[0].Package, result.Entries[1].Package))
+	if got := packageRun(t, directory, "parallel-init", "run", "."); string(got) != "42/2" {
+		t.Fatalf("unexpected output: %s", got)
+	}
+}
+
+func TestFastPackageSourcesMatchesTyped(t *testing.T) {
+	directory := packageEvidence(t)
+	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
+	packagePut(t, directory, "gopurs_runtime/runtime.go", `package gopurs_runtime
+import "unsafe"
+type Value struct{ IntVal int64 }
+type RecordShape struct{ Keys []string }
+var StructGetters = map[uint64]func(unsafe.Pointer, string) Value{}
+func Int(n int64) Value { return Value{IntVal: n} }
+func InternRecordShape(keys []string) *RecordShape { return &RecordShape{Keys: keys} }
+`)
+	request := PackageRequest{
+		BindRequest: BindRequest{
+			PackagePath: "gopurs/output/purescript",
+			GoVersion:   "go1.22",
+			Arch:        "arm64",
+			Files: []SourceInput{
+				{
+					Owner: "generated/ModA", Module: "ModA", Path: "ModA.go",
+					Initializers: []SourceSymbol{{"generated/ModA", "register/Constructor_ModA_Box"}},
+					Content: `package purescript
+import (
+	"fmt"
+	"sync"
+	"unsafe"
+	"gopurs/output/gopurs_runtime"
+)
+type Constructor_ModA_Box[T any] struct{ V0 T }
+func (b *Constructor_ModA_Box[T]) Peek() T { return b.V0 }
+func init() {
+	gopurs_runtime.StructGetters[1] = func(p unsafe.Pointer, k string) gopurs_runtime.Value {
+		return gopurs_runtime.Int(1)
+	}
+}
+var ShapeA = gopurs_runtime.InternRecordShape([]string{"a"})
+var cache_ModA_val gopurs_runtime.Value
+var once_ModA_val sync.Once
+func Get_ModA_val() gopurs_runtime.Value {
+	once_ModA_val.Do(func() { cache_ModA_val = gopurs_runtime.Int(helperA(10)) })
+	return cache_ModA_val
+}
+func helperA(r int64) int64 {
+	rec := struct{ P_x int64; P_type string }{P_x: r, P_type: fmt.Sprintf("%d", r)}
+	return rec.P_x + 1
+}
+`,
+				},
+				{
+					Owner: "generated/ModB", Module: "ModB", Path: "ModB.go",
+					Content: `package purescript
+import (
+	"gopurs/output/gopurs_runtime"
+)
+func Call_ModB_use(x any) int64 {
+	switch v := x.(type) {
+	case *Constructor_ModA_Box[int64]:
+		return v.Peek() + Get_ModA_val().IntVal
+	default:
+		_ = v
+		return gopurs_runtime.Int(0).IntVal
+	}
+}
+func Get_ModB_main() gopurs_runtime.Value {
+	b := &Constructor_ModA_Box[int64]{V0: 31}
+	return gopurs_runtime.Int(Call_ModB_use(b))
+}
+`,
+				},
+				{
+					Owner: "ffi/ModFfi", Module: "ModFfi", Path: "ModFfi_ffi.go",
+					Content: `package purescript
+import "gopurs/output/gopurs_runtime"
+type localHelper struct{ secret int64 }
+func (h localHelper) read() int64 { return h.secret }
+var FfiInit = initSideEffect()
+func initSideEffect() int64 { return (localHelper{secret: 7}).read() }
+func FfiUse() gopurs_runtime.Value { return gopurs_runtime.Int(FfiInit + Get_ModB_main().IntVal) }
+`,
+				},
+			},
+		},
+		Entries: []SourceSymbol{{"generated/ModB", "Get_ModB_main"}},
+	}
+
+	// Fast path must succeed with ZERO Exports supplied!
+	fast, ok, err := tryPackageSourcesFast(request, 1)
+	if err != nil {
+		t.Fatalf("tryPackageSourcesFast error: %v", err)
+	}
+	if !ok {
+		t.Fatalf("expected tryPackageSourcesFast to succeed without go/types fallback")
+	}
+
+	// Typed path with real Go exports must produce byte-identical output!
+	typedReq := request
+	typedReq.Exports = packageExports(t, directory, "fmt", "sync", "unsafe", "gopurs/output/gopurs_runtime")
+	typed, err := packageSourcesTyped(typedReq, 1)
+	if err != nil {
+		t.Fatalf("packageSourcesTyped error: %v", err)
+	}
+	if fast.PlanHash != typed.PlanHash {
+		t.Fatalf("PlanHash mismatch: fast=%s typed=%s", fast.PlanHash, typed.PlanHash)
+	}
+	if len(fast.Files) != len(typed.Files) {
+		t.Fatalf("file count mismatch: fast=%d typed=%d", len(fast.Files), len(typed.Files))
+	}
+	for i := range fast.Files {
+		if fast.Files[i].Path != typed.Files[i].Path || fast.Files[i].Content != typed.Files[i].Content {
+			t.Fatalf("file %d (%s vs %s) mismatch:\n--- FAST ---\n%s\n--- TYPED ---\n%s",
+				i, fast.Files[i].Path, typed.Files[i].Path, fast.Files[i].Content, typed.Files[i].Content)
+		}
+	}
+}

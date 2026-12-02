@@ -102,3 +102,46 @@ func shadow(r SomeType) { _ = r.RecordDict1("a", f()) }
 		t.Fatal("invalid source accepted")
 	}
 }
+
+func TestShareRecordShapesLargeInterned(t *testing.T) {
+	source := `package main
+import ("fmt"; r "gopurs/output/gopurs_runtime")
+func main() {
+ a := r.RecordDictInterned([]string{"a", "b", "c", "d", "e", "f"}, []r.Value{r.Int(1), r.Int(2), r.Int(3), r.Int(4), r.Int(5), r.Int(6)})
+ b := r.RecordDictInterned([]string{"a", "b", "c", "d", "e", "\x66"}, []r.Value{r.Int(10), r.Int(20), r.Int(30), r.Int(40), r.Int(50), r.Int(60)})
+ fmt.Println(r.RecordGet(a, "f").IntVal, r.RecordGet(b, "f").IntVal)
+}
+`
+	output, err := ShareRecordShapes("Large/main.go", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(output, "var GopursRecordShape_") != 1 {
+		t.Fatalf("expected one deduplicated large shape: %s", output)
+	}
+	if strings.Count(output, "r.RecordDictWithShape(GopursRecordShape_") != 2 {
+		t.Fatalf("expected two rewritten large calls: %s", output)
+	}
+	again, err := ShareRecordShapes("Large/main.go", output)
+	if err != nil || again != output {
+		t.Fatalf("large shape pass is not idempotent: %v", err)
+	}
+	directory := t.TempDir()
+	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
+	runtime, err := os.ReadFile("../../runtime/runtime.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	packagePut(t, directory, "main.go", output)
+	command := exec.Command("go", "run", ".")
+	command.Dir = directory
+	command.Env = append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local")
+	result, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("execute large shapes: %v\n%s", err, result)
+	}
+	if string(result) != "6 60\n" {
+		t.Fatalf("unexpected large shape result: %s", result)
+	}
+}

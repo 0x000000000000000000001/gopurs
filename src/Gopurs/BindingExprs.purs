@@ -18,13 +18,13 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
-import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, printTcoExprShape, unwrapTcoExpr)
+import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs, qualifiedTarget)
+import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.GoSymbol (GoReference(..), generated)
-import Gopurs.GoTypes (exprTypeToGoType, isCompositeGoType, printExprType)
+import Gopurs.GoTypes (exprTypeToGoType, isCompositeGoType, structFieldGoType)
 import Gopurs.GoFunctions (loopParameters)
 import Gopurs.LocalWorkers as LocalWorkers
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
@@ -39,7 +39,7 @@ import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..), TcoUsage(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
 
 nonRecursive :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursive translate context nextId mbIdent lvl binding body =
@@ -129,12 +129,20 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             Local bodyIdent bodyLevel | bodyIdent == mbIdent && bodyLevel == lvl -> context.mbExpectedGoType
             _ -> Nothing
           resBinding = translate (context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = bindingExpected }) (nextId + 1) binding
-          -- Keep a composite producer's boxed representation across the let.
-          -- Native consumers adapt their own arguments; generic consumers and
-          -- captured callbacks can reuse the immutable value directly.
+          -- Keep a composite producer's boxed representation across the let,
+          -- EXCEPT for all-Value class dictionaries (Apply, Bind, Functor, Monad, etc.)
+          -- where unboxing once via CoerceToStruct turns every method read into a direct `.V<idx>` load.
+          isUnboxableClassDict = case expectedGoTypeFromAst of
+            TypeStructPointer { fullName } ->
+              case Map.lookup fullName metadata.classDeclsFields of
+                Just info -> Array.all
+                  (\field -> structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr field."type" == TypeValue)
+                  info.fields
+                Nothing -> false
+            _ -> false
           actualGoType = fromMaybe
             ( if expectedGoTypeFromAst == TypeValue
-                || (resBinding.exprType == TypeValue && isCompositeGoType expectedGoTypeFromAst)
+                || (resBinding.exprType == TypeValue && isCompositeGoType expectedGoTypeFromAst && not isUnboxableClassDict)
                 || isSameAdtStructValue expectedGoTypeFromAst resBinding.exprType
               then resBinding.exprType
               else expectedGoTypeFromAst
@@ -146,9 +154,9 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             if actualGoType == resBinding.exprType then
               StmtLeaf (GoAssign name resBinding.expr)
             else
-              StmtLeaf (rawGo ("var " <> name <> " " <> goTypeToStr actualGoType <> " = " <> printGoExpr (coerceGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType actualGoType)))
+              StmtLeaf (rawGo ("var " <> name <> " " <> goTypeToStr actualGoType <> " = " <> printGoExpr (coerceGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType actualGoType) <> "\n_ = " <> name))
         in
-          { stmts: resBinding.stmts <> StmtLeaf (rawGo ("// TAST (Let): " <> name <> " shape=" <> printTcoExprShape binding <> " bindingType=" <> printExprType (getExprType binding))) <> letStmt <> resBody.stmts, expr: resBody.expr, exprType: resBody.exprType, nextId: resBody.nextId }
+          { stmts: resBinding.stmts <> letStmt <> resBody.stmts, expr: resBody.expr, exprType: resBody.exprType, nextId: resBody.nextId }
 
 recursive :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Level -> NonEmptyArray (Tuple Ident TcoExpr) -> TcoExpr -> ExprResult
 recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recVars, moduleFunctions } nextId (TcoExpr tcoAnalysis _) lvl bindings body =
@@ -428,11 +436,12 @@ isSameAdtStructValue :: GoType -> GoType -> Boolean
 isSameAdtStructValue (TypeStructPointer { fullName }) (TypeStructValue adtName _) = fullName == adtName
 isSameAdtStructValue _ _ = false
 
--- Beta-reduce a single-use non-recursive local lambda (`let f = \x -> e in ... (f a) ...`)
--- or saturate a single-use partial constructor (`let c = Cons v in ... (c tail) ...`)
--- while eagerly evaluating partial-constructor arguments at the Let site to preserve strictness.
+-- Beta-reduce a single-use non-recursive local lambda (`let f = \x -> e in ... (f a) ...`),
+-- inline small tail-called join thunks inside TCO loops (`let $fail0 = \_ -> ... go ... in ...`),
+-- or saturate a single-use partial constructor / known worker application
+-- while eagerly evaluating partial arguments at the Let site to preserve strictness.
 inlineSingleUseBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
-inlineSingleUseBinding translate context@{ metadata, modNameStr } nextId mbIdent lvl binding body =
+inlineSingleUseBinding translate context@{ metadata, modNameStr, moduleFunctions } nextId mbIdent lvl binding body =
   case unwrapTcoExpr binding of
     Abs params fnBody ->
       let
@@ -449,58 +458,166 @@ inlineSingleUseBinding translate context@{ metadata, modNameStr } nextId mbIdent
               body
           in
             Just (translate context nextId rewritten)
+        else if arity == 1
+          && context.options.isTail
+          && not (Array.null context.loopCtx)
+          && isSmallTailJoinBody fnBody
+          && usedOnlyAsTailSaturatedApps mbIdent lvl 1 3 body then
+          let
+            rewritten = replaceSaturatedApp mbIdent lvl 1
+              (\appAnalysis callArgs ->
+                case paramArr, callArgs of
+                  [ Tuple pId pLvl ], [ argExpr ] ->
+                    let TcoExpr (TcoAnalysis { usages }) _ = fnBody
+                    in if not (Map.member (TcoLocal pId pLvl) usages) && isPureDiscardableArg argExpr then
+                      fnBody
+                    else
+                      TcoExpr appAnalysis (Let pId pLvl argExpr fnBody)
+                  _, _ ->
+                    foldl (\acc (Tuple (Tuple pId pLvl) argExpr) -> TcoExpr appAnalysis (Let pId pLvl argExpr acc))
+                      fnBody
+                      (Array.reverse (Array.zip paramArr callArgs)))
+              body
+          in
+            Just (translate context nextId rewritten)
         else Nothing
     _ ->
       let
         Tuple fn spine = collectGoSpine binding
         partialArgs = getGoSpineArgs spine
       in
-        case unwrapTcoExpr fn of
-          Var qual@(Qualified mbMod (Ident ctorName))
-            | not (Array.null partialArgs) ->
+        if Array.null partialArgs then Nothing
+        else case unwrapTcoExpr fn of
+          Var qual@(Qualified mbMod (Ident ctorName)) ->
+            let
+              modKey = case mbMod of
+                Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+                Nothing -> modNameStr
+            in case Map.lookup (modKey <> "." <> ctorName) metadata.ctorTypes of
+              Just ctorInfo ->
                 let
-                  modKey = case mbMod of
-                    Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
-                    Nothing -> modNameStr
-                in case Map.lookup (modKey <> "." <> ctorName) metadata.ctorTypes of
-                  Just ctorInfo ->
+                  totalArity = Array.length ctorInfo.fields
+                  partialLen = Array.length partialArgs
+                  remaining = totalArity - partialLen
+                in
+                  if remaining > 0 && usedExactlyOnceAsSaturatedApp mbIdent lvl remaining body then
                     let
-                      totalArity = Array.length ctorInfo.fields
-                      partialLen = Array.length partialArgs
-                      remaining = totalArity - partialLen
+                      evalArgs = evalPartialArgs "__pctor_" partialArgs
+                      rewritten = replaceSaturatedApp mbIdent lvl remaining
+                        (\appAnalysis restArgs ->
+                          let
+                            allArgs = evalArgs.synArgs <> restArgs
+                            namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) allArgs
+                          in
+                            TcoExpr appAnalysis (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields))
+                        body
+                      rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
                     in
-                      if remaining > 0 && usedExactlyOnceAsSaturatedApp mbIdent lvl remaining body then
-                        let
-                          evalArgs = foldl
-                            (\acc (Tuple idx argExpr) ->
-                              let
-                                rArg = translate (childContext context Nothing) acc.nextId argExpr
-                                varName = "__pctor_" <> show nextId <> "_" <> show idx
-                                synKey = localId (Just (Ident varName)) (Level (-1))
-                                TcoExpr argAn _ = argExpr
-                                synExpr = TcoExpr argAn (Local (Just (Ident varName)) (Level (-1)))
-                              in
-                                { stmts: acc.stmts <> rArg.stmts <> StmtLeaf (GoAssign varName rArg.expr)
-                                , bound: Map.insert synKey { name: varName, goType: rArg.exprType } acc.bound
-                                , synArgs: Array.snoc acc.synArgs synExpr
-                                , nextId: rArg.nextId
-                                })
-                            { stmts: StmtEmpty, bound: context.bound, synArgs: [], nextId: nextId + 1 }
-                            (Array.mapWithIndex Tuple partialArgs)
-                          rewritten = replaceSaturatedApp mbIdent lvl remaining
-                            (\appAnalysis restArgs ->
-                              let
-                                allArgs = evalArgs.synArgs <> restArgs
-                                namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) allArgs
-                              in
-                                TcoExpr appAnalysis (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields))
-                            body
-                          rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
-                        in
-                          Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
-                      else Nothing
-                  Nothing -> Nothing
-          _ -> Nothing
+                      Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
+                  else Nothing
+              Nothing -> inlinePartialWorker fn partialArgs
+          _ -> inlinePartialWorker fn partialArgs
+  where
+  evalPartialArgs prefix pArgs = foldl
+    (\acc (Tuple idx argExpr) ->
+      let
+        rArg = translate (childContext context Nothing) acc.nextId argExpr
+        varName = prefix <> show nextId <> "_" <> show idx
+        synKey = localId (Just (Ident varName)) (Level (-1))
+        TcoExpr argAn _ = argExpr
+        synExpr = TcoExpr argAn (Local (Just (Ident varName)) (Level (-1)))
+      in
+        { stmts: acc.stmts <> rArg.stmts <> StmtLeaf (GoAssign varName rArg.expr)
+        , bound: Map.insert synKey { name: varName, goType: rArg.exprType } acc.bound
+        , synArgs: Array.snoc acc.synArgs synExpr
+        , nextId: rArg.nextId
+        })
+    { stmts: StmtEmpty, bound: context.bound, synArgs: [], nextId: nextId + 1 }
+    (Array.mapWithIndex Tuple pArgs)
+
+  inlinePartialWorker fn partialArgs = do
+    { mbMod, name } <- qualifiedTarget fn
+    let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+    info <- if isLocal then Map.lookup name moduleFunctions
+      else do
+        mn <- mbMod
+        Map.lookup (unwrap mn <> "." <> name) metadata.globalFunctions
+    let remaining = info.arity - Array.length partialArgs
+    if remaining > 0 && usedExactlyOnceAsSaturatedApp mbIdent lvl remaining body then
+      let
+        evalArgs = evalPartialArgs "__pfn_" partialArgs
+        rewritten = replaceSaturatedApp mbIdent lvl remaining
+          (\appAnalysis restArgs ->
+            case NEA.fromArray (evalArgs.synArgs <> restArgs) of
+              Just allArgs -> TcoExpr appAnalysis (App fn allArgs)
+              Nothing -> fn)
+          body
+        rBody = translate (context { bound = evalArgs.bound }) evalArgs.nextId rewritten
+      in
+        Just (rBody { stmts = evalArgs.stmts <> rBody.stmts })
+    else Nothing
+
+isSmallTailJoinBody :: TcoExpr -> Boolean
+isSmallTailJoinBody root@(TcoExpr (TcoAnalysis { tailCalls }) _) =
+  not (Map.isEmpty tailCalls) && (let info = inspect root in info.noRec && info.nodes <= 60)
+  where
+  inspect (TcoExpr _ syn) = case syn of
+    LetRec _ _ _ -> { noRec: false, nodes: 61 }
+    _ -> foldl
+      (\acc child ->
+        if not acc.noRec || acc.nodes > 60 then acc
+        else
+          let c = inspect child
+          in { noRec: acc.noRec && c.noRec, nodes: acc.nodes + c.nodes })
+      { noRec: true, nodes: 1 }
+      syn
+
+isPureDiscardableArg :: TcoExpr -> Boolean
+isPureDiscardableArg expr = case unwrapTcoExpr expr of
+  Var _ -> true
+  Local _ _ -> true
+  Lit _ -> true
+  PrimUndefined -> true
+  _ -> false
+
+usedOnlyAsTailSaturatedApps :: Maybe Ident -> Level -> Int -> Int -> TcoExpr -> Boolean
+usedOnlyAsTailSaturatedApps targetIdent targetLvl expectedArity maxCount root@(TcoExpr (TcoAnalysis { usages: rootUsages }) _) =
+  case Map.lookup targetRef rootUsages of
+    Just (TcoUsage u) | u.total >= 1 && u.total <= maxCount && u.call == u.total && Set.member expectedArity u.arities ->
+      let res = inspectTail root
+      in res.valid && res.count == u.total
+    _ -> false
+  where
+  targetRef = TcoLocal targetIdent targetLvl
+  same i l = i == targetIdent && l == targetLvl
+  empty = { valid: true, count: 0 }
+  invalid = { valid: false, count: 0 }
+  combine a b = { valid: a.valid && b.valid, count: a.count + b.count }
+  hasTarget (TcoAnalysis { usages }) = Map.member targetRef usages
+  inspectTail (TcoExpr an syntax) =
+    if not (hasTarget an) then empty
+    else case syntax of
+      Typed _ inner -> inspectTail inner
+      TypeApp inner _ -> inspectTail inner
+      Branch branches fallback ->
+        foldl
+          (\acc (Pair cond branchBody) ->
+            if not acc.valid then acc
+            else if hasTarget (case cond of TcoExpr ca _ -> ca) then invalid
+            else combine acc (inspectTail branchBody))
+          (inspectTail fallback)
+          branches
+      Let i l val inner ->
+        if hasTarget (case val of TcoExpr va _ -> va) then invalid
+        else if same i l then empty
+        else inspectTail inner
+      App fn args ->
+        case unwrapTcoExpr fn of
+          Local i l | same i l && NEA.length args == expectedArity ->
+            if any (\(TcoExpr ca _) -> hasTarget ca) args then invalid
+            else { valid: true, count: 1 }
+          _ -> invalid
+      _ -> invalid
 
 usedExactlyOnceAsSaturatedApp :: Maybe Ident -> Level -> Int -> TcoExpr -> Boolean
 usedExactlyOnceAsSaturatedApp targetIdent targetLvl expectedArity root@(TcoExpr (TcoAnalysis { usages: rootUsages }) _) =

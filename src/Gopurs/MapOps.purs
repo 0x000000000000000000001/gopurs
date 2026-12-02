@@ -1493,6 +1493,8 @@ data BatchLeafOp
   | BatchInsert BatchOrd TcoExpr TcoExpr
   | BatchDelete BatchOrd TcoExpr
   | BatchAlter BatchOrd TcoExpr TcoExpr
+  | BatchUnion BatchOrd TcoExpr
+  | BatchUnionWith BatchOrd TcoExpr TcoExpr
 
 data BatchMapBody
   = BatchSingle BatchLeafOp
@@ -1523,6 +1525,8 @@ batchOrdOfLeaf = case _ of
   BatchInsert o _ _ -> Just o
   BatchDelete o _ -> Just o
   BatchAlter o _ _ -> Just o
+  BatchUnion o _ -> Just o
+  BatchUnionWith o _ _ -> Just o
 
 sameBatchOrdKind :: BatchOrd -> BatchOrd -> Boolean
 sameBatchOrdKind BatchInt BatchInt = true
@@ -1559,6 +1563,30 @@ matchBatchLeaf modNameStr mapLvl rawBody =
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl f) && not (usesLevel mapLvl ordArg))
           ord <- extractBatchOrd modNameStr false ordArg
           Just (BatchAlter ord f k)
+        [ ordArg, m, other ]
+          | namedPrefixIn modNameStr "Data.Map.Internal" "union" fn || namedPrefixIn modNameStr "Data.Set" "union" fn -> do
+              guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl ordArg))
+              ord <- extractBatchOrd modNameStr false ordArg
+              guard (case ord of
+                BatchStr -> true
+                _ -> false)
+              Just (BatchUnion ord other)
+        [ ordArg, comb, m, other ]
+          | namedPrefixIn modNameStr "Data.Map.Internal" "unionWith" fn -> do
+              guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl comb) && not (usesLevel mapLvl ordArg))
+              ord <- extractBatchOrd modNameStr false ordArg
+              guard (case ord of
+                BatchStr -> true
+                _ -> false)
+              Just (BatchUnionWith ord comb other)
+        [ cmpArg, comb, m, other ]
+          | namedIn modNameStr "Data.Map.Internal" "unionWithImpl" fn -> do
+              guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl comb) && not (usesLevel mapLvl cmpArg))
+              ord <- extractBatchOrd modNameStr true cmpArg
+              guard (case ord of
+                BatchStr -> true
+                _ -> false)
+              Just (BatchUnionWith ord comb other)
         _ -> Nothing
   where
   peelLets e = case unwrapTcoExpr e of
@@ -1830,6 +1858,23 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
                 { stmts: flattenStmts (rf.stmts <> rk.stmts) <> [ GoCall (GoSelector (GoVar txVar) "Alter") [ rk.expr, rf.expr ] ]
                 , nextId: rk.nextId
                 }
+          BatchUnion _ otherExpr ->
+            let
+              ro = translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just TypeValue }) nid otherExpr
+              oBox = boxGoExpr codegenStateRef modNameStr ro.expr ro.exprType
+            in
+              { stmts: flattenStmts ro.stmts <> [ GoCall (GoSelector (GoVar txVar) "UnionStr") [ oBox ] ]
+              , nextId: ro.nextId
+              }
+          BatchUnionWith _ combExpr otherExpr ->
+            let
+              ro = translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just TypeValue }) nid otherExpr
+              oBox = boxGoExpr codegenStateRef modNameStr ro.expr ro.exprType
+              rc = emitCombineCallback translate ctx ro.nextId combExpr
+            in
+              { stmts: flattenStmts (ro.stmts <> rc.stmts) <> [ GoCall (GoSelector (GoVar txVar) "UnionWithStr") [ oBox, rc.expr ] ]
+              , nextId: rc.nextId
+              }
         cmpSetup = case batchOrd of
           BatchInt ->
             { preStmts: StmtEmpty

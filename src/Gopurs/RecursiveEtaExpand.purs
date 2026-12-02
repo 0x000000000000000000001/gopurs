@@ -3,7 +3,7 @@ module Gopurs.RecursiveEtaExpand (optimize) where
 import Prelude
 
 import Control.Alternative (guard)
-import Control.Monad.State (State, evalState, get, put)
+import Control.Monad.State (State, evalState, get, put, runState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, any, foldM, foldl)
@@ -12,6 +12,9 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
+import Effect (Effect)
+import Effect.Ref as ERef
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ImmediateApplications.Scope (freshen, hasRecursion, maximumLevel, substitute)
 import Gopurs.WorkerNames as WorkerNames
 import PureScript.Backend.Optimizer.Convert (BackendModule)
@@ -49,7 +52,7 @@ optimize mod =
     promotedTop = promoteTopLevelRec simplified1
     inlinedHelpers = inlineSingleUseDestructuredHelpers promotedTop
     promotedLocal = mapBindings promoteLocalLetRecBinding inlinedHelpers
-    simplified2 = mapBindings (simplifyBinding <<< simplifyBinding <<< simplifyBinding) promotedLocal
+    simplified2 = mapBindings (simplifyBindingUpTo 3) promotedLocal
     prunedLocal = mapBindings pruneAlwaysCtorBinding simplified2
   in
     prunedLocal
@@ -177,30 +180,89 @@ mentionsAnyLevel targets (NeutralExpr syn) = case syn of
 -- ============================================================================
 
 simplifyBinding :: NeutralExpr -> NeutralExpr
-simplifyBinding expr = evalState (simplifyExpr expr) (maximumLevel expr + 1)
+simplifyBinding expr = (simplifyBindingStep expr).expr
+
+simplifyBindingUpTo :: Int -> NeutralExpr -> NeutralExpr
+simplifyBindingUpTo n expr
+  | n <= 0 = expr
+  | otherwise =
+      let step = simplifyBindingStep expr
+      in if step.changed then simplifyBindingUpTo (n - 1) step.expr else step.expr
+
+simplifyBindingStep :: NeutralExpr -> { expr :: NeutralExpr, changed :: Boolean }
+simplifyBindingStep expr = unsafePerformEffect do
+  levelRef <- ERef.new (maximumLevel expr + 1)
+  changedRef <- ERef.new false
+  res <- simplifyExprFast levelRef changedRef expr
+  changed <- ERef.read changedRef
+  pure { expr: res, changed }
+
+isLeafSyntax :: forall a. BackendSyntax a -> Boolean
+isLeafSyntax = case _ of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  PrimUndefined -> true
+  Fail _ -> true
+  CtorDef _ _ _ _ -> true
+  _ -> false
+
+runStateWithRef :: forall a. ERef.Ref Int -> ERef.Ref Boolean -> State Int a -> Effect a
+runStateWithRef levelRef changedRef action = do
+  current <- ERef.read levelRef
+  let Tuple out next = runState action current
+  ERef.write next levelRef
+  ERef.write true changedRef
+  pure out
 
 simplifyExpr :: NeutralExpr -> State Int NeutralExpr
-simplifyExpr original@(NeutralExpr syn) = case syn of
+simplifyExpr expr = do
+  lvl <- get
+  let
+    Tuple res nextLvl = unsafePerformEffect do
+      levelRef <- ERef.new lvl
+      changedRef <- ERef.new false
+      out <- simplifyExprFast levelRef changedRef expr
+      next <- ERef.read levelRef
+      pure (Tuple out next)
+  put nextLvl
+  pure res
+
+simplifyExprFast :: ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Effect NeutralExpr
+simplifyExprFast levelRef changedRef original@(NeutralExpr syn) = case syn of
+  _ | isLeafSyntax syn -> pure original
   EffectBind mbIdent lvl rhs body -> do
-    rhs' <- simplifyExpr rhs
-    body' <- simplifyExpr body
+    rhs' <- simplifyExprFast levelRef changedRef rhs
+    body' <- simplifyExprFast levelRef changedRef body
     case strip rhs' of
-      EffectPure val ->
-        simplifyLet original mbIdent lvl val body'
+      EffectPure val -> do
+        ERef.write true changedRef
+        simplifyLetFast levelRef changedRef original mbIdent lvl val body'
       _ ->
         case tryProjectEffectBindCtor mbIdent lvl rhs' body' of
-          Just projected -> projected
+          Just projected -> runStateWithRef levelRef changedRef projected
           Nothing -> pure (NeutralExpr (EffectBind mbIdent lvl rhs' body'))
   Let mbIdent lvl rhs body -> do
-    rhs' <- simplifyExpr rhs
-    body' <- simplifyExpr body
-    simplifyLet original mbIdent lvl rhs' body'
+    rhs' <- simplifyExprFast levelRef changedRef rhs
+    body' <- simplifyExprFast levelRef changedRef body
+    simplifyLetFast levelRef changedRef original mbIdent lvl rhs' body'
   Branch cases fb -> do
-    cases' <- traverse (\(Pair c b) -> Pair <$> simplifyExpr c <*> simplifyExpr b) cases
-    fb' <- simplifyExpr fb
-    pure (simplifyBranch cases' fb')
+    cases' <- traverse (\(Pair c b) -> Pair <$> simplifyExprFast levelRef changedRef c <*> simplifyExprFast levelRef changedRef b) cases
+    fb' <- simplifyExprFast levelRef changedRef fb
+    let
+      hasConstCond = any (\(Pair c _) -> case strip c of
+        Lit (LitBoolean _) -> true
+        _ -> false) cases'
+    if hasConstCond then do
+      ERef.write true changedRef
+      pure (simplifyBranch cases' fb')
+    else pure (NeutralExpr (Branch cases' fb'))
   _ ->
-    NeutralExpr <$> traverse simplifyExpr syn
+    NeutralExpr <$> traverse (simplifyExprFast levelRef changedRef) syn
 
 simplifyBranch :: NEA.NonEmptyArray (Pair NeutralExpr) -> NeutralExpr -> NeutralExpr
 simplifyBranch cases fb = go (NEA.toArray cases) []
@@ -216,24 +278,58 @@ simplifyBranch cases fb = go (NEA.toArray cases) []
       Lit (LitBoolean false) -> go tail kept
       _ -> go tail (Array.snoc kept pair)
 
+hasTagTestOn :: Level -> NeutralExpr -> Boolean
+hasTagTestOn target (NeutralExpr syn) = case syn of
+  PrimOp (Op1 (OpIsTag _) arg) -> case strip arg of
+    Local _ l -> l == target
+    _ -> false
+  Abs refs inner -> not (any (\r -> snd r == target) refs) && hasTagTestOn target inner
+  UncurriedAbs refs inner -> not (any (\r -> snd r == target) refs) && hasTagTestOn target inner
+  UncurriedEffectAbs refs inner -> not (any (\r -> snd r == target) refs) && hasTagTestOn target inner
+  Let _ l val inner -> hasTagTestOn target val || (l /= target && hasTagTestOn target inner)
+  EffectBind _ l val inner -> hasTagTestOn target val || (l /= target && hasTagTestOn target inner)
+  LetRec l bindings inner -> l /= target && (any (hasTagTestOn target <<< snd) bindings || hasTagTestOn target inner)
+  _ -> any (hasTagTestOn target) syn
+
 simplifyLet :: NeutralExpr -> Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> State Int NeutralExpr
-simplifyLet original mbIdent lvl rhs body =
+simplifyLet original mbIdent lvl rhs body = do
+  current <- get
+  let
+    Tuple res nextLvl = unsafePerformEffect do
+      levelRef <- ERef.new current
+      changedRef <- ERef.new false
+      out <- simplifyLetFast levelRef changedRef original mbIdent lvl rhs body
+      next <- ERef.read levelRef
+      pure (Tuple out next)
+  put nextLvl
+  pure res
+
+simplifyLetFast :: ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
+simplifyLetFast levelRef changedRef original mbIdent lvl rhs body =
   case strip rhs of
     CtorSaturated ctor _ _ _ fields ->
       case tryElimDeadCtor lvl ctor fields body of
-        Just eliminated -> eliminated
-        Nothing -> pure (NeutralExpr (Let mbIdent lvl rhs (rewriteDeadCtor lvl ctor Map.empty body)))
+        Just eliminated -> runStateWithRef levelRef changedRef eliminated
+        Nothing ->
+          if hasTagTestOn lvl body then do
+            ERef.write true changedRef
+            pure (NeutralExpr (Let mbIdent lvl rhs (rewriteDeadCtor lvl ctor Map.empty body)))
+          else pure (NeutralExpr (Let mbIdent lvl rhs body))
     Let aId aLvl aVal aInner | isPureRhs aVal && canFloatLetRhs aInner -> do
       -- Float leading pure Let out of RHS with fresh level so dead-ctor & Case-of-Case cascade
-      fl <- freshLevel
-      let renamedInner = substitute aLvl (NeutralExpr (Local aId fl)) aInner
-      innerSimplified <- simplifyLet original mbIdent lvl renamedInner body
+      ERef.write true changedRef
+      current <- ERef.read levelRef
+      ERef.write (current + 1) levelRef
+      let
+        fl = Level current
+        renamedInner = substitute aLvl (NeutralExpr (Local aId fl)) aInner
+      innerSimplified <- simplifyLetFast levelRef changedRef original mbIdent lvl renamedInner body
       pure (NeutralExpr (Let aId fl aVal innerSimplified))
     _ ->
       case tryInlineSingleUseLambda lvl rhs body of
-        Just inlined -> inlined
+        Just inlined -> runStateWithRef levelRef changedRef inlined
         Nothing -> case tryFuseCaseOfCase mbIdent lvl rhs body of
-          Just fused -> fused
+          Just fused -> runStateWithRef levelRef changedRef fused
           Nothing ->
             let _ = original
             in pure (NeutralExpr (Let mbIdent lvl rhs body))

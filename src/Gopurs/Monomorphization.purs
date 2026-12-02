@@ -8,12 +8,20 @@ module Gopurs.Monomorphization
   , monomorphizeModulesWithDispatch
   , monomorphizeModulesWithCache
   , collectForeignForwarders
+  , isEligibleInModule
+  , moduleExportedBarriers
+  , rawSpecHashesForInstantiations
+  , trackMissedLookup
+  , hasSpecializableVariables
+  , hasUninstantiatedTypeVars
+  , decoderReaderBarriers
   ) where
 
 import Prelude
 
 import Data.Array as Array
 import Data.Foldable (foldl)
+import Data.FoldableWithIndex (foldlWithIndex)
 import Data.Identity (Identity(..))
 import Data.List (List)
 import Data.List as List
@@ -24,14 +32,18 @@ import Data.Newtype (unwrap)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..))
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
+import Gopurs.Cache.Wire as Wire
+import Gopurs.GlobalTypes (buildGlobalTypes)
 import Gopurs.Monomorphization.ForeignForwarders as ForeignForwarders
 import Gopurs.NativeRecordArgs (candidateToShare)
 import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), ExprType(..), Ident(..), Module(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
-import PureScript.Backend.Optimizer.Monomorphize (InstantiationMap, collectInstantiations, transitiveCollect)
+import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations)
 import PureScript.Backend.Optimizer.Monomorphize as PBOMono
-import PureScript.Backend.Optimizer.NativeMaps (insertStringImpl, stringCompare)
+import PureScript.Backend.Optimizer.NativeMaps (insertStringImpl, stringCompare, unionWithStringImpl)
 
 type GlobalAstMap = Map String (Binding Ann)
 
@@ -39,6 +51,8 @@ type MonoCache =
   { globalAstMap :: GlobalAstMap
   , instantiations :: InstantiationMap
   , bodyReads :: Set String
+  , rawSpecs :: Map String (Array String)
+  , missedSpecs :: Map String (Array String)
   }
 
 monomorphize :: GlobalAstMap -> InstantiationMap -> Module Ann -> Module Ann
@@ -56,8 +70,15 @@ type SpecializationBarriers =
 
 -- Receive the original global types and modules enriched with class declarations.
 monomorphizeModules :: Map String ExprType -> List (Module Ann) -> List (Module Ann)
-monomorphizeModules globalTypes inputModules = runIdentity $
-  monomorphizeModulesWith (\ast instantiations -> pure (transitiveCollect ast instantiations)) globalTypes inputModules
+monomorphizeModules globalTypes inputModules = runIdentity do
+  Tuple _ modules <- monomorphizeModulesUsing
+    (\isEligible ast instantiations -> _.instantiations <$> PBOMono.transitiveCollectEligibleWithReads isEligible (\jobs -> Identity (map (_ $ unit) jobs)) ast instantiations)
+    (\tasks -> pure (map (_ $ unit) tasks))
+    (\_ ast instantiations mod -> monomorphize ast instantiations mod)
+    identity
+    globalTypes
+    inputModules
+  pure modules
   where
   runIdentity (Identity result) = result
 
@@ -94,31 +115,104 @@ monomorphizeModulesWithDispatch
   -> List (Module Ann)
   -> m (List (Module Ann))
 monomorphizeModulesWithDispatch collectTransitive dispatch globalTypes inputModules = do
-  Tuple _ modules <- monomorphizeModulesUsing collectTransitive dispatch monomorphize identity globalTypes inputModules
+  Tuple _ modules <- monomorphizeModulesUsing (\_ ast instantiations -> collectTransitive ast instantiations) dispatch (\_ ast instantiations mod -> monomorphize ast instantiations mod) identity globalTypes inputModules
   pure modules
 
 monomorphizeModulesWithCache
   :: forall m
    . Monad m
-  => (GlobalAstMap -> InstantiationMap -> m InstantiationMap)
-  -> (Array (Unit -> Tuple (Module Ann) (Set String)) -> m (Array (Tuple (Module Ann) (Set String))))
+  => ((String -> Boolean) -> GlobalAstMap -> InstantiationMap -> m InstantiationMap)
+  -> (Array (Unit -> { mod :: Module Ann, bodyReads :: Set String, missed :: Array String }) -> m (Array { mod :: Module Ann, bodyReads :: Set String, missed :: Array String }))
   -> Map String ExprType
   -> List (Module Ann)
   -> m (Tuple MonoCache (List (Module Ann)))
 monomorphizeModulesWithCache collectTransitive dispatch globalTypes inputModules = do
   Tuple mono rewritten <- monomorphizeModulesUsing collectTransitive dispatch
-    (\ast instantiations -> PBOMono.monomorphizeWithReads ast (PBOMono.specializationLookup instantiations) instantiations)
-    (\mod -> Tuple mod Set.empty)
+    (\isEligible ast instantiations mod -> trackMissedLookup isEligible ast (PBOMono.specializationLookup instantiations) instantiations mod)
+    (\mod -> { mod, bodyReads: Set.empty, missed: [] })
     globalTypes inputModules
-  let bodyReads = foldl (\reads result -> Set.union reads (snd result)) Set.empty rewritten
-  pure (Tuple (mono { bodyReads = bodyReads }) (map fst rewritten))
+  let
+    bodyReads = foldl (\reads result -> Set.union reads result.bodyReads) Set.empty rewritten
+    missedSpecs = foldl (\acc result ->
+      if Array.null result.missed then acc
+      else case result.mod of
+        Module m -> Map.insert (unwrap m.name) result.missed acc) Map.empty rewritten
+  pure (Tuple (mono { bodyReads = bodyReads, missedSpecs = missedSpecs }) (map _.mod rewritten))
+
+trackMissedLookup
+  :: (String -> Boolean)
+  -> GlobalAstMap
+  -> SpecializationLookup
+  -> InstantiationMap
+  -> Module Ann
+  -> { mod :: Module Ann, bodyReads :: Set String, missed :: Array String }
+trackMissedLookup isEligible ast baseLookup ownInstantiations mod = unsafePerformEffect do
+  missedRef <- Ref.new Set.empty
+  let
+    lookup name =
+      if not (isEligible name) then Nothing
+      else case baseLookup name of
+        Just hasSpec -> Just \specKey ->
+          if hasSpec specKey then true
+          else unsafePerformEffect do
+            Ref.modify_ (Set.insert (Wire.hash (name <> "\x00" <> specKey))) missedRef
+            pure false
+        Nothing -> Just \specKey -> unsafePerformEffect do
+          Ref.modify_ (Set.insert (Wire.hash (name <> "\x00" <> specKey))) missedRef
+          pure false
+  case PBOMono.monomorphizeWithReads ast lookup ownInstantiations mod of
+    Tuple result bodyReads -> do
+      missed <- Ref.read missedRef
+      pure { mod: result, bodyReads, missed: Set.toUnfoldable missed }
+
+decoderReaderBarriers :: Set String
+decoderReaderBarriers = Set.fromFoldable
+  [ "Data.Argonaut.Decode.Combinators.getField"
+  , "Data.Argonaut.Decode.Combinators.getFieldOptional"
+  , "Data.Argonaut.Decode.Combinators.getFieldOptional'"
+  -- Inline-always class-method accessors and primitive comparison wrappers
+  -- must stay at call sites so same-module dictionary dependencies remain
+  -- visible to BindingGroups topological sorting and foreignSemantics fires.
+  , "Data.Ord.compare"
+  , "Data.Ord.lessThan"
+  , "Data.Ord.greaterThan"
+  , "Data.Ord.lessThanOrEq"
+  , "Data.Ord.greaterThanOrEq"
+  , "Data.Eq.eq"
+  , "Data.Eq.notEq"
+  , "Data.Semiring.add"
+  , "Data.Semiring.mul"
+  , "Data.Semiring.zero"
+  , "Data.Semiring.one"
+  , "Data.Ring.sub"
+  -- Keep container/monadic bulk intrinsics at call sites so explicit
+  -- Ord/Foldable/Monad dictionaries remain visible to FoldableOps/MapOps.
+  , "Data.Foldable.foldM"
+  , "Effect.Exception.try"
+  , "Data.Map.Internal.fromFoldableWith"
+  , "Data.Map.Internal.alter"
+  -- Keep Generic and Data.List bulk operations visible to GenericFusion/ListOps.
+  , "Data.Eq.Generic.genericEq"
+  , "Data.Ord.Generic.genericCompare"
+  , "Data.Show.Generic.genericShow"
+  , "Data.List.sortBy"
+  , "Data.List.sort"
+  , "Data.List.groupBy"
+  , "Data.List.group"
+  , "Data.List.groupAll"
+  , "Data.List.groupAllBy"
+  , "Data.List.zipWith"
+  , "Data.List.filter"
+  , "Data.List.reverse"
+  , "Data.List.Types.listMap"
+  ]
 
 monomorphizeModulesUsing
   :: forall m result
    . Monad m
-  => (GlobalAstMap -> InstantiationMap -> m InstantiationMap)
+  => ((String -> Boolean) -> GlobalAstMap -> InstantiationMap -> m InstantiationMap)
   -> (Array (Unit -> result) -> m (Array result))
-  -> (GlobalAstMap -> InstantiationMap -> Module Ann -> result)
+  -> ((String -> Boolean) -> GlobalAstMap -> InstantiationMap -> Module Ann -> result)
   -> (Module Ann -> result)
   -> Map String ExprType
   -> List (Module Ann)
@@ -142,63 +236,110 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
       -- to PBO, BorrowedObjects and DecoderSchemas. Cloning them embeds closed
       -- dictionaries in imported workers and hides that proof from callers.
       -- Keep their bodies available during collection and ordinary inlining.
-      , decoderReaders: Set.fromFoldable
-          [ "Data.Argonaut.Decode.Combinators.getField"
-          , "Data.Argonaut.Decode.Combinators.getFieldOptional"
-          , "Data.Argonaut.Decode.Combinators.getFieldOptional'"
-          -- Inline-always class-method accessors and primitive comparison wrappers
-          -- must stay at call sites so same-module dictionary dependencies remain
-          -- visible to BindingGroups topological sorting and foreignSemantics fires.
-          , "Data.Ord.compare"
-          , "Data.Ord.lessThan"
-          , "Data.Ord.greaterThan"
-          , "Data.Ord.lessThanOrEq"
-          , "Data.Ord.greaterThanOrEq"
-          , "Data.Eq.eq"
-          , "Data.Eq.notEq"
-          , "Data.Semiring.add"
-          , "Data.Semiring.mul"
-          , "Data.Semiring.zero"
-          , "Data.Semiring.one"
-          , "Data.Ring.sub"
-          -- Keep container/monadic bulk intrinsics at call sites so explicit
-          -- Ord/Foldable/Monad dictionaries remain visible to FoldableOps/MapOps.
-          , "Data.Foldable.foldM"
-          , "Effect.Exception.try"
-          , "Data.Map.Internal.fromFoldableWith"
-          , "Data.Map.Internal.alter"
-          -- Keep Generic and Data.List bulk operations visible to GenericFusion/ListOps.
-          , "Data.Eq.Generic.genericEq"
-          , "Data.Ord.Generic.genericCompare"
-          , "Data.Show.Generic.genericShow"
-          , "Data.List.sortBy"
-          , "Data.List.sort"
-          , "Data.List.groupBy"
-          , "Data.List.group"
-          , "Data.List.groupAll"
-          , "Data.List.groupAllBy"
-          , "Data.List.zipWith"
-          , "Data.List.filter"
-          , "Data.List.reverse"
-          , "Data.List.Types.listMap"
-          ]
+      , decoderReaders: decoderReaderBarriers
       }
-    rawInstantiations = foldl (collectInstantiations globalAstMap) Map.empty modules
+    -- Preserve exact fold order while recording each module's raw specialization keys.
+    mergeInst :: Instantiation -> Instantiation -> Instantiation
+    mergeInst first next = first { callers = Set.union first.callers next.callers }
+    rawCollected = foldl
+      (\acc mod@(Module m) ->
+        let
+          modRaw = collectInstantiations globalAstMap Map.empty mod
+          modKeys = rawSpecHashesForInstantiations globalAstMap modRaw
+          merged = unionWithStringImpl stringCompare (unionWithStringImpl stringCompare mergeInst) modRaw acc.insts
+        in
+          { insts: merged
+          , rawSpecs: if Array.null modKeys then acc.rawSpecs else Map.insert (unwrap m.name) modKeys acc.rawSpecs
+          })
+      { insts: Map.empty, rawSpecs: Map.empty }
+      modules
+    rawInstantiations = rawCollected.insts
+    rawSpecs = rawCollected.rawSpecs
   -- PBO owns the immutable round snapshots, ordered merge and fixed point. Do
-  -- not filter its inputs: excluded definitions can expose eligible callees.
-  transitiveInstantiations <- collectTransitive globalAstMap rawInstantiations
-  let instantiations = Map.filterKeys (eligible globalTypes barriers) transitiveInstantiations
+  -- not filter its inputs: excluded definitions can expose eligible callees,
+  -- while `isEligible` prevents embedding excluded names as specialized callees
+  -- inside other specializations' static arguments.
+  let isEligible = eligible globalTypes barriers
+  transitiveInstantiations <- collectTransitive isEligible globalAstMap rawInstantiations
+  let instantiations = Map.filterKeys isEligible transitiveInstantiations
   if Map.isEmpty instantiations then
-    pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty } (map unchanged modules))
+    pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty, rawSpecs, missedSpecs: Map.empty } (map unchanged modules))
   else do
     -- One independent task per module, in the caller's order. The dispatcher
     -- owns scheduling only; it must return the array in this same order.
     rewritten <- dispatch
       ( map
-          (\coreFnModule _ -> rewrite globalAstMap instantiations coreFnModule)
+          (\coreFnModule _ -> rewrite isEligible globalAstMap instantiations coreFnModule)
           (Array.fromFoldable modules)
       )
-    pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty } (List.fromFoldable rewritten))
+    pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty, rawSpecs, missedSpecs: Map.empty } (List.fromFoldable rewritten))
+
+hasUninstantiatedTypeVars :: ExprType -> Boolean
+hasUninstantiatedTypeVars = case _ of
+  TypeVar v -> String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
+  Func args ret -> Array.any hasUninstantiatedTypeVars args || hasUninstantiatedTypeVars ret
+  Array t -> hasUninstantiatedTypeVars t
+  Record row -> hasUninstantiatedTypeVars row
+  Row props tail ->
+    let tailHas = case tail of
+          Nothing -> false
+          Just t -> hasUninstantiatedTypeVars t
+    in Array.any (\(Tuple _ v) -> hasUninstantiatedTypeVars v) props || tailHas
+  TypeApp c args -> hasUninstantiatedTypeVars c || Array.any hasUninstantiatedTypeVars args
+  ForAll _ body -> hasUninstantiatedTypeVars body
+  ConstrainedType constraints body -> Array.any (\(Tuple _ a) -> Array.any hasUninstantiatedTypeVars a) constraints || hasUninstantiatedTypeVars body
+  ADT _ _ args -> Array.any hasUninstantiatedTypeVars args
+  Any -> true
+  _ -> false
+
+rawSpecHashesForInstantiations :: GlobalAstMap -> InstantiationMap -> Array String
+rawSpecHashesForInstantiations ast insts =
+  Set.toUnfoldable $ foldlWithIndex
+    (\qualName acc typeMap ->
+      if not (Map.member qualName ast) then acc
+      else foldlWithIndex
+        (\specKey inner info ->
+          if hasUninstantiatedTypeVars info.instType then inner
+          else Set.insert (Wire.hash (qualName <> "\x00" <> specKey)) inner)
+        acc typeMap)
+    Set.empty insts
+
+-- Per-module specialization barrier summary for exported bindings: if an
+-- exported binding enters or leaves foreignForwarders/sharedRecordWorkers,
+-- callers in other modules could change eligibility.
+moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, sharedWorkers :: Array String }
+moduleExportedBarriers mod@(Module m) =
+  let
+    exported = Set.fromFoldable (map (\ident -> unwrap m.name <> "." <> unwrap ident) m.exports)
+    single = List.singleton mod
+    forwarders = Set.intersection exported (collectForeignForwarders single)
+    ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap single)
+    sharedWorkers = Set.intersection exported (Map.keys (Map.filter candidateToShare ast))
+  in
+    { forwarders: Set.toUnfoldable forwarders
+    , sharedWorkers: Set.toUnfoldable sharedWorkers
+    }
+
+-- Exact local specialization eligibility for a binding owned by the given module.
+-- Derives types directly from the owner module so lazy globalTypes capsules are
+-- never forced during structural delta preparation.
+isEligibleInModule :: Module Ann -> String -> Boolean
+isEligibleInModule mod name =
+  let
+    single = List.singleton mod
+    ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap single)
+    modTypes = buildGlobalTypes [ mod ]
+    foreignGlobals = Set.insert "Data.Ring.negate" (collectForeignGlobals single)
+    foreignForwarders = collectForeignForwarders single
+    sharedRecordWorkers = Map.keys (Map.filter candidateToShare ast)
+  in
+    not (Set.member name sharedRecordWorkers)
+      && not (Set.member name decoderReaderBarriers)
+      && not (Set.member name foreignForwarders)
+      && not (Set.member name foreignGlobals)
+      && case Map.lookup name modTypes of
+        Just ty -> hasSpecializableVariables ty
+        Nothing -> false
 
 buildGlobalAstMap :: List (Module Ann) -> GlobalAstMap
 buildGlobalAstMap = foldl addModuleBindings Map.empty

@@ -15,11 +15,11 @@
     },
     "argonaut-core": {
       "url": "https://github.com/0x000000000000000000001/gopurs-argonaut-core.git",
-      "rev": "09360c8947ca27f35c2bb7a3d6c300ea5a5a2d23"
+      "rev": "e8c06a22ebe0e61538776cf6a7615421dc4ac0fa"
     },
     "arrays": {
       "url": "https://github.com/0x000000000000000000001/gopurs-arrays.git",
-      "rev": "e68970644734ba8420fc811337dd45beb4b2acea"
+      "rev": "af7449525585efa2608bbf63214806aec22b41ba"
     },
     "assert": {
       "url": "https://github.com/0x000000000000000000001/gopurs-assert.git",
@@ -43,27 +43,27 @@
     },
     "effect": {
       "url": "https://github.com/0x000000000000000000001/gopurs-effect.git",
-      "rev": "d4312e08a73769f2b41b89866717393192fe103e"
+      "rev": "bdf88ffa1235112c712946663e18b6d19527dd98"
     },
     "enums": {
       "url": "https://github.com/0x000000000000000000001/gopurs-enums.git",
-      "rev": "f43a45ef69fc558b37168ca74d3aee78df58878d"
+      "rev": "7585a5f3e153840789b1dba5e4e0c03cb525a03d"
     },
     "exceptions": {
       "url": "https://github.com/0x000000000000000000001/gopurs-exceptions.git",
-      "rev": "cfeef292868e18b5f3fd025ad65da2420618881b"
+      "rev": "2078ef71ed5d77dc8f348c2d2fcc7b32a4d63e14"
     },
     "foldable-traversable": {
       "url": "https://github.com/0x000000000000000000001/gopurs-foldable-traversable.git",
-      "rev": "5f220711ce59a1b02f22c24440c4649002cfcfc0"
+      "rev": "7769b35ca8ea4319e211e12ce15d6968c500678c"
     },
     "foreign": {
       "url": "https://github.com/0x000000000000000000001/gopurs-foreign.git",
-      "rev": "8c326898e821a9151af35b2a647fc9b2354ba92e"
+      "rev": "c0156e9ea3f8a724afcab10288847476c967c186"
     },
     "foreign-object": {
       "url": "https://github.com/0x000000000000000000001/gopurs-foreign-object.git",
-      "rev": "820e1cb2cc223b6811715a52803208ce60d36c98"
+      "rev": "7c4ab2ed2f91faa96af0d99686ad7bbfbaf98942"
     },
     "free": {
       "url": "https://github.com/0x000000000000000000001/gopurs-free.git",
@@ -71,7 +71,7 @@
     },
     "functions": {
       "url": "https://github.com/0x000000000000000000001/gopurs-functions.git",
-      "rev": "f7d33c0a545dcf6e5fb85b255a7ac573082c491c"
+      "rev": "e2c031eb43df58e8bb193c66eab0e6a6542c8ca6"
     },
     "integers": {
       "url": "https://github.com/0x000000000000000000001/gopurs-integers.git",
@@ -79,7 +79,7 @@
     },
     "js-bigints": {
       "url": "https://github.com/0x000000000000000000001/gopurs-js-bigints.git",
-      "rev": "6afa8f2ce6bdde3fa151c3c4785b63dd6109a494"
+      "rev": "240c9cea6241e0da2eccf07039f9200a549e1c51"
     },
     "js-date": {
       "url": "https://github.com/0x000000000000000000001/gopurs-js-date.git",
@@ -99,23 +99,23 @@
     },
     "lazy": {
       "url": "https://github.com/0x000000000000000000001/gopurs-lazy.git",
-      "rev": "e1c129f8f3ad6a1bde680d4ba7bad1386df6997f"
+      "rev": "94d9dd3abbf5b26fcac2e144fcb90baa82f6b794"
     },
     "node-buffer": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-buffer.git",
-      "rev": "f154e7d6ded317ed7559540f4fa0dff6d466d3f7"
+      "rev": "be1471fa62386db31d2d47ba0c64df06f5e46029"
     },
     "node-event-emitter": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-event-emitter.git",
-      "rev": "be06532c41d348cede5a185b2c32faab2009caa0"
+      "rev": "c8ede8e39310ec7d881f1b9837bf69d98a087642"
     },
     "node-fs": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-fs.git",
-      "rev": "8cd86e81d8d71d219d6bc1894e2153b78f956554"
+      "rev": "140cd70fdead15a35f18b4f1851da91109ee151c"
     },
     "node-http": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-http.git",
-      "rev": "9b11034d49163590634801a85219f765402b1fc7"
+      "rev": "b326ca29ef58a5fb907704c5e0997e1ef328c3af"
     },
     "node-net": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-net.git",
@@ -127,7 +127,7 @@
     },
     "node-process": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-process.git",
-      "rev": "ffdec791e0f4afeed06c5a798fa13dccc2d4fd32"
+      "rev": "b3853ca2f9ff4a0557521a817a8da1b157a7e5ed"
     },
     "node-streams": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-streams.git",
@@ -139,7 +139,7 @@
     },
     "nullable": {
       "url": "https://github.com/0x000000000000000000001/gopurs-nullable.git",
-      "rev": "2796fba393b68f788c61273e1075a4f2d150f100"
+      "rev": "198111eb78a4a1d2d69ac67f84539e11aa925009"
     },
     "numbers": {
       "url": "https://github.com/0x000000000000000000001/gopurs-numbers.git",
@@ -147,7 +147,7 @@
     },
     "ordered-collections": {
       "url": "https://github.com/0x000000000000000000001/gopurs-ordered-collections.git",
-      "rev": "0dcc0c551469ac5ccec3fb5294f15e2e1489b7fb"
+      "rev": "92aba6aa4a2cc4bb336549b9bc8555bdbf637426"
     },
     "partial": {
       "url": "https://github.com/0x000000000000000000001/gopurs-partial.git",
@@ -155,7 +155,7 @@
     },
     "prelude": {
       "url": "https://github.com/0x000000000000000000001/gopurs-prelude.git",
-      "rev": "aa220e3571b6f0ae3743861d04153a20b10ad0d0"
+      "rev": "9fd353f32beb1b9ec59efca22dabe61e4baf4189"
     },
     "quickcheck": {
       "url": "https://github.com/0x000000000000000000001/gopurs-quickcheck.git",
@@ -167,11 +167,11 @@
     },
     "record": {
       "url": "https://github.com/0x000000000000000000001/gopurs-record.git",
-      "rev": "3fef5c717b048b614d04be6c632d54a042bfae63"
+      "rev": "130ab74fb7e4a12ba47dc660cc08704652ffb498"
     },
     "refs": {
       "url": "https://github.com/0x000000000000000000001/gopurs-refs.git",
-      "rev": "c1e1477205941377c2a290b83af935ba4f237733"
+      "rev": "f4f5c5806e6c82a79d10d8ab5c1527c610642cb4"
     },
     "run": {
       "url": "https://github.com/0x000000000000000000001/gopurs-run.git",
@@ -179,31 +179,31 @@
     },
     "spec": {
       "url": "https://github.com/0x000000000000000000001/gopurs-spec.git",
-      "rev": "de7f8d143d4a8468d9ec358598c24bb610a21bdc"
+      "rev": "df5c3d8bf30002c3470ee3ce95210cea841dbf98"
     },
     "st": {
       "url": "https://github.com/0x000000000000000000001/gopurs-st.git",
-      "rev": "b915b18e254f57994f88827a4172f6022ff47166"
+      "rev": "bc4eea0d97b655550e8df42829f174b3b722c77a"
     },
     "strings": {
       "url": "https://github.com/0x000000000000000000001/gopurs-strings.git",
-      "rev": "a4189eb3ee1dc5e18d6962359fb43430ea81efa4"
+      "rev": "efc93c628982b8aa97ed3c468297e4807871f105"
     },
     "strings-extra": {
       "url": "https://github.com/0x000000000000000000001/gopurs-strings-extra.git",
-      "rev": "b448bb4a91086146fd430ae1cc0a370fab78cce5"
+      "rev": "836f45fce94bb9d4c1cb7333ba2995384145f578"
     },
     "unfoldable": {
       "url": "https://github.com/0x000000000000000000001/gopurs-unfoldable.git",
-      "rev": "934aaf61aced2444cdac748707543bf07639ff75"
+      "rev": "1fadd00231f459038c235a34a3bc0d691f764b8a"
     },
     "unsafe-coerce": {
       "url": "https://github.com/0x000000000000000000001/gopurs-unsafe-coerce.git",
-      "rev": "0b2ab4359a40ed0d0036f3f8d2bcdc29f3e57cd9"
+      "rev": "39977a5ae0d38078ced78103db5b03c30d9e8609"
     },
     "uuid": {
       "url": "https://github.com/0x000000000000000000001/gopurs-uuid.git",
-      "rev": "65f2ec44bfd2dd46cc075336343fdda6ce2b2da2"
+      "rev": "a8ff5fc18ff3066d8d708851cf46b4dda5b4d01e"
     },
     "variant": {
       "url": "https://github.com/0x000000000000000000001/gopurs-variant.git",
@@ -217,7 +217,7 @@
   "support": {
     "argonaut-codecs": {
       "url": "https://github.com/0x000000000000000000001/gopurs-argonaut-codecs.git",
-      "rev": "bdf31cc0f7d74d510dcf53f2a8fbca3b550d8ff2",
+      "rev": "bf22226c593c1b1efbe38a648fa83023448f8ff9",
       "upstream": "https://github.com/purescript-contrib/purescript-argonaut-codecs",
       "upstreamRev": "f8fdc1e34142fa84e66022ea5d417a008d709146",
       "version": "9.1.0",

@@ -119,20 +119,26 @@ test("driver cache transitions equal clean generation in every supported host mo
       assert.equal(result.status, status, result.stdout + result.stderr);
       return result;
     };
-    const counters = result => {
+    const counters = (result, expected = moduleCount) => {
       const matches = [...result.stderr.matchAll(/module cache: optimized=(\d+), reused=(\d+), emitted=(\d+), restored=(\d+)/g)];
       assert.equal(matches.length, 1, "one completed module-cache report");
       const [optimized, reused, emitted, restored] = matches[0].slice(1).map(Number);
-      assert.equal(optimized + reused, moduleCount, "every backend is accounted for");
-      assert.equal(emitted + restored, moduleCount, "every emitted module is accounted for");
+      assert.equal(optimized + reused, expected, "every backend is accounted for");
+      assert.equal(emitted + restored, expected, "every emitted module is accounted for");
       return { optimized, reused, emitted, restored };
     };
-    const fingerprints = result => {
+    const fingerprints = (result, expected = moduleCount) => {
       const matches = [...result.stderr.matchAll(/prepared fingerprints: computed=(\d+), reused=(\d+)/g)];
       assert.equal(matches.length, 1, "one completed prepared-fingerprint report");
       const [computed, reused] = matches[0].slice(1).map(Number);
-      assert.equal(computed + reused, moduleCount, "every prepared fingerprint is accounted for");
+      assert.equal(computed + reused, expected, "every prepared fingerprint is accounted for");
       return { computed, reused };
+    };
+    const activeModuleCount = () => {
+      const cache = join(output, ".gopurs-cache");
+      const pointer = JSON.parse(readFileSync(join(cache, "current.json")));
+      const manifest = JSON.parse(readFileSync(join(cache, "objects", pointer.manifest.sha256)));
+      return manifest.modules.length;
     };
     const unchangedBackends = result => {
       const counts = counters(result);
@@ -290,9 +296,11 @@ test("driver cache transitions equal clean generation in every supported host mo
     compare("module-added");
     const entrySelected = invoke("entry-selected", ["--main", "Extra"]);
     assert.match(entrySelected.stderr, /cache miss: inputs-changed/);
-    // Selecting an entry point changes the optimizer context, not the TAST.
-    assert.deepEqual(fingerprints(entrySelected), { computed: 0, reused: moduleCount });
-    assert.deepEqual(counters(entrySelected), { optimized: moduleCount, reused: 0, emitted: moduleCount, restored: 0 });
+    // Selecting --main prunes unreachable modules and declarations for the chosen entry.
+    const entryCount = activeModuleCount();
+    assert.ok(entryCount > 0 && entryCount <= moduleCount);
+    fingerprints(entrySelected, entryCount);
+    assert.deepEqual(counters(entrySelected, entryCount), { optimized: entryCount, reused: 0, emitted: entryCount, restored: 0 });
     assert.ok(!existsSync(join(output, "Main/main/main.go")));
     compare("entry-selected", ["--main", "Extra"]);
 
@@ -324,12 +332,18 @@ test("driver cache transitions equal clean generation in every supported host mo
     writeFileSync(ffiPath, originalFfi);
     hit("failure-recovery", ffiArgs);
 
+    // Unreachable modules are pruned under --main Main and do not invalidate hits.
     const extraTast = readFileSync(join(output, "Extra/corefn.json"));
     writeFileSync(join(output, "Extra/corefn.json"), "invalid TAST");
+    hit("unreachable-tast-ignored", ffiArgs);
+    writeFileSync(join(output, "Extra/corefn.json"), extraTast);
+
+    const mainTast = readFileSync(join(output, "Main/corefn.json"));
+    writeFileSync(join(output, "Main/corefn.json"), "invalid TAST");
     assert.match(invoke("invalid-tast", ffiArgs, {}, 1).stderr, /invalid CoreFn JSON/);
     assert.deepEqual(generated(output), beforeFailure);
     assert.deepEqual(readFileSync(pointerPath), pointer);
-    writeFileSync(join(output, "Extra/corefn.json"), extraTast);
+    writeFileSync(join(output, "Main/corefn.json"), mainTast);
     hit("tast-error-recovery", ffiArgs);
 
     // Stop a real driver after it acquired its private staging, before publish.

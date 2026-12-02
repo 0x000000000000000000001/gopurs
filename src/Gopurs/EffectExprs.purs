@@ -97,10 +97,18 @@ pureValue translate context@{ depth, mbExpectedExprType } nextId binding =
 defer :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 defer translate context@{ codegenStateRef, depth, modNameStr } nextId binding =
   let
-    resBinding = translate (context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId binding
+    bindingContext = context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }
+    executed = ImmediateEffectBranches.emit translate bindingContext nextId binding
+    resBinding = case executed of
+      Just result -> result
+      Nothing -> translate bindingContext nextId binding
+    boxed = boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType
+    bodyExpr = case executed of
+      Just _ -> boxed
+      Nothing -> executeIfOpaque binding boxed
     funcExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
       [ GoFuncBlock [ Tuple "_" TypeValue ]
-          (flattenStmts resBinding.stmts <> [ GoReturn (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType) ])
+          (flattenStmts resBinding.stmts <> [ GoReturn bodyExpr ])
           TypeValue
       ]
   in

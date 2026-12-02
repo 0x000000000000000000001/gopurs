@@ -2,7 +2,6 @@ module Gopurs.Driver.Build (build, buildWithHeaders) where
 
 import Prelude
 
-import Control.Parallel (parTraverse)
 import Data.Array as Array
 import Data.Either (either)
 import Data.Foldable (foldl, for_)
@@ -13,7 +12,6 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
 import Data.Set as Set
-import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, attempt, forkAff, throwError)
 import Effect.Exception (error)
@@ -21,17 +19,18 @@ import Effect.Aff.AVar as Avar
 import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Ref as Ref
+import Gopurs.CodeGen as CodeGen
 import Gopurs.Driver.Config (CompilerConfig)
 import Gopurs.Driver.Cache (FrozenFFI, Session, ReusedMemo)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Cache.Modules as ModuleCache
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Driver.Prepare (PreparedModules)
-import Gopurs.Emission (EmissionEntry, withEmitter)
+import Gopurs.Emission (EmissionEntry, withDagEmitter)
 import Gopurs.Host.Metrics as Metrics
 import PureScript.Backend.Optimizer.Builder (BuildEnv, BuildOptions, BuildObservation, JobScheduler, ParallelStats, buildModulesWithObservationAndProfile, buildModulesParallelWithBindingLookupAndProfile)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, Import(..), Module(..), ModuleName(..))
 import PureScript.Backend.Optimizer.Semantics.Foreign (coreForeignSemantics)
 import PureScript.Backend.Optimizer.Semantics (OptimizationProfile(..))
 
@@ -98,26 +97,53 @@ buildWithHeaders pendingHeaders session ffi config preparedInput reusableModules
     Just _ -> pure Map.empty
     Nothing -> Metrics.measure "module header decode" \_ -> ModuleCache.lookupHeaders config.optimizerJobs cache prepared.modules
   workerOwnersRef <- liftEffect (Ref.new Map.empty)
-  workersDigestRef <- liftEffect (Ref.new (Wire.hash "workers-v1"))
   attemptsRef <- liftEffect (Ref.new 0)
   codegenRef <- liftEffect (Ref.new 0)
   emissionMillisRef <- liftEffect (Ref.new 0.0)
   let
-    emitBatch :: Array OptimizedModule -> Aff Unit
-    emitBatch batch = Metrics.accumulate emissionMillisRef \_ -> do
-      workerOwners <- liftEffect (Ref.read workerOwnersRef)
-      visibleWorkers <- liftEffect (Ref.read workersDigestRef)
-      ModuleCache.warmWorkerSnapshot config.prepareJobs cache workerOwners (map _.backendMod (Array.filter (not <<< _.optimizedCached) batch))
+    rankAllowed :: Int -> String -> Boolean
+    rankAllowed myRank owner = case Map.lookup owner moduleRanks of
+      Just r -> r < myRank
+      Nothing -> false
+
+    snapshotFor myRank allOwners owners =
+      foldl
+        (\acc owner ->
+          if rankAllowed myRank owner then
+            case Map.lookup owner allOwners of
+              Just entry -> Map.insert owner entry acc
+              Nothing -> acc
+          else acc)
+        Map.empty
+        owners
+
+    emitOne :: OptimizedModule -> Aff Unit
+    emitOne entry = Metrics.accumulate emissionMillisRef \_ -> do
       let
-        resolve = ModuleCache.resolveWorkerSnapshot (ModuleCache.readWorkerContribution cache) workerOwners
-        emit entry = ModuleCache.emitWithWorkerSnapshot resolve cache ffi prepared.metadata visibleWorkers entry.optimizedCached entry.coreFnModule entry.backendMod
-      results <- if config.emission.jobs == 1 then traverse emit batch else parTraverse emit batch
-      -- Read one immutable snapshot per batch and publish in module order.
-      -- Later batches must see all signatures produced by this batch.
-      liftEffect (Ref.write (foldl (\acc (Tuple entry result) ->
-        Map.insert (unwrap entry.backendMod.name) (if result.deferred then Nothing else Just result.functions) acc)
-        workerOwners (Array.zip batch results)) workerOwnersRef)
-      liftEffect (Ref.write (foldl (\acc result -> Wire.hash (acc <> "/" <> result.workers)) visibleWorkers results) workersDigestRef)
+        name = unwrap entry.backendMod.name
+        myRank = case Map.lookup name moduleRanks of
+          Just r -> r
+          Nothing -> 0
+      allOwners <- liftEffect (Ref.read workerOwnersRef)
+      let
+        initialOwners = snapshotFor myRank allOwners (CodeGen.workerOwners entry.backendMod)
+      unless entry.optimizedCached $
+        ModuleCache.warmWorkerSnapshot 1 cache initialOwners [ entry.backendMod ]
+      let
+        resolve backend = do
+          let needed = CodeGen.workerOwners backend
+          let filtered = snapshotFor myRank allOwners needed
+          ModuleCache.resolveWorkerSnapshot (ModuleCache.readWorkerContribution cache) filtered backend
+      result <- ModuleCache.emitWithWorkerSnapshot resolve cache ffi prepared.metadata "" entry.optimizedCached entry.coreFnModule entry.backendMod
+      liftEffect (Ref.modify_ (Map.insert name (if result.deferred then Nothing else Just result.functions)) workerOwnersRef)
+
+    entryDeps :: Module Ann -> BackendModule -> Set.Set ModuleName
+    entryDeps (Module cm) backendMod =
+      let
+        coreImports = Set.fromFoldable (map (\(Import _ mn) -> mn) cm.imports)
+        workerDeps = Set.map ModuleName (CodeGen.workerOwners backendMod)
+      in
+        Set.union backendMod.imports (Set.union coreImports workerDeps)
 
     buildOptions :: (EmissionEntry OptimizedModule -> Aff Unit) -> BuildOptions Aff
     buildOptions enqueue =
@@ -138,14 +164,14 @@ buildWithHeaders pendingHeaders session ffi config preparedInput reusableModules
               <> "/" <> show env.moduleCount <> " (" <> unwrap backendMod.name <> ")"
           enqueue
             { name: backendMod.name
-            , imports: backendMod.imports
-             , value: { coreFnModule, backendMod, optimizedCached: false }
+            , imports: entryDeps coreFnModule backendMod
+            , value: { coreFnModule, backendMod, optimizedCached: false }
             }
       }
 
-  withEmitter config.emission emitBatch \enqueue -> do
+  withDagEmitter config.emission emitOne \enqueue -> do
     let enqueueCached coreFnModule backendMod = enqueue
-           { name: backendMod.name, imports: backendMod.imports, value: { coreFnModule, backendMod, optimizedCached: true } }
+           { name: backendMod.name, imports: entryDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
     case reusable of
       Just previousBackends -> do
         liftEffect $ Console.error $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"

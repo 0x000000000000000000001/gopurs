@@ -56,7 +56,7 @@ test('the production AST and output writer preserve annotated records, initializ
         new Go.GoInitDecl(generated('Main')('probe/registration'), Go.rawGo('fmt.Print("init;")')),
         declaration('Main', 'Get_Main_main', [], Go.TypeValue.value, Go.rawGo(`return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
   r := Make()
-  fmt.Printf("%d/%s", Read(r), r.go__type)
+  fmt.Printf("%d/%s", Read(r), r.P_type)
   return gopurs_runtime.Value{}
 })`)),
         // The two fixed identities open boundaries at the delivered 1/8192

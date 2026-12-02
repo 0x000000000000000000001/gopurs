@@ -135,9 +135,8 @@ score value = Helpers.consume value
       compilerIdentity ??= manifest.snapshot.compiler;
       assert.equal(manifest.snapshot.compiler, compilerIdentity, 'compiler/helpers changed while the gate was running');
       if (force) {
-        const count = readdirSync(output, { withFileTypes: true }).filter(entry => entry.isDirectory()
-          && !entry.name.startsWith('.') && entry.name !== 'main' && entry.name !== 'packages'
-          && readdirSync(join(output, entry.name)).includes('corefn.json')).length;
+        const count = manifest.modules.length;
+        assert.ok(count > 0);
         assert.match(result.stderr, new RegExp(`module cache: optimized=${count}, reused=0, emitted=${count}, restored=0`));
       }
       return result;

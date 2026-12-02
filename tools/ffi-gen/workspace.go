@@ -77,18 +77,29 @@ func EmitPackageFiles(request PackageFilesRequest) (*PackageFilesResult, error) 
 	}
 	pure := PackageRequest{BindRequest: BindRequest{PackagePath: request.PackagePath,
 		GoVersion: request.GoVersion, Arch: request.Arch, Exports: map[string][]byte{}}, Entries: request.Entries}
-	owners := map[string]PackageSourceFile{}
+	owners := make(map[string]PackageSourceFile, len(request.Files))
 	for _, file := range request.Files {
 		if _, exists := owners[file.Path]; exists {
 			return nil, fmt.Errorf("duplicate Go source: %s", file.Path)
 		}
+		owners[file.Path] = file
+	}
+	pure.Files = make([]SourceInput, len(request.Files))
+	readErrs := make([]error, len(request.Files))
+	parallelFor(len(request.Files), func(i int) {
+		file := request.Files[i]
 		data, err := readPackageInput(file.Source, file.SHA256)
+		if err != nil {
+			readErrs[i] = err
+			return
+		}
+		pure.Files[i] = SourceInput{Owner: file.Owner, Module: file.Module, Path: file.Path,
+			Content: string(data), Initializers: file.Initializers, Records: file.Records}
+	})
+	for _, err := range readErrs {
 		if err != nil {
 			return nil, err
 		}
-		owners[file.Path] = file
-		pure.Files = append(pure.Files, SourceInput{Owner: file.Owner, Module: file.Module, Path: file.Path,
-			Content: string(data), Initializers: file.Initializers, Records: file.Records})
 	}
 	for _, file := range request.Exports {
 		if _, exists := pure.Exports[file.Path]; exists || file.Path == "" {
@@ -105,7 +116,7 @@ func EmitPackageFiles(request PackageFilesRequest) (*PackageFilesResult, error) 
 		return nil, err
 	}
 	result := &PackageFilesResult{Format: request.Format, PlanHash: emitted.PlanHash,
-		Packages: emitted.Packages, Entries: emitted.Entries, Files: []EmittedPackageFile{}}
+		Packages: emitted.Packages, Entries: emitted.Entries, Files: make([]EmittedPackageFile, len(emitted.Files))}
 	// A caller supplies a new private destination. Never overwrite an existing
 	// directory, including an interrupted generation or a public output tree.
 	if err := os.Mkdir(request.Output, 0700); err != nil {
@@ -117,7 +128,11 @@ func EmitPackageFiles(request PackageFilesRequest) (*PackageFilesResult, error) 
 			os.RemoveAll(request.Output)
 		}
 	}()
-	for _, file := range emitted.Files {
+	// Validate paths & create unique directories sequentially before parallel writes.
+	dirs := map[string]bool{}
+	fileKinds := make([]string, len(emitted.Files))
+	fileModules := make([]string, len(emitted.Files))
+	for i, file := range emitted.Files {
 		directory, base, ok := strings.Cut(file.Path, "/")
 		if !ok || directory == "" || directory == "." || directory == ".." ||
 			base == "" || path.Base(base) != base || strings.ContainsAny(file.Path, "\\\x00") {
@@ -136,14 +151,28 @@ func EmitPackageFiles(request PackageFilesRequest) (*PackageFilesResult, error) 
 		} else if base != "zz_gopurs_order.go" {
 			return nil, fmt.Errorf("emitted Go file has no producer: %s", file.Path)
 		}
-		if err := os.MkdirAll(filepath.Join(request.Output, directory), 0700); err != nil {
-			return nil, err
+		fileKinds[i], fileModules[i] = kind, module
+		if !dirs[directory] {
+			dirs[directory] = true
+			if err := os.MkdirAll(filepath.Join(request.Output, directory), 0700); err != nil {
+				return nil, err
+			}
 		}
+	}
+	writeErrs := make([]error, len(emitted.Files))
+	parallelFor(len(emitted.Files), func(i int) {
+		file := emitted.Files[i]
 		data := []byte(file.Content)
 		if err := os.WriteFile(filepath.Join(request.Output, filepath.FromSlash(file.Path)), data, 0600); err != nil {
+			writeErrs[i] = err
+			return
+		}
+		result.Files[i] = EmittedPackageFile{file.Path, fileKinds[i], fileModules[i], sourceBytesHash(data), len(data)}
+	})
+	for _, err := range writeErrs {
+		if err != nil {
 			return nil, err
 		}
-		result.Files = append(result.Files, EmittedPackageFile{file.Path, kind, module, sourceBytesHash(data), len(data)})
 	}
 	complete = true
 	return result, nil

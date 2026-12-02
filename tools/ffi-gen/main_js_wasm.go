@@ -1,6 +1,9 @@
 package main
 
-import "syscall/js"
+import (
+	"go/token"
+	"syscall/js"
+)
 
 func main() {
 	js.Global().Set("optimizeGeneratedSource", js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -40,6 +43,7 @@ func main() {
 		if len(args) > 1 {
 			prefixes = []string{args[1].String()}
 		}
+		fset = token.NewFileSet()
 		result, err := parseFFI(args[0].String(), prefixes...)
 		diagnostic := ""
 		if err != nil {

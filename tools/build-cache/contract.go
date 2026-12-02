@@ -337,7 +337,294 @@ func validateReadOwners(data []byte) error {
 // Lossless wire values have explicit, stable tags. Strings are UTF-16 code units
 // (including isolated surrogates); Numbers are IEEE-754 bits, preserving -0/NaN.
 // Domain codecs must additionally validate their named constructors before use.
+// Zero-allocation streaming validator over raw JSON bytes; falls back to
+// json.Unmarshal only if an unusual JSON string escape is present.
 func validateWire(data []byte) error {
+	p := wireParser{b: data}
+	ok, syntaxErr := p.value(0)
+	if syntaxErr {
+		return validateWireSlow(data)
+	}
+	if !ok {
+		// Distinguish invalid JSON from valid JSON with bad wire shape.
+		if !json.Valid(data) {
+			return validateWireSlow(data)
+		}
+		return fmt.Errorf("wire-shape")
+	}
+	p.skipWS()
+	if p.i != len(p.b) {
+		return validateWireSlow(data)
+	}
+	return nil
+}
+
+type wireParser struct {
+	b []byte
+	i int
+}
+
+func (p *wireParser) skipWS() {
+	for p.i < len(p.b) {
+		switch p.b[p.i] {
+		case ' ', '\t', '\n', '\r':
+			p.i++
+		default:
+			return
+		}
+	}
+}
+
+// readSimpleString reads a JSON string without escapes as a zero-copy byte slice.
+// Returns (slice, ok, hasEscapeOrSyntaxErr).
+func (p *wireParser) readSimpleString() ([]byte, bool, bool) {
+	p.skipWS()
+	if p.i >= len(p.b) || p.b[p.i] != '"' {
+		return nil, false, false
+	}
+	p.i++
+	start := p.i
+	for p.i < len(p.b) {
+		c := p.b[p.i]
+		if c == '"' {
+			s := p.b[start:p.i]
+			p.i++
+			return s, true, false
+		}
+		if c == '\\' || c < 0x20 || c >= 0x80 {
+			return nil, false, true
+		}
+		p.i++
+	}
+	return nil, false, true
+}
+
+func isLowerHexBytes(s []byte) bool {
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func isHexUnitsBytes(s []byte) bool {
+	return len(s)%4 == 0 && isLowerHexBytes(s)
+}
+
+func isIntegerBytes(s []byte) bool {
+	if len(s) == 0 {
+		return false
+	}
+	if len(s) == 1 && s[0] == '0' {
+		return true
+	}
+	i := 0
+	if s[0] == '-' {
+		i = 1
+		if len(s) < 2 {
+			return false
+		}
+	}
+	if s[i] < '1' || s[i] > '9' {
+		return false
+	}
+	for j := i + 1; j < len(s); j++ {
+		if s[j] < '0' || s[j] > '9' {
+			return false
+		}
+	}
+	_, err := strconv.ParseInt(string(s), 10, 64)
+	return err == nil
+}
+
+func isTagBytes(s []byte) bool {
+	if len(s) == 0 {
+		return false
+	}
+	c0 := s[0]
+	if !((c0 >= 'A' && c0 <= 'Z') || (c0 >= 'a' && c0 <= 'z')) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '/' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *wireParser) expectByte(ch byte) bool {
+	p.skipWS()
+	if p.i < len(p.b) && p.b[p.i] == ch {
+		p.i++
+		return true
+	}
+	return false
+}
+
+func (p *wireParser) value(depth int) (bool, bool) {
+	if depth > 4096 {
+		return false, false
+	}
+	if !p.expectByte('[') {
+		return false, false
+	}
+	tag, ok, esc := p.readSimpleString()
+	if esc {
+		return false, true
+	}
+	if !ok {
+		return false, false
+	}
+	switch string(tag) {
+	case "unit":
+		return p.expectByte(']'), false
+	case "boolean":
+		if !p.expectByte(',') {
+			return false, false
+		}
+		p.skipWS()
+		if p.i+4 <= len(p.b) && string(p.b[p.i:p.i+4]) == "true" {
+			p.i += 4
+		} else if p.i+5 <= len(p.b) && string(p.b[p.i:p.i+5]) == "false" {
+			p.i += 5
+		} else {
+			return false, false
+		}
+		return p.expectByte(']'), false
+	case "int":
+		if !p.expectByte(',') {
+			return false, false
+		}
+		s, ok, esc := p.readSimpleString()
+		if esc {
+			return false, true
+		}
+		if !ok || !isIntegerBytes(s) {
+			return false, false
+		}
+		return p.expectByte(']'), false
+	case "number":
+		if !p.expectByte(',') {
+			return false, false
+		}
+		s, ok, esc := p.readSimpleString()
+		if esc {
+			return false, true
+		}
+		if !ok || len(s) != 16 || !isLowerHexBytes(s) {
+			return false, false
+		}
+		return p.expectByte(']'), false
+	case "string":
+		if !p.expectByte(',') {
+			return false, false
+		}
+		s, ok, esc := p.readSimpleString()
+		if esc {
+			return false, true
+		}
+		if !ok || !isHexUnitsBytes(s) {
+			return false, false
+		}
+		return p.expectByte(']'), false
+	case "array", "ctor":
+		if !p.expectByte(',') {
+			return false, false
+		}
+		if string(tag) == "ctor" {
+			name, ok, esc := p.readSimpleString()
+			if esc {
+				return false, true
+			}
+			if !ok || !isTagBytes(name) || !p.expectByte(',') {
+				return false, false
+			}
+		}
+		if !p.expectByte('[') {
+			return false, false
+		}
+		p.skipWS()
+		if p.i < len(p.b) && p.b[p.i] == ']' {
+			p.i++
+			return p.expectByte(']'), false
+		}
+		for {
+			itemOk, itemEsc := p.value(depth + 1)
+			if itemEsc {
+				return false, true
+			}
+			if !itemOk {
+				return false, false
+			}
+			p.skipWS()
+			if p.i >= len(p.b) {
+				return false, false
+			}
+			if p.b[p.i] == ',' {
+				p.i++
+				continue
+			}
+			if p.b[p.i] == ']' {
+				p.i++
+				break
+			}
+			return false, false
+		}
+		return p.expectByte(']'), false
+	case "record":
+		if !p.expectByte(',') || !p.expectByte('[') {
+			return false, false
+		}
+		p.skipWS()
+		if p.i < len(p.b) && p.b[p.i] == ']' {
+			p.i++
+			return p.expectByte(']'), false
+		}
+		var last []byte
+		first := true
+		for {
+			if !p.expectByte('[') {
+				return false, false
+			}
+			key, ok, esc := p.readSimpleString()
+			if esc {
+				return false, true
+			}
+			if !ok || !isHexUnitsBytes(key) || (!first && string(key) <= string(last)) || !p.expectByte(',') {
+				return false, false
+			}
+			valOk, valEsc := p.value(depth + 1)
+			if valEsc {
+				return false, true
+			}
+			if !valOk || !p.expectByte(']') {
+				return false, false
+			}
+			first = false
+			last = key
+			p.skipWS()
+			if p.i >= len(p.b) {
+				return false, false
+			}
+			if p.b[p.i] == ',' {
+				p.i++
+				continue
+			}
+			if p.b[p.i] == ']' {
+				p.i++
+				break
+			}
+			return false, false
+		}
+		return p.expectByte(']'), false
+	}
+	return false, false
+}
+
+func validateWireSlow(data []byte) error {
 	var value any
 	if err := json.Unmarshal(data, &value); err != nil {
 		return fmt.Errorf("wire-json: %w", err)

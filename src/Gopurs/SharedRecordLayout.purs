@@ -1,4 +1,4 @@
-module Gopurs.SharedRecordLayout (collectSharedRecordShapes, isSharedRecord) where
+module Gopurs.SharedRecordLayout (collectSharedRecordShapes, isSharedRecord, moduleRecordObservations) where
 
 import Prelude
 
@@ -106,6 +106,56 @@ collectSharedRecordShapes pointers enums modules =
   directArguments (ConstrainedType _ body) = directArguments body
   directArguments (Func args result) = args <> directArguments result
   directArguments _ = []
+
+-- Per-module invariant for collectSharedRecordShapes: independent of cross-module
+-- declarations, captures every recordKey observed in function-value or recursive
+-- scalar-loop contexts. Equal observations + equal dataDecls/classDecls prove
+-- identical sharedRecords without rescanning unchanged modules.
+moduleRecordObservations :: Module Ann -> { value :: Array String, recursive :: Array String }
+moduleRecordObservations mod =
+  let
+    observed = foldFunctionTypes
+      { value: \ty acc -> acc { selected = collectValue ty acc.selected }
+      , recursive: \ty acc -> acc { nativeLoops = collectLoop ty acc.nativeLoops }
+      }
+      { selected: Set.empty, nativeLoops: Set.empty }
+      [ mod ]
+  in
+    { value: Set.toUnfoldable observed.selected
+    , recursive: Set.toUnfoldable observed.nativeLoops
+    }
+  where
+  collectValue ty selected = case ty of
+    Func args result -> collectValue result (foldl (flip collectValue) selected args)
+    ForAll _ body -> collectValue body selected
+    ConstrainedType _ body -> collectValue body selected
+    Array element -> collectValue element selected
+    Record (Row fields Nothing) ->
+      let next = case recordKey fields of
+            Just key -> Set.insert key selected
+            Nothing -> selected
+      in foldl (\acc (Tuple _ fty) -> collectValue fty acc) next (visibleFields fields)
+    Record row -> collectValue row selected
+    Row fields _ -> foldl (\acc (Tuple _ fty) -> collectValue fty acc) selected (visibleFields fields)
+    _ -> case applied ty [] of
+      Just adt -> foldl (flip collectValue) selected adt.args
+      Nothing -> selected
+
+  collectLoop ty selected =
+    let args = directArgs ty
+    in
+      if Array.any scalar args then foldl collectDirectRec selected args
+      else selected
+
+  collectDirectRec selected (Record (Row fields Nothing)) = case recordKey fields of
+    Just key -> Set.insert key selected
+    Nothing -> selected
+  collectDirectRec selected _ = selected
+
+  directArgs (ForAll _ body) = directArgs body
+  directArgs (ConstrainedType _ body) = directArgs body
+  directArgs (Func args result) = args <> directArgs result
+  directArgs _ = []
 
 isSharedRecord :: Set String -> Fields -> Boolean
 isSharedRecord selected fields =

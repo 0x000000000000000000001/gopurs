@@ -190,7 +190,7 @@ saturated codegenStateRef (SaturatedConstructor { metadata, modNameStr, name, pr
       Nothing -> case prepared.leafPointerType of
         Just pointer -> { expr: rawGo ("(" <> goTypeToStr pointer <> ")(nil)"), exprType: pointer }
         Nothing ->
-          if Set.member baseStructName metadata.enumCtors then { expr: rawGo (hashString baseStructName), exprType: TypeUint32 }
+          if Set.member baseStructName metadata.enumCtors then { expr: rawGo ("uint32(" <> hashString baseStructName <> ")"), exprType: TypeUint32 }
           else native
 
 -- The object's statements and identifiers remain with the caller.

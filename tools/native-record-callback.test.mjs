@@ -210,9 +210,9 @@ test('a callback with a local recursive worker retains each factory capture in b
     writeFileSync(join(directory, 'purescript/Probe.go'), `package purescript
 import "gopurs/output/gopurs_runtime"
 func NativeInvoke(fn gopurs_runtime.Value, value int64) int64 {
-    native,ok := gopurs_runtime.FunctionData[func(struct{value int64}) gopurs_runtime.Value](fn)
+    native,ok := gopurs_runtime.FunctionData[func(struct{P_value int64}) gopurs_runtime.Value](fn)
     if !ok { panic("missing native entry") }
-    return native(struct{value int64}{value:value}).IntVal
+    return native(struct{P_value int64}{P_value:value}).IntVal
 }
 `);
     writeFileSync(join(directory, 'main.go'), `package main

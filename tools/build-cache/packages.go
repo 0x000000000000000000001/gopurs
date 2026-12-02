@@ -33,6 +33,129 @@ func usesGoPackages(spec Spec) bool {
 	return false
 }
 
+func parseGoModSimple(data []byte) (modPath, goVersion string, hasReplace bool) {
+	inBlock := false
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := rawLine
+		if idx := strings.Index(line, "//"); idx >= 0 {
+			line = line[:idx]
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if inBlock {
+			if strings.HasPrefix(line, ")") {
+				inBlock = false
+			}
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		switch fields[0] {
+		case "module":
+			if len(fields) == 2 {
+				modPath = strings.Trim(fields[1], "\"")
+			}
+		case "go":
+			if len(fields) == 2 {
+				goVersion = fields[1]
+			}
+		case "replace":
+			hasReplace = true
+			if strings.Contains(line, "(") && !strings.Contains(line, ")") {
+				inBlock = true
+			}
+		default:
+			if strings.Contains(line, "(") && !strings.Contains(line, ")") {
+				inBlock = true
+			}
+		}
+	}
+	return modPath, goVersion, hasReplace
+}
+
+func readGoModVersionFast(outputDir string) (string, error) {
+	if data, err := os.ReadFile(filepath.Join(outputDir, "go.mod")); err == nil {
+		modPath, ver, _ := parseGoModSimple(data)
+		if modPath != "" && ver != "" {
+			return ver, nil
+		}
+	}
+	versionData, err := packageGoCommand(outputDir, "mod", "edit", "-json")
+	if err != nil {
+		return "", err
+	}
+	var version struct{ Go string }
+	if err := json.Unmarshal(versionData, &version); err != nil {
+		return "", err
+	}
+	return version.Go, nil
+}
+
+type cachedGoExportEntry struct {
+	ImportPath string `json:"importPath"`
+	SHA256     string `json:"sha256"`
+}
+
+func tryLoadCachedGoExports(cacheRoot, cacheKey, workspace string) ([]packageExport, bool) {
+	base := filepath.Join(cacheRoot, "go-exports-v1")
+	indexPath := filepath.Join(base, "keys", cacheKey+".json")
+	raw, err := os.ReadFile(indexPath)
+	if err != nil {
+		return nil, false
+	}
+	var entries []cachedGoExportEntry
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil, false
+	}
+	exports := make([]packageExport, 0, len(entries))
+	for _, item := range entries {
+		if !digestPattern.MatchString(item.SHA256) || item.ImportPath == "" {
+			return nil, false
+		}
+		objPath := filepath.Join(base, "objects", item.SHA256+".a")
+		info, err := os.Stat(objPath)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, false
+		}
+		dest := filepath.Join(workspace, item.SHA256+".a")
+		if _, err := os.Stat(dest); err != nil {
+			if err := linkOrCopy(objPath, dest); err != nil {
+				return nil, false
+			}
+		}
+		exports = append(exports, packageExport{item.ImportPath, dest, item.SHA256})
+	}
+	return exports, true
+}
+
+func saveCachedGoExports(cacheRoot, cacheKey string, exports []packageExport) {
+	base := filepath.Join(cacheRoot, "go-exports-v1")
+	objDir := filepath.Join(base, "objects")
+	keyDir := filepath.Join(base, "keys")
+	if os.MkdirAll(objDir, 0700) != nil || os.MkdirAll(keyDir, 0700) != nil {
+		return
+	}
+	entries := make([]cachedGoExportEntry, 0, len(exports))
+	for _, exp := range exports {
+		dest := filepath.Join(objDir, exp.SHA256+".a")
+		if _, err := os.Stat(dest); err != nil {
+			if data, err := os.ReadFile(exp.Source); err == nil {
+				_ = atomicReplaceFileFast(dest, data, 0400)
+			} else {
+				return
+			}
+		}
+		entries = append(entries, cachedGoExportEntry{ImportPath: exp.Path, SHA256: exp.SHA256})
+	}
+	if encoded, err := json.Marshal(entries); err == nil {
+		_ = atomicReplaceFileFast(filepath.Join(keyDir, cacheKey+".json"), encoded, 0600)
+	}
+}
+
 func packageGoCommand(directory string, args ...string) ([]byte, error) {
 	command := exec.Command("go", args...)
 	command.Dir = directory
@@ -93,17 +216,82 @@ type packageFileRequest struct {
 	Output      string            `json:"output"`
 }
 
-func sourceImports(name string, data []byte, imports map[string]bool) error {
+func sourceImportsAndFastCheck(name string, data []byte) ([]string, bool, error) {
 	file, err := parser.ParseFile(token.NewFileSet(), name, data, parser.ImportsOnly)
+	if err != nil {
+		return nil, false, err
+	}
+	fastOK := !bytes.Contains(data, []byte("/*gopurs:record-"))
+	out := make([]string, 0, len(file.Imports))
+	for _, spec := range file.Imports {
+		p, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, p)
+		if spec.Name != nil {
+			if spec.Name.Name == "." {
+				fastOK = false
+			}
+		} else {
+			if !isValidFastImportIdent(defaultFastImportName(p)) {
+				fastOK = false
+			}
+		}
+	}
+	return out, fastOK, nil
+}
+
+func defaultFastImportName(importPath string) string {
+	idx := strings.LastIndexByte(importPath, '/')
+	last := importPath
+	if idx >= 0 {
+		last = importPath[idx+1:]
+	}
+	if len(last) >= 2 && last[0] == 'v' && last[1] != '0' && !(len(last) == 2 && last[1] < '2') {
+		allDigits := true
+		for i := 1; i < len(last); i++ {
+			if last[i] < '0' || last[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits && idx > 0 {
+			prefix := importPath[:idx]
+			if prevIdx := strings.LastIndexByte(prefix, '/'); prevIdx >= 0 {
+				return prefix[prevIdx+1:]
+			}
+			return prefix
+		}
+	}
+	return last
+}
+
+func isValidFastImportIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		letter := c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		digit := c >= '0' && c <= '9'
+		if i == 0 && !letter {
+			return false
+		}
+		if i > 0 && !letter && !digit {
+			return false
+		}
+	}
+	return true
+}
+
+func sourceImports(name string, data []byte, imports map[string]bool) error {
+	paths, _, err := sourceImportsAndFastCheck(name, data)
 	if err != nil {
 		return err
 	}
-	for _, spec := range file.Imports {
-		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil {
-			return err
-		}
-		imports[path] = true
+	for _, p := range paths {
+		imports[p] = true
 	}
 	return nil
 }
@@ -267,6 +455,10 @@ type verifiedPackageFile struct {
 }
 
 func readPackagePlanFiles(output string, result *packagePlanResult) (map[string]verifiedPackageFile, error) {
+	return readPackagePlanFilesWithMode(output, result, true)
+}
+
+func readPackagePlanFilesWithMode(output string, result *packagePlanResult, parseImports bool) (map[string]verifiedPackageFile, error) {
 	files := make([]verifiedPackageFile, len(result.Files))
 	if err := boundedEach(len(result.Files), func(i int) error {
 		file := result.Files[i]
@@ -279,14 +471,16 @@ func readPackagePlanFiles(output string, result *packagePlanResult) (map[string]
 		if err != nil || int64(len(data)) != file.Bytes || digest(data) != file.SHA256 {
 			return fmt.Errorf("published Go package file changed: %s", file.Path)
 		}
-		if file.Kind == "package" || file.Kind == "ffi-package" {
+		if parseImports && (file.Kind == "package" || file.Kind == "ffi-package") {
 			pkg, _, _ := strings.Cut(file.Path, "/")
 			// Parse the verified bytes before retaining a string snapshot, so
 			// go/parser does not copy the complete bundle for ImportsOnly.
 			// Keep parse failures for the overlay's existing refusal path.
 			files[i].imports, files[i].aliases, files[i].importError = parseBundleImports(data, pkg)
 		}
-		files[i].source = string(data)
+		if parseImports {
+			files[i].source = string(data)
+		}
 		return nil
 	}); err != nil {
 		return nil, err
@@ -354,18 +548,18 @@ func inspectPackagePlanInCache(output, cache string, request, previous *packageF
 			signatureChanged = true
 		}
 	}
+	if signatureChanged {
+		return "miss-signatures", nil
+	}
 	result, err := readPackagePlan(filepath.Join(dir, "result.json"))
 	if err != nil {
 		return "miss-result", nil
 	}
-	sources, err := readPackagePlanFiles(output, result)
+	sources, err := readPackagePlanFilesWithMode(output, result, sourceChanged)
 	if err != nil {
 		return "miss-output", nil
 	}
 	snapshot := &packagePlanSnapshot{request: previous, result: result, sources: sources}
-	if signatureChanged {
-		return "miss-signatures", nil
-	}
 	if sourceChanged {
 		return "eligible-body", snapshot
 	}
@@ -376,7 +570,14 @@ func inspectPackagePlanInCache(output, cache string, request, previous *packageF
 // raw hashes come from the frozen committed manifest, never the public plan
 // hint. An overlay needs those references, not thousands of decompressed files.
 func packageSources(stage string, state buildSession) ([]packageSource, error) {
-	files := []packageSource{}
+	type itemSpec struct {
+		module string
+		owner  string
+		kind   string
+		name   string
+		file   string
+	}
+	specs := make([]itemSpec, 0, len(state.Modules)*2)
 	for _, module := range state.Modules {
 		unit := strings.ReplaceAll(module.Name, ".", "_")
 		for _, suffix := range []string{"", "_ffi"} {
@@ -385,27 +586,35 @@ func packageSources(stage string, state buildSession) ([]packageSource, error) {
 			}
 			name := unit + suffix + ".go"
 			file := filepath.Join(stage, "output", "purescript", name)
-			data, err := os.ReadFile(file)
 			owner := "generated/" + unit
 			kind := "module"
 			if suffix != "" {
 				owner = "ffi/" + unit
 				kind = "ffi"
 			}
-			sha := ""
-			if err == nil {
-				sha = digest(data)
-			} else if os.IsNotExist(err) && lazyModules(state.Spec) {
-				object, err := priorSourceObject(stage, state, module.Name, kind)
-				if err != nil {
-					return nil, err
-				}
-				sha = object.SHA256
-			} else {
-				return nil, err
-			}
-			files = append(files, packageSource{owner, module.Name, name, file, sha, []packageSymbol{}, []any{}})
+			specs = append(specs, itemSpec{module.Name, owner, kind, name, file})
 		}
+	}
+	files := make([]packageSource, len(specs))
+	if err := boundedEach(len(specs), func(i int) error {
+		sp := specs[i]
+		data, err := os.ReadFile(sp.file)
+		sha := ""
+		if err == nil {
+			sha = digest(data)
+		} else if os.IsNotExist(err) && lazyModules(state.Spec) {
+			object, err := priorSourceObject(stage, state, sp.module, sp.kind)
+			if err != nil {
+				return err
+			}
+			sha = object.SHA256
+		} else {
+			return err
+		}
+		files[i] = packageSource{sp.owner, sp.module, sp.name, sp.file, sha, []packageSymbol{}, []any{}}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return files, nil
 }
@@ -438,6 +647,10 @@ func readPackageSource(stage string, state buildSession, file packageSource) ([]
 }
 
 func preparePackageSession(stage string, state *buildSession, entries []string, response *SessionResponse) error {
+	return preparePackageSessionWithForce(stage, state, entries, false, response)
+}
+
+func preparePackageSessionWithForce(stage string, state *buildSession, entries []string, forceExports bool, response *SessionResponse) error {
 	if !state.Planned || !usesGoPackages(state.Spec) {
 		return fmt.Errorf("Go package inputs require a planned package-layout build")
 	}
@@ -447,7 +660,7 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 	}
 	request := packageFileRequest{Format: packageFilesFormat, PackagePath: "gopurs/output/purescript",
 		Files: files, Exports: []packageExport{}, Entries: []packageSymbol{}, Output: filepath.Join(stage, "packages")}
-	request.Signatures = map[string]string{}
+	request.Signatures = make(map[string]string, len(request.Files))
 	type cachedSignature struct{ owner, module, sha, signature string }
 	previousRequest, _ := readPackageRequest(filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1", "request.json"))
 	previousSignatures := map[string]cachedSignature{}
@@ -458,11 +671,16 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 			}
 		}
 	}
-	for _, file := range request.Files {
+	sigs := make([]string, len(request.Files))
+	fileImportLists := make([][]string, len(request.Files))
+	fileFastOK := make([]bool, len(request.Files))
+	fileScanned := make([]bool, len(request.Files))
+	if err := boundedEach(len(request.Files), func(i int) error {
+		file := request.Files[i]
 		if previous, ok := previousSignatures[file.Path]; ok &&
 			previous.owner == file.Owner && previous.module == file.Module && previous.sha == file.SHA256 {
-			request.Signatures[file.Path] = previous.signature
-			continue
+			sigs[i] = previous.signature
+			return nil
 		}
 		data, err := readPackageSource(stage, *state, file)
 		if err != nil {
@@ -472,30 +690,43 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 		if err != nil {
 			return err
 		}
-		request.Signatures[file.Path] = signature
+		sigs[i] = signature
+		if !forceExports {
+			imps, fastOK, err := sourceImportsAndFastCheck(file.Source, data)
+			if err != nil {
+				return err
+			}
+			fileImportLists[i] = imps
+			fileFastOK[i] = fastOK
+			fileScanned[i] = true
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, file := range request.Files {
+		request.Signatures[file.Path] = sigs[i]
 	}
 	for _, module := range entries {
 		unit := strings.ReplaceAll(module, ".", "_")
 		request.Entries = append(request.Entries, packageSymbol{"generated/" + unit, "Get_" + unit + "_main"})
 	}
 	var environment map[string]string
+	var goEnvRaw string
 	for _, option := range state.Spec.Options {
 		if option.Name == "go-environment" {
+			goEnvRaw = option.Value
 			if err := json.Unmarshal([]byte(option.Value), &environment); err != nil {
 				return err
 			}
 		}
 	}
 	request.Arch = environment["GOARCH"]
-	versionData, err := packageGoCommand(state.Spec.Output, "mod", "edit", "-json")
+	goVersion, err := readGoModVersionFast(state.Spec.Output)
 	if err != nil {
 		return err
 	}
-	var version struct{ Go string }
-	if err := json.Unmarshal(versionData, &version); err != nil {
-		return err
-	}
-	request.GoVersion = "go" + version.Go
+	request.GoVersion = "go" + goVersion
 	status, plan := inspectPackagePlanInCache(state.Spec.Output, cacheDirectory(state.Spec), &request, previousRequest)
 	fmt.Fprintf(os.Stderr, "[gopurs] Go plan cache: %s\n", status)
 	encoded, err := json.Marshal(request)
@@ -506,10 +737,21 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 	if err := os.WriteFile(response.PackageRequest, encoded, 0600); err != nil {
 		return err
 	}
+	// When every generated and FFI Go file is byte-identical to the committed
+	// generation and the published package outputs are verified, hardlink the
+	// existing package bundles straight into stage without materializing
+	// thousands of unchanged module sources or re-running the planner.
+	if !forceExports && status == "validated" && plan != nil && committedPackageFiles(stage, *state, plan.result) {
+		if err := prepareValidatedPackageSnapshot(stage, state, entries, plan.result); err == nil {
+			response.PackageResult = filepath.Join(stage, "package-result.json")
+			response.Status = "packages-overlay"
+			return nil
+		}
+	}
 	// The overlay only consumes generated sources and the published plan. Try
 	// it before freezing Go exports so a proven body edit does not pay for the
 	// full dependency type-check.
-	if status == "eligible-body" && packageOverlayEnabled() {
+	if !forceExports && status == "eligible-body" && packageOverlayEnabled() {
 		record, reason, err := preparePackageOverlaySnapshot(stage, state, entries, &request, plan)
 		if err != nil {
 			return err
@@ -522,23 +764,70 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 		}
 		fmt.Fprintf(os.Stderr, "[gopurs] Go overlay fallback: %s\n", reason)
 	}
-	// Only the full planner consumes the native import closure. The overlay
-	// proof is complete before this point and does not parse 2 704 headers.
-	imports := map[string]bool{}
-	for _, file := range request.Files {
+	// Batch-materialize any missing lazy prior sources in parallel before
+	// scanning imports so thousands of files decompress concurrently.
+	if lazyModules(state.Spec) {
+		var missingModules, missingFFI []string
+		for i, file := range request.Files {
+			if fileScanned[i] {
+				continue
+			}
+			if _, err := os.Stat(file.Source); os.IsNotExist(err) {
+				if strings.HasPrefix(file.Owner, "ffi/") {
+					missingFFI = append(missingFFI, file.Module)
+				} else {
+					missingModules = append(missingModules, file.Module)
+				}
+			}
+		}
+		if len(missingModules) > 0 {
+			if err := materializePrior(stage, *state, missingModules, []string{"module"}); err != nil {
+				return err
+			}
+		}
+		if len(missingFFI) > 0 {
+			if err := materializePrior(stage, *state, missingFFI, []string{"ffi"}); err != nil {
+				return err
+			}
+		}
+	}
+	// Scan imports & fast-package eligibility in parallel for any files not already scanned above.
+	if err := boundedEach(len(request.Files), func(i int) error {
+		if fileScanned[i] {
+			return nil
+		}
+		file := request.Files[i]
 		data, err := readPackageSource(stage, *state, file)
 		if err != nil {
 			return err
 		}
-		if err := sourceImports(file.Source, data, imports); err != nil {
+		imps, fastOK, err := sourceImportsAndFastCheck(file.Source, data)
+		if err != nil {
 			return err
+		}
+		fileImportLists[i] = imps
+		fileFastOK[i] = fastOK
+		return nil
+	}); err != nil {
+		return err
+	}
+	imports := map[string]bool{}
+	fastEligible := true
+	for i := range request.Files {
+		if !fileFastOK[i] {
+			fastEligible = false
+		}
+		for _, imp := range fileImportLists[i] {
+			imports[imp] = true
 		}
 	}
 	workspace := filepath.Join(stage, "go-exports")
+	_ = os.RemoveAll(workspace)
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		return err
 	}
 	resolver := ffiResolver{workspace: state.Spec.Workspace, observed: map[string]observation{}}
+	var goModBytes, goSumBytes []byte
 	for _, name := range []string{"go.mod", "go.sum"} {
 		file, err := resolver.observe("file", filepath.Join(state.Spec.Output, name))
 		if err != nil {
@@ -551,13 +840,14 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 			}
 			data = []byte("module gopurs/output\n\ngo 1.22\n")
 		}
+		if name == "go.mod" {
+			goModBytes = data
+		} else {
+			goSumBytes = data
+		}
 		if err := os.WriteFile(filepath.Join(workspace, name), data, 0600); err != nil {
 			return err
 		}
-	}
-	data, err := packageGoCommand(workspace, "mod", "edit", "-json")
-	if err != nil {
-		return err
 	}
 	var module struct {
 		Module  struct{ Path string }
@@ -566,8 +856,17 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 			Old, New struct{ Path, Version string }
 		}
 	}
-	if err := json.Unmarshal(data, &module); err != nil {
-		return err
+	if mp, gv, hasRep := parseGoModSimple(goModBytes); mp != "" && gv != "" && !hasRep {
+		module.Module.Path = mp
+		module.Go = gv
+	} else {
+		data, err := packageGoCommand(workspace, "mod", "edit", "-json")
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, &module); err != nil {
+			return err
+		}
 	}
 	if module.Module.Path != "gopurs/output" {
 		return fmt.Errorf("generated Go module must be gopurs/output, found %s", module.Module.Path)
@@ -600,6 +899,7 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 	if err := os.Mkdir(filepath.Join(workspace, "gopurs_runtime"), 0700); err != nil {
 		return err
 	}
+	runtimeDigests := make([]string, 0, len(runtimeEntries))
 	for _, entry := range runtimeEntries {
 		if entry.IsDir() {
 			continue
@@ -608,111 +908,147 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 		if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".s") {
 			continue
 		}
-		data, err = os.ReadFile(filepath.Join(runtimeDir, name))
+		data, err := os.ReadFile(filepath.Join(runtimeDir, name))
 		if err != nil {
 			return err
 		}
+		runtimeDigests = append(runtimeDigests, name+"="+digest(data))
 		if err := os.WriteFile(filepath.Join(workspace, "gopurs_runtime", name), data, 0600); err != nil {
 			return err
 		}
 	}
+	sort.Strings(runtimeDigests)
 	copied := map[string]bool{"gopurs_runtime": true}
 	paths := make([]string, 0, len(imports))
+	hasLocalCompanionImport := false
 	for path := range imports {
 		if path != "unsafe" {
 			paths = append(paths, path)
+			if local, ok := strings.CutPrefix(path, "gopurs/output/"); ok {
+				name, _, _ := strings.Cut(local, "/")
+				if name != "gopurs_runtime" {
+					hasLocalCompanionImport = true
+				}
+			}
 		}
 	}
 	sort.Strings(paths)
-	for len(paths) > 0 {
-		// Go selects files by target/build tags and excludes tests. Resolve
-		// missing local roots until the complete native import closure exists.
-		args := append([]string{"list", "-deps", "-e", "-json", "-mod=readonly"}, paths...)
-		data, err := packageGoCommand(workspace, args...)
-		if err != nil {
-			return err
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		pending := map[string]bool{}
-		for {
-			var pkg struct{ ImportPath string }
-			if err := decoder.Decode(&pkg); err == io.EOF {
-				break
-			} else if err != nil {
-				return err
-			}
-			if local, ok := strings.CutPrefix(pkg.ImportPath, "gopurs/output/"); ok {
-				name, _, _ := strings.Cut(local, "/")
-				if name == "purescript" || name == "main" || name == "" || strings.ContainsAny(name, ".\\") {
-					return fmt.Errorf("invalid native Go package dependency: %s", pkg.ImportPath)
-				}
-				if !copied[name] {
-					pending[name] = true
-				}
-			}
-		}
-		if len(pending) == 0 {
-			break
-		}
-		names := make([]string, 0, len(pending))
-		for name := range pending {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			if err := resolver.freezeGoTree(filepath.Join(state.Spec.Output, name), filepath.Join(workspace, name), map[string]bool{}); err != nil {
-				return err
-			}
-			copied[name] = true
+	skipExports := !forceExports && fastEligible && len(module.Replace) == 0 && environment["GOFLAGS"] == "" && os.Getenv("GOPURS_FORCE_GO_EXPORTS") != "1"
+	exportCacheable := !skipExports && len(paths) > 0 && len(module.Replace) == 0 && !hasLocalCompanionImport
+	exportCacheKey := ""
+	exportCacheHit := skipExports
+	if exportCacheable {
+		keyParts := make([]string, 0, 5+len(runtimeDigests)+len(paths))
+		keyParts = append(keyParts, goEnvRaw, digest(goModBytes), digest(goSumBytes), strings.Join(runtimeDigests, ";"), strings.Join(paths, "\n"))
+		exportCacheKey = Key("go-exports-v1", keyParts...)
+		if cachedExports, ok := tryLoadCachedGoExports(cacheDirectory(state.Spec), exportCacheKey, workspace); ok {
+			request.Exports = append(request.Exports, cachedExports...)
+			exportCacheHit = true
 		}
 	}
-	if len(paths) > 0 {
-		args := []string{"list", "-deps", "-export", "-json", "-mod=readonly"}
-		if environment["GOFLAGS"] == "" {
-			// The binder consumes types, not inline bodies or machine code.
-			// Split linker objects out of these archives and discard them; Go's
-			// action keys include the flags, so ordinary builds have distinct
-			// cache entries. Local source paths are irrelevant to binding, too.
-			// Explicit caller flags retain their existing policy.
-			// Independent type-only dependency builds use a small process cap;
-			// the driver's selected Go runtime limits are inherited by each one.
-			args = append(args, "-p=8", "-trimpath", "-gcflags=all=-N -l -linkobj="+os.DevNull)
-		} else {
-			args = append(args, "-p=1")
-		}
-		args = append(args, paths...)
-		data, err := packageGoCommand(workspace, args...)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(stage, "go-exports.json"), data, 0600); err != nil {
-			return err
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		for {
-			var pkg struct{ ImportPath, Export string }
-			if err := decoder.Decode(&pkg); err == io.EOF {
-				break
-			} else if err != nil {
-				return err
-			}
-			if pkg.Export == "" {
-				continue
-			}
-			data, err := goExportData(pkg.Export)
+	if !exportCacheHit {
+		for len(paths) > 0 {
+			// Go selects files by target/build tags and excludes tests. Resolve
+			// missing local roots until the complete native import closure exists.
+			args := append([]string{"list", "-deps", "-e", "-json", "-mod=readonly"}, paths...)
+			data, err := packageGoCommand(workspace, args...)
 			if err != nil {
 				return err
 			}
-			sha := digest(data)
-			file := filepath.Join(workspace, sha+".a")
-			if err := os.WriteFile(file, data, 0400); err != nil {
+			decoder := json.NewDecoder(bytes.NewReader(data))
+			pending := map[string]bool{}
+			for {
+				var pkg struct{ ImportPath string }
+				if err := decoder.Decode(&pkg); err == io.EOF {
+					break
+				} else if err != nil {
+					return err
+				}
+				if local, ok := strings.CutPrefix(pkg.ImportPath, "gopurs/output/"); ok {
+					name, _, _ := strings.Cut(local, "/")
+					if name == "purescript" || name == "main" || name == "" || strings.ContainsAny(name, ".\\") {
+						return fmt.Errorf("invalid native Go package dependency: %s", pkg.ImportPath)
+					}
+					if !copied[name] {
+						pending[name] = true
+					}
+				}
+			}
+			if len(pending) == 0 {
+				break
+			}
+			exportCacheable = false
+			names := make([]string, 0, len(pending))
+			for name := range pending {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				if err := resolver.freezeGoTree(filepath.Join(state.Spec.Output, name), filepath.Join(workspace, name), map[string]bool{}); err != nil {
+					return err
+				}
+				copied[name] = true
+			}
+		}
+		if len(paths) > 0 {
+			args := []string{"list", "-deps", "-export", "-json", "-mod=readonly"}
+			if environment["GOFLAGS"] == "" {
+				// The binder consumes types, not inline bodies or machine code.
+				// Split linker objects out of these archives and discard them; Go's
+				// action keys include the flags, so ordinary builds have distinct
+				// cache entries. Local source paths are irrelevant to binding, too.
+				// Explicit caller flags retain their existing policy.
+				// Independent type-only dependency builds use a small process cap;
+				// the driver's selected Go runtime limits are inherited by each one.
+				args = append(args, "-p=8", "-trimpath", "-gcflags=all=-N -l -linkobj="+os.DevNull)
+			} else {
+				args = append(args, "-p=1")
+			}
+			args = append(args, paths...)
+			data, err := packageGoCommand(workspace, args...)
+			if err != nil {
 				return err
 			}
-			request.Exports = append(request.Exports, packageExport{pkg.ImportPath, file, sha})
+			if err := os.WriteFile(filepath.Join(stage, "go-exports.json"), data, 0600); err != nil {
+				return err
+			}
+			decoder := json.NewDecoder(bytes.NewReader(data))
+			for {
+				var pkg struct{ ImportPath, Export string }
+				if err := decoder.Decode(&pkg); err == io.EOF {
+					break
+				} else if err != nil {
+					return err
+				}
+				if pkg.Export == "" {
+					continue
+				}
+				data, err := goExportData(pkg.Export)
+				if err != nil {
+					return err
+				}
+				sha := digest(data)
+				file := filepath.Join(workspace, sha+".a")
+				if err := os.WriteFile(file, data, 0400); err != nil {
+					return err
+				}
+				request.Exports = append(request.Exports, packageExport{pkg.ImportPath, file, sha})
+			}
+			if exportCacheable && exportCacheKey != "" {
+				saveCachedGoExports(cacheDirectory(state.Spec), exportCacheKey, request.Exports)
+			}
 		}
+	}
+	existingInputNames := make(map[string]bool, len(state.Spec.Inputs))
+	for _, inp := range state.Spec.Inputs {
+		existingInputNames[inp.Name] = true
 	}
 	expected := append([]Fingerprint{}, state.Snapshot.Inputs...)
 	for _, value := range resolver.observed {
+		if existingInputNames[value.input.Name] {
+			continue
+		}
+		existingInputNames[value.input.Name] = true
 		state.Spec.Inputs = append(state.Spec.Inputs, value.input)
 		expected = append(expected, value.fingerprint)
 	}
@@ -739,15 +1075,69 @@ func preparePackageSession(stage string, state *buildSession, entries []string, 
 	return nil
 }
 
+func prepareValidatedPackageSnapshot(stage string, state *buildSession, entries []string, previous *packagePlanResult) error {
+	directory := filepath.Join(stage, "packages")
+	if err := os.Mkdir(directory, 0700); err != nil {
+		return err
+	}
+	complete := false
+	defer func() {
+		if !complete {
+			os.RemoveAll(directory)
+			os.Remove(filepath.Join(stage, "package-result.json"))
+			os.Remove(filepath.Join(stage, "package-overlay.json"))
+		}
+	}()
+	dirs := map[string]bool{}
+	for _, file := range previous.Files {
+		dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(file.Path)))
+		if !dirs[dir] {
+			dirs[dir] = true
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				return err
+			}
+		}
+	}
+	if err := boundedEach(len(previous.Files), func(i int) error {
+		file := previous.Files[i]
+		src := filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path))
+		dst := filepath.Join(directory, filepath.FromSlash(file.Path))
+		return linkOrCopy(src, dst)
+	}); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(previous)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, "package-result.json"), encoded, 0400); err != nil {
+		return err
+	}
+	if _, err := packageOutputs(stage, state.Modules, entries); err != nil {
+		return err
+	}
+	if overlayData, err := os.ReadFile(filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1", "overlay.json")); err == nil {
+		if err := os.WriteFile(filepath.Join(stage, "package-overlay.json"), overlayData, 0400); err != nil {
+			return err
+		}
+	}
+	complete = true
+	return nil
+}
+
 func packageOutputs(stage string, modules []SourceModule, entries []string) ([]StagedOutput, error) {
 	files, expected, err := packageOutputPlan(stage, modules, entries)
 	if err != nil {
 		return nil, err
 	}
-	for _, file := range files {
+	if err := boundedEach(len(files), func(i int) error {
+		file := files[i]
 		if !fileMatches(file.Source, expected[file.Path]) {
-			return nil, fmt.Errorf("emitted Go file changed before publication: %s", strings.TrimPrefix(file.Path, "purescript/"))
+			return fmt.Errorf("emitted Go file changed before publication: %s", strings.TrimPrefix(file.Path, "purescript/"))
 		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return files, nil
 }

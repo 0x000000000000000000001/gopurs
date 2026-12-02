@@ -49,13 +49,15 @@ test('generic Dev loops retain linear allocation and complete 100000 steps', asy
     run('dev', process.env.GOPURS_TEST_COMPILER ?? join(root, 'bin/gopurs'), ['--dev', '--main', 'Main']);
     const proof = JSON.parse(JSON.parse(readFileSync(join(output, '.gopurs-cache/profiles/dev/preparation-literals-v1/proof.json'))).payload);
     assert.deepEqual(proof.index, [], 'linear Dev execution must not depend on monomorphization');
+    const mainGo = readFileSync(join(output, 'main/main.go'), 'utf8');
+    const mainPkg = mainGo.match(/"(gopurs\/output\/purescript\/(?!init_all)[^"]+)"/)?.[1] ?? 'gopurs/output/purescript/p_root';
     mkdirSync(join(output, 'allocation-probe'));
     writeFileSync(join(output, 'allocation-probe/main.go'), `package main
 import (
   "encoding/json"
   "os"
   "runtime"
-  p "gopurs/output/purescript/p_root"
+  p "${mainPkg}"
   _ "gopurs/output/purescript/init_all"
 )
 type measurement struct { N int64; Bytes uint64; Count int64; Sum int64 }

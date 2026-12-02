@@ -184,13 +184,9 @@ goTypeIdentity ty = goTypeToStr ty
 
 goRecordStructName :: Array (Tuple String GoType) -> String
 goRecordStructName fields =
-  "struct{\n" <> String.joinWith "\n" (map (\(Tuple k v) -> "\t" <> recordFieldName k <> " " <> goTypeToStr v) fields)
-    <> "\n/*gopurs:record-v1:" <> show (Array.length fields) <> ":"
-    <> String.joinWith "," (map (\(Tuple label _) -> recordLabelUnits label) fields) <> "*/\n}"
+  "struct{\n" <> String.joinWith "\n" (map (\(Tuple k v) -> "\t" <> recordFieldName k <> " " <> goTypeToStr v) fields) <> "\n}"
 
--- Opaque expressions also print Go types. Carry the original labels through
--- that textual boundary; the typed package emitter consumes this annotation.
--- Hex UTF-16 preserves isolated surrogates and cannot terminate a Go comment.
+-- Hex UTF-16 preserves isolated surrogates and non-ASCII record labels.
 recordLabelUnits :: String -> String
 recordLabelUnits = String.joinWith "" <<< map (encodePoint <<< fromEnum) <<< CodePoints.toCodePointArray
   where
@@ -201,23 +197,25 @@ recordLabelUnits = String.joinWith "" <<< map (encodePoint <<< fromEnum) <<< Cod
     let hex = Int.toStringAs Int.hexadecimal value
     in String.take (4 - String.length hex) "0000" <> hex
 
--- Labels are arbitrary PSStrings, unlike identifiers. Keep the established
--- ASCII spelling, encoding other labels into a portable Go field name. Reserve
--- the encoding prefix so a literal label cannot collide with an encoded one.
+-- Exported, injective field ABI matching tools/ffi-gen exportedRecordField.
+-- Pure ASCII identifiers map to "P_<label>"; all other labels (empty, starting
+-- with digit, non-ASCII, punctuation, isolated surrogates) map to "PX_<utf16hex>".
+-- Emitting exported field names directly removes the need for go/types field
+-- renaming during multi-package splitting.
 recordFieldName :: String -> String
 recordFieldName = memoizeName \label ->
   let
-    name = sanitizeName label
-    prefix = "gopurs_field_"
-    asciiIdentifier code =
-      let n = fromEnum code
-      in n == 95 || (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+    codes = CodePoints.toCodePointArray label
+    isLetter n = n == 95 || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+    isDigit n = n >= 48 && n <= 57
+    isAsciiIdent = case Array.uncons codes of
+      Nothing -> false
+      Just { head, tail } ->
+        isLetter (fromEnum head)
+          && Array.all (\c -> let n = fromEnum c in isLetter n || isDigit n) tail
   in
-    if label /= "" && name /= "_" && String.take (String.length prefix) label /= prefix
-        && String.take 4 label /= "go__"
-        && not (Array.elem (String.take 1 label) [ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" ])
-        && Array.all asciiIdentifier (CodePoints.toCodePointArray label) then name
-    else prefix <> String.joinWith "_" (map (show <<< fromEnum) (CodePoints.toCodePointArray label))
+    if isAsciiIdent then "P_" <> label
+    else "PX_" <> recordLabelUnits label
 
 
 

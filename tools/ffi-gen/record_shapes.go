@@ -16,7 +16,13 @@ import (
 // The prefix identifies the source file within its generated Go package.
 func ShareRecordShapes(prefix, source string) (string, error) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "records.go", source, parser.ParseComments)
+	file, err := parser.ParseFile(fset, "records.go", source, 0)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(source, "RecordDict") {
+		return source, nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -53,8 +59,12 @@ func ShareRecordShapes(prefix, source string) (string, error) {
 	var edits []edit
 	var declarations strings.Builder
 	shapes := map[string]string{}
+	largeShapes := map[string]string{}
 	serial := 0
-	namePrefix := "GopursRecordKeys_" + hex.EncodeToString([]byte(prefix)) + "_"
+	largeSerial := 0
+	hexPrefix := hex.EncodeToString([]byte(prefix))
+	namePrefix := "GopursRecordKeys_" + hexPrefix + "_"
+	shapePrefix := "GopursRecordShape_" + hexPrefix + "_"
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok || call.Ellipsis.IsValid() {
@@ -66,6 +76,59 @@ func ShareRecordShapes(prefix, source string) (string, error) {
 		}
 		receiver, ok := selector.X.(*ast.Ident)
 		if !ok || !aliases[receiver.Name] || receiver.Obj != nil {
+			return true
+		}
+		if selector.Sel.Name == "RecordDictInterned" && len(call.Args) == 2 {
+			lit, ok := call.Args[0].(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			arrType, ok := lit.Type.(*ast.ArrayType)
+			if !ok || arrType.Len != nil {
+				return true
+			}
+			eltIdent, ok := arrType.Elt.(*ast.Ident)
+			if !ok || eltIdent.Name != "string" {
+				return true
+			}
+			keys := make([]string, len(lit.Elts))
+			var schema strings.Builder
+			for i, elt := range lit.Elts {
+				basic, ok := elt.(*ast.BasicLit)
+				if !ok || basic.Kind != token.STRING {
+					return true
+				}
+				key, err := strconv.Unquote(basic.Value)
+				if err != nil {
+					return true
+				}
+				keys[i] = key
+				fmt.Fprintf(&schema, "%d:%s", len(key), key)
+			}
+			name, found := largeShapes[schema.String()]
+			if !found {
+				for {
+					name = shapePrefix + strconv.Itoa(largeSerial)
+					largeSerial++
+					if !used[name] {
+						break
+					}
+				}
+				used[name] = true
+				largeShapes[schema.String()] = name
+				fmt.Fprintf(&declarations, "\nvar %s = %s.InternRecordShape(", name, receiver.Name)
+				for i, key := range keys {
+					if i != 0 {
+						declarations.WriteString(", ")
+					}
+					declarations.WriteString(strconv.Quote(key))
+				}
+				declarations.WriteString(")\n")
+			}
+			edits = append(edits,
+				edit{fset.Position(selector.Sel.Pos()).Offset, fset.Position(selector.Sel.End()).Offset, "RecordDictWithShape"},
+				edit{fset.Position(call.Args[0].Pos()).Offset, fset.Position(call.Args[0].End()).Offset, name},
+			)
 			return true
 		}
 		if len(selector.Sel.Name) != len("RecordDict1") || !strings.HasPrefix(selector.Sel.Name, "RecordDict") {

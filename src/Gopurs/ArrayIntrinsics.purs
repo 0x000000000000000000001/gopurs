@@ -12,6 +12,8 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
 import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
@@ -25,12 +27,12 @@ import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-data ArrayIntrinsic = MapArray | FoldlArray | FilterArray
+data ArrayIntrinsic = MapArray | FoldlArray | FoldrArray | FilterArray
 
 derive instance Eq ArrayIntrinsic
 
@@ -41,6 +43,7 @@ recognize :: Convention -> String -> Maybe CallTarget -> Int -> Maybe ArrayIntri
 recognize convention modNameStr target count = case target of
   Just { name: "arrayMap" } | count >= 2 -> Just MapArray
   Just { name: "foldlArray" } | count >= 3 -> Just FoldlArray
+  Just { name: "foldrArray" } | count >= 3 -> Just FoldrArray
   Just { mbMod, name } | count >= 2 && (mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && modNameStr == "Data.Array")) ->
     case convention, name of
       Curried, "filter" -> Just FilterArray
@@ -54,6 +57,7 @@ loopNames intrinsic depth =
     name = case intrinsic of
       MapArray -> "arrayMap"
       FoldlArray -> "foldlArray"
+      FoldrArray -> "foldrArray"
       FilterArray -> "filterImpl"
     iifeName = name <> show depth
   in
@@ -71,6 +75,13 @@ emitCurried translate context@{ codegenStateRef, modNameStr } nextId fn args int
       emitUncurried translate context nextId args FoldlArray
     else
       emitCurriedFold translate context nextId fn args
+  FoldrArray ->
+    if Array.length args == 3 then
+      case emitInlineFoldrLambda translate context nextId args of
+        Just r -> r
+        Nothing -> emitCurriedFoldr translate context nextId args
+    else
+      emitCurriedFoldr translate context nextId args
   _ ->
     let
       result = emitUncurried translate context nextId (Array.take 2 args) intrinsic
@@ -149,7 +160,177 @@ emitUncurried translate context nextId args intrinsic =
     FoldlArray -> case emitInlineFoldLambda translate context nextId args of
       Just r -> r
       Nothing -> emitUncurriedDefault translate context nextId args intrinsic
+    FoldrArray -> case emitInlineFoldrLambda translate context nextId args of
+      Just r -> r
+      Nothing -> emitUncurriedDefault translate context nextId args intrinsic
     _ -> emitUncurriedDefault translate context nextId args intrinsic
+
+emitCurriedFoldr :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ExprResult
+emitCurriedFoldr translate context@{ codegenStateRef, modNameStr, depth } nextId args =
+  let
+    translateArgument _ argumentId arg =
+      let result = translate (childContext context Nothing) argumentId arg
+      in result { expr = boxGoExpr codegenStateRef modNameStr result.expr result.exprType, exprType = TypeValue }
+    captured = CallArguments.capture { prefix: "arrayIntrinsic_arg_", markUsed: false }
+      translateArgument nextId (Array.take 3 args)
+    { arrValName, arrGoName, resGoName, iName } = loopNames FoldrArray depth
+    fExpr = fromMaybe (rawGo "nil") (Array.index captured.exprs 0)
+    initExpr = fromMaybe (rawGo "nil") (Array.index captured.exprs 1)
+    arrExpr = fromMaybe (rawGo "nil") (Array.index captured.exprs 2)
+    loopBody = GoMutate resGoName (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ fExpr, rawGo (arrGoName <> "[" <> iName <> "]"), GoVar resGoName ])
+    loop = GoIIFE arrValName arrExpr $ GoBlock
+      [ GoAssign resGoName initExpr
+      , GoAssign arrGoName (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ])
+      , GoForRange (iName <> " := len(" <> arrGoName <> ") - 1; " <> iName <> " >= 0; " <> iName <> "--") [ loopBody ]
+      , GoReturn (GoVar resGoName)
+      ]
+    remaining = Array.drop 3 args
+  in
+    if Array.null remaining then
+      { stmts: captured.stmts, expr: loop, exprType: TypeValue, nextId: captured.nextId }
+    else
+      let
+        resultName = "arrayIntrinsic_result_" <> show captured.nextId
+        capturedRemaining = CallArguments.capture { prefix: "arrayIntrinsic_extra_", markUsed: false }
+          (\_ argumentId arg ->
+            let result = translate (childContext context Nothing) argumentId arg
+            in result { expr = boxGoExpr codegenStateRef modNameStr result.expr result.exprType, exprType = TypeValue })
+          (captured.nextId + 1) remaining
+      in
+        { stmts: captured.stmts <> StmtLeaf (GoAssign resultName loop) <> capturedRemaining.stmts
+        , expr: applyBoxed (GoVar resultName) capturedRemaining.exprs
+        , exprType: TypeValue
+        , nextId: capturedRemaining.nextId
+        }
+
+-- Inline `Data.Foldable.foldrArray` with either a 2-arg lambda `\elem acc -> body`
+-- or a 1-arg lambda returning a 1-missing-arg partial constructor (e.g. `Cons <<< Right`),
+-- keeping both the element array and the accumulator unboxed in a reverse Go `for` loop.
+emitInlineFoldrLambda :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
+emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr } nextId args = do
+  { cbArg, seedArg, arrArg } <- case args of
+    [ cb, seed, arr ] -> Just { cbArg: cb, seedArg: seed, arrArg: arr }
+    _ -> Nothing
+  { elemParam, accParam, cbBody } <- matchFoldrCallback cbArg
+  let
+    foldInitHint = case unwrapTcoExpr seedArg of
+      Lit (LitInt _) -> Just TypeInt64
+      Lit (LitNumber _) -> Just TypeFloat64
+      Lit (LitBoolean _) -> Just TypeBool
+      Lit (LitString _) -> Just TypeString
+      _ -> Nothing
+    effectiveSeed = if foldInitHint /= Nothing then unwrapTcoExprExpr seedArg else seedArg
+    rInit = translate (childContext context Nothing) nextId effectiveSeed
+    requestedElement = scalarArrayElement context arrArg
+    rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
+    rArr = case requestedElement, rArrRaw.expr of
+      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+      _, _ -> rArrRaw
+    suffix = show rArr.nextId
+    arrValName = "arr_val_fr_" <> suffix
+    arrGoName = "arr_go_fr_" <> suffix
+    resGoName = "res_go_fr_" <> suffix
+    accSnapName = "acc_fr_" <> suffix
+    iName = "i_fr_" <> suffix
+    vName = "v_fr_" <> suffix
+    elemVar = "elem_fr_" <> suffix
+    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+    elemType = source.elementType
+    inputType = fromMaybe elemType requestedElement
+    needsElemCoerce = elemType /= inputType
+    elemBindName = if needsElemCoerce then elemVar else vName
+    Tuple accIdent accLvl = accParam
+    Tuple elemIdent elemLvl = elemParam
+    isUnboxedAcc = case _ of
+      TypeInt64 -> true
+      TypeFloat64 -> true
+      TypeBool -> true
+      TypeString -> true
+      TypeRecord _ -> true
+      _ -> false
+    tryAccType accTy initExpr =
+      let
+        bodyBound =
+          Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
+            (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
+        bodyCtx = childContext (context { bound = bodyBound }) Nothing
+        rBody = translate bodyCtx (rArr.nextId + 1) cbBody
+        compatible =
+          accTy == rBody.exprType
+          || accTy == TypeValue
+          || (isUnboxedAcc accTy && rBody.exprType == TypeValue)
+      in
+        if not compatible then Nothing
+        else
+          let
+            nextAccExpr = if accTy == TypeValue then
+              boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+            else
+              coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
+            accSnapStmts =
+              [ GoAssign accSnapName (GoVar resGoName)
+              , GoMutate "_" (GoVar accSnapName)
+              ]
+            elemBindStmts =
+              [ GoAssign vName (rawGo (source.target <> "[" <> iName <> "]")) ]
+              <> if needsElemCoerce then
+                [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+                , GoMutate "_" (GoVar elemVar)
+                ]
+              else
+                [ GoMutate "_" (GoVar vName) ]
+            loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+            iifeBodyStmts =
+              [ GoAssign arrValName rArr.expr
+              , GoMutate "_" (GoVar arrValName)
+              , GoAssign resGoName initExpr
+              , source.assignment
+              , GoForRange (iName <> " := len(" <> source.target <> ") - 1; " <> iName <> " >= 0; " <> iName <> "--") loopStmts
+              ]
+            foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+          in
+            Just
+              { stmts: rInit.stmts <> rArr.stmts
+              , expr: foldExpr
+              , exprType: accTy
+              , nextId: rBody.nextId
+              }
+  case tryAccType rInit.exprType rInit.expr of
+    Just r -> Just r
+    Nothing -> tryAccType TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
+  where
+  matchFoldrCallback cb = case unwrapTcoExpr cb of
+    Abs params body ->
+      let grouped = collectCurriedAbs params body
+      in case NEA.toArray grouped.args of
+        [ e, a ] -> Just { elemParam: e, accParam: a, cbBody: grouped.body }
+        [ e ] -> matchPartialCtorBody e grouped.body
+        _ -> Nothing
+    UncurriedAbs [ e, a ] body -> Just { elemParam: e, accParam: a, cbBody: body }
+    _ -> Nothing
+  matchPartialCtorBody elemParam body@(TcoExpr bodyAn _) =
+    let
+      Tuple fn spine = collectGoSpine body
+      partialArgs = getGoSpineArgs spine
+    in
+      case unwrapTcoExpr fn of
+        Var qual@(Qualified mbMod (Ident ctorName)) | not (Array.null partialArgs) ->
+          let
+            modKey = case mbMod of
+              Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+              Nothing -> modNameStr
+          in case Map.lookup (modKey <> "." <> ctorName) metadata.ctorTypes of
+            Just ctorInfo | Array.length partialArgs + 1 == Array.length ctorInfo.fields ->
+              let
+                accId = Just (Ident ("__fr_acc_" <> show nextId))
+                accLvl = Level (950000 + nextId)
+                accLocal = TcoExpr bodyAn (Local accId accLvl)
+                allArgs = Array.snoc partialArgs accLocal
+                namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) allArgs
+                sat = TcoExpr bodyAn (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields)
+              in Just { elemParam, accParam: Tuple accId accLvl, cbBody: sat }
+            _ -> Nothing
+        _ -> Nothing
 
 emitInlineFoldLambda :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
 emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId args = do
@@ -514,6 +695,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
     { arrValName, arrGoName, resGoName, iName, vName } = loopNames intrinsic depth
     callbackArity = case intrinsic of
       FoldlArray -> 2
+      FoldrArray -> 2
       _ -> 1
     mbFnArityInfo = Array.head args >>= Callback.worker context callbackArity
     sourceIndex = if callbackArity == 2 then 2 else 1
@@ -645,6 +827,52 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
             [ GoAssign resGoName initAccExpr
             , source.assignment
             , GoForRange ("_, " <> vName <> " := range " <> source.target) [ loopBody ]
+            ]
+          foldExpr = GoCall (GoFuncLit []
+            (Array.cons (GoAssign arrValName arrExpr) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts))
+            (GoVar resGoName) accType) []
+        in
+          { stmts: accArgs.stmts, expr: foldExpr, exprType: accType, nextId: accArgs.nextId }
+
+      FoldrArray ->
+        let
+          initExpr = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
+          initExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
+          arrExpr = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 2)
+          arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 2)
+
+          source = borrowedArraySource requestedElement arrValName arrGoName arrExprType
+          elemType = source.elementType
+          inputType = fromMaybe elemType requestedElement
+          input = coerceGoExpr codegenStateRef modNameStr (rawGo (source.target <> "[" <> iName <> "]")) elemType inputType
+          callbackRetType = case mbFnArityInfo of
+            Just info -> info.fRet
+            Nothing -> case capturedType of
+              TypeFunc expected ret | Array.length expected == callbackArity -> ret
+              _ -> TypeValue
+          isScalarAcc = case _ of
+            TypeInt64 -> true
+            TypeFloat64 -> true
+            TypeBool -> true
+            TypeString -> true
+            _ -> false
+          accType =
+            if initExprType == callbackRetType then initExprType
+            else if isScalarAcc initExprType && callbackRetType == TypeValue then initExprType
+            else TypeValue
+          initAccExpr =
+            if accType == TypeValue then boxGoExpr codegenStateRef modNameStr initExpr initExprType
+            else initExpr
+          call = callCallback [ input, GoVar resGoName ] [ inputType, accType ]
+          nextAccExpr =
+            if accType == TypeValue then boxGoExpr codegenStateRef modNameStr call.expr call.exprType
+            else coerceGoExpr codegenStateRef modNameStr call.expr call.exprType accType
+          loopBody = GoMutate resGoName nextAccExpr
+
+          iifeBodyStmts = capturedCallback <>
+            [ GoAssign resGoName initAccExpr
+            , source.assignment
+            , GoForRange (iName <> " := len(" <> source.target <> ") - 1; " <> iName <> " >= 0; " <> iName <> "--") [ loopBody ]
             ]
           foldExpr = GoCall (GoFuncLit []
             (Array.cons (GoAssign arrValName arrExpr) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts))

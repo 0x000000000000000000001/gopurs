@@ -1,5 +1,5 @@
 module Gopurs.Cache.LookupTable
-  ( LookupTable, fromMap, covered, complete, completeOrFail, lookupChecked, lookup, member
+  ( LookupTable, fromMap, covered, overrideModule, complete, completeOrFail, lookupChecked, lookup, member
   ) where
 
 import Prelude
@@ -11,6 +11,8 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Effect.Exception (throw)
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Cache.Wire as Wire
@@ -18,6 +20,7 @@ import Gopurs.Cache.Wire as Wire
 data LookupTable a
   = Full (Map String a)
   | Covered (Set String) (Map String a) (Lazy (Either String (Map String a)))
+  | Override String (Map String a) (LookupTable a)
 
 fromMap :: forall a. Map String a -> LookupTable a
 fromMap = Full
@@ -30,10 +33,22 @@ covered coverage values delayed
   | all (flip Set.member coverage) (Map.keys values) = Just (Covered coverage values delayed)
   | otherwise = Nothing
 
+hasModuleOwner :: String -> String -> Boolean
+hasModuleOwner moduleName key = case String.stripPrefix (Pattern (moduleName <> ".")) key of
+  Just rest -> not (String.contains (Pattern ".") rest)
+  Nothing -> false
+
+-- Replace every entry owned by a single module without forcing a lazy table.
+overrideModule :: forall a. String -> Map String a -> LookupTable a -> LookupTable a
+overrideModule = Override
+
 complete :: forall a. LookupTable a -> Either String (Map String a)
 complete = case _ of
   Full values -> Right values
   Covered _ _ delayed -> force delayed
+  Override moduleName overrides inner -> do
+    base <- complete inner
+    Right (Map.union overrides (Map.filterKeys (not <<< hasModuleOwner moduleName) base))
 
 cacheFailure :: forall a. String -> a
 cacheFailure reason = unsafePerformEffect (throw ("incremental cache: " <> reason))
@@ -44,6 +59,9 @@ completeOrFail = either cacheFailure identity <<< complete
 lookupChecked :: forall a. String -> LookupTable a -> Either String (Maybe a)
 lookupChecked key = case _ of
   Full values -> Right (Map.lookup key values)
+  Override moduleName overrides inner
+    | hasModuleOwner moduleName key -> Right (Map.lookup key overrides)
+    | otherwise -> lookupChecked key inner
   table@(Covered coverage values _)
     | Set.member key coverage -> Right (Map.lookup key values)
     | otherwise -> Map.lookup key <$> complete table

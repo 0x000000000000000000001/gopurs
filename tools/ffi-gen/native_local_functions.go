@@ -19,15 +19,27 @@ import (
 func OptimizeGeneratedSource(prefix, source string) (string, error) {
 	// Callback specialization runs first: its native workers expose additional
 	// local functions whose Value wrappers are no longer observed.
-	output, err := OptimizeNativeCallbacks(source)
-	if err != nil {
-		return "", err
+	output := source
+	var err error
+	parsed := false
+	if strings.Contains(output, "WithFunctionData") {
+		output, err = OptimizeNativeCallbacks(output)
+		if err != nil {
+			return "", err
+		}
+		parsed = true
 	}
-	output, err = optimizeNativeLocalFunctions(output)
-	if err != nil {
-		return "", err
+	if strings.Contains(output, "Func") {
+		output, err = optimizeNativeLocalFunctions(output)
+		if err != nil {
+			return "", err
+		}
+		parsed = true
 	}
-	return ShareRecordShapes(prefix, output)
+	if strings.Contains(output, "RecordDict") || !parsed {
+		return ShareRecordShapes(prefix, output)
+	}
+	return output, nil
 }
 
 type localFunctionCandidate struct {
@@ -52,7 +64,13 @@ type localFunctionEdit struct {
 // from PureScript usage annotations, and runtime forceEscape is unchanged.
 func optimizeNativeLocalFunctions(source string) (string, error) {
 	set := token.NewFileSet()
-	file, err := parser.ParseFile(set, "generated.go", source, parser.ParseComments)
+	file, err := parser.ParseFile(set, "generated.go", source, 0)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(source, "Func") {
+		return source, nil
+	}
 	if err != nil {
 		return "", err
 	}

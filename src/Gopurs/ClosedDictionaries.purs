@@ -2,7 +2,6 @@ module Gopurs.ClosedDictionaries (cacheClosedDictionaries) where
 
 import Prelude
 
-import Control.Monad.State (State, get, put, runState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
@@ -12,10 +11,14 @@ import Data.Set as Set
 import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ClosedDictionaries.Admission as Admission
 import Gopurs.CodegenState (CodegenMetadata)
 import PureScript.Backend.Optimizer.Convert (BackendBindingGroup, BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 
@@ -56,36 +59,49 @@ cacheClosedDictionaries metadata mod =
       }
     initial = { next: 0, names: existing, lifted: [], liftedByKey: Map.empty }
 
-    Tuple rewritten liftedState = runState (rewriteGroups baseContext mod.bindings) initial
+    Tuple rewritten liftedState = unsafePerformEffect do
+      stateRef <- Ref.new initial
+      groups' <- rewriteGroups stateRef baseContext mod.bindings
+      finalState <- Ref.read stateRef
+      pure (Tuple groups' finalState)
   in
     if Array.null liftedState.lifted then mod { bindings = rewritten }
     else mod
       { bindings = rewritten <> [ { recursive: false, bindings: liftedState.lifted } ]
       }
 
-rewriteGroups :: RewriteContext -> Array (BackendBindingGroup Ident NeutralExpr) -> State LiftState (Array (BackendBindingGroup Ident NeutralExpr))
-rewriteGroups context groups = go context.allowedLocalTypes groups []
+rewriteGroups :: Ref LiftState -> RewriteContext -> Array (BackendBindingGroup Ident NeutralExpr) -> Effect (Array (BackendBindingGroup Ident NeutralExpr))
+rewriteGroups stateRef context groups = go context.allowedLocalTypes groups []
   where
   go allowed rest acc = case Array.uncons rest of
     Nothing -> pure acc
-    Just { head: group, tail } -> do
+    Just { head: group, tail } ->
       if group.recursive then do
-        -- Strictly earlier non-recursive local bindings cannot depend on this
-        -- group (even when this group is recursive), so referencing them inside
-        -- a sync.Once getter is guaranteed cycle-free.
+        -- Strictly earlier local bindings cannot depend on this group (even when
+        -- this group is recursive), so referencing them inside a sync.Once getter
+        -- is guaranteed cycle-free. After finishing this SCC, publish its own
+        -- bindings to strictly later topological groups (which cannot be reached
+        -- from this SCC, e.g. a function after a self-referencing Traversable dict).
         let groupCtx = context { allowedLocalTypes = allowed, strictRefs = true }
-        group' <- rewriteGroupRec groupCtx group
-        go allowed tail (Array.snoc acc group')
+        group' <- rewriteGroupRec stateRef groupCtx group
+        let
+          nextAllowed = foldl
+            (\accAllowed (Tuple (Ident name) expr) ->
+              let ty = case Admission.inferBindingType context.metadata context.moduleName accAllowed expr of
+                    Just inferred -> inferred
+                    Nothing -> Any
+              in Map.insert name ty accAllowed)
+            allowed
+            group.bindings
+        go nextAllowed tail (Array.snoc acc group')
       else do
-        Tuple nextAllowed bindings' <- rewriteNonRecBindings context allowed group.bindings []
+        Tuple nextAllowed bindings' <- rewriteNonRecBindings stateRef context allowed group.bindings []
         go nextAllowed tail (Array.snoc acc (group { bindings = bindings' }))
 
-rewriteGroupRec :: RewriteContext -> BackendBindingGroup Ident NeutralExpr -> State LiftState (BackendBindingGroup Ident NeutralExpr)
-rewriteGroupRec context group = do
-  bindings <- traverse
-    (\(Tuple ident expr) -> Tuple ident <$> rewriteBelowRoot context expr)
-    group.bindings
-  pure group { bindings = bindings }
+rewriteGroupRec :: Ref LiftState -> RewriteContext -> BackendBindingGroup Ident NeutralExpr -> Effect (BackendBindingGroup Ident NeutralExpr)
+rewriteGroupRec stateRef context group = do
+  bindings' <- traverse (\(Tuple ident expr) -> Tuple ident <$> rewriteBelowRoot stateRef context expr) group.bindings
+  pure (group { bindings = bindings' })
 
 -- Inside a non-recursive binding group, PBO orders bindings topologically
 -- (earlier bindings never depend on later ones). Thread `allowedLocalTypes`
@@ -93,35 +109,51 @@ rewriteGroupRec context group = do
 -- `stepVm` after `monadExceptT`) can lift closed dictionaries referencing
 -- strictly earlier bindings in the same group.
 rewriteNonRecBindings
-  :: RewriteContext
+  :: Ref LiftState
+  -> RewriteContext
   -> Map.Map String ExprType
   -> Array (Tuple Ident NeutralExpr)
   -> Array (Tuple Ident NeutralExpr)
-  -> State LiftState (Tuple (Map.Map String ExprType) (Array (Tuple Ident NeutralExpr)))
-rewriteNonRecBindings context allowed rest acc = case Array.uncons rest of
+  -> Effect (Tuple (Map.Map String ExprType) (Array (Tuple Ident NeutralExpr)))
+rewriteNonRecBindings stateRef context allowed rest acc = case Array.uncons rest of
   Nothing -> pure (Tuple allowed acc)
   Just { head: Tuple ident@(Ident name) expr, tail } -> do
     let bindCtx = context { allowedLocalTypes = allowed, strictRefs = false }
-    expr' <- rewriteBelowRoot bindCtx expr
+    expr' <- rewriteBelowRoot stateRef bindCtx expr
     let
       nextAllowed = case Admission.inferBindingType context.metadata context.moduleName allowed expr of
         Just ty -> Map.insert name ty allowed
         Nothing -> allowed
-    rewriteNonRecBindings context nextAllowed tail (Array.snoc acc (Tuple ident expr'))
+    rewriteNonRecBindings stateRef context nextAllowed tail (Array.snoc acc (Tuple ident expr'))
+
+isLeafSyntax :: forall a. BackendSyntax a -> Boolean
+isLeafSyntax = case _ of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  PrimUndefined -> true
+  Fail _ -> true
+  CtorDef _ _ _ _ -> true
+  _ -> false
 
 -- A top-level body already has a getter. A rejected annotation also protects
 -- its root from being reconsidered without that annotation. Inside LetRec,
 -- restrict lifting to imported + strictly earlier non-recursive local refs.
-rewriteBelowRoot :: RewriteContext -> NeutralExpr -> State LiftState NeutralExpr
-rewriteBelowRoot context (NeutralExpr syn) =
+rewriteBelowRoot :: Ref LiftState -> RewriteContext -> NeutralExpr -> Effect NeutralExpr
+rewriteBelowRoot stateRef context orig@(NeutralExpr syn) =
   case syn of
+    _ | isLeafSyntax syn -> pure orig
     LetRec level bindings body -> do
       let recCtx = context { strictRefs = true }
-      bindings' <- traverse (\(Tuple ident expr) -> Tuple ident <$> rewriteExpr recCtx expr) bindings
-      body' <- rewriteExpr recCtx body
+      bindings' <- traverse (\(Tuple ident expr) -> Tuple ident <$> rewriteExpr stateRef recCtx expr) bindings
+      body' <- rewriteExpr stateRef recCtx body
       pure (NeutralExpr (LetRec level bindings' body'))
-    Typed ty body -> NeutralExpr <<< Typed ty <$> rewriteBelowRoot context body
-    TypeApp body ty -> NeutralExpr <<< flip TypeApp ty <$> rewriteBelowRoot context body
+    Typed ty body -> NeutralExpr <<< Typed ty <$> rewriteBelowRoot stateRef context body
+    TypeApp body ty -> NeutralExpr <<< flip TypeApp ty <$> rewriteBelowRoot stateRef context body
     Accessor target prop@(GetProp "eq") | Admission.isScalarEqArray target ->
       pure (NeutralExpr (Accessor target prop))
     Accessor target prop@(GetProp "show") | Admission.isShowRecord target ->
@@ -129,16 +161,28 @@ rewriteBelowRoot context (NeutralExpr syn) =
     App fn args | isEqGlobal fn ->
       case Array.uncons (NEA.toArray args) of
         Just { head: dict, tail: rest } | Admission.isScalarEqArray dict -> do
-          rest' <- traverse (rewriteExpr context) rest
+          rest' <- traverse (rewriteExpr stateRef context) rest
           pure (NeutralExpr (App fn (NEA.cons' dict rest')))
-        _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
+        _ -> NeutralExpr <$> traverse (rewriteExpr stateRef context) syn
     App fn args | isShowGlobal fn ->
       case Array.uncons (NEA.toArray args) of
         Just { head: dict, tail: rest } | Admission.isShowRecord dict -> do
-          rest' <- traverse (rewriteExpr context) rest
+          rest' <- traverse (rewriteExpr stateRef context) rest
           pure (NeutralExpr (App fn (NEA.cons' dict rest')))
-        _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
-    _ -> NeutralExpr <$> traverse (rewriteExpr context) syn
+        _ -> NeutralExpr <$> traverse (rewriteExpr stateRef context) syn
+    App fn args
+      | Just { prefixCount } <- Admission.liftableMethodPrefix context.metadata context.moduleName context.allowedLocalTypes context.strictRefs fn (NEA.toArray args) -> do
+          let argsArr = NEA.toArray args
+          dictArgs <- traverse (rewriteExpr stateRef context) (Array.take prefixCount argsArr)
+          restArgs <- traverse (rewriteExpr stateRef context) (Array.drop prefixCount argsArr)
+          fn' <- rewriteExpr stateRef context fn
+          case NEA.fromArray dictArgs, NEA.fromArray restArgs of
+            Just dictNea, Just restNea -> do
+              let prefixExpr = NeutralExpr (App fn' dictNea)
+              lifted <- liftDictionary stateRef context.moduleName Any prefixExpr
+              pure (NeutralExpr (App lifted restNea))
+            _, _ -> NeutralExpr <$> traverse (rewriteExpr stateRef context) syn
+    _ -> NeutralExpr <$> traverse (rewriteExpr stateRef context) syn
 
 isEqGlobal :: NeutralExpr -> Boolean
 isEqGlobal (NeutralExpr syn) = case syn of
@@ -155,12 +199,12 @@ isShowGlobal (NeutralExpr syn) = case syn of
     name == "show" || String.take 6 name == "show__"
   _ -> false
 
-rewriteExpr :: RewriteContext -> NeutralExpr -> State LiftState NeutralExpr
-rewriteExpr context expr = case Admission.reusable context.shared expr of
+rewriteExpr :: Ref LiftState -> RewriteContext -> NeutralExpr -> Effect NeutralExpr
+rewriteExpr stateRef context expr = case Admission.reusable context.shared expr of
   Just known -> pure (reference context.moduleName known.ident known.type)
   Nothing -> case Admission.liftable context.metadata context.moduleName context.allowedLocalTypes context.strictRefs expr of
-    Just ty -> liftDictionary context.moduleName ty expr
-    Nothing -> rewriteBelowRoot context expr
+    Just ty -> liftDictionary stateRef context.moduleName ty expr
+    Nothing -> rewriteBelowRoot stateRef context expr
 
 reference :: ModuleName -> Ident -> ExprType -> NeutralExpr
 reference moduleName ident ty = NeutralExpr (Typed ty (NeutralExpr (Var (Qualified (Just moduleName) ident))))
@@ -169,9 +213,9 @@ reference moduleName ident ty = NeutralExpr (Typed ty (NeutralExpr (Var (Qualifi
 -- so repeated uses inside loops share a single cached sync.Once getter.
 -- Identical ApplicationKeys evaluate to the exact same runtime dictionary value
 -- regardless of parametric type-variable renaming at different call sites.
-liftDictionary :: ModuleName -> ExprType -> NeutralExpr -> State LiftState NeutralExpr
-liftDictionary moduleName ty expr = do
-  st <- get
+liftDictionary :: Ref LiftState -> ModuleName -> ExprType -> NeutralExpr -> Effect NeutralExpr
+liftDictionary stateRef moduleName ty expr = do
+  st <- Ref.read stateRef
   case Admission.applicationKey (stripOuterTyped expr) of
     Just key | Just prev <- Map.lookup key st.liftedByKey ->
       pure (reference moduleName prev.ident ty)
@@ -182,12 +226,12 @@ liftDictionary moduleName ty expr = do
         nextMap = case mbKey of
           Just key -> Map.insert key { ident, type: ty } st.liftedByKey
           Nothing -> st.liftedByKey
-      put st
+      Ref.write st
         { next = allocated.next
         , names = Set.insert allocated.name st.names
         , lifted = Array.snoc st.lifted (Tuple ident expr)
         , liftedByKey = nextMap
-        }
+        } stateRef
       pure (reference moduleName ident ty)
 
 stripOuterTyped :: NeutralExpr -> NeutralExpr

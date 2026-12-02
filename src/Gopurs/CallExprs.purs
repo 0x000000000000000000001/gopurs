@@ -36,6 +36,7 @@ import Gopurs.ListOps as ListOps
 import Gopurs.LazyOps as LazyOps
 import Gopurs.RecordOps as RecordOps
 import Gopurs.NumericOps as NumericOps
+import Gopurs.StateIdentityOps as StateIdentityOps
 import Gopurs.ObjectTraverse as ObjectTraverse
 import Gopurs.TailRecEffect as TailRecEffect
 import Gopurs.TailRecPure as TailRecPure
@@ -227,9 +228,11 @@ application translate context nextId expression =
                     Just result -> result
                     Nothing -> case NumericOps.emit translate context nextId expression fn args of
                       Just result -> result
-                      Nothing -> case emitSemigroupoidFn translate context nextId fn args of
+                      Nothing -> case StateIdentityOps.emit context nextId fn args of
                         Just result -> result
-                        Nothing -> scalarApplication fn args
+                        Nothing -> case emitSemigroupoidFn translate context nextId fn args of
+                          Just result -> result
+                          Nothing -> scalarApplication fn args
 
   scalarApplication fn args = case scalarFold translate context nextId fn args of
     Just result -> result

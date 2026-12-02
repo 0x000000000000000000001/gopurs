@@ -435,3 +435,173 @@ func TestOrdTupleISOAMapBucketFallbackAndRace(t *testing.T) {
 		return acc + 1
 	})
 }
+
+func TestOrdMapAsymmetricUnionStrAndCmp(t *testing.T) {
+	// Build persistent B-tree string maps of various sizes (1..120) and test both
+	// left-larger and right-larger unions with non-commutative combine.
+	buildStr := func(keys []string, prefix string) Value {
+		m := OrdMapEmptyVal
+		for i, k := range keys {
+			m = OrdMapInsertStr(k, Str(fmt.Sprintf("%s%d", prefix, i)), m)
+		}
+		return m
+	}
+	combine := func(a, b Value) Value {
+		return Str(a.StrVal() + "+" + b.StrVal())
+	}
+	cmpStr := func(a, b Value) int {
+		sa, sb := a.StrVal(), b.StrVal()
+		if sa < sb {
+			return -1
+		}
+		if sa > sb {
+			return 1
+		}
+		return 0
+	}
+
+	largeKeys := make([]string, 100)
+	for i := range largeKeys {
+		largeKeys[i] = fmt.Sprintf("k_%03d", i)
+	}
+	smallKeys := []string{"k_000", "k_050", "k_099", "k_new1", "k_new2"}
+
+	largeA := buildStr(largeKeys, "L")
+	smallB := buildStr(smallKeys, "R")
+
+	// 1. Left-larger OrdMapUnionWithStr
+	u1 := OrdMapUnionWithStr(largeA, smallB, combine)
+	if OrdMapSize(u1) != 102 {
+		t.Fatalf("u1 size=%d want 102", OrdMapSize(u1))
+	}
+	if v, ok := OrdMapLookupStr("k_050", u1); !ok || v.StrVal() != "L50+R1" {
+		t.Fatalf("u1 k_050=%q (%v) want L50+R1", v.StrVal(), ok)
+	}
+	if v, ok := OrdMapLookupStr("k_new1", u1); !ok || v.StrVal() != "R3" {
+		t.Fatalf("u1 k_new1=%q (%v) want R3", v.StrVal(), ok)
+	}
+	// Persistence check: largeA and smallB must be untouched
+	if v, ok := OrdMapLookupStr("k_050", largeA); !ok || v.StrVal() != "L50" {
+		t.Fatalf("largeA mutated: %q", v.StrVal())
+	}
+	if _, ok := OrdMapLookupStr("k_new1", largeA); ok {
+		t.Fatalf("largeA gained k_new1")
+	}
+
+	// 2. Right-larger OrdMapUnionWithStr (must keep combine(left, right) order!)
+	u2 := OrdMapUnionWithStr(smallB, largeA, combine)
+	if OrdMapSize(u2) != 102 {
+		t.Fatalf("u2 size=%d want 102", OrdMapSize(u2))
+	}
+	if v, ok := OrdMapLookupStr("k_050", u2); !ok || v.StrVal() != "R1+L50" {
+		t.Fatalf("u2 k_050=%q (%v) want R1+L50", v.StrVal(), ok)
+	}
+	if v, ok := OrdMapLookupStr("k_050", largeA); !ok || v.StrVal() != "L50" {
+		t.Fatalf("largeA mutated by right-larger union: %q", v.StrVal())
+	}
+
+	// 3. Left-biased OrdMapUnionStr (both directions + zero-change fast path)
+	us1 := OrdMapUnionStr(largeA, smallB)
+	if v, ok := OrdMapLookupStr("k_050", us1); !ok || v.StrVal() != "L50" {
+		t.Fatalf("us1 k_050=%q want L50", v.StrVal())
+	}
+	us2 := OrdMapUnionStr(smallB, largeA)
+	if v, ok := OrdMapLookupStr("k_050", us2); !ok || v.StrVal() != "R1" {
+		t.Fatalf("us2 k_050=%q want R1", v.StrVal())
+	}
+	subKeys := buildStr([]string{"k_010", "k_020"}, "S")
+	usNoop := OrdMapUnionStr(largeA, subKeys)
+	if AsOrdMap(usNoop).valRoot != AsOrdMap(largeA).valRoot {
+		t.Fatalf("expected zero-alloc identity return when all right keys exist")
+	}
+
+	// 4. UnionWithCmp (both directions)
+	uc1 := AsOrdMap(largeA).UnionWithCmp(AsOrdMap(smallB), cmpStr, combine, true)
+	if v, ok := uc1.LookupCmp(Str("k_050"), cmpStr); !ok || v.StrVal() != "L50+R1" {
+		t.Fatalf("uc1 k_050=%q want L50+R1", v.StrVal())
+	}
+	uc2 := AsOrdMap(smallB).UnionWithCmp(AsOrdMap(largeA), cmpStr, combine, true)
+	if v, ok := uc2.LookupCmp(Str("k_050"), cmpStr); !ok || v.StrVal() != "R1+L50" {
+		t.Fatalf("uc2 k_050=%q want R1+L50", v.StrVal())
+	}
+	if v, ok := AsOrdMap(largeA).LookupCmp(Str("k_050"), cmpStr); !ok || v.StrVal() != "L50" {
+		t.Fatalf("largeA mutated after UnionWithCmp")
+	}
+
+	// 5. strOA-backed asymmetric OrdMapUnionWithStr / OrdMapUnionStr promotion + OrdMapStrTx.UnionWithStr
+	oaLargeTx := OrdMapBeginStrCap(OrdMapEmptyVal, 64, true)
+	for i := 0; i < 64; i++ {
+		oaLargeTx.Insert(fmt.Sprintf("k_%03d", i), Int(int64(i)))
+	}
+	oaLarge := oaLargeTx.Finish()
+	if AsOrdMap(oaLarge).strOA == nil {
+		t.Fatalf("expected strOA backing for oaLarge")
+	}
+	oaSmallTx := OrdMapBeginStrCap(OrdMapEmptyVal, 4, true)
+	oaSmallTx.Insert("k_010", Int(100))
+	oaSmallTx.Insert("k_new", Int(7))
+	oaSmall := oaSmallTx.Finish()
+	addCombine := func(a, b Value) Value { return Int(a.IntVal + b.IntVal) }
+	promoted := OrdMapUnionWithStr(oaLarge, oaSmall, addCombine)
+	if AsOrdMap(promoted).valRoot == nil {
+		t.Fatalf("expected strOA asymmetric union to promote to persistent valRoot")
+	}
+	if v, ok := OrdMapLookupStr("k_010", promoted); !ok || v.IntVal != 110 {
+		t.Fatalf("promoted k_010=%v (%v) want 110", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("k_new", promoted); !ok || v.IntVal != 7 {
+		t.Fatalf("promoted k_new=%v (%v) want 7", v, ok)
+	}
+	// Original oaLarge must remain untouched
+	if v, ok := OrdMapLookupStr("k_010", oaLarge); !ok || v.IntVal != 10 {
+		t.Fatalf("oaLarge mutated: %v", v)
+	}
+	// Transactional UnionWithStr & UnionStr
+	tx := OrdMapBeginStrCap(OrdMapEmptyVal, 16, true)
+	tx.UnionWithStr(oaLarge, addCombine)
+	tx.UnionWithStr(oaSmall, addCombine)
+	tx.UnionStr(oaSmall)
+	txRes := tx.Finish()
+	if v, ok := OrdMapLookupStr("k_010", txRes); !ok || v.IntVal != 110 {
+		t.Fatalf("txRes k_010=%v (%v) want 110", v, ok)
+	}
+	if OrdMapSize(txRes) != 65 {
+		t.Fatalf("txRes size=%d want 65", OrdMapSize(txRes))
+	}
+}
+
+func TestMemoSuperclassThunkConcurrent(t *testing.T) {
+	calls := 0
+	var mu sync.Mutex
+	thunk := MemoSuperclassThunk(Func(func(_ Value) Value {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		return Int(42)
+	}))
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				if v := Apply(thunk, Value{}); v.IntVal != 42 {
+					t.Errorf("got %v want 42", v)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if calls == 0 || calls > 16 {
+		t.Fatalf("unexpected call count %d", calls)
+	}
+	before := calls
+	for i := 0; i < 50; i++ {
+		if v := Apply(thunk, Value{}); v.IntVal != 42 {
+			t.Fatalf("cached got %v want 42", v)
+		}
+	}
+	if calls != before {
+		t.Fatalf("expected cached calls to remain %d, got %d", before, calls)
+	}
+}

@@ -20,6 +20,28 @@ type missingFFI struct {
 	Path    string `json:"path"`
 }
 
+// FileFFIDecl is the file-local dependency summary of a single top-level Go
+// declaration for missing-FFI reachability.
+type FileFFIDecl struct {
+	Function     bool               `json:"f,omitempty"`
+	ValueIdents  []string           `json:"v,omitempty"`
+	EvalIdents   []string           `json:"e,omitempty"`
+	EvalCalls    []FileFFIEvalCall  `json:"c,omitempty"`
+}
+
+type FileFFIEvalCall struct {
+	Callee    string   `json:"k,omitempty"`
+	ExtraEval []string `json:"x,omitempty"`
+}
+
+// FileFFISummary captures everything CheckMissingFFI needs from one Go source
+// file so unchanged files can be cached across incremental builds by SHA-256.
+type FileFFISummary struct {
+	Missing   []missingFFI            `json:"m,omitempty"`
+	Decls     map[string]*FileFFIDecl `json:"d,omitempty"`
+	InitRoots []string                `json:"r,omitempty"`
+}
+
 type ffiSource struct {
 	file      *ast.File
 	imports   map[string]string
@@ -41,12 +63,6 @@ type ffiReference struct {
 	value bool
 }
 
-type ffiReachability struct {
-	declarations map[string]*ffiDeclaration
-	missing      map[string]missingFFI
-	roots        []ffiReference
-}
-
 // CheckMissingFFI follows references in the emitted, monolithic Go source.
 // Intrinsics have already been lowered, and unreferenced library bindings do
 // not become roots merely because their modules were compiled. Native Go
@@ -65,63 +81,26 @@ func CheckMissingFFI(files map[string]string, entries []string) error {
 		return nil
 	}
 	sort.Strings(paths)
-	graph := ffiReachability{
-		declarations: map[string]*ffiDeclaration{},
-		missing:      map[string]missingFFI{},
-	}
-	for _, path := range paths {
-		if err := graph.addSource(path, files[path]); err != nil {
+	summaries := make([]*FileFFISummary, len(paths))
+	for i, path := range paths {
+		summary, err := SummarizeFFIFile(path, files[path])
+		if err != nil {
 			return err
 		}
+		summaries[i] = summary
 	}
-	for _, entry := range entries {
-		if graph.declarations[entry] == nil {
-			return fmt.Errorf("missing Go entry for FFI validation: %s", entry)
-		}
-		graph.roots = append(graph.roots, ffiReference{entry, true})
-	}
-	visited := map[ffiReference]bool{}
-	required := map[string]missingFFI{}
-	for len(graph.roots) != 0 {
-		last := len(graph.roots) - 1
-		ref := graph.roots[last]
-		graph.roots = graph.roots[:last]
-		if visited[ref] {
-			continue
-		}
-		visited[ref] = true
-		if missing, ok := graph.missing[ref.name]; ok && ref.value {
-			required[ref.name] = missing
-		}
-		decl := graph.declarations[ref.name]
-		if decl == nil {
-			continue
-		}
-		if ref.value {
-			graph.followValue(decl.source, decl.node)
-		} else {
-			for _, expression := range decl.evaluation {
-				graph.followEvaluation(decl.source, expression)
-			}
-		}
-	}
-	diagnostics := make([]string, 0, len(required))
-	for _, missing := range required {
-		diagnostics = append(diagnostics, fmt.Sprintf(
-			"FFI error in module %s (%s): missing Go implementation for %s. Add the Go binding in that file or the --ffi directory, or select the Go library port in workspace.extraPackages.",
-			missing.Module, missing.Path, missing.Symbol))
-	}
-	if len(diagnostics) == 0 {
-		return nil
-	}
-	sort.Strings(diagnostics)
-	return fmt.Errorf("%s", strings.Join(diagnostics, "\n"))
+	return CheckMissingFFISummaries(summaries, entries)
 }
 
-func (graph *ffiReachability) addSource(path, text string) error {
+// SummarizeFFIFile parses a single Go source file and extracts its file-local
+// missing-FFI markers and top-level declaration reference edges.
+func SummarizeFFIFile(path, text string) (*FileFFISummary, error) {
 	file, err := parser.ParseFile(token.NewFileSet(), path, text, parser.ParseComments)
 	if err != nil {
-		return fmt.Errorf("Go FFI reachability: %w", err)
+		return nil, fmt.Errorf("Go FFI reachability: %w", err)
+	}
+	summary := &FileFFISummary{
+		Decls: map[string]*FileFFIDecl{},
 	}
 	source := &ffiSource{file, map[string]string{}, map[*ast.Ident]bool{}}
 	for _, group := range file.Comments {
@@ -132,18 +111,18 @@ func (graph *ffiReachability) addSource(path, text string) error {
 			}
 			var missing missingFFI
 			if err := json.Unmarshal([]byte(payload), &missing); err != nil || missing.Binding == "" || missing.Module == "" || missing.Symbol == "" || missing.Path == "" {
-				return fmt.Errorf("invalid missing Go FFI annotation in %s", path)
+				return nil, fmt.Errorf("invalid missing Go FFI annotation in %s", path)
 			}
-			graph.missing[missing.Binding] = missing
+			summary.Missing = append(summary.Missing, missing)
 		}
 	}
 	for _, spec := range file.Imports {
-		path, _ := strconv.Unquote(spec.Path.Value)
-		name := path[strings.LastIndex(path, "/")+1:]
+		impPath, _ := strconv.Unquote(spec.Path.Value)
+		name := impPath[strings.LastIndex(impPath, "/")+1:]
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
-		source.imports[name] = path
+		source.imports[name] = impPath
 	}
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch value := node.(type) {
@@ -156,6 +135,7 @@ func (graph *ffiReachability) addSource(path, text string) error {
 		}
 		return true
 	})
+	rawDecls := map[string]*ffiDeclaration{}
 	for index, declaration := range file.Decls {
 		switch value := declaration.(type) {
 		case *ast.FuncDecl:
@@ -169,9 +149,9 @@ func (graph *ffiReachability) addSource(path, text string) error {
 			}
 			if name == "init" {
 				name = fmt.Sprintf("init/%s/%d", path, index)
-				graph.roots = append(graph.roots, ffiReference{name, false})
+				summary.InitRoots = append(summary.InitRoots, name)
 			}
-			graph.declarations[name] = decl
+			rawDecls[name] = decl
 		case *ast.GenDecl:
 			for specIndex, spec := range value.Specs {
 				switch item := spec.(type) {
@@ -185,72 +165,211 @@ func (graph *ffiReachability) addSource(path, text string) error {
 						if binding == "_" {
 							binding = fmt.Sprintf("blank/%s/%d/%d/%d", path, index, specIndex, nameIndex)
 						}
-						graph.declarations[binding] = decl
+						rawDecls[binding] = decl
 						if value.Tok == token.VAR && len(item.Values) != 0 {
-							graph.roots = append(graph.roots, ffiReference{binding, false})
+							summary.InitRoots = append(summary.InitRoots, binding)
 						}
 					}
 				case *ast.TypeSpec:
-					graph.declarations[item.Name.Name] = &ffiDeclaration{source: source, node: item}
+					rawDecls[item.Name.Name] = &ffiDeclaration{source: source, node: item}
 				}
 			}
 		}
 	}
-	return nil
+	for name, decl := range rawDecls {
+		valSet := map[string]bool{}
+		evalSet := map[string]bool{}
+		evalValSet := map[string]bool{}
+		var evalCalls []FileFFIEvalCall
+		collectValueIdents(source, decl.node, valSet)
+		for _, expr := range decl.evaluation {
+			collectEvalIdents(source, expr, evalSet, evalValSet, &evalCalls)
+		}
+		// Any argument passed to a call during evaluation adds a value-edge,
+		// which we record alongside ValueIdents? No: EvalIdents vs ValueIdents
+		// are visited depending on ref.value! So keep evalValSet separate in EvalCalls
+		// with empty Callee? Even cleaner: store them on FileFFIDecl!
+		fd := &FileFFIDecl{
+			Function:    decl.function,
+			ValueIdents: sortedKeys(valSet),
+			EvalIdents:  sortedKeys(evalSet),
+			EvalCalls:   evalCalls,
+		}
+		if len(evalValSet) > 0 {
+			for _, v := range sortedKeys(evalValSet) {
+				fd.EvalCalls = append(fd.EvalCalls, FileFFIEvalCall{Callee: "!" + v})
+			}
+		}
+		summary.Decls[name] = fd
+	}
+	return summary, nil
 }
 
-func (graph *ffiReachability) reference(source *ffiSource, node ast.Node) (string, *ffiDeclaration) {
+func sortedKeys(m map[string]bool) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func candidateIdent(source *ffiSource, node ast.Node) string {
 	ident, ok := node.(*ast.Ident)
 	if !ok || source.selectors[ident] || source.imports[ident.Name] != "" {
-		return "", nil
+		return ""
 	}
-	// Parser object resolution distinguishes local bindings from package
-	// bindings in this file. Unresolved identifiers may belong to another file.
 	if ident.Obj != nil && ident.Obj != source.file.Scope.Lookup(ident.Name) {
-		return "", nil
+		return ""
 	}
-	return ident.Name, graph.declarations[ident.Name]
+	return ident.Name
 }
 
-func (graph *ffiReachability) followValue(source *ffiSource, node ast.Node) {
-	ast.Inspect(node, func(node ast.Node) bool {
-		if name, decl := graph.reference(source, node); decl != nil {
-			graph.roots = append(graph.roots, ffiReference{name, true})
+func collectValueIdents(source *ffiSource, node ast.Node, out map[string]bool) {
+	ast.Inspect(node, func(n ast.Node) bool {
+		if name := candidateIdent(source, n); name != "" {
+			out[name] = true
 		}
 		return true
 	})
 }
 
-func (graph *ffiReachability) followEvaluation(source *ffiSource, node ast.Node) {
-	ast.Inspect(node, func(node ast.Node) bool {
-		switch value := node.(type) {
+func collectEvalIdents(source *ffiSource, node ast.Node, evalSet map[string]bool, evalValSet map[string]bool, calls *[]FileFFIEvalCall) {
+	ast.Inspect(node, func(n ast.Node) bool {
+		switch value := n.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
 			if storesRuntimeValue(source, value.Fun) {
 				for _, argument := range value.Args {
-					graph.followEvaluation(source, argument)
+					collectEvalIdents(source, argument, evalSet, evalValSet, calls)
 				}
 				return false
 			}
 			callee := calledExpression(value.Fun)
 			if function, ok := callee.(*ast.FuncLit); ok {
-				graph.followEvaluation(source, function.Body)
-			} else if name, decl := graph.reference(source, callee); decl != nil {
-				graph.roots = append(graph.roots, ffiReference{name, !decl.function})
+				collectEvalIdents(source, function.Body, evalSet, evalValSet, calls)
+			} else if name := candidateIdent(source, callee); name != "" {
+				var extra []string
+				if value.Fun != callee {
+					extraSet := map[string]bool{}
+					extraVal := map[string]bool{}
+					var extraCalls []FileFFIEvalCall
+					collectEvalIdents(source, value.Fun, extraSet, extraVal, &extraCalls)
+					delete(extraSet, name)
+					extra = sortedKeys(extraSet)
+				}
+				*calls = append(*calls, FileFFIEvalCall{Callee: name, ExtraEval: extra})
 			} else {
-				graph.followEvaluation(source, value.Fun)
+				collectEvalIdents(source, value.Fun, evalSet, evalValSet, calls)
 			}
 			for _, argument := range value.Args {
-				graph.followValue(source, argument)
+				collectValueIdents(source, argument, evalValSet)
 			}
 			return false
 		}
-		if name, decl := graph.reference(source, node); decl != nil && !decl.function {
-			graph.roots = append(graph.roots, ffiReference{name, false})
+		if name := candidateIdent(source, n); name != "" {
+			evalSet[name] = true
 		}
 		return true
 	})
+}
+
+// CheckMissingFFISummaries resolves missing-FFI reachability from precomputed
+// per-file summaries.
+func CheckMissingFFISummaries(summaries []*FileFFISummary, entries []string) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	decls := map[string]*FileFFIDecl{}
+	missing := map[string]missingFFI{}
+	var roots []ffiReference
+	for _, s := range summaries {
+		if s == nil {
+			continue
+		}
+		for _, m := range s.Missing {
+			missing[m.Binding] = m
+		}
+		for k, d := range s.Decls {
+			decls[k] = d
+		}
+		for _, r := range s.InitRoots {
+			roots = append(roots, ffiReference{r, false})
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	for _, entry := range entries {
+		if decls[entry] == nil {
+			return fmt.Errorf("missing Go entry for FFI validation: %s", entry)
+		}
+		roots = append(roots, ffiReference{entry, true})
+	}
+	visited := map[ffiReference]bool{}
+	required := map[string]missingFFI{}
+	for len(roots) != 0 {
+		last := len(roots) - 1
+		ref := roots[last]
+		roots = roots[:last]
+		if visited[ref] {
+			continue
+		}
+		visited[ref] = true
+		if m, ok := missing[ref.name]; ok && ref.value {
+			required[ref.name] = m
+		}
+		decl := decls[ref.name]
+		if decl == nil {
+			continue
+		}
+		if ref.value {
+			for _, name := range decl.ValueIdents {
+				if decls[name] != nil {
+					roots = append(roots, ffiReference{name, true})
+				}
+			}
+		} else {
+			for _, name := range decl.EvalIdents {
+				if target := decls[name]; target != nil && !target.Function {
+					roots = append(roots, ffiReference{name, false})
+				}
+			}
+			for _, call := range decl.EvalCalls {
+				if strings.HasPrefix(call.Callee, "!") {
+					name := call.Callee[1:]
+					if decls[name] != nil {
+						roots = append(roots, ffiReference{name, true})
+					}
+					continue
+				}
+				if target := decls[call.Callee]; target != nil {
+					roots = append(roots, ffiReference{call.Callee, !target.Function})
+				} else {
+					for _, name := range call.ExtraEval {
+						if extraTarget := decls[name]; extraTarget != nil && !extraTarget.Function {
+							roots = append(roots, ffiReference{name, false})
+						}
+					}
+				}
+			}
+		}
+	}
+	diagnostics := make([]string, 0, len(required))
+	for _, m := range required {
+		diagnostics = append(diagnostics, fmt.Sprintf(
+			"FFI error in module %s (%s): missing Go implementation for %s. Add the Go binding in that file or the --ffi directory, or select the Go library port in workspace.extraPackages.",
+			m.Module, m.Path, m.Symbol))
+	}
+	if len(diagnostics) == 0 {
+		return nil
+	}
+	sort.Strings(diagnostics)
+	return fmt.Errorf("%s", strings.Join(diagnostics, "\n"))
 }
 
 func calledExpression(expression ast.Expr) ast.Expr {
@@ -282,7 +401,7 @@ func storesRuntimeValue(source *ffiSource, expression ast.Expr) bool {
 	// tied to the implementations in runtime/runtime.go, including Func11.
 	switch selector.Sel.Name {
 	case "Func", "Func2", "Func3", "Func4", "Func5", "Func6", "Func7",
-		"Func8", "Func9", "Func10", "Func11", "FuncAny", "WithFunctionData",
+		"Func8", "Func9", "Func10", "Func11", "FuncAny", "WithFunctionData", "MemoSuperclassThunk",
 		"CountedIntIterator", "CountedIntIteratorValue", "IntAddFunc",
 		"ComposeCountedIntIterators", "TryComposeCountedIntIterators", "TryAddCountedIntIterators",
 		"ComposeCountedIntIteratorsFast", "AddCountedIntIteratorsFast",
@@ -291,6 +410,7 @@ func storesRuntimeValue(source *ffiSource, expression ast.Expr) bool {
 		"Wrap0", "Wrap1", "Wrap2", "Wrap3", "Wrap4", "Wrap5",
 		"Any", "AnyToValue", "Box", "Array", "IntArray", "Int32Array", "StringArray", "FloatArray", "Record", "RecordDict",
 		"RecordDict0", "RecordDict1", "RecordDict2", "RecordDict3", "RecordDict4", "RecordDict5",
+		"RecordDictInterned", "RecordDictWithShape", "InternRecordShape",
 		"RecordShape1", "RecordShape2", "RecordShape3", "RecordShape4", "RecordShape5",
 		"InternRecordKeys1", "InternRecordKeys2", "InternRecordKeys3", "InternRecordKeys4", "InternRecordKeys5",
 		"Constructor", "Constructor0", "Constructor1", "Constructor2", "Constructor3", "Constructor4", "Constructor5":

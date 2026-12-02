@@ -43,15 +43,15 @@ const pairs = state => toUnfoldable(unfoldableArray)(Ref.read(state)().reboxPair
 const convert = state => expr => from => to => coerceGoExpr(state)('Consumer')(expr)(from)(to);
 const generate = state => generateReboxFunctions(metadata)(state)('Consumer')();
 
-test('record transport annotations do not rename Rebox helpers, including nested type arguments', () => {
+test('exported native record layouts keep stable Rebox helper names, including nested type arguments', () => {
     const record = new Go.TypeRecord([new Tuple('value', Go.TypeInt64.value)]);
     const argument = new Go.TypeFunc([new Go.TypePointer(record)], new Go.TypeNativeArray(
         new Go.TypeStructValue('Probe.Tuple', [pointer('Branch', record)])));
     const source = pointer('Root', argument);
-    const legacy = 'Constructor_Probe_Root[func(*struct{\n\tvalue int64\n}) []struct{V0 *Constructor_Probe_Branch[struct{\n\tvalue int64\n}]}]';
-    assert.match(source.value0.fullPath, /gopurs:record-v1:/, 'the emitted type must still carry ownership metadata');
+    const expected = 'Constructor_Probe_Root[func(*struct{\n\tP_value int64\n}) []struct{V0 *Constructor_Probe_Branch[struct{\n\tP_value int64\n}]}]';
+    assert.match(source.value0.fullPath, /P_value int64/, 'the emitted type must use exported record fields');
     const call = convert(newState())(new Go.GoVar('source'))(source)(boxedRoot);
-    assert.equal(printGoExpr(call), `Rebox_Consumer_${hashString(legacy)}_${hashString('Constructor_Probe_Root[gopurs_runtime.Value]')}(source)`);
+    assert.equal(printGoExpr(call), `Rebox_Consumer_${hashString(expected)}_${hashString('Constructor_Probe_Root[gopurs_runtime.Value]')}(source)`);
 });
 
 test('Rebox emits the directed transitive closure once, including recursive and phantom dependencies', () => {

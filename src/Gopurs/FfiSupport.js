@@ -2,8 +2,9 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import { MessageChannel, Worker, receiveMessageOnPort } from 'node:worker_threads';
 
 function resolveFfiRunner() {
     const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -19,15 +20,12 @@ function resolveFfiRunner() {
     return runner;
 }
 
-function runFfiParser(content, prefix, sourcePrefix) {
+function runFfiParserSubprocess(runner, content, prefix, sourcePrefix) {
     let directory, inputDescriptor, outputDescriptor;
     try {
-        const args = [resolveFfiRunner()];
+        const args = [runner];
         if (prefix !== undefined) args.push(prefix);
         if (sourcePrefix !== undefined) args.push(sourcePrefix);
-        // Complete programs use files in both directions. Besides avoiding the
-        // response pipe limit, a completed request gives readFileSync(0) an
-        // immediate EOF without waiting on Node's synchronous input pipe.
         if (prefix === '--package-source' || prefix === '--bind-source' || prefix === '--share-record-shapes' || prefix === '--optimize-generated-source') {
             directory = mkdtempSync(join(tmpdir(), 'gopurs-source-'));
             const request = join(directory, 'request.txt');
@@ -56,6 +54,72 @@ function runFfiParser(content, prefix, sourcePrefix) {
             }
         }
     }
+}
+
+let wasmWorker = null;
+let workerSupported = null;
+
+function supportsPersistentWorker(runner) {
+    if (workerSupported !== null) return workerSupported;
+    try {
+        workerSupported = readFileSync(runner, 'utf8').includes('gopurs-ffi-worker-v1');
+    } catch {
+        workerSupported = false;
+    }
+    return workerSupported;
+}
+
+function getWasmWorker(runner) {
+    if (wasmWorker) return wasmWorker;
+    const ctrl = new Int32Array(new SharedArrayBuffer(4));
+    const { port1, port2 } = new MessageChannel();
+    const bootstrap = `
+      const { workerData } = require('node:worker_threads');
+      import(workerData.runnerUrl).catch(err => {
+        workerData.port.postMessage({ error: err?.message || String(err) });
+        Atomics.store(workerData.ctrl, 0, 2);
+        Atomics.notify(workerData.ctrl, 0, 1);
+      });
+    `;
+    const worker = new Worker(bootstrap, {
+        eval: true,
+        workerData: { runnerUrl: pathToFileURL(runner).href, port: port2, ctrl },
+        transferList: [port2],
+    });
+    const state = { worker, port: port1, ctrl };
+    worker.unref();
+    port1.unref();
+    while (Atomics.load(ctrl, 0) === 0) {
+        Atomics.wait(ctrl, 0, 0);
+    }
+    if (Atomics.load(ctrl, 0) !== 1) {
+        const msg = receiveMessageOnPort(port1)?.message;
+        throw new Error(`FFI runner failed: ${msg?.error || 'worker startup failed'}`);
+    }
+    wasmWorker = state;
+    return state;
+}
+
+function runFfiParser(content, prefix, sourcePrefix) {
+    const runner = resolveFfiRunner();
+    if (!supportsPersistentWorker(runner)) {
+        return runFfiParserSubprocess(runner, content, prefix, sourcePrefix);
+    }
+    const { port, ctrl } = getWasmWorker(runner);
+    Atomics.store(ctrl, 0, 0);
+    port.postMessage({ content, prefix, sourcePrefix });
+    while (Atomics.load(ctrl, 0) === 0) {
+        Atomics.wait(ctrl, 0, 0);
+    }
+    const reply = receiveMessageOnPort(port)?.message;
+    if (Atomics.load(ctrl, 0) !== 1 || !reply) {
+        wasmWorker = null;
+        throw new Error(`FFI runner failed: ${reply?.error || 'worker crashed'}`);
+    }
+    if (reply.error) {
+        throw new Error(`FFI runner failed: ${reply.error}`);
+    }
+    return reply.ok;
 }
 
 export const extractFfiAstImpl = content => () => runFfiParser(content);

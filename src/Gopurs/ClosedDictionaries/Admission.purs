@@ -5,6 +5,7 @@ module Gopurs.ClosedDictionaries.Admission
   , sharedDictionaries
   , reusable
   , liftable
+  , liftableMethodPrefix
   , inferBindingType
   , isScalarEqArray
   , isShowRecord
@@ -29,7 +30,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName, Qua
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Substitute (unify)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 import PureScript.Backend.Optimizer.TypeSubstitution (substitute)
 
 -- Reuse and lifting have different proofs. Reuse recovers a missing annotation
@@ -43,6 +44,7 @@ newtype SharedDictionaries = SharedDictionaries
 -- them could conflate different instantiations or coercions.
 data ApplicationKey
   = GlobalKey (Qualified Ident)
+  | AccessorKey ApplicationKey String
   | CurriedKey ApplicationKey (Array ApplicationKey)
   | UncurriedKey ApplicationKey (Array ApplicationKey)
 
@@ -52,6 +54,7 @@ derive instance ordApplicationKey :: Ord ApplicationKey
 applicationKey :: NeutralExpr -> Maybe ApplicationKey
 applicationKey (NeutralExpr syn) = case syn of
   Var name -> Just (GlobalKey name)
+  Accessor target (GetProp prop) -> AccessorKey <$> applicationKey target <*> pure prop
   App fn args -> CurriedKey <$> applicationKey fn <*> traverse applicationKey (toArray args)
   UncurriedApp fn args -> UncurriedKey <$> applicationKey fn <*> traverse applicationKey args
   _ -> Nothing
@@ -220,6 +223,52 @@ liftable metadata current allowedLocalTypes strictRefs expr = do
       className <- saturatedDictionaryClass peeled
       guard (Map.member className metadata.classDeclsFields)
       pure peeled
+
+-- Detect a closed dictionary-parameterized method prefix in a multi-argument
+-- application, e.g. `traversableSyntax.traverse applicativeStateT rewrite node`,
+-- so `traversableSyntax.traverse applicativeStateT` is hoisted once into a
+-- sync.Once getter instead of re-resolving superclasses on every call.
+liftableMethodPrefix
+  :: CodegenMetadata
+  -> ModuleName
+  -> Map.Map String ExprType
+  -> Boolean
+  -> NeutralExpr
+  -> Array NeutralExpr
+  -> Maybe { prefixCount :: Int }
+liftableMethodPrefix metadata current allowedLocalTypes strictRefs fn args = do
+  guard (Array.length args >= 2)
+  let allowedLocals = Map.keys allowedLocalTypes
+  case strip fn of
+    Accessor target (GetProp prop) -> do
+      guard (not (isScalarEqArray target) && not (isShowRecord target))
+      guard (not (isSpecializedArrayMethod target prop))
+      guard (closedConstruction fn && (not strictRefs || safeModuleRefs current allowedLocals fn))
+      let
+        isClosedDictArg arg =
+          closedConstruction arg
+            && (not strictRefs || safeModuleRefs current allowedLocals arg)
+            && isDictValue arg
+        prefixCount = Array.length (Array.takeWhile isClosedDictArg args)
+      guard (prefixCount > 0 && prefixCount < Array.length args)
+      pure { prefixCount }
+    _ -> Nothing
+  where
+  isDictValue arg = case annotatedType arg >>= dictionaryClass of
+    Just cls -> Map.member cls metadata.classDeclsFields
+    Nothing -> case inferredLiftableType metadata current allowedLocalTypes arg of
+      Just inferred ->
+        let peeled = peelForAll inferred
+        in noHigherRankOrAny peeled && case saturatedDictionaryClass peeled of
+          Just cls -> Map.member cls metadata.classDeclsFields
+          Nothing -> false
+      Nothing -> false
+  isSpecializedArrayMethod target prop =
+    (prop == "traverse" || prop == "traverseWithIndex") && case strip target of
+      Var (Qualified (Just (CoreFn.ModuleName m)) (Ident i)) ->
+        (m == "Data.Traversable" && i == "traversableArray")
+          || (m == "Data.TraversableWithIndex" && i == "traversableWithIndexArray")
+      _ -> false
 
 -- Infer the type of a strictly earlier non-recursive local binding in the
 -- current module (using either its outer TAST annotation or closed inference)

@@ -124,7 +124,7 @@ test("compiler context, options and entry transitions equal fresh generation in 
   function timestamps(files) {
     return Object.fromEntries(Object.keys(files).map(file => [file, String(statSync(join(output, file), { bigint: true }).mtimeNs)]));
   }
-  function business() {
+  function business(expectedModules = moduleCount) {
     const cache = join(output, ".gopurs-cache");
     const readObject = object => {
       const bytes = readFileSync(join(cache, "objects", object.sha256));
@@ -148,7 +148,8 @@ test("compiler context, options and entry transitions equal fresh generation in 
       assert.equal(statSync(join(output, item.path)).size, item.object.bytes);
     }
     assert.equal(owned.size, physical.size);
-    assert.equal(manifest.modules.length, moduleCount);
+    if (expectedModules !== null) assert.equal(manifest.modules.length, expectedModules);
+    else assert.ok(manifest.modules.length > 0 && manifest.modules.length < moduleCount, "pruned --main keeps a proper reachable subset");
     for (const module of manifest.modules) {
       assert.equal(module.parts.length, 4);
       for (const part of module.parts) readObject(part.object);
@@ -186,12 +187,14 @@ test("compiler context, options and entry transitions equal fresh generation in 
       const invoke = suffix => command(label + suffix, compiler, state.args ?? [], env);
       const incremental = invoke("");
       assert.match(incremental.stderr, previous ? /cache miss: inputs-changed/ : /cache miss:/);
-      assert.match(incremental.stderr, allMiss);
+      const actual = business(state.main ? null : moduleCount), dates = timestamps(actual.portable.files);
+      const expectedCount = actual.manifest.modules.length;
+      const expectedAllMiss = new RegExp(`module cache: optimized=${expectedCount}, reused=0, emitted=${expectedCount}, restored=0`);
+      assert.match(incremental.stderr, expectedAllMiss);
       const prepared = /prepared fingerprints: computed=(\d+), reused=(\d+)/.exec(incremental.stderr);
       assert.ok(prepared, "prepared fingerprint diagnostic");
-      assert.equal(Number(prepared[1]) + Number(prepared[2]), moduleCount, "every prepared module accounted for");
+      assert.equal(Number(prepared[1]) + Number(prepared[2]), expectedCount, "every prepared module accounted for");
       assert.doesNotMatch(incremental.stderr, /optimizer not started/);
-      const actual = business(), dates = timestamps(actual.portable.files);
       const rewritten = Object.keys(dates).filter(file => dates[file] !== previousDates?.[file]);
       if (previous) {
         for (const [file, digest] of Object.entries(previous.portable.files)) {
@@ -222,8 +225,8 @@ test("compiler context, options and entry transitions equal fresh generation in 
       renameSync(output, saved);
       installTast();
       for (const name of ["go.mod", "go.sum"]) if (existsSync(join(saved, name))) copyFileSync(join(saved, name), join(output, name));
-      assert.match(invoke("-fresh").stderr, allMiss);
-      const fresh = business();
+      assert.match(invoke("-fresh").stderr, expectedAllMiss);
+      const fresh = business(expectedCount);
       assert.deepEqual(fresh.portable, actual.portable);
       assert.deepEqual(fresh.environments, actual.environments);
       assert.deepEqual(fresh.manifest.snapshot, actual.manifest.snapshot);

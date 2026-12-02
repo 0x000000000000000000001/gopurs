@@ -176,6 +176,13 @@ func (operation *ffiAffOperation) stop(reason Value) <-chan struct{} {
 
 var StructGetters = map[int64]func(unsafe.Pointer, string) Value{}
 
+type structGetterSlot struct {
+	tag int64
+	fn  func(unsafe.Pointer, string) Value
+}
+
+var structGetterFast [2048]atomic.Pointer[structGetterSlot]
+
 const (
 	TypeFunc         = 1
 	TypeFunc2        = 2
@@ -1413,12 +1420,14 @@ type RecordShape struct {
 var recordShapeCache sync.Map // string -> *RecordShape
 
 func InternRecordShape(keys ...string) *RecordShape {
-	var sb strings.Builder
+	var stack [256]byte
+	buf := stack[:0]
 	for _, k := range keys {
-		sb.WriteString(fmt.Sprintf("%d:", len(k)))
-		sb.WriteString(k)
+		buf = strconv.AppendInt(buf, int64(len(k)), 10)
+		buf = append(buf, ':')
+		buf = append(buf, k...)
 	}
-	cacheKey := sb.String()
+	cacheKey := string(buf)
 	if existing, ok := recordShapeCache.Load(cacheKey); ok {
 		return existing.(*RecordShape)
 	}
@@ -1529,8 +1538,7 @@ func RecordDict(keys []string, vals []Value) Value {
 	return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(r)}
 }
 
-func RecordDictInterned(keys []string, vals []Value) Value {
-	shape := InternRecordShape(keys...)
+func RecordDictWithShape(shape *RecordShape, vals []Value) Value {
 	var intVals []int64
 	if len(vals) > 0 && len(vals) == len(shape.Keys) {
 		allInts := true
@@ -1549,6 +1557,10 @@ func RecordDictInterned(keys []string, vals []Value) Value {
 	}
 	r := &RecordData{Keys: shape.Keys, Vals: vals, Shape: shape, IntVals: intVals}
 	return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(r)}
+}
+
+func RecordDictInterned(keys []string, vals []Value) Value {
+	return RecordDictWithShape(InternRecordShape(keys...), vals)
 }
 
 var (
@@ -1972,7 +1984,12 @@ func RecordGet(obj Value, key string) Value {
 			}
 		}
 	case TypeConstructor:
+		slotIdx := uint64(obj.IntVal) & 2047
+		if slot := structGetterFast[slotIdx].Load(); slot != nil && slot.tag == obj.IntVal {
+			return slot.fn(obj.UnsafePtr, key)
+		}
 		if getter, ok := StructGetters[obj.IntVal]; ok {
+			structGetterFast[slotIdx].Store(&structGetterSlot{tag: obj.IntVal, fn: getter})
 			return getter(obj.UnsafePtr, key)
 		}
 	}
@@ -2861,6 +2878,23 @@ func WithFunctionData(function Value, data any) Value {
 		panic("WithFunctionData requires a function")
 	}
 	return Value{Type: TypeFunctionData, UnsafePtr: unsafe.Pointer(&functionData{function, data})}
+}
+
+// MemoSuperclassThunk caches the result of a 1-arg superclass dictionary thunk
+// (`\_ -> superclassDict`) after its first invocation. Uses an atomic pointer
+// so concurrent readers are race-free and re-entrant initialization cannot deadlock.
+func MemoSuperclassThunk(fn Value) Value {
+	var cached atomic.Pointer[Value]
+	return Func(func(arg Value) Value {
+		if p := cached.Load(); p != nil {
+			return *p
+		}
+		v := Apply(fn, arg)
+		p := new(Value)
+		*p = v
+		cached.CompareAndSwap(nil, p)
+		return v
+	})
 }
 
 // Only an exact metadata type is recognized. Partial application returns the
@@ -9010,6 +9044,182 @@ func ordValRootInsertStr(root *ordValNode, size int, k string, kv, v Value, tx u
 	return newRoot, size
 }
 
+func visitOrdValNode(n *ordValNode, f func(OrdMapItem)) {
+	if n == nil {
+		return
+	}
+	if n.leaf {
+		for i := 0; i < int(n.n); i++ {
+			f(n.items[i])
+		}
+		return
+	}
+	for i := 0; i < int(n.n); i++ {
+		visitOrdValNode(n.children[i], f)
+		f(n.items[i])
+	}
+	visitOrdValNode(n.children[n.n], f)
+}
+
+func (n *ordValNode) insertWithStr(k string, kv, v Value, combine func(Value, Value) Value, swapCombine, replaceOnFound bool, tx uint64) (*ordValNode, OrdMapItem, *ordValNode, bool) {
+	i, found := n.findStr(k)
+	if found {
+		if combine == nil && !replaceOnFound {
+			return n, OrdMapItem{}, nil, true
+		}
+		nn := n.writable(tx)
+		if combine != nil {
+			if swapCombine {
+				nn.items[i].Val = combine(v, nn.items[i].Val)
+			} else {
+				nn.items[i].Val = combine(nn.items[i].Val, v)
+			}
+		} else {
+			nn.items[i].Val = v
+		}
+		return nn, OrdMapItem{}, nil, true
+	}
+	var nn *ordValNode
+	var replaced bool
+	var splitItem OrdMapItem
+	var rightChild *ordValNode
+	if n.leaf {
+		nn = n.writable(tx)
+		copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+		nn.items[i] = OrdMapItem{Key: kv, Val: v}
+		nn.n++
+	} else {
+		var childNew *ordValNode
+		childNew, splitItem, rightChild, replaced = n.children[i].insertWithStr(k, kv, v, combine, swapCombine, replaceOnFound, tx)
+		if childNew == n.children[i] && rightChild == nil {
+			return n, OrdMapItem{}, nil, replaced
+		}
+		nn = n.writable(tx)
+		nn.children[i] = childNew
+		if rightChild != nil {
+			copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+			copy(nn.children[i+2:nn.n+2], nn.children[i+1:nn.n+1])
+			nn.items[i] = splitItem
+			nn.children[i+1] = rightChild
+			nn.n++
+		}
+	}
+	if int(nn.n) > ordMaxItems {
+		up := nn.items[ordSplitMid]
+		rn := nn.n - ordSplitMid - 1
+		right := &ordValNode{owner: tx, n: rn, leaf: nn.leaf}
+		copy(right.items[:rn], nn.items[ordSplitMid+1:nn.n])
+		for j := ordSplitMid; j < int(nn.n); j++ {
+			nn.items[j] = OrdMapItem{}
+		}
+		if !nn.leaf {
+			copy(right.children[:rn+1], nn.children[ordSplitMid+1:nn.n+1])
+			for j := ordSplitMid + 1; j <= int(nn.n); j++ {
+				nn.children[j] = nil
+			}
+		}
+		nn.n = ordSplitMid
+		return nn, up, right, replaced
+	}
+	return nn, OrdMapItem{}, nil, replaced
+}
+
+func ordValRootInsertWithStr(root *ordValNode, size int, k string, kv, v Value, combine func(Value, Value) Value, swapCombine, replaceOnFound bool, tx uint64) (*ordValNode, int) {
+	if root == nil {
+		r := &ordValNode{owner: tx, n: 1, leaf: true}
+		r.items[0] = OrdMapItem{Key: kv, Val: v}
+		return r, 1
+	}
+	newRoot, splitItem, rightNode, replaced := root.insertWithStr(k, kv, v, combine, swapCombine, replaceOnFound, tx)
+	if !replaced {
+		size++
+	}
+	if rightNode != nil {
+		nr := &ordValNode{owner: tx, n: 1, leaf: false}
+		nr.items[0] = splitItem
+		nr.children[0] = newRoot
+		nr.children[1] = rightNode
+		return nr, size
+	}
+	return newRoot, size
+}
+
+func (n *ordValNode) insertWithCmp(k, v Value, cmp func(Value, Value) int, combine func(Value, Value) Value, swapCombine, replaceKey bool, tx uint64) (*ordValNode, OrdMapItem, *ordValNode, bool) {
+	i, found := n.findCmp(k, cmp)
+	if found {
+		nn := n.writable(tx)
+		if replaceKey {
+			nn.items[i].Key = k
+		}
+		if swapCombine {
+			nn.items[i].Val = combine(v, nn.items[i].Val)
+		} else {
+			nn.items[i].Val = combine(nn.items[i].Val, v)
+		}
+		return nn, OrdMapItem{}, nil, true
+	}
+	var nn *ordValNode
+	var replaced bool
+	var splitItem OrdMapItem
+	var rightChild *ordValNode
+	if n.leaf {
+		nn = n.writable(tx)
+		copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+		nn.items[i] = OrdMapItem{Key: k, Val: v}
+		nn.n++
+	} else {
+		var childNew *ordValNode
+		childNew, splitItem, rightChild, replaced = n.children[i].insertWithCmp(k, v, cmp, combine, swapCombine, replaceKey, tx)
+		nn = n.writable(tx)
+		nn.children[i] = childNew
+		if rightChild != nil {
+			copy(nn.items[i+1:nn.n+1], nn.items[i:nn.n])
+			copy(nn.children[i+2:nn.n+2], nn.children[i+1:nn.n+1])
+			nn.items[i] = splitItem
+			nn.children[i+1] = rightChild
+			nn.n++
+		}
+	}
+	if int(nn.n) > ordMaxItems {
+		up := nn.items[ordSplitMid]
+		rn := nn.n - ordSplitMid - 1
+		right := &ordValNode{owner: tx, n: rn, leaf: nn.leaf}
+		copy(right.items[:rn], nn.items[ordSplitMid+1:nn.n])
+		for j := ordSplitMid; j < int(nn.n); j++ {
+			nn.items[j] = OrdMapItem{}
+		}
+		if !nn.leaf {
+			copy(right.children[:rn+1], nn.children[ordSplitMid+1:nn.n+1])
+			for j := ordSplitMid + 1; j <= int(nn.n); j++ {
+				nn.children[j] = nil
+			}
+		}
+		nn.n = ordSplitMid
+		return nn, up, right, replaced
+	}
+	return nn, OrdMapItem{}, nil, replaced
+}
+
+func ordValRootInsertWithCmp(root *ordValNode, size int, k, v Value, cmp func(Value, Value) int, combine func(Value, Value) Value, swapCombine, replaceKey bool, tx uint64) (*ordValNode, int) {
+	if root == nil {
+		r := &ordValNode{owner: tx, n: 1, leaf: true}
+		r.items[0] = OrdMapItem{Key: k, Val: v}
+		return r, 1
+	}
+	newRoot, splitItem, rightNode, replaced := root.insertWithCmp(k, v, cmp, combine, swapCombine, replaceKey, tx)
+	if !replaced {
+		size++
+	}
+	if rightNode != nil {
+		nr := &ordValNode{owner: tx, n: 1, leaf: false}
+		nr.items[0] = splitItem
+		nr.children[0] = newRoot
+		nr.children[1] = rightNode
+		return nr, size
+	}
+	return newRoot, size
+}
+
 func ordValRootDeleteCmp(root *ordValNode, size int, k Value, cmp func(Value, Value) int, tx uint64) (*ordValNode, int, bool) {
 	if root == nil {
 		return nil, 0, false
@@ -9625,6 +9835,56 @@ func (b *OrdMapStrTx) Finish() Value {
 		return OrdMapVal(&OrdMap{strOA: b.oa, size: b.size})
 	}
 	return OrdMapVal(&OrdMap{valRoot: b.root, size: b.size})
+}
+
+func (b *OrdMapStrTx) UnionStr(otherVal Value) {
+	other := AsOrdMap(otherVal)
+	if other.size == 0 {
+		return
+	}
+	if b.oa != nil {
+		if other.strOA != nil {
+			oa := other.strOA
+			for i, h := range oa.hashes {
+				if h != 0 {
+					b.oa.putCombine(oa.keys[i], oa.vals[i], h, nil, false)
+				}
+			}
+		} else if other.valRoot != nil {
+			visitOrdValNode(other.valRoot, func(it OrdMapItem) {
+				k := it.Key.StrVal()
+				b.oa.putCombine(k, it.Val, ordStrHash32(k), nil, false)
+			})
+		}
+		b.size = b.oa.size
+		return
+	}
+	b.root, b.size = ordValRootInsertOrdMapStr(b.root, b.size, other, nil, false, false, b.tx)
+}
+
+func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Value) {
+	other := AsOrdMap(otherVal)
+	if other.size == 0 {
+		return
+	}
+	if b.oa != nil {
+		if other.strOA != nil {
+			oa := other.strOA
+			for i, h := range oa.hashes {
+				if h != 0 {
+					b.oa.putCombine(oa.keys[i], oa.vals[i], h, combine, false)
+				}
+			}
+		} else if other.valRoot != nil {
+			visitOrdValNode(other.valRoot, func(it OrdMapItem) {
+				k := it.Key.StrVal()
+				b.oa.putCombine(k, it.Val, ordStrHash32(k), combine, false)
+			})
+		}
+		b.size = b.oa.size
+		return
+	}
+	b.root, b.size = ordValRootInsertOrdMapStr(b.root, b.size, other, combine, false, true, b.tx)
 }
 
 func OrdMapAlterStr(k string, m Value, f func(Value, bool) (Value, bool)) Value {
@@ -10947,6 +11207,25 @@ func OrdMapDifferenceInt(aVal, bVal Value) Value {
 	return OrdMapVal(ordIntFlatFromSorted(rk, rv))
 }
 
+func ordValRootInsertOrdMapStr(root *ordValNode, size int, src *OrdMap, combine func(Value, Value) Value, swapCombine, replaceOnFound bool, tx uint64) (*ordValNode, int) {
+	if src.strOA != nil {
+		oa := src.strOA
+		for i, h := range oa.hashes {
+			if h != 0 {
+				k := oa.keys[i]
+				root, size = ordValRootInsertWithStr(root, size, k, Str(k), oa.vals[i], combine, swapCombine, replaceOnFound, tx)
+			}
+		}
+		return root, size
+	}
+	if src.valRoot != nil {
+		visitOrdValNode(src.valRoot, func(it OrdMapItem) {
+			root, size = ordValRootInsertWithStr(root, size, it.Key.StrVal(), it.Key, it.Val, combine, swapCombine, replaceOnFound, tx)
+		})
+	}
+	return root, size
+}
+
 func OrdMapUnionStr(aVal, bVal Value) Value {
 	a, b := AsOrdMap(aVal), AsOrdMap(bVal)
 	if a.size == 0 {
@@ -10954,6 +11233,30 @@ func OrdMapUnionStr(aVal, bVal Value) Value {
 	}
 	if b.size == 0 {
 		return aVal
+	}
+	// Asymmetric fast path: insert the smaller map into a persistent B-tree
+	// so repeated folds of tiny maps into a growing map stay O(K log N) instead
+	// of copying the entire open-addressing table (O(N^2)).
+	if (b.size <= 4 || b.size*4 <= a.size) && (a.valRoot != nil || (a.strOA != nil && a.size >= 32)) {
+		root := a.valRoot
+		if root == nil {
+			root = a.materializeValRoot()
+		}
+		tx := nextOrdMapTx()
+		newRoot, size := ordValRootInsertOrdMapStr(root, a.size, b, nil, false, false, tx)
+		if a.valRoot != nil && newRoot == a.valRoot && size == a.size {
+			return aVal
+		}
+		return OrdMapVal(&OrdMap{valRoot: newRoot, size: size, setOnly: a.setOnly && b.setOnly})
+	}
+	if (a.size <= 4 || a.size*4 <= b.size) && (b.valRoot != nil || (b.strOA != nil && b.size >= 32)) {
+		root := b.valRoot
+		if root == nil {
+			root = b.materializeValRoot()
+		}
+		tx := nextOrdMapTx()
+		newRoot, size := ordValRootInsertOrdMapStr(root, b.size, a, nil, false, true, tx)
+		return OrdMapVal(&OrdMap{valRoot: newRoot, size: size, setOnly: a.setOnly && b.setOnly})
 	}
 	if a.strOA != nil && b.strOA != nil {
 		out := newOrdStrOAMap(a.size + b.size)
@@ -11012,6 +11315,24 @@ func OrdMapUnionWithStr(aVal, bVal Value, combine func(Value, Value) Value) Valu
 	}
 	if b.size == 0 {
 		return aVal
+	}
+	if (b.size <= 4 || b.size*4 <= a.size) && (a.valRoot != nil || (a.strOA != nil && a.size >= 32)) {
+		root := a.valRoot
+		if root == nil {
+			root = a.materializeValRoot()
+		}
+		tx := nextOrdMapTx()
+		newRoot, size := ordValRootInsertOrdMapStr(root, a.size, b, combine, false, true, tx)
+		return OrdMapVal(&OrdMap{valRoot: newRoot, size: size})
+	}
+	if (a.size <= 4 || a.size*4 <= b.size) && (b.valRoot != nil || (b.strOA != nil && b.size >= 32)) {
+		root := b.valRoot
+		if root == nil {
+			root = b.materializeValRoot()
+		}
+		tx := nextOrdMapTx()
+		newRoot, size := ordValRootInsertOrdMapStr(root, b.size, a, combine, true, true, tx)
+		return OrdMapVal(&OrdMap{valRoot: newRoot, size: size})
 	}
 	if a.strOA != nil && b.strOA != nil {
 		out := newOrdStrOAMap(a.size + b.size)
@@ -11435,6 +11756,24 @@ func (m *OrdMap) UnionWithCmp(other *OrdMap, cmp func(Value, Value) int, combine
 		return m
 	}
 	if sameOrdering {
+		if m.valRoot != nil && other.valRoot != nil {
+			if other.size <= 4 || other.size*4 <= m.size {
+				tx := nextOrdMapTx()
+				root, size := m.valRoot, m.size
+				visitOrdValNode(other.valRoot, func(it OrdMapItem) {
+					root, size = ordValRootInsertWithCmp(root, size, it.Key, it.Val, cmp, combine, false, false, tx)
+				})
+				return &OrdMap{valRoot: root, size: size}
+			}
+			if m.size <= 4 || m.size*4 <= other.size {
+				tx := nextOrdMapTx()
+				root, size := other.valRoot, other.size
+				visitOrdValNode(m.valRoot, func(it OrdMapItem) {
+					root, size = ordValRootInsertWithCmp(root, size, it.Key, it.Val, cmp, combine, true, true, tx)
+				})
+				return &OrdMap{valRoot: root, size: size}
+			}
+		}
 		ia, ib := collectOrdMapItems(m), collectOrdMapItems(other)
 		out := make([]OrdMapItem, 0, len(ia)+len(ib))
 		i, j := 0, 0

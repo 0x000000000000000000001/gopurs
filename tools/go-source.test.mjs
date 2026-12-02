@@ -121,7 +121,7 @@ test('typed source binding qualifies types, map keys and callbacks while preserv
 
 test('WASM, native and the Rust C bridge return identical complete binding bytes', t => {
     const directory = workspace(t);
-    for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'workspace.go'])
+    for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'packages_fast.go', 'workspace.go'])
         copyFileSync(new URL(`./ffi-gen/${name}`, import.meta.url), join(directory, name));
     writeFileSync(join(directory, 'go.mod'), 'module probe\n\ngo 1.27.0\n');
     writeFileSync(join(directory, 'main.go'), `package main
@@ -140,7 +140,7 @@ func main(){ input, err := io.ReadAll(os.Stdin); if err != nil {panic(err)}; ope
     writeFileSync(join(directory, 'wasm.json'), wasm);
     const archive = join(directory, 'archive');
     mkdirSync(archive);
-    for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'workspace.go', 'main_carchive.go', 'go.mod'])
+    for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'packages_fast.go', 'workspace.go', 'main_carchive.go', 'go.mod'])
         copyFileSync(new URL(`./ffi-gen/${name}`, import.meta.url), join(archive, name));
     const library = run(archive, 'go', ['build', '-tags=carchive', '-buildmode=c-archive', '-o', 'libgopurs_ffi.a', '.']);
     assert.equal(library.status, 0, library.stderr);
@@ -254,13 +254,13 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
         new Tuple('value', Go.TypeInt64.value), new Tuple('type', Go.TypeString.value),
         new Tuple('\ud800', Go.TypeInt64.value), new Tuple('💡', Go.TypeBool.value),
     ]));
-    assert.match(nativeRecord, /gopurs:record-v1:4:00760061006c00750065,0074007900700065,d800,d83ddca1/);
+    assert.match(nativeRecord, /P_value int64\s+P_type string\s+PX_d800 int64\s+PX_d83ddca1 bool/);
     const packaged = { ...request,
         files: request.files.map(file => ({ ...file, moduleName: file.owner.split('/')[1], records: [] })),
         entries: [{ owner: 'generated/Consumer', name: 'Use' }],
     };
     packaged.files[0].content += `\nfunc MakeRecord() ${nativeRecord} {return ${nativeRecord}{21,"tag",7,true}}\n`;
-    packaged.files[1].content += `\nfunc AcceptRecord(v ${nativeRecord}) int64 {return v.value}\nfunc UseRecord() int64 {return AcceptRecord(MakeRecord())}\n`;
+    packaged.files[1].content += `\nfunc AcceptRecord(v ${nativeRecord}) int64 {return v.P_value}\nfunc UseRecord() int64 {return AcceptRecord(MakeRecord())}\n`;
     // Include two fixed anchor identities so the delivered 1/8192 density
     // exercises genuine boundaries without relying on the arbitrary fillers.
     packaged.files[0].content += [...Array.from({length:512}, (_, i) => i), 9972, 11041]

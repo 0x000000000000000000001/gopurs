@@ -16,7 +16,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Effect.Ref (Ref)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState)
-import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName)
+import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName, structPointer)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType, flattenRow, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
@@ -57,8 +57,8 @@ coerceLiteralField codegenStateRef modNameStr key recordType value =
 literal :: GoType -> Array (Tuple String GoExpr) -> RecordExpr
 literal recordType fields = { expr: GoRecordDict recordType fields, exprType: recordType }
 
-getProp :: CodegenMetadata -> Ref CodegenState -> String -> String -> RecordExpr -> RecordExpr
-getProp metadata codegenStateRef modNameStr prop obj = case obj.exprType of
+getProp :: CodegenMetadata -> Ref CodegenState -> String -> String -> ExprType -> RecordExpr -> RecordExpr
+getProp metadata codegenStateRef modNameStr prop sourceExprType obj = case obj.exprType of
   TypeRecord fields ->
     let
       fieldGoType = fromMaybe TypeValue (Map.lookup prop (Map.fromFoldable fields))
@@ -80,7 +80,30 @@ getProp metadata codegenStateRef modNameStr prop obj = case obj.exprType of
               { expr: boxedFieldExpr, exprType: TypeValue }
           Nothing -> genericGetProp codegenStateRef modNameStr prop obj
       Nothing -> genericGetProp codegenStateRef modNameStr prop obj
+  TypeValue ->
+    case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr (peelClassType sourceExprType) of
+      TypeStructPointer pointer ->
+        case Map.lookup pointer.fullName metadata.classDeclsFields of
+          Just info
+            | Array.all
+                (\field -> structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr field."type" == TypeValue)
+                info.fields ->
+                case Array.find (\(Tuple _ field) -> field.name == prop) (Array.mapWithIndex Tuple info.fields) of
+                  Just (Tuple idx _) ->
+                    let
+                      valPointer = structPointer pointer (Array.replicate (Array.length info.vars) TypeValue)
+                      unboxedObj = unboxGoExpr codegenStateRef modNameStr obj.expr TypeValue valPointer
+                    in
+                      { expr: GoStructAccess unboxedObj ("V" <> show idx), exprType: TypeValue }
+                  Nothing -> genericGetProp codegenStateRef modNameStr prop obj
+          _ -> genericGetProp codegenStateRef modNameStr prop obj
+      _ -> genericGetProp codegenStateRef modNameStr prop obj
   _ -> genericGetProp codegenStateRef modNameStr prop obj
+  where
+  peelClassType = case _ of
+    ForAll _ inner -> peelClassType inner
+    ConstrainedType _ inner -> peelClassType inner
+    ty -> ty
 
 genericGetProp :: Ref CodegenState -> String -> String -> RecordExpr -> RecordExpr
 genericGetProp codegenStateRef modNameStr prop obj =

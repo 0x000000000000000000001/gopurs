@@ -3,9 +3,11 @@ module Gopurs.TypedExprs (annotated) where
 import Prelude
 
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String.CodeUnits as CodeUnits
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (isClosureNode)
 import Gopurs.ExprAnalysis (bindFieldFunctionParameters, unwrapTcoExpr)
@@ -13,10 +15,10 @@ import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr,
 import Gopurs.GoAst (GoExpr(..), GoType(..), StructPointer)
 import Gopurs.GoConversions (coerceGoExpr, getUnboxedADT)
 import Gopurs.GoTypes (exprTypeToGenericGoType, exprTypeToGoType, instantiateGenericGoType, isCompositeGoType)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Prop(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Branch, CtorSaturated, Let, LetRec, Lit, Local, Typed))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, Branch, CtorSaturated, Let, LetRec, Lit, Local, Typed, UncurriedApp))
 
 annotated :: TranslateExpr -> ExprContext -> Int -> ExprType -> TcoExpr -> ExprResult
 annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId type_ expression =
@@ -152,15 +154,21 @@ classDictionary translate context@{ metadata, codegenStateRef, modNameStr, bound
       let
         genericType = exprTypeToGenericGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors classInfo.vars modNameStr field."type"
         expectedType = instantiateGenericGoType instantiations genericType
+        memoThunk = expectedType == TypeValue && isNonTrivialSuperclassThunk field.name value
         fieldContext = (childContext context Nothing)
-          { bound = bindFieldFunctionParameters toGoType bound field."type" value }
+          { bound = if memoThunk then bound else bindFieldFunctionParameters toGoType bound field."type" value
+          , mbExpectedGoType = if memoThunk then Just TypeValue else Nothing
+          }
         result = translate fieldContext acc.nextId value
         -- Adapt each field before translating the next one: coercion can
         -- register reboxing helpers in the module's mutable codegen state.
         coerced = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType expectedType
+        finalExpr =
+          if memoThunk then GoCall (GoSelector (GoVar "gopurs_runtime") "MemoSuperclassThunk") [ coerced ]
+          else coerced
       in
         { stmts: acc.stmts <> result.stmts
-        , exprs: Array.snoc acc.exprs coerced
+        , exprs: Array.snoc acc.exprs finalExpr
         , nextId: result.nextId
         }
     translatedFields = foldl translateField { stmts: StmtEmpty, exprs: [], nextId } fields
@@ -170,3 +178,26 @@ classDictionary translate context@{ metadata, codegenStateRef, modNameStr, bound
     , exprType: TypeStructPointer pointer
     , nextId: translatedFields.nextId
     }
+
+isNonTrivialSuperclassThunk :: String -> TcoExpr -> Boolean
+isNonTrivialSuperclassThunk key value =
+  endsWithDigit key && case unwrapTcoExpr value of
+    Abs params body@(TcoExpr (TcoAnalysis { usages }) _) ->
+      case NEA.toArray params of
+        [ Tuple pId pLvl ] ->
+          not (Map.member (TcoLocal pId pLvl) usages) && isNonTrivialThunkBody body
+        _ -> false
+    _ -> false
+  where
+  endsWithDigit s = case CodeUnits.charAt (CodeUnits.length s - 1) s of
+    Just c -> c >= '0' && c <= '9'
+    Nothing -> false
+  isNonTrivialThunkBody body = case unwrapTcoExpr body of
+    App _ _ -> true
+    UncurriedApp _ _ -> true
+    Lit (LitRecord _) -> true
+    CtorSaturated _ _ _ _ _ -> true
+    Let _ _ _ _ -> true
+    Branch _ _ -> true
+    Accessor _ _ -> true
+    _ -> false

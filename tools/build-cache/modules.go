@@ -366,11 +366,18 @@ func materializePrior(stage string, state buildSession, owners, parts []string) 
 	if err != nil {
 		return err
 	}
+	type workItem struct {
+		key         string
+		object      Object
+		source      *ModuleSource
+		destination string
+	}
+	var work []workItem
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	for _, owner := range owners {
 		memo, ok := p.modules[owner]
 		if !ok {
+			p.mu.Unlock()
 			return fmt.Errorf("unknown prior module: %s", owner)
 		}
 		for _, part := range parts {
@@ -385,6 +392,7 @@ func materializePrior(stage string, state buildSession, owners, parts []string) 
 			case "0", "1", "2", "3":
 				i := int(part[0] - '0')
 				if i >= len(memo.Parts) {
+					p.mu.Unlock()
 					return fmt.Errorf("missing prior part: %s", key)
 				}
 				object = memo.Parts[i].Object
@@ -397,8 +405,9 @@ func materializePrior(stage string, state buildSession, owners, parts []string) 
 				ext = ".go"
 				for i := range memo.Sources {
 					if memo.Sources[i].Kind == part {
-						source = &memo.Sources[i]
-						object = source.Raw
+						s := memo.Sources[i]
+						source = &s
+						object = s.Raw
 						break
 					}
 				}
@@ -409,32 +418,52 @@ func materializePrior(stage string, state buildSession, owners, parts []string) 
 					if part == "ffi" {
 						continue
 					}
+					p.mu.Unlock()
 					return fmt.Errorf("missing prior source: %s", key)
 				}
 			default:
+				p.mu.Unlock()
 				return fmt.Errorf("invalid prior part: %s", part)
 			}
-			destination := filepath.Join(stage, "prior", owner, part+ext)
-			if !fileMatches(destination, object) {
-				var data []byte
-				if source == nil {
-					data, err = p.store.validateObject(object)
-				} else {
-					data, err = p.store.readModuleSource(*source)
-				}
-				if err != nil {
-					return fmt.Errorf("materializing %s: %w", key, err)
-				}
-				if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
-					return err
-				}
-				if err := writePrivateFile(destination, data); err != nil {
-					return err
-				}
-			}
-			p.materialized[key] = true
+			work = append(work, workItem{
+				key:         key,
+				object:      object,
+				source:      source,
+				destination: filepath.Join(stage, "prior", owner, part+ext),
+			})
 		}
 	}
+	p.mu.Unlock()
+	if len(work) == 0 {
+		return nil
+	}
+	if err := boundedEach(len(work), func(i int) error {
+		item := work[i]
+		if fileMatches(item.destination, item.object) {
+			return nil
+		}
+		var data []byte
+		var err error
+		if item.source == nil {
+			data, err = p.store.validateObject(item.object)
+		} else {
+			data, err = p.store.readModuleSource(*item.source)
+		}
+		if err != nil {
+			return fmt.Errorf("materializing %s: %w", item.key, err)
+		}
+		if err := os.MkdirAll(filepath.Dir(item.destination), 0700); err != nil {
+			return err
+		}
+		return writePrivateFile(item.destination, data)
+	}); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	for _, item := range work {
+		p.materialized[item.key] = true
+	}
+	p.mu.Unlock()
 	return nil
 }
 

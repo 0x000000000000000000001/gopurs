@@ -93,16 +93,16 @@ These revisions come from the [source manifest for `v0.1.1`](https://github.com/
   extraPackages:
     prelude:
       git: https://github.com/0x000000000000000000001/gopurs-prelude.git
-      ref: aa220e3571b6f0ae3743861d04153a20b10ad0d0
+      ref: 9fd353f32beb1b9ec59efca22dabe61e4baf4189
     console:
       git: https://github.com/0x000000000000000000001/gopurs-console.git
       ref: d4931b94e7731581e761131c56844cf65c4d0b6d
     arrays:
       git: https://github.com/0x000000000000000000001/gopurs-arrays.git
-      ref: e68970644734ba8420fc811337dd45beb4b2acea
+      ref: af7449525585efa2608bbf63214806aec22b41ba
     strings:
       git: https://github.com/0x000000000000000000001/gopurs-strings.git
-      ref: a4189eb3ee1dc5e18d6962359fb43430ea81efa4
+      ref: efc93c628982b8aa97ed3c468297e4807871f105
 ```
 <!-- gopurs:libraries:end -->
 

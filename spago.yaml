@@ -29,8 +29,7 @@ workspace:
     registry: 77.10.1
   extraPackages:
     backend-optimizer:
-      git: https://github.com/0x000000000000000000001/purescript-backend-optimizer.git
-      ref: 00ad48d15615cda439d70d520c0122e637ffb12d
+      path: ../../purescript-backend-optimizer
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: b915b18e254f57994f88827a4172f6022ff47166

@@ -3,12 +3,16 @@ module Gopurs.ImmediateApplications (optimizeImmediateApplications) where
 import Prelude
 
 import Control.Alternative (guard)
-import Control.Monad.State (State, evalState)
+import Control.Monad.State (runState)
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Maybe (Maybe(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
+import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ImmediateApplications.Scope (freshen, hasRecursion, maximumLevel, occurrences, substitute)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ident, Literal(..))
@@ -36,19 +40,36 @@ optimizeImmediateApplications :: BackendModule -> BackendModule
 optimizeImmediateApplications mod = mod
   { bindings = map (\group -> group
       { bindings = map (\(Tuple name expr) ->
-          Tuple name (evalState (rewrite expr) (maximumLevel expr + 1))) group.bindings
+          Tuple name (unsafePerformEffect do
+            levelRef <- Ref.new (maximumLevel expr + 1)
+            rewrite levelRef expr)) group.bindings
       }) mod.bindings
   }
 
-rewrite :: NeutralExpr -> State Int NeutralExpr
-rewrite original@(NeutralExpr syn) = case syn of
+isLeafSyntax :: forall a. BackendSyntax a -> Boolean
+isLeafSyntax = case _ of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  PrimUndefined -> true
+  Fail _ -> true
+  CtorDef _ _ _ _ -> true
+  _ -> false
+
+rewrite :: Ref Int -> NeutralExpr -> Effect NeutralExpr
+rewrite levelRef original@(NeutralExpr syn) = case syn of
   LetRec _ _ _ -> pure original
+  _ | isLeafSyntax syn -> pure original
   _ -> do
-    children <- traverse rewrite syn
+    children <- traverse (rewrite levelRef) syn
     case children of
       App fn args -> case NEA.toArray args of
         [ arg ] | movable arg -> case admitApplication arg fn of
-          Just plan | boundedGrowth plan.copies arg -> applyInto plan.reduction arg
+          Just plan | boundedGrowth plan.copies arg -> applyInto levelRef plan.reduction arg
           _ -> pure (NeutralExpr children)
         _ -> pure (NeutralExpr children)
       _ -> pure (NeutralExpr children)
@@ -86,21 +107,23 @@ admitApplication arg expr = case strip expr of
 boundedGrowth :: Int -> NeutralExpr -> Boolean
 boundedGrowth copies arg = copies <= 1 || size arg <= 128 / (copies - 1)
 
-applyInto :: Reduction -> NeutralExpr -> State Int NeutralExpr
-applyInto plan arg = case plan of
+applyInto :: Ref Int -> Reduction -> NeutralExpr -> Effect NeutralExpr
+applyInto levelRef plan arg = case plan of
   SubstituteParameter level copies body ->
     -- An argument lambda may reuse levels from a sibling branch. Rename its
     -- bound locals before transplanting it below that branch's local binds.
     if copies == 0 then pure body
     else do
-      renamed <- freshen arg
-      rewrite (substitute level renamed body)
+      current <- Ref.read levelRef
+      let Tuple renamed next = runState (freshen arg) current
+      Ref.write next levelRef
+      rewrite levelRef (substitute level renamed body)
   PreserveLet ident level value body -> do
-    applied <- applyInto body arg
-    pure (NeutralExpr (Let ident level value applied))
+    body' <- applyInto levelRef body arg
+    pure (NeutralExpr (Let ident level value body'))
   DistributeBranch cases fallback -> do
-    cases' <- traverse (\(Tuple condition body) -> Pair condition <$> applyInto body arg) cases
-    fallback' <- applyInto fallback arg
+    cases' <- traverse (\(Tuple condition body) -> Pair condition <$> applyInto levelRef body arg) cases
+    fallback' <- applyInto levelRef fallback arg
     pure (NeutralExpr (Branch cases' fallback'))
   PropagateFailure message -> pure (NeutralExpr (Fail message))
 

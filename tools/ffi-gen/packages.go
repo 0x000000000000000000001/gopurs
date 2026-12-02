@@ -60,15 +60,16 @@ type packageDeclaration struct {
 }
 
 type declarationGraph struct {
-	sources      *resolvedSources
-	declarations []packageDeclaration
-	byUnit       map[*sourceUnit][]int
-	bySymbol     map[SourceSymbol]int
-	edges        []map[int]bool
-	parent       []int
-	initializers []int
-	recordFields map[*types.Var]string
-	annotations  map[*sourceUnit][]sourceEdit
+	sources        *resolvedSources
+	declarations   []packageDeclaration
+	byUnit         map[*sourceUnit][]int
+	bySymbol       map[SourceSymbol]int
+	edges          []map[int]bool
+	parent         []int
+	initializers   []int
+	unorderedInits []int
+	recordFields   map[*types.Var]string
+	annotations    map[*sourceUnit][]sourceEdit
 }
 
 // Match G01's canonical JSON, including ASCII escaping of UTF-16 pairs.
@@ -239,9 +240,9 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 			graph.unite(id, receiver)
 			declaration.identity = append(prefix, "method", graph.declarations[receiver].identity, []string{method.Name.Name})
 		case "init":
-			graph.initializers = append(graph.initializers, id)
 			name := bound.Symbols[0].Name
 			if namespace == "ffi" {
+				graph.initializers = append(graph.initializers, id)
 				declaration.identity = append(prefix, "init-slot", []string{"init#" + strings.TrimPrefix(name, "init/")})
 				declaration.anchor = sourceHash(identityJSON([]string{"gopurs/ffi-init-atom-v1", unit.input.Module}))
 			} else if constructor, ok := strings.CutPrefix(name, "register/"); ok {
@@ -249,8 +250,13 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 				if !found || unit.bound.Declarations[index].Symbols[0].Owner != unit.input.Owner || graph.declarations[target].identity == nil {
 					return nil, fmt.Errorf("missing initializer constructor: %+v", bound.Symbols[0])
 				}
+				// Commutative struct-getter registration: colocate with its constructor
+				// so any importer of the constructor runs it without chaining modules.
+				graph.unite(id, target)
+				graph.unorderedInits = append(graph.unorderedInits, id)
 				declaration.identity = append(prefix, "struct-getter", graph.declarations[target].identity)
 			} else {
+				graph.initializers = append(graph.initializers, id)
 				declaration.identity = append(prefix, "initializer", name)
 			}
 		}
@@ -272,7 +278,7 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 			}
 			previous = id
 		}
-		if previous >= 0 {
+		if previous >= 0 && !isPureGeneratedVarInit(sources, &graph.declarations[previous]) {
 			variables = append(variables, previous)
 		}
 	}
@@ -281,6 +287,126 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 		graph.edges[graph.initializers[i]][graph.initializers[i-1]] = true
 	}
 	return graph, nil
+}
+
+var pureRuntimeInitFuncs = map[string]bool{
+	"Int": true, "Number": true, "Float": true, "Str": true, "String": true,
+	"Bool": true, "Boolean": true, "Char": true, "Unit": true, "Nil": true,
+	"Any": true, "Box": true, "Array": true,
+	"Func": true, "Func1": true, "Func2": true, "Func3": true, "Func4": true,
+	"Func5": true, "Func6": true, "Func7": true, "Func8": true, "Func9": true, "Func10": true,
+	"WithFunctionData": true,
+	"Record0": true, "Record1": true, "Record2": true, "Record3": true, "Record4": true, "Record5": true,
+	"RecordDict": true, "RecordDictInterned": true, "RecordDictWithShape": true,
+	"RecordDict1": true, "RecordDict2": true, "RecordDict3": true, "RecordDict4": true, "RecordDict5": true,
+	"RecordShape1": true, "RecordShape2": true, "RecordShape3": true, "RecordShape4": true, "RecordShape5": true,
+	"InternRecordShape": true,
+	"InternRecordKeys1": true, "InternRecordKeys2": true, "InternRecordKeys3": true, "InternRecordKeys4": true, "InternRecordKeys5": true,
+	"NewRecordKeys1": true, "NewRecordKeys2": true, "NewRecordKeys3": true, "NewRecordKeys4": true, "NewRecordKeys5": true,
+	"Just": true, "Nothing": true, "Left": true, "Right": true, "MkTuple": true,
+	"OrdMapEmpty": true,
+}
+
+func isPureGeneratedVarInit(sources *resolvedSources, decl *packageDeclaration) bool {
+	if !strings.HasPrefix(decl.unit.input.Owner, "generated/") {
+		return false
+	}
+	genDecl, ok := decl.unit.decls[decl.index].(*ast.GenDecl)
+	if !ok || genDecl.Tok != token.VAR {
+		return false
+	}
+	for _, spec := range genDecl.Specs {
+		vs, ok := spec.(*ast.ValueSpec)
+		if !ok {
+			return false
+		}
+		for _, expr := range vs.Values {
+			if !isPureInitExpr(sources, expr) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isPureInitExpr(sources *resolvedSources, expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.BasicLit, *ast.Ident, *ast.FuncLit:
+		return true
+	case *ast.ParenExpr:
+		return isPureInitExpr(sources, e.X)
+	case *ast.UnaryExpr:
+		return e.Op != token.ARROW && isPureInitExpr(sources, e.X)
+	case *ast.BinaryExpr:
+		return isPureInitExpr(sources, e.X) && isPureInitExpr(sources, e.Y)
+	case *ast.SelectorExpr:
+		return isPureInitExpr(sources, e.X)
+	case *ast.IndexExpr:
+		return isPureInitExpr(sources, e.X) && isPureInitExpr(sources, e.Index)
+	case *ast.SliceExpr:
+		if !isPureInitExpr(sources, e.X) {
+			return false
+		}
+		if e.Low != nil && !isPureInitExpr(sources, e.Low) {
+			return false
+		}
+		if e.High != nil && !isPureInitExpr(sources, e.High) {
+			return false
+		}
+		if e.Max != nil && !isPureInitExpr(sources, e.Max) {
+			return false
+		}
+		return true
+	case *ast.TypeAssertExpr:
+		return isPureInitExpr(sources, e.X)
+	case *ast.CompositeLit:
+		for _, elt := range e.Elts {
+			if kv, ok := elt.(*ast.KeyValueExpr); ok {
+				if !isPureInitExpr(sources, kv.Key) || !isPureInitExpr(sources, kv.Value) {
+					return false
+				}
+			} else if !isPureInitExpr(sources, elt) {
+				return false
+			}
+		}
+		return true
+	case *ast.CallExpr:
+		if tv, ok := sources.info.Types[e.Fun]; ok && tv.IsType() {
+			for _, arg := range e.Args {
+				if !isPureInitExpr(sources, arg) {
+					return false
+				}
+			}
+			return true
+		}
+		if ident, ok := e.Fun.(*ast.Ident); ok {
+			if _, ok := sources.info.Uses[ident].(*types.Builtin); ok {
+				switch ident.Name {
+				case "len", "cap", "new", "make", "complex", "real", "imag", "min", "max":
+					for _, arg := range e.Args {
+						if !isPureInitExpr(sources, arg) {
+							return false
+						}
+					}
+					return true
+				}
+			}
+		}
+		if sel, ok := e.Fun.(*ast.SelectorExpr); ok {
+			if fn, ok := sources.info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil &&
+				fn.Pkg().Path() == "gopurs/output/gopurs_runtime" && pureRuntimeInitFuncs[fn.Name()] {
+				for _, arg := range e.Args {
+					if !isPureInitExpr(sources, arg) {
+						return false
+					}
+				}
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 // Iterative Kosaraju: recursive Go/PureScript stacks are not a corpus limit.
@@ -340,14 +466,22 @@ func stronglyConnected(edges [][]int) [][]int {
 }
 
 type anchorQueue struct {
-	keys  []string
-	nodes []int
+	modules []string
+	keys    []string
+	nodes   []int
 }
 
-func (q anchorQueue) Len() int           { return len(q.nodes) }
-func (q anchorQueue) Less(i, j int) bool { return q.keys[q.nodes[i]] < q.keys[q.nodes[j]] }
-func (q anchorQueue) Swap(i, j int)      { q.nodes[i], q.nodes[j] = q.nodes[j], q.nodes[i] }
-func (q *anchorQueue) Push(x any)        { q.nodes = append(q.nodes, x.(int)) }
+func (q anchorQueue) Len() int { return len(q.nodes) }
+func (q anchorQueue) Less(i, j int) bool {
+	if q.modules != nil {
+		if mi, mj := q.modules[q.nodes[i]], q.modules[q.nodes[j]]; mi != mj {
+			return mi < mj
+		}
+	}
+	return q.keys[q.nodes[i]] < q.keys[q.nodes[j]]
+}
+func (q anchorQueue) Swap(i, j int) { q.nodes[i], q.nodes[j] = q.nodes[j], q.nodes[i] }
+func (q *anchorQueue) Push(x any)   { q.nodes = append(q.nodes, x.(int)) }
 func (q *anchorQueue) Pop() any {
 	x := q.nodes[len(q.nodes)-1]
 	q.nodes = q.nodes[:len(q.nodes)-1]
@@ -379,13 +513,20 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 	}
 	components := stronglyConnected(edges)
 	componentOf, keys := make([]int, n), make([]string, len(components))
+	componentModules := make([]string, len(components))
 	seenKeys := map[string]bool{}
 	for id, component := range components {
 		anchors := map[string]bool{}
+		primaryModule := ""
 		for _, node := range component {
 			componentOf[node] = id
 			anchors[graph.declarations[node].anchor] = true
+			mod := graph.declarations[node].unit.input.Module
+			if primaryModule == "" || mod < primaryModule {
+				primaryModule = mod
+			}
 		}
+		componentModules[id] = primaryModule
 		keys[id] = sourceHash(strings.Join(sortedKeys(anchors), "\n") + "\n")
 		if seenKeys[keys[id]] {
 			return nil, fmt.Errorf("component identity collision: %s", keys[id])
@@ -405,7 +546,8 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 		}
 	}
 	callers, pending := make([][]int, len(dag)), make([]int, len(dag))
-	ready := &anchorQueue{keys: keys}
+	ready := &anchorQueue{modules: componentModules, keys: keys}
+	sameModuleReady := &anchorQueue{keys: keys}
 	for caller, providers := range dag {
 		pending[caller] = len(providers)
 		if len(providers) == 0 {
@@ -415,18 +557,53 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 			callers[provider] = append(callers[provider], caller)
 		}
 	}
+	uniqueModules := map[string]bool{}
+	for _, mod := range componentModules {
+		uniqueModules[mod] = true
+	}
+	moduleMod := uint64(3)
+	if len(uniqueModules) > 180 {
+		moduleMod = uint64(len(uniqueModules) / 60)
+	}
+	effectiveDensity := density
+	if uint64(len(components)) > density*100 {
+		effectiveDensity = uint64(len(components)) / 100
+	}
 	plan := &packagePlan{placement: make([]int, n)}
 	packageNames := map[string]bool{}
+	seenModules := map[string]bool{}
 	visited := 0
-	for ready.Len() > 0 {
-		id := heap.Pop(ready).(int)
+	currentModule := ""
+	for sameModuleReady.Len() > 0 || ready.Len() > 0 {
+		var id int
+		if sameModuleReady.Len() > 0 {
+			id = heap.Pop(sameModuleReady).(int)
+		} else {
+			id = heap.Pop(ready).(int)
+			for ready.Len() > 0 && componentModules[ready.nodes[0]] == componentModules[id] {
+				heap.Push(sameModuleReady, heap.Pop(ready).(int))
+			}
+		}
 		visited++
+		mod := componentModules[id]
 		anchor, _ := hex.DecodeString(keys[id][:16])
-		boundary := binary.BigEndian.Uint64(anchor)%density == 0
-		if len(plan.packages) == 0 || boundary {
-			name := "p_root"
-			if boundary {
-				name = "p_" + keys[id][:32]
+		boundary := binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
+		moduleBoundary := false
+		if currentModule != "" && mod != currentModule && !seenModules[mod] {
+			modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
+			moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
+		}
+		seenModules[mod] = true
+		if len(plan.packages) == 0 || boundary || moduleBoundary {
+			name := "p_" + keys[id][:32]
+			if len(plan.packages) == 0 && !boundary {
+				name = "p_root"
+			} else if moduleBoundary && !boundary {
+				modNameHash := sha256.Sum256([]byte("gopurs/pkg-mod-v1/" + mod))
+				candidate := "p_" + hex.EncodeToString(modNameHash[:])[:32]
+				if !packageNames[candidate] {
+					name = candidate
+				}
 			}
 			if packageNames[name] {
 				return nil, fmt.Errorf("package name collision: %s", name)
@@ -434,6 +611,7 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 			packageNames[name] = true
 			plan.packages = append(plan.packages, GoPackage{Name: name, Dependencies: []string{}})
 		}
+		currentModule = mod
 		p := len(plan.packages) - 1
 		for _, node := range components[id] {
 			plan.placement[node] = p
@@ -442,7 +620,11 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 		for _, caller := range callers[id] {
 			pending[caller]--
 			if pending[caller] == 0 {
-				heap.Push(ready, caller)
+				if componentModules[caller] == currentModule {
+					heap.Push(sameModuleReady, caller)
+				} else {
+					heap.Push(ready, caller)
+				}
 			}
 		}
 	}
@@ -484,12 +666,22 @@ func sortedKeys[V any](values map[string]V) []string {
 	return keys
 }
 
-// The production density is fixed by G01, not chosen from the current body sizes.
+// Module-aligned packages with sub-splits every 96 SCCs keep each PureScript
+// module in a parallelizable Go package while preventing huge straggler packages.
 func PackageSources(request PackageRequest) (*PackageResult, error) {
-	return packageSources(request, 8192)
+	return packageSources(request, 96)
 }
 
 func packageSources(request PackageRequest, density uint64) (*PackageResult, error) {
+	if result, ok, err := tryPackageSourcesFast(request, density); err != nil {
+		return nil, err
+	} else if ok {
+		return result, nil
+	}
+	return packageSourcesTyped(request, density)
+}
+
+func packageSourcesTyped(request PackageRequest, density uint64) (*PackageResult, error) {
 	sources, err := resolveSources(request.BindRequest)
 	if err != nil {
 		return nil, err
@@ -866,6 +1058,9 @@ func completePackageRendering(request PackageRequest, graph *declarationGraph, p
 	for _, id := range graph.initializers {
 		effects[plan.placement[id]] = true
 	}
+	for _, id := range graph.unorderedInits {
+		effects[plan.placement[id]] = true
+	}
 	for p, pkg := range plan.packages {
 		dependencies := map[string]string{}
 		for _, name := range pkg.Dependencies {
@@ -882,6 +1077,9 @@ func completePackageRendering(request PackageRequest, graph *declarationGraph, p
 	retained := map[string]string{request.PackagePath + "/init_external": "_"}
 	if n := len(graph.initializers); n > 0 {
 		retained[request.PackagePath+"/"+plan.packages[plan.placement[graph.initializers[n-1]]].Name] = "_"
+	}
+	for _, id := range graph.unorderedInits {
+		retained[request.PackagePath+"/"+plan.packages[plan.placement[id]].Name] = "_"
 	}
 	var initialization strings.Builder
 	initialization.WriteString("package init_all\n")

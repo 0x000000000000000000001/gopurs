@@ -39,7 +39,7 @@ run config = do
 
 loop :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Maybe String -> String -> String -> Aff Unit
 loop config cache backends ffiDigests status path previous = do
-  delay (Milliseconds 100.0)
+  delay (Milliseconds 5.0)
   current <- attempt (FS.readTextFile UTF8 path)
   case current of
     Left _ -> loop config cache backends ffiDigests status path previous

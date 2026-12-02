@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare.Persistent (Projected, PreloadedProjection, preloadProjection, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, publishPersistent) where
+module Gopurs.Driver.Prepare.Persistent (Projected, PreloadedProjection, preloadProjection, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, sessionSnapshotStamp, publishPersistent) where
 
 import Prelude
 import Data.Argonaut.Core (stringify)
@@ -8,12 +8,14 @@ import Data.Argonaut.Parser (jsonParser)
 import Data.Array as Array
 import Data.Either (Either(..), hush)
 import Data.Foldable (foldl)
+import Data.FoldableWithIndex (foldlWithIndex)
 import Data.List as List
 import Data.Lazy (defer)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Newtype (unwrap)
+import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
@@ -28,21 +30,24 @@ import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.ClassMetadata (addClassDataDeclarations)
 import Gopurs.Driver.Cache (Session)
 import Gopurs.Driver.Cache as Cache
-import Gopurs.Driver.Prepare (PreparedCache, prepareModulesWithCacheForProfile, selectMainModules)
+import Gopurs.Driver.Prepare (DeclDceConfig, PreparedCache, prepareModulesWithOptionsForProfile, prepareLoadedModulesWithOptionsForProfile, selectMainModules)
 import Gopurs.Driver.Manifest (moduleInterface)
 import Gopurs.Driver.Prepare.Proof as Proof
 import Gopurs.Driver.Prepare.Projection (Projection)
 import Gopurs.Driver.Prepare.Projection as Projection
 import Gopurs.Driver.Prepare.ProjectionCapsule as ProjectionCapsule
+import Gopurs.Driver.TreeShake as TreeShake
+import Gopurs.GlobalTypes (buildGlobalTypes)
 import Gopurs.Preparation (mapPreparationJobs, runPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
-import Gopurs.Monomorphization (buildGlobalAstMap)
+import Gopurs.Monomorphization (buildGlobalAstMap, hasUninstantiatedTypeVars, isEligibleInModule, rawSpecHashesForInstantiations, trackMissedLookup)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import PureScript.Backend.Optimizer.CoreFn.Json.Text (parseModule)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Module(..), Prop(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn.Sort (sortModules)
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
-import PureScript.Backend.Optimizer.Monomorphize (InstantiationMap, monomorphizeWithReads, normalizeInstantiation, SpecializationLookup)
+import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, collectInstantiations, monomorphizeWithReads, normalizeInstantiation, SpecializationLookup, transitiveCollectEligibleWithReads)
 import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
 
 directory :: String -> String
@@ -72,6 +77,16 @@ snapshotStamp path = do
     case Array.filter (\input -> input.name == "tast" && input.kind == "tast") document.snapshot.inputs of
       [ tast ] -> Just (Wire.hash (document.snapshot.compiler <> "/" <> tast.digest))
       _ -> Nothing
+
+sessionSnapshotStamp :: Session -> Aff (Maybe String)
+sessionSnapshotStamp session = snapshotStamp (session.stage <> "/session.json")
+
+writeAtomicIfMissing :: String -> String -> String -> Aff Unit
+writeAtomicIfMissing stage path text = do
+  existing <- hush <$> attempt (FS.readTextFile UTF8 path)
+  case existing of
+    Just current | Wire.hash current == Wire.hash text -> pure unit
+    _ -> writeAtomic stage path text
 
 type CapturedProof = { hash :: String, value :: Proof.State }
 
@@ -131,6 +146,9 @@ type PreloadedProjection =
   , projected :: Projected
   }
 
+proofSchema :: Int
+proofSchema = 6
+
 preloadProjection :: Int -> InlineDirectiveMap -> String -> Aff (Maybe PreloadedProjection)
 preloadProjection jobs directives encodedSeed = case hush (jsonParser encodedSeed) >>= hush <<< decodeJson of
   Nothing -> pure Nothing
@@ -138,7 +156,7 @@ preloadProjection jobs directives encodedSeed = case hush (jsonParser encodedSee
     captured <- readCapturedProof seed.cacheRoot
     directivesKey <- liftEffect (Wire.hash <$> Wire.write directives)
     case captured of
-      Just saved | saved.value.schema == 5 && saved.value.context == seed.context
+      Just saved | saved.value.schema == proofSchema && saved.value.context == seed.context
         && saved.value.directives == directivesKey -> do
           let count = Array.length saved.value.sources
           result <- readProjection { cacheRoot: seed.cacheRoot, count } jobs saved.value.projection saved.value.capsule
@@ -155,7 +173,11 @@ preparePersistentWithProjection :: Maybe PreloadedProjection -> Session -> Int -
 preparePersistentWithProjection = preparePersistentWithProjectionForProfile false
 
 preparePersistentWithProjectionForProfile :: Boolean -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
-preparePersistentWithProjectionForProfile devMode preloaded session jobs mainModule directives = do
+preparePersistentWithProjectionForProfile devMode preloaded session jobs mainModule directives =
+  preparePersistentWithResidentForProfile devMode Nothing Nothing preloaded session jobs mainModule directives
+
+preparePersistentWithResidentForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe PreparedCache -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
+preparePersistentWithResidentForProfile devMode declDce resident preloaded session jobs mainModule directives = do
   candidate <- Metrics.measure "compact preparation probe" \_ -> case preloaded of
     Nothing -> probe devMode session jobs mainModule directives
     Just _ -> probeWithProjection devMode preloaded session jobs mainModule directives
@@ -164,8 +186,40 @@ preparePersistentWithProjectionForProfile devMode preloaded session jobs mainMod
       liftEffect $ Console.error ("[gopurs] compact preparation: " <> show (Set.size prepared.reusable) <> " modules proven reusable; TAST loaded on demand")
       pure prepared
     Nothing -> do
-      Cache.materializeAllInputs session
-      prepareModulesWithCacheForProfile devMode session.input session.count jobs mainModule directives
+      frozen <- readFrozenHashes session
+      residentResult <- case resident, frozen of
+        Just prev, Just sourceHashes
+          | prev.devMode == devMode && isNothing prev.materialize
+            && Map.keys prev.sourceHashes == Map.keys sourceHashes
+            && Map.size prev.sourceHashes == session.count -> do
+              let changed = Array.filter (\(Tuple name hash) -> Map.lookup name prev.sourceHashes /= Just hash) (Map.toUnfoldable sourceHashes :: Array _)
+              if Array.null changed then
+                pure (Just (prev
+                  { prepared = prev.prepared
+                      { directives = directives
+                      , frozenFfi = Nothing
+                      , mainModules = selectMainModules mainModule (Array.fromFoldable prev.sourceModules)
+                      }
+                  , reusable = Map.keys sourceHashes
+                  , compactSourceDelta = Nothing
+                  }))
+              else if Array.length changed <= 16 then do
+                loaded <- traverse (\(Tuple name _) -> map (Tuple name) <$> readSource session sourceHashes name) changed
+                case traverse identity loaded of
+                  Just pairs -> do
+                    let updatedMap = Map.fromFoldable pairs
+                    let spliced = map (\mod@(Module m) -> fromMaybe mod (Map.lookup (unwrap m.name) updatedMap)) prev.sourceModules
+                    let sorted = sortModules spliced
+                    liftEffect $ Console.error ("[gopurs] resident TAST splice: " <> show (Array.length pairs) <> " changed, " <> show (session.count - Array.length pairs) <> " kept in memory")
+                    Just <$> prepareLoadedModulesWithOptionsForProfile devMode declDce (Just sourceHashes) session.input jobs mainModule directives sorted
+                  Nothing -> pure Nothing
+              else pure Nothing
+        _, _ -> pure Nothing
+      case residentResult of
+        Just prepared -> pure prepared
+        Nothing -> do
+          Cache.materializeAllInputs session
+          prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
 
 probe :: Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
 probe devMode = probeWithProjection devMode Nothing
@@ -179,28 +233,42 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
   directivesKey <- liftEffect (Wire.hash <$> Wire.write directives)
   case saved, frozen, committed, currentStamp of
     Just captured@{ value: old }, Just sourceHashes, Just stamp, Just current
-      | old.schema == 5 && old.context == session.context && old.directives == directivesKey && old.snapshot == stamp -> do
+      | old.schema == proofSchema && old.context == session.context && old.directives == directivesKey && old.snapshot == stamp -> do
           let
             previousHashes = Map.fromFoldable (map (\entry -> Tuple entry.name entry.hash) old.sources)
             changed = Array.filter (\(Tuple name hash) -> Map.lookup name previousHashes /= Just hash) (Map.toUnfoldable sourceHashes :: Array _)
             sameInventory = Map.keys previousHashes == Map.keys sourceHashes && Array.length old.sources == session.count
+            bodyReads = Set.fromFoldable old.bodyReads
+            watched = Set.union bodyReads (Set.fromFoldable (map _.name old.index))
+            loadProjected = case preloaded of
+              Just pending | pending.proofHash == captured.hash && pending.root == session.root && pending.cacheRoot == session.cacheRoot
+                && pending.context == session.context && pending.count == session.count ->
+                  pure (Just pending.projected)
+              _ -> readProjection session jobs old.projection old.capsule
           case changed of
             [ Tuple changedName _ ] | sameInventory -> do
               changedSource <- readSource session sourceHashes changedName
               case changedSource of
                 Just source -> do
-                  currentProof <- liftEffect (Proof.moduleProofWithReads (Set.fromFoldable old.bodyReads) source)
+                  currentProof <- liftEffect (Proof.moduleProofWithReads watched source)
                   let previousProof = Array.find (\entry -> entry.name == changedName) old.modules
                   case previousProof of
-                    Just previous | Proof.permitsLiteralEdit (Set.fromFoldable old.bodyReads) previous currentProof -> do
-                      projected <- case preloaded of
-                        Just pending | pending.proofHash == captured.hash && pending.root == session.root && pending.cacheRoot == session.cacheRoot
-                          && pending.context == session.context && pending.count == session.count ->
-                            pure (Just pending.projected)
-                        _ -> readProjection session jobs old.projection old.capsule
+                    Just previous | Proof.permitsLiteralEdit bodyReads previous currentProof -> do
+                      projected <- loadProjected
+                      case projected of
+                        Just result | validProjection sourceHashes result.projection -> do
+                          let preservedProof = currentProof
+                                { rawSpecs = previous.rawSpecs
+                                , missedSpecs = previous.missedSpecs
+                                , liveExternalRefs = previous.liveExternalRefs
+                                }
+                          prepareProjected devMode session mainModule directives sourceHashes (old { capsule = result.capsule }) current source preservedProof result.projection result.coverage
+                        _ -> pure Nothing
+                    Just previous | Proof.permitsStructuralEdit watched previous currentProof -> do
+                      projected <- loadProjected
                       case projected of
                         Just result | validProjection sourceHashes result.projection ->
-                          prepareProjected devMode session mainModule directives sourceHashes (old { capsule = result.capsule }) current source currentProof result.projection result.coverage
+                          prepareProjectedStructural devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
                     _ -> pure Nothing
                 _ -> pure Nothing
@@ -261,15 +329,19 @@ prepareProjected devMode session mainModule directives sourceHashes old current 
     index = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
     payloads = Map.fromFoldable (map (\entry -> Tuple entry.name entry.hash) old.payloads)
     bodyReads = Set.fromFoldable old.bodyReads
-    enrich = invalidateSourceUsageModule <<< addClassDataDeclarations
-  sources <- liftEffect (Ref.new (Map.singleton (unwrap changed.name) (enrich source)))
+    mbLiveMap = map (\entries -> Map.fromFoldable (map (\e -> Tuple e.name (Set.fromFoldable e.idents)) entries)) old.liveDecls
+    filterLive name mod = case mbLiveMap of
+      Nothing -> mod
+      Just lm -> TreeShake.filterModuleDecls (fromMaybe Set.empty (Map.lookup name lm)) mod
+    enrich name = invalidateSourceUsageModule <<< addClassDataDeclarations <<< filterLive name
+  sources <- liftEffect (Ref.new (Map.singleton (unwrap changed.name) (enrich (unwrap changed.name) source)))
   let
     load name = do
       available <- liftEffect (Ref.read sources)
       case Map.lookup name available of
         Just value -> pure (Just value)
         Nothing -> do
-          loaded <- map enrich <$> readSource session sourceHashes name
+          loaded <- map (enrich name) <$> readSource session sourceHashes name
           case loaded of
             Just value -> liftEffect (Ref.modify_ (Map.insert name value) sources)
             Nothing -> pure unit
@@ -303,14 +375,19 @@ prepareProjected devMode session mainModule directives sourceHashes old current 
     changedPrepared <- rewritten
     let
       preparedModules = map (\header@(Module value) -> if value.name == changed.name then changedPrepared else header) projection.modules
+      preparedSourceHashes = case mbLiveMap of
+        Just lm -> TreeShake.prunedSourceHashes lm sourceHashes
+        Nothing -> sourceHashes
+      mbEntryRoots = map (\entries -> Map.fromFoldable (map (\e -> Tuple e.name (Set.fromFoldable e.idents)) entries)) old.entryRoots
       prepared =
-        { directives, modules: preparedModules, metadata: projection.metadata, metadataUnchanged: true
+        { directives, modules: preparedModules, metadata: projection.metadata, exportedGlobalTypes: Nothing, metadataUnchanged: true
         , metadataDemands: Just (\keys -> Ref.modify_ (Set.union keys) demands)
         , mainModules: case mainModule of
             Just name -> [ name ]
             Nothing -> projection.mainModules
         , sources: map (\(Module value) -> { name: unwrap value.name, path: value.path, hasForeign: not (Map.isEmpty value.foreign) }) (Array.fromFoldable projection.modules)
-        , devMode, sourceHashes
+        , frozenFfi: Nothing
+        , devMode, sourceHashes: preparedSourceHashes
         }
       proof = old
         { snapshot = current
@@ -320,11 +397,455 @@ prepareProjected devMode session mainModule directives sourceHashes old current 
     Just
       { prepared, devMode, sourceHashes, sourceModules: projection.modules, sourceInterfaces: projection.interfaces
       , compactSourceDelta: Just (unwrap changed.name)
-      , mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads }
+      , mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads, rawSpecs: Map.empty, missedSpecs: Map.empty }
       , reusable: Set.delete (unwrap changed.name) (Map.keys sourceHashes)
       , proof: Just proof, metadataDemandKeys: Just demands, metadataCoverage: coverage
-      , metadataProjection: Just projection, materialize: Just materialize
+      , metadataProjection: Just projection, projectionDirty: false, updatedPayloads: Map.empty, materialize: Just materialize, liveDecls: mbLiveMap, entryRoots: mbEntryRoots
       }
+
+referencedModules :: Module Ann -> Set String
+referencedModules (Module m) =
+  let curMod = unwrap m.name
+  in foldl (collectBind curMod) Set.empty m.decls
+  where
+  addMod curMod acc targetMod =
+    let name = unwrap targetMod
+    in if name == curMod then acc else Set.insert name acc
+  collectBind curMod acc = case _ of
+    NonRec (Binding _ _ e) -> go curMod acc e
+    Rec bs -> foldl (\a (Binding _ _ e) -> go curMod a e) acc bs
+  go curMod acc = case _ of
+    ExprVar _ (Qualified (Just targetMod) _) -> addMod curMod acc targetMod
+    ExprVar _ _ -> acc
+    ExprLit _ lit -> foldl (go curMod) acc lit
+    ExprConstructor _ _ _ _ -> acc
+    ExprAccessor _ e _ -> go curMod acc e
+    ExprUpdate _ e props -> foldl (\a (Prop _ v) -> go curMod a v) (go curMod acc e) props
+    ExprAbs _ _ body -> go curMod acc body
+    ExprApp _ f a -> go curMod (go curMod acc f) a
+    ExprTypeApp _ e _ -> go curMod acc e
+    ExprLet _ binds body -> foldl (collectBind curMod) (go curMod acc body) binds
+    ExprCase _ exprs alts -> foldl (goAlt curMod) (foldl (go curMod) acc exprs) alts
+  goAlt curMod acc (CaseAlternative _ guard) = case guard of
+    Unconditional e -> go curMod acc e
+    Guarded gs -> foldl (\a (Guard g e) -> go curMod (go curMod a g) e) acc gs
+
+identOf :: String -> String
+identOf name = fromMaybe "" (Array.last (String.split (Pattern ".") name))
+
+mergeInstantiationMaps :: InstantiationMap -> InstantiationMap -> InstantiationMap
+mergeInstantiationMaps = Map.unionWith (Map.unionWith mergeInst)
+  where
+  mergeInst :: Instantiation -> Instantiation -> Instantiation
+  mergeInst first next = first { callers = Set.union first.callers next.callers }
+
+prepareProjectedStructural
+  :: Boolean
+  -> Session
+  -> Int
+  -> Maybe String
+  -> InlineDirectiveMap
+  -> Map String String
+  -> Proof.State
+  -> String
+  -> Module Ann
+  -> Proof.ModuleProof
+  -> Proof.ModuleProof
+  -> Projection
+  -> Maybe (Set String)
+  -> Aff (Maybe PreparedCache)
+prepareProjectedStructural devMode session jobs mainModule directives sourceHashes old current source@(Module changed) previousProof currentProof projection coverage = do
+  let
+    changedName = unwrap changed.name
+    oldIndex = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
+    oldPayloads = Map.fromFoldable (map (\entry -> Tuple entry.name entry.hash) old.payloads)
+    oldBodyReads = Set.fromFoldable old.bodyReads
+    mbOldEntryRoots = map (\entries -> Map.fromFoldable (map (\e -> Tuple e.name (Set.fromFoldable e.idents)) entries)) old.entryRoots
+    liveCheck = case old.liveDecls, mbOldEntryRoots of
+      Nothing, _ -> Just { mbLiveMap: Nothing, liveExtRefs: [] }
+      Just oldLiveEntries, Just rootMap ->
+        let
+          oldLiveMap = Map.fromFoldable (map (\e -> Tuple e.name (Set.fromFoldable e.idents)) oldLiveEntries)
+          rootsM = fromMaybe Set.empty (Map.lookup changedName rootMap)
+          localLiveM = TreeShake.localLiveDecls rootsM source
+          newExtRefsM = TreeShake.moduleExternalRefs localLiveM source
+          oldExtSet = Set.fromFoldable previousProof.liveExternalRefs
+          newExtSet = Set.fromFoldable newExtRefsM
+          addedExt = Set.difference newExtSet oldExtSet
+          removedExt = Set.difference oldExtSet newExtSet
+          allForeigns =
+            if Set.isEmpty addedExt then Set.empty
+            else foldl (\acc (Module m) ->
+              foldl (\a ident -> Set.insert (unwrap m.name <> "." <> unwrap ident) a) acc (Map.keys m.foreign))
+              Set.empty projection.modules
+          addedValid = Array.all (\ref ->
+            let
+              dstMod = owner ref
+              dstIdent = identOf ref
+            in
+              Set.member dstIdent (fromMaybe Set.empty (Map.lookup dstMod oldLiveMap))
+                || Set.member ref allForeigns)
+            (Set.toUnfoldable addedExt :: Array String)
+        in
+          if Set.isEmpty removedExt && addedValid then
+            Just { mbLiveMap: Just (Map.insert changedName localLiveM oldLiveMap), liveExtRefs: newExtRefsM }
+          else Nothing
+      _, _ -> Nothing
+  case liveCheck of
+    Nothing -> pure Nothing
+    Just { mbLiveMap, liveExtRefs } -> do
+      demands <- liftEffect (Ref.new Set.empty)
+      changedInterface <- liftEffect (moduleInterface source)
+      let
+        filterLive name mod = case mbLiveMap of
+          Nothing -> mod
+          Just lm -> TreeShake.filterModuleDecls (fromMaybe Set.empty (Map.lookup name lm)) mod
+        enrich name = invalidateSourceUsageModule <<< addClassDataDeclarations <<< filterLive name
+        activeChanged = enrich changedName source
+        updatedGlobalTypes = LookupTable.overrideModule changedName (buildGlobalTypes [ source ]) projection.metadata.globalTypes
+        updatedMetadata = projection.metadata { globalTypes = updatedGlobalTypes }
+        updatedInterfaces = Map.insert changedName changedInterface projection.interfaces
+        updatedProjection = projection
+          { metadata = updatedMetadata
+          , interfaces = updatedInterfaces
+          , modules = map (\header@(Module value) -> if value.name == changed.name then Proof.compactHeader activeChanged else header) projection.modules
+          }
+        preparedSourceHashes = case mbLiveMap of
+          Just lm -> TreeShake.prunedSourceHashes lm sourceHashes
+          Nothing -> sourceHashes
+        encodedLiveDecls = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) mbLiveMap
+      if devMode then do
+        let
+          materialize name = do
+            loaded <- map (enrich name) <$> readSource session sourceHashes name
+            pure loaded
+          preparedModules = map (\header@(Module value) -> if value.name == changed.name then activeChanged else header) projection.modules
+          updatedCurrentProof = currentProof { liveExternalRefs = liveExtRefs }
+          prepared =
+            { directives, modules: preparedModules, metadata: updatedMetadata, exportedGlobalTypes: Nothing, metadataUnchanged: true
+            , metadataDemands: Just (\keys -> Ref.modify_ (Set.union keys) demands)
+            , mainModules: case mainModule of
+                Just name -> [ name ]
+                Nothing -> projection.mainModules
+            , sources: map (\(Module value) -> { name: unwrap value.name, path: value.path, hasForeign: not (Map.isEmpty value.foreign) }) (Array.fromFoldable projection.modules)
+            , frozenFfi: Nothing
+            , devMode, sourceHashes: preparedSourceHashes
+            }
+          proof = old
+            { snapshot = current
+            , sources = map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable sourceHashes :: Array _)
+            , modules = map (\entry -> if entry.name == changedName then updatedCurrentProof else entry) old.modules
+            , liveDecls = encodedLiveDecls
+            }
+        pure $ Just
+          { prepared, devMode, sourceHashes, sourceModules: updatedProjection.modules, sourceInterfaces: updatedInterfaces
+          , compactSourceDelta: Just changedName
+          , mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty, rawSpecs: Map.empty, missedSpecs: Map.empty }
+          , reusable: Set.delete changedName (Map.keys sourceHashes)
+          , proof: Just proof, metadataDemandKeys: Just demands, metadataCoverage: coverage
+          , metadataProjection: Just updatedProjection, projectionDirty: true, updatedPayloads: Map.empty, materialize: Just materialize, liveDecls: mbLiveMap, entryRoots: mbOldEntryRoots
+          }
+      else do
+        -- Release structural delta + delta monomorphization
+        rawSources <- liftEffect (Ref.new (Map.singleton changedName source))
+        sources <- liftEffect (Ref.new (Map.singleton changedName activeChanged))
+        let
+          load name = do
+            available <- liftEffect (Ref.read sources)
+            case Map.lookup name available of
+              Just value -> pure (Just value)
+              Nothing -> do
+                raw <- readSource session sourceHashes name
+                case raw of
+                  Just orig -> do
+                    let enriched = enrich name orig
+                    liftEffect do
+                      Ref.modify_ (Map.insert name orig) rawSources
+                      Ref.modify_ (Map.insert name enriched) sources
+                    pure (Just enriched)
+                  Nothing -> pure Nothing
+          loadSet names = do
+            available <- liftEffect (Ref.read sources)
+            let pending = Set.filter (\n -> Map.member n sourceHashes && not (Map.member n available)) names
+            loaded <- traverse load (Set.toUnfoldable pending :: Array String)
+            pure (Array.all isJust loaded)
+          inIndex idx qualName specKey = case Map.lookup qualName idx of
+            Just keys -> Set.member (Wire.hash specKey) keys
+            Nothing -> false
+        -- Load modules directly referenced by the edited module so collectInstantiations has exact bAnn.type
+        okRefs <- loadSet (referencedModules activeChanged)
+        if not okRefs then pure Nothing
+        else do
+          available0 <- liftEffect (Ref.read sources)
+          let
+            ast0 = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values available0)))
+            rawM = collectInstantiations ast0 Map.empty activeChanged
+            curRawKeys = rawSpecHashesForInstantiations ast0 rawM
+            oldRawSet = Set.fromFoldable previousProof.rawSpecs
+            curRawSet = Set.fromFoldable curRawKeys
+            removed = Set.difference oldRawSet curRawSet
+            removedSafe =
+              if Set.isEmpty removed then true
+              else
+                let otherRaw = foldl (\acc mp -> if mp.name == changedName then acc else foldl (flip Set.insert) acc mp.rawSpecs) Set.empty old.modules
+                in Set.isEmpty (Set.difference removed otherRaw)
+          if not removedSafe then pure Nothing
+          else do
+            let
+              newKeyCandidates = Set.difference curRawSet oldRawSet
+              added =
+                if Set.isEmpty newKeyCandidates then Map.empty
+                else
+                  let
+                    allOldRaw = foldl (\acc mp -> foldl (flip Set.insert) acc mp.rawSpecs) Set.empty old.modules
+                  in
+                    Map.mapMaybeWithKey (\qualName typeMap ->
+                      if not (Map.member qualName ast0) then Nothing
+                      else
+                        let
+                          kept = Map.mapMaybeWithKey (\specKey info ->
+                            if hasUninstantiatedTypeVars info.instType
+                              || inIndex oldIndex qualName specKey
+                              || Set.member (Wire.hash (qualName <> "\x00" <> specKey)) allOldRaw
+                              then Nothing
+                            else Just info) typeMap
+                        in if Map.isEmpty kept then Nothing else Just kept) rawM
+              runDeltaTransitive initial = go initial
+                where
+                go currentInsts = do
+                  avail <- liftEffect (Ref.read sources)
+                  if Map.size avail > 256 then pure Nothing
+                  else do
+                    let ownerMods = Set.map owner (Map.keys currentInsts)
+                    ok1 <- loadSet ownerMods
+                    if not ok1 then pure Nothing
+                    else do
+                      avail1 <- liftEffect (Ref.read sources)
+                      let ownerRefs = foldl (\acc mn -> case Map.lookup mn avail1 of
+                            Just m -> Set.union acc (referencedModules m)
+                            Nothing -> acc) Set.empty ownerMods
+                      ok2 <- loadSet ownerRefs
+                      if not ok2 then pure Nothing
+                      else do
+                        avail2 <- liftEffect (Ref.read sources)
+                        if Map.size avail2 > 256 then pure Nothing
+                        else do
+                          let
+                            ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values avail2)))
+                            isElig qualName = case Map.lookup (owner qualName) avail2 of
+                              Just mod -> isEligibleInModule mod qualName
+                              Nothing -> false
+                          collected <- transitiveCollectEligibleWithReads isElig (runPreparationJobs jobs) ast currentInsts
+                          let
+                            extraMods = Set.union (Set.map owner collected.bodyReads) (Set.map owner (Map.keys collected.instantiations))
+                            pending = Set.filter (\n -> Map.member n sourceHashes && not (Map.member n avail2)) extraMods
+                          if Set.isEmpty pending then
+                            pure (Just { instantiations: collected.instantiations, bodyReads: collected.bodyReads, isElig })
+                          else do
+                            ok3 <- loadSet pending
+                            if ok3 then go collected.instantiations else pure Nothing
+            deltaOutcome <-
+              if Map.isEmpty added then
+                pure (Just { newEligible: Map.empty, deltaReads: Set.empty })
+              else if Map.isEmpty oldIndex then
+                -- If the previous build had zero specializations, unchanged modules
+                -- skipped missedSpec tracking; fall back to full preparation.
+                pure Nothing
+              else do
+                res <- runDeltaTransitive added
+                pure do
+                  { instantiations: collectedInsts, bodyReads: deltaReads, isElig } <- res
+                  let
+                    newEligible = Map.mapMaybeWithKey (\qualName typeMap ->
+                      if not (isElig qualName) then Nothing
+                      else
+                        let
+                          kept = Map.mapMaybeWithKey (\specKey info ->
+                            if hasUninstantiatedTypeVars info.instType || inIndex oldIndex qualName specKey
+                              then Nothing
+                            else Just info) typeMap
+                        in if Map.isEmpty kept then Nothing else Just kept) collectedInsts
+                  Just { newEligible, deltaReads }
+            case deltaOutcome of
+              Nothing -> pure Nothing
+              Just { newEligible, deltaReads } -> do
+                let
+                  newSpecHashes = Set.fromFoldable (foldlWithIndex (\qualName acc typeMap ->
+                    foldlWithIndex (\specKey inner _ -> Set.insert (Wire.hash (qualName <> "\x00" <> specKey)) inner) acc typeMap) Set.empty newEligible)
+                  missedHitModules =
+                    if Set.isEmpty newSpecHashes then []
+                    else Array.mapMaybe (\mp ->
+                      if mp.name == changedName then Nothing
+                      else if Array.any (\h -> Set.member h newSpecHashes) mp.missedSpecs then Just mp.name
+                      else Nothing) old.modules
+                if Array.length missedHitModules > 16 then pure Nothing
+                else do
+                  let
+                    newOwners = Set.map owner (Map.keys newEligible)
+                    affectedSet = Set.unions [ Set.singleton changedName, newOwners, Set.fromFoldable missedHitModules ]
+                    updatedIndex = foldlWithIndex (\qualName idx typeMap ->
+                      let addedKeys = Set.map Wire.hash (Map.keys typeMap)
+                      in Map.alter (\prev -> Just (Set.union addedKeys (fromMaybe Set.empty prev))) qualName idx) oldIndex newEligible
+                    newByOwner = foldlWithIndex (\qualName acc typeMap ->
+                      Map.insertWith mergeInstantiationMaps (owner qualName) (Map.singleton qualName typeMap) acc) Map.empty newEligible
+                  okAff <- loadSet affectedSet
+                  if not okAff then pure Nothing
+                  else do
+                    -- Build updated own-instantiation maps for affected modules
+                    ownPairs <- traverse (\name -> do
+                      baseOwn <- readOwn session.cacheRoot oldIndex oldPayloads name
+                      let extraOwn = fromMaybe Map.empty (Map.lookup name newByOwner)
+                      pure (map (\b -> Tuple name (mergeInstantiationMaps extraOwn b)) baseOwn))
+                      (Set.toUnfoldable affectedSet :: Array String)
+                    case traverse identity ownPairs of
+                      Nothing -> pure Nothing
+                      Just ownList -> do
+                        let
+                          ownByAffected = Map.fromFoldable ownList
+                          updatedPayloads = Map.filterKeys (\name -> Set.member name newOwners) ownByAffected
+                          rewriteAffected own actual = do
+                            avail <- liftEffect (Ref.read sources)
+                            let
+                              ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values avail)))
+                              isElig qualName = case Map.lookup (owner qualName) avail of
+                                Just mod -> isEligibleInModule mod qualName
+                                Nothing -> false
+                              res = trackMissedLookup isElig ast (hashedLookup updatedIndex) own actual
+                              pending = Set.filter (\n -> Map.member n sourceHashes && not (Map.member n avail)) (Set.map owner res.bodyReads)
+                            if Set.isEmpty pending then pure (Just res)
+                            else do
+                              ok <- loadSet pending
+                              if ok then rewriteAffected own actual else pure Nothing
+                        rewrittenAffected <- traverse (\name -> do
+                          mod <- load name
+                          let own = fromMaybe Map.empty (Map.lookup name ownByAffected)
+                          case mod of
+                            Nothing -> pure Nothing
+                            Just actual ->
+                              if Map.isEmpty updatedIndex then
+                                pure (Just (Tuple name { mod: actual, bodyReads: Set.empty, missed: [] }))
+                              else
+                                map (Tuple name) <$> rewriteAffected own actual)
+                          (Set.toUnfoldable affectedSet :: Array String)
+                        case traverse identity rewrittenAffected of
+                          Nothing -> pure Nothing
+                          Just affResults -> do
+                            -- Fixed-point closure self-check when Case 4B ran: verify no
+                            -- affected rewritten module exposes an unindexed eligible spec.
+                            availFinal <- liftEffect (Ref.read sources)
+                            let
+                              astFinal = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values availFinal)))
+                              isEligFinal qualName = case Map.lookup (owner qualName) availFinal of
+                                Just mod -> isEligibleInModule mod qualName
+                                Nothing -> false
+                              closureOK =
+                                if Map.isEmpty newEligible then true
+                                else Array.all (\(Tuple _ res) ->
+                                  let
+                                    postRaw = collectInstantiations astFinal Map.empty res.mod
+                                  in
+                                    foldlWithIndex (\qualName ok typeMap ->
+                                      ok && (if not (isEligFinal qualName) then true
+                                        else foldlWithIndex (\specKey ok2 info ->
+                                          ok2 && (hasUninstantiatedTypeVars info.instType || inIndex updatedIndex qualName specKey)) true typeMap))
+                                      true postRaw) affResults
+                            if not closureOK then pure Nothing
+                            else do
+                              let
+                                affPreparedMap = Map.fromFoldable (map (\(Tuple name res) -> Tuple name res.mod) affResults)
+                                affMissedMap = Map.fromFoldable (map (\(Tuple name res) -> Tuple name res.missed) affResults)
+                                allNewReads = foldl (\acc (Tuple _ res) -> Set.union acc res.bodyReads) deltaReads affResults
+                                combinedBodyReads = Set.union oldBodyReads allNewReads
+                                newlyAddedReads = Set.difference combinedBodyReads oldBodyReads
+                                newWatched = Set.union combinedBodyReads (Set.fromFoldable (Map.keys updatedIndex))
+                                newlyWatched = Set.difference newWatched (Set.union oldBodyReads (Set.fromFoldable (map _.name old.index)))
+                              -- Ensure every newly watched binding owner is loaded so its binding hash enters proof.json
+                              let newlyWatchedOwners = Set.filter (\n -> Map.member n sourceHashes) (Set.map owner newlyWatched)
+                              okWatch <- loadSet newlyWatchedOwners
+                              if not okWatch then pure Nothing
+                              else do
+                                rawMap <- liftEffect (Ref.read rawSources)
+                                extraBindingHashes <- liftEffect $
+                                  if Set.isEmpty newlyWatched then pure Map.empty
+                                  else do
+                                    pairs <- traverse (\ownerMod -> case Map.lookup ownerMod rawMap of
+                                      Just origMod -> Tuple ownerMod <$> Proof.hashModuleBindings newlyWatched origMod
+                                      Nothing -> pure (Tuple ownerMod [])) (Set.toUnfoldable newlyWatchedOwners :: Array String)
+                                    pure (Map.fromFoldable pairs)
+                                updatedChangedBindings <- liftEffect $
+                                  if Set.isEmpty newlyAddedReads && Map.isEmpty newEligible then pure currentProof.bindings
+                                  else Proof.hashModuleBindings newWatched source
+                                let
+                                  mergeBindings existing addedB =
+                                    let existingMap = Map.fromFoldable (map (\b -> Tuple b.name b.hash) existing)
+                                        mergedMap = foldl (\m b -> Map.insert b.name b.hash m) existingMap addedB
+                                    in map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable mergedMap :: Array _)
+                                  updatedProofModules = map (\entry ->
+                                    if entry.name == changedName then
+                                      currentProof
+                                        { bindings = updatedChangedBindings
+                                        , rawSpecs = curRawKeys
+                                        , missedSpecs = fromMaybe [] (Map.lookup changedName affMissedMap)
+                                        , liveExternalRefs = liveExtRefs
+                                        }
+                                    else
+                                      let
+                                        e1 = case Map.lookup entry.name extraBindingHashes of
+                                          Just extra | not (Array.null extra) -> entry { bindings = mergeBindings entry.bindings extra }
+                                          _ -> entry
+                                        e2 = case Map.lookup entry.name affMissedMap of
+                                          Just missed -> e1 { missedSpecs = missed }
+                                          Nothing -> e1
+                                      in e2) old.modules
+                                  rewriteReusable own actual = do
+                                    avail <- liftEffect (Ref.read sources)
+                                    let
+                                      ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap (List.fromFoldable (Map.values avail)))
+                                      Tuple result reads = monomorphizeWithReads ast (hashedLookup updatedIndex) own actual
+                                      pending = Set.filter (\n -> Map.member n sourceHashes && not (Map.member n avail)) (Set.map owner reads)
+                                    if not (Set.isEmpty (Set.difference reads combinedBodyReads)) then pure Nothing
+                                    else if Set.isEmpty pending then pure (Just result)
+                                    else do
+                                      ok <- loadSet pending
+                                      if ok then rewriteReusable own actual else pure Nothing
+                                  materialize name = case Map.lookup name affPreparedMap of
+                                    Just ready -> pure (Just ready)
+                                    Nothing -> do
+                                      actual <- load name
+                                      own <- readOwn session.cacheRoot updatedIndex oldPayloads name
+                                      case actual, own of
+                                        Just value, Just instantiations ->
+                                          if Map.isEmpty updatedIndex then pure (Just value) else rewriteReusable instantiations value
+                                        _, _ -> pure Nothing
+                                  preparedModules = map (\header@(Module value) ->
+                                    fromMaybe header (Map.lookup (unwrap value.name) affPreparedMap)) projection.modules
+                                  updatedIndexEntries = map (\(Tuple name keys) -> { name, keys: Set.toUnfoldable keys }) (Map.toUnfoldable updatedIndex :: Array _)
+                                  prepared =
+                                    { directives, modules: preparedModules, metadata: updatedMetadata, exportedGlobalTypes: Nothing, metadataUnchanged: true
+                                    , metadataDemands: Just (\keys -> Ref.modify_ (Set.union keys) demands)
+                                    , mainModules: case mainModule of
+                                        Just name -> [ name ]
+                                        Nothing -> projection.mainModules
+                                    , sources: map (\(Module value) -> { name: unwrap value.name, path: value.path, hasForeign: not (Map.isEmpty value.foreign) }) (Array.fromFoldable projection.modules)
+                                    , frozenFfi: Nothing
+                                    , devMode, sourceHashes: preparedSourceHashes
+                                    }
+                                  proof = old
+                                    { snapshot = current
+                                    , sources = map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable sourceHashes :: Array _)
+                                    , modules = updatedProofModules
+                                    , index = updatedIndexEntries
+                                    , bodyReads = Set.toUnfoldable combinedBodyReads
+                                    , liveDecls = encodedLiveDecls
+                                    }
+                                pure $ Just
+                                  { prepared, devMode, sourceHashes, sourceModules: updatedProjection.modules, sourceInterfaces: updatedInterfaces
+                                  , compactSourceDelta: Just changedName
+                                  , mono: { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: combinedBodyReads, rawSpecs: Map.empty, missedSpecs: Map.empty }
+                                  , reusable: Set.difference (Map.keys sourceHashes) affectedSet
+                                  , proof: Just proof, metadataDemandKeys: Just demands, metadataCoverage: coverage
+                                  , metadataProjection: Just updatedProjection, projectionDirty: true, updatedPayloads, materialize: Just materialize, liveDecls: mbLiveMap, entryRoots: mbOldEntryRoots
+                                  }
 
 -- Canonical specialization keys can contain very large nested type names.
 -- Hash their complete strings with the same SHA-256 used by cache fingerprints.
@@ -363,53 +884,109 @@ publishPersistentImpl session jobs cache = do
     Just snapshot -> do
       void $ attempt (FS.mkdir (directory session.cacheRoot))
       directives <- liftEffect (Wire.hash <$> Wire.write cache.prepared.directives)
+      previousProof <- case cache.proof of
+        Just _ -> pure Nothing
+        Nothing -> readProof session.cacheRoot
       reusable <- case cache.proof of
         Just proof -> pure (Just proof)
-        Nothing -> do
-          previous <- readProof session.cacheRoot
-          case previous of
-            Just proof | proof.schema == 5 && proof.snapshot == snapshot
-              && validFragmentDigests session.count proof.projection
-              && proof.context == session.context && proof.directives == directives -> do
-                valid <- Array.all identity <$> traverse (\entry -> do
-                  text <- hush <$> attempt (FS.readTextFile UTF8 (payloadPath session.cacheRoot entry.hash))
-                  pure (map Wire.hash text == Just entry.hash)) (proof.payloads <> map (\hash -> { name: "projection", hash }) proof.projection)
-                pure (if valid then Just proof else Nothing)
-            _ -> pure Nothing
+        Nothing -> case previousProof of
+          Just proof | proof.schema == proofSchema && proof.snapshot == snapshot
+            && validFragmentDigests session.count proof.projection
+            && proof.context == session.context && proof.directives == directives -> do
+              valid <- Array.all identity <$> traverse (\entry -> do
+                text <- hush <$> attempt (FS.readTextFile UTF8 (payloadPath session.cacheRoot entry.hash))
+                pure (map Wire.hash text == Just entry.hash)) (proof.payloads <> map (\hash -> { name: "projection", hash }) proof.projection)
+              pure (if valid then Just proof else Nothing)
+          _ -> pure Nothing
       state <- case reusable of
-        Just proof -> pure (proof { snapshot = snapshot })
+        Just proof -> do
+          payloads' <-
+            if Map.isEmpty cache.updatedPayloads then pure proof.payloads
+            else do
+              written <- mapPreparationJobs jobs (\(Tuple name values) -> do
+                encoded <- liftEffect (Wire.write (map (map normalizeInstantiation) values))
+                let hash = Wire.hash encoded
+                writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
+                pure { name, hash }) (Map.toUnfoldable cache.updatedPayloads :: Array _)
+              let
+                merged = foldl (\m entry -> Map.insert entry.name entry.hash m)
+                  (Map.fromFoldable (map (\e -> Tuple e.name e.hash) proof.payloads))
+                  written
+              pure (map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable merged :: Array _))
+          Tuple projection' capsule' <-
+            if not cache.projectionDirty then pure (Tuple proof.projection proof.capsule)
+            else case cache.metadataProjection of
+              Nothing -> pure (Tuple proof.projection proof.capsule)
+              Just proj -> do
+                fragments <- Metrics.measure "prepare projection fragments" \_ ->
+                  mapPreparationJobs jobs (\fragment -> do
+                    encoded <- liftEffect (Wire.write fragment)
+                    let hash = Wire.hash encoded
+                    writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
+                    pure hash) (Projection.split proj)
+                pure (Tuple fragments Nothing)
+          pure (proof { snapshot = snapshot, payloads = payloads', projection = projection', capsule = capsule' })
         Nothing -> do
+          let
+            index = map (\(Tuple name values) -> { name, keys: map Wire.hash (Set.toUnfoldable (Map.keys values) :: Array String) }) (Map.toUnfoldable cache.mono.instantiations :: Array _)
+            watched = Set.union cache.mono.bodyReads (Set.fromFoldable (map _.name index))
+            prevWatched = case previousProof of
+              Just prev -> Set.union (Set.fromFoldable prev.bodyReads) (Set.fromFoldable (map _.name prev.index))
+              Nothing -> Set.empty
+            prevSources = case previousProof of
+              Just prev | prev.schema == proofSchema && prevWatched == watched ->
+                Map.fromFoldable (map (\e -> Tuple e.name e.hash) prev.sources)
+              _ -> Map.empty
+            prevModuleProofs = case previousProof of
+              Just prev | prev.schema == proofSchema && prevWatched == watched ->
+                Map.fromFoldable (map (\m -> Tuple m.name m) prev.modules)
+              _ -> Map.empty
+            liveExtFor name mod = case cache.liveDecls of
+              Nothing -> []
+              Just lm -> TreeShake.moduleExternalRefs (fromMaybe Set.empty (Map.lookup name lm)) mod
           -- Each proof owns its Wire encoder state. Join in source order before
           -- publishing any object, using the same bounded preparation workers.
           modules <- Metrics.measure "prepare source proofs" \_ ->
-            mapPreparationJobs jobs (liftEffect <<< Proof.moduleProofWithReads cache.mono.bodyReads)
+            mapPreparationJobs jobs (\mod@(Module m) ->
+              let
+                name = unwrap m.name
+                curRaw = fromMaybe [] (Map.lookup name cache.mono.rawSpecs)
+                curMissed = fromMaybe [] (Map.lookup name cache.mono.missedSpecs)
+                curLiveExt = liveExtFor name mod
+              in case Map.lookup name prevSources, Map.lookup name cache.sourceHashes, Map.lookup name prevModuleProofs of
+                Just oldH, Just curH, Just savedProof
+                  | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed && savedProof.liveExternalRefs == curLiveExt ->
+                      pure savedProof
+                _, _, _ -> liftEffect (Proof.moduleProofFull watched curRaw curMissed curLiveExt mod))
               (Array.fromFoldable cache.sourceModules)
           let
-            index = map (\(Tuple name values) -> { name, keys: map Wire.hash (Set.toUnfoldable (Map.keys values) :: Array String) }) (Map.toUnfoldable cache.mono.instantiations :: Array _)
             grouped = foldl
               (\groups (Tuple name values) -> Map.insertWith Map.union (owner name) (Map.singleton name values) groups)
               Map.empty (Map.toUnfoldable cache.mono.instantiations :: Array _)
-          payloads <- Metrics.measure "prepare specialization payloads" \_ -> traverse (\(Tuple name values) -> do
+          payloads <- Metrics.measure "prepare specialization payloads" \_ -> mapPreparationJobs jobs (\(Tuple name values) -> do
             encoded <- liftEffect (Wire.write (map (map normalizeInstantiation) values))
             let hash = Wire.hash encoded
-            writeAtomic session.stage (payloadPath session.cacheRoot hash) encoded
+            writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure { name, hash }) (Map.toUnfoldable grouped :: Array _)
           interfaces <- Metrics.measure "prepare source interfaces" \_ ->
             liftEffect (Map.fromFoldable <$> traverse (\mod@(Module value) -> Tuple (unwrap value.name) <$> moduleInterface mod) (Array.fromFoldable cache.sourceModules))
-          projection <- Metrics.measure "prepare projection fragments" \_ -> traverse (\fragment -> do
+          projection <- Metrics.measure "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
             encoded <- liftEffect (Wire.write fragment)
             let hash = Wire.hash encoded
-            writeAtomic session.stage (payloadPath session.cacheRoot hash) encoded
+            writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure hash) (Projection.split
               { modules: map Proof.compactHeader cache.prepared.modules
               , metadata: cache.prepared.metadata
               , interfaces
               , mainModules: selectMainModules Nothing (Array.fromFoldable cache.sourceModules)
               })
+          let
+            encodedLiveDecls = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) cache.liveDecls
+            encodedEntryRoots = map (\rm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable rm :: Array _)) cache.entryRoots
           pure
-            { schema: 5, context: session.context, directives, snapshot
+            { schema: proofSchema, context: session.context, directives, snapshot
             , sources: map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable cache.sourceHashes :: Array _)
-            , modules, index, payloads, projection, capsule: Nothing, bodyReads: Set.toUnfoldable cache.mono.bodyReads
+            , modules, index, payloads, projection, capsule: Nothing, liveDecls: encodedLiveDecls, entryRoots: encodedEntryRoots, bodyReads: Set.toUnfoldable cache.mono.bodyReads
             }
       withCapsule <- publishCapsule session jobs cache state
       let payload = stringify (encodeJson withCapsule)
@@ -423,9 +1000,9 @@ publishCapsule session jobs cache state = case cache.metadataDemandKeys, cache.m
   Just reference, Just projection -> do
     requested <- liftEffect (Ref.read reference)
     let coverage = Set.union requested (fromMaybe Set.empty cache.metadataCoverage)
-    if Set.isEmpty requested || (case cache.metadataCoverage of
+    if Set.isEmpty coverage || (not cache.projectionDirty && (Set.isEmpty requested || case cache.metadataCoverage of
       Just known -> Set.isEmpty (Set.difference requested known)
-      Nothing -> false) then pure state
+      Nothing -> false)) then pure state
     else do
       -- Join all encoders before writing any object or publishing its proof.
       -- Wire's mutable encoder state belongs to each independent invocation.

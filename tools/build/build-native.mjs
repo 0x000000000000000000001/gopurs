@@ -28,12 +28,13 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log(
-    "Usage: npm run build:native -- [--keep-workspace]\nBuild a native compiler using the Node backend and pinned Go library sources from local checkouts.\nGOPURS_PURS=/absolute/path/to/typed/purs overrides discovery of the local compiler fork.\nGOPURS_PBO_DIR selects a local backend optimizer for both the Node seed and native compiler.\nGOPURS_LIBRARY_ROOT selects development library sources instead of the manifest pins.",
+    "Usage: npm run build:native -- [--keep-workspace] [--self-host]\nBuild a native compiler using the Node backend (or an existing native binary with --self-host) and pinned Go library sources from local checkouts.\nGOPURS_PURS=/absolute/path/to/typed/purs overrides discovery of the local compiler fork.\nGOPURS_PBO_DIR selects a local backend optimizer for both the Node seed and native compiler.\nGOPURS_LIBRARY_ROOT selects development library sources instead of the manifest pins.\nGOPURS_BOOTSTRAP_HOST=native selects an existing bin/gopurs-native for Go code generation.\nGOPURS_BOOTSTRAP_WORKSPACE=/path/to/dir reuses a persistent bootstrap workspace.",
   );
   process.exit(0);
 }
-if (args.some((arg) => arg !== "--keep-workspace")) {
-  console.error(`Unknown option: ${args.find((arg) => arg !== "--keep-workspace")}`);
+const allowedFlags = new Set(["--keep-workspace", "--self-host"]);
+if (args.some((arg) => !allowedFlags.has(arg))) {
+  console.error(`Unknown option: ${args.find((arg) => !allowedFlags.has(arg))}`);
   process.exit(1);
 }
 
@@ -51,13 +52,16 @@ function publishNativeBinary(binary, destination) {
   }
 }
 
-async function buildNative({ keepWorkspace }) {
+async function buildNative({ keepWorkspace, selfHost }) {
   const commands = new CommandRunner();
   const environment = {
     ...process.env,
     PATH: [join(root, "node_modules/.bin"), dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
     GOWORK: "off",
   };
+  const persistentWorkspace = process.env.GOPURS_BOOTSTRAP_WORKSPACE || "";
+  const useNativeHost = (selfHost || process.env.GOPURS_BOOTSTRAP_HOST === "native")
+    && existsSync(join(root, "bin/gopurs-native"));
   let workspace;
   let stage = "prepare";
 
@@ -83,7 +87,15 @@ async function buildNative({ keepWorkspace }) {
     }
     const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
     // Record the workspace before populating it, so setup failures retain its path.
-    workspace = mkdtempSync(join(tmpdir(), "gopurs-native-build-"));
+    if (persistentWorkspace) {
+      workspace = persistentWorkspace;
+      mkdirSync(workspace, { recursive: true });
+      rmSync(join(workspace, ".spago", "bootstrap-libraries"), { recursive: true, force: true });
+      rmSync(join(workspace, "typed-bin"), { recursive: true, force: true });
+      rmSync(join(workspace, "src"), { recursive: true, force: true });
+    } else {
+      workspace = mkdtempSync(join(tmpdir(), "gopurs-native-build-"));
+    }
     const libraryRoot = prepareNativeGoLibraries(root, workspace);
     const config = nativeWorkspaceConfig(root, { libraryRoot });
     writeFileSync(join(workspace, "spago.yaml"), config);
@@ -96,7 +108,9 @@ async function buildNative({ keepWorkspace }) {
     console.log(`Native bootstrap workspace: ${workspace}`);
     console.log(`TAST compiler: ${compiler}`);
 
-    if (process.env.GOPURS_PBO_DIR) {
+    if (useNativeHost) {
+      await runStage("node-runtime", "npm", ["run", "build:runtime"], { cwd: root });
+    } else if (process.env.GOPURS_PBO_DIR) {
       // Spago excludes .spago from workspace discovery, so this JS package
       // cannot become a duplicate package in the parent TAST build.
       const nodeWorkspace = join(workspace, ".spago", "node-bootstrap");
@@ -136,12 +150,21 @@ async function buildNative({ keepWorkspace }) {
     await runStage("native-parser", process.execPath, [join(root, "tools/build/prepare-native-output.mjs"), output], {
       cwd: root,
     });
-    await runStage(
-      "generate-go",
-      process.execPath,
-      ["--stack-size=65536", join(root, "bin/gopurs.js"), "--main", "Main"],
-      { cwd: workspace },
-    );
+    const generateEnv = {
+      ...environment,
+      GOPURS_GO_PACKAGES: environment.GOPURS_GO_PACKAGES ?? "1",
+      GOPURS_GO_PACKAGE_OVERLAY: environment.GOPURS_GO_PACKAGE_OVERLAY ?? "1",
+    };
+    if (useNativeHost) {
+      await runStage("generate-go", join(root, "bin/gopurs"), ["--main", "Main"], { cwd: workspace, env: generateEnv });
+    } else {
+      await runStage(
+        "generate-go",
+        process.execPath,
+        ["--stack-size=65536", join(root, "bin/gopurs.js"), "--main", "Main"],
+        { cwd: workspace, env: generateEnv },
+      );
+    }
     // Use the same effective library root as the TAST workspace: pinned
     // snapshots by default, development ports only when explicitly selected.
     // Run after generation so its go.mod cannot overwrite the prepared pins.
@@ -156,14 +179,14 @@ async function buildNative({ keepWorkspace }) {
         [join(root, "tools/library-go-dependencies.mjs"), output, ...dependencyPorts], { cwd: root });
     }
     const binary = join(workspace, "gopurs-native");
-    await runStage("go-build", "go", ["build", "-trimpath", "-o", binary, "./main/main.go"], { cwd: output });
+    await runStage("go-build", "go", ["build", "-trimpath", "-ldflags=-s -w", "-o", binary, "./main"], { cwd: output });
 
     commands.checkInterrupted();
     stage = "publish binary";
     const destination = join(root, "bin/gopurs-native");
     publishNativeBinary(binary, destination);
     console.log(`Built ${destination}`);
-    if (keepWorkspace) console.log(`Workspace retained: ${workspace}`);
+    if (keepWorkspace || persistentWorkspace) console.log(`Workspace retained: ${workspace}`);
     else rmSync(workspace, { recursive: true, force: true });
   } catch (error) {
     console.error(`Native bootstrap failed during ${stage}: ${error.message}`);
@@ -175,4 +198,4 @@ async function buildNative({ keepWorkspace }) {
   }
 }
 
-await buildNative({ keepWorkspace: args.includes("--keep-workspace") });
+await buildNative({ keepWorkspace: args.includes("--keep-workspace"), selfHost: args.includes("--self-host") });

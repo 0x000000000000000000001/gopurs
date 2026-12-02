@@ -13,7 +13,7 @@ func cacheDirectory(spec Spec) string {
 		// Keep the earlier policy in the development namespace too. Its
 		// version remains part of the build/module keys, so it cannot reuse
 		// results produced by the current policy.
-		if option.Name == "optimization-profile" && (option.Value == "dev-v1" || option.Value == "dev-v2" || option.Value == "dev-v3" || option.Value == "dev-v4" || option.Value == "dev-v5") {
+		if option.Name == "optimization-profile" && (option.Value == "dev-v1" || option.Value == "dev-v2" || option.Value == "dev-v3" || option.Value == "dev-v4" || option.Value == "dev-v5" || option.Value == "dev-v6") {
 			return filepath.Join(root, "profiles", "dev")
 		}
 	}

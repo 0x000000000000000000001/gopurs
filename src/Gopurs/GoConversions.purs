@@ -18,8 +18,10 @@ import Data.Traversable (sequence)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref (Ref)
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState)
-import Gopurs.GoAst (rawGo, GoExpr(..), GoDecl, GoType(..), StructPointer, goTypeToStr, structPointer, recordFieldName)
+import Gopurs.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..), StructPointer, goTypeToStr, structPointer, recordFieldName)
 import Gopurs.GoConversions.NativeAdts (UnboxedADT, unboxableADTs, getUnboxedADT, adtPayloadTypes, workerResultType) as NativeAdts
 import Gopurs.GoConversions.NativeAdts (slotType, zeroGoExpr)
 import Gopurs.GoConversions.Rebox as Rebox
@@ -181,7 +183,7 @@ boxNativeExpr _ _ expr TypeFloat64 = GoCall (GoSelector (GoVar "gopurs_runtime")
 boxNativeExpr _ _ expr TypeString = boxStringExpr expr
 boxNativeExpr _ _ expr TypeBool = GoCall (GoSelector (GoVar "gopurs_runtime") "Bool") [ expr ]
 boxNativeExpr _ _ expr (TypeStructPointer { baseStructName }) = GoBoxStructPointer (hashString baseStructName) expr
-boxNativeExpr stateRef moduleName expr (TypeRecord fields) = boxRecord (boxGoExpr stateRef moduleName) expr fields
+boxNativeExpr stateRef moduleName expr (TypeRecord fields) = boxRecord stateRef moduleName (boxGoExpr stateRef moduleName) expr fields
 boxNativeExpr _ _ expr (TypeInterface _) = expr
 boxNativeExpr _ _ expr (TypeNamed _) = GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ expr ]
 boxNativeExpr _ _ expr (TypePointer _) = GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ expr ]
@@ -236,7 +238,7 @@ unboxGoExpr stateRef moduleName expr currentType desiredType
 unboxValue :: Ref CodegenState -> String -> GoExpr -> GoType -> GoExpr
 unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeValue -> expr
-  TypeRecord fields -> unboxRecord (coerceGoExpr stateRef moduleName) expr fields
+  TypeRecord fields -> unboxRecord stateRef moduleName (coerceGoExpr stateRef moduleName) expr fields
   TypeInt64 -> GoSelector expr "IntVal"
   TypeFloat64 -> GoCall (GoSelector expr "FloatVal") []
   TypeString -> GoCall (GoSelector expr "StrVal") []
@@ -309,10 +311,23 @@ boxIntArray expression = case expression of
   GoCall copier [ source ] | copier == copyIntArray -> GoBoxIntArray source
   _ -> GoBoxIntArray expression
 
+containsGenericParam :: GoType -> Boolean
+containsGenericParam = case _ of
+  TypeGenericParam _ -> true
+  TypeStructPointer { typeArgs } -> Array.any containsGenericParam typeArgs
+  TypeRecord fields -> Array.any (\(Tuple _ t) -> containsGenericParam t) fields
+  TypePointer inner -> containsGenericParam inner
+  TypeNativeArray inner -> containsGenericParam inner
+  TypeFunc args ret -> Array.any containsGenericParam args || containsGenericParam ret
+  TypeResults types -> Array.any containsGenericParam types
+  TypeStructValue _ fields -> Array.any containsGenericParam fields
+  _ -> false
+
 -- Records and arrays capture their operand once, then adapt fields/elements in
--- source order. These callbacks can register Rebox dependencies recursively.
-boxRecord :: (GoExpr -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
-boxRecord boxField expr fields =
+-- source order. Concrete records (>= 2 fields) hoist into deduplicated module
+-- helpers so Go compiles each shape once instead of duplicating giant IIFEs.
+boxRecordBody :: (GoExpr -> GoType -> GoExpr) -> Array (Tuple String GoType) -> String
+boxRecordBody boxField fields =
   let
     keys = map (\(Tuple key _) -> key) fields
     keysStr = String.joinWith ", " (map (printGoExpr <<< GoString) keys)
@@ -322,7 +337,21 @@ boxRecord boxField expr fields =
       size | size <= 5 -> "gopurs_runtime.RecordDict" <> show size <> "(" <> keysStr <> ", " <> valsStr <> ")"
       _ -> "gopurs_runtime.RecordDictInterned([]string{" <> keysStr <> "}, []gopurs_runtime.Value{" <> valsStr <> "})"
   in
-    rawGo ("func() gopurs_runtime.Value {\n\t\t\t\torig := " <> printGoExpr expr <> "\n\t\t\t\t_ = orig\n\t\t\t\treturn " <> boxedRecord <> "\n\t\t\t\t}()")
+    "\t_ = orig\n\treturn " <> boxedRecord
+
+boxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
+boxRecord stateRef moduleName boxField expr fields
+  | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
+      let
+        name = "BoxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
+      in
+        unsafePerformEffect do
+          state <- Ref.read stateRef
+          unless (Map.member name state.recordBoxers) $
+            Ref.modify_ (\s -> s { recordBoxers = Map.insert name fields s.recordBoxers }) stateRef
+          pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName name))) [ expr ])
+  | otherwise =
+      rawGo ("func() gopurs_runtime.Value {\n\t\t\t\torig := " <> printGoExpr expr <> "\n" <> boxRecordBody boxField fields <> "\n\t\t\t\t}()")
 
 isPureScalarField :: GoType -> Boolean
 isPureScalarField = case _ of
@@ -333,11 +362,11 @@ isPureScalarField = case _ of
   TypeValue -> true
   _ -> false
 
-unboxRecord :: (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
-unboxRecord coerceField expr fields =
+unboxRecordBody :: (GoExpr -> GoType -> GoType -> GoExpr) -> Array (Tuple String GoType) -> String
+unboxRecordBody coerceField fields =
   let
     recordType = goTypeToStr (TypeRecord fields)
-    assignments = String.joinWith "\n" (map (\(Tuple key fieldType) -> "\t\t\t\t\tclone." <> recordFieldName key <> " = " <> printGoExpr (coerceField (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ GoVar "orig", GoString key ]) TypeValue fieldType)) fields)
+    assignments = String.joinWith "\n" (map (\(Tuple key fieldType) -> "\tclone." <> recordFieldName key <> " = " <> printGoExpr (coerceField (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ GoVar "orig", GoString key ]) TypeValue fieldType)) fields)
     keys = map (\(Tuple key _) -> key) fields
     uniqueKeys = Array.length fields > 0 && Array.length (Array.nub keys) == Array.length keys
     -- TAST gives the target layout, not the layout of an opaque boxed value.
@@ -356,7 +385,22 @@ unboxRecord coerceField expr fields =
             <> "\nreturn clone")
       else ""
   in
-    rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n\t\t\t\t\t_ = orig\n\t\t\t\t\tclone := " <> recordType <> "{}\n" <> guardedProjection <> assignments <> "\n\t\t\t\t\treturn clone\n\t\t\t\t}()")
+    "\t_ = orig\n\tclone := " <> recordType <> "{}\n" <> guardedProjection <> assignments <> "\n\treturn clone"
+
+unboxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
+unboxRecord stateRef moduleName coerceField expr fields
+  | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
+      let
+        name = "UnboxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
+      in
+        unsafePerformEffect do
+          state <- Ref.read stateRef
+          unless (Map.member name state.recordUnboxers) $
+            Ref.modify_ (\s -> s { recordUnboxers = Map.insert name fields s.recordUnboxers }) stateRef
+          pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName name))) [ expr ])
+  | otherwise =
+      let recordType = goTypeToStr (TypeRecord fields)
+      in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody coerceField fields <> "\n\t\t\t\t}()")
 
 boxArray :: (GoExpr -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
 boxArray boxElement expr inner =
@@ -403,7 +447,42 @@ unboxArray coerceElement expr inner =
   in rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\t" <> hoistedRecordFastPath <> "for i, v := range arr { unboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
 
 -- Field rendering re-enters this converter with the same module-local state.
--- Rebox owns request tracking, naming and the transitive emission loop.
+-- Run a joint fixpoint over Rebox, UnboxRec, and BoxRec helpers so nested
+-- conversions (e.g. ADT inside Record inside ADT) all converge cleanly.
 generateReboxFunctions :: CodegenMetadata -> Ref CodegenState -> String -> Effect (Array GoDecl)
-generateReboxFunctions metadata stateRef moduleName =
-  Rebox.generate metadata stateRef moduleName (coerceGoExpr stateRef moduleName)
+generateReboxFunctions metadata stateRef moduleName = loop Map.empty Map.empty []
+  where
+  loop unboxedDecls boxedDecls prevRebox = do
+    state <- Ref.read stateRef
+    let
+      newUnboxers = Map.fromFoldable $ Array.mapMaybe
+        (\(Tuple name fields) ->
+          if Map.member name unboxedDecls then Nothing
+          else Just $ Tuple name $ GoFunctionDecl
+            { name: Symbol.generated moduleName name
+            , params: [ Tuple "orig" TypeValue ]
+            , result: TypeRecord fields
+            , body: rawGo (unboxRecordBody (coerceGoExpr stateRef moduleName) fields)
+            })
+        (Map.toUnfoldable state.recordUnboxers :: Array (Tuple String (Array (Tuple String GoType))))
+      newBoxers = Map.fromFoldable $ Array.mapMaybe
+        (\(Tuple name fields) ->
+          if Map.member name boxedDecls then Nothing
+          else Just $ Tuple name $ GoFunctionDecl
+            { name: Symbol.generated moduleName name
+            , params: [ Tuple "orig" (TypeRecord fields) ]
+            , result: TypeValue
+            , body: rawGo (boxRecordBody (boxGoExpr stateRef moduleName) fields)
+            })
+        (Map.toUnfoldable state.recordBoxers :: Array (Tuple String (Array (Tuple String GoType))))
+      nextUnboxed = Map.union unboxedDecls newUnboxers
+      nextBoxed = Map.union boxedDecls newBoxers
+    if not (Map.isEmpty newUnboxers) || not (Map.isEmpty newBoxers) then
+      loop nextUnboxed nextBoxed prevRebox
+    else do
+      reboxDecls <- Rebox.generate metadata stateRef moduleName (coerceGoExpr stateRef moduleName)
+      after <- Ref.read stateRef
+      if Map.size after.recordUnboxers > Map.size nextUnboxed || Map.size after.recordBoxers > Map.size nextBoxed then
+        loop nextUnboxed nextBoxed reboxDecls
+      else
+        pure (reboxDecls <> Array.fromFoldable (Map.values nextUnboxed) <> Array.fromFoldable (Map.values nextBoxed))

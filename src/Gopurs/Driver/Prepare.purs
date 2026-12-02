@@ -1,8 +1,9 @@
-module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, prepareModules, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModules, prepareLoadedModulesForProfile, sourceMetadata, selectMainModules) where
+module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, DeclDceConfig, prepareModules, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesWithHashesForProfile, prepareModulesWithOptionsForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModules, prepareLoadedModulesForProfile, prepareLoadedModulesWithHashesForProfile, prepareLoadedModulesWithOptionsForProfile, sourceMetadata, selectMainModules) where
 
 import Prelude
 
 import Data.Array as Array
+import Data.Either (hush)
 import Data.List (List)
 import Data.Map as Map
 import Data.Set (Set)
@@ -14,18 +15,20 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
 import Effect (Effect)
 import Gopurs.Cache.LookupTable as LookupTable
-import Effect.Aff (Aff, throwError)
+import Effect.Aff (Aff, attempt, throwError)
 import Effect.Class (liftEffect)
+import Effect.Console as Console
 import Effect.Exception (error)
 import Effect.Ref as Ref
 import Gopurs.AdtMetadata (buildEnumAdtMetadata, buildPointerAdtMetadata)
 import Gopurs.ClassMetadata (addClassDataDeclarations, buildClassFields)
 import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.ConstructorMetadata (buildConstructorTypes, collectElidedConstructors)
-import Gopurs.Driver.Cache (SourceModule)
+import Gopurs.Driver.Cache (FrozenFFI, SourceModule)
 import Gopurs.Driver.Prepare.Proof as Proof
 import Gopurs.Driver.Prepare.Projection (Projection)
-import Gopurs.GlobalTypes (buildGlobalTypes)
+import Gopurs.Driver.TreeShake as TreeShake
+import Gopurs.GlobalTypes (buildGlobalTypes, buildExportedGlobalTypes)
 import Gopurs.Host.Metrics as Metrics
 import Gopurs.Cache.Wire as Wire
 import Node.Encoding (Encoding(..))
@@ -37,10 +40,15 @@ import Gopurs.ReboxMetadata (buildReboxFieldIndex)
 import Gopurs.SharedContainerUsage (collectSharedContainerPairs)
 import Gopurs.SharedRecordLayout (collectSharedRecordShapes)
 import PureScript.Backend.Optimizer.App (coreFnModulesFromOutput)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Ident(..), Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Ident(..), Module(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
-import PureScript.Backend.Optimizer.Monomorphize (transitiveCollectWithReads)
+import PureScript.Backend.Optimizer.Monomorphize (InstantiationMap, transitiveCollectEligibleWithReads)
 import PureScript.Backend.Optimizer.Semantics (InlineDirectiveMap)
+
+type DeclDceConfig =
+  { mainModule :: String
+  , planFfi :: Array SourceModule -> Aff (Array FrozenFFI)
+  }
 
 type PreparedModules =
   { directives :: InlineDirectiveMap
@@ -48,11 +56,13 @@ type PreparedModules =
   , modules :: List (Module Ann)
   , mainModules :: Array String
   , metadata :: CodegenMetadata
+  , exportedGlobalTypes :: Maybe (Map.Map String ExprType)
   -- A committed preparation proof covers every source input of sourceMetadata.
   -- Consumers still bind a reused metadata fingerprint to the committed memos.
   , metadataUnchanged :: Boolean
   , metadataDemands :: Maybe (Set String -> Effect Unit)
   , sources :: Array SourceModule
+  , frozenFfi :: Maybe (Array FrozenFFI)
   -- Dev preparation is source-local, so the TAST hash is a sufficient module
   -- key and avoids re-encoding every prepared module on a cold build.
   , devMode :: Boolean
@@ -75,7 +85,11 @@ type PreparedCache =
   , metadataDemandKeys :: Maybe (Ref.Ref (Set String))
   , metadataCoverage :: Maybe (Set String)
   , metadataProjection :: Maybe Projection
+  , projectionDirty :: Boolean
+  , updatedPayloads :: Map.Map String InstantiationMap
   , materialize :: Maybe (String -> Aff (Maybe (Module Ann)))
+  , liveDecls :: Maybe (Map.Map String (Set String))
+  , entryRoots :: Maybe (Map.Map String (Set String))
   }
 
 sourceFileHash :: String -> Module Ann -> Aff (Tuple String String)
@@ -91,11 +105,17 @@ prepareModulesWithCache :: String -> Int -> Int -> Maybe String -> InlineDirecti
 prepareModulesWithCache = prepareModulesWithCacheForProfile false
 
 prepareModulesWithCacheForProfile :: Boolean -> String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
-prepareModulesWithCacheForProfile devMode input expectedCount jobs mainModule directives = do
+prepareModulesWithCacheForProfile devMode = prepareModulesWithHashesForProfile devMode Nothing
+
+prepareModulesWithHashesForProfile :: Boolean -> Maybe (Map.Map String String) -> String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
+prepareModulesWithHashesForProfile devMode = prepareModulesWithOptionsForProfile devMode Nothing
+
+prepareModulesWithOptionsForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
+prepareModulesWithOptionsForProfile devMode declDce knownHashes input expectedCount jobs mainModule directives = do
   sortedModules <- Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput input
   when (Array.length (Array.fromFoldable sortedModules) /= expectedCount) $
     throwError (error "TAST decoding did not produce every inventoried module")
-  prepareLoadedModulesForProfile devMode input jobs mainModule directives sortedModules
+  prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs mainModule directives sortedModules
 
 -- Reuse the decoded inventory on a resident fallback. A source edit can change
 -- another module's specializations even when every interface remains identical.
@@ -103,31 +123,54 @@ prepareLoadedModules :: String -> Int -> Maybe String -> InlineDirectiveMap -> L
 prepareLoadedModules = prepareLoadedModulesForProfile false
 
 prepareLoadedModulesForProfile :: Boolean -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
-prepareLoadedModulesForProfile devMode input jobs mainModule directives sortedModules =
+prepareLoadedModulesForProfile devMode = prepareLoadedModulesWithOptionsForProfile devMode Nothing Nothing
+
+prepareLoadedModulesWithHashesForProfile :: Boolean -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
+prepareLoadedModulesWithHashesForProfile devMode = prepareLoadedModulesWithOptionsForProfile devMode Nothing
+
+prepareLoadedModulesWithOptionsForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
+prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs mainModule directives sortedModules =
   Metrics.measure "prepare + monomorphize" \_ -> do
     let
       sourceModules = Array.fromFoldable sortedModules
+      sources = map (\(Module m) -> { name: unwrap m.name, path: m.path, hasForeign: not (Map.isEmpty m.foreign) }) sourceModules
       modulesWithClasses = map addClassDataDeclarations sortedModules
       metadata = sourceMetadata sourceModules modulesWithClasses
+
+    { activeModules, frozenFfi, liveDecls, entryRoots } <- case declDce of
+      Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, liveDecls: Nothing, entryRoots: Nothing }
+      Just dce -> do
+        frozen <- Metrics.measure "freeze FFI" \_ -> dce.planFfi sources
+        ffiTexts <- Array.catMaybes <$> traverse (\entry ->
+          if entry.found then hush <$> attempt (FS.readTextFile UTF8 entry.file) else pure Nothing) frozen
+        shaken <- Metrics.measure "tree-shake declarations" \_ ->
+          pure (TreeShake.pruneModules dce.mainModule ffiTexts sortedModules)
+        liftEffect $ Console.error ("[gopurs] tree-shake: kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls <> " declarations for --main " <> dce.mainModule)
+        pure
+          { activeModules: map addClassDataDeclarations shaken.modules
+          , frozenFfi: Just frozen
+          , liveDecls: Just shaken.liveByModule
+          , entryRoots: Just shaken.entryRoots
+          }
 
     Tuple mono modules <- if devMode then
       -- Keep the same typed modules as the no-specialization path. Class
       -- layouts remain available, without consulting other definitions for
       -- specialization or generating new bindings. PBO normalizes the generic IR.
-      pure (Tuple { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty }
-        (map invalidateSourceUsageModule modulesWithClasses))
+      pure (Tuple { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty, rawSpecs: Map.empty, missedSpecs: Map.empty }
+        (map invalidateSourceUsageModule activeModules))
     else do
       -- The final per-module rewrite joins the same preparation pool as the
       -- transitive rounds, using ordered results over immutable snapshots.
       transitiveReads <- liftEffect (Ref.new Set.empty)
       Tuple monoBase rewritten <- monomorphizeModulesWithCache
-        (\ast instantiations -> Metrics.measure "transitive specializations" \_ -> do
-          collected <- transitiveCollectWithReads (runPreparationJobs jobs) ast instantiations
+        (\isEligible ast instantiations -> Metrics.measure "transitive specializations" \_ -> do
+          collected <- transitiveCollectEligibleWithReads isEligible (runPreparationJobs jobs) ast instantiations
           liftEffect (Ref.write collected.bodyReads transitiveReads)
           pure collected.instantiations)
         (runPreparationJobs jobs)
         (LookupTable.completeOrFail metadata.globalTypes)
-        modulesWithClasses
+        activeModules
       transitiveBodyReads <- liftEffect (Ref.read transitiveReads)
       pure (Tuple (monoBase { bodyReads = Set.union monoBase.bodyReads transitiveBodyReads }) rewritten)
     -- Entry selection is also source-based. Generated bindings do not export
@@ -140,13 +183,19 @@ prepareLoadedModulesForProfile devMode input jobs mainModule directives sortedMo
           digest <- Wire.hash <$> Wire.write (Module m)
           pure (unwrap m.name <> " " <> digest)) (Array.fromFoldable modules)
         FS.writeTextFile UTF8 file (Data.String.joinWith "\n" hashes <> "\n")
-    sourceHashes <- Map.fromFoldable <$> traverse (sourceFileHash input) (Array.fromFoldable sourceModules)
+    rawSourceHashes <- case knownHashes of
+      Just hashes | Map.size hashes == Array.length sourceModules
+        && Map.keys hashes == Set.fromFoldable (map (\(Module m) -> unwrap m.name) sourceModules) -> pure hashes
+      _ -> Map.fromFoldable <$> traverse (sourceFileHash input) (Array.fromFoldable sourceModules)
+    let preparedSourceHashes = case liveDecls of
+          Just live -> TreeShake.prunedSourceHashes live rawSourceHashes
+          Nothing -> rawSourceHashes
     let prepared =
-          { directives, modules, metadata, metadataUnchanged: false, metadataDemands: Nothing, mainModules: selectMainModules mainModule sourceModules
-          , sources: map (\(Module m) -> { name: unwrap m.name, path: m.path, hasForeign: not (Map.isEmpty m.foreign) }) sourceModules
-          , devMode, sourceHashes
+          { directives, modules, metadata, exportedGlobalTypes: Just (buildExportedGlobalTypes sourceModules), metadataUnchanged: false, metadataDemands: Nothing, mainModules: selectMainModules mainModule sourceModules
+          , sources, frozenFfi
+          , devMode, sourceHashes: preparedSourceHashes
           }
-    pure { prepared, devMode, sourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, materialize: Nothing }
+    pure { prepared, devMode, sourceHashes: rawSourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, projectionDirty: false, updatedPayloads: Map.empty, materialize: Nothing, liveDecls, entryRoots }
 
 -- Metadata comes from source declarations and typed higher-order uses,
 -- independently of specialization. It never depends on transformed mono bodies.

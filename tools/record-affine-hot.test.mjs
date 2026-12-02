@@ -82,7 +82,7 @@ test('real generated wrappers agree with the original workers for wide seeds and
   writeFileSync(join(directory,'purescript/Generated.go'),generated.code);
   writeFileSync(join(directory,'purescript/probe_test.go'),`package purescript
 import("testing";"reflect")
-type state=struct{borrowed []int64;stamp string;total int64}
+type state=struct{P_borrowed []int64;P_stamp string;P_total int64}
 func TestWrappers(t *testing.T){checks:=0
  cases:=[]struct{hot,cold func(int64,state)state;delta int64}{
   {Call_HotRecords_increase,Call_HotRecords___gopurs_affine_cold_increase,1},
@@ -91,10 +91,10 @@ func TestWrappers(t *testing.T){checks:=0
  }
  for _,c:=range cases{for _,n:=range []int64{0,1,2,7,1000,2147483647,4294967297,4294967298,4294967303,-4294967295,-4294967294}{for _,seed:=range []int64{-9223372036854775808,-2147483649,-2147483648,-1,0,2147483647,2147483648,4294967295,9223372036854775807}{
   input:=state{[]int64{7,11},"kept",seed};got,want:=c.hot(n,input),c.cold(n,input)
-  if !reflect.DeepEqual(got,want)||input.total!=seed||got.stamp!="kept"||&got.borrowed[0]!=&input.borrowed[0]||input.borrowed[0]!=7{t.Fatalf("delta=%d n=%d seed=%d got=%v want=%v",c.delta,n,seed,got,want)}
-  if n==0&&got.total!=seed{t.Fatal("zero changed noncanonical seed")};if n>0&&n<=2147483647&&got.total!=int64(int32(seed+n*c.delta)){t.Fatal("mod32 result")};checks++
+  if !reflect.DeepEqual(got,want)||input.P_total!=seed||got.P_stamp!="kept"||&got.P_borrowed[0]!=&input.P_borrowed[0]||input.P_borrowed[0]!=7{t.Fatalf("delta=%d n=%d seed=%d got=%v want=%v",c.delta,n,seed,got,want)}
+  if n==0&&got.P_total!=seed{t.Fatal("zero changed noncanonical seed")};if n>0&&n<=2147483647&&got.P_total!=int64(int32(seed+n*c.delta)){t.Fatal("mod32 result")};checks++
  }}}
- for _,n:=range []int64{0,1,2,2147483647,4294967297}{input:=struct{total int64}{4294967295};if Call_HotRecords_tiny(n,input)!=Call_HotRecords___gopurs_affine_cold_tiny(n,input){t.Fatal("single field")};checks++}
+ for _,n:=range []int64{0,1,2,2147483647,4294967297}{input:=struct{P_total int64}{4294967295};if Call_HotRecords_tiny(n,input)!=Call_HotRecords___gopurs_affine_cold_tiny(n,input){t.Fatal("single field")};checks++}
  // Check the exact interval identity on boundary values and a deterministic
  // full-width sample without executing any potentially long cold loops.
  samples:=[]int64{-9223372036854775808,-4294967296,-2147483648,-1,0,1,2147483646,2147483647,2147483648,4294967295,4294967296,9223372036854775807};var random uint64=4321987

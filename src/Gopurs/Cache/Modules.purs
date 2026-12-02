@@ -28,6 +28,7 @@ import Effect.Console as Console
 import Effect.Exception (error, throwException)
 import Effect.Ref as Ref
 import Gopurs.Cache.HeaderPreload as HeaderPreload
+import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Cache.BindingCapsule as BindingCapsule
 import Gopurs.ClosedIndexedFolds as ClosedIndexedFolds
@@ -88,6 +89,7 @@ type ModuleCache =
   , priorHeaderDirectives :: Map String InlineDirectiveMap
   , priorPartTexts :: Map String (Map String String)
   , reused :: Ref.Ref (Map String Cache.ReusedMemo)
+  , devMode :: Boolean
   }
 
 -- Versioned backend-v2 envelope: keep one durable object for the body and the
@@ -128,7 +130,11 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
       Just value -> do
         liftEffect $ Console.error "[gopurs] global metadata fingerprint: reused"
         pure value
-      Nothing -> liftEffect (Wire.hash <$> Wire.write prepared.metadata)
+      Nothing -> liftEffect do
+        let hashable = case prepared.exportedGlobalTypes of
+              Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
+              Nothing -> prepared.metadata
+        Wire.hash <$> Wire.write hashable
   keyed <- Metrics.measure "module prefix keys" \_ -> pure $ foldl add { prefix: seed, keys: Map.empty } fingerprints
   changedPrepared <- Metrics.measure "module changed keys" \_ -> pure $ Set.fromFoldable (Array.mapMaybe
       (\(Tuple name keys) -> case Map.lookup name candidates of
@@ -185,7 +191,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
   currentDigests <- liftEffect (Ref.new Map.empty)
   priorDigests <- liftEffect (Ref.new Map.empty)
   reusedMemos <- liftEffect (Ref.new Map.empty)
-  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos }
+  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos, devMode: prepared.devMode }
 
   where
   add acc (Tuple name preparedKey) =
@@ -788,10 +794,13 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
       Just resolve -> resolve backend
       Nothing -> pure metadata.globalFunctions
     let
-      environment proof workers = liftEffect do
+      demandedTypesFor demandKeys =
+        Map.fromFoldable (Array.mapMaybe (\k -> Tuple k <$> LookupTable.lookup k metadata.globalTypes) (Array.fromFoldable demandKeys))
+      environment proof workers demandKeys = liftEffect do
         workerKey <- Wire.hash <$> Wire.write workers
+        demandedKey <- Wire.hash <$> Wire.write (demandedTypesFor demandKeys)
         Wire.hash <$> Wire.write
-          { context: cache.session.context, metadata: cache.metadata, workers: workerKey, backend: digests
+          { context: cache.session.context, metadata: cache.metadata, workers: workerKey, demandedTypes: demandedKey, backend: digests
           , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: proof
           }
       cached environmentKey = case Map.lookup name cache.candidates of
@@ -809,25 +818,29 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
         liftEffect (Ref.modify_ (_ + 1) cache.restored)
         pure result
       inputWorkers = CodeGen.workerInputs available backend
+      inputDemands = CodeGen.globalTypeDemands backend
     -- A key in this domain is committed only after checking containment below.
     -- Equal backend/metadata/compiler inputs reproduce the same transformations;
     -- all their imported signatures are then covered by this conservative view.
     -- PrepareModule's transformations do not consume imported worker signatures.
-    inputEnvironment <- environment "input-workers-contained-v1" inputWorkers
+    inputEnvironment <- environment "input-workers-contained-v2" inputWorkers inputDemands
     early <- cached inputEnvironment
     Tuple emitterEnvironment result <- case early of
       Just previous -> Tuple inputEnvironment <$> restore previous
       Nothing -> do
-        let transformed = CodeGen.prepareModule (metadata { globalFunctions = available }) backend
+        let transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) backend
+        let combinedDemands = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
         liftEffect $ for_ cache.metadataDemands \record ->
-          record (Set.union (CodeGen.globalTypeDemands backend) (CodeGen.globalTypeDemands transformed.module))
+          record combinedDemands
         transformedWorkers <- case resolver of
           Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
           Nothing -> pure transformed.workers
         let preparedModule = transformed { workers = transformedWorkers }
-        let contained = Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys preparedModule.workers))
+        let contained =
+              Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys preparedModule.workers))
+                && Set.subset combinedDemands inputDemands
         environmentKey <- if contained then pure inputEnvironment
-          else environment "prepared-workers-v1" preparedModule.workers
+          else environment "prepared-workers-v2" preparedModule.workers combinedDemands
         -- A transformation may introduce an external reference. In that case the
         -- existing post-transformation proof remains available, after preparation.
         late <- if contained then pure Nothing else cached environmentKey

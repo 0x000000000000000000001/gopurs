@@ -7,7 +7,7 @@ import Prelude
 
 import Control.Alternative (guard, (<|>))
 import Control.Monad.Rec.Class (Step(..), tailRecM)
-import Control.Monad.State (State, StateT, evalState, get, put, runStateT)
+import Control.Monad.State (StateT, get, put, runStateT)
 import Control.Monad.Trans.Class (lift)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
@@ -18,6 +18,9 @@ import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
+import Effect (Effect)
+import Effect.Ref as ERef
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ImmediateApplications.Scope (maximumLevel)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Int, Func), Ident, Literal(..), ModuleName, Prop(..), Qualified(..))
@@ -53,39 +56,57 @@ optimize mod =
         (Array.concatMap _.bindings mod.bindings)
       context = { moduleName: mod.name, globals, active: Set.empty, depth: 0, stackDepth: 0 }
   in mod { bindings = map (\group -> group { bindings = map
-    (\(Tuple name value) -> Tuple name (evalState (rewrite context value) (maximumLevel value + 1))) group.bindings }) mod.bindings }
+    (\(Tuple name value) -> Tuple name (unsafePerformEffect do
+      levelRef <- ERef.new (maximumLevel value + 1)
+      rewrite levelRef context value)) group.bindings }) mod.bindings }
 
-rewrite :: Context -> NeutralExpr -> State Int NeutralExpr
-rewrite context original = rewriteCandidate context original original
+isLeafSyntax :: forall a. BackendSyntax a -> Boolean
+isLeafSyntax = case _ of
+  Local _ _ -> true
+  Var _ -> true
+  Lit (LitInt _) -> true
+  Lit (LitNumber _) -> true
+  Lit (LitString _) -> true
+  Lit (LitChar _) -> true
+  Lit (LitBoolean _) -> true
+  PrimUndefined -> true
+  Fail _ -> true
+  CtorDef _ _ _ _ -> true
+  _ -> false
 
-rewriteCandidate :: Context -> NeutralExpr -> NeutralExpr -> State Int NeutralExpr
-rewriteCandidate context candidate original@(NeutralExpr syntax)
+rewrite :: ERef.Ref Int -> Context -> NeutralExpr -> Effect NeutralExpr
+rewrite levelRef context original = rewriteCandidate levelRef context original original
+
+rewriteCandidate :: ERef.Ref Int -> Context -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
+rewriteCandidate levelRef context candidate original@(NeutralExpr syntax)
   | context.depth >= 64 = pure original
   | otherwise = case evaluateCandidate context candidate of
       Just result -> do
-        level <- get
-        put (level + Array.length result.reads)
+        level <- ERef.read levelRef
+        ERef.write (level + Array.length result.reads) levelRef
         pure $ foldr (\(Tuple index name) body -> NeutralExpr (Typed Int (NeutralExpr
           (Let Nothing (Level (level + index)) (NeutralExpr (Var name)) body))))
           (NeutralExpr (Typed Int (NeutralExpr (Lit (LitInt result.value)))))
           (Array.mapWithIndex Tuple result.reads)
       Nothing ->
-        let child = context { depth = context.depth + 1 }
-        in case syntax of
-          -- PBO can leave operand annotations implicit. Integer primitives
-          -- establish their operand type without guessing from a binding name.
-          PrimOp (Op2 op@(OpIntNum _) left right) -> do
-            lhs <- rewriteInteger child left
-            rhs <- rewriteInteger child right
-            pure (NeutralExpr (PrimOp (Op2 op lhs rhs)))
-          _ -> NeutralExpr <$> traverse (rewrite child) syntax
+        if isLeafSyntax syntax then pure original
+        else
+          let child = context { depth = context.depth + 1 }
+          in case syntax of
+            -- PBO can leave operand annotations implicit. Integer primitives
+            -- establish their operand type without guessing from a binding name.
+            PrimOp (Op2 op@(OpIntNum _) left right) -> do
+              lhs <- rewriteInteger levelRef child left
+              rhs <- rewriteInteger levelRef child right
+              pure (NeutralExpr (PrimOp (Op2 op lhs rhs)))
+            _ -> NeutralExpr <$> traverse (rewrite levelRef child) syntax
 
-rewriteInteger :: Context -> NeutralExpr -> State Int NeutralExpr
-rewriteInteger context original@(NeutralExpr syntax) = case syntax of
-  Typed _ _ -> rewrite context original
-  Lit _ -> rewrite context original
-  Local _ _ -> rewrite context original
-  _ -> rewriteCandidate context (NeutralExpr (Typed Int original)) original
+rewriteInteger :: ERef.Ref Int -> Context -> NeutralExpr -> Effect NeutralExpr
+rewriteInteger levelRef context original@(NeutralExpr syntax) = case syntax of
+  Typed _ _ -> rewrite levelRef context original
+  Lit _ -> rewrite levelRef context original
+  Local _ _ -> rewrite levelRef context original
+  _ -> rewriteCandidate levelRef context (NeutralExpr (Typed Int original)) original
 
 -- Keep the output domain explicit in the TAST. A closure/record/constructor is
 -- only an intermediate interpreter value, never a newly emitted shared object.

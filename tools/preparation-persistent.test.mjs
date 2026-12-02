@@ -102,7 +102,7 @@ test('first publication has identical proof, payloads and fragment order with on
     const envelope = JSON.parse(bytes.toString('utf8'));
     assert.equal(Wire.hash(envelope.payload), envelope.hash, 'the complete proof envelope is valid');
     const proof = JSON.parse(envelope.payload);
-    assert.equal(proof.schema, 5);
+    assert.equal(proof.schema, 6);
     assert.deepEqual(proof.modules.map(mod => mod.name), array(initial.sourceModules).map(mod => mod.name),
       'module proof order follows the original source order');
     assert(proof.payloads.length > 0, 'the fixture exercises specialization payloads');
@@ -169,9 +169,15 @@ test('Dev generic preparation replays compact proofs and falls back under the sa
   assert.equal(resident.prepared.modules, candidate.prepared.modules);
   assert(resident.compactSourceDelta instanceof Nothing);
   f.compile({ Leaf: leaf('after', '"hello"') });
+  const structural = await f.candidate();
+  assert.equal(structural.devMode, true);
+  assert(structural.materialize instanceof Just, 'dev structural body edit with unchanged metadata reuses unchanged modules');
+  await oracle(structural, await f.full());
+  await f.publish(structural);
+  f.compile({ Leaf: `module Leaf (value, number) where\nimport Poly (ignore)\nvalue :: String\nvalue = "after"\nnumber :: String\nnumber = "changed-type"\n` });
   const fallback = await f.candidate();
   assert.equal(fallback.devMode, true);
-  assert(fallback.materialize instanceof Nothing, 'a changed source type still invalidates the compact shape proof');
+  assert(fallback.materialize instanceof Nothing, 'a changed exported signature still invalidates the compact metadata proof');
   assert.deepEqual(array(fallback.prepared.modules).map(wire), array((await f.full()).prepared.modules).map(wire));
 });
 
@@ -490,7 +496,7 @@ test('projection fragments reject missing, repeated, reordered, and incompatible
   const path = join(directory, 'proof.json');
   const original = readFileSync(path, 'utf8');
   const proof = JSON.parse(JSON.parse(original).payload);
-  assert.equal(proof.schema, 5);
+  assert.equal(proof.schema, 6);
   assert.equal(proof.projection.length, 3);
   const first = join(directory, proof.projection[0] + '.json');
   const fragment = readFileSync(first, 'utf8');
@@ -599,7 +605,7 @@ test('projection capsules are proof-anchored, retain exact metadata and survive 
   first.prepared.metadataDemands.value0(keysOf(['Leaf.value', 'Known.absent']))();
   await f.publish(first);
   const primed = readState(f);
-  assert.equal(primed.schema, 5);
+  assert.equal(primed.schema, 6);
   assert.equal(primed.capsule.length, primed.projection.length);
   assert.equal(new globalThis.Set(primed.capsule).size, primed.capsule.length);
   const complete = await f.full(); await f.publish(complete);
@@ -736,4 +742,65 @@ test('speculative projection requires the exact accepted proof envelope and sess
   await oracle(await candidate(pending), expected);
   assert(await run(Persistent.preloadProjection(8)(Map.empty)('not json')) instanceof Nothing);
   assert(await run(Persistent.preloadProjection(8)(Map.empty)(JSON.stringify({root: f.session.root, cacheRoot: f.session.cacheRoot, context: 'wrong'}))) instanceof Nothing);
+});
+
+test('Release structural edit (Case 4A: private helper without new specializations) reuses unchanged modules across back-to-back edits', async t => {
+  const f = setup(t, { Poly: poly, Leaf: leaf('before'), Main: main });
+  f.compile({}); await f.publish(await f.full());
+  const withPrivate = (text, helperVal) => `module Leaf (value, number) where
+import Poly (ignore)
+privateHelper :: Int -> Int
+privateHelper _ = ${helperVal}
+value :: String
+value = "${text}"
+number :: Int
+number = ignore (privateHelper 1)
+`;
+  f.compile({ Leaf: withPrivate('edit1', 10) });
+  const first = await f.candidate();
+  assert(first.materialize instanceof Just, 'structural private decl hits Case 4A');
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(first.reusable).sort(), ['Main', 'Poly']);
+  await oracle(first, await f.full());
+  await f.publish(first);
+  f.compile({ Leaf: withPrivate('edit2', 20) });
+  const second = await f.candidate();
+  assert(second.materialize instanceof Just, 'second consecutive structural edit stays on compact preparation');
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(second.reusable).sort(), ['Main', 'Poly']);
+  await oracle(second, await f.full());
+});
+
+test('Release delta monomorphization (Case 4B: new polymorphic call) specializes only affected owners and keeps unrelated modules reusable', async t => {
+  const polyPair = 'module Poly (ignore) where\nignore :: forall a. a -> Int\nignore _ = 1\n';
+  const leafBase = 'module Leaf (value, number) where\nimport Poly (ignore)\nvalue :: String\nvalue = "a"\nnumber :: Int\nnumber = ignore 1\n';
+  const leafWithNewSpec = `module Leaf (value, number) where
+import Poly (ignore)
+extraSpec :: Int
+extraSpec = ignore "new-string-specialization"
+value :: String
+value = "a"
+number :: Int
+number = ignore 1
+`;
+  const unrelated = 'module Unrelated (tag) where\ntag :: String\ntag = "steady"\n';
+  const f = setup(t, { Poly: polyPair, Leaf: leafBase, Main: main, Unrelated: unrelated });
+  f.compile({}); await f.publish(await f.full());
+  f.compile({ Leaf: leafWithNewSpec });
+  const delta = await f.candidate();
+  assert(delta.materialize instanceof Just, 'adding a brand-new specialization uses delta monomorphization');
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(delta.reusable).sort(), ['Main', 'Unrelated']);
+  const expected = await f.full();
+  assert.equal(delta.prepared.metadataUnchanged, true);
+  assert.deepEqual(metadataEntries(delta.prepared.metadata), metadataEntries(expected.prepared.metadata));
+  for (const mod of array(expected.prepared.modules)) {
+    const result = await run(delta.materialize.value0(mod.name));
+    assert(result instanceof Just, 'delta materialization must succeed: ' + mod.name);
+    assert.equal(wire(result.value0), wire(mod), 'delta prepared module equals full: ' + mod.name);
+  }
+  await f.publish(delta);
+  // A subsequent edit to Unrelated still sees Poly's updated payload and reuses Leaf + Poly + Main.
+  f.compile({ Unrelated: 'module Unrelated (tag) where\nhelper :: String\nhelper = "v2"\ntag :: String\ntag = helper\n' });
+  const next = await f.candidate();
+  assert(next.materialize instanceof Just, 'subsequent edit after Case 4B reuses updated proof/payloads');
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(next.reusable).sort(), ['Leaf', 'Main', 'Poly']);
+  await oracle(next, await f.full());
 });

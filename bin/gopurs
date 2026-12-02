@@ -88,7 +88,7 @@ if [[ "${GOPURS_DAEMON:-0}" == "1" && "${GOPURS_DAEMON_SERVER:-0}" != "1" && "${
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       if [[ "$(cat "$identity_file" 2>/dev/null || true)" == "$identity" ]] &&
-         [[ -f "$workspace/output/.gopurs-cache/current.json" ]]; then
+         { [[ -f "$workspace/output/.gopurs-cache/current.json" ]] || [[ -f "$workspace/output/.gopurs-cache/profiles/dev/current.json" ]]; }; then
         running=1
       else
         kill -TERM "$pid" 2>/dev/null || true
@@ -127,7 +127,7 @@ if [[ "${GOPURS_DAEMON:-0}" == "1" && "${GOPURS_DAEMON_SERVER:-0}" != "1" && "${
         exit 1
       fi
     fi
-    sleep 0.05
+    sleep 0.01
   done
 fi
 

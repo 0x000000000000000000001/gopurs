@@ -1,6 +1,7 @@
 module Gopurs.Driver.Prepare.Proof
-  ( NamedHash, ModuleProof, Payload, IndexEntry, State
-  , moduleProof, moduleProofWithReads, permitsLiteralEdit, placeholder, compactHeader
+  ( NamedHash, ModuleProof, Payload, IndexEntry, LiveDeclsEntry, State
+  , moduleProof, moduleProofWithReads, moduleProofFull, hashModuleBindings
+  , permitsLiteralEdit, permitsStructuralEdit, placeholder, compactHeader
   ) where
 
 import Prelude
@@ -14,19 +15,35 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Gopurs.Cache.Wire as Wire
-import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Literal(..), Module(..), Prop(..), Qualified(..), emptySpan)
+import Gopurs.GlobalTypes (buildExportedGlobalTypes)
+import Gopurs.Monomorphization (moduleExportedBarriers)
+import Gopurs.SharedContainerUsage (collectSharedContainerPairs)
+import Gopurs.SharedRecordLayout (moduleRecordObservations)
+import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType, Guard(..), Import(..), Literal(..), Module(..), Prop(..), Qualified(..), emptySpan)
 import PureScript.Backend.Optimizer.Monomorphize (getExprAnn)
 
 type NamedHash = { name :: String, hash :: String }
-type ModuleProof = { name :: String, shape :: String, bindings :: Array NamedHash }
+type ModuleProof =
+  { name :: String
+  , shape :: String
+  , bindings :: Array NamedHash
+  , metaHash :: String
+  , barrierHash :: String
+  , rawSpecs :: Array String
+  , missedSpecs :: Array String
+  , liveExternalRefs :: Array String
+  }
 type Payload = { name :: String, hash :: String }
 type IndexEntry = { name :: String, keys :: Array String }
+type LiveDeclsEntry = { name :: String, idents :: Array String }
 type State =
   { schema :: Int, context :: String, directives :: String, snapshot :: String
   , sources :: Array NamedHash, modules :: Array ModuleProof
   , index :: Array IndexEntry, payloads :: Array Payload, bodyReads :: Array String
   , projection :: Array String
   , capsule :: Maybe (Array String)
+  , liveDecls :: Maybe (Array LiveDeclsEntry)
+  , entryRoots :: Maybe (Array LiveDeclsEntry)
   }
 
 -- Source locations are diagnostic, never specialization inputs. Keep types,
@@ -64,22 +81,57 @@ shapeBind = case _ of
   Rec bindings -> Rec (map (\(Binding ann ident expr) -> Binding ann ident (shapeExpr expr)) bindings)
 
 moduleProof :: Module Ann -> Effect ModuleProof
-moduleProof = moduleProofWith (const true)
+moduleProof = moduleProofWith (const true) [] [] []
 
 -- Only bodies actually read during preparation can invalidate another prepared
 -- module. The whole-module shape still checks every declaration and type.
 moduleProofWithReads :: Set String -> Module Ann -> Effect ModuleProof
-moduleProofWithReads reads = moduleProofWith (flip Set.member reads)
+moduleProofWithReads reads = moduleProofWith (flip Set.member reads) [] [] []
 
-moduleProofWith :: (String -> Boolean) -> Module Ann -> Effect ModuleProof
-moduleProofWith keep (Module mod) = do
+moduleProofFull :: Set String -> Array String -> Array String -> Array String -> Module Ann -> Effect ModuleProof
+moduleProofFull watched rawSpecs missedSpecs liveExternalRefs =
+  moduleProofWith (flip Set.member watched) rawSpecs missedSpecs liveExternalRefs
+
+hashModuleBindings :: Set String -> Module Ann -> Effect (Array NamedHash)
+hashModuleBindings keep (Module mod) =
   let decls = map (map locationless) mod.decls
+  in traverse (\binding@(Binding _ ident _) -> do
+    hash <- Wire.hash <$> Wire.write binding
+    pure { name: unwrap mod.name <> "." <> unwrap ident, hash })
+    (Array.filter (\(Binding _ ident _) -> Set.member (unwrap mod.name <> "." <> unwrap ident) keep) (Array.concatMap flatten decls))
+  where
+  flatten (NonRec binding) = [ binding ]
+  flatten (Rec bindings) = bindings
+
+moduleProofWith :: (String -> Boolean) -> Array String -> Array String -> Array String -> Module Ann -> Effect ModuleProof
+moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) = do
+  let decls = map (map locationless) mod.decls
+  let flatDecls = Array.concatMap flatten decls
   let canonical = Module (mod { span = emptySpan, imports = map (map locationless) mod.imports, decls = map shapeBind decls })
   shape <- Wire.hash <$> Wire.write canonical
   bindings <- traverse (\binding@(Binding _ ident _) -> do
     hash <- Wire.hash <$> Wire.write binding
-    pure { name: unwrap mod.name <> "." <> unwrap ident, hash }) (Array.filter (\(Binding _ ident _) -> keep (unwrap mod.name <> "." <> unwrap ident)) (Array.concatMap flatten decls))
-  pure { name: unwrap mod.name, shape, bindings }
+    pure { name: unwrap mod.name <> "." <> unwrap ident, hash }) (Array.filter (\(Binding _ ident _) -> keep (unwrap mod.name <> "." <> unwrap ident)) flatDecls)
+  let
+    exported = Set.fromFoldable mod.exports
+    exportedDeclTypes = Map.fromFoldable $ Array.mapMaybe (\(Binding (Ann ann) ident _) ->
+      if Set.member ident exported then Just (Tuple ident ann.type) else Nothing) flatDecls
+    metaRecord =
+      { path: mod.path
+      , imports: Array.filter (_ /= unwrap mod.name) (map (\(Import _ name) -> unwrap name) mod.imports)
+      , exports: mod.exports
+      , reExports: mod.reExports
+      , dataDecls: mod.dataDecls
+      , classDecls: mod.classDecls
+      , foreign: mod.foreign
+      , exportedDeclTypes
+      , exportedGlobalTypes: buildExportedGlobalTypes [ origMod ]
+      , sharedPairs: Set.toUnfoldable (collectSharedContainerPairs [ origMod ]) :: Array (Array ExprType)
+      , sharedRecords: moduleRecordObservations origMod
+      }
+  metaHash <- Wire.hash <$> Wire.write metaRecord
+  barrierHash <- Wire.hash <$> Wire.write (moduleExportedBarriers origMod)
+  pure { name: unwrap mod.name, shape, bindings, metaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
   where
   flatten (NonRec binding) = [ binding ]
   flatten (Rec bindings) = bindings
@@ -97,6 +149,21 @@ permitsLiteralEdit bodyReads old current =
   unchangedOrUnread entry = case Map.lookup entry.name previous of
     Nothing -> false
     Just oldHash -> oldHash == entry.hash || not (Set.member entry.name bodyReads)
+
+-- Structural edits preserve all cross-module metadata, module ordering,
+-- exported specialization barriers, and every watched binding (read during
+-- preparation or already specialized in the index, including proved absences).
+permitsStructuralEdit :: Set String -> ModuleProof -> ModuleProof -> Boolean
+permitsStructuralEdit watched old current =
+  old.name == current.name
+    && old.metaHash == current.metaHash
+    && old.barrierHash == current.barrierHash
+    && oldWatched == currentWatched
+  where
+  watchedMap entries = Map.fromFoldable (Array.mapMaybe (\entry ->
+    if Set.member entry.name watched then Just (Tuple entry.name entry.hash) else Nothing) entries)
+  oldWatched = watchedMap old.bindings
+  currentWatched = watchedMap current.bindings
 
 -- monomorphize exports all final declarations. Generated clones are exported
 -- too, hence no private untyped global is lost when an inert source placeholder

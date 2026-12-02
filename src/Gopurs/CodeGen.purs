@@ -3,6 +3,7 @@ module Gopurs.CodeGen
   , translateWithFunctions
   , PreparedModule
   , prepareModule
+  , prepareModuleWithProfile
   , workerInputs
   , workerOwners
   , globalTypeDemands
@@ -95,20 +96,30 @@ type PreparedModule =
 -- or module-local FFI signatures. Prepare once, before computing the emission
 -- key, so references introduced by a transformation belong to its proof too.
 prepareModule :: CodegenMetadata -> BackendModule -> PreparedModule
-prepareModule metadata inputMod =
-  let
-    projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
-    constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
-    constructors = ConstructorFold.optimize constants
-    schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))))))
-    owned = Ownership.prepare metadata schemas.module
-    linear = LinearList.prepare metadata owned.module
-  in
-    { module: linear.module
-    , declarations: linear.declarations <> owned.declarations <> schemas.declarations
-    , functions: Map.union linear.functions owned.functions
-    , workers: workerInputs metadata.globalFunctions linear.module
-    }
+prepareModule = prepareModuleWithProfile false
+
+prepareModuleWithProfile :: Boolean -> CodegenMetadata -> BackendModule -> PreparedModule
+prepareModuleWithProfile devMode metadata inputMod
+  | devMode =
+      { module: inputMod
+      , declarations: []
+      , functions: Map.empty
+      , workers: workerInputs metadata.globalFunctions inputMod
+      }
+  | otherwise =
+      let
+        projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
+        constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
+        constructors = ConstructorFold.optimize constants
+        schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))))))
+        owned = Ownership.prepare metadata schemas.module
+        linear = LinearList.prepare metadata owned.module
+      in
+        { module: linear.module
+        , declarations: linear.declarations <> owned.declarations <> schemas.declarations
+        , functions: Map.union linear.functions owned.functions
+        , workers: workerInputs metadata.globalFunctions linear.module
+        }
 
 -- Imported ordinary and immediate-effect workers use qualified Var targets;
 -- local targets use the module's
@@ -171,7 +182,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
 
     codegenStateRef :: Ref CodegenState
     codegenStateRef = unsafePerformEffect $
-      Ref.new { declarations: ModuleDeclarations.constructors metadata modNameStr mod, globalId: 0, reboxPairs: Set.empty }
+      Ref.new { declarations: ModuleDeclarations.constructors metadata modNameStr mod, globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty }
 
     preparedBindings = ModuleBindings.prepare metadata modNameStr mod
     -- The module's FFI functions are keyed by raw identifier; local functions
@@ -336,7 +347,7 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
             case accessor of
               GetProp prop ->
                 let
-                  result = RecordExprs.getProp metadata codegenStateRef modNameStr prop { expr: resObj.expr, exprType: resObj.exprType }
+                  result = RecordExprs.getProp metadata codegenStateRef modNameStr prop (getExprType obj) { expr: resObj.expr, exprType: resObj.exprType }
                 in
                   { stmts: resObj.stmts, expr: result.expr, exprType: result.exprType, nextId: resObj.nextId }
               GetIndex idx -> { stmts: resObj.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ (boxGoExpr codegenStateRef modNameStr resObj.expr resObj.exprType), GoInt idx ], exprType: TypeValue, nextId: resObj.nextId }
