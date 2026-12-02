@@ -102,7 +102,7 @@ test('first publication has identical proof, payloads and fragment order with on
     const envelope = JSON.parse(bytes.toString('utf8'));
     assert.equal(Wire.hash(envelope.payload), envelope.hash, 'the complete proof envelope is valid');
     const proof = JSON.parse(envelope.payload);
-    assert.equal(proof.schema, 6);
+    assert.equal(proof.schema, 7);
     assert.deepEqual(proof.modules.map(mod => mod.name), array(initial.sourceModules).map(mod => mod.name),
       'module proof order follows the original source order');
     assert(proof.payloads.length > 0, 'the fixture exercises specialization payloads');
@@ -496,7 +496,7 @@ test('projection fragments reject missing, repeated, reordered, and incompatible
   const path = join(directory, 'proof.json');
   const original = readFileSync(path, 'utf8');
   const proof = JSON.parse(JSON.parse(original).payload);
-  assert.equal(proof.schema, 6);
+  assert.equal(proof.schema, 7);
   assert.equal(proof.projection.length, 3);
   const first = join(directory, proof.projection[0] + '.json');
   const fragment = readFileSync(first, 'utf8');
@@ -605,7 +605,7 @@ test('projection capsules are proof-anchored, retain exact metadata and survive 
   first.prepared.metadataDemands.value0(keysOf(['Leaf.value', 'Known.absent']))();
   await f.publish(first);
   const primed = readState(f);
-  assert.equal(primed.schema, 6);
+  assert.equal(primed.schema, 7);
   assert.equal(primed.capsule.length, primed.projection.length);
   assert.equal(new globalThis.Set(primed.capsule).size, primed.capsule.length);
   const complete = await f.full(); await f.publish(complete);
@@ -803,4 +803,25 @@ number = ignore 1
   assert(next.materialize instanceof Just, 'subsequent edit after Case 4B reuses updated proof/payloads');
   assert.deepEqual(Set.toUnfoldable(unfoldableArray)(next.reusable).sort(), ['Leaf', 'Main', 'Poly']);
   await oracle(next, await f.full());
+});
+
+for (const devMode of [false, true]) test(`${devMode ? 'Dev' : 'Release'} unimported leaf export and import addition stays on compact preparation while imported export change falls back`, async t => {
+  const polyBase = 'module Poly (ignore) where\nignore :: forall a. a -> Int\nignore _ = 1\n';
+  const helperBase = 'module Helper (bump) where\nbump :: Int -> Int\nbump x = x\n';
+  const leafBase = 'module Leaf (value, count) where\nimport Poly (ignore)\nvalue :: String\nvalue = "v1"\ncount :: Int\ncount = ignore 1\n';
+  const mainBase = 'module Main where\nimport Leaf (value)\nmain :: String\nmain = value\n';
+  const mainWithExtraExportAndImport = 'module Main where\nimport Helper (bump)\nimport Leaf (value)\nmain :: String\nmain = value\nextraProbe :: Int -> Int\nextraProbe x = bump x\n';
+  const f = setup(t, { Poly: polyBase, Helper: helperBase, Leaf: leafBase, Main: mainBase }, devMode);
+  f.compile({});
+  await f.publish(await f.full());
+  f.compile({ Main: mainWithExtraExportAndImport });
+  const delta = await f.candidate();
+  assert(delta.materialize instanceof Just, 'adding an export + earlier import to unimported Main uses compact structural delta');
+  assert.deepEqual(Set.toUnfoldable(unfoldableArray)(delta.reusable).sort(), ['Helper', 'Leaf', 'Poly']);
+  await oracle(delta, await f.full());
+  await f.publish(delta);
+  // Adding an export to imported Leaf must still reject compact preparation.
+  f.compile({ Leaf: 'module Leaf (value, count, extra) where\nimport Poly (ignore)\nvalue :: String\nvalue = "v1"\ncount :: Int\ncount = ignore 1\nextra :: Int\nextra = 1\n' });
+  const fallback = await f.candidate();
+  assert(fallback.materialize instanceof Nothing, 'export change on imported Leaf must still fall back');
 });

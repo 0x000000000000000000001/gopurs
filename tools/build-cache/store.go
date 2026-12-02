@@ -17,6 +17,265 @@ import (
 	"syscall"
 )
 
+// Content-addressed TAST metadata cache keyed strictly by SHA-256 of the raw
+// corefn.json bytes. Because every property here is a pure function of the
+// exact bytes already hashed, cache hits are cryptographically exact.
+type tastHeaderEntry struct {
+	Imports    []string `json:"i,omitempty"`
+	ReExports  []string `json:"r,omitempty"`
+	ModulePath string   `json:"p,omitempty"`
+	Foreign    []string `json:"f,omitempty"`
+	ValidTast  bool     `json:"v"`
+}
+
+type tastHeaderDiskCache struct {
+	Schema  int                        `json:"schema"`
+	Entries map[string]tastHeaderEntry `json:"entries"`
+}
+
+var tastHeaders = struct {
+	mu      sync.RWMutex
+	entries map[string]tastHeaderEntry
+	loaded  map[string]bool
+	dirty   map[string]bool
+}{
+	entries: map[string]tastHeaderEntry{},
+	loaded:  map[string]bool{},
+	dirty:   map[string]bool{},
+}
+
+func loadTastHeaderCache(cacheDir string) {
+	if cacheDir == "" {
+		return
+	}
+	tastHeaders.mu.RLock()
+	already := tastHeaders.loaded[cacheDir]
+	tastHeaders.mu.RUnlock()
+	if already {
+		return
+	}
+	path := filepath.Join(cacheDir, "tast-headers-v1.json")
+	data, err := os.ReadFile(path)
+	tastHeaders.mu.Lock()
+	defer tastHeaders.mu.Unlock()
+	if tastHeaders.loaded[cacheDir] {
+		return
+	}
+	tastHeaders.loaded[cacheDir] = true
+	if err != nil {
+		return
+	}
+	var disk tastHeaderDiskCache
+	if json.Unmarshal(data, &disk) != nil || disk.Schema != 1 || disk.Entries == nil {
+		return
+	}
+	for sha, entry := range disk.Entries {
+		if digestPattern.MatchString(sha) {
+			if _, exists := tastHeaders.entries[sha]; !exists {
+				tastHeaders.entries[sha] = entry
+			}
+		}
+	}
+}
+
+func saveTastHeaderCache(cacheDir string, keepSHAs []string) {
+	if cacheDir == "" || len(keepSHAs) == 0 {
+		return
+	}
+	tastHeaders.mu.Lock()
+	if !tastHeaders.dirty[cacheDir] {
+		tastHeaders.mu.Unlock()
+		return
+	}
+	snapshot := make(map[string]tastHeaderEntry, len(keepSHAs))
+	for _, sha := range keepSHAs {
+		if entry, ok := tastHeaders.entries[sha]; ok {
+			snapshot[sha] = entry
+		}
+	}
+	tastHeaders.dirty[cacheDir] = false
+	tastHeaders.mu.Unlock()
+	if len(snapshot) == 0 {
+		return
+	}
+	data, err := json.Marshal(tastHeaderDiskCache{Schema: 1, Entries: snapshot})
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(cacheDir, 0700)
+	_ = atomicReplaceFileFast(filepath.Join(cacheDir, "tast-headers-v1.json"), data, 0600)
+}
+
+func parseTastHeader(sha string, data []byte, cacheDir string) (tastHeaderEntry, bool, error) {
+	tastHeaders.mu.RLock()
+	entry, ok := tastHeaders.entries[sha]
+	tastHeaders.mu.RUnlock()
+	if ok {
+		return entry, true, nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return tastHeaderEntry{}, false, err
+	}
+	isArray := func(key string) bool {
+		v := bytes.TrimSpace(raw[key])
+		return len(v) > 0 && v[0] == '['
+	}
+	parsed := tastHeaderEntry{
+		ValidTast: isArray("typeTable") && isArray("dataDecls") && isArray("classDecls"),
+	}
+	if v := raw["imports"]; len(v) > 0 {
+		var imps []struct {
+			ModuleName []string `json:"moduleName"`
+		}
+		if json.Unmarshal(v, &imps) == nil {
+			for _, imp := range imps {
+				if len(imp.ModuleName) > 0 {
+					parsed.Imports = append(parsed.Imports, strings.Join(imp.ModuleName, "."))
+				}
+			}
+		}
+	}
+	if v := bytes.TrimSpace(raw["reExports"]); len(v) > 0 && v[0] == '{' {
+		var re map[string]json.RawMessage
+		if json.Unmarshal(v, &re) == nil {
+			for k := range re {
+				parsed.ReExports = append(parsed.ReExports, k)
+			}
+			sort.Strings(parsed.ReExports)
+		}
+	}
+	if v := raw["modulePath"]; len(v) > 0 {
+		_ = json.Unmarshal(v, &parsed.ModulePath)
+	}
+	if v := raw["foreign"]; len(v) > 0 {
+		_ = json.Unmarshal(v, &parsed.Foreign)
+	}
+	tastHeaders.mu.Lock()
+	tastHeaders.entries[sha] = parsed
+	if cacheDir != "" {
+		tastHeaders.dirty[cacheDir] = true
+	}
+	tastHeaders.mu.Unlock()
+	return parsed, false, nil
+}
+
+// In-process digest memoization for large immutable executables (the frozen
+// compiler snapshot inside GOPURS_COMPILER_SNAPSHOT and multi-MB Go toolchain
+// binaries), always verified against (path, dev, ino, size, modTimeNano).
+type largeBinaryStamp struct {
+	resolved string
+	dev      uint64
+	ino      uint64
+	size     int64
+	modNano  int64
+}
+
+var largeBinaryDigests = struct {
+	mu      sync.RWMutex
+	entries map[largeBinaryStamp]string
+	pending map[string]*pendingBinaryDigest
+}{
+	entries: map[largeBinaryStamp]string{},
+	pending: map[string]*pendingBinaryDigest{},
+}
+
+type pendingBinaryDigest struct {
+	done   chan struct{}
+	stamp  largeBinaryStamp
+	digest string
+	ok     bool
+}
+
+func startBackgroundBinaryDigest(path string) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	dev, ino, ok := statDevIno(info)
+	if !ok {
+		return
+	}
+	stamp := largeBinaryStamp{
+		resolved: resolved,
+		dev:      dev,
+		ino:      ino,
+		size:     info.Size(),
+		modNano:  info.ModTime().UnixNano(),
+	}
+	p := &pendingBinaryDigest{done: make(chan struct{}), stamp: stamp}
+	largeBinaryDigests.mu.Lock()
+	largeBinaryDigests.pending[resolved] = p
+	largeBinaryDigests.mu.Unlock()
+	go func() {
+		defer close(p.done)
+		f, err := os.Open(resolved)
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		h, _, err := digestReader(f)
+		if err != nil {
+			return
+		}
+		p.digest = h
+		p.ok = true
+		largeBinaryDigests.mu.Lock()
+		largeBinaryDigests.entries[stamp] = h
+		delete(largeBinaryDigests.pending, resolved)
+		largeBinaryDigests.mu.Unlock()
+	}()
+}
+
+func lookupLargeBinaryDigest(resolved string, info os.FileInfo) (string, largeBinaryStamp, bool) {
+	if info == nil {
+		return "", largeBinaryStamp{}, false
+	}
+	frozenRoot := os.Getenv(compilerSnapshotEnv)
+	inFrozen := frozenRoot != "" && strings.HasPrefix(resolved, frozenRoot+string(filepath.Separator))
+	if !inFrozen && info.Size() < 4<<20 {
+		return "", largeBinaryStamp{}, false
+	}
+	dev, ino, ok := statDevIno(info)
+	if !ok {
+		return "", largeBinaryStamp{}, false
+	}
+	stamp := largeBinaryStamp{
+		resolved: resolved,
+		dev:      dev,
+		ino:      ino,
+		size:     info.Size(),
+		modNano:  info.ModTime().UnixNano(),
+	}
+	largeBinaryDigests.mu.RLock()
+	d, hit := largeBinaryDigests.entries[stamp]
+	pend := largeBinaryDigests.pending[resolved]
+	largeBinaryDigests.mu.RUnlock()
+	if hit {
+		return d, stamp, true
+	}
+	if pend != nil && pend.stamp == stamp {
+		<-pend.done
+		if pend.ok {
+			return pend.digest, stamp, true
+		}
+	}
+	return "", stamp, false
+}
+
+func storeLargeBinaryDigest(stamp largeBinaryStamp, d string) {
+	if stamp.resolved == "" {
+		return
+	}
+	largeBinaryDigests.mu.Lock()
+	largeBinaryDigests.entries[stamp] = d
+	largeBinaryDigests.mu.Unlock()
+}
+
 type store struct {
 	root, cache string
 	packs       *packDB
@@ -49,7 +308,7 @@ type digestScratch struct {
 }
 
 var digestScratches = sync.Pool{New: func() any {
-	return &digestScratch{hash: sha256.New(), buffer: make([]byte, 64*1024)}
+	return &digestScratch{hash: sha256.New(), buffer: make([]byte, 512*1024)}
 }}
 
 // Readers used only for integrity do not need to retain the full file. Hide
@@ -324,10 +583,17 @@ func execute(req Request) (Response, error) {
 		response.Reason = "inputs-changed"
 		return response, nil
 	}
+	var alreadySynced map[string]Object
+	if old != nil && sameOwnership(owned, old.Outputs) {
+		alreadySynced = make(map[string]Object, len(old.Outputs))
+		for _, out := range old.Outputs {
+			alreadySynced[out.Path] = out.Object
+		}
+	}
 	if err := s.writeOwnership(mergeOwnership(owned, manifest.Outputs)); err != nil {
 		return Response{}, err
 	}
-	if err := s.writeOutputs(manifest.Outputs); err != nil {
+	if err := s.writeOutputsSynced(manifest.Outputs, alreadySynced); err != nil {
 		return Response{}, err
 	}
 	for _, path := range obsolete {
@@ -405,6 +671,71 @@ func ffiDirOption(spec Spec) string {
 	return ""
 }
 
+type tastObservedModule struct {
+	Name      string
+	Resolved  string
+	Digest    string
+	ValidTast bool
+	HasHeader bool
+	Bytes     []byte
+}
+
+func resolveChildCorefn(outputDir, outputResolved, mod string) (string, os.FileInfo, bool, error) {
+	dirPath := filepath.Join(outputDir, mod)
+	dirInfo, err := os.Lstat(dirPath)
+	if os.IsNotExist(err) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, err
+	}
+	dirSymlink := dirInfo.Mode()&os.ModeSymlink != 0
+	if dirSymlink {
+		statInfo, statErr := os.Stat(dirPath)
+		if os.IsNotExist(statErr) {
+			return "", nil, false, nil
+		}
+		if statErr != nil {
+			return "", nil, false, statErr
+		}
+		if !statInfo.IsDir() {
+			return "", nil, false, nil
+		}
+	} else if !dirInfo.IsDir() {
+		return "", nil, false, nil
+	}
+	filePath := filepath.Join(dirPath, "corefn.json")
+	fileInfo, err := os.Lstat(filePath)
+	if os.IsNotExist(err) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, err
+	}
+	fileSymlink := fileInfo.Mode()&os.ModeSymlink != 0
+	if fileSymlink {
+		statInfo, statErr := os.Stat(filePath)
+		if os.IsNotExist(statErr) {
+			return "", nil, false, nil
+		}
+		if statErr != nil {
+			return "", nil, false, statErr
+		}
+		fileInfo = statInfo
+	}
+	if !fileInfo.Mode().IsRegular() {
+		return "", nil, false, fmt.Errorf("input is not a regular file: %s", filePath)
+	}
+	if !dirSymlink && !fileSymlink && outputResolved != "" {
+		return filepath.Join(outputResolved, mod, "corefn.json"), fileInfo, true, nil
+	}
+	resolved, err := filepath.EvalSymlinks(filePath)
+	if err != nil {
+		return "", nil, false, err
+	}
+	return resolved, fileInfo, true, nil
+}
+
 // Compute the transitive module import/re-export closure starting from rootModule,
 // including any modules referenced directly from handwritten Go FFI files of reachable
 // modules (for example JSURI.go calling Get_Effect_Exception_error() without a
@@ -412,6 +743,18 @@ func ffiDirOption(spec Spec) string {
 // Returns nil (no pruning) if rootModule's corefn.json is missing or unreadable so
 // downstream error handling preserves exact diagnostics.
 func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[string]bool, error) {
+	observed, err := reachableTastModulesObserved(workspace, outputDir, "", rootModule, ffiDir, "", false)
+	if err != nil || observed == nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(observed))
+	for k := range observed {
+		out[k] = true
+	}
+	return out, nil
+}
+
+func reachableTastModulesObserved(workspace, outputDir, outputResolved, rootModule, ffiDir, cacheDir string, retainBytes bool) (map[string]tastObservedModule, error) {
 	if rootModule == "" {
 		return nil, nil
 	}
@@ -419,56 +762,65 @@ func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[
 	if _, err := os.Stat(rootFile); err != nil {
 		return nil, nil
 	}
+	if cacheDir != "" {
+		loadTastHeaderCache(cacheDir)
+	}
 	outputEntries, err := os.ReadDir(outputDir)
 	if err != nil {
 		return nil, nil
 	}
 	goModToPursMod := make(map[string]string, len(outputEntries))
+	existingEntries := make(map[string]bool, len(outputEntries))
 	for _, entry := range outputEntries {
 		name := entry.Name()
 		if name == "" || name[0] == '.' {
 			continue
 		}
+		existingEntries[name] = true
 		goModToPursMod[strings.ReplaceAll(name, ".", "_")] = name
 	}
 	ffiSearchRoots := collectPruneFFIRoots(workspace, ffiDir)
 
-	type corefnHeader struct {
-		Imports []struct {
-			ModuleName []string `json:"moduleName"`
-		} `json:"imports"`
-		ReExports  json.RawMessage `json:"reExports"`
-		ModulePath string          `json:"modulePath"`
-		Foreign    []string        `json:"foreign"`
-	}
 	seen := map[string]bool{rootModule: true}
+	observed := map[string]tastObservedModule{}
 	frontier := []string{rootModule}
 	for len(frontier) > 0 {
 		discovered := make([][]string, len(frontier))
+		obsList := make([]tastObservedModule, len(frontier))
+		hasObs := make([]bool, len(frontier))
 		if err := boundedEach(len(frontier), func(i int) error {
 			mod := frontier[i]
+			resolved, _, ok, err := resolveChildCorefn(outputDir, outputResolved, mod)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return nil
+			}
 			data, err := os.ReadFile(filepath.Join(outputDir, mod, "corefn.json"))
 			if err != nil {
 				return nil
 			}
-			var hdr corefnHeader
-			if err := json.Unmarshal(data, &hdr); err != nil {
+			sha := digest(data)
+			hdr, _, hdrErr := parseTastHeader(sha, data, cacheDir)
+			obs := tastObservedModule{
+				Name:      mod,
+				Resolved:  resolved,
+				Digest:    sha,
+				ValidTast: hdrErr == nil && hdr.ValidTast,
+				HasHeader: hdrErr == nil,
+			}
+			if retainBytes {
+				obs.Bytes = data
+			}
+			obsList[i] = obs
+			hasObs[i] = true
+			if hdrErr != nil {
 				return nil
 			}
-			deps := make([]string, 0, len(hdr.Imports))
-			for _, imp := range hdr.Imports {
-				if len(imp.ModuleName) > 0 {
-					deps = append(deps, strings.Join(imp.ModuleName, "."))
-				}
-			}
-			if len(hdr.ReExports) > 0 && hdr.ReExports[0] == '{' {
-				var re map[string]json.RawMessage
-				if err := json.Unmarshal(hdr.ReExports, &re); err == nil {
-					for k := range re {
-						deps = append(deps, k)
-					}
-				}
-			}
+			deps := make([]string, 0, len(hdr.Imports)+len(hdr.ReExports))
+			deps = append(deps, hdr.Imports...)
+			deps = append(deps, hdr.ReExports...)
 			if len(hdr.Foreign) > 0 && workspace != "" {
 				if ffiBytes := readPruneFFI(workspace, mod, hdr.ModulePath, ffiSearchRoots); len(ffiBytes) > 0 {
 					deps = append(deps, scanFFIModuleRefs(ffiBytes, goModToPursMod)...)
@@ -479,10 +831,15 @@ func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[
 		}); err != nil {
 			return nil, err
 		}
+		for i, mod := range frontier {
+			if hasObs[i] {
+				observed[mod] = obsList[i]
+			}
+		}
 		next := []string{}
 		for _, deps := range discovered {
 			for _, dep := range deps {
-				if dep == "" || seen[dep] {
+				if dep == "" || seen[dep] || !existingEntries[dep] {
 					continue
 				}
 				if _, err := os.Stat(filepath.Join(outputDir, dep, "corefn.json")); err == nil {
@@ -493,7 +850,7 @@ func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[
 		}
 		frontier = next
 	}
-	return seen, nil
+	return observed, nil
 }
 
 func collectPruneFFIRoots(workspace, ffiDir string) []string {
@@ -810,17 +1167,23 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 			return f, nil, nil, fmt.Errorf("input is not a regular file: %s", f.Path)
 		}
 		if !retainBytes {
-			file, err := os.Open(f.Path)
-			if err != nil {
-				return f, nil, nil, err
+			if cached, stamp, hit := lookupLargeBinaryDigest(f.Resolved, info); hit {
+				f.State, f.Digest = "file", cached
+				return f, nil, nil, nil
+			} else {
+				file, err := os.Open(f.Path)
+				if err != nil {
+					return f, nil, nil, err
+				}
+				defer file.Close()
+				hash, _, err := digestReader(file)
+				if err != nil {
+					return f, nil, nil, err
+				}
+				storeLargeBinaryDigest(stamp, hash)
+				f.State, f.Digest = "file", hash
+				return f, nil, nil, nil
 			}
-			defer file.Close()
-			hash, _, err := digestReader(file)
-			if err != nil {
-				return f, nil, nil, err
-			}
-			f.State, f.Digest = "file", hash
-			return f, nil, nil, nil
 		}
 		data, err := os.ReadFile(f.Path)
 		if err != nil {
@@ -846,11 +1209,21 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 	}
 	parts := []string{}
 	if input.Kind == "tast" {
-		var allowed map[string]bool
+		cacheDir := filepath.Join(f.Resolved, ".gopurs-cache")
 		if pruneMain != "" {
-			allowed, err = reachableTastModules(root, f.Path, pruneMain, ffiDir)
+			observed, err := reachableTastModulesObserved(root, f.Path, f.Resolved, pruneMain, ffiDir, cacheDir, false)
 			if err != nil {
 				return f, nil, nil, err
+			}
+			if observed != nil {
+				for _, entry := range entries {
+					if obs, ok := observed[entry.Name()]; ok {
+						parts = append(parts, obs.Name, obs.Resolved, obs.Digest)
+					}
+				}
+				f.State = "directory"
+				f.Digest = Key(input.Kind, parts...)
+				return f, nil, entries, nil
 			}
 		}
 		// Hash independent modules concurrently, preserving the inventory order
@@ -858,28 +1231,23 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 		modules := make([][]string, len(entries))
 		if err := boundedEach(len(entries), func(i int) error {
 			entry := entries[i]
-			if allowed != nil && !allowed[entry.Name()] {
-				return nil
-			}
-			path := filepath.Join(f.Path, entry.Name())
-			info, err := os.Stat(path)
-			if os.IsNotExist(err) {
-				return nil
-			}
+			resolved, _, ok, err := resolveChildCorefn(f.Path, f.Resolved, entry.Name())
 			if err != nil {
 				return err
 			}
-			if !info.IsDir() {
+			if !ok {
 				return nil
 			}
-			child, err := fingerprint(root, Input{Name: entry.Name(), Kind: "file", Path: filepath.Join(path, "corefn.json")})
+			file, err := os.Open(filepath.Join(f.Path, entry.Name(), "corefn.json"))
 			if err != nil {
 				return err
 			}
-			if child.State == "missing" {
-				return nil
+			defer file.Close()
+			hash, _, err := digestReader(file)
+			if err != nil {
+				return err
 			}
-			modules[i] = []string{child.Name, child.Resolved, child.Digest}
+			modules[i] = []string{entry.Name(), resolved, hash}
 			return nil
 		}); err != nil {
 			return f, nil, nil, err
@@ -955,7 +1323,12 @@ func fileMatches(path string, obj Object) bool {
 // manifest. Every write finishes before commit (or return on error); a partial
 // publication is recoverable from the journal, just like process interruption.
 func (s store) writeOutputs(outputs []OwnedOutput) error {
+	return s.writeOutputsSynced(outputs, nil)
+}
+
+func (s store) writeOutputsSynced(outputs []OwnedOutput, alreadySynced map[string]Object) error {
 	paths := make([]string, len(outputs))
+	needsSync := make([]bool, len(outputs))
 	if err := boundedEach(len(outputs), func(i int) error {
 		out := outputs[i]
 		path, err := s.destination(out.Path)
@@ -964,8 +1337,12 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 		}
 		paths[i] = path
 		if fileMatches(path, out.Object) {
+			if alreadySynced == nil || alreadySynced[out.Path] != out.Object {
+				needsSync[i] = true
+			}
 			return nil
 		}
+		needsSync[i] = true
 		data, err := s.readObject(out.Object)
 		if err != nil {
 			return err
@@ -978,12 +1355,14 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 		return err
 	}
 	// Join all writers, then persist directory entries once per directory before
-	// deletion or commit. Include byte-identical outputs: a previous failed or
-	// interrupted publication may have left their renames visible without
-	// reaching this barrier.
+	// deletion or commit. Unchanged outputs whose exact (path, object) was already
+	// committed in a clean prior ownership journal already passed this barrier.
 	parents := map[string]bool{}
 	root := filepath.Clean(s.root)
-	for _, path := range paths {
+	for i, path := range paths {
+		if !needsSync[i] {
+			continue
+		}
 		for directory := filepath.Dir(path); ; directory = filepath.Dir(directory) {
 			parents[directory] = true
 			if directory == root {

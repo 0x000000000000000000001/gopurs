@@ -246,3 +246,62 @@ Mesure sur un édit littéral 1 fichier (`AppAll`, `compact preparation` = hit, 
    - *Garde-fou* : `test:identity` (identité de sortie entre `gopurs.js` et `gopurs-native`) reste obligatoire ; les helpers FFI rapides (ex. `Wire` v2) disposent d'un équivalent JS propre et déterministe.
 5. **Empirisme & baby steps** :
    - *Garde-fou* : aucune refonte aveugle ; chaque sous-étape (`12.1a`, `12.1b`, ...) est validée isolément avec un profil `pprof` avant/après, un gain mesuré et zéro casse avant de passer à la suivante. Ne jamais lancer `git commit` ni `git push` sans accord explicite de l'utilisateur.
+
+---
+
+# Chantier 13 — Saut end-to-end face à `googoo` (one-shot disque sans daemon)
+
+> **Objectif** : réduire drastiquement l'écart de compilation end-to-end sur la table `altbak.pub#compared-to-googoo-where-its-compilation-works` (`App` et `AppAll`, mode one-shot disque `GOPURS_DAEMON=0`, universel Linux/macOS/Windows) **sans rien sacrifier** à la compatibilité 100 % PureScript (higher-rank, `b8x`, self-host) ni aux performances runtime (`22.34 ms` / `0.96x` C11 sur 106 cas).
+
+### Baseline Chantier 13 (`altbak.pub/README.md`, 2 déc. 2026)
+
+| Scénario (`fe + be + go build`) | `gopurs` Release | `gopurs --dev` (`-N -l`) | `googoo` | Ratio Rel / `--dev` |
+| --- | ---: | ---: | ---: | ---: |
+| `App` (14 core) — Cold | `4.19 s` (`0.18+1.49+2.51`) | `3.51 s` (`0.18+1.39+1.96`) | `1.82 s` | `2.30x` / `1.92x` |
+| `App` — Inc 1 f. (littéral) | `1.39 s` (`0.06+1.12+0.20`) | `1.35 s` (`0.06+1.14+0.16`) | `0.24 s` | `5.79x` / `5.63x` |
+| `App` — Inc 1 f. (export structurel) | `1.53 s` (`0.07+1.42+0.05`) | `1.40 s` (`0.07+1.28+0.05`) | `0.17 s` | `9.12x` / `8.33x` |
+| `AppAll` (106 total) — Cold | `7.23 s` (`0.20+2.85+4.19`) | `5.07 s` (`0.20+2.20+2.64`) | `2.28 s` | `3.17x` / `2.22x` |
+| `AppAll` — Inc 1 f. (littéral) | `1.88 s` (`0.10+1.35+0.43`) | `1.68 s` (`0.10+1.35+0.23`) | `0.47 s` | `3.99x` / `3.57x` |
+| `AppAll` — Inc 1 f. (export structurel) | `2.70 s` (`0.11+2.49+0.08`) | `2.14 s` (`0.11+1.95+0.08`) | `0.36 s` | `7.44x` / `5.88x` |
+| **Total (6 scénarios)** | **`18.92 s`** (`3.54x`, `μ=5.30x`, `Q₂=4.89x`, `Q₄=9.12x`, `G=4.75x`) | **`15.15 s`** (`2.83x`, `μ=4.59x`, `Q₂=4.60x`, `Q₄=8.33x`, `G=4.02x`) | **`5.34 s`** | — |
+
+### Plan d'exécution par phases (exécuté en intégralité)
+
+- [x] **Phase 13.1 — Supprimer le re-copy 45 Mo + `syscall.Exec` sur inode froid de `FreezeCompiler()`** (`tools/build-cache/compiler.go`) :
+  - Détection pure-Go de l'inode exécuté (`SYS_PROC_INFO` `PROC_PIDREGIONPATHINFO` sur macOS, `/proc/self/exe` sur Linux) : quand le binaire installé correspond déjà à l'exécutable en cours, clone APFS `SYS_CLONEFILEAT` sans muter `st_ctime` (zéro invalidation AMFI), skip `syscall.Exec` et pré-hachage SHA-256 en arrière-plan.
+  - *Résultat mesuré* : démarrage one-shot **`550–750 ms → ~6 ms`**, `compiler-snapshot.test.mjs` 3/3 verts.
+- [x] **Phase 13.2 — Réduire le coût fixe disque de `build-cache` (`lookup + freeze + proof + publish + close`)** (`tools/build-cache/{store,session,inputpack,modules,packages,overlay,overlay_sections,packs}.go`) :
+  - Cache de headers TAST indexé par SHA-256 (`tast-headers-v1.json`) + parcours `reachableTastModulesObserved` en une passe ; cache `go-env-v1.json` sûr pour `packageToolchain` (`19 ms → 0.14 ms`) ; digest en mémoire des gros binaires (`19 ms → 0.05 ms`) ; clonage APFS d'arborescence `clonePublishedPackagesTree` (`38–104 ms → 2.1 ms`) ; `writeOutputsSynced` saute les `fsync` sur les sorties inchangées déjà commitées ; `retirePackObjects` compacte au seuil `(4, 64 KiB)` ; `removeAllParallel` étendu à `packages/`, `output/purescript/`, `input/` et `prior/objects-cache/`.
+  - *Résultat mesuré* : `AppAll` inc interne `~684 ms → ~258–330 ms`, `cache publish` self-host `3 958 ms → 743 ms` (`5.3×`), `cache close` self-host `1 511 ms → 279 ms` (`5.4×`), `go test -race` + `test:cache` 6/6 verts.
+- [x] **Phase 13.3 — Voie rapide `compact preparation` pour les ajouts d'exports non consommés / élagués** (`src/Gopurs/Driver/Prepare/{Proof,Persistent}.purs`, `tools/preparation-persistent.test.mjs`) :
+  - Ajout de `localMetaHash` dans `ModuleProof` (`proofSchema = 7`) et `Proof.permitsUnimportedStructuralEdit` + vérification d'invariance d'ordre `sortModules` dans `Persistent.purs` pour les feuilles non importées.
+  - *Résultat mesuré* : `AppAll` Release & Dev `inc_structural` passent en `compact preparation: 254 modules proven reusable; emitted=0, restored=255` (**`2.70 s → 0.44 s`**, **`6.1×` plus rapide** ; **`1.28×`** `googoo` !), `preparation-persistent.test.mjs` 32/32 verts.
+- [x] **Phase 13.4 — Élagage Go-level exact des `Get_*` / symboles morts sous `--main`** (`tools/ffi-gen/{packages,packages_fast,workspace,packages_test}.go`, `tools/build-cache/{packages,overlay,overlay_sections,overlay_test}.go`) :
+  - Ajout de `PruneDead: true` sous `--main` partagé par `tryPackageSourcesFast` et `packageSourcesTyped` (reachability exacte depuis `Entries`, `initializers`, `blank/*`, arêtes + méthodes + `register/*` `init()`, filtrage `init_external`), plus `pruneOverlaySourceToPublished` dans `overlay.go` pour préserver le hit Go overlay.
+  - *Résultat mesuré* : `App` Release `19.5k → 6 846 lignes` (`-65 %`, `regexp2` retiré, `go build` `2.51 s → 1.97 s`) ; `AppAll` Release `92k → 42 802 lignes` (`-53.5 %`, `go build` `4.19 s → 2.69 s`) ; `AppAll --dev` `51k → 38 901 lignes` (`go build` `2.64 s → 2.04 s`) ; `bin/gopurs-native` `45.7 Mo → 43 Mo`.
+- [x] **Phase 13.5 — Dogfooding `pprof` sur les hotspots restants (`AppAll` cold & self-host)** (`purescript-backend-optimizer/src/PureScript/Backend/Optimizer/Semantics.purs`, `src/Gopurs/Driver/TreeShake.purs`, `src/Gopurs/Cache/Wire.{purs,go,js}`) :
+  - `PPROF=1` + `GOPURS_ALLOC_PROFILE=1` a révélé **10.71 Go** d'allocations sur `AppAll` cold (`61 %` CPU dans `runtime.madvise`) et **3 goulots majeurs** :
+    1. **Fix PBO générique (`Semantics.purs` `makeLet`)** : `NeutLit` (`LitRecord`/`LitArray`) et `NeutData` avec champs non triviaux ne perdent plus leur `SemLet` — élimine la duplication quadratique de `barriers` (`collectForeignForwarders` / `collectForeignGlobals` / `candidateToShare`) dans la boucle par module de `Monomorphization` (**`-540 Mo`**, `prepare + monomorphize` **`417 ms → 245 ms`**, `let-float-typed.mjs` 4/4 verts).
+    2. **`Gopurs.Cache.Wire` (`2.42 Go` / 22.4 % des allocs)** : ajout d'`EncRecord2/3/4` (Go/JS), encodeurs directs sans `RowToList`/`List`/`Tuple` pour `C.Ann`, `SourceSpan`, `SourcePos`, `SourceUsage`, `C.Module`, `DataDecl`, `ClassDecl`, `A.Usage`, `A.BackendAnalysis`, et boucles `STArray` pour `Array` et `EncodeFields` (`prepared module keys` `87 ms → 25–36 ms`, `prepare source proofs` `267 ms → 90–115 ms`, bit-à-bit identique `test:cache-codecs` vert).
+    3. **`TreeShake.purs` (`scanFfiGoRoots` $O(N^2) \to O(N)$ + clés `String`)** : remplace `SCU.charAt` en $O(N^2)$ par un scan linéaire `SCU.toCharArray` + maps `OrdMapLookupStr`.
+  - *Résultat global profilé Stage 2* : allocations `AppAll` Release cold **`10.71 Go → 5.97 Go` (`-44.3 %`)**, profil plat sans hotspot > 8.2 % (`ordValNode.writable`).
+- [x] **Phase 13.6 — Re-bootstrap complet (Stage 1 + Stage 2), validation de toutes les suites et rafraîchissement `altbak.pub/README.md`** :
+  - Suites 100 % vertes : Go `-race` (`build-cache`, `ffi-gen`, `c1c`), PBO (`45/45`), `docs:check`, `test:package`, `test:launcher` (`9/9`), `test:ffi` (`39/39`), `test:cache-codecs`, `preparation-persistent` (`32/32`), `test:cache` (`6/6`), `test:cache-driver` (`4/4`), `test:cache-sources` (`4/4`), `test:cache-context` (`1/1`), `test:cli` (`33/33`), `test:profiles` (`12/12`), `test:identity` (`8/8`), `compiler-ffi-bridge` (`1/1`), `test:runner` (`97/97`), `emission` (`20/20`).
+  - Parité runtime `altbak.pub` Release : **106/106 valides** (`core+wip = 7.04 ms`, zéro régression vs baseline `22.34 ms` / `0.96x` C11).
+
+### Résultats finaux Chantier 13 (`altbak.pub/README.md`, 4 tours entrelacés, one-shot disque `GOPURS_DAEMON=0`)
+
+| Scénario (`fe + be + go build`) | Avant C13 (Rel / `--dev`) | Après C13 **`gopurs` Release** | Après C13 **`gopurs --dev`** | `googoo` | Ratio Rel / `--dev` vs `googoo` (avant → après) |
+| --- | --- | --- | --- | --- | --- |
+| `App` (14 core) — Cold | `4.19 s` / `3.51 s` | **`2.84 s`** (`0.17+0.73+1.97`) | **`2.36 s`** (`0.15+0.62+1.58`) | `1.55 s` | `2.30x → 1.83x` / `1.92x → 1.52x` |
+| `App` — Inc 1 f. (littéral) | `1.39 s` / `1.35 s` | **`0.49 s`** (`0.06+0.28+0.15`) | **`0.46 s`** (`0.06+0.26+0.14`) | `0.22 s` | `5.79x → 2.25x` / `5.63x → 2.12x` |
+| `App` — Inc 1 f. (export struct.) | `1.53 s` / `1.40 s` | **`0.33 s`** (`0.06+0.21+0.05`) | **`0.30 s`** (`0.06+0.19+0.05`) | `0.16 s` | `9.12x → 2.08x` / `8.33x → 1.91x` |
+| `AppAll` (106 total) — Cold | `7.23 s` / `5.07 s` | **`4.61 s`** (`0.18+1.76+2.69`) | **`3.51 s`** (`0.17+1.29+2.04`) | `1.94 s` | `3.17x → 2.37x` / `2.22x → 1.81x` |
+| `AppAll` — Inc 1 f. (littéral) | `1.88 s` / `1.68 s` | **`0.64 s`** (`0.10+0.35+0.19`) | **`0.63 s`** (`0.10+0.35+0.19`) | `0.42 s` | `3.99x → 1.53x` / `3.57x → 1.50x` |
+| `AppAll` — Inc 1 f. (export struct.) | `2.70 s` / `2.14 s` | **`0.44 s`** (`0.10+0.28+0.06`) | **`0.45 s`** (`0.10+0.28+0.06`) | `0.34 s` | `7.44x → 1.28x` / `5.88x → 1.31x` |
+| **Total (6 scénarios)** | **`18.92 s`** / **`15.15 s`** | **`9.35 s`** (`-50.6 %`) | **`7.70 s`** (`-49.2 %`) | **`4.63 s`** | **`3.54x → 2.02x`** / **`2.83x → 1.67x`** |
+| **Stats `/googoo` (`μ` / `Q₂` / `Q₄` / `G`)** | Rel `5.30 / 4.89 / 9.12 / 4.75x`<br>Dev `4.59 / 4.60 / 8.33 / 4.02x` | **`1.89 / 1.96 / 2.37 / 1.85x`** | **`1.70 / 1.66 / 2.12 / 1.67x`** | — | **Pire cas `Q₄` divisé par `3.9×` !** |
+
+**Table cold 51 projets (`b8x` + 50 `gopurs-*`, `backend total`, identité binaire JS/Go 51/51)** :
+- `Total gopurs-*` (50 libs) : JS `181.84 s → 164.72 s`, Go Release **`60.11 s → 46.25 s`** (`-23.1 %`, `G=0.26x` JS), Go `--dev` **`43.97 s → 30.57 s`** (`-30.5 %`, `G=0.20x` JS).
+- `Total` (51 projets dont `b8x`) : JS `391.20 s → 364.14 s`, Go Release **`119.21 s → 103.11 s`** (`-13.5 %`, `b8x` `59.10 s → 56.86 s`), Go `--dev` **`67.61 s → 51.99 s`** (`-23.1 %`, `b8x` `23.64 s → 21.42 s`, `0.11x` JS).

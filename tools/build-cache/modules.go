@@ -619,28 +619,6 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 		}
 	}
 	index := packIndexFile{Format: packIndexFormat, Schema: packIndexSchema, Objects: map[string]packEntry{}}
-	links := map[string]bool{}
-	pin := func(relative string) (bool, error) {
-		if exists, ok := links[relative]; ok {
-			return exists, nil
-		}
-		from, to := filepath.Join(source.cache, relative), filepath.Join(pinned.cache, relative)
-		if err := os.Link(from, to); err != nil {
-			if os.IsNotExist(err) {
-				links[relative] = false
-				return false, nil
-			}
-			data, readErr := os.ReadFile(from)
-			if readErr != nil {
-				return false, readErr
-			}
-			if err := os.WriteFile(to, data, 0400); err != nil {
-				return false, err
-			}
-		}
-		links[relative] = true
-		return true, nil
-	}
 	objects := []Object{}
 	for _, part := range retainedArtifacts(*manifest) {
 		objects = append(objects, part.Object)
@@ -650,19 +628,55 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 			objects = append(objects, output.Object)
 		}
 	}
+	seenRel := map[string]bool{}
+	relList := make([]string, 0, len(objects))
+	packedEntries := make(map[string]packEntry, len(objects))
 	for _, object := range objects {
+		var rel string
 		if entry, ok := source.packs.entries[object.SHA256]; ok {
-			exists, err := pin(filepath.Join("packs", entry.Pack+".pack"))
-			if err != nil {
-				return pinned, err
-			}
-			if exists {
-				index.Objects[object.SHA256] = entry
-			}
+			rel = filepath.Join("packs", entry.Pack+".pack")
+			packedEntries[object.SHA256] = entry
 		} else {
-			if _, err := pin(filepath.Join("objects", object.SHA256)); err != nil {
-				return pinned, err
+			rel = filepath.Join("objects", object.SHA256)
+		}
+		if !seenRel[rel] {
+			seenRel[rel] = true
+			relList = append(relList, rel)
+		}
+	}
+	relExists := make([]bool, len(relList))
+	if err := boundedEach(len(relList), func(i int) error {
+		relative := relList[i]
+		from, to := filepath.Join(source.cache, relative), filepath.Join(pinned.cache, relative)
+		// Hardlink pinned packs/objects so they share the OS page cache with
+		// the public cache (APFS clonefileat creates cold vnodes that fault on read).
+		if err := os.Link(from, to); err != nil {
+			if os.IsNotExist(err) {
+				return nil
 			}
+			data, readErr := os.ReadFile(from)
+			if readErr != nil {
+				if os.IsNotExist(readErr) {
+					return nil
+				}
+				return readErr
+			}
+			if err := os.WriteFile(to, data, 0400); err != nil {
+				return err
+			}
+		}
+		relExists[i] = true
+		return nil
+	}); err != nil {
+		return pinned, err
+	}
+	existsByRel := make(map[string]bool, len(relList))
+	for i, rel := range relList {
+		existsByRel[rel] = relExists[i]
+	}
+	for sha, entry := range packedEntries {
+		if existsByRel[filepath.Join("packs", entry.Pack+".pack")] {
+			index.Objects[sha] = entry
 		}
 	}
 	data, err := json.Marshal(index)

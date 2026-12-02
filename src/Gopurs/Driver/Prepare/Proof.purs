@@ -1,7 +1,7 @@
 module Gopurs.Driver.Prepare.Proof
   ( NamedHash, ModuleProof, Payload, IndexEntry, LiveDeclsEntry, State
   , moduleProof, moduleProofWithReads, moduleProofFull, hashModuleBindings
-  , permitsLiteralEdit, permitsStructuralEdit, placeholder, compactHeader
+  , permitsLiteralEdit, permitsStructuralEdit, permitsUnimportedStructuralEdit, placeholder, compactHeader
   ) where
 
 import Prelude
@@ -28,6 +28,7 @@ type ModuleProof =
   , shape :: String
   , bindings :: Array NamedHash
   , metaHash :: String
+  , localMetaHash :: String
   , barrierHash :: String
   , rawSpecs :: Array String
   , missedSpecs :: Array String
@@ -116,22 +117,32 @@ moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) 
     exported = Set.fromFoldable mod.exports
     exportedDeclTypes = Map.fromFoldable $ Array.mapMaybe (\(Binding (Ann ann) ident _) ->
       if Set.member ident exported then Just (Tuple ident ann.type) else Nothing) flatDecls
-    metaRecord =
+    localMetaRecord =
       { path: mod.path
-      , imports: Array.filter (_ /= unwrap mod.name) (map (\(Import _ name) -> unwrap name) mod.imports)
-      , exports: mod.exports
       , reExports: mod.reExports
       , dataDecls: mod.dataDecls
       , classDecls: mod.classDecls
       , foreign: mod.foreign
-      , exportedDeclTypes
-      , exportedGlobalTypes: buildExportedGlobalTypes [ origMod ]
       , sharedPairs: Set.toUnfoldable (collectSharedContainerPairs [ origMod ]) :: Array (Array ExprType)
       , sharedRecords: moduleRecordObservations origMod
       }
+    metaRecord =
+      { path: localMetaRecord.path
+      , imports: Array.filter (_ /= unwrap mod.name) (map (\(Import _ name) -> unwrap name) mod.imports)
+      , exports: mod.exports
+      , reExports: localMetaRecord.reExports
+      , dataDecls: localMetaRecord.dataDecls
+      , classDecls: localMetaRecord.classDecls
+      , foreign: localMetaRecord.foreign
+      , exportedDeclTypes
+      , exportedGlobalTypes: buildExportedGlobalTypes [ origMod ]
+      , sharedPairs: localMetaRecord.sharedPairs
+      , sharedRecords: localMetaRecord.sharedRecords
+      }
   metaHash <- Wire.hashV2 metaRecord
+  localMetaHash <- Wire.hashV2 localMetaRecord
   barrierHash <- Wire.hashV2 (moduleExportedBarriers origMod)
-  pure { name: unwrap mod.name, shape, bindings, metaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
+  pure { name: unwrap mod.name, shape, bindings, metaHash, localMetaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
   where
   flatten (NonRec binding) = [ binding ]
   flatten (Rec bindings) = bindings
@@ -158,6 +169,22 @@ permitsStructuralEdit watched old current =
   old.name == current.name
     && old.metaHash == current.metaHash
     && old.barrierHash == current.barrierHash
+    && oldWatched == currentWatched
+  where
+  watchedMap entries = Map.fromFoldable (Array.mapMaybe (\entry ->
+    if Set.member entry.name watched then Just (Tuple entry.name entry.hash) else Nothing) entries)
+  oldWatched = watchedMap old.bindings
+  currentWatched = watchedMap current.bindings
+
+-- When no other module imports, re-exports, or references this module (and no
+-- FFI root outside main points into it), changes to its export list, exported
+-- types, or exported specialization barriers cannot affect any other module.
+-- All remaining global metadata (dataDecls, classDecls, foreign, imports,
+-- reExports, shared containers/records) and watched bindings must still match.
+permitsUnimportedStructuralEdit :: Set String -> ModuleProof -> ModuleProof -> Boolean
+permitsUnimportedStructuralEdit watched old current =
+  old.name == current.name
+    && old.localMetaHash == current.localMetaHash
     && oldWatched == currentWatched
   where
   watchedMap entries = Map.fromFoldable (Array.mapMaybe (\entry ->

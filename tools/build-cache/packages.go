@@ -167,12 +167,111 @@ func packageGoCommand(directory string, args ...string) ([]byte, error) {
 	return output, err
 }
 
+var packageGoEnvVars = []string{
+	"GOOS", "GOARCH", "GOAMD64", "GOARM64", "GOARM", "GOMIPS", "GOMIPS64",
+	"GOPPC64", "GORISCV64", "GOWASM", "GOEXPERIMENT", "CGO_ENABLED", "GOFLAGS",
+	"GOVERSION", "GOROOT", "GOPATH", "GOMODCACHE", "CC", "CXX",
+	"CGO_CFLAGS", "CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_LDFLAGS",
+}
+
+type cachedGoEnv struct {
+	Schema int    `json:"schema"`
+	Key    string `json:"key"`
+	Data   string `json:"data"`
+}
+
+func goEnvCacheKey(outputDir string) (string, bool) {
+	goPath, err := exec.LookPath("go")
+	if err != nil {
+		return "", false
+	}
+	resolvedGo, err := filepath.EvalSymlinks(goPath)
+	if err != nil {
+		return "", false
+	}
+	goInfo, err := os.Stat(resolvedGo)
+	if err != nil || !goInfo.Mode().IsRegular() {
+		return "", false
+	}
+	dev, ino, ok := statDevIno(goInfo)
+	if !ok {
+		return "", false
+	}
+	parts := []string{
+		resolvedGo,
+		strconv.FormatUint(dev, 16),
+		strconv.FormatUint(ino, 16),
+		strconv.FormatInt(goInfo.Size(), 10),
+		strconv.FormatInt(goInfo.ModTime().UnixNano(), 10),
+	}
+	// Small scripts (e.g. test shims) are hashed directly so same-tick overwrites always miss.
+	if goInfo.Size() < 1<<20 {
+		if raw, err := os.ReadFile(resolvedGo); err == nil {
+			parts = append(parts, digest(raw))
+		} else {
+			return "", false
+		}
+	}
+	goEnvFile := os.Getenv("GOENV")
+	if goEnvFile == "" {
+		if cfgDir, err := os.UserConfigDir(); err == nil {
+			goEnvFile = filepath.Join(cfgDir, "go", "env")
+		}
+	}
+	if goEnvFile != "" && goEnvFile != "off" {
+		if raw, err := os.ReadFile(goEnvFile); err == nil {
+			parts = append(parts, "goenv:"+goEnvFile+":"+digest(raw))
+		} else {
+			parts = append(parts, "goenv-missing:"+goEnvFile)
+		}
+	}
+	if modData, err := os.ReadFile(filepath.Join(outputDir, "go.mod")); err == nil {
+		for _, line := range strings.Split(string(modData), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "toolchain ") || strings.HasPrefix(trimmed, "go ") {
+				parts = append(parts, "gomod:"+trimmed)
+			}
+		}
+	}
+	extraVars := []string{"GOENV", "GOTOOLCHAIN", "HOME", "XDG_CONFIG_HOME", "APPDATA", "TMPDIR"}
+	for _, name := range append(append([]string{}, packageGoEnvVars...), extraVars...) {
+		val, present := os.LookupEnv(name)
+		if present {
+			parts = append(parts, name+"="+val)
+		} else {
+			parts = append(parts, name+"!")
+		}
+	}
+	return Key("go-env-v1", parts...), true
+}
+
 // Select and fingerprint the Go environment before a whole-build cache hit.
 // GOCACHE is an implementation detail, not part of the generated program.
 func packageToolchain(spec *Spec) error {
-	data, err := packageGoCommand(spec.Output, "env", "-json", "GOOS", "GOARCH", "GOAMD64", "GOARM64", "GOARM", "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64", "GOWASM", "GOEXPERIMENT", "CGO_ENABLED", "GOFLAGS", "GOVERSION", "GOROOT", "GOPATH", "GOMODCACHE", "CC", "CXX", "CGO_CFLAGS", "CGO_CPPFLAGS", "CGO_CXXFLAGS", "CGO_LDFLAGS")
-	if err != nil {
-		return err
+	cacheKey, cacheable := goEnvCacheKey(spec.Output)
+	cachePath := filepath.Join(spec.Output, ".gopurs-cache", "go-env-v1.json")
+	var data []byte
+	if cacheable {
+		if raw, err := os.ReadFile(cachePath); err == nil {
+			var cached cachedGoEnv
+			if json.Unmarshal(raw, &cached) == nil && cached.Schema == 1 && cached.Key == cacheKey && cached.Data != "" {
+				data = []byte(cached.Data)
+			}
+		}
+	}
+	if len(data) == 0 {
+		args := append([]string{"env", "-json"}, packageGoEnvVars...)
+		var err error
+		data, err = packageGoCommand(spec.Output, args...)
+		if err != nil {
+			return err
+		}
+		if cacheable {
+			if encoded, err := json.Marshal(cachedGoEnv{Schema: 1, Key: cacheKey, Data: string(data)}); err == nil {
+				_ = os.MkdirAll(filepath.Dir(cachePath), 0700)
+				_ = atomicReplaceFileFast(cachePath, encoded, 0600)
+			}
+		}
 	}
 	var environment map[string]string
 	if err := json.Unmarshal(data, &environment); err != nil {
@@ -214,6 +313,7 @@ type packageFileRequest struct {
 	Entries     []packageSymbol   `json:"entries"`
 	Signatures  map[string]string `json:"signatures,omitempty"`
 	Output      string            `json:"output"`
+	PruneDead   bool              `json:"pruneDead,omitempty"`
 }
 
 func sourceImportsAndFastCheck(name string, data []byte) ([]string, bool, error) {
@@ -507,7 +607,7 @@ func inspectPackagePlanInCache(output, cache string, request, previous *packageF
 		return "miss", nil
 	}
 	dir := filepath.Join(cache, "go-packages", "plan-v1")
-	if previous.Format != request.Format || previous.PackagePath != request.PackagePath || previous.GoVersion != request.GoVersion || previous.Arch != request.Arch {
+	if previous.Format != request.Format || previous.PackagePath != request.PackagePath || previous.GoVersion != request.GoVersion || previous.Arch != request.Arch || previous.PruneDead != request.PruneDead {
 		return "miss-options", nil
 	}
 	previousFiles := map[string]string{}
@@ -659,7 +759,8 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 		return err
 	}
 	request := packageFileRequest{Format: packageFilesFormat, PackagePath: "gopurs/output/purescript",
-		Files: files, Exports: []packageExport{}, Entries: []packageSymbol{}, Output: filepath.Join(stage, "packages")}
+		Files: files, Exports: []packageExport{}, Entries: []packageSymbol{}, Output: filepath.Join(stage, "packages"),
+		PruneDead: pruneMainOption(state.Spec) != "" && len(entries) > 0}
 	request.Signatures = make(map[string]string, len(request.Files))
 	type cachedSignature struct{ owner, module, sha, signature string }
 	previousRequest, _ := readPackageRequest(filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1", "request.json"))
@@ -1077,9 +1178,6 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 
 func prepareValidatedPackageSnapshot(stage string, state *buildSession, entries []string, previous *packagePlanResult) error {
 	directory := filepath.Join(stage, "packages")
-	if err := os.Mkdir(directory, 0700); err != nil {
-		return err
-	}
 	complete := false
 	defer func() {
 		if !complete {
@@ -1088,23 +1186,28 @@ func prepareValidatedPackageSnapshot(stage string, state *buildSession, entries 
 			os.Remove(filepath.Join(stage, "package-overlay.json"))
 		}
 	}()
-	dirs := map[string]bool{}
-	for _, file := range previous.Files {
-		dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(file.Path)))
-		if !dirs[dir] {
-			dirs[dir] = true
-			if err := os.MkdirAll(dir, 0700); err != nil {
-				return err
+	if !clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, previous.Files, nil) {
+		if err := os.Mkdir(directory, 0700); err != nil {
+			return err
+		}
+		dirs := map[string]bool{}
+		for _, file := range previous.Files {
+			dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(file.Path)))
+			if !dirs[dir] {
+				dirs[dir] = true
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	if err := boundedEach(len(previous.Files), func(i int) error {
-		file := previous.Files[i]
-		src := filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path))
-		dst := filepath.Join(directory, filepath.FromSlash(file.Path))
-		return linkOrCopy(src, dst)
-	}); err != nil {
-		return err
+		if err := boundedEach(len(previous.Files), func(i int) error {
+			file := previous.Files[i]
+			src := filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path))
+			dst := filepath.Join(directory, filepath.FromSlash(file.Path))
+			return linkOrCopy(src, dst)
+		}); err != nil {
+			return err
+		}
 	}
 	encoded, err := json.Marshal(previous)
 	if err != nil {
@@ -1271,18 +1374,11 @@ func (s store) retirePackageObjects() error {
 	if err != nil {
 		return err
 	}
-	removed := false
 	for _, entry := range entries {
 		if entry.Type().IsRegular() && digestPattern.MatchString(entry.Name()) && !retained[entry.Name()] {
 			if err := os.Remove(filepath.Join(directory, entry.Name())); err != nil {
 				return err
 			}
-			removed = true
-		}
-	}
-	if removed {
-		if err := syncDirectory(directory); err != nil {
-			return err
 		}
 	}
 	return s.retirePackObjects(manifest)

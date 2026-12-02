@@ -1359,6 +1359,7 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 	graph := &declarationGraph{
 		byUnit:      map[*sourceUnit][]int{},
 		bySymbol:    map[SourceSymbol]int{},
+		attach:      map[int][]int{},
 		annotations: map[*sourceUnit][]sourceEdit{},
 	}
 	units := make([]*sourceUnit, len(fastUnits))
@@ -1491,6 +1492,8 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 				return nil, false, nil
 			}
 			graph.unite(id, receiver)
+			graph.attach[receiver] = append(graph.attach[receiver], id)
+			graph.uniteList = append(graph.uniteList, [2]int{id, receiver})
 			method := unit.decls[index].(*ast.FuncDecl)
 			declaration.identity = append(prefix, "method", graph.declarations[receiver].identity, []string{method.Name.Name})
 		case "init":
@@ -1505,6 +1508,8 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 					return nil, true, fmt.Errorf("missing initializer constructor: %+v", bound.Symbols[0])
 				}
 				graph.unite(id, target)
+				graph.attach[target] = append(graph.attach[target], id)
+				graph.uniteList = append(graph.uniteList, [2]int{id, target})
 				graph.unorderedInits = append(graph.unorderedInits, id)
 				declaration.identity = append(prefix, "struct-getter", graph.declarations[target].identity)
 			} else {
@@ -1606,6 +1611,7 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 		}
 		for _, provider := range declInfos[id].unites {
 			graph.unite(id, provider)
+			graph.uniteList = append(graph.uniteList, [2]int{id, provider})
 		}
 		if declInfos[id].hasVarInit && !declInfos[id].isPureVar {
 			varInitDecls = append(varInitDecls, id)
@@ -1650,6 +1656,7 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 							}
 							graph.edges[id][next] = true
 							graph.unite(id, next)
+							graph.uniteList = append(graph.uniteList, [2]int{id, next})
 						}
 					}
 					stack = append(stack, next)
@@ -1671,9 +1678,36 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 		graph.edges[graph.initializers[i]][graph.initializers[i-1]] = true
 	}
 
-	plan, err := planPackages(graph, density)
+	var live []bool
+	if request.PruneDead {
+		live = pruneGraphToLive(graph, request.Entries)
+	}
+	plan, err := planPackagesWithLive(graph, density, live)
 	if err != nil {
 		return nil, true, err
+	}
+	if request.PruneDead && live != nil {
+		prunedImports := map[string]bool{}
+		for i := range fastUnits {
+			fu := &fastUnits[i]
+			hasLive := false
+			for _, id := range graph.byUnit[fu.unit] {
+				if live[id] {
+					hasLive = true
+					break
+				}
+			}
+			if hasLive {
+				for _, imp := range fu.allImports {
+					prunedImports[imp] = true
+				}
+			} else {
+				for imp := range fu.blankImports {
+					prunedImports[imp] = true
+				}
+			}
+		}
+		allImports = prunedImports
 	}
 
 	res, err := renderPackagesFast(request, fastUnits, graph, plan, declInfos, coalesced, allImports)
@@ -1762,6 +1796,9 @@ func renderPackagesFast(
 		byPlacement := map[int][]int{}
 		for _, id := range graph.byUnit[unit] {
 			p := plan.placement[id]
+			if p < 0 {
+				continue
+			}
 			byPlacement[p] = append(byPlacement[p], id)
 		}
 		for p, ids := range byPlacement {

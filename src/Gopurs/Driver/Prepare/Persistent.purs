@@ -7,7 +7,7 @@ import Data.Argonaut.Encode (encodeJson)
 import Data.Argonaut.Parser (jsonParser)
 import Data.Array as Array
 import Data.Either (Either(..), hush)
-import Data.Foldable (foldl)
+import Data.Foldable (any, foldl)
 import Data.FoldableWithIndex (foldlWithIndex)
 import Data.List as List
 import Data.Lazy (defer)
@@ -44,7 +44,7 @@ import Gopurs.Monomorphization (buildGlobalAstMap, hasUninstantiatedTypeVars, is
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import PureScript.Backend.Optimizer.CoreFn.Json.Text (parseModule)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Module(..), Prop(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Import(..), Module(..), Prop(..), Qualified(..), ReExport(..))
 import PureScript.Backend.Optimizer.CoreFn.Sort (sortModules)
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
 import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, collectInstantiations, monomorphizeWithReads, normalizeInstantiation, SpecializationLookup, transitiveCollectEligibleWithReads)
@@ -147,7 +147,7 @@ type PreloadedProjection =
   }
 
 proofSchema :: Int
-proofSchema = 6
+proofSchema = 7
 
 preloadProjection :: Int -> InlineDirectiveMap -> String -> Aff (Maybe PreloadedProjection)
 preloadProjection jobs directives encodedSeed = case hush (jsonParser encodedSeed) >>= hush <<< decodeJson of
@@ -270,6 +270,14 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
                         Just result | validProjection sourceHashes result.projection ->
                           prepareProjectedStructural devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
+                    Just previous | Proof.permitsUnimportedStructuralEdit watched previous currentProof -> do
+                      projected <- loadProjected
+                      case projected of
+                        Just result
+                          | validProjection sourceHashes result.projection
+                              && isUnimportedModule changedName source mainModule old result.projection ->
+                                prepareProjectedStructural devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
+                        _ -> pure Nothing
                     _ -> pure Nothing
                 _ -> pure Nothing
             _ -> pure Nothing
@@ -321,6 +329,38 @@ validProjection hashes projection =
   let names = map (\(Module value) -> unwrap value.name) (Array.fromFoldable projection.modules)
   in Array.length names == Map.size hashes && Set.fromFoldable names == Map.keys hashes
     && Map.keys projection.interfaces == Map.keys hashes
+
+-- Prove that no other PureScript module imports, re-exports, or references
+-- `changedName`, no Go FFI root outside `main` references it, and any import
+-- change in `source` preserves the exact canonical `sortModules` order.
+isUnimportedModule :: String -> Module Ann -> Maybe String -> Proof.State -> Projection -> Boolean
+isUnimportedModule changedName source mainModule old projection =
+  let
+    importedOrReExportedByOther = any (\(Module m) ->
+      unwrap m.name /= changedName &&
+        (any (\(Import _ name) -> unwrap name == changedName) m.imports
+          || any (\(ReExport origMod _) -> unwrap origMod == changedName) m.reExports))
+      projection.modules
+    referencedExternallyByOther = Array.any (\mp ->
+      mp.name /= changedName && Array.any (\ref -> owner ref == changedName) mp.liveExternalRefs)
+      old.modules
+    ffiSafe = case old.entryRoots of
+      Just entries ->
+        let
+          rootsForMod = case Array.find (\e -> e.name == changedName) entries of
+            Just e -> Set.fromFoldable e.idents
+            Nothing -> Set.empty
+        in
+          Set.isEmpty rootsForMod || (mainModule == Just changedName && rootsForMod == Set.singleton "main")
+      Nothing ->
+        -- Without --main entryRoots, another module's Go FFI could reference an
+        -- unimported module directly; only allow when no other module has foreigns.
+        not (any (\(Module m) -> unwrap m.name /= changedName && not (Map.isEmpty m.foreign)) projection.modules)
+    updatedHeaders = map (\header@(Module m) -> if unwrap m.name == changedName then Proof.compactHeader source else header) projection.modules
+    oldOrder = map (\(Module m) -> unwrap m.name) (Array.fromFoldable projection.modules)
+    newOrder = map (\(Module m) -> unwrap m.name) (Array.fromFoldable (sortModules updatedHeaders))
+  in
+    not importedOrReExportedByOther && not referencedExternallyByOther && ffiSafe && oldOrder == newOrder
 
 prepareProjected :: Boolean -> Session -> Maybe String -> InlineDirectiveMap -> Map String String -> Proof.State -> String -> Module Ann -> Proof.ModuleProof -> Projection -> Maybe (Set.Set String) -> Aff (Maybe PreparedCache)
 prepareProjected devMode session mainModule directives sourceHashes old current source@(Module changed) currentProof projection coverage = do

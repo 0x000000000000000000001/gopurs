@@ -732,3 +732,83 @@ func FfiUse() gopurs_runtime.Value { return gopurs_runtime.Int(FfiInit + Get_Mod
 		}
 	}
 }
+
+func TestPackageSourcesPruneDeadFastMatchesTyped(t *testing.T) {
+	req := PackageRequest{
+		BindRequest: BindRequest{
+			PackagePath: "gopurs/output/purescript",
+			GoVersion:   "go1.22",
+			Arch:        "arm64",
+			Files: []SourceInput{
+				{
+					Owner:  "generated/Lib",
+					Module: "Lib",
+					Path:   "Lib.go",
+					Initializers: []SourceSymbol{
+						{Owner: "generated/Lib", Name: "register/LiveType"},
+						{Owner: "generated/Lib", Name: "register/DeadType"},
+					},
+					Content: `package purescript
+type LiveType struct { V int }
+func (x LiveType) Tag() int { return x.V }
+func init() { _ = LiveType{} }
+type DeadType struct { V int }
+func (x DeadType) DeadTag() int { return x.V }
+func init() { _ = DeadType{} }
+func Call_Lib_used(x int) int { return LiveType{V: x}.V + FFI_used(x) }
+var cache_Lib_used any
+var once_Lib_used bool
+func Get_Lib_used() any { if !once_Lib_used { once_Lib_used = true; cache_Lib_used = Call_Lib_used(1) }; return cache_Lib_used }
+func Call_Lib_unused(x int) int { return DeadType{V: x}.V }
+`,
+				},
+				{
+					Owner:  "ffi/Lib",
+					Module: "Lib",
+					Path:   "Lib_ffi.go",
+					Content: `package purescript
+func ffiHelper(x int) int { return x + 1 }
+func FFI_used(x int) int { return ffiHelper(x) }
+func FFI_unused(x int) int { return x * 2 }
+`,
+				},
+				{
+					Owner:  "generated/Main",
+					Module: "Main",
+					Path:   "Main.go",
+					Content: `package purescript
+func Get_Main_main() any { return Call_Lib_used(41) }
+`,
+				},
+			},
+		},
+		Entries:   []SourceSymbol{{Owner: "generated/Main", Name: "Get_Main_main"}},
+		PruneDead: true,
+	}
+	fast, ok, err := tryPackageSourcesFast(req, 96)
+	if err != nil || !ok {
+		t.Fatalf("tryPackageSourcesFast failed: ok=%v err=%v", ok, err)
+	}
+	typed, err := packageSourcesTyped(req, 96)
+	if err != nil {
+		t.Fatalf("packageSourcesTyped failed: %v", err)
+	}
+	if fast.PlanHash != typed.PlanHash {
+		t.Fatalf("PlanHash mismatch: fast=%s typed=%s", fast.PlanHash, typed.PlanHash)
+	}
+	var all strings.Builder
+	for _, f := range fast.Files {
+		all.WriteString(f.Content)
+	}
+	text := all.String()
+	for _, want := range []string{"Get_Main_main", "Call_Lib_used", "LiveType", "func (x LiveType) Tag", "FFI_used", "ffiHelper"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing live symbol %q in pruned output:\n%s", want, text)
+		}
+	}
+	for _, dead := range []string{"Get_Lib_used", "cache_Lib_used", "once_Lib_used", "Call_Lib_unused", "DeadType", "DeadTag", "FFI_unused"} {
+		if strings.Contains(text, dead) {
+			t.Fatalf("dead symbol %q survived pruning:\n%s", dead, text)
+		}
+	}
+}

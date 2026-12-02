@@ -89,11 +89,15 @@ func (array *tastArray) UnmarshalJSON(data []byte) error {
 }
 
 func validateTypedModule(module, path string, data []byte) error {
-	var fields map[string]tastArray
-	if err := json.Unmarshal(data, &fields); err != nil {
+	return validateTypedModuleWithDigest(module, path, digest(data), "", data)
+}
+
+func validateTypedModuleWithDigest(module, path, sha, cacheDir string, data []byte) error {
+	hdr, _, err := parseTastHeader(sha, data, cacheDir)
+	if err != nil {
 		return fmt.Errorf("invalid CoreFn JSON in module %s (%s): %w", module, path, err)
 	}
-	if !fields["typeTable"] || !fields["dataDecls"] || !fields["classDecls"] {
+	if !hdr.ValidTast {
 		return fmt.Errorf("module %s (%s) requires TAST metadata arrays typeTable, dataDecls and classDecls. Use the typed PureScript fork and rebuild from clean frontend output, preserving go.mod/go.sum. Check purs on PATH, including npm's node_modules/.bin", module, path)
 	}
 	return nil
@@ -254,13 +258,47 @@ func removeAllParallel(root string) error {
 	var targets []string
 	for _, entry := range entries {
 		child := filepath.Join(root, entry.Name())
-		if entry.IsDir() && (entry.Name() == "prior" || entry.Name() == "modules" || entry.Name() == "workspace") {
-			sub, subErr := os.ReadDir(child)
-			if subErr == nil && len(sub) > 0 {
-				for _, s := range sub {
-					targets = append(targets, filepath.Join(child, s.Name()))
+		if entry.IsDir() {
+			switch entry.Name() {
+			case "prior":
+				sub, subErr := os.ReadDir(child)
+				if subErr == nil && len(sub) > 0 {
+					for _, s := range sub {
+						sPath := filepath.Join(child, s.Name())
+						if s.IsDir() && s.Name() == "objects-cache" {
+							for _, leaf := range []string{"objects", "packs"} {
+								leafDir := filepath.Join(sPath, leaf)
+								if leafEntries, lErr := os.ReadDir(leafDir); lErr == nil && len(leafEntries) > 0 {
+									for _, le := range leafEntries {
+										targets = append(targets, filepath.Join(leafDir, le.Name()))
+									}
+									continue
+								}
+								targets = append(targets, leafDir)
+							}
+							continue
+						}
+						targets = append(targets, sPath)
+					}
+					continue
 				}
-				continue
+			case "modules", "workspace", "packages", "output", "input":
+				sub, subErr := os.ReadDir(child)
+				if subErr == nil && len(sub) > 0 {
+					for _, s := range sub {
+						sPath := filepath.Join(child, s.Name())
+						if entry.Name() == "output" && s.IsDir() && s.Name() == "purescript" {
+							if leaves, lErr := os.ReadDir(sPath); lErr == nil && len(leaves) > 0 {
+								for _, leaf := range leaves {
+									targets = append(targets, filepath.Join(sPath, leaf.Name()))
+								}
+								continue
+							}
+						}
+						targets = append(targets, sPath)
+					}
+					continue
+				}
 			}
 		}
 		targets = append(targets, child)
@@ -375,12 +413,15 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	if err != nil {
 		return err
 	}
-	var allowed map[string]bool
+	tastCacheDir := filepath.Join(spec.Output, ".gopurs-cache")
+	var observedTast map[string]tastObservedModule
 	if prune := pruneMainOption(spec); prune != "" {
-		allowed, err = reachableTastModules(spec.Workspace, spec.Output, prune, ffiDirOption(spec))
+		observedTast, err = reachableTastModulesObserved(spec.Workspace, spec.Output, spec.Output, prune, ffiDirOption(spec), tastCacheDir, true)
 		if err != nil {
 			return err
 		}
+	} else {
+		loadTastHeaderCache(tastCacheDir)
 	}
 	moduleParts := make([][]string, len(entries))
 	moduleHashes := make([]frozenSourceHash, len(entries))
@@ -401,37 +442,49 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	}
 	if err := boundedEach(len(entries), func(i int) error {
 		entry := entries[i]
-		if allowed != nil && !allowed[entry.Name()] {
-			return nil
-		}
-		dir := filepath.Join(spec.Output, entry.Name())
-		info, err := os.Stat(dir)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return nil
-		}
-		f, bytes, _, err := readObservation(spec.Workspace, Input{Name: entry.Name(), Kind: "file", Path: filepath.Join(dir, "corefn.json")})
-		if err != nil {
-			return err
-		}
-		if f.State == "missing" {
-			return nil
-		}
-		if checkTypedInput {
-			if err := validateTypedModule(entry.Name(), f.Resolved, bytes); err != nil {
+		var f Fingerprint
+		var bytes []byte
+		if observedTast != nil {
+			obs, ok := observedTast[entry.Name()]
+			if !ok {
+				return nil
+			}
+			f = Fingerprint{Name: obs.Name, Kind: "file", Path: filepath.Join(spec.Output, obs.Name, "corefn.json"), Resolved: obs.Resolved, State: "file", Digest: obs.Digest}
+			bytes = obs.Bytes
+			if checkTypedInput {
+				if !obs.HasHeader || !obs.ValidTast {
+					if err := validateTypedModuleWithDigest(obs.Name, f.Resolved, obs.Digest, tastCacheDir, bytes); err != nil {
+						return err
+					}
+				}
+			}
+		} else {
+			resolved, _, ok, err := resolveChildCorefn(spec.Output, spec.Output, entry.Name())
+			if err != nil {
 				return err
+			}
+			if !ok {
+				return nil
+			}
+			corefnPath := filepath.Join(spec.Output, entry.Name(), "corefn.json")
+			bytes, err = os.ReadFile(corefnPath)
+			if err != nil {
+				return err
+			}
+			sha := digest(bytes)
+			f = Fingerprint{Name: entry.Name(), Kind: "file", Path: corefnPath, Resolved: resolved, State: "file", Digest: sha}
+			if checkTypedInput {
+				if err := validateTypedModuleWithDigest(entry.Name(), f.Resolved, sha, tastCacheDir, bytes); err != nil {
+					return err
+				}
 			}
 		}
 		moduleParts[i] = []string{f.Name, f.Resolved, f.Digest}
 		moduleHashes[i] = frozenSourceHash{Name: entry.Name(), Hash: f.Digest}
 		if inputPack != nil {
-			moduleInputs[i], err = inputPack.append(f, bytes)
-			return err
+			var packErr error
+			moduleInputs[i], packErr = inputPack.append(f, bytes)
+			return packErr
 		}
 		destination := filepath.Join(input, entry.Name())
 		if err := os.Mkdir(destination, 0700); err != nil {
@@ -449,15 +502,18 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	parts := []string{}
 	sourceHashes := []frozenSourceHash{}
 	frozenInputs := []frozenInput{}
+	keepSHAs := make([]string, 0, len(entries))
 	for i, part := range moduleParts {
 		if len(part) != 0 {
 			parts = append(parts, part...)
 			sourceHashes = append(sourceHashes, moduleHashes[i])
+			keepSHAs = append(keepSHAs, moduleHashes[i].Hash)
 			if inputPack != nil {
 				frozenInputs = append(frozenInputs, moduleInputs[i])
 			}
 		}
 	}
+	saveTastHeaderCache(tastCacheDir, keepSHAs)
 	count := len(sourceHashes)
 	if Key("tast", parts...) != initial.Inputs[0].Digest {
 		return fmt.Errorf("TAST changed while freezing inputs; retry the build")
@@ -677,7 +733,8 @@ func saveSession(stage string, state buildSession) error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(filepath.Join(stage, "session.json"), data, 0600)
+	// Private staging metadata needs atomic visibility, not a crash-durability fsync.
+	return atomicReplaceFileFast(filepath.Join(stage, "session.json"), data, 0600)
 }
 
 var (

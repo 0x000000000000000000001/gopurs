@@ -74,6 +74,17 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 	if err != nil {
 		return nil, "new module source does not parse", nil
 	}
+	if request.PruneDead && len(newDecls.names) > len(placements) {
+		publishedNames := make(map[string]bool, len(placements))
+		for name := range placements {
+			publishedNames[name] = true
+		}
+		stubOld := &moduleDecls{names: publishedNames}
+		if prunedSource, prunedDecls, ok := pruneOverlaySourceToPublished(string(source), stubOld, newDecls, nil, nil, nil); ok {
+			source = []byte(prunedSource)
+			newDecls = prunedDecls
+		}
+	}
 	if len(newDecls.names) != len(placements) {
 		return nil, "declaration-set-changed", nil
 	}
@@ -132,9 +143,6 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 		}
 	}
 	directory := filepath.Join(stage, "packages")
-	if err := os.Mkdir(directory, 0700); err != nil {
-		return nil, "", err
-	}
 	complete := false
 	defer func() {
 		if !complete {
@@ -143,15 +151,45 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 		}
 	}()
 	files := append([]packagePlanFile{}, previous.Files...)
-	for i := range files {
-		file := &files[i]
-		destination := filepath.Join(directory, filepath.FromSlash(file.Path))
-		if replacement, ok := replacements[file.Path]; ok {
-			file.SHA256, file.Bytes = digest([]byte(replacement)), int64(len(replacement))
-			if err := writePackagesFile(destination, replacement); err != nil {
-				return nil, "", err
+	skipClone := make(map[string]bool, len(replacements))
+	for p := range replacements {
+		skipClone[p] = true
+	}
+	if clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone) {
+		for i := range files {
+			file := &files[i]
+			if replacement, ok := replacements[file.Path]; ok {
+				data := []byte(replacement)
+				file.SHA256, file.Bytes = digest(data), int64(len(data))
+				if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
+					return nil, "", err
+				}
 			}
-		} else if err := linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination); err != nil {
+		}
+	} else {
+		if err := os.Mkdir(directory, 0700); err != nil {
+			return nil, "", err
+		}
+		dirs := map[string]bool{}
+		for i := range files {
+			dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(files[i].Path)))
+			if !dirs[dir] {
+				dirs[dir] = true
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					return nil, "", err
+				}
+			}
+		}
+		if err := boundedEach(len(files), func(i int) error {
+			file := &files[i]
+			destination := filepath.Join(directory, filepath.FromSlash(file.Path))
+			if replacement, ok := replacements[file.Path]; ok {
+				data := []byte(replacement)
+				file.SHA256, file.Bytes = digest(data), int64(len(data))
+				return os.WriteFile(destination, data, 0600)
+			}
+			return linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination)
+		}); err != nil {
 			return nil, "", err
 		}
 	}

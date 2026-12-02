@@ -517,6 +517,123 @@ func sectionSource(ref overlaySectionRef) string {
 	return ref.section.source
 }
 
+// pruneOverlaySourceToPublished strips dead top-level declarations from a raw
+// edited module source when the published bundle was produced with PruneDead=true,
+// preserving overlay eligibility as long as every live declaration stays present
+// and none of the live declarations newly references any stripped declaration.
+func pruneOverlaySourceToPublished(
+	newSource string,
+	oldDecls *moduleDecls,
+	newDecls *moduleDecls,
+	symbol func(string) (string, bool),
+	aliases map[string]string,
+	external map[string]string,
+) (string, *moduleDecls, bool) {
+	if len(newDecls.names) <= len(oldDecls.names) {
+		return "", nil, false
+	}
+	for name := range oldDecls.names {
+		if !newDecls.names[name] {
+			return "", nil, false
+		}
+	}
+	removedNames := map[string]bool{}
+	for name := range newDecls.names {
+		if !oldDecls.names[name] {
+			removedNames[name] = true
+		}
+	}
+	for name := range oldDecls.names {
+		for ref := range newDecls.references[name] {
+			_, sym, _ := strings.Cut(ref, "\x00")
+			if removedNames[sym] {
+				return "", nil, false
+			}
+		}
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "module.go", newSource, parser.ParseComments)
+	if err != nil {
+		return "", nil, false
+	}
+	tokFile := fset.File(file.Pos())
+	type cutSpan struct{ start, end int }
+	var cuts []cutSpan
+	var keptDecls []ast.Decl
+	for _, decl := range file.Decls {
+		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.IMPORT {
+			continue
+		}
+		keep := false
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Recv != nil {
+				keep = true
+			} else if d.Name.Name == "init" || oldDecls.names[d.Name.Name] {
+				keep = true
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch sp := spec.(type) {
+				case *ast.TypeSpec:
+					if oldDecls.names[sp.Name.Name] {
+						keep = true
+					}
+				case *ast.ValueSpec:
+					for _, n := range sp.Names {
+						if n.Name == "_" || oldDecls.names[n.Name] {
+							keep = true
+						}
+					}
+				}
+			}
+		default:
+			keep = true
+		}
+		if keep {
+			keptDecls = append(keptDecls, decl)
+		} else {
+			cuts = append(cuts, cutSpan{start: tokFile.Offset(decl.Pos()), end: tokFile.Offset(decl.End())})
+		}
+	}
+	if len(cuts) == 0 {
+		return "", nil, false
+	}
+	for _, decl := range keptDecls {
+		revived := false
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if revived {
+				return false
+			}
+			if id, ok := n.(*ast.Ident); ok && removedNames[id.Name] && (id.Obj == nil || (file.Scope != nil && id.Obj == file.Scope.Objects[id.Name])) {
+				revived = true
+				return false
+			}
+			return true
+		})
+		if revived {
+			return "", nil, false
+		}
+	}
+	var sb strings.Builder
+	sb.Grow(len(newSource))
+	cursor := 0
+	for _, c := range cuts {
+		if c.start < cursor || c.end > len(newSource) {
+			return "", nil, false
+		}
+		sb.WriteString(newSource[cursor:c.start])
+		cursor = c.end
+	}
+	sb.WriteString(newSource[cursor:])
+	pruned := sb.String()
+	prunedDecls, err := inspectModuleSource(pruned, symbol, aliases, external)
+	if err != nil {
+		return "", nil, false
+	}
+	return pruned, prunedDecls, true
+}
+
 func compareDeclarations(old, new *moduleDecls) (string, bool) {
 	if !reflect.DeepEqual(old.names, new.names) {
 		return "declaration-set-changed", false
@@ -707,6 +824,9 @@ func linkOrCopy(source, destination string) error {
 	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 		return err
 	}
+	if err := cloneFileDarwin(source, destination); err == nil {
+		return nil
+	}
 	if err := os.Link(source, destination); err == nil {
 		return nil
 	} else if os.IsExist(err) {
@@ -717,6 +837,64 @@ func linkOrCopy(source, destination string) error {
 		return err
 	}
 	return os.WriteFile(destination, data, 0600)
+}
+
+// clonePublishedPackagesTree clones output/purescript into stage/packages in a
+// single APFS clonefileat syscall on darwin, pruning any entry outside the
+// expected file set (and returning false to fall back if anything is missing or
+// unsupported).
+func clonePublishedPackagesTree(srcDir, dstDir string, files []packagePlanFile, skip map[string]bool) bool {
+	if cloneFileDarwin(srcDir, dstDir) != nil {
+		return false
+	}
+	expected := make(map[string]bool, len(files))
+	for _, f := range files {
+		if !skip[f.Path] {
+			expected[filepath.FromSlash(f.Path)] = true
+		}
+	}
+	present := 0
+	ok := true
+	err := filepath.Walk(dstDir, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == dstDir {
+			return nil
+		}
+		if info.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(dstDir, path)
+		if err != nil {
+			return err
+		}
+		if !expected[rel] {
+			_ = os.Remove(path)
+			return nil
+		}
+		present++
+		return nil
+	})
+	if err != nil || present != len(expected) {
+		ok = false
+	}
+	if !ok {
+		_ = os.RemoveAll(dstDir)
+		return false
+	}
+	// Remove any empty cloned directories left after pruning skipped/extra files.
+	if entries, err := os.ReadDir(dstDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				sub := filepath.Join(dstDir, e.Name())
+				if subEntries, sErr := os.ReadDir(sub); sErr == nil && len(subEntries) == 0 {
+					_ = os.Remove(sub)
+				}
+			}
+		}
+	}
+	return true
 }
 
 // preparePackageOverlay builds a private package result from the last complete
@@ -825,6 +1003,12 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	newDecls, err := inspectModuleSource(newSource, index.symbolLookup(reference.bundle.packageName), newAliases, externalAliases(newImports))
 	if err != nil {
 		return nil, "new module source is not parseable", nil
+	}
+	if request.PruneDead && len(newDecls.names) > len(oldDecls.names) {
+		if prunedSource, prunedDecls, ok := pruneOverlaySourceToPublished(newSource, oldDecls, newDecls, index.symbolLookup(reference.bundle.packageName), newAliases, externalAliases(newImports)); ok {
+			newSource = prunedSource
+			newDecls = prunedDecls
+		}
 	}
 	if reason, ok := compareDeclarations(oldDecls, newDecls); !ok {
 		return nil, reason, nil
@@ -1025,9 +1209,6 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 
 	// Stage every published package file, replacing only proven objects.
 	directory := filepath.Join(stage, "packages")
-	if err := os.Mkdir(directory, 0700); err != nil {
-		return nil, "", err
-	}
 	complete := false
 	defer func() {
 		if !complete {
@@ -1036,22 +1217,58 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	}()
 	files := append([]packagePlanFile{}, previousResult.Files...)
 	seenBundle := false
+	skipClone := make(map[string]bool, len(replacements)+1)
+	skipClone[newBundlePath] = true
+	for p := range replacements {
+		skipClone[p] = true
+	}
 	for i := range files {
-		file := &files[i]
-		if file.Path == newBundlePath {
+		if files[i].Path == newBundlePath {
 			seenBundle = true
-			continue
 		}
-		destination := filepath.Join(directory, filepath.FromSlash(file.Path))
-		if replacement, ok := replacements[file.Path]; ok {
-			data := []byte(replacement)
-			file.SHA256, file.Bytes = digest(data), int64(len(data))
-			if err := writePackagesFile(destination, replacement); err != nil {
-				return nil, "", err
+	}
+	clonedTree := clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone)
+	if clonedTree {
+		for i := range files {
+			file := &files[i]
+			if replacement, ok := replacements[file.Path]; ok {
+				data := []byte(replacement)
+				file.SHA256, file.Bytes = digest(data), int64(len(data))
+				if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
+					return nil, "", err
+				}
 			}
-			continue
 		}
-		if err := linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination); err != nil {
+	} else {
+		if err := os.Mkdir(directory, 0700); err != nil {
+			return nil, "", err
+		}
+		dirs := map[string]bool{}
+		for i := range files {
+			if files[i].Path == newBundlePath {
+				continue
+			}
+			dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(files[i].Path)))
+			if !dirs[dir] {
+				dirs[dir] = true
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					return nil, "", err
+				}
+			}
+		}
+		if err := boundedEach(len(files), func(i int) error {
+			file := &files[i]
+			if file.Path == newBundlePath {
+				return nil
+			}
+			destination := filepath.Join(directory, filepath.FromSlash(file.Path))
+			if replacement, ok := replacements[file.Path]; ok {
+				data := []byte(replacement)
+				file.SHA256, file.Bytes = digest(data), int64(len(data))
+				return os.WriteFile(destination, data, 0600)
+			}
+			return linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination)
+		}); err != nil {
 			return nil, "", err
 		}
 	}

@@ -404,3 +404,80 @@ func TestPackageOverlayRejectsTypeDeclaration(t *testing.T) {
 		t.Fatalf("type declaration was accepted: %+v", record)
 	}
 }
+
+func TestPackageOverlayPruneDead(t *testing.T) {
+	t.Run("keeps dead declaration pruned on overlay hit", func(t *testing.T) {
+		f := newOverlayFixture(t, "-new")
+		t.Setenv("GOPURS_GO_PACKAGE_OVERLAY", "1")
+		// Enable PruneDead on both previous and current requests.
+		previousData, err := os.ReadFile(filepath.Join(f.output, ".gopurs-cache/go-packages/plan-v1/request.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var previous packageFileRequest
+		if err := json.Unmarshal(previousData, &previous); err != nil {
+			t.Fatal(err)
+		}
+		previous.PruneDead = true
+		updatedPrev, _ := json.Marshal(previous)
+		if err := os.WriteFile(filepath.Join(f.output, ".gopurs-cache/go-packages/plan-v1/request.json"), updatedPrev, 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.request.PruneDead = true
+
+		// Main.go contains an unreferenced Dead() function that was pruned from
+		// the published bundle; editing Get_Main() must still hit the overlay
+		// without re-introducing Dead().
+		withDead := "package purescript\nfunc Get_Main() string { return Helper() + \"-new\" }\nfunc Dead() string { return \"never\" }\n"
+		put(t, filepath.Join(f.stage, "output/purescript/Main.go"), withDead)
+		f.request.Files[0].SHA256 = digest([]byte(withDead))
+
+		record, reason, err := preparePackageOverlay(f.stage, &f.state, []string{"Main"}, &f.request)
+		if err != nil || record == nil {
+			t.Fatalf("overlay with pruned dead decl failed: %+v %s %v", record, reason, err)
+		}
+		bundle, err := os.ReadFile(filepath.Join(f.stage, "packages", filepath.FromSlash(record.Package+"/0_gopurs_package.go")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(bundle), "func Dead") {
+			t.Fatalf("pruned dead decl leaked into overlay bundle:\n%s", bundle)
+		}
+		if !strings.Contains(string(bundle), "-new") {
+			t.Fatalf("overlay body edit missing:\n%s", bundle)
+		}
+	})
+
+	t.Run("falls back cleanly when edit revives a pruned declaration", func(t *testing.T) {
+		f := newOverlayFixture(t, "-new")
+		t.Setenv("GOPURS_GO_PACKAGE_OVERLAY", "1")
+		previousData, err := os.ReadFile(filepath.Join(f.output, ".gopurs-cache/go-packages/plan-v1/request.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var previous packageFileRequest
+		if err := json.Unmarshal(previousData, &previous); err != nil {
+			t.Fatal(err)
+		}
+		previous.PruneDead = true
+		updatedPrev, _ := json.Marshal(previous)
+		if err := os.WriteFile(filepath.Join(f.output, ".gopurs-cache/go-packages/plan-v1/request.json"), updatedPrev, 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.request.PruneDead = true
+
+		// Get_Main now calls Dead(), which was pruned from the published plan.
+		// Overlay must reject and fall back to the full planner.
+		revived := "package purescript\nfunc Get_Main() string { return Helper() + Dead() }\nfunc Dead() string { return \"revived\" }\n"
+		put(t, filepath.Join(f.stage, "output/purescript/Main.go"), revived)
+		f.request.Files[0].SHA256 = digest([]byte(revived))
+
+		record, reason, err := preparePackageOverlay(f.stage, &f.state, []string{"Main"}, &f.request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if record != nil || reason == "" {
+			t.Fatalf("revived pruned declaration should reject overlay, got record=%+v reason=%q", record, reason)
+		}
+	})
+}

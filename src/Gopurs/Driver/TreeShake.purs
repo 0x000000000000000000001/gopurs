@@ -30,6 +30,13 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(.
 
 type DeclKey = Tuple String String
 
+type PackedKey = String
+
+packKey :: String -> String -> PackedKey
+packKey modName ident = modName <> "\x00" <> ident
+
+type DeclTarget = { key :: PackedKey, modName :: String, ident :: String }
+
 type TreeShakeResult =
   { modules :: List (Module Ann)
   , liveByModule :: Map String (Set String)
@@ -74,28 +81,33 @@ pruneModules mainModule ffiTexts modules =
       , peers: Map.empty
       , reExports: Map.empty
       , byGoKey: Map.empty
+      , keyInfo: Map.empty
       , totalDecls: 0
       }
       modArray
     ffiRoots = Array.concatMap (scanFfiGoRoots indexed.byGoKey) ffiTexts
+    toTarget (Tuple modName ident) = { key: packKey modName ident, modName, ident }
     seedArray =
-      ([ Tuple mainModule "main" ]
-        <> Array.filter (\k -> Map.member k indexed.exprs || Map.member k indexed.reExports) reservedRoots
+      ([ toTarget (Tuple mainModule "main") ]
+        <> Array.mapMaybe
+            (\k@(Tuple m i) ->
+              let pk = packKey m i
+              in if Map.member pk indexed.exprs || Map.member pk indexed.reExports then Just (toTarget k) else Nothing)
+            reservedRoots
         <> ffiRoots)
     seedList = List.fromFoldable seedArray
     initialEntries = foldl
-      (\acc (Tuple modName ident) ->
-        Map.alter (\prev -> Just (Set.insert ident (fromMaybe Set.empty prev))) modName acc)
+      (\acc t -> addEntryTarget acc t.modName t.ident)
       Map.empty
       seedArray
     { visited: live, entryRoots } = bfs indexed Set.empty initialEntries seedList
     liveByModule = foldl
-      (\acc (Tuple modName ident) ->
-        if Map.member (Tuple modName ident) indexed.exprs then
-          Map.alter (\prev -> Just (Set.insert ident (fromMaybe Set.empty prev))) modName acc
-        else acc)
+      (\acc pk ->
+        case Map.lookup pk indexed.keyInfo of
+          Just info -> addEntryTarget acc info.modName info.ident
+          Nothing -> acc)
       Map.empty
-      (Set.toUnfoldable live :: Array DeclKey)
+      (Set.toUnfoldable live :: Array PackedKey)
     prunedModules = map
       (\mod@(Module m) ->
         let kept = fromMaybe Set.empty (Map.lookup (unwrap m.name) liveByModule)
@@ -109,6 +121,13 @@ pruneModules mainModule ffiTexts modules =
     , totalDecls: indexed.totalDecls
     , keptDecls
     }
+
+addEntryTarget :: Map String (Set String) -> String -> String -> Map String (Set String)
+addEntryTarget entries modName ident =
+  case Map.lookup modName entries of
+    Just s | Set.member ident s -> entries
+    Just s -> Map.insert modName (Set.insert ident s) entries
+    Nothing -> Map.insert modName (Set.singleton ident) entries
 
 filterModuleDecls :: Set String -> Module Ann -> Module Ann
 filterModuleDecls kept (Module m) =
@@ -137,10 +156,11 @@ prunedSourceHashes liveByModule rawHashes =
     rawHashes
 
 type Index =
-  { exprs :: Map DeclKey (Expr Ann)
-  , peers :: Map DeclKey (Array DeclKey)
-  , reExports :: Map DeclKey DeclKey
-  , byGoKey :: Map String DeclKey
+  { exprs :: Map PackedKey (Expr Ann)
+  , peers :: Map PackedKey (Array DeclTarget)
+  , reExports :: Map PackedKey DeclTarget
+  , byGoKey :: Map String DeclTarget
+  , keyInfo :: Map PackedKey DeclTarget
   , totalDecls :: Int
   }
 
@@ -153,7 +173,13 @@ indexModule acc0 (Module m) =
   in
     foldl
       (\acc (ReExport origMod ident) ->
-        acc { reExports = Map.insert (Tuple modName (unwrap ident)) (Tuple (unwrap origMod) (unwrap ident)) acc.reExports })
+        let
+          identStr = unwrap ident
+          origModStr = unwrap origMod
+          srcKey = packKey modName identStr
+          target = { key: packKey origModStr identStr, modName: origModStr, ident: identStr }
+        in
+          acc { reExports = Map.insert srcKey target acc.reExports })
       acc1
       m.reExports
 
@@ -162,80 +188,87 @@ indexBind modName goMod acc = case _ of
   NonRec (Binding _ ident expr) ->
     let
       name = unwrap ident
-      key = Tuple modName name
+      key = packKey modName name
+      target = { key, modName, ident: name }
       goKey = goMod <> "_" <> sanitizeName name
     in
       acc
         { exprs = Map.insert key expr acc.exprs
-        , byGoKey = Map.insert goKey key acc.byGoKey
+        , byGoKey = Map.insert goKey target acc.byGoKey
+        , keyInfo = Map.insert key target acc.keyInfo
         , totalDecls = acc.totalDecls + 1
         }
   Rec bs ->
     let
-      keys = map (\(Binding _ ident _) -> Tuple modName (unwrap ident)) bs
+      targets = map
+        (\(Binding _ ident _) ->
+          let name = unwrap ident
+          in { key: packKey modName name, modName, ident: name })
+        bs
     in
       foldl
         (\st (Binding _ ident expr) ->
           let
             name = unwrap ident
-            key = Tuple modName name
+            key = packKey modName name
+            target = { key, modName, ident: name }
             goKey = goMod <> "_" <> sanitizeName name
           in
             st
               { exprs = Map.insert key expr st.exprs
-              , peers = Map.insert key keys st.peers
-              , byGoKey = Map.insert goKey key st.byGoKey
+              , peers = Map.insert key targets st.peers
+              , byGoKey = Map.insert goKey target st.byGoKey
+              , keyInfo = Map.insert key target st.keyInfo
               , totalDecls = st.totalDecls + 1
               })
         acc
         bs
 
-bfs :: Index -> Set DeclKey -> Map String (Set String) -> List DeclKey -> { visited :: Set DeclKey, entryRoots :: Map String (Set String) }
+bfs :: Index -> Set PackedKey -> Map String (Set String) -> List DeclTarget -> { visited :: Set PackedKey, entryRoots :: Map String (Set String) }
 bfs idx = go
   where
-  addEntry entries (Tuple targetMod targetIdent) =
-    Map.alter (\prev -> Just (Set.insert targetIdent (fromMaybe Set.empty prev))) targetMod entries
-
   go visited entries Nil = { visited, entryRoots: entries }
-  go visited entries (key@(Tuple curMod _) : rest)
-    | Set.member key visited = go visited entries rest
+  go visited entries (t : rest)
+    | Set.member t.key visited = go visited entries rest
     | otherwise =
         let
-          visited' = Set.insert key visited
-          Tuple entries1 rest1 = case Map.lookup key idx.reExports of
-            Just target@(Tuple targetMod _) ->
+          curMod = t.modName
+          visited' = Set.insert t.key visited
+          Tuple entries1 rest1 = case Map.lookup t.key idx.reExports of
+            Just target ->
               let
-                e' = if targetMod /= curMod then addEntry entries target else entries
-                q' = if Set.member target visited' then rest else target : rest
+                e' = if target.modName /= curMod then addEntryTarget entries target.modName target.ident else entries
+                q' = if Set.member target.key visited' then rest else target : rest
               in Tuple e' q'
             _ -> Tuple entries rest
-          rest2 = case Map.lookup key idx.peers of
-            Just ps -> foldl (\q p -> if Set.member p visited' then q else p : q) rest1 ps
+          rest2 = case Map.lookup t.key idx.peers of
+            Just ps -> foldl (\q p -> if Set.member p.key visited' then q else p : q) rest1 ps
             Nothing -> rest1
-          Tuple entries3 rest3 = case Map.lookup key idx.exprs of
+          Tuple entries3 rest3 = case Map.lookup t.key idx.exprs of
             Just expr -> collectExprRefsWithEntries idx curMod visited' entries1 rest2 expr
             Nothing -> Tuple entries1 rest2
         in
           go visited' entries3 rest3
 
-enqueueIfKnownWithEntries :: Index -> String -> Set DeclKey -> Tuple (Map String (Set String)) (List DeclKey) -> DeclKey -> Tuple (Map String (Set String)) (List DeclKey)
-enqueueIfKnownWithEntries idx curMod visited acc@(Tuple entries q) key@(Tuple targetMod targetIdent)
-  | Map.member key idx.exprs || Map.member key idx.reExports =
-      let
-        entries' = if targetMod /= curMod
-          then Map.alter (\prev -> Just (Set.insert targetIdent (fromMaybe Set.empty prev))) targetMod entries
-          else entries
-        q' = if Set.member key visited then q else key : q
-      in Tuple entries' q'
-  | otherwise = acc
+enqueueIfKnownWithEntries :: Index -> String -> Set PackedKey -> Tuple (Map String (Set String)) (List DeclTarget) -> String -> String -> Tuple (Map String (Set String)) (List DeclTarget)
+enqueueIfKnownWithEntries idx curMod visited acc@(Tuple entries q) targetMod targetIdent =
+  let key = packKey targetMod targetIdent
+  in if Map.member key idx.exprs || Map.member key idx.reExports then
+       let
+         entries' = if targetMod /= curMod
+           then addEntryTarget entries targetMod targetIdent
+           else entries
+         q' = if Set.member key visited then q else { key, modName: targetMod, ident: targetIdent } : q
+       in Tuple entries' q'
+     else acc
 
-collectExprRefsWithEntries :: Index -> String -> Set DeclKey -> Map String (Set String) -> List DeclKey -> Expr Ann -> Tuple (Map String (Set String)) (List DeclKey)
+collectExprRefsWithEntries :: Index -> String -> Set PackedKey -> Map String (Set String) -> List DeclTarget -> Expr Ann -> Tuple (Map String (Set String)) (List DeclTarget)
 collectExprRefsWithEntries idx curMod visited entries0 q0 = goExpr (Tuple entries0 q0)
   where
   goExpr acc = case _ of
     ExprVar _ (Qualified mbMod ident) ->
       let targetMod = fromMaybe curMod (map unwrap mbMod)
-      in enqueueIfKnownWithEntries idx curMod visited acc (Tuple targetMod (unwrap ident))
+      in enqueueIfKnownWithEntries idx curMod visited acc targetMod (unwrap ident)
     ExprLit _ lit -> case lit of
       LitArray es -> foldl goExpr acc es
       LitRecord ps -> foldl (\a (Prop _ e) -> goExpr a e) acc ps
@@ -274,7 +307,7 @@ collectExprRefsWithEntries idx curMod visited entries0 q0 = goExpr (Tuple entrie
     BinderConstructor _ _ (Qualified mbMod ctorIdent) bs ->
       let
         targetMod = fromMaybe curMod (map unwrap mbMod)
-        acc' = enqueueIfKnownWithEntries idx curMod visited acc (Tuple targetMod (unwrap ctorIdent))
+        acc' = enqueueIfKnownWithEntries idx curMod visited acc targetMod (unwrap ctorIdent)
       in
         foldl goBinder acc' bs
 
@@ -285,16 +318,18 @@ localLiveDecls roots mod@(Module m) =
   let
     modName = unwrap m.name
     idx = indexModule
-      { exprs: Map.empty, peers: Map.empty, reExports: Map.empty, byGoKey: Map.empty, totalDecls: 0 }
+      { exprs: Map.empty, peers: Map.empty, reExports: Map.empty, byGoKey: Map.empty, keyInfo: Map.empty, totalDecls: 0 }
       mod
     seeds = List.fromFoldable (Array.mapMaybe (\ident ->
-      let key = Tuple modName ident
-      in if Map.member key idx.exprs then Just key else Nothing) (Set.toUnfoldable roots :: Array String))
+      let key = packKey modName ident
+      in if Map.member key idx.exprs then Just { key, modName, ident } else Nothing) (Set.toUnfoldable roots :: Array String))
     { visited } = bfs idx Set.empty Map.empty seeds
   in
-    Set.fromFoldable (Array.mapMaybe (\(Tuple mn ident) ->
-      if mn == modName && Map.member (Tuple mn ident) idx.exprs then Just ident else Nothing)
-      (Set.toUnfoldable visited :: Array DeclKey))
+    Set.fromFoldable (Array.mapMaybe (\pk ->
+      case Map.lookup pk idx.keyInfo of
+        Just info | info.modName == modName -> Just info.ident
+        _ -> Nothing)
+      (Set.toUnfoldable visited :: Array PackedKey))
 
 -- | Collect sorted external "Mod.ident" references reachable from the live
 -- | declarations of a single module.
@@ -363,34 +398,54 @@ isIdentChar c =
 
 -- | Extract Get_<GoMod>_<ident> and Call_<GoMod>_<ident> identifiers from a
 -- | handwritten Go FFI source and resolve them against the indexed TAST table.
-scanFfiGoRoots :: Map String DeclKey -> String -> Array DeclKey
+-- | Scans a single O(n) char array so large FFI files never hit O(n^2) UTF-16
+-- | indexing via SCU.charAt / SCU.slice.
+scanFfiGoRoots :: Map String DeclTarget -> String -> Array DeclTarget
 scanFfiGoRoots byGoKey text
   | not (String.contains (Pattern "Get_") text) && not (String.contains (Pattern "Call_") text) = []
   | otherwise =
       let
-        len = SCU.length text
-        scan i acc
-          | i >= len = acc
-          | otherwise = case SCU.charAt i text of
-              Just c | isIdentChar c ->
-                let
-                  end = findEnd (i + 1)
-                  tok = SCU.slice i end text
-                  acc' = case stripPrefix tok of
-                    Just rest -> case Map.lookup rest byGoKey of
-                      Just key -> Array.snoc acc key
-                      Nothing -> acc
-                    Nothing -> acc
-                in
-                  scan end acc'
-              _ -> scan (i + 1) acc
+        chars = SCU.toCharArray text
+        len = Array.length chars
+        charAt idx = Array.index chars idx
+        matchesGet i =
+          charAt i == Just 'G'
+            && charAt (i + 1) == Just 'e'
+            && charAt (i + 2) == Just 't'
+            && charAt (i + 3) == Just '_'
+        matchesCall i =
+          charAt i == Just 'C'
+            && charAt (i + 1) == Just 'a'
+            && charAt (i + 2) == Just 'l'
+            && charAt (i + 3) == Just 'l'
+            && charAt (i + 4) == Just '_'
         findEnd j
           | j >= len = j
-          | otherwise = case SCU.charAt j text of
+          | otherwise = case charAt j of
               Just c | isIdentChar c -> findEnd (j + 1)
               _ -> j
-        stripPrefix tok = case String.stripPrefix (Pattern "Get_") tok of
-          Just rest -> Just rest
-          Nothing -> String.stripPrefix (Pattern "Call_") tok
+        scan i acc
+          | i >= len = acc
+          | otherwise = case charAt i of
+              Just c | isIdentChar c ->
+                let
+                  prefixLen =
+                    if matchesGet i then 4
+                    else if matchesCall i then 5
+                    else 0
+                in
+                  if prefixLen > 0 then
+                    let
+                      start = i + prefixLen
+                      end = findEnd start
+                      rest = SCU.fromCharArray (Array.slice start end chars)
+                      acc' = case Map.lookup rest byGoKey of
+                        Just target -> target : acc
+                        Nothing -> acc
+                    in
+                      scan end acc'
+                  else
+                    scan (findEnd (i + 1)) acc
+              _ -> scan (i + 1) acc
       in
-        scan 0 []
+        Array.fromFoldable (List.reverse (scan 0 Nil))

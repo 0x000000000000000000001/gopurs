@@ -312,6 +312,10 @@ func packGroupFor(sha string) int {
 // Rewrite only groups that contain more than one pack or bytes no longer
 // referenced. This bounds pack growth without a full-cache rewrite per edit.
 func (s *store) compactPackGroups() (bool, error) {
+	return s.compactPackGroupsThreshold(2, 1)
+}
+
+func (s *store) compactPackGroupsThreshold(minPacks int, minWasteBytes int64) (bool, error) {
 	if len(s.packs.entries) == 0 {
 		return false, nil
 	}
@@ -345,7 +349,11 @@ func (s *store) compactPackGroups() (bool, error) {
 		for pack := range group.packs {
 			group.fileBytes += sizes[pack]
 		}
-		if len(group.packs) > 1 || group.fileBytes != group.refBytes {
+		waste := group.fileBytes - group.refBytes
+		needsCompact := len(group.packs) >= minPacks ||
+			(minWasteBytes <= 1 && group.fileBytes != group.refBytes) ||
+			(minWasteBytes > 1 && waste >= minWasteBytes && group.fileBytes > group.refBytes*2)
+		if needsCompact {
 			sort.Strings(group.shas)
 			ids = append(ids, id)
 		}
@@ -381,7 +389,7 @@ func (s *store) compactPackGroups() (bool, error) {
 		result.pack = pack
 		path := filepath.Join(s.cache, "packs", pack+".pack")
 		if !fileMatches(path, Object{SHA256: pack, Bytes: int64(content.Len())}) {
-			if err := atomicReplaceFile(path, content.Bytes(), 0600); err != nil {
+			if err := atomicReplaceFileFast(path, content.Bytes(), 0600); err != nil {
 				results[i] = result
 				return err
 			}
@@ -427,8 +435,11 @@ func (s *store) compactPackGroups() (bool, error) {
 		}
 		newPacks[result.pack] = true
 	}
-	// Durably publish a complete independent index before exposing it in memory
-	// or removing any old pack. Failed tasks may leave only unreferenced packs.
+	// Persist every renamed pack file in the packs directory before committing
+	// the new index. Failed tasks may leave only unreferenced packs.
+	if err := syncDirectory(filepath.Join(s.cache, "packs")); err != nil {
+		return false, err
+	}
 	nextStore := store{root: s.root, cache: s.cache, packs: &packDB{entries: nextEntries}}
 	if err := nextStore.writePackIndex(); err != nil {
 		return false, err
@@ -472,33 +483,34 @@ func (s *store) retirePackObjects(manifest *Manifest) error {
 		retained[artifact.Object.SHA256] = true
 	}
 	packs := map[string]bool{}
-	changed := false
+	removedEntries := 0
 	for name, entry := range s.packs.entries {
 		if retained[name] {
 			packs[entry.Pack] = true
 			continue
 		}
 		delete(s.packs.entries, name)
-		changed = true
+		removedEntries++
 	}
 	directory := filepath.Join(s.cache, "packs")
 	entries, err := os.ReadDir(directory)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	removedPacks := false
 	for _, entry := range entries {
 		if entry.Type().IsRegular() && filepath.Ext(entry.Name()) == ".pack" && !packs[entry.Name()[:len(entry.Name())-len(".pack")]] {
 			if err := os.Remove(filepath.Join(directory, entry.Name())); err != nil {
 				return err
 			}
-			changed = true
+			removedPacks = true
 		}
 	}
-	compacted, err := s.compactPackGroups()
+	compacted, err := s.compactPackGroupsThreshold(4, 64*1024)
 	if err != nil {
 		return err
 	}
-	if changed && !compacted {
+	if !compacted && (removedPacks || len(s.packs.entries) == 0 || removedEntries >= 64) {
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			return err
 		}

@@ -20,7 +20,8 @@ import (
 
 type PackageRequest struct {
 	BindRequest
-	Entries []SourceSymbol `json:"entries"`
+	Entries   []SourceSymbol `json:"entries"`
+	PruneDead bool           `json:"pruneDead,omitempty"`
 }
 
 type PackageFile struct {
@@ -68,6 +69,8 @@ type declarationGraph struct {
 	parent         []int
 	initializers   []int
 	unorderedInits []int
+	attach         map[int][]int
+	uniteList      [][2]int
 	recordFields   map[*types.Var]string
 	annotations    map[*sourceUnit][]sourceEdit
 }
@@ -136,7 +139,7 @@ func (graph *declarationGraph) recordField(object types.Object) string {
 }
 
 func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
-	graph := &declarationGraph{sources: sources, byUnit: map[*sourceUnit][]int{}, bySymbol: map[SourceSymbol]int{}}
+	graph := &declarationGraph{sources: sources, byUnit: map[*sourceUnit][]int{}, bySymbol: map[SourceSymbol]int{}, attach: map[int][]int{}}
 	var err error
 	graph.recordFields, graph.annotations, err = bindRecordFields(sources)
 	if err != nil {
@@ -216,6 +219,7 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 			graph.edges[id][provider] = true
 			if !object.Exported() && graph.recordField(object) == "" {
 				graph.unite(id, provider)
+				graph.uniteList = append(graph.uniteList, [2]int{id, provider})
 			}
 			return true
 		})
@@ -238,6 +242,8 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 				return nil, err
 			}
 			graph.unite(id, receiver)
+			graph.attach[receiver] = append(graph.attach[receiver], id)
+			graph.uniteList = append(graph.uniteList, [2]int{id, receiver})
 			declaration.identity = append(prefix, "method", graph.declarations[receiver].identity, []string{method.Name.Name})
 		case "init":
 			name := bound.Symbols[0].Name
@@ -253,6 +259,8 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 				// Commutative struct-getter registration: colocate with its constructor
 				// so any importer of the constructor runs it without chaining modules.
 				graph.unite(id, target)
+				graph.attach[target] = append(graph.attach[target], id)
+				graph.uniteList = append(graph.uniteList, [2]int{id, target})
 				graph.unorderedInits = append(graph.unorderedInits, id)
 				declaration.identity = append(prefix, "struct-getter", graph.declarations[target].identity)
 			} else {
@@ -494,25 +502,154 @@ type packagePlan struct {
 	hash      string
 }
 
+// pruneGraphToLive computes exact Go declaration reachability from explicit
+// entries, side-effectful initializers, and FFI blank declarations, following
+// symbol edges, receiver->method attachments, and constructor->register-init
+// attachments. Rebuilds DSU unions over live declarations only so dead Get_*
+// wrappers or unused FFI functions cannot pull dead nodes into live packages.
+func pruneGraphToLive(graph *declarationGraph, entries []SourceSymbol) []bool {
+	if len(entries) == 0 {
+		return nil
+	}
+	n := len(graph.declarations)
+	live := make([]bool, n)
+	queue := make([]int, 0, n/2)
+	mark := func(id int) {
+		if !live[id] {
+			live[id] = true
+			queue = append(queue, id)
+		}
+	}
+	for _, entry := range entries {
+		id, ok := graph.bySymbol[entry]
+		if !ok {
+			// Let completePackageRendering report the exact missing-entry diagnostic.
+			return nil
+		}
+		mark(id)
+	}
+	for _, id := range graph.initializers {
+		mark(id)
+	}
+	for id := 0; id < n; id++ {
+		decl := &graph.declarations[id]
+		if !strings.HasPrefix(decl.unit.input.Owner, "ffi/") {
+			continue
+		}
+		bound := decl.unit.bound.Declarations[decl.index]
+		for _, sym := range bound.Symbols {
+			if strings.HasPrefix(sym.Name, "blank/") {
+				mark(id)
+				break
+			}
+		}
+	}
+	for len(queue) > 0 {
+		cur := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for provider := range graph.edges[cur] {
+			mark(provider)
+		}
+		for _, attached := range graph.attach[cur] {
+			mark(attached)
+		}
+	}
+	// Rebuild DSU unions strictly over live declarations.
+	for i := 0; i < n; i++ {
+		graph.parent[i] = i
+	}
+	for unit, ids := range graph.byUnit {
+		if !strings.HasPrefix(unit.input.Owner, "ffi/") {
+			continue
+		}
+		firstLive := -1
+		for _, id := range ids {
+			if !live[id] {
+				continue
+			}
+			if firstLive < 0 {
+				firstLive = id
+			} else {
+				graph.unite(id, firstLive)
+			}
+		}
+	}
+	for id := 0; id < n; id++ {
+		if !live[id] {
+			continue
+		}
+		decl := &graph.declarations[id]
+		bound := decl.unit.bound.Declarations[decl.index]
+		if bound.Kind != "function" {
+			continue
+		}
+		for _, sym := range bound.Symbols {
+			if strings.HasPrefix(sym.Name, "Get_") {
+				suffix := strings.TrimPrefix(sym.Name, "Get_")
+				if c, ok := graph.bySymbol[SourceSymbol{decl.unit.input.Owner, "cache_" + suffix}]; ok && live[c] {
+					if o, ok := graph.bySymbol[SourceSymbol{decl.unit.input.Owner, "once_" + suffix}]; ok && live[o] {
+						graph.unite(id, c)
+						graph.unite(id, o)
+					}
+				}
+				if w, ok := graph.bySymbol[SourceSymbol{decl.unit.input.Owner, "Call_" + suffix}]; ok && live[w] {
+					graph.unite(id, w)
+				}
+			}
+		}
+	}
+	for _, pair := range graph.uniteList {
+		if live[pair[0]] && live[pair[1]] {
+			graph.unite(pair[0], pair[1])
+		}
+	}
+	keptUnordered := graph.unorderedInits[:0]
+	for _, id := range graph.unorderedInits {
+		if live[id] {
+			keptUnordered = append(keptUnordered, id)
+		}
+	}
+	graph.unorderedInits = keptUnordered
+	return live
+}
+
 func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error) {
+	return planPackagesWithLive(graph, density, nil)
+}
+
+func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) (*packagePlan, error) {
 	if density == 0 {
 		return nil, fmt.Errorf("zero package anchor density")
 	}
 	n := len(graph.declarations)
-	edges := make([][]int, n)
-	// Bidirectional ownership edges let the same SCC implementation absorb unions.
-	for caller, providers := range graph.edges {
-		root := graph.root(caller)
-		if root != caller {
-			edges[caller] = append(edges[caller], root)
-			edges[root] = append(edges[root], caller)
+	oldToNew := make([]int, n)
+	newToOld := make([]int, 0, n)
+	for i := 0; i < n; i++ {
+		if live == nil || live[i] {
+			oldToNew[i] = len(newToOld)
+			newToOld = append(newToOld, i)
+		} else {
+			oldToNew[i] = -1
 		}
-		for provider := range providers {
-			edges[caller] = append(edges[caller], provider)
+	}
+	m := len(newToOld)
+	edges := make([][]int, m)
+	// Bidirectional ownership edges let the same SCC implementation absorb unions.
+	for newCaller, oldCaller := range newToOld {
+		root := graph.root(oldCaller)
+		if root != oldCaller && oldToNew[root] >= 0 {
+			newRoot := oldToNew[root]
+			edges[newCaller] = append(edges[newCaller], newRoot)
+			edges[newRoot] = append(edges[newRoot], newCaller)
+		}
+		for provider := range graph.edges[oldCaller] {
+			if newProv := oldToNew[provider]; newProv >= 0 {
+				edges[newCaller] = append(edges[newCaller], newProv)
+			}
 		}
 	}
 	components := stronglyConnected(edges)
-	componentOf, keys := make([]int, n), make([]string, len(components))
+	componentOf, keys := make([]int, m), make([]string, len(components))
 	componentModules := make([]string, len(components))
 	seenKeys := map[string]bool{}
 	for id, component := range components {
@@ -520,8 +657,9 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 		primaryModule := ""
 		for _, node := range component {
 			componentOf[node] = id
-			anchors[graph.declarations[node].anchor] = true
-			mod := graph.declarations[node].unit.input.Module
+			oldNode := newToOld[node]
+			anchors[graph.declarations[oldNode].anchor] = true
+			mod := graph.declarations[oldNode].unit.input.Module
 			if primaryModule == "" || mod < primaryModule {
 				primaryModule = mod
 			}
@@ -570,6 +708,9 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 		effectiveDensity = uint64(len(components)) / 100
 	}
 	plan := &packagePlan{placement: make([]int, n)}
+	for i := range plan.placement {
+		plan.placement[i] = -1
+	}
 	packageNames := map[string]bool{}
 	seenModules := map[string]bool{}
 	visited := 0
@@ -614,7 +755,7 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 		currentModule = mod
 		p := len(plan.packages) - 1
 		for _, node := range components[id] {
-			plan.placement[node] = p
+			plan.placement[newToOld[node]] = p
 			plan.packages[p].Declarations++
 		}
 		for _, caller := range callers[id] {
@@ -635,12 +776,16 @@ func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error)
 	for i := range dependencies {
 		dependencies[i] = map[string]bool{}
 	}
-	assignments := make([][2]string, n)
-	for id, declaration := range graph.declarations {
-		p := plan.placement[id]
-		assignments[id] = [2]string{declaration.key, plan.packages[p].Name}
-		for provider := range graph.edges[id] {
+	assignments := make([][2]string, 0, m)
+	for _, oldID := range newToOld {
+		declaration := graph.declarations[oldID]
+		p := plan.placement[oldID]
+		assignments = append(assignments, [2]string{declaration.key, plan.packages[p].Name})
+		for provider := range graph.edges[oldID] {
 			q := plan.placement[provider]
+			if q < 0 {
+				continue
+			}
 			if q != p {
 				if q > p {
 					return nil, fmt.Errorf("non-topological package edge: %d -> %d", p, q)
@@ -690,7 +835,11 @@ func packageSourcesTyped(request PackageRequest, density uint64) (*PackageResult
 	if err != nil {
 		return nil, err
 	}
-	plan, err := planPackages(graph, density)
+	var live []bool
+	if request.PruneDead {
+		live = pruneGraphToLive(graph, request.Entries)
+	}
+	plan, err := planPackagesWithLive(graph, density, live)
 	if err != nil {
 		return nil, err
 	}
@@ -800,8 +949,13 @@ func renderPackages(request PackageRequest, graph *declarationGraph, plan *packa
 	imports := map[string]bool{}
 	for _, unit := range graph.sources.units {
 		byPlacement := map[int][]int{}
+		hasLive := false
 		for _, id := range graph.byUnit[unit] {
 			p := plan.placement[id]
+			if p < 0 {
+				continue
+			}
+			hasLive = true
 			byPlacement[p] = append(byPlacement[p], id)
 		}
 		for p, ids := range byPlacement {
@@ -812,7 +966,9 @@ func renderPackages(request PackageRequest, graph *declarationGraph, plan *packa
 			if target == "C" {
 				return nil, fmt.Errorf("cgo must remain in a native package: %s", unit.input.Path)
 			}
-			imports[target] = true
+			if hasLive || !request.PruneDead || (spec.Name != nil && spec.Name.Name == "_") {
+				imports[target] = true
+			}
 		}
 	}
 	result := &PackageResult{Format: "gopurs/go-packages-v1", Packages: plan.packages, Files: []PackageFile{}, Entries: []SymbolPlacement{}, PlanHash: plan.hash}
@@ -1087,7 +1243,7 @@ func completePackageRendering(request PackageRequest, graph *declarationGraph, p
 	result.Files = append(result.Files, PackageFile{"init_all/init.go", initialization.String()})
 	for _, entry := range request.Entries {
 		id, ok := graph.bySymbol[entry]
-		if !ok || !ast.IsExported(entry.Name) {
+		if !ok || !ast.IsExported(entry.Name) || plan.placement[id] < 0 {
 			return nil, fmt.Errorf("missing or private Go entry: %+v", entry)
 		}
 		result.Entries = append(result.Entries, SymbolPlacement{entry, request.PackagePath + "/" + plan.packages[plan.placement[id]].Name})

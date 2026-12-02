@@ -41,8 +41,10 @@ func inputLayout(spec Spec) string {
 	return ""
 }
 
-// Readers hash their own observed bytes concurrently. Only offset reservation is
-// serialized; at most eight source buffers are live, with disjoint writes.
+// Readers hash their own observed bytes concurrently. Appends write
+// sequentially under the lock so the filesystem never allocates/zeroes sparse
+// gaps between out-of-order concurrent pwrite offsets, while surfacing write
+// errors immediately.
 type inputPackWriter struct {
 	file  *os.File
 	mu    sync.Mutex
@@ -62,13 +64,13 @@ func (writer *inputPackWriter) append(f Fingerprint, data []byte) (frozenInput, 
 		return frozenInput{}, fmt.Errorf("invalid frozen input module: %s", f.Name)
 	}
 	writer.mu.Lock()
+	defer writer.mu.Unlock()
 	entry := frozenInput{Name: f.Name, Resolved: f.Resolved, Object: Object{f.Digest, int64(len(data))}, Offset: writer.bytes}
-	writer.bytes += int64(len(data))
-	writer.mu.Unlock()
-	n, err := writer.file.WriteAt(data, entry.Offset)
+	n, err := writer.file.Write(data)
 	if err == nil && n != len(data) {
 		err = io.ErrShortWrite
 	}
+	writer.bytes += int64(len(data))
 	return entry, err
 }
 

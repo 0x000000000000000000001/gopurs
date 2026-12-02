@@ -436,6 +436,24 @@ func EncRecord(e *wireEncoder, fields []string, vals []int64, _ any) int64 {
 	return int64(idx)
 }
 
+func EncRecord2(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, _ any) int64 {
+	fields := [2]string{k0, k1}
+	vals := [2]int64{v0, v1}
+	return EncRecord(e, fields[:], vals[:], nil)
+}
+
+func EncRecord3(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64, _ any) int64 {
+	fields := [3]string{k0, k1, k2}
+	vals := [3]int64{v0, v1, v2}
+	return EncRecord(e, fields[:], vals[:], nil)
+}
+
+func EncRecord4(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64, k3 string, v3 int64, _ any) int64 {
+	fields := [4]string{k0, k1, k2, k3}
+	vals := [4]int64{v0, v1, v2, v3}
+	return EncRecord(e, fields[:], vals[:], nil)
+}
+
 func EncType(e *wireEncoder, nodeId int64, _ any) int64 {
 	nid := int32(nodeId)
 	if idx, ok := e.typeIndex[nid]; ok {

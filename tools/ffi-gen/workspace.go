@@ -39,6 +39,7 @@ type PackageFilesRequest struct {
 	Entries     []SourceSymbol      `json:"entries"`
 	Signatures  map[string]string   `json:"signatures,omitempty"`
 	Output      string              `json:"output"`
+	PruneDead   bool                `json:"pruneDead,omitempty"`
 }
 
 type EmittedPackageFile struct {
@@ -76,7 +77,7 @@ func EmitPackageFiles(request PackageFilesRequest) (*PackageFilesResult, error) 
 		return nil, fmt.Errorf("invalid Go package file request")
 	}
 	pure := PackageRequest{BindRequest: BindRequest{PackagePath: request.PackagePath,
-		GoVersion: request.GoVersion, Arch: request.Arch, Exports: map[string][]byte{}}, Entries: request.Entries}
+		GoVersion: request.GoVersion, Arch: request.Arch, Exports: map[string][]byte{}}, Entries: request.Entries, PruneDead: request.PruneDead}
 	owners := make(map[string]PackageSourceFile, len(request.Files))
 	for _, file := range request.Files {
 		if _, exists := owners[file.Path]; exists {

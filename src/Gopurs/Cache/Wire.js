@@ -203,6 +203,10 @@ export const encRecord = e => fields => vals => () => {
   return idx;
 };
 
+export const encRecord2 = e => k0 => v0 => k1 => v1 => encRecord(e)([k0, k1])([v0, v1]);
+export const encRecord3 = e => k0 => v0 => k1 => v1 => k2 => v2 => encRecord(e)([k0, k1, k2])([v0, v1, v2]);
+export const encRecord4 = e => k0 => v0 => k1 => v1 => k2 => v2 => k3 => v3 => encRecord(e)([k0, k1, k2, k3])([v0, v1, v2, v3]);
+
 export const encType = e => nodeId => () => {
   const existing = e.typeIndex.get(nodeId);
   if (existing !== undefined) return existing;

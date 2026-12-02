@@ -13,10 +13,13 @@ import Prelude hiding (one)
 import Control.Alt ((<|>))
 import Control.Alternative (guard)
 import Control.Monad.ST as ST
+import Control.Monad.ST.Global (Global)
+import Control.Monad.ST.Global as STGlobal
 import Control.Monad.ST.Ref as STRef
 import Data.Array as Array
 import Data.Array.NonEmpty (NonEmptyArray)
 import Data.Array.NonEmpty as NEA
+import Data.Array.ST (STArray)
 import Data.Array.ST as STArray
 import Data.Generic.Rep (class Generic, Argument(..), Constructor(..), NoArguments(..), Product(..), Sum(..), from, to)
 import Data.List (List(..))
@@ -28,8 +31,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String.CodeUnits as CU
 import Data.Symbol (class IsSymbol, reflectSymbol)
-import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..), fst)
 import Effect (Effect)
 import Gopurs.Cache.TypeMemo as TypeMemo
 import Gopurs.GoAst (GoType(..))
@@ -73,6 +75,9 @@ foreign import encCtor4 :: Encoder -> String -> Int -> Int -> Int -> Int -> Effe
 foreign import encCtor5 :: Encoder -> String -> Int -> Int -> Int -> Int -> Int -> Effect Int
 foreign import encCtorN :: Encoder -> String -> Array Int -> Effect Int
 foreign import encRecord :: Encoder -> Array String -> Array Int -> Effect Int
+foreign import encRecord2 :: Encoder -> String -> Int -> String -> Int -> Effect Int
+foreign import encRecord3 :: Encoder -> String -> Int -> String -> Int -> String -> Int -> Effect Int
+foreign import encRecord4 :: Encoder -> String -> Int -> String -> Int -> String -> Int -> String -> Int -> Effect Int
 foreign import encType :: Encoder -> Int -> Effect Int
 foreign import encFinishV2 :: Encoder -> Int -> Effect String
 foreign import encFinishV1 :: Encoder -> Int -> Effect String
@@ -300,10 +305,27 @@ instance Codec Char where
       CU.charAt 0 text
     else Nothing
 
-instance Codec a => Codec (Array a) where
-  encode ctx values = do
-    encoded <- traverse (encode ctx) values
+encodeArrayWith :: forall a. EncodeContext -> (EncodeContext -> a -> Effect Int) -> Array a -> Effect Int
+encodeArrayWith ctx encElem values = do
+  let n = Array.length values
+  if n == 0 then encArray ctx.enc []
+  else do
+    arr <- STGlobal.toEffect STArray.new
+    let
+      loop i =
+        if i >= n then pure unit
+        else case Array.index values i of
+          Just v -> do
+            id <- encElem ctx v
+            void (STGlobal.toEffect (STArray.push id arr))
+            loop (i + 1)
+          Nothing -> pure unit
+    loop 0
+    encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
     encArray ctx.enc encoded
+
+instance Codec a => Codec (Array a) where
+  encode ctx values = encodeArrayWith ctx encode values
   decode = decArrayItems
 
 instance Codec a => Codec (NonEmptyArray a) where
@@ -439,39 +461,44 @@ instance (Ord a, KeyOrder a, Codec a) => Codec (Set a) where
 
 instance (RowToList row fields, Fields fields row) => Codec (Record row) where
   encode ctx value = do
-    fields <- encodeFields (Proxy :: Proxy fields) ctx value
-    let pairs = Array.fromFoldable fields
-    encRecord ctx.enc (map fst pairs) (map snd pairs)
+    names <- STGlobal.toEffect STArray.new
+    vals <- STGlobal.toEffect STArray.new
+    encodeFields (Proxy :: Proxy fields) ctx names vals value
+    namesArr <- STGlobal.toEffect (STArray.unsafeFreeze names)
+    valsArr <- STGlobal.toEffect (STArray.unsafeFreeze vals)
+    encRecord ctx.enc namesArr valsArr
   decode ctx id =
     if decKind ctx.dec id /= kindRecord then Nothing
     else decodeFields (Proxy :: Proxy fields) ctx id 0 (decRecordLen ctx.dec id)
 
 class EncodeFields (fields :: RowList Type) (row :: Row Type) where
-  encodeFieldsFrom :: Proxy fields -> EncodeContext -> Record row -> Effect (List (Tuple String Int))
+  encodeFieldsFrom :: Proxy fields -> EncodeContext -> STArray Global String -> STArray Global Int -> Record row -> Effect Unit
 
 instance EncodeFields Nil row where
-  encodeFieldsFrom _ _ _ = pure Nil
+  encodeFieldsFrom _ _ _ _ _ = pure unit
 
 instance (IsSymbol label, Codec a, EncodeFields tail row, Row.Cons label a rest row) => EncodeFields (Cons label a tail) row where
-  encodeFieldsFrom _ ctx record = do
+  encodeFieldsFrom _ ctx names vals record = do
     value <- encode ctx (Record.get label record)
-    rest <- encodeFieldsFrom (Proxy :: Proxy tail) ctx record
-    pure (Cons (Tuple (reflectSymbol label) value) rest)
+    void (STGlobal.toEffect (STArray.push (reflectSymbol label) names))
+    void (STGlobal.toEffect (STArray.push value vals))
+    encodeFieldsFrom (Proxy :: Proxy tail) ctx names vals record
     where label = Proxy :: Proxy label
 
 class Fields (fields :: RowList Type) (row :: Row Type) | fields -> row where
-  encodeFields :: Proxy fields -> EncodeContext -> Record row -> Effect (List (Tuple String Int))
+  encodeFields :: Proxy fields -> EncodeContext -> STArray Global String -> STArray Global Int -> Record row -> Effect Unit
   decodeFields :: Proxy fields -> DecodeContext -> Int -> Int -> Int -> Maybe (Record row)
 
 instance Fields Nil () where
-  encodeFields _ _ _ = pure Nil
+  encodeFields _ _ _ _ _ = pure unit
   decodeFields _ _ _ idx len = if idx == len then Just {} else Nothing
 
 instance (IsSymbol label, Codec a, Fields tail rest, EncodeFields tail row, Row.Cons label a rest row, Row.Lacks label rest) => Fields (Cons label a tail) row where
-  encodeFields _ ctx record = do
+  encodeFields _ ctx names vals record = do
     value <- encode ctx (Record.get label record)
-    rest <- encodeFieldsFrom (Proxy :: Proxy tail) ctx record
-    pure (Cons (Tuple (reflectSymbol label) value) rest)
+    void (STGlobal.toEffect (STArray.push (reflectSymbol label) names))
+    void (STGlobal.toEffect (STArray.push value vals))
+    encodeFieldsFrom (Proxy :: Proxy tail) ctx names vals record
     where label = Proxy :: Proxy label
   decodeFields _ ctx id idx len =
     if idx >= len || decRecordField ctx.dec id idx /= reflectSymbol label then Nothing
@@ -570,15 +597,88 @@ instance Codec a => Codec (C.Qualified a) where
       C.Qualified <$> decode ctx (decCtorArg ctx.dec id 0) <*> decode ctx (decCtorArg ctx.dec id 1)
     else Nothing
 
+encodeMaybeWith :: forall a. EncodeContext -> (EncodeContext -> a -> Effect Int) -> Maybe a -> Effect Int
+encodeMaybeWith ctx encElem = case _ of
+  Nothing -> encCtor0 ctx.enc "Nothing"
+  Just v -> do
+    v' <- encElem ctx v
+    encCtor1 ctx.enc "Just" v'
+
+encodeSourcePos :: EncodeContext -> C.SourcePos -> Effect Int
+encodeSourcePos ctx pos = do
+  col <- encInt ctx.enc pos.column
+  line <- encInt ctx.enc pos.line
+  encRecord2 ctx.enc "column" col "line" line
+
+encodeSourceSpan :: EncodeContext -> C.SourceSpan -> Effect Int
+encodeSourceSpan ctx sp = do
+  end <- encodeSourcePos ctx sp.end
+  path <- encString ctx.enc sp.path
+  start <- encodeSourcePos ctx sp.start
+  encRecord3 ctx.enc "end" end "path" path "start" start
+
+encodeSourceBindingId :: EncodeContext -> C.SourceBindingId -> Effect Int
+encodeSourceBindingId ctx (C.SourceBindingId rec) = do
+  bid <- encInt ctx.enc rec.bindingId
+  mn <- encode ctx rec.moduleName
+  r <- encRecord2 ctx.enc "bindingId" bid "moduleName" mn
+  encCtor1 ctx.enc "SourceBindingId" r
+
+encodeBindingUsage :: EncodeContext -> C.BindingUsage -> Effect Int
+encodeBindingUsage ctx u = do
+  binding <- encodeSourceBindingId ctx u.binding
+  esc <- encode ctx u.hasEscapingUseContext
+  maxU <- encode ctx u.maxUses
+  encRecord3 ctx.enc "binding" binding "hasEscapingUseContext" esc "maxUses" maxU
+
+encodeVariableUse :: EncodeContext -> C.VariableUse -> Effect Int
+encodeVariableUse ctx u = do
+  binding <- encodeSourceBindingId ctx u.binding
+  lastUse <- encode ctx u.lastLocalUse
+  encRecord2 ctx.enc "binding" binding "lastLocalUse" lastUse
+
+encodeSourceUsage :: EncodeContext -> C.SourceUsage -> Effect Int
+encodeSourceUsage ctx u = do
+  bu <- encodeMaybeWith ctx encodeBindingUsage u.bindingUsage
+  vu <- encodeMaybeWith ctx encodeVariableUse u.variableUse
+  encRecord2 ctx.enc "bindingUsage" bu "variableUse" vu
+
+encodeDataConstructor :: EncodeContext -> C.DataConstructor -> Effect Int
+encodeDataConstructor ctx c = do
+  fields <- encode ctx c.fields
+  name <- encString ctx.enc c.name
+  encRecord2 ctx.enc "fields" fields "name" name
+
+encodeDataDecl :: EncodeContext -> C.DataDecl -> Effect Int
+encodeDataDecl ctx d = do
+  ctors <- encodeArrayWith ctx encodeDataConstructor d.constructors
+  name <- encString ctx.enc d.name
+  vars <- encode ctx d.vars
+  encRecord3 ctx.enc "constructors" ctors "name" name "vars" vars
+
+encodeClassDecl :: EncodeContext -> C.ClassDecl -> Effect Int
+encodeClassDecl ctx c = do
+  methods <- encode ctx c.methods
+  name <- encString ctx.enc c.name
+  supers <- encode ctx c.superclasses
+  vars <- encode ctx c.vars
+  encRecord4 ctx.enc "methods" methods "name" name "superclasses" supers "vars" vars
+
 instance Codec C.Ann where
-  encode ctx (C.Ann rec) = one ctx "Ann" rec
+  encode ctx (C.Ann rec) = do
+    meta <- encode ctx rec.meta
+    sourceUsage <- encodeMaybeWith ctx encodeSourceUsage rec.sourceUsage
+    span <- encodeSourceSpan ctx rec.span
+    ty <- encode ctx rec."type"
+    r <- encRecord4 ctx.enc "meta" meta "sourceUsage" sourceUsage "span" span "type" ty
+    encCtor1 ctx.enc "Ann" r
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "Ann" && decCtorArity ctx.dec id == 1 then
       C.Ann <$> decode ctx (decCtorArg ctx.dec id 0)
     else Nothing
 
 instance Codec C.SourceBindingId where
-  encode ctx (C.SourceBindingId rec) = one ctx "SourceBindingId" rec
+  encode = encodeSourceBindingId
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "SourceBindingId" && decCtorArity ctx.dec id == 1 then
       C.SourceBindingId <$> decode ctx (decCtorArg ctx.dec id 0)
@@ -688,8 +788,26 @@ instance Codec C.Comment where
       "BlockComment", 1 -> C.BlockComment <$> decode ctx (decCtorArg ctx.dec id 0)
       _, _ -> Nothing
 
+moduleRecordFields :: Array String
+moduleRecordFields =
+  [ "classDecls", "comments", "dataDecls", "decls", "exports", "foreign", "imports", "name", "path", "reExports", "span" ]
+
 instance Codec a => Codec (C.Module a) where
-  encode ctx (C.Module rec) = one ctx "Module" rec
+  encode ctx (C.Module rec) = do
+    classDecls <- encodeArrayWith ctx encodeClassDecl rec.classDecls
+    comments <- encode ctx rec.comments
+    dataDecls <- encodeArrayWith ctx encodeDataDecl rec.dataDecls
+    decls <- encode ctx rec.decls
+    exports <- encode ctx rec.exports
+    foreigns <- encode ctx rec.foreign
+    imports <- encode ctx rec.imports
+    name <- encode ctx rec.name
+    path <- encString ctx.enc rec.path
+    reExports <- encode ctx rec.reExports
+    span <- encodeSourceSpan ctx rec.span
+    r <- encRecord ctx.enc moduleRecordFields
+      [ classDecls, comments, dataDecls, decls, exports, foreigns, imports, name, path, reExports, span ]
+    encCtor1 ctx.enc "Module" r
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "Module" && decCtorArity ctx.dec id == 1 then
       C.Module <$> decode ctx (decCtorArg ctx.dec id 0)
@@ -1063,8 +1181,20 @@ instance Codec A.Capture where
       "CaptureClosure", 0 -> Just A.CaptureClosure
       _, _ -> Nothing
 
+usageRecordFields :: Array String
+usageRecordFields = [ "access", "arities", "call", "captured", "case", "total", "update" ]
+
 instance Codec A.Usage where
-  encode ctx (A.Usage rec) = one ctx "Usage" rec
+  encode ctx (A.Usage rec) = do
+    access <- encInt ctx.enc rec.access
+    arities <- encode ctx rec.arities
+    call <- encInt ctx.enc rec.call
+    captured <- encode ctx rec.captured
+    kase <- encInt ctx.enc rec.case
+    total <- encInt ctx.enc rec.total
+    update <- encInt ctx.enc rec.update
+    r <- encRecord ctx.enc usageRecordFields [ access, arities, call, captured, kase, total, update ]
+    encCtor1 ctx.enc "Usage" r
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "Usage" && decCtorArity ctx.dec id == 1 then
       A.Usage <$> decode ctx (decCtorArg ctx.dec id 0)
@@ -1096,8 +1226,21 @@ instance Codec A.ResultTerm where
       "Unknown", 0 -> Just A.Unknown
       _, _ -> Nothing
 
+analysisRecordFields :: Array String
+analysisRecordFields = [ "args", "complexity", "deps", "externs", "result", "rewrite", "size", "usages" ]
+
 instance Codec A.BackendAnalysis where
-  encode ctx (A.BackendAnalysis rec) = one ctx "BackendAnalysis" rec
+  encode ctx (A.BackendAnalysis rec) = do
+    args <- encode ctx rec.args
+    complexity <- encode ctx rec.complexity
+    deps <- encode ctx rec.deps
+    externs <- encBool ctx.enc rec.externs
+    result <- encode ctx rec.result
+    rewrite <- encBool ctx.enc rec.rewrite
+    size <- encInt ctx.enc rec.size
+    usages <- encode ctx rec.usages
+    r <- encRecord ctx.enc analysisRecordFields [ args, complexity, deps, externs, result, rewrite, size, usages ]
+    encCtor1 ctx.enc "BackendAnalysis" r
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "BackendAnalysis" && decCtorArity ctx.dec id == 1 then
       A.BackendAnalysis <$> decode ctx (decCtorArg ctx.dec id 0)
