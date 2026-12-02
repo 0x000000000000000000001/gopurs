@@ -29,7 +29,7 @@ xychart-beta
     bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
 ```
 
-<sub>Source table: [106 benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism (`21.8×`)](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications (`5.5×`)](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [FrankenPHP (`3.0×`)](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
+<sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
 
 ### Compilation speed
 
@@ -42,7 +42,7 @@ xychart-beta
     bar [32.40, 48.17, 64.86, 81.17, 120.91]
 ```
 
-<sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [51 projects cold (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
+<sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
 **Very close to `googoo` (a single-process native Rust compiler). And `gopurs` is written in PureScript (self-compiled to Go).**
 
