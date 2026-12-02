@@ -22,3 +22,23 @@ pub fn Gopurs_BuildCache_sessionExchange(request: String) -> Value { gopurs_cach
 
 // Preloading is optional. The helper bridge retains the sequential protocol.
 pub fn Gopurs_BuildCache_sessionExchangeOnMiss(request: String, _on_miss: Func1<String, Value>) -> Value { gopurs_cache_exchange(request, 1) }
+
+pub fn Gopurs_BuildCache_writeStagedFile(_stage: String, _rel_path: String, _content: String) -> Value {
+    Value::Func1(Func1::Shared(std::rc::Rc::new(|_| Value::Bool(false))))
+}
+
+pub fn Gopurs_BuildCache_hasDirectFrozenInputs(_stage: String) -> Value {
+    Value::Func1(Func1::Shared(std::rc::Rc::new(|_| Value::Bool(false))))
+}
+
+pub fn Gopurs_BuildCache_readFrozenInput(_stage: String, _name: String) -> Value {
+    Value::Func1(Func1::Shared(std::rc::Rc::new(|_| Value::String(purust_string_from_utf8("")))))
+}
+
+pub fn Gopurs_BuildCache_hasSharedInput(_output: String, _sha: String) -> Value {
+    Value::Func1(Func1::Shared(std::rc::Rc::new(|_| Value::Bool(false))))
+}
+
+pub fn Gopurs_BuildCache_readSharedInput(_output: String, _sha: String) -> Value {
+    Value::Func1(Func1::Shared(std::rc::Rc::new(|_| Value::String(purust_string_from_utf8("")))))
+}

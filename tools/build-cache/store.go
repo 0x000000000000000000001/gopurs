@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // Content-addressed TAST metadata cache keyed strictly by SHA-256 of the raw
@@ -106,6 +107,13 @@ func saveTastHeaderCache(cacheDir string, keepSHAs []string) {
 	_ = atomicReplaceFileFast(filepath.Join(cacheDir, "tast-headers-v1.json"), data, 0600)
 }
 
+func lookupTastHeader(sha string) (tastHeaderEntry, bool) {
+	tastHeaders.mu.RLock()
+	entry, ok := tastHeaders.entries[sha]
+	tastHeaders.mu.RUnlock()
+	return entry, ok
+}
+
 func parseTastHeader(sha string, data []byte, cacheDir string) (tastHeaderEntry, bool, error) {
 	tastHeaders.mu.RLock()
 	entry, ok := tastHeaders.entries[sha]
@@ -187,6 +195,13 @@ type pendingBinaryDigest struct {
 	ok     bool
 }
 
+func lookupCachedTastHeader(sha string) (tastHeaderEntry, bool) {
+	tastHeaders.mu.RLock()
+	entry, ok := tastHeaders.entries[sha]
+	tastHeaders.mu.RUnlock()
+	return entry, ok
+}
+
 func startBackgroundBinaryDigest(path string) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -206,6 +221,12 @@ func startBackgroundBinaryDigest(path string) {
 		ino:      ino,
 		size:     info.Size(),
 		modNano:  info.ModTime().UnixNano(),
+	}
+	if cached, hit := lookupToolBinaryDigest(resolved, info); hit {
+		largeBinaryDigests.mu.Lock()
+		largeBinaryDigests.entries[stamp] = cached
+		largeBinaryDigests.mu.Unlock()
+		return
 	}
 	p := &pendingBinaryDigest{done: make(chan struct{}), stamp: stamp}
 	largeBinaryDigests.mu.Lock()
@@ -228,6 +249,7 @@ func startBackgroundBinaryDigest(path string) {
 		largeBinaryDigests.entries[stamp] = h
 		delete(largeBinaryDigests.pending, resolved)
 		largeBinaryDigests.mu.Unlock()
+		storeToolBinaryDigest(resolved, info, h)
 	}()
 }
 
@@ -257,6 +279,12 @@ func lookupLargeBinaryDigest(resolved string, info os.FileInfo) (string, largeBi
 	largeBinaryDigests.mu.RUnlock()
 	if hit {
 		return d, stamp, true
+	}
+	if cached, diskHit := lookupToolBinaryDigest(resolved, info); diskHit {
+		largeBinaryDigests.mu.Lock()
+		largeBinaryDigests.entries[stamp] = cached
+		largeBinaryDigests.mu.Unlock()
+		return cached, stamp, true
 	}
 	if pend != nil && pend.stamp == stamp {
 		<-pend.done
@@ -764,6 +792,7 @@ func reachableTastModulesObserved(workspace, outputDir, outputResolved, rootModu
 	}
 	if cacheDir != "" {
 		loadTastHeaderCache(cacheDir)
+		loadStatDigestCache(cacheDir)
 	}
 	outputEntries, err := os.ReadDir(outputDir)
 	if err != nil {
@@ -790,19 +819,38 @@ func reachableTastModulesObserved(workspace, outputDir, outputResolved, rootModu
 		hasObs := make([]bool, len(frontier))
 		if err := boundedEach(len(frontier), func(i int) error {
 			mod := frontier[i]
-			resolved, _, ok, err := resolveChildCorefn(outputDir, outputResolved, mod)
+			resolved, fileInfo, ok, err := resolveChildCorefn(outputDir, outputResolved, mod)
 			if err != nil {
 				return err
 			}
 			if !ok {
 				return nil
 			}
-			data, err := os.ReadFile(filepath.Join(outputDir, mod, "corefn.json"))
-			if err != nil {
-				return nil
+			var sha string
+			var hdr tastHeaderEntry
+			var hdrErr error
+			var data []byte
+			hitFast := false
+			if !retainBytes {
+				if cachedSha, _, hit := lookupStatDigest(resolved, fileInfo); hit {
+					if cachedHdr, okHdr := lookupCachedTastHeader(cachedSha); okHdr {
+						sha = cachedSha
+						hdr = cachedHdr
+						hitFast = true
+					}
+				}
 			}
-			sha := digest(data)
-			hdr, _, hdrErr := parseTastHeader(sha, data, cacheDir)
+			if !hitFast {
+				data, err = os.ReadFile(filepath.Join(outputDir, mod, "corefn.json"))
+				if err != nil {
+					return nil
+				}
+				sha = digest(data)
+				if stamp, okStamp := fileStampFromInfo(fileInfo); okStamp {
+					storeStatDigest(resolved, stamp, sha, cacheDir)
+				}
+				hdr, _, hdrErr = parseTastHeader(sha, data, cacheDir)
+			}
 			obs := tastObservedModule{
 				Name:      mod,
 				Resolved:  resolved,
@@ -1021,6 +1069,9 @@ func scanFFIModuleRefs(src []byte, goModToPursMod map[string]string) []string {
 }
 
 func snapshotWithFingerprints(spec Spec, observe func(string, []Input) ([]Fingerprint, error)) (Snapshot, error) {
+	if spec.Output != "" {
+		loadStatDigestCache(filepath.Join(spec.Output, ".gopurs-cache"))
+	}
 	type observation struct {
 		items []Fingerprint
 		err   error
@@ -1170,6 +1221,9 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 			if cached, stamp, hit := lookupLargeBinaryDigest(f.Resolved, info); hit {
 				f.State, f.Digest = "file", cached
 				return f, nil, nil, nil
+			} else if cached, statStamp, hit := lookupStatDigest(f.Resolved, info); hit {
+				f.State, f.Digest = "file", cached
+				return f, nil, nil, nil
 			} else {
 				file, err := os.Open(f.Path)
 				if err != nil {
@@ -1181,6 +1235,10 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 					return f, nil, nil, err
 				}
 				storeLargeBinaryDigest(stamp, hash)
+				if info.Size() >= 4<<20 {
+					storeToolBinaryDigest(f.Resolved, info, hash)
+				}
+				storeStatDigest(f.Resolved, statStamp, hash, "")
 				f.State, f.Digest = "file", hash
 				return f, nil, nil, nil
 			}
@@ -1226,16 +1284,21 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 				return f, nil, entries, nil
 			}
 		}
+		loadStatDigestCache(cacheDir)
 		// Hash independent modules concurrently, preserving the inventory order
 		// in the content key. Every task finishes before the snapshot is used.
 		modules := make([][]string, len(entries))
 		if err := boundedEach(len(entries), func(i int) error {
 			entry := entries[i]
-			resolved, _, ok, err := resolveChildCorefn(f.Path, f.Resolved, entry.Name())
+			resolved, fileInfo, ok, err := resolveChildCorefn(f.Path, f.Resolved, entry.Name())
 			if err != nil {
 				return err
 			}
 			if !ok {
+				return nil
+			}
+			if cached, _, hit := lookupStatDigest(resolved, fileInfo); hit {
+				modules[i] = []string{entry.Name(), resolved, cached}
 				return nil
 			}
 			file, err := os.Open(filepath.Join(f.Path, entry.Name(), "corefn.json"))
@@ -1246,6 +1309,9 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 			hash, _, err := digestReader(file)
 			if err != nil {
 				return err
+			}
+			if stamp, okStamp := fileStampFromInfo(fileInfo); okStamp {
+				storeStatDigest(resolved, stamp, hash, cacheDir)
 			}
 			modules[i] = []string{entry.Name(), resolved, hash}
 			return nil
@@ -1309,13 +1375,22 @@ func fileMatches(path string, obj Object) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() != obj.Bytes {
 		return false
 	}
+	if cached, _, hit := lookupStatDigest(path, info); hit {
+		return cached == obj.SHA256
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
 	hash, count, err := digestReader(file)
-	return err == nil && count == obj.Bytes && hash == obj.SHA256
+	if err != nil || count != obj.Bytes {
+		return false
+	}
+	if stamp, okStamp := fileStampFromInfo(info); okStamp {
+		storeStatDigest(path, stamp, hash, "")
+	}
+	return hash == obj.SHA256
 }
 
 // Called under the publication lock, after all conflicts have been checked and
@@ -1779,9 +1854,13 @@ func boundedEach(count int, task func(int) error) error {
 }
 
 func (s store) stageArtifact(root string, part StagedArtifact, validated map[Artifact]bool, packer *packWriter) (Artifact, error) {
-	data, err := os.ReadFile(absolute(root, part.Source))
-	if err != nil {
-		return Artifact{}, err
+	data := part.data
+	if data == nil {
+		var err error
+		data, err = os.ReadFile(absolute(root, part.Source))
+		if err != nil {
+			return Artifact{}, err
+		}
 	}
 	identity := Artifact{Codec: part.Codec, Object: Object{SHA256: digest(data), Bytes: int64(len(data))}}
 	if !validated[identity] {
@@ -1814,7 +1893,17 @@ func artifacts(m Manifest) []Artifact {
 	return parts
 }
 
+// Compilation caches rely on atomic temp+rename visibility rather than per-file
+// NVMe fsync barriers (matching go build, cargo, iris, and purs). Set
+// GOPURS_CACHE_FSYNC=1 to opt into crash-durable fsync barriers.
+func cacheFsyncEnabled() bool {
+	return os.Getenv("GOPURS_CACHE_FSYNC") == "1"
+}
+
 func atomicWrite(path string, data []byte, mode os.FileMode) error {
+	if !cacheFsyncEnabled() {
+		return atomicReplaceFileFast(path, data, mode)
+	}
 	if err := atomicReplaceFile(path, data, mode); err != nil {
 		return err
 	}
@@ -1870,6 +1959,9 @@ func atomicReplaceFileFast(path string, data []byte, mode os.FileMode) error {
 }
 
 func syncDirectory(path string) error {
+	if !cacheFsyncEnabled() {
+		return nil
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -1904,9 +1996,11 @@ func (s store) ensureGoMod() error {
 		f.Close()
 		return err
 	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
+	if cacheFsyncEnabled() {
+		if err := f.Sync(); err != nil {
+			f.Close()
+			return err
+		}
 	}
 	if err := f.Close(); err != nil {
 		return err
@@ -1915,4 +2009,335 @@ func (s store) ensureGoMod() error {
 		return err
 	}
 	return syncDirectory(s.root)
+}
+
+type fileStatStamp struct {
+	Dev     uint64 `json:"d"`
+	Ino     uint64 `json:"i"`
+	Size    int64  `json:"s"`
+	MtimeNs int64  `json:"m"`
+	CtimeNs int64  `json:"c"`
+}
+
+type statDigestEntry struct {
+	Stamp  fileStatStamp `json:"st"`
+	SHA256 string        `json:"h"`
+}
+
+type statDigestDiskFile struct {
+	Schema  int                        `json:"schema"`
+	Entries map[string]statDigestEntry `json:"entries"`
+}
+
+const statCacheSchema = 1
+
+type devInoKey struct {
+	Dev uint64
+	Ino uint64
+}
+
+var statDigests = struct {
+	mu      sync.RWMutex
+	entries map[string]statDigestEntry
+	byInode map[devInoKey]statDigestEntry
+	loaded  map[string]bool
+	dirty   map[string]map[string]statDigestEntry
+}{
+	entries: map[string]statDigestEntry{},
+	byInode: map[devInoKey]statDigestEntry{},
+	loaded:  map[string]bool{},
+	dirty:   map[string]map[string]statDigestEntry{},
+}
+
+func statCacheDisabled() bool {
+	return os.Getenv("GOPURS_VERIFY_HASHES") == "1"
+}
+
+func fileStampFromInfo(info os.FileInfo) (fileStatStamp, bool) {
+	if info == nil || !info.Mode().IsRegular() {
+		return fileStatStamp{}, false
+	}
+	dev, ino, ok := statDevIno(info)
+	if !ok {
+		return fileStatStamp{}, false
+	}
+	ctime, okC := statCtimeNano(info)
+	if !okC {
+		return fileStatStamp{}, false
+	}
+	return fileStatStamp{
+		Dev:     dev,
+		Ino:     ino,
+		Size:    info.Size(),
+		MtimeNs: info.ModTime().UnixNano(),
+		CtimeNs: ctime,
+	}, true
+}
+
+// Guard against coarse-timestamp filesystems (classic "racy git" condition):
+// sub-millisecond timestamps (APFS, ext4, xfs) distinguish rapid overwrites;
+// coarser timestamps require at least 2s of age before trusting a stat hit.
+func statStampTrustworthy(stamp fileStatStamp) bool {
+	if stamp.MtimeNs%1_000_000 != 0 || stamp.CtimeNs%1_000_000 != 0 {
+		return true
+	}
+	return time.Now().UnixNano()-stamp.MtimeNs >= int64(2*time.Second)
+}
+
+func loadStatDigestCache(cacheDir string) {
+	if cacheDir == "" || statCacheDisabled() {
+		return
+	}
+	statDigests.mu.RLock()
+	already := statDigests.loaded[cacheDir]
+	statDigests.mu.RUnlock()
+	if already {
+		return
+	}
+	path := filepath.Join(cacheDir, "stat-cache-v1.json")
+	data, err := os.ReadFile(path)
+	statDigests.mu.Lock()
+	defer statDigests.mu.Unlock()
+	if statDigests.loaded[cacheDir] {
+		return
+	}
+	statDigests.loaded[cacheDir] = true
+	if err != nil {
+		return
+	}
+	var disk statDigestDiskFile
+	if json.Unmarshal(data, &disk) != nil || disk.Schema != statCacheSchema || disk.Entries == nil {
+		return
+	}
+	for p, entry := range disk.Entries {
+		if digestPattern.MatchString(entry.SHA256) {
+			if _, exists := statDigests.entries[p]; !exists {
+				statDigests.entries[p] = entry
+			}
+			if entry.Stamp.Ino != 0 {
+				key := devInoKey{entry.Stamp.Dev, entry.Stamp.Ino}
+				if _, exists := statDigests.byInode[key]; !exists {
+					statDigests.byInode[key] = entry
+				}
+			}
+		}
+	}
+}
+
+func saveStatDigestCache(cacheDir string) {
+	if cacheDir == "" || statCacheDisabled() {
+		return
+	}
+	statDigests.mu.Lock()
+	updates := statDigests.dirty[cacheDir]
+	if len(updates) == 0 {
+		statDigests.mu.Unlock()
+		return
+	}
+	delete(statDigests.dirty, cacheDir)
+	statDigests.mu.Unlock()
+
+	path := filepath.Join(cacheDir, "stat-cache-v1.json")
+	merged := map[string]statDigestEntry{}
+	if existing, err := os.ReadFile(path); err == nil {
+		var disk statDigestDiskFile
+		if json.Unmarshal(existing, &disk) == nil && disk.Schema == statCacheSchema && disk.Entries != nil {
+			merged = disk.Entries
+		}
+	}
+	for p, entry := range updates {
+		merged[p] = entry
+	}
+	// Keep the sidecar bounded so it stays sub-millisecond to load.
+	if len(merged) > 8192 {
+		trimmed := make(map[string]statDigestEntry, len(updates))
+		for p, entry := range updates {
+			trimmed[p] = entry
+		}
+		merged = trimmed
+	}
+	data, err := json.Marshal(statDigestDiskFile{Schema: statCacheSchema, Entries: merged})
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(cacheDir, 0700)
+	_ = atomicReplaceFileFast(path, data, 0600)
+}
+
+func lookupStatDigest(path string, info os.FileInfo) (string, fileStatStamp, bool) {
+	if statCacheDisabled() || path == "" {
+		return "", fileStatStamp{}, false
+	}
+	stamp, ok := fileStampFromInfo(info)
+	if !ok || !statStampTrustworthy(stamp) {
+		return "", stamp, false
+	}
+	statDigests.mu.RLock()
+	entry, hit := statDigests.entries[path]
+	if !hit || entry.Stamp != stamp {
+		if stamp.Ino != 0 {
+			if inodeEntry, okInode := statDigests.byInode[devInoKey{stamp.Dev, stamp.Ino}]; okInode && inodeEntry.Stamp == stamp {
+				entry, hit = inodeEntry, true
+			}
+		}
+	}
+	statDigests.mu.RUnlock()
+	if hit && entry.Stamp == stamp {
+		return entry.SHA256, stamp, true
+	}
+	return "", stamp, false
+}
+
+func storeStatDigest(path string, stamp fileStatStamp, sha, persistDir string) {
+	if statCacheDisabled() || path == "" || sha == "" || stamp.Ino == 0 {
+		return
+	}
+	entry := statDigestEntry{Stamp: stamp, SHA256: sha}
+	statDigests.mu.Lock()
+	prev, existed := statDigests.entries[path]
+	statDigests.entries[path] = entry
+	statDigests.byInode[devInoKey{stamp.Dev, stamp.Ino}] = entry
+	if persistDir != "" && (!existed || prev != entry) {
+		bucket := statDigests.dirty[persistDir]
+		if bucket == nil {
+			bucket = map[string]statDigestEntry{}
+			statDigests.dirty[persistDir] = bucket
+		}
+		bucket[path] = entry
+	}
+	statDigests.mu.Unlock()
+}
+
+// Per-user machine-local cache in os.TempDir() for immutable toolchain facts
+// (go env output and compiler/go binary SHA-256 digests). Every entry is keyed
+// by exact stat (dev, ino, size, mtime, ctime) or goEnvCacheKey, so cold builds
+// in fresh output directories avoid re-spawning `go env` (~20ms) and re-hashing
+// 59 MB of compiler/toolchain binaries (~50ms).
+type globalToolCacheFile struct {
+	Schema   int                        `json:"schema"`
+	GoEnv    map[string]string          `json:"goEnv,omitempty"`
+	Binaries map[string]statDigestEntry `json:"binaries,omitempty"`
+}
+
+var globalToolCache = struct {
+	mu     sync.RWMutex
+	loaded bool
+	data   globalToolCacheFile
+}{
+	data: globalToolCacheFile{Schema: 1, GoEnv: map[string]string{}, Binaries: map[string]statDigestEntry{}},
+}
+
+func globalToolCachePath() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("gopurs-toolcache-v1-%d.json", os.Getuid()))
+}
+
+func ensureGlobalToolCacheLoaded() {
+	globalToolCache.mu.RLock()
+	loaded := globalToolCache.loaded
+	globalToolCache.mu.RUnlock()
+	if loaded {
+		return
+	}
+	path := globalToolCachePath()
+	raw, err := os.ReadFile(path)
+	globalToolCache.mu.Lock()
+	defer globalToolCache.mu.Unlock()
+	if globalToolCache.loaded {
+		return
+	}
+	globalToolCache.loaded = true
+	if err != nil {
+		return
+	}
+	var disk globalToolCacheFile
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 {
+		return
+	}
+	if disk.GoEnv == nil {
+		disk.GoEnv = map[string]string{}
+	}
+	if disk.Binaries == nil {
+		disk.Binaries = map[string]statDigestEntry{}
+	}
+	globalToolCache.data = disk
+}
+
+func persistGlobalToolCacheLocked() {
+	if len(globalToolCache.data.GoEnv) > 32 {
+		globalToolCache.data.GoEnv = map[string]string{}
+	}
+	if len(globalToolCache.data.Binaries) > 64 {
+		globalToolCache.data.Binaries = map[string]statDigestEntry{}
+	}
+	encoded, err := json.Marshal(globalToolCache.data)
+	if err != nil {
+		return
+	}
+	_ = atomicReplaceFileFast(globalToolCachePath(), encoded, 0600)
+}
+
+func lookupGlobalGoEnv(key string) (string, bool) {
+	if statCacheDisabled() || key == "" {
+		return "", false
+	}
+	ensureGlobalToolCacheLoaded()
+	globalToolCache.mu.RLock()
+	val, ok := globalToolCache.data.GoEnv[key]
+	globalToolCache.mu.RUnlock()
+	return val, ok && val != ""
+}
+
+func storeGlobalGoEnv(key, value string) {
+	if statCacheDisabled() || key == "" || value == "" {
+		return
+	}
+	ensureGlobalToolCacheLoaded()
+	globalToolCache.mu.Lock()
+	if globalToolCache.data.GoEnv[key] != value {
+		if len(globalToolCache.data.GoEnv) >= 32 {
+			globalToolCache.data.GoEnv = map[string]string{}
+		}
+		globalToolCache.data.GoEnv[key] = value
+		persistGlobalToolCacheLocked()
+	}
+	globalToolCache.mu.Unlock()
+}
+
+func lookupToolBinaryDigest(resolved string, info os.FileInfo) (string, bool) {
+	if statCacheDisabled() || resolved == "" {
+		return "", false
+	}
+	stamp, ok := fileStampFromInfo(info)
+	if !ok || !statStampTrustworthy(stamp) {
+		return "", false
+	}
+	ensureGlobalToolCacheLoaded()
+	globalToolCache.mu.RLock()
+	entry, hit := globalToolCache.data.Binaries[resolved]
+	globalToolCache.mu.RUnlock()
+	if hit && entry.Stamp == stamp && digestPattern.MatchString(entry.SHA256) {
+		return entry.SHA256, true
+	}
+	return "", false
+}
+
+func storeToolBinaryDigest(resolved string, info os.FileInfo, sha string) {
+	if statCacheDisabled() || resolved == "" || sha == "" {
+		return
+	}
+	stamp, ok := fileStampFromInfo(info)
+	if !ok || !statStampTrustworthy(stamp) {
+		return
+	}
+	entry := statDigestEntry{Stamp: stamp, SHA256: sha}
+	ensureGlobalToolCacheLoaded()
+	globalToolCache.mu.Lock()
+	if globalToolCache.data.Binaries[resolved] != entry {
+		if len(globalToolCache.data.Binaries) >= 64 {
+			globalToolCache.data.Binaries = map[string]statDigestEntry{}
+		}
+		globalToolCache.data.Binaries[resolved] = entry
+		persistGlobalToolCacheLocked()
+	}
+	globalToolCache.mu.Unlock()
 }

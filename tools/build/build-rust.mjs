@@ -116,6 +116,9 @@ try {
     "overlay.go",
     "overlay_sections.go",
     "packs.go",
+    "statcache_darwin.go",
+    "statcache_linux.go",
+    "statcache_other.go",
   ]) {
     writeFileSync(
       join(archiveSource, "gopurs_build_cache", name),
@@ -132,6 +135,7 @@ try {
     "partition.go",
     "literals.go",
     "missing_ffi.go",
+    "runtime_prune.go",
   ]) {
     copyFileSync(join(root, "tools/c1c", name), join(archiveSource, "gopurs_c1c", name));
   }

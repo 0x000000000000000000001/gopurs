@@ -16,3 +16,23 @@ func SessionExchangeOnMiss(request string, onMiss func(string) func(), _ any) st
 		onMiss(seed)()
 	})
 }
+
+func WriteStagedFile(stage, relPath, content string, _ any) bool {
+	return gopurs_build_cache.WriteStagedFile(stage, relPath, content)
+}
+
+func HasDirectFrozenInputs(stage string, _ any) bool {
+	return gopurs_build_cache.HasDirectFrozenInputs(stage)
+}
+
+func ReadFrozenInput(stage, name string, _ any) string {
+	return gopurs_build_cache.ReadFrozenInput(stage, name)
+}
+
+func HasSharedInput(output, sha string, _ any) bool {
+	return gopurs_build_cache.HasSharedInput(output, sha)
+}
+
+func ReadSharedInput(output, sha string, _ any) string {
+	return gopurs_build_cache.ReadSharedInput(output, sha)
+}

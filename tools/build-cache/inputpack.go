@@ -17,12 +17,146 @@ type frozenInput struct {
 	Resolved string `json:"resolved"`
 	Object   Object `json:"object"`
 	Offset   int64  `json:"offset"`
+	Store    string `json:"store,omitempty"`
 }
 
 type frozenInputIndex struct {
 	Format  string        `json:"format"`
 	Bytes   int64         `json:"bytes"`
 	Modules []frozenInput `json:"modules"`
+}
+
+type sharedInputStoreEntry struct {
+	Offset int64 `json:"o"`
+	Bytes  int64 `json:"b"`
+}
+
+type sharedInputStore struct {
+	Schema  int                              `json:"schema"`
+	Size    int64                            `json:"size"`
+	Entries map[string]sharedInputStoreEntry `json:"entries"`
+}
+
+func loadSharedInputStore(tastCacheDir string) *sharedInputStore {
+	if tastCacheDir == "" || statCacheDisabled() {
+		return nil
+	}
+	packPath := filepath.Join(tastCacheDir, "input-store-v1.pack")
+	info, err := os.Lstat(packPath)
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(tastCacheDir, "input-store-v1.json"))
+	if err != nil {
+		return nil
+	}
+	var store sharedInputStore
+	if json.Unmarshal(raw, &store) != nil || store.Schema != 1 || store.Size != info.Size() || len(store.Entries) == 0 {
+		return nil
+	}
+	return &store
+}
+
+func publishSharedInputStore(tastCacheDir, stage string, packBytes int64, modules []frozenInput) {
+	if tastCacheDir == "" || packBytes <= 0 || len(modules) == 0 || statCacheDisabled() {
+		return
+	}
+	packDst := filepath.Join(tastCacheDir, "input-store-v1.pack")
+	if _, err := os.Lstat(packDst); err == nil {
+		return
+	}
+	entries := make(map[string]sharedInputStoreEntry, len(modules))
+	for _, m := range modules {
+		if m.Store != "" || m.Object.SHA256 == "" || m.Offset < 0 || m.Object.Bytes < 0 {
+			return
+		}
+		entries[m.Object.SHA256] = sharedInputStoreEntry{Offset: m.Offset, Bytes: m.Object.Bytes}
+	}
+	if err := os.Link(filepath.Join(stage, "input.pack"), packDst); err != nil {
+		return
+	}
+	encoded, err := json.Marshal(sharedInputStore{Schema: 1, Size: packBytes, Entries: entries})
+	if err != nil {
+		_ = os.Remove(packDst)
+		return
+	}
+	if err := atomicReplaceFileFast(filepath.Join(tastCacheDir, "input-store-v1.json"), encoded, 0600); err != nil {
+		_ = os.Remove(packDst)
+		return
+	}
+	sharedStoreCacheMu.Lock()
+	sharedStoreCache[tastCacheDir] = &sharedInputStore{Schema: 1, Size: packBytes, Entries: entries}
+	sharedStoreCacheMu.Unlock()
+}
+
+var (
+	sharedStoreCacheMu sync.RWMutex
+	sharedStoreCache   = map[string]*sharedInputStore{}
+)
+
+func getSharedInputStore(tastCacheDir string) *sharedInputStore {
+	if tastCacheDir == "" || statCacheDisabled() {
+		return nil
+	}
+	sharedStoreCacheMu.RLock()
+	cached := sharedStoreCache[tastCacheDir]
+	sharedStoreCacheMu.RUnlock()
+	if cached != nil {
+		return cached
+	}
+	loaded := loadSharedInputStore(tastCacheDir)
+	if loaded != nil {
+		sharedStoreCacheMu.Lock()
+		sharedStoreCache[tastCacheDir] = loaded
+		sharedStoreCacheMu.Unlock()
+	}
+	return loaded
+}
+
+// HasSharedInput reports whether a content-verified corefn.json blob for sha
+// is stored in output/.gopurs-cache/input-store-v1.pack so preparation proof
+// hashing can be deferred lazily until that specific module is edited.
+func HasSharedInput(output, sha string) bool {
+	if output == "" || sha == "" || statCacheDisabled() {
+		return false
+	}
+	tastCacheDir := filepath.Join(output, ".gopurs-cache")
+	st := getSharedInputStore(tastCacheDir)
+	if st == nil {
+		return false
+	}
+	entry, ok := st.Entries[sha]
+	return ok && entry.Bytes >= 0 && entry.Offset >= 0 && entry.Offset+entry.Bytes <= st.Size
+}
+
+// ReadSharedInput loads and SHA-256 verifies a frozen corefn.json blob from
+// output/.gopurs-cache/input-store-v1.pack. Returns "" on miss or mismatch.
+func ReadSharedInput(output, sha string) string {
+	if output == "" || sha == "" || statCacheDisabled() {
+		return ""
+	}
+	tastCacheDir := filepath.Join(output, ".gopurs-cache")
+	st := getSharedInputStore(tastCacheDir)
+	if st == nil {
+		return ""
+	}
+	entry, ok := st.Entries[sha]
+	if !ok || entry.Bytes < 0 || entry.Offset < 0 || entry.Offset+entry.Bytes > st.Size {
+		return ""
+	}
+	pack, err := openFrozenInputFile(filepath.Join(tastCacheDir, "input-store-v1.pack"))
+	if err != nil {
+		return ""
+	}
+	defer pack.Close()
+	data := make([]byte, int(entry.Bytes))
+	if _, err := pack.ReadAt(data, entry.Offset); err != nil && !(err == io.EOF && len(data) == 0) {
+		return ""
+	}
+	if digest(data) != sha {
+		return ""
+	}
+	return string(data)
 }
 
 func packedInputs(spec Spec) bool {
@@ -129,10 +263,17 @@ func readFrozenInputIndex(stage string, state buildSession) (*frozenInputIndex, 
 	}
 	parts := make([]string, 0, 3*len(index.Modules))
 	previous := ""
+	localModules := make([]frozenInput, 0, len(index.Modules))
 	for _, entry := range index.Modules {
 		if !validModule(entry.Name) || entry.Name <= previous || !filepath.IsAbs(entry.Resolved) ||
-			!validObject(entry.Object) || entry.Offset < 0 || entry.Offset > index.Bytes || entry.Object.Bytes > index.Bytes-entry.Offset {
+			!validObject(entry.Object) || entry.Offset < 0 || (entry.Store != "" && entry.Store != "shared") {
 			return nil, fmt.Errorf("invalid frozen input entry: %s", entry.Name)
+		}
+		if entry.Store == "" {
+			if entry.Offset > index.Bytes || entry.Object.Bytes > index.Bytes-entry.Offset {
+				return nil, fmt.Errorf("invalid frozen input entry: %s", entry.Name)
+			}
+			localModules = append(localModules, entry)
 		}
 		previous = entry.Name
 		parts = append(parts, entry.Name, entry.Resolved, entry.Object.SHA256)
@@ -150,8 +291,9 @@ func readFrozenInputIndex(stage string, state buildSession) (*frozenInputIndex, 
 		return nil, fmt.Errorf("frozen input inventory does not match TAST snapshot")
 	}
 	// Append completion order is independent of canonical module order. Require
-	// every byte to belong to exactly one indexed source, without gaps/overlap.
-	ordered := append([]frozenInput{}, index.Modules...)
+	// every byte in stage/input.pack to belong to exactly one local indexed source,
+	// without gaps/overlap.
+	ordered := append([]frozenInput{}, localModules...)
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].Offset == ordered[j].Offset {
 			return ordered[i].Object.Bytes < ordered[j].Object.Bytes
@@ -219,6 +361,21 @@ func materializeInputs(stage string, state buildSession, owners []string, all bo
 	if err != nil || info.Size() != index.Bytes {
 		return fmt.Errorf("frozen input pack size changed")
 	}
+	var sharedPack *os.File
+	needsShared := false
+	for _, entry := range selected {
+		if entry.Store == "shared" {
+			needsShared = true
+			break
+		}
+	}
+	if needsShared {
+		sharedPack, err = openFrozenInputFile(filepath.Join(state.Spec.Output, ".gopurs-cache", "input-store-v1.pack"))
+		if err != nil {
+			return err
+		}
+		defer sharedPack.Close()
+	}
 	return boundedEach(len(selected), func(i int) error {
 		entry := selected[i]
 		directory := filepath.Join(input, entry.Name)
@@ -234,8 +391,12 @@ func materializeInputs(stage string, state buildSession, owners []string, all bo
 		if fileMatches(destination, entry.Object) {
 			return nil
 		}
+		srcPack := pack
+		if entry.Store == "shared" {
+			srcPack = sharedPack
+		}
 		data := make([]byte, int(entry.Object.Bytes))
-		if _, err := pack.ReadAt(data, entry.Offset); err != nil && !(err == io.EOF && len(data) == 0) {
+		if _, err := srcPack.ReadAt(data, entry.Offset); err != nil && !(err == io.EOF && len(data) == 0) {
 			return fmt.Errorf("reading frozen input %s: %w", entry.Name, err)
 		}
 		if digest(data) != entry.Object.SHA256 {

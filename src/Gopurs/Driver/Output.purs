@@ -1,4 +1,4 @@
-module Gopurs.Driver.Output (emitModule, emitPreparedModule, writeEntryPoints, writeRuntime, writePackageOutput, writePackageFiles) where
+module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeRuntime, writePackageOutput, writePackageFiles) where
 
 import Prelude
 
@@ -49,7 +49,10 @@ emitModule output frozen metadata coreFnModule backendMod = defer \_ ->
   emitPreparedModule output frozen metadata coreFnModule backendMod (prepareModule metadata backendMod)
 
 emitPreparedModule :: String -> Map.Map String FrozenFFI -> CodegenMetadata -> Module Ann -> BackendModule -> PreparedModule -> Aff ModuleFunctions
-emitPreparedModule output frozen metadata (Module coreFnModule) backendMod preparedModule = defer \_ -> do
+emitPreparedModule = emitPreparedModuleForProfile false
+
+emitPreparedModuleForProfile :: Boolean -> String -> Map.Map String FrozenFFI -> CodegenMetadata -> Module Ann -> BackendModule -> PreparedModule -> Aff ModuleFunctions
+emitPreparedModuleForProfile devMode output frozen metadata (Module coreFnModule) backendMod preparedModule = defer \_ -> do
   let
     moduleName = unwrap backendMod.name
     goName = moduleGoName moduleName
@@ -93,14 +96,17 @@ emitPreparedModule output frozen metadata (Module coreFnModule) backendMod prepa
       Nothing -> Map.empty
     translated = translatePreparedWithFunctions (metadata { ffiFunctions = ffiFunctions }) preparedModule
 
-  -- Resolve local function uses and share literal keys before either layout's
-  -- package/cache planning. User FFI only shares immutable key metadata below.
-  optimized <- liftEffect $ try $ optimizeGeneratedSourceImpl goName translated.code
-  code <- either throwError pure optimized
+  -- In Release, resolve local function uses, native callbacks and share literal
+  -- record keys before package/cache planning. In --dev, emit translated Go
+  -- directly to avoid 3x per-module go/parser AST round-trips and extra vars.
+  code <- if devMode then pure translated.code
+    else do
+      optimized <- liftEffect $ try $ optimizeGeneratedSourceImpl goName translated.code
+      either throwError pure optimized
   FS.writeTextFile UTF8 (output <> "/purescript/" <> goName <> ".go") code
   when hasForeigns do
-    ffiCode <- shareRecordShapes (goName <> "_ffi")
-      (renderFfiModule { moduleName, path: ffiPath } goName backendMod foreigns ffi)
+    let rawFfi = renderFfiModule { moduleName, path: ffiPath } goName backendMod foreigns ffi
+    ffiCode <- if devMode then pure rawFfi else shareRecordShapes (goName <> "_ffi") rawFfi
     FS.writeTextFile UTF8 (output <> "/purescript/" <> goName <> "_ffi.go") ffiCode
   pure translated.functions
 

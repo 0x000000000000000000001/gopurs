@@ -25,6 +25,7 @@ import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Ref as Ref
+import Gopurs.BuildCache as BuildCache
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.ClassMetadata (addClassDataDeclarations)
@@ -130,8 +131,11 @@ readSource :: Session -> Map String String -> String -> Aff (Maybe (Module Ann))
 readSource session hashes name = case Map.lookup name hashes of
   Nothing -> pure Nothing
   Just digest -> do
-    Cache.materializeInputs session [ name ]
-    text <- hush <$> attempt (FS.readTextFile UTF8 (session.input <> "/" <> name <> "/corefn.json"))
+    direct <- liftEffect (BuildCache.readFrozenInput session.stage name)
+    text <- if direct /= "" then pure (Just direct)
+      else do
+        Cache.materializeInputs session [ name ]
+        hush <$> attempt (FS.readTextFile UTF8 (session.input <> "/" <> name <> "/corefn.json"))
     pure do
       encoded <- text
       if Wire.hash encoded /= digest then Nothing
@@ -218,8 +222,24 @@ preparePersistentWithResidentForProfile devMode declDce resident preloaded sessi
       case residentResult of
         Just prepared -> pure prepared
         Nothing -> do
-          Cache.materializeAllInputs session
-          prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
+          hasDirect <- liftEffect (BuildCache.hasDirectFrozenInputs session.stage)
+          loadedDirect <- case frozen of
+            Just sourceHashes | hasDirect -> Metrics.measure "load TAST + sort" \_ -> do
+              let names = Array.fromFoldable (Map.keys sourceHashes)
+              parsed <- mapPreparationJobs jobs (\name -> liftEffect do
+                raw <- BuildCache.readFrozenInput session.stage name
+                if raw == "" then pure Nothing
+                else pure do
+                  source@(Module value) <- hush (parseModule raw)
+                  if unwrap value.name == name then Just source else Nothing) names
+              pure (map (sortModules <<< List.fromFoldable) (traverse identity parsed))
+            _ -> pure Nothing
+          case loadedDirect of
+            Just sortedModules | Array.length (Array.fromFoldable sortedModules) == session.count ->
+              prepareLoadedModulesWithOptionsForProfile devMode declDce frozen session.input jobs mainModule directives sortedModules
+            _ -> do
+              Cache.materializeAllInputs session
+              prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
 
 probe :: Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
 probe devMode = probeWithProjection devMode Nothing
@@ -251,7 +271,18 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
               case changedSource of
                 Just source -> do
                   currentProof <- liftEffect (Proof.moduleProofWithReads watched source)
-                  let previousProof = Array.find (\entry -> entry.name == changedName) old.modules
+                  let previousProofRaw = Array.find (\entry -> entry.name == changedName) old.modules
+                  previousProof <- case previousProofRaw of
+                    Just prev | prev.shape == "" -> case Map.lookup changedName previousHashes of
+                      Just oldHash -> liftEffect do
+                        raw <- BuildCache.readSharedInput session.root oldHash
+                        if raw == "" || Wire.hash raw /= oldHash then pure Nothing
+                        else case hush (parseModule raw) of
+                          Just oldSource@(Module value) | unwrap value.name == changedName ->
+                            Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource
+                          _ -> pure Nothing
+                      Nothing -> pure Nothing
+                    other -> pure other
                   case previousProof of
                     Just previous | Proof.permitsLiteralEdit bodyReads previous currentProof -> do
                       projected <- loadProjected
@@ -299,7 +330,7 @@ readProjection :: forall r. { cacheRoot :: String, count :: Int | r } -> Int -> 
 readProjection session jobs digests capsule
   | not (validFragmentDigests session.count digests) = pure Nothing
   | otherwise = do
-      encoded <- traverse (readObject session.cacheRoot) digests
+      encoded <- mapPreparationJobs jobs (readObject session.cacheRoot) digests
       case traverse identity encoded of
         Nothing -> pure Nothing
         Just texts -> do
@@ -310,7 +341,7 @@ readProjection session jobs digests capsule
                 Just projection -> LookupTable.complete projection.metadata.globalTypes
           partial <- case capsule of
             Just refs | validFragmentDigests session.count refs -> do
-              saved <- traverse (readObject session.cacheRoot) refs
+              saved <- mapPreparationJobs jobs (readObject session.cacheRoot) refs
               case traverse identity saved of
                 Nothing -> pure Nothing
                 Just bytes -> do
@@ -938,7 +969,7 @@ publishPersistentImpl session jobs cache = do
                 pure (map Wire.hash text == Just entry.hash)) (proof.payloads <> map (\hash -> { name: "projection", hash }) proof.projection)
               pure (if valid then Just proof else Nothing)
           _ -> pure Nothing
-      state <- case reusable of
+      Tuple state readyCache <- case reusable of
         Just proof -> do
           payloads' <-
             if Map.isEmpty cache.updatedPayloads then pure proof.payloads
@@ -953,19 +984,31 @@ publishPersistentImpl session jobs cache = do
                   (Map.fromFoldable (map (\e -> Tuple e.name e.hash) proof.payloads))
                   written
               pure (map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable merged :: Array _))
-          Tuple projection' capsule' <-
-            if not cache.projectionDirty then pure (Tuple proof.projection proof.capsule)
+          { projection: projection', capsule: capsule', nextProjection } <-
+            if not cache.projectionDirty then pure { projection: proof.projection, capsule: proof.capsule, nextProjection: cache.metadataProjection }
             else case cache.metadataProjection of
-              Nothing -> pure (Tuple proof.projection proof.capsule)
+              Nothing -> pure { projection: proof.projection, capsule: proof.capsule, nextProjection: Nothing }
               Just proj -> do
-                fragments <- Metrics.measure "prepare projection fragments" \_ ->
-                  mapPreparationJobs jobs (\fragment -> do
-                    encoded <- liftEffect (Wire.writeV2 fragment)
-                    let hash = Wire.hash encoded
-                    writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
-                    pure hash) (Projection.split proj)
-                pure (Tuple fragments Nothing)
-          pure (proof { snapshot = snapshot, payloads = payloads', projection = projection', capsule = capsule' })
+                projReady <- Metrics.measure "prepare projection fragments" \_ -> do
+                  -- Decode prior full fragments in parallel when globalTypes is
+                  -- backed by a lazy capsule base, avoiding a serial decode inside
+                  -- Projection.split -> LookupTable.completeOrFail.
+                  rawPrior <- mapPreparationJobs jobs (readObject session.cacheRoot) proof.projection
+                  case traverse identity rawPrior of
+                    Nothing -> pure proj
+                    Just texts -> do
+                      decoded <- runPreparationJobs jobs (map (\text _ -> Wire.read text) texts)
+                      pure case traverse identity decoded >>= Projection.merge >>= (hush <<< LookupTable.complete <<< _.metadata.globalTypes) of
+                        Just baseGlobals ->
+                          proj { metadata = proj.metadata { globalTypes = LookupTable.materializeWithBase baseGlobals proj.metadata.globalTypes } }
+                        Nothing -> proj
+                fragments <- mapPreparationJobs jobs (\fragment -> do
+                  encoded <- liftEffect (Wire.writeV2 fragment)
+                  let hash = Wire.hash encoded
+                  writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
+                  pure hash) (Projection.split projReady)
+                pure { projection: fragments, capsule: Nothing, nextProjection: Just projReady }
+          pure (Tuple (proof { snapshot = snapshot, payloads = payloads', projection = projection', capsule = capsule' }) (cache { metadataProjection = nextProjection }))
         Nothing -> do
           let
             index = map (\(Tuple name values) -> { name, keys: map Wire.hash (Set.toUnfoldable (Map.keys values) :: Array String) }) (Map.toUnfoldable cache.mono.instantiations :: Array _)
@@ -996,7 +1039,20 @@ publishPersistentImpl session jobs cache = do
               in case Map.lookup name prevSources, Map.lookup name cache.sourceHashes, Map.lookup name prevModuleProofs of
                 Just oldH, Just curH, Just savedProof
                   | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed && savedProof.liveExternalRefs == curLiveExt ->
-                      pure savedProof
+                      if savedProof.shape /= "" then pure savedProof
+                      else liftEffect do
+                        shared <- BuildCache.hasSharedInput session.root curH
+                        if shared then pure savedProof
+                        else Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
+                _, Just curH, _ -> liftEffect do
+                  shared <- BuildCache.hasSharedInput session.root curH
+                  if shared then
+                    pure
+                      { name, shape: "", bindings: [], metaHash: "", localMetaHash: "", barrierHash: ""
+                      , rawSpecs: curRaw, missedSpecs: curMissed, liveExternalRefs: curLiveExt
+                      }
+                  else
+                    Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
                 _, _, _ -> liftEffect (Proof.moduleProofFull watched curRaw curMissed curLiveExt mod))
               (Array.fromFoldable cache.sourceModules)
           let
@@ -1008,8 +1064,9 @@ publishPersistentImpl session jobs cache = do
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure { name, hash }) (Map.toUnfoldable grouped :: Array _)
-          interfaces <- Metrics.measure "prepare source interfaces" \_ ->
-            liftEffect (Map.fromFoldable <$> traverse (\mod@(Module value) -> Tuple (unwrap value.name) <$> moduleInterface mod) (Array.fromFoldable cache.sourceModules))
+          interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
+            pairs <- mapPreparationJobs jobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> moduleInterface mod)) (Array.fromFoldable cache.sourceModules)
+            pure (Map.fromFoldable pairs)
           projection <- Metrics.measure "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
             encoded <- liftEffect (Wire.writeV2 fragment)
             let hash = Wire.hash encoded
@@ -1023,12 +1080,13 @@ publishPersistentImpl session jobs cache = do
           let
             encodedLiveDecls = map (\lm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable lm :: Array _)) cache.liveDecls
             encodedEntryRoots = map (\rm -> map (\(Tuple name idents) -> { name, idents: Set.toUnfoldable idents }) (Map.toUnfoldable rm :: Array _)) cache.entryRoots
-          pure
+          pure $ Tuple
             { schema: proofSchema, context: session.context, directives, snapshot
             , sources: map (\(Tuple name hash) -> { name, hash }) (Map.toUnfoldable cache.sourceHashes :: Array _)
             , modules, index, payloads, projection, capsule: Nothing, liveDecls: encodedLiveDecls, entryRoots: encodedEntryRoots, bodyReads: Set.toUnfoldable cache.mono.bodyReads
             }
-      withCapsule <- publishCapsule session jobs cache state
+            cache
+      withCapsule <- publishCapsule session jobs readyCache state
       let payload = stringify (encodeJson withCapsule)
       writeAtomic session.stage (proofPath session.cacheRoot) (stringify (encodeJson { hash: Wire.hash payload, payload }))
 
@@ -1048,9 +1106,9 @@ publishCapsule session jobs cache state = case cache.metadataDemandKeys, cache.m
       -- Wire's mutable encoder state belongs to each independent invocation.
       encoded <- mapPreparationJobs jobs (liftEffect <<< Wire.writeV2)
         (ProjectionCapsule.create coverage projection)
-      fragments <- traverse (\text -> do
+      fragments <- mapPreparationJobs jobs (\text -> do
         let digest = Wire.hash text
-        writeAtomic session.stage (payloadPath session.cacheRoot digest) text
+        writeAtomicIfMissing session.stage (payloadPath session.cacheRoot digest) text
         pure digest) encoded
       pure (state { capsule = Just fragments })
   _, _ -> case state.capsule of

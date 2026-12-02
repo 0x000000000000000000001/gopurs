@@ -1,5 +1,5 @@
 module Gopurs.Cache.LookupTable
-  ( LookupTable, fromMap, covered, overrideModule, complete, completeOrFail, lookupChecked, lookup, member
+  ( LookupTable, fromMap, covered, overrideModule, materializeWithBase, complete, completeOrFail, lookupChecked, lookup, member
   ) where
 
 import Prelude
@@ -41,6 +41,19 @@ hasModuleOwner moduleName key = case String.stripPrefix (Pattern (moduleName <> 
 -- Replace every entry owned by a single module without forcing a lazy table.
 overrideModule :: forall a. String -> Map String a -> LookupTable a -> LookupTable a
 overrideModule = Override
+
+-- Replace a lazy Covered base with a caller-decoded complete Map while
+-- preserving any Override layers above it.
+materializeWithBase :: forall a. Map String a -> LookupTable a -> LookupTable a
+materializeWithBase base = case _ of
+  Full values -> Full values
+  Covered _ _ _ -> Full base
+  Override moduleName overrides inner ->
+    let
+      resolved = case materializeWithBase base inner of
+        Full values -> values
+        _ -> base
+    in Full (Map.union overrides (Map.filterKeys (not <<< hasModuleOwner moduleName) resolved))
 
 complete :: forall a. LookupTable a -> Either String (Map String a)
 complete = case _ of

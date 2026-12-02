@@ -54,32 +54,33 @@ type State =
 locationless :: Ann -> Ann
 locationless (Ann ann) = Ann (ann { span = emptySpan, sourceUsage = Nothing })
 
-shapeExpr :: Expr Ann -> Expr Ann
-shapeExpr = case _ of
-  ExprLit ann lit -> ExprLit ann case lit of
+shapeExprLocationless :: Expr Ann -> Expr Ann
+shapeExprLocationless = case _ of
+  ExprLit ann lit -> ExprLit (locationless ann) case lit of
     LitInt _ -> LitInt 0
     LitNumber _ -> LitNumber 0.0
     LitString _ -> LitString ""
     LitChar _ -> LitChar 'x'
     LitBoolean _ -> LitBoolean false
-    other -> map shapeExpr other
-  ExprApp ann fn arg -> ExprApp ann (shapeExpr fn) (shapeExpr arg)
-  ExprAbs ann ident body -> ExprAbs ann ident (shapeExpr body)
-  ExprLet ann binds body -> ExprLet ann (map shapeBind binds) (shapeExpr body)
-  ExprTypeApp ann body ty -> ExprTypeApp ann (shapeExpr body) ty
-  ExprCase ann exprs alts -> ExprCase ann (map shapeExpr exprs) (map shapeAlt alts)
-  ExprAccessor ann expr prop -> ExprAccessor ann (shapeExpr expr) prop
-  ExprUpdate ann expr props -> ExprUpdate ann (shapeExpr expr) (map (\(Prop p value) -> Prop p (shapeExpr value)) props)
-  expr -> expr
+    other -> map shapeExprLocationless other
+  ExprApp ann fn arg -> ExprApp (locationless ann) (shapeExprLocationless fn) (shapeExprLocationless arg)
+  ExprAbs ann ident body -> ExprAbs (locationless ann) ident (shapeExprLocationless body)
+  ExprLet ann binds body -> ExprLet (locationless ann) (map shapeBindLocationless binds) (shapeExprLocationless body)
+  ExprTypeApp ann body ty -> ExprTypeApp (locationless ann) (shapeExprLocationless body) ty
+  ExprCase ann exprs alts -> ExprCase (locationless ann) (map shapeExprLocationless exprs) (map shapeAltLocationless alts)
+  ExprAccessor ann expr prop -> ExprAccessor (locationless ann) (shapeExprLocationless expr) prop
+  ExprUpdate ann expr props -> ExprUpdate (locationless ann) (shapeExprLocationless expr) (map (\(Prop p value) -> Prop p (shapeExprLocationless value)) props)
+  ExprVar ann q -> ExprVar (locationless ann) q
+  ExprConstructor ann t c fs -> ExprConstructor (locationless ann) t c fs
   where
-  shapeAlt (CaseAlternative binders guard) = CaseAlternative binders case guard of
-    Unconditional expr -> Unconditional (shapeExpr expr)
-    Guarded guards -> Guarded (map (\(Guard a b) -> Guard (shapeExpr a) (shapeExpr b)) guards)
+  shapeAltLocationless (CaseAlternative binders guard) = CaseAlternative (map (map locationless) binders) case guard of
+    Unconditional expr -> Unconditional (shapeExprLocationless expr)
+    Guarded guards -> Guarded (map (\(Guard a b) -> Guard (shapeExprLocationless a) (shapeExprLocationless b)) guards)
 
-shapeBind :: Bind Ann -> Bind Ann
-shapeBind = case _ of
-  NonRec (Binding ann ident expr) -> NonRec (Binding ann ident (shapeExpr expr))
-  Rec bindings -> Rec (map (\(Binding ann ident expr) -> Binding ann ident (shapeExpr expr)) bindings)
+shapeBindLocationless :: Bind Ann -> Bind Ann
+shapeBindLocationless = case _ of
+  NonRec (Binding ann ident expr) -> NonRec (Binding (locationless ann) ident (shapeExprLocationless expr))
+  Rec bindings -> Rec (map (\(Binding ann ident expr) -> Binding (locationless ann) ident (shapeExprLocationless expr)) bindings)
 
 moduleProof :: Module Ann -> Effect ModuleProof
 moduleProof = moduleProofWith (const true) [] [] []
@@ -95,28 +96,29 @@ moduleProofFull watched rawSpecs missedSpecs liveExternalRefs =
 
 hashModuleBindings :: Set String -> Module Ann -> Effect (Array NamedHash)
 hashModuleBindings keep (Module mod) =
-  let decls = map (map locationless) mod.decls
+  let
+    modPrefix = unwrap mod.name <> "."
+    selected = Array.filter (\(Binding _ ident _) -> Set.member (modPrefix <> unwrap ident) keep) (Array.concatMap flatten mod.decls)
   in traverse (\binding@(Binding _ ident _) -> do
-    hash <- Wire.hashV2 binding
-    pure { name: unwrap mod.name <> "." <> unwrap ident, hash })
-    (Array.filter (\(Binding _ ident _) -> Set.member (unwrap mod.name <> "." <> unwrap ident) keep) (Array.concatMap flatten decls))
+    hash <- Wire.hashV2 (map locationless binding)
+    pure { name: modPrefix <> unwrap ident, hash }) selected
   where
   flatten (NonRec binding) = [ binding ]
   flatten (Rec bindings) = bindings
 
 moduleProofWith :: (String -> Boolean) -> Array String -> Array String -> Array String -> Module Ann -> Effect ModuleProof
 moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) = do
-  let decls = map (map locationless) mod.decls
-  let flatDecls = Array.concatMap flatten decls
-  let canonical = Module (mod { span = emptySpan, imports = map (map locationless) mod.imports, decls = map shapeBind decls })
+  let modPrefix = unwrap mod.name <> "."
+  let rawFlatDecls = Array.concatMap flatten mod.decls
+  let canonical = Module (mod { span = emptySpan, imports = map (map locationless) mod.imports, decls = map shapeBindLocationless mod.decls })
   shape <- Wire.hashV2 canonical
   bindings <- traverse (\binding@(Binding _ ident _) -> do
-    hash <- Wire.hashV2 binding
-    pure { name: unwrap mod.name <> "." <> unwrap ident, hash }) (Array.filter (\(Binding _ ident _) -> keep (unwrap mod.name <> "." <> unwrap ident)) flatDecls)
+    hash <- Wire.hashV2 (map locationless binding)
+    pure { name: modPrefix <> unwrap ident, hash }) (Array.filter (\(Binding _ ident _) -> keep (modPrefix <> unwrap ident)) rawFlatDecls)
   let
     exported = Set.fromFoldable mod.exports
     exportedDeclTypes = Map.fromFoldable $ Array.mapMaybe (\(Binding (Ann ann) ident _) ->
-      if Set.member ident exported then Just (Tuple ident ann.type) else Nothing) flatDecls
+      if Set.member ident exported then Just (Tuple ident ann.type) else Nothing) rawFlatDecls
     localMetaRecord =
       { path: mod.path
       , reExports: mod.reExports
@@ -126,21 +128,16 @@ moduleProofWith keep rawSpecs missedSpecs liveExternalRefs origMod@(Module mod) 
       , sharedPairs: Set.toUnfoldable (collectSharedContainerPairs [ origMod ]) :: Array (Array ExprType)
       , sharedRecords: moduleRecordObservations origMod
       }
+  localMetaHash <- Wire.hashV2 localMetaRecord
+  let
     metaRecord =
-      { path: localMetaRecord.path
+      { localMetaHash
       , imports: Array.filter (_ /= unwrap mod.name) (map (\(Import _ name) -> unwrap name) mod.imports)
       , exports: mod.exports
-      , reExports: localMetaRecord.reExports
-      , dataDecls: localMetaRecord.dataDecls
-      , classDecls: localMetaRecord.classDecls
-      , foreign: localMetaRecord.foreign
       , exportedDeclTypes
       , exportedGlobalTypes: buildExportedGlobalTypes [ origMod ]
-      , sharedPairs: localMetaRecord.sharedPairs
-      , sharedRecords: localMetaRecord.sharedRecords
       }
   metaHash <- Wire.hashV2 metaRecord
-  localMetaHash <- Wire.hashV2 localMetaRecord
   barrierHash <- Wire.hashV2 (moduleExportedBarriers origMod)
   pure { name: unwrap mod.name, shape, bindings, metaHash, localMetaHash, barrierHash, rawSpecs, missedSpecs, liveExternalRefs }
   where

@@ -144,7 +144,7 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
         ffiTexts <- Array.catMaybes <$> traverse (\entry ->
           if entry.found then hush <$> attempt (FS.readTextFile UTF8 entry.file) else pure Nothing) frozen
         shaken <- Metrics.measure "tree-shake declarations" \_ ->
-          pure (TreeShake.pruneModules dce.mainModule ffiTexts sortedModules)
+          TreeShake.pruneModulesParallel (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
         liftEffect $ Console.error ("[gopurs] tree-shake: kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls <> " declarations for --main " <> dce.mainModule)
         pure
           { activeModules: map addClassDataDeclarations shaken.modules

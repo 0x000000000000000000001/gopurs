@@ -93,6 +93,7 @@ type Artifact struct {
 type StagedArtifact struct {
 	Codec  string `json:"codec"`
 	Source string `json:"source"`
+	data   []byte
 }
 
 // The package resolver consumes the unqualified module/FFI source again after

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -236,6 +237,7 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 		return publishSession(stage, state, req, result)
 	case "abort":
 		forgetLazyPrior(stage)
+		forgetMemStage(stage)
 		if os.Getenv("GOPURS_KEEP_STAGE") == "1" {
 			result.Status = "kept"
 			return nil
@@ -304,9 +306,21 @@ func removeAllParallel(root string) error {
 		targets = append(targets, child)
 	}
 	if len(targets) > 1 {
-		_ = boundedEach(len(targets), func(i int) error {
-			return os.RemoveAll(targets[i])
-		})
+		workers := 16
+		if len(targets) < workers {
+			workers = len(targets)
+		}
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func(start int) {
+				defer wg.Done()
+				for i := start; i < len(targets); i += workers {
+					_ = os.RemoveAll(targets[i])
+				}
+			}(w)
+		}
+		wg.Wait()
 	}
 	return os.RemoveAll(root)
 }
@@ -374,7 +388,41 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 		result.Reason = "forced"
 	}
 	spec.Inputs = baseInputs
+	tastCacheDir := filepath.Join(spec.Output, ".gopurs-cache")
+	prune := pruneMainOption(spec)
+	var observedTast map[string]tastObservedModule
 	initial, available := baseSnapshot(spec, observed)
+	if !available && prune != "" {
+		observedTast, err = reachableTastModulesObserved(spec.Workspace, spec.Output, spec.Output, prune, ffiDirOption(spec), tastCacheDir, true)
+		if err != nil {
+			return err
+		}
+		if observedTast != nil {
+			if entriesForInit, rdErr := os.ReadDir(spec.Output); rdErr == nil {
+				parts := make([]string, 0, 3*len(observedTast))
+				for _, entry := range entriesForInit {
+					if obs, ok := observedTast[entry.Name()]; ok {
+						parts = append(parts, obs.Name, obs.Resolved, obs.Digest)
+					}
+				}
+				tastFP := Fingerprint{
+					Name: "tast", Kind: "tast",
+					Path: absolute(spec.Workspace, spec.Output), Resolved: spec.Output,
+					State: "directory", Digest: Key("tast", parts...),
+				}
+				baseObserver := fingerprintsFor(prune, ffiDirOption(spec))
+				snap, snapErr := snapshotWithFingerprints(spec, func(root string, inputs []Input) ([]Fingerprint, error) {
+					if len(inputs) == 1 && inputs[0].Name == "tast" && inputs[0].Kind == "tast" && absolute(root, inputs[0].Path) == spec.Output {
+						return []Fingerprint{tastFP}, nil
+					}
+					return baseObserver(root, inputs)
+				})
+				if snapErr == nil {
+					initial, available = snap, true
+				}
+			}
+		}
+	}
 	if !available {
 		response, err := execute(Request{Schema: Schema, Operation: "snapshot", Spec: spec})
 		if err != nil {
@@ -387,6 +435,9 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 		return err
 	}
 	result.Context = context
+	if err := prepareCacheDirectories(spec); err != nil {
+		return err
+	}
 	parent := filepath.Join(spec.Output, ".gopurs-cache", "stages")
 	if err := privateDirectory(parent); err != nil {
 		return err
@@ -398,6 +449,7 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	complete := false
 	defer func() {
 		if !complete {
+			forgetMemStage(stage)
 			os.RemoveAll(stage)
 		}
 	}()
@@ -413,19 +465,25 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	if err != nil {
 		return err
 	}
-	tastCacheDir := filepath.Join(spec.Output, ".gopurs-cache")
-	var observedTast map[string]tastObservedModule
-	if prune := pruneMainOption(spec); prune != "" {
-		observedTast, err = reachableTastModulesObserved(spec.Workspace, spec.Output, spec.Output, prune, ffiDirOption(spec), tastCacheDir, true)
-		if err != nil {
-			return err
+	var sharedInputs *sharedInputStore
+	if packedInputs(spec) {
+		sharedInputs = loadSharedInputStore(tastCacheDir)
+	}
+	if prune != "" {
+		if observedTast == nil {
+			observedTast, err = reachableTastModulesObserved(spec.Workspace, spec.Output, spec.Output, prune, ffiDirOption(spec), tastCacheDir, sharedInputs == nil)
+			if err != nil {
+				return err
+			}
 		}
 	} else {
 		loadTastHeaderCache(tastCacheDir)
+		loadStatDigestCache(tastCacheDir)
 	}
 	moduleParts := make([][]string, len(entries))
 	moduleHashes := make([]frozenSourceHash, len(entries))
 	moduleInputs := make([]frozenInput, len(entries))
+	moduleRawBytes := make([][]byte, len(entries))
 	checkTypedInput := false
 	for _, option := range spec.Options {
 		if option.Name == "input-format" && option.Value == "tast-v1" {
@@ -451,7 +509,30 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 			}
 			f = Fingerprint{Name: obs.Name, Kind: "file", Path: filepath.Join(spec.Output, obs.Name, "corefn.json"), Resolved: obs.Resolved, State: "file", Digest: obs.Digest}
 			bytes = obs.Bytes
-			if checkTypedInput {
+			if inputPack != nil && sharedInputs != nil && (!checkTypedInput || (obs.HasHeader && obs.ValidTast)) {
+				if se, hit := sharedInputs.Entries[obs.Digest]; hit && se.Bytes >= 0 && se.Offset >= 0 && se.Offset+se.Bytes <= sharedInputs.Size {
+					if !validModule(f.Name) {
+						return fmt.Errorf("invalid frozen input module: %s", f.Name)
+					}
+					moduleParts[i] = []string{f.Name, f.Resolved, f.Digest}
+					moduleHashes[i] = frozenSourceHash{Name: entry.Name(), Hash: f.Digest}
+					moduleInputs[i] = frozenInput{Name: f.Name, Resolved: f.Resolved, Object: Object{f.Digest, se.Bytes}, Offset: se.Offset, Store: "shared"}
+					return nil
+				}
+			}
+			if bytes == nil {
+				bytes, err = os.ReadFile(f.Path)
+				if err != nil {
+					return err
+				}
+				actual := digest(bytes)
+				f.Digest = actual
+				if checkTypedInput && (!obs.HasHeader || !obs.ValidTast || actual != obs.Digest) {
+					if err := validateTypedModuleWithDigest(obs.Name, f.Resolved, actual, tastCacheDir, bytes); err != nil {
+						return err
+					}
+				}
+			} else if checkTypedInput {
 				if !obs.HasHeader || !obs.ValidTast {
 					if err := validateTypedModuleWithDigest(obs.Name, f.Resolved, obs.Digest, tastCacheDir, bytes); err != nil {
 						return err
@@ -459,7 +540,7 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 				}
 			}
 		} else {
-			resolved, _, ok, err := resolveChildCorefn(spec.Output, spec.Output, entry.Name())
+			resolved, info, ok, err := resolveChildCorefn(spec.Output, spec.Output, entry.Name())
 			if err != nil {
 				return err
 			}
@@ -467,11 +548,35 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 				return nil
 			}
 			corefnPath := filepath.Join(spec.Output, entry.Name(), "corefn.json")
+			if inputPack != nil && sharedInputs != nil {
+				if sha, _, statHit := lookupStatDigest(corefnPath, info); statHit {
+					headerOK := !checkTypedInput
+					if !headerOK {
+						if hdr, okH := lookupTastHeader(sha); okH && hdr.ValidTast {
+							headerOK = true
+						}
+					}
+					if headerOK {
+						if se, hit := sharedInputs.Entries[sha]; hit && se.Bytes >= 0 && se.Offset >= 0 && se.Offset+se.Bytes <= sharedInputs.Size {
+							if !validModule(entry.Name()) {
+								return fmt.Errorf("invalid frozen input module: %s", entry.Name())
+							}
+							moduleParts[i] = []string{entry.Name(), resolved, sha}
+							moduleHashes[i] = frozenSourceHash{Name: entry.Name(), Hash: sha}
+							moduleInputs[i] = frozenInput{Name: entry.Name(), Resolved: resolved, Object: Object{sha, se.Bytes}, Offset: se.Offset, Store: "shared"}
+							return nil
+						}
+					}
+				}
+			}
 			bytes, err = os.ReadFile(corefnPath)
 			if err != nil {
 				return err
 			}
 			sha := digest(bytes)
+			if stamp, okStamp := fileStampFromInfo(info); okStamp {
+				storeStatDigest(corefnPath, stamp, sha, tastCacheDir)
+			}
 			f = Fingerprint{Name: entry.Name(), Kind: "file", Path: corefnPath, Resolved: resolved, State: "file", Digest: sha}
 			if checkTypedInput {
 				if err := validateTypedModuleWithDigest(entry.Name(), f.Resolved, sha, tastCacheDir, bytes); err != nil {
@@ -482,6 +587,7 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 		moduleParts[i] = []string{f.Name, f.Resolved, f.Digest}
 		moduleHashes[i] = frozenSourceHash{Name: entry.Name(), Hash: f.Digest}
 		if inputPack != nil {
+			moduleRawBytes[i] = bytes
 			var packErr error
 			moduleInputs[i], packErr = inputPack.append(f, bytes)
 			return packErr
@@ -502,6 +608,7 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	parts := []string{}
 	sourceHashes := []frozenSourceHash{}
 	frozenInputs := []frozenInput{}
+	memByName := map[string][]byte{}
 	keepSHAs := make([]string, 0, len(entries))
 	for i, part := range moduleParts {
 		if len(part) != 0 {
@@ -510,10 +617,14 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 			keepSHAs = append(keepSHAs, moduleHashes[i].Hash)
 			if inputPack != nil {
 				frozenInputs = append(frozenInputs, moduleInputs[i])
+				if moduleRawBytes[i] != nil {
+					memByName[moduleHashes[i].Name] = moduleRawBytes[i]
+				}
 			}
 		}
 	}
 	saveTastHeaderCache(tastCacheDir, keepSHAs)
+	saveStatDigestCache(tastCacheDir)
 	count := len(sourceHashes)
 	if Key("tast", parts...) != initial.Inputs[0].Digest {
 		return fmt.Errorf("TAST changed while freezing inputs; retry the build")
@@ -522,6 +633,10 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 		if err := inputPack.finish(stage, frozenInputs); err != nil {
 			return err
 		}
+		if sharedInputs == nil && inputPack.bytes > 0 {
+			publishSharedInputStore(tastCacheDir, stage, inputPack.bytes, frozenInputs)
+		}
+		registerMemFrozenInputs(stage, spec.Output, frozenInputs, memByName)
 	}
 	check, err := snapshot(spec)
 	if err != nil {
@@ -558,33 +673,55 @@ type observation struct {
 	entries     []os.DirEntry
 }
 type ffiResolver struct {
-	workspace string
-	observed  map[string]observation
-	roots     []string
+	mu         sync.Mutex
+	workspace  string
+	persistDir string
+	observed   map[string]observation
+	roots      []string
 }
 
 func (r *ffiResolver) observe(kind, path string) (observation, error) {
 	path = absolute(r.workspace, path)
 	name := kind + "/" + path
+	r.mu.Lock()
 	if saved, ok := r.observed[name]; ok {
+		r.mu.Unlock()
 		return saved, nil
 	}
+	r.mu.Unlock()
 	input := Input{Name: name, Kind: kind, Path: path}
 	f, bytes, entries, err := readObservation(r.workspace, input)
 	if err != nil {
 		return observation{}, err
 	}
+	if r.persistDir != "" && f.Kind == "file" && f.State == "file" && f.Resolved != "" {
+		if info, statErr := os.Stat(f.Resolved); statErr == nil {
+			if stamp, okStamp := fileStampFromInfo(info); okStamp {
+				storeStatDigest(f.Resolved, stamp, f.Digest, r.persistDir)
+			}
+		}
+	}
 	value := observation{input, f, bytes, entries}
+	r.mu.Lock()
+	if saved, ok := r.observed[name]; ok {
+		r.mu.Unlock()
+		return saved, nil
+	}
 	r.observed[name] = value
+	r.mu.Unlock()
 	return value, nil
 }
 
 // This resolver is used by both compiler hosts. Its trace includes unsuccessful
 // candidates, skipped paths and every directory used to choose search roots.
 func (r *ffiResolver) searchRoots(ffiDir string) ([]string, error) {
+	r.mu.Lock()
 	if r.roots != nil {
-		return r.roots, nil
+		roots := r.roots
+		r.mu.Unlock()
+		return roots, nil
 	}
+	r.mu.Unlock()
 	roots := []string{}
 	for _, name := range []string{".spago", "spago.d"} {
 		dir := filepath.Join(r.workspace, name)
@@ -631,8 +768,13 @@ func (r *ffiResolver) searchRoots(ffiDir string) ([]string, error) {
 			return nil, err
 		}
 	}
-	r.roots = roots
-	return roots, nil
+	r.mu.Lock()
+	if r.roots == nil {
+		r.roots = roots
+	}
+	out := r.roots
+	r.mu.Unlock()
+	return out, nil
 }
 
 func (r *ffiResolver) resolve(module SourceModule, ffiDir string) (observation, bool, error) {
@@ -677,7 +819,11 @@ func planSession(stage string, state *buildSession, modules []SourceModule, resu
 	if len(modules) != state.Count {
 		return fmt.Errorf("TAST decoding did not produce every inventoried module")
 	}
-	resolver := ffiResolver{workspace: state.Spec.Workspace, observed: map[string]observation{}}
+	resolver := ffiResolver{
+		workspace:  state.Spec.Workspace,
+		persistDir: filepath.Join(state.Spec.Output, ".gopurs-cache"),
+		observed:   map[string]observation{},
+	}
 	ffiDir := ""
 	for _, option := range state.Spec.Options {
 		if option.Name == "ffi" {
@@ -685,14 +831,20 @@ func planSession(stage string, state *buildSession, modules []SourceModule, resu
 		}
 	}
 	seen := map[string]bool{}
+	foreignIndices := make([]int, 0, len(modules)/4)
 	for i, module := range modules {
 		if !validModule(module.Name) || seen[module.Name] {
 			return fmt.Errorf("invalid/duplicate module: %s", module.Name)
 		}
 		seen[module.Name] = true
-		if !module.HasForeign {
-			continue
+		if module.HasForeign {
+			foreignIndices = append(foreignIndices, i)
 		}
+	}
+	resolvedFFI := make([]FrozenFFI, len(foreignIndices))
+	if err := boundedEach(len(foreignIndices), func(k int) error {
+		i := foreignIndices[k]
+		module := modules[i]
 		found, exists, err := resolver.resolve(module, ffiDir)
 		if err != nil {
 			return err
@@ -705,8 +857,12 @@ func planSession(stage string, state *buildSession, modules []SourceModule, resu
 				return err
 			}
 		}
-		result.FFI = append(result.FFI, ffi)
+		resolvedFFI[k] = ffi
+		return nil
+	}); err != nil {
+		return err
 	}
+	result.FFI = append(result.FFI, resolvedFFI...)
 	expected := append([]Fingerprint{}, state.Snapshot.Inputs...)
 	for _, value := range resolver.observed {
 		state.Spec.Inputs = append(state.Spec.Inputs, value.input)
@@ -737,45 +893,94 @@ func saveSession(stage string, state buildSession) error {
 	return atomicReplaceFileFast(filepath.Join(stage, "session.json"), data, 0600)
 }
 
+type ffiSummaryDiskCache struct {
+	Schema  int                            `json:"schema"`
+	Entries map[string]*c1c.FileFFISummary `json:"entries"`
+}
+
 var (
-	ffiSummaryMemMu sync.RWMutex
-	ffiSummaryMem   = map[string]*c1c.FileFFISummary{}
+	ffiSummaryMemMu      sync.RWMutex
+	ffiSummaryMem        = map[string]*c1c.FileFFISummary{}
+	ffiSummaryDiskLoaded = map[string]bool{}
 )
 
-func loadOrComputeFFISummary(stage string, state buildSession, cacheDir string, file packageSource) (*c1c.FileFFISummary, error) {
+func loadFFISummaryDiskCache(cacheRoot string) {
+	if cacheRoot == "" {
+		return
+	}
+	ffiSummaryMemMu.RLock()
+	loaded := ffiSummaryDiskLoaded[cacheRoot]
+	ffiSummaryMemMu.RUnlock()
+	if loaded {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(cacheRoot, "ffi-reach-v2.json"))
+	ffiSummaryMemMu.Lock()
+	defer ffiSummaryMemMu.Unlock()
+	if ffiSummaryDiskLoaded[cacheRoot] {
+		return
+	}
+	ffiSummaryDiskLoaded[cacheRoot] = true
+	if err != nil {
+		return
+	}
+	var disk ffiSummaryDiskCache
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 2 || disk.Entries == nil {
+		return
+	}
+	for k, v := range disk.Entries {
+		if v != nil {
+			if _, ok := ffiSummaryMem[k]; !ok {
+				ffiSummaryMem[k] = v
+			}
+		}
+	}
+}
+
+func saveFFISummaryDiskCache(cacheRoot string, keepKeys []string) {
+	if cacheRoot == "" || len(keepKeys) == 0 {
+		return
+	}
+	ffiSummaryMemMu.RLock()
+	entries := make(map[string]*c1c.FileFFISummary, len(keepKeys))
+	for _, k := range keepKeys {
+		if v := ffiSummaryMem[k]; v != nil {
+			entries[k] = v
+		}
+	}
+	ffiSummaryMemMu.RUnlock()
+	if len(entries) == 0 {
+		return
+	}
+	if encoded, err := json.Marshal(ffiSummaryDiskCache{Schema: 2, Entries: entries}); err == nil {
+		_ = os.MkdirAll(cacheRoot, 0700)
+		_ = atomicReplaceFileFast(filepath.Join(cacheRoot, "ffi-reach-v2.json"), encoded, 0600)
+	}
+}
+
+func loadOrComputeFFISummary(stage string, state buildSession, file packageSource) (*c1c.FileFFISummary, string, bool, error) {
 	cacheKey := digest([]byte("ffi-reach-v1\x00" + file.Path + "\x00" + file.SHA256))
 	ffiSummaryMemMu.RLock()
 	cached := ffiSummaryMem[cacheKey]
 	ffiSummaryMemMu.RUnlock()
 	if cached != nil {
-		return cached, nil
-	}
-	diskPath := filepath.Join(cacheDir, cacheKey+".json")
-	if raw, err := os.ReadFile(diskPath); err == nil {
-		var summary c1c.FileFFISummary
-		if json.Unmarshal(raw, &summary) == nil {
-			ffiSummaryMemMu.Lock()
-			ffiSummaryMem[cacheKey] = &summary
-			ffiSummaryMemMu.Unlock()
-			return &summary, nil
-		}
+		return cached, cacheKey, false, nil
 	}
 	data, err := readPackageSource(stage, state, file)
 	if err != nil {
-		return nil, fmt.Errorf("incremental cache: %w", err)
+		return nil, cacheKey, false, fmt.Errorf("incremental cache: %w", err)
 	}
 	summary, err := c1c.SummarizeFFIFile(file.Path, string(data))
 	if err != nil {
-		return nil, err
-	}
-	if encoded, err := json.Marshal(summary); err == nil {
-		_ = os.MkdirAll(cacheDir, 0700)
-		_ = atomicReplaceFileFast(diskPath, encoded, 0600)
+		return nil, cacheKey, false, err
 	}
 	ffiSummaryMemMu.Lock()
+	if len(ffiSummaryMem) >= 4096 {
+		ffiSummaryMem = map[string]*c1c.FileFFISummary{}
+	}
 	ffiSummaryMem[cacheKey] = summary
 	ffiSummaryMemMu.Unlock()
-	return summary, nil
+	return summary, cacheKey, true, nil
 }
 
 func validateSessionFFI(stage string, state buildSession, entries []string) error {
@@ -789,7 +994,8 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 	if err != nil {
 		return fmt.Errorf("incremental cache: %w", err)
 	}
-	cacheDir := filepath.Join(cacheDirectory(state.Spec), "ffi-reach-v1")
+	cacheRoot := cacheDirectory(state.Spec)
+	loadFFISummaryDiskCache(cacheRoot)
 	var ffiFiles []packageSource
 	var genFiles []packageSource
 	for _, file := range files {
@@ -800,12 +1006,21 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 		}
 	}
 	ffiSummaries := make([]*c1c.FileFFISummary, len(ffiFiles))
+	ffiKeys := make([]string, len(ffiFiles))
+	dirty := false
+	var dirtyMu sync.Mutex
 	if err := boundedEach(len(ffiFiles), func(i int) error {
-		summary, err := loadOrComputeFFISummary(stage, state, cacheDir, ffiFiles[i])
+		summary, k, computed, err := loadOrComputeFFISummary(stage, state, ffiFiles[i])
 		if err != nil {
 			return err
 		}
 		ffiSummaries[i] = summary
+		ffiKeys[i] = k
+		if computed {
+			dirtyMu.Lock()
+			dirty = true
+			dirtyMu.Unlock()
+		}
 		return nil
 	}); err != nil {
 		return err
@@ -818,21 +1033,37 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 		}
 	}
 	if !missing {
+		if dirty {
+			saveFFISummaryDiskCache(cacheRoot, ffiKeys)
+		}
 		return nil
 	}
 	// Resolve reachability only when a stub exists. Cached per-SHA256 summaries
 	// let unchanged generated files stay lazy in the source cache without
 	// materializing or re-parsing them.
 	genSummaries := make([]*c1c.FileFFISummary, len(genFiles))
+	genKeys := make([]string, len(genFiles))
 	if err := boundedEach(len(genFiles), func(i int) error {
-		summary, err := loadOrComputeFFISummary(stage, state, cacheDir, genFiles[i])
+		summary, k, computed, err := loadOrComputeFFISummary(stage, state, genFiles[i])
 		if err != nil {
 			return err
 		}
 		genSummaries[i] = summary
+		genKeys[i] = k
+		if computed {
+			dirtyMu.Lock()
+			dirty = true
+			dirtyMu.Unlock()
+		}
 		return nil
 	}); err != nil {
 		return err
+	}
+	if dirty {
+		keep := make([]string, 0, len(ffiKeys)+len(genKeys))
+		keep = append(keep, ffiKeys...)
+		keep = append(keep, genKeys...)
+		saveFFISummaryDiskCache(cacheRoot, keep)
 	}
 	allSummaries := make([]*c1c.FileFFISummary, 0, len(ffiSummaries)+len(genSummaries))
 	allSummaries = append(allSummaries, ffiSummaries...)
@@ -911,7 +1142,16 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 			return err
 		}
 	}
+	if pruneMainOption(state.Spec) != "" && usesGoPackages(state.Spec) && os.Getenv("GOPURS_PRUNE_RUNTIME") != "0" {
+		outputs = pruneSessionRuntime(stage, cacheDirectory(state.Spec), outputs, expectedOutputs)
+	}
 	publication := Request{Schema: Schema, Operation: "publish", Spec: state.Spec, ExpectedKey: state.Snapshot.Key, Outputs: outputs, checkLegacy: true, expectedOutputs: expectedOutputs}
+	type stagedReadMirror struct {
+		name string
+		path string
+		data []byte
+	}
+	var readMirrors []stagedReadMirror
 	if req.ModuleCache {
 		reused := map[string]ReusedModule{}
 		if len(req.Reused) != 0 {
@@ -939,9 +1179,14 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 			}
 			var memo ModuleMemo
 			directory := filepath.Join(stage, "modules", source.Name)
-			data, err := os.ReadFile(filepath.Join(directory, "memo.json"))
-			if err != nil {
-				return err
+			relPrefix := "modules/" + source.Name + "/"
+			data, memOK := readMemStagedFile(stage, relPrefix+"memo.json")
+			if !memOK {
+				var err error
+				data, err = os.ReadFile(filepath.Join(directory, "memo.json"))
+				if err != nil {
+					return err
+				}
 			}
 			if err := strictJSON(data, &memo); err != nil {
 				return err
@@ -952,16 +1197,24 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 			mod := StagedModule{Name: memo.Name, Prepared: memo.Prepared, OptimizerEnvironment: memo.OptimizerEnvironment,
 				EmitterEnvironment: memo.EmitterEnvironment, CallerDemands: memo.CallerDemands, Metadata: memo.Metadata, FFIDigest: memo.FFIDigest}
 			for i, codec := range moduleCodecs {
-				mod.Parts = append(mod.Parts, StagedArtifact{Codec: codec, Source: filepath.Join(directory, fmt.Sprintf("%d.json", i))})
+				fileName := fmt.Sprintf("%d.json", i)
+				partData, _ := readMemStagedFile(stage, relPrefix+fileName)
+				mod.Parts = append(mod.Parts, StagedArtifact{Codec: codec, Source: filepath.Join(directory, fileName), data: partData})
 			}
 			readsPath := filepath.Join(directory, "reads.json")
-			if _, err := os.Stat(readsPath); err == nil {
+			if readsData, okR := readMemStagedFile(stage, relPrefix+"reads.json"); okR {
+				mod.Reads = &StagedArtifact{Codec: moduleReadsCodec, Source: readsPath, data: readsData}
+				readMirrors = append(readMirrors, stagedReadMirror{name: source.Name, path: readsPath, data: readsData})
+			} else if _, err := os.Stat(readsPath); err == nil {
 				mod.Reads = &StagedArtifact{Codec: moduleReadsCodec, Source: readsPath}
+				readMirrors = append(readMirrors, stagedReadMirror{name: source.Name, path: readsPath})
 			} else if !os.IsNotExist(err) {
 				return err
 			}
 			capsulePath := filepath.Join(directory, "capsule.json")
-			if info, err := os.Lstat(capsulePath); err == nil && info.Mode().IsRegular() {
+			if capsuleData, okC := readMemStagedFile(stage, relPrefix+"capsule.json"); okC {
+				mod.Capsule = &StagedArtifact{Codec: bindingCapsuleCodec, Source: capsulePath, data: capsuleData}
+			} else if info, err := os.Lstat(capsulePath); err == nil && info.Mode().IsRegular() {
 				mod.Capsule = &StagedArtifact{Codec: bindingCapsuleCodec, Source: capsulePath}
 			}
 			if usesGoPackages(state.Spec) {
@@ -991,6 +1244,23 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 	if response.Status != "published" {
 		return fmt.Errorf("%s during publication; retry the build", response.Reason)
 	}
+	// Publish the flat reads-v1 diagnostic mirror concurrently in Go instead of
+	// running sequential per-module FS calls from the PureScript driver.
+	if len(readMirrors) > 0 {
+		readsDir := filepath.Join(cacheDirectory(state.Spec), "reads-v1")
+		if os.MkdirAll(readsDir, 0700) == nil {
+			_ = boundedEach(len(readMirrors), func(i int) error {
+				dst := filepath.Join(readsDir, readMirrors[i].name+".json")
+				if readMirrors[i].data != nil {
+					_ = os.WriteFile(dst, readMirrors[i].data, 0600)
+				} else {
+					_ = os.Remove(dst)
+					_ = linkOrCopy(readMirrors[i].path, dst)
+				}
+				return nil
+			})
+		}
+	}
 	// This is a lookup hint, not authority. A stale/corrupt recipe cannot match
 	// the manifest's content key; concurrent writers can at worst cause a miss.
 	data, _ := json.Marshal(recipe{Schema: Schema, Inputs: state.Spec.Inputs})
@@ -1003,8 +1273,268 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 		s := store{root: state.Spec.Output, cache: cacheDirectory(state.Spec)}
 		_ = s.retirePackageObjects()
 	}
+	saveStatDigestCache(filepath.Join(state.Spec.Output, ".gopurs-cache"))
 	result.Status = "published"
 	return nil
+}
+
+type runtimeRefsDiskCache struct {
+	Schema  int                              `json:"schema"`
+	Entries map[string]c1c.RuntimeRefsResult `json:"entries"`
+}
+
+type prunedRuntimeDiskMeta struct {
+	Key      string `json:"k"`
+	KeepSimd bool   `json:"s"`
+}
+
+var (
+	runtimeRefsMemMu     sync.RWMutex
+	runtimeRefsMem       = map[string]c1c.RuntimeRefsResult{}
+	runtimeRefsDiskLoaded = map[string]bool{}
+)
+
+func loadRuntimeRefsCache(cacheDir string) {
+	if cacheDir == "" {
+		return
+	}
+	runtimeRefsMemMu.RLock()
+	loaded := runtimeRefsDiskLoaded[cacheDir]
+	runtimeRefsMemMu.RUnlock()
+	if loaded {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "runtime-refs-v2.json"))
+	runtimeRefsMemMu.Lock()
+	defer runtimeRefsMemMu.Unlock()
+	if runtimeRefsDiskLoaded[cacheDir] {
+		return
+	}
+	runtimeRefsDiskLoaded[cacheDir] = true
+	if err != nil {
+		return
+	}
+	var disk runtimeRefsDiskCache
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 2 || disk.Entries == nil {
+		return
+	}
+	for sha, res := range disk.Entries {
+		if _, ok := runtimeRefsMem[sha]; !ok {
+			runtimeRefsMem[sha] = res
+		}
+	}
+}
+
+func saveRuntimeRefsCache(cacheDir string, keepSHAs []string) {
+	if cacheDir == "" || len(keepSHAs) == 0 {
+		return
+	}
+	runtimeRefsMemMu.RLock()
+	entries := make(map[string]c1c.RuntimeRefsResult, len(keepSHAs))
+	for _, sha := range keepSHAs {
+		if res, ok := runtimeRefsMem[sha]; ok {
+			entries[sha] = res
+		}
+	}
+	runtimeRefsMemMu.RUnlock()
+	if len(entries) == 0 {
+		return
+	}
+	if data, err := json.Marshal(runtimeRefsDiskCache{Schema: 2, Entries: entries}); err == nil {
+		_ = os.MkdirAll(cacheDir, 0700)
+		_ = atomicReplaceFileFast(filepath.Join(cacheDir, "runtime-refs-v2.json"), data, 0600)
+	}
+}
+
+func pruneSessionRuntime(stage, cacheDir string, outputs []StagedOutput, expected map[string]Object) []StagedOutput {
+	rtIdx := -1
+	var simdPaths []string
+	var scanIndices []int
+	for i, out := range outputs {
+		if out.Path == "gopurs_runtime/runtime.go" {
+			rtIdx = i
+			continue
+		}
+		if strings.HasPrefix(out.Path, "gopurs_runtime/") {
+			if strings.HasSuffix(out.Path, ".go") {
+				simdPaths = append(simdPaths, out.Source)
+			}
+			continue
+		}
+		if strings.HasSuffix(out.Path, ".go") {
+			scanIndices = append(scanIndices, i)
+		}
+	}
+	if rtIdx < 0 || len(scanIndices) == 0 {
+		return outputs
+	}
+	rtBytes, err := os.ReadFile(outputs[rtIdx].Source)
+	if err != nil || len(rtBytes) < 4096 {
+		return outputs
+	}
+	loadRuntimeRefsCache(cacheDir)
+	results := make([]c1c.RuntimeRefsResult, len(scanIndices))
+	shas := make([]string, len(scanIndices))
+	dirtyRefs := false
+	var dirtyMu sync.Mutex
+	scanErr := boundedEach(len(scanIndices), func(k int) error {
+		out := outputs[scanIndices[k]]
+		sha := ""
+		if expected != nil {
+			if obj, ok := expected[out.Path]; ok && obj.SHA256 != "" {
+				sha = obj.SHA256
+			}
+		}
+		if sha != "" {
+			shas[k] = sha
+			runtimeRefsMemMu.RLock()
+			cached, hit := runtimeRefsMem[sha]
+			runtimeRefsMemMu.RUnlock()
+			if hit {
+				results[k] = cached
+				return nil
+			}
+		}
+		data, err := os.ReadFile(out.Source)
+		if err != nil {
+			return err
+		}
+		if sha == "" {
+			sha = digest(data)
+			shas[k] = sha
+			runtimeRefsMemMu.RLock()
+			cached, hit := runtimeRefsMem[sha]
+			runtimeRefsMemMu.RUnlock()
+			if hit {
+				results[k] = cached
+				return nil
+			}
+		}
+		res, err := c1c.CollectRuntimeRefs(out.Path, data)
+		if err != nil {
+			return err
+		}
+		runtimeRefsMemMu.Lock()
+		if len(runtimeRefsMem) >= 4096 {
+			runtimeRefsMem = map[string]c1c.RuntimeRefsResult{}
+		}
+		runtimeRefsMem[sha] = res
+		runtimeRefsMemMu.Unlock()
+		dirtyMu.Lock()
+		dirtyRefs = true
+		dirtyMu.Unlock()
+		results[k] = res
+		return nil
+	})
+	if scanErr != nil {
+		return outputs
+	}
+	if dirtyRefs {
+		saveRuntimeRefsCache(cacheDir, shas)
+	}
+	rootSet := map[string]bool{}
+	methodSet := map[string]bool{}
+	keepAllMethods := false
+	for _, res := range results {
+		if res.Unsafe {
+			return outputs
+		}
+		if res.AllMethods {
+			keepAllMethods = true
+		}
+		for _, sym := range res.Symbols {
+			rootSet[sym] = true
+		}
+		if !keepAllMethods {
+			for _, m := range res.Methods {
+				methodSet[m] = true
+			}
+		}
+	}
+	if len(rootSet) == 0 {
+		return outputs
+	}
+	roots := make([]string, 0, len(rootSet))
+	for sym := range rootSet {
+		roots = append(roots, sym)
+	}
+	sort.Strings(roots)
+	var rootMethods []string
+	if !keepAllMethods && len(methodSet) > 0 {
+		rootMethods = make([]string, 0, len(methodSet))
+		for m := range methodSet {
+			rootMethods = append(rootMethods, m)
+		}
+		sort.Strings(rootMethods)
+	}
+
+	// Fast disk cache for the pruned runtime itself when (full runtime SHA, sorted roots, methods) match.
+	methodTag := strings.Join(rootMethods, ",")
+	if keepAllMethods {
+		methodTag = "*"
+	}
+	pruneKey := Key("runtime-pruned-v2", digest(rtBytes), strings.Join(roots, ","), methodTag)
+	prunedPath := filepath.Join(stage, "output", "gopurs_runtime", "runtime.pruned.go")
+	if cacheDir != "" {
+		metaPath := filepath.Join(cacheDir, "runtime-pruned-v2.json")
+		goPath := filepath.Join(cacheDir, "runtime-pruned-v2.go")
+		if rawMeta, err := os.ReadFile(metaPath); err == nil {
+			var meta prunedRuntimeDiskMeta
+			if json.Unmarshal(rawMeta, &meta) == nil && meta.Key == pruneKey {
+				if cachedGo, err := os.ReadFile(goPath); err == nil && len(cachedGo) > 0 {
+					if err := os.WriteFile(prunedPath, cachedGo, 0600); err == nil {
+						next := make([]StagedOutput, 0, len(outputs))
+						for i, out := range outputs {
+							if i == rtIdx {
+								out.Source = prunedPath
+								next = append(next, out)
+								continue
+							}
+							if !meta.KeepSimd && strings.HasPrefix(out.Path, "gopurs_runtime/simd_") {
+								continue
+							}
+							next = append(next, out)
+						}
+						return next
+					}
+				}
+			}
+		}
+	}
+
+	simdSources := make([][]byte, 0, len(simdPaths))
+	for _, p := range simdPaths {
+		if data, err := os.ReadFile(p); err == nil {
+			simdSources = append(simdSources, data)
+		}
+	}
+	pruned, err := c1c.PruneRuntime(rtBytes, simdSources, roots, rootMethods, keepAllMethods)
+	if err != nil || len(pruned.Source) == 0 {
+		return outputs
+	}
+	if err := os.WriteFile(prunedPath, pruned.Source, 0600); err != nil {
+		return outputs
+	}
+	if cacheDir != "" {
+		_ = os.MkdirAll(cacheDir, 0700)
+		if rawMeta, err := json.Marshal(prunedRuntimeDiskMeta{Key: pruneKey, KeepSimd: pruned.KeepSimd}); err == nil {
+			_ = atomicReplaceFileFast(filepath.Join(cacheDir, "runtime-pruned-v2.go"), pruned.Source, 0600)
+			_ = atomicReplaceFileFast(filepath.Join(cacheDir, "runtime-pruned-v2.json"), rawMeta, 0600)
+		}
+	}
+	next := make([]StagedOutput, 0, len(outputs))
+	for i, out := range outputs {
+		if i == rtIdx {
+			out.Source = prunedPath
+			next = append(next, out)
+			continue
+		}
+		if !pruned.KeepSimd && strings.HasPrefix(out.Path, "gopurs_runtime/simd_") {
+			continue
+		}
+		next = append(next, out)
+	}
+	return next
 }
 
 // Initial adoption proves each legacy file against the fresh generation. Files
@@ -1045,4 +1575,150 @@ func (s store) checkLegacyOutputs(manifest Manifest) error {
 		}
 	}
 	return nil
+}
+
+type memFrozenStage struct {
+	output     string
+	byName     map[string][]byte
+	index      map[string]frozenInput
+	mu         sync.Mutex
+	localPack  *os.File
+	sharedPack *os.File
+}
+
+var (
+	memStageMu      sync.RWMutex
+	memStageFiles   = map[string]map[string][]byte{}
+	memFrozenStages = map[string]*memFrozenStage{}
+)
+
+// WriteStagedFile records a private stage artifact (such as modules/<mod>/<n>.json)
+// in memory for the current in-process native Go build, avoiding thousands of
+// short-lived temp files and APFS unlinks. Returns false when GOPURS_KEEP_STAGE=1
+// so callers fall back to disk staging.
+func WriteStagedFile(stage, relPath, content string) bool {
+	if stage == "" || relPath == "" || os.Getenv("GOPURS_KEEP_STAGE") == "1" {
+		return false
+	}
+	memStageMu.Lock()
+	bucket := memStageFiles[stage]
+	if bucket == nil {
+		bucket = make(map[string][]byte, 256)
+		memStageFiles[stage] = bucket
+	}
+	bucket[relPath] = []byte(content)
+	memStageMu.Unlock()
+	return true
+}
+
+func readMemStagedFile(stage, relPath string) ([]byte, bool) {
+	memStageMu.RLock()
+	bucket := memStageFiles[stage]
+	var data []byte
+	var ok bool
+	if bucket != nil {
+		data, ok = bucket[relPath]
+	}
+	memStageMu.RUnlock()
+	return data, ok
+}
+
+func registerMemFrozenInputs(stage, output string, entries []frozenInput, memByName map[string][]byte) {
+	if stage == "" || os.Getenv("GOPURS_KEEP_STAGE") == "1" {
+		return
+	}
+	idx := make(map[string]frozenInput, len(entries))
+	for _, entry := range entries {
+		idx[entry.Name] = entry
+	}
+	memStageMu.Lock()
+	memFrozenStages[stage] = &memFrozenStage{
+		output: output,
+		byName: memByName,
+		index:  idx,
+	}
+	memStageMu.Unlock()
+}
+
+// HasDirectFrozenInputs reports whether ReadFrozenInput can serve frozen TAST
+// corefn.json files directly without materializing stage/input/<mod>/corefn.json.
+func HasDirectFrozenInputs(stage string) bool {
+	if stage == "" || os.Getenv("GOPURS_KEEP_STAGE") == "1" {
+		return false
+	}
+	memStageMu.RLock()
+	_, ok := memFrozenStages[stage]
+	memStageMu.RUnlock()
+	return ok
+}
+
+// ReadFrozenInput returns the hash-verified frozen corefn.json text for module
+// name from memory or the frozen pack without writing a temporary file to disk.
+// Returns "" on miss or verification error so callers fall back safely.
+func ReadFrozenInput(stage, name string) string {
+	if stage == "" || name == "" || os.Getenv("GOPURS_KEEP_STAGE") == "1" {
+		return ""
+	}
+	memStageMu.RLock()
+	fs := memFrozenStages[stage]
+	memStageMu.RUnlock()
+	if fs == nil {
+		return ""
+	}
+	if raw, ok := fs.byName[name]; ok {
+		return string(raw)
+	}
+	entry, ok := fs.index[name]
+	if !ok {
+		return ""
+	}
+	fs.mu.Lock()
+	var pack *os.File
+	var err error
+	if entry.Store == "shared" {
+		if fs.sharedPack == nil {
+			fs.sharedPack, err = openFrozenInputFile(filepath.Join(fs.output, ".gopurs-cache", "input-store-v1.pack"))
+		}
+		pack = fs.sharedPack
+	} else {
+		if fs.localPack == nil {
+			fs.localPack, err = openFrozenInputFile(filepath.Join(stage, "input.pack"))
+		}
+		pack = fs.localPack
+	}
+	fs.mu.Unlock()
+	if err != nil || pack == nil {
+		return ""
+	}
+	data := make([]byte, int(entry.Object.Bytes))
+	if _, err := pack.ReadAt(data, entry.Offset); err != nil && !(err == io.EOF && len(data) == 0) {
+		return ""
+	}
+	if digest(data) != entry.Object.SHA256 {
+		return ""
+	}
+	return string(data)
+}
+
+func forgetMemStage(stage string) {
+	if stage == "" {
+		return
+	}
+	memStageMu.Lock()
+	delete(memStageFiles, stage)
+	fs := memFrozenStages[stage]
+	delete(memFrozenStages, stage)
+	memStageMu.Unlock()
+	if fs != nil {
+		fs.mu.Lock()
+		if fs.localPack != nil {
+			_ = fs.localPack.Close()
+			fs.localPack = nil
+		}
+		if fs.sharedPack != nil {
+			_ = fs.sharedPack.Close()
+			fs.sharedPack = nil
+		}
+		fs.mu.Unlock()
+	}
 }

@@ -29,6 +29,9 @@ export function resolveBuildCacheHelper() {
     "overlay.go",
     "overlay_sections.go",
     "packs.go",
+    "statcache_darwin.go",
+    "statcache_linux.go",
+    "statcache_other.go",
     "main.go",
   ]) {
     const content = readFileSync(join(sources, name));
@@ -43,6 +46,7 @@ export function resolveBuildCacheHelper() {
     "partition.go",
     "literals.go",
     "missing_ffi.go",
+    "runtime_prune.go",
   ]) {
     const content = readFileSync(join(tools, "c1c", name));
     hash.update(`c1c/${name}:${content.length}:`).update(content);

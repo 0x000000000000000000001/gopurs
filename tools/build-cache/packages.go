@@ -252,10 +252,13 @@ func packageToolchain(spec *Spec) error {
 	cachePath := filepath.Join(spec.Output, ".gopurs-cache", "go-env-v1.json")
 	var data []byte
 	if cacheable {
-		if raw, err := os.ReadFile(cachePath); err == nil {
+		if globalData, ok := lookupGlobalGoEnv(cacheKey); ok {
+			data = []byte(globalData)
+		} else if raw, err := os.ReadFile(cachePath); err == nil {
 			var cached cachedGoEnv
 			if json.Unmarshal(raw, &cached) == nil && cached.Schema == 1 && cached.Key == cacheKey && cached.Data != "" {
 				data = []byte(cached.Data)
+				storeGlobalGoEnv(cacheKey, cached.Data)
 			}
 		}
 	}
@@ -267,6 +270,7 @@ func packageToolchain(spec *Spec) error {
 			return err
 		}
 		if cacheable {
+			storeGlobalGoEnv(cacheKey, string(data))
 			if encoded, err := json.Marshal(cachedGoEnv{Schema: 1, Key: cacheKey, Data: string(data)}); err == nil {
 				_ = os.MkdirAll(filepath.Dir(cachePath), 0700)
 				_ = atomicReplaceFileFast(cachePath, encoded, 0600)

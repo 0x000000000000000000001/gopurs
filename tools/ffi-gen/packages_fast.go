@@ -1682,7 +1682,7 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 	if request.PruneDead {
 		live = pruneGraphToLive(graph, request.Entries)
 	}
-	plan, err := planPackagesWithLive(graph, density, live)
+	plan, err := planPackagesWithLive(graph, density, live, request.Entries)
 	if err != nil {
 		return nil, true, err
 	}

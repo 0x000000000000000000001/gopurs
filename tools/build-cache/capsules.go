@@ -136,7 +136,11 @@ func (s store) stageCapsules(req Request, snapshot Snapshot, previous *Manifest,
 		memo := &manifest.Modules[i]
 		memo.Capsule = nil
 		if staged := req.Modules[i].Capsule; staged != nil && staged.Codec == bindingCapsuleCodec {
-			data, err := os.ReadFile(absolute(req.Spec.Workspace, staged.Source))
+			data := staged.data
+			var err error
+			if data == nil {
+				data, err = os.ReadFile(absolute(req.Spec.Workspace, staged.Source))
+			}
 			if err == nil && validateCapsule(data, context, memo.Name, lookup) {
 				object, err := packer.put(data)
 				if err != nil {

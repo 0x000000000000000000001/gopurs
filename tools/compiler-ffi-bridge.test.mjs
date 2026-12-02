@@ -38,6 +38,11 @@ const modules = [
     ['exchange', fn([C.String.value], effect(C.String.value))],
     ['sessionExchange', fn([C.String.value], effect(C.String.value))],
     ['sessionExchangeOnMiss', fn([C.String.value, fn([C.String.value], unitEffect)], effect(C.String.value))],
+    ['writeStagedFile', fn([C.String.value, C.String.value, C.String.value], effect(C.Boolean.value))],
+    ['hasDirectFrozenInputs', fn([C.String.value], effect(C.Boolean.value))],
+    ['readFrozenInput', fn([C.String.value, C.String.value], effect(C.String.value))],
+    ['hasSharedInput', fn([C.String.value, C.String.value], effect(C.Boolean.value))],
+    ['readSharedInput', fn([C.String.value, C.String.value], effect(C.String.value))],
   ]],
   ['Host/Snapshot', [['withSnapshot', fn([unitEffect], unitEffect)], ['release', unitEffect]]],
   ['Host/Metrics', [['setMemProfileRate', fn([C.Int.value], unitEffect)], ['now', effect(C.Number.value)]]],
@@ -74,6 +79,11 @@ func SessionExchangeOnMiss(request string, onMiss func(string)) string {
 }
 func FreezeNativeCompiler() error { Events = append(Events, "freeze"); return nil }
 func ReleaseCompilerSnapshot() { Events = append(Events, "release") }
+func WriteStagedFile(stage, relPath, content string) bool { return false }
+func HasDirectFrozenInputs(stage string) bool { return false }
+func ReadFrozenInput(stage, name string) string { return "" }
+func HasSharedInput(output, sha string) bool { return false }
+func ReadSharedInput(output, sha string) string { return "" }
 `);
   copyFileSync(join(root, 'tools/native-ffi/compiler_bridge_test.go'), join(directory, 'bridge_test.go'));
   const output = execFileSync('go', ['test', '-race', '-count=1', '-timeout=45s', '-v', './...'], {

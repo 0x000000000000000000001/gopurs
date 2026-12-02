@@ -31,3 +31,10 @@ export const sessionExchange = request => () => {
 // The helper process cannot call back into this JS runtime. Keep the ordinary
 // sequential path; the caller must accept that preload notification is absent.
 export const sessionExchangeOnMiss = request => _onMiss => sessionExchange(request);
+
+// JS host stages through the filesystem helper process.
+export const writeStagedFile = _stage => _relPath => _content => () => false;
+export const hasDirectFrozenInputs = _stage => () => false;
+export const readFrozenInput = _stage => _name => () => "";
+export const hasSharedInput = _output => _sha => () => false;
+export const readSharedInput = _output => _sha => () => "";

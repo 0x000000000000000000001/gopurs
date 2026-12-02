@@ -25,7 +25,6 @@ import Gopurs.Driver.Output (writeEntryPoints, writeRuntime, writePackageFiles)
 import Gopurs.Driver.Prepare (PreparedCache, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
 import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithResidentForProfile, publishPersistent)
 import Gopurs.Driver.Manifest as Manifest
-import Gopurs.Cache.Modules as ModuleCache
 import Gopurs.Host.Metrics as Metrics
 import Data.Array as Array
 import Gopurs.Host.Diagnostics as Diagnostics
@@ -177,16 +176,16 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
                   _, _ -> Set.empty
         Metrics.measure "runtime" \_ -> writeRuntime session.output
         reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeaders headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
+        -- Preparation proof serialization reads immutable prepared data and
+        -- writes its own cache objects. Start it before FFI validation and Go
+        -- package planning/publication, then join before the session closes.
+        proofFiber <- if config.buildManifest
+          then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
+          else pure Nothing
         -- Automatic entry discovery also includes unrelated library and browser
         -- mains. Validate reachability for the explicitly selected application.
         when (config.explicitMain && isJust config.mainModule) $
           Metrics.measure "FFI validation" \_ -> BuildCache.validateFFI session prepared.mainModules
-        -- Preparation proof serialization reads immutable prepared data and
-        -- writes its own cache objects. Start it alongside Go package planning
-        -- and publication, then join before the session closes.
-        proofFiber <- if config.buildManifest
-          then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
-          else pure Nothing
         if config.goPackages then do
           request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
           res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
@@ -204,8 +203,6 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           case proofFiber of
             Just fiber -> void (joinFiber fiber)
             Nothing -> pure unit
-          let restoredNames = Set.fromFoldable (map _.name reused)
-          Metrics.measure "reads publish" \_ -> ModuleCache.publishReads session.stage session.cacheRoot (Array.filter (not <<< flip Set.member restoredNames) moduleNames)
           Metrics.measure "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
         liftEffect do
           let nextCache = case withCache.materialize, cached of

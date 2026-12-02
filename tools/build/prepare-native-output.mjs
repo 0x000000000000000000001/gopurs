@@ -24,8 +24,11 @@ const buildCache = [
   "overlay.go",
   "overlay_sections.go",
   "packs.go",
+  "statcache_darwin.go",
+  "statcache_linux.go",
+  "statcache_other.go",
 ];
-const c1c = ["manifest.go", "overlay.go", "qualify.go", "rewrite.go", "partition.go", "literals.go", "missing_ffi.go"];
+const c1c = ["manifest.go", "overlay.go", "qualify.go", "rewrite.go", "partition.go", "literals.go", "missing_ffi.go", "runtime_prune.go"];
 const groups = [
   {
     directory: "ffi-gen",

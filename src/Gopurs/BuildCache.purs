@@ -1,6 +1,15 @@
 -- | Versioned storage protocol; see docs/build-cache.md. The driver supplies
 -- | complete input recipes and private staging outputs through Driver.Cache.
-module Gopurs.BuildCache (exchange, sessionExchange, sessionExchangeOnMiss) where
+module Gopurs.BuildCache
+  ( exchange
+  , sessionExchange
+  , sessionExchangeOnMiss
+  , writeStagedFile
+  , hasDirectFrozenInputs
+  , readFrozenInput
+  , hasSharedInput
+  , readSharedInput
+  ) where
 
 import Data.Unit (Unit)
 import Effect (Effect)
@@ -15,3 +24,18 @@ foreign import sessionExchange :: String -> Effect String
 -- | Optional native preload notification, scoped to this request. JS and Rust
 -- | use the ordinary sequential exchange and do not invoke the callback.
 foreign import sessionExchangeOnMiss :: String -> (String -> Effect Unit) -> Effect String
+
+-- | Optional native in-memory staging for private build-stage artifacts.
+-- | Returns false on JS/Rust hosts (or when GOPURS_KEEP_STAGE=1) so callers
+-- | fall back transparently to disk files.
+foreign import writeStagedFile :: String -> String -> String -> Effect Boolean
+
+-- | Optional native direct frozen-input reader avoiding stage/input/ unpacking.
+foreign import hasDirectFrozenInputs :: String -> Effect Boolean
+
+foreign import readFrozenInput :: String -> String -> Effect String
+
+-- | Optional content-addressed shared frozen-input lookup for deferred source proofs.
+foreign import hasSharedInput :: String -> String -> Effect Boolean
+
+foreign import readSharedInput :: String -> String -> Effect String

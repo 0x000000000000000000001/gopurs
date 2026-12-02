@@ -72,7 +72,11 @@ func freezeModuleCache(stage string, state buildSession, force bool, result *Ses
 	if err := s.ensurePacks(); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(publicLockPath(s.root), os.O_RDWR, 0600)
+	lockPath := publicLockPath(s.root)
+	if info, err := os.Lstat(lockPath); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("cache lock is not a regular file")
+	}
+	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -247,6 +251,66 @@ type frozenReads struct {
 	Text *string `json:"text"`
 }
 
+type cachedOwnersFile struct {
+	Schema     int                      `json:"schema"`
+	Key        string                   `json:"key"`
+	PackStamps map[string]fileStatStamp `json:"packStamps"`
+	OwnersJSON string                   `json:"ownersJson"`
+}
+
+func readsCacheKeyAndPacks(manifest *Manifest, pinned store) (string, map[string]fileStatStamp, bool) {
+	if statCacheDisabled() || !packPublicationEnabled() || pinned.packs == nil {
+		return "", nil, false
+	}
+	parts := make([]string, 0, len(manifest.Modules)*2)
+	packNames := map[string]bool{}
+	for _, memo := range manifest.Modules {
+		if memo.Reads == nil {
+			parts = append(parts, memo.Name, "")
+			continue
+		}
+		entry, ok := pinned.packs.entries[memo.Reads.Object.SHA256]
+		if !ok {
+			return "", nil, false
+		}
+		packNames[entry.Pack] = true
+		parts = append(parts, memo.Name, memo.Reads.Object.SHA256)
+	}
+	stamps := make(map[string]fileStatStamp, len(packNames))
+	for pack := range packNames {
+		info, err := os.Lstat(filepath.Join(pinned.cache, "packs", pack+".pack"))
+		if err != nil {
+			return "", nil, false
+		}
+		st, ok := fileStampFromInfo(info)
+		if !ok || !statStampTrustworthy(st) {
+			return "", nil, false
+		}
+		stamps[pack] = st
+	}
+	return Key("owners-v1", parts...), stamps, true
+}
+
+func tryLoadCachedOwners(cacheDir, key string, stamps map[string]fileStatStamp) ([]byte, bool) {
+	if cacheDir == "" || key == "" {
+		return nil, false
+	}
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "owners-v1.json"))
+	if err != nil {
+		return nil, false
+	}
+	var disk cachedOwnersFile
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.Key != key || len(disk.PackStamps) != len(stamps) || disk.OwnersJSON == "" {
+		return nil, false
+	}
+	for pack, want := range stamps {
+		if got, ok := disk.PackStamps[pack]; !ok || got != want {
+			return nil, false
+		}
+	}
+	return []byte(disk.OwnersJSON), true
+}
+
 func freezeLazyModuleCache(stage string, state buildSession, manifest *Manifest, s store) error {
 	pinned, err := pinLazyArtifacts(stage, manifest, s)
 	if err != nil {
@@ -263,35 +327,65 @@ func freezeLazyModuleCache(stage string, state buildSession, manifest *Manifest,
 	}
 	index := make([]ModuleMemo, len(manifest.Modules))
 	valid := make([]bool, len(index))
-	reads := make([]frozenReads, len(index))
-	if err := boundedEach(len(index), func(i int) error {
-		memo := manifest.Modules[i]
-		if !validCapsuleArtifact(memo.Capsule) {
-			memo.Capsule = nil
+	ownersKey, packStamps, canCacheOwners := readsCacheKeyAndPacks(manifest, pinned)
+	if cachedOwners, hit := tryLoadCachedOwners(s.cache, ownersKey, packStamps); hit {
+		for i, memo := range manifest.Modules {
+			if !validCapsuleArtifact(memo.Capsule) {
+				memo.Capsule = nil
+			}
+			index[i], valid[i] = memo, true
 		}
-		reads[i].Name = memo.Name
-		if memo.Reads != nil {
-			data, err := p.store.validateObject(memo.Reads.Object)
-			if err != nil {
-				return nil
-			} // absent proof forces ordinary optimization
-			text := string(data)
-			reads[i].Text = &text
+		if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), cachedOwners, 0400); err != nil {
+			return err
 		}
-		index[i], valid[i] = memo, true
-		return nil
-	}); err != nil {
-		return err
-	}
-	// Keep unknown proofs distinct from known empty proofs, without creating a
-	// temporary directory and file for every unchanged module. Explicit reads
-	// materialization still uses the authoritative pinned manifest below.
-	data, err = json.Marshal(reads)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), data, 0400); err != nil {
-		return err
+	} else {
+		reads := make([]frozenReads, len(index))
+		allValid := true
+		if err := boundedEach(len(index), func(i int) error {
+			memo := manifest.Modules[i]
+			if !validCapsuleArtifact(memo.Capsule) {
+				memo.Capsule = nil
+			}
+			reads[i].Name = memo.Name
+			if memo.Reads != nil {
+				data, err := p.store.validateObject(memo.Reads.Object)
+				if err != nil {
+					return nil
+				} // absent proof forces ordinary optimization
+				text := string(data)
+				reads[i].Text = &text
+			}
+			index[i], valid[i] = memo, true
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, v := range valid {
+			if !v {
+				allValid = false
+				break
+			}
+		}
+		// Keep unknown proofs distinct from known empty proofs, without creating a
+		// temporary directory and file for every unchanged module. Explicit reads
+		// materialization still uses the authoritative pinned manifest below.
+		data, err = json.Marshal(reads)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), data, 0400); err != nil {
+			return err
+		}
+		if allValid && canCacheOwners && s.cache != "" {
+			if encoded, mErr := json.Marshal(cachedOwnersFile{
+				Schema:     1,
+				Key:        ownersKey,
+				PackStamps: packStamps,
+				OwnersJSON: string(data),
+			}); mErr == nil {
+				_ = atomicReplaceFileFast(filepath.Join(s.cache, "owners-v1.json"), encoded, 0600)
+			}
+		}
 	}
 	retained := make([]ModuleMemo, 0, len(index))
 	for i, memo := range index {

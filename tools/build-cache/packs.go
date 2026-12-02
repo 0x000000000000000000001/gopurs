@@ -16,7 +16,7 @@ const (
 	packIndexFormat = "gopurs-publication-packs"
 	packIndexSchema = 1
 	packPublication = "GOPURS_PACK_PUBLICATION"
-	packGroups      = 64
+	packGroups      = 8
 )
 
 type packEntry struct {

@@ -185,9 +185,22 @@ function localCompilerCandidates(root) {
 }
 
 export function findTypedCompiler(root, configuredCompiler = process.env.GOPURS_PURS) {
-  const compiler = configuredCompiler
-    ? resolve(configuredCompiler)
-    : localCompilerCandidates(root).sort((left, right) => right.modified - left.modified)[0]?.path;
+  let compiler;
+  if (configuredCompiler) {
+    compiler = resolve(configuredCompiler);
+  } else if (process.env.PURS_IRIS === "1") {
+    const irisShim = process.env.PURS_IRIS_SHIM
+      ? resolve(process.env.PURS_IRIS_SHIM)
+      : resolve(root, "../../purescript-iris/tools/iris-purs-shim");
+    if (!existsSync(irisShim)) {
+      throw new Error(
+        `No local TAST compiler found (PURS_IRIS=1: missing ${irisShim}); build purescript-iris or set GOPURS_PURS`,
+      );
+    }
+    compiler = irisShim;
+  } else {
+    compiler = localCompilerCandidates(root).sort((left, right) => right.modified - left.modified)[0]?.path;
+  }
   if (!compiler) throw new Error("No local TAST compiler found; set GOPURS_PURS to the typed fork's purs executable");
   accessSync(compiler, constants.X_OK);
   return realpathSync(compiler);

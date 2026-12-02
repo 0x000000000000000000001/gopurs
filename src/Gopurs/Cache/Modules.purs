@@ -27,6 +27,7 @@ import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Exception (error, throwException)
 import Effect.Ref as Ref
+import Gopurs.BuildCache as BuildCache
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.Cache.Wire as Wire
@@ -550,6 +551,13 @@ readCachedBinding cache reader owner ident = do
       pure covered
     _ -> pure Nothing
 
+writeStagedModuleFile :: ModuleCache -> String -> String -> String -> Aff Unit
+writeStagedModuleFile cache modName fileName content = do
+  stored <- liftEffect (BuildCache.writeStagedFile cache.session.stage ("modules/" <> modName <> "/" <> fileName) content)
+  unless stored do
+    void $ attempt (FS.mkdir (target cache modName))
+    FS.writeTextFile UTF8 (target cache modName <> fileName) content
+
 publishBindingCapsule :: ModuleCache -> String -> Observation.Reads -> Aff Unit
 publishBindingCapsule cache reader reads
   | not cache.lazyContributions || not cache.sameContext || not (Map.member reader cache.candidates) = pure unit
@@ -559,7 +567,7 @@ publishBindingCapsule cache reader reads
       let entries = BindingCapsule.select cache.headerSafe cache.implementationAnchors complete capsule reads
       encoded <- liftEffect (BindingCapsule.encode cache.session.context reader cache.implementationAnchors entries)
       for_ encoded \text -> do
-        FS.writeTextFile UTF8 (target cache reader <> "capsule.json") text
+        writeStagedModuleFile cache reader "capsule.json" text
         liftEffect (Ref.modify_ (_ + 1) cache.capsuleCreated)
 
 -- Called only after the builder's rank/finality checks. These immutable bytes
@@ -756,10 +764,10 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
           Ref.modify_ (Map.insert name backend) cache.backends
         pure { functions: value, workers: part.object.sha256, deferred: isJust resolver }
   else do
-    FS.mkdir directory
     -- An unsafe cached module keeps the previous emitter-environment proof:
     -- copy its PBO parts, then compare the full environment below.
     digests <- if optimizedCached then do
+      FS.mkdir directory
       ensureParts cache name [ "0", "1", "2", "reads" ]
       old <- case Map.lookup name cache.candidates of
         Nothing -> throwError (error "Lost module cache candidate")
@@ -780,7 +788,7 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
         owners =
           map ownerName (Array.fromFoldable (Map.keys owned.implementations) <> Array.fromFoldable (Map.keys owned.directives))
         readsText = if Array.null owners then "" else String.joinWith "\n" owners <> "\n"
-      FS.writeTextFile UTF8 (directory <> "reads.json") readsText
+      writeStagedModuleFile cache name "reads.json" readsText
       publishBindingCapsule cache name owned
       parts <- liftEffect $ sequence
             [ Wire.writeV2 ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: Map.lookup name observations } :: CachedBackend)
@@ -788,7 +796,7 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
             , Wire.writeV2 backend.directives
             ]
       liftEffect (Ref.modify_ (Map.delete name) cache.reads)
-      traverse (\(Tuple i text) -> FS.writeTextFile UTF8 (directory <> show i <> ".json") text $> Wire.hash text)
+      traverse (\(Tuple i text) -> writeStagedModuleFile cache name (show i <> ".json") text $> Wire.hash text)
         (Array.mapWithIndex Tuple parts)
     available <- case resolver of
       Just resolve -> resolve backend
@@ -809,6 +817,7 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
           Nothing -> pure Nothing
         _ -> pure Nothing
       restore result = do
+        void $ attempt (FS.mkdir directory)
         ensureParts cache name [ "module", "ffi", "3" ]
         let goName = String.replaceAll (Pattern ".") (Replacement "_") name
         linkOrCopy (prior cache name <> "module.go") (cache.session.output <> "/purescript/" <> goName <> ".go")
@@ -847,13 +856,13 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
         emitted <- case late of
           Just previous -> restore previous
           Nothing -> do
-            functions <- Output.emitPreparedModule cache.session.output ffi metadata coreFnModule backend preparedModule
+            functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule backend preparedModule
             text <- liftEffect (Wire.writeV2 functions)
-            FS.writeTextFile UTF8 (directory <> "3.json") text
+            writeStagedModuleFile cache name "3.json" text
             pure { functions, workers: Wire.hash text }
         pure (Tuple environmentKey emitted)
     let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cache.metadata, ffiDigest, parts: [] :: Array Part }
-    FS.writeTextFile UTF8 (directory <> "memo.json") (stringify (encodeJson memo))
+    writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
     liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
     pure { functions: result.functions, workers: result.workers, deferred: false }
 

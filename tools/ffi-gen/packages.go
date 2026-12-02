@@ -614,10 +614,10 @@ func pruneGraphToLive(graph *declarationGraph, entries []SourceSymbol) []bool {
 }
 
 func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error) {
-	return planPackagesWithLive(graph, density, nil)
+	return planPackagesWithLive(graph, density, nil, nil)
 }
 
-func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) (*packagePlan, error) {
+func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, entries []SourceSymbol) (*packagePlan, error) {
 	if density == 0 {
 		return nil, fmt.Errorf("zero package anchor density")
 	}
@@ -695,17 +695,30 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) 
 			callers[provider] = append(callers[provider], caller)
 		}
 	}
+	entryModules := map[string]bool{}
+	for _, entry := range entries {
+		if id, ok := graph.bySymbol[entry]; ok {
+			entryModules[graph.declarations[id].unit.input.Module] = true
+		}
+	}
 	uniqueModules := map[string]bool{}
 	for _, mod := range componentModules {
 		uniqueModules[mod] = true
 	}
 	moduleMod := uint64(3)
-	if len(uniqueModules) > 180 {
-		moduleMod = uint64(len(uniqueModules) / 60)
+	if density > 1 {
+		switch {
+		case len(uniqueModules) > 320:
+			moduleMod = uint64(len(uniqueModules) / 20)
+		case len(uniqueModules) > 80:
+			moduleMod = 16
+		case len(uniqueModules) > 24:
+			moduleMod = 8
+		}
 	}
 	effectiveDensity := density
-	if uint64(len(components)) > density*100 {
-		effectiveDensity = uint64(len(components)) / 100
+	if uint64(len(components)) > density*40 {
+		effectiveDensity = uint64(len(components)) / 40
 	}
 	plan := &packagePlan{placement: make([]int, n)}
 	for i := range plan.placement {
@@ -715,6 +728,7 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) 
 	seenModules := map[string]bool{}
 	visited := 0
 	currentModule := ""
+	currentBytes := 0
 	for sameModuleReady.Len() > 0 || ready.Len() > 0 {
 		var id int
 		if sameModuleReady.Len() > 0 {
@@ -731,8 +745,14 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) 
 		boundary := binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
 		moduleBoundary := false
 		if currentModule != "" && mod != currentModule && !seenModules[mod] {
-			modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
-			moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
+			if entryModules[mod] || entryModules[currentModule] {
+				moduleBoundary = true
+			} else if density > 1 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= 220 || currentBytes >= 100000) {
+				moduleBoundary = true
+			} else {
+				modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
+				moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
+			}
 		}
 		seenModules[mod] = true
 		if len(plan.packages) == 0 || boundary || moduleBoundary {
@@ -751,12 +771,20 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool) 
 			}
 			packageNames[name] = true
 			plan.packages = append(plan.packages, GoPackage{Name: name, Dependencies: []string{}})
+			currentBytes = 0
 		}
 		currentModule = mod
 		p := len(plan.packages) - 1
 		for _, node := range components[id] {
-			plan.placement[newToOld[node]] = p
+			oldNode := newToOld[node]
+			plan.placement[oldNode] = p
 			plan.packages[p].Declarations++
+			decl := graph.declarations[oldNode]
+			if decl.unit != nil && decl.index >= 0 && decl.index < len(decl.unit.decls) {
+				if dn := decl.unit.decls[decl.index]; dn != nil {
+					currentBytes += int(dn.End() - dn.Pos())
+				}
+			}
 		}
 		for _, caller := range callers[id] {
 			pending[caller]--
@@ -811,10 +839,11 @@ func sortedKeys[V any](values map[string]V) []string {
 	return keys
 }
 
-// Module-aligned packages with sub-splits every 96 SCCs keep each PureScript
-// module in a parallelizable Go package while preventing huge straggler packages.
+// Module-aligned packages coalesced to ~12-25 Go packages keep cold `go build`
+// parallel without excessive per-package `compile` process overhead, while
+// isolating entry modules so single-file incremental edits stay small.
 func PackageSources(request PackageRequest) (*PackageResult, error) {
-	return packageSources(request, 96)
+	return packageSources(request, 384)
 }
 
 func packageSources(request PackageRequest, density uint64) (*PackageResult, error) {
@@ -839,7 +868,7 @@ func packageSourcesTyped(request PackageRequest, density uint64) (*PackageResult
 	if request.PruneDead {
 		live = pruneGraphToLive(graph, request.Entries)
 	}
-	plan, err := planPackagesWithLive(graph, density, live)
+	plan, err := planPackagesWithLive(graph, density, live, request.Entries)
 	if err != nil {
 		return nil, err
 	}
