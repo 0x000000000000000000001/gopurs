@@ -20,7 +20,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) �
 
 ### Runtime
 
-**11× faster than V8 JavaScript — and on par with hand-written C (`-O3`).**
+**11× faster than V8 JavaScript. On par with hand-written C (`-O3`).**
 
 ```mermaid
 xychart-beta
@@ -33,7 +33,7 @@ xychart-beta
 
 ### Compilation speed
 
-**Faster end-to-end than `purs → JS` on a 2,711-module app** (`iris` + `--dev`), and **4.4×–10.9× faster** than running `gopurs` on Node.js.
+**Faster end-to-end than `purs → JS` as you know it. (Even with additional compilation steps.)**
 
 ```mermaid
 xychart-beta
@@ -44,7 +44,7 @@ xychart-beta
 
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [51 projects cold (`4.4×–10.9×` vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
-**Within `1.21×` of `googoo` — a single-process native Rust compiler — while written in PureScript itself (self-hosted to Go).**
+**Very close to `googoo` (a single-process native Rust compiler). And `gopurs` is written in PureScript (self-compiled to Go).**
 
 ```mermaid
 xychart-beta
