@@ -16,16 +16,23 @@ See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/
 
 ## Performance
 
-Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8) — full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) ([benchmark protocol](docs/benchmark-protocol.md)).
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
 
 ### Runtime
 
 **11× faster than V8 JavaScript. On par with hand-written C (`-O3`).**
 
 ```mermaid
-xychart-beta
+---
+config:
+  xyChart:
+    width: 900
+    height: 320
+    showDataLabel: true
+---
+xychart-beta horizontal
     x-axis ["gopurs", "C -O3", "googoo", "JS FFI", "backend-es", "purs JS"]
-    y-axis "ms" 0 --> 260
+    y-axis "ms" 0 --> 290
     bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
 ```
 
@@ -36,9 +43,16 @@ xychart-beta
 **Faster end-to-end than `purs → JS` as you know it. (Even with additional compilation steps.)**
 
 ```mermaid
-xychart-beta
+---
+config:
+  xyChart:
+    width: 900
+    height: 290
+    showDataLabel: true
+---
+xychart-beta horizontal
     x-axis ["iris + gopurs --dev", "purs", "iris + gopurs", "purs + gopurs --dev", "purs + gopurs"]
-    y-axis "s" 0 --> 130
+    y-axis "s" 0 --> 145
     bar [32.40, 48.17, 64.86, 81.17, 120.91]
 ```
 
@@ -47,9 +61,16 @@ xychart-beta
 **Very close to `googoo` (a single-process native Rust compiler). And `gopurs` is written in PureScript (self-compiled to Go).**
 
 ```mermaid
-xychart-beta
+---
+config:
+  xyChart:
+    width: 900
+    height: 220
+    showDataLabel: true
+---
+xychart-beta horizontal
     x-axis ["googoo", "gopurs --dev", "gopurs"]
-    y-axis "s" 0 --> 9
+    y-axis "s" 0 --> 10
     bar [4.86, 5.90, 7.73]
 ```
 
