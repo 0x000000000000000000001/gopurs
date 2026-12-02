@@ -22,57 +22,33 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 **11× faster than V8 JavaScript. On par with hand-written C (`-O3`).**
 
-```mermaid
----
-config:
-  xyChart:
-    width: 900
-    height: 320
-    showDataLabel: true
----
-xychart-beta horizontal
-    x-axis ["gopurs", "C -O3", "googoo", "JS FFI", "backend-es", "purs JS"]
-    y-axis "ms" 0 --> 290
-    bar [22.34, 23.33, 30.47, 62.86, 166.18, 250.63]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-light.svg">
+  <img alt="Runtime comparison: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg">
+</picture>
 
 <sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
 
-### Compilation speed
+### Compilation
 
-**Faster end-to-end than `purs → JS` as you know it. (Even with additional compilation steps.)**
+**Same/Faster end-to-end than `purs → JS` as you know it. (Even with its additional compilation steps.)**
 
-```mermaid
----
-config:
-  xyChart:
-    width: 900
-    height: 290
-    showDataLabel: true
----
-xychart-beta horizontal
-    x-axis ["iris + gopurs --dev", "purs", "iris + gopurs", "purs + gopurs --dev", "purs + gopurs"]
-    y-axis "s" 0 --> 145
-    bar [32.40, 48.17, 64.86, 81.17, 120.91]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-light.svg">
+  <img alt="End-to-end b8x compilation: iris + gopurs vs purs JS (lower is better)" src="docs/assets/bench-b8x-light.svg">
+</picture>
 
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
 **Very close to `googoo` (a single-process native Rust compiler). And `gopurs` is written in PureScript (self-compiled to Go).**
 
-```mermaid
----
-config:
-  xyChart:
-    width: 900
-    height: 220
-    showDataLabel: true
----
-xychart-beta horizontal
-    x-axis ["googoo", "gopurs --dev", "gopurs"]
-    y-axis "s" 0 --> 10
-    bar [4.86, 5.90, 7.73]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg">
+  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg">
+</picture>
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
 
