@@ -37,7 +37,7 @@ xychart-beta
 
 ```mermaid
 xychart-beta
-    x-axis ["iris --dev", "purs JS", "iris Rel", "purs --dev", "purs Rel"]
+    x-axis ["iris + gopurs --dev", "purs", "iris + gopurs", "purs + gopurs --dev", "purs + gopurs"]
     y-axis "s" 0 --> 130
     bar [32.40, 48.17, 64.86, 81.17, 120.91]
 ```
@@ -48,7 +48,7 @@ xychart-beta
 
 ```mermaid
 xychart-beta
-    x-axis ["googoo", "gopurs --dev", "gopurs Rel"]
+    x-axis ["googoo", "gopurs --dev", "gopurs"]
     y-axis "s" 0 --> 9
     bar [4.86, 5.90, 7.73]
 ```
