@@ -63,14 +63,14 @@ const CHARTS = [
     id: "bench-b8x",
     ariaLabel: "End-to-end b8x compilation: iris + gopurs vs purs JS (lower is better)",
     unit: "s",
-    maxVal: 150,
-    ticks: [0, 25, 50, 75, 100, 125, 150],
+    maxVal: 120,
+    ticks: [0, 20, 40, 60, 80, 100, 120],
     rows: [
-      { label: "iris + gopurs --dev", value: 32.40,  color: "green",  bold: true },
-      { label: "purs",                value: 48.17,  color: "lime",   bold: false },
-      { label: "iris + gopurs",       value: 64.86,  color: "yellow", bold: true },
-      { label: "purs + gopurs --dev", value: 81.17,  color: "orange", bold: true },
-      { label: "purs + gopurs",       value: 120.91, color: "red",    bold: true },
+      { label: "iris + gopurs --dev", value: 26.14, color: "green",  bold: true },
+      { label: "purs",                value: 45.91, color: "lime",   bold: false },
+      { label: "iris + gopurs",       value: 53.75, color: "yellow", bold: false },
+      { label: "purs + gopurs --dev", value: 69.93, color: "orange", bold: false },
+      { label: "purs + gopurs",       value: 97.42, color: "red",    bold: false },
     ],
   },
   {
@@ -81,8 +81,8 @@ const CHARTS = [
     ticks: [0, 2, 4, 6, 8],
     rows: [
       { label: "googoo",       value: 4.59, color: "green",  bold: false },
-      { label: "gopurs --dev", value: 4.85, color: "lime",   bold: true },
-      { label: "gopurs",       value: 6.19, color: "yellow", bold: true },
+      { label: "gopurs --dev", value: 4.85, color: "green",  bold: true },
+      { label: "gopurs",       value: 6.19, color: "yellow", bold: false },
     ],
   },
 ];
@@ -130,8 +130,10 @@ function renderSvg(chart, mode) {
     );
   }
 
+  const firstBoldIdx = chart.rows.findIndex((r) => r.bold);
   const bars = [];
   chart.rows.forEach((row, i) => {
+    const isBold = i === firstBoldIdx;
     const rowTop = padTop + i * rowPitch;
     const barY = rowTop + (rowPitch - barHeight) / 2;
     const textY = barY + barHeight / 2 + 4.5;
@@ -141,10 +143,10 @@ function renderSvg(chart, mode) {
     const valStr = `${row.value.toFixed(2)} ${chart.unit}`;
 
     bars.push(
-      `  <text x="${plotLeft - 14}" y="${textY.toFixed(1)}" text-anchor="end" font-family="${font}" font-size="13" font-weight="${row.bold ? "600" : "400"}" fill="${row.bold ? th.labelBold : th.label}">${esc(row.label)}</text>`,
+      `  <text x="${plotLeft - 14}" y="${textY.toFixed(1)}" text-anchor="end" font-family="${font}" font-size="13" font-weight="${isBold ? "600" : "400"}" fill="${isBold ? th.labelBold : th.label}">${esc(row.label)}</text>`,
       `  <rect x="${plotLeft}" y="${barY.toFixed(1)}" width="${plotWidth}" height="${barHeight}" rx="6" fill="${th.track}"/>`,
       `  <rect x="${plotLeft}" y="${barY.toFixed(1)}" width="${barW.toFixed(1)}" height="${barHeight}" rx="6" fill="url(#grad-${row.color})"/>`,
-      `  <text x="${valX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="start" font-family="${mono}" font-size="12.5" font-weight="${row.bold ? "600" : "500"}" fill="${row.bold ? th.value : th.valueMuted}">${esc(valStr)}</text>`
+      `  <text x="${valX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="start" font-family="${mono}" font-size="12.5" font-weight="${isBold ? "600" : "500"}" fill="${isBold ? th.value : th.valueMuted}">${esc(valStr)}</text>`
     );
   });
 
