@@ -1,8 +1,15 @@
-# 🐹 gopurs
+<p align="center">
+  <img src="assets/gopurs-logo-badge.png" alt="gopurs logo" height="80" />
+</p>
 
-<img height="160" alt="gopurs" src="https://github.com/user-attachments/assets/b013e7c3-fac6-4ee8-9d4c-f39ac8c2c921" />
+<h1 align="center">🐹 gopurs</h1>
 
-**Compile PureScript to native Go executables. Near C speed at runtime, faster than `purs → JS` to build.**
+<p align="center">
+  <strong>Compile PureScript to native Go executables. Near C speed at runtime, faster than <code>purs → JS</code> to build.</strong>
+</p>
+
+---
+
 gopurs uses a type-preserving IR (`tcorefn`) to emit unboxed, statically typed Go code and lets PureScript call Go libraries directly through FFI.
 
 <!-- gopurs:source-version:start -->
