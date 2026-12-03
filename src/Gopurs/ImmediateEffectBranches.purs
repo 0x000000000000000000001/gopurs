@@ -10,6 +10,7 @@ import Gopurs.ExprAnalysis (getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr)
+import Gopurs.ImmediateEffectCombinators as Combinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Branch), Pair(..))
@@ -22,7 +23,7 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Branch), Pair(..))
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 emit translate context nextId expression = case unwrapTcoExpr expression of
   Branch branches otherwise -> do
-    guard (benefits expression)
+    guard (benefits context.modNameStr expression)
     let
       isEffectInt = case getExprType expression of
         ADT "Effect.Effect" _ [ Int ] -> true
@@ -32,12 +33,12 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
       targetGoType = if isEffectInt then TypeInt64 else TypeValue
       joined = context { mbExpectedExprType = Nothing, mbExpectedGoType = Just targetGoType }
     pure (ControlExprs.branchWith translate (execute isEffectInt translate) joined nextId branches otherwise)
-  _ -> Nothing
+  _ -> Combinators.emitWith (emit translate) translate context nextId expression
 
-benefits :: TcoExpr -> Boolean
-benefits expression = case unwrapTcoExpr expression of
-  Branch branches otherwise -> any (\(Pair _ body) -> benefits body) branches || benefits otherwise
-  _ -> isEffectNode expression
+benefits :: String -> TcoExpr -> Boolean
+benefits modNameStr expression = case unwrapTcoExpr expression of
+  Branch branches otherwise -> any (\(Pair _ body) -> benefits modNameStr body) branches || benefits modNameStr otherwise
+  _ -> isEffectNode expression || Combinators.isCombinator modNameStr expression
 
 execute :: Boolean -> TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 execute isEffectInt translate context nextId expression = case emit translate context nextId expression of

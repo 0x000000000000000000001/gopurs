@@ -264,7 +264,7 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeNamed _ -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ desiredType ]) [ expr ]
   TypePointer _ -> GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Unbox") [ desiredType ]) [ expr ]
   -- Value arrays borrow their immutable slice; IntArray materializes on demand.
-  TypeNativeArray TypeValue -> GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ expr ]
+  TypeNativeArray TypeValue -> unboxValueArray expr
   TypeNativeArray TypeInt64 -> case expr of
     GoBoxIntArray source -> GoCall copyIntArray [ source ]
     _ -> GoUnboxIntArray expr
@@ -307,6 +307,16 @@ boxValueArray expression = case expression of
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ _ ]) = true
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ _ ]) = true
   constructedArray _ = false
+
+-- Cancel direct ArrayValues(Array(slice)) round-trips (including empty Array(nil)).
+unboxValueArray :: GoExpr -> GoExpr
+unboxValueArray = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ GoRaw { text: "nil" } ] ->
+    rawGo "([]gopurs_runtime.Value)(nil)"
+  GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ source ] ->
+    source
+  other ->
+    GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ other ]
 
 -- Int(v).IntVal is exactly v, including values outside Int32. The roundtrip
 -- still returns fresh storage: a native copy replaces the two element buffers.
@@ -440,13 +450,20 @@ boxArray _ _ boxElement expr inner =
 
 unboxArray :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
 unboxArray _ _ _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
-  GoCall (rawGo ("gopurs_runtime.UnboxStructPtrSlice[" <> pointer.fullPath <> "]")) [ expr ]
+  case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "BoxStructPtrSlice") [ inner, GoRaw { text } ]
+      | text == hashString pointer.baseStructName -> inner
+    _ -> GoCall (rawGo ("gopurs_runtime.UnboxStructPtrSlice[" <> pointer.fullPath <> "]")) [ expr ]
 unboxArray stateRef moduleName _ expr (TypeStructPointer pointer)
   | hasTypedArguments pointer && not (containsGenericParam (TypeStructPointer pointer)) =
       case boxedPointerType pointer of
         TypeStructPointer source ->
-          let reboxFn = Rebox.requestRef stateRef moduleName source pointer
-          in GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxReboxedStructPtrSlice") [ expr, reboxFn ]
+          case expr of
+            GoCall (GoSelector (GoVar "gopurs_runtime") "BoxReboxedStructPtrSlice") [ inner, _, GoRef (SymbolReference sym) ]
+              | sym == Symbol.generated moduleName (Rebox.functionName moduleName pointer source) -> inner
+            _ ->
+              let reboxFn = Rebox.requestRef stateRef moduleName source pointer
+              in GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxReboxedStructPtrSlice") [ expr, reboxFn ]
         _ ->
           let arrayType = goTypeToStr (TypeNativeArray (TypeStructPointer pointer))
           in rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr (coerceGoExpr stateRef moduleName (GoVar "v") TypeValue (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")

@@ -1,0 +1,148 @@
+package gopurs_runtime
+
+import (
+	"runtime"
+	"testing"
+)
+
+func TestFlatTypeArrayConstructorsAndAccess(t *testing.T) {
+	if v := Array(nil); v.Type != TypeArray || v.IntVal != 0 || ArrayLength(v) != 0 || len(ValueSlice(v)) != 0 {
+		t.Fatalf("Array(nil): got %+v len=%d", v, ArrayLength(v))
+	}
+	if v := Array([]Value{}); v.Type != TypeArray || v.IntVal != 0 || ArrayLength(v) != 0 || len(ValueSlice(v)) != 0 {
+		t.Fatalf("Array(empty): got %+v len=%d", v, ArrayLength(v))
+	}
+	if v := (Value{Type: TypeArray}); ArrayLength(v) != 0 || len(ValueSlice(v)) != 0 {
+		t.Fatalf("zero TypeArray: len=%d", ArrayLength(v))
+	}
+
+	a1 := Array1(Int(10))
+	if ArrayLength(a1) != 1 || ArrayAccess(a1, 0).IntVal != 10 {
+		t.Fatalf("Array1 mismatch: len=%d v0=%+v", ArrayLength(a1), ArrayAccess(a1, 0))
+	}
+	a2 := Array2(Int(10), Str("hi"))
+	if ArrayLength(a2) != 2 || ArrayAccess(a2, 0).IntVal != 10 || ArrayAccess(a2, 1).StrVal() != "hi" {
+		t.Fatalf("Array2 mismatch")
+	}
+	a3 := Array3(Int(1), Int(2), Int(3))
+	if ArrayLength(a3) != 3 || ArrayAccess(a3, 2).IntVal != 3 {
+		t.Fatalf("Array3 mismatch")
+	}
+	a4 := Array4(Int(1), Int(2), Int(3), Int(4))
+	if ArrayLength(a4) != 4 || ArrayAccess(a4, 3).IntVal != 4 {
+		t.Fatalf("Array4 mismatch")
+	}
+
+	// Verify ArrayAccess panics cleanly on negative and out-of-range indices.
+	for _, idx := range []int{-1, 4, 100} {
+		panicked := false
+		func() {
+			defer func() {
+				if recover() != nil {
+					panicked = true
+				}
+			}()
+			_ = ArrayAccess(a4, idx)
+		}()
+		if !panicked {
+			t.Fatalf("ArrayAccess(a4, %d) did not panic", idx)
+		}
+	}
+
+	// Verify TypeArray preserves the *[]Value ABI (IntVal == 0) expected by
+	// external FFI (e.g. purescript-backend-optimizer) and Array(nil) is 0-alloc.
+	backing := []Value{Int(1), Int(2), Int(3), Int(4)}
+	boxed := Array(backing)
+	if boxed.Type != TypeArray || boxed.IntVal != 0 || ArrayLength(boxed) != 4 || ArrayAccess(boxed, 2).IntVal != 3 {
+		t.Fatalf("Array(backing) mismatch: %+v len=%d", boxed, ArrayLength(boxed))
+	}
+	if allocs := testing.AllocsPerRun(1000, func() {
+		v := Array(nil)
+		if ArrayLength(v) != 0 {
+			t.Fatal("unexpected non-empty nil array")
+		}
+	}); allocs != 0 {
+		t.Fatalf("Array(nil) allocated %.1f times/run, want 0", allocs)
+	}
+}
+
+func TestSTArraySpliceTypeArrayIntoIntSTArray(t *testing.T) {
+	// Regression test: previously STArraySplice checked xs.Type == TypeArray && xs.IntVal == 0,
+	// which was always true for TypeArray and silently dropped inserted elements.
+	for _, tc := range []struct {
+		name string
+		init Value
+	}{
+		{"int32", Int32Array([]int32{1, 2, 3})},
+		{"int64", IntArrayRaw([]int64{1, 1 << 40, 3})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := STArrayThaw(tc.init)
+			insert := Array([]Value{Int(42), Int(99)})
+			removed := STArraySplice(1, 0, insert, st)
+			if ArrayLength(removed) != 0 {
+				t.Fatalf("removed len=%d, want 0", ArrayLength(removed))
+			}
+			got := ArrayValues(STArrayFreeze(st))
+			if len(got) != 5 || got[0].IntVal != 1 || got[1].IntVal != 42 || got[2].IntVal != 99 || got[4].IntVal != 3 {
+				t.Fatalf("unexpected splice result: len=%d vals=%+v", len(got), got)
+			}
+
+			// Splicing an empty TypeArray should keep the integer STArray unboxed.
+			st2 := STArrayThaw(tc.init)
+			rem2 := STArraySplice(1, 1, Array(nil), st2)
+			if ArrayLength(rem2) != 1 || STArrayLength(st2) != 2 {
+				t.Fatalf("empty splice failed: rem=%d len=%d", ArrayLength(rem2), STArrayLength(st2))
+			}
+			frozen2 := STArrayUnsafeFreeze(st2)
+			if tc.name == "int32" && frozen2.Type != TypeInt32Array {
+				t.Fatalf("expected int32 array to stay unboxed on empty TypeArray splice, got Type=%d", frozen2.Type)
+			}
+			if tc.name == "int64" && frozen2.Type != TypeIntArray {
+				t.Fatalf("expected int64 array to stay unboxed on empty TypeArray splice, got Type=%d", frozen2.Type)
+			}
+		})
+	}
+}
+
+func TestSTArrayUnsafeThawTypeArrayAliasesAndProtectsSpareCap(t *testing.T) {
+	// Build a slice with spare capacity to verify flat TypeArray's cap==len prevents
+	// STArrayPush from overwriting elements beyond the immutable slice length.
+	full := []Value{Int(1), Int(2), Int(999)}
+	prefix := full[:2]
+	boxed := Array(prefix)
+
+	st := STArrayUnsafeThaw(boxed)
+	// In-place poke aliases backing storage (O(1) unsafeThaw contract).
+	if !STArrayPoke(st, 0, Int(10)) {
+		t.Fatal("STArrayPoke failed")
+	}
+	if ArrayAccess(boxed, 0).IntVal != 10 {
+		t.Fatalf("expected unsafeThaw to alias backing array, got %d", ArrayAccess(boxed, 0).IntVal)
+	}
+	// Pushing must reallocate because ValueSlice has cap == len, protecting full[2].
+	if n := STArrayPush(st, Int(30)); n != 3 {
+		t.Fatalf("STArrayPush len=%d, want 3", n)
+	}
+	if full[2].IntVal != 999 {
+		t.Fatalf("STArrayPush clobbered spare capacity beyond slice len: got %d, want 999", full[2].IntVal)
+	}
+
+	// Verify O(1) allocation on large TypeArray unsafeThaw (only the STArray struct + any box).
+	big := make([]Value, 1000)
+	for i := range big {
+		big[i] = Int(int64(i))
+	}
+	boxedBig := Array(big)
+	runtime.GC()
+	var m0, m1 runtime.MemStats
+	runtime.ReadMemStats(&m0)
+	for i := 0; i < 100; i++ {
+		_ = STArrayUnsafeThaw(boxedBig)
+	}
+	runtime.ReadMemStats(&m1)
+	bytesPerOp := (m1.TotalAlloc - m0.TotalAlloc) / 100
+	if bytesPerOp > 512 {
+		t.Fatalf("STArrayUnsafeThaw(TypeArray len=1000) allocated %d B/op, expected O(1) (<=512 B/op)", bytesPerOp)
+	}
+}

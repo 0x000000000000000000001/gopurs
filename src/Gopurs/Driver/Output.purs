@@ -30,11 +30,13 @@ import Gopurs.FfiSupport (prepareFfi, shareRecordShapesImpl, optimizeGeneratedSo
 import Gopurs.FfiTypes (FfiDecl)
 import Gopurs.GoSource (PackageRequest, PackageResult, PackageFilesResult, packageSources, packageFiles)
 import Gopurs.GoSymbol (GoSymbol, generated)
+import Gopurs.Host.Diagnostics as Diagnostics
 import Gopurs.Runtime.Simd (obsoleteRuntimeSimdFiles, runtimeSimdFiles)
 import Gopurs.Runtime.Source (runtimeGoCode)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import Node.FS.Sync as FSSync
+import Node.Process as Process
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Ident, Module(..))
 
@@ -85,9 +87,14 @@ emitPreparedModuleForProfile devMode output frozen metadata (Module coreFnModule
     else pure Nothing
 
   case ffi of
-    Just source -> case FfiBridge.ffiProblemsWithTypes goName backendMod.dataDecls source.decls foreigns of
-      [] -> pure unit
-      problems -> throwError (error ("FFI error in module " <> moduleName <> " (" <> ffiPath <> "):\n" <> String.joinWith "\n" problems))
+    Just source -> do
+      case FfiBridge.ffiProblemsWithTypes goName backendMod.dataDecls source.decls foreigns of
+        [] -> pure unit
+        problems -> throwError (error ("FFI error in module " <> moduleName <> " (" <> ffiPath <> "):\n" <> String.joinWith "\n" problems))
+      warnFfiAny <- liftEffect (Process.lookupEnv "GOPURS_WARN_FFI_ANY")
+      when (warnFfiAny == Just "1") $
+        for_ (FfiBridge.ffiAnyWarningsWithTypes goName backendMod.dataDecls source.decls foreigns) \warning ->
+          liftEffect $ Diagnostics.log ("FFI warning in module " <> moduleName <> " (" <> ffiPath <> "): " <> warning)
     Nothing -> pure unit
 
   let

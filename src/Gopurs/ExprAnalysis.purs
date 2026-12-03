@@ -144,8 +144,20 @@ executeIfOpaque expr goExpr =
     -- The final Unit is inert: an immediately executed application can consume
     -- it in the same runtime call. Saved actions retain their normal closure.
     case goExpr of
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ fnLit@(GoFuncBlock params _ _) ]
+        | Array.length params == 1 -> GoCall fnLit [ unit ]
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ fnLit@(GoFuncLit params _ _ _) ]
+        | Array.length params == 1 -> GoCall fnLit [ unit ]
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2") [ fnLit@(GoFuncBlock params _ _) ], arg ]
+        | Array.length params == 2 -> GoCall fnLit [ arg, unit ]
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2") [ fnLit@(GoFuncLit params _ _ _) ], arg ]
+        | Array.length params == 2 -> GoCall fnLit [ arg, unit ]
       GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ fn, arg ] ->
         GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ fn, arg, unit ]
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ GoCall (GoSelector (GoVar "gopurs_runtime") "Func3") [ fnLit@(GoFuncBlock params _ _) ], arg1, arg2 ]
+        | Array.length params == 3 -> GoCall fnLit [ arg1, arg2, unit ]
+      GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ GoCall (GoSelector (GoVar "gopurs_runtime") "Func3") [ fnLit@(GoFuncLit params _ _ _) ], arg1, arg2 ]
+        | Array.length params == 3 -> GoCall fnLit [ arg1, arg2, unit ]
       GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2") [ fn, arg1, arg2 ] ->
         GoCall (GoSelector (GoVar "gopurs_runtime") "Apply3") [ fn, arg1, arg2, unit ]
       _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ goExpr, unit ]

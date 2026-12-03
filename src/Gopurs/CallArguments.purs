@@ -111,9 +111,24 @@ applyBoxed fExpr argExprs =
   let len = Array.length argExprs
   in
     if len == 0 then fExpr
-    else if len == 1 then GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ fExpr, fromMaybe (rawGo "nil") (Array.index argExprs 0) ]
-    else if len <= 10 then GoCall (GoSelector (GoVar "gopurs_runtime") ("Apply" <> show len)) (Array.cons fExpr argExprs)
-    else applyBoxed (applyBoxed fExpr (Array.take 10 argExprs)) (Array.drop 10 argExprs)
+    else case unwrapImmediateFunc fExpr len of
+      Just fnLit -> GoCall fnLit argExprs
+      Nothing ->
+        if len == 1 then GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ fExpr, fromMaybe (rawGo "nil") (Array.index argExprs 0) ]
+        else if len <= 10 then GoCall (GoSelector (GoVar "gopurs_runtime") ("Apply" <> show len)) (Array.cons fExpr argExprs)
+        else applyBoxed (applyBoxed fExpr (Array.take 10 argExprs)) (Array.drop 10 argExprs)
+
+unwrapImmediateFunc :: GoExpr -> Int -> Maybe GoExpr
+unwrapImmediateFunc expr arity = case expr of
+  GoCall (GoSelector (GoVar "gopurs_runtime") fnTag) [ fnLit@(GoFuncBlock params _ _) ]
+    | fnTag == funcTagForArity arity && Array.length params == arity -> Just fnLit
+  GoCall (GoSelector (GoVar "gopurs_runtime") fnTag) [ fnLit@(GoFuncLit params _ _ _) ]
+    | fnTag == funcTagForArity arity && Array.length params == arity -> Just fnLit
+  _ -> Nothing
+
+funcTagForArity :: Int -> String
+funcTagForArity 1 = "Func"
+funcTagForArity n = "Func" <> show n
 
 -- TAST-gated inline fast path for `(countedIter) (\x -> x + delta) seed`.
 -- Callers must prove via FunctionFusion.isIntEndoIteratorCall that the callee

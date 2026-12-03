@@ -4827,6 +4827,12 @@ func STArrayUnsafeThaw(xs Value) Value {
 			return wrapSTArray(&STArray{Kind: stArrayFloats})
 		}
 		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: Float64Slice(xs)})
+	case TypeArray:
+		s := ValueSlice(xs)
+		if len(s) == 0 {
+			return wrapSTArray(&STArray{})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayVals, Vals: s[:len(s):len(s)]})
 	default:
 		return STArrayThaw(xs)
 	}
@@ -5435,9 +5441,7 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 	}
 	// Keep integer STArrays unboxed when inserting integer arrays or empty arrays.
 	if st.Kind == stArrayInt32s || st.Kind == stArrayInts {
-		xsEmpty := (xs.Type == TypeArray && xs.IntVal == 0) ||
-			(xs.Type == TypeIntArray && xs.IntVal == 0) ||
-			(xs.Type == TypeInt32Array && xs.IntVal == 0)
+		xsEmpty := ArrayLength(xs) == 0
 		if xsEmpty || xs.Type == TypeInt32Array || xs.Type == TypeIntArray {
 			if st.Kind == stArrayInt32s {
 				canStay32 := xsEmpty || xs.Type == TypeInt32Array

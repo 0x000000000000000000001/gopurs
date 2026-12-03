@@ -20,23 +20,57 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 canonicalContainerArguments :: PointerAdtPaths -> Set.Set String -> Set.Set String -> String -> Array ExprType -> Array GoType -> Array GoType
 canonicalContainerArguments paths enums elided name args mapped =
   if Array.length args /= Array.length mapped then mapped
-  else if sharedPair name args || deepReboxTuple name mapped then map (const TypeValue) mapped
+  else if sharedPair name args || deepReboxTuple name mapped || nestedBoxedList name mapped then map (const TypeValue) mapped
   else case args of
     [ element ] | name == "Data.List.Types.List" && pointer name 1 -> case applied element [] of
       Just pair | sharedPair pair.name pair.args -> map (const TypeValue) mapped
       _ -> mapped
     _ -> mapped
   where
-  -- A Tuple carrying a typed native slice of structs/records triggers O(N)
-  -- deep-copy Rebox loops on every Value boundary. Share boxed Value slots
-  -- while keeping primitive arrays ([]int64, []string, []float64) native.
+  -- A Tuple carrying a deep-reboxing payload (typed slice of structs/records,
+  -- or a nested/array-bearing record such as CST SourceToken) triggers O(N) or
+  -- multi-allocation Rebox loops on every Value boundary. Likewise a Tuple
+  -- whose slots are already boxed (Value / []Value) avoids repeated
+  -- heap-allocating Rebox pairs at polymorphic boundaries (e.g. Writer Array).
+  -- Keep flat scalar records and primitive/scalar tuples native.
   deepReboxTuple fullName goArgs = fullName == "Data.Tuple.Tuple"
     && pointer fullName 2
-    && Array.any isDeepReboxArray goArgs
+    && not (Array.any hasGenericParam goArgs)
+    && (Array.any isDeepReboxPayload goArgs || allBoxedArrayTuple goArgs)
 
-  isDeepReboxArray = case _ of
+  isDeepReboxPayload = case _ of
     TypeNativeArray (TypeStructPointer _) -> true
     TypeNativeArray (TypeRecord _) -> true
+    TypeRecord fields -> Array.any (\(Tuple _ fieldTy) -> isCompositeRecordField fieldTy) fields
+    _ -> false
+
+  isCompositeRecordField = case _ of
+    TypeRecord _ -> true
+    TypeNativeArray _ -> true
+    _ -> false
+
+  allBoxedArrayTuple goArgs =
+    Array.any (_ == TypeNativeArray TypeValue) goArgs
+      && Array.all (\ty -> ty == TypeValue || ty == TypeNativeArray TypeValue) goArgs
+
+  -- A List whose elements are already boxed Cons[Value] pointers otherwise
+  -- triggers O(N) outer-list Rebox copies at polymorphic Data.List boundaries
+  -- (e.g. Dodo.Internal.Buffer), while List (List Int) stays native.
+  nestedBoxedList fullName goArgs = fullName == "Data.List.Types.List"
+    && pointer fullName 1
+    && case goArgs of
+      [ TypeStructPointer { fullName: "Data.List.Types.List", typeArgs: [ TypeValue ] } ] -> true
+      _ -> false
+
+  hasGenericParam = case _ of
+    TypeGenericParam _ -> true
+    TypeStructPointer { typeArgs } -> Array.any hasGenericParam typeArgs
+    TypeRecord fields -> Array.any (\(Tuple _ t) -> hasGenericParam t) fields
+    TypePointer inner -> hasGenericParam inner
+    TypeNativeArray inner -> hasGenericParam inner
+    TypeFunc argTypes ret -> Array.any hasGenericParam argTypes || hasGenericParam ret
+    TypeResults types -> Array.any hasGenericParam types
+    TypeStructValue _ fields -> Array.any hasGenericParam fields
     _ -> false
   pointer fullName arity = case Map.lookup fullName paths of
     Just info | info.arity == arity ->

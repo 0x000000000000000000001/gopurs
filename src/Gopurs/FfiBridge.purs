@@ -4,6 +4,8 @@ module Gopurs.FfiBridge
   , ffiFunctionInfos
   , ffiProblems
   , ffiProblemsWithTypes
+  , ffiAnyWarnings
+  , ffiAnyWarningsWithTypes
   , ffiValueWorkers
   ) where
 
@@ -21,9 +23,9 @@ import Gopurs.FfiBridge.ImmediateEffects as ImmediateEffects
 import Gopurs.FfiBridge.Render as Render
 import Gopurs.FfiBridge.Signatures (NativeCandidate)
 import Gopurs.FfiBridge.Signatures as Signatures
-import Gopurs.FfiTypes (FfiDecl)
+import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
 import Gopurs.GoTypes (printExprType)
-import Gopurs.FfiBridge.TypeSupport (printTypeNode, resolveNewtype)
+import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, instantiateDeclaration, isUncurriedFunction, printTypeNode, resolveNewtype, tastForArity)
 import Gopurs.GoAst (capitalize, sanitizeName)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..), Ident(..))
 
@@ -123,3 +125,103 @@ ffiProblems modName decls = Array.mapMaybe \(Tuple (Ident name) tast) -> do
 
 ffiProblemsWithTypes :: String -> Array DataDecl -> Array FfiDecl -> Array (Tuple Ident (Maybe ExprType)) -> Array String
 ffiProblemsWithTypes modName dataDecls decls = ffiProblems modName decls <<< map (map (map (resolveNewtype dataDecls)))
+
+-- Opt-in diagnostic (GOPURS_WARN_FFI_ANY=1): warn when a Go FFI function maps
+-- a polymorphic TAST type variable (or Array of one) to Go `any`/`interface{}`
+-- instead of `gopurs_runtime.Value` or a Go type parameter `[T any]`.
+ffiAnyWarnings :: String -> Array FfiDecl -> Array (Tuple Ident (Maybe ExprType)) -> Array String
+ffiAnyWarnings modName decls = Array.concatMap \(Tuple (Ident name) mbTast) ->
+  case Signatures.matchDeclaration modName decls name, mbTast of
+    Just rawDecl, Just tast | not rawDecl.isVar ->
+      let
+        d = instantiateDeclaration rawDecl
+        arity = Array.length d.args
+        callTast = if arity == 0 then Just tast else tastForArity arity tast
+        argIssues = Array.concat $ Array.mapWithIndex
+          (\i goArg -> case callTast >>= (\t -> getTastArgType t i) of
+            Just tastArg -> findAnyTypeVarIssues ("argument " <> show (i + 1)) goArg tastArg
+            Nothing -> [])
+          d.args
+        retIssues = case d.ret, callTast >>= getTastReturnType of
+          Just goRet, Just tastRet -> findAnyTypeVarIssues "result" goRet (unwrapReturnEffect goRet tastRet)
+          _, _ -> []
+        issues = argIssues <> retIssues
+      in
+        if Array.null issues then []
+        else
+          [ name <> " at " <> show d.line <> ":" <> show d.column
+              <> " uses Go any/interface{} for polymorphic TAST type variable(s) ("
+              <> String.joinWith ", " issues
+              <> "); prefer gopurs_runtime.Value or a Go type parameter [T any] to avoid runtime.convT boxing."
+          ]
+    _, _ -> []
+
+ffiAnyWarningsWithTypes :: String -> Array DataDecl -> Array FfiDecl -> Array (Tuple Ident (Maybe ExprType)) -> Array String
+ffiAnyWarningsWithTypes modName dataDecls decls =
+  ffiAnyWarnings modName decls <<< map (map (map (resolveNewtype dataDecls)))
+
+isAnyTypeNode :: TypeNode -> Boolean
+isAnyTypeNode = case _ of
+  TNamed "any" -> true
+  TNamed "interface{}" -> true
+  TInterface "any" -> true
+  TInterface "interface{}" -> true
+  _ -> false
+
+stripQuantifiers :: ExprType -> ExprType
+stripQuantifiers = case _ of
+  ForAll _ body -> stripQuantifiers body
+  ConstrainedType _ body -> stripQuantifiers body
+  other -> other
+
+unwrapEffectResult :: ExprType -> Maybe ExprType
+unwrapEffectResult ty = case stripQuantifiers ty of
+  ADT "Effect.Effect" _ [ inner ] -> Just inner
+  ADT "Control.Monad.ST.Internal.ST" _ [ _, inner ] -> Just inner
+  ADT "Effect.Aff.Aff" _ [ inner ] -> Just inner
+  TypeApp (ADT "Effect.Effect" _ []) [ inner ] -> Just inner
+  TypeApp (TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _ ]) [ inner ] -> Just inner
+  TypeApp (ADT "Control.Monad.ST.Internal.ST" _ [ _ ]) [ inner ] -> Just inner
+  TypeApp (ADT "Effect.Aff.Aff" _ []) [ inner ] -> Just inner
+  _ -> Nothing
+
+unwrapReturnEffect :: TypeNode -> ExprType -> ExprType
+unwrapReturnEffect goRet tastRet = case goRet of
+  TFunc [] (Just _) -> tastRet
+  _ -> case unwrapEffectResult tastRet of
+    Just inner -> inner
+    Nothing -> tastRet
+
+findAnyTypeVarIssues :: String -> TypeNode -> ExprType -> Array String
+findAnyTypeVarIssues label goType tastType = case goType, stripQuantifiers tastType of
+  goT, TypeVar v | isAnyTypeNode goT ->
+    [ label <> " (" <> printTypeNode goT <> " for " <> v <> ")" ]
+  TArray elem, Array inner | isAnyTypeNode elem -> case stripQuantifiers inner of
+    TypeVar v -> [ label <> " (" <> printTypeNode goType <> " for Array " <> v <> ")" ]
+    _ -> []
+  TArray elem, TypeApp (ADT "Prim.Array" _ []) [ inner ] | isAnyTypeNode elem -> case stripQuantifiers inner of
+    TypeVar v -> [ label <> " (" <> printTypeNode goType <> " for Array " <> v <> ")" ]
+    _ -> []
+  TFunc [] (Just innerGoRet), t -> case unwrapEffectResult t of
+    Just innerTast -> findAnyTypeVarIssues label innerGoRet innerTast
+    Nothing -> []
+  TFunc cbArgs cbRet, t | isFunctionTast t ->
+    let
+      cbArity = Array.length cbArgs
+      cbTast = if cbArity == 0 then Just t else tastForArity cbArity t
+      argIssues = Array.concat $ Array.mapWithIndex
+        (\i cbArg -> case cbTast >>= (\ct -> getTastArgType ct i) of
+          Just ctArg -> findAnyTypeVarIssues (label <> " callback argument " <> show (i + 1)) cbArg ctArg
+          Nothing -> [])
+        cbArgs
+      retIssues = case cbRet, cbTast >>= getTastReturnType of
+        Just r, Just ctRet -> findAnyTypeVarIssues (label <> " callback result") r (unwrapReturnEffect r ctRet)
+        _, _ -> []
+    in
+      argIssues <> retIssues
+  _, _ -> []
+  where
+  isFunctionTast = case _ of
+    Func _ _ -> true
+    ADT name _ _ -> isUncurriedFunction name
+    _ -> false
