@@ -32,7 +32,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Compilation
 
-**Faster end-to-end than `purs → JS` as you know it — in both `--dev` and Release. (Even with its additional compilation steps.)**
+**Faster end-to-end than `purs → JS` as you know it, in both `--dev` and Release. (Even with its additional compilation steps.)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg">
