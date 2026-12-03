@@ -1353,26 +1353,24 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 	seenUnsafe := map[string]bool{}
 	frontier := c1c.UnsafeFFISymbols(collectActiveSummaries())
 	for len(frontier) > 0 {
-		var newTokens [][]byte
+		var newSyms []string
 		for _, sym := range frontier {
 			if !seenUnsafe[sym] {
 				seenUnsafe[sym] = true
-				newTokens = append(newTokens, []byte(sym))
+				newSyms = append(newSyms, sym)
 			}
 		}
-		if len(newTokens) == 0 {
+		if len(newSyms) == 0 {
 			break
 		}
+		matcher := newFFITokenMatcher(newSyms)
 		matched := make([]bool, len(genFiles))
 		_ = boundedEach(len(genFiles), func(i int) error {
 			if genParsed[i] || len(genRaw[i]) == 0 {
 				return nil
 			}
-			for _, tok := range newTokens {
-				if bytes.Contains(genRaw[i], tok) {
-					matched[i] = true
-					return nil
-				}
+			if matcher.matches(genRaw[i]) {
+				matched[i] = true
 			}
 			return nil
 		})
@@ -1407,6 +1405,105 @@ func validateSessionFFI(stage string, state buildSession, entries []string) erro
 	}
 	saveFastValidateSessionFFI(cacheRoot, entries, ffiFiles, genFiles, true, allSummaries, genSummaries, roots)
 	return nil
+}
+
+var ffiIdentClass = func() [256]uint8 {
+	var t [256]uint8
+	for c := 'a'; c <= 'z'; c++ {
+		t[c] = 1
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		t[c] = 1
+	}
+	t['_'] = 1
+	for c := '0'; c <= '9'; c++ {
+		t[c] = 2
+	}
+	return t
+}()
+
+type ffiTokenMatcher struct {
+	want      map[string]struct{}
+	firstByte [256]bool
+	minLen    int
+	maxLen    int
+	raw       [][]byte
+}
+
+func isASCIIIdentToken(s string) bool {
+	if len(s) == 0 || ffiIdentClass[s[0]] != 1 {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if ffiIdentClass[s[i]] == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func newFFITokenMatcher(symbols []string) ffiTokenMatcher {
+	m := ffiTokenMatcher{minLen: 1<<30 - 1}
+	for _, sym := range symbols {
+		if isASCIIIdentToken(sym) {
+			if m.want == nil {
+				m.want = make(map[string]struct{}, len(symbols))
+			}
+			m.want[sym] = struct{}{}
+			m.firstByte[sym[0]] = true
+			if len(sym) < m.minLen {
+				m.minLen = len(sym)
+			}
+			if len(sym) > m.maxLen {
+				m.maxLen = len(sym)
+			}
+		} else if sym != "" {
+			m.raw = append(m.raw, []byte(sym))
+		}
+	}
+	return m
+}
+
+func (m *ffiTokenMatcher) matches(src []byte) bool {
+	if len(m.want) > 0 {
+		// For 1-2 tokens, SIMD-accelerated bytes.Index beats byte-by-byte scanning.
+		if len(m.want) <= 2 {
+			for sym := range m.want {
+				if bytes.Contains(src, []byte(sym)) {
+					return true
+				}
+			}
+		} else {
+			n := len(src)
+			minLen, maxLen := m.minLen, m.maxLen
+			for i := 0; i < n; {
+				b := src[i]
+				if ffiIdentClass[b] == 1 {
+					start := i
+					i++
+					for i < n && ffiIdentClass[src[i]] != 0 {
+						i++
+					}
+					if m.firstByte[b] {
+						tokLen := i - start
+						if tokLen >= minLen && tokLen <= maxLen {
+							if _, ok := m.want[string(src[start:i])]; ok {
+								return true
+							}
+						}
+					}
+				} else {
+					i++
+				}
+			}
+		}
+	}
+	for _, tok := range m.raw {
+		if bytes.Contains(src, tok) {
+			return true
+		}
+	}
+	return false
 }
 
 func publishSession(stage string, state buildSession, req SessionRequest, result *SessionResponse) error {

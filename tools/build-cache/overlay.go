@@ -1047,12 +1047,13 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 				for _, file := range snapshot.sources {
 					count += strings.Count(file.source, marker)
 				}
-				if count > 1 {
+				if count >= 1 {
 					index, indexErr := loadOverlayIndexForSource(previousResult, snapshot.sources, overlayPackage, changed.Path)
 					if indexErr != nil {
 						return nil, "published bundles are not reusable", nil
 					}
-					if len(index.sections[changed.Path]) > 1 {
+					secs := index.sections[changed.Path]
+					if len(secs) > 1 || (len(secs) == 1 && len(secs[0].bundle.sections) == 1) {
 						return preparePackageSectionsProven(stage, state, entries, request, previous, previousResult, index, changed, literals)
 					}
 				}
@@ -1063,8 +1064,11 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	if err != nil {
 		return nil, "published bundles are not reusable", nil
 	}
-	if overlay == nil && len(index.sections[changed.Path]) > 1 {
-		return preparePackageSections(stage, state, entries, request, previous, previousResult, index, changed)
+	if overlay == nil {
+		secs := index.sections[changed.Path]
+		if len(secs) > 1 || (len(secs) == 1 && len(secs[0].bundle.sections) == 1) {
+			return preparePackageSections(stage, state, entries, request, previous, previousResult, index, changed)
+		}
 	}
 	reference, originalPackage, err := index.activeSection(changed.Path, previousResult, overlay, entries)
 	if err != nil {

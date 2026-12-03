@@ -31,10 +31,11 @@ type callbackWorker struct {
 }
 
 type callbackSource struct {
-	source  string
-	file    *ast.File
-	fset    *token.FileSet
-	runtime string
+	source     string
+	file       *ast.File
+	fset       *token.FileSet
+	runtime    string
+	topAliases map[*ast.Object]*ast.TypeSpec
 }
 
 func (s *callbackSource) offset(pos token.Pos) int { return s.fset.Position(pos).Offset }
@@ -138,12 +139,22 @@ func (s *callbackSource) callText(name string, args []ast.Expr) string {
 }
 
 // Matching printed signatures is sound only for compiler-native structural
-// types: local aliases and type parameters can have the same spelling while
-// denoting different Go types in the worker and the callback's lexical scope.
-func callbackClosedType(typ ast.Expr) bool {
+// types and top-level non-generic type aliases to them: local aliases and type
+// parameters can have the same spelling while denoting different Go types in
+// the worker and the callback's lexical scope.
+func (s *callbackSource) closedType(typ ast.Expr, visited map[*ast.Object]bool) bool {
 	switch ty := typ.(type) {
 	case *ast.Ident:
 		if ty.Obj != nil {
+			if spec := s.topAliases[ty.Obj]; spec != nil && !visited[ty.Obj] && !strings.Contains(s.original(spec.Type), "/*gopurs:record-") {
+				if visited == nil {
+					visited = map[*ast.Object]bool{}
+				}
+				visited[ty.Obj] = true
+				ok := s.closedType(spec.Type, visited)
+				delete(visited, ty.Obj)
+				return ok
+			}
 			return false
 		}
 		switch ty.Name {
@@ -154,12 +165,12 @@ func callbackClosedType(typ ast.Expr) bool {
 		id := callbackIdent(ty.X)
 		return id != nil && id.Obj == nil
 	case *ast.StarExpr:
-		return callbackClosedType(ty.X)
+		return s.closedType(ty.X, visited)
 	case *ast.ArrayType:
-		return ty.Len == nil && callbackClosedType(ty.Elt)
+		return ty.Len == nil && s.closedType(ty.Elt, visited)
 	case *ast.StructType:
 		for _, field := range ty.Fields.List {
-			if len(field.Names) != 1 || field.Tag != nil || !callbackClosedType(field.Type) {
+			if len(field.Names) != 1 || field.Tag != nil || !s.closedType(field.Type, visited) {
 				return false
 			}
 		}
@@ -170,20 +181,20 @@ func callbackClosedType(typ ast.Expr) bool {
 		}
 		for _, fields := range []*ast.FieldList{ty.Params, ty.Results} {
 			for _, field := range callbackFields(fields) {
-				if len(field.Names) > 1 || !callbackClosedType(field.Type) {
+				if len(field.Names) > 1 || !s.closedType(field.Type, visited) {
 					return false
 				}
 			}
 		}
 		return true
 	case *ast.IndexExpr:
-		return callbackClosedType(ty.X) && callbackClosedType(ty.Index)
+		return s.closedType(ty.X, visited) && s.closedType(ty.Index, visited)
 	case *ast.IndexListExpr:
-		if !callbackClosedType(ty.X) {
+		if !s.closedType(ty.X, visited) {
 			return false
 		}
 		for _, argument := range ty.Indices {
-			if !callbackClosedType(argument) {
+			if !s.closedType(argument, visited) {
 				return false
 			}
 		}
@@ -216,7 +227,7 @@ func (s *callbackSource) dispatcher(call *ast.CallExpr, aliases map[*ast.Object]
 	}
 	nativeType, ok := parameters[0].Type.(*ast.FuncType)
 	boolean := callbackIdent(parameters[1].Type)
-	if !ok || boolean == nil || boolean.Name != "bool" || boolean.Obj != nil || !s.valueResult(nativeType.Results) || !callbackClosedType(nativeType) || len(nativeType.Params.List) < 1 || len(nativeType.Params.List) > 5 {
+	if !ok || boolean == nil || boolean.Name != "bool" || boolean.Obj != nil || !s.valueResult(nativeType.Results) || !s.closedType(nativeType, nil) || len(nativeType.Params.List) < 1 || len(nativeType.Params.List) > 5 {
 		return nil, nil
 	}
 	data, ok := call.Args[0].(*ast.CallExpr)
@@ -483,7 +494,7 @@ func (s *callbackSource) nativeArgument(expr ast.Expr, worker *callbackWorker) *
 		return nil
 	}
 	native, ok := call.Args[1].(*ast.FuncLit)
-	if !ok || !callbackClosedType(native.Type) || s.functionType(native.Type) != s.functionType(worker.callback) {
+	if !ok || !s.closedType(native.Type, nil) || s.functionType(native.Type) != s.functionType(worker.callback) {
 		return nil
 	}
 	return native
@@ -508,7 +519,18 @@ func OptimizeNativeCallbacks(source string) (string, error) {
 }
 
 func optimizeNativeCallbacksParsed(source string, set *token.FileSet, file *ast.File) (string, error) {
-	s := callbackSource{source: source, file: file, fset: set}
+	s := callbackSource{source: source, file: file, fset: set, topAliases: map[*ast.Object]*ast.TypeSpec{}}
+	for _, declaration := range file.Decls {
+		gd, ok := declaration.(*ast.GenDecl)
+		if !ok || gd.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			if ts, ok := spec.(*ast.TypeSpec); ok && ts.Assign.IsValid() && ts.TypeParams == nil && ts.Name != nil && ts.Name.Obj != nil {
+				s.topAliases[ts.Name.Obj] = ts
+			}
+		}
+	}
 	for _, imported := range file.Imports {
 		path, _ := strconv.Unquote(imported.Path.Value)
 		if path == "gopurs/output/gopurs_runtime" {

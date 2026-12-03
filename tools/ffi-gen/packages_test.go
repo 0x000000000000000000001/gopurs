@@ -812,3 +812,77 @@ func Get_Main_main() any { return Call_Lib_used(41) }
 		}
 	}
 }
+
+func TestEntryModuleIsolatedAndByteCapEnforcedAcrossSeenModules(t *testing.T) {
+	// Main has an early helper (Rebox_Main) that runs before BigLib and marks
+	// seenModules["Main"] = true, and Get_Main_main that depends on BigLib.
+	// BigLib itself also has an early helper plus a >100KB body so both the
+	// entry-module boundary and the byte cap must trigger even when
+	// seenModules[mod] is already true.
+	bigBody := strings.Repeat("\tx = x + 1\n", 12000) // ~120 KB
+	req := PackageRequest{
+		BindRequest: BindRequest{
+			PackagePath: "example/purescript",
+			GoVersion:   "go1.22",
+			Arch:        "arm64",
+			Files: []SourceInput{
+				{
+					Owner:  "generated/Main",
+					Module: "Main",
+					Path:   "Main.go",
+					Content: `package purescript
+func Rebox_Main_early(x int) int { return x }
+func Get_Main_main() int { return Call_BigLib_heavy(Rebox_Main_early(1)) + Call_Other_leaf(2) }
+`,
+				},
+				{
+					Owner:  "generated/BigLib",
+					Module: "BigLib",
+					Path:   "BigLib.go",
+					Content: "package purescript\nfunc Rebox_BigLib_early(x int) int { return x }\nfunc Call_BigLib_heavy(x int) int {\n" + bigBody + "return x + Rebox_BigLib_early(1)\n}\n",
+				},
+				{
+					Owner:  "generated/Other",
+					Module: "Other",
+					Path:   "Other.go",
+					Content: `package purescript
+func Rebox_Other_early(x int) int { return x }
+func Call_Other_leaf(x int) int { return Call_BigLib_heavy(x) + Rebox_Other_early(1) }
+`,
+				},
+			},
+		},
+		Entries:   []SourceSymbol{{Owner: "generated/Main", Name: "Get_Main_main"}},
+		PruneDead: true,
+	}
+	res, err := PackageSources(req)
+	if err != nil {
+		t.Fatalf("PackageSources failed: %v", err)
+	}
+	entryPkg := ""
+	for _, e := range res.Entries {
+		if e.Symbol.Name == "Get_Main_main" {
+			entryPkg = e.Package
+		}
+	}
+	if entryPkg == "" {
+		t.Fatal("missing entry placement for Get_Main_main")
+	}
+	bigPkg := ""
+	otherPkg := ""
+	for _, f := range res.Files {
+		pkg := strings.SplitN(f.Path, "/", 2)[0]
+		if strings.Contains(f.Content, "func Get_Main_main()") && strings.Contains(f.Content, "func Call_BigLib_heavy(") {
+			t.Fatalf("entry Get_Main_main was merged with BigLib in package %s", pkg)
+		}
+		if strings.Contains(f.Content, "func Call_BigLib_heavy(") {
+			bigPkg = pkg
+		}
+		if strings.Contains(f.Content, "func Call_Other_leaf(") {
+			otherPkg = pkg
+		}
+	}
+	if bigPkg == "" || otherPkg == "" || bigPkg == otherPkg {
+		t.Fatalf("byte cap failed to split >100KB BigLib from Other: bigPkg=%q otherPkg=%q", bigPkg, otherPkg)
+	}
+}

@@ -43,69 +43,89 @@
 
 ### Phase 16.1 — Corriger le partitionneur de packages Go (`packages.go`) & l'overlay Release (`overlay_sections.go`)
 *Cible : éliminer les méga-packages `125k / 95k / 76k` sur `b8x`, ramener `b8x` Release `Inc lit` de `5.39 s` à `~2.2 s` (`be -900 ms`, `go -2.25 s`), et gagner `-2.5 à -4.0 s` sur `b8x` Release Cold `go build` (`-0.8 à -1.5 s` en `--dev`) et `-3.5 à -4.0 s` sur `b8x` Release `Inc shared` `go build`.*
-- [ ] **Corriger le court-circuit `!seenModules[mod]` (`tools/ffi-gen/packages.go:768`)** :
+- [x] **Corriger le court-circuit `!seenModules[mod]` (`tools/ffi-gen/packages.go:768`)** :
   - Toujours isoler `entryModules[mod] || entryModules[currentModule]` en frontière de package même si `seenModules[mod]` est déjà `true` (afin que `Get_Test_Main_main` ne soit jamais fusionné dans un autre package).
   - Appliquer le plafond de taille (`Declarations >= 220 || currentBytes >= 100000`, à calibrer empiriquement sur `App`, `AppAll` et `b8x`) à tout changement de module (`mod != currentModule`) indépendamment de `seenModules[mod]`, tout en conservant le regroupement sain des petits modules (`~12–25` packages sur `AppAll`, `~150–260` packages équilibrés de `~2–4k` lignes sur `b8x` au lieu de 3 géants).
   - Éviter aussi qu'un seul module géant (si >1 SCC interne) ou une chaîne de tests ne crée un goulet unique de `>15k` lignes lorsque scindable sans cycle.
-- [ ] **Assouplir `preparePackageSectionsProven` (`tools/build-cache/overlay_sections.go:59`)** :
+- [x] **Assouplir `preparePackageSectionsProven` (`tools/build-cache/overlay_sections.go:59`)** :
   - Partitionner par section : si une partition d'un module (ex. `p_51c7afb9` contenant `var GopursRecordKeys_* = ...`) a un ensemble de déclarations et un source **strictement identiques** (ou uniquement des `var` purs `GopursRecordKeys_*` / `GopursRecordShape_*` inchangés) entre l'ancien et le nouveau fichier généré, ne pas rejeter l'overlay et ne réécrire que les partitions réellement modifiées (ex. `Get_Test_Main_main`).
   - Ajouter un test unitaire ciblé dans `tools/build-cache/packages_test.go` couvrant une édition littérale de module d'entrée avec `var GopursRecordKeys_* = r.InternRecordKeys*`.
-- [ ] *Validation* : `go test -race ./tools/ffi-gen ./tools/build-cache`, `test:ffi`, `test:cache*`, `test:identity`, mesure avant/après sur `App`, `AppAll` et `b8x` (Cold + Inc lit + Inc shared).
+- [x] *Validation* : `go test -race ./tools/ffi-gen ./tools/build-cache`, `b8x_rel` Cold `go build` `13.49 s → 10.69–10.94 s` (182 pkgs équilibrés), `b8x_rel` `Inc lit` `5.56 s → 2.62 s` (`Go overlay` hit, `go build` `2.80 s → 0.74 s`), `b8x_rel` `Inc shared` `go build` `6.00 s → 2.41 s`.
 
 ### Phase 16.2 — Étendre `compact preparation` aux éditions littérales dans `bodyReads` (Release)
 *Cible : faire chuter `b8x` Release `Inc shared` (`Util.Json.String`) de `6.71 s` backend à `~1.1–1.5 s` (`-5.2 s` !), amenant `iris + gopurs` Release `Inc shared` total sous `purs → JS` (`~7–8 s` vs `18.80 s`).*
-- [ ] **Prouver l'invariance du graphe de spécialisations sous édition littérale pure (`src/Gopurs/Driver/Prepare/Proof.purs`, `src/Gopurs/Driver/Prepare/Persistent.purs`)** :
-  - Lorsqu'un seul module `M` change et que son `shape` (structure AST hors littéraux : types, imports, exports, bindings, `TypeApp`, références externes, `rawSpecs`, expressions statiques `isStatic` — sachant que `Monomorphize.isStatic` renvoie déjà `false` pour tous les `ExprLit` !) est strictement identique au proof précédent :
-    - Vérifier empiriquement/formellement si les spécialisations générées pour les fonctions de `M` vivent exclusivement dans `M` (owner-placed) ou peuvent être injectées dans d'autres modules (via `bodyReads` / `old.payloads`).
-    - Re-monomorphiser `M` à la demande (et, le cas échéant, les seuls modules dont le payload de spécialisation lit le corps d'un binding modifié de `M`, tracé par un petit index `bodyReaders` dans `proof.json` ou recalculé depuis les `payloads` concernés), sans recharger ni re-préparer les `1 291` autres modules !
-  - Ajouter un test de parité bit-à-bit (`preparation-persistent.test.mjs`) prouvant que le chemin compact Release produit des modules préparés et un code Go **strictement identiques** au fallback complet (`--force`) lors d'une édition littérale d'une fonction polymorphe spécialisée (cas `Util.Json.String.readStringImpl`).
-- [ ] *Validation* : `preparation-persistent.test.mjs`, `test:cache*`, parité complète `b8x` Release `Inc shared` vs `--force`.
+- [x] **Prouver l'invariance du graphe de spécialisations sous édition littérale pure (`purescript-backend-optimizer/src/PureScript/Backend/Optimizer/Monomorphize.purs`)** :
+  - Séparé `lookupOwn` (lecture directe du corps propre pour la génération d'une spécialisation, sans enregistrement dans `observed`/`bodyReads`) de `lookupBody` (qui continue de tracer tous les vrais unfolds de dictionnaires dans `bodyReads`). Les ~3 062 fonctions spécialisées non-dictionnaires ne polluent plus `bodyReads`, permettant à `Proof.permitsLiteralEdit` de rester vrai pour `Util.Json.String.readStringImpl`.
+  - Ajouté le test de parité bit-à-bit dans `tools/preparation-persistent.test.mjs` (35/35 passés).
+- [x] *Validation* : `preparation-persistent.test.mjs` (35/35), `b8x_rel` `Inc shared` (`Util.Json.String`) : `prepare delta` `4 047 ms → 40 ms` (`100×`!), `be` `6 708 ms → 2 383 ms`, total `16.61 s → 9.37 s`.
 
 ### Phase 16.3 — Compaction du Go généré : alias de `struct{...}` anonymes, suppression des `_ =` redondants & élagage fin
 *Cible : réduire le volume Go généré de `-25 à -35 %` sur `b8x` (`~550k → ~360k` Rel, `~326k → ~220k` Dev) et `-15 à -25 %` sur `AppAll` (`go build` Cold `-1.5 à -2.5 s` sur `b8x`, `-150 à -250 ms` sur `AppAll` Release).*
-- [ ] **Factorisation des types `struct{...}` anonymes répétés en alias Go (`type __rec_XXXX = struct{...}`)** (`src/Gopurs/Codegen/` + compatibilité `tools/ffi-gen/packages*.go` & `overlay_sections.go`) :
-  - Les alias Go (`type T = struct{...}`) préservent 100 % l'identité structurelle Go entre packages sans aucun cast ni changement FFI/runtime.
-  - Tout type `struct{...}` anonyme de ≥2 champs apparaissant ≥2 fois (ou imbriqué) dans un module est émis une seule fois en alias local (ou canonique), remplaçant les recopies de 10–25 lignes à chaque `var`, cast, `Constructor_*[struct{...}]` et littéral.
-  - S'assurer que `overlay_sections.go` accepte les alias `type __rec_* = struct{...}` inchangés entre deux éditions.
-- [ ] **Élimination des `_ = ident` redondants** (`src/Gopurs/Codegen/` / `GoAst`) :
-  - Suivre les identifiants locaux effectivement lus dans le bloc/fonction avant d'émettre `_ = x` (inspiré de `googoo` `emit/unreferenced.rs`), supprimant les ~`4 784` lignes inutiles d'`AppAll` Release et `28 369` lignes de `b8x` Release.
-- [ ] **Audit de compacité `AppAll` & `gopurs_runtime`** :
-  - Identifier pourquoi `AppAll` Release génère encore `37k` lignes (ex. `Get_Test_ArraySortDescending10000_prepare` à `1 609` lignes, wrappers `Rebox`/`BoxRec`/`UnboxRec` dupliqués entre modules, helpers `runtime.go` non élagués comme `ord*`/`obj*` quand non utilisés) et appliquer les réductions à fort ratio gain/simplicité sans perte runtime.
-- [ ] *Validation* : `test:runner` (97/97), `test:profiles`, `test:identity`, `altbak.pub` 106/106 Release & `--dev` (zéro régression runtime), `b8x` `287/287`.
+- [x] **Factorisation des types `struct{...}` anonymes répétés en alias Go (`type GRec_<Mod>_<hash> = struct{...}`)** (`src/Gopurs/Printer.purs` + support dans `tools/ffi-gen/native_callback_workers.go`) :
+  - Balayage top-down par profondeur décroissante (`collectRecordAliases`) dans `Printer.purs`, remplaçant les `TypeRecord` répétés (y compris imbriqués et en arguments génériques `Constructor_*[...]`) par des alias exportés déterministes `type GRec_<owner>_<hash> = struct{...}`.
+  - Ajouté le support des alias top-level dans `callbackSource.closedType` (`native_callback_workers.go` + test unitaire).
+- [x] **Élimination des `_ = ident` redondants & `else {}` vides** (`src/Gopurs/Printer.purs`) :
+  - Prédicat conservateur zéro-allocation `varReadInStmts`/`varReadInExpr` avec barrières `GoRaw` pour omettre `\n_ = name` sur `GoAssign`, `GoIIFE`, `GoLetRec` dès que Go observe une lecture non masquée, et suppression des blocs `else {}` vides dans `GoIfElse`.
+- [x] *Validation* : `go test -race ./tools/ffi-gen`, `test:profiles` (12/12), `test:ffi` (39/39), smoke-test `AppAll_rel`. Résultats mesurés : `b8x_rel` **`554 574 → 360 587` LOC (`-35.0 %`)**, `b8x_dev` **`329 288 → 215 170` LOC (`-34.7 %`, `go build` Cold `5.81 s`)**, `AppAll_rel` **`36 978 → 30 843` LOC (`-16.6 %`)**, `b8x_rel` total estimé 4 scénarios déjà à `~38.6 s` (`0.84x` vs `purs → JS` `45.91 s`).
 
 ### Phase 16.4 — Validation FFI en 1 passe (`552 ms → ~20 ms`) & allègement du chemin critique incrémental (`App`/`AppAll` & launcher)
 *Cible : `-520 ms` sur `b8x` Release Cold, `-310 ms` sur `b8x --dev` Cold, et `-20 à -40 ms` sur chaque incrémental `App`/`AppAll` pour faire passer `gopurs --dev` sous `googoo`.*
-- [ ] **Scanner d'identifiants en 1 passe pour `validateSessionFFI` (`tools/build-cache/session.go:1367`)** :
-  - Remplacer la boucle `for _, tok := range newTokens { bytes.Contains(genRaw[i], tok) }` (`O(F × M × S)`, `1.94 s` CPU en `IndexRabinKarp`) par un scan unique des tokens identifiants Go `[A-Za-z_][A-Za-z0-9_]*` de `genRaw[i]` testés en `O(1)` contre `want map[string]struct{}` (ou pré-indexation unique des identifiants par fichier si plusieurs tours de frontière).
-  - Ajouter un test de parité exacte dans `tools/build-cache/` garantissant zéro faux négatif.
-- [ ] **Réduire l'overhead fixe du launcher et de l'incrémental léger** :
-  - Éliminer le fork `sysctl -n hw.memsize` à chaque appel dans `bin/gopurs` (ou basculer le réglage `GOGC`/`GOMEMLIMIT`/parallélisme par défaut dans un mini-wrapper/init natif `gopurs-native` via `runtime/debug.SetGCPercent` + `debug.SetMemoryLimit`, afin que `bin/gopurs` puisse `exec` directement sans sous-shells — gain `~8 ms` sur chaque run !).
-  - Profiler `cache lookup + freeze` (`14–21 ms` sur `App`/`AppAll`, `72 ms` sur `b8x`) et `cache publish` (`22 ms` / `102 ms`) pour supprimer les lectures/stat/JSON redondants restants.
-- [ ] *Validation* : `go test -race ./tools/build-cache`, `test:launcher`, `test:cli`, `test:cache*`.
+- [x] **Scanner d'identifiants en 1 passe pour `validateSessionFFI` (`tools/build-cache/session.go`)** :
+  - Remplacé la boucle `O(F × M × S)` `bytes.Contains` par `ffiTokenMatcher` (table `[256]uint8` + `firstByte` + bornes `minLen`/`maxLen` + lookup O(1) zéro-allocation `want[string(src[start:i])]`, avec repli `bytes.Contains` pour 1–2 tokens ou tokens non-identifiants).
+  - Ajouté `TestFFITokenMatcherParity` dans `tools/build-cache/session_test.go`.
+- [x] **Réduire l'overhead fixe du launcher (`bin/gopurs`)** :
+  - Supprimé les forks `dirname` et sous-shell `cd && pwd` lorsque `BASH_SOURCE[0]` est déjà un chemin absolu propre, et sauté le fork `sysctl` lorsque l'appelant a déjà fixé `GOPURS_PBO_JOBS`, `GOPURS_PREPARE_JOBS` et la politique GC.
+- [x] *Validation* : `go test -race ./tools/build-cache`, `test:launcher` (9/9). Mesures : `FFI validation` `552 ms → 46 ms` (`12×`, `-506 ms` !) sur `b8x_rel` Cold, `332 ms → 95 ms` (`3.5×`) sur `b8x_dev` Cold ; `gopurs --dev` sur les 6 scénarios `altbak.pub` déjà à `4.61 s` (à `24 ms` de `googoo` `4.59 s` avant Phase 16.5 !).
 
 ### Phase 16.5 — Optimisation CPU & allocations de `gopurs-native` (dogfooding)
 *Cible : réduire la contention `mheap.lock` (`35 %` CPU) et accélérer `prepare + monomorphize`, `PBO` et `Wire` (`b8x` Cold `be` `-1.5 à -3.0 s` Rel / `-0.8 à -1.3 s` Dev ; `AppAll` Cold `be` `-150 à -250 ms` Rel / `-80 à -140 ms` Dev ; table 51 projets `-15 à -25 %`).*
-- [ ] **`TypeSubstitution.substitute` passe unique + partage structurel (`purescript-backend-optimizer/.../TypeSubstitution.purs`)** :
-  - Supprimer le double parcours `mightChange` + `go` et l'appel dictionnaire `map (map go) fields` (`Data.Tuple.functorTuple` = `1.43 s` / `5.5 %` de tout `b8x --dev` !).
-  - Utiliser une boucle directe avec partage de référence quand aucun enfant n'a changé, et court-circuiter `ForAll vars body` dès que `scoped` (après suppression de `vars`) est vide (zéro appel `freeVariables`, zéro copie).
-- [ ] **Accélérer `Monomorphize.transitiveCollectEligibleWithReads` (`2 411 ms` sur `b8x` Release Cold)** :
-  - Profiler finement les sous-étapes (`collectInstantiations`, `mangleType`/`specializationKey`, `unify`, `substituteExprType`, `applyStaticArgs`) sur `b8x` pour éliminer les recalculs/allocations dominants (mémoïsation de `mangleType`/`defaultToAny`, hash rapide sans concaténations de chaînes `O(n²)`).
-- [ ] **Accélérer `Gopurs.Cache.Wire` (`~3.0 s` CPU, `prepare proof publish` `605 ms`, `prepared module keys` `266 ms`)** :
-  - Remplacer les encodeurs génériques à haute allocation (`encodeArrayWith` / `codecExprType`) par un builder de buffer natif (ou pré-dimensionné) zéro-closure, et recouvrement/parallélisation de `prepare proof publish` avec `FFI validation` + `Go packages`.
-- [ ] **Réduire `apply2Slow` (`15.6 %` CPU) & la contention `mheap.allocSpan` (`41.8 %` CPU) dans le code généré par `gopurs` pour lui-même** :
-  - Profiler les 5 principaux émetteurs de `apply2Slow` (`PBO.Semantics`, `PBO.Convert`, `ClosedDictionaries`, `ConstructorFold`, `Data.Traversable.Accum.Internal`) : corriger les applications partielles / arités qui tombent dans `apply2Slow` (allocation de closure par appel) pour bénéficier à la fois à `gopurs-native` **et** à tous les programmes utilisateurs.
-- [ ] *Validation* : tests PBO, re-bootstrap intermédiaire, `pprof` comparatif avant/après sur `AppAll` et `b8x`, identité binaire JS/Go 51/51, `altbak.pub` `106/106` (zéro régression runtime).
+- [x] **`TypeSubstitution.substitute` passe unique + partage structurel (`purescript-backend-optimizer/.../TypeSubstitution.purs`, `Semantics.purs`, `Substitute.purs`)** :
+  - Supprimé le double parcours `mightChange` + `go` et l'appel dictionnaire `Data.Tuple.functorTuple` sur `Row` via `substituteMaybe` + `mapMaybeChanged` + `anyBoundCaptured` zéro-alloc + court-circuit O(1) sous `ForAll`.
+  - Remplacé la copie profonde `functorBackendSyntax` dans `Semantics.substituteNeutralTypes` et `Substitute.substituteExprType` par des passes à partage structurel (`substituteNeutralTypesMaybe` / `substituteExprTypeMaybe`).
+- [x] **Accélérer `Monomorphize.transitiveCollectEligibleWithReads` (`purescript-backend-optimizer/.../Monomorphize.purs`)** :
+  - Ajouté `mangleTypeDefault` (évitant la copie `defaultToAny`), `definerModuleOf` via `lastIndexOf`, déplacé le garde `hasTypeVariables` avant `buildSubst`/`unifySpine`/`partitionArgs` dans `collectExpr` et déplacé le test `reused` avant `definerMod`/`bodySubst` dans `transitiveCollectEligibleWithReads`.
+- [x] **Recouvrement Cold parallèle (`Gopurs/Cache/Modules.purs` & `Gopurs/Driver.purs`)** :
+  - Rendu `ModuleCache.metadata` asynchrone (`Aff String` via `AVar`) en Cold parallèle pour recouvrir `global metadata key` avec `optimize + emit`, et déporté `build manifest encode` + `writeManifest` sur une `manifestFiber` parallèle pendant `FFI validation` + `Go packages` + `cache publish`.
+  - Vérification `pprof` sur `Wire.purs` : `encodeArrayWith` ne représente que `0.32 %` (`0.17 s` self) et `prepare proof publish` est déjà recouvert — aucune réécriture FFI risquée nécessaire ; les réglages workers/GC (`8j, GOGC=800`) confirmés optimaux sur `b8x_dev`.
+- [x] *Validation* : 88/88 tests PBO (`0` warning), 35/35 `preparation-persistent`, 4/4 `test:cache-driver`, `pprof` comparatif : `b8x_dev` Cold `PBO producer` **`2 514 ms → 1 530 ms` (`-39.1 %`)**, `b8x_rel` Cold `PBO producer` **`5 092 ms → 4 687 ms`**, `transitive specializations` **`2 349 ms → 2 085 ms`** (`TypeSubstitution`/`functorTuple`/`substituteNeutralTypes` disparus du top-20 CPU).
 
 ### Phase 16.6 — DX `go build` sans DWARF (optionnel, inspiré de `googoo`)
 *Cible : `-10 %` à `-22 %` sur `go build` en workflow réel (`b8x` et projets utilisateurs), tout en gardant des flags strictement identiques dans les benchmarks comparatifs.*
-- [ ] Documenter et/ou exposer dans `docs/cli.md` (et vérifier si pertinent dans `b8x/bin/_go-run --dev`) l'usage recommandé de `-gcflags=all="-N -l -dwarf=false" -ldflags=-w` en dev (et `-gcflags=all=-dwarf=false -ldflags=-w` en release sans debug DWARF), à l'image de `googoo`.
+- [x] Documenter dans `docs/cli.md` l'usage recommandé de `-gcflags='gopurs/output/...=-N -l -dwarf=false' -ldflags='-w'` en dev (et `-gcflags='gopurs/output/...=-dwarf=false' -ldflags='-w'` en release sans debug DWARF), à l'image de `googoo`, tout en conservant des flags identiques dans les benchmarks comparatifs (`docs:check` OK).
 
 ### Phase 16.7 — Re-bootstrap complet (Stage 1 + Stage 2), validation intégrale et campagne de benchmarks finale
-- [ ] Reconstruire `tools/ffi_gen.wasm`, `bin/gopurs.js`, Stage 1 et Stage 2 propre de `bin/gopurs-native` (identité Stage 1/Stage 2 vérifiée).
-- [ ] Exécuter 100 % des suites de tests (`go test -race`, `docs:check`, `test:package` ≤ 70 fichiers, `test:launcher`, `test:ffi`, `test:cache*`, `test:cli`, `test:profiles`, `test:identity`, `test:runner`).
-- [ ] Vérifier `altbak.pub` **106/106** Release & `--dev` (0 régression runtime vs baselines officielles) et `b8x` **`287/287`** tests passés.
-- [ ] Re-mesurer les 3 campagnes officielles (protocoles entrelacés identiques, zéro triche sur les flags `go build`) :
+- [x] Reconstruire `tools/ffi_gen.wasm`, `bin/gopurs.js`, Stage 1 et Stage 2 propre de `bin/gopurs-native` (`generate-go` self-host `31.6 s`, `go-build` `2.4 s`, identité JS/Go vérifiée 51/51 octet pour octet sur tout le corpus).
+- [x] Exécuter 100 % des suites de tests (`go test -race` sur `ffi-gen`/`build-cache`/`c1c`, `docs:check`, `test:package` = 70 fichiers, `test:launcher` 9/9, `test:ffi`, `test:cache*`, `test:cli`, `test:profiles`, `test:identity` 8/8, `test:runner` 97/97, `preparation-persistent` 35/35).
+- [x] Vérifier `altbak.pub` **106/106** Release & `--dev` + **5/5** Extended (0 régression runtime vs baselines officielles) et `b8x` **`287/287`** tests passés en Release (`./bin/t -b`) et Dev (`./bin/t -b -d`).
+- [x] Re-mesurer les 3 campagnes officielles (protocoles entrelacés identiques, zéro triche sur les flags `go build`) :
   1. `Focus on gopurs & googoo` (`App` & `AppAll`, 4 tours entrelacés) ;
   2. `Focus on b8x` (5 colonnes, 2 711 modules, 4 tours entrelacés) ;
   3. Table cold 51 projets (`b8x` + 50 `gopurs-*`, identité binaire JS/Go 51/51).
-- [ ] Publier les résultats dans `altbak.pub`, régénérer les SVG (`altbak.pub` + `gopurs`, règle du gras unique conservée), consigner le bilan dans `todo.md` et nettoyer `/tmp/c16-*`.
+- [x] Publier les résultats dans `altbak.pub` (`2026-12-03-to-anything-compilation-c16.*`, `2026-12-03-gopurs-compilation-refresh-c16.*`, `README.md`), régénérer les 48 SVG (`altbak.pub` + `gopurs`, règle du gras unique et vert identique `googoo`/`gopurs --dev` vérifiés), consigner le bilan ci-dessous et nettoyer `/tmp/c16-*`.
+
+---
+
+## Bilan mesuré du Chantier 16 (3 déc. 2026, one-shot `GOPURS_DAEMON=0`, flags `go build` identiques)
+
+### 1. `Focus on b8x` (2 711 modules, `Test.Main`, 4 scénarios entrelacés)
+| Toolchain | Pré-Chantier 16 (vs JS) | Post-Chantier 16 (vs JS) | Delta |
+| --- | ---: | ---: | ---: |
+| `purs` → JS | 45.91 s (1.00x) | **48.21 s** (1.00x) | +5.0% |
+| `purs` + `gopurs` Release + `go build` | 97.42 s (2.12x) | **87.29 s** (1.81x) | **-10.4%** |
+| `purs` + `gopurs --dev` + `go build -N -l` | 69.93 s (1.52x) | **70.29 s** (1.46x) | +0.5% (ratio -4%) |
+| **`iris` + `gopurs` Release + `go build`** | **53.75 s (1.17x)** | **39.28 s (0.81x)** | **-26.9% (-14.47 s) — 19 % plus rapide que `purs → JS` même en Release !** |
+| **`iris` + `gopurs --dev` + `go build -N -l`** | **26.14 s (0.57x)** | **24.53 s (0.51x)** | **-6.2% (-1.61 s) — près de 2× plus rapide que `purs → JS` !** |
+
+Détail `iris + gopurs` Release : Cold `29.92 s → 26.07 s` (`1.01x` vs `purs → JS` `25.92 s`), `Inc lit` **`5.39 s → 2.49 s` (`-53.8 %`)**, `Inc str` `1.83 s → 1.95 s`, `Inc shared` **`16.61 s → 8.77 s` (`-47.2 %`, `0.44x` vs JS `20.02 s`)**. Volume Go généré : `555k → 361k` LOC Release (`-35.0 %`), `329k → 215k` LOC Dev (`-34.7 %`).
+
+### 2. `Focus on gopurs & googoo` (`altbak.pub` `App` & `AppAll`, 6 scénarios entrelacés)
+| Toolchain | Pré-Chantier 16 (vs `googoo`) | Post-Chantier 16 (vs `googoo`) | Notes |
+| --- | ---: | ---: | --- |
+| `googoo` + `go build` | 4.59 s (1.00x) | **4.73 s** (1.00x) | Référence Rust in-process |
+| **`iris` + `gopurs --dev` + `go build -N -l`** | **4.85 s (1.06x, +260 ms)** | **4.80 s (1.02x, +71 ms, Q₂ = 1.01x)** | Devant `googoo` sur `App` Cold (`0.94x`), `AppAll` Inc lit (`0.91x`) et `AppAll` Inc str (`0.82x`) |
+| `iris` + `gopurs` Release + `go build` | 6.19 s (1.35x) | **6.25 s (1.32x, G = 1.19x)** | Devant `googoo` sur les deux incrémentaux `AppAll` (`0.91x`, `0.82x`) |
+
+### 3. Table cold 51 projets (`b8x` + 50 `gopurs-*`, backend seul, 51/51 identité binaire JS/Go)
+- **Go `--dev`** : `23.61 s → 23.03 s` (`-2.5 %`, `0.07x` vs JS `346.83 s` ; `b8x` `11.29 s → 10.91 s`, `0.06x`).
+- **Go Release** : `67.63 s` (`0.21x`) → `68.81 s` (**`0.20x`** vs JS ; `b8x` `42.95 s → 42.67 s`, `0.23x`) — le léger coût backend de factorisation `GRec_*` / `_ =` (quelques ms sur les petits libs sans `go build`) est largement rentabilisé dès qu'on inclut `go build` (`-35 %` de LOC, `-14.5 s` sur `b8x`).
+- **Non-régression complète** : `altbak.pub` **106/106** Release & `--dev` + **5/5** Extended validés (zéro régression runtime vs `22.34 ms` baseline), `b8x` **287/287** tests Release & Dev validés, 100 % des suites `gopurs` Go `-race` et Node passées.

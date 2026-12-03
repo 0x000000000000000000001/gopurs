@@ -321,3 +321,31 @@ func TestDriverCompilerIdentityIncludesResources(t *testing.T) {
 		t.Fatal("missing resource proof")
 	}
 }
+
+func TestFFITokenMatcherParity(t *testing.T) {
+	symbols := []string{
+		"Get_Data_Foo_bar",
+		"_Gopurs_Data_Foo_baz",
+		"Call_Data_Foo_qux",
+		"Recv.Method",
+	}
+	m := newFFITokenMatcher(symbols)
+	cases := []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{"empty", "", false},
+		{"unrelated", "package p\nfunc Get_Data_Foo_bar2() { x := 1; _ = x }\n", false},
+		{"exact-call", "package p\nfunc f() { _ = Get_Data_Foo_bar() }\n", true},
+		{"exact-ffi", "package p\nvar v = _Gopurs_Data_Foo_baz\n", true},
+		{"at-eof", "Call_Data_Foo_qux", true},
+		{"non-ident-raw", "package p\nfunc f() { _ = Recv.Method() }\n", true},
+		{"prefix-only", "package p\nvar a = Get_Data_Foo_ba\n", false},
+	}
+	for _, tc := range cases {
+		if got := m.matches([]byte(tc.src)); got != tc.want {
+			t.Fatalf("%s: matches=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

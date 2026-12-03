@@ -120,7 +120,11 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
       previousManifest <- if useManifest
         then Metrics.measure "build manifest read" \_ -> Manifest.readManifest session.cacheRoot
         else pure Nothing
-      manifest <- if useManifest
+      -- On cold builds (no previous manifest to diff against), defer encoding
+      -- and writing the manifest so it overlaps with FFI validation, Go
+      -- package planning and publication instead of stalling optimize + emit.
+      let deferColdManifest = useManifest && isNothing previousManifest && config.prepareJobs > 1
+      manifest <- if useManifest && not deferColdManifest
         then Just <$> Metrics.measure "build manifest encode" \_ ->
           liftEffect (Manifest.buildManifestWithInterfaces preparedBase.sourceInterfaces previousManifest session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
         else pure Nothing
@@ -130,9 +134,11 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
             | saved.context == current.context && saved.directives == current.directives ->
                 Manifest.diffManifest saved current
           Just _, _ -> Map.singleton "manifest" "context-changed"
-          Nothing, _ -> case preparedBase.compactSourceDelta of
-            Just name -> Map.singleton name "source"
-            Nothing -> Map.empty
+          Nothing, _ ->
+            if deferColdManifest then Map.singleton "manifest" "context-changed"
+            else case preparedBase.compactSourceDelta of
+              Just name -> Map.singleton name "source"
+              Nothing -> Map.empty
         -- A caller body can change another module's specialized bindings even
         -- when every source interface is identical. Only preparation itself
         -- can prove reuse of a prepared fingerprint.
@@ -181,11 +187,19 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
         let writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
         withAsyncWriter writerWorkers \scheduleWrite drainWrites -> do
           reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeadersAndWriter scheduleWrite headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
-          -- Preparation proof serialization reads immutable prepared data and
-          -- writes its own cache objects. Start it before FFI validation and Go
-          -- package planning/publication, then join before the session closes.
+          -- Preparation proof & cold manifest serialization read immutable
+          -- prepared data and write their own cache objects. Start them before
+          -- FFI validation and Go package planning/publication, then join
+          -- before the session closes.
           proofFiber <- if config.buildManifest
             then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
+            else pure Nothing
+          manifestFiber <- if deferColdManifest
+            then Just <$> forkAff do
+              current <- Metrics.measure "build manifest encode" \_ ->
+                liftEffect (Manifest.buildManifestWithInterfaces preparedBase.sourceInterfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
+              liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
+              Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
             else pure Nothing
           -- Automatic entry discovery also includes unrelated library and browser
           -- mains. Validate reachability for the explicitly selected application.
@@ -206,6 +220,9 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
           when config.buildManifest $ do
+            case manifestFiber of
+              Just fiber -> void (joinFiber fiber)
+              Nothing -> pure unit
             case proofFiber of
               Just fiber -> void (joinFiber fiber)
               Nothing -> pure unit

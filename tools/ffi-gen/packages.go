@@ -765,12 +765,12 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 		anchor, _ := hex.DecodeString(keys[id][:16])
 		boundary := binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
 		moduleBoundary := false
-		if currentModule != "" && mod != currentModule && !seenModules[mod] {
+		if currentModule != "" && mod != currentModule {
 			if entryModules[mod] || entryModules[currentModule] {
 				moduleBoundary = true
 			} else if density > 1 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= 220 || currentBytes >= 100000) {
 				moduleBoundary = true
-			} else {
+			} else if !seenModules[mod] {
 				modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
 				moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
 			}

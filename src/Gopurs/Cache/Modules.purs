@@ -21,7 +21,8 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (sequence, traverse)
 import Data.Tuple (Tuple(..))
-import Effect.Aff (Aff, attempt, throwError)
+import Effect.Aff (Aff, attempt, forkAff, throwError)
+import Effect.Aff.AVar as AVar
 import Effect (Effect)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
@@ -66,7 +67,7 @@ type ModuleCache =
   { session :: Session
   , candidates :: Map String Memo
   , keys :: Map String Keys
-  , metadata :: String
+  , metadata :: Aff String
   , metadataDemands :: Maybe (Set String -> Effect Unit)
   , invalidations :: Ref.Ref (Map String String)
   , restored :: Ref.Ref Int
@@ -119,32 +120,49 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
   fingerprints <- Metrics.measure "prepared module keys" \_ -> computePreparedFingerprints jobs sourceKeys reusable modules
   let reused = Array.length (Array.filter (\(Module m) -> Map.member (unwrap m.name) reusable) modules)
   liftEffect $ Console.error $ "[gopurs] prepared fingerprints: computed=" <> show (Array.length modules - reused) <> ", reused=" <> show reused
-  metadata <- Metrics.measure "global metadata key" \_ -> do
-    let previousMetadata = do
-          guard (prepared.metadataUnchanged && sameContext)
-          Module first <- Array.head modules
-          memo <- Map.lookup (unwrap first.name) candidates
-          value <- memo.metadata
-          guard (Array.all (\(Module m) -> (Map.lookup (unwrap m.name) candidates >>= _.metadata) == Just value) modules)
-          pure value
-    case previousMetadata of
-      Just value -> do
-        liftEffect $ Console.error "[gopurs] global metadata fingerprint: reused"
-        pure value
-      Nothing -> liftEffect do
-        let hashable = case prepared.exportedGlobalTypes of
-              Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
-              Nothing -> prepared.metadata
-        Wire.hashV2 hashable
+  metadata <-
+    if Map.isEmpty candidates && jobs > 1 then do
+      var <- AVar.empty
+      void $ forkAff do
+        value <- Metrics.measure "global metadata key" \_ -> liftEffect do
+          let hashable = case prepared.exportedGlobalTypes of
+                Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
+                Nothing -> prepared.metadata
+          Wire.hashV2 hashable
+        AVar.put value var
+      pure (AVar.read var)
+    else do
+      value <- Metrics.measure "global metadata key" \_ -> do
+        let previousMetadata = do
+              guard (prepared.metadataUnchanged && sameContext)
+              Module first <- Array.head modules
+              memo <- Map.lookup (unwrap first.name) candidates
+              v <- memo.metadata
+              guard (Array.all (\(Module m) -> (Map.lookup (unwrap m.name) candidates >>= _.metadata) == Just v) modules)
+              pure v
+        case previousMetadata of
+          Just v -> do
+            liftEffect $ Console.error "[gopurs] global metadata fingerprint: reused"
+            pure v
+          Nothing -> liftEffect do
+            let hashable = case prepared.exportedGlobalTypes of
+                  Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
+                  Nothing -> prepared.metadata
+            Wire.hashV2 hashable
+      pure (pure value)
   keyed <- Metrics.measure "module prefix keys" \_ -> pure $ foldl add { prefix: seed, keys: Map.empty } fingerprints
   changedPrepared <- Metrics.measure "module changed keys" \_ -> pure $ Set.fromFoldable (Array.mapMaybe
       (\(Tuple name keys) -> case Map.lookup name candidates of
         Just previous | previous.prepared == keys.prepared && previous.callerDemands == keys.callerDemands -> Nothing
         _ -> Just name)
       (Map.toUnfoldable keyed.keys :: Array (Tuple String Keys)))
-  committedInputsMatch <- Metrics.measure "module committed inputs" \_ -> pure $ Array.all (\(Module m) -> case Map.lookup (unwrap m.name) candidates of
-      Just previous -> previous.metadata == Just metadata && previous.ffiDigest == Just (ffiDigestFor ffiDigests (unwrap m.name))
-      Nothing -> false) modules
+  committedInputsMatch <- Metrics.measure "module committed inputs" \_ ->
+    if Map.isEmpty candidates then pure false
+    else do
+      metaValue <- metadata
+      pure $ Array.all (\(Module m) -> case Map.lookup (unwrap m.name) candidates of
+        Just previous -> previous.metadata == Just metaValue && previous.ffiDigest == Just (ffiDigestFor ffiDigests (unwrap m.name))
+        Nothing -> false) modules
     -- Complete optimizer keys prove the module and its canonical predecessor
     -- prefix independently of the read-owner closure. In particular, a read
     -- of a future module remains absent when only that future body changes.
@@ -819,7 +837,8 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     case functions of
       Nothing -> throwError (error ("incremental cache: unreadable workers for " <> name))
       Just value -> do
-        let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment: old.emitterEnvironment, metadata: cache.metadata, ffiDigest }
+        cacheMeta <- cache.metadata
+        let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment: old.emitterEnvironment, metadata: cacheMeta, ffiDigest }
         if cache.lazyContributions then liftEffect (Ref.modify_ (Map.insert name memo) cache.reused)
         else do
           FS.mkdir directory
@@ -889,14 +908,15 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
         envProof = if contained then "input-workers-contained-v2" else "prepared-workers-v2"
         envWorkers = if contained then inputWorkers else preparedModule.workers
         envDemands = if contained then inputDemands else combinedDemands
+      cacheMeta <- cache.metadata
       emitterEnvironment <- liftEffect do
         workerKey <- Wire.hashV2 envWorkers
         demandedKey <- Wire.hashV2 (demandedTypesFor envDemands)
         Wire.hashV2
-          { context: cache.session.context, metadata: cache.metadata, workers: workerKey, demandedTypes: demandedKey, backend: digests
+          { context: cache.session.context, metadata: cacheMeta, workers: workerKey, demandedTypes: demandedKey, backend: digests
           , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: envProof
           }
-      let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cache.metadata, ffiDigest, parts: [] :: Array Part }
+      let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
       writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
     pure { functions, workers: "", deferred: false }
   else do
@@ -940,13 +960,15 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     let
       demandedTypesFor demandKeys =
         Map.fromFoldable (Array.mapMaybe (\k -> Tuple k <$> LookupTable.lookup k metadata.globalTypes) (Array.fromFoldable demandKeys))
-      environment proof workers demandKeys = liftEffect do
-        workerKey <- Wire.hashV2 workers
-        demandedKey <- Wire.hashV2 (demandedTypesFor demandKeys)
-        Wire.hashV2
-          { context: cache.session.context, metadata: cache.metadata, workers: workerKey, demandedTypes: demandedKey, backend: digests
-          , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: proof
-          }
+      environment proof workers demandKeys = do
+        cacheMeta <- cache.metadata
+        liftEffect do
+          workerKey <- Wire.hashV2 workers
+          demandedKey <- Wire.hashV2 (demandedTypesFor demandKeys)
+          Wire.hashV2
+            { context: cache.session.context, metadata: cacheMeta, workers: workerKey, demandedTypes: demandedKey, backend: digests
+            , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: proof
+            }
       cached environmentKey = case Map.lookup name cache.candidates of
         Just old | old.emitterEnvironment == environmentKey -> case Array.index old.parts 3 of
           Just part -> map (\functions -> { functions, workers: part.object.sha256 }) <$> readWorkers cache name
@@ -997,7 +1019,8 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
             writeStagedModuleFile cache name "3.json" text
             pure { functions, workers: Wire.hash text }
         pure (Tuple environmentKey emitted)
-    let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cache.metadata, ffiDigest, parts: [] :: Array Part }
+    cacheMeta <- cache.metadata
+    let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
     writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
     liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
     pure { functions: result.functions, workers: result.workers, deferred: false }

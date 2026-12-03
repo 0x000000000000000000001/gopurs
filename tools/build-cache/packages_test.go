@@ -608,3 +608,29 @@ func F(a struct{ K int }) interface{ M() } {
 		t.Fatal("expected parse error for invalid Go")
 	}
 }
+
+func TestNonFuncDeclsUnchangedGuardsInPlaceOverlay(t *testing.T) {
+	base := `package p_test
+import r "gopurs/output/gopurs_runtime"
+type Alias = struct{ A int64 }
+var GopursRecordKeys_1 = r.InternRecordKeys1("a")
+func Get_Test_Main_main() string { return "hello" }
+`
+	bodyEdit := strings.Replace(base, `"hello"`, `"world"`, 1)
+	if !nonFuncDeclsUnchanged(base, bodyEdit) {
+		t.Fatal("expected pure function body edit with unchanged var/type to be accepted")
+	}
+	varEdit := strings.Replace(base, `"a"`, `"b"`, 1)
+	if nonFuncDeclsUnchanged(base, varEdit) {
+		t.Fatal("expected initialized var edit to be rejected")
+	}
+	typeEdit := strings.Replace(base, "int64", "string", 1)
+	if nonFuncDeclsUnchanged(base, typeEdit) {
+		t.Fatal("expected type alias edit to be rejected")
+	}
+	withInit := base + "func init() { _ = 1 }\n"
+	withInitEdit := base + "func init() { _ = 2 }\n"
+	if nonFuncDeclsUnchanged(withInit, withInitEdit) {
+		t.Fatal("expected init body edit to be rejected")
+	}
+}

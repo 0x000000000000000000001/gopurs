@@ -4,6 +4,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +15,53 @@ import (
 
 	"gopurs/c1c"
 )
+
+// nonFuncDeclsUnchanged verifies that any type, method, init, or initialized
+// package variable in an in-place updated section has byte-identical source
+// between the published and rewritten versions. When true, only ordinary
+// function bodies changed, preserving package graph, types, and init order.
+func nonFuncDeclsUnchanged(oldSection, newSection string) bool {
+	extract := func(src string) ([]string, bool) {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, "section.go", src, 0)
+		if err != nil {
+			return nil, false
+		}
+		tf := fset.File(file.Pos())
+		var items []string
+		for _, decl := range file.Decls {
+			keep := false
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv != nil || d.Name.Name == "init" {
+					keep = true
+				}
+			case *ast.GenDecl:
+				if d.Tok == token.TYPE {
+					keep = true
+				} else if d.Tok == token.VAR {
+					for _, sp := range d.Specs {
+						if vs, ok := sp.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
+							keep = true
+							break
+						}
+					}
+				}
+			}
+			if keep {
+				start, end := tf.Offset(decl.Pos()), tf.Offset(decl.End())
+				if start < 0 || end > len(src) || end < start {
+					return nil, false
+				}
+				items = append(items, strings.TrimSpace(src[start:end]))
+			}
+		}
+		return items, true
+	}
+	oldItems, ok1 := extract(oldSection)
+	newItems, ok2 := extract(newSection)
+	return ok1 && ok2 && reflect.DeepEqual(oldItems, newItems)
+}
 
 // A generated module can span several planner packages. Keep those placements
 // and replace its sections in place: private caches, shared callers and the
@@ -55,9 +105,6 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 		declarations, err := inspectModuleSource(sectionSource(reference), index.symbolLookup(bundle.packageName), bundle.aliases, externalAliases(bundle.imports))
 		if err != nil {
 			return nil, "published module partition does not parse", nil
-		}
-		if declarations.hasType || declarations.hasMethod || declarations.hasInit || declarations.hasVarValue {
-			return nil, "module partition has a type, method, init or initialized variable", nil
 		}
 		if !reflect.DeepEqual(declarations.names, reference.section.names) {
 			return nil, "published declaration index is ambiguous", nil
@@ -114,12 +161,22 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 		if err != nil {
 			return nil, "module partition cannot reuse published imports: " + err.Error(), nil
 		}
+		if fragment == reference.section.source {
+			continue
+		}
+		oldDecl := oldDecls[bundle.file.Path]
 		newSection := "package " + bundle.packageName + "\n" + fragment
 		declarations, err := inspectModuleSource(newSection, index.symbolLookup(bundle.packageName), bundle.aliases, externalAliases(bundle.imports))
 		if err != nil {
 			return nil, "rewritten module partition does not parse", nil
 		}
-		if reason, ok := compareDeclarations(oldDecls[bundle.file.Path], declarations); !ok {
+		if oldDecl.hasType || oldDecl.hasMethod || oldDecl.hasInit || oldDecl.hasVarValue ||
+			declarations.hasType || declarations.hasMethod || declarations.hasInit || declarations.hasVarValue {
+			if !nonFuncDeclsUnchanged(sectionSource(reference), newSection) {
+				return nil, "module partition has a type, method, init or initialized variable", nil
+			}
+		}
+		if reason, ok := compareDeclarations(oldDecl, declarations); !ok {
 			return nil, reason, nil
 		}
 		oldSignature, oldErr := sourceSignature(changed.Path, []byte(sectionSource(reference)))

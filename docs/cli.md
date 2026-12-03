@@ -222,6 +222,22 @@ Calling `bin/gopurs --dev` alone only generates Go sources. When compiling
 those sources manually, use `go build -gcflags='gopurs/output/...=-N -l' ./main`
 from the output directory to select the same Go compilation mode.
 
+For faster local compile/link cycles when you do not need DWARF debug info
+(e.g., `delve`/`gdb`), you can also disable DWARF generation and strip debug
+tables on Go builds:
+
+```bash
+# Dev: skip Go optimizations, inlining, and DWARF debug info
+go build -gcflags='gopurs/output/...=-N -l -dwarf=false' -ldflags='-w' ./main
+
+# Release: keep Go optimizations, omit DWARF debug info
+go build -gcflags='gopurs/output/...=-dwarf=false' -ldflags='-w' ./main
+```
+
+Use `all=...` instead of `gopurs/output/...` if you also want to skip DWARF on
+Go standard-library rebuilds on a cold `GOCACHE`. Comparative benchmarks keep
+Go's standard flags unchanged so compiler pipelines are measured on equal footing.
+
 `npm run test:profiles` also checks JavaScript/Go parity and linear allocation
 growth over 100,000 generic loop steps. Generic callbacks construct records and
 algebraic data types in the representation expected by their consumer, avoiding

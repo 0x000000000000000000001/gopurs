@@ -355,6 +355,24 @@ test('a dictionary alias records its underlying body and rejects a changed scala
   assert.notEqual(provider(candidate), provider(initial), 'the underlying dictionary scalar changes another module’s prepared specialization');
 });
 
+test('a literal edit inside a specialized non-dictionary function reuses compact preparation', async t => {
+  const dict = 'module Dict (dict) where\ndict :: { tag :: String -> String }\ndict = { tag: \\s -> s }\n';
+  const util = msg => `module Util (formatVal) where\nformatVal :: forall a. { tag :: String -> a } -> String -> a\nformatVal d _ = d.tag "${msg}"\n`;
+  const caller = 'module Caller (answer) where\nimport Dict (dict)\nimport Util (formatVal)\nanswer :: String\nanswer = formatVal dict "x"\n';
+  const f = setup(t, { Dict: dict, Util: util('before'), Caller: caller });
+  f.compile({});
+  const initial = await f.full();
+  const reads = Set.toUnfoldable(unfoldableArray)(initial.mono.bodyReads);
+  assert(!reads.includes('Util.formatVal'), 'own specialized function should not pollute bodyReads');
+  assert(reads.includes('Dict.dict'), 'unfolded dictionary must still be recorded in bodyReads');
+  await f.publish(initial);
+  f.compile({ Util: util('after') });
+  const candidate = await f.candidate();
+  assert.equal(Set.size(candidate.reusable), 2, 'Dict and Caller should be reused without full preparation');
+  assert(candidate.materialize instanceof Just);
+  await oracle(candidate, await f.full());
+});
+
 test('proof from a different committed generation is rejected', async t => {
   const f = setup(t, { Poly: poly, Leaf: leaf('before'), Main: main });
   f.compile({}); await f.publish(await f.full());

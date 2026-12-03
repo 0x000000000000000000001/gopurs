@@ -235,3 +235,16 @@ func TestNativeCallbackWorkersDistinguishEqualGoShapesWithDifferentLabels(t *tes
 		t.Fatal("different record label was conflated with native worker ABI")
 	}
 }
+
+func TestNativeCallbackWorkersAcceptTopLevelRecordTypeAlias(t *testing.T) {
+	source := strings.ReplaceAll(callbackFixture, "struct { N int }", "GRec_Test_1")
+	source = strings.Replace(source, "func worker(", "type GRec_Test_1 = struct { N int }\nfunc worker(", 1)
+	result, err := OptimizeNativeCallbacks(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result, "func GopursNativeCallback_worker(f func(GRec_Test_1) r.Value") &&
+		!strings.Contains(result, "func GopursNativeCallback_worker(k_loop func(GRec_Test_1) r.Value") {
+		t.Fatalf("expected top-level record type alias to specialize native callback worker, got:\n%s", result)
+	}
+}
