@@ -1,4 +1,4 @@
-module Gopurs.SharedContainerUsage (collectSharedContainerPairs, foldFunctionValueTypes, foldFunctionTypes) where
+module Gopurs.SharedContainerUsage (collectSharedContainerPairs, collectPairs, foldFunctionValueTypes, foldFunctionTypes) where
 
 import Prelude
 
@@ -97,9 +97,13 @@ foldFunctionTypes visitors initial = foldl collectModule initial
     Array element -> collectType true element result
     Record row -> collectType true row result
     Row fields _ -> foldl (\acc (Tuple _ field) -> collectType true field acc) result fields
-    _ -> case applied ty [] of
-      Just adt -> foldl (flip (collectType true)) result adt.args
-      Nothing -> result
+    ADT _ _ args -> foldl (flip (collectType true)) result args
+    TypeApp fn extra | isAdtHead fn -> foldl (flip (collectType true)) (collectType true fn result) extra
+    _ -> result
+
+  isAdtHead (ADT _ _ _) = true
+  isAdtHead (TypeApp fn _) = isAdtHead fn
+  isAdtHead _ = false
 
   collectDirectResult (Func args output) result = collectDirectResult output (foldl (flip (collectType true)) result args)
   collectDirectResult (ForAll _ body) result = collectDirectResult body result

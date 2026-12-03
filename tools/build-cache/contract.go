@@ -155,25 +155,33 @@ type Manifest struct {
 }
 
 type Request struct {
-	Schema          int             `json:"schema"`
-	Operation       string          `json:"operation"`
-	Spec            Spec            `json:"spec"`
-	ExpectedKey     string          `json:"expectedKey"`
-	Outputs         []StagedOutput  `json:"outputs"`
-	Modules         []StagedModule  `json:"modules"`
-	Diagnostics     *StagedArtifact `json:"diagnostics"`
-	checkLegacy     bool
-	inherited       *Manifest // private session snapshot; never accepted over JSON
-	inheritedStore  *store
-	expectedOutputs map[string]Object // internal package references; never accepted over JSON
+	Schema            int             `json:"schema"`
+	Operation         string          `json:"operation"`
+	Spec              Spec            `json:"spec"`
+	ExpectedKey       string          `json:"expectedKey"`
+	Outputs           []StagedOutput  `json:"outputs"`
+	Modules           []StagedModule  `json:"modules"`
+	Diagnostics       *StagedArtifact `json:"diagnostics"`
+	checkLegacy       bool
+	retireAfterCommit bool
+	inherited         *Manifest // private session snapshot; never accepted over JSON
+	inheritedStore    *store
+	expectedOutputs   map[string]Object // internal package references; never accepted over JSON
+	observedTast      map[string]tastObservedModule
+	tastDirStamp      fileStatStamp
+	hasTastDir        bool
+	expectedSnap      *Snapshot
 }
 
 type Response struct {
-	Schema   int       `json:"schema"`
-	Status   string    `json:"status"`
-	Reason   string    `json:"reason,omitempty"`
-	Snapshot *Snapshot `json:"snapshot,omitempty"`
-	Manifest *Manifest `json:"manifest,omitempty"`
+	Schema       int                           `json:"schema"`
+	Status       string                        `json:"status"`
+	Reason       string                        `json:"reason,omitempty"`
+	Snapshot     *Snapshot                     `json:"snapshot,omitempty"`
+	Manifest     *Manifest                     `json:"manifest,omitempty"`
+	observedTast map[string]tastObservedModule // internal reuse between lookup and freeze
+	tastDirStamp fileStatStamp
+	hasTastDir   bool
 }
 
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)

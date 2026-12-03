@@ -19,7 +19,7 @@ import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Effect (Effect)
-import Effect.Aff (Aff, Fiber, attempt, bracket, forkAff, invincible, joinFiber, supervise, throwError)
+import Effect.Aff (Aff, attempt, bracket, forkAff, invincible, joinFiber, supervise, throwError)
 import Effect.Aff.AVar as AVar
 import Effect.Class (liftEffect)
 import Effect.Exception (Error, error)
@@ -119,7 +119,7 @@ withDagEmitter options emit produce
     doneRef <- Ref.new (Map.empty :: Map.Map ModuleName (AVar.AVar (Either Error Unit)))
     allDonesRef <- Ref.new ([] :: Array (AVar.AVar (Either Error Unit)))
     workerSem <- makeSem options.jobs
-    slotSem <- makeSem (max 16 (options.jobs * 4))
+    slotSem <- makeSem (max 64 (options.jobs * 16))
     cancelled <- Ref.new false
     failure <- Ref.new (Nothing :: Maybe Error)
     let

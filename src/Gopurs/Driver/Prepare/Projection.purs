@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare.Projection (ProjectionWith, FragmentWith, Projection, Fragment, MapProjection, MapFragment, fragmentCount, split, merge, splitMaps, mergeMaps, fromMaps) where
+module Gopurs.Driver.Prepare.Projection (ProjectionWith, FragmentWith, Projection, Fragment, MapProjection, MapFragment, ProjectionDelta, fragmentCount, split, merge, splitMaps, mergeMaps, fromMaps, applyDelta) where
 
 import Prelude
 import Data.Array as Array
@@ -8,6 +8,7 @@ import Data.List as List
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Newtype (unwrap)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Tuple (Tuple)
@@ -15,7 +16,7 @@ import Data.Traversable (traverse)
 import Gopurs.CodegenState (CodegenMetadataWith)
 import Gopurs.Cache.LookupTable as LookupTable
 import Data.Either (hush)
-import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Module)
+import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Module(..))
 
 -- Only inert headers are stored here. Exact source types and layouts remain in
 -- metadata; every fresh conversion reloads and prepares the original TAST.
@@ -31,6 +32,24 @@ type MapProjection = ProjectionWith (Map String ExprType)
 type FragmentWith globals = { ordinal :: Int, count :: Int, value :: ProjectionWith globals }
 type Fragment = FragmentWith (LookupTable.LookupTable ExprType)
 type MapFragment = FragmentWith (Map String ExprType)
+
+-- Compact single-module overlay applied atop base projection fragments on
+-- structural edits, avoiding full 8-fragment decode + re-encode per edit.
+type ProjectionDelta =
+  { moduleName :: String
+  , moduleHeader :: Module Ann
+  , interfaceHash :: String
+  , globalTypes :: Map String ExprType
+  }
+
+applyDelta :: ProjectionDelta -> Projection -> Projection
+applyDelta delta projection =
+  projection
+    { modules = map (\header@(Module value) -> if unwrap value.name == delta.moduleName then delta.moduleHeader else header) projection.modules
+    , interfaces = Map.insert delta.moduleName delta.interfaceHash projection.interfaces
+    , metadata = projection.metadata
+        { globalTypes = LookupTable.overrideModule delta.moduleName delta.globalTypes projection.metadata.globalTypes }
+    }
 
 fromMaps :: MapProjection -> Projection
 fromMaps projection = projection { metadata = projection.metadata { globalTypes = LookupTable.fromMap projection.metadata.globalTypes } }

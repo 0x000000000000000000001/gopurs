@@ -9,6 +9,8 @@ module Gopurs.BuildCache
   , readFrozenInput
   , hasSharedInput
   , readSharedInput
+  , readSnapshotStamp
+  , readProofEnvelopeHash
   ) where
 
 import Data.Unit (Unit)
@@ -39,3 +41,9 @@ foreign import readFrozenInput :: String -> String -> Effect String
 foreign import hasSharedInput :: String -> String -> Effect Boolean
 
 foreign import readSharedInput :: String -> String -> Effect String
+
+-- | Optional fast native extractors for snapshot stamp and proof envelope hash.
+-- | Return "" on JS/unsupported hosts or on invalid/missing files so callers fall back.
+foreign import readSnapshotStamp :: String -> Effect String
+
+foreign import readProofEnvelopeHash :: String -> Effect String

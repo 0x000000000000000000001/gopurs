@@ -272,7 +272,7 @@ and [parallel emission](https://github.com/0x000000000000000000001/gopurs/blob/m
 
 ### Native compiler memory defaults
 
-For the native Go host, the launcher also selects `GOGC=off` with a soft GC
+For the native Go host, the launcher also selects `GOGC=800` with a soft GC
 memory target (`GOMEMLIMIT`): 10 GiB on machines with 32–47 GiB of RAM, and 16 GiB from 48 GiB
 upwards. An explicit `GOGC` or `GOMEMLIMIT` preserves the caller's entire GC
 policy. `GOMAXPROCS` is left to Go unless the caller sets it. This target is not

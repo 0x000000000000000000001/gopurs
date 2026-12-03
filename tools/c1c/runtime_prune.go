@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +45,148 @@ type PruneRuntimeResult struct {
 // package under gopurs/output/ (outside gopurs_runtime and purescript/), Unsafe
 // is true so callers conservatively retain the complete runtime.
 func CollectRuntimeRefs(filename string, src []byte) (RuntimeRefsResult, error) {
+	if !bytes.Contains(src, []byte("gopurs/output/")) {
+		return RuntimeRefsResult{}, nil
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, filename, src, parser.ImportsOnly)
+	if err != nil {
+		return RuntimeRefsResult{Unsafe: true}, err
+	}
+	aliases := map[string]bool{}
+	importedPkgs := map[string]bool{}
+	allMethods := false
+	scanStart := 0
+	if file.Name != nil {
+		scanStart = fset.Position(file.Name.End()).Offset
+	}
+	for _, decl := range file.Decls {
+		if end := fset.Position(decl.End()).Offset; end > scanStart {
+			scanStart = end
+		}
+	}
+	for _, imp := range file.Imports {
+		importPath, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		localName := path.Base(importPath)
+		if imp.Name != nil {
+			localName = imp.Name.Name
+		}
+		if localName != "_" && localName != "." {
+			importedPkgs[localName] = true
+		}
+		if importPath == "reflect" {
+			allMethods = true
+		}
+		if importPath == runtimeImportPath {
+			if imp.Name != nil {
+				switch imp.Name.Name {
+				case ".":
+					return RuntimeRefsResult{Unsafe: true}, nil
+				case "_":
+					continue
+				default:
+					aliases[imp.Name.Name] = true
+				}
+			} else {
+				aliases["gopurs_runtime"] = true
+			}
+			continue
+		}
+		if strings.HasPrefix(importPath, "gopurs/output/") &&
+			importPath != "gopurs/output/purescript" &&
+			!strings.HasPrefix(importPath, "gopurs/output/purescript/") {
+			return RuntimeRefsResult{Unsafe: true}, nil
+		}
+	}
+	if scanStart < 0 || scanStart > len(src) {
+		scanStart = 0
+	}
+	body := src[scanStart:]
+	scanFset := token.NewFileSet()
+	scanFile := scanFset.AddFile(filename, scanFset.Base(), len(body))
+	var s scanner.Scanner
+	scanErr := false
+	s.Init(scanFile, body, func(token.Position, string) { scanErr = true }, 0)
+
+	seen := map[string]bool{}
+	seenMethods := map[string]bool{}
+	var t1Tok, t2Tok, t3Tok token.Token
+	var t1Lit, t2Lit string
+	braceDepth := 0
+	var ifaceDepths []int
+
+	for {
+		_, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok == token.LBRACE {
+			braceDepth++
+			if !allMethods && t1Tok == token.INTERFACE {
+				ifaceDepths = append(ifaceDepths, braceDepth)
+			}
+		} else if tok == token.RBRACE {
+			if len(ifaceDepths) > 0 && ifaceDepths[len(ifaceDepths)-1] == braceDepth {
+				ifaceDepths = ifaceDepths[:len(ifaceDepths)-1]
+			}
+			if braceDepth > 0 {
+				braceDepth--
+			}
+		} else if tok == token.IDENT && t1Tok == token.PERIOD {
+			if t2Tok == token.IDENT && t3Tok != token.PERIOD {
+				if aliases[t2Lit] {
+					seen[lit] = true
+				} else if importedPkgs[t2Lit] {
+					// Package-qualified reference to another imported package.
+				} else if !allMethods && ast.IsExported(lit) {
+					seenMethods[lit] = true
+				}
+			} else if !allMethods && ast.IsExported(lit) {
+				seenMethods[lit] = true
+			}
+		} else if !allMethods && tok == token.LPAREN && len(ifaceDepths) > 0 && ifaceDepths[len(ifaceDepths)-1] == braceDepth {
+			if t1Tok == token.IDENT && t2Tok != token.PERIOD && ast.IsExported(t1Lit) {
+				seenMethods[t1Lit] = true
+			}
+		}
+		t3Tok = t2Tok
+		t2Tok, t2Lit = t1Tok, t1Lit
+		t1Tok, t1Lit = tok, lit
+	}
+	if scanErr || braceDepth != 0 {
+		return collectRuntimeRefsAST(filename, src)
+	}
+	return finalizeRuntimeRefs(allMethods, seen, seenMethods), nil
+}
+
+func finalizeRuntimeRefs(allMethods bool, seen, seenMethods map[string]bool) RuntimeRefsResult {
+	var symbols []string
+	if len(seen) > 0 {
+		symbols = make([]string, 0, len(seen))
+		for name := range seen {
+			symbols = append(symbols, name)
+		}
+		sort.Strings(symbols)
+	}
+	var methods []string
+	if !allMethods && len(seenMethods) > 0 {
+		methods = make([]string, 0, len(seenMethods))
+		for name := range seenMethods {
+			methods = append(methods, name)
+		}
+		sort.Strings(methods)
+	}
+	return RuntimeRefsResult{
+		AllMethods: allMethods,
+		Symbols:    symbols,
+		Methods:    methods,
+	}
+}
+
+func collectRuntimeRefsAST(filename string, src []byte) (RuntimeRefsResult, error) {
 	if !bytes.Contains(src, []byte("gopurs/output/")) {
 		return RuntimeRefsResult{}, nil
 	}
@@ -117,27 +264,7 @@ func CollectRuntimeRefs(filename string, src []byte) (RuntimeRefsResult, error) 
 		}
 		return true
 	})
-	var symbols []string
-	if len(seen) > 0 {
-		symbols = make([]string, 0, len(seen))
-		for name := range seen {
-			symbols = append(symbols, name)
-		}
-		sort.Strings(symbols)
-	}
-	var methods []string
-	if !allMethods && len(seenMethods) > 0 {
-		methods = make([]string, 0, len(seenMethods))
-		for name := range seenMethods {
-			methods = append(methods, name)
-		}
-		sort.Strings(methods)
-	}
-	return RuntimeRefsResult{
-		AllMethods: allMethods,
-		Symbols:    symbols,
-		Methods:    methods,
-	}, nil
+	return finalizeRuntimeRefs(allMethods, seen, seenMethods), nil
 }
 
 type runtimeImport struct {
@@ -158,6 +285,163 @@ type runtimeUnit struct {
 	refs       []string
 	methodRefs []string
 	pkgRefs    []string
+}
+
+type runtimeImportDisk struct {
+	LocalName string `json:"l"`
+	RawLine   string `json:"r"`
+	Always    bool   `json:"a,omitempty"`
+}
+
+type runtimeUnitDisk struct {
+	Prefix     string   `json:"p,omitempty"`
+	Start      int      `json:"s"`
+	End        int      `json:"e"`
+	Declares   []string `json:"d,omitempty"`
+	RecvType   string   `json:"rt,omitempty"`
+	MethodName string   `json:"mn,omitempty"`
+	IsInit     bool     `json:"i,omitempty"`
+	Refs       []string `json:"rf,omitempty"`
+	MethodRefs []string `json:"mr,omitempty"`
+	PkgRefs    []string `json:"pr,omitempty"`
+}
+
+type runtimeIndexDisk struct {
+	Schema      int                 `json:"schema"`
+	SHA         string              `json:"sha"`
+	Imports     []runtimeImportDisk `json:"imports"`
+	Units       []runtimeUnitDisk   `json:"units"`
+	SimdSymbols []string            `json:"simdSymbols,omitempty"`
+	SimdRefs    []string            `json:"simdRefs,omitempty"`
+	SimdMethods []string            `json:"simdMethods,omitempty"`
+}
+
+func runtimeIndexDiskPath(cacheKey string) string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("gopurs-rtindex-v1-%d-%s.json", os.Getuid(), cacheKey[:16]))
+}
+
+func loadRuntimeIndexDisk(cacheKey string, runtimeSrc []byte) *runtimeIndex {
+	if os.Getenv("GOPURS_DISABLE_STAT_CACHE") == "1" || len(cacheKey) < 16 {
+		return nil
+	}
+	raw, err := os.ReadFile(runtimeIndexDiskPath(cacheKey))
+	if err != nil {
+		return nil
+	}
+	var disk runtimeIndexDisk
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.SHA != cacheKey {
+		return nil
+	}
+	imports := make([]runtimeImport, len(disk.Imports))
+	for i, imp := range disk.Imports {
+		imports[i] = runtimeImport{localName: imp.LocalName, rawLine: imp.RawLine, always: imp.Always}
+	}
+	simdSymbols := make(map[string]bool, len(disk.SimdSymbols))
+	for _, s := range disk.SimdSymbols {
+		simdSymbols[s] = true
+	}
+	idx := &runtimeIndex{
+		sha:           cacheKey,
+		src:           append([]byte(nil), runtimeSrc...),
+		imports:       imports,
+		units:         make([]runtimeUnit, 0, len(disk.Units)),
+		bySymbol:      make(map[string][]int, len(disk.Units)),
+		methodsByType: map[string][]int{},
+		methodsByName: map[string][]int{},
+		simdSymbols:   simdSymbols,
+		simdRefs:      disk.SimdRefs,
+		simdMethods:   disk.SimdMethods,
+	}
+	for i, ud := range disk.Units {
+		if ud.Start < 0 || ud.End < ud.Start || ud.End > len(runtimeSrc) {
+			return nil
+		}
+		u := runtimeUnit{
+			id:         i,
+			prefix:     ud.Prefix,
+			start:      ud.Start,
+			end:        ud.End,
+			declares:   ud.Declares,
+			recvType:   ud.RecvType,
+			methodName: ud.MethodName,
+			isInit:     ud.IsInit,
+			refs:       ud.Refs,
+			methodRefs: ud.MethodRefs,
+			pkgRefs:    ud.PkgRefs,
+		}
+		idx.units = append(idx.units, u)
+		for _, name := range u.declares {
+			idx.bySymbol[name] = append(idx.bySymbol[name], i)
+		}
+		if u.recvType != "" {
+			idx.methodsByType[u.recvType] = append(idx.methodsByType[u.recvType], i)
+			if u.methodName != "" {
+				idx.methodsByName[u.methodName] = append(idx.methodsByName[u.methodName], i)
+			}
+		}
+	}
+	return idx
+}
+
+func saveRuntimeIndexDisk(idx *runtimeIndex) {
+	if os.Getenv("GOPURS_DISABLE_STAT_CACHE") == "1" || idx == nil || len(idx.sha) < 16 {
+		return
+	}
+	imports := make([]runtimeImportDisk, len(idx.imports))
+	for i, imp := range idx.imports {
+		imports[i] = runtimeImportDisk{LocalName: imp.localName, RawLine: imp.rawLine, Always: imp.always}
+	}
+	units := make([]runtimeUnitDisk, len(idx.units))
+	for i, u := range idx.units {
+		units[i] = runtimeUnitDisk{
+			Prefix:     u.prefix,
+			Start:      u.start,
+			End:        u.end,
+			Declares:   u.declares,
+			RecvType:   u.recvType,
+			MethodName: u.methodName,
+			IsInit:     u.isInit,
+			Refs:       u.refs,
+			MethodRefs: u.methodRefs,
+			PkgRefs:    u.pkgRefs,
+		}
+	}
+	simdSyms := make([]string, 0, len(idx.simdSymbols))
+	for s := range idx.simdSymbols {
+		simdSyms = append(simdSyms, s)
+	}
+	sort.Strings(simdSyms)
+	encoded, err := json.Marshal(runtimeIndexDisk{
+		Schema:      1,
+		SHA:         idx.sha,
+		Imports:     imports,
+		Units:       units,
+		SimdSymbols: simdSyms,
+		SimdRefs:    idx.simdRefs,
+		SimdMethods: idx.simdMethods,
+	})
+	if err != nil {
+		return
+	}
+	dst := runtimeIndexDiskPath(idx.sha)
+	tmp, err := os.CreateTemp(filepath.Dir(dst), "gopurs-rtindex-*.tmp")
+	if err != nil {
+		return
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(encoded); err != nil {
+		tmp.Close()
+		_ = os.Remove(tmpPath)
+		return
+	}
+	_ = tmp.Chmod(0600)
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		_ = os.Remove(tmpPath)
+	}
 }
 
 type runtimeIndex struct {
@@ -357,6 +641,16 @@ func buildRuntimeIndex(runtimeSrc []byte, simdSources [][]byte) (*runtimeIndex, 
 	}
 	runtimeIndexMu.RUnlock()
 
+	if diskIdx := loadRuntimeIndexDisk(cacheKey, runtimeSrc); diskIdx != nil {
+		runtimeIndexMu.Lock()
+		if len(runtimeIndexCache) >= 8 {
+			runtimeIndexCache = map[string]*runtimeIndex{}
+		}
+		runtimeIndexCache[cacheKey] = diskIdx
+		runtimeIndexMu.Unlock()
+		return diskIdx, nil
+	}
+
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "runtime.go", runtimeSrc, parser.ParseComments)
 	if err != nil {
@@ -528,6 +822,7 @@ func buildRuntimeIndex(runtimeSrc []byte, simdSources [][]byte) (*runtimeIndex, 
 	}
 	runtimeIndexCache[cacheKey] = idx
 	runtimeIndexMu.Unlock()
+	saveRuntimeIndexDisk(idx)
 	return idx, nil
 }
 

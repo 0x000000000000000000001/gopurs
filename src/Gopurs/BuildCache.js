@@ -38,3 +38,5 @@ export const hasDirectFrozenInputs = _stage => () => false;
 export const readFrozenInput = _stage => _name => () => "";
 export const hasSharedInput = _output => _sha => () => false;
 export const readSharedInput = _output => _sha => () => "";
+export const readSnapshotStamp = _path => () => "";
+export const readProofEnvelopeHash = _path => () => "";

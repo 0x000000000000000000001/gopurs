@@ -1,4 +1,4 @@
-module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, captureReads, emit, emitWithWorkerSnapshot, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
+module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
 
 import Prelude
 
@@ -116,7 +116,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
     if Set.size reusableModules == 0 then Map.empty else Map.filterWithKey (\name _ -> Set.member name reusableModules) candidates
   let reusable = if session.sameTast then candidates else deltaReusable
   let sourceKeys = if prepared.devMode then Just prepared.sourceHashes else Nothing
-  fingerprints <- Metrics.measure "prepared module keys" \_ -> mapJobs jobs (preparedFingerprint sourceKeys reusable) modules
+  fingerprints <- Metrics.measure "prepared module keys" \_ -> computePreparedFingerprints jobs sourceKeys reusable modules
   let reused = Array.length (Array.filter (\(Module m) -> Map.member (unwrap m.name) reusable) modules)
   liftEffect $ Console.error $ "[gopurs] prepared fingerprints: computed=" <> show (Array.length modules - reused) <> ", reused=" <> show reused
   metadata <- Metrics.measure "global metadata key" \_ -> do
@@ -210,6 +210,28 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
 mapJobs :: forall a b. Int -> (a -> Aff b) -> Array a -> Aff (Array b)
 mapJobs = mapPreparationJobs
 
+preparedFingerprintFast :: Maybe (Map String String) -> Map String Memo -> Module Ann -> Maybe (Tuple String String)
+preparedFingerprintFast sourceKeys reusable (Module m) = case Map.lookup (unwrap m.name) reusable of
+  Just previous -> Just (Tuple (unwrap m.name) previous.prepared)
+  Nothing -> map (Tuple (unwrap m.name)) (sourceKeys >>= Map.lookup (unwrap m.name))
+
+computePreparedFingerprints :: Int -> Maybe (Map String String) -> Map String Memo -> Array (Module Ann) -> Aff (Array (Tuple String String))
+computePreparedFingerprints jobs sourceKeys reusable modules =
+  let
+    resolved = map (\mod -> Tuple mod (preparedFingerprintFast sourceKeys reusable mod)) modules
+    missing = Array.mapMaybe (\(Tuple mod mb) -> case mb of
+      Nothing -> Just mod
+      Just _ -> Nothing) resolved
+  in
+    if Array.null missing then
+      pure (Array.mapMaybe (\(Tuple _ mb) -> mb) resolved)
+    else do
+      computed <- mapJobs jobs (preparedFingerprint sourceKeys reusable) missing
+      let computedMap = Map.fromFoldable computed
+      pure (Array.mapMaybe (\(Tuple (Module m) mb) -> case mb of
+        Just pair -> Just pair
+        Nothing -> map (Tuple (unwrap m.name)) (Map.lookup (unwrap m.name) computedMap)) resolved)
+
 preparedFingerprint :: Maybe (Map String String) -> Map String Memo -> Module Ann -> Aff (Tuple String String)
 -- Release hashes the actual specialized module, including embedded static
 -- arguments. Dev has no cross-module specialization, so the already-computed
@@ -268,9 +290,50 @@ lookupHeaders jobs cache modules
   | not cache.lazyContributions = pure Map.empty
   | otherwise = do
       let selected = Array.filter (\(Module m) -> Set.member (unwrap m.name) cache.headerSafe) (Array.fromFoldable modules)
-      decoded <- mapJobs jobs (lookupHeader cache) selected
-      pure $ Map.fromFoldable $ Array.mapMaybe identity $ Array.zipWith
-        (\(Module m) backend -> Tuple (unwrap m.name) <$> backend) selected decoded
+      let
+        trySync (Module m) =
+          let name = unwrap m.name
+          in case Map.lookup name cache.keys, Map.lookup name cache.priorHeaderDirectives of
+            Just keys, Just dirs
+              | ffiMatches cache name && preparedMatches cache name keys ->
+                  let
+                    owned = Array.all (case _ of
+                      EvalExtern (Qualified mn _) -> mn == Just m.name
+                      _ -> false) (Map.keys dirs # Array.fromFoldable)
+                  in
+                    if owned then
+                      Just
+                        { name: m.name
+                        , comments: []
+                        , imports: Set.empty
+                        , dataTypes: Map.empty
+                        , bindings: []
+                        , exports: Set.empty
+                        , reExports: Set.empty
+                        , dataDecls: []
+                        , classDecls: []
+                        , foreign: m.foreign
+                        , implementations: Map.empty
+                        , directives: dirs
+                        }
+                    else Nothing
+            _, _ -> Nothing
+        partitioned = map (\mod@(Module m) -> Tuple mod (Tuple (unwrap m.name) (trySync mod))) selected
+        syncEntries = Array.mapMaybe (\(Tuple _ (Tuple name mb)) -> map (Tuple name) mb) partitioned
+        slowModules = Array.mapMaybe (\(Tuple mod (Tuple _ mb)) -> case mb of
+          Nothing -> Just mod
+          Just _ -> Nothing) partitioned
+      unless (Array.null syncEntries) $ liftEffect do
+        let syncNames = map (\(Tuple name _) -> name) syncEntries
+        Ref.modify_ (\s -> foldl (flip Set.insert) s syncNames) cache.restoredPBO
+        Ref.modify_ (\m -> foldl (flip Map.delete) m syncNames) cache.invalidations
+      slowEntries <-
+        if Array.null slowModules then pure []
+        else do
+          decoded <- mapJobs jobs (lookupHeader cache) slowModules
+          pure $ Array.mapMaybe identity $ Array.zipWith
+            (\(Module m) backend -> Tuple (unwrap m.name) <$> backend) slowModules decoded
+      pure $ Map.fromFoldable (syncEntries <> slowEntries)
 
 invalidationReason :: ModuleCache -> String -> Keys -> String
 invalidationReason cache name keys = case Map.lookup name cache.candidates of
@@ -714,7 +777,7 @@ emit
   :: ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String }
 emit cache ffi metadata environment optimizedCached coreFnModule backend = do
-  result <- emitWithWorkers Nothing cache ffi metadata environment optimizedCached coreFnModule backend
+  result <- emitWithWorkers Nothing Nothing cache ffi metadata environment optimizedCached coreFnModule backend
   pure { functions: result.functions, workers: result.workers }
 
 -- The resolver captures the worker table before this emission batch. It must
@@ -723,13 +786,21 @@ emitWithWorkerSnapshot
   :: (BackendModule -> Aff ModuleFunctions)
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String, deferred :: Boolean }
-emitWithWorkerSnapshot resolve = emitWithWorkers (Just resolve)
+emitWithWorkerSnapshot resolve = emitWithWorkers Nothing (Just resolve)
 
-emitWithWorkers
-  :: Maybe (BackendModule -> Aff ModuleFunctions)
+emitWithWorkerSnapshotAsync
+  :: Maybe (Aff Unit -> Aff Unit)
+  -> (BackendModule -> Aff ModuleFunctions)
   -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
   -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String, deferred :: Boolean }
-emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backend = do
+emitWithWorkerSnapshotAsync scheduleWrite resolve = emitWithWorkers scheduleWrite (Just resolve)
+
+emitWithWorkers
+  :: Maybe (Aff Unit -> Aff Unit)
+  -> Maybe (BackendModule -> Aff ModuleFunctions)
+  -> ModuleCache -> Map String FrozenFFI -> CodegenMetadata -> String -> Boolean
+  -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String, deferred :: Boolean }
+emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached coreFnModule backend = do
   let name = unwrap backend.name
   let directory = target cache name
   keys <- keysFor cache name
@@ -763,6 +834,71 @@ emitWithWorkers resolver cache ffi metadata _ optimizedCached coreFnModule backe
           Ref.modify_ (_ + 1) cache.restored
           Ref.modify_ (Map.insert name backend) cache.backends
         pure { functions: value, workers: part.object.sha256, deferred: isJust resolver }
+  else if not optimizedCached && not (Map.member name cache.candidates) && isJust scheduleWrite then do
+    -- Cold miss with async cache writer: emit Go and return worker signatures
+    -- immediately to unlock dependent DAG modules, while deferring GW2 cache
+    -- serialization (reads.json, 0..3.json, emitterEnvironment, memo.json) to
+    -- the background worker pool drained before BuildCache.publish.
+    mbObs <- liftEffect do
+      observations <- Ref.read cache.reads
+      Ref.modify_ (Map.delete name) cache.reads
+      pure (Map.lookup name observations)
+    available <- case resolver of
+      Just resolve -> resolve backend
+      Nothing -> pure metadata.globalFunctions
+    let
+      inputWorkers = CodeGen.workerInputs available backend
+      inputDemands = CodeGen.globalTypeDemands backend
+      transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) backend
+      combinedDemands = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
+    liftEffect $ for_ cache.metadataDemands \record ->
+      record combinedDemands
+    transformedWorkers <- case resolver of
+      Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
+      Nothing -> pure transformed.workers
+    let
+      preparedModule = transformed { workers = transformedWorkers }
+      contained =
+        Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys preparedModule.workers))
+          && Set.subset combinedDemands inputDemands
+    functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule backend preparedModule
+    liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
+    for_ scheduleWrite \enqueueWrite -> enqueueWrite do
+      let
+        emptyReads = { implementations: Map.empty, directives: Map.empty } :: Observation.Reads
+        owned = fromMaybe emptyReads mbObs
+        ownerName (Qualified owner _) = case owner of
+          Just moduleName -> unwrap moduleName
+          Nothing -> ""
+        owners =
+          map ownerName (Array.fromFoldable (Map.keys owned.implementations) <> Array.fromFoldable (Map.keys owned.directives))
+        readsText = if Array.null owners then "" else String.joinWith "\n" owners <> "\n"
+      writeStagedModuleFile cache name "reads.json" readsText
+      parts <- liftEffect $ sequence
+        [ Wire.writeV2 ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: mbObs } :: CachedBackend)
+        , Wire.writeV2 backend.implementations
+        , Wire.writeV2 backend.directives
+        ]
+      digests <- traverse (\(Tuple i text) -> writeStagedModuleFile cache name (show i <> ".json") text $> Wire.hash text)
+        (Array.mapWithIndex Tuple parts)
+      workersText <- liftEffect (Wire.writeV2 functions)
+      writeStagedModuleFile cache name "3.json" workersText
+      let
+        demandedTypesFor demandKeys =
+          Map.fromFoldable (Array.mapMaybe (\k -> Tuple k <$> LookupTable.lookup k metadata.globalTypes) (Array.fromFoldable demandKeys))
+        envProof = if contained then "input-workers-contained-v2" else "prepared-workers-v2"
+        envWorkers = if contained then inputWorkers else preparedModule.workers
+        envDemands = if contained then inputDemands else combinedDemands
+      emitterEnvironment <- liftEffect do
+        workerKey <- Wire.hashV2 envWorkers
+        demandedKey <- Wire.hashV2 (demandedTypesFor envDemands)
+        Wire.hashV2
+          { context: cache.session.context, metadata: cache.metadata, workers: workerKey, demandedTypes: demandedKey, backend: digests
+          , ffi: fromMaybe "no-foreign" (map _.digest (Map.lookup name ffi)), workerProof: envProof
+          }
+      let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cache.metadata, ffiDigest, parts: [] :: Array Part }
+      writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
+    pure { functions, workers: "", deferred: false }
   else do
     -- An unsafe cached module keeps the previous emitter-environment proof:
     -- copy its PBO parts, then compare the full environment below.

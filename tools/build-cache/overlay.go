@@ -263,17 +263,61 @@ func parseBundleImports(source []byte, packageName string) (map[string]string, m
 	return imports, aliases, nil
 }
 
+type overlayNamesCacheFile struct {
+	Schema  int                            `json:"schema"`
+	Entries map[string]map[string][]string `json:"entries"` // file.SHA256 -> sectionPath -> sorted top-level names
+}
+
+func loadOverlayNamesCache(cacheDir string) map[string]map[string][]string {
+	if cacheDir == "" || statCacheDisabled() {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "go-packages", "plan-v1", "overlay-names-v1.json"))
+	if err != nil {
+		return nil
+	}
+	var disk overlayNamesCacheFile
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.Entries == nil {
+		return nil
+	}
+	return disk.Entries
+}
+
+func saveOverlayNamesCache(cacheDir string, entries map[string]map[string][]string) {
+	if cacheDir == "" || len(entries) == 0 || statCacheDisabled() {
+		return
+	}
+	if encoded, err := json.Marshal(overlayNamesCacheFile{Schema: 1, Entries: entries}); err == nil {
+		dir := filepath.Join(cacheDir, "go-packages", "plan-v1")
+		_ = os.MkdirAll(dir, 0700)
+		_ = atomicReplaceFileFast(filepath.Join(dir, "overlay-names-v1.json"), encoded, 0600)
+	}
+}
+
 func loadOverlayIndex(result *packagePlanResult, sources map[string]verifiedPackageFile, overlayPackage string) (*overlayIndex, error) {
-	return loadOverlayIndexForSource(result, sources, overlayPackage, "")
+	return loadOverlayIndexCached("", result, sources, overlayPackage, "")
 }
 
 // A partial index is only sufficient for an in-place, proven literal change:
 // neither names nor edges can change. Other edits need the complete inventory.
 func loadOverlayIndexForSource(result *packagePlanResult, sources map[string]verifiedPackageFile, overlayPackage, onlySource string) (*overlayIndex, error) {
+	return loadOverlayIndexCached("", result, sources, overlayPackage, onlySource)
+}
+
+func loadOverlayIndexCached(cacheDir string, result *packagePlanResult, sources map[string]verifiedPackageFile, overlayPackage, onlySource string) (*overlayIndex, error) {
 	index := &overlayIndex{
 		bundles: map[string]*overlayBundle{}, packageSymbols: map[string]map[string]string{},
 		exported: map[string]string{}, sections: map[string][]overlaySectionRef{},
 	}
+	cachedBySHA := map[string]map[string][]string(nil)
+	if onlySource == "" && cacheDir != "" {
+		cachedBySHA = loadOverlayNamesCache(cacheDir)
+	}
+	newCacheBySHA := make([]struct {
+		sha      string
+		sections map[string][]string
+		computed bool
+	}, len(result.Files))
 	bundles := make([]*overlayBundle, len(result.Files))
 	if err := boundedEach(len(result.Files), func(position int) error {
 		file := result.Files[position]
@@ -310,15 +354,68 @@ func loadOverlayIndexForSource(result *packagePlanResult, sources map[string]ver
 			name := filepath.Base(file.Path)
 			bundle.sections = []overlaySection{{path: name, source: text}}
 		}
-		for i := range bundle.sections {
-			if onlySource == "" || bundle.sections[i].path == onlySource {
-				bundle.sections[i].names = scanTopLevelNames(bundle.sections[i].source)
+		cachedSections := cachedBySHA[file.SHA256]
+		hitAll := onlySource == "" && cachedSections != nil && len(cachedSections) == len(bundle.sections)
+		if hitAll {
+			for i := range bundle.sections {
+				names, okS := cachedSections[bundle.sections[i].path]
+				if !okS {
+					hitAll = false
+					break
+				}
+				m := make(map[string]bool, len(names))
+				for _, n := range names {
+					m[n] = true
+				}
+				bundle.sections[i].names = m
 			}
+		}
+		if !hitAll {
+			secMap := map[string][]string{}
+			for i := range bundle.sections {
+				if onlySource == "" || bundle.sections[i].path == onlySource {
+					m := scanTopLevelNames(bundle.sections[i].source)
+					bundle.sections[i].names = m
+					if onlySource == "" && cacheDir != "" {
+						list := make([]string, 0, len(m))
+						for n := range m {
+							list = append(list, n)
+						}
+						secMap[bundle.sections[i].path] = list
+					}
+				}
+			}
+			if onlySource == "" && cacheDir != "" {
+				newCacheBySHA[position].sha = file.SHA256
+				newCacheBySHA[position].sections = secMap
+				newCacheBySHA[position].computed = true
+			}
+		} else if cacheDir != "" {
+			newCacheBySHA[position].sha = file.SHA256
+			newCacheBySHA[position].sections = cachedSections
 		}
 		bundles[position] = bundle
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	if onlySource == "" && cacheDir != "" {
+		dirty := false
+		for i := range newCacheBySHA {
+			if newCacheBySHA[i].computed {
+				dirty = true
+				break
+			}
+		}
+		if dirty {
+			out := make(map[string]map[string][]string, len(newCacheBySHA))
+			for i := range newCacheBySHA {
+				if newCacheBySHA[i].sha != "" && newCacheBySHA[i].sections != nil {
+					out[newCacheBySHA[i].sha] = newCacheBySHA[i].sections
+				}
+			}
+			saveOverlayNamesCache(cacheDir, out)
+		}
 	}
 	counts := map[string]int{}
 	total := 0
@@ -962,7 +1059,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 			}
 		}
 	}
-	index, err := loadOverlayIndex(previousResult, snapshot.sources, overlayPackage)
+	index, err := loadOverlayIndexCached(cacheDirectory(state.Spec), previousResult, snapshot.sources, overlayPackage, "")
 	if err != nil {
 		return nil, "published bundles are not reusable", nil
 	}

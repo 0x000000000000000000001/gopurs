@@ -3,25 +3,28 @@ module Gopurs.Driver (compile, compileWithConfig, compileWithConfigCache) where
 import Prelude
 
 import Data.Either (Either(..))
+import Data.Foldable (for_)
 import Data.Map as Map
 import Data.Newtype (unwrap)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Effect.Aff (Aff, attempt, forkAff, joinFiber, throwError)
+import Effect.Aff (Aff, Fiber, attempt, bracket, forkAff, joinFiber, killFiber, throwError)
+import Effect.Aff.AVar as AVar
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
-import Effect.Exception (message)
+import Effect.Exception (Error, error, message)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Module(..))
 import Effect.Console as Console
-import Gopurs.Driver.Build (buildWithHeaders)
+import Gopurs.Driver.Build (buildWithHeadersAndWriter)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
-import Gopurs.Driver.Output (writeEntryPoints, writeRuntime, writePackageFiles)
+import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writePackageFilesWithPprof)
 import Gopurs.Driver.Prepare (PreparedCache, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
 import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithResidentForProfile, publishPersistent)
 import Gopurs.Driver.Manifest as Manifest
@@ -175,35 +178,38 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
                     _ -> Set.empty
                   _, _ -> Set.empty
         Metrics.measure "runtime" \_ -> writeRuntime session.output
-        reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeaders headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
-        -- Preparation proof serialization reads immutable prepared data and
-        -- writes its own cache objects. Start it before FFI validation and Go
-        -- package planning/publication, then join before the session closes.
-        proofFiber <- if config.buildManifest
-          then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
-          else pure Nothing
-        -- Automatic entry discovery also includes unrelated library and browser
-        -- mains. Validate reachability for the explicitly selected application.
-        when (config.explicitMain && isJust config.mainModule) $
-          Metrics.measure "FFI validation" \_ -> BuildCache.validateFFI session prepared.mainModules
-        if config.goPackages then do
-          request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
-          res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
-          case res of
-            Right _ -> pure unit
-            Left err | String.contains (Pattern "missing Go export data") (message err) -> do
-              requestWithExports <- Metrics.measure "Go exports (fallback)" \_ -> BuildCache.packagesWithExports session prepared.mainModules
-              Metrics.measure "Go packages (fallback)" \_ -> writePackageFiles session.output session.cacheRoot prepared.mainModules requestWithExports (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
-            Left err -> throwError err
-        else
-          Metrics.measure "entry points" \_ -> writeEntryPoints session.output prepared.mainModules
-        diagnostics <- liftEffect Diagnostics.recorded
-        Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
-        when config.buildManifest $ do
-          case proofFiber of
-            Just fiber -> void (joinFiber fiber)
-            Nothing -> pure unit
-          Metrics.measure "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
+        let writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
+        withAsyncWriter writerWorkers \scheduleWrite drainWrites -> do
+          reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeadersAndWriter scheduleWrite headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
+          -- Preparation proof serialization reads immutable prepared data and
+          -- writes its own cache objects. Start it before FFI validation and Go
+          -- package planning/publication, then join before the session closes.
+          proofFiber <- if config.buildManifest
+            then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
+            else pure Nothing
+          -- Automatic entry discovery also includes unrelated library and browser
+          -- mains. Validate reachability for the explicitly selected application.
+          when (config.explicitMain && isJust config.mainModule) $
+            Metrics.measure "FFI validation" \_ -> BuildCache.validateFFI session prepared.mainModules
+          if config.goPackages then do
+            request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
+            res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFilesWithPprof config.emitPprof session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
+            case res of
+              Right _ -> pure unit
+              Left err | String.contains (Pattern "missing Go export data") (message err) -> do
+                requestWithExports <- Metrics.measure "Go exports (fallback)" \_ -> BuildCache.packagesWithExports session prepared.mainModules
+                Metrics.measure "Go packages (fallback)" \_ -> writePackageFilesWithPprof config.emitPprof session.output session.cacheRoot prepared.mainModules requestWithExports (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
+              Left err -> throwError err
+          else
+            Metrics.measure "entry points" \_ -> writeEntryPointsWithPprof config.emitPprof session.output prepared.mainModules
+          Metrics.measure "module cache flush" \_ -> drainWrites
+          diagnostics <- liftEffect Diagnostics.recorded
+          Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
+          when config.buildManifest $ do
+            case proofFiber of
+              Just fiber -> void (joinFiber fiber)
+              Nothing -> pure unit
+            Metrics.measure "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
         liftEffect do
           let nextCache = case withCache.materialize, cached of
                 Just _, Just prev | isNothing prev.materialize -> Just prev
@@ -214,3 +220,100 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
   case config.allocationProfile of
     Just path -> liftEffect (Cache.writeAllocProfile path)
     Nothing -> pure unit
+
+-- Background worker pool owned outside `withDagEmitter`'s `supervise` block so
+-- deferred cold-miss GW2 cache serialization overlaps with DAG emission,
+-- preparation proof publication, FFI validation and Go package planning, and
+-- drains cleanly before `BuildCache.publish` reads `stage/modules/`.
+withAsyncWriter :: forall a. Int -> (Maybe (Aff Unit -> Aff Unit) -> Aff Unit -> Aff a) -> Aff a
+withAsyncWriter workerCount body
+  | workerCount <= 0 = body Nothing (pure unit)
+  | otherwise = do
+      stateRef <- liftEffect $ Ref.new
+        { queue: ([] :: Array (Aff Unit))
+        , waiters: ([] :: Array (AVar.AVar (Maybe (Aff Unit))))
+        , closed: false
+        , err: (Nothing :: Maybe Error)
+        }
+      let
+        nextJob :: Aff (Maybe (Aff Unit))
+        nextJob = do
+          immediate <- liftEffect $ Ref.modify'
+            (\s -> case Array.uncons s.queue of
+              Just { head, tail } -> { state: s { queue = tail }, value: Just (Just head) }
+              Nothing ->
+                if s.closed then { state: s, value: Just Nothing }
+                else { state: s, value: Nothing })
+            stateRef
+          case immediate of
+            Just mbJob -> pure mbJob
+            Nothing -> do
+              waiter <- AVar.empty
+              queued <- liftEffect $ Ref.modify'
+                (\s -> case Array.uncons s.queue of
+                  Just { head, tail } -> { state: s { queue = tail }, value: Right (Just head) }
+                  Nothing ->
+                    if s.closed then { state: s, value: Right Nothing }
+                    else { state: s { waiters = Array.snoc s.waiters waiter }, value: Left waiter })
+                stateRef
+              case queued of
+                Right mbJob -> pure mbJob
+                Left w -> AVar.take w
+
+        workerLoop :: Aff Unit
+        workerLoop = do
+          mbJob <- nextJob
+          case mbJob of
+            Nothing -> pure unit
+            Just job -> do
+              failed <- liftEffect (isJust <<< _.err <$> Ref.read stateRef)
+              unless failed do
+                res <- attempt job
+                case res of
+                  Left e -> liftEffect $ Ref.modify_
+                    (\s -> case s.err of
+                      Nothing -> s { err = Just e }
+                      Just _ -> s)
+                    stateRef
+                  Right _ -> pure unit
+              workerLoop
+
+        closeWaiters :: Aff Unit
+        closeWaiters = do
+          waiters <- liftEffect $ Ref.modify'
+            (\s -> { state: s { closed = true, waiters = [] }, value: s.waiters })
+            stateRef
+          for_ waiters (\w -> void (AVar.tryPut Nothing w))
+
+        scheduleWrite :: Aff Unit -> Aff Unit
+        scheduleWrite action = do
+          decision <- liftEffect $ Ref.modify'
+            (\s -> case Array.uncons s.waiters of
+              Just { head, tail } -> { state: s { waiters = tail }, value: Right (Just head) }
+              Nothing ->
+                -- Bound queued BackendModule retention on multi-thousand-module
+                -- builds (e.g. b8x) so heap and mheap.lock stay calm.
+                if Array.length s.queue >= 32 then { state: s, value: Left unit }
+                else { state: s { queue = Array.snoc s.queue action }, value: Right Nothing })
+            stateRef
+          case decision of
+            Left _ -> action
+            Right target -> for_ target (\w -> void (AVar.tryPut (Just action) w))
+
+        spawnWorkers :: Aff (Array (Fiber Unit))
+        spawnWorkers = traverse (\_ -> forkAff workerLoop) (Array.range 1 workerCount)
+
+        cleanup :: Array (Fiber Unit) -> Aff Unit
+        cleanup workers = do
+          closeWaiters
+          for_ workers \f -> void (attempt (killFiber (error "async module cache writer cancelled") f))
+
+        drain :: Array (Fiber Unit) -> Aff Unit
+        drain workers = do
+          closeWaiters
+          for_ workers joinFiber
+          mbErr <- liftEffect (_.err <$> Ref.read stateRef)
+          for_ mbErr throwError
+
+      bracket spawnWorkers cleanup \workers ->
+        body (Just scheduleWrite) (drain workers)

@@ -154,6 +154,7 @@ async function buildNative({ keepWorkspace, selfHost }) {
       ...environment,
       GOPURS_GO_PACKAGES: environment.GOPURS_GO_PACKAGES ?? "1",
       GOPURS_GO_PACKAGE_OVERLAY: environment.GOPURS_GO_PACKAGE_OVERLAY ?? "1",
+      GOPURS_EMIT_PPROF: environment.GOPURS_EMIT_PPROF ?? "1",
     };
     if (useNativeHost) {
       await runStage("generate-go", join(root, "bin/gopurs"), ["--main", "Main"], { cwd: workspace, env: generateEnv });

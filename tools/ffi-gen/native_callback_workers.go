@@ -504,9 +504,10 @@ func OptimizeNativeCallbacks(source string) (string, error) {
 	if !strings.Contains(source, "WithFunctionData") {
 		return source, nil
 	}
-	if err != nil {
-		return "", err
-	}
+	return optimizeNativeCallbacksParsed(source, set, file)
+}
+
+func optimizeNativeCallbacksParsed(source string, set *token.FileSet, file *ast.File) (string, error) {
 	s := callbackSource{source: source, file: file, fset: set}
 	for _, imported := range file.Imports {
 		path, _ := strconv.Unquote(imported.Path.Value)

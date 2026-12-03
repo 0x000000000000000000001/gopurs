@@ -1,4 +1,4 @@
-module Gopurs.SharedRecordLayout (collectSharedRecordShapes, isSharedRecord, moduleRecordObservations) where
+module Gopurs.SharedRecordLayout (RecordShapeDeclarations, buildRecordShapeDeclarations, collectSharedUsageChunk, collectSharedRecordShapes, isSharedRecord, moduleRecordObservations) where
 
 import Prelude
 
@@ -13,30 +13,16 @@ import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.AdtMetadata (PointerAdtPaths)
-import Gopurs.SharedContainerUsage (foldFunctionTypes)
+import Gopurs.SharedContainerUsage (collectPairs, foldFunctionTypes)
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType(..), Module(..))
 
 type Fields = Array (Tuple String ExprType)
-type Declaration = { arity :: Int, boxed :: Boolean }
+type RecordShapeDeclarations = Map.Map String { arity :: Int, boxed :: Boolean }
 
--- A source function-value boundary is evidence of repeated record conversion,
--- not a proof of escape, ownership or a gain for every program. Restrict the
--- policy to flat nested records surrounding already boxed ADT payloads. Scalar
--- aggregates, native pointers, arrays and unknown fields retain native layouts.
-collectSharedRecordShapes :: PointerAdtPaths -> Set String -> Array (Module Ann) -> Set String
-collectSharedRecordShapes pointers enums modules =
-  let
-    observed = foldFunctionTypes
-      { value: \ty acc -> acc { selected = collect ty acc.selected }
-      , recursive: \ty acc -> acc { nativeLoops = collectNativeLoop ty acc.nativeLoops }
-      }
-      { selected: Set.empty, nativeLoops: Set.empty }
-      modules
-  in Set.difference observed.selected observed.nativeLoops
+buildRecordShapeDeclarations :: PointerAdtPaths -> Set String -> Array (Module Ann) -> RecordShapeDeclarations
+buildRecordShapeDeclarations pointers enums modules =
+  Map.fromFoldable (Array.concatMap moduleDeclarations modules)
   where
-  declarations :: Map.Map String Declaration
-  declarations = Map.fromFoldable (Array.concatMap moduleDeclarations modules)
-
   moduleDeclarations (Module mod) = Array.mapMaybe (\declaration ->
     let name = unwrap mod.name <> "." <> declaration.name
     in
@@ -46,6 +32,44 @@ collectSharedRecordShapes pointers enums modules =
         , boxed: not (Set.member name enums)
         })) mod.dataDecls
 
+-- Fused single-pass observation of both shared container pairs and shared
+-- record shapes for a chunk of modules. Safe to run in parallel over disjoint
+-- module chunks and merge with Set.union / Set.difference.
+collectSharedUsageChunk
+  :: RecordShapeDeclarations
+  -> Array (Module Ann)
+  -> { pairs :: Set (Array ExprType), selected :: Set String, nativeLoops :: Set String }
+collectSharedUsageChunk declarations modules =
+  foldFunctionTypes
+    { value: \ty acc ->
+        { pairs: collectPairs ty acc.pairs
+        , selected: collectShapes declarations ty acc.selected
+        , nativeLoops: acc.nativeLoops
+        }
+    , recursive: \ty acc -> acc { nativeLoops = collectNativeLoop ty acc.nativeLoops }
+    }
+    { pairs: Set.empty, selected: Set.empty, nativeLoops: Set.empty }
+    modules
+
+-- A source function-value boundary is evidence of repeated record conversion,
+-- not a proof of escape, ownership or a gain for every program. Restrict the
+-- policy to flat nested records surrounding already boxed ADT payloads. Scalar
+-- aggregates, native pointers, arrays and unknown fields retain native layouts.
+collectSharedRecordShapes :: PointerAdtPaths -> Set String -> Array (Module Ann) -> Set String
+collectSharedRecordShapes pointers enums modules =
+  let
+    declarations = buildRecordShapeDeclarations pointers enums modules
+    observed = foldFunctionTypes
+      { value: \ty acc -> acc { selected = collectShapes declarations ty acc.selected }
+      , recursive: \ty acc -> acc { nativeLoops = collectNativeLoop ty acc.nativeLoops }
+      }
+      { selected: Set.empty, nativeLoops: Set.empty }
+      modules
+  in Set.difference observed.selected observed.nativeLoops
+
+collectShapes :: RecordShapeDeclarations -> ExprType -> Set String -> Set String
+collectShapes declarations = collect
+  where
   leaf ty | scalar ty = Just false
   leaf ty = case applied ty [] of
     Just adt -> case Map.lookup adt.name declarations of
@@ -62,45 +86,60 @@ collectSharedRecordShapes pointers enums modules =
     Array.any (\(Tuple _ ty) -> leaf ty == Just true) (visibleFields fields)
   hasBoxedNestedField _ = false
 
-  select fields selected =
-    let visible = visibleFields fields
-    in
-      if Array.all fieldAllowed visible && Array.any hasBoxedNestedField visible then
-        case recordKey fields of
+  selectVisible visible selected
+    | not (hasClosedRecordField visible) = selected
+    | Array.all fieldAllowed visible && Array.any hasBoxedNestedField visible =
+        case recordKeyVisible visible of
           Just key -> Set.insert key selected
           Nothing -> selected
-      else selected
+    | otherwise = selected
 
   collect ty selected = case ty of
     Func args result -> collect result (foldl (flip collect) selected args)
     ForAll _ body -> collect body selected
     ConstrainedType _ body -> collect body selected
     Array element -> collect element selected
-    Record (Row fields Nothing) -> collectFields fields (select fields selected)
+    Record (Row fields Nothing) ->
+      if hasNoNestedType fields then selected
+      else if not (hasClosedRecordField fields) then collectFieldsNoSort fields selected
+      else
+        let visible = visibleFields fields
+        in collectFieldsVisible visible (selectVisible visible selected)
     Record row -> collect row selected
-    Row fields _ -> collectFields fields selected
-    _ -> case applied ty [] of
-      Just adt -> foldl (flip collect) selected adt.args
-      Nothing -> selected
+    Row fields _ ->
+      if hasNoNestedType fields then selected
+      else collectFieldsNoSort fields selected
+    ADT _ _ args -> foldl (flip collect) selected args
+    TypeApp fn extra | isAdtHead fn -> foldl (flip collect) (collect fn selected) extra
+    _ -> selected
 
-  collectFields fields selected = foldl (\acc (Tuple _ ty) -> collect ty acc) selected (visibleFields fields)
+  isAdtHead (ADT _ _ _) = true
+  isAdtHead (TypeApp fn _) = isAdtHead fn
+  isAdtHead _ = false
 
-  -- A recursive worker carrying both a scalar control/state parameter and a
-  -- direct record argument may perform many native updates after one callback.
-  -- Preserve that family's native ABI even if a function-value use selected it.
-  -- This conservative guard is independent of the result type; it protects
-  -- reductions and loops returning their accumulator. It is not a complete
-  -- frequency analysis or a universal performance guarantee.
-  collectNativeLoop ty selected =
-    let args = directArguments ty
-    in
-      if Array.any scalar args then foldl collectDirectRecord selected args
-      else selected
+  collectFieldsNoSort fields selected =
+    if hasNoDuplicateLabels fields then collectFieldsVisible fields selected
+    else collectFieldsVisible (visibleFields fields) selected
 
-  collectDirectRecord selected (Record (Row fields Nothing)) = case recordKey fields of
-    Just key -> Set.insert key selected
-    Nothing -> selected
-  collectDirectRecord selected _ = selected
+  collectFieldsVisible visible selected = foldl (\acc (Tuple _ ty) -> collect ty acc) selected visible
+
+-- A recursive worker carrying both a scalar control/state parameter and a
+-- direct record argument may perform many native updates after one callback.
+-- Preserve that family's native ABI even if a function-value use selected it.
+-- This conservative guard is independent of the result type; it protects
+-- reductions and loops returning their accumulator. It is not a complete
+-- frequency analysis or a universal performance guarantee.
+collectNativeLoop :: ExprType -> Set String -> Set String
+collectNativeLoop ty selected =
+  let args = directArguments ty
+  in
+    if Array.any scalar args then foldl collectDirectRecord selected args
+    else selected
+  where
+  collectDirectRecord acc (Record (Row fields Nothing)) = case recordKey fields of
+    Just key -> Set.insert key acc
+    Nothing -> acc
+  collectDirectRecord acc _ = acc
 
   directArguments (ForAll _ body) = directArguments body
   directArguments (ConstrainedType _ body) = directArguments body
@@ -131,10 +170,12 @@ moduleRecordObservations mod =
     ConstrainedType _ body -> collectValue body selected
     Array element -> collectValue element selected
     Record (Row fields Nothing) ->
-      let next = case recordKey fields of
-            Just key -> Set.insert key selected
-            Nothing -> selected
-      in foldl (\acc (Tuple _ fty) -> collectValue fty acc) next (visibleFields fields)
+      let
+        visible = visibleFields fields
+        next = case recordKeyVisible visible of
+          Just key -> Set.insert key selected
+          Nothing -> selected
+      in foldl (\acc (Tuple _ fty) -> collectValue fty acc) next visible
     Record row -> collectValue row selected
     Row fields _ -> foldl (\acc (Tuple _ fty) -> collectValue fty acc) selected (visibleFields fields)
     _ -> case applied ty [] of
@@ -170,17 +211,18 @@ isSharedRecord selected fields =
 -- unknown fields cannot form a key. Length prefixes keep arbitrary labels and
 -- type names distinct without depending on a host-specific hash.
 recordKey :: Fields -> Maybe String
-recordKey = fieldsKey true
+recordKey fields = recordKeyVisible (visibleFields fields)
 
-fieldsKey :: Boolean -> Fields -> Maybe String
-fieldsKey nested fields =
-  let visible = visibleFields fields
-  in
-    if Array.null visible then Nothing
-    else map (\parts -> "r(" <> String.joinWith "" parts <> ")") (traverse fieldKey visible)
+recordKeyVisible :: Fields -> Maybe String
+recordKeyVisible = fieldsKeyVisible true
+
+fieldsKeyVisible :: Boolean -> Fields -> Maybe String
+fieldsKeyVisible nested visible =
+  if Array.null visible then Nothing
+  else map (\parts -> "r(" <> String.joinWith "" parts <> ")") (traverse fieldKey visible)
   where
   fieldKey (Tuple name ty) = map (\key -> atom name <> key) (valueKey ty)
-  valueKey (Record (Row innerFields Nothing)) | nested = fieldsKey false innerFields
+  valueKey (Record (Row innerFields Nothing)) | nested = fieldsKeyVisible false (visibleFields innerFields)
   valueKey ty = case scalarKey ty of
     Just key -> Just key
     Nothing -> case applied ty [] of
@@ -190,9 +232,67 @@ fieldsKey nested fields =
 atom :: String -> String
 atom value = show (String.length value) <> ":" <> value
 
+hasClosedRecordField :: Fields -> Boolean
+hasClosedRecordField = Array.any case _ of
+  Tuple _ (Record (Row _ Nothing)) -> true
+  _ -> false
+
+isLeafWithoutRecords :: ExprType -> Boolean
+isLeafWithoutRecords = case _ of
+  Int -> true
+  Number -> true
+  Boolean -> true
+  Char -> true
+  String -> true
+  TypeVar _ -> true
+  Any -> true
+  ADT _ _ args -> Array.null args
+  _ -> false
+
+hasNoNestedType :: Fields -> Boolean
+hasNoNestedType = Array.all (\(Tuple _ ty) -> isLeafWithoutRecords ty)
+
+hasNoDuplicateLabels :: Fields -> Boolean
+hasNoDuplicateLabels fields =
+  let n = Array.length fields
+  in
+    if n <= 1 then true
+    else if isStrictlySorted fields then true
+    else if n <= 8 then checkSmall 0 n
+    else false
+  where
+  checkSmall i n
+    | i >= n = true
+    | otherwise = case Array.index fields i of
+        Nothing -> true
+        Just (Tuple a _) ->
+          if existsFrom (i + 1) n a then false
+          else checkSmall (i + 1) n
+  existsFrom j n a
+    | j >= n = false
+    | otherwise = case Array.index fields j of
+        Just (Tuple b _) | a == b -> true
+        _ -> existsFrom (j + 1) n a
+
+isStrictlySorted :: Fields -> Boolean
+isStrictlySorted fields = go 1
+  where
+  n = Array.length fields
+  go i
+    | i >= n = true
+    | otherwise = case Array.index fields (i - 1), Array.index fields i of
+        Just (Tuple a _), Just (Tuple b _) | a < b -> go (i + 1)
+        _, _ -> false
+
+-- Fast O(N) zero-alloc path when labels are already strictly ascending (no
+-- duplicates, already sorted); single O(N log N) Map pass otherwise, keeping
+-- the first occurrence of any shadowed duplicate label and sorting ascending.
 visibleFields :: Fields -> Fields
-visibleFields = Array.sortBy (comparing \(Tuple label _) -> label)
-  <<< Array.nubBy (comparing \(Tuple label _) -> label)
+visibleFields fields
+  | Array.length fields <= 1 = fields
+  | isStrictlySorted fields = fields
+  | otherwise = Map.toUnfoldable $
+      foldl (\acc (Tuple label ty) -> if Map.member label acc then acc else Map.insert label ty acc) Map.empty fields
 
 scalar :: ExprType -> Boolean
 scalar = isJust <<< scalarKey

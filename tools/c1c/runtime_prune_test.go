@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -135,5 +136,106 @@ func TestPruneRealRuntimeCompilesAndDropsUnusedSubsystems(t *testing.T) {
 	simdCmd.Env = append(os.Environ(), "GOWORK=off")
 	if out, err := simdCmd.CombinedOutput(); err != nil {
 		t.Fatalf("pruned runtime with SIMD failed go build: %v\n%s", err, string(out))
+	}
+}
+
+func TestCollectRuntimeRefsScannerMatchesAST(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "selectors-methods-interfaces-chained",
+			src: `package p
+import (
+	r "gopurs/output/gopurs_runtime"
+	"fmt"
+	s "strings"
+)
+type Iface interface {
+	ExportedMethod(int) r.Value
+	unexported(string)
+	Nested(struct{ X int })
+}
+type Box struct { r struct{ Exported int } }
+func f(b Box, x r.Value) any {
+	_ = fmt.Sprintf("r.FakeInString %v", ` + "`r.FakeInRaw`" + `)
+	// r.FakeInComment
+	_ = s.Contains("a", "b")
+	_ = b.r.Exported
+	_ = x.AnyVal()
+	_ = func() r.Value { return r.Int(1) }().AsInt()
+	return r.Apply(r.Func(func(v r.Value) r.Value { return v }), r.True)
+}
+`,
+		},
+		{
+			name: "reflect-all-methods",
+			src: `package p
+import (
+	"reflect"
+	"gopurs/output/gopurs_runtime"
+)
+func g(x gopurs_runtime.Value) any { return reflect.TypeOf(x.AnyVal()) }
+`,
+		},
+		{
+			name: "dot-import-unsafe",
+			src:  "package p\nimport . \"gopurs/output/gopurs_runtime\"\nvar x = Int(1)\n",
+		},
+		{
+			name: "companion-unsafe",
+			src:  "package p\nimport \"gopurs/output/custom\"\nvar x = custom.Y\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, gotErr := CollectRuntimeRefs(tc.name+".go", []byte(tc.src))
+			want, wantErr := collectRuntimeRefsAST(tc.name+".go", []byte(tc.src))
+			if (gotErr != nil) != (wantErr != nil) {
+				t.Fatalf("err mismatch: got %v, want %v", gotErr, wantErr)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("scanner vs AST mismatch:\ngot:  %+v\nwant: %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestRuntimeIndexDiskCacheParity(t *testing.T) {
+	rtSrc, err := os.ReadFile(filepath.Join("..", "..", "runtime", "runtime.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	simdSrc, err := os.ReadFile(filepath.Join("..", "..", "runtime", "simd_generic.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOPURS_DISABLE_STAT_CACHE", "1")
+	runtimeIndexMu.Lock()
+	runtimeIndexCache = map[string]*runtimeIndex{}
+	runtimeIndexMu.Unlock()
+	fresh, err := PruneRuntime(rtSrc, [][]byte{simdSrc}, []string{"Value", "Int", "Func", "Apply"}, []string{"AnyVal"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOPURS_DISABLE_STAT_CACHE", "")
+	runtimeIndexMu.Lock()
+	runtimeIndexCache = map[string]*runtimeIndex{}
+	runtimeIndexMu.Unlock()
+	if _, err := PruneRuntime(rtSrc, [][]byte{simdSrc}, []string{"Value", "Int", "Func", "Apply"}, []string{"AnyVal"}, false); err != nil {
+		t.Fatal(err)
+	}
+	// Clear in-memory cache so the second call loads strictly from disk cache.
+	runtimeIndexMu.Lock()
+	runtimeIndexCache = map[string]*runtimeIndex{}
+	runtimeIndexMu.Unlock()
+	cached, err := PruneRuntime(rtSrc, [][]byte{simdSrc}, []string{"Value", "Int", "Func", "Apply"}, []string{"AnyVal"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(fresh.Source) != string(cached.Source) || fresh.KeepSimd != cached.KeepSimd || fresh.Kept != cached.Kept || fresh.Total != cached.Total {
+		t.Fatalf("disk-cached runtime index diverged from fresh parse: fresh=(%d/%d, simd=%v, len=%d) cached=(%d/%d, simd=%v, len=%d)",
+			fresh.Kept, fresh.Total, fresh.KeepSimd, len(fresh.Source), cached.Kept, cached.Total, cached.KeepSimd, len(cached.Source))
 	}
 }

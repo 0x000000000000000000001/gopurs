@@ -2,7 +2,7 @@
 
 <img height="160" alt="gopurs" src="https://github.com/user-attachments/assets/b013e7c3-fac6-4ee8-9d4c-f39ac8c2c921" />
 
-**Compile PureScript to native Go executables — near C speed at runtime, faster than `purs → JS` to build.**
+**Compile PureScript to native Go executables. Near C speed at runtime, faster than `purs → JS` to build.**
 gopurs uses a type-preserving IR (`tcorefn`) to emit unboxed, statically typed Go code and lets PureScript call Go libraries directly through FFI.
 
 <!-- gopurs:source-version:start -->
@@ -32,7 +32,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Compilation
 
-**Same/Faster end-to-end than `purs → JS` as you know it. (Even with its additional compilation steps.)**
+**Faster end-to-end than `purs → JS` as you know it, in your everyday dev life. (Even with its additional compilation steps.)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg">
@@ -42,7 +42,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
-**Very close to `googoo` (a single-process native Rust compiler). And `gopurs` is written in PureScript (self-compiled to Go).**
+**Very close to `googoo` (a single-process native Rust compiler). Written in PureScript (self-compiled to Go).**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg">

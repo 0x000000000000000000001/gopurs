@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"fmt"
 	"math"
 	"math/bits"
 	"reflect"
@@ -18,6 +17,31 @@ import (
 	"unicode/utf8"
 	"unsafe"
 )
+
+func rtItoa(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [24]byte
+	i := len(buf)
+	neg := n < 0
+	var u uint64
+	if neg {
+		u = uint64(-n)
+	} else {
+		u = uint64(n)
+	}
+	for u > 0 {
+		i--
+		buf[i] = byte('0' + u%10)
+		u /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
 
 var EventLoop sync.WaitGroup
 
@@ -1648,7 +1672,8 @@ var (
 func recordKeysCacheKey(keys ...string) string {
 	var sb strings.Builder
 	for _, k := range keys {
-		sb.WriteString(fmt.Sprintf("%d:", len(k)))
+		sb.WriteString(rtItoa(int64(len(k))))
+		sb.WriteByte(':')
 		sb.WriteString(k)
 	}
 	return sb.String()
@@ -1947,26 +1972,43 @@ func CoerceToStruct[T any](val Value) *T {
 		return (*T)(val.UnsafePtr)
 	}
 	res := new(T)
-	// Empty and single-field records need neither a map nor key sorting.
+	// Empty records need neither a map nor key sorting.
 	if val.Type == TypeRecord0 {
 		return res
 	}
-	resVal := reflect.ValueOf(res).Elem()
+	coerceRecordIntoStruct(unsafe.Pointer(res), unsafe.Sizeof(*res), val)
+	return res
+}
+
+func coerceRecordIntoStruct(dst unsafe.Pointer, dstSize uintptr, val Value) {
+	// Single-field records need neither a map nor key sorting.
 	if val.Type == TypeRecord1 {
-		resVal.Field(1).Set(reflect.ValueOf((*RecordData1)(val.UnsafePtr).V0))
-		return res
+		if valueDictBaseOffset+valueDictFieldStride > dstSize {
+			panic("CoerceToStruct: target struct too small for 1-field record")
+		}
+		*(*Value)(unsafe.Add(dst, valueDictBaseOffset)) = (*RecordData1)(val.UnsafePtr).V0
+		return
 	}
 	m := RecordToMap(val)
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
-
-	for i, k := range keys {
-		resVal.Field(i + 1).Set(reflect.ValueOf(m[k]))
+	for i := 1; i < len(keys); i++ {
+		v := keys[i]
+		j := i - 1
+		for j >= 0 && keys[j] > v {
+			keys[j+1] = keys[j]
+			j--
+		}
+		keys[j+1] = v
 	}
-	return res
+	if valueDictBaseOffset+uintptr(len(keys))*valueDictFieldStride > dstSize {
+		panic("CoerceToStruct: target struct too small for record")
+	}
+	for i, k := range keys {
+		*(*Value)(unsafe.Add(dst, valueDictBaseOffset+uintptr(i)*valueDictFieldStride)) = m[k]
+	}
 }
 
 func Record(m map[string]Value) Value {
@@ -2078,7 +2120,7 @@ func RecordGet(obj Value, key string) Value {
 	if obj.Type == TypeString && obj.UnsafePtr != nil {
 		strVal = StrValue(obj)
 	}
-	panic(fmt.Sprintf("Key '%s' not found in record. Object type: %d, String value: '%s', Object: %+v\n", key, obj.Type, strVal, obj))
+	panic("Key '" + key + "' not found in record. Object type: " + rtItoa(int64(obj.Type)) + ", String value: '" + strVal + "'\n")
 }
 
 // RecordSet inserts or replaces a field without modifying the original record.
@@ -3396,7 +3438,7 @@ func applySlow(f Value, arg Value) Value {
 		return makeCountedIntPartial(f.IntVal, arg)
 	}
 	if f.UnsafePtr == nil {
-		panic(fmt.Sprintf("PANIC in Apply: f.Type = %v, f.UnsafePtr is nil", f.Type))
+		panic("PANIC in Apply: f.Type = " + rtItoa(int64(f.Type)) + ", f.UnsafePtr is nil")
 	}
 	switch f.Type {
 	case TypeFunctionData:
@@ -3895,21 +3937,33 @@ func Unbox[T any](v any) T {
 		return any(val.IntVal == 1).(T)
 	case Value:
 		return any(val).(T)
+	case map[string]any, []Value, []int64, []float64, []string, []any, func(any) any:
+		return unboxCompositeSlow(val, t).(T)
+	default:
+		if val.Type == TypeAny {
+			return (*(*any)(val.UnsafePtr)).(T)
+		}
+		return *(*T)(val.UnsafePtr)
+	}
+}
+
+func unboxCompositeSlow(val Value, zero any) any {
+	switch zero.(type) {
 	case map[string]any:
 		m := RecordToMap(val)
 		res := make(map[string]any, len(m))
 		for k, v2 := range m {
 			res[k] = v2
 		}
-		return any(res).(T)
+		return res
 	case []Value:
-		return any(ArrayValues(val)).(T)
+		return ArrayValues(val)
 	case []int64:
-		return any(UnboxIntArray(val)).(T)
+		return UnboxIntArray(val)
 	case []float64:
-		return any(UnboxFloatArray(val)).(T)
+		return UnboxFloatArray(val)
 	case []string:
-		return any(UnboxStringArray(val)).(T)
+		return UnboxStringArray(val)
 	case []any:
 		if val.Type == TypeInt32Array {
 			var src []int32
@@ -3920,7 +3974,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Int(int64(v2))
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeIntArray {
 			var src []int64
@@ -3931,7 +3985,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Int(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeStringArray {
 			var src []string
@@ -3942,7 +3996,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Str(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeFloatArray {
 			var src []float64
@@ -3953,23 +4007,18 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Float(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		arr := ValueSlice(val)
 		res := make([]any, len(arr))
 		for i, v2 := range arr {
 			res[i] = v2
 		}
-		return any(res).(T)
+		return res
 	case func(any) any:
-		res := func(arg any) any { return Apply(val, Box(arg)) }
-		return any(res).(T)
-	default:
-		if val.Type == TypeAny {
-			return (*(*any)(val.UnsafePtr)).(T)
-		}
-		return *(*T)(val.UnsafePtr)
+		return func(arg any) any { return Apply(val, Box(arg)) }
 	}
+	panic("unboxCompositeSlow: unexpected type")
 }
 
 func Box[T any](val T) Value {

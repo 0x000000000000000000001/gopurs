@@ -36,3 +36,11 @@ func HasSharedInput(output, sha string, _ any) bool {
 func ReadSharedInput(output, sha string, _ any) string {
 	return gopurs_build_cache.ReadSharedInput(output, sha)
 }
+
+func ReadSnapshotStamp(path string, _ any) string {
+	return gopurs_build_cache.ReadSnapshotStamp(path)
+}
+
+func ReadProofEnvelopeHash(path string, _ any) string {
+	return gopurs_build_cache.ReadProofEnvelopeHash(path)
+}

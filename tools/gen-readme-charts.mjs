@@ -77,12 +77,12 @@ const CHARTS = [
     id: "bench-googoo",
     ariaLabel: "Go backend compilation: googoo vs gopurs (lower is better)",
     unit: "s",
-    maxVal: 10,
-    ticks: [0, 2, 4, 6, 8, 10],
+    maxVal: 8,
+    ticks: [0, 2, 4, 6, 8],
     rows: [
-      { label: "googoo",       value: 4.86, color: "green",  bold: false },
-      { label: "gopurs --dev", value: 5.90, color: "lime",   bold: true },
-      { label: "gopurs",       value: 7.73, color: "yellow", bold: true },
+      { label: "googoo",       value: 4.59, color: "green",  bold: false },
+      { label: "gopurs --dev", value: 4.85, color: "lime",   bold: true },
+      { label: "gopurs",       value: 6.19, color: "yellow", bold: true },
     ],
   },
 ];

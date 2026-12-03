@@ -27,6 +27,7 @@ type CompilerConfig =
   , goPackages :: Boolean
   , buildManifest :: Boolean
   , noPrune :: Boolean
+  , emitPprof :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -45,6 +46,7 @@ readConfig = do
   goPackages <- Process.lookupEnv "GOPURS_GO_PACKAGES"
   buildManifest <- Process.lookupEnv "GOPURS_BUILD_MANIFEST"
   noPrune <- Process.lookupEnv "GOPURS_NO_PRUNE"
+  emitPprof <- Process.lookupEnv "GOPURS_EMIT_PPROF"
   pure
     { mainModule: args.mbMainModule
     , explicitMain: Array.elem "--main" argv
@@ -60,6 +62,7 @@ readConfig = do
     , goPackages: goPackages == Just "1"
     , buildManifest: buildManifest == Just "1"
     , noPrune: noPrune == Just "1"
+    , emitPprof: emitPprof == Just "1"
     }
 
 readJobs :: String -> Int -> Effect Int

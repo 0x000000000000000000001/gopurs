@@ -1551,12 +1551,25 @@ func tryPackageSourcesFast(request PackageRequest, density uint64) (*PackageResu
 			hasVarInit := false
 			isPureVar := false
 			if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.VAR {
-				allPure := strings.HasPrefix(unit.input.Owner, "generated/")
+				isGenerated := strings.HasPrefix(unit.input.Owner, "generated/")
+				isFFI := strings.HasPrefix(unit.input.Owner, "ffi/")
+				allPure := isGenerated || isFFI
 				for _, spec := range gd.Specs {
 					vs, ok := spec.(*ast.ValueSpec)
 					if !ok {
 						allPure = false
 						continue
+					}
+					if isFFI && allPure {
+						if len(vs.Names) == 0 {
+							allPure = false
+						}
+						for _, name := range vs.Names {
+							if !isGeneratedFFIBridgeVarName(name.Name) {
+								allPure = false
+								break
+							}
+						}
 					}
 					if len(vs.Values) > 0 {
 						hasVarInit = true

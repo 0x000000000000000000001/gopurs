@@ -4,7 +4,9 @@ import Prelude
 
 import Data.Array as Array
 import Data.Either (hush)
+import Data.Foldable (foldl)
 import Data.List (List)
+import Data.List as List
 import Data.Map as Map
 import Data.Set (Set)
 import Data.Set as Set
@@ -26,7 +28,7 @@ import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.ConstructorMetadata (buildConstructorTypes, collectElidedConstructors)
 import Gopurs.Driver.Cache (FrozenFFI, SourceModule)
 import Gopurs.Driver.Prepare.Proof as Proof
-import Gopurs.Driver.Prepare.Projection (Projection)
+import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
 import Gopurs.Driver.TreeShake as TreeShake
 import Gopurs.GlobalTypes (buildGlobalTypes, buildExportedGlobalTypes)
 import Gopurs.Host.Metrics as Metrics
@@ -37,8 +39,7 @@ import Node.Process as Process
 import Gopurs.Monomorphization (MonoCache, monomorphizeModulesWithCache)
 import Gopurs.Preparation (runPreparationJobs)
 import Gopurs.ReboxMetadata (buildReboxFieldIndex)
-import Gopurs.SharedContainerUsage (collectSharedContainerPairs)
-import Gopurs.SharedRecordLayout (collectSharedRecordShapes)
+import Gopurs.SharedRecordLayout (buildRecordShapeDeclarations, collectSharedUsageChunk)
 import PureScript.Backend.Optimizer.App (coreFnModulesFromOutput)
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Ident(..), Module(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
@@ -86,6 +87,7 @@ type PreparedCache =
   , metadataCoverage :: Maybe (Set String)
   , metadataProjection :: Maybe Projection
   , projectionDirty :: Boolean
+  , projectionDelta :: Maybe ProjectionDelta
   , updatedPayloads :: Map.Map String InstantiationMap
   , materialize :: Maybe (String -> Aff (Maybe (Module Ann)))
   , liveDecls :: Maybe (Map.Map String (Set String))
@@ -135,7 +137,7 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
       sourceModules = Array.fromFoldable sortedModules
       sources = map (\(Module m) -> { name: unwrap m.name, path: m.path, hasForeign: not (Map.isEmpty m.foreign) }) sourceModules
       modulesWithClasses = map addClassDataDeclarations sortedModules
-      metadata = sourceMetadata sourceModules modulesWithClasses
+    metadata <- sourceMetadataParallel jobs sourceModules modulesWithClasses
 
     { activeModules, frozenFfi, liveDecls, entryRoots } <- case declDce of
       Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, liveDecls: Nothing, entryRoots: Nothing }
@@ -153,12 +155,17 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
           , entryRoots: Just shaken.entryRoots
           }
 
-    Tuple mono modules <- if devMode then
+    Tuple mono modules <- if devMode then do
       -- Keep the same typed modules as the no-specialization path. Class
       -- layouts remain available, without consulting other definitions for
       -- specialization or generating new bindings. PBO normalizes the generic IR.
+      invalidated <-
+        if jobs <= 1 then pure (map invalidateSourceUsageModule activeModules)
+        else do
+          let activeArray = Array.fromFoldable activeModules
+          List.fromFoldable <$> runPreparationJobs jobs (map (\mod _ -> invalidateSourceUsageModule mod) activeArray)
       pure (Tuple { globalAstMap: Map.empty, instantiations: Map.empty, bodyReads: Set.empty, rawSpecs: Map.empty, missedSpecs: Map.empty }
-        (map invalidateSourceUsageModule activeModules))
+        invalidated)
     else do
       -- The final per-module rewrite joins the same preparation pool as the
       -- transitive rounds, using ordered results over immutable snapshots.
@@ -195,7 +202,7 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
           , sources, frozenFfi
           , devMode, sourceHashes: preparedSourceHashes
           }
-    pure { prepared, devMode, sourceHashes: rawSourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, projectionDirty: false, updatedPayloads: Map.empty, materialize: Nothing, liveDecls, entryRoots }
+    pure { prepared, devMode, sourceHashes: rawSourceHashes, sourceModules: sortedModules, sourceInterfaces: Map.empty, compactSourceDelta: Nothing, mono, reusable: Set.empty, proof: Nothing, metadataDemandKeys: Nothing, metadataCoverage: Nothing, metadataProjection: Nothing, projectionDirty: false, projectionDelta: Nothing, updatedPayloads: Map.empty, materialize: Nothing, liveDecls, entryRoots }
 
 -- Metadata comes from source declarations and typed higher-order uses,
 -- independently of specialization. It never depends on transformed mono bodies.
@@ -208,17 +215,48 @@ sourceMetadata sourceModules modulesWithClasses =
     classDeclsFields = buildClassFields sourceModules
     reboxFields = buildReboxFieldIndex ctorTypes classDeclsFields
     pointerMetadata = buildPointerAdtMetadata (Array.fromFoldable modulesWithClasses)
-    sharedPairs = Set.toUnfoldable (collectSharedContainerPairs sourceModules)
+    { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
+    declarations = buildRecordShapeDeclarations pointerMetadata.pointerAdtPaths enumAdts sourceModules
+    usage = collectSharedUsageChunk declarations sourceModules
+    sharedPairs = Set.toUnfoldable usage.pairs
     pointerAdtPaths = Map.update (\info -> Just (info { sharedPairs = sharedPairs }))
       "Data.Tuple.Tuple" pointerMetadata.pointerAdtPaths
-    { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
-    sharedRecords = collectSharedRecordShapes pointerAdtPaths enumAdts sourceModules
+    sharedRecords = Set.difference usage.selected usage.nativeLoops
   in
     { elidedCtors, ctorTypes, globalTypes, globalFunctions: Map.empty
     , ffiFunctions: Map.empty, classDeclsFields, reboxFields
     , pointerAdtPaths, pointerAdtNodes: pointerMetadata.pointerAdtNodes
     , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, sharedRecords
     }
+
+sourceMetadataParallel :: Int -> Array (Module Ann) -> List (Module Ann) -> Aff CodegenMetadata
+sourceMetadataParallel jobs sourceModules modulesWithClasses
+  | jobs <= 1 || Array.length sourceModules < 16 = pure (sourceMetadata sourceModules modulesWithClasses)
+  | otherwise = do
+      let
+        elidedCtors = collectElidedConstructors sourceModules
+        ctorTypes = buildConstructorTypes sourceModules
+        globalTypes = LookupTable.fromMap (buildGlobalTypes sourceModules)
+        classDeclsFields = buildClassFields sourceModules
+        reboxFields = buildReboxFieldIndex ctorTypes classDeclsFields
+        pointerMetadata = buildPointerAdtMetadata (Array.fromFoldable modulesWithClasses)
+        { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
+        declarations = buildRecordShapeDeclarations pointerMetadata.pointerAdtPaths enumAdts sourceModules
+      partials <- runPreparationJobs jobs (map (\mod _ -> collectSharedUsageChunk declarations [ mod ]) sourceModules)
+      let
+        allPairs = foldl (\acc part -> Set.union acc part.pairs) Set.empty partials
+        allSelected = foldl (\acc part -> Set.union acc part.selected) Set.empty partials
+        allNativeLoops = foldl (\acc part -> Set.union acc part.nativeLoops) Set.empty partials
+        sharedPairs = Set.toUnfoldable allPairs
+        pointerAdtPaths = Map.update (\info -> Just (info { sharedPairs = sharedPairs }))
+          "Data.Tuple.Tuple" pointerMetadata.pointerAdtPaths
+        sharedRecords = Set.difference allSelected allNativeLoops
+      pure
+        { elidedCtors, ctorTypes, globalTypes, globalFunctions: Map.empty
+        , ffiFunctions: Map.empty, classDeclsFields, reboxFields
+        , pointerAdtPaths, pointerAdtNodes: pointerMetadata.pointerAdtNodes
+        , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, sharedRecords
+        }
 
 prepareModulesDelta :: String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> PreparedCache -> Aff PreparedCache
 prepareModulesDelta = prepareModulesDeltaForProfile false

@@ -43,6 +43,8 @@ const modules = [
     ['readFrozenInput', fn([C.String.value, C.String.value], effect(C.String.value))],
     ['hasSharedInput', fn([C.String.value, C.String.value], effect(C.Boolean.value))],
     ['readSharedInput', fn([C.String.value, C.String.value], effect(C.String.value))],
+    ['readSnapshotStamp', fn([C.String.value], effect(C.String.value))],
+    ['readProofEnvelopeHash', fn([C.String.value], effect(C.String.value))],
   ]],
   ['Host/Snapshot', [['withSnapshot', fn([unitEffect], unitEffect)], ['release', unitEffect]]],
   ['Host/Metrics', [['setMemProfileRate', fn([C.Int.value], unitEffect)], ['now', effect(C.Number.value)]]],
@@ -84,6 +86,8 @@ func HasDirectFrozenInputs(stage string) bool { return false }
 func ReadFrozenInput(stage, name string) string { return "" }
 func HasSharedInput(output, sha string) bool { return false }
 func ReadSharedInput(output, sha string) string { return "" }
+func ReadSnapshotStamp(output string) string { return "" }
+func ReadProofEnvelopeHash(path string) string { return "" }
 `);
   copyFileSync(join(root, 'tools/native-ffi/compiler_bridge_test.go'), join(directory, 'bridge_test.go'));
   const output = execFileSync('go', ['test', '-race', '-count=1', '-timeout=45s', '-v', './...'], {

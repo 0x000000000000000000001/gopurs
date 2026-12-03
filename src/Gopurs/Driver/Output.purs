@@ -1,4 +1,4 @@
-module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeRuntime, writePackageOutput, writePackageFiles) where
+module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeEntryPointsWithPprof, writeRuntime, writePackageOutput, writePackageFiles, writePackageFilesWithPprof) where
 
 import Prelude
 
@@ -111,9 +111,11 @@ emitPreparedModuleForProfile devMode output frozen metadata (Module coreFnModule
   pure translated.functions
 
 shareRecordShapes :: String -> String -> Aff String
-shareRecordShapes prefix source = do
-  result <- liftEffect $ try $ shareRecordShapesImpl prefix source
-  either throwError pure result
+shareRecordShapes prefix source =
+  if not (String.contains (Pattern "RecordDict") source) then pure source
+  else do
+    result <- liftEffect $ try $ shareRecordShapesImpl prefix source
+    either throwError pure result
 
 renderFfiModule
   :: { moduleName :: String, path :: String }
@@ -167,8 +169,11 @@ writeRuntime output = do
   FS.mkdir (output <> "/purescript")
 
 writeEntryPoints :: String -> Array String -> Aff Unit
-writeEntryPoints output modules = for_ modules \moduleName ->
-  writeEntryPoint output moduleName (renderEntryPoint moduleName Nothing)
+writeEntryPoints = writeEntryPointsWithPprof false
+
+writeEntryPointsWithPprof :: Boolean -> String -> Array String -> Aff Unit
+writeEntryPointsWithPprof emitPprof output modules = for_ modules \moduleName ->
+  writeEntryPoint output moduleName (renderEntryPoint emitPprof moduleName Nothing)
 
 writeEntryPoint :: String -> String -> String -> Aff Unit
 writeEntryPoint output moduleName source = do
@@ -196,7 +201,7 @@ writePackageOutput output modules request = do
         FS.writeTextFile UTF8 (output <> "/purescript/" <> file.path) file.content
       _ -> throwError (error ("Invalid generated package path: " <> file.path))
   for_ modules \moduleName -> case Map.lookup moduleName entries of
-    Just target -> writeEntryPoint output moduleName (renderEntryPoint moduleName (Just { target, initialization: request.packagePath <> "/init_all" }))
+    Just target -> writeEntryPoint output moduleName (renderEntryPoint false moduleName (Just { target, initialization: request.packagePath <> "/init_all" }))
     Nothing -> throwError (error ("Missing generated entry: " <> moduleName))
   pure result
 
@@ -212,7 +217,10 @@ packageEntries modules placements = Map.fromFoldable <$> traverse entry modules
       Nothing -> throwError (error ("Missing generated entry: " <> moduleName))
 
 writePackageFiles :: String -> String -> Array String -> String -> String -> String -> Aff Unit
-writePackageFiles output cacheRoot modules requestPath resultPath overlayPath = do
+writePackageFiles = writePackageFilesWithPprof false
+
+writePackageFilesWithPprof :: Boolean -> String -> String -> Array String -> String -> String -> String -> Aff Unit
+writePackageFilesWithPprof emitPprof output cacheRoot modules requestPath resultPath overlayPath = do
   request <- FS.readTextFile UTF8 requestPath
   prepared <- liftEffect (FSSync.exists resultPath)
   Tuple result resultText <- if prepared then do
@@ -229,7 +237,7 @@ writePackageFiles output cacheRoot modules requestPath resultPath overlayPath = 
     pure (Tuple value (stringify (encodeJson value)))
   entries <- packageEntries modules result.entries
   for_ modules \moduleName -> case Map.lookup moduleName entries of
-    Just target -> writeEntryPoint output moduleName (renderEntryPoint moduleName (Just { target, initialization: "gopurs/output/purescript/init_all" }))
+    Just target -> writeEntryPoint output moduleName (renderEntryPoint emitPprof moduleName (Just { target, initialization: "gopurs/output/purescript/init_all" }))
     Nothing -> throwError (error ("Missing generated entry: " <> moduleName))
   unless prepared $ FS.writeTextFile UTF8 resultPath resultText
   let planDir = cacheRoot <> "/go-packages/plan-v1"
@@ -252,8 +260,28 @@ moduleGoName = String.replaceAll (Pattern ".") (Replacement "_")
 
 -- Keep the executable template readable, including its final newline. Module
 -- bodies go through the Go AST/printer; this fixed wrapper only varies by name.
-renderEntryPoint :: String -> Maybe { target :: String, initialization :: String } -> String
-renderEntryPoint moduleName placement = String.joinWith "\n"
+-- PPROF hooks are opt-in via GOPURS_EMIT_PPROF=1 so normal binaries avoid
+-- pulling runtime/pprof, compress/gzip, compress/flate, bufio and os into
+-- every cold Go build.
+renderEntryPoint :: Boolean -> String -> Maybe { target :: String, initialization :: String } -> String
+renderEntryPoint false moduleName placement = String.joinWith "\n"
+  [ "package main"
+  , ""
+  , "import ("
+  , case placement of
+      Nothing -> "\t\"gopurs/output/purescript\""
+      Just plan -> "\tpurescript \"" <> plan.target <> "\"\n\t_ \"" <> plan.initialization <> "\""
+  , "\t\"gopurs/output/gopurs_runtime\""
+  , ")"
+  , ""
+  , "func main() {"
+  , "\tgopurs_runtime.Apply(purescript.Get_" <> moduleGoName moduleName <> "_main(), gopurs_runtime.Value{})"
+  , ""
+  , "\tgopurs_runtime.EventLoopWait()"
+  , "}"
+  , ""
+  ]
+renderEntryPoint true moduleName placement = String.joinWith "\n"
   [ "package main"
   , ""
   , "import ("

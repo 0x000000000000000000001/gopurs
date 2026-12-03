@@ -533,3 +533,78 @@ func TestPlanCacheStatus(t *testing.T) {
 		t.Fatalf("corrupt result: %s", got)
 	}
 }
+
+func TestSourceSignatureAndImportsParity(t *testing.T) {
+	base := `package purescript
+
+import (
+	"fmt"
+	r "gopurs/output/gopurs_runtime"
+	_ "embed"
+)
+
+type Box struct { X int }
+
+var V = func() int { return 1 }()
+
+func F(a struct{ K int }) interface{ M() } {
+	fmt.Println(r.Int(1))
+	return nil
+}
+`
+	bodyEdit := `package p_other
+
+import (
+	"fmt"
+	r "gopurs/output/gopurs_runtime"
+	_ "embed"
+)
+
+type Box struct { X int }
+
+var V = func() int { return 1 }()
+
+// extra comment
+func F(a struct{ K int }) interface{ M() } {
+	fmt.Println(r.Int(999))
+	return struct{}{}
+}
+`
+	varEdit := strings.Replace(base, "return 1", "return 2", 1)
+	headerEdit := strings.Replace(base, "K int", "K int64", 1)
+	dotImport := "package p\nimport . \"fmt\"\nfunc F() { Println() }\n"
+
+	sigBase, impsBase, fastBase, err := sourceSignatureAndImports("a.go", []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantImps, wantFast, err := sourceImportsAndFastCheck("a.go", []byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(impsBase, wantImps) || fastBase != wantFast {
+		t.Fatalf("imports/fastOK mismatch: got (%v, %v), want (%v, %v)", impsBase, fastBase, wantImps, wantFast)
+	}
+	sigBody, _, _, err := sourceSignatureAndImports("a.go", []byte(bodyEdit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sigBase != sigBody {
+		t.Fatalf("body + package-name + comment edit changed signature: %s vs %s", sigBase, sigBody)
+	}
+	sigVar, _, _, err := sourceSignatureAndImports("a.go", []byte(varEdit))
+	if err != nil || sigVar == sigBase {
+		t.Fatalf("var initializer edit must change signature: err=%v same=%v", err, sigVar == sigBase)
+	}
+	sigHdr, _, _, err := sourceSignatureAndImports("a.go", []byte(headerEdit))
+	if err != nil || sigHdr == sigBase {
+		t.Fatalf("func signature edit must change signature: err=%v same=%v", err, sigHdr == sigBase)
+	}
+	_, dotImps, dotFast, err := sourceSignatureAndImports("dot.go", []byte(dotImport))
+	if err != nil || dotFast || !reflect.DeepEqual(dotImps, []string{"fmt"}) {
+		t.Fatalf("dot import mismatch: imps=%v fast=%v err=%v", dotImps, dotFast, err)
+	}
+	if _, _, _, err := sourceSignatureAndImports("bad.go", []byte("not Go")); err == nil {
+		t.Fatal("expected parse error for invalid Go")
+	}
+}

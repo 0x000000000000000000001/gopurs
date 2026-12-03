@@ -82,6 +82,7 @@ beginRequest config = (request "begin")
       , { name: "ffi-validation", value: "explicit-main-v1" }
       ]
       <> (if config.devMode then [ { name: "optimization-profile", value: "dev-v6" } ] else [])
+      <> (if config.emitPprof then [ { name: "emit-pprof", value: "1" } ] else [])
       <> (if config.explicitMain && not config.noPrune then case config.mainModule of
             Just name -> [ { name: "prune-main", value: name }, { name: "prune-decls", value: "v1" } ]
             Nothing -> []

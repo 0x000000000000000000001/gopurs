@@ -42,6 +42,7 @@ type State =
   , sources :: Array NamedHash, modules :: Array ModuleProof
   , index :: Array IndexEntry, payloads :: Array Payload, bodyReads :: Array String
   , projection :: Array String
+  , projectionDeltas :: Array NamedHash
   , capsule :: Maybe (Array String)
   , liveDecls :: Maybe (Array LiveDeclsEntry)
   , entryRoots :: Maybe (Array LiveDeclsEntry)

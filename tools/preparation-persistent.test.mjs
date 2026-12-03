@@ -102,7 +102,7 @@ test('first publication has identical proof, payloads and fragment order with on
     const envelope = JSON.parse(bytes.toString('utf8'));
     assert.equal(Wire.hash(envelope.payload), envelope.hash, 'the complete proof envelope is valid');
     const proof = JSON.parse(envelope.payload);
-    assert.equal(proof.schema, 7);
+    assert.equal(proof.schema, 8);
     assert.deepEqual(proof.modules.map(mod => mod.name), array(initial.sourceModules).map(mod => mod.name),
       'module proof order follows the original source order');
     assert(proof.payloads.length > 0, 'the fixture exercises specialization payloads');
@@ -496,7 +496,7 @@ test('projection fragments reject missing, repeated, reordered, and incompatible
   const path = join(directory, 'proof.json');
   const original = readFileSync(path, 'utf8');
   const proof = JSON.parse(JSON.parse(original).payload);
-  assert.equal(proof.schema, 7);
+  assert.equal(proof.schema, 8);
   assert.equal(proof.projection.length, 3);
   const first = join(directory, proof.projection[0] + '.json');
   const fragment = readFileSync(first, 'utf8');
@@ -605,7 +605,7 @@ test('projection capsules are proof-anchored, retain exact metadata and survive 
   first.prepared.metadataDemands.value0(keysOf(['Leaf.value', 'Known.absent']))();
   await f.publish(first);
   const primed = readState(f);
-  assert.equal(primed.schema, 7);
+  assert.equal(primed.schema, 8);
   assert.equal(primed.capsule.length, primed.projection.length);
   assert.equal(new globalThis.Set(primed.capsule).size, primed.capsule.length);
   const complete = await f.full(); await f.publish(complete);
@@ -824,4 +824,53 @@ for (const devMode of [false, true]) test(`${devMode ? 'Dev' : 'Release'} unimpo
   f.compile({ Leaf: 'module Leaf (value, count, extra) where\nimport Poly (ignore)\nvalue :: String\nvalue = "v1"\ncount :: Int\ncount = ignore 1\nextra :: Int\nextra = 1\n' });
   const fallback = await f.candidate();
   assert(fallback.materialize instanceof Nothing, 'export change on imported Leaf must still fall back');
+});
+
+for (const devMode of [false, true]) test(`${devMode ? 'Dev' : 'Release'} structural delta publishes projectionDeltas without rewriting base fragments or capsule and rejects tampered deltas`, async t => {
+  const f = setup(t, { Poly: poly, Leaf: leaf('v1'), Main: main }, devMode);
+  const readProofState = () => JSON.parse(JSON.parse(readFileSync(join(f.session.cacheRoot, 'preparation-literals-v1/proof.json'), 'utf8')).payload);
+  f.compile({});
+  await f.publish(await f.full());
+  const baseState = readProofState();
+  assert.deepEqual(baseState.projectionDeltas, []);
+  // Prime capsule with a literal edit
+  f.compile({ Leaf: leaf('v2') });
+  const lit = await f.candidate(8);
+  lit.prepared.metadataDemands.value0(keysOf(['Leaf.value']))();
+  await f.publish(lit);
+  const primed = readProofState();
+  assert(Array.isArray(primed.capsule) && primed.capsule.length > 0, 'capsule primed');
+
+  // Structural edit on unimported Main adds an export without touching base fragments or capsule
+  f.compile({ Main: main + '\nextraDelta :: Int -> Int\nextraDelta x = x\n' });
+  const struct1 = await f.candidate(8);
+  assert(struct1.materialize instanceof Just);
+  struct1.prepared.metadataDemands.value0(keysOf(['Main.extraDelta']))();
+  await f.publish(struct1);
+  const afterStruct1 = readProofState();
+  assert.deepEqual(afterStruct1.projection, primed.projection, 'base projection fragments are untouched');
+  assert.deepEqual(afterStruct1.capsule, primed.capsule, 'base capsule is untouched when only delta owner is demanded');
+  assert.equal(afterStruct1.projectionDeltas.length, 1);
+  assert.equal(afterStruct1.projectionDeltas[0].name, 'Main');
+
+  // Back-to-back structural edit on Main replaces its delta entry in place (stays length 1)
+  f.compile({ Main: main + '\nextraDelta :: Int -> Int\nextraDelta x = x\nextraDelta2 :: Int -> Int\nextraDelta2 x = x\n' });
+  const struct2 = await f.candidate(8);
+  assert(struct2.materialize instanceof Just);
+  await oracle(struct2, await f.full());
+  await f.publish(struct2);
+  const afterStruct2 = readProofState();
+  assert.deepEqual(afterStruct2.projection, primed.projection);
+  assert.equal(afterStruct2.projectionDeltas.length, 1);
+
+  // Tampering with the delta object must force fallback to full preparation
+  const deltaPath = join(f.session.cacheRoot, 'preparation-literals-v1', afterStruct2.projectionDeltas[0].hash + '.json');
+  const savedDelta = readFileSync(deltaPath, 'utf8');
+  writeFileSync(deltaPath, '{}');
+  f.compile({ Main: main + '\nextraDelta :: Int -> Int\nextraDelta x = x\nextraDelta3 :: Int -> Int\nextraDelta3 x = x\n' });
+  assert((await f.candidate(8)).materialize instanceof Nothing, 'corrupt projection delta forces full preparation');
+  writeFileSync(deltaPath, savedDelta);
+  const recovered = await f.candidate(8);
+  assert(recovered.materialize instanceof Just);
+  await oracle(recovered, await f.full());
 });

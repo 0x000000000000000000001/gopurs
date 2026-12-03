@@ -298,14 +298,17 @@ func packageGraph(sources *resolvedSources) (*declarationGraph, error) {
 }
 
 var pureRuntimeInitFuncs = map[string]bool{
-	"Int": true, "Number": true, "Float": true, "Str": true, "String": true,
+	"Int": true, "Number": true, "Float": true, "Str": true, "String": true, "StrWithCodeUnits": true,
 	"Bool": true, "Boolean": true, "Char": true, "Unit": true, "Nil": true,
-	"Any": true, "Box": true, "Array": true,
+	"Any": true, "AnyToValue": true, "Box": true,
+	"Array": true, "IntArray": true, "Int32Array": true, "FloatArray": true, "StringArray": true,
 	"Func": true, "Func1": true, "Func2": true, "Func3": true, "Func4": true,
-	"Func5": true, "Func6": true, "Func7": true, "Func8": true, "Func9": true, "Func10": true,
-	"WithFunctionData": true,
-	"Record0": true, "Record1": true, "Record2": true, "Record3": true, "Record4": true, "Record5": true,
-	"RecordDict": true, "RecordDictInterned": true, "RecordDictWithShape": true,
+	"Func5": true, "Func6": true, "Func7": true, "Func8": true, "Func9": true, "Func10": true, "Func11": true,
+	"FuncAny": true, "WithFunctionData": true, "MemoSuperclassThunk": true,
+	"Wrap0": true, "Wrap1": true, "Wrap2": true, "Wrap3": true, "Wrap4": true, "Wrap5": true,
+	"Constructor": true, "Constructor0": true, "Constructor1": true, "Constructor2": true, "Constructor3": true, "Constructor4": true, "Constructor5": true,
+	"Record": true, "Record0": true, "Record1": true, "Record2": true, "Record3": true, "Record4": true, "Record5": true,
+	"RecordDict": true, "RecordDict0": true, "RecordDictInterned": true, "RecordDictWithShape": true,
 	"RecordDict1": true, "RecordDict2": true, "RecordDict3": true, "RecordDict4": true, "RecordDict5": true,
 	"RecordShape1": true, "RecordShape2": true, "RecordShape3": true, "RecordShape4": true, "RecordShape5": true,
 	"InternRecordShape": true,
@@ -315,8 +318,16 @@ var pureRuntimeInitFuncs = map[string]bool{
 	"OrdMapEmpty": true,
 }
 
+func isGeneratedFFIBridgeVarName(name string) bool {
+	return strings.HasPrefix(name, "_Gopurs_") ||
+		strings.HasPrefix(name, "GopursRecordKeys_") ||
+		strings.HasPrefix(name, "GopursRecordShape_")
+}
+
 func isPureGeneratedVarInit(sources *resolvedSources, decl *packageDeclaration) bool {
-	if !strings.HasPrefix(decl.unit.input.Owner, "generated/") {
+	isGenerated := strings.HasPrefix(decl.unit.input.Owner, "generated/")
+	isFFI := strings.HasPrefix(decl.unit.input.Owner, "ffi/")
+	if !isGenerated && !isFFI {
 		return false
 	}
 	genDecl, ok := decl.unit.decls[decl.index].(*ast.GenDecl)
@@ -327,6 +338,16 @@ func isPureGeneratedVarInit(sources *resolvedSources, decl *packageDeclaration) 
 		vs, ok := spec.(*ast.ValueSpec)
 		if !ok {
 			return false
+		}
+		if isFFI {
+			if len(vs.Names) == 0 {
+				return false
+			}
+			for _, name := range vs.Names {
+				if !isGeneratedFFIBridgeVarName(name.Name) {
+					return false
+				}
+			}
 		}
 		for _, expr := range vs.Values {
 			if !isPureInitExpr(sources, expr) {

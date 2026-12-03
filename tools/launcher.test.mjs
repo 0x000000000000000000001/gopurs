@@ -39,7 +39,7 @@ test("all hosts receive automatic worker limits; automatic GC settings belong on
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.value.host, host);
     assert.deepEqual(result.value.env, { GOPURS_PREPARE_JOBS: "8", GOPURS_PBO_JOBS: "8",
-      ...(host === "go" ? { GOGC: "off", GOMEMLIMIT: "16GiB", ...incrementalDefaults } : {}) });
+      ...(host === "go" ? { GOGC: "800", GOMEMLIMIT: "16GiB", ...incrementalDefaults } : {}) });
     assert.deepEqual(result.value.args, [
       ...(host === "js" ? ["--stack-size=65536", join(f.root, "bin/gopurs.js")] : []),
       "--main", "Main", "argument with spaces",
@@ -55,7 +55,7 @@ test("automatic parallelism and Go memory limits respect their exact RAM boundar
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.value.env.GOPURS_PBO_JOBS, gib >= 32 ? "8" : undefined);
     assert.equal(result.value.env.GOPURS_PREPARE_JOBS, gib >= 32 ? "8" : undefined);
-    assert.equal(result.value.env.GOGC, gib >= 32 && host === "go" ? "off" : undefined);
+    assert.equal(result.value.env.GOGC, gib >= 32 && host === "go" ? "800" : undefined);
     assert.equal(result.value.env.GOMEMLIMIT, host !== "go" || gib < 32 ? undefined : gib < 48 ? "10GiB" : "16GiB");
     assert.equal(result.value.env.GOMAXPROCS, undefined);
     for (const [key, value] of Object.entries(incrementalDefaults)) {

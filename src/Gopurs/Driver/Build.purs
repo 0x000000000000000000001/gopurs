@@ -1,4 +1,4 @@
-module Gopurs.Driver.Build (build, buildWithHeaders) where
+module Gopurs.Driver.Build (build, buildWithHeaders, buildWithHeadersAndWriter) where
 
 import Prelude
 
@@ -44,7 +44,10 @@ build :: Session -> Map.Map String FrozenFFI -> CompilerConfig -> PreparedModule
 build = buildWithHeaders Nothing
 
 buildWithHeaders :: Maybe (Aff (Maybe HeaderPreload.Reservoir)) -> Session -> Map.Map String FrozenFFI -> CompilerConfig -> PreparedModules -> Set.Set String -> Maybe (String -> Aff (Maybe (Module Ann))) -> Set.Set String -> Ref.Ref (Map.Map String BackendModule) -> Map.Map String String -> Aff (Array ReusedMemo)
-buildWithHeaders pendingHeaders session ffi config preparedInput reusableModules materializePrepared headerSafe backends priorFfi = do
+buildWithHeaders = buildWithHeadersAndWriter Nothing
+
+buildWithHeadersAndWriter :: Maybe (Aff Unit -> Aff Unit) -> Maybe (Aff (Maybe HeaderPreload.Reservoir)) -> Session -> Map.Map String FrozenFFI -> CompilerConfig -> PreparedModules -> Set.Set String -> Maybe (String -> Aff (Maybe (Module Ann))) -> Set.Set String -> Ref.Ref (Map.Map String BackendModule) -> Map.Map String String -> Aff (Array ReusedMemo)
+buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config preparedInput reusableModules materializePrepared headerSafe backends priorFfi = do
   initialized <- Metrics.measure "module cache keys" \_ -> ModuleCache.initialize config.prepareJobs session preparedInput reusableModules backends (Map.fromFoldable (map (\(Tuple name value) -> Tuple name value.digest) (Map.toUnfoldable ffi :: Array (Tuple String FrozenFFI)))) priorFfi headerSafe
   headerValues <- case pendingHeaders of
     Nothing -> pure Nothing
@@ -134,7 +137,7 @@ buildWithHeaders pendingHeaders session ffi config preparedInput reusableModules
           let needed = CodeGen.workerOwners backend
           let filtered = snapshotFor myRank allOwners needed
           ModuleCache.resolveWorkerSnapshot (ModuleCache.readWorkerContribution cache) filtered backend
-      result <- ModuleCache.emitWithWorkerSnapshot resolve cache ffi prepared.metadata "" entry.optimizedCached entry.coreFnModule entry.backendMod
+      result <- ModuleCache.emitWithWorkerSnapshotAsync scheduleWrite resolve cache ffi prepared.metadata "" entry.optimizedCached entry.coreFnModule entry.backendMod
       liftEffect (Ref.modify_ (Map.insert name (if result.deferred then Nothing else Just result.functions)) workerOwnersRef)
 
     entryDeps :: Module Ann -> BackendModule -> Set.Set ModuleName

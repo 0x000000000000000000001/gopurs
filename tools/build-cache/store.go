@@ -441,11 +441,20 @@ func execute(req Request) (Response, error) {
 	if err := s.ensurePacks(); err != nil {
 		return Response{}, err
 	}
-	snap, err := snapshot(req.Spec)
+	var snap Snapshot
+	var obsTast map[string]tastObservedModule
+	var tastDirSt fileStatStamp
+	var hasTastDir bool
+	if req.Operation == "publish" && req.expectedSnap != nil && len(req.observedTast) > 0 && req.hasTastDir {
+		snap, err = verifySnapshotUnchanged(req.Spec, *req.expectedSnap, req.observedTast, req.tastDirStamp, req.hasTastDir)
+		obsTast, tastDirSt, hasTastDir = req.observedTast, req.tastDirStamp, req.hasTastDir
+	} else {
+		snap, obsTast, tastDirSt, hasTastDir, err = snapshotObserved(req.Spec)
+	}
 	if err != nil {
 		return Response{}, err
 	}
-	response := Response{Schema: Schema, Status: "snapshot", Snapshot: &snap}
+	response := Response{Schema: Schema, Status: "snapshot", Snapshot: &snap, observedTast: obsTast, tastDirStamp: tastDirSt, hasTastDir: hasTastDir}
 	if req.Operation == "snapshot" {
 		return response, nil
 	}
@@ -602,7 +611,7 @@ func execute(req Request) (Response, error) {
 	}
 	sort.Strings(obsolete)
 	// Staging may be expensive; reject a source edit before touching public files.
-	check, err := snapshot(req.Spec)
+	check, err := verifySnapshotUnchanged(req.Spec, snap, obsTast, tastDirSt, hasTastDir)
 	if err != nil {
 		return Response{}, err
 	}
@@ -635,7 +644,7 @@ func execute(req Request) (Response, error) {
 	if err := s.ensureGoMod(); err != nil {
 		return Response{}, err
 	}
-	check, err = snapshot(req.Spec)
+	check, err = verifySnapshotUnchanged(req.Spec, snap, obsTast, tastDirSt, hasTastDir)
 	if err != nil {
 		return Response{}, err
 	}
@@ -660,6 +669,9 @@ func execute(req Request) (Response, error) {
 	}
 	if err := s.writeOwnership(manifest.Outputs); err != nil {
 		return Response{}, err
+	}
+	if req.retireAfterCommit {
+		_ = s.retirePackageObjectsLocked(&manifest, object.SHA256)
 	}
 	response.Status = "published"
 	response.Manifest = &manifest
@@ -699,12 +711,278 @@ func ffiDirOption(spec Spec) string {
 	return ""
 }
 
+type dirEvalCache struct {
+	mu      sync.RWMutex
+	entries map[string]string
+}
+
+func newDirEvalCache() *dirEvalCache {
+	return &dirEvalCache{entries: map[string]string{}}
+}
+
+func (c *dirEvalCache) resolve(absPath string) (string, os.FileInfo, error) {
+	info, err := os.Lstat(absPath)
+	if err != nil {
+		return "", nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		statInfo, sErr := os.Stat(absPath)
+		if sErr != nil {
+			return "", nil, sErr
+		}
+		resolved, rErr := filepath.EvalSymlinks(absPath)
+		if rErr != nil {
+			return "", nil, rErr
+		}
+		return resolved, statInfo, nil
+	}
+	parent := filepath.Dir(absPath)
+	c.mu.RLock()
+	resolvedParent, ok := c.entries[parent]
+	c.mu.RUnlock()
+	if !ok {
+		var rErr error
+		resolvedParent, rErr = filepath.EvalSymlinks(parent)
+		if rErr != nil {
+			return "", nil, rErr
+		}
+		c.mu.Lock()
+		c.entries[parent] = resolvedParent
+		c.mu.Unlock()
+	}
+	return filepath.Join(resolvedParent, filepath.Base(absPath)), info, nil
+}
+
+func snapshotObserved(spec Spec) (Snapshot, map[string]tastObservedModule, fileStatStamp, bool, error) {
+	pruneMain := pruneMainOption(spec)
+	ffiDir := ffiDirOption(spec)
+	persistCacheDir := ""
+	if spec.Output != "" {
+		persistCacheDir = filepath.Join(spec.Output, ".gopurs-cache")
+	}
+	dirEval := newDirEvalCache()
+	var capturedObs map[string]tastObservedModule
+	var capturedDirStamp fileStatStamp
+	var hasDirStamp bool
+	var mu sync.Mutex
+	snap, err := snapshotWithFingerprints(spec, func(root string, inputs []Input) ([]Fingerprint, error) {
+		items := append([]Input{}, inputs...)
+		sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+		result := make([]Fingerprint, len(items))
+		for i, input := range items {
+			if input.Name == "" || (i > 0 && items[i-1].Name == input.Name) {
+				return nil, fmt.Errorf("duplicate/empty input name")
+			}
+		}
+		if err := boundedEach(len(items), func(i int) error {
+			input := items[i]
+			f, _, _, obs, dirSt, hasDir, err := observeInputWithOptions(root, input, false, pruneMain, ffiDir, persistCacheDir, dirEval)
+			if err != nil {
+				return err
+			}
+			result[i] = f
+			if input.Kind == "tast" && obs != nil {
+				mu.Lock()
+				capturedObs = obs
+				capturedDirStamp = dirSt
+				hasDirStamp = hasDir
+				mu.Unlock()
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		return result, nil
+	})
+	return snap, capturedObs, capturedDirStamp, hasDirStamp, err
+}
+
+type cachedDirDigest struct {
+	stamp  fileStatStamp
+	digest string
+}
+
+var dirStatMem = struct {
+	mu      sync.RWMutex
+	entries map[string]cachedDirDigest
+}{entries: map[string]cachedDirDigest{}}
+
+type cachedManifestEntry struct {
+	stamp    fileStatStamp
+	manifest *Manifest
+}
+
+var manifestMem = struct {
+	mu      sync.RWMutex
+	entries map[string]cachedManifestEntry
+}{entries: map[string]cachedManifestEntry{}}
+
+func cloneArtifactPtr(src *Artifact) *Artifact {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	return &cp
+}
+
+func cloneManifest(src *Manifest) *Manifest {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	if src.Snapshot.Inputs != nil {
+		cp.Snapshot.Inputs = append([]Fingerprint(nil), src.Snapshot.Inputs...)
+	}
+	if src.Outputs != nil {
+		cp.Outputs = append([]OwnedOutput(nil), src.Outputs...)
+	}
+	if src.Modules != nil {
+		cp.Modules = make([]ModuleMemo, len(src.Modules))
+		for i, mod := range src.Modules {
+			m := mod
+			if mod.Parts != nil {
+				m.Parts = append([]Artifact(nil), mod.Parts...)
+			}
+			m.Reads = cloneArtifactPtr(mod.Reads)
+			m.Capsule = cloneArtifactPtr(mod.Capsule)
+			if mod.Sources != nil {
+				m.Sources = append([]ModuleSource(nil), mod.Sources...)
+			}
+			cp.Modules[i] = m
+		}
+	}
+	cp.Diagnostics = cloneArtifactPtr(src.Diagnostics)
+	return &cp
+}
+
+func verifySnapshotUnchanged(spec Spec, prev Snapshot, observedTast map[string]tastObservedModule, tastDirStamp fileStatStamp, hasTastDir bool) (Snapshot, error) {
+	if statCacheDisabled() || len(observedTast) == 0 || !hasTastDir || !statStampTrustworthy(tastDirStamp) {
+		return snapshot(spec)
+	}
+	prevByName := make(map[string]Fingerprint, len(prev.Inputs))
+	var prevTast *Fingerprint
+	for i := range prev.Inputs {
+		prevByName[prev.Inputs[i].Name] = prev.Inputs[i]
+		if prev.Inputs[i].Kind == "tast" && prev.Inputs[i].Name == "tast" {
+			prevTast = &prev.Inputs[i]
+		}
+	}
+	if prevTast == nil || prevTast.Resolved == "" {
+		return snapshot(spec)
+	}
+	dirInfo, err := os.Lstat(prevTast.Resolved)
+	if err != nil || !dirInfo.IsDir() {
+		return snapshot(spec)
+	}
+	dirSt, okDir := fileStampFromInfo(dirInfo)
+	if !okDir || dirSt != tastDirStamp {
+		return snapshot(spec)
+	}
+	obsList := make([]tastObservedModule, 0, len(observedTast))
+	for _, obs := range observedTast {
+		if !obs.HasStamp || !statStampTrustworthy(obs.Stamp) || obs.Resolved == "" {
+			return snapshot(spec)
+		}
+		obsList = append(obsList, obs)
+	}
+	allMatch := true
+	var matchMu sync.Mutex
+	_ = boundedEach(len(obsList), func(i int) error {
+		obs := obsList[i]
+		info, statErr := os.Lstat(obs.Resolved)
+		if statErr != nil || !info.Mode().IsRegular() {
+			matchMu.Lock()
+			allMatch = false
+			matchMu.Unlock()
+			return nil
+		}
+		st, okSt := fileStampFromInfo(info)
+		if !okSt || st != obs.Stamp {
+			matchMu.Lock()
+			allMatch = false
+			matchMu.Unlock()
+		}
+		return nil
+	})
+	if !allMatch {
+		return snapshot(spec)
+	}
+	// All reachable TAST files and the output directory stat match; verify
+	// compiler identity and all non-TAST inputs (FFI files, directories) live,
+	// using Lstat + stat-cache/dirStatMem/dirEvalCache fast paths when unchanged.
+	pruneMain := pruneMainOption(spec)
+	ffiDir := ffiDirOption(spec)
+	persistCacheDir := ""
+	if spec.Output != "" {
+		persistCacheDir = filepath.Join(spec.Output, ".gopurs-cache")
+	}
+	dirEval := newDirEvalCache()
+	return snapshotWithFingerprints(spec, func(root string, inputs []Input) ([]Fingerprint, error) {
+		items := append([]Input{}, inputs...)
+		sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+		result := make([]Fingerprint, len(items))
+		for i, input := range items {
+			if input.Name == "" || (i > 0 && items[i-1].Name == input.Name) {
+				return nil, fmt.Errorf("duplicate/empty input name")
+			}
+		}
+		if err := boundedEach(len(items), func(i int) error {
+			input := items[i]
+			absPath := absolute(root, input.Path)
+			if input.Kind == "tast" && input.Name == "tast" && absPath == prevTast.Path {
+				result[i] = *prevTast
+				return nil
+			}
+			if prevFP, okPrev := prevByName[input.Name]; okPrev && prevFP.Kind == input.Kind && prevFP.Path == absPath {
+				if prevFP.State == "missing" {
+					if _, sErr := os.Stat(absPath); os.IsNotExist(sErr) {
+						result[i] = prevFP
+						return nil
+					}
+				} else if prevFP.Resolved != "" {
+					if input.Kind == "file" && prevFP.State == "file" {
+						if resolved, info, rErr := dirEval.resolve(absPath); rErr == nil && resolved == prevFP.Resolved && info.Mode().IsRegular() {
+							if sha, _, hit := lookupStatDigest(prevFP.Resolved, info); hit && sha == prevFP.Digest {
+								result[i] = prevFP
+								return nil
+							}
+						}
+					} else if input.Kind == "directory" && prevFP.State == "directory" {
+						if resolved, info, rErr := dirEval.resolve(absPath); rErr == nil && resolved == prevFP.Resolved && info.IsDir() {
+							if st, okSt := fileStampFromInfo(info); okSt && statStampTrustworthy(st) {
+								dirStatMem.mu.RLock()
+								cached, hit := dirStatMem.entries[prevFP.Resolved]
+								dirStatMem.mu.RUnlock()
+								if hit && cached.stamp == st && cached.digest == prevFP.Digest {
+									result[i] = prevFP
+									return nil
+								}
+							}
+						}
+					}
+				}
+			}
+			f, _, _, _, _, _, err := observeInputWithOptions(root, input, false, pruneMain, ffiDir, persistCacheDir, dirEval)
+			if err != nil {
+				return err
+			}
+			result[i] = f
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		return result, nil
+	})
+}
+
 type tastObservedModule struct {
 	Name      string
 	Resolved  string
 	Digest    string
 	ValidTast bool
 	HasHeader bool
+	HasStamp  bool
+	Stamp     fileStatStamp
 	Bytes     []byte
 }
 
@@ -851,12 +1129,15 @@ func reachableTastModulesObserved(workspace, outputDir, outputResolved, rootModu
 				}
 				hdr, _, hdrErr = parseTastHeader(sha, data, cacheDir)
 			}
+			obsStamp, obsHasStamp := fileStampFromInfo(fileInfo)
 			obs := tastObservedModule{
 				Name:      mod,
 				Resolved:  resolved,
 				Digest:    sha,
 				ValidTast: hdrErr == nil && hdr.ValidTast,
 				HasHeader: hdrErr == nil,
+				HasStamp:  obsHasStamp,
+				Stamp:     obsStamp,
 			}
 			if retainBytes {
 				obs.Bytes = data
@@ -942,13 +1223,52 @@ func collectPruneFFIRoots(workspace, ffiDir string) []string {
 	return roots
 }
 
+type cachedPruneFFI struct {
+	stamp fileStatStamp
+	data  []byte
+}
+
+var pruneFFICache = struct {
+	mu      sync.RWMutex
+	entries map[string]cachedPruneFFI
+}{entries: map[string]cachedPruneFFI{}}
+
+func readPruneFFIFileCached(path string) ([]byte, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	st, okSt := fileStampFromInfo(info)
+	if okSt && !statCacheDisabled() && statStampTrustworthy(st) {
+		pruneFFICache.mu.RLock()
+		cached, hit := pruneFFICache.entries[path]
+		pruneFFICache.mu.RUnlock()
+		if hit && cached.stamp == st {
+			return cached.data, true
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	if okSt && !statCacheDisabled() && statStampTrustworthy(st) {
+		pruneFFICache.mu.Lock()
+		if len(pruneFFICache.entries) >= 2048 {
+			pruneFFICache.entries = map[string]cachedPruneFFI{}
+		}
+		pruneFFICache.entries[path] = cachedPruneFFI{stamp: st, data: data}
+		pruneFFICache.mu.Unlock()
+	}
+	return data, true
+}
+
 func readPruneFFI(workspace, modName, modPath string, roots []string) []byte {
 	if modPath != "" {
 		candidate := modPath
 		if strings.HasSuffix(candidate, ".purs") {
 			candidate = strings.TrimSuffix(candidate, ".purs") + ".go"
 		}
-		if data, err := os.ReadFile(absolute(workspace, candidate)); err == nil {
+		if data, ok := readPruneFFIFileCached(absolute(workspace, candidate)); ok {
 			return data
 		}
 	}
@@ -959,7 +1279,7 @@ func readPruneFFI(workspace, modName, modPath string, roots []string) []byte {
 			filepath.Join(root, "src", modName) + ".go",
 			filepath.Join(root, modName) + ".go",
 		} {
-			if data, err := os.ReadFile(candidate); err == nil {
+			if data, ok := readPruneFFIFileCached(candidate); ok {
 				return data
 			}
 		}
@@ -1198,58 +1518,81 @@ func readObservation(root string, input Input) (Fingerprint, []byte, []os.DirEnt
 }
 
 func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir string) (Fingerprint, []byte, []os.DirEntry, error) {
+	f, data, entries, _, _, _, err := observeInputWithTast(root, input, retainBytes, pruneMain, ffiDir)
+	return f, data, entries, err
+}
+
+func observeInputWithTast(root string, input Input, retainBytes bool, pruneMain, ffiDir string) (Fingerprint, []byte, []os.DirEntry, map[string]tastObservedModule, fileStatStamp, bool, error) {
+	return observeInputWithOptions(root, input, retainBytes, pruneMain, ffiDir, "", nil)
+}
+
+func observeInputWithOptions(root string, input Input, retainBytes bool, pruneMain, ffiDir, persistCacheDir string, dirEval *dirEvalCache) (Fingerprint, []byte, []os.DirEntry, map[string]tastObservedModule, fileStatStamp, bool, error) {
+	var nilObs map[string]tastObservedModule
+	var zeroStamp fileStatStamp
 	f := Fingerprint{Name: input.Name, Kind: input.Kind, Path: absolute(root, input.Path), State: "missing"}
 	if input.Kind != "file" && input.Kind != "directory" && input.Kind != "tast" {
-		return f, nil, nil, fmt.Errorf("unknown input kind")
+		return f, nil, nil, nilObs, zeroStamp, false, fmt.Errorf("unknown input kind")
 	}
-	info, err := os.Stat(f.Path)
-	if os.IsNotExist(err) {
-		return f, nil, nil, nil
-	}
-	if err != nil {
-		return f, nil, nil, err
-	}
-	f.Resolved, err = filepath.EvalSymlinks(f.Path)
-	if err != nil {
-		return f, nil, nil, err
+	var info os.FileInfo
+	var err error
+	if dirEval != nil {
+		f.Resolved, info, err = dirEval.resolve(f.Path)
+		if os.IsNotExist(err) {
+			return f, nil, nil, nilObs, zeroStamp, false, nil
+		}
+		if err != nil {
+			return f, nil, nil, nilObs, zeroStamp, false, err
+		}
+	} else {
+		info, err = os.Stat(f.Path)
+		if os.IsNotExist(err) {
+			return f, nil, nil, nilObs, zeroStamp, false, nil
+		}
+		if err != nil {
+			return f, nil, nil, nilObs, zeroStamp, false, err
+		}
+		f.Resolved, err = filepath.EvalSymlinks(f.Path)
+		if err != nil {
+			return f, nil, nil, nilObs, zeroStamp, false, err
+		}
 	}
 	if input.Kind == "file" {
 		if !info.Mode().IsRegular() {
-			return f, nil, nil, fmt.Errorf("input is not a regular file: %s", f.Path)
+			return f, nil, nil, nilObs, zeroStamp, false, fmt.Errorf("input is not a regular file: %s", f.Path)
 		}
 		if !retainBytes {
 			if cached, stamp, hit := lookupLargeBinaryDigest(f.Resolved, info); hit {
 				f.State, f.Digest = "file", cached
-				return f, nil, nil, nil
+				return f, nil, nil, nilObs, zeroStamp, false, nil
 			} else if cached, statStamp, hit := lookupStatDigest(f.Resolved, info); hit {
 				f.State, f.Digest = "file", cached
-				return f, nil, nil, nil
+				return f, nil, nil, nilObs, zeroStamp, false, nil
 			} else {
 				file, err := os.Open(f.Path)
 				if err != nil {
-					return f, nil, nil, err
+					return f, nil, nil, nilObs, zeroStamp, false, err
 				}
 				defer file.Close()
 				hash, _, err := digestReader(file)
 				if err != nil {
-					return f, nil, nil, err
+					return f, nil, nil, nilObs, zeroStamp, false, err
 				}
 				storeLargeBinaryDigest(stamp, hash)
 				if info.Size() >= 4<<20 {
 					storeToolBinaryDigest(f.Resolved, info, hash)
 				}
-				storeStatDigest(f.Resolved, statStamp, hash, "")
+				storeStatDigest(f.Resolved, statStamp, hash, persistCacheDir)
 				f.State, f.Digest = "file", hash
-				return f, nil, nil, nil
+				return f, nil, nil, nilObs, zeroStamp, false, nil
 			}
 		}
 		data, err := os.ReadFile(f.Path)
 		if err != nil {
-			return f, nil, nil, err
+			return f, nil, nil, nilObs, zeroStamp, false, err
 		}
 		f.State = "file"
 		f.Digest = digest(data)
-		return f, data, nil, nil
+		return f, data, nil, nilObs, zeroStamp, false, nil
 	}
 	if !info.IsDir() {
 		// A symlink's target can become a directory without changing its parent.
@@ -1257,13 +1600,14 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 		if input.Kind == "directory" {
 			f.State = "not-directory"
 			f.Digest = Key("file-type", strconv.FormatUint(uint64(info.Mode().Type()), 10))
-			return f, nil, nil, nil
+			return f, nil, nil, nilObs, zeroStamp, false, nil
 		}
-		return f, nil, nil, fmt.Errorf("input is not a directory: %s", f.Path)
+		return f, nil, nil, nilObs, zeroStamp, false, fmt.Errorf("input is not a directory: %s", f.Path)
 	}
+	dirStamp, hasDirStamp := fileStampFromInfo(info)
 	entries, err := os.ReadDir(f.Path)
 	if err != nil {
-		return f, nil, nil, err
+		return f, nil, nil, nilObs, zeroStamp, false, err
 	}
 	parts := []string{}
 	if input.Kind == "tast" {
@@ -1271,7 +1615,7 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 		if pruneMain != "" {
 			observed, err := reachableTastModulesObserved(root, f.Path, f.Resolved, pruneMain, ffiDir, cacheDir, false)
 			if err != nil {
-				return f, nil, nil, err
+				return f, nil, nil, nilObs, zeroStamp, false, err
 			}
 			if observed != nil {
 				for _, entry := range entries {
@@ -1281,7 +1625,7 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 				}
 				f.State = "directory"
 				f.Digest = Key(input.Kind, parts...)
-				return f, nil, entries, nil
+				return f, nil, entries, observed, dirStamp, hasDirStamp, nil
 			}
 		}
 		loadStatDigestCache(cacheDir)
@@ -1316,7 +1660,7 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 			modules[i] = []string{entry.Name(), resolved, hash}
 			return nil
 		}); err != nil {
-			return f, nil, nil, err
+			return f, nil, nil, nilObs, zeroStamp, false, err
 		}
 		for _, module := range modules {
 			parts = append(parts, module...)
@@ -1326,13 +1670,13 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 			path := filepath.Join(f.Path, entry.Name())
 			info, err := os.Lstat(path)
 			if err != nil {
-				return f, nil, nil, err
+				return f, nil, nil, nilObs, zeroStamp, false, err
 			}
 			link := ""
 			if info.Mode()&os.ModeSymlink != 0 {
 				link, err = os.Readlink(path)
 				if err != nil {
-					return f, nil, nil, err
+					return f, nil, nil, nilObs, zeroStamp, false, err
 				}
 			}
 			parts = append(parts, entry.Name(), strconv.FormatUint(uint64(info.Mode().Type()), 10), link)
@@ -1340,7 +1684,15 @@ func observeInput(root string, input Input, retainBytes bool, pruneMain, ffiDir 
 	}
 	f.State = "directory"
 	f.Digest = Key(input.Kind, parts...)
-	return f, nil, entries, nil
+	if input.Kind == "directory" && hasDirStamp && !statCacheDisabled() && statStampTrustworthy(dirStamp) {
+		dirStatMem.mu.Lock()
+		if len(dirStatMem.entries) >= 2048 {
+			dirStatMem.entries = map[string]cachedDirDigest{}
+		}
+		dirStatMem.entries[f.Resolved] = cachedDirDigest{stamp: dirStamp, digest: f.Digest}
+		dirStatMem.mu.Unlock()
+	}
+	return f, nil, entries, nilObs, zeroStamp, false, nil
 }
 
 func (s store) destination(relative string) (string, error) {
@@ -1642,26 +1994,55 @@ func (s store) writeOwnership(outputs []OwnedOutput) error {
 }
 
 func (s store) readManifest() (*Manifest, string) {
+	m, reason, _ := s.readManifestWithSHA()
+	return m, reason
+}
+
+func (s store) readManifestWithSHA() (*Manifest, string, string) {
 	data, err := os.ReadFile(filepath.Join(s.cache, "current.json"))
 	if os.IsNotExist(err) {
-		return nil, "cache-absent"
+		return nil, "cache-absent", ""
 	}
 	if err != nil {
-		return nil, "manifest-unreadable"
+		return nil, "manifest-unreadable", ""
 	}
 	var p pointer
 	if strictJSON(data, &p) != nil || p.Format != Format || p.Schema != Schema {
-		return nil, "manifest-version-or-corrupt"
+		return nil, "manifest-version-or-corrupt", ""
+	}
+	objPath := filepath.Join(s.cache, "objects", p.Manifest.SHA256)
+	var objStamp fileStatStamp
+	var hasObjStamp bool
+	if !statCacheDisabled() {
+		if info, sErr := os.Lstat(objPath); sErr == nil && info.Mode().IsRegular() && info.Size() == p.Manifest.Bytes {
+			if st, okSt := fileStampFromInfo(info); okSt && statStampTrustworthy(st) {
+				objStamp, hasObjStamp = st, true
+				manifestMem.mu.RLock()
+				cached, hit := manifestMem.entries[objPath]
+				manifestMem.mu.RUnlock()
+				if hit && cached.stamp == st && cached.manifest != nil {
+					return cloneManifest(cached.manifest), "", p.Manifest.SHA256
+				}
+			}
+		}
 	}
 	data, err = s.readObject(p.Manifest)
 	if err != nil {
-		return nil, "manifest-object-corrupt"
+		return nil, "manifest-object-corrupt", ""
 	}
 	var m Manifest
 	if strictJSON(data, &m) != nil || validateManifest(m) != nil {
-		return nil, "manifest-invalid"
+		return nil, "manifest-invalid", ""
 	}
-	return &m, ""
+	if hasObjStamp {
+		manifestMem.mu.Lock()
+		if len(manifestMem.entries) >= 32 {
+			manifestMem.entries = map[string]cachedManifestEntry{}
+		}
+		manifestMem.entries[objPath] = cachedManifestEntry{stamp: objStamp, manifest: cloneManifest(&m)}
+		manifestMem.mu.Unlock()
+	}
+	return &m, "", p.Manifest.SHA256
 }
 
 func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, error) {
@@ -1720,6 +2101,30 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 		return m, err
 	}
 	sort.Slice(m.Outputs, func(i, j int) bool { return m.Outputs[i].Path < m.Outputs[j].Path })
+	packOK := map[string]int64{}
+	if !statCacheDisabled() && s.packs != nil && previous != nil && req.inherited != nil && previous.Snapshot.Key == req.inherited.Snapshot.Key {
+		needPacks := map[string]bool{}
+		for _, mod := range req.Modules {
+			if !mod.Inherited {
+				continue
+			}
+			if prior, ok := inherited[mod.Name]; ok {
+				for _, part := range artifacts(Manifest{Modules: []ModuleMemo{prior}}) {
+					if entry, okP := s.packs.entries[part.Object.SHA256]; okP {
+						needPacks[entry.Pack] = true
+					}
+				}
+			}
+		}
+		for pack := range needPacks {
+			pPath := filepath.Join(s.cache, "packs", pack+".pack")
+			if info, err := os.Lstat(pPath); err == nil && info.Mode().IsRegular() {
+				if sha, _, hit := lookupStatDigest(pPath, info); hit && sha == pack {
+					packOK[pack] = info.Size()
+				}
+			}
+		}
+	}
 	if err := boundedEach(len(req.Modules), func(i int) error {
 		mod := req.Modules[i]
 		if mod.Inherited {
@@ -1728,6 +2133,13 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 				return fmt.Errorf("invalid inherited module: %s", mod.Name)
 			}
 			for _, part := range artifacts(Manifest{Modules: []ModuleMemo{prior}}) {
+				if s.packs != nil {
+					if entry, okP := s.packs.entries[part.Object.SHA256]; okP {
+						if packSize, verified := packOK[entry.Pack]; verified && entry.Bytes == part.Object.Bytes && entry.Offset >= 0 && entry.Offset+entry.Bytes <= packSize {
+							continue
+						}
+					}
+				}
 				if err := s.verifyObject(part.Object); err != nil {
 					// A concurrent publisher may have retired this generation.
 					// Restore only from the pinned, hash-checked snapshot; a

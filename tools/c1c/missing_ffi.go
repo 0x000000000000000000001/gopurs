@@ -372,6 +372,101 @@ func CheckMissingFFISummaries(summaries []*FileFFISummary, entries []string) err
 	return fmt.Errorf("%s", strings.Join(diagnostics, "\n"))
 }
 
+// UnsafeFFISymbols computes a conservative superset of all declaration names
+// from which any missing FFI stub is transitively reachable. Any file edit that
+// introduces no missing stubs and references no symbol in this set cannot make
+// any missing stub reachable from any entry or init root.
+func UnsafeFFISymbols(summaries []*FileFFISummary) []string {
+	unsafe := map[string]bool{}
+	var queue []string
+	rev := map[string][]string{}
+	addRev := func(target, from string) {
+		if target != "" && target != from {
+			rev[target] = append(rev[target], from)
+		}
+	}
+	for _, s := range summaries {
+		if s == nil {
+			continue
+		}
+		for _, m := range s.Missing {
+			if !unsafe[m.Binding] {
+				unsafe[m.Binding] = true
+				queue = append(queue, m.Binding)
+			}
+		}
+		for name, decl := range s.Decls {
+			if decl == nil {
+				continue
+			}
+			for _, id := range decl.ValueIdents {
+				addRev(id, name)
+			}
+			for _, id := range decl.EvalIdents {
+				addRev(id, name)
+			}
+			for _, call := range decl.EvalCalls {
+				callee := strings.TrimPrefix(call.Callee, "!")
+				addRev(callee, name)
+				for _, extra := range call.ExtraEval {
+					addRev(extra, name)
+				}
+			}
+		}
+	}
+	if len(queue) == 0 {
+		return nil
+	}
+	for len(queue) > 0 {
+		cur := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, prev := range rev[cur] {
+			if !unsafe[prev] {
+				unsafe[prev] = true
+				queue = append(queue, prev)
+			}
+		}
+	}
+	return sortedKeys(unsafe)
+}
+
+// SummaryCleanAgainstUnsafe reports whether a single file summary defines no
+// missing FFI stubs and references no symbol in the unsafe backward closure.
+func SummaryCleanAgainstUnsafe(summary *FileFFISummary, unsafe map[string]bool) bool {
+	if summary == nil || len(summary.Missing) > 0 {
+		return false
+	}
+	if len(unsafe) == 0 {
+		return true
+	}
+	for _, decl := range summary.Decls {
+		if decl == nil {
+			continue
+		}
+		for _, id := range decl.ValueIdents {
+			if unsafe[id] {
+				return false
+			}
+		}
+		for _, id := range decl.EvalIdents {
+			if unsafe[id] {
+				return false
+			}
+		}
+		for _, call := range decl.EvalCalls {
+			if unsafe[strings.TrimPrefix(call.Callee, "!")] {
+				return false
+			}
+			for _, extra := range call.ExtraEval {
+				if unsafe[extra] {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 func calledExpression(expression ast.Expr) ast.Expr {
 	for {
 		switch value := expression.(type) {

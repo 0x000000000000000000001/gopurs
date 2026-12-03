@@ -63,6 +63,24 @@ func validPackEntry(entry packEntry) bool {
 	return digestPattern.MatchString(entry.Pack) && entry.Offset >= 0 && entry.Bytes >= 0
 }
 
+type cachedPackIndex struct {
+	stamp   fileStatStamp
+	entries map[string]packEntry
+}
+
+var packIndexMem = struct {
+	mu      sync.RWMutex
+	entries map[string]cachedPackIndex
+}{entries: map[string]cachedPackIndex{}}
+
+func clonePackEntries(src map[string]packEntry) map[string]packEntry {
+	out := make(map[string]packEntry, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
 // A missing index is an ordinary empty cache. A corrupt index is treated as
 // empty too: packed objects become unreachable and the next publication can
 // rebuild them. This is a cache miss, never a trust decision.
@@ -72,6 +90,23 @@ func (s *store) ensurePacks() error {
 	}
 	s.packs = &packDB{entries: map[string]packEntry{}, files: map[string]*os.File{}}
 	path := filepath.Join(s.cache, "packs", "index.json")
+	info, statErr := os.Lstat(path)
+	if os.IsNotExist(statErr) {
+		return nil
+	}
+	if statErr != nil {
+		return statErr
+	}
+	st, okSt := fileStampFromInfo(info)
+	if okSt && !statCacheDisabled() && statStampTrustworthy(st) {
+		packIndexMem.mu.RLock()
+		cached, hit := packIndexMem.entries[path]
+		packIndexMem.mu.RUnlock()
+		if hit && cached.stamp == st {
+			s.packs.entries = clonePackEntries(cached.entries)
+			return nil
+		}
+	}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil
@@ -89,6 +124,14 @@ func (s *store) ensurePacks() error {
 		}
 	}
 	s.packs.entries = index.Objects
+	if okSt && !statCacheDisabled() && statStampTrustworthy(st) {
+		packIndexMem.mu.Lock()
+		if len(packIndexMem.entries) >= 64 {
+			packIndexMem.entries = map[string]cachedPackIndex{}
+		}
+		packIndexMem.entries[path] = cachedPackIndex{stamp: st, entries: clonePackEntries(index.Objects)}
+		packIndexMem.mu.Unlock()
+	}
 	return nil
 }
 
@@ -247,6 +290,11 @@ func (w *packWriter) flush() error {
 		return err
 	}
 	for _, item := range packs {
+		if info, err := os.Lstat(item.path); err == nil {
+			if st, ok := fileStampFromInfo(info); ok {
+				storeStatDigest(item.path, st, item.pack, filepath.Join(w.store.root, ".gopurs-cache"))
+			}
+		}
 		for _, object := range item.group.objects {
 			w.store.packs.entries[object.sha] = packEntry{Pack: item.pack, Offset: object.offset, Bytes: int64(len(object.data))}
 		}
@@ -263,7 +311,20 @@ func (s *store) writePackIndex() error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(filepath.Join(directory, "index.json"), data, 0600)
+	indexPath := filepath.Join(directory, "index.json")
+	if err := atomicWrite(indexPath, data, 0600); err != nil {
+		return err
+	}
+	if !statCacheDisabled() {
+		if info, err := os.Lstat(indexPath); err == nil {
+			if st, ok := fileStampFromInfo(info); ok && statStampTrustworthy(st) {
+				packIndexMem.mu.Lock()
+				packIndexMem.entries[indexPath] = cachedPackIndex{stamp: st, entries: clonePackEntries(s.packs.entries)}
+				packIndexMem.mu.Unlock()
+			}
+		}
+	}
+	return nil
 }
 
 func (w *packWriter) writeIndex() error {
@@ -282,6 +343,9 @@ func (s *store) invalidatePack(pack string) {
 		_ = file.Close()
 		delete(s.packs.files, pack)
 	}
+	packIndexMem.mu.Lock()
+	delete(packIndexMem.entries, filepath.Join(s.cache, "packs", "index.json"))
+	packIndexMem.mu.Unlock()
 }
 
 func (s *store) invalidateAllPacks() {
@@ -296,6 +360,9 @@ func (s *store) invalidateAllPacks() {
 	s.packs.entries = map[string]packEntry{}
 	s.packs.files = map[string]*os.File{}
 	s.packs.mu.Unlock()
+	packIndexMem.mu.Lock()
+	delete(packIndexMem.entries, filepath.Join(s.cache, "packs", "index.json"))
+	packIndexMem.mu.Unlock()
 	if !empty {
 		_ = s.writePackIndex()
 	}
@@ -506,7 +573,7 @@ func (s *store) retirePackObjects(manifest *Manifest) error {
 			removedPacks = true
 		}
 	}
-	compacted, err := s.compactPackGroupsThreshold(4, 64*1024)
+	compacted, err := s.compactPackGroupsThreshold(8, 256*1024)
 	if err != nil {
 		return err
 	}

@@ -23,9 +23,10 @@ func ShareRecordShapes(prefix, source string) (string, error) {
 	if !strings.Contains(source, "RecordDict") {
 		return source, nil
 	}
-	if err != nil {
-		return "", err
-	}
+	return shareRecordShapesParsed(prefix, source, fset, file)
+}
+
+func shareRecordShapesParsed(prefix, source string, fset *token.FileSet, file *ast.File) (string, error) {
 	aliases := map[string]bool{}
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)

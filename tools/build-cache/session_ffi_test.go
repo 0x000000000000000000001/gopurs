@@ -86,3 +86,66 @@ var Foreign = func() int { panic("FFI not implemented: foreign") }
 		t.Fatalf("cached generated source was not inspected: %v", err)
 	}
 }
+
+func TestSessionFFIValidationFastPathDelta(t *testing.T) {
+	_, result, state := driverFixture(t)
+	state.Spec.Options = append(state.Spec.Options, Setting{Name: "go-layout", Value: packageLayout})
+	var err error
+	state.Snapshot, err = snapshot(state.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modules := []SourceModule{
+		{Name: "App.Main", Path: "src/App/Main.purs", HasForeign: false},
+		{Name: "Lib.Stub", Path: "src/Lib/Stub.purs", HasForeign: true},
+	}
+	state.Count = len(modules)
+	if err := planSession(result.Stage, &state, modules, &result); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(result.Output, "purescript/App_Main.go"), `package purescript
+func Get_App_Main_main() int { return 1 }
+`)
+	put(t, filepath.Join(result.Output, "purescript/Lib_Stub.go"), `package purescript
+func Lib_Helper() { Missing() }
+`)
+	put(t, filepath.Join(result.Output, "purescript/Lib_Stub_ffi.go"), `package purescript
+`+c1c.MissingFFIMarker+`{"binding":"Missing","module":"Lib.Stub","symbol":"missing","path":"src/Lib/Stub.go"}
+var Missing = func() { panic("FFI not implemented: missing") }
+`)
+	if err := validateSessionFFI(result.Stage, state, []string{"App.Main"}); err != nil {
+		t.Fatalf("initial validation failed: %v", err)
+	}
+	cacheRoot := cacheDirectory(state.Spec)
+	if _, err := os.Stat(filepath.Join(cacheRoot, "ffi-valid-v1.json")); err != nil {
+		t.Fatalf("expected ffi-valid-v1.json to be written: %v", err)
+	}
+	// Clean 1-file edit on App.Main: must succeed via fast path even if ffi-reach-v2.json is absent.
+	_ = os.Remove(filepath.Join(cacheRoot, "ffi-reach-v2.json"))
+	put(t, filepath.Join(result.Output, "purescript/App_Main.go"), `package purescript
+func Get_App_Main_main() int { return 2 }
+func ExtraSafe() int { return 3 }
+`)
+	if err := validateSessionFFI(result.Stage, state, []string{"App.Main"}); err != nil {
+		t.Fatalf("clean delta edit failed fast validation: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cacheRoot, "ffi-reach-v2.json")); !os.IsNotExist(err) {
+		t.Fatalf("clean delta edit should not have re-written ffi-reach-v2.json")
+	}
+	// Transitive call to unsafe Lib_Helper must fall back and catch the missing stub!
+	put(t, filepath.Join(result.Output, "purescript/App_Main.go"), `package purescript
+func Get_App_Main_main() { Lib_Helper() }
+`)
+	err = validateSessionFFI(result.Stage, state, []string{"App.Main"})
+	if err == nil || !strings.Contains(err.Error(), "Lib.Stub") || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("transitive missing FFI escaped fast validation: %v", err)
+	}
+	// Removing the entry function must fall back and report missing entry.
+	put(t, filepath.Join(result.Output, "purescript/App_Main.go"), `package purescript
+func Other() int { return 0 }
+`)
+	err = validateSessionFFI(result.Stage, state, []string{"App.Main"})
+	if err == nil || !strings.Contains(err.Error(), "missing Go entry") {
+		t.Fatalf("removed entry escaped fast validation: %v", err)
+	}
+}

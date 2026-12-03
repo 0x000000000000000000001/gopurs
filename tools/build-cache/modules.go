@@ -85,7 +85,7 @@ func freezeModuleCache(stage string, state buildSession, force bool, result *Ses
 		return err
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	manifest, _ := s.readManifest()
+	manifest, _, manifestSHA := s.readManifestWithSHA()
 	if !force && manifest != nil && manifest.Diagnostics == nil &&
 		manifest.Snapshot.Compiler == state.Snapshot.Compiler &&
 		manifest.Snapshot.Workspace == state.Spec.Workspace && manifest.Snapshot.Output == state.Spec.Output {
@@ -94,7 +94,7 @@ func freezeModuleCache(stage string, state buildSession, force bool, result *Ses
 		// initial directives before reusing any prepared fingerprint from this index.
 		result.SameTAST = sameTASTInputs(manifest.Snapshot, state.Snapshot)
 		if lazyModules(state.Spec) {
-			return freezeLazyModuleCache(stage, state, manifest, s)
+			return freezeLazyModuleCacheWithSHA(stage, state, manifest, manifestSHA, s)
 		}
 		outputs := map[string][]OwnedOutput{}
 		for _, output := range manifest.Outputs {
@@ -251,140 +251,168 @@ type frozenReads struct {
 	Text *string `json:"text"`
 }
 
-type cachedOwnersFile struct {
+type cachedOwnersV2 struct {
 	Schema     int                      `json:"schema"`
-	Key        string                   `json:"key"`
 	PackStamps map[string]fileStatStamp `json:"packStamps"`
-	OwnersJSON string                   `json:"ownersJson"`
+	Entries    map[string]string        `json:"entries"` // Reads.Object.SHA256 -> raw reads JSON text
 }
 
-func readsCacheKeyAndPacks(manifest *Manifest, pinned store) (string, map[string]fileStatStamp, bool) {
+func currentPackStamps(manifest *Manifest, pinned store) (map[string]fileStatStamp, bool) {
 	if statCacheDisabled() || !packPublicationEnabled() || pinned.packs == nil {
-		return "", nil, false
+		return nil, false
 	}
-	parts := make([]string, 0, len(manifest.Modules)*2)
 	packNames := map[string]bool{}
 	for _, memo := range manifest.Modules {
 		if memo.Reads == nil {
-			parts = append(parts, memo.Name, "")
 			continue
 		}
 		entry, ok := pinned.packs.entries[memo.Reads.Object.SHA256]
 		if !ok {
-			return "", nil, false
+			continue
 		}
 		packNames[entry.Pack] = true
-		parts = append(parts, memo.Name, memo.Reads.Object.SHA256)
 	}
 	stamps := make(map[string]fileStatStamp, len(packNames))
 	for pack := range packNames {
 		info, err := os.Lstat(filepath.Join(pinned.cache, "packs", pack+".pack"))
 		if err != nil {
-			return "", nil, false
+			continue
 		}
 		st, ok := fileStampFromInfo(info)
-		if !ok || !statStampTrustworthy(st) {
-			return "", nil, false
+		if ok && statStampTrustworthy(st) {
+			stamps[pack] = st
 		}
-		stamps[pack] = st
 	}
-	return Key("owners-v1", parts...), stamps, true
+	return stamps, len(stamps) > 0
 }
 
-func tryLoadCachedOwners(cacheDir, key string, stamps map[string]fileStatStamp) ([]byte, bool) {
-	if cacheDir == "" || key == "" {
-		return nil, false
+func loadDeltaCachedOwners(cacheDir string, currentStamps map[string]fileStatStamp) (map[string]string, map[string]bool) {
+	if cacheDir == "" || len(currentStamps) == 0 {
+		return nil, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(cacheDir, "owners-v1.json"))
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "owners-v2.json"))
 	if err != nil {
-		return nil, false
+		return nil, nil
 	}
-	var disk cachedOwnersFile
-	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.Key != key || len(disk.PackStamps) != len(stamps) || disk.OwnersJSON == "" {
-		return nil, false
+	var disk cachedOwnersV2
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 2 || len(disk.Entries) == 0 {
+		return nil, nil
 	}
-	for pack, want := range stamps {
-		if got, ok := disk.PackStamps[pack]; !ok || got != want {
-			return nil, false
+	validPacks := make(map[string]bool, len(currentStamps))
+	for pack, cur := range currentStamps {
+		if prev, ok := disk.PackStamps[pack]; ok && prev == cur {
+			validPacks[pack] = true
 		}
 	}
-	return []byte(disk.OwnersJSON), true
+	if len(validPacks) == 0 {
+		return nil, nil
+	}
+	return disk.Entries, validPacks
 }
 
 func freezeLazyModuleCache(stage string, state buildSession, manifest *Manifest, s store) error {
+	return freezeLazyModuleCacheWithSHA(stage, state, manifest, "", s)
+}
+
+func freezeLazyModuleCacheWithSHA(stage string, state buildSession, manifest *Manifest, manifestSHA string, s store) error {
 	pinned, err := pinLazyArtifacts(stage, manifest, s)
 	if err != nil {
 		return err
 	}
 	p := newLazyPrior(manifest, pinned)
 	p.state = state
-	data, err := json.Marshal(manifest)
-	if err != nil {
-		return err
+	manifestDst := filepath.Join(stage, "prior", "manifest.json")
+	linkedManifest := false
+	if manifestSHA != "" {
+		manifestSrc := filepath.Join(s.cache, "objects", manifestSHA)
+		if info, statErr := os.Lstat(manifestSrc); statErr == nil && info.Mode().IsRegular() {
+			if os.Link(manifestSrc, manifestDst) == nil {
+				linkedManifest = true
+			}
+		}
 	}
-	if err := os.WriteFile(filepath.Join(stage, "prior", "manifest.json"), data, 0400); err != nil {
-		return err
+	if !linkedManifest {
+		data, err := json.Marshal(manifest)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(manifestDst, data, 0400); err != nil {
+			return err
+		}
 	}
 	index := make([]ModuleMemo, len(manifest.Modules))
 	valid := make([]bool, len(index))
-	ownersKey, packStamps, canCacheOwners := readsCacheKeyAndPacks(manifest, pinned)
-	if cachedOwners, hit := tryLoadCachedOwners(s.cache, ownersKey, packStamps); hit {
-		for i, memo := range manifest.Modules {
-			if !validCapsuleArtifact(memo.Capsule) {
-				memo.Capsule = nil
-			}
-			index[i], valid[i] = memo, true
+	packStamps, canCacheOwners := currentPackStamps(manifest, pinned)
+	cachedEntries, validPacks := loadDeltaCachedOwners(s.cache, packStamps)
+	reads := make([]frozenReads, len(index))
+	newCacheEntries := make(map[string]string, len(index))
+	var cacheMu sync.Mutex
+	missedCount := 0
+	if err := boundedEach(len(index), func(i int) error {
+		memo := manifest.Modules[i]
+		if !validCapsuleArtifact(memo.Capsule) {
+			memo.Capsule = nil
 		}
-		if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), cachedOwners, 0400); err != nil {
-			return err
-		}
-	} else {
-		reads := make([]frozenReads, len(index))
-		allValid := true
-		if err := boundedEach(len(index), func(i int) error {
-			memo := manifest.Modules[i]
-			if !validCapsuleArtifact(memo.Capsule) {
-				memo.Capsule = nil
+		reads[i].Name = memo.Name
+		if memo.Reads != nil {
+			sha := memo.Reads.Object.SHA256
+			hitText := ""
+			hitOK := false
+			if cachedEntries != nil && pinned.packs != nil {
+				if entry, okP := pinned.packs.entries[sha]; okP && validPacks[entry.Pack] {
+					if text, okE := cachedEntries[sha]; okE {
+						hitText = text
+						hitOK = true
+					}
+				}
 			}
-			reads[i].Name = memo.Name
-			if memo.Reads != nil {
+			if !hitOK {
 				data, err := p.store.validateObject(memo.Reads.Object)
 				if err != nil {
 					return nil
 				} // absent proof forces ordinary optimization
-				text := string(data)
-				reads[i].Text = &text
+				hitText = string(data)
+				cacheMu.Lock()
+				missedCount++
+				cacheMu.Unlock()
 			}
-			index[i], valid[i] = memo, true
-			return nil
-		}); err != nil {
-			return err
-		}
-		for _, v := range valid {
-			if !v {
-				allValid = false
-				break
+			text := hitText
+			reads[i].Text = &text
+			if canCacheOwners {
+				cacheMu.Lock()
+				newCacheEntries[sha] = text
+				cacheMu.Unlock()
 			}
 		}
-		// Keep unknown proofs distinct from known empty proofs, without creating a
-		// temporary directory and file for every unchanged module. Explicit reads
-		// materialization still uses the authoritative pinned manifest below.
-		data, err = json.Marshal(reads)
-		if err != nil {
-			return err
+		index[i], valid[i] = memo, true
+		return nil
+	}); err != nil {
+		return err
+	}
+	allValid := true
+	for _, v := range valid {
+		if !v {
+			allValid = false
+			break
 		}
-		if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), data, 0400); err != nil {
-			return err
-		}
-		if allValid && canCacheOwners && s.cache != "" {
-			if encoded, mErr := json.Marshal(cachedOwnersFile{
-				Schema:     1,
-				Key:        ownersKey,
-				PackStamps: packStamps,
-				OwnersJSON: string(data),
-			}); mErr == nil {
-				_ = atomicReplaceFileFast(filepath.Join(s.cache, "owners-v1.json"), encoded, 0600)
-			}
+	}
+	// Keep unknown proofs distinct from known empty proofs, without creating a
+	// temporary directory and file for every unchanged module. Explicit reads
+	// materialization still uses the authoritative pinned manifest below.
+	ownersData, err := json.Marshal(reads)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), ownersData, 0400); err != nil {
+		return err
+	}
+	if allValid && canCacheOwners && s.cache != "" && (missedCount > 0 || len(validPacks) != len(packStamps)) {
+		if encoded, mErr := json.Marshal(cachedOwnersV2{
+			Schema:     2,
+			PackStamps: packStamps,
+			Entries:    newCacheEntries,
+		}); mErr == nil {
+			_ = atomicReplaceFileFast(filepath.Join(s.cache, "owners-v2.json"), encoded, 0600)
 		}
 	}
 	retained := make([]ModuleMemo, 0, len(index))
@@ -396,11 +424,11 @@ func freezeLazyModuleCache(stage string, state buildSession, manifest *Manifest,
 			retained = append(retained, memo)
 		}
 	}
-	data, err = json.Marshal(retained)
+	indexData, err := json.Marshal(retained)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(stage, "prior", "index.json"), data, 0400); err != nil {
+	if err := os.WriteFile(filepath.Join(stage, "prior", "index.json"), indexData, 0400); err != nil {
 		return err
 	}
 	lazyPriors.Lock()
@@ -773,12 +801,38 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 			index.Objects[sha] = entry
 		}
 	}
-	data, err := json.Marshal(index)
-	if err != nil {
-		return pinned, err
+	indexDst := filepath.Join(pinned.cache, "packs", "index.json")
+	linkedIndex := false
+	if source.packs != nil && len(index.Objects) > 0 {
+		allSourcePacksPinned := true
+		checkedPacks := map[string]bool{}
+		for _, entry := range source.packs.entries {
+			if checkedPacks[entry.Pack] {
+				continue
+			}
+			checkedPacks[entry.Pack] = true
+			if !existsByRel[filepath.Join("packs", entry.Pack+".pack")] {
+				allSourcePacksPinned = false
+				break
+			}
+		}
+		if allSourcePacksPinned {
+			indexSrc := filepath.Join(source.cache, "packs", "index.json")
+			if info, statErr := os.Lstat(indexSrc); statErr == nil && info.Mode().IsRegular() {
+				if os.Link(indexSrc, indexDst) == nil {
+					linkedIndex = true
+				}
+			}
+		}
 	}
-	if err := os.WriteFile(filepath.Join(pinned.cache, "packs", "index.json"), data, 0400); err != nil {
-		return pinned, err
+	if !linkedIndex {
+		data, err := json.Marshal(index)
+		if err != nil {
+			return pinned, err
+		}
+		if err := os.WriteFile(indexDst, data, 0400); err != nil {
+			return pinned, err
+		}
 	}
 	// The private index was just written from this independent map. Native
 	// readers can use it directly; helpers still read the same persisted bytes.

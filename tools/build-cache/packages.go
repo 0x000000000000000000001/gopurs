@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/printer"
+	"go/scanner"
 	"go/token"
 	"io"
 	"os"
@@ -469,6 +470,182 @@ func goExportData(file string) ([]byte, error) {
 }
 
 func sourceSignature(path string, data []byte) (string, error) {
+	sig, _, _, err := sourceSignatureAndImports(path, data)
+	return sig, err
+}
+
+// sourceSignatureAndImports computes the body-stripped declaration signature
+// and import/fast-path metadata in a single zero-AST go/scanner pass.
+// Falls back to go/parser on any scanner or balance error so syntax diagnostics
+// remain exact.
+func sourceSignatureAndImports(path string, data []byte) (string, []string, bool, error) {
+	fset := token.NewFileSet()
+	tokFile := fset.AddFile(path, fset.Base(), len(data))
+	var s scanner.Scanner
+	scanErr := false
+	s.Init(tokFile, data, func(token.Position, string) { scanErr = true }, 0)
+
+	h := sha256.New()
+	var tokBuf [4]byte
+	writeTok := func(tok token.Token, lit string) {
+		tokBuf[0] = byte(tok)
+		tokBuf[1] = byte(tok >> 8)
+		tokBuf[2] = 0
+		h.Write(tokBuf[:3])
+		if lit != "" {
+			h.Write([]byte(lit))
+			h.Write(tokBuf[2:3])
+		}
+	}
+
+	fastOK := !bytes.Contains(data, []byte("/*gopurs:record-"))
+	var imports []string
+
+	// Parse mandatory `package <ident>;` header without hashing it (matching
+	// sourceSignatureAST which hashes only file.Decls so cross-package section
+	// comparisons remain package-name agnostic).
+	_, tok, lit := s.Scan()
+	if tok != token.PACKAGE {
+		return sourceSignatureAndImportsAST(path, data)
+	}
+	_, tok, lit = s.Scan()
+	if tok != token.IDENT {
+		return sourceSignatureAndImportsAST(path, data)
+	}
+	_, tok, lit = s.Scan()
+	if tok != token.SEMICOLON {
+		return sourceSignatureAndImportsAST(path, data)
+	}
+
+	braceDepth := 0
+	parenDepth := 0
+	bracketDepth := 0
+	inFuncHeader := false
+	skipFuncBody := false
+	inImportDecl := false
+	inImportGroup := false
+	prevTok := token.SEMICOLON
+	prevLit := ""
+
+	for {
+		_, tok, lit = s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if skipFuncBody {
+			if tok == token.LBRACE {
+				braceDepth++
+			} else if tok == token.RBRACE {
+				braceDepth--
+				if braceDepth == 0 {
+					skipFuncBody = false
+					prevTok = token.RBRACE
+					prevLit = ""
+				}
+			}
+			continue
+		}
+
+		atTop := braceDepth == 0 && parenDepth == 0 && bracketDepth == 0
+
+		// Track top-level import declarations to extract import paths & fastOK.
+		if atTop && tok == token.IMPORT && (prevTok == token.SEMICOLON || prevTok == token.RBRACE) {
+			inImportDecl = true
+			inImportGroup = false
+		} else if inImportDecl {
+			if tok == token.LPAREN && prevTok == token.IMPORT {
+				inImportGroup = true
+			} else if inImportGroup && tok == token.RPAREN && parenDepth == 1 {
+				inImportGroup = false
+				inImportDecl = false
+			} else if !inImportGroup && tok == token.SEMICOLON && parenDepth == 0 {
+				inImportDecl = false
+			} else if tok == token.STRING {
+				p, err := strconv.Unquote(lit)
+				if err != nil {
+					return sourceSignatureAndImportsAST(path, data)
+				}
+				imports = append(imports, p)
+				if prevTok == token.PERIOD {
+					fastOK = false
+				} else if prevTok == token.IDENT {
+					// Named or blank alias (`_`).
+				} else {
+					if !isValidFastImportIdent(defaultFastImportName(p)) {
+						fastOK = false
+					}
+				}
+			}
+		}
+
+		// Detect top-level func declaration header and skip its body block.
+		if atTop && tok == token.FUNC && (prevTok == token.SEMICOLON || prevTok == token.RBRACE) {
+			inFuncHeader = true
+		} else if inFuncHeader {
+			if tok == token.LBRACE && atTop && prevTok != token.STRUCT && prevTok != token.INTERFACE {
+				inFuncHeader = false
+				skipFuncBody = true
+				braceDepth = 1
+				// Do not hash body braces or tokens.
+				continue
+			}
+			if tok == token.SEMICOLON && atTop {
+				inFuncHeader = false
+			}
+		}
+
+		switch tok {
+		case token.LBRACE:
+			braceDepth++
+		case token.RBRACE:
+			if braceDepth == 0 {
+				return sourceSignatureAndImportsAST(path, data)
+			}
+			braceDepth--
+		case token.LPAREN:
+			parenDepth++
+		case token.RPAREN:
+			if parenDepth == 0 {
+				return sourceSignatureAndImportsAST(path, data)
+			}
+			parenDepth--
+		case token.LBRACK:
+			bracketDepth++
+		case token.RBRACK:
+			if bracketDepth == 0 {
+				return sourceSignatureAndImportsAST(path, data)
+			}
+			bracketDepth--
+		}
+
+		// Skip automatic/explicit semicolons at top level right after a skipped
+		// func body or between decls so formatting doesn't drift.
+		if !(tok == token.SEMICOLON && atTop && (prevTok == token.RBRACE || prevTok == token.SEMICOLON)) {
+			writeTok(tok, lit)
+		}
+		prevTok = tok
+		prevLit = lit
+	}
+	_ = prevLit
+	if scanErr || skipFuncBody || braceDepth != 0 || parenDepth != 0 || bracketDepth != 0 {
+		return sourceSignatureAndImportsAST(path, data)
+	}
+	return hex.EncodeToString(h.Sum(nil)), imports, fastOK, nil
+}
+
+func sourceSignatureAndImportsAST(path string, data []byte) (string, []string, bool, error) {
+	sig, err := sourceSignatureAST(path, data)
+	if err != nil {
+		return "", nil, false, err
+	}
+	imps, fastOK, err := sourceImportsAndFastCheck(path, data)
+	if err != nil {
+		return "", nil, false, err
+	}
+	return sig, imps, fastOK, nil
+}
+
+func sourceSignatureAST(path string, data []byte) (string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, data, parser.SkipObjectResolution)
 	if err != nil {
@@ -702,18 +879,23 @@ func packageSources(stage string, state buildSession) ([]packageSource, error) {
 	files := make([]packageSource, len(specs))
 	if err := boundedEach(len(specs), func(i int) error {
 		sp := specs[i]
-		data, err := os.ReadFile(sp.file)
 		sha := ""
-		if err == nil {
-			sha = digest(data)
-		} else if os.IsNotExist(err) && lazyModules(state.Spec) {
-			object, err := priorSourceObject(stage, state, sp.module, sp.kind)
-			if err != nil {
+		if _, cachedSHA, ok := lookupMemStagePkgSource(stage, sp.file); ok {
+			sha = cachedSHA
+		} else {
+			data, err := os.ReadFile(sp.file)
+			if err == nil {
+				sha = digest(data)
+				storeMemStagePkgSource(stage, sp.file, data, sha)
+			} else if os.IsNotExist(err) && lazyModules(state.Spec) {
+				object, err := priorSourceObject(stage, state, sp.module, sp.kind)
+				if err != nil {
+					return err
+				}
+				sha = object.SHA256
+			} else {
 				return err
 			}
-			sha = object.SHA256
-		} else {
-			return err
 		}
 		files[i] = packageSource{sp.owner, sp.module, sp.name, sp.file, sha, []packageSymbol{}, []any{}}
 		return nil
@@ -727,6 +909,9 @@ func packageSources(stage string, state buildSession) ([]packageSource, error) {
 // Materialization verifies both the compressed object and its raw digest. Keep
 // the ordinary source path in requests so the external planner stays unchanged.
 func readPackageSource(stage string, state buildSession, file packageSource) ([]byte, error) {
+	if data, sha, ok := lookupMemStagePkgSource(stage, file.Source); ok && sha == file.SHA256 {
+		return data, nil
+	}
 	data, err := os.ReadFile(file.Source)
 	if os.IsNotExist(err) && lazyModules(state.Spec) {
 		kind := "module"
@@ -744,9 +929,11 @@ func readPackageSource(stage string, state buildSession, file packageSource) ([]
 	if err != nil {
 		return nil, err
 	}
-	if digest(data) != file.SHA256 {
+	sha := digest(data)
+	if sha != file.SHA256 {
 		return nil, fmt.Errorf("Go package source changed during preparation: %s", file.Path)
 	}
+	storeMemStagePkgSource(stage, file.Source, data, sha)
 	return data, nil
 }
 
@@ -791,16 +978,12 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 		if err != nil {
 			return err
 		}
-		signature, err := sourceSignature(file.Path, data)
+		signature, imps, fastOK, err := sourceSignatureAndImports(file.Path, data)
 		if err != nil {
 			return err
 		}
 		sigs[i] = signature
 		if !forceExports {
-			imps, fastOK, err := sourceImportsAndFastCheck(file.Source, data)
-			if err != nil {
-				return err
-			}
 			fileImportLists[i] = imps
 			fileFastOK[i] = fastOK
 			fileScanned[i] = true
@@ -996,34 +1179,39 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 	}
 	// Runtime is a producer output, not an external input. Native companion
 	// packages are frozen from the public module before collecting their exports.
-	runtimeDir := filepath.Join(stage, "output", "gopurs_runtime")
-	runtimeEntries, err := os.ReadDir(runtimeDir)
-	if err != nil {
-		return err
-	}
-	if err := os.Mkdir(filepath.Join(workspace, "gopurs_runtime"), 0700); err != nil {
-		return err
-	}
-	runtimeDigests := make([]string, 0, len(runtimeEntries))
-	for _, entry := range runtimeEntries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".s") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(runtimeDir, name))
+	// Skip copying and hashing runtime files when fastEligible bypasses go list.
+	skipExports := !forceExports && fastEligible && len(module.Replace) == 0 && environment["GOFLAGS"] == "" && os.Getenv("GOPURS_FORCE_GO_EXPORTS") != "1"
+	var runtimeDigests []string
+	copied := map[string]bool{"gopurs_runtime": true}
+	if !skipExports {
+		runtimeDir := filepath.Join(stage, "output", "gopurs_runtime")
+		runtimeEntries, err := os.ReadDir(runtimeDir)
 		if err != nil {
 			return err
 		}
-		runtimeDigests = append(runtimeDigests, name+"="+digest(data))
-		if err := os.WriteFile(filepath.Join(workspace, "gopurs_runtime", name), data, 0600); err != nil {
+		if err := os.Mkdir(filepath.Join(workspace, "gopurs_runtime"), 0700); err != nil {
 			return err
 		}
+		runtimeDigests = make([]string, 0, len(runtimeEntries))
+		for _, entry := range runtimeEntries {
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".s") {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(runtimeDir, name))
+			if err != nil {
+				return err
+			}
+			runtimeDigests = append(runtimeDigests, name+"="+digest(data))
+			if err := os.WriteFile(filepath.Join(workspace, "gopurs_runtime", name), data, 0600); err != nil {
+				return err
+			}
+		}
+		sort.Strings(runtimeDigests)
 	}
-	sort.Strings(runtimeDigests)
-	copied := map[string]bool{"gopurs_runtime": true}
 	paths := make([]string, 0, len(imports))
 	hasLocalCompanionImport := false
 	for path := range imports {
@@ -1038,7 +1226,6 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 		}
 	}
 	sort.Strings(paths)
-	skipExports := !forceExports && fastEligible && len(module.Replace) == 0 && environment["GOFLAGS"] == "" && os.Getenv("GOPURS_FORCE_GO_EXPORTS") != "1"
 	exportCacheable := !skipExports && len(paths) > 0 && len(module.Replace) == 0 && !hasLocalCompanionImport
 	exportCacheKey := ""
 	exportCacheHit := skipExports
@@ -1158,7 +1345,10 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 		expected = append(expected, value.fingerprint)
 	}
 	sort.Slice(expected, func(i, j int) bool { return expected[i].Name < expected[j].Name })
-	current, err := snapshot(state.Spec)
+	expectedSnap := state.Snapshot
+	expectedSnap.Inputs = expected
+	obsTast, tastDirSt, hasTastDir := lookupMemStageSnap(stage)
+	current, err := verifySnapshotUnchanged(state.Spec, expectedSnap, obsTast, tastDirSt, hasTastDir)
 	if err != nil {
 		return err
 	}
@@ -1357,7 +1547,11 @@ func (s store) retirePackageObjects() error {
 	if err := strictJSON(data, &current); err != nil {
 		return err
 	}
-	retained := map[string]bool{current.Manifest.SHA256: true}
+	return s.retirePackageObjectsLocked(manifest, current.Manifest.SHA256)
+}
+
+func (s *store) retirePackageObjectsLocked(manifest *Manifest, manifestSHA string) error {
+	retained := map[string]bool{manifestSHA: true}
 	for _, output := range manifest.Outputs {
 		retained[output.Object.SHA256] = true
 	}
