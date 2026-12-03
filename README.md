@@ -20,7 +20,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Runtime
 
-**11× faster than V8 JavaScript. On par with hand-written C (`-O3`).**
+**11× faster than `purs` JS. On par with hand-written C (`-O3`).**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
