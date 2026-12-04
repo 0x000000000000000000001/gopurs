@@ -1,10 +1,54 @@
-# Quality-gate status — 0.1.x
+# Quality-gate status — 0.1.x / 0.2.0
 
 This record retains dated qualification and publication observations for the
 sources and artifacts named in each entry. Historical npm channels and failures
 describe the state observed at that date. For the checks required of a new
 candidate, see the [release procedure](release.md); the
 [release checklist](release-checklist.md) preserves the preparation snapshot.
+
+## 0.2.0 pre-tag qualification — 4 December 2026
+
+Pre-tag local and Linux amd64 qualification completed on macOS arm64
+(Apple M4 Pro, Node.js 24.8.0, Go 1.27.0, pinned TAST frontend
+`ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`, PBO
+`0e6a8f69db6267dec8c6722050d2e99945bc067e`) for source `f6a65114`:
+
+- **Self-host fixed-point parity**: Stage 1 (JS), Stage 2 (native) and Stage 3
+  (native self-host) produced `0` code-line diff across all 589 modules.
+- **Compiler, race, docs and packaging suites**: All Node test suites (213+
+  suites including `map-filter-with-key.test.mjs`, `driver-package-consumers`
+  across JS + native sequential/parallel, `runtime-contracts` optimized +
+  `-race`, `native-go-code`, `preparation-native`), Go `-race` suites
+  (`build-cache`, `c1c`, `ffi-gen`), native emission cancellation `-race` probe,
+  CI policy/guard tests (`74/74`), `format:check`, `check:docs` (45 docs, 67
+  packaged files, 172 modules) and `test:package` (70 files) passed.
+- **Executable fixtures & snapshots**: All 4/4 fixture shards passed strictly
+  (**411/411 Release** and **411/411 Dev**, `822/822` total).
+- **Pinned Go libraries**: All **51/51 Release** and **51/51 Dev** (`102/102`
+  library gates) passed against exact `bootstrap-sources.json` pins.
+- **External application & runtime validation**:
+  - `b8x` (2,710 modules compiled with pinned `purs-haskell`): **287/287**
+    unit tests passed in Release (`10.91 s`) and **287/287** passed in Dev
+    (`10.99 s`, backend Dev generation `5.09 s`).
+  - `altbak.pub` Go runtime benchmark (103 non-diagnostic core + WIP cases):
+    `4.29 ms` vs `4.07 ms` official README baseline (`1.053×`), confirming zero
+    algorithmic regressions (`tailrec/tailRecM-either-10000` `47.0 μs`,
+    `map/string-keys-1000` `47.3 μs`).
+- **Backend compilation benchmark**: All **51/51 frozen Oct 25 corpora** passed
+  with 100% byte-identical JS/Go Release output and exact warm hits (`57.3 s`
+  native Release / `21.3 s` native Dev vs RC20 `315.0 s` / `237.9 s`). See the
+  [0.2.0 benchmark record](release-benchmark.md#completed-020-pre-tag-campaign--4-december-2026-utc).
+- **Preview packaging & offline smoke**: `release-prepare.mjs --preview`,
+  `SHA256SUMS` (10/10) and `release-smoke.mjs` (both JS and native hosts) passed.
+- **Linux amd64 CI pre-check**: On `edge` (`d18c76e9`), `plan`, `nix flake check`,
+  `npm ci`, `format:check`, `build:native`, `release-quality`, `release-prepare`
+  and `release-smoke` all passed on Linux amd64 (stopping only at
+  `npm publish --dry-run` because `package.json` had not yet been bumped from
+  `0.1.1` to `0.2.0`).
+
+Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
+and public npm / GitHub release publication remain pending the signed `v0.2.0`
+tag.
 
 ## 0.1.1 publication — 13 November 2026
 

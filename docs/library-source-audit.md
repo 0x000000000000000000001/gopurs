@@ -24,6 +24,28 @@ establish a published version of its Go port. The current compiler release
 identity and qualification are documented in [publication scope](publication-scope.md)
 and the [quality record](quality-0.1.0.md).
 
+## Source configuration for 0.2.0
+
+The [0.2.0 manifest](https://github.com/0x000000000000000000001/gopurs/blob/v0.2.0/bootstrap-sources.json)
+retains the exact typed frontend pin (`ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`,
+`0.15.16`), updates `purescript-backend-optimizer` to
+`0e6a8f69db6267dec8c6722050d2e99945bc067e` (branch-distribution `makeLet` bound
+and eager `unsafePerformEffect` preservation), updates `gopurs-argonaut-codecs`
+support to `bf22226c593c1b1efbe38a648fa83023448f8ff9`, and refreshes the 51
+pinned Go library ports. Notable pre-release library pin updates verified for
+`0.2.0` include:
+
+- `gopurs-argonaut-core` at `4d265aa6c75b4ce4a10a01bee05189ae30704c8b`:
+  ES2019-compliant WTF-8 lone surrogate round-tripping in native JSON stringify
+  and parser (`test/parser-native.test.mjs` and `modtest` Release + Dev pass).
+- `gopurs-spec` at `4e1191cb5107c54eb360599a32bdae3bc93c5cf8`: preserves
+  gopurs-generated `go.mod` dependency pins during integration test builds
+  instead of reinitializing `go.mod` against unpinned upstream versions.
+
+All 51/51 pinned libraries passed both Release and Dev qualification (`102/102`
+library gates) locally against the `0.2.0` Stage 2/3 native compiler; full
+3-platform CI qualification is tracked in the [quality record](quality-0.1.0.md).
+
 ## Source configuration for 0.1.1
 
 The [0.1.1 manifest](https://github.com/0x000000000000000000001/gopurs/blob/v0.1.1/bootstrap-sources.json)

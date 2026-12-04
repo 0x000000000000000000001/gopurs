@@ -179,6 +179,67 @@ times; this runner interleaves all three variants, which is another protocol
 difference to report. Do not infer application runtime gains from these backend
 timings or describe unmeasured platforms as validated.
 
+## Completed 0.2.0 pre-tag campaign — 4 December 2026 (UTC)
+
+All **51 frozen 25 October corpora completed** with the locally built `0.2.0`
+release-branch compiler from clean commit
+`f6a65114` (Stage 2/3 fixed-point self-host parity verified with 0 diff across
+589 modules). The JavaScript SHA-256 is
+`bbcfc120e443beaff653e0e352164a57055a39b6ac1f4c23834bc1654725e6aa`; the Darwin
+arm64 native SHA-256 is
+`620becfc8f91388787eabe107d1f4bd60227b2e39c04df1c6e8cbe10112b6f3a`. Measured on
+Apple M4 Pro (14 logical CPUs, 48 GiB RAM, macOS arm64, Node.js v24.8.0, Go
+1.27.0) with eight workers, native `GOGC=off` and `GOMEMLIMIT=16GiB`,
+packages/overlays enabled and daemon disabled.
+
+Across the retained dataset, all **1,224 retained invocations** (918 measured
+samples, 306 warmups, 612 cold misses, 612 exact warm hits) passed with
+**51/51 byte-identical JS/Go Release output oracles** and **51/51 stable Dev
+oracles**. Full disclosures:
+
+- The initial `b8x` attempt (24 invocations) experienced concurrent background
+  CPU load (`loadavg` 19.4–31.4) and is preserved in the CSV with
+  `retained=false` and excluded from medians; `b8x` was re-measured cleanly at
+  low load (`loadavg` 3.84) as attempt 2 (`retained=true`).
+- The four non-identical corpora (`gopurs-node-http`, `gopurs-node-net`,
+  `gopurs-node-streams`, `gopurs-spec`) apply the exact nine SHA-256-verified
+  Go FFI overlays disclosed in `altbak.pub`'s
+  [3 December Chantier 16 refresh](https://github.com/0x000000000000000000001/altbak.pub/blob/main/docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md)
+  while keeping all 51 frozen 25 October PureScript and TAST inputs unchanged.
+
+Values below sum per-corpus cold medians in **milliseconds** (warm values have
+no historical baseline):
+
+### Primary comparison — 47 historically identical corpora
+
+| Host/profile | Oct 25 2026 | RC20 (`0.1.1`) | Chantier 16 (3 Dec) | `0.2.0` cold | vs RC20 | vs Chantier 16 | `0.2.0` warm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JavaScript Release | 718,784 | 749,080 | 327,417 | **312,201** | −58.3% (2.40×) | −4.6% | 12,151 |
+| Native Go Release | 296,270 | 282,920 | 66,073 | **54,912** | −80.6% (5.15×) | −16.9% | 1,380 |
+| Native Go Dev | 237,978 | 214,609 | 21,570 | **20,019** | −90.7% (10.72×) | −7.2% | 1,313 |
+
+### Context groups (including the 4 disclosed FFI-overlaid corpora)
+
+| Group | JS cold / warm (ms) | Native Go Release cold / warm (ms) | Native Go Dev cold / warm (ms) |
+| --- | ---: | ---: | ---: |
+| Four FFI-overlaid corpora | 18,923 / 974 | 2,424 / 106 | 1,321 / 105 |
+| All 50 `gopurs-*` libraries | 154,278 / 12,621 | 22,725 / 1,213 | 11,628 / 1,205 |
+| `b8x` (2,707 modules) | 176,846 / 504 | 34,611 / 273 | 9,712 / 213 |
+| **All 51 corpora** | **331,124 / 13,125** | **57,336 / 1,486** | **21,340 / 1,418** |
+
+Against RC20 (`0.1.1`) across all 51 corpora (`842,014 / 315,033 / 237,921 ms`),
+`0.2.0` reduces cold backend generation totals by **60.7% JS (2.54×)**,
+**81.8% native Go Release (5.49×)** and **91.0% native Go Dev (11.15×)**.
+Against the 3 December `altbak.pub` README baseline (`346,826 / 68,812 / 23,032 ms`),
+`0.2.0` improves totals by **−4.5% JS**, **−16.7% native Release** and
+**−7.3% native Dev**. These are backend generation timings on macOS arm64, not
+frontend, `go build` or application runtime results.
+
+The public [JSON samples](benchmark-results/2026-12-04-v0.2.0.json) and
+[CSV samples](benchmark-results/2026-12-04-v0.2.0.csv) contain all 1,248
+recorded invocations (1,224 retained + 24 explicitly excluded contended `b8x`
+attempt-1 runs) with no private source files or local filesystem paths.
+
 <details>
 <summary>Historical evidence: RC20 and earlier campaigns</summary>
 

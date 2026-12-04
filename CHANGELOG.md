@@ -6,41 +6,98 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0]
+
+Major performance and compiler-architecture release. Pure functional PureScript
+compiled by gopurs reaches parity with idiomatic C11 (`-O3`) on runtime
+benchmarks while cutting backend cold compilation times by **5.5×** in native
+Release and **11.1×** in native Dev compared to `0.1.1` (RC20). Qualification
+and publication status are tracked in the live
+[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
+
+### Performance & Code Generation
+
+- **Runtime performance (verified against `altbak.pub` README baselines)**:
+  106-case Go core + WIP suite totals `22.34 ms` (`0.96×` vs idiomatic C11
+  `-O3`, `0.089×` / `11.2×` faster than `purs` JS on V8). Candidate verification
+  across 103 non-diagnostic cases confirmed zero regressions against the
+  official README table (`4.29 ms` vs `4.07 ms` baseline).
+- **Backend compilation speed (verified across all 51 frozen Oct 25 corpora)**:
+  - 47 historically identical corpora cold medians: **312.2 s JS Release**
+    (−58.3% vs RC20 `749.1 s`), **54.9 s native Go Release** (−80.6% / 5.15×
+    faster vs RC20 `282.9 s`; −16.9% vs 3 Dec Chantier 16 `66.1 s`), and
+    **20.0 s native Go Dev** (−90.7% / 10.7× faster vs RC20 `214.6 s`; −7.2% vs
+    Chantier 16 `21.6 s`), with **1.38 s** native Release / **1.31 s** native
+    Dev exact warm-cache totals.
+  - All 51 corpora (`b8x` + 50 `gopurs-*` libraries): **331.1 s JS Release**,
+    **57.3 s native Go Release** (5.49× faster vs RC20 `315.0 s`), **21.3 s
+    native Go Dev** (11.15× faster vs RC20 `237.9 s`). `b8x` (2,707 modules)
+    compiles in **34.6 s** native Release and **9.7 s** native Dev (**273 ms** /
+    **213 ms** warm). See the
+    [0.2.0 benchmark campaign](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-benchmark.md#completed-020-pre-tag-campaign--4-december-2026-utc).
+- Add balanced Go package partitioning, Release overlay emission, compact
+  preparation, declaration tree-shaking (`--main`), record alias sharing and PBO
+  structural sharing.
+- Add specialized codegen passes for arrays, folds, lists, maps, objects,
+  strings, records, generics, streaming Argonaut JSON decoders, affine/Int32
+  countdown loops, CPS defunctionalization, mutual tail recursion, pure/Effect
+  `tailRecM` loops, ST regions and immediate FFI effects.
+- Construct annotated `Tuple`, record and boxed composite results directly in
+  consumer representations; share literal record keys (1–5 fields) and store
+  compact two-`Int` records (`TypeRecord2Int32`) and typed arrays while
+  preserving canonical boxed public wrappers.
+- Expose native integer callbacks for cached, typed `Effect Int` actions and
+  cache immutable scalar literal conversions for polymorphic interface arguments
+  of immediately executed foreign effects.
+- Evaluate bounded closed recursive integer computations, affine countdowns and
+  counted integer translations with exact Int32 overflow guards and preserved
+  strict reads.
+
+### Fixed
+
+- Pin `purescript-backend-optimizer` to
+  `0e6a8f69db6267dec8c6722050d2e99945bc067e`:
+  - Bind non-trivial branch results with `makeLet` in `RewriteDistBranchesLet`
+    to eliminate exponential `O(2^N)` evaluation / duplication in nested let
+    distributions.
+  - Preserve unused `let` bindings that eagerly evaluate
+    `Effect.Unsafe.unsafePerformEffect` (including TAST v3 `TypeApp`-wrapped
+    calls), fixing `b8x` Release `UnsafeStash` tests (287/287 Release and Dev).
+- Fix `RecordShapeGuard` 2-field record reads to check `TypeRecord2` and
+  `TypeRecord2Int32` via `RecordFields2` instead of unsafe `*RecordData2`
+  pointer casts.
+- Fix `runtime.CoerceToStruct` for typed dictionary structs carrying non-`Value`
+  fields (such as `GenericBoundedEnum` with `int64` fields), keeping the
+  zero-overhead `TypeConstructor` fast path intact.
+- Fix `MapOps.emitFilterWithKey` to reject partial 2-argument unspecialized
+  `Data.Map.Internal.filterWithKey` applications in Dev mode while retaining
+  2-argument lowering for dictionary-erased `filterWithKey__*` specializations.
+- Fix `TailRecPure` to fall back to the TAST type of the initial `seed` when
+  PBO unwraps a `Typed` annotation around a `tailRecM` callback lambda.
+- Guard `ModuleWorkers` `comparingWrapper` against tree-shaken `Ord` bindings,
+  prevent nil-deref on recursive record cells in `FunctionExprs`, replace unsafe
+  slice-pointer casts in `Int32Loops`, and add `//go:noinline` on stateless
+  closure-returning wrappers to preserve Go inlining budgets across packages.
+- Update `tools/release/release-benchmark.mjs` to parse the refreshed
+  `altbak.pub` Go compilation table while preserving historical 25 October 2026
+  baseline comparisons.
+
 ### Changed
 
-- Expose native integer callbacks for cached, typed `Effect Int` actions.
-  Preserve their ordinary entry point and deferred execution, and unwrap
-  unary callbacks carrying function metadata without a recursive `Apply`.
-- Cache immutable scalar literal conversions for polymorphic interface arguments
-  of immediately executed foreign effects. Preserve the boxed FFI representation,
-  deferred factory and effect calls, and ordinary conversion of dynamic inputs.
-- Reduce affine countdowns containing unused global binding reads. Retain the
-  first iteration's strict reads in order on the guarded positive path, and
-  preserve the original loop for zero, negative or wide inputs.
-- Emit native integer multiplication when operand bounds prove an exact
-  product within the JavaScript Number integer range. Expose those bounds for
-  counted translations while retaining ordinary IntMul semantics elsewhere.
-- Reduce proven closed integer countdowns after thunk fusion, allowing existing
-  affine loop optimization to eliminate repeated calls. Preserve strict reads,
-  exact Int32 addition semantics and runtime input boundaries.
-- Reduce fully consumed compositions of counted integer translations to guarded
-  arithmetic. Preserve opaque runtime inputs, exact repeated-addition Int32
-  semantics, and the original computation outside the proved input domain.
-- Evaluate bounded closed recursive integer computations and record projections,
-  retaining strict global reads and unknown computations. Bound interpreter
-  work and stack depth separately, and allocate fresh residual bindings.
-- Construct annotated Tuple results directly in the native representation
-  required by their consumer, avoiding boxing and reconversion of composite
-  fields while preserving the TAST and the existing public representation.
-  Preserve constructor payloads and sum tags when converting native values
-  to worker return values.
-- Preserve boxed composite producers across annotations and local bindings
-  until a consumer requires a native representation. Keep instantiated array
-  and ADT-pointer payloads in native Tuple worker results; public wrappers
-  retain the canonical boxed representation.
-- Share literal record keys across allocations for records with one to five
-  fields. Store two-Int records compactly while preserving immutable updates,
-  field lookup and foreign conversion behavior.
+- Keep the typed PureScript frontend pinned to
+  `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080` (`0.15.16`; stock `purs` is not a
+  substitute).
+- Refresh the pinned Go library ports in `bootstrap-sources.json` (all 51/51
+  verified in Release and Dev), including `gopurs-argonaut-core` at
+  `4d265aa6c75b4ce4a10a01bee05189ae30704c8b` (ES2019 WTF-8 lone surrogate
+  round-tripping in native JSON stringify/parser) and `gopurs-spec` at
+  `4e1191cb5107c54eb360599a32bdae3bc93c5cf8` (preserving gopurs-generated
+  `go.mod` dependency pins in integration tests).
+
+The supported reference remains Node.js 24.8.0 and Go 1.27.0 on Linux amd64,
+Linux arm64 and macOS arm64. This is a `0.x` release; the
+[compatibility policy](docs/publication-scope.md) and
+[limitations](docs/limitations.md) define its scope.
 
 ## [0.1.1]
 

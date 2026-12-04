@@ -1,0 +1,3430 @@
+{
+  "schema": 1,
+  "date": "2026-12-04",
+  "scope": "0.2.0 pre-tag backend generation campaign on frozen 25 October 2026 corpora (47 historically identical + 4 disclosed FFI-overlaid corpora); excludes frontend, Go build and application runtime.",
+  "version": "0.2.0",
+  "source_commit": "f6a651149777497848fdd5b6154200c15cd4c4f0",
+  "compiler_sha256": {
+    "bin/gopurs-native": "620becfc8f91388787eabe107d1f4bd60227b2e39c04df1c6e8cbe10112b6f3a",
+    "bin/gopurs.js": "bbcfc120e443beaff653e0e352164a57055a39b6ac1f4c23834bc1654725e6aa"
+  },
+  "runner_sha256": "634bfb0500a92710fc516c7b77caf538655b3c1baeeb9aeeb1903876a8bb468d",
+  "process_helper_sha256": "84293de4847aaebd74fcd9ed8c2e8e83e5145605684c0f017608125419ee09ac",
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "logical_cpus": 14,
+    "memory": 51539607552,
+    "platform": "darwin",
+    "os_release": "25.1.0"
+  },
+  "tools": {
+    "node": "v24.8.0",
+    "go": "go version go1.27.0 darwin/arm64"
+  },
+  "protocol": {
+    "metric": "backend total",
+    "warmups": 1,
+    "samples": 3,
+    "orders": [
+      [
+        "js",
+        "go",
+        "dev"
+      ],
+      [
+        "go",
+        "dev",
+        "js"
+      ],
+      [
+        "dev",
+        "js",
+        "go"
+      ],
+      [
+        "js",
+        "go",
+        "dev"
+      ]
+    ],
+    "cache_order": [
+      "cold",
+      "warm"
+    ],
+    "min_free_gib": 2,
+    "go_cache_budget_mib": 1024,
+    "cold": "fresh output and backend caches per pair; warm filesystem/Go export cache",
+    "warm": "fresh process immediately after the same variant's cold generation; exact input/output cache hit required",
+    "excludes": [
+      "frontend",
+      "compiler bootstrap",
+      "final go build",
+      "application execution",
+      "process startup/exit"
+    ]
+  },
+  "disclosures": [
+    "Initial b8x attempt (attempt 1, 24 invocations) experienced concurrent background CPU load (loadavg 19.4-31.4) and is retained in CSV with retained=false and excluded from medians; b8x was re-measured cleanly at low load (attempt 2, retained=true).",
+    "Four corpora (gopurs-node-http, gopurs-node-net, gopurs-node-streams, gopurs-spec) apply the exact nine disclosed Go FFI overlays from altbak.pub 2026-12-03-gopurs-compilation-refresh-c16.json while keeping all 51 frozen Oct 25 TAST and PureScript inputs unchanged."
+  ],
+  "totals": {
+    "historically_identical_47": {
+      "count": 47,
+      "cold_ms": {
+        "js": 312201,
+        "go": 54912,
+        "dev": 20019
+      },
+      "warm_ms": {
+        "js": 12151,
+        "go": 1380,
+        "dev": 1313
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 718784,
+        "go": 296270,
+        "dev": 237978
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 327417,
+        "go": 66073,
+        "dev": 21570
+      }
+    },
+    "four_corrected_ffi": {
+      "count": 4,
+      "cold_ms": {
+        "js": 18923,
+        "go": 2424,
+        "dev": 1321
+      },
+      "warm_ms": {
+        "js": 974,
+        "go": 106,
+        "dev": 105
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 93694,
+        "go": 36445,
+        "dev": 27655
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 19409,
+        "go": 2739,
+        "dev": 1462
+      }
+    },
+    "libraries_50": {
+      "count": 50,
+      "cold_ms": {
+        "js": 154278,
+        "go": 22725,
+        "dev": 11628
+      },
+      "warm_ms": {
+        "js": 12621,
+        "go": 1213,
+        "dev": 1205
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 666089,
+        "go": 254678,
+        "dev": 212022
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 158973,
+        "go": 26146,
+        "dev": 12126
+      }
+    },
+    "all_51": {
+      "count": 51,
+      "cold_ms": {
+        "js": 331124,
+        "go": 57336,
+        "dev": 21340
+      },
+      "warm_ms": {
+        "js": 13125,
+        "go": 1486,
+        "dev": 1418
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 812478,
+        "go": 332715,
+        "dev": 265633
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 346826,
+        "go": 68812,
+        "dev": 23032
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "b8x",
+      "modules": 2707,
+      "group": "47-historically-identical",
+      "measurement_batch": "clean-idle-remeasure",
+      "oracles": {
+        "release_sha256": "d4ef31b606d35fa30d4fe0aa458887a5bc1229f13d6a4ce9206cfb6c1b7868f7",
+        "dev_sha256": "81a4641b1250335e695771d47aafca844bc596960418d1abe8becd2154515e16"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 176846,
+          "warm": 504,
+          "cold_samples": [
+            171909,
+            176846,
+            185366
+          ],
+          "warm_samples": [
+            504,
+            618,
+            501
+          ]
+        },
+        "go": {
+          "cold": 34611,
+          "warm": 273,
+          "cold_samples": [
+            34611,
+            36324,
+            34487
+          ],
+          "warm_samples": [
+            270,
+            279,
+            273
+          ]
+        },
+        "dev": {
+          "cold": 9712,
+          "warm": 213,
+          "cold_samples": [
+            10714,
+            9712,
+            9684
+          ],
+          "warm_samples": [
+            210,
+            214,
+            213
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 146389,
+        "go": 78037,
+        "dev": 53611
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 187853,
+        "go": 42666,
+        "dev": 10906
+      }
+    },
+    {
+      "name": "gopurs-aff",
+      "modules": 238,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "af65dad4e6ed2210e372192e9091e7ff792a2e23b20103c9acfc41b514285f96",
+        "dev_sha256": "cb8997d37dc60c14c3903a8a13a6a1f2a9df6d7eb6eb09dbcd8fc91b12522fe3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3353,
+          "warm": 242,
+          "cold_samples": [
+            3353,
+            3327,
+            3414
+          ],
+          "warm_samples": [
+            242,
+            614,
+            241
+          ]
+        },
+        "go": {
+          "cold": 567,
+          "warm": 25,
+          "cold_samples": [
+            583,
+            556,
+            567
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 373,
+          "warm": 24,
+          "cold_samples": [
+            373,
+            373,
+            375
+          ],
+          "warm_samples": [
+            24,
+            23,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 16023,
+        "go": 6312,
+        "dev": 5437
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 4681,
+        "go": 722,
+        "dev": 451
+      }
+    },
+    {
+      "name": "gopurs-argonaut-core",
+      "modules": 254,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "9574b69b7b730bd99a106c3c7d4b37ec741554071d3ec3ae8395584e65a069ff",
+        "dev_sha256": "391d15e30776ec8a4dc12d083535b1f8374ce7baa29781c3b6d28841af57f2f3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3762,
+          "warm": 224,
+          "cold_samples": [
+            3414,
+            3762,
+            3947
+          ],
+          "warm_samples": [
+            224,
+            227,
+            219
+          ]
+        },
+        "go": {
+          "cold": 436,
+          "warm": 28,
+          "cold_samples": [
+            436,
+            435,
+            465
+          ],
+          "warm_samples": [
+            28,
+            27,
+            28
+          ]
+        },
+        "dev": {
+          "cold": 292,
+          "warm": 28,
+          "cold_samples": [
+            279,
+            292,
+            298
+          ],
+          "warm_samples": [
+            31,
+            28,
+            27
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 15672,
+        "go": 5930,
+        "dev": 4962
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3325,
+        "go": 440,
+        "dev": 273
+      }
+    },
+    {
+      "name": "gopurs-arrays",
+      "modules": 167,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "bd306115b4fe1b95007ee48eb498fcbe92e34a16bf3f0d1558864a8e9943ed6e",
+        "dev_sha256": "49357a4e01365f7dcf543cca4d2eb6dfc6afd5e8a50e6ec789788a0abdbc7402"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 8738,
+          "warm": 465,
+          "cold_samples": [
+            9013,
+            8738,
+            8250
+          ],
+          "warm_samples": [
+            215,
+            465,
+            586
+          ]
+        },
+        "go": {
+          "cold": 1912,
+          "warm": 26,
+          "cold_samples": [
+            2248,
+            1860,
+            1912
+          ],
+          "warm_samples": [
+            26,
+            25,
+            28
+          ]
+        },
+        "dev": {
+          "cold": 757,
+          "warm": 26,
+          "cold_samples": [
+            797,
+            757,
+            703
+          ],
+          "warm_samples": [
+            26,
+            25,
+            31
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 12758,
+        "go": 5072,
+        "dev": 3782
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 8533,
+        "go": 2321,
+        "dev": 732
+      }
+    },
+    {
+      "name": "gopurs-assert",
+      "modules": 58,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "27d3f0b8e1e1d51862262f8164e4c62c5b952834f0003ca2f720629798bb383e",
+        "dev_sha256": "dc44b468cfeb19bcf3670cf6676192d55b20dbd39bd3224b43bdc4e601442c14"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2039,
+          "warm": 237,
+          "cold_samples": [
+            2028,
+            2039,
+            2074
+          ],
+          "warm_samples": [
+            237,
+            241,
+            234
+          ]
+        },
+        "go": {
+          "cold": 205,
+          "warm": 23,
+          "cold_samples": [
+            200,
+            207,
+            205
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 125,
+          "warm": 23,
+          "cold_samples": [
+            124,
+            130,
+            125
+          ],
+          "warm_samples": [
+            22,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 2514,
+        "go": 1305,
+        "dev": 1187
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2101,
+        "go": 240,
+        "dev": 139
+      }
+    },
+    {
+      "name": "gopurs-avar",
+      "modules": 236,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "4f98c723ac2de0ccc2b23fdf92bd65ea4f1eb40a97e21e64fb3d443932569639",
+        "dev_sha256": "d09a7b705bdd3f6796d37cdba0b50fdf789f07a993f4335dc174578a83ee1e49"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1856,
+          "warm": 236,
+          "cold_samples": [
+            1856,
+            1919,
+            1713
+          ],
+          "warm_samples": [
+            236,
+            816,
+            233
+          ]
+        },
+        "go": {
+          "cold": 211,
+          "warm": 23,
+          "cold_samples": [
+            211,
+            210,
+            213
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 146,
+          "warm": 23,
+          "cold_samples": [
+            144,
+            146,
+            148
+          ],
+          "warm_samples": [
+            23,
+            23,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 15097,
+        "go": 5865,
+        "dev": 4971
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1696,
+        "go": 229,
+        "dev": 154
+      }
+    },
+    {
+      "name": "gopurs-catenable-lists",
+      "modules": 153,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "f8d3c21fde905852f369fb10d915bd3c6d4ea6a321e0204f791ead0c9c2dcf23",
+        "dev_sha256": "ca43ae7c61d96f206798022d73d54ce0811fcdad3d53d6876e6778c1b6720cc3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2467,
+          "warm": 236,
+          "cold_samples": [
+            2467,
+            2453,
+            2615
+          ],
+          "warm_samples": [
+            236,
+            245,
+            236
+          ]
+        },
+        "go": {
+          "cold": 285,
+          "warm": 23,
+          "cold_samples": [
+            284,
+            285,
+            285
+          ],
+          "warm_samples": [
+            23,
+            24,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 183,
+          "warm": 23,
+          "cold_samples": [
+            183,
+            179,
+            185
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10188,
+        "go": 3918,
+        "dev": 3387
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2502,
+        "go": 329,
+        "dev": 199
+      }
+    },
+    {
+      "name": "gopurs-console",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "ed580dda209190853b79d09e1c2305119e8a3877bf37610719ff98ff3f8c50c6",
+        "dev_sha256": "93c37adf164ecacf3fba11f013f75de7647cf074e8d24fec6c55abe568260aba"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1076,
+          "warm": 235,
+          "cold_samples": [
+            1076,
+            1082,
+            1076
+          ],
+          "warm_samples": [
+            235,
+            237,
+            221
+          ]
+        },
+        "go": {
+          "cold": 91,
+          "warm": 22,
+          "cold_samples": [
+            89,
+            91,
+            91
+          ],
+          "warm_samples": [
+            22,
+            22,
+            21
+          ]
+        },
+        "dev": {
+          "cold": 74,
+          "warm": 22,
+          "cold_samples": [
+            74,
+            74,
+            86
+          ],
+          "warm_samples": [
+            22,
+            22,
+            21
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9476,
+        "go": 3207,
+        "dev": 2880
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1093,
+        "go": 94,
+        "dev": 77
+      }
+    },
+    {
+      "name": "gopurs-datetime",
+      "modules": 198,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "9bc8d3343652dde4844d0d769eaff3644820d3fba43884ca61ae1611647fb54d",
+        "dev_sha256": "d211fd075ddcac1e9879bd53fa1df0df8805e1509ab67068e0879fb385f05b7f"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 5314,
+          "warm": 224,
+          "cold_samples": [
+            4754,
+            5429,
+            5314
+          ],
+          "warm_samples": [
+            224,
+            226,
+            219
+          ]
+        },
+        "go": {
+          "cold": 921,
+          "warm": 27,
+          "cold_samples": [
+            853,
+            929,
+            921
+          ],
+          "warm_samples": [
+            26,
+            27,
+            28
+          ]
+        },
+        "dev": {
+          "cold": 459,
+          "warm": 25,
+          "cold_samples": [
+            459,
+            443,
+            474
+          ],
+          "warm_samples": [
+            25,
+            25,
+            26
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 14497,
+        "go": 5560,
+        "dev": 4768
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 4668,
+        "go": 904,
+        "dev": 430
+      }
+    },
+    {
+      "name": "gopurs-effect",
+      "modules": 60,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "f8911a89be478b0941b59fa5ba8d68d2691d3e958037bed509f781c95f94a742",
+        "dev_sha256": "a7faf0e93f6eeffc2d8cca953333daf6b0a734b6b4c9ad77ad2c0ca2778b73a0"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1142,
+          "warm": 213,
+          "cold_samples": [
+            1634,
+            1142,
+            1023
+          ],
+          "warm_samples": [
+            221,
+            213,
+            205
+          ]
+        },
+        "go": {
+          "cold": 83,
+          "warm": 22,
+          "cold_samples": [
+            112,
+            82,
+            83
+          ],
+          "warm_samples": [
+            23,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 75,
+          "warm": 22,
+          "cold_samples": [
+            75,
+            72,
+            76
+          ],
+          "warm_samples": [
+            23,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 4161,
+        "go": 1390,
+        "dev": 1296
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1162,
+        "go": 89,
+        "dev": 74
+      }
+    },
+    {
+      "name": "gopurs-enums",
+      "modules": 169,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "81c7a823da21556a354abb51212fb5bdd0886476d14c17da93068b8301724f10",
+        "dev_sha256": "cb1ce38752e2cf8162d31621ea5715529100ed2963ac7c1cd87eeb3a59c5994d"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3284,
+          "warm": 218,
+          "cold_samples": [
+            3422,
+            3284,
+            3248
+          ],
+          "warm_samples": [
+            222,
+            218,
+            214
+          ]
+        },
+        "go": {
+          "cold": 523,
+          "warm": 24,
+          "cold_samples": [
+            599,
+            517,
+            523
+          ],
+          "warm_samples": [
+            26,
+            24,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 232,
+          "warm": 24,
+          "cold_samples": [
+            268,
+            226,
+            232
+          ],
+          "warm_samples": [
+            25,
+            24,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10858,
+        "go": 3936,
+        "dev": 3300
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3153,
+        "go": 602,
+        "dev": 228
+      }
+    },
+    {
+      "name": "gopurs-exceptions",
+      "modules": 79,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "6162566c0e5aa8329b2cac34caf17ef0811bfe4442075a750e59f45cba4f95dc",
+        "dev_sha256": "99ab776f580d580a4b77b93011f198a5b33bb0c66d061b2d026bc6f8efe14fd2"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1173,
+          "warm": 237,
+          "cold_samples": [
+            1173,
+            1190,
+            1160
+          ],
+          "warm_samples": [
+            237,
+            247,
+            235
+          ]
+        },
+        "go": {
+          "cold": 92,
+          "warm": 22,
+          "cold_samples": [
+            92,
+            93,
+            91
+          ],
+          "warm_samples": [
+            22,
+            22,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 80,
+          "warm": 22,
+          "cold_samples": [
+            81,
+            80,
+            79
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 4671,
+        "go": 1665,
+        "dev": 1519
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1646,
+        "go": 94,
+        "dev": 84
+      }
+    },
+    {
+      "name": "gopurs-foldable-traversable",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "e9972fb4d30b03a825b691c94d2fd36cfce4f4506336b3fbc96a46178664d20f",
+        "dev_sha256": "0822ef3a40c687c698128d575af363a093c82728aff4e34c9d14cc53bdb40e2a"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3239,
+          "warm": 241,
+          "cold_samples": [
+            3248,
+            3239,
+            3213
+          ],
+          "warm_samples": [
+            241,
+            415,
+            228
+          ]
+        },
+        "go": {
+          "cold": 619,
+          "warm": 24,
+          "cold_samples": [
+            619,
+            619,
+            642
+          ],
+          "warm_samples": [
+            24,
+            24,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 349,
+          "warm": 24,
+          "cold_samples": [
+            348,
+            352,
+            349
+          ],
+          "warm_samples": [
+            24,
+            24,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10499,
+        "go": 3841,
+        "dev": 3357
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3314,
+        "go": 712,
+        "dev": 348
+      }
+    },
+    {
+      "name": "gopurs-foreign",
+      "modules": 228,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "74d9ad6e79b5443f2e7fdb0a2bf745340b879d5df030a435ff00918f4014df27",
+        "dev_sha256": "f333a3c6c12bf10b5dca16dbfda756167a8aff26452105272389baf8e871684f"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2152,
+          "warm": 239,
+          "cold_samples": [
+            2129,
+            2152,
+            2233
+          ],
+          "warm_samples": [
+            239,
+            236,
+            239
+          ]
+        },
+        "go": {
+          "cold": 222,
+          "warm": 25,
+          "cold_samples": [
+            224,
+            222,
+            214
+          ],
+          "warm_samples": [
+            25,
+            25,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 168,
+          "warm": 24,
+          "cold_samples": [
+            168,
+            166,
+            177
+          ],
+          "warm_samples": [
+            24,
+            24,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 12846,
+        "go": 5309,
+        "dev": 4621
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2255,
+        "go": 236,
+        "dev": 182
+      }
+    },
+    {
+      "name": "gopurs-foreign-object",
+      "modules": 253,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "885443b810d35493c23bc0eb919db2d3eacd4f14fd66bc9826761f998fb4a246",
+        "dev_sha256": "c7559048cf25032f3d95843a023affdfc43c627f635fbb9c0012c93cfa222244"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 5352,
+          "warm": 259,
+          "cold_samples": [
+            5259,
+            5397,
+            5352
+          ],
+          "warm_samples": [
+            253,
+            337,
+            259
+          ]
+        },
+        "go": {
+          "cold": 988,
+          "warm": 27,
+          "cold_samples": [
+            1010,
+            988,
+            984
+          ],
+          "warm_samples": [
+            27,
+            27,
+            26
+          ]
+        },
+        "dev": {
+          "cold": 377,
+          "warm": 26,
+          "cold_samples": [
+            377,
+            364,
+            391
+          ],
+          "warm_samples": [
+            27,
+            25,
+            26
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 15874,
+        "go": 6228,
+        "dev": 5090
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 5570,
+        "go": 1219,
+        "dev": 384
+      }
+    },
+    {
+      "name": "gopurs-free",
+      "modules": 199,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "9118300c5ba1e68432f56db517c0080422cabab776dded31a15f739f8cedb616",
+        "dev_sha256": "3a8c8ff7898b24d9f456480b4084ebaa9db6ade39c246f02cddeacdabc3a0669"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1579,
+          "warm": 232,
+          "cold_samples": [
+            1713,
+            1579,
+            1540
+          ],
+          "warm_samples": [
+            218,
+            855,
+            232
+          ]
+        },
+        "go": {
+          "cold": 133,
+          "warm": 23,
+          "cold_samples": [
+            131,
+            133,
+            135
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 107,
+          "warm": 23,
+          "cold_samples": [
+            108,
+            107,
+            106
+          ],
+          "warm_samples": [
+            24,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 11960,
+        "go": 4840,
+        "dev": 4252
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1677,
+        "go": 141,
+        "dev": 112
+      }
+    },
+    {
+      "name": "gopurs-functions",
+      "modules": 60,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "e0baf1ecb92e7c3408be53df2d419c3c1d361d89ea53378b9bc848620349e6bb",
+        "dev_sha256": "6636d049883684685015569fa71e0d0b8efdcc28e2ab278540941f6531498a4b"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1242,
+          "warm": 225,
+          "cold_samples": [
+            1145,
+            1268,
+            1242
+          ],
+          "warm_samples": [
+            547,
+            225,
+            223
+          ]
+        },
+        "go": {
+          "cold": 117,
+          "warm": 21,
+          "cold_samples": [
+            117,
+            118,
+            116
+          ],
+          "warm_samples": [
+            21,
+            21,
+            21
+          ]
+        },
+        "dev": {
+          "cold": 87,
+          "warm": 21,
+          "cold_samples": [
+            89,
+            87,
+            85
+          ],
+          "warm_samples": [
+            21,
+            21,
+            21
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 4231,
+        "go": 1417,
+        "dev": 1299
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1143,
+        "go": 127,
+        "dev": 93
+      }
+    },
+    {
+      "name": "gopurs-integers",
+      "modules": 162,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "7336e4194bd18e2b2ea617d63883093dc3c7c2c9929d6ba489e2aa36347bdacc",
+        "dev_sha256": "b4f7bed63f1edcb8f0489feda380d036459d5b26da5d913154685cfd3c8c5605"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1876,
+          "warm": 246,
+          "cold_samples": [
+            2062,
+            1876,
+            1819
+          ],
+          "warm_samples": [
+            628,
+            240,
+            246
+          ]
+        },
+        "go": {
+          "cold": 310,
+          "warm": 22,
+          "cold_samples": [
+            310,
+            309,
+            322
+          ],
+          "warm_samples": [
+            22,
+            26,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 197,
+          "warm": 23,
+          "cold_samples": [
+            198,
+            192,
+            197
+          ],
+          "warm_samples": [
+            23,
+            22,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10024,
+        "go": 3470,
+        "dev": 3098
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2069,
+        "go": 413,
+        "dev": 210
+      }
+    },
+    {
+      "name": "gopurs-js-bigints",
+      "modules": 80,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "0c4dfd7d4f764737d36bb9619b78639219816f6dd43224189b56a59f60048c69",
+        "dev_sha256": "69bb9e4ebde2a6e2009b936dde384f4837c8916824c487cf735cf5e811d380de"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1146,
+          "warm": 248,
+          "cold_samples": [
+            1146,
+            1152,
+            1118
+          ],
+          "warm_samples": [
+            221,
+            248,
+            297
+          ]
+        },
+        "go": {
+          "cold": 86,
+          "warm": 22,
+          "cold_samples": [
+            85,
+            86,
+            89
+          ],
+          "warm_samples": [
+            21,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 79,
+          "warm": 22,
+          "cold_samples": [
+            79,
+            77,
+            79
+          ],
+          "warm_samples": [
+            21,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 4625,
+        "go": 1596,
+        "dev": 1443
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1380,
+        "go": 96,
+        "dev": 88
+      }
+    },
+    {
+      "name": "gopurs-js-date",
+      "modules": 250,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "a99dc74c1cfa06a1049a5a077acb3bb8a27d27891271b60700afab286daee40d",
+        "dev_sha256": "ba76c66eeb2a62b1e453274bcf0088af4972cfd1b1599dd07a9c5bc650f37033"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2427,
+          "warm": 244,
+          "cold_samples": [
+            2427,
+            2415,
+            2440
+          ],
+          "warm_samples": [
+            242,
+            244,
+            289
+          ]
+        },
+        "go": {
+          "cold": 260,
+          "warm": 24,
+          "cold_samples": [
+            249,
+            282,
+            260
+          ],
+          "warm_samples": [
+            23,
+            25,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 203,
+          "warm": 24,
+          "cold_samples": [
+            203,
+            202,
+            214
+          ],
+          "warm_samples": [
+            24,
+            23,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 16044,
+        "go": 6227,
+        "dev": 5297
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2548,
+        "go": 309,
+        "dev": 251
+      }
+    },
+    {
+      "name": "gopurs-js-promise",
+      "modules": 140,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "5396108b8f9692d499df72577dde562af10704c34db6e1e0e8761730b201cbfd",
+        "dev_sha256": "7008a73244bd1452e5dbee18f4148b3c73afdf1e1a224d688d7dff64ce600b25"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1919,
+          "warm": 220,
+          "cold_samples": [
+            1809,
+            1919,
+            2088
+          ],
+          "warm_samples": [
+            220,
+            393,
+            207
+          ]
+        },
+        "go": {
+          "cold": 230,
+          "warm": 24,
+          "cold_samples": [
+            241,
+            230,
+            199
+          ],
+          "warm_samples": [
+            23,
+            28,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 136,
+          "warm": 23,
+          "cold_samples": [
+            151,
+            136,
+            135
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 8189,
+        "go": 2787,
+        "dev": 2531
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1691,
+        "go": 250,
+        "dev": 150
+      }
+    },
+    {
+      "name": "gopurs-js-promise-aff",
+      "modules": 259,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "fb19124402040101690dbb83febe11145891c8a6080e82245cf28f84bf2ae45a",
+        "dev_sha256": "39477567e60266b69a426678618e051b193db4559a655e69e5f69ef3df7feec3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2931,
+          "warm": 224,
+          "cold_samples": [
+            3165,
+            2835,
+            2931
+          ],
+          "warm_samples": [
+            240,
+            223,
+            224
+          ]
+        },
+        "go": {
+          "cold": 311,
+          "warm": 26,
+          "cold_samples": [
+            325,
+            311,
+            291
+          ],
+          "warm_samples": [
+            28,
+            26,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 235,
+          "warm": 26,
+          "cold_samples": [
+            215,
+            235,
+            241
+          ],
+          "warm_samples": [
+            26,
+            27,
+            26
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 16617,
+        "go": 6434,
+        "dev": 5511
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3071,
+        "go": 348,
+        "dev": 211
+      }
+    },
+    {
+      "name": "gopurs-js-uri",
+      "modules": 162,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "47072a6dae5caa048f79224a78a0e3406528fe72c2ef76801378c1b0f1395e1e",
+        "dev_sha256": "4fd60843b15f64995179ed7aa12f3cf6adc2f05963a12962a54424e205e3da2e"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1199,
+          "warm": 533,
+          "cold_samples": [
+            1176,
+            1199,
+            1280
+          ],
+          "warm_samples": [
+            318,
+            533,
+            767
+          ]
+        },
+        "go": {
+          "cold": 95,
+          "warm": 22,
+          "cold_samples": [
+            98,
+            94,
+            95
+          ],
+          "warm_samples": [
+            23,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 93,
+          "warm": 23,
+          "cold_samples": [
+            117,
+            86,
+            93
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9730,
+        "go": 3275,
+        "dev": 2948
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1200,
+        "go": 103,
+        "dev": 90
+      }
+    },
+    {
+      "name": "gopurs-lazy",
+      "modules": 134,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "26dff67380fc6ae1d6f7f8a86c7ccd9a51c6ffef5e695381844dea9d4a9b4e5e",
+        "dev_sha256": "cb8ebc153c5ea05291e3f01caf01273b1c01985161e1497b4b1cdb66a5b9994a"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1531,
+          "warm": 256,
+          "cold_samples": [
+            1531,
+            1531,
+            1620
+          ],
+          "warm_samples": [
+            256,
+            256,
+            251
+          ]
+        },
+        "go": {
+          "cold": 116,
+          "warm": 23,
+          "cold_samples": [
+            116,
+            124,
+            116
+          ],
+          "warm_samples": [
+            23,
+            23,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 104,
+          "warm": 23,
+          "cold_samples": [
+            104,
+            102,
+            104
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 7605,
+        "go": 2758,
+        "dev": 2526
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1686,
+        "go": 128,
+        "dev": 118
+      }
+    },
+    {
+      "name": "gopurs-node-buffer",
+      "modules": 241,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "fba7dd1ebc84f5fc69604a06b1d2e89b47d4dcc2269324b3d5002979a1fa30e7",
+        "dev_sha256": "b04e5aa0f07373d75e6e36c16948ced3efee7bacef49c5cfc28ddb2f3ebfe73e"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2405,
+          "warm": 247,
+          "cold_samples": [
+            2975,
+            2405,
+            2315
+          ],
+          "warm_samples": [
+            247,
+            574,
+            244
+          ]
+        },
+        "go": {
+          "cold": 241,
+          "warm": 24,
+          "cold_samples": [
+            241,
+            241,
+            254
+          ],
+          "warm_samples": [
+            25,
+            24,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 187,
+          "warm": 25,
+          "cold_samples": [
+            222,
+            187,
+            187
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 14716,
+        "go": 5351,
+        "dev": 4743
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2387,
+        "go": 278,
+        "dev": 211
+      }
+    },
+    {
+      "name": "gopurs-node-event-emitter",
+      "modules": 300,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "118037906c829bd2f6967b87fec0c2a9ca913261e7710e8cda873bee7c865cba",
+        "dev_sha256": "61591ad91b91a1190eef3852e9b3b7f6240d6dc996dac72b0dfddbf09acbcc0a"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 5220,
+          "warm": 249,
+          "cold_samples": [
+            5220,
+            5119,
+            5255
+          ],
+          "warm_samples": [
+            244,
+            249,
+            261
+          ]
+        },
+        "go": {
+          "cold": 612,
+          "warm": 27,
+          "cold_samples": [
+            616,
+            612,
+            612
+          ],
+          "warm_samples": [
+            27,
+            28,
+            27
+          ]
+        },
+        "dev": {
+          "cold": 346,
+          "warm": 26,
+          "cold_samples": [
+            345,
+            346,
+            354
+          ],
+          "warm_samples": [
+            26,
+            26,
+            27
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 21845,
+        "go": 8936,
+        "dev": 6631
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 5250,
+        "go": 681,
+        "dev": 357
+      }
+    },
+    {
+      "name": "gopurs-node-fs",
+      "modules": 283,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "9480b345e1eb427eae5c67da44268a4db20badd7d17a4800f417d82a71dad770",
+        "dev_sha256": "7f1bddc846e23c05954bbe01f3b67133dbbeba23dfc36b52ab9ed591f4925e05"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3391,
+          "warm": 244,
+          "cold_samples": [
+            3391,
+            3338,
+            3451
+          ],
+          "warm_samples": [
+            233,
+            549,
+            244
+          ]
+        },
+        "go": {
+          "cold": 408,
+          "warm": 25,
+          "cold_samples": [
+            424,
+            408,
+            402
+          ],
+          "warm_samples": [
+            25,
+            34,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 283,
+          "warm": 26,
+          "cold_samples": [
+            288,
+            283,
+            272
+          ],
+          "warm_samples": [
+            26,
+            26,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 18796,
+        "go": 6999,
+        "dev": 5912
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3378,
+        "go": 456,
+        "dev": 294
+      }
+    },
+    {
+      "name": "gopurs-node-http",
+      "modules": 312,
+      "group": "four-corrected-ffi",
+      "measurement_batch": "four-ffi-overlay",
+      "oracles": {
+        "release_sha256": "471aa16dcc60bf1296af2358e896cdf7da7313b2ccf751d8c27f729ba87fd20d",
+        "dev_sha256": "47703baf64a74e65b1a56856960150ab66f7d9f7b148369a53d36cf1df88ea0c"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2928,
+          "warm": 247,
+          "cold_samples": [
+            2960,
+            2922,
+            2928
+          ],
+          "warm_samples": [
+            234,
+            414,
+            247
+          ]
+        },
+        "go": {
+          "cold": 288,
+          "warm": 25,
+          "cold_samples": [
+            297,
+            288,
+            287
+          ],
+          "warm_samples": [
+            26,
+            25,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 230,
+          "warm": 25,
+          "cold_samples": [
+            239,
+            230,
+            225
+          ],
+          "warm_samples": [
+            26,
+            25,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 20650,
+        "go": 7475,
+        "dev": 6248
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2803,
+        "go": 326,
+        "dev": 248
+      }
+    },
+    {
+      "name": "gopurs-node-net",
+      "modules": 298,
+      "group": "four-corrected-ffi",
+      "measurement_batch": "four-ffi-overlay",
+      "oracles": {
+        "release_sha256": "10328f14e17a409c963ff2ba299f24aff3c758e8cfa7792a0f6e47d139537232",
+        "dev_sha256": "df06c5a71c374e4095fb7d49ebec77858e4c5c2a927e687da043a62a2359aaa3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2180,
+          "warm": 238,
+          "cold_samples": [
+            2179,
+            2190,
+            2180
+          ],
+          "warm_samples": [
+            236,
+            238,
+            240
+          ]
+        },
+        "go": {
+          "cold": 212,
+          "warm": 24,
+          "cold_samples": [
+            212,
+            212,
+            206
+          ],
+          "warm_samples": [
+            24,
+            25,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 164,
+          "warm": 24,
+          "cold_samples": [
+            164,
+            171,
+            164
+          ],
+          "warm_samples": [
+            24,
+            24,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 19243,
+        "go": 6945,
+        "dev": 5865
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2208,
+        "go": 229,
+        "dev": 178
+      }
+    },
+    {
+      "name": "gopurs-node-path",
+      "modules": 60,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "6f57a34ba4952b98f5573419e59015b8dcbc66b1dc1973a116ae8a9ded92a2e4",
+        "dev_sha256": "657ea966d0b290164c34e516ac3d359429937204b6788423a66c2e3283d0ba90"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1069,
+          "warm": 235,
+          "cold_samples": [
+            1066,
+            1380,
+            1069
+          ],
+          "warm_samples": [
+            235,
+            233,
+            438
+          ]
+        },
+        "go": {
+          "cold": 89,
+          "warm": 22,
+          "cold_samples": [
+            88,
+            89,
+            89
+          ],
+          "warm_samples": [
+            22,
+            21,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 78,
+          "warm": 22,
+          "cold_samples": [
+            79,
+            77,
+            78
+          ],
+          "warm_samples": [
+            22,
+            21,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 4257,
+        "go": 1302,
+        "dev": 1204
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1335,
+        "go": 92,
+        "dev": 79
+      }
+    },
+    {
+      "name": "gopurs-node-process",
+      "modules": 285,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "513e62714d5ccb15d85722357feb24ec2c89995ff75f7c8978cf76e659660ae4",
+        "dev_sha256": "c71205c640dc2d20b0e47918734dd3c61233182c3cefdc2edfdcc3bec420b22d"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2221,
+          "warm": 243,
+          "cold_samples": [
+            2217,
+            2259,
+            2221
+          ],
+          "warm_samples": [
+            243,
+            688,
+            230
+          ]
+        },
+        "go": {
+          "cold": 202,
+          "warm": 26,
+          "cold_samples": [
+            204,
+            197,
+            202
+          ],
+          "warm_samples": [
+            26,
+            26,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 175,
+          "warm": 25,
+          "cold_samples": [
+            177,
+            175,
+            172
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 17942,
+        "go": 6684,
+        "dev": 5685
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2461,
+        "go": 221,
+        "dev": 189
+      }
+    },
+    {
+      "name": "gopurs-node-streams",
+      "modules": 313,
+      "group": "four-corrected-ffi",
+      "measurement_batch": "four-ffi-overlay",
+      "oracles": {
+        "release_sha256": "365a7f88c66b4d913f487ded9a52b5189be2bfeb3f549663d861fbad5b252283",
+        "dev_sha256": "66f4731ddc9467f22bdcc05fae638bf9487fc7d4e7d028406b08c465b2d4393e"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2190,
+          "warm": 236,
+          "cold_samples": [
+            2115,
+            2190,
+            2220
+          ],
+          "warm_samples": [
+            251,
+            228,
+            236
+          ]
+        },
+        "go": {
+          "cold": 229,
+          "warm": 24,
+          "cold_samples": [
+            233,
+            227,
+            229
+          ],
+          "warm_samples": [
+            25,
+            24,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 176,
+          "warm": 23,
+          "cold_samples": [
+            175,
+            182,
+            176
+          ],
+          "warm_samples": [
+            23,
+            23,
+            24
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 23385,
+        "go": 9204,
+        "dev": 6884
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2256,
+        "go": 252,
+        "dev": 189
+      }
+    },
+    {
+      "name": "gopurs-now",
+      "modules": 287,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "990ea7b822aaad490d6e4d38670cdb88247718e547a7d43285f79ee3b0f030a0",
+        "dev_sha256": "8f6589b5c7dc7862161ac072d5253cde523f1ab88db6cc01658d7337abb15b33"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2704,
+          "warm": 237,
+          "cold_samples": [
+            2599,
+            2982,
+            2704
+          ],
+          "warm_samples": [
+            235,
+            241,
+            237
+          ]
+        },
+        "go": {
+          "cold": 242,
+          "warm": 25,
+          "cold_samples": [
+            241,
+            244,
+            242
+          ],
+          "warm_samples": [
+            25,
+            24,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 198,
+          "warm": 25,
+          "cold_samples": [
+            199,
+            198,
+            196
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 18036,
+        "go": 6756,
+        "dev": 5772
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2616,
+        "go": 270,
+        "dev": 216
+      }
+    },
+    {
+      "name": "gopurs-nullable",
+      "modules": 230,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "451959a3aa80f1a7eef345ee46c9600ee3010c057b6405e940426e8022701774",
+        "dev_sha256": "c39cacb3ceb8cfb3f3a2fc92c7ace16b1d9432e8b74e4102085392d69d2321a8"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1861,
+          "warm": 245,
+          "cold_samples": [
+            1873,
+            1861,
+            1804
+          ],
+          "warm_samples": [
+            251,
+            243,
+            245
+          ]
+        },
+        "go": {
+          "cold": 153,
+          "warm": 24,
+          "cold_samples": [
+            158,
+            153,
+            152
+          ],
+          "warm_samples": [
+            24,
+            24,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 131,
+          "warm": 24,
+          "cold_samples": [
+            131,
+            138,
+            126
+          ],
+          "warm_samples": [
+            25,
+            24,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 14155,
+        "go": 5343,
+        "dev": 4659
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2001,
+        "go": 168,
+        "dev": 141
+      }
+    },
+    {
+      "name": "gopurs-numbers",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "2bcee503351c250ed53f57adbfa377f3999e0c2242ccc9ceed11a0bf23c05fad",
+        "dev_sha256": "95343e6ab399426dd071fbf29bb49e2066b171b17bb10f504aa02141b0128bcf"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1829,
+          "warm": 254,
+          "cold_samples": [
+            1829,
+            2372,
+            1813
+          ],
+          "warm_samples": [
+            254,
+            252,
+            255
+          ]
+        },
+        "go": {
+          "cold": 296,
+          "warm": 22,
+          "cold_samples": [
+            288,
+            296,
+            307
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 213,
+          "warm": 23,
+          "cold_samples": [
+            213,
+            210,
+            219
+          ],
+          "warm_samples": [
+            22,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10142,
+        "go": 3507,
+        "dev": 3170
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2643,
+        "go": 347,
+        "dev": 230
+      }
+    },
+    {
+      "name": "gopurs-ordered-collections",
+      "modules": 241,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "548d1cfc315a2990ebfc50c7968a966c77d1beb87798d6fdfd62d95133b28009",
+        "dev_sha256": "8b060710dbaed6b87b10fdceb895f8d74db83777144e37d3f55bf8e89afb4cd3"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 8821,
+          "warm": 213,
+          "cold_samples": [
+            8737,
+            9749,
+            8821
+          ],
+          "warm_samples": [
+            213,
+            240,
+            212
+          ]
+        },
+        "go": {
+          "cold": 2331,
+          "warm": 28,
+          "cold_samples": [
+            1961,
+            2378,
+            2331
+          ],
+          "warm_samples": [
+            26,
+            31,
+            28
+          ]
+        },
+        "dev": {
+          "cold": 563,
+          "warm": 27,
+          "cold_samples": [
+            546,
+            563,
+            612
+          ],
+          "warm_samples": [
+            26,
+            27,
+            27
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 16381,
+        "go": 6449,
+        "dev": 5138
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 8857,
+        "go": 2610,
+        "dev": 530
+      }
+    },
+    {
+      "name": "gopurs-partial",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "50b09ff337c80b024e53ea5d3ee9d5021c63d16404ce3fd75744f5044204dd3b",
+        "dev_sha256": "50b09ff337c80b024e53ea5d3ee9d5021c63d16404ce3fd75744f5044204dd3b"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 694,
+          "warm": 235,
+          "cold_samples": [
+            797,
+            694,
+            685
+          ],
+          "warm_samples": [
+            229,
+            235,
+            294
+          ]
+        },
+        "go": {
+          "cold": 38,
+          "warm": 20,
+          "cold_samples": [
+            46,
+            37,
+            38
+          ],
+          "warm_samples": [
+            20,
+            20,
+            21
+          ]
+        },
+        "dev": {
+          "cold": 38,
+          "warm": 20,
+          "cold_samples": [
+            36,
+            38,
+            41
+          ],
+          "warm_samples": [
+            20,
+            20,
+            21
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9519,
+        "go": 3188,
+        "dev": 2859
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1246,
+        "go": 39,
+        "dev": 39
+      }
+    },
+    {
+      "name": "gopurs-prelude",
+      "modules": 163,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "65fa33ca099c11b7287194ad31244094631cc0643d9e6fd44410c88cd6269fef",
+        "dev_sha256": "716bea3dfea7dcef36c318678ce4305799c8dc043806af192675941a44f90612"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 2728,
+          "warm": 220,
+          "cold_samples": [
+            2494,
+            2883,
+            2728
+          ],
+          "warm_samples": [
+            228,
+            220,
+            218
+          ]
+        },
+        "go": {
+          "cold": 437,
+          "warm": 22,
+          "cold_samples": [
+            385,
+            507,
+            437
+          ],
+          "warm_samples": [
+            22,
+            23,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 239,
+          "warm": 22,
+          "cold_samples": [
+            239,
+            220,
+            244
+          ],
+          "warm_samples": [
+            22,
+            21,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10711,
+        "go": 3557,
+        "dev": 3053
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 2470,
+        "go": 456,
+        "dev": 235
+      }
+    },
+    {
+      "name": "gopurs-random",
+      "modules": 162,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "62179e5ca342d5403bb8e14b518fb8d35fd2098f5bb17c65d8393d09c7e3045a",
+        "dev_sha256": "876d390e0252d1771a240a4bd8d5979c5155de98195f91f7f3da17a31cc466fd"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1602,
+          "warm": 219,
+          "cold_samples": [
+            1652,
+            1602,
+            1285
+          ],
+          "warm_samples": [
+            219,
+            211,
+            229
+          ]
+        },
+        "go": {
+          "cold": 109,
+          "warm": 23,
+          "cold_samples": [
+            107,
+            109,
+            110
+          ],
+          "warm_samples": [
+            23,
+            24,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 93,
+          "warm": 23,
+          "cold_samples": [
+            95,
+            90,
+            93
+          ],
+          "warm_samples": [
+            24,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9902,
+        "go": 3224,
+        "dev": 2880
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1295,
+        "go": 109,
+        "dev": 93
+      }
+    },
+    {
+      "name": "gopurs-record",
+      "modules": 165,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "35a4649def7ffb90c6fb8ca33b3d02ad712b3f63e9993d0e3e23d22c39134384",
+        "dev_sha256": "de61e09c20ed9654f78b54f6556cf1fb8fef493dad7c4a5f8f3a4a6610e69d3a"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1219,
+          "warm": 213,
+          "cold_samples": [
+            1213,
+            1221,
+            1219
+          ],
+          "warm_samples": [
+            213,
+            213,
+            210
+          ]
+        },
+        "go": {
+          "cold": 120,
+          "warm": 22,
+          "cold_samples": [
+            120,
+            120,
+            122
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 110,
+          "warm": 22,
+          "cold_samples": [
+            117,
+            110,
+            109
+          ],
+          "warm_samples": [
+            23,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 10133,
+        "go": 3356,
+        "dev": 3019
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1284,
+        "go": 123,
+        "dev": 110
+      }
+    },
+    {
+      "name": "gopurs-refs",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "7effd403a38d3e622216d829c9bf865bace87e72c7b3d5dbbbbb838e13395112",
+        "dev_sha256": "5177ff4d28910f3e08498596b6bbfa42c5b4d4fb3f3d3ee64adee6c7394f8e39"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1175,
+          "warm": 244,
+          "cold_samples": [
+            1175,
+            1177,
+            1074
+          ],
+          "warm_samples": [
+            250,
+            228,
+            244
+          ]
+        },
+        "go": {
+          "cold": 88,
+          "warm": 22,
+          "cold_samples": [
+            85,
+            92,
+            88
+          ],
+          "warm_samples": [
+            21,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 76,
+          "warm": 22,
+          "cold_samples": [
+            75,
+            79,
+            76
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9881,
+        "go": 3300,
+        "dev": 2960
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1236,
+        "go": 92,
+        "dev": 79
+      }
+    },
+    {
+      "name": "gopurs-run",
+      "modules": 266,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "5d5551828a2c28b1ee69f42da26fd68fd9611325888cbff6c404050bd102f34e",
+        "dev_sha256": "514285b23c40c5a5ce813e1163799f03884a84e013f32656e75e26eac4649008"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 3017,
+          "warm": 243,
+          "cold_samples": [
+            3017,
+            3192,
+            2963
+          ],
+          "warm_samples": [
+            241,
+            243,
+            630
+          ]
+        },
+        "go": {
+          "cold": 314,
+          "warm": 25,
+          "cold_samples": [
+            312,
+            323,
+            314
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        },
+        "dev": {
+          "cold": 234,
+          "warm": 26,
+          "cold_samples": [
+            230,
+            234,
+            234
+          ],
+          "warm_samples": [
+            25,
+            30,
+            26
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 17665,
+        "go": 6775,
+        "dev": 5776
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 3279,
+        "go": 351,
+        "dev": 242
+      }
+    },
+    {
+      "name": "gopurs-spec",
+      "modules": 391,
+      "group": "four-corrected-ffi",
+      "measurement_batch": "four-ffi-overlay",
+      "oracles": {
+        "release_sha256": "3c16f8d03f03506cd4b1c78af45594a93dbcce78a87160d97e2e3141d9b08c2b",
+        "dev_sha256": "fe5368972d9465cfd9fcb5807e949b9bd0fcae621b2d0da2ef8b2c93f76ce66b"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 11625,
+          "warm": 253,
+          "cold_samples": [
+            11152,
+            11625,
+            11768
+          ],
+          "warm_samples": [
+            247,
+            272,
+            253
+          ]
+        },
+        "go": {
+          "cold": 1695,
+          "warm": 33,
+          "cold_samples": [
+            1660,
+            1695,
+            1709
+          ],
+          "warm_samples": [
+            32,
+            34,
+            33
+          ]
+        },
+        "dev": {
+          "cold": 751,
+          "warm": 33,
+          "cold_samples": [
+            743,
+            751,
+            784
+          ],
+          "warm_samples": [
+            33,
+            33,
+            32
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 30416,
+        "go": 12821,
+        "dev": 8658
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 12142,
+        "go": 1932,
+        "dev": 847
+      }
+    },
+    {
+      "name": "gopurs-st",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "c463171a71fa2c7203dfb376eb94bfc5cfb6dc111f27b67c5f33d6a3eb46e7f8",
+        "dev_sha256": "97fdb45d46f277962434bd8b5ff50915b3df897225187fe913c438b1d2ea9337"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1399,
+          "warm": 248,
+          "cold_samples": [
+            1768,
+            1355,
+            1399
+          ],
+          "warm_samples": [
+            287,
+            248,
+            229
+          ]
+        },
+        "go": {
+          "cold": 121,
+          "warm": 22,
+          "cold_samples": [
+            121,
+            121,
+            139
+          ],
+          "warm_samples": [
+            23,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 105,
+          "warm": 23,
+          "cold_samples": [
+            120,
+            100,
+            105
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9659,
+        "go": 3302,
+        "dev": 2980
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1516,
+        "go": 130,
+        "dev": 109
+      }
+    },
+    {
+      "name": "gopurs-strings",
+      "modules": 193,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "dbc84adc07c4b57791b9f99d3dc201418f83eb8f56ff877c2bf5055ede7f5728",
+        "dev_sha256": "5aa8014325a4e00ed2145110dc772c93e7d2b3865068df5efa305757dd37789c"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 4608,
+          "warm": 250,
+          "cold_samples": [
+            4608,
+            5138,
+            4518
+          ],
+          "warm_samples": [
+            220,
+            349,
+            250
+          ]
+        },
+        "go": {
+          "cold": 619,
+          "warm": 26,
+          "cold_samples": [
+            616,
+            621,
+            619
+          ],
+          "warm_samples": [
+            25,
+            26,
+            32
+          ]
+        },
+        "dev": {
+          "cold": 370,
+          "warm": 25,
+          "cold_samples": [
+            368,
+            400,
+            370
+          ],
+          "warm_samples": [
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 12680,
+        "go": 4489,
+        "dev": 3824
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 4815,
+        "go": 722,
+        "dev": 386
+      }
+    },
+    {
+      "name": "gopurs-strings-extra",
+      "modules": 187,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "f6f535e72121ac5a67dca5835884b28b02e3801bc8de8a62b7e5c22341eca943",
+        "dev_sha256": "0207a4b0ba15ff52ffe5a4a5d3ee35d3d960342df65928e3b62da828469738af"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1351,
+          "warm": 279,
+          "cold_samples": [
+            1394,
+            1351,
+            1295
+          ],
+          "warm_samples": [
+            279,
+            261,
+            284
+          ]
+        },
+        "go": {
+          "cold": 152,
+          "warm": 23,
+          "cold_samples": [
+            152,
+            149,
+            152
+          ],
+          "warm_samples": [
+            23,
+            22,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 130,
+          "warm": 22,
+          "cold_samples": [
+            130,
+            127,
+            138
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 13757,
+        "go": 6990,
+        "dev": 6343
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1437,
+        "go": 160,
+        "dev": 131
+      }
+    },
+    {
+      "name": "gopurs-unfoldable",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "5575599c501b49239e430034a2b4142d47d6053a3b5b8532d4bc1913dcf39a7d",
+        "dev_sha256": "3609f7060906e0c2f5eac738a3f857007bb7019a09d296fe10358f6e6187bf1b"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1691,
+          "warm": 258,
+          "cold_samples": [
+            1684,
+            1851,
+            1691
+          ],
+          "warm_samples": [
+            226,
+            258,
+            284
+          ]
+        },
+        "go": {
+          "cold": 167,
+          "warm": 24,
+          "cold_samples": [
+            167,
+            163,
+            167
+          ],
+          "warm_samples": [
+            24,
+            23,
+            24
+          ]
+        },
+        "dev": {
+          "cold": 127,
+          "warm": 24,
+          "cold_samples": [
+            125,
+            130,
+            127
+          ],
+          "warm_samples": [
+            24,
+            28,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9565,
+        "go": 3322,
+        "dev": 2979
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1818,
+        "go": 187,
+        "dev": 135
+      }
+    },
+    {
+      "name": "gopurs-unsafe-coerce",
+      "modules": 161,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "b9fc4596d5b44a71d2429614e309c91b78b2fa0cd6a3382afdf0863cf9b1956d",
+        "dev_sha256": "0fc47a9a3308ac85d7f22cbe177350a56e2ab83a84e31797b4376d1b253d3350"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 1401,
+          "warm": 256,
+          "cold_samples": [
+            1401,
+            1252,
+            1416
+          ],
+          "warm_samples": [
+            256,
+            242,
+            291
+          ]
+        },
+        "go": {
+          "cold": 91,
+          "warm": 22,
+          "cold_samples": [
+            92,
+            91,
+            87
+          ],
+          "warm_samples": [
+            22,
+            22,
+            22
+          ]
+        },
+        "dev": {
+          "cold": 84,
+          "warm": 22,
+          "cold_samples": [
+            84,
+            96,
+            82
+          ],
+          "warm_samples": [
+            22,
+            22,
+            21
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 9841,
+        "go": 3290,
+        "dev": 2941
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 1268,
+        "go": 99,
+        "dev": 87
+      }
+    },
+    {
+      "name": "gopurs-uuid",
+      "modules": 290,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "eec1516efbc5ba26e387cb9acd6fdf3f85900dc6045bef301b64742279ec97ca",
+        "dev_sha256": "9b5dc8dd801bd6cf45cbf91a5c67c437f67a2010f5988fccf5de02d581926357"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 5204,
+          "warm": 257,
+          "cold_samples": [
+            5160,
+            5278,
+            5204
+          ],
+          "warm_samples": [
+            214,
+            444,
+            257
+          ]
+        },
+        "go": {
+          "cold": 606,
+          "warm": 27,
+          "cold_samples": [
+            599,
+            625,
+            606
+          ],
+          "warm_samples": [
+            27,
+            27,
+            27
+          ]
+        },
+        "dev": {
+          "cold": 333,
+          "warm": 26,
+          "cold_samples": [
+            333,
+            350,
+            328
+          ],
+          "warm_samples": [
+            26,
+            27,
+            26
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 20972,
+        "go": 8748,
+        "dev": 6505
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 5136,
+        "go": 702,
+        "dev": 363
+      }
+    },
+    {
+      "name": "gopurs-variant",
+      "modules": 165,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "c4e11f6a3a7638d1242d48bc142787cbfd0bd9f27d3c571b743853b4b3849a80",
+        "dev_sha256": "1ca5b853df1934f847d69b90231dd6d029e33179b4e0d533e91d25d440b2119b"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 5269,
+          "warm": 251,
+          "cold_samples": [
+            5269,
+            5269,
+            5231
+          ],
+          "warm_samples": [
+            251,
+            244,
+            378
+          ]
+        },
+        "go": {
+          "cold": 1679,
+          "warm": 24,
+          "cold_samples": [
+            1679,
+            1684,
+            1662
+          ],
+          "warm_samples": [
+            24,
+            24,
+            23
+          ]
+        },
+        "dev": {
+          "cold": 420,
+          "warm": 23,
+          "cold_samples": [
+            420,
+            418,
+            426
+          ],
+          "warm_samples": [
+            23,
+            23,
+            23
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 11455,
+        "go": 4451,
+        "dev": 3881
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 5529,
+        "go": 2274,
+        "dev": 476
+      }
+    },
+    {
+      "name": "gopurs-yoga-json",
+      "modules": 400,
+      "group": "47-historically-identical",
+      "measurement_batch": "main-47",
+      "oracles": {
+        "release_sha256": "b914d551e8f1a8818a5c8e4fcffba7777296e59d512414440e15e8867c0ea4e6",
+        "dev_sha256": "38070940292fca9ca2795b9553d4c170ea4ac3eff15a2c9b71f46db56418841a"
+      },
+      "medians_ms": {
+        "js": {
+          "cold": 13679,
+          "warm": 373,
+          "cold_samples": [
+            13679,
+            13402,
+            13923
+          ],
+          "warm_samples": [
+            373,
+            574,
+            281
+          ]
+        },
+        "go": {
+          "cold": 2373,
+          "warm": 34,
+          "cold_samples": [
+            2325,
+            2373,
+            2512
+          ],
+          "warm_samples": [
+            33,
+            34,
+            36
+          ]
+        },
+        "dev": {
+          "cold": 843,
+          "warm": 33,
+          "cold_samples": [
+            843,
+            818,
+            972
+          ],
+          "warm_samples": [
+            32,
+            33,
+            35
+          ]
+        }
+      },
+      "baseline_20261025_cold_ms": {
+        "js": 36226,
+        "go": 16572,
+        "dev": 11991
+      },
+      "baseline_20261203_c16_cold_ms": {
+        "js": 14143,
+        "go": 2694,
+        "dev": 854
+      }
+    }
+  ]
+}
