@@ -61,6 +61,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
       (Mu.defaultCompileOptions outputDir)
         { cacheDir = Just cacheDir
         , emitCoreFnJson = config.emitTcorefn
+        , skipSourceUsage = not config.emitTcorefn
         , quiet = true
         , expandGlobs = false
         , forceAll = config.forceBuild
@@ -341,6 +342,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
       pure
         { modules: compiledMap
         , hashes
+        , sourceUsageCleared: not config.emitTcorefn
         , loadOne
         , loadMany
         , loadAll: loadAllFallback

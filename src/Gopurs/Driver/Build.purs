@@ -193,8 +193,13 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
                 changedList
             in
               Set.union base (Set.fromFoldable upstreamChanged)
-      enqueueCached coreFnModule backendMod = enqueue
-        { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
+      enqueueCached coreFnModule backendMod = do
+        fastReused <- ModuleCache.tryReuseHeaderSafeFast cache backendMod
+        if fastReused then
+          liftEffect (Ref.modify_ (Map.insert (unwrap backendMod.name) Nothing) workerOwnersRef)
+        else
+          enqueue
+            { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
     case reusable of
       Just previousBackends -> do
         liftEffect $ Console.error $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"

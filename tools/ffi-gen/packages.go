@@ -788,20 +788,27 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 		visited++
 		mod := componentModules[id]
 		anchor, _ := hex.DecodeString(keys[id][:16])
-		boundary := binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
+		largeProject := density > 1 && len(uniqueModules) > 320
+		boundary := !largeProject && binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
 		modCallers := modExternalCallers[mod]
 		moduleBoundary := false
 		if currentModule != "" && mod != currentModule {
+			maxDecls := 220
+			maxBytes := 100000
+			if largeProject {
+				maxDecls = 360
+				maxBytes = 150000
+			}
 			if entryModules[mod] || entryModules[currentModule] {
 				moduleBoundary = true
-			} else if density > 1 && len(uniqueModules) > 80 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= 220 || currentBytes >= 100000) {
+			} else if density > 1 && len(uniqueModules) > 80 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= maxDecls || currentBytes >= maxBytes) {
 				moduleBoundary = true
-			} else if density > 1 && len(uniqueModules) > 320 && len(currentPkgCallers) > 0 {
+			} else if largeProject && len(currentPkgCallers) > 0 {
 				// Only isolate mid-fanout shared utilities (4..12 external callers)
 				// when merging them with the current package would inflate their
 				// direct-importer blast radius beyond 14 callers. Leaf modules (0..3)
 				// and foundational stdlib modules (>12) keep coalescing tightly so
-				// total package count stays compact (~180-250 packages).
+				// total package count stays compact (~240-290 packages).
 				isMidShared := len(modCallers) >= 4 && len(modCallers) <= 12
 				curHasMidShared := currentPkgMaxModCallers >= 4 && currentPkgMaxModCallers <= 12
 				if isMidShared || curHasMidShared {
@@ -816,7 +823,7 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 					}
 				}
 			}
-			if !moduleBoundary && !seenModules[mod] {
+			if !moduleBoundary && !largeProject && !seenModules[mod] {
 				modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
 				moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
 			}

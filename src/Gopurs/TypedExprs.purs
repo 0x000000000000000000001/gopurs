@@ -107,9 +107,10 @@ isErasedType = case _ of
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult
 coerceResult { metadata, codegenStateRef, modNameStr, mbExpectedGoType } expression expected result =
   case mbExpectedGoType of
-    -- Pure workers accepting []int64 / []float64 borrow boxed arrays via
+    -- Pure workers accepting []int64 / []string / []float64 borrow boxed arrays via
     -- CallArguments.coercePrefixBorrow rather than defensively cloning them.
     Just (TypeNativeArray TypeInt64) | result.exprType == TypeValue -> result
+    Just (TypeNativeArray TypeString) | result.exprType == TypeValue -> result
     Just (TypeNativeArray TypeFloat64) | result.exprType == TypeValue -> result
     Just target -> result
       { expr = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType target

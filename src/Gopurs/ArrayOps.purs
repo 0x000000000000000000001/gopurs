@@ -348,8 +348,8 @@ emitMapMaybe translate context@{ metadata, modNameStr } nextId expression fn arg
     src = case resArr.exprType, inElemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcName (GoVar inName), elemGo: inner }
       TypeValue, TypeInt64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar inName ]), elemGo: TypeInt64 }
-      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ GoVar inName ]), elemGo: TypeString }
-      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxFloatArray") [ GoVar inName ]), elemGo: TypeFloat64 }
+      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ GoVar inName ]), elemGo: TypeString }
+      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ GoVar inName ]), elemGo: TypeFloat64 }
       _, _ ->
         let s = arraySource inName srcName resArr.exprType
         in { assign: s.assignment, elemGo: s.elementType }

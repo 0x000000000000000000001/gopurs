@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, DeclDceConfig, prepareModules, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesWithHashesForProfile, prepareModulesWithOptionsForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModules, prepareLoadedModulesForProfile, prepareLoadedModulesWithHashesForProfile, prepareLoadedModulesWithOptionsForProfile, sourceMetadata, selectMainModules) where
+module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, DeclDceConfig, prepareModules, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesWithHashesForProfile, prepareModulesWithOptionsForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModules, prepareLoadedModulesForProfile, prepareLoadedModulesWithHashesForProfile, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, sourceMetadata, selectMainModules) where
 
 import Prelude
 
@@ -131,7 +131,10 @@ prepareLoadedModulesWithHashesForProfile :: Boolean -> Maybe (Map.Map String Str
 prepareLoadedModulesWithHashesForProfile devMode = prepareLoadedModulesWithOptionsForProfile devMode Nothing
 
 prepareLoadedModulesWithOptionsForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
-prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs mainModule directives sortedModules =
+prepareLoadedModulesWithOptionsForProfile = prepareLoadedModulesWithUsageForProfile false
+
+prepareLoadedModulesWithUsageForProfile :: Boolean -> Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
+prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce knownHashes input jobs mainModule directives sortedModules =
   Metrics.measure "prepare + monomorphize" \_ -> do
     let
       sourceModules = Array.fromFoldable sortedModules
@@ -160,7 +163,8 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
       -- layouts remain available, without consulting other definitions for
       -- specialization or generating new bindings. PBO normalizes the generic IR.
       invalidated <-
-        if jobs <= 1 then pure (map invalidateSourceUsageModule activeModules)
+        if sourceUsageCleared then pure activeModules
+        else if jobs <= 1 then pure (map invalidateSourceUsageModule activeModules)
         else do
           let activeArray = Array.fromFoldable activeModules
           List.fromFoldable <$> runPreparationJobs jobs (map (\mod _ -> invalidateSourceUsageModule mod) activeArray)

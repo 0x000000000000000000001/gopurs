@@ -268,8 +268,8 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeNativeArray TypeInt64 -> case expr of
     GoBoxIntArray source -> GoCall copyIntArray [ source ]
     _ -> GoUnboxIntArray expr
-  TypeNativeArray TypeFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxFloatArray") [ expr ]
-  TypeNativeArray TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ expr ]
+  TypeNativeArray TypeFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr ]
+  TypeNativeArray TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ expr ]
   TypeNativeArray inner -> unboxArray stateRef moduleName (coerceGoExpr stateRef moduleName) expr inner
   TypeGenericParam _ -> expr
   TypeFunc argTypes retType | Array.length argTypes >= 1 && Array.length argTypes <= 3 ->

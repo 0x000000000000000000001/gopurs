@@ -27,7 +27,7 @@ import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
 import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writePackageFilesWithPprof)
-import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithOptionsForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
+import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithUsageForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
 import Gopurs.Driver.Prepare.Persistent (PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistentWithMemoryForProfile, publishPersistent, publishPersistentWithOptions)
 import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
@@ -208,7 +208,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
           sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
             fullMap <- mem.loadAll
             pure (sortModules (List.fromFoldable (Map.values fullMap)))
-          prepareLoadedModulesWithOptionsForProfile config.devMode declDce (Just mem.hashes) session.input config.prepareJobs config.mainModule directives sortedModules
+          prepareLoadedModulesWithUsageForProfile mem.sourceUsageCleared config.devMode declDce (Just mem.hashes) session.input config.prepareJobs config.mainModule directives sortedModules
       preparedBase <- Metrics.measure "prepare delta" \_ ->
         if config.forceBuild then case mbMemory of
           Just mem -> loadMemoryFull mem

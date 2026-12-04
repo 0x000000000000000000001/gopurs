@@ -14,6 +14,7 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 type MemoryTast =
   { modules :: Map String (Module Ann)
   , hashes :: Map String String
+  , sourceUsageCleared :: Boolean
   , loadOne :: String -> Aff (Maybe (Module Ann))
   , loadMany :: Array String -> Aff (Map String (Module Ann))
   , loadAll :: Aff (Map String (Module Ann))

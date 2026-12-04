@@ -127,9 +127,22 @@ prepareModuleWithProfile devMode metadata inputMod
 -- absences in the exact batch snapshot. TCO preserves these qualifications.
 workerInputs :: ModuleFunctions -> BackendModule -> Map.Map String (Maybe FunctionInfo)
 workerInputs available = foldWorkerReferences
-  (\owner name acc -> foldl
-    (\entries ident -> let key = unwrap owner <> "." <> ident in Map.insert key (Map.lookup key available) entries)
-    acc [ name, ImmediateEffects.key name, ImmediateEffects.factoryKey name, ImmediateEffects.statelessFactoryKey name ])
+  (\owner name acc ->
+    let
+      prefix = unwrap owner <> "."
+      primary = prefix <> name
+    in
+      if Map.member primary acc then acc
+      else
+        let
+          k1 = prefix <> ImmediateEffects.key name
+          k2 = prefix <> ImmediateEffects.factoryKey name
+          k3 = prefix <> ImmediateEffects.statelessFactoryKey name
+        in
+          Map.insert k3 (Map.lookup k3 available)
+            (Map.insert k2 (Map.lookup k2 available)
+              (Map.insert k1 (Map.lookup k1 available)
+                (Map.insert primary (Map.lookup primary available) acc))))
   Map.empty
 
 -- The emitter can resolve immutable owner contributions without decoding every

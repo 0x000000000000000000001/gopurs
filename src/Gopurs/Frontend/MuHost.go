@@ -1171,16 +1171,19 @@ func RunDag(
 	return gopurs_runtime.Array(results)
 }
 
-type NativePtrMemo struct {
-	byPtr map[unsafe.Pointer]gopurs_runtime.Value
+type nativePtrMemoEntry struct {
+	k unsafe.Pointer
+	v gopurs_runtime.Value
 }
 
-func NewNativePtrMemo(capHint int64) *NativePtrMemo {
-	c := int(capHint)
-	if c <= 8 {
-		return &NativePtrMemo{byPtr: make(map[unsafe.Pointer]gopurs_runtime.Value)}
-	}
-	return &NativePtrMemo{byPtr: make(map[unsafe.Pointer]gopurs_runtime.Value, c)}
+type NativePtrMemo struct {
+	byPtr map[unsafe.Pointer]gopurs_runtime.Value
+	n     int
+	small [4]nativePtrMemoEntry
+}
+
+func NewNativePtrMemo(_ int64) *NativePtrMemo {
+	return &NativePtrMemo{}
 }
 
 func NativePtrMemoApply(m *NativePtrMemo, f gopurs_runtime.Value, v gopurs_runtime.Value) gopurs_runtime.Value {
@@ -1188,11 +1191,41 @@ func NativePtrMemoApply(m *NativePtrMemo, f gopurs_runtime.Value, v gopurs_runti
 		return gopurs_runtime.Apply(f, v)
 	}
 	p := v.UnsafePtr
-	if cached, ok := m.byPtr[p]; ok {
-		return cached
+	if m.byPtr != nil {
+		if cached, ok := m.byPtr[p]; ok {
+			return cached
+		}
+		res := gopurs_runtime.Apply(f, v)
+		m.byPtr[p] = res
+		return res
+	}
+	for i := 0; i < m.n; i++ {
+		if m.small[i].k == p {
+			return m.small[i].v
+		}
 	}
 	res := gopurs_runtime.Apply(f, v)
-	m.byPtr[p] = res
+	if m.byPtr != nil {
+		m.byPtr[p] = res
+		return res
+	}
+	for i := 0; i < m.n; i++ {
+		if m.small[i].k == p {
+			m.small[i].v = res
+			return res
+		}
+	}
+	if m.n < len(m.small) {
+		m.small[m.n] = nativePtrMemoEntry{k: p, v: res}
+		m.n++
+		return res
+	}
+	mp := make(map[unsafe.Pointer]gopurs_runtime.Value, 8)
+	for i := 0; i < m.n; i++ {
+		mp[m.small[i].k] = m.small[i].v
+	}
+	mp[p] = res
+	m.byPtr = mp
 	return res
 }
 
@@ -1626,9 +1659,9 @@ var (
 )
 
 var runtimeCoreStdPkgs = []string{
-	"bytes", "context", "encoding/binary", "math", "math/bits",
-	"reflect", "runtime", "slices", "sort", "strconv",
-	"strings", "sync", "sync/atomic", "unicode/utf8",
+	"bytes", "context", "encoding/binary", "fmt", "io", "math", "math/bits",
+	"os", "reflect", "runtime", "slices", "sort", "strconv",
+	"strings", "sync", "sync/atomic", "time", "unicode/utf8",
 }
 
 func scanGoFileImports(path string, out map[string]struct{}) {
@@ -1791,8 +1824,8 @@ func StartGoDepsPrewarm(outputDir string, ffiDir string, devMode bool) int64 {
 		pkgs = append(pkgs, imp)
 	}
 	sort.Strings(pkgs)
-	pWorkers := "6"
-	if len(pkgs) > 20 {
+	pWorkers := "8"
+	if len(pkgs) > 24 {
 		pWorkers = "4"
 	}
 	args := []string{"build", "-buildvcs=false", "-pgo=off", "-p=" + pWorkers}
@@ -1928,7 +1961,7 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 		args = append(args, pFlag)
 	}
 	if devMode {
-		args = append(args, "-gcflags=all=-N -l", "-ldflags=-w")
+		args = append(args, "-gcflags=all=-N -l", "-ldflags=-s -w")
 	}
 	args = append(args, "-o", absOut, "./main")
 	t0 := time.Now()

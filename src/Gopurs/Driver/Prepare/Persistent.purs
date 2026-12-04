@@ -31,7 +31,7 @@ import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.ClassMetadata (addClassDataDeclarations)
 import Gopurs.Driver.Cache (Session)
 import Gopurs.Driver.Cache as Cache
-import Gopurs.Driver.Prepare (DeclDceConfig, PreparedCache, prepareModulesWithOptionsForProfile, prepareLoadedModulesWithOptionsForProfile, selectMainModules)
+import Gopurs.Driver.Prepare (DeclDceConfig, PreparedCache, prepareModulesWithOptionsForProfile, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, selectMainModules)
 import Gopurs.Driver.Manifest (moduleInterface)
 import Gopurs.Driver.Prepare.Proof as Proof
 import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
@@ -256,7 +256,10 @@ preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded s
                     let spliced = map (\mod@(Module m) -> fromMaybe mod (Map.lookup (unwrap m.name) updatedMap)) prev.sourceModules
                     let sorted = sortModules spliced
                     liftEffect $ Console.error ("[gopurs] resident TAST splice: " <> show (Array.length pairs) <> " changed, " <> show (session.count - Array.length pairs) <> " kept in memory")
-                    Just <$> prepareLoadedModulesWithOptionsForProfile devMode declDce (Just sourceHashes) session.input jobs mainModule directives sorted
+                    let usageCleared = case mbMem of
+                          Just mem -> mem.sourceUsageCleared
+                          Nothing -> false
+                    Just <$> prepareLoadedModulesWithUsageForProfile usageCleared devMode declDce (Just sourceHashes) session.input jobs mainModule directives sorted
                   Nothing -> pure Nothing
               else pure Nothing
         _, _ -> pure Nothing
@@ -267,7 +270,7 @@ preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded s
             sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
               fullMap <- mem.loadAll
               pure (sortModules (List.fromFoldable (Map.values fullMap)))
-            prepareLoadedModulesWithOptionsForProfile devMode declDce (Just mem.hashes) session.input jobs mainModule directives sortedModules
+            prepareLoadedModulesWithUsageForProfile mem.sourceUsageCleared devMode declDce (Just mem.hashes) session.input jobs mainModule directives sortedModules
           Nothing -> do
             hasDirect <- liftEffect (BuildCache.hasDirectFrozenInputs session.stage)
             loadedDirect <- case frozen of
@@ -480,7 +483,11 @@ prepareProjected mbMem devMode session mainModule directives sourceHashes old cu
     filterLive name mod = case mbLiveMap of
       Nothing -> mod
       Just lm -> TreeShake.filterModuleDecls (fromMaybe Set.empty (Map.lookup name lm)) mod
-    enrich name = invalidateSourceUsageModule <<< addClassDataDeclarations <<< filterLive name
+    usageCleared = case mbMem of
+      Just mem -> mem.sourceUsageCleared
+      Nothing -> false
+    stripUsage = if usageCleared then identity else invalidateSourceUsageModule
+    enrich name = stripUsage <<< addClassDataDeclarations <<< filterLive name
   sources <- liftEffect (Ref.new (Map.singleton (unwrap changed.name) (enrich (unwrap changed.name) source)))
   let
     load name = do
@@ -648,7 +655,11 @@ prepareProjectedStructural mbMem devMode session jobs mainModule directives sour
         filterLive name mod = case mbLiveMap of
           Nothing -> mod
           Just lm -> TreeShake.filterModuleDecls (fromMaybe Set.empty (Map.lookup name lm)) mod
-        enrich name = invalidateSourceUsageModule <<< addClassDataDeclarations <<< filterLive name
+        usageCleared = case mbMem of
+          Just mem -> mem.sourceUsageCleared
+          Nothing -> false
+        stripUsage = if usageCleared then identity else invalidateSourceUsageModule
+        enrich name = stripUsage <<< addClassDataDeclarations <<< filterLive name
         activeChanged = enrich changedName source
         projDelta =
           { moduleName: changedName

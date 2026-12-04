@@ -1,4 +1,4 @@
-module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, recordOptimizedExports, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
+module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, recordOptimizedExports, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, tryReuseHeaderSafeFast, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
 
 import Prelude
 
@@ -918,6 +918,43 @@ emitWithWorkerSnapshotAsync
   -> Module Ann -> BackendModule -> Aff { functions :: ModuleFunctions, workers :: String, deferred :: Boolean }
 emitWithWorkerSnapshotAsync scheduleWrite resolve = emitWithWorkers scheduleWrite (Just resolve)
 
+-- Fast-path reuse for header-safe cached modules under lazy contributions:
+-- avoids `CodeGen.workerOwners` AST traversal and `withDagEmitter` scheduling
+-- overhead when the module's prior artifacts are already proven reusable.
+tryReuseHeaderSafeFast :: ModuleCache -> BackendModule -> Aff Boolean
+tryReuseHeaderSafeFast cache backend =
+  let
+    name = unwrap backend.name
+  in
+    if not cache.lazyContributions || not (Set.member name cache.headerSafe) then
+      pure false
+    else
+      case Map.lookup name cache.keys, Map.lookup name cache.candidates of
+        Just keys, Just old
+          | old.prepared == keys.prepared && old.callerDemands == keys.callerDemands ->
+              case Array.index old.parts 3 of
+                Just part | part.codec == "gopurs/workers-v4" -> do
+                  cacheMeta <- cache.metadata
+                  let
+                    ffiDigest = ffiDigestFor cache.ffiDigests name
+                    memo =
+                      { name
+                      , prepared: keys.prepared
+                      , optimizerEnvironment: keys.optimizerEnvironment
+                      , callerDemands: keys.callerDemands
+                      , emitterEnvironment: old.emitterEnvironment
+                      , metadata: cacheMeta
+                      , ffiDigest
+                      }
+                  liftEffect do
+                    Ref.modify_ (Map.insert name memo) cache.reused
+                    Ref.modify_ (_ + 1) cache.restored
+                    Ref.modify_ (Map.insert name backend) cache.backends
+                    Ref.modify_ (Set.insert name) cache.cleanWorkers
+                  pure true
+                _ -> pure false
+        _, _ -> pure false
+
 emitWithWorkers
   :: Maybe (Aff Unit -> Aff Unit)
   -> Maybe (BackendModule -> Aff ModuleFunctions)
@@ -986,18 +1023,30 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     let
       inputWorkers = CodeGen.workerInputs available backend
       inputDemands = CodeGen.globalTypeDemands backend
-      transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) backend
-      combinedDemands = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
-    liftEffect $ for_ cache.metadataDemands \record ->
-      record combinedDemands
-    transformedWorkers <- case resolver of
-      Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
-      Nothing -> pure transformed.workers
-    let
-      preparedModule = transformed { workers = transformedWorkers }
-      contained =
-        Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys preparedModule.workers))
-          && Set.subset combinedDemands inputDemands
+    { preparedModule, combinedDemands, contained } <-
+      if cache.devMode then do
+        liftEffect $ for_ cache.metadataDemands \record ->
+          record inputDemands
+        pure
+          { preparedModule: { module: backend, declarations: [], functions: Map.empty, workers: inputWorkers }
+          , combinedDemands: inputDemands
+          , contained: true
+          }
+      else do
+        let
+          transformed = CodeGen.prepareModuleWithProfile false (metadata { globalFunctions = available }) backend
+          combined = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
+        liftEffect $ for_ cache.metadataDemands \record ->
+          record combined
+        transformedWorkers <- case resolver of
+          Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
+          Nothing -> pure transformed.workers
+        let
+          pm = transformed { workers = transformedWorkers }
+          isContained =
+            Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys pm.workers))
+              && Set.subset combined inputDemands
+        pure { preparedModule: pm, combinedDemands: combined, contained: isContained }
     functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule backend preparedModule
     liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
     for_ scheduleWrite \enqueueWrite -> enqueueWrite do
@@ -1133,17 +1182,28 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     Tuple emitterEnvironment result <- case early of
       Just previous -> Tuple inputEnvironment <$> restore previous
       Nothing -> do
-        let transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) fullBackend
-        let combinedDemands = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
-        liftEffect $ for_ cache.metadataDemands \record ->
-          record combinedDemands
-        transformedWorkers <- case resolver of
-          Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
-          Nothing -> pure transformed.workers
-        let preparedModule = transformed { workers = transformedWorkers }
-        let contained =
-              Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys preparedModule.workers))
-                && Set.subset combinedDemands inputDemands
+        { preparedModule, combinedDemands, contained } <-
+          if cache.devMode then do
+            liftEffect $ for_ cache.metadataDemands \record ->
+              record inputDemands
+            pure
+              { preparedModule: { module: fullBackend, declarations: [], functions: Map.empty, workers: inputWorkers }
+              , combinedDemands: inputDemands
+              , contained: true
+              }
+          else do
+            let transformed = CodeGen.prepareModuleWithProfile false (metadata { globalFunctions = available }) fullBackend
+            let combined = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
+            liftEffect $ for_ cache.metadataDemands \record ->
+              record combined
+            transformedWorkers <- case resolver of
+              Just resolve -> CodeGen.workerInputs <$> resolve transformed.module <*> pure transformed.module
+              Nothing -> pure transformed.workers
+            let pm = transformed { workers = transformedWorkers }
+            let isContained =
+                  Array.all (\key -> Map.member key inputWorkers) (Array.fromFoldable (Map.keys pm.workers))
+                    && Set.subset combined inputDemands
+            pure { preparedModule: pm, combinedDemands: combined, contained: isContained }
         environmentKey <- if contained then pure inputEnvironment
           else environment "prepared-workers-v2" preparedModule.workers combinedDemands
         -- A transformation may introduce an external reference. In that case the

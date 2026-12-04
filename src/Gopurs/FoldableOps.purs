@@ -125,8 +125,8 @@ emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } n
     srcSetup = case resXs.exprType, inElemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcName resXs.expr, elemGo: inner }
       TypeValue, TypeInt64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ resXs.expr ]), elemGo: TypeInt64 }
-      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ resXs.expr ]), elemGo: TypeString }
-      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxFloatArray") [ resXs.expr ]), elemGo: TypeFloat64 }
+      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ resXs.expr ]), elemGo: TypeString }
+      TypeValue, TypeFloat64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ resXs.expr ]), elemGo: TypeFloat64 }
       _, _ ->
         let s = arraySource ("traverseEff_in_" <> suffix) srcName resXs.exprType
         in { assign: GoBlock [ GoAssign ("traverseEff_in_" <> suffix) resXs.expr, s.assignment ], elemGo: s.elementType }
@@ -471,7 +471,7 @@ emitFoldMapString translate context@{ metadata, codegenStateRef, modNameStr } ne
     src = case resXs.exprType, elemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcName resXs.expr, elemGo: inner }
       TypeValue, TypeInt64 -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ resXs.expr ]), elemGo: TypeInt64 }
-      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxStringArray") [ resXs.expr ]), elemGo: TypeString }
+      TypeValue, TypeString -> { assign: GoAssign srcName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ resXs.expr ]), elemGo: TypeString }
       _, _ ->
         let s = arraySource ("foldMapStr_in_" <> suffix) srcName resXs.exprType
         in { assign: GoBlock [ GoAssign ("foldMapStr_in_" <> suffix) resXs.expr, s.assignment ], elemGo: s.elementType }

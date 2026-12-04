@@ -105,21 +105,21 @@ const CHARTS = [
   },
   {
     id: "bench-b8x",
-    ariaLabel: "End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)",
+    ariaLabel: "End-to-end b8x compilation: PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
     unit: "s",
     maxVal: 60,
     ticks: [0, 10, 20, 30, 40, 50, 60],
     rows: [
-      { label: "PS → IR, mu", value: 4.14, color: "green", bold: false },
+      { label: "PS → IR, mu", value: 4.16, color: "green", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 9.39, color: "green", bold: true },
       { label: "PS → JS, iris", value: 9.8, color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 10.64, color: "green", bold: true },
-      { label: "PS → Go, gopurs", value: 28.55, color: "lime", bold: true },
+      { label: "PS → Go, gopurs", value: 28.17, color: "lime", bold: true },
       { label: "PS → JS, purs", value: 48.21, color: "yellow", bold: false },
     ],
   },
   {
     id: "bench-b8x-ratio-js",
-    ariaLabel: "End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)",
+    ariaLabel: "End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
     unit: "x",
     title: "Ratio /JS",
     refValue: 1,
@@ -128,9 +128,9 @@ const CHARTS = [
     ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
       { label: "PS → IR, mu", value: 0.09, display: "0.09x", color: "green", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 0.19, display: "0.19x", color: "green", bold: true },
       { label: "PS → JS, iris", value: 0.2, display: "0.20x", color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 0.22, display: "0.22x", color: "green", bold: true },
-      { label: "PS → Go, gopurs", value: 0.59, display: "0.59x", color: "lime", bold: true },
+      { label: "PS → Go, gopurs", value: 0.58, display: "0.58x", color: "lime", bold: true },
       { label: "PS → JS, purs", value: 1.0, display: "1.00x", color: "yellow", bold: false },
     ],
   },
@@ -141,9 +141,9 @@ const CHARTS = [
     maxVal: 6,
     ticks: [0, 1, 2, 3, 4, 5, 6],
     rows: [
-      { label: "gopurs --dev", value: 3.78, color: "green", bold: true },
+      { label: "gopurs --dev", value: 3.84, color: "green", bold: true },
       { label: "googoo", value: 4.73, color: "lime", bold: false },
-      { label: "gopurs", value: 4.78, color: "lime", bold: false },
+      { label: "gopurs", value: 4.89, color: "lime", bold: false },
     ],
   },
   {
@@ -156,9 +156,9 @@ const CHARTS = [
     maxVal: 1.25,
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25],
     rows: [
-      { label: "gopurs --dev", value: 0.8, display: "0.80x", color: "green", bold: true },
+      { label: "gopurs --dev", value: 0.81, display: "0.81x", color: "green", bold: true },
       { label: "googoo", value: 1.0, display: "1.00x", color: "lime", bold: false },
-      { label: "gopurs", value: 1.01, display: "1.01x", color: "lime", bold: false },
+      { label: "gopurs", value: 1.03, display: "1.03x", color: "lime", bold: false },
     ],
   },
 ];

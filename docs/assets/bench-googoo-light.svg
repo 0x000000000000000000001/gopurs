@@ -26,14 +26,14 @@
   <text x="832.0" y="166" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">6 s</text>
   <text x="162" y="48.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2328">gopurs --dev</text>
   <rect x="176" y="32.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
-  <rect x="176" y="32.0" width="413.3" height="24" rx="6" fill="url(#grad-green)"/>
-  <text x="599.3" y="48.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#1f2328">3.78 s</text>
+  <rect x="176" y="32.0" width="419.8" height="24" rx="6" fill="url(#grad-green)"/>
+  <text x="605.8" y="48.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#1f2328">3.84 s</text>
   <text x="162" y="88.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">googoo</text>
   <rect x="176" y="72.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
   <rect x="176" y="72.0" width="517.1" height="24" rx="6" fill="url(#grad-lime)"/>
   <text x="703.1" y="88.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">4.73 s</text>
   <text x="162" y="128.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">gopurs</text>
   <rect x="176" y="112.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
-  <rect x="176" y="112.0" width="522.6" height="24" rx="6" fill="url(#grad-lime)"/>
-  <text x="708.6" y="128.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">4.78 s</text>
+  <rect x="176" y="112.0" width="534.6" height="24" rx="6" fill="url(#grad-lime)"/>
+  <text x="720.6" y="128.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">4.89 s</text>
 </svg>
