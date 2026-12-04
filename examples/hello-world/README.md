@@ -27,12 +27,23 @@ Hello from gopurs
 2 + 2 = 4
 ```
 
-To regenerate the Go from PureScript, you'll need Node.js, Go, Spago, the matching
-[typed PureScript frontend](../../docs/nix.md#typed-frontend-and-development-shell),
-and a built gopurs compiler with its sibling Go library ports (`gopurs-prelude`,
-`gopurs-effect` and `gopurs-console`).
+To recompile directly from PureScript with the standalone `gopurs` binary (no
+Node.js, `purs` fork, or Spago needed — assuming `gopurs-prelude`,
+`gopurs-effect`, and `gopurs-console` are cloned next to `gopurs`):
 
-From the gopurs repository root:
+```sh
+cd examples/hello-world
+gopurs \
+  --sources "src/**/*.purs" \
+  --sources "../../../gopurs-prelude/src/**/*.purs" \
+  --sources "../../../gopurs-effect/src/**/*.purs" \
+  --sources "../../../gopurs-console/src/**/*.purs" \
+  --main Main -o .build/hello-world
+./.build/hello-world
+```
+
+To run the repository's isolated snapshot-refresh and verification script
+(requires Node.js and sibling library ports):
 
 ```sh
 cd examples/hello-world

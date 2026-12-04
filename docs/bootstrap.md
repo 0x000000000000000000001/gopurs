@@ -6,10 +6,10 @@ It covers the compiler distribution; it does not cover application builds.
 
 | You want to… | Follow |
 | --- | --- |
-| Build gopurs from source | [Clean source installation](#clean-source-installation) |
-| Add the native Go executable | [Native bootstrap](#native-bootstrap) |
+| Install gopurs to build an application | [Application quickstart](quickstart.md) |
+| Self-host the native Go compiler (zero Node, zero `purs`) | [Native bootstrap](#native-bootstrap) |
+| Build the JS host from source (`npm ci`) | [Clean source installation](#clean-source-installation) |
 | Work on the experimental Rust executable | [Rust bootstrap](#rust-bootstrap) |
-| Build a PureScript application | [Application quickstart](quickstart.md) |
 
 A compiler **host** is the executable that runs gopurs: JavaScript, Go or Rust.
 All three generate Go applications. **Bootstrapping** builds a compiler host
@@ -104,12 +104,35 @@ that release tag so the frontend and library revisions match the backend.
 
 ## Native bootstrap
 
+### Autonomous self-hosted Go bootstrap (recommended)
+
+Once a seed `bin/gopurs-native` binary is present (from a GitHub release or a
+prior build), `gopurs` compiles itself purely in Go — **zero Haskell/`purs`,
+zero Node.js, zero `spago`, zero `corefn.json` on disk**:
+
 ```bash
-./bin/setup --locked --all
-GOPURS_PURS=/absolute/path/to/typed/purs npm run build:native
+# 2-stage fixed-point bootstrap (verifies Stage 1 == Stage 2 generated Go, 0 bytes diff)
+bash tools/bootstrap-selfhosted.sh --install
+
+# Faster 1-stage rebuild during iteration (also used by `npm run build:native`)
+bash tools/bootstrap-selfhosted.sh --once --install
 ```
 
-The native bootstrap uses the JavaScript compiler to compile the compiler's own
+`npm run build:native` automatically refreshes embedded runtime sources and
+runs this autonomous self-hosted bootstrap whenever `bin/gopurs-native` exists
+(pass `-- --fixed-point` for the 2-stage verification, or `-- --legacy` for the
+historical JS + typed-`purs` path below).
+
+### Legacy initial bootstrap (from JS host + typed `purs`)
+
+To bootstrap from scratch without an existing `bin/gopurs-native` seed binary:
+
+```bash
+./bin/setup --locked --all
+GOPURS_PURS=/absolute/path/to/typed/purs npm run build:native -- --legacy
+```
+
+The legacy bootstrap uses the JavaScript compiler to compile the compiler's own
 source, verifies that the typed `purs` output contains `typeTable`, `dataDecls`
 and `classDecls`, generates Go, and runs `go build -trimpath` for the native
 executable. It retains a failed workspace and logs; a successful workspace is

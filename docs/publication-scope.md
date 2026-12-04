@@ -42,29 +42,34 @@ checkout. Their names alone do not establish qualification. Publication,
 rollback and consumer checks are retained in the dated
 [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
-## Compatibility commitments for `0.1.x`
+## Compatibility commitments for `0.x`
 
 The following surfaces are supported and will not change intentionally in a
 patch release:
 
-- The command name `gopurs` and the launcher at `bin/gopurs`.
-- The documented compiler options: `--main`, `--ffi`, `--dev`, `--release`,
-  `--rewrite-limit` and `--force`.
-- Exit status `0` for a successful compilation and `1` for a driver error.
+- The command name `gopurs` (standalone native binary and `bin/gopurs` launcher).
+- The `gopurs init [dir] [--force]` project scaffolder.
+- The documented compiler options: `--main`, `-o`/`--out`, `--build`, `--dev`,
+  `--release`, `--watch`, `--sources`, `--spago`, `--spago-test`,
+  `--spago-package`, `--ffi`, `--force`, `--from-corefn`, `--emit-tcorefn`,
+  `--json-errors`, `--censor-codes`, `--strict`, `--rewrite-limit`,
+  `-v`/`-V`/`--version`, and `-h`/`--help`.
+- Exit status `0` for a successful invocation and `1` for a frontend, driver, or
+  `go build` error.
 - The error contract on stderr: a single original message prefixed with
   `[gopurs] error:` after cleanup.
 - The documented generated-project entry points:
   `output/<Module>/main/main.go`, the shared `output/main/main.go`, and
-  building them with `go build ./main` or `go run ./main`.
-- The npm package name `gopurs` and the `bin/gopurs.js` executable entry.
-- The JavaScript compiler host shipped by npm and Nix, and the native Go
-  compiler binaries supplied as release artifacts. Both consume the same typed
-  frontend output and support the documented CLI. Each distribution must pass
-  its installation and application checks before publication.
+  building them with `-o <path>`, `--build`, or `go build ./main`.
+- The standalone native Go compiler binaries supplied as GitHub Release
+  artifacts (and installed by `install.sh`), as well as the optional npm
+  JavaScript host (`gopurs` / `bin/gopurs.js`) and Nix package. Each
+  distribution must pass its installation and application checks before
+  publication.
 - The documented `release` and `dev` profile names and the rule that passing
   both is an error.
 
-Improvements to generated code, diagnostics, performance and the exact set of
+Improvements to generated code, diagnostics, performance, and the exact set of
 emitted files are allowed in patch releases. The commands documented in the
 README remain valid.
 
@@ -97,32 +102,29 @@ version, license and compatibility policy governs its package.
 
 ## Supported platforms and toolchains
 
-The target matrix for `0.1.1` is:
+The target matrix is:
 
 | Target | Compiler | Generated Go applications | Release status |
 | --- | --- | --- | --- |
 | `linux/arm64` | Tier 1 | Tier 1 | Release-blocking |
 | `linux/amd64` | Tier 1 | Tier 1 | Release-blocking |
 | `darwin/arm64` | Tier 1 | Tier 1 | Release-blocking |
-| Windows | Not supported | Not supported | Out of scope for `0.1.1` |
-| 32-bit targets | Not supported | Not supported | Out of scope for `0.1.1` |
+| Windows | Not supported | Not supported | Out of scope for `0.x` |
+| 32-bit targets | Not supported | Not supported | Out of scope for `0.x` |
 
 Release-blocking means that the platform must pass the
 [release checks](release.md). It is not a claim that those checks have already
 passed.
 
-RC14's successful `darwin/arm64` qualification uses the ARM64 `macos-15` runner;
-this campaign does not establish tested compatibility with macOS 14.
-
 Toolchain reference:
 
-| Tool | Supported reference | Notes |
-| --- | --- | --- |
-| Node.js | `24.8.0` | Build tooling and JavaScript host; other versions are not supported in `0.1.1` |
-| Go | `1.27.0` | Reference for the FFI parser and application builds |
-| Spago (backend build) | `0.93.45` | Matches the npm lockfile |
-| Spago (applications) | `1.0.x` with YAML configuration | The tested revision is documented in the quickstart |
-| PureScript compiler | Typed fork, exact revision pinned in release notes | Upstream `purs` is not a substitute |
+| Tool | Required for standalone `gopurs`? | Supported reference | Notes |
+| --- | --- | --- | --- |
+| Go | **Yes** | `1.27.0+` | Compiles generated Go into native executables |
+| PureScript frontend (`mu`) | **Embedded** | Bundled inside `gopurs` | Zero external `purs` fork or `iris` required |
+| Spago (applications) | Optional | `1.0.x` | Optional `spago fetch` for PureScript Registry packages |
+| Node.js | Optional | `24.8.0` | Only needed for the optional npm JS host (`bin/gopurs.js`) and compiler tests |
+| External typed `purs` fork | Optional | Pinned in `bootstrap-sources.json` | Only needed for legacy `--from-corefn` workflows or legacy JS bootstrap |
 
 Generated `go.mod` files declare Go 1.22. That declaration is not a support
 claim for older toolchains: only the reference Go version is validated for
@@ -167,8 +169,8 @@ A new runtime dependency must not be added without updating
   keeping the old behavior would be unsafe.
 - Support requests and defect reports use the repository issue tracker.
   Security reports follow [`SECURITY.md`](../SECURITY.md).
-- `gopurs` is not a drop-in replacement for the upstream PureScript compiler.
-  It requires the typed compiler fork and the documented Go library ports.
+- `gopurs` compiles PureScript to Go using its embedded `mu` frontend; libraries
+  with JavaScript FFI require their corresponding `gopurs-*` Go ports.
 
 ## Evidence required before publication
 

@@ -1,191 +1,191 @@
 # Troubleshooting and FAQ
 
-Start with the failing command: `spago build` produces frontend output,
-`gopurs` generates Go, and `go build` creates the application executable.
-The sections below use the error messages printed at each step. The
-[FAQ](#faq) answers broader questions about support and library compatibility.
+Start with the failing phase printed to stderr (`mu frontend`,
+`FFI validation`, `optimize + emit`, or `go build`). The sections below match
+common error messages, followed by the [FAQ](#faq).
 
-## Check the frontend when generation fails or behaves unexpectedly
+## `no spago.yaml, --sources, or pre-generated output/ found`
 
-gopurs requires the typed compiler fork and checks every input module before
-optimization. Check which `purs` comes first on `PATH`, then follow the
-[migration walkthrough](migration.md#from-a-javascript-project) to regenerate
-and validate its output.
+You ran `gopurs` in a directory with no `spago.yaml`, no `--sources` glob, and
+no pre-generated `output/`.
 
-An error containing `requires TAST metadata arrays` identifies the module and
-file missing `typeTable`, `dataDecls` or `classDecls`. Rebuild that output with
-the pinned fork. If invoking Spago through an npm script, also check for an
-upstream `purs` in `node_modules/.bin`, which npm prepends to `PATH`.
-
-## `TAST decoding did not produce every inventoried module`
-
-The error `TAST decoding did not produce every inventoried module` means that
-some inventoried inputs failed to decode. Check the frontend and regenerate
-its output. From the project root, choose an unused backup directory name:
-
-```bash
-which purs
-purs --version
-mv output output-before-rebuild
-spago build
-```
-
-The backup retains any application-managed `go.mod` and `go.sum`. Copy those
-back into the new `output/` before invoking gopurs when the application has
-external Go dependencies. Inspect `output/Main/corefn.json` for the
-`typeTable`, `dataDecls` and `classDecls` arrays.
+- To start a fresh project: `gopurs init hello && cd hello && gopurs --main Main -o hello`
+- To compile standalone files without `spago.yaml`:
+  `gopurs --sources "src/**/*.purs" --main Main -o app`
+- To inspect all options: `gopurs --help`
 
 ## `missing Go implementation for ...`
 
-gopurs checks Go bindings referenced from the entry point
-selected with `--main` before publishing generated output. The diagnostic identifies the
-PureScript module, foreign symbol and expected Go source file.
+With `--main <Module>`, `gopurs` checks all reachable Go FFI bindings before
+publishing output. The diagnostic identifies the PureScript module, foreign
+symbol, and expected `.go` source file.
 
-Add the binding in the companion `.go` file or the configured `--ffi`
-directory. For a library, select its Go port in `workspace.extraPackages`,
-including transitive dependencies when needed. Functions implemented by
-compiler intrinsics and unused foreign imports do not require a port.
+- **Application foreign import:** add the capitalized Go function in the
+  companion `.go` file beside the `.purs` file (or in a `--ffi` directory). See
+  the [Go FFI guide](ffi-idiomatic.md).
+- **Library foreign import:** override that package in
+  `workspace.extraPackages` with its `gopurs-*` Go port (including transitive
+  dependencies such as `prelude` when sorting strings calls `ordStringImpl`).
+  Functions implemented by compiler intrinsics and unreachable foreign imports
+  do not need a port.
 
-Use `--main Your.Module` to validate an executable. Without it, gopurs retains
-its batch generation behavior: modules can include entry points for other
-targets, so missing bindings remain runtime stubs. Dynamic calls within native
-Go FFI can also reach those stubs; exercise the application's FFI in tests.
+Without `--main`, `gopurs` runs in batch mode and leaves missing bindings as
+runtime stubs (`FFI not implemented: <name>`). Always pass `--main` when
+building an application executable.
 
-## `FFI not implemented: log`
+## `FFI not implemented: log` (or another symbol at runtime)
 
-The reachable foreign declaration has no Go implementation. For console output,
-use the `gopurs-console` port and add it as an `extraPackages` override; see the
-[quickstart](quickstart.md). Stock PureScript packages expose JavaScript FFI
-and are not a Go implementation.
+A reachable foreign declaration had no Go implementation (typically encountered
+when compiling without `--main` or via a dynamic call inside Go FFI).
 
-Batch generation without `--main` and dynamic calls within Go FFI can still
-reach this failure stub. Compile with the application entry point and run the
-application to exercise its FFI. Check transitive packages as well as direct
-dependencies. For example, `ordStringImpl` belongs to `prelude`, which needs
-its Go port when the application sorts strings. Application-owned foreign
-imports need corresponding `.go` files alongside their `.purs` sources.
+- For `Effect.Console.log`, add the `gopurs-console` override in `spago.yaml`
+  (see the [quickstart](quickstart.md#3-add-purescript-libraries)).
+- Stock PureScript packages ship JavaScript FFI (`.js`), which is not reused on
+  Go. Check transitive dependencies as well as direct ones, and compile with
+  `--main <Module>` to catch missing bindings at compile time.
 
-## `go: go.mod file not found`
+## `gopurs` picked up stale `output/*/corefn.json` from a JS build
 
-Run `go build` from the generated `output/` directory:
+If a directory already contains `output/<Module>/corefn.json` produced by
+upstream `purs` (for example after `spago build` for JavaScript), running plain
+`gopurs` without `--spago` falls back to reading `output/*/corefn.json` and
+reports `requires TAST metadata arrays`.
 
-```bash
-cd output
-go build -o hello ./main
-```
-
-gopurs writes `go.mod` but does not run the final application build.
-
-## `Native compiler not found; using the JavaScript host`
-
-This is informational. The source checkout has no `bin/gopurs-native`, so the
-launcher uses `bin/gopurs.js`. Build the native host only if you need it:
+Fix: move or remove the old JS `output/` directory (or pass `--spago`
+explicitly):
 
 ```bash
-npm run build:native
+mv output output-js-backup
+gopurs --main Main -o app
 ```
 
-## `Error: 'node' is not installed or not in the PATH`
+If you had custom entries in `output/go.mod` / `output/go.sum`, copy those back
+into `output/` before running `gopurs`.
 
-The JavaScript host needs Node.js `24.8.0`. Install it or select a built native
-host. The native compiler does not need Node at runtime.
+## `mu frontend failed` or missing dependency modules
 
-## `GOPURS_JS=1` or `GOPURS_RUST=1` does not select a host
+In autonomous mode, `gopurs` discovers sources from `spago.lock` + `spago.yaml`
+(or `workspace.extraPackages.*.path` when no `spago.lock` exists).
 
-The selectors are mutually exclusive, and the requested binary must exist.
-Check that `bin/gopurs.js` or `bin/gopurs-rust` is present and executable. A
-missing requested host is an error; only the implicit no-selector path falls
-back to JavaScript.
+- If you added a registry or `git:` dependency to `spago.yaml`, run
+  `spago fetch` (or `spago install`) once so `.spago/` and `spago.lock` are up
+  to date — `gopurs` does not fetch PureScript registry packages over the
+  network itself.
+- If you do not want to use Spago at all, clone the needed `gopurs-*` ports
+  locally and point `workspace.extraPackages.<name>.path` at them (see
+  [Quickstart Option A](quickstart.md#option-a--pure-standalone-still-zero-nodejs-and-zero-spago)).
+- Pass `--spago-test` if your entry point lives under `test/`.
+- Pass `--spago-package <name>` in a multi-package Spago workspace.
+
+## `go: go.mod file not found` or `go build` fails
+
+- Easiest path: let `gopurs` invoke `go build` directly by passing `-o app` or
+  `--build`:
+  ```bash
+  gopurs --main Main -o app
+  ```
+- If you invoke `go build` manually, run it from inside `output/`:
+  ```bash
+  (cd output && go build -o ../app ./main)
+  ```
+- If a library port depends on external Go modules (declared in its
+  `go-dependencies.json`), autonomous `gopurs` fetches them automatically via
+  `go get`. Ensure `go` has network access (or a populated `GOMODCACHE`) on the
+  first build. If you hit a version conflict with an existing `output/go.mod`,
+  reconcile the pinned version in `output/go.mod` explicitly.
 
 ## A cache error survives a rebuild
 
-The cache is an optimization, not a stable format. Regenerate the frontend and
-remove the backend cache:
+The incremental caches (`output/.mu-cache` and `output/.gopurs-cache`) are
+optimizations, not a stable compatibility surface. Force a clean rebuild:
 
 ```bash
-mv output output-before-rebuild
-spago build
+gopurs --force --main Main -o app
 ```
 
-Choose an unused backup name and restore application-managed `go.mod` and
-`go.sum` into the new `output/` before running gopurs.
+If a cache issue still persists after upgrading `gopurs`, clear the cache
+directories (preserving `output/go.mod` and `output/go.sum`) and rebuild:
 
 ```bash
-gopurs --main Main
+rm -rf output/.mu-cache output/.gopurs-cache
+gopurs --main Main -o app
 ```
 
-If you changed `GOPURS_GO_PACKAGES`, `GOPURS_GO_PACKAGE_OVERLAY` or
-`GOPURS_BUILD_MANIFEST`, keep the new setting for subsequent builds and do a
-full regeneration.
+If you toggle `GOPURS_GO_PACKAGES`, `GOPURS_GO_PACKAGE_OVERLAY`, or
+`GOPURS_BUILD_MANIFEST`, keep the chosen setting across builds.
 
-## The build is slow or runs out of memory
+## The build is slow or uses too much memory
 
-- Reduce `GOPURS_PREPARE_JOBS`, `GOPURS_PBO_JOBS` and `GOPURS_EMIT_JOBS`.
-- Keep `GOPURS_JOBS` at or below the number of available cores.
-- Use `--dev` only for iteration, not production output.
-- Set an explicit `GOMEMLIMIT`/`GOMAXPROCS` for the host if the launcher
-  defaults do not fit the machine.
-- Build the final application separately from the compiler.
+- Use `--dev` (and `--watch`) for local iteration; reserve release (default) for
+  production binaries and runtime benchmarks.
+- Always pass `--main <Module>` so unreachable modules and declarations are
+  pruned before optimization and codegen.
+- On memory-constrained machines, lower `GOPURS_PREPARE_JOBS`,
+  `GOPURS_PBO_JOBS`, and `GOPURS_EMIT_JOBS`, or set an explicit `GOMEMLIMIT`
+  (for example `GOMEMLIMIT=4GiB`).
+
+## `--from-corefn` mode: `requires TAST metadata arrays`
+
+This applies only when using `--from-corefn` with an external compiler. Stock
+`purs` does not emit the `typeTable`, `dataDecls`, and `classDecls` arrays
+required by `gopurs`. Either omit `--from-corefn` to use the embedded `mu`
+frontend (recommended), or generate `output/*/corefn.json` with a TAST-capable
+producer (standalone `mu`, the pinned typed `purs` fork, or a compatible `iris`
+frontend).
 
 ## `--ffi` path is rejected
 
-The shared argument parser does not support spaces in argument values. Move the
-FFI directory to a path without spaces.
+The shared argument parser does not support spaces in `--ffi` argument values.
+Move the FFI directory to a path without spaces.
 
-## `--help` or `--version` does nothing
+## Source checkout: `Native compiler not found; using the JavaScript host`
 
-gopurs has no dedicated handler. Use the [CLI reference](cli.md) and
-`package.json` for the version. Unknown arguments may be ignored by the shared
-parser rather than rejected.
+In a source checkout (using `./bin/gopurs`), `bin/gopurs-native` is not tracked
+in Git. Install a release binary with `install.sh` or build the native host
+locally (see [bootstrap.md](bootstrap.md)).
 
 ## FAQ
 
-### Is gopurs production-ready?
+### Do I need Node.js, npm, `purs`, or `iris` to use gopurs?
 
-It is an experimental `0.x` backend. The supported surface and limitations are
-in [publication-scope.md](publication-scope.md) and
-[limitations.md](limitations.md). Use it where the Go output and library
-coverage have been validated for your workload.
-
-### Which PureScript compiler should I use?
-
-Use the pinned typed TAST fork. Stock `purs` output does not satisfy the
-supported compiler contract. Validate the frontend output as shown in the
-migration walkthrough.
-
-The historical `purescript-npm` wrapper is obsolete for gopurs. Use the
-[current frontend installation](bootstrap.md#legacy-compiler-installer)
-instead of its macOS-only release binary.
-
-### Can I use stock PureScript libraries?
-
-They may compile, but their JavaScript FFI is not a Go implementation. Use the
-corresponding `gopurs-*` port when a foreign function is reachable.
+**No.** The standalone `gopurs` binary embeds the `mu` PureScript frontend,
+`purescript-backend-optimizer`, and Go codegen. **Go `1.27+` is the only
+required toolchain.** You can optionally use Spago (`spago fetch`) to manage
+PureScript Registry dependencies and keep upstream `purs` untouched for
+IDE/LSP tooling (`purescript-language-server`).
 
 ### Does gopurs build the final Go binary?
 
-No. It writes Go sources and `go.mod`; `go build` is a separate step.
+**Yes**, when you pass `-o <path>` (or `--build`). Without `-o`/`--build`,
+`gopurs` writes the complete Go project under `output/` so you can inspect it,
+run `go test`, or pass custom `go build` flags yourself.
 
-### Why is there a `go build` during tests?
+### Is gopurs production-ready?
 
-The test runners compile the selected entry point immediately before execution
-so they never run a stale binary. That is separate from the backend compile-time
-measurement.
+It is an experimental `0.x` compiler. The supported surface and known trade-offs
+are documented in [publication-scope.md](publication-scope.md) and
+[limitations.md](limitations.md). Validate generated Go behavior and library
+coverage with your application's test suite.
 
-For compiler fixtures, `./bin/test` builds Go with `-mod=readonly`, module
-downloads disabled, and the installed Go toolchain. It uses the generated
-`go.mod` directly, without `go mod init` or `go mod tidy`. This offline policy
-applies to the final Go build; Spago dependency fetching and library-specific
-test scripts retain their own setup requirements.
+### Can I use stock PureScript libraries?
 
-### Does it support Windows or 32-bit targets?
+Pure PureScript libraries (no `foreign import`, or only unused/intrinsic
+foreign imports) work out of the box. Libraries with JavaScript FFI need their
+corresponding `gopurs-*` Go port listed in `workspace.extraPackages` (see
+[`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
 
-No. See the [supported platform matrix](publication-scope.md#supported-platforms-and-toolchains).
+### Does gopurs support Windows, Intel Macs, or 32-bit targets?
+
+Not yet. Supported Tier 1 targets are `linux/amd64`, `linux/arm64`, and
+`darwin/arm64` (Apple Silicon). See
+[supported platforms](publication-scope.md#supported-platforms-and-toolchains).
 
 ### Are benchmark numbers guarantees?
 
-No. They depend on the corpus, cache state, host, memory limits and toolchain.
-See the [benchmark protocol](benchmark-protocol.md).
+No. Published timings reflect a specific corpus, machine, and protocol; see the
+[benchmark protocol](benchmark-protocol.md) and the official
+[altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go)
+baselines.
 
 ### Where do I report a security issue?
 

@@ -1,5 +1,12 @@
 # Nix installation and development
 
+> [!NOTE]
+> **Nix is optional for application developers.** The standalone `gopurs`
+> native binary embeds the `mu` PureScript frontend and PBO optimizer — see the
+> [Quickstart](quickstart.md) to install it in one command with only Go
+> required. Use this flake when you want a reproducible Nix development shell
+> for compiler work, CI parity, or legacy `--from-corefn` workflows.
+
 The flake exposes packages, executable apps, application and development shells,
 and checks for `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`. Its inputs are fixed by
 `flake.lock`; it does not read a sibling compiler checkout or an existing

@@ -5,12 +5,53 @@
 <h1 align="center">🐹<br>gopurs</h1>
 
 <p align="center">
-  Compile PureScript to <strong>native Go executables</strong>. <strong>Near C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build.
+  Compile PureScript directly to <strong>native Go executables</strong>.<br>
+  <strong>Near-C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build — in a <strong>single autonomous binary</strong>.
+</p>
+
+<p align="center">
+  <strong>Zero Node.js · Zero <code>purs</code> fork · Zero <code>iris</code> · Only Go required</strong>
 </p>
 
 ---
 
-gopurs is a self-hosted, autonomous PureScript-to-Go compiler: it embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend and `purescript-backend-optimizer` in a single binary, passing a type-preserving IR (`tcorefn`) directly in memory to emit unboxed, statically typed Go code and letting PureScript call Go libraries directly through FFI.
+Embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend,
+`purescript-backend-optimizer`, and Go codegen in one self-hosted executable
+(`tcorefn` stays in memory — no `corefn.json` roundtrip).
+Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1.27+**.
+
+## Quick start
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
+gopurs init hello && cd hello
+gopurs --main Main -o hello && ./hello
+```
+
+In an existing Spago project (once dependencies are in `spago.lock` or local `path:` overrides):
+
+```bash
+gopurs --main Main -o app && ./app       # Release build (default)
+gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
+```
+
+Upstream `purs` stays untouched for IDE/LSP (`purescript-language-server`).
+
+<details>
+<summary>Pin a version, download manually, or use Nix / npm</summary>
+
+Pin this checkout's version (`install.sh` verifies the SHA-256 checksum automatically):
+
+<!-- gopurs:install:start -->
+```bash
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=0.2.2 sh
+```
+<!-- gopurs:install:end -->
+
+- **Manual binary:** download `gopurs-<version>-<target>` and its `-SHA256SUMS` from [GitHub releases](https://github.com/0x000000000000000000001/gopurs/releases/latest), verify, `chmod +x`, and place on `PATH` as `gopurs`.
+- **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
+- **Nix:** see the [Nix guide](docs/nix.md).
+- **Optional npm JS host:** `npm install --save-dev --ignore-scripts gopurs` (Node.js `24.8.0`).
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -18,12 +59,11 @@ and the guides at its tag. This guide targets the version in this checkout:
 `gopurs@0.2.2`.
 <!-- gopurs:source-version:end -->
 
-Supported targets: Linux amd64, Linux arm64 and macOS arm64.
-See the [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md) for qualification evidence.
+</details>
 
 ## Performance
 
-Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub).
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
 ### Runtime
 
@@ -83,87 +123,37 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
 
-## Getting started
+## Highlights
 
-**[Build your first Hello World](docs/quickstart.md)**. Start in an empty
-directory and follow the guide until your executable prints `Hello from gopurs`.
-It includes the project files and the Go port of `console` used by the example.
+- **Single autonomous binary.** Embeds `mu`, `purescript-backend-optimizer`, and Go codegen — zero Node.js, zero `purs` fork, zero `iris` (optional `--emit-tcorefn` / `--from-corefn` for external JSON workflows).
+- **Unboxed native Go.** Preserves full `tcorefn` types to emit unboxed primitives, structs, specialized calls, fused loops, `--main` tree-shaking, and `go/ast`-pruned runtime.
+- **Idiomatic Go FFI.** Write ordinary Go functions (`string`, `int64`, `error`, `context.Context`, structs, callbacks) beside your `.purs` files with zero `gopurs_runtime` imports; pinned library `go-dependencies.json` modules resolve automatically ([FFI guide](docs/ffi-idiomatic.md)).
+- **Fast iteration.** Release by default; `--dev`, `--watch`, `-o <bin>`, parallel multi-package output, and persistent binary caches (`GW2`) work out of the box.
 
-gopurs compiles Spago projects directly from `.purs` sources using its embedded
-[mu](https://github.com/0x000000000000000000001/mu) frontend (no `purs` fork or
-`iris` required; Go is the only target toolchain needed, and `--from-corefn`
-remains supported for external `tcorefn` producers). Upstream `purs` can be used
-untouched for IDE/LSP tooling.
-
-### Compile an existing application
-
-Follow the [JavaScript migration walkthrough](docs/migration.md#from-a-javascript-project)
-to configure library ports and add Go implementations of your application's FFI.
-The walkthrough includes comparison with the application's JavaScript output.
-
-Once those steps are complete, build directly from your Spago project directory.
-This example assumes your entry module is `Main`.
-
-<!-- gopurs:install:start -->
-```bash
-npm install --save-dev --ignore-scripts gopurs@0.2.2
-npx gopurs --main Main      # Compile PureScript directly to Go in output/
-(cd output && go build -o app ./main && ./app)
-```
-<!-- gopurs:install:end -->
-
-## What gopurs provides
-
-- **Autonomous single-binary pipeline.** Embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend, `purescript-backend-optimizer`, and Go codegen in one native binary — zero `corefn.json` roundtrip on the hot path, zero Haskell/`purs` fork required (optional `--emit-tcorefn` / `--from-corefn` for external JSON workflows).
-- **Typed Go generation.** Uses full in-memory `tcorefn` type information (ADT layouts, type-class shapes, call-site instantiations) to emit unboxed Go structs, primitives and specialized calls, plus `--main` tree-shaking and exact `go/ast` pruning of `gopurs_runtime`.
-- **Fast profiles & Go FFI.** Release is the default; `--dev` (`go build -N -l`) and `--watch` speed up iteration with unified incremental binary caches (`GW2`). See the [Go FFI guide](docs/ffi-idiomatic.md) and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
-
-## Find the right guide
+## Guides
 
 | I want to… | Read |
 | --- | --- |
-| Build my first application | [Hello World quickstart](docs/quickstart.md) |
-| Write a Go implementation for a foreign import | [Go FFI guide](docs/ffi-idiomatic.md) |
-| Browse minimal examples (with and without FFI) | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) ([all examples](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
-| Explore HTTP, JSON and SQLite together | [Task list API example](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) |
-| Set up the pinned toolchain | [Nix guide](docs/nix.md#typed-frontend-and-development-shell) |
-| Use compiler flags or select a compiler host | [CLI reference](docs/cli.md) |
-| Check whether a project will work with gopurs | [Known limitations](docs/limitations.md) and [migration guide](docs/migration.md) |
-| Diagnose a build or runtime error | [Troubleshooting](docs/troubleshooting.md) |
-| Understand how the compiler works | [Architecture overview](docs/architecture-overview.md) |
+| Build my first app (zero-dep and with libraries) | [Quickstart](docs/quickstart.md) |
+| Migrate an existing JS PureScript project | [Migration guide](docs/migration.md#from-a-javascript-project) |
+| Call Go libraries from PureScript | [Go FFI guide](docs/ffi-idiomatic.md) |
+| Browse runnable examples | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) · [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) · [Task list API](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) ([all](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
+| Look up CLI flags, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
+| Check limitations or diagnose an error | [Limitations](docs/limitations.md) · [Troubleshooting & FAQ](docs/troubleshooting.md) |
+| Understand the compiler internals | [Architecture overview](docs/architecture-overview.md) · [All docs](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/README.md) |
 
-The [documentation index](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/README.md)
-groups the remaining guides by application development, compiler internals and
-release maintenance.
-
-## Development and testing
-
-To work on gopurs itself, clone the repository and build the JavaScript compiler.
+## Development
 
 ```bash
-git clone https://github.com/0x000000000000000000001/gopurs.git
-cd gopurs
-npm ci
+git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
+bash tools/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
+npm ci                                        # Or build the JS host (bin/gopurs.js)
 ```
 
-`npm ci` builds `bin/gopurs.js`. The [bootstrap guide](docs/bootstrap.md)
-covers the native Go and experimental Rust compiler hosts. All three hosts
-generate Go applications. See [contributing](CONTRIBUTING.md) and
-[testing and validation](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/testing.md#choose-a-targeted-check) for development work.
-
-### Develop one library locally
-
-The [library development guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/development.md#libraries) covers
-checkout layout, Go overrides, lockfiles and isolated test runs.
+See [bootstrap](docs/bootstrap.md), [contributing](CONTRIBUTING.md), [testing](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/testing.md#choose-a-targeted-check), [local library dev](docs/development.md#libraries), and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
 
 ## Credits and license
 
-gopurs builds on [Arista's purescript-backend-optimizer](https://github.com/aristanetworks/purescript-backend-optimizer)
-and draws inspiration from Andy Arvanitis's
-[purescript-native](https://github.com/andyarvanitis/purescript-native).
-The [development log](https://discourse.purescript.org/t/leveraging-a-blazing-fast-runtime-a-new-go-backend-for-purescript/5841)
-records the earlier design work.
+Built on [mu](https://github.com/0x000000000000000000001/mu) and [Arista's purescript-backend-optimizer](https://github.com/aristanetworks/purescript-backend-optimizer), inspired by [purescript-native](https://github.com/andyarvanitis/purescript-native) ([dev log](https://discourse.purescript.org/t/leveraging-a-blazing-fast-runtime-a-new-go-backend-for-purescript/5841)).
 
-Released under the [MIT license](LICENSE). Third-party attributions are in
-[NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-See also the [security policy](SECURITY.md) and [code of conduct](CODE_OF_CONDUCT.md).
+[MIT license](LICENSE) · [NOTICE](NOTICE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)

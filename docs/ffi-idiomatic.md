@@ -6,13 +6,14 @@ file beside its `.purs` module. Capitalize the foreign name: `hello` becomes
 so the original stays usable with Go tooling. No registration is needed.
 
 New project? Start with the [quickstart](quickstart.md) or
-[migration example](migration.md#port-the-applications-foreign-functions).
+[migration example](migration.md#from-a-javascript-project).
 For an existing project, choose a signature below. Read the ownership section
 before acquiring resources or retaining callbacks.
 
-These contracts require `0.1.1` and its matching typed frontend. RC14 predates
-them. The frontend must preserve `EffectFnAff` identity; its version number
-alone does not prove that capability. See the [quality record](quality-0.1.0.md).
+These contracts work out of the box with autonomous `gopurs` (embedded `mu`
+preserves `EffectFnAff` and full `tcorefn` types automatically). When using
+`--from-corefn`, ensure your external frontend also preserves `EffectFnAff`
+identity; see the [quality record](quality-0.1.0.md).
 
 ## Choose the PureScript contract first
 
@@ -167,12 +168,8 @@ does not prevent callbacks after a service closes.
 
 ## External Go modules
 
-Go dependencies are separate from Spago's. Prepare them **before generation**:
-the package planner may inspect imports with `-mod=readonly`, so a later
-`go mod tidy` is too late.
-
-A port declares exact versions in `go-dependencies.json`. Pass every relevant
-port, including transitive ports, to the preparation helper:
+Go library ports declare exact third-party Go module versions in a
+`go-dependencies.json` file at the package root:
 
 ```json
 {
@@ -181,22 +178,26 @@ port, including transitive ports, to the preparation helper:
 }
 ```
 
+**In autonomous mode (default), `gopurs` resolves these automatically:** it
+scans every discovered Spago package directory for `go-dependencies.json`,
+checks which modules are actually imported by reachable `.go` FFI files, and
+runs `go get <mod>@<ver>` to populate `output/go.mod` and `output/go.sum`
+before codegen and `go build`. Existing application requirements, replacements,
+and `go.sum` checksums are preserved; version conflicts fail cleanly and
+restore `go.mod`/`go.sum`.
+
+If you use the legacy `--from-corefn` workflow (where `gopurs` does not inspect
+Spago package roots), prepare Go dependencies before invoking `gopurs` using
+the Node helper:
+
 ```sh
 node /path/to/gopurs/tools/library-go-dependencies.mjs output ../gopurs-strings
-gopurs --main Main
+gopurs --from-corefn --main Main
 (cd output && GOWORK=off GOPROXY=off GOTOOLCHAIN=local go build -mod=readonly ./main)
 ```
 
-For npm installations, find the helper under `node_modules/gopurs/tools/`.
-It creates `module gopurs/output` with Go 1.22 if needed, installs exact versions
-and downloads their dependencies. Existing application requirements,
-replacements and checksums are preserved. Pin or toolchain conflicts fail and
-restore `go.mod`/`go.sum`; resolve them explicitly. The compiler never selects
-`latest` or installs dependencies implicitly.
-
-Run preparation again after deleting `output/`; keep `go.mod` and `go.sum`
-between builds. Repository fixtures prepare local overrides automatically;
-standalone applications and port runners must do so themselves.
+Keep `output/go.mod` and `output/go.sum` between builds when you have custom
+application Go requirements.
 
 ## Generic Go functions
 
@@ -325,13 +326,13 @@ make network SDKs executable on Go/WASM. Rebuild each compiler host first.
 Additional Aff ownership/cancellation checks live in `gopurs-aff`:
 `node --test tools/aff-native.test.mjs`.
 
-### Select the frontend
+### External frontend (`--from-corefn` and compiler test suites)
 
-Tests honor `GOPURS_PURS`; application `spago build` resolves `purs` through
-`PATH`. Rebuilding gopurs does not install the frontend. Different fork builds
-may both report `0.15.16`: verify the executable/revision and rebuild frontend
-output after changing it. Old externs can retain expanded `EffectFn2` instead
-of `EffectFnAff`. In b8x, `b -c` clears that output after frontend installation.
+Autonomous `gopurs` embeds `mu` and needs no external `purs`. The Node test
+suites that exercise `--from-corefn` honor `GOPURS_PURS` to select the pinned
+typed `purs` fork; rebuilding `gopurs` does not install that external frontend.
+Different fork builds may both report `0.15.16`: verify the revision and
+rebuild frontend output cleanly when switching external frontends.
 
 ### Test the packaged compiler
 

@@ -24,12 +24,22 @@ Hello from gopurs
 2 + 2 = 4
 ```
 
-To regenerate the Go from PureScript, you'll need Node.js, Go, Spago, the matching
-[typed PureScript frontend](../../docs/nix.md#typed-frontend-and-development-shell),
-and a built gopurs compiler with its sibling Go library ports (`gopurs-prelude`
-and `gopurs-effect`).
+To recompile directly from PureScript with the standalone `gopurs` binary (no
+Node.js, `purs` fork, or Spago needed — assuming `gopurs-prelude` and
+`gopurs-effect` are cloned next to `gopurs`):
 
-From the gopurs repository root:
+```sh
+cd examples/hello-ffi
+gopurs \
+  --sources "src/**/*.purs" \
+  --sources "../../../gopurs-prelude/src/**/*.purs" \
+  --sources "../../../gopurs-effect/src/**/*.purs" \
+  --main Main -o .build/hello-ffi
+./.build/hello-ffi
+```
+
+To run the repository's isolated snapshot-refresh and verification script
+(requires Node.js and sibling library ports):
 
 ```sh
 cd examples/hello-ffi

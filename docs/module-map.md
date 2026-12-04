@@ -6,7 +6,7 @@ module. The phase groups organize responsibilities; they are not execution
 order or a proposed directory layout. The [architecture guide](architecture.md)
 explains execution order; the [naming guide](naming.md) defines the terminology.
 
-The map covers **172 modules**. `node tools/check-docs.mjs` verifies source
+The map covers **179 modules**. `node tools/check-docs.mjs` verifies source
 paths, duplicate rows and complete coverage against `src/`. Import lists below
 are sorted and deduplicated from the module source.
 
@@ -14,13 +14,24 @@ are sorted and deduplicated from the module source.
 
 | Module and source | Phase | Responsibility | Direct dependencies |
 | --- | --- | --- | --- |
-| `Gopurs.Driver`<br>`src/Gopurs/Driver.purs` | Driver | Orders compilation phases and exposes `compile`. | `Cache.HeaderPreload`, `Driver.Build`, `Driver.Cache`, `Driver.Config`, `Driver.Manifest`, `Driver.Output`, `Driver.Prepare`, `Driver.Prepare.Persistent`, `Host.Diagnostics`, `Host.Metrics` |
+| `Gopurs.Driver`<br>`src/Gopurs/Driver.purs` | Driver | Orders compilation phases and exposes `compile`. | `Cache.HeaderPreload`, `Driver.Build`, `Driver.Cache`, `Driver.Config`, `Driver.Manifest`, `Driver.Output`, `Driver.Prepare`, `Driver.Prepare.Persistent`, `Frontend.Compile`, `Frontend.MemoryTast`, `Frontend.MuHost`, `Host.Diagnostics`, `Host.Metrics` |
 | `Gopurs.Driver.Build`<br>`src/Gopurs/Driver/Build.purs` | Driver | Selects the PBO builder, publishes signatures and feeds emission batches. | `Cache.HeaderPreload`, `Cache.Modules`, `Cache.Wire`, `CodeGen`, `Driver.Cache`, `Driver.Config`, `Driver.Prepare`, `Emission`, `Host.Metrics` |
-| `Gopurs.Driver.Config`<br>`src/Gopurs/Driver/Config.purs` | Driver | Reads CLI options and environment settings with their bounds. | `Emission` |
+| `Gopurs.Driver.Config`<br>`src/Gopurs/Driver/Config.purs` | Driver | Reads CLI options and environment settings with their bounds. | `Emission`, `Frontend.MuHost` |
 | `Gopurs.Driver.Manifest`<br>`src/Gopurs/Driver/Manifest.purs` | Driver | Constructs, reads and compares input/output manifests. | `Cache.Wire`, `ExprContext` |
 | `Gopurs.Driver.Output`<br>`src/Gopurs/Driver/Output.purs` | Driver | Emits prepared modules, runtime source and entry points. | `CodeGen`, `CodegenState`, `Driver.Cache`, `ExprContext`, `FfiBridge`, `FfiSupport`, `FfiTypes`, `GoSource`, `GoSymbol`, `Host.Diagnostics`, `Runtime.Simd`, `Runtime.Source` |
 | `Gopurs.Driver.TreeShake`<br>`src/Gopurs/Driver/TreeShake.purs` | Driver | Prunes unreachable declarations and builds minimal declaration sets for `--main`. | `Cache.Wire`, `GoAst` |
 | `Gopurs.Emission`<br>`src/Gopurs/Emission.purs` | Driver | Schedules emission batches, dependencies and fiber backpressure. | `Host.Metrics` |
+
+## Frontend — embedded `mu` integration
+
+| Module and source | Phase | Responsibility | Direct dependencies |
+| --- | --- | --- | --- |
+| `Gopurs.Frontend.Compile`<br>`src/Gopurs/Frontend/Compile.purs` | Frontend | Runs the embedded `mu` frontend in memory, manages `.mu-cache`, resolves Go deps, and serves lazy `MemoryTast`. | `BuildCache`, `Driver.Config`, `Frontend.MemoryTast`, `Frontend.MuBridge`, `Frontend.MuHost`, `Frontend.SpagoSources`, `Host.Metrics` |
+| `Gopurs.Frontend.MemoryTast`<br>`src/Gopurs/Frontend/MemoryTast.purs` | Frontend | Defines the in-memory typed CoreFn provider interface passed from `mu` to PBO. | — |
+| `Gopurs.Frontend.MuBridge`<br>`src/Gopurs/Frontend/MuBridge.purs` | Frontend | Converts `mu` in-memory typed modules directly into PBO `CoreFn.Module Ann` with pointer memoization. | `Frontend.MuHost` |
+| `Gopurs.Frontend.MuHost`<br>`src/Gopurs/Frontend/MuHost.purs` | Frontend | Exposes Go/JS host capabilities, `MuPerfOps`, Go dependency installation, and `go build` helpers for `mu`. | — |
+| `Gopurs.Frontend.SpagoSources`<br>`src/Gopurs/Frontend/SpagoSources.purs` | Frontend | Discovers workspace and transitive dependency `.purs` sources directly from `spago.yaml` and `spago.lock`. | `Frontend.MuHost` |
+| `Gopurs.Frontend.Watch`<br>`src/Gopurs/Frontend/Watch.purs` | Frontend | Runs explicit foreground `--watch` incremental rebuild loops with warm in-memory caches. | `Driver`, `Driver.Config`, `Frontend.MuHost`, `Frontend.SpagoSources`, `Host.Watch` |
 
 ## Prepare — loading, metadata and specialization
 
@@ -208,19 +219,20 @@ are sorted and deduplicated from the module source.
 | `Gopurs.Host.Metrics`<br>`src/Gopurs/Host/Metrics.purs` | Host | Measures phases and accumulates emission timings. | — |
 | `Gopurs.Host.Resident`<br>`src/Gopurs/Host/Resident.purs` | Host | Runs a file-triggered resident compiler session. | `Driver`, `Driver.Config`, `Driver.Prepare` |
 | `Gopurs.Host.Snapshot`<br>`src/Gopurs/Host/Snapshot.purs` | Host | Copies and re-executes the compiler from private storage. | — |
+| `Gopurs.Host.Watch`<br>`src/Gopurs/Host/Watch.purs` | Host | Blocks in foreground until a watched source file changes or SIGINT/SIGTERM arrives. | — |
 
 ## Runtime — embedded source
 
 | Module and source | Phase | Responsibility | Direct dependencies |
 | --- | --- | --- | --- |
 | `Gopurs.Runtime.Simd`<br>`src/Gopurs/Runtime/Simd.purs` | Runtime | Exposes embedded Go SIMD/assembly and generic fallback runtime source files. | — |
-| `Gopurs.Runtime.Source`<br>`src/Gopurs/Runtime/Source.purs` | Runtime | Exposes embedded Go runtime source. | — |
+| `Gopurs.Runtime.Source`<br>`src/Gopurs/Runtime/Source.purs` | Runtime | Exposes embedded Go runtime source and compiler version. | — |
 
 ## Entry point
 
 | Module and source | Phase | Responsibility | Direct dependencies |
 | --- | --- | --- | --- |
-| `Main`<br>`src/Main.purs` | Entry | Enters the CLI: snapshot, options, execution and exit status. | `Driver`, `Driver.Config`, `Host.Resident`, `Host.Snapshot` |
+| `Main`<br>`src/Main.purs` | Entry | Enters the CLI: `--help`, `--version`, `init`, native defaults, snapshot, watch/compile dispatch, and exit status. | `Driver`, `Driver.Config`, `Frontend.MuHost`, `Frontend.Watch`, `Host.Resident`, `Host.Snapshot`, `Runtime.Source` |
 
 ## Shared boundaries
 

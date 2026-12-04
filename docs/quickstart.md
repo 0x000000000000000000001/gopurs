@@ -1,7 +1,8 @@
 # Quickstart
 
-Build and run a PureScript program that prints `Hello from gopurs`. It uses
-the Go port of `console` for `Effect.Console.log`.
+Go from zero to a native Go executable compiled from PureScript in under a
+minute — **without Node.js, without a `purs` fork, without `iris`, and without
+Spago**.
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -11,78 +12,177 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 ## Prerequisites
 
-Start in an empty directory that will hold the example and its library port.
-If you use Nix with flakes enabled, open the development shell for this release
-and run the rest of the guide inside it.
+Only two tools are needed:
 
-<!-- gopurs:toolchain:start -->
+- **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)).
+- **`gopurs`** (single standalone native binary — embeds the `mu` PureScript
+  frontend, `purescript-backend-optimizer`, and Go codegen).
+- **Git** (optional, only if you clone Go library ports manually).
+
+Supported targets: **Linux amd64**, **Linux arm64**, and **macOS arm64 (Apple
+Silicon)**. See [supported platforms](publication-scope.md#supported-platforms-and-toolchains)
+for details.
+
+## 1. Install gopurs
+
+The installer detects your OS/architecture, downloads the release binary and
+its `SHA256SUMS`, verifies the SHA-256 checksum, and installs `gopurs` into
+`~/.local/bin`:
+
+<!-- gopurs:install:start -->
 ```bash
-nix develop github:0x000000000000000000001/gopurs/v0.2.2
+# Latest published release
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
+
+# Or pin v0.2.2
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=0.2.2 sh
+
+gopurs --version
 ```
-<!-- gopurs:toolchain:end -->
+<!-- gopurs:install:end -->
 
-The first shell setup can download and compile the Haskell frontend and its
-dependencies. Let that setup finish before entering the application commands.
+If `~/.local/bin` is not yet on your `PATH`, add `export PATH="$HOME/.local/bin:$PATH"`
+(or pass `--dir /usr/local/bin` to `install.sh`).
 
-The shell supplies the tools below. For a manual setup, put them on `PATH`
-before continuing.
+For manual installation without `install.sh`, download `gopurs-<version>-<target>`
+and `gopurs-<version>-<target>-SHA256SUMS` from the
+[GitHub releases](https://github.com/0x000000000000000000001/gopurs/releases/latest),
+verify with `shasum -a 256 -c` (or `sha256sum -c`), `chmod +x`, and move it
+onto your `PATH` as `gopurs`. For an unreleased checkout, see
+[building from source](bootstrap.md#clean-source-installation).
 
-<!-- gopurs:frontend:start -->
-- The [pinned typed `purs` compiler](https://github.com/0x000000000000000000001/purescript/tree/ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080). Spago uses it to emit the type information gopurs needs.
-<!-- gopurs:frontend:end -->
-- Spago `1.0.3` for the application build.
-- Node.js `24.8.0` and npm for the gopurs JavaScript compiler host.
-- Go `1.27.0` and Git.
+## 2. Build and run your first executable (30 seconds)
 
-See the [Nix guide](nix.md#typed-frontend-and-development-shell) for details of
-the pinned toolchain. The [qualification record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
-retains the checks for each release and identifies the tested sources and artifacts.
+Scaffold a minimal, zero-dependency PureScript + Go project and compile it
+straight into a native binary:
 
-## Workspace
+```bash
+gopurs init hello
+cd hello
+gopurs --main Main -o hello
+./hello
+```
 
-Keep the application and the Go library ports next to each other:
+Output:
+
+```text
+Hello from gopurs!
+fib(35) = 9227465
+```
+
+Inspect what `gopurs init` created:
+
+- `spago.yaml`: minimal workspace manifest so `gopurs` auto-discovers `src/**/*.purs`.
+- `src/Main.purs`: a PureScript ADT (`data Greeting = Hello String`), a
+  tail-recursive `fib` loop compiled to unboxed Go, and two `foreign import`s.
+- `src/Main.go`: plain Go functions (`AddInt`, `SubInt`, `PrintReport`) with
+  zero `gopurs_runtime` imports.
+
+### Fast development loop
+
+During development, pass `--dev --watch` to keep incremental caches warm in
+memory and rebuild automatically whenever you save a `.purs` or `.go` file:
+
+```bash
+gopurs --dev --watch --main Main -o hello
+```
+
+Press `Ctrl+C` to stop cleanly. Release is the default profile; omit `--dev`
+when building production binaries.
+
+If you want to inspect the generated Go project or run `go test` / `go build`
+yourself, omit `-o` — `gopurs --main Main` writes the complete Go project
+(including `go.mod` and `gopurs_runtime`) under `output/`:
+
+```bash
+gopurs --main Main
+(cd output && go build -o ../hello ./main)
+./hello
+```
+
+## 3. Add PureScript libraries
+
+PureScript libraries whose modules use JavaScript FFI (such as `prelude`,
+`effect`, and `console`) need their corresponding `gopurs-*` Go port (listed in
+[`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
+There are two ways to wire them up:
+
+### Option A — Pure standalone (still zero Node.js and zero Spago)
+
+Place the pinned Go library ports next to your application directory:
 
 ```text
 workspace/
+├── gopurs-prelude/
+├── gopurs-effect/
 ├── gopurs-console/
 └── hello/
 ```
 
-## Install gopurs in the application
+Clone the pinned revisions for this release:
 
-```bash
-mkdir hello
-cd hello
-mkdir src
-npm init -y
-```
-
-Install the version described by this guide. The tag and package must have
-been published; for an unreleased checkout, use the
-[source installation](bootstrap.md#clean-source-installation).
-
-<!-- gopurs:install:start -->
-```bash
-npm install --save-dev --ignore-scripts gopurs@0.2.2
-```
-<!-- gopurs:install:end -->
-
-## Install the console port
-
-<!-- gopurs:console:start -->
+<!-- gopurs:libraries:start -->
 ```bash
 cd ..
+git clone https://github.com/0x000000000000000000001/gopurs-prelude.git
+git -C gopurs-prelude checkout --detach 9fd353f32beb1b9ec59efca22dabe61e4baf4189
+git clone https://github.com/0x000000000000000000001/gopurs-effect.git
+git -C gopurs-effect checkout --detach bdf88ffa1235112c712946663e18b6d19527dd98
 git clone https://github.com/0x000000000000000000001/gopurs-console.git
 git -C gopurs-console checkout --detach d4931b94e7731581e761131c56844cf65c4d0b6d
 cd hello
 ```
-<!-- gopurs:console:end -->
+<!-- gopurs:libraries:end -->
 
-This is the console revision pinned by this checkout's bootstrap manifest.
+Update `hello/spago.yaml`:
 
-## Create the project
+```yaml
+package:
+  name: hello
+  dependencies:
+    - prelude
+    - effect
+    - console
 
-In `hello/`, create `spago.yaml` with these contents.
+workspace:
+  extraPackages:
+    prelude:
+      path: ../gopurs-prelude
+    effect:
+      path: ../gopurs-effect
+    console:
+      path: ../gopurs-console
+```
+
+Replace `hello/src/Main.purs` (and remove `src/Main.go` — `Effect.Console.log`
+now comes from `gopurs-console`):
+
+```purescript
+module Main where
+
+import Prelude
+import Effect (Effect)
+import Effect.Console (log)
+
+main :: Effect Unit
+main = log "Hello from gopurs"
+```
+
+Compile and run with the exact same single command:
+
+```bash
+rm -f src/Main.go
+gopurs --main Main -o hello && ./hello
+```
+
+```text
+Hello from gopurs
+```
+
+### Option B — Standard Spago workspace (PureScript Registry + `gopurs-*` ports)
+
+If your project pulls packages from the PureScript Registry alongside `gopurs-*`
+overrides, declare them in `spago.yaml` as usual:
 
 ```yaml
 package:
@@ -96,52 +196,30 @@ workspace:
   packageSet:
     registry: 77.10.1
   extraPackages:
+    prelude:
+      git: https://github.com/0x000000000000000000001/gopurs-prelude.git
+      ref: 9fd353f32beb1b9ec59efca22dabe61e4baf4189
+    effect:
+      git: https://github.com/0x000000000000000000001/gopurs-effect.git
+      ref: bdf88ffa1235112c712946663e18b6d19527dd98
     console:
-      path: ../gopurs-console
+      git: https://github.com/0x000000000000000000001/gopurs-console.git
+      ref: d4931b94e7731581e761131c56844cf65c4d0b6d
 ```
 
-Save the program as `src/Main.purs`.
+Populate `.spago/` and `spago.lock` once with `spago fetch` (or `spago install`).
+You do **not** need a `purs` fork or `spago build` — once `spago.lock` exists,
+`gopurs --main Main -o hello` reads `spago.lock` directly, compiles all modules
+in memory with its embedded `mu` frontend, fetches any pinned Go modules from
+`go-dependencies.json`, emits Go, and builds the executable.
 
-```purescript
-module Main where
-
-import Prelude
-import Effect (Effect)
-import Effect.Console (log)
-
-main :: Effect Unit
-main = log "Hello from gopurs"
-```
-
-## Compile and run
-
-```bash
-spago build
-npx gopurs --main Main
-(cd output && go build -o hello ./main && ./hello)
-```
-
-The executable prints the following line.
-
-```text
-Hello from gopurs
-```
-
-`npx gopurs` runs the JavaScript compiler from the npm package. The compiler
-writes Go sources, the runtime and `go.mod` under `output/`; `go build` produces
-the final application binary.
-
-Use the pinned typed fork. gopurs rejects frontend output that lacks the TAST
-metadata arrays. After switching frontend revisions, rebuild from clean
-frontend output to replace older type annotations, preserving `go.mod` and
-`go.sum`. The [migration guide](migration.md#from-a-javascript-project)
-shows how to check the frontend selected on `PATH` and its generated output.
+Upstream `purs` can remain installed untouched for IDE/LSP tooling
+(`purescript-language-server`).
 
 ## Minimal check without FFI
 
-This optional check helps isolate a library-port problem. From `hello/`, remove
-`console` from both `dependencies` and `extraPackages` in `spago.yaml` to verify
-the compiler without a Go library port. Then use the following `src/Main.purs`.
+To verify the compiler without any `console` or custom Go FFI, remove `console`
+from `spago.yaml`, keep `prelude` and `effect`, and use:
 
 ```purescript
 module Main where
@@ -153,15 +231,22 @@ main :: Effect Unit
 main = pure unit
 ```
 
-Then run the same `spago build`, `npx gopurs --main Main` and `go build` steps.
+Then run `gopurs --main Main -o hello && ./hello` (exits `0` with no output).
+You can also compile standalone `.purs` files without a `spago.yaml` at all
+using `--sources`:
+
+```bash
+gopurs --sources "src/**/*.purs" --main Main -o hello && ./hello
+```
 
 ## Next steps
 
-Use the [Go FFI guide](ffi-idiomatic.md) to call your own Go code, or the
-[migration walkthrough](migration.md#from-a-javascript-project) to port an
-existing application. Browse the runnable
-[Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md)
-and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md)
-examples (including their generated Go output), or see the
-[task list API example](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md)
-for HTTP, JSON and SQLite working together.
+- Write ordinary Go FFI (errors, `context.Context`, structs, callbacks, `Aff`):
+  [Go FFI guide](ffi-idiomatic.md)
+- Port an existing JavaScript PureScript application:
+  [Migration walkthrough](migration.md#from-a-javascript-project)
+- Explore complete runnable examples (including checked-in generated Go):
+  [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md),
+  [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md),
+  and [Task list API](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md)
+- Look up every flag and environment setting: [CLI reference](cli.md)

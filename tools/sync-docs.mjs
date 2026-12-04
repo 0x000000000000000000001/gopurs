@@ -17,7 +17,7 @@ function metadata(root) {
   const sources = read("bootstrap-sources.json");
   for (const [name, pin] of [
     ["compiler", sources.compiler],
-    ...["prelude", "console", "arrays", "strings"].map((name) => [name, sources.libraries?.[name]]),
+    ...["prelude", "effect", "console", "arrays", "strings"].map((name) => [name, sources.libraries?.[name]]),
   ]) {
     if (
       !pin ||
@@ -30,33 +30,38 @@ function metadata(root) {
 }
 
 function blocks({ version, tag, sources }) {
-  const npm = `npm install --save-dev --ignore-scripts gopurs@${version}`;
-  const nix = `nix develop github:0x000000000000000000001/gopurs/${tag}`;
+  const installerUrl = "https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh";
+  const installLatest = `curl -fsSL ${installerUrl} | sh`;
+  const installPinned = `curl -fsSL ${installerUrl} | GOPURS_VERSION=${version} sh`;
   const sourceVersion = `For installation, start with the [latest published release](${repository}/releases/latest)\nand the guides at its tag. This guide targets the version in this checkout:\n\`gopurs@${version}\`.`;
   return {
     "README.md": {
       "source-version": sourceVersion,
-      install: fence("bash", [
-        npm,
-        "npx gopurs --main Main      # Compile PureScript directly to Go in output/",
-        "(cd output && go build -o app ./main && ./app)",
-      ]),
+      install: fence("bash", [installPinned]),
     },
     "docs/quickstart.md": {
       "source-version": sourceVersion,
-      toolchain: fence("bash", [nix]),
-      frontend: `- The [pinned typed \`purs\` compiler](${sources.compiler.url.replace(/\.git$/, "")}/tree/${sources.compiler.rev}). Spago uses it to emit the type information gopurs needs.`,
-      install: fence("bash", [npm]),
-      console: fence("bash", [
+      install: fence("bash", [
+        "# Latest published release",
+        installLatest,
+        "",
+        `# Or pin ${tag}`,
+        installPinned,
+        "",
+        "gopurs --version",
+      ]),
+      libraries: fence("bash", [
         "cd ..",
-        `git clone ${sources.libraries.console.url}`,
-        `git -C gopurs-console checkout --detach ${sources.libraries.console.rev}`,
+        ...["prelude", "effect", "console"].flatMap((name) => [
+          `git clone ${sources.libraries[name].url}`,
+          `git -C gopurs-${name} checkout --detach ${sources.libraries[name].rev}`,
+        ]),
         "cd hello",
       ]),
     },
     "docs/migration.md": {
       "source-version": sourceVersion,
-      toolchain: fence("bash", [nix, "command -v purs", "purs --version", npm]),
+      install: fence("bash", [installPinned, "gopurs --version"]),
       libraries:
         `These revisions come from the [source manifest for \`${tag}\`](${repository}/blob/${tag}/bootstrap-sources.json).\n\n` +
         fence("yaml", [

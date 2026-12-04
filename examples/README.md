@@ -1,8 +1,10 @@
 # Examples
 
-Each example includes its PureScript sources, a build script (`tools/build.mjs`)
-and a checked-in release Go project under `output/` that you can browse directly
-or compile and run with Go alone.
+Each example includes its PureScript sources, a checked-in release Go project
+under `output/` that you can browse or compile with Go alone, and an isolated
+maintainer verification script (`tools/build.mjs`). Want to spin up a new
+minimal project with only `gopurs` and Go? Run `gopurs init hello` (see the
+[Quickstart](../docs/quickstart.md)).
 
 | Example | Custom Go FFI | What it shows |
 | --- | --- | --- |

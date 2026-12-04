@@ -2,8 +2,8 @@
 
 For an existing PureScript application, start with
 [From a JavaScript project](#from-a-javascript-project). If the application
-already uses gopurs and you are changing compiler revisions, use
-[Migrating from a local edge build](#migrating-from-a-local-edge-build).
+already uses gopurs and you are changing compiler versions, see
+[Upgrading gopurs](#migrating-from-a-local-edge-build).
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -13,14 +13,25 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 ## From a JavaScript project
 
-The migration has four steps: save the JavaScript result, select the typed
-compiler and Go library ports, implement the application's Go FFI, then compare
-the compiled Go program with the saved result.
+Because `gopurs` embeds the `mu` PureScript frontend, you do **not** need to
+replace your upstream `purs` installation, install a Haskell fork, or install
+`iris`. Keep upstream `purs` untouched for IDE/LSP (`purescript-language-server`)
+and JavaScript builds.
 
-Start with a working Spago application and record its JavaScript output before
-changing its frontend or library configuration. The following example uses
-Spago 1.0.3, registry package set 77.10.1 and the dependencies `prelude`,
-`effect`, `console`, `arrays` and `strings`. Its `src/Main.purs` is:
+Migration has four steps:
+
+1. Record the JavaScript output (or test transcript) as a reference.
+2. Install the standalone `gopurs` binary.
+3. Add Go library port overrides (`gopurs-*`) and companion `.go` files for your
+   application's own foreign imports.
+4. Build directly with `gopurs --main Main -o app` and compare against your
+   reference output.
+
+### 1. Record your JavaScript baseline
+
+Start with a working Spago application. The following example uses package set
+`77.10.1` and dependencies `prelude`, `effect`, `console`, `arrays`, and
+`strings`. Its `src/Main.purs` is:
 
 ```purescript
 module Main where
@@ -41,50 +52,37 @@ main = do
   log $ "entries=" <> show (Array.length names)
 ```
 
-The existing `src/Main.js` supplies its application FFI:
+The existing `src/Main.js` supplies its JavaScript FFI:
 
 ```javascript
 export const prefix = value => "report: " + value;
 ```
 
-With the upstream PureScript compiler on `PATH`, run from the project root:
+With your existing upstream PureScript toolchain, save the reference output:
 
 ```bash
 spago build
 node --input-type=module -e 'import { main } from "./output/Main/index.js"; main();' > expected.txt
 ```
 
-The output should contain `report: ALPHA / BETA / GAMMA` followed by `entries=3`.
-Use your existing application's tests and expected results when migrating a
-different program.
+`expected.txt` contains `report: ALPHA / BETA / GAMMA` followed by `entries=3`.
+For a larger project, use your existing test suite as the baseline.
 
-### Select the frontend and backend
+### 2. Install gopurs
 
-Open the pinned shell in the application directory, then install the matching
-backend. These commands require that the documented version has been published;
-for an unreleased checkout, use the [source installation](bootstrap.md#clean-source-installation).
-See the [quickstart prerequisites](quickstart.md#prerequisites) for manual
-toolchain requirements.
+Install the standalone native binary (only Go `1.27+` is needed alongside it):
 
-<!-- gopurs:toolchain:start -->
+<!-- gopurs:install:start -->
 ```bash
-nix develop github:0x000000000000000000001/gopurs/v0.2.2
-command -v purs
-purs --version
-npm install --save-dev --ignore-scripts gopurs@0.2.2
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=0.2.2 sh
+gopurs --version
 ```
-<!-- gopurs:toolchain:end -->
+<!-- gopurs:install:end -->
 
-Use `spago build` directly in this shell for the steps below. An existing
-`npm run build` script prepends `node_modules/.bin` to `PATH`, which can select
-an upstream `purs` installed in the project. The frontend-output check below
-detects this. To adapt an npm script, select the typed compiler inside that
-script. The Nix shell supplies its executable path in `GOPURS_PURS`.
+### 3. Configure the Go library ports
 
-### Configure the Go library ports
-
-Add this `extraPackages` block to the application's existing `workspace` in
-`spago.yaml`.
+Add `extraPackages` overrides for libraries whose JavaScript FFI your
+application reaches inside the `workspace` section of `spago.yaml`:
 
 <!-- gopurs:libraries:start -->
 These revisions come from the [source manifest for `v0.2.2`](https://github.com/0x000000000000000000001/gopurs/blob/v0.2.2/bootstrap-sources.json).
@@ -106,67 +104,70 @@ These revisions come from the [source manifest for `v0.2.2`](https://github.com/
 ```
 <!-- gopurs:libraries:end -->
 
-Configure overrides at the application workspace level. Include transitive
-dependencies whose FFI the application reaches. In this example, sorting
-strings calls `prelude`'s `ordStringImpl`, so overriding only `arrays`,
-`strings` and `console` still produces a runtime failure. Use
-`spago ls deps --transitive` to inspect a larger application's dependency graph
-and select additional ports from the source manifest.
+Then refresh your `.spago/` cache and `spago.lock` once:
 
-### Port the application's foreign functions
+```bash
+spago fetch
+```
 
-Save the Go implementation of `prefix` beside `src/Main.purs` as `src/Main.go`:
+Configure overrides at the workspace level and include transitive dependencies
+whose FFI is reachable (for example, sorting strings calls `prelude`'s
+`ordStringImpl`). You do **not** need to guess which ports are missing: when
+you compile with `--main Main`, `gopurs` validates reachability upfront and
+reports every missing Go FFI binding with its module, symbol, and expected
+`.go` path.
+
+Pure PureScript libraries (those with no `foreign import`s, or whose foreign
+imports are never reached) work directly from the PureScript Registry with no
+override required.
+
+### 4. Port the application's foreign functions
+
+Save the Go implementation of `prefix` right beside `src/Main.purs` as
+`src/Main.go`:
 
 ```go
 package main
 
 func Prefix(value string) string {
-    return "report: " + value
+	return "report: " + value
 }
 ```
 
-The [Go FFI guide](ffi-idiomatic.md) covers signatures and representations
-for other types. The `.js` implementation serves the JavaScript target, while
-gopurs reads the `.go` implementation and checks foreign implementations in
-the selected entry-point scope before publishing generated output. Exercise
-the application's foreign calls when checking behavior, errors and resource
-cleanup.
+Keep `src/Main.js` beside `src/Main.go` if you want to keep targeting JavaScript
+as well: `gopurs` reads `.go`, while upstream `purs` reads `.js`. See the
+[Go FFI guide](ffi-idiomatic.md) for signatures, `Effect`, `EffectFnAff`,
+cancellation, structs, callbacks, and error handling.
 
-### Rebuild and compare
+### 5. Compile with gopurs and compare
 
-From the project root, move the previous output to an unused backup name, then
-compile with the typed frontend:
-
-```bash
-mv output output-before-gopurs
-spago build
-```
-
-The backup retains any application-managed Go dependency manifests. For a
-project that already has `go.mod` and `go.sum`, restore them to the new
-`output/` before invoking gopurs. The example uses only the Go standard library.
-
-gopurs rejects frontend output without the TAST metadata arrays. Check the
-frontend output explicitly when diagnosing a frontend or cache mismatch:
+Move aside the old JS `output/` directory (so `gopurs` does not mistake old
+JavaScript-build `corefn.json` files for `--from-corefn` input), then compile
+directly from `.purs` to a native Go executable:
 
 ```bash
-node --input-type=module <<'NODE'
-import { readFileSync } from "node:fs";
-const module = JSON.parse(readFileSync("output/Main/corefn.json", "utf8"));
-for (const field of ["typeTable", "dataDecls", "classDecls"]) {
-  if (!Array.isArray(module[field])) {
-    throw new Error(`Missing ${field}. Select the typed purs and rebuild output.`);
-  }
-}
-console.log("Typed frontend output verified");
-NODE
-npx gopurs --main Main
-(cd output && go build -o app ./main && ./app) > actual.txt
+mv output output-js-backup
+gopurs --main Main -o app
+./app > actual.txt
 diff -u expected.txt actual.txt
 ```
 
-A matching transcript validates this example. Run your project's tests and
-check errors, resource handling and asynchronous operations for its own FFI.
+`gopurs` automatically:
+
+1. Reads `spago.lock` and `spago.yaml` to discover all workspace and dependency
+   `.purs` sources.
+2. Compiles them in memory via its embedded `mu` frontend.
+3. Reads any `go-dependencies.json` manifests from reachable Go library ports
+   (such as `regexp2` for `gopurs-strings`) and populates `output/go.mod` /
+   `output/go.sum` automatically.
+4. Optimizes with PBO, emits typed Go packages under `output/`, and runs
+   `go build` to produce `./app`.
+
+An empty `diff` confirms identical behavior. For fast iteration going forward:
+
+```bash
+gopurs --dev --watch --main Main -o app
+```
 
 ### Curried record-helper signatures
 
@@ -187,84 +188,76 @@ func MergeImpl(left map[string]any, right map[string]any) map[string]any
 
 Keep the PureScript declaration and the map-copy behavior unchanged. Map
 entries in this polymorphic helper remain opaque values; this is not a general
-conversion of open records into Go structs. `PolyLabels` and `RowUnion` passed
-Release and Dev with both compiler hosts after this signature change, with
-outputs matching the JavaScript frontend reference.
+conversion of open records into Go structs.
 
 ## Current baseline
 
-The `0.1.x` line defines the initial public compatibility contract.
-The compatibility commitments and the `0.x` policy are in
-[publication-scope.md](publication-scope.md).
+The `0.x` line defines the initial public compatibility contract. See
+[publication-scope.md](publication-scope.md) for compatibility commitments and
+supported platforms.
 
 ## Version policy
 
-- Patch releases (`0.1.x`) do not intentionally break documented CLI behavior,
-  exit status, error prefix or documented entry points.
+- Patch releases (`0.y.z`) do not intentionally break documented CLI behavior,
+  exit status, error prefix, or documented entry points.
 - Minor releases may change generated layout, internal caches, FFI details,
-  experimental flags and defaults.
+  experimental flags, and defaults.
 - `1.0.0` is reserved for a stable public contract across minor releases.
-- The version source is `package.json`; the changelog records user-visible
-  changes.
+- The version source is `package.json` (also reported by `gopurs --version`);
+  [`CHANGELOG.md`](../CHANGELOG.md) records user-visible changes.
 
 ## Migrating from a local edge build
 
-A local checkout may contain generated output and caches from a different
-compiler revision. When moving to a release tag:
+When upgrading `gopurs` between versions or moving from a local checkout to a
+release tag:
 
-1. Install the pinned typed compiler fork revision for that release.
-2. Regenerate the typed output with `spago build`.
-3. For a cache or TAST mismatch, move `output/` aside and rebuild. Restore
-   application-managed `go.mod` and `go.sum` into the new output directory
-   before invoking the backend.
-4. Run `gopurs --main <Module>`.
-5. Build the generated application with the supported Go toolchain.
+1. Install the target `gopurs` version (`gopurs --version`).
+2. Align any `gopurs-*` library pins with that release's
+   [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
+3. Run `gopurs --force --main <Module> -o app` (or remove `output/.gopurs-cache`
+   and `output/.mu-cache` for a completely clean rebuild while keeping any
+   custom `output/go.mod` / `output/go.sum`).
 
-If a cache error persists after a clean frontend build, remove
-`output/.gopurs-cache` and rerun. The cache is not a compatibility surface.
+If you use the optional `--from-corefn` external-frontend path, also ensure
+your external `tcorefn` producer matches the release and regenerate
+`output/*/corefn.json` cleanly before invoking `gopurs --from-corefn`.
 
 ## Generated output
 
-Treat generated Go as a build artifact:
+Treat generated Go under `output/` as a build artifact:
 
 - Do not edit it by hand; regenerate it.
-- Do not rely on exact filenames, identifiers or package partitioning beyond
-  the documented entry points.
-- Rebuild it after changing the compiler, `GOPURS_GO_PACKAGES`,
-  `GOPURS_GO_PACKAGE_OVERLAY` or `GOPURS_BUILD_MANIFEST`.
-- Keep `go.mod` and `go.sum` under the normal Go workflow; gopurs preserves
-  external `go.sum` content.
+- Do not rely on exact filenames, identifiers, or package partitioning beyond
+  the documented entry points (`output/main/main.go` and
+  `output/<Module>/main/main.go`).
+- Keep `output/go.mod` and `output/go.sum` under the normal Go workflow when
+  adding custom application Go dependencies; `gopurs` preserves existing
+  requirements, replacements, and `go.sum` entries.
 
 ## Library ports
 
 The `gopurs-*` libraries are separate packages. A compiler release does not
-automatically make every stock PureScript library work. Use the library
-revision associated with the release notes or the repository branch documented
-for that release. The backend reports missing Go FFI in the selected entry-point scope;
-library behavior still needs application tests.
+automatically replace JavaScript FFI in stock PureScript libraries. Use the
+library revisions associated with the release's `bootstrap-sources.json`. With
+`--main`, `gopurs` reports missing Go FFI upfront before publishing output;
+always run your application's tests to exercise FFI behavior.
 
 ## Toolchain pins
 
-Record these with any reproduced build:
+Record these when reporting a bug or reproducing a build:
 
-- gopurs version and source commit;
-- typed `purs` fork revision;
-- Node.js and npm versions for the JavaScript host;
-- Go version used for generated applications;
-- Spago version and package set;
-- the `gopurs-*` library revisions;
-- cache/package-layout settings.
-
-The [bootstrap chain](bootstrap.md) records the compiler-side pins.
+- `gopurs --version` (and source commit if built from source);
+- `go version`;
+- `spago.lock` / `gopurs-*` library revisions;
+- any non-default `GOPURS_*` environment variables.
 
 ## Removing experimental settings
 
-gopurs accepts experimental daemon, resident, Rust and profiling settings.
-They are not required for a normal build. When upgrading:
+`gopurs` accepts experimental daemon, resident, Rust, and profiling settings.
+They are not required for ordinary builds. When upgrading:
 
-- unset `GOPURS_DAEMON`, `GOPURS_RESIDENT` and related variables;
-- prefer the default `release` profile;
-- rebuild the native host with the release tag rather than reusing an older
-  `bin/gopurs-native`;
-- remove stale daemon directories such as `.gopurs-daemon` if they are not in
-  use.
+- unset `GOPURS_DAEMON`, `GOPURS_RESIDENT`, and related variables (use
+  `--watch` instead);
+- prefer the default `release` profile for production and `--dev` for local
+  iteration;
+- remove stale `.gopurs-daemon` directories if present.

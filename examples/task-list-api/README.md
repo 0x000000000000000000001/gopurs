@@ -30,13 +30,11 @@ cd ..
 ./.build/task-list-api
 ```
 
-To regenerate the Go from PureScript, you'll need Node.js, Go, Spago, the matching
-[typed PureScript frontend](../../docs/nix.md#typed-frontend-and-development-shell),
-and a built gopurs compiler with its sibling Go library ports.
-For a fresh checkout, follow the [bootstrap guide](../../docs/bootstrap.md)
-and its [library setup instructions](../../docs/bootstrap.md#native-bootstrap).
-
-From the gopurs repository root:
+To regenerate the Go from PureScript, use either standalone `gopurs` (with
+`spago.lock` / sibling Go library ports populated) or the repository's isolated
+verification script (`node tools/build.mjs`, which manages a clean temporary
+workspace and refreshes the checked-in `output/` snapshot on release builds;
+see [library setup](../../docs/bootstrap.md#native-bootstrap)):
 
 ```sh
 cd examples/task-list-api

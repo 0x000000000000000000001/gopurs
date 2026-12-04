@@ -7,30 +7,30 @@ By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development setup
 
-Requirements:
+Application users only need the standalone `gopurs` binary and Go `1.27+`
+([quickstart](docs/quickstart.md)). For compiler development and running the
+full repository test suites:
 
-- Node.js `24.8.0` (see `.nvmrc`);
-- Go `1.27.0`;
-- the typed PureScript compiler fork on `PATH`;
-- Spago `1.0.x` for application and fixture builds;
-- Git and Bash.
+- Go `1.27.0+` (and Git / Bash);
+- Node.js `24.8.0` (see `.nvmrc`) for the JavaScript host bundle (`bin/gopurs.js`)
+  and Node test runners;
+- Optional: the typed PureScript compiler fork (`GOPURS_PURS`) and Spago `1.0.x`
+  for legacy `--from-corefn` fixture/snapshot suites.
 
-Install the compiler dependencies:
+Install compiler development dependencies and rebuild hosts:
 
 ```bash
-npm ci
+npm ci                                      # Build bin/gopurs.js
+bash tools/bootstrap-selfhosted.sh --install # Self-host bin/gopurs-native (pure Go, 2-stage fixed point)
 ```
 
-The source build downloads the pinned optimizer and `st`/`unsafe-coerce`
-overrides through `spago.lock`. The typed compiler fork and the optional
-`gopurs-*` library checkouts are still separate:
+To fetch the pinned `gopurs-*` Go library checkouts next to this repository:
 
 ```bash
 ./bin/setup --core
 ```
 
-`bin/setup` preserves existing checkouts. It does not install the typed
-compiler.
+`bin/setup` preserves existing checkouts.
 
 ## Checks
 
