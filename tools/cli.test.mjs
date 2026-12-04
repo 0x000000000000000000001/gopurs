@@ -114,6 +114,7 @@ test("CLI reports failures and preserves successful output across backends", asy
     for (const scenario of [
       {
         name: "TAST loading",
+        args: ["--from-corefn", "--main", "Main"],
         prepare: () => rmSync(output, { recursive: true }),
         diagnostic: /output/,
         phase: "cache lookup + freeze",
@@ -169,7 +170,7 @@ test("CLI reports failures and preserves successful output across backends", asy
       await t.test(`${mode.name}: ${scenario.name} exits one with the original diagnostic`, () => {
         reset();
         scenario.prepare();
-        const result = compile();
+        const result = compile(scenario.args);
         assert.equal(result.status, 1, result.stdout + result.stderr);
         assert.equal(result.stdout, "", "diagnostics belong on stderr");
         const errors = result.stderr.split("\n").filter(line => line.startsWith("[gopurs] error: "));

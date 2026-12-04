@@ -511,3 +511,24 @@ export const computeAncestors = (depOffsets) => (depFlat) => (seeds) => {
   }
   return visited;
 };
+
+export const startGoDepsPrewarm = () => () => () => () => 0;
+
+export const waitGoDepsPrewarm = () => () => {};
+
+export const runGoBuild = (outputDir) => (outBin) => (devMode) => () => {
+  try {
+    const absOut = path.resolve(outBin);
+    fs.mkdirSync(path.dirname(absOut), { recursive: true });
+    const args = ["build", "-buildvcs=false", "-pgo=off"];
+    if (devMode) args.push("-gcflags=all=-N -l", "-ldflags=-w");
+    args.push("-o", absOut, "./main");
+    const t0 = Date.now();
+    execFileSync("go", args, { cwd: outputDir, stdio: ["ignore", "pipe", "pipe"] });
+    process.stderr.write(`[gopurs] go build: ${Date.now() - t0} ms\n`);
+    return { ok: true, error: "" };
+  } catch (err) {
+    const detail = (err?.stderr ? String(err.stderr) : String(err?.message ?? err)).trim();
+    return { ok: false, error: "go build failed:\n" + detail };
+  }
+};

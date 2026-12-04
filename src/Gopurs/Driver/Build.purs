@@ -161,7 +161,9 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
           pure m
        , onSkipModule: \_ coreFnModule -> checkedLookup coreFnModule (ModuleCache.lookupBackend cache coreFnModule)
       , onCodegenModule: \env coreFnModule backendMod _ -> do
-          liftEffect (Ref.modify_ (_ + 1) codegenRef)
+          liftEffect do
+            Ref.modify_ (_ + 1) codegenRef
+            ModuleCache.recordOptimizedExports cache (unwrap backendMod.name) backendMod
           when (env.moduleIndex `mod` 100 == 0) $ liftEffect $ Console.error $
             "[gopurs] optimize + emit: module " <> show (env.moduleIndex + 1)
               <> "/" <> show env.moduleCount <> " (" <> unwrap backendMod.name <> ")"
@@ -173,8 +175,26 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
       }
 
   withDagEmitter config.emission emitOne \enqueue -> do
-    let enqueueCached coreFnModule backendMod = enqueue
-           { name: backendMod.name, imports: entryDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
+    let
+      changedList = Set.toUnfoldable cache.changedPrepared :: Array String
+      cachedDeps coreFnModule backendMod =
+        let
+          name = unwrap backendMod.name
+          base = entryDeps coreFnModule backendMod
+        in
+          if Set.member name cache.headerSafe || Array.null changedList then base
+          else
+            let
+              myRank = case Map.lookup name moduleRanks of
+                Just r -> r
+                Nothing -> 0
+              upstreamChanged = Array.mapMaybe
+                (\c -> if rankAllowed myRank c then Just (ModuleName c) else Nothing)
+                changedList
+            in
+              Set.union base (Set.fromFoldable upstreamChanged)
+      enqueueCached coreFnModule backendMod = enqueue
+        { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
     case reusable of
       Just previousBackends -> do
         liftEffect $ Console.error $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"

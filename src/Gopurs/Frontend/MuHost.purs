@@ -5,6 +5,9 @@ module Gopurs.Frontend.MuHost
   , fileExists
   , hasCorefnOutput
   , ensureGoDependencies
+  , startGoDepsPrewarm
+  , waitGoDepsPrewarm
+  , runGoBuild
   , readTextFile
   , readTextFilesPar
   , writeTextFile
@@ -59,6 +62,9 @@ foreign import writeOutputsPar :: String -> Boolean -> Array WriteOutputItem -> 
 foreign import fileExists :: String -> Effect Boolean
 foreign import hasCorefnOutput :: String -> Effect Boolean
 foreign import ensureGoDependencies :: String -> Array String -> Array String -> Effect WriteResult
+foreign import startGoDepsPrewarm :: String -> String -> Boolean -> Effect Int
+foreign import waitGoDepsPrewarm :: Int -> Effect Unit
+foreign import runGoBuild :: String -> String -> Boolean -> Effect WriteResult
 foreign import mkdirAll :: String -> Effect WriteResult
 foreign import packExistingKeys :: String -> Effect (Array String)
 foreign import readPackEntries :: String -> Array String -> Effect (Array ReadFileItem)

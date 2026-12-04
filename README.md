@@ -67,7 +67,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
-**Written in PureScript (self-compiled to Go). On par with [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
+**Written in PureScript (self-compiled to Go). Faster in `--dev` and on par in release with [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg">

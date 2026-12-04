@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unsafe"
 )
@@ -1176,8 +1177,8 @@ type NativePtrMemo struct {
 
 func NewNativePtrMemo(capHint int64) *NativePtrMemo {
 	c := int(capHint)
-	if c < 16 {
-		c = 16
+	if c <= 8 {
+		return &NativePtrMemo{byPtr: make(map[unsafe.Pointer]gopurs_runtime.Value)}
 	}
 	return &NativePtrMemo{byPtr: make(map[unsafe.Pointer]gopurs_runtime.Value, c)}
 }
@@ -1616,4 +1617,245 @@ func ComputeAncestors(depOffsets []int64, depFlat []int64, seeds []int64) []bool
 		}
 	}
 	return visited
+}
+
+var (
+	goPrewarmMu     sync.Mutex
+	goPrewarmNextID int64 = 1
+	goPrewarmDone         = map[int64]chan struct{}{}
+)
+
+var runtimeCoreStdPkgs = []string{
+	"bytes", "context", "encoding/binary", "math", "math/bits",
+	"reflect", "runtime", "slices", "sort", "strconv",
+	"strings", "sync", "sync/atomic", "unicode/utf8",
+}
+
+func scanGoFileImports(path string, out map[string]struct{}) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lines := strings.Split(string(data), "\n")
+	for _, rawLine := range lines {
+		t := strings.TrimSpace(rawLine)
+		if t == "" {
+			continue
+		}
+		if t == "//go:build ignore" || t == "// +build ignore" {
+			return
+		}
+		if !strings.HasPrefix(t, "//") {
+			break
+		}
+	}
+	inBlock := false
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
+		if idx := strings.Index(line, "//"); idx >= 0 {
+			line = strings.TrimSpace(line[:idx])
+		}
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "import (") {
+			inBlock = true
+			continue
+		}
+		if inBlock && line == ")" {
+			inBlock = false
+			continue
+		}
+		if !inBlock && !strings.HasPrefix(line, "import ") {
+			continue
+		}
+		q1 := strings.IndexByte(line, '"')
+		if q1 < 0 {
+			continue
+		}
+		rest := line[q1+1:]
+		q2 := strings.IndexByte(rest, '"')
+		if q2 <= 0 {
+			continue
+		}
+		out[rest[:q2]] = struct{}{}
+	}
+}
+
+func scanGoDirImports(dir string, out map[string]struct{}) {
+	if dir == "" {
+		return
+	}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == ".git" || name == "output" || name == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+			scanGoFileImports(p, out)
+		}
+		return nil
+	})
+}
+
+func discoverLocalSpagoPackageDirs() []string {
+	data, err := os.ReadFile("spago.yaml")
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if !strings.HasPrefix(line, "path:") {
+			continue
+		}
+		val := strings.TrimSpace(strings.TrimPrefix(line, "path:"))
+		val = strings.Trim(val, "\"'")
+		if val != "" {
+			dirs = append(dirs, filepath.Join(val, "src"))
+		}
+	}
+	return dirs
+}
+
+func isAllowedPrewarmPkg(imp string, allowedMods map[string]string, allowStd bool) bool {
+	if imp == "" || imp == "C" || imp == "unsafe" || strings.HasPrefix(imp, "gopurs/") || strings.HasPrefix(imp, ".") {
+		return false
+	}
+	firstSeg := imp
+	if slash := strings.IndexByte(imp, '/'); slash >= 0 {
+		firstSeg = imp[:slash]
+	}
+	if !strings.ContainsRune(firstSeg, '.') {
+		// Pure Go standard library package (exclude internal/vendor).
+		return allowStd && !strings.HasPrefix(imp, "internal/") && !strings.HasPrefix(imp, "vendor/")
+	}
+	for mod := range allowedMods {
+		if imp == mod || strings.HasPrefix(imp, mod+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// StartGoDepsPrewarm launches a one-shot background `go build` of external & stdlib
+// packages into the caller's active GOCACHE on cold builds (when output/main/main.go
+// does not yet exist) so they overlap with mu + PBO + Go codegen.
+func StartGoDepsPrewarm(outputDir string, ffiDir string, devMode bool) int64 {
+	if _, err := os.Stat(filepath.Join(outputDir, "main", "main.go")); err == nil {
+		return 0
+	}
+	modBytes, err := os.ReadFile(filepath.Join(outputDir, "go.mod"))
+	if err != nil {
+		return 0
+	}
+	allowedMods := parseGoModRequires(string(modBytes))
+	directImps := make(map[string]struct{}, 64)
+	for _, p := range runtimeCoreStdPkgs {
+		directImps[p] = struct{}{}
+	}
+	scanGoDirImports(ffiDir, directImps)
+	scanGoDirImports("src", directImps)
+	scanGoDirImports("test", directImps)
+	pkgSet := make(map[string]struct{}, len(directImps)+32)
+	for imp := range directImps {
+		if isAllowedPrewarmPkg(imp, allowedMods, true) {
+			pkgSet[imp] = struct{}{}
+		}
+	}
+	// Scan local spago package dirs only for third-party modules pinned in go.mod
+	// so unused stdlib packages from optional packages are not compiled on small apps.
+	if len(allowedMods) > 0 {
+		depImps := make(map[string]struct{}, 64)
+		for _, srcDir := range discoverLocalSpagoPackageDirs() {
+			scanGoDirImports(srcDir, depImps)
+		}
+		for imp := range depImps {
+			if isAllowedPrewarmPkg(imp, allowedMods, false) {
+				pkgSet[imp] = struct{}{}
+			}
+		}
+	}
+	if len(pkgSet) == 0 {
+		return 0
+	}
+	pkgs := make([]string, 0, len(pkgSet))
+	for imp := range pkgSet {
+		pkgs = append(pkgs, imp)
+	}
+	sort.Strings(pkgs)
+	pWorkers := "6"
+	if len(pkgs) > 20 {
+		pWorkers = "4"
+	}
+	args := []string{"build", "-buildvcs=false", "-pgo=off", "-p=" + pWorkers}
+	if devMode {
+		args = append(args, "-gcflags=all=-N -l")
+	}
+	args = append(args, pkgs...)
+	cmd := exec.Command("go", args...)
+	cmd.Dir = outputDir
+	if err := cmd.Start(); err != nil {
+		return 0
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	goPrewarmMu.Lock()
+	tok := goPrewarmNextID
+	goPrewarmNextID++
+	goPrewarmDone[tok] = done
+	goPrewarmMu.Unlock()
+	return tok
+}
+
+func WaitGoDepsPrewarm(tok int64) {
+	if tok <= 0 {
+		return
+	}
+	goPrewarmMu.Lock()
+	done, ok := goPrewarmDone[tok]
+	if ok {
+		delete(goPrewarmDone, tok)
+	}
+	goPrewarmMu.Unlock()
+	if ok && done != nil {
+		<-done
+	}
+}
+
+func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
+	absOut, err := filepath.Abs(outBin)
+	if err != nil {
+		return WriteResult{Ok: false, Error: "invalid output binary path: " + err.Error()}
+	}
+	if mkErr := os.MkdirAll(filepath.Dir(absOut), 0o755); mkErr != nil {
+		return WriteResult{Ok: false, Error: "failed to create output binary directory: " + mkErr.Error()}
+	}
+	args := []string{"build", "-buildvcs=false", "-pgo=off"}
+	if devMode {
+		args = append(args, "-gcflags=all=-N -l", "-ldflags=-w")
+	}
+	args = append(args, "-o", absOut, "./main")
+	t0 := time.Now()
+	cmd := exec.Command("go", args...)
+	cmd.Dir = outputDir
+	out, runErr := cmd.CombinedOutput()
+	fmt.Fprintf(os.Stderr, "[gopurs] go build: %d ms\n", time.Since(t0).Milliseconds())
+	if runErr != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = runErr.Error()
+		}
+		return WriteResult{Ok: false, Error: "go build failed:\n" + msg}
+	}
+	return WriteResult{Ok: true, Error: ""}
 }

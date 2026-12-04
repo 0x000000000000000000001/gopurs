@@ -1,4 +1,4 @@
-module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
+module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, recordOptimizedExports, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
 
 import Prelude
 
@@ -53,7 +53,7 @@ import PureScript.Backend.Optimizer.Analysis (BackendAnalysis)
 import PureScript.Backend.Optimizer.Convert (BackendImplementations, BackendModule, ExternLookup(..))
 import PureScript.Backend.Optimizer.CoreFn (Ann, Ident(..), Module(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Observation as Observation
-import PureScript.Backend.Optimizer.Semantics (EvalRef(..), ExternImpl, InlineDirectiveMap)
+import PureScript.Backend.Optimizer.Semantics (EvalRef(..), ExternImpl, InlineAccessor(..), InlineDirective(..), InlineDirectiveMap)
 
 type Part = { codec :: String, object :: { sha256 :: String, bytes :: Number } }
 type Keys = { prepared :: String, optimizerEnvironment :: String, callerDemands :: String }
@@ -92,6 +92,10 @@ type ModuleCache =
   , priorPartTexts :: Map String (Map String String)
   , reused :: Ref.Ref (Map String Cache.ReusedMemo)
   , cleanWorkers :: Ref.Ref (Set String)
+  , changedPrepared :: Set String
+  , unchangedPboExports :: Ref.Ref (Set String)
+  , stubbedDynamic :: Ref.Ref (Set String)
+  , preEncodedExports :: Ref.Ref (Map String { implText :: String, implHash :: String, dirText :: String, dirHash :: String })
   , devMode :: Boolean
   }
 
@@ -212,7 +216,10 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
   priorDigests <- liftEffect (Ref.new Map.empty)
   reusedMemos <- liftEffect (Ref.new Map.empty)
   cleanWorkers <- liftEffect (Ref.new Set.empty)
-  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos, cleanWorkers, devMode: prepared.devMode }
+  unchangedPboExports <- liftEffect (Ref.new Set.empty)
+  stubbedDynamic <- liftEffect (Ref.new Set.empty)
+  preEncodedExports <- liftEffect (Ref.new Map.empty)
+  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos, cleanWorkers, changedPrepared, unchangedPboExports, stubbedDynamic, preEncodedExports, devMode: prepared.devMode }
 
   where
   add acc (Tuple name preparedKey) =
@@ -450,6 +457,75 @@ lookupBackendWithReads cache mod view = lookupBackendIn cache mod (Just view)
 captureReads :: ModuleCache -> Module Ann -> Observation.Reads -> Aff Unit
 captureReads cache (Module m) reads = liftEffect (Ref.modify_ (Map.insert (unwrap m.name) reads) cache.reads)
 
+-- In --dev mode, Convert.purs skips cross-module lookupImpl for any binding
+-- marked `$gopurs$devOpaque = InlineNever` in backend.directives. Filtering
+-- them out of 1.json avoids serializing ~85% of ASTs and keeps 1.json digests
+-- invariant to body edits of opaque functions.
+devFilteredImplementations :: Boolean -> BackendModule -> BackendImplementations
+devFilteredImplementations devMode backend
+  | not devMode = backend.implementations
+  | otherwise = Map.filterKeys isExposed backend.implementations
+  where
+  isExposed qual = case Map.lookup (EvalExtern qual) backend.directives of
+    Just dirs -> Map.lookup (InlineProp "$gopurs$devOpaque") dirs /= Just InlineNever
+    Nothing -> true
+
+-- Pre-encode 1.json & 2.json right after an incremental module finishes PBO.
+-- When both digests match the prior build, downstream readers whose read-owners
+-- are all headerSafe or unchangedPboExports can skip decoding 0.json completely.
+recordOptimizedExports :: ModuleCache -> String -> BackendModule -> Effect Unit
+recordOptimizedExports cache name backend = case Map.lookup name cache.candidates of
+  Nothing -> pure unit
+  Just old -> do
+    implText <- Wire.writeV2 (devFilteredImplementations cache.devMode backend)
+    dirText <- Wire.writeV2 backend.directives
+    let
+      implHash = Wire.hash implText
+      dirHash = Wire.hash dirText
+    Ref.modify_ (Map.insert name { implText, implHash, dirText, dirHash }) cache.preEncodedExports
+    case Array.index old.parts 1, Array.index old.parts 2 of
+      Just p1, Just p2 | p1.object.sha256 == implHash && p2.object.sha256 == dirHash ->
+        Ref.modify_ (Set.insert name) cache.unchangedPboExports
+      _, _ -> pure unit
+
+lookupHeaderForce :: ModuleCache -> Module Ann -> Aff (Maybe BackendModule)
+lookupHeaderForce cache (Module m) = do
+  let name = unwrap m.name
+  implementations <- if cache.lazyContributions then pure (Just Map.empty) else readImplementations cache name
+  directives <- readHeaderDirectives cache name
+  workers <- if cache.lazyContributions then pure (Just Map.empty) else readWorkers cache name
+  case implementations, directives, workers of
+    Just impls, Just dirs, Just _ -> do
+      let owned =
+            Array.all (\(Qualified mn _) -> mn == Just m.name) (Map.keys impls # Array.fromFoldable)
+              && Array.all (case _ of
+                EvalExtern (Qualified mn _) -> mn == Just m.name
+                _ -> false) (Map.keys dirs # Array.fromFoldable)
+      if not owned then pure Nothing
+      else do
+        let
+          stub =
+            { name: m.name
+            , comments: []
+            , imports: Set.empty
+            , dataTypes: Map.empty
+            , bindings: []
+            , exports: Set.empty
+            , reExports: Set.empty
+            , dataDecls: []
+            , classDecls: []
+            , foreign: m.foreign
+            , implementations: impls
+            , directives: dirs
+            }
+        liftEffect do
+          Ref.modify_ (Set.insert name) cache.restoredPBO
+          Ref.modify_ (Set.insert name) cache.unchangedPboExports
+          Ref.modify_ (Set.insert name) cache.stubbedDynamic
+          Ref.modify_ (Map.delete name) cache.invalidations
+        pure (Just stub)
+    _, _, _ -> pure Nothing
+
 lookupBackendIn :: ModuleCache -> Module Ann -> Maybe Observation.View -> Aff (Maybe BackendModule)
 lookupBackendIn cache coreFnModule@(Module m) view = do
   let name = unwrap m.name
@@ -467,6 +543,18 @@ lookupBackendIn cache coreFnModule@(Module m) view = do
           Ref.modify_ (Map.delete name) cache.invalidations
         pure (Just backend)
       Nothing -> lookupHeader cache coreFnModule
+  else if sameFfi && cache.sameContext && reason == "optimizer-prefix" && preparedMatches cache name keys then do
+    unchanged <- liftEffect (Ref.read cache.unchangedPboExports)
+    let
+      allOwnersUnchanged = case Map.lookup name cache.schedulingReads of
+        Just owners -> Array.all (\o -> o == name || Set.member o cache.headerSafe || Set.member o unchanged) owners
+        Nothing -> false
+    if allOwnersUnchanged then do
+      mbStub <- lookupHeaderForce cache coreFnModule
+      case mbStub of
+        Just stub -> pure (Just stub)
+        Nothing -> lookupBackendFromDisk cache coreFnModule view
+    else lookupBackendFromDisk cache coreFnModule view
   else lookupBackendFromDisk cache coreFnModule view
 
 lookupBackendFromDisk :: ModuleCache -> Module Ann -> Maybe Observation.View -> Aff (Maybe BackendModule)
@@ -834,14 +922,17 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
   keys <- keysFor cache name
   let ffiDigest = ffiDigestFor cache.ffiDigests name
   cleanW <- liftEffect (Ref.read cache.cleanWorkers)
+  isDynamicStub <- liftEffect (Set.member name <$> Ref.read cache.stubbedDynamic)
   cacheMetaFast <- if optimizedCached then Just <$> cache.metadata else pure Nothing
   let
     ownerClean owner = not (Map.member owner cache.keys) || Set.member owner cache.headerSafe || Set.member owner cleanW
+    allChangedClean = not (Set.isEmpty cache.changedPrepared)
+      && Array.all (\c -> Set.member c cleanW) (Set.toUnfoldable cache.changedPrepared :: Array String)
     workersProvenClean = optimizedCached && preparedMatches cache name keys && ffiMatches cache name && cache.sameContext
       && (case Map.lookup name cache.candidates, cacheMetaFast of
             Just old, Just meta -> old.metadata == Just meta
             _, _ -> false)
-      && Array.all ownerClean (Set.toUnfoldable (CodeGen.workerOwners backend) :: Array String)
+      && (if isDynamicStub then allChangedClean else Array.all ownerClean (Set.toUnfoldable (CodeGen.workerOwners backend) :: Array String))
   if optimizedCached && preparedMatches cache name keys && (Set.member name cache.headerSafe || workersProvenClean) then do
     old <- case Map.lookup name cache.candidates of
       Nothing -> throwError (error "Lost module cache candidate")
@@ -915,7 +1006,7 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
       writeStagedModuleFile cache name "reads.json" readsText
       parts <- liftEffect $ sequence
         [ Wire.writeV2 ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: mbObs } :: CachedBackend)
-        , Wire.writeV2 backend.implementations
+        , Wire.writeV2 (devFilteredImplementations cache.devMode backend)
         , Wire.writeV2 backend.directives
         ]
       digests <- traverse (\(Tuple i text) -> writeStagedModuleFile cache name (show i <> ".json") text $> Wire.hash text)
@@ -940,6 +1031,15 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
       writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
     pure { functions, workers: "", deferred: false }
   else do
+    -- If this was a dynamic header stub whose upstream changed worker signatures,
+    -- materialize its real BackendModule from 0.json before running CodeGen.
+    fullBackend <-
+      if isDynamicStub then do
+        entry <- readBodyEntry cache coreFnModule
+        case entry of
+          Just saved -> pure (saved.body { implementations = backend.implementations, directives = backend.directives })
+          Nothing -> throwError (error ("incremental cache: missing cached body for dynamic stub: " <> name))
+      else pure backend
     -- An unsafe cached module keeps the previous emitter-environment proof:
     -- copy its PBO parts, then compare the full environment below.
     digests <- if optimizedCached then do
@@ -966,16 +1066,27 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
         readsText = if Array.null owners then "" else String.joinWith "\n" owners <> "\n"
       writeStagedModuleFile cache name "reads.json" readsText
       publishBindingCapsule cache name owned
-      parts <- liftEffect $ sequence
-            [ Wire.writeV2 ({ body: backend { implementations = Map.empty, directives = Map.empty }, reads: Map.lookup name observations } :: CachedBackend)
-            , Wire.writeV2 backend.implementations
-            , Wire.writeV2 backend.directives
-            ]
+      preEncoded <- liftEffect do
+        m <- Ref.read cache.preEncodedExports
+        Ref.modify_ (Map.delete name) cache.preEncodedExports
+        pure (Map.lookup name m)
+      bodyText <- liftEffect (Wire.writeV2 ({ body: fullBackend { implementations = Map.empty, directives = Map.empty }, reads: Map.lookup name observations } :: CachedBackend))
+      Tuple implPair dirPair <- case preEncoded of
+        Just pre -> pure (Tuple (Tuple pre.implText pre.implHash) (Tuple pre.dirText pre.dirHash))
+        Nothing -> liftEffect do
+          it <- Wire.writeV2 (devFilteredImplementations cache.devMode fullBackend)
+          dt <- Wire.writeV2 fullBackend.directives
+          pure (Tuple (Tuple it (Wire.hash it)) (Tuple dt (Wire.hash dt)))
       liftEffect (Ref.modify_ (Map.delete name) cache.reads)
-      traverse (\(Tuple i text) -> writeStagedModuleFile cache name (show i <> ".json") text $> Wire.hash text)
-        (Array.mapWithIndex Tuple parts)
+      let
+        Tuple implText implHash = implPair
+        Tuple dirText dirHash = dirPair
+      writeStagedModuleFile cache name "0.json" bodyText
+      writeStagedModuleFile cache name "1.json" implText
+      writeStagedModuleFile cache name "2.json" dirText
+      pure [ Wire.hash bodyText, implHash, dirHash ]
     available <- case resolver of
-      Just resolve -> resolve backend
+      Just resolve -> resolve fullBackend
       Nothing -> pure metadata.globalFunctions
     let
       demandedTypesFor demandKeys =
@@ -999,13 +1110,13 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
         ensureParts cache name [ "module", "ffi", "3" ]
         let goName = String.replaceAll (Pattern ".") (Replacement "_") name
         linkOrCopy (prior cache name <> "module.go") (cache.session.output <> "/purescript/" <> goName <> ".go")
-        unless (Map.isEmpty backend.foreign) $
+        unless (Map.isEmpty fullBackend.foreign) $
           linkOrCopy (prior cache name <> "ffi.go") (cache.session.output <> "/purescript/" <> goName <> "_ffi.go")
         linkOrCopy (prior cache name <> "3.json") (directory <> "3.json")
         liftEffect (Ref.modify_ (_ + 1) cache.restored)
         pure result
-      inputWorkers = CodeGen.workerInputs available backend
-      inputDemands = CodeGen.globalTypeDemands backend
+      inputWorkers = CodeGen.workerInputs available fullBackend
+      inputDemands = CodeGen.globalTypeDemands fullBackend
     -- A key in this domain is committed only after checking containment below.
     -- Equal backend/metadata/compiler inputs reproduce the same transformations;
     -- all their imported signatures are then covered by this conservative view.
@@ -1015,7 +1126,7 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     Tuple emitterEnvironment result <- case early of
       Just previous -> Tuple inputEnvironment <$> restore previous
       Nothing -> do
-        let transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) backend
+        let transformed = CodeGen.prepareModuleWithProfile cache.devMode (metadata { globalFunctions = available }) fullBackend
         let combinedDemands = Set.union inputDemands (CodeGen.globalTypeDemands transformed.module)
         liftEffect $ for_ cache.metadataDemands \record ->
           record combinedDemands
@@ -1034,7 +1145,7 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
         emitted <- case late of
           Just previous -> restore previous
           Nothing -> do
-            functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule backend preparedModule
+            functions <- Output.emitPreparedModuleForProfile cache.devMode cache.session.output ffi metadata coreFnModule fullBackend preparedModule
             text <- liftEffect (Wire.writeV2 functions)
             writeStagedModuleFile cache name "3.json" text
             pure { functions, workers: Wire.hash text }
@@ -1043,7 +1154,7 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
     writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
     liftEffect do
-      Ref.modify_ (Map.insert name backend) cache.backends
+      Ref.modify_ (Map.insert name fullBackend) cache.backends
       case Map.lookup name cache.candidates >>= \old -> Array.index old.parts 3 of
         Just part | part.object.sha256 == result.workers ->
           Ref.modify_ (Set.insert name) cache.cleanWorkers

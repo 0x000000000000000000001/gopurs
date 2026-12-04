@@ -2,6 +2,7 @@ module Gopurs.Driver.Config (CompilerConfig, readConfig) where
 
 import Prelude
 
+import Control.Alt ((<|>))
 import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -41,6 +42,7 @@ type CompilerConfig =
   , strictWarnings :: Boolean
   , memoryTast :: Boolean
   , watchMode :: Boolean
+  , buildBinary :: Maybe String
   }
 
 readConfig :: Effect CompilerConfig
@@ -64,6 +66,11 @@ readConfig = do
         (collectOptionValues "--censor-codes" argv)
     strictWarnings = Array.elem "--strict" argv
     watchMode = Array.elem "--watch" argv
+    outBinOpt = firstOptionValue "-o" argv <|> firstOptionValue "--out" argv
+    buildBinary =
+      case outBinOpt of
+        Just path -> Just path
+        Nothing -> if Array.elem "--build" argv then Just "output/app" else Nothing
   -- Autonomous mode is the default in Spago projects whenever no pre-generated
   -- `output/*/corefn.json` is present (and `--from-corefn` is not requested).
   autoSpago <-
@@ -115,6 +122,7 @@ readConfig = do
     , strictWarnings
     , memoryTast
     , watchMode
+    , buildBinary
     }
 
 collectOptionValues :: String -> Array String -> Array String

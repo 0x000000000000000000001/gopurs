@@ -32,7 +32,7 @@ import Data.Set as Set
 import Data.String.CodeUnits as CU
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple (Tuple(..), fst)
-import Effect (Effect)
+import Effect (Effect, forE)
 import Gopurs.Cache.TypeMemo as TypeMemo
 import Gopurs.GoAst (GoType(..))
 import Gopurs.GoSymbol (GoReference(..))
@@ -309,18 +309,24 @@ encodeArrayWith :: forall a. EncodeContext -> (EncodeContext -> a -> Effect Int)
 encodeArrayWith ctx encElem values = do
   let n = Array.length values
   if n == 0 then encArray ctx.enc []
+  else if n == 1 then case Array.index values 0 of
+    Just v0 -> do
+      id0 <- encElem ctx v0
+      encArray ctx.enc [ id0 ]
+    Nothing -> encArray ctx.enc []
+  else if n == 2 then case Array.index values 0, Array.index values 1 of
+    Just v0, Just v1 -> do
+      id0 <- encElem ctx v0
+      id1 <- encElem ctx v1
+      encArray ctx.enc [ id0, id1 ]
+    _, _ -> encArray ctx.enc []
   else do
     arr <- STGlobal.toEffect STArray.new
-    let
-      loop i =
-        if i >= n then pure unit
-        else case Array.index values i of
-          Just v -> do
-            id <- encElem ctx v
-            void (STGlobal.toEffect (STArray.push id arr))
-            loop (i + 1)
-          Nothing -> pure unit
-    loop 0
+    forE 0 n \i -> case Array.index values i of
+      Just v -> do
+        id <- encElem ctx v
+        void (STGlobal.toEffect (STArray.push id arr))
+      Nothing -> pure unit
     encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
     encArray ctx.enc encoded
 

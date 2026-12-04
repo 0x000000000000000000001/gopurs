@@ -31,6 +31,7 @@ import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithOptionsForP
 import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithMemoryForProfile, publishPersistent)
 import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
+import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Driver.Manifest as Manifest
 import Gopurs.Preparation (mapPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
@@ -110,21 +111,52 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
     Nothing -> liftEffect (Metrics.setMemProfileRate 0)
     Just _ -> pure unit
 
-  -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
-  -- directly in memory before opening the backend build-cache session.
-  bracket
-    (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
-    (\mbMemory -> for_ mbMemory _.cancelBackground)
-    \mbMemory -> do
-      compileWithMemory config cacheRef backends ffiDigestsRef mbMemory
-      for_ mbMemory _.awaitBackground
+  -- When `--build` / `-o <bin>` is requested on a cold output dir, start
+  -- compiling external & stdlib Go packages into the active GOCACHE in
+  -- parallel with `mu + PBO + Go codegen` (zero daemon, 100% reproducible).
+  let
+    startPrewarm = case config.buildBinary of
+      Just _ -> liftEffect (MuHost.startGoDepsPrewarm "output" (fromMaybe "" config.ffiDirectory) config.devMode)
+      Nothing -> pure 0
+  bracket startPrewarm (\tok -> liftEffect (MuHost.waitGoDepsPrewarm tok)) \prewarmTok -> do
+    goBuildFiberRef <- liftEffect (Ref.new (Nothing :: Maybe (Fiber { ok :: Boolean, error :: String })))
+    -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
+    -- directly in memory before opening the backend build-cache session.
+    bracket
+      (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
+      (\mbMemory -> for_ mbMemory _.cancelBackground)
+      \mbMemory -> do
+        compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory
+        for_ mbMemory _.awaitBackground
+    mbBuildFiber <- liftEffect (Ref.read goBuildFiberRef)
+    case mbBuildFiber of
+      Just fiber -> do
+        res <- joinFiber fiber
+        when (not res.ok) $ throwError (error res.error)
+      Nothing -> pure unit
 
   case config.allocationProfile of
     Just path -> liftEffect (Cache.writeAllocProfile path)
     Nothing -> pure unit
 
-compileWithMemory :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Maybe MemoryTast -> Aff Unit
-compileWithMemory config cacheRef backends ffiDigestsRef mbMemory = do
+compileWithMemory
+  :: CompilerConfig
+  -> Int
+  -> Ref.Ref (Maybe (Fiber { ok :: Boolean, error :: String }))
+  -> Ref.Ref (Maybe PreparedCache)
+  -> Ref.Ref (Map.Map String BackendModule)
+  -> Ref.Ref (Map.Map String String)
+  -> Maybe MemoryTast
+  -> Aff Unit
+compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory = do
+  let
+    launchGoBuild = case config.buildBinary of
+      Nothing -> pure unit
+      Just outBin -> do
+        fiber <- forkAff do
+          liftEffect (MuHost.waitGoDepsPrewarm prewarmTok)
+          liftEffect (MuHost.runGoBuild "output" outBin config.devMode)
+        liftEffect (Ref.write (Just fiber) goBuildFiberRef)
   -- Directive diagnostics are inexpensive and retain their normal behavior on
   -- hits too. Other semantic diagnostics conservatively disable reuse.
   loadedDirectives <- loadDirectives
@@ -136,6 +168,7 @@ compileWithMemory config cacheRef backends ffiDigestsRef mbMemory = do
   BuildCache.withSession config preload \session projected -> do
     if session.status == "hit" then do
       for_ mbMemory _.awaitGoDeps
+      launchGoBuild
       -- Another process may have published this generation while the resident
       -- was idle. Its unkeyed memory must not be paired with these disk keys.
       liftEffect do
@@ -297,6 +330,10 @@ compileWithMemory config cacheRef backends ffiDigestsRef mbMemory = do
           Metrics.measure "module cache flush" \_ -> drainWrites
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
+          -- `output/` is now committed on disk; launch `go build` immediately so
+          -- cache metadata joins, `ffi digests write`, `cache close`, and `prev-sources.pack`
+          -- all overlap with Go compilation and linking.
+          launchGoBuild
           when config.buildManifest $ do
             case coldMetaFiber of
               Just fiber -> void (joinFiber fiber)

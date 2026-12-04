@@ -14,7 +14,6 @@ import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.FunctorWithIndex (mapWithIndex)
 import Data.List (List(..), (:))
-import Data.List as List
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
@@ -32,7 +31,9 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(.
 
 type DeclKey = Tuple String String
 
-type DeclTarget = { modName :: String, ident :: String }
+data TargetList
+  = TNil
+  | TCons String String TargetList
 
 type TreeShakeResult =
   { modules :: List (Module Ann)
@@ -45,9 +46,9 @@ type TreeShakeResult =
 type ModuleGraph =
   { modName :: String
   , declCount :: Int
-  , refs :: Map String (Array DeclTarget)
-  , peers :: Map String (Array DeclTarget)
-  , reExports :: Map String DeclTarget
+  , refs :: Map String TargetList
+  , peers :: Map String TargetList
+  , reExports :: Map String String
   }
 
 type GraphIndex =
@@ -111,24 +112,21 @@ finishPrune mainModule ffiTexts modules modArray modGraphs =
       { modules: Map.empty, totalDecls: 0 }
       modGraphs
     ffiTokens = Set.fromFoldable (Array.concatMap extractFfiGoTokens ffiTexts)
-    ffiRoots =
-      if Set.isEmpty ffiTokens then []
-      else resolveFfiTokens ffiTokens modArray
-    toTarget (Tuple modName ident) = { modName, ident }
     hasKnown modName ident = case Map.lookup modName indexed.modules of
       Just mg -> Map.member ident mg.refs || Map.member ident mg.reExports
       Nothing -> false
-    seedArray =
-      ([ toTarget (Tuple mainModule "main") ]
-        <> Array.mapMaybe
-            (\k@(Tuple m i) -> if hasKnown m i then Just (toTarget k) else Nothing)
-            reservedRoots
-        <> ffiRoots)
-    seedList = List.fromFoldable seedArray
-    initialEntries = foldl
-      (\acc t -> addModIdent acc t.modName t.ident)
-      Map.empty
-      seedArray
+    seeds0 =
+      if Set.isEmpty ffiTokens then TNil
+      else resolveFfiTokens ffiTokens modArray TNil
+    seeds1 = foldl
+      (\acc (Tuple m i) -> if hasKnown m i then TCons m i acc else acc)
+      seeds0
+      reservedRoots
+    seedList = TCons mainModule "main" seeds1
+    collectSeedEntries acc = case _ of
+      TNil -> acc
+      TCons m i rest -> collectSeedEntries (addModIdent acc m i) rest
+    initialEntries = collectSeedEntries Map.empty seedList
     { liveByModule, entryRoots } = bfsGraph indexed Map.empty Map.empty initialEntries seedList
     prunedModules = map
       (\mod@(Module m) ->
@@ -192,11 +190,7 @@ buildModuleGraph (Module m) =
     modName = unwrap m.name
     reExports = foldl
       (\acc (ReExport origMod ident) ->
-        let
-          identStr = unwrap ident
-          origModStr = unwrap origMod
-        in
-          Map.insert identStr { modName: origModStr, ident: identStr } acc)
+        Map.insert (unwrap ident) (unwrap origMod) acc)
       Map.empty
       m.reExports
     localNames = foldl collectDeclNames (Map.keys reExports) m.decls
@@ -217,7 +211,7 @@ buildModuleGraph (Module m) =
     NonRec (Binding _ ident expr) ->
       let
         name = unwrap ident
-        targets = Array.fromFoldable (collectExprTargets modName localNames expr Nil)
+        targets = collectExprTargets modName localNames expr TNil
       in
         { refs: Map.insert name targets acc.refs
         , peers: acc.peers
@@ -225,13 +219,13 @@ buildModuleGraph (Module m) =
         }
     Rec bs ->
       let
-        targets = map (\(Binding _ ident _) -> { modName, ident: unwrap ident }) bs
+        targets = foldl (\tl (Binding _ ident _) -> TCons modName (unwrap ident) tl) TNil bs
       in
         foldl
           (\st (Binding _ ident expr) ->
             let
               name = unwrap ident
-              exprTargets = Array.fromFoldable (collectExprTargets modName localNames expr Nil)
+              exprTargets = collectExprTargets modName localNames expr TNil
             in
               { refs: Map.insert name exprTargets st.refs
               , peers: Map.insert name targets st.peers
@@ -240,11 +234,11 @@ buildModuleGraph (Module m) =
           acc
           bs
 
-collectExprTargets :: String -> Set String -> Expr Ann -> List DeclTarget -> List DeclTarget
+collectExprTargets :: String -> Set String -> Expr Ann -> TargetList -> TargetList
 collectExprTargets curMod localNames = goExpr
   where
   addLocal ident acc =
-    if Set.member ident localNames then { modName: curMod, ident } : acc else acc
+    if Set.member ident localNames then TCons curMod ident acc else acc
 
   goExpr expr acc = case expr of
     ExprVar _ (Qualified Nothing ident) -> addLocal (unwrap ident) acc
@@ -252,7 +246,7 @@ collectExprTargets curMod localNames = goExpr
       let targetMod = unwrap m
       in if targetMod == curMod
         then addLocal (unwrap ident) acc
-        else { modName: targetMod, ident: unwrap ident } : acc
+        else TCons targetMod (unwrap ident) acc
     ExprLit _ lit -> case lit of
       LitArray es -> foldl (\a e -> goExpr e a) acc es
       LitRecord ps -> foldl (\a (Prop _ e) -> goExpr e a) acc ps
@@ -292,7 +286,7 @@ collectExprTargets curMod localNames = goExpr
             let targetMod = unwrap m
             in if targetMod == curMod
               then addLocal (unwrap ctorIdent) acc
-              else { modName: targetMod, ident: unwrap ctorIdent } : acc
+              else TCons targetMod (unwrap ctorIdent) acc
       in
         foldl goBinder acc' bs
 
@@ -301,57 +295,64 @@ bfsGraph
   -> Map String (Set String)
   -> Map String (Set String)
   -> Map String (Set String)
-  -> List DeclTarget
+  -> TargetList
   -> { liveByModule :: Map String (Set String), entryRoots :: Map String (Set String) }
 bfsGraph idx = go
   where
-  go _ live entries Nil = { liveByModule: live, entryRoots: entries }
-  go visited live entries (t : rest)
-    | isVisited visited t.modName t.ident = go visited live entries rest
+  go _ live entries TNil = { liveByModule: live, entryRoots: entries }
+  go visited live entries (TCons curMod curIdent rest)
+    | isVisited visited curMod curIdent = go visited live entries rest
     | otherwise =
         let
-          curMod = t.modName
-          visited' = addModIdent visited curMod t.ident
+          visited' = addModIdent visited curMod curIdent
         in
           case Map.lookup curMod idx.modules of
             Nothing -> go visited' live entries rest
             Just curMg ->
               let
-                Tuple entries1 rest1 = case Map.lookup t.ident curMg.reExports of
-                  Just target ->
+                Tuple entries1 rest1 = case Map.lookup curIdent curMg.reExports of
+                  Just origMod ->
                     let
-                      e' = if target.modName /= curMod then addModIdent entries target.modName target.ident else entries
-                      q' = if isVisited visited' target.modName target.ident then rest else target : rest
+                      e' = if origMod /= curMod then addModIdent entries origMod curIdent else entries
+                      q' = if isVisited visited' origMod curIdent then rest else TCons origMod curIdent rest
                     in Tuple e' q'
                   Nothing -> Tuple entries rest
-                rest2 = case Map.lookup t.ident curMg.peers of
-                  Just ps -> foldl (\q p -> if isVisited visited' p.modName p.ident then q else p : q) rest1 ps
+                rest2 = case Map.lookup curIdent curMg.peers of
+                  Just ps -> pushPeers visited' rest1 ps
                   Nothing -> rest1
               in
-                case Map.lookup t.ident curMg.refs of
+                case Map.lookup curIdent curMg.refs of
                   Just targets ->
                     let
-                      live' = addModIdent live curMod t.ident
-                      Tuple entries3 rest3 = foldl (visitTarget curMod visited') (Tuple entries1 rest2) targets
+                      live' = addModIdent live curMod curIdent
+                      Tuple entries3 rest3 = visitTargets curMod visited' entries1 rest2 targets
                     in
                       go visited' live' entries3 rest3
                   Nothing ->
                     go visited' live entries1 rest2
 
-  visitTarget curMod visited acc@(Tuple entries q) target =
-    if target.modName == curMod then
-      if isVisited visited curMod target.ident then acc
-      else Tuple entries (target : q)
-    else
-      case Map.lookup target.modName idx.modules of
-        Nothing -> acc
-        Just targetMg ->
-          if Map.member target.ident targetMg.refs || Map.member target.ident targetMg.reExports then
-            let
-              entries' = addModIdent entries target.modName target.ident
-              q' = if isVisited visited target.modName target.ident then q else target : q
-            in Tuple entries' q'
-          else acc
+  pushPeers visited q = case _ of
+    TNil -> q
+    TCons pMod pIdent more ->
+      let q' = if isVisited visited pMod pIdent then q else TCons pMod pIdent q
+      in pushPeers visited q' more
+
+  visitTargets curMod visited entries q = case _ of
+    TNil -> Tuple entries q
+    TCons tMod tIdent more ->
+      if tMod == curMod then
+        let q' = if isVisited visited curMod tIdent then q else TCons tMod tIdent q
+        in visitTargets curMod visited entries q' more
+      else
+        case Map.lookup tMod idx.modules of
+          Nothing -> visitTargets curMod visited entries q more
+          Just targetMg ->
+            if Map.member tIdent targetMg.refs || Map.member tIdent targetMg.reExports then
+              let
+                entries' = addModIdent entries tMod tIdent
+                q' = if isVisited visited tMod tIdent then q else TCons tMod tIdent q
+              in visitTargets curMod visited entries' q' more
+            else visitTargets curMod visited entries q more
 
 -- | Compute the exact set of locally live declarations inside a single module
 -- | given its cross-module entry roots from a prior full pruneModules pass.
@@ -360,9 +361,10 @@ localLiveDecls roots mod =
   let
     mg = buildModuleGraph mod
     idx = { modules: Map.singleton mg.modName mg, totalDecls: mg.declCount }
-    seeds = List.fromFoldable (Array.mapMaybe (\ident ->
-      if Map.member ident mg.refs then Just { modName: mg.modName, ident } else Nothing)
-      (Set.toUnfoldable roots :: Array String))
+    seeds = foldl
+      (\acc ident -> if Map.member ident mg.refs then TCons mg.modName ident acc else acc)
+      TNil
+      (Set.toUnfoldable roots :: Array String)
     { liveByModule } = bfsGraph idx Map.empty Map.empty Map.empty seeds
   in
     fromMaybe Set.empty (Map.lookup mg.modName liveByModule)
@@ -466,28 +468,28 @@ extractFfiGoTokens text =
 
 -- | Resolve extracted FFI Get_/Call_ tokens against module declarations lazily,
 -- | only calling sanitizeName on modules whose Go prefix appears in ffiTokens.
-resolveFfiTokens :: Set String -> Array (Module Ann) -> Array DeclTarget
-resolveFfiTokens ffiTokens modArray =
+resolveFfiTokens :: Set String -> Array (Module Ann) -> TargetList -> TargetList
+resolveFfiTokens ffiTokens modArray acc0 =
   let
     tokenArr = Set.toUnfoldable ffiTokens :: Array String
-    resolveMod (Module m) =
+    resolveMod acc (Module m) =
       let
         modName = unwrap m.name
         prefix = String.replaceAll (Pattern ".") (Replacement "_") modName <> "_"
       in
-        if not (Array.any (\tok -> isJust (String.stripPrefix (Pattern prefix) tok)) tokenArr) then []
+        if not (Array.any (\tok -> isJust (String.stripPrefix (Pattern prefix) tok)) tokenArr) then acc
         else
           let
-            checkIdent acc ident =
+            checkIdent a ident =
               let
                 name = unwrap ident
                 goKey = prefix <> sanitizeName name
               in
-                if Set.member goKey ffiTokens then { modName, ident: name } : acc else acc
-            collect acc = case _ of
-              NonRec (Binding _ ident _) -> checkIdent acc ident
-              Rec bs -> foldl (\a (Binding _ ident _) -> checkIdent a ident) acc bs
+                if Set.member goKey ffiTokens then TCons modName name a else a
+            collect a = case _ of
+              NonRec (Binding _ ident _) -> checkIdent a ident
+              Rec bs -> foldl (\x (Binding _ ident _) -> checkIdent x ident) a bs
           in
-            Array.fromFoldable (foldl collect Nil m.decls)
+            foldl collect acc m.decls
   in
-    Array.concatMap resolveMod modArray
+    foldl resolveMod acc0 modArray
