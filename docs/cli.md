@@ -2,7 +2,8 @@
 
 `gopurs` is a standalone, autonomous PureScript-to-Go compiler. It embeds the
 [mu](https://github.com/0x000000000000000000001/mu) typed PureScript frontend,
-`purescript-backend-optimizer`, and Go codegen in a single native executable.
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),
+and Go codegen in a single native executable.
 
 By default, running `gopurs` in a workspace with `spago.yaml` compiles `.purs`
 sources directly in memory (with zero `corefn.json` disk roundtrip), resolves
@@ -60,7 +61,7 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 | `--spago-test` | Implies `--spago` and includes `test/**/*.purs` plus test dependencies from `spago.lock`. |
 | `--spago-package name` | Select a single package in a multi-package `spago.lock` workspace. |
 | `--sources glob` | Compile explicit `.purs` file globs with embedded `mu` without requiring `spago.yaml` (repeatable). |
-| `--from-corefn` | Skip embedded `mu` and read pre-generated typed TAST (`output/<Module>/corefn.json`) produced by an external compiler (`purs` TAST fork, standalone `mu`, or `iris`). |
+| `--from-corefn` | Skip embedded `mu` and read pre-generated typed TAST (`output/<Module>/corefn.json`) produced by an external compiler (`purs` TAST fork, standalone `mu`, or [`iris`](https://github.com/purefunctor/purescript-iris)). |
 | `--emit-tcorefn` | In embedded `mu` mode, also write `output/<Module>/corefn.json` to disk alongside the in-memory IR. Also activated by `--codegen tcorefn` / `--codegen corefn`. |
 | `--json-errors` | Emit `mu` frontend errors and warnings in PureScript-compatible JSON format on stdout. |
 | `--censor-codes codes` | Suppress comma-separated warning codes from `mu` (repeatable; merged with `package.build.censorProjectWarnings` in `spago.yaml`). |

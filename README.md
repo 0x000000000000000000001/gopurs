@@ -10,14 +10,13 @@
 </p>
 
 <p align="center">
-  <strong>Zero Node.js · Zero <code>purs</code> · Zero <code>iris</code> · Only Go required</strong>
+  <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Zero <a href="https://github.com/purefunctor/purescript-iris"><code>iris</code></a> · Only Go required</strong>
 </p>
 
 ---
 
-Embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend,
-`purescript-backend-optimizer`, and Go codegen in one self-hosted executable
-(`tcorefn` stays in memory, with no `corefn.json` roundtrip).
+Embeds the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen in one self-hosted executable.
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1.27+**.
 
 ## Quick start
@@ -28,14 +27,14 @@ gopurs init hello && cd hello
 gopurs --main Main -o hello && ./hello
 ```
 
-In an existing Spago project (once dependencies are in `spago.lock` or local `path:` overrides):
+In an existing [Spago](https://github.com/purescript/spago) project (once dependencies are in `spago.lock` or local `path:` overrides):
 
 ```bash
 gopurs --main Main -o app && ./app       # Release build (default)
 gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
 ```
 
-Upstream `purs` stays untouched for IDE/LSP (`purescript-language-server`).
+Upstream `purs` stays untouched for IDE/LSP ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
 
 <details>
 <summary>Pin a version, download manually, or use Nix / npm</summary>

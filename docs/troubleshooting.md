@@ -148,11 +148,13 @@ locally (see [bootstrap.md](bootstrap.md)).
 
 ### Do I need Node.js, npm, `purs`, or `iris` to use gopurs?
 
-**No.** The standalone `gopurs` binary embeds the `mu` PureScript frontend,
-`purescript-backend-optimizer`, and Go codegen. **Go `1.27+` is the only
-required toolchain.** You can optionally use Spago (`spago fetch`) to manage
+**No.** The standalone `gopurs` binary embeds the
+[mu](https://github.com/0x000000000000000000001/mu) PureScript frontend,
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),
+and Go codegen. **Go `1.27+` is the only
+required toolchain.** You can optionally use [Spago](https://github.com/purescript/spago) (`spago fetch`) to manage
 PureScript Registry dependencies and keep upstream `purs` untouched for
-IDE/LSP tooling (`purescript-language-server`).
+IDE/LSP tooling ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
 
 ### Does gopurs build the final Go binary?
 

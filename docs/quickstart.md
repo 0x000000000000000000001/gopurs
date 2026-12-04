@@ -15,8 +15,10 @@ and the guides at its tag. This guide targets the version in this checkout:
 Only two tools are needed:
 
 - **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)).
-- **`gopurs`** (single standalone native binary — embeds the `mu` PureScript
-  frontend, `purescript-backend-optimizer`, and Go codegen).
+- **`gopurs`** (single standalone native binary — embeds the
+  [mu](https://github.com/0x000000000000000000001/mu) PureScript frontend,
+  [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),
+  and Go codegen).
 - **Git** (optional, only if you clone Go library ports manually).
 
 Supported targets: **Linux amd64**, **Linux arm64**, and **macOS arm64 (Apple
@@ -214,7 +216,7 @@ in memory with its embedded `mu` frontend, fetches any pinned Go modules from
 `go-dependencies.json`, emits Go, and builds the executable.
 
 Upstream `purs` can remain installed untouched for IDE/LSP tooling
-(`purescript-language-server`).
+([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
 
 ## Minimal check without FFI
 

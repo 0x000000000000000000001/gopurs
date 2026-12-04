@@ -1,8 +1,10 @@
 # Known limitations
 
 Check these limits before choosing gopurs for an application. While gopurs is
-now a standalone, autonomous PureScript-to-Go compiler (embedding the `mu`
-frontend, PBO, and Go codegen in one binary with only Go required), targeting
+now a standalone, autonomous PureScript-to-Go compiler (embedding the
+[mu](https://github.com/0x000000000000000000001/mu) frontend,
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),
+and Go codegen in one binary with only Go required), targeting
 Go still differs from targeting JavaScript in FFI, library coverage, and
 platform support.
 

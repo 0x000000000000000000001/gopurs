@@ -2,7 +2,8 @@
 
 gopurs is a self-hosted, autonomous PureScript-to-Go compiler. It embeds the
 [mu](https://github.com/0x000000000000000000001/mu) typed PureScript frontend,
-`purescript-backend-optimizer` (PBO), and Go codegen in a single native binary.
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer) (PBO),
+and Go codegen in a single native binary.
 It preserves full type information from frontend to codegen to emit unboxed Go
 representations, optimize calls and loops, and generate adapters for ordinary
 Go foreign functions.
@@ -65,7 +66,7 @@ For interoperability with external tools:
   in-memory pipeline.
 - Pass `--from-corefn` to consume pre-generated `output/<Module>/corefn.json`
   from an external TAST producer (standalone `mu`, the typed `purs` fork, or a
-  compatible `iris` frontend). Ordinary CoreFn from stock `purs` lacks TAST
+  compatible [`iris`](https://github.com/purefunctor/purescript-iris) frontend). Ordinary CoreFn from stock `purs` lacks TAST
   metadata arrays and is rejected before Go generation.
 
 ## Pipeline

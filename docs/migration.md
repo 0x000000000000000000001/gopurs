@@ -13,9 +13,9 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 ## From a JavaScript project
 
-Because `gopurs` embeds the `mu` PureScript frontend, you do **not** need to
+Because `gopurs` embeds the [mu](https://github.com/0x000000000000000000001/mu) PureScript frontend, you do **not** need to
 replace your upstream `purs` installation, install a Haskell fork, or install
-`iris`. Keep upstream `purs` untouched for IDE/LSP (`purescript-language-server`)
+[`iris`](https://github.com/purefunctor/purescript-iris). Keep upstream `purs` untouched for IDE/LSP ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server))
 and JavaScript builds.
 
 Migration has four steps:
