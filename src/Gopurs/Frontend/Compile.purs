@@ -18,7 +18,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
-import Effect.Aff (Aff, throwError)
+import Effect.Aff (Aff, Fiber, attempt, forkAff, joinFiber, killFiber, throwError)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Exception (error)
@@ -116,16 +116,27 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
           pure (Array.filter (\e -> Set.member e.name keepSet) res.moduleEntries)
         _ -> pure res.moduleEntries
 
-      when (not (Array.null spagoProj.packageDirs)) do
-        depRes <- liftEffect (Host.ensureGoDependencies outputDir spagoProj.packageDirs (map _.path reachableEntries))
-        when (not depRes.ok) $
-          throwError (error ("gopurs: " <> depRes.error))
+      goDepsFiber :: Maybe (Fiber Unit) <-
+        if Array.null spagoProj.packageDirs then pure Nothing
+        else do
+          modExists <- liftEffect (Host.fileExists (outputDir <> "/go.mod"))
+          let
+            runGoDeps = do
+              depRes <- liftEffect (Host.ensureGoDependencies outputDir spagoProj.packageDirs (map _.path reachableEntries))
+              when (not depRes.ok) $
+                throwError (error ("gopurs: " <> depRes.error))
+          if modExists then do
+            runGoDeps
+            pure Nothing
+          else
+            Just <$> forkAff runGoDeps
 
       let
         reachableSet = Set.fromFoldable (map _.name reachableEntries)
         reachableCompiled = Array.filter (\m -> Set.member m.modKey reachableSet) res.compiled
         convertedPairs = Host.parMap (\m -> Tuple m.modKey (muModuleToCoreFn m.coreModule)) reachableCompiled
         compiledMap = foldl (\m (Tuple k v) -> Map.insert k v m) Map.empty convertedPairs
+      let
         totalCount = Array.length reachableEntries
         allTotalCount = Array.length res.moduleEntries
         compiledCount = Map.size compiledMap
@@ -154,21 +165,31 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
 
       -- Snapshot raw `.purs` texts of compiled reachable modules so Cold builds can defer
       -- `Proof.moduleProofFull` and reconstruct any single pre-edit module lazily on edit.
-      when (not (Array.null reachableCompiled)) $ liftEffect do
-        rawItems <- Host.readTextFilesPar (map _.modulePath reachableCompiled)
-        let
-          packEntries =
-            Array.mapMaybe
-              (\(Tuple m it) ->
-                if not it.ok then Nothing
-                else case Map.lookup m.modKey hashes of
-                  Just d -> Just { path: m.modKey <> ":" <> d, content: it.value }
-                  Nothing -> Nothing
-              )
-              (Array.zip reachableCompiled rawItems)
-        when (not (Array.null packEntries)) do
-          let resetPack = compiledCount == totalCount
-          void (Host.writePackEntries prevSourcesPackPath resetPack packEntries)
+      -- On Cold (`compiledCount == totalCount`), `loadPrevious` is never called in this build,
+      -- so overlap the pack write with prepare + PBO + emit and join before returning.
+      prevSourcesFiber :: Maybe (Fiber Unit) <-
+        if Array.null reachableCompiled then pure Nothing
+        else do
+          let
+            resetPack = compiledCount == totalCount
+            writePrevPack = liftEffect do
+              rawItems <- Host.readTextFilesPar (map _.modulePath reachableCompiled)
+              let
+                packEntries =
+                  Array.mapMaybe
+                    (\(Tuple m it) ->
+                      if not it.ok then Nothing
+                      else case Map.lookup m.modKey hashes of
+                        Just d -> Just { path: m.modKey <> ":" <> d, content: it.value }
+                        Nothing -> Nothing
+                    )
+                    (Array.zip reachableCompiled rawItems)
+              when (not (Array.null packEntries)) do
+                void (Host.writePackEntries prevSourcesPackPath resetPack packEntries)
+          if resetPack then Just <$> forkAff writePrevPack
+          else do
+            writePrevPack
+            pure Nothing
 
       -- Mutable cache of loaded modules & reusable mu CacheSession for lazy on-demand materialization.
       loadedRef <- liftEffect (Ref.new compiledMap)
@@ -253,6 +274,20 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
               liftEffect (Ref.write true allLoadedRef)
             pure full
 
+      let
+        awaitGoDeps :: Aff Unit
+        awaitGoDeps = for_ goDepsFiber joinFiber
+
+        awaitBackground :: Aff Unit
+        awaitBackground = do
+          awaitGoDeps
+          for_ prevSourcesFiber joinFiber
+
+        cancelBackground :: Aff Unit
+        cancelBackground = do
+          for_ goDepsFiber \f -> void (attempt (killFiber (error "mu background go deps cancelled") f))
+          for_ prevSourcesFiber \f -> void (attempt (killFiber (error "mu background prev-sources cancelled") f))
+
       pure
         { modules: compiledMap
         , hashes
@@ -260,6 +295,9 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
         , loadMany
         , loadAll: loadAllFallback
         , loadPrevious
+        , awaitGoDeps
+        , awaitBackground
+        , cancelBackground
         }
 
 dedupPreserve :: Array String -> Array String

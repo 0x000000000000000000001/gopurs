@@ -7,6 +7,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set as Set
 import Data.String.CodeUnits as CodeUnits
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (isClosureNode)
@@ -137,15 +138,17 @@ classDictionary translate context@{ metadata, codegenStateRef, modNameStr, bound
   classInfo <- Map.lookup pointer.fullName metadata.classDeclsFields
   let
     toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
-    typeArgs = case type_ of
-      ADT className _ args ->
-        let
-          arity = case Map.lookup className metadata.pointerAdtPaths of
-            Just info -> info.arity
-            Nothing -> Array.length classInfo.vars
-        in
-          Array.take arity (map toGoType args)
-      _ -> map (const TypeValue) classInfo.vars
+    typeArgs =
+      if Set.member "*" metadata.sharedRecords then pointer.typeArgs
+      else case type_ of
+        ADT className _ args ->
+          let
+            arity = case Map.lookup className metadata.pointerAdtPaths of
+              Just info -> info.arity
+              Nothing -> Array.length classInfo.vars
+          in
+            Array.take arity (map toGoType args)
+        _ -> map (const TypeValue) classInfo.vars
     instantiations = Map.fromFoldable (Array.zip classInfo.vars typeArgs)
     properties = Map.fromFoldable (map (\(Prop key value) -> Tuple key value) props)
     -- Dictionary layout follows the class declaration, not record source order.

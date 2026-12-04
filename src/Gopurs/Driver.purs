@@ -32,6 +32,7 @@ import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWit
 import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Driver.Manifest as Manifest
+import Gopurs.Preparation (mapPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
 import Data.Array as Array
 import Gopurs.Host.Diagnostics as Diagnostics
@@ -111,10 +112,19 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
 
   -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
   -- directly in memory before opening the backend build-cache session.
-  mbMemory <- if config.memoryTast
-    then Just <$> FrontendCompile.runMuFrontend config
-    else pure Nothing
+  bracket
+    (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
+    (\mbMemory -> for_ mbMemory _.cancelBackground)
+    \mbMemory -> do
+      compileWithMemory config cacheRef backends ffiDigestsRef mbMemory
+      for_ mbMemory _.awaitBackground
 
+  case config.allocationProfile of
+    Just path -> liftEffect (Cache.writeAllocProfile path)
+    Nothing -> pure unit
+
+compileWithMemory :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Maybe MemoryTast -> Aff Unit
+compileWithMemory config cacheRef backends ffiDigestsRef mbMemory = do
   -- Directive diagnostics are inexpensive and retain their normal behavior on
   -- hits too. Other semantic diagnostics conservatively disable reuse.
   loadedDirectives <- loadDirectives
@@ -125,6 +135,7 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
         else Nothing
   BuildCache.withSession config preload \session projected -> do
     if session.status == "hit" then do
+      for_ mbMemory _.awaitGoDeps
       -- Another process may have published this generation while the resident
       -- was idle. Its unkeyed memory must not be paired with these disk keys.
       liftEffect do
@@ -234,17 +245,33 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
                     _ -> Set.empty
                   _, _ -> Set.empty
         Metrics.measure "runtime" \_ -> writeRuntime session.output
-        let writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
+        let
+          writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
+          -- On cold builds, preparation data is immutable before optimize + emit
+          -- and has no dynamic metadataDemandKeys. Compute module interfaces once
+          -- and overlap proof + manifest serialization with PBO/emission.
+          overlapColdMeta = config.buildManifest && deferColdManifest && isNothing withCache.proof && isNothing withCache.metadataDemandKeys
         withAsyncWriter writerWorkers \scheduleWrite drainWrites -> do
+          coldMetaFiber <- if overlapColdMeta
+            then Just <$> forkAff do
+              interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
+                pairs <- mapPreparationJobs config.prepareJobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> Manifest.moduleInterface mod)) (Array.fromFoldable preparedBase.sourceModules)
+                pure (Map.fromFoldable pairs)
+              current <- Metrics.measure "build manifest encode" \_ ->
+                liftEffect (Manifest.buildManifestWithInterfaces interfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
+              liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
+              Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
+              Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs (withCache { sourceInterfaces = interfaces })
+            else pure Nothing
           reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeadersAndWriter scheduleWrite headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
           -- Preparation proof & cold manifest serialization read immutable
           -- prepared data and write their own cache objects. Start them before
           -- FFI validation and Go package planning/publication, then join
           -- before the session closes.
-          proofFiber <- if config.buildManifest
+          proofFiber <- if config.buildManifest && not overlapColdMeta
             then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
             else pure Nothing
-          manifestFiber <- if deferColdManifest
+          manifestFiber <- if deferColdManifest && not overlapColdMeta
             then Just <$> forkAff do
               current <- Metrics.measure "build manifest encode" \_ ->
                 liftEffect (Manifest.buildManifestWithInterfaces preparedBase.sourceInterfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
@@ -255,6 +282,7 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           -- mains. Validate reachability for the explicitly selected application.
           when (config.explicitMain && isJust config.mainModule) $
             Metrics.measure "FFI validation" \_ -> BuildCache.validateFFI session prepared.mainModules
+          for_ mbMemory _.awaitGoDeps
           if config.goPackages then do
             request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
             res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFilesWithPprof config.emitPprof session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
@@ -270,6 +298,9 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
           when config.buildManifest $ do
+            case coldMetaFiber of
+              Just fiber -> void (joinFiber fiber)
+              Nothing -> pure unit
             case manifestFiber of
               Just fiber -> void (joinFiber fiber)
               Nothing -> pure unit
@@ -283,10 +314,6 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
                 _, _ -> Just withCache
           Ref.write nextCache cacheRef
           Ref.write currentFfi ffiDigestsRef
-
-  case config.allocationProfile of
-    Just path -> liftEffect (Cache.writeAllocProfile path)
-    Nothing -> pure unit
 
 -- Background worker pool owned outside `withDagEmitter`'s `supervise` block so
 -- deferred cold-miss GW2 cache serialization overlaps with DAG emission,

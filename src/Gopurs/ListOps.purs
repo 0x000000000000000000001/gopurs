@@ -10,6 +10,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
@@ -26,7 +27,9 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emit translate context nextId expression fn args =
+emit translate context nextId expression fn args
+  | Set.member "*" context.metadata.sharedRecords = Nothing
+  | otherwise =
   case emitListMap translate context nextId expression fn args of
     Just r -> Just r
     Nothing -> case emitListFilter translate context nextId expression fn args of
@@ -109,7 +112,9 @@ elemExprTypeFromListType = case _ of
   _ -> Nothing
 
 desiredElemGoType :: ExprContext -> TcoExpr -> GoType
-desiredElemGoType { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } expr =
+desiredElemGoType { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } expr
+  | Set.member "*" metadata.sharedRecords = TypeValue
+  | otherwise =
   case mbExpectedGoType of
     Just (TypeStructPointer sp) | sp.structName == "Constructor_Data_List_Types_Cons", [ elemTy ] <- sp.typeArgs ->
       elemTy
@@ -857,6 +862,7 @@ extractListFoldlCall expr =
 -- either `mapped` or `reverse mapped`.
 fuseLetZipReverse :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
 fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbIdent lvl binding body = do
+  guard (not (Set.member "*" context.metadata.sharedRecords))
   let
     Tuple isEffectPure targetBody = case unwrapTcoExpr body of
       EffectPure inner -> Tuple true inner

@@ -1619,7 +1619,7 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 		}
 	}
 	if usesGoPackages(state.Spec) {
-		files, expected, err := packageOutputPlan(stage, state.Modules, req.Entries)
+		files, expected, err := packageOutputPlanInOutput(stage, state.Spec.Output, state.Modules, req.Entries)
 		if err != nil {
 			return err
 		}

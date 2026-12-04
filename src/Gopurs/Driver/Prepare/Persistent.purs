@@ -1150,9 +1150,11 @@ publishPersistentImpl session jobs cache = do
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure { name, hash }) (Map.toUnfoldable grouped :: Array _)
-          interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
-            pairs <- mapPreparationJobs jobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> moduleInterface mod)) (Array.fromFoldable cache.sourceModules)
-            pure (Map.fromFoldable pairs)
+          interfaces <- Metrics.measure "prepare source interfaces" \_ ->
+            if not (Map.isEmpty cache.sourceInterfaces) then pure cache.sourceInterfaces
+            else do
+              pairs <- mapPreparationJobs jobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> moduleInterface mod)) (Array.fromFoldable cache.sourceModules)
+              pure (Map.fromFoldable pairs)
           projection <- Metrics.measure "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
             encoded <- liftEffect (Wire.writeV2 fragment)
             let hash = Wire.hash encoded

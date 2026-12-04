@@ -29,6 +29,7 @@ import Mu.Api
   , ReadFileItem
   , ReadResult
   , StatItem
+  , StrInterner(..)
   , WriteFileItem
   , WriteOutputItem
   , WriteResult
@@ -45,6 +46,7 @@ type IntResult =
   }
 
 foreign import data NativePtrMemo :: Type
+foreign import data NativeStrInterner :: Type
 foreign import data NativeCodePoints :: Type
 
 foreign import expandGlobs :: Array String -> Effect (Array String)
@@ -84,6 +86,8 @@ foreign import printCompiledSummary :: String -> Boolean -> Array String -> Effe
 
 foreign import newNativePtrMemo :: Int -> NativePtrMemo
 foreign import nativePtrMemoApply :: forall a b. NativePtrMemo -> (a -> b) -> a -> b
+foreign import newNativeStrInterner :: Int -> NativeStrInterner
+foreign import nativeStrIntern :: NativeStrInterner -> String -> String
 foreign import joinStrings :: String -> Array String -> String
 foreign import joinInts :: String -> Array Int -> String
 foreign import escapeJsonString :: String -> String
@@ -118,10 +122,16 @@ newPtrMemo capHint =
   let m = newNativePtrMemo capHint
   in PtrMemo (\f x -> nativePtrMemoApply m f x)
 
+newStrInterner :: Int -> StrInterner
+newStrInterner capHint =
+  let m = newNativeStrInterner capHint
+  in StrInterner (\s -> nativeStrIntern m s)
+
 -- | Go/JS-accelerated `MuPerfOps` owned by `gopurs` (zero FFI dependency inside `mu`).
 gopursPerfOps :: MuPerfOps
 gopursPerfOps =
   { newPtrMemo
+  , newStrInterner
   , joinStrings: \sep xs -> joinStrings sep xs
   , joinInts: \sep xs -> joinInts sep xs
   , escapeJsonString: \s -> escapeJsonString s

@@ -98,6 +98,10 @@ func hasDisallowedGoDirective(source string) bool {
 }
 
 func preparePackageSectionsProven(stage string, state *buildSession, entries []string, request, previousRequest *packageFileRequest, previous *packagePlanResult, index *overlayIndex, changed packageSource, literals *c1c.LiteralChanges) (*packageOverlayRecord, string, error) {
+	return preparePackageSectionsProvenMode(stage, state, entries, request, previousRequest, previous, index, changed, literals, true)
+}
+
+func preparePackageSectionsProvenMode(stage string, state *buildSession, entries []string, request, previousRequest *packageFileRequest, previous *packagePlanResult, index *overlayIndex, changed packageSource, literals *c1c.LiteralChanges, stageUnchanged bool) (*packageOverlayRecord, string, error) {
 	if _, err := topologicalPackages(previous.Packages); err != nil {
 		return nil, "published package graph is not reusable", nil
 	}
@@ -238,9 +242,28 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 	for p := range replacements {
 		skipClone[p] = true
 	}
-	if clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone) {
+	if !stageUnchanged {
+		if len(replacements) > 0 {
+			if err := os.Mkdir(directory, 0700); err != nil {
+				return nil, "", err
+			}
+		}
 		for i := range files {
 			file := &files[i]
+			if replacement, ok := replacements[file.Path]; ok {
+				data := []byte(replacement)
+				file.SHA256, file.Bytes, file.ReusePublished = digest(data), int64(len(data)), false
+				if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
+					return nil, "", err
+				}
+			} else {
+				file.ReusePublished = true
+			}
+		}
+	} else if clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone) {
+		for i := range files {
+			file := &files[i]
+			file.ReusePublished = false
 			if replacement, ok := replacements[file.Path]; ok {
 				data := []byte(replacement)
 				file.SHA256, file.Bytes = digest(data), int64(len(data))
@@ -265,6 +288,7 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 		}
 		if err := boundedEach(len(files), func(i int) error {
 			file := &files[i]
+			file.ReusePublished = false
 			destination := filepath.Join(directory, filepath.FromSlash(file.Path))
 			if replacement, ok := replacements[file.Path]; ok {
 				data := []byte(replacement)
@@ -286,7 +310,7 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 	if err := os.WriteFile(filepath.Join(stage, "package-result.json"), encoded, 0400); err != nil {
 		return nil, "", err
 	}
-	if _, err := packageOutputs(stage, state.Modules, entries); err != nil {
+	if _, err := packageOutputsInOutput(stage, state.Spec.Output, state.Modules, entries); err != nil {
 		return nil, "section result does not satisfy the package contract: " + err.Error(), nil
 	}
 	packages := []string{}

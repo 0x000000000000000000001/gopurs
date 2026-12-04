@@ -4,6 +4,7 @@ module Gopurs.Frontend.MemoryTast
 
 import Data.Map (Map)
 import Data.Maybe (Maybe)
+import Data.Unit (Unit)
 import Effect.Aff (Aff)
 import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 
@@ -17,4 +18,7 @@ type MemoryTast =
   , loadMany :: Array String -> Aff (Map String (Module Ann))
   , loadAll :: Aff (Map String (Module Ann))
   , loadPrevious :: String -> String -> Aff (Maybe (Module Ann))
+  , awaitGoDeps :: Aff Unit
+  , awaitBackground :: Aff Unit
+  , cancelBackground :: Aff Unit
   }

@@ -132,8 +132,9 @@ exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr ty = case app
         Just info ->
           let names = adtConstructorNames path info.ctorName
           in structPointer { baseStructName: names.baseStructName, fullName, structName: names.structName, symbol: names.symbol }
-            (canonicalContainerArguments ptrPaths enumAdts elided fullName args
-              (valueTypeArguments info.arity (map toGoType args)))
+            (if Set.member "*" sharedRecords then Array.replicate info.arity TypeValue
+             else canonicalContainerArguments ptrPaths enumAdts elided fullName args
+               (valueTypeArguments info.arity (map toGoType args)))
         Nothing -> TypeValue
   Nothing -> TypeValue
 
@@ -154,8 +155,9 @@ exprTypeToGenericGoType sharedRecords ptrPaths enumAdts elided typeVars modNameS
         in
           if Set.member names.structName elided then TypeValue
           else structPointer { baseStructName: names.baseStructName, fullName, structName: names.structName, symbol: names.symbol }
-            (canonicalContainerArguments ptrPaths enumAdts elided fullName args
-              (genericTypeArguments toGoType typeVars info.arity args))
+            (if Set.member "*" sharedRecords then Array.replicate info.arity TypeValue
+             else canonicalContainerArguments ptrPaths enumAdts elided fullName args
+               (genericTypeArguments toGoType typeVars info.arity args))
       Nothing -> TypeValue
   -- Arrays and other annotations retain the ordinary value representation.
   Nothing -> exprTypeToGoType sharedRecords ptrPaths enumAdts elided modNameStr ty

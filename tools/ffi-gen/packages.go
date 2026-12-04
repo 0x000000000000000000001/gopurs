@@ -726,6 +726,29 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 	for _, mod := range componentModules {
 		uniqueModules[mod] = true
 	}
+	// Track distinct external caller modules per module so shared utility
+	// modules do not coalesce with unrelated high-fan-out modules (which would
+	// inflate Go's direct-importer recompilation blast radius on incremental edits).
+	modExternalCallers := map[string]map[string]bool{}
+	if density > 1 && len(uniqueModules) > 80 {
+		for provider, cs := range callers {
+			provMod := componentModules[provider]
+			if provMod == "" {
+				continue
+			}
+			for _, caller := range cs {
+				callerMod := componentModules[caller]
+				if callerMod != "" && callerMod != provMod {
+					s := modExternalCallers[provMod]
+					if s == nil {
+						s = map[string]bool{}
+						modExternalCallers[provMod] = s
+					}
+					s[callerMod] = true
+				}
+			}
+		}
+	}
 	moduleMod := uint64(3)
 	if density > 1 {
 		switch {
@@ -750,6 +773,8 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 	visited := 0
 	currentModule := ""
 	currentBytes := 0
+	currentPkgMaxModCallers := 0
+	currentPkgCallers := map[string]bool{}
 	for sameModuleReady.Len() > 0 || ready.Len() > 0 {
 		var id int
 		if sameModuleReady.Len() > 0 {
@@ -764,13 +789,34 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 		mod := componentModules[id]
 		anchor, _ := hex.DecodeString(keys[id][:16])
 		boundary := binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
+		modCallers := modExternalCallers[mod]
 		moduleBoundary := false
 		if currentModule != "" && mod != currentModule {
 			if entryModules[mod] || entryModules[currentModule] {
 				moduleBoundary = true
-			} else if density > 1 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= 220 || currentBytes >= 100000) {
+			} else if density > 1 && len(uniqueModules) > 80 && len(plan.packages) > 0 && (plan.packages[len(plan.packages)-1].Declarations >= 220 || currentBytes >= 100000) {
 				moduleBoundary = true
-			} else if !seenModules[mod] {
+			} else if density > 1 && len(uniqueModules) > 320 && len(currentPkgCallers) > 0 {
+				// Only isolate mid-fanout shared utilities (4..12 external callers)
+				// when merging them with the current package would inflate their
+				// direct-importer blast radius beyond 14 callers. Leaf modules (0..3)
+				// and foundational stdlib modules (>12) keep coalescing tightly so
+				// total package count stays compact (~180-250 packages).
+				isMidShared := len(modCallers) >= 4 && len(modCallers) <= 12
+				curHasMidShared := currentPkgMaxModCallers >= 4 && currentPkgMaxModCallers <= 12
+				if isMidShared || curHasMidShared {
+					combined := len(currentPkgCallers)
+					for c := range modCallers {
+						if !currentPkgCallers[c] {
+							combined++
+						}
+					}
+					if combined > 14 {
+						moduleBoundary = true
+					}
+				}
+			}
+			if !moduleBoundary && !seenModules[mod] {
 				modDigest := sha256.Sum256([]byte("gopurs/module-boundary-v1/" + mod))
 				moduleBoundary = binary.BigEndian.Uint64(modDigest[:8])%moduleMod == 0
 			}
@@ -793,6 +839,14 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 			packageNames[name] = true
 			plan.packages = append(plan.packages, GoPackage{Name: name, Dependencies: []string{}})
 			currentBytes = 0
+			currentPkgMaxModCallers = 0
+			currentPkgCallers = map[string]bool{}
+		}
+		if len(modCallers) > currentPkgMaxModCallers {
+			currentPkgMaxModCallers = len(modCallers)
+		}
+		for c := range modCallers {
+			currentPkgCallers[c] = true
 		}
 		currentModule = mod
 		p := len(plan.packages) - 1

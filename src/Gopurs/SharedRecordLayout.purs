@@ -201,6 +201,7 @@ moduleRecordObservations mod =
 isSharedRecord :: Set String -> Fields -> Boolean
 isSharedRecord selected fields =
   if Set.isEmpty selected then false
+  else if Set.member "*" selected then true
   else case recordKey fields of
     Just key -> Set.member key selected
     Nothing -> false

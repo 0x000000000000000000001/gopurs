@@ -110,10 +110,10 @@ const CHARTS = [
     maxVal: 60,
     ticks: [0, 10, 20, 30, 40, 50, 60],
     rows: [
-      { label: "PS → IR, mu", value: 7.04, color: "green", bold: false },
+      { label: "PS → IR, mu", value: 5.21, color: "green", bold: false },
       { label: "PS → JS, iris", value: 9.8, color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 21.78, color: "green", bold: true },
-      { label: "PS → Go, gopurs", value: 38.37, color: "lime", bold: true },
+      { label: "PS → Go, gopurs --dev", value: 14.64, color: "green", bold: true },
+      { label: "PS → Go, gopurs", value: 33.76, color: "lime", bold: true },
       { label: "PS → JS, purs", value: 48.21, color: "yellow", bold: false },
     ],
   },
@@ -127,10 +127,10 @@ const CHARTS = [
     maxVal: 1.2,
     ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
-      { label: "PS → IR, mu", value: 0.15, display: "0.15x", color: "green", bold: false },
+      { label: "PS → IR, mu", value: 0.11, display: "0.11x", color: "green", bold: false },
       { label: "PS → JS, iris", value: 0.2, display: "0.20x", color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 0.45, display: "0.45x", color: "green", bold: true },
-      { label: "PS → Go, gopurs", value: 0.8, display: "0.80x", color: "lime", bold: true },
+      { label: "PS → Go, gopurs --dev", value: 0.3, display: "0.30x", color: "green", bold: true },
+      { label: "PS → Go, gopurs", value: 0.7, display: "0.70x", color: "lime", bold: true },
       { label: "PS → JS, purs", value: 1.0, display: "1.00x", color: "yellow", bold: false },
     ],
   },
@@ -143,7 +143,7 @@ const CHARTS = [
     rows: [
       { label: "googoo", value: 4.73, color: "green", bold: false },
       { label: "gopurs --dev", value: 4.75, color: "green", bold: true },
-      { label: "gopurs", value: 5.87, color: "lime", bold: false },
+      { label: "gopurs", value: 6.14, color: "lime", bold: false },
     ],
   },
   {
@@ -157,8 +157,8 @@ const CHARTS = [
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5],
     rows: [
       { label: "googoo", value: 1.0, display: "1.00x", color: "green", bold: false },
-      { label: "gopurs --dev", value: 1.0, display: "1.00x", color: "green", bold: true },
-      { label: "gopurs", value: 1.24, display: "1.24x", color: "lime", bold: false },
+      { label: "gopurs --dev", value: 1.01, display: "1.01x", color: "green", bold: true },
+      { label: "gopurs", value: 1.3, display: "1.30x", color: "lime", bold: false },
     ],
   },
 ];

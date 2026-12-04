@@ -137,7 +137,7 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
       sourceModules = Array.fromFoldable sortedModules
       sources = map (\(Module m) -> { name: unwrap m.name, path: m.path, hasForeign: not (Map.isEmpty m.foreign) }) sourceModules
       modulesWithClasses = map addClassDataDeclarations sortedModules
-    metadata <- sourceMetadataParallel jobs sourceModules modulesWithClasses
+    metadata <- Metrics.measure "source metadata" \_ -> sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
 
     { activeModules, frozenFfi, liveDecls, entryRoots } <- case declDce of
       Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, liveDecls: Nothing, entryRoots: Nothing }
@@ -207,7 +207,10 @@ prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs
 -- Metadata comes from source declarations and typed higher-order uses,
 -- independently of specialization. It never depends on transformed mono bodies.
 sourceMetadata :: Array (Module Ann) -> List (Module Ann) -> CodegenMetadata
-sourceMetadata sourceModules modulesWithClasses =
+sourceMetadata = sourceMetadataForProfile false
+
+sourceMetadataForProfile :: Boolean -> Array (Module Ann) -> List (Module Ann) -> CodegenMetadata
+sourceMetadataForProfile devMode sourceModules modulesWithClasses =
   let
     elidedCtors = collectElidedConstructors sourceModules
     ctorTypes = buildConstructorTypes sourceModules
@@ -216,12 +219,24 @@ sourceMetadata sourceModules modulesWithClasses =
     reboxFields = buildReboxFieldIndex ctorTypes classDeclsFields
     pointerMetadata = buildPointerAdtMetadata (Array.fromFoldable modulesWithClasses)
     { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
-    declarations = buildRecordShapeDeclarations pointerMetadata.pointerAdtPaths enumAdts sourceModules
-    usage = collectSharedUsageChunk declarations sourceModules
-    sharedPairs = Set.toUnfoldable usage.pairs
-    pointerAdtPaths = Map.update (\info -> Just (info { sharedPairs = sharedPairs }))
-      "Data.Tuple.Tuple" pointerMetadata.pointerAdtPaths
-    sharedRecords = Set.difference usage.selected usage.nativeLoops
+    { pointerAdtPaths, sharedRecords } =
+      if devMode then
+        -- Dev skips the Release-only shared record/tuple layout analysis (~2.1s on b8x)
+        -- and keeps records boxed (`*` sentinel) to avoid emitting thousands of native
+        -- record structs, inline projection IIFEs, and Rebox/generic instantiations.
+        { pointerAdtPaths: pointerMetadata.pointerAdtPaths
+        , sharedRecords: Set.singleton "*"
+        }
+      else
+        let
+          declarations = buildRecordShapeDeclarations pointerMetadata.pointerAdtPaths enumAdts sourceModules
+          usage = collectSharedUsageChunk declarations sourceModules
+          sharedPairs = Set.toUnfoldable usage.pairs
+        in
+          { pointerAdtPaths: Map.update (\info -> Just (info { sharedPairs = sharedPairs }))
+              "Data.Tuple.Tuple" pointerMetadata.pointerAdtPaths
+          , sharedRecords: Set.difference usage.selected usage.nativeLoops
+          }
   in
     { elidedCtors, ctorTypes, globalTypes, globalFunctions: Map.empty
     , ffiFunctions: Map.empty, classDeclsFields, reboxFields
@@ -229,9 +244,9 @@ sourceMetadata sourceModules modulesWithClasses =
     , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, sharedRecords
     }
 
-sourceMetadataParallel :: Int -> Array (Module Ann) -> List (Module Ann) -> Aff CodegenMetadata
-sourceMetadataParallel jobs sourceModules modulesWithClasses
-  | jobs <= 1 || Array.length sourceModules < 16 = pure (sourceMetadata sourceModules modulesWithClasses)
+sourceMetadataParallelForProfile :: Boolean -> Int -> Array (Module Ann) -> List (Module Ann) -> Aff CodegenMetadata
+sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
+  | devMode || jobs <= 1 || Array.length sourceModules < 16 = pure (sourceMetadataForProfile devMode sourceModules modulesWithClasses)
   | otherwise = do
       let
         elidedCtors = collectElidedConstructors sourceModules

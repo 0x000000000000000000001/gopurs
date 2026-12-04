@@ -375,6 +375,15 @@ export const nativePtrMemoApply = (m) => (f) => (v) => {
   return r;
 };
 
+export const newNativeStrInterner = (_cap) => new Map();
+export const nativeStrIntern = (m) => (s) => {
+  const hit = m.get(s);
+  if (hit !== undefined) return hit;
+  const id = "#" + m.size;
+  m.set(s, id);
+  return id;
+};
+
 export const joinStrings = (sep) => (xs) => xs.join(sep);
 export const joinInts = (sep) => (xs) => xs.join(sep);
 export const escapeJsonString = (s) => JSON.stringify(s).slice(1, -1);

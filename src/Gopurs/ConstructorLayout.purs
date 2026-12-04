@@ -15,6 +15,7 @@ import Prelude
 import Data.Array as Array
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Gopurs.CodegenState (CodegenMetadata)
@@ -82,24 +83,30 @@ typeArguments :: CodegenMetadata -> String -> Maybe Int -> Array String -> ExprT
 typeArguments metadata modNameStr layoutArity vars = case _ of
   ADT name _ args ->
     let
-      mapped = canonicalContainerArguments metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors name args
-        (map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) args)
       arity = fromMaybe
         (case Map.lookup name metadata.pointerAdtPaths of
           Just info -> info.arity
-          Nothing -> Array.length mapped)
+          Nothing -> Array.length args)
         layoutArity
     in
-      -- An opaque type introduced by unsafeCoerce can hide constructor
-      -- parameters. Its shorter argument list cannot instantiate this layout.
-      if Array.length mapped < arity then Array.replicate arity TypeValue
-      else Array.take arity mapped
+      if Set.member "*" metadata.sharedRecords then Array.replicate arity TypeValue
+      else
+        let
+          mapped = canonicalContainerArguments metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors name args
+            (map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) args)
+        in
+          -- An opaque type introduced by unsafeCoerce can hide constructor
+          -- parameters. Its shorter argument list cannot instantiate this layout.
+          if Array.length mapped < arity then Array.replicate arity TypeValue
+          else Array.take arity mapped
   _ -> map (const TypeValue) vars
 
 data ConstructionForm = Definition | Saturated
 
 constructionTypeArguments :: ConstructionForm -> CodegenMetadata -> String -> ConstructorFields -> ExprType -> Array GoType
-constructionTypeArguments form metadata modNameStr fields ctorType = case form, ctorType of
+constructionTypeArguments form metadata modNameStr fields ctorType
+  | Set.member "*" metadata.sharedRecords = map (const TypeValue) fields.vars
+  | otherwise = case form, ctorType of
   -- Definitions retain the available prefix of a TypeApp, without padding.
   -- Saturated TypeApps use the ordinary erased fallback in typeArguments.
   Definition, TypeApp _ _ -> case appliedAdt ctorType of

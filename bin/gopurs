@@ -42,7 +42,9 @@ if [[ "${GOPURS_RUST:-0}" != "1" && "${GOPURS_JS:-0}" != "1" && -z "${GOGC:-}" &
   _need_gc=1
 fi
 if [[ -z "${GOPURS_PBO_JOBS:-}" || -z "${GOPURS_PREPARE_JOBS:-}" || "$_need_gc" == "1" ]]; then
-  mem_bytes="$(sysctl -n hw.memsize 2>/dev/null || true)"
+  _sysctl="$(command -v sysctl 2>/dev/null || true)"
+  if [[ -z "$_sysctl" && -x /usr/sbin/sysctl ]]; then _sysctl=/usr/sbin/sysctl; fi
+  mem_bytes="$({ [[ -n "$_sysctl" ]] && "$_sysctl" -n hw.memsize 2>/dev/null; } || true)"
   if [[ ! "$mem_bytes" =~ ^[0-9]+$ && -r /proc/meminfo ]]; then
     mem_kb="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null)"
     [[ "$mem_kb" =~ ^[0-9]+$ ]] && mem_bytes=$(( mem_kb * 1024 ))

@@ -91,6 +91,7 @@ type ModuleCache =
   , priorHeaderDirectives :: Map String InlineDirectiveMap
   , priorPartTexts :: Map String (Map String String)
   , reused :: Ref.Ref (Map String Cache.ReusedMemo)
+  , cleanWorkers :: Ref.Ref (Set String)
   , devMode :: Boolean
   }
 
@@ -210,7 +211,8 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
   currentDigests <- liftEffect (Ref.new Map.empty)
   priorDigests <- liftEffect (Ref.new Map.empty)
   reusedMemos <- liftEffect (Ref.new Map.empty)
-  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos, devMode: prepared.devMode }
+  cleanWorkers <- liftEffect (Ref.new Set.empty)
+  pure { session, candidates, keys: keyed.keys, metadata, metadataDemands: prepared.metadataDemands, invalidations, restored, sameContext, reads, restoredPBO, priorImplementations, implementationAnchors, priorCapsules, capsuleHits, capsuleCreated, priorWorkers, currentDigests, priorDigests, backends, ffiDigests, priorFfiDigests, headerSafe, schedulingReads, lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: reusedMemos, cleanWorkers, devMode: prepared.devMode }
 
   where
   add acc (Tuple name preparedKey) =
@@ -426,7 +428,12 @@ readBodyEntry cache (Module m) = do
   body <- case Map.lookup name cache.candidates >>= \memo -> Array.head memo.parts of
     Just part | part.codec == "pbo/backend-v2" -> readPart (prior cache name <> "0.json")
     _ -> pure Nothing
-  workers <- readWorkers cache (unwrap m.name)
+  workers <-
+    if cache.lazyContributions then
+      pure case Map.lookup name cache.candidates >>= \memo -> Array.index memo.parts 3 of
+        Just part | part.codec == "gopurs/workers-v4" -> Just Map.empty
+        _ -> Nothing
+    else readWorkers cache (unwrap m.name)
   pure do
     entry <- body
     _ <- workers
@@ -478,7 +485,10 @@ lookupBackendFromDisk cache coreFnModule@(Module m) view = do
       Just saved -> case view, saved.reads of
         Just inputs, Just reads -> validateReads cache inputs reads
         _, _ -> pure false
-    implementations <- if accepted then readImplementations cache name else pure Nothing
+    implementations <-
+      if not accepted then pure Nothing
+      else if cache.lazyContributions then pure (Just Map.empty)
+      else readImplementations cache name
     directives <- readHeaderDirectives cache name
     let decoded = do
           guard accepted
@@ -823,7 +833,16 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
   let directory = target cache name
   keys <- keysFor cache name
   let ffiDigest = ffiDigestFor cache.ffiDigests name
-  if optimizedCached && preparedMatches cache name keys && Set.member name cache.headerSafe then do
+  cleanW <- liftEffect (Ref.read cache.cleanWorkers)
+  cacheMetaFast <- if optimizedCached then Just <$> cache.metadata else pure Nothing
+  let
+    ownerClean owner = not (Map.member owner cache.keys) || Set.member owner cache.headerSafe || Set.member owner cleanW
+    workersProvenClean = optimizedCached && preparedMatches cache name keys && ffiMatches cache name && cache.sameContext
+      && (case Map.lookup name cache.candidates, cacheMetaFast of
+            Just old, Just meta -> old.metadata == Just meta
+            _, _ -> false)
+      && Array.all ownerClean (Set.toUnfoldable (CodeGen.workerOwners backend) :: Array String)
+  if optimizedCached && preparedMatches cache name keys && (Set.member name cache.headerSafe || workersProvenClean) then do
     old <- case Map.lookup name cache.candidates of
       Nothing -> throwError (error "Lost module cache candidate")
       Just candidate -> pure candidate
@@ -852,6 +871,7 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
         liftEffect do
           Ref.modify_ (_ + 1) cache.restored
           Ref.modify_ (Map.insert name backend) cache.backends
+          Ref.modify_ (Set.insert name) cache.cleanWorkers
         pure { functions: value, workers: part.object.sha256, deferred: isJust resolver }
   else if not optimizedCached && not (Map.member name cache.candidates) && isJust scheduleWrite then do
     -- Cold miss with async cache writer: emit Go and return worker signatures
@@ -1022,7 +1042,12 @@ emitWithWorkers scheduleWrite resolver cache ffi metadata _ optimizedCached core
     cacheMeta <- cache.metadata
     let memo = { name, prepared: keys.prepared, optimizerEnvironment: keys.optimizerEnvironment, callerDemands: keys.callerDemands, emitterEnvironment, metadata: cacheMeta, ffiDigest, parts: [] :: Array Part }
     writeStagedModuleFile cache name "memo.json" (stringify (encodeJson memo))
-    liftEffect (Ref.modify_ (Map.insert name backend) cache.backends)
+    liftEffect do
+      Ref.modify_ (Map.insert name backend) cache.backends
+      case Map.lookup name cache.candidates >>= \old -> Array.index old.parts 3 of
+        Just part | part.object.sha256 == result.workers ->
+          Ref.modify_ (Set.insert name) cache.cleanWorkers
+        _ -> pure unit
     pure { functions: result.functions, workers: result.workers, deferred: false }
 
 loadReads :: String -> Array String -> Aff (Map String (Maybe (Array String)))

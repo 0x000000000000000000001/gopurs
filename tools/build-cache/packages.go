@@ -681,11 +681,12 @@ type packagePlanPackage struct {
 }
 
 type packagePlanFile struct {
-	Path   string `json:"path"`
-	Kind   string `json:"kind"`
-	Module string `json:"moduleName"`
-	SHA256 string `json:"sha256"`
-	Bytes  int64  `json:"bytes"`
+	Path           string `json:"path"`
+	Kind           string `json:"kind"`
+	Module         string `json:"moduleName"`
+	SHA256         string `json:"sha256"`
+	Bytes          int64  `json:"bytes"`
+	ReusePublished bool   `json:"reusePublished,omitempty"`
 }
 
 type packagePlanEntry struct {
@@ -1040,7 +1041,7 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 	// it before freezing Go exports so a proven body edit does not pay for the
 	// full dependency type-check.
 	if !forceExports && status == "eligible-body" && packageOverlayEnabled() {
-		record, reason, err := preparePackageOverlaySnapshot(stage, state, entries, &request, plan)
+		record, reason, err := preparePackageOverlaySnapshotMode(stage, state, entries, &request, plan, false)
 		if err != nil {
 			return err
 		}
@@ -1371,46 +1372,28 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 }
 
 func prepareValidatedPackageSnapshot(stage string, state *buildSession, entries []string, previous *packagePlanResult) error {
-	directory := filepath.Join(stage, "packages")
 	complete := false
 	defer func() {
 		if !complete {
-			os.RemoveAll(directory)
 			os.Remove(filepath.Join(stage, "package-result.json"))
 			os.Remove(filepath.Join(stage, "package-overlay.json"))
 		}
 	}()
-	if !clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, previous.Files, nil) {
-		if err := os.Mkdir(directory, 0700); err != nil {
-			return err
-		}
-		dirs := map[string]bool{}
-		for _, file := range previous.Files {
-			dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(file.Path)))
-			if !dirs[dir] {
-				dirs[dir] = true
-				if err := os.MkdirAll(dir, 0700); err != nil {
-					return err
-				}
-			}
-		}
-		if err := boundedEach(len(previous.Files), func(i int) error {
-			file := previous.Files[i]
-			src := filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path))
-			dst := filepath.Join(directory, filepath.FromSlash(file.Path))
-			return linkOrCopy(src, dst)
-		}); err != nil {
-			return err
-		}
+	files := make([]packagePlanFile, len(previous.Files))
+	copy(files, previous.Files)
+	for i := range files {
+		files[i].ReusePublished = true
 	}
-	encoded, err := json.Marshal(previous)
+	reused := *previous
+	reused.Files = files
+	encoded, err := json.Marshal(&reused)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(stage, "package-result.json"), encoded, 0400); err != nil {
 		return err
 	}
-	if _, err := packageOutputs(stage, state.Modules, entries); err != nil {
+	if _, err := packageOutputsInOutput(stage, state.Spec.Output, state.Modules, entries); err != nil {
 		return err
 	}
 	if overlayData, err := os.ReadFile(filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1", "overlay.json")); err == nil {
@@ -1423,7 +1406,11 @@ func prepareValidatedPackageSnapshot(stage string, state *buildSession, entries 
 }
 
 func packageOutputs(stage string, modules []SourceModule, entries []string) ([]StagedOutput, error) {
-	files, expected, err := packageOutputPlan(stage, modules, entries)
+	return packageOutputsInOutput(stage, "", modules, entries)
+}
+
+func packageOutputsInOutput(stage, outputDir string, modules []SourceModule, entries []string) ([]StagedOutput, error) {
+	files, expected, err := packageOutputPlanInOutput(stage, outputDir, modules, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -1442,6 +1429,10 @@ func packageOutputs(stage string, modules []SourceModule, entries []string) ([]S
 // Export preparation checks these files immediately. Publication carries their
 // expected identities into stage, which checks the actual bytes it will store.
 func packageOutputPlan(stage string, modules []SourceModule, entries []string) ([]StagedOutput, map[string]Object, error) {
+	return packageOutputPlanInOutput(stage, "", modules, entries)
+}
+
+func packageOutputPlanInOutput(stage, outputDir string, modules []SourceModule, entries []string) ([]StagedOutput, map[string]Object, error) {
 	result, err := readPackagePlan(filepath.Join(stage, "package-result.json"))
 	if err != nil {
 		return nil, nil, err
@@ -1487,6 +1478,9 @@ func packageOutputPlan(stage string, modules []SourceModule, entries []string) (
 		}
 		seen[public] = true
 		source := filepath.Join(stage, "packages", filepath.FromSlash(file.Path))
+		if file.ReusePublished && outputDir != "" {
+			source = filepath.Join(outputDir, "purescript", filepath.FromSlash(file.Path))
+		}
 		object := Object{file.SHA256, file.Bytes}
 		if !validObject(object) {
 			return nil, nil, fmt.Errorf("invalid expected emitted Go object: %s", file.Path)

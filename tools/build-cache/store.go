@@ -540,7 +540,7 @@ func execute(req Request) (Response, error) {
 		response.Reason = "inputs-changed"
 		return response, nil
 	}
-	manifest, err := s.stage(req, snap, old)
+	manifest, stagedData, err := s.stageWithData(req, snap, old)
 	if err != nil {
 		return Response{}, err
 	}
@@ -630,7 +630,7 @@ func execute(req Request) (Response, error) {
 	if err := s.writeOwnership(mergeOwnership(owned, manifest.Outputs)); err != nil {
 		return Response{}, err
 	}
-	if err := s.writeOutputsSynced(manifest.Outputs, alreadySynced); err != nil {
+	if err := s.writeOutputsSyncedWithData(manifest.Outputs, alreadySynced, stagedData); err != nil {
 		return Response{}, err
 	}
 	for _, path := range obsolete {
@@ -1765,6 +1765,10 @@ func (s store) writeOutputs(outputs []OwnedOutput) error {
 }
 
 func (s store) writeOutputsSynced(outputs []OwnedOutput, alreadySynced map[string]Object) error {
+	return s.writeOutputsSyncedWithData(outputs, alreadySynced, nil)
+}
+
+func (s store) writeOutputsSyncedWithData(outputs []OwnedOutput, alreadySynced map[string]Object, stagedData map[string][]byte) error {
 	paths := make([]string, len(outputs))
 	needsSync := make([]bool, len(outputs))
 	if err := boundedEach(len(outputs), func(i int) error {
@@ -1781,9 +1785,12 @@ func (s store) writeOutputsSynced(outputs []OwnedOutput, alreadySynced map[strin
 			return nil
 		}
 		needsSync[i] = true
-		data, err := s.readObject(out.Object)
-		if err != nil {
-			return err
+		data, ok := stagedData[out.Path]
+		if !ok {
+			data, err = s.readObject(out.Object)
+			if err != nil {
+				return err
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
@@ -2057,17 +2064,23 @@ func (s store) readManifestWithSHA() (*Manifest, string, string) {
 }
 
 func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, error) {
+	m, _, err := s.stageWithData(req, snap, previous)
+	return m, err
+}
+
+func (s store) stageWithData(req Request, snap Snapshot, previous *Manifest) (Manifest, map[string][]byte, error) {
 	if err := s.ensurePacks(); err != nil {
-		return Manifest{}, err
+		return Manifest{}, nil, err
 	}
 	m := Manifest{Format: Format, Schema: Schema, Snapshot: snap, Outputs: make([]OwnedOutput, len(req.Outputs)), Modules: make([]ModuleMemo, len(req.Modules)), GoMod: "create-if-absent", GoSum: "external"}
 	packer := newPackWriter(&s)
 	validated := map[Artifact]bool{}
 	priorSources := map[string][]ModuleSource{}
+	priorOutputs := map[string]Object{}
 	inherited := map[string]ModuleMemo{}
 	if req.inherited != nil {
 		if req.inherited.Snapshot.Compiler != snap.Compiler || req.inherited.Snapshot.Workspace != snap.Workspace || req.inherited.Snapshot.Output != snap.Output || req.inherited.Diagnostics != nil {
-			return m, fmt.Errorf("incompatible inherited module snapshot")
+			return m, nil, fmt.Errorf("incompatible inherited module snapshot")
 		}
 		for _, memo := range req.inherited.Modules {
 			inherited[memo.Name] = memo
@@ -2080,10 +2093,14 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 		for _, memo := range previous.Modules {
 			priorSources[memo.Name] = memo.Sources
 		}
+		for _, out := range previous.Outputs {
+			priorOutputs[out.Path] = out.Object
+		}
 	}
 	if err := validateExpectedOutputs(req); err != nil {
-		return m, err
+		return m, nil, err
 	}
+	stagedRaw := make([][]byte, len(req.Outputs))
 	if err := boundedEach(len(req.Outputs), func(i int) error {
 		out := req.Outputs[i]
 		if !outputPath(out.Kind, out.Module, out.Path) {
@@ -2093,6 +2110,13 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 		var expected *Object
 		if object, ok := req.expectedOutputs[out.Path]; ok {
 			expected = &object
+			if priorObj, hasPrior := priorOutputs[out.Path]; hasPrior && priorObj == object && fileMatches(source, object) {
+				objPath := filepath.Join(s.cache, "objects", object.SHA256)
+				if info, err := os.Lstat(objPath); err == nil && info.Mode().IsRegular() && info.Size() == object.Bytes {
+					m.Outputs[i] = OwnedOutput{Path: out.Path, Kind: out.Kind, Module: out.Module, Object: object}
+					return nil
+				}
+			}
 			info, err := os.Lstat(source)
 			if err != nil || !info.Mode().IsRegular() || info.Size() != object.Bytes {
 				return fmt.Errorf("emitted Go file changed before publication: %s", out.Path)
@@ -2106,10 +2130,17 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 		if err != nil {
 			return err
 		}
+		stagedRaw[i] = data
 		m.Outputs[i] = OwnedOutput{Path: out.Path, Kind: out.Kind, Module: out.Module, Object: obj}
 		return nil
 	}); err != nil {
-		return m, err
+		return m, nil, err
+	}
+	stagedData := make(map[string][]byte, len(req.Outputs))
+	for i, data := range stagedRaw {
+		if data != nil {
+			stagedData[req.Outputs[i].Path] = data
+		}
 	}
 	sort.Slice(m.Outputs, func(i, j int) bool { return m.Outputs[i].Path < m.Outputs[j].Path })
 	packOK := map[string]int64{}
@@ -2199,27 +2230,27 @@ func (s store) stage(req Request, snap Snapshot, previous *Manifest) (Manifest, 
 		m.Modules[i] = memo
 		return nil
 	}); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if err := s.stageCapsules(req, snap, previous, &m, packer); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if req.Diagnostics != nil {
 		a, err := s.stageArtifact(req.Spec.Workspace, *req.Diagnostics, validated, packer)
 		if err != nil {
-			return m, err
+			return m, nil, err
 		}
 		m.Diagnostics = &a
 	}
 	if err := validateManifest(m); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	if err := packer.flush(); err != nil {
-		return m, err
+		return m, nil, err
 	}
 	// This also covers byte-identical objects left by an interrupted/failed stage
 	// whose renames were not yet durable. It precedes ownership and public writes.
-	return m, syncDirectory(filepath.Join(s.cache, "objects"))
+	return m, stagedData, syncDirectory(filepath.Join(s.cache, "objects"))
 }
 
 // A private expected inventory must cover exactly the package outputs. A nil

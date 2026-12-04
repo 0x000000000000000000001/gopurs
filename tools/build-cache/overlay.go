@@ -1085,6 +1085,10 @@ func preferInPlaceSectionUpdate(previous *packagePlanResult, sources map[string]
 }
 
 func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []string, request *packageFileRequest, snapshot *packagePlanSnapshot) (*packageOverlayRecord, string, error) {
+	return preparePackageOverlaySnapshotMode(stage, state, entries, request, snapshot, true)
+}
+
+func preparePackageOverlaySnapshotMode(stage string, state *buildSession, entries []string, request *packageFileRequest, snapshot *packagePlanSnapshot, stageUnchanged bool) (*packageOverlayRecord, string, error) {
 	if snapshot == nil {
 		planDir := filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1")
 		previous, err := readPackageRequest(filepath.Join(planDir, "request.json"))
@@ -1137,7 +1141,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 					}
 					secs := index.sections[changed.Path]
 					if len(secs) > 1 || (len(secs) == 1 && (len(secs[0].bundle.sections) == 1 || preferInPlaceSectionUpdate(previousResult, snapshot.sources, request.PackagePath, secs[0]))) {
-						return preparePackageSectionsProven(stage, state, entries, request, previous, previousResult, index, changed, literals)
+						return preparePackageSectionsProvenMode(stage, state, entries, request, previous, previousResult, index, changed, literals, stageUnchanged)
 					}
 				}
 			}
@@ -1401,6 +1405,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	}()
 	files := append([]packagePlanFile{}, previousResult.Files...)
 	seenBundle := false
+	seenOrder := false
 	skipClone := make(map[string]bool, len(replacements)+1)
 	skipClone[newBundlePath] = true
 	for p := range replacements {
@@ -1410,57 +1415,80 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 		if files[i].Path == newBundlePath {
 			seenBundle = true
 		}
-	}
-	clonedTree := clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone)
-	if clonedTree {
-		for i := range files {
-			file := &files[i]
-			if replacement, ok := replacements[file.Path]; ok {
-				data := []byte(replacement)
-				file.SHA256, file.Bytes = digest(data), int64(len(data))
-				if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
-					return nil, "", err
-				}
-			}
+		if files[i].Path == newOrderPath {
+			seenOrder = true
 		}
-	} else {
+	}
+	if !stageUnchanged {
 		if err := os.Mkdir(directory, 0700); err != nil {
 			return nil, "", err
 		}
-		dirs := map[string]bool{}
 		for i := range files {
-			if files[i].Path == newBundlePath {
-				continue
-			}
-			dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(files[i].Path)))
-			if !dirs[dir] {
-				dirs[dir] = true
-				if err := os.MkdirAll(dir, 0700); err != nil {
-					return nil, "", err
-				}
-			}
-		}
-		if err := boundedEach(len(files), func(i int) error {
 			file := &files[i]
-			if file.Path == newBundlePath {
-				return nil
-			}
-			destination := filepath.Join(directory, filepath.FromSlash(file.Path))
 			if replacement, ok := replacements[file.Path]; ok {
 				data := []byte(replacement)
-				file.SHA256, file.Bytes = digest(data), int64(len(data))
-				return os.WriteFile(destination, data, 0600)
+				file.SHA256, file.Bytes, file.ReusePublished = digest(data), int64(len(data)), false
+				if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
+					return nil, "", err
+				}
+			} else if file.Path != newBundlePath {
+				file.ReusePublished = true
 			}
-			return linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination)
-		}); err != nil {
-			return nil, "", err
+		}
+	} else {
+		clonedTree := clonePublishedPackagesTree(filepath.Join(state.Spec.Output, "purescript"), directory, files, skipClone)
+		if clonedTree {
+			for i := range files {
+				file := &files[i]
+				file.ReusePublished = false
+				if replacement, ok := replacements[file.Path]; ok {
+					data := []byte(replacement)
+					file.SHA256, file.Bytes = digest(data), int64(len(data))
+					if err := writePackagesFile(filepath.Join(directory, filepath.FromSlash(file.Path)), replacement); err != nil {
+						return nil, "", err
+					}
+				}
+			}
+		} else {
+			if err := os.Mkdir(directory, 0700); err != nil {
+				return nil, "", err
+			}
+			dirs := map[string]bool{}
+			for i := range files {
+				if files[i].Path == newBundlePath {
+					continue
+				}
+				dir := filepath.Dir(filepath.Join(directory, filepath.FromSlash(files[i].Path)))
+				if !dirs[dir] {
+					dirs[dir] = true
+					if err := os.MkdirAll(dir, 0700); err != nil {
+						return nil, "", err
+					}
+				}
+			}
+			if err := boundedEach(len(files), func(i int) error {
+				file := &files[i]
+				file.ReusePublished = false
+				if file.Path == newBundlePath {
+					return nil
+				}
+				destination := filepath.Join(directory, filepath.FromSlash(file.Path))
+				if replacement, ok := replacements[file.Path]; ok {
+					data := []byte(replacement)
+					file.SHA256, file.Bytes = digest(data), int64(len(data))
+					return os.WriteFile(destination, data, 0600)
+				}
+				return linkOrCopy(filepath.Join(state.Spec.Output, "purescript", filepath.FromSlash(file.Path)), destination)
+			}); err != nil {
+				return nil, "", err
+			}
 		}
 	}
 	overlayBytes := []byte(overlaySource)
 	if seenBundle {
 		for i := range files {
 			if files[i].Path == newBundlePath {
-				files[i].SHA256, files[i].Bytes = digest(overlayBytes), int64(len(overlayBytes))
+				files[i].SHA256, files[i].Bytes, files[i].ReusePublished = digest(overlayBytes), int64(len(overlayBytes)), false
 			}
 		}
 	} else {
@@ -1470,7 +1498,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 		return nil, "", err
 	}
 	orderPath := filepath.Join(directory, filepath.FromSlash(newOrderPath))
-	if _, err := os.Stat(orderPath); os.IsNotExist(err) {
+	if !seenOrder {
 		var order strings.Builder
 		fmt.Fprintf(&order, "package %s\n", overlayPackage)
 		if len(dependencyNames) > 0 {
@@ -1507,7 +1535,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	if err := os.WriteFile(filepath.Join(stage, "package-result.json"), encoded, 0400); err != nil {
 		return nil, "", err
 	}
-	if _, err := packageOutputs(stage, state.Modules, entries); err != nil {
+	if _, err := packageOutputsInOutput(stage, state.Spec.Output, state.Modules, entries); err != nil {
 		os.Remove(filepath.Join(stage, "package-result.json"))
 		return nil, "overlay result does not satisfy the package contract", nil
 	}

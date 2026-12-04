@@ -57,10 +57,21 @@ import (
   "encoding/json"
   "os"
   "runtime"
+  r "gopurs/output/gopurs_runtime"
   p "${mainPkg}"
   _ "gopurs/output/purescript/init_all"
 )
 type measurement struct { N int64; Bytes uint64; Count int64; Sum int64 }
+func cellInt(v any) int64 {
+  switch x := v.(type) {
+  case int64:
+    return x
+  case r.Value:
+    return x.IntVal
+  default:
+    panic("unexpected Cons head type")
+  }
+}
 func measure(n int64) measurement {
   runtime.GC()
   var before, after runtime.MemStats
@@ -68,7 +79,7 @@ func measure(n int64) measurement {
   result := p.Call_Main_buildList(n)
   runtime.ReadMemStats(&after)
   m := measurement{N:n, Bytes:after.TotalAlloc-before.TotalAlloc}
-  for cell := result; cell != nil; cell = cell.V1 { m.Count++; m.Sum += cell.V0 }
+  for cell := result; cell != nil; cell = cell.V1 { m.Count++; m.Sum += cellInt(cell.V0) }
   runtime.KeepAlive(result)
   return m
 }
