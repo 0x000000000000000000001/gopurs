@@ -76,8 +76,8 @@ beginRequest config = (request "begin")
       , { name: "pipeline", value: show config.emission.pipelined }
       , { name: "go-layout", value: if config.goPackages then "gopurs/go-packages-v1" else "gopurs/monolithic-v1" }
       , { name: "module-lazy", value: if config.optimizerJobs > 1 then "1" else "0" }
-      , { name: "input-layout", value: "packed-v1" }
-      , { name: "input-format", value: "tast-v1" }
+      , { name: "input-layout", value: if config.memoryTast then "memory-v1" else "packed-v1" }
+      , { name: "input-format", value: if config.memoryTast then "mu-memory-v1" else "tast-v1" }
       , { name: "ffi-signature", value: "v2" }
       , { name: "ffi-validation", value: "explicit-main-v1" }
       ]

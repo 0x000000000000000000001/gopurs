@@ -2,7 +2,7 @@
   <img src="assets/gopurs-logo-badge.png" alt="gopurs logo" height="80" />
 </p>
 
-<h1 align="center">🐹 gopurs</h1>
+<h1 align="center">🐹<br>gopurs</h1>
 
 <p align="center">
   <strong>Compile PureScript to native Go executables. Near C speed at runtime, faster than <code>purs → JS</code> to build.</strong>

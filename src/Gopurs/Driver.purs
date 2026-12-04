@@ -4,6 +4,7 @@ import Prelude
 
 import Data.Either (Either(..))
 import Data.Foldable (for_)
+import Data.List as List
 import Data.Map as Map
 import Data.Newtype (unwrap)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing)
@@ -26,14 +27,17 @@ import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
 import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writePackageFilesWithPprof)
-import Gopurs.Driver.Prepare (PreparedCache, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
-import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithResidentForProfile, publishPersistent)
+import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithOptionsForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
+import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithMemoryForProfile, publishPersistent)
+import Gopurs.Frontend.Compile as FrontendCompile
+import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Driver.Manifest as Manifest
 import Gopurs.Host.Metrics as Metrics
 import Data.Array as Array
 import Gopurs.Host.Diagnostics as Diagnostics
 import PureScript.Backend.Optimizer.App (loadDirectives)
 import PureScript.Backend.Optimizer.Cache as Cache
+import PureScript.Backend.Optimizer.CoreFn.Sort (sortModules)
 
 -- Protect gopurs-specific intrinsic dictionaries from PBO's synthesized
 -- dictionary InlineAlways so RefLoopRegions, TailRecEffect, and DecoderSchemas
@@ -105,6 +109,12 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
     Nothing -> liftEffect (Metrics.setMemProfileRate 0)
     Just _ -> pure unit
 
+  -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
+  -- directly in memory before opening the backend build-cache session.
+  mbMemory <- if config.memoryTast
+    then Just <$> FrontendCompile.runMuFrontend config
+    else pure Nothing
+
   -- Directive diagnostics are inexpensive and retain their normal behavior on
   -- hits too. Other semantic diagnostics conservatively disable reuse.
   loadedDirectives <- loadDirectives
@@ -127,19 +137,30 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
       liftEffect $ Console.error ("[gopurs] cache miss: " <> session.reason)
       cached <- liftEffect (Ref.read cacheRef)
       let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session }) config.mainModule else Nothing
+      let
+        loadMemoryFull :: MemoryTast -> Aff PreparedCache
+        loadMemoryFull mem = do
+          sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
+            fullMap <- mem.loadAll
+            pure (sortModules (List.fromFoldable (Map.values fullMap)))
+          prepareLoadedModulesWithOptionsForProfile config.devMode declDce (Just mem.hashes) session.input config.prepareJobs config.mainModule directives sortedModules
       preparedBase <- Metrics.measure "prepare delta" \_ ->
-        if config.forceBuild then do
-          BuildCache.materializeAllInputs session
-          prepareModulesWithOptionsForProfile config.devMode declDce Nothing session.input session.count config.prepareJobs config.mainModule directives
-        else if config.buildManifest && config.optimizerJobs > 1 then
-          preparePersistentWithResidentForProfile config.devMode declDce cached projected session config.prepareJobs config.mainModule directives
-        else case cached of
-          Just previous -> do
-            BuildCache.materializeAllInputs session
-            prepareModulesDeltaForProfile config.devMode session.input session.count config.prepareJobs config.mainModule directives previous
+        if config.forceBuild then case mbMemory of
+          Just mem -> loadMemoryFull mem
           Nothing -> do
             BuildCache.materializeAllInputs session
             prepareModulesWithOptionsForProfile config.devMode declDce Nothing session.input session.count config.prepareJobs config.mainModule directives
+        else if config.buildManifest && config.optimizerJobs > 1 then
+          preparePersistentWithMemoryForProfile mbMemory config.devMode declDce cached projected session config.prepareJobs config.mainModule directives
+        else case mbMemory of
+          Just mem -> loadMemoryFull mem
+          Nothing -> case cached of
+            Just previous -> do
+              BuildCache.materializeAllInputs session
+              prepareModulesDeltaForProfile config.devMode session.input session.count config.prepareJobs config.mainModule directives previous
+            Nothing -> do
+              BuildCache.materializeAllInputs session
+              prepareModulesWithOptionsForProfile config.devMode declDce Nothing session.input session.count config.prepareJobs config.mainModule directives
       -- The anchored compact proof already establishes this exact source
       -- delta. The optional manifest adds no evidence on that path; leave it
       -- for the next full preparation, where an older sidecar is conservative.
@@ -223,6 +244,9 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           proofFiber <- if config.buildManifest
             then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
             else pure Nothing
+          astPackFiber <- case mbMemory of
+            Just mem -> Just <$> forkAff mem.publishAstPack
+            Nothing -> pure Nothing
           manifestFiber <- if deferColdManifest
             then Just <$> forkAff do
               current <- Metrics.measure "build manifest encode" \_ ->
@@ -248,6 +272,9 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           Metrics.measure "module cache flush" \_ -> drainWrites
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
+          case astPackFiber of
+            Just fiber -> void (joinFiber fiber)
+            Nothing -> pure unit
           when config.buildManifest $ do
             case manifestFiber of
               Just fiber -> void (joinFiber fiber)

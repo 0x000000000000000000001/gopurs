@@ -11,6 +11,7 @@ package:
     - control
     - effect
     - enums
+    - foreign-object
     - identity
     - either
     - node-buffer
@@ -21,6 +22,7 @@ package:
     - strings
     - tailrec
     - backend-optimizer
+    - mu
   test:
     main: Test.Main
     dependencies: []
@@ -29,8 +31,9 @@ workspace:
     registry: 77.10.1
   extraPackages:
     backend-optimizer:
-      git: https://github.com/0x000000000000000000001/purescript-backend-optimizer.git
-      ref: 0e6a8f69db6267dec8c6722050d2e99945bc067e
+      path: ../../purescript-backend-optimizer
+    mu:
+      path: ../../mu
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: bc4eea0d97b655550e8df42829f174b3b722c77a

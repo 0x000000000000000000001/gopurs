@@ -1595,6 +1595,17 @@ func observeInputWithOptions(root string, input Input, retainBytes bool, pruneMa
 		return f, data, nil, nilObs, zeroStamp, false, nil
 	}
 	if !info.IsDir() {
+		if input.Kind == "tast" && info.Mode().IsRegular() {
+			_, d, rErr := readMemoryTastManifest(f.Path)
+			if rErr != nil {
+				return f, nil, nil, nilObs, zeroStamp, false, rErr
+			}
+			// Preserve output directory identity for build-cache snapshot validation.
+			f.Resolved = filepath.Dir(filepath.Dir(f.Resolved))
+			f.State = "directory"
+			f.Digest = d
+			return f, nil, nil, nilObs, zeroStamp, false, nil
+		}
 		// A symlink's target can become a directory without changing its parent.
 		// Record skipped non-directories too, so new search roots invalidate hits.
 		if input.Kind == "directory" {

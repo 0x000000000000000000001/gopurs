@@ -62,20 +62,47 @@ function resolveOptimizer(root) {
   throw new Error("Missing backend optimizer; run npm ci or set GOPURS_PBO_DIR to a checkout");
 }
 
+function resolveMu(root) {
+  const configured = process.env.GOPURS_MU_DIR;
+  if (configured) {
+    const directory = resolve(configured);
+    if (!existsSync(join(directory, "spago.yaml"))) {
+      throw new Error(`GOPURS_MU_DIR does not contain spago.yaml: ${directory}`);
+    }
+    return directory;
+  }
+  const sibling = resolve(root, "../../mu");
+  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
+  try {
+    const lock = readJson(join(root, "spago.lock"));
+    const entry = lock.packages?.["mu"];
+    if (entry?.type === "local" && entry.path) {
+      const local = resolve(root, entry.path);
+      if (existsSync(join(local, "spago.yaml"))) return local;
+    }
+  } catch {
+    // Fall through to the actionable error below.
+  }
+  throw new Error("Missing mu compiler package; set GOPURS_MU_DIR to a checkout");
+}
+
 // Keep the JavaScript dependencies from the source manifest, replacing only
-// PBO. Native library overrides belong to the separate TAST workspace.
+// PBO and mu. Native library overrides belong to the separate TAST workspace.
 export function nodeWorkspaceConfig(root) {
   const lines = readFileSync(join(root, "spago.yaml"), "utf8").split(/\r?\n/);
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
-  const override = `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`;
+  const override = [
+    `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
+    `    mu:\n      path: ${JSON.stringify(resolveMu(root))}`,
+  ].join("\n");
   const result = [];
-  let skipOptimizer = false;
+  let skipOverride = false;
   let hasExtraPackages = false;
   for (const line of lines.slice(start)) {
-    if (/^ {0,4}\S/.test(line)) skipOptimizer = false;
-    if (/^    backend-optimizer:/.test(line)) skipOptimizer = true;
-    if (skipOptimizer) continue;
+    if (/^ {0,4}\S/.test(line)) skipOverride = false;
+    if (/^    (?:backend-optimizer|mu):/.test(line)) skipOverride = true;
+    if (skipOverride) continue;
     result.push(line);
     if (/^  extraPackages:\s*$/.test(line)) {
       hasExtraPackages = true;
@@ -134,7 +161,11 @@ export function nativeWorkspaceConfig(
 ) {
   if (!["go", "rust"].includes(runtime)) throw new Error(`Unknown compiler runtime: ${runtime}`);
   const optimizer = resolveOptimizer(root);
-  const packages = new Map([["backend-optimizer", optimizer]]);
+  const muDir = resolveMu(root);
+  const packages = new Map([
+    ["backend-optimizer", optimizer],
+    ["mu", muDir],
+  ]);
   const family = runtime === "rust" ? "purust-" : "gopurs-";
   const libraries =
     runtime === "rust" ? dirname(purust) : resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));

@@ -26,6 +26,32 @@ type frozenSourceHash struct {
 	Hash string `json:"hash"`
 }
 
+type memoryTastManifestEntry struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Digest string `json:"digest"`
+}
+
+func readMemoryTastManifest(path string) ([]memoryTastManifestEntry, string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	var entries []memoryTastManifestEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, "", fmt.Errorf("invalid memory TAST manifest %s: %w", path, err)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	parts := make([]string, 0, 3*len(entries))
+	for _, e := range entries {
+		if !validModule(e.Name) || e.Digest == "" {
+			return nil, "", fmt.Errorf("invalid memory TAST entry: %s", e.Name)
+		}
+		parts = append(parts, e.Name, e.Path, e.Digest)
+	}
+	return entries, Key("tast", parts...), nil
+}
+
 type FrozenFFI struct {
 	Name   string `json:"name"`
 	Path   string `json:"path"`
@@ -138,6 +164,9 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 	if err != nil {
 		return err
 	}
+	if req.Operation == "begin" && isMemoryTastOptions(req.Options) {
+		_ = os.MkdirAll(filepath.Join(workspace, "output"), 0755)
+	}
 	output, err := filepath.EvalSymlinks(filepath.Join(workspace, "output"))
 	if err != nil {
 		return err
@@ -148,8 +177,12 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 		if err != nil {
 			return err
 		}
+		tastInputPath := output
+		if isMemoryTastOptions(req.Options) {
+			tastInputPath = filepath.Join(output, ".mu-cache", "tast-manifest.json")
+		}
 		spec := Spec{Workspace: workspace, Output: output, Compiler: compiler, Options: req.Options,
-			Inputs: []Input{{Name: "tast", Kind: "tast", Path: output}}}
+			Inputs: []Input{{Name: "tast", Kind: "tast", Path: tastInputPath}}}
 		if usesGoPackages(spec) {
 			if err := (store{root: output}).ensureGoMod(); err != nil {
 				return err
@@ -396,7 +429,11 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 	}
 	spec.Inputs = baseInputs
 	tastCacheDir := filepath.Join(spec.Output, ".gopurs-cache")
+	memTastMode := isMemoryTastOptions(spec.Options)
 	prune := pruneMainOption(spec)
+	if memTastMode {
+		prune = ""
+	}
 	var observedTast map[string]tastObservedModule
 	initial, available := baseSnapshot(spec, observed)
 	if !available && prune != "" {
@@ -465,6 +502,44 @@ func beginSessionOnMiss(spec Spec, force bool, result *SessionResponse, onMiss f
 		if err := os.Mkdir(dir, 0700); err != nil {
 			return err
 		}
+	}
+	if memTastMode {
+		memEntries, memDigest, memErr := readMemoryTastManifest(spec.Inputs[0].Path)
+		if memErr != nil {
+			return memErr
+		}
+		if memDigest != initial.Inputs[0].Digest {
+			return fmt.Errorf("TAST changed while freezing inputs; retry the build")
+		}
+		sourceHashes := make([]frozenSourceHash, len(memEntries))
+		for i, e := range memEntries {
+			sourceHashes[i] = frozenSourceHash{Name: e.Name, Hash: e.Digest}
+		}
+		count := len(sourceHashes)
+		check, err := verifySnapshotUnchanged(spec, initial, nil, fileStatStamp{}, false)
+		if err != nil {
+			return err
+		}
+		if check.Key != initial.Key {
+			return fmt.Errorf("inputs changed while freezing TAST; retry the build")
+		}
+		hashes, err := json.Marshal(sourceHashes)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(stage, "source-hashes.json"), hashes, 0400); err != nil {
+			return err
+		}
+		state := buildSession{Spec: spec, Snapshot: check, Count: count}
+		if err := freezeModuleCache(stage, state, force, result); err != nil {
+			return err
+		}
+		if err := saveSession(stage, state); err != nil {
+			return err
+		}
+		result.Status, result.Stage, result.Input, result.Output, result.Count = "miss", stage, input, output, count
+		complete = true
+		return nil
 	}
 	// Freeze the actual bytes later decoded by PBO, not just their before/after
 	// hashes. An edit-and-revert during optimization cannot poison this build.

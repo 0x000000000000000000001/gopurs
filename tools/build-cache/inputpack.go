@@ -169,10 +169,23 @@ func packedInputs(spec Spec) bool {
 }
 
 func inputLayout(spec Spec) string {
-	if packedInputs(spec) {
-		return "packed-v1"
+	for _, option := range spec.Options {
+		if option.Name == "input-layout" {
+			if option.Value == "packed-v1" || option.Value == "memory-v1" {
+				return option.Value
+			}
+		}
 	}
 	return ""
+}
+
+func isMemoryTastOptions(options []Setting) bool {
+	for _, option := range options {
+		if option.Name == "input-format" && option.Value == "mu-memory-v1" {
+			return true
+		}
+	}
+	return false
 }
 
 // Readers hash their own observed bytes concurrently. Appends write

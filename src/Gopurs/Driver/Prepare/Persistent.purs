@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, sessionSnapshotStamp, publishPersistent) where
+module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, preparePersistentWithMemoryForProfile, sessionSnapshotStamp, publishPersistent) where
 
 import Prelude
 import Data.Argonaut.Core (stringify)
@@ -38,6 +38,7 @@ import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
 import Gopurs.Driver.Prepare.Projection as Projection
 import Gopurs.Driver.Prepare.ProjectionCapsule as ProjectionCapsule
 import Gopurs.Driver.TreeShake as TreeShake
+import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.GlobalTypes (buildGlobalTypes)
 import Gopurs.Preparation (mapPreparationJobs, runPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
@@ -130,8 +131,9 @@ readFrozenHashes session = do
       && Array.all (\entry -> entry.name /= "" && entry.hash /= "") entries
       then Just hashes else Nothing
 
-readSource :: Session -> Map String String -> String -> Aff (Maybe (Module Ann))
-readSource session hashes name = case Map.lookup name hashes of
+readSource :: Maybe MemoryTast -> Session -> Map String String -> String -> Aff (Maybe (Module Ann))
+readSource (Just mem) _ _ name = mem.loadOne name
+readSource Nothing session hashes name = case Map.lookup name hashes of
   Nothing -> pure Nothing
   Just digest -> do
     direct <- liftEffect (BuildCache.readFrozenInput session.stage name)
@@ -193,10 +195,13 @@ preparePersistentWithProjectionForProfile devMode preloaded session jobs mainMod
   preparePersistentWithResidentForProfile devMode Nothing Nothing preloaded session jobs mainModule directives
 
 preparePersistentWithResidentForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe PreparedCache -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
-preparePersistentWithResidentForProfile devMode declDce resident preloaded session jobs mainModule directives = do
+preparePersistentWithResidentForProfile = preparePersistentWithMemoryForProfile Nothing
+
+preparePersistentWithMemoryForProfile :: Maybe MemoryTast -> Boolean -> Maybe DeclDceConfig -> Maybe PreparedCache -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
+preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded session jobs mainModule directives = do
   candidate <- Metrics.measure "compact preparation probe" \_ -> case preloaded of
-    Nothing -> probe devMode session jobs mainModule directives
-    Just _ -> probeWithProjection devMode preloaded session jobs mainModule directives
+    Nothing -> probe mbMem devMode session jobs mainModule directives
+    Just _ -> probeWithProjection mbMem devMode preloaded session jobs mainModule directives
   case candidate of
     Just prepared -> do
       liftEffect $ Console.error ("[gopurs] compact preparation: " <> show (Set.size prepared.reusable) <> " modules proven reusable; TAST loaded on demand")
@@ -220,7 +225,7 @@ preparePersistentWithResidentForProfile devMode declDce resident preloaded sessi
                   , compactSourceDelta = Nothing
                   }))
               else if Array.length changed <= 16 then do
-                loaded <- traverse (\(Tuple name _) -> map (Tuple name) <$> readSource session sourceHashes name) changed
+                loaded <- traverse (\(Tuple name _) -> map (Tuple name) <$> readSource mbMem session sourceHashes name) changed
                 case traverse identity loaded of
                   Just pairs -> do
                     let updatedMap = Map.fromFoldable pairs
@@ -233,31 +238,37 @@ preparePersistentWithResidentForProfile devMode declDce resident preloaded sessi
         _, _ -> pure Nothing
       case residentResult of
         Just prepared -> pure prepared
-        Nothing -> do
-          hasDirect <- liftEffect (BuildCache.hasDirectFrozenInputs session.stage)
-          loadedDirect <- case frozen of
-            Just sourceHashes | hasDirect -> Metrics.measure "load TAST + sort" \_ -> do
-              let names = Array.fromFoldable (Map.keys sourceHashes)
-              parsed <- mapPreparationJobs jobs (\name -> liftEffect do
-                raw <- BuildCache.readFrozenInput session.stage name
-                if raw == "" then pure Nothing
-                else pure do
-                  source@(Module value) <- hush (parseModule raw)
-                  if unwrap value.name == name then Just source else Nothing) names
-              pure (map (sortModules <<< List.fromFoldable) (traverse identity parsed))
-            _ -> pure Nothing
-          case loadedDirect of
-            Just sortedModules | Array.length (Array.fromFoldable sortedModules) == session.count ->
-              prepareLoadedModulesWithOptionsForProfile devMode declDce frozen session.input jobs mainModule directives sortedModules
-            _ -> do
-              Cache.materializeAllInputs session
-              prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
+        Nothing -> case mbMem of
+          Just mem -> do
+            sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
+              fullMap <- mem.loadAll
+              pure (sortModules (List.fromFoldable (Map.values fullMap)))
+            prepareLoadedModulesWithOptionsForProfile devMode declDce (Just mem.hashes) session.input jobs mainModule directives sortedModules
+          Nothing -> do
+            hasDirect <- liftEffect (BuildCache.hasDirectFrozenInputs session.stage)
+            loadedDirect <- case frozen of
+              Just sourceHashes | hasDirect -> Metrics.measure "load TAST + sort" \_ -> do
+                let names = Array.fromFoldable (Map.keys sourceHashes)
+                parsed <- mapPreparationJobs jobs (\name -> liftEffect do
+                  raw <- BuildCache.readFrozenInput session.stage name
+                  if raw == "" then pure Nothing
+                  else pure do
+                    source@(Module value) <- hush (parseModule raw)
+                    if unwrap value.name == name then Just source else Nothing) names
+                pure (map (sortModules <<< List.fromFoldable) (traverse identity parsed))
+              _ -> pure Nothing
+            case loadedDirect of
+              Just sortedModules | Array.length (Array.fromFoldable sortedModules) == session.count ->
+                prepareLoadedModulesWithOptionsForProfile devMode declDce frozen session.input jobs mainModule directives sortedModules
+              _ -> do
+                Cache.materializeAllInputs session
+                prepareModulesWithOptionsForProfile devMode declDce frozen session.input session.count jobs mainModule directives
 
-probe :: Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
-probe devMode = probeWithProjection devMode Nothing
+probe :: Maybe MemoryTast -> Boolean -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
+probe mbMem devMode = probeWithProjection mbMem devMode Nothing
 
-probeWithProjection :: Boolean -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
-probeWithProjection devMode preloaded session jobs mainModule directives = do
+probeWithProjection :: Maybe MemoryTast -> Boolean -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff (Maybe PreparedCache)
+probeWithProjection mbMem devMode preloaded session jobs mainModule directives = do
   saved <- case preloaded of
     Just pending | pending.root == session.root && pending.cacheRoot == session.cacheRoot
       && pending.context == session.context && pending.count == session.count -> do
@@ -285,7 +296,7 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
               _ -> readProjection session jobs old.projection old.projectionDeltas old.capsule
           case changed of
             [ Tuple changedName _ ] | sameInventory -> do
-              changedSource <- readSource session sourceHashes changedName
+              changedSource <- readSource mbMem session sourceHashes changedName
               case changedSource of
                 Just source -> do
                   currentProof <- liftEffect (Proof.moduleProofWithReads watched source)
@@ -311,13 +322,13 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
                                 , missedSpecs = previous.missedSpecs
                                 , liveExternalRefs = previous.liveExternalRefs
                                 }
-                          prepareProjected devMode session mainModule directives sourceHashes (old { capsule = result.capsule }) current source preservedProof result.projection result.coverage
+                          prepareProjected mbMem devMode session mainModule directives sourceHashes (old { capsule = result.capsule }) current source preservedProof result.projection result.coverage
                         _ -> pure Nothing
                     Just previous | Proof.permitsStructuralEdit watched previous currentProof -> do
                       projected <- loadProjected
                       case projected of
                         Just result | validProjection sourceHashes result.projection ->
-                          prepareProjectedStructural devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
+                          prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
                     Just previous | Proof.permitsUnimportedStructuralEdit watched previous currentProof -> do
                       projected <- loadProjected
@@ -325,7 +336,7 @@ probeWithProjection devMode preloaded session jobs mainModule directives = do
                         Just result
                           | validProjection sourceHashes result.projection
                               && isUnimportedModule changedName source mainModule old result.projection ->
-                                prepareProjectedStructural devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
+                                prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes (old { capsule = result.capsule }) current source previous currentProof result.projection result.coverage
                         _ -> pure Nothing
                     _ -> pure Nothing
                 _ -> pure Nothing
@@ -425,8 +436,8 @@ isUnimportedModule changedName source mainModule old projection =
   in
     not importedOrReExportedByOther && not referencedExternallyByOther && ffiSafe && oldOrder == newOrder
 
-prepareProjected :: Boolean -> Session -> Maybe String -> InlineDirectiveMap -> Map String String -> Proof.State -> String -> Module Ann -> Proof.ModuleProof -> Projection -> Maybe (Set.Set String) -> Aff (Maybe PreparedCache)
-prepareProjected devMode session mainModule directives sourceHashes old current source@(Module changed) currentProof projection coverage = do
+prepareProjected :: Maybe MemoryTast -> Boolean -> Session -> Maybe String -> InlineDirectiveMap -> Map String String -> Proof.State -> String -> Module Ann -> Proof.ModuleProof -> Projection -> Maybe (Set.Set String) -> Aff (Maybe PreparedCache)
+prepareProjected mbMem devMode session mainModule directives sourceHashes old current source@(Module changed) currentProof projection coverage = do
   demands <- liftEffect (Ref.new Set.empty)
   let
     index = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
@@ -444,7 +455,7 @@ prepareProjected devMode session mainModule directives sourceHashes old current 
       case Map.lookup name available of
         Just value -> pure (Just value)
         Nothing -> do
-          loaded <- map (enrich name) <$> readSource session sourceHashes name
+          loaded <- map (enrich name) <$> readSource mbMem session sourceHashes name
           case loaded of
             Just value -> liftEffect (Ref.modify_ (Map.insert name value) sources)
             Nothing -> pure unit
@@ -543,7 +554,8 @@ mergeInstantiationMaps = Map.unionWith (Map.unionWith mergeInst)
   mergeInst first next = first { callers = Set.union first.callers next.callers }
 
 prepareProjectedStructural
-  :: Boolean
+  :: Maybe MemoryTast
+  -> Boolean
   -> Session
   -> Int
   -> Maybe String
@@ -557,7 +569,7 @@ prepareProjectedStructural
   -> Projection
   -> Maybe (Set String)
   -> Aff (Maybe PreparedCache)
-prepareProjectedStructural devMode session jobs mainModule directives sourceHashes old current source@(Module changed) previousProof currentProof projection coverage = do
+prepareProjectedStructural mbMem devMode session jobs mainModule directives sourceHashes old current source@(Module changed) previousProof currentProof projection coverage = do
   let
     changedName = unwrap changed.name
     oldIndex = Map.fromFoldable (map (\entry -> Tuple entry.name (Set.fromFoldable entry.keys)) old.index)
@@ -621,7 +633,7 @@ prepareProjectedStructural devMode session jobs mainModule directives sourceHash
       if devMode then do
         let
           materialize name = do
-            loaded <- map (enrich name) <$> readSource session sourceHashes name
+            loaded <- map (enrich name) <$> readSource mbMem session sourceHashes name
             pure loaded
           preparedModules = map (\header@(Module value) -> if value.name == changed.name then activeChanged else header) projection.modules
           updatedCurrentProof = currentProof { liveExternalRefs = liveExtRefs }
@@ -659,7 +671,7 @@ prepareProjectedStructural devMode session jobs mainModule directives sourceHash
             case Map.lookup name available of
               Just value -> pure (Just value)
               Nothing -> do
-                raw <- readSource session sourceHashes name
+                raw <- readSource mbMem session sourceHashes name
                 case raw of
                   Just orig -> do
                     let enriched = enrich name orig

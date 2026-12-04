@@ -5,6 +5,8 @@ import Prelude
 import Data.Array as Array
 import Data.Int as Int
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Effect (Effect)
 import Effect.Exception (throw)
 import Gopurs.Emission (EmissionOptions)
@@ -28,6 +30,15 @@ type CompilerConfig =
   , buildManifest :: Boolean
   , noPrune :: Boolean
   , emitPprof :: Boolean
+  , sources :: Array String
+  , spagoMode :: Boolean
+  , spagoTest :: Boolean
+  , spagoPackage :: Maybe String
+  , emitTcorefn :: Boolean
+  , jsonErrors :: Boolean
+  , censorCodes :: Array String
+  , strictWarnings :: Boolean
+  , memoryTast :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -37,6 +48,19 @@ readConfig = do
   let devMode = Array.elem "--dev" argv
   when (devMode && Array.elem "--release" argv) $
     throw "Choose either --dev or --release, not both."
+  let
+    sources = collectOptionValues "--sources" argv
+    spagoTest = Array.elem "--spago-test" argv
+    spagoMode = Array.elem "--spago" argv || spagoTest
+    spagoPackage = firstOptionValue "--spago-package" argv
+    emitTcorefn = Array.elem "--emit-tcorefn" argv || hasCodegenTcorefn argv
+    jsonErrors = Array.elem "--json-errors" argv
+    censorCodes =
+      Array.concatMap
+        (\v -> Array.filter (_ /= "") (map String.trim (String.split (Pattern ",") v)))
+        (collectOptionValues "--censor-codes" argv)
+    strictWarnings = Array.elem "--strict" argv
+    memoryTast = spagoMode || not (Array.null sources)
   prepareJobs <- readJobs "GOPURS_PREPARE_JOBS" 2
   emitJobs <- readJobs "GOPURS_EMIT_JOBS" 8
   optimizerJobs <- readJobs "GOPURS_PBO_JOBS" 1
@@ -63,7 +87,38 @@ readConfig = do
     , buildManifest: buildManifest == Just "1"
     , noPrune: noPrune == Just "1"
     , emitPprof: emitPprof == Just "1"
+    , sources
+    , spagoMode
+    , spagoTest
+    , spagoPackage
+    , emitTcorefn
+    , jsonErrors
+    , censorCodes
+    , strictWarnings
+    , memoryTast
     }
+
+collectOptionValues :: String -> Array String -> Array String
+collectOptionValues flag argv = go 0 []
+  where
+  n = Array.length argv
+  go i acc =
+    if i >= n then acc
+    else case Array.index argv i of
+      Just cur | cur == flag ->
+        case Array.index argv (i + 1) of
+          Just val -> go (i + 2) (Array.snoc acc val)
+          Nothing -> acc
+      _ -> go (i + 1) acc
+
+firstOptionValue :: String -> Array String -> Maybe String
+firstOptionValue flag argv = Array.head (collectOptionValues flag argv)
+
+hasCodegenTcorefn :: Array String -> Boolean
+hasCodegenTcorefn argv =
+  Array.any
+    (\v -> Array.any (\part -> String.trim part == "tcorefn" || String.trim part == "corefn") (String.split (Pattern ",") v))
+    (collectOptionValues "--codegen" argv)
 
 readJobs :: String -> Int -> Effect Int
 readJobs variable fallback = do
