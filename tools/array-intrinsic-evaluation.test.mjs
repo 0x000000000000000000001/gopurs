@@ -190,7 +190,7 @@ func main() {
                 value := int64(1); for _, item := range input { value = value*10 + item }
                 if result.IntVal != value { panic("incorrect left fold") }
             } else {
-                got := *(*[]gopurs_runtime.Value)(result.UnsafePtr)
+                got := gopurs_runtime.ArrayValues(result)
                 expected := []int64{}
                 for _, value := range input { if probe.kind == "map" { expected = append(expected, value*2) } else if value%2 == 0 { expected = append(expected, value) } }
                 if len(got) != len(expected) { panic("incorrect output length") }

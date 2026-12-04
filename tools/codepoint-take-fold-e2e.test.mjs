@@ -31,8 +31,42 @@ function generatedText(directory) {
         .map(entry => { const path = join(directory, entry.name); return entry.isDirectory() ? generatedText(path) : entry.name.endsWith('.go') ? readFileSync(path, 'utf8') : ''; }).join('\n');
 }
 function worker(source, name) {
-    const start = source.indexOf(`func ${name}(`); if (start < 0) return '';
-    const end = source.indexOf('\nfunc ', start + 1); return source.slice(start, end < 0 ? undefined : end);
+    const match = new RegExp(`(?:^|\\n)(func ${name}\\()`).exec(source);
+    if (!match) return '';
+    const start = match.index + (match[0].startsWith('\n') ? 1 : 0);
+    let i = start + match[1].length - 1, parens = 0;
+    for (; i < source.length; i++) {
+        if (source[i] === '(') parens++;
+        else if (source[i] === ')') { parens--; if (parens === 0) { i++; break; } }
+    }
+    const skipBrace = pos => {
+        let depth = 0, str = false, raw = false, rune = false, line = false, block = false;
+        for (let j = pos; j < source.length; j++) {
+            const c = source[j], n = source[j + 1];
+            if (line) { if (c === '\n') line = false; continue; }
+            if (block) { if (c === '*' && n === '/') { block = false; j++; } continue; }
+            if (str) { if (c === '\\') { j++; continue; } if (c === '"') str = false; continue; }
+            if (raw) { if (c === '`') raw = false; continue; }
+            if (rune) { if (c === '\\') { j++; continue; } if (c === "'") rune = false; continue; }
+            if (c === '/' && n === '/') { line = true; j++; continue; }
+            if (c === '/' && n === '*') { block = true; j++; continue; }
+            if (c === '"') { str = true; continue; }
+            if (c === '`') { raw = true; continue; }
+            if (c === "'") { rune = true; continue; }
+            if (c === '{') depth++;
+            else if (c === '}') { depth--; if (depth === 0) return j + 1; }
+        }
+        return source.length;
+    };
+    while (i < source.length) {
+        if (source[i] === '{') {
+            const before = source.slice(start, i);
+            if (/(?:struct|interface)\s*$/.test(before)) { i = skipBrace(i); continue; }
+            return source.slice(start, skipBrace(i));
+        }
+        i++;
+    }
+    return '';
 }
 function snapshots(source) {
     return Object.fromEntries(['bounded','shared','captured','withCallback','ordered'].flatMap(name=>['Get_Main_'+name,'Call_Main_'+name]).concat('Call_Subject_consume').map(name=>[name,worker(source,name)]));

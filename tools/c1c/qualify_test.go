@@ -84,3 +84,33 @@ func Run() { old.Get_Changed() }
 		t.Fatalf("missing selector: %s", out)
 	}
 }
+
+func TestBuildOverlayDropsUnusedExistingImports(t *testing.T) {
+	source := `package purescript
+
+import (
+	r "gopurs/output/gopurs_runtime"
+	sync "sync"
+	"math"
+)
+
+func Get_Util_msg() r.Value {
+	return r.Str("ok")
+}
+`
+	out, _, err := BuildOverlaySource("p_overlay", source, map[string]string{}, func(pkg string) string {
+		return "gopurs/output/purescript/" + pkg
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, `"sync"`) {
+		t.Fatalf("unused aliased import was kept: %s", out)
+	}
+	if strings.Contains(out, `"math"`) {
+		t.Fatalf("unused unaliased import was kept: %s", out)
+	}
+	if !strings.Contains(out, `r "gopurs/output/gopurs_runtime"`) {
+		t.Fatalf("used import was dropped: %s", out)
+	}
+}

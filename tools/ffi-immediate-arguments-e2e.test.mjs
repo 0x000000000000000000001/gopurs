@@ -13,10 +13,42 @@ const modes = [{ name: 'js', GOPURS_JS: '1' }, { name: 'native-parallel', GOPURS
 const expected = ['42', '42', 'retained!', '7', '8', '11', '12', '21', '[2,4]', '17', '7', '23', '23', 'FE'.repeat(12) + 'FFEEE', ''].join('\n');
 
 function emittedFunction(source, name) {
-  const start = source.indexOf(`func ${name}(`);
-  if (start < 0) return '';
-  const end = source.indexOf('\nfunc ', start + 1);
-  return source.slice(start, end < 0 ? undefined : end);
+  const match = new RegExp(`(?:^|\\n)(func ${name}\\()`).exec(source);
+  if (!match) return '';
+  const start = match.index + (match[0].startsWith('\n') ? 1 : 0);
+  let i = start + match[1].length - 1, parens = 0;
+  for (; i < source.length; i++) {
+    if (source[i] === '(') parens++;
+    else if (source[i] === ')') { parens--; if (parens === 0) { i++; break; } }
+  }
+  const skipBrace = pos => {
+    let depth = 0, str = false, raw = false, rune = false, line = false, block = false;
+    for (let j = pos; j < source.length; j++) {
+      const c = source[j], n = source[j + 1];
+      if (line) { if (c === '\n') line = false; continue; }
+      if (block) { if (c === '*' && n === '/') { block = false; j++; } continue; }
+      if (str) { if (c === '\\') { j++; continue; } if (c === '"') str = false; continue; }
+      if (raw) { if (c === '`') raw = false; continue; }
+      if (rune) { if (c === '\\') { j++; continue; } if (c === "'") rune = false; continue; }
+      if (c === '/' && n === '/') { line = true; j++; continue; }
+      if (c === '/' && n === '*') { block = true; j++; continue; }
+      if (c === '"') { str = true; continue; }
+      if (c === '`') { raw = true; continue; }
+      if (c === "'") { rune = true; continue; }
+      if (c === '{') depth++;
+      else if (c === '}') { depth--; if (depth === 0) return j + 1; }
+    }
+    return source.length;
+  };
+  while (i < source.length) {
+    if (source[i] === '{') {
+      const before = source.slice(start, i);
+      if (/(?:struct|interface)\s*$/.test(before)) { i = skipBrace(i); continue; }
+      return source.slice(start, skipBrace(i));
+    }
+    i++;
+  }
+  return '';
 }
 
 test('cached FFI arguments preserve repeated effects, captures, structured values and saved actions', async t => {
@@ -56,7 +88,7 @@ test('cached FFI arguments preserve repeated effects, captures, structured value
       const source = readdirSync(generated, { recursive: true }).filter(name => name.endsWith('.go'))
         .map(name => readFileSync(join(generated, name), 'utf8')).join('\n');
       assert.ok(/func Get___gopurs_ffi_argument_Main_\d+\(\) interface\{\}/.test(source), `${profile}: scalar interface cache emitted`);
-      assert.ok(/Main_Identity_runEffectWorker\(arg0 interface\{\}\)/.test(source), `${profile}: polymorphic interface worker emitted`);
+      assert.ok(/__ffi_effect_arg_\d+\s*:=\s*(?:Get___gopurs_ffi_argument_Main_\d+\(\)|interface\{\}\()/.test(source), `${profile}: direct polymorphic interface arguments emitted`);
       const callers = Object.fromEntries(['literalInt', 'literalText', 'changing', 'changingWithContinuation', 'nested'].map(name => [name,
         emittedFunction(source, `Get_Main_${name}`) + emittedFunction(source, `Call_Main_${name}`)]));
       for (const name of ['literalInt', 'literalText', 'changingWithContinuation', 'nested']) {

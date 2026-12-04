@@ -2,7 +2,7 @@
 // the suffix-sharing pass's structural IR tests and generated helper names.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -46,12 +46,15 @@ const expected = cases.flatMap(([lower, upper, divisor]) => {
 });
 const parseResults = (stdout) => stdout.trim().split("\n").map((line) => JSON.parse(line));
 
-const allocationProbe = `package listfilterprobe
+const allocationProbe = (mainPkg, filterPkg) => {
+  const filterAlias = filterPkg === mainPkg ? "p" : "f";
+  const filterImport = filterPkg === mainPkg ? "" : `\n  f "gopurs/output/purescript/${filterPkg}"`;
+  return `package listfilterprobe
 
 import (
   "runtime"
   "testing"
-  p "gopurs/output/purescript/p_root"
+  p "gopurs/output/purescript/${mainPkg}"${filterImport}
   _ "gopurs/output/purescript/init_all"
 )
 
@@ -98,7 +101,7 @@ func TestReleaseFilterCopiesOnlyRetainedValuesBeforeTheLastRejection(t *testing.
   }
 }
 
-type node = p.Constructor_FilterLibrary_Cell[int64]
+type node = ${filterAlias}.Constructor_FilterLibrary_Cell[int64]
 
 func TestEverySelectionMaskSharesTheUnchangedSuffix(t *testing.T) {
   checked := 0
@@ -141,7 +144,7 @@ func TestEverySelectionMaskSharesTheUnchangedSuffix(t *testing.T) {
       result := source
       allocations := testing.AllocsPerRun(10, func() {
         visits = 0
-        result = p.Call_FilterLibrary_selectInts(predicate, source)
+        result = ${filterAlias}.Call_FilterLibrary_selectInts(predicate, source)
         if visits != size { t.Fatalf("size=%d mask=%d: got %d callback visits", size, mask, visits) }
       })
       if allocations != float64(copied) {
@@ -189,7 +192,7 @@ func TestCallbackPanicLeavesEverySourceNodeUntouched(t *testing.T) {
     visits, token := 0, new(int)
     caught := func() (caught any) {
       defer func() { caught = recover() }()
-      p.Call_FilterLibrary_selectInts(func(value int64) bool {
+      ${filterAlias}.Call_FilterLibrary_selectInts(func(value int64) bool {
         if value != int64(visits) { t.Fatalf("panic at %d: out-of-order callback %d", stop, visits) }
         assertSource()
         visits++
@@ -204,6 +207,7 @@ func TestCallbackPanicLeavesEverySourceNodeUntouched(t *testing.T) {
   }
 }
 `;
+};
 
 test("stable list filtering preserves callbacks and shares only an unchanged immutable suffix", async (t) => {
   assert.ok(modes.length > 0);
@@ -224,7 +228,7 @@ test("stable list filtering preserves callbacks and shares only an unchanged imm
     GOWORK: "off", GOPURS_DAEMON: "0", GOPURS_RESIDENT: "0", GOPURS_RUST: "0",
     GOPURS_GO_PACKAGES: "1", GOPURS_GO_PACKAGE_OVERLAY: "1", GOPURS_BUILD_MANIFEST: "1",
     GOPURS_PREPARE_JOBS: "2", GOPURS_PBO_JOBS: "2", GOPURS_EMIT_JOBS: "2", GOPURS_PIPELINE: "1",
-    GOPURS_FORCE_BUILD: "1",
+    GOPURS_FORCE_BUILD: "1", GOPURS_NO_PRUNE: "1",
   };
   for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_COMPILER_SNAPSHOT", "PPROF"]) delete env[key];
   const packages = corePackages(root);
@@ -253,8 +257,19 @@ test("stable list filtering preserves callbacks and shares only an unchanged imm
           expected, `${profile}: ${cases.length} inputs preserve aliases, factory order, native and opaque callbacks, imported workers and reusable partials`);
         if (profile === "release") {
           const output = join(directory, "output");
+          const pkgFor = (marker) => {
+            const base = join(output, "purescript");
+            for (const entry of readdirSync(base)) {
+              if (!entry.startsWith("p_")) continue;
+              const file = join(base, entry, "0_gopurs_package.go");
+              if (existsSync(file) && readFileSync(file, "utf8").includes(marker)) return entry;
+            }
+            assert.fail(`split package defining ${marker} not found under ${base}`);
+          };
+          const mainPkg = pkgFor("func Call_Main_makeValues(");
+          const filterPkg = pkgFor("func Call_FilterLibrary_selectInts(");
           mkdirSync(join(output, "list-filter-probe"));
-          writeFileSync(join(output, "list-filter-probe", "filter_test.go"), allocationProbe);
+          writeFileSync(join(output, "list-filter-probe", "filter_test.go"), allocationProbe(mainPkg, filterPkg));
           run("release-allocations", "go", ["test", "-count=1", "-v", "./list-filter-probe"], output);
         }
       }

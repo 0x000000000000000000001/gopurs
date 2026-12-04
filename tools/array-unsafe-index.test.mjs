@@ -62,10 +62,11 @@ test('unsafe indexing converts one element, preserves evaluation and allocates c
     const primitiveCode = primitiveModule();
     assert.match(primitiveCode, /arrayUnsafe_value_/, 'OpArrayIndex must use the representation-preserving emitter');
     const fixtures = [];
+    const xField = Go.recordFieldName('x');
     for (const element of [
         { name: 'Int', core: Core.Int.value, go: Go.TypeInt64.value, value: 'int64(i + 7)', check: 'result.IntVal != int64(index + 7)' },
         { name: 'String', core: Core.String.value, go: Go.TypeString.value, value: 'fmt.Sprint(i + 7)', check: 'result.StrVal() != fmt.Sprint(index + 7)' },
-        { name: 'Record', core: recordType, go: nativeRecord, value: `${Go.goTypeToStr(nativeRecord)}{x: int64(i + 7)}`, check: 'gopurs_runtime.RecordGet(result, "x").IntVal != int64(index + 7)' },
+        { name: 'Record', core: recordType, go: nativeRecord, value: `${Go.goTypeToStr(nativeRecord)}{${xField}: int64(i + 7)}`, check: 'gopurs_runtime.RecordGet(result, "x").IntVal != int64(index + 7)' },
     ]) {
         for (const mode of ['native', 'boxedSlice', 'boxed']) {
             fixtures.push({ ...element, mode, functionName: `${mode}${element.name}`,
@@ -100,7 +101,7 @@ test('unsafe indexing converts one element, preserves evaluation and allocates c
     const checks = fixtures.map(fixture => {
         const box = fixture.name === 'Int' ? 'gopurs_runtime.Int(native[i])'
             : fixture.name === 'String' ? 'gopurs_runtime.Str(native[i])'
-                : 'gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(native[i].x))';
+                : `gopurs_runtime.RecordDict1("x", gopurs_runtime.Int(native[i].${xField}))`;
         const source = fixture.mode === 'native' ? 'native' : fixture.mode === 'boxedSlice' ? 'boxedValues' : 'gopurs_runtime.Array(boxedValues)';
         return `t.Run("${fixture.functionName}", func(t *testing.T) {
             costs := make([]float64, 0, 2)

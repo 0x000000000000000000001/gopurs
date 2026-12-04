@@ -174,11 +174,11 @@ test('generated optimized Go matches the capture, effect, failure, and reuse ora
   writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
   writeFileSync(join(directory, 'purescript', 'Immediate.go'), CodeGen.translate(metadata)(optimized));
   writeFileSync(join(directory, 'main.go'), `package main
-import ("fmt"; rt "gopurs/output/gopurs_runtime"; p "gopurs/output/purescript")
-func run(fn func(bool,rt.Value)int64, condition, fail bool) (out string) {
+import ("fmt"; p "gopurs/output/purescript")
+func run(fn func(bool,func(int64)int64)int64, condition, fail bool) (out string) {
   trace:=[]int64{}
   defer func(){ if e:=recover();e!=nil {out=fmt.Sprintf("panic %v %v",e,trace)} }()
-  callback:=rt.Func(func(n rt.Value)rt.Value {trace=append(trace,n.IntVal);if fail&&n.IntVal==140 {panic("chosen")};return rt.Int(n.IntVal*2)})
+  callback:=func(n int64)int64 {trace=append(trace,n);if fail&&n==140 {panic("chosen")};return n*2}
   result:=fn(condition,callback)
   return fmt.Sprintf("%d %v",result,trace)
 }

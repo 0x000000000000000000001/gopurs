@@ -26,6 +26,9 @@ test("embedding resolves from the script, preserves unchanged timestamps and nee
   const canonical = readFileSync(new URL("../runtime/runtime.go", import.meta.url), "utf8");
   const runtime = join(directory, "runtime/runtime.go");
   writeFileSync(runtime, canonical);
+  for (const simd of ["simd_asm.go", "simd_generic.go", "simd_arm64.s", "simd_amd64.s"]) {
+    cpSync(new URL(`../runtime/${simd}`, import.meta.url), join(directory, `runtime/${simd}`));
+  }
   const run = () => execFileSync(process.execPath, [join(directory, "tools/build/embed-runtime.mjs")], {
     cwd: join(directory, "src"), stdio: "pipe",
   });

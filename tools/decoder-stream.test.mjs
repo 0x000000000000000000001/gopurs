@@ -476,7 +476,7 @@ test('stream ABI2 derived decoders emit zero-copy tags, typed constructors, opti
  const streamCtor1=ctorCode.match(new RegExp(`func Call_${worker}_item_next_case1_next_next_stream_construct[\\s\\S]*?\\n\\}`))?.[0]??'';
  assert.match(streamCtor0,/\(__local_var_3 string, __local_var_\d+ bool, __local_var_4 int64\)/);
  assert.doesNotMatch(streamCtor0,/Rebox_|CoerceToStruct/);
- assert.match(streamCtor1,/\(__local_var_3 int64, __local_var_4 \[\]struct\{/);
+ assert.match(streamCtor1,/\(__local_var_3 int64, __local_var_4 \[\](?:struct\{|GRec_Probe_\d+)/);
  assert.doesNotMatch(streamCtor1,/RecordGet|ArrayValues/);
 
  const maybeStructDecl='\ntype Constructor_Data_Maybe_Just[T_a any] struct { Rc uint32; V0 T_a }\n';
@@ -503,7 +503,7 @@ func TestEmittedStreamABI2DerivedTyped(t *testing.T){
  v2:=(*Constructor_Probe_View)(gopurs_runtime.ArrayAccess(fast,2).UnsafePtr)
  if v2.V0!="/absent"||v2.V1!=nil { t.Fatalf("v2=%+v", v2) }
  p3:=(*Constructor_Probe_Purchase)(gopurs_runtime.ArrayAccess(fast,3).UnsafePtr)
- if p3.V0!=7||len(p3.V1)!=2||p3.V1[0].sku!="a"||p3.V1[0].quantity!=2||p3.V1[0].price!=9.5||p3.V1[1].sku!="b" { t.Fatalf("p3=%+v", p3) }
+ if p3.V0!=7||len(p3.V1)!=2||p3.V1[0].P_sku!="a"||p3.V1[0].P_quantity!=2||p3.V1[0].P_price!=9.5||p3.V1[1].P_sku!="b" { t.Fatalf("p3=%+v", p3) }
  p4:=(*Constructor_Probe_Purchase)(gopurs_runtime.ArrayAccess(fast,4).UnsafePtr)
  if p4.V0!=8||len(p4.V1)!=0 { t.Fatalf("p4=%+v", p4) }
  m5:=(*Constructor_Probe_Metrics)(gopurs_runtime.ArrayAccess(fast,5).UnsafePtr)

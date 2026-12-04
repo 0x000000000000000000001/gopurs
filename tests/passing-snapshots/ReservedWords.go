@@ -5,6 +5,11 @@ import (
 	sync "sync"
 )
 
+type GRec_Main_3679746592 = struct {
+	P_foo  string
+	P_type string
+}
+
 var cache_Main_o gopurs_runtime.Value
 var once_Main_o sync.Once
 
@@ -12,11 +17,10 @@ func Get_Main_o() gopurs_runtime.Value {
 	once_Main_o.Do(func() {
 		cache_Main_o = func() gopurs_runtime.Value {
 			orig := struct {
-				go__type string
-				/*gopurs:record-v1:1:0074007900700065*/
+				P_type string
 			}{"o"}
 			_ = orig
-			return gopurs_runtime.RecordDict1("type", gopurs_runtime.Str(orig.go__type))
+			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Str(orig.P_type))
 		}()
 	})
 	return cache_Main_o
@@ -29,66 +33,63 @@ func Get_Main_p() gopurs_runtime.Value {
 	once_Main_p.Do(func() {
 		cache_Main_p = func() gopurs_runtime.Value {
 			orig := func() struct {
-				go__type string
-				/*gopurs:record-v1:1:0074007900700065*/
+				P_type string
 			} {
 				clone := func() struct {
-					go__type string
-					/*gopurs:record-v1:1:0074007900700065*/
+					P_type string
 				} {
 					orig := Get_Main_o()
 					_ = orig
 					clone := struct {
-						go__type string
-						/*gopurs:record-v1:1:0074007900700065*/
+						P_type string
 					}{}
-					clone.go__type = gopurs_runtime.RecordGet(orig, "type").StrVal()
+					if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+						recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+						if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "type" {
+							clone.P_type = recordProjection_data.V0.StrVal()
+							return clone
+						}
+					}
+					clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
 					return clone
 				}()
-				clone.go__type = "p"
+				clone.P_type = "p"
 				return clone
 			}()
 			_ = orig
-			return gopurs_runtime.RecordDict1("type", gopurs_runtime.Str(orig.go__type))
+			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Str(orig.P_type))
 		}()
 	})
 	return cache_Main_p
 }
 
-var cache_Main_f gopurs_runtime.Value
-var once_Main_f sync.Once
-
 func Get_Main_f() gopurs_runtime.Value {
-	once_Main_f.Do(func() {
-		cache_Main_f = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Main_f(func() struct {
-				go__type string
-				/*gopurs:record-v1:1:0074007900700065*/
-			} {
-				orig := v_0_box
-				_ = orig
-				clone := struct {
-					go__type string
-					/*gopurs:record-v1:1:0074007900700065*/
-				}{}
-				clone.go__type = gopurs_runtime.RecordGet(orig, "type").StrVal()
-				return clone
-			}()))
-		})
+	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_f(func() struct {
+			P_type string
+		} {
+			orig := v_0_box
+			_ = orig
+			clone := struct {
+				P_type string
+			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "type" {
+					clone.P_type = recordProjection_data.V0.StrVal()
+					return clone
+				}
+			}
+			clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
+			return clone
+		}()))
 	})
-	return cache_Main_f
 }
 
-var cache_Main_f__1963319190 gopurs_runtime.Value
-var once_Main_f__1963319190 sync.Once
-
 func Get_Main_f__1963319190() gopurs_runtime.Value {
-	once_Main_f__1963319190.Do(func() {
-		cache_Main_f__1963319190 = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Main_f__1963319190(v_0_box))
-		})
+	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_f__1963319190(UnboxRec_Main_3679746592(v_0_box)))
 	})
-	return cache_Main_f__1963319190
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -100,22 +101,25 @@ func Get_Main_main() gopurs_runtime.Value {
 			var __t0 string
 			{
 				if (func() struct {
-					go__type string
-					/*gopurs:record-v1:1:0074007900700065*/
+					P_type string
 				} {
 					orig := Get_Main_p()
 					_ = orig
 					clone := struct {
-						go__type string
-						/*gopurs:record-v1:1:0074007900700065*/
+						P_type string
 					}{}
-					clone.go__type = gopurs_runtime.RecordGet(orig, "type").StrVal()
+					if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+						recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+						if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "type" {
+							clone.P_type = recordProjection_data.V0.StrVal()
+							return clone
+						}
+					}
+					clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
 					return clone
-				}().go__type) == ("p") {
+				}().P_type) == ("p") {
 					__t0 = "Done"
 					goto end_branch_0
-				} else {
-
 				}
 			}
 			{
@@ -128,22 +132,14 @@ func Get_Main_main() gopurs_runtime.Value {
 	return cache_Main_main
 }
 
-func Call_Main_f(v_0_loop struct {
-	go__type string
-	/*gopurs:record-v1:1:0074007900700065*/
+func Call_Main_f(v_0 struct {
+	P_type string
 }) string {
-	var v_0 struct {
-		go__type string
-		/*gopurs:record-v1:1:0074007900700065*/
-	} = v_0_loop
-	_ = v_0
 	var __t0 string
 	{
-		if (v_0.go__type) == ("p") {
+		if (v_0.P_type) == ("p") {
 			__t0 = "Done"
 			goto end_branch_0
-		} else {
-
 		}
 	}
 	{
@@ -153,27 +149,38 @@ end_branch_0:
 	return __t0
 }
 
-func Call_Main_f__1963319190(v_0_loop gopurs_runtime.Value) string {
-f__1963319190:
-	for {
-		if false {
-			continue f__1963319190
+func Call_Main_f__1963319190(v_0 GRec_Main_3679746592) string {
+	var __t0 string
+	{
+		if (v_0.P_type) == ("p") {
+			__t0 = "Done"
+			goto end_branch_0
 		}
-		var v_0 gopurs_runtime.Value = v_0_loop
-		_ = v_0
-		var __t0 string
-		{
-			if (gopurs_runtime.RecordGet(v_0, "type").StrVal()) == ("p") {
-				__t0 = "Done"
-				goto end_branch_0
-			} else {
-
-			}
-		}
-		{
-			__t0 = "Fail"
-		}
-	end_branch_0:
-		return __t0
 	}
+	{
+		__t0 = "Fail"
+	}
+end_branch_0:
+	return __t0
 }
+
+func UnboxRec_Main_3679746592(orig gopurs_runtime.Value) GRec_Main_3679746592 {
+	_ = orig
+	clone := struct {
+		P_foo  string
+		P_type string
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "foo" && recordProjection_data.RecordKeys2.K1 == "type" {
+			clone.P_foo = recordProjection_data.V0.StrVal()
+			clone.P_type = recordProjection_data.V1.StrVal()
+			return clone
+		}
+	}
+	clone.P_foo = gopurs_runtime.RecordGet(orig, "foo").StrVal()
+	clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
+	return clone
+}
+
+var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys1("type")

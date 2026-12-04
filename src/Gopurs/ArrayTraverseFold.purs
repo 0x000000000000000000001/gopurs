@@ -87,12 +87,16 @@ refine expected actual variables = case expected, actual of
   _, TypeVar name -> bindVariable name expected variables
   Array wanted, Array supplied -> refine wanted supplied variables
   Array wanted, ADT "Prim.Array" [ "Prim", "Array" ] [ supplied ] -> refine wanted supplied variables
+  Array wanted, CoreFn.TypeApp (ADT "Prim.Array" [ "Prim", "Array" ] []) [ supplied ] -> refine wanted supplied variables
   Array wanted, CoreFn.TypeApp (TypeVar name) [ supplied ] -> do
     known <- bindVariable name (ADT "Prim.Array" [ "Prim", "Array" ] []) variables
     refine wanted supplied known
   ADT name path arguments, ADT suppliedName suppliedPath suppliedArguments -> do
     guard (name == suppliedName && path == suppliedPath)
     sameArguments arguments suppliedArguments variables
+  ADT name path arguments, CoreFn.TypeApp (ADT suppliedName suppliedPath partial) suppliedArguments -> do
+    guard (name == suppliedName && path == suppliedPath)
+    sameArguments arguments (partial <> suppliedArguments) variables
   ADT name path [ wanted ], CoreFn.TypeApp (TypeVar variable) [ supplied ] -> do
     known <- bindVariable variable (ADT name path []) variables
     refine wanted supplied known
@@ -132,11 +136,18 @@ emit translate context nextId mbIdent level producer continuation = do
   consumed <- consumedArray context level branch
   let whole = NeutralExpr (Let mbIdent level (neutral producer) (neutral continuation))
       arity = if traversal.indexed then 2 else 1
-  case justMapper arity callback of
+      typedCallback = case extractFuncType callback, unwrapTcoExpr callback of
+        Nothing, Abs params body ->
+          let grouped = collectCurriedAbs params body
+          in if NEA.length grouped.args == arity && annotated maybeInt grouped.body then
+            TcoExpr (case callback of TcoExpr an _ -> an) (Typed (Func (Array.replicate arity Int) maybeInt) callback)
+          else callback
+        _, _ -> callback
+  case justMapper arity typedCallback of
     Just mapper ->
       pure (emitLoop translate context nextId traversal mapper consumed.descriptor (maximumLevel whole))
     Nothing -> do
-      totalCb <- fallibleTotalMapper arity callback
+      totalCb <- fallibleTotalMapper arity typedCallback
       guard (not (usesLevel level consumed.failure))
       pure (emitFallibleLoop translate context nextId traversal totalCb consumed.descriptor consumed.failure (maximumLevel whole))
 

@@ -103,7 +103,7 @@ test('annotated native sums survive worker calls and field reads, with boxing at
     runConsumers(t, code);
 });
 
-test('annotations retain typed pointer payloads for native Maybe and Tuple results', t => {
+test('annotations keep native stack sum payloads for Maybe and Tuple without redundant reboxing', t => {
     const code = consumerCode(withReboxFields({
         ...metadata,
         pointerAdtPaths: map([
@@ -117,10 +117,10 @@ test('annotations retain typed pointer payloads for native Maybe and Tuple resul
     }));
     for (const name of ['Maybe', 'Tuple']) {
         const worker = code.slice(code.indexOf(`func Call_SumUse_read${name}(`)).split(/\nfunc /)[0];
-        assert.match(worker, /Rebox_SumUse_\d+_\d+\(/,
-            `${name} annotation must convert generic Value payloads to the expected typed pointer`);
-        assert.doesNotMatch(worker, /result\w*\)?\.V\d\.IntVal/,
-            `${name} field reads must use the pointer's native int64 payloads`);
+        assert.doesNotMatch(worker, /Rebox_SumUse_|CoerceToStruct|&Constructor_/,
+            `${name} reader must keep the stack native sum without heap-allocating or reboxing`);
+        assert.match(worker, /result\w*\.V0\.IntVal/,
+            `${name} field reads use the stack struct payload directly`);
     }
     runConsumers(t, code);
 });

@@ -70,11 +70,11 @@ const expected = cases.map(([lower, upper, seed]) => {
 ]));
 const parseResults = (stdout) => stdout.trim().split("\n").map((line) => JSON.parse(line));
 
-const allocationProbe = `package listfusionprobe
+const allocationProbe = (mainPkg) => `package listfusionprobe
 
 import (
   "testing"
-  p "gopurs/output/purescript/p_root"
+  p "gopurs/output/purescript/${mainPkg}"
   _ "gopurs/output/purescript/init_all"
 )
 
@@ -187,18 +187,24 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
       assert.deepEqual(parseResults(reference), expected, "PureScript semantics match the independent oracle");
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
+        let mainPkg = "p_root";
         if (profile === "release") {
-          const source = readFileSync(join(directory, "output/purescript/p_root/0_gopurs_package.go"), "utf8");
+          const mainEntry = readFileSync(join(directory, "output/Main/main.go"), "utf8");
+          const pkgMatch = mainEntry.match(/purescript\s+"gopurs\/output\/purescript\/([^"]+)"/);
+          assert.ok(pkgMatch, "Main package import found in output/Main/main.go");
+          mainPkg = pkgMatch[1];
+          const source = readFileSync(join(directory, "output/purescript", mainPkg, "0_gopurs_package.go"), "utf8");
           const workerBody = (name) => {
             const start = source.indexOf(`func ${name}(`);
             assert.ok(start >= 0, `${name}: generated worker exists`);
-            const end = source.indexOf("\nfunc ", start + 1);
-            return source.slice(start, end < 0 ? source.length : end);
+            const rest = source.slice(start + 1);
+            const end = rest.search(/\n(?:\/\/go:noinline\n)?func |\n\/\/ gopurs-source-end-v1/);
+            return end < 0 ? source.slice(start) : source.slice(start, start + 1 + end);
           };
           const admitted = ["residueScore", "scalarResidueScore", "nearMaxScore"].map((name) => {
             const worker = workerBody(`Call_Main_${name}`);
-            // `residueScore`/`nearMaxScore` may hoist their hot local loop to `___gopurs_hot_local_*`.
-            const hotMatch = worker.match(/Call_Main___gopurs_hot_local_\d+/);
+            // `residueScore`/`nearMaxScore` may hoist their hot local loop to `___gopurs_hot_local_*` or `___gopurs_localrec_*`.
+            const hotMatch = worker.match(/Call_Main___gopurs_(?:hot_local|localrec)_\d+/);
             const checked = hotMatch ? workerBody(hotMatch[0]) : worker;
             for (const pattern of [/scev_cnt :=/, /int64\(2147483647\)/, /int64\(int32\(/]) {
               assert.match(checked, pattern, `${name}: guarded SCEV arithmetic sum replaces repeated additions`);
@@ -213,7 +219,7 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
         if (profile === "release") {
           const output = join(directory, "output");
           mkdirSync(join(output, "list-fusion-probe"));
-          writeFileSync(join(output, "list-fusion-probe", "fusion_test.go"), allocationProbe);
+          writeFileSync(join(output, "list-fusion-probe", "fusion_test.go"), allocationProbe(mainPkg));
           run("release-allocations", "go", ["test", "-count=1", "-v", "./list-fusion-probe"], output);
         }
       }

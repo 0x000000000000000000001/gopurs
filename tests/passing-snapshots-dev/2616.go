@@ -6,28 +6,12 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_F gopurs_runtime.Value
-var once_Main_F sync.Once
-
 func Get_Main_F() gopurs_runtime.Value {
-	once_Main_F.Do(func() {
-		cache_Main_F = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_F(x_0_box)
-		})
-	})
-	return cache_Main_F
+	return gopurs_runtime.Func(Call_Main_F)
 }
 
-var cache_Main_unF gopurs_runtime.Value
-var once_Main_unF sync.Once
-
 func Get_Main_unF() gopurs_runtime.Value {
-	once_Main_unF.Do(func() {
-		cache_Main_unF = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_unF(v_0_box)
-		})
-	})
-	return cache_Main_unF
+	return gopurs_runtime.Func(Call_Main_unF)
 }
 
 var cache_Main_functorF gopurs_runtime.Value
@@ -47,19 +31,15 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.Str("Done").StrVal()))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }
 
-func Call_Main_F(x_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var x_0 gopurs_runtime.Value = x_0_loop
-	_ = x_0
+func Call_Main_F(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
-func Call_Main_unF(v_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var v_0 gopurs_runtime.Value = v_0_loop
-	_ = v_0
+func Call_Main_unF(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
 }

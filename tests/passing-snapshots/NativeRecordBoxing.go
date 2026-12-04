@@ -2,373 +2,148 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
 
-var cache_Main_makeEntry gopurs_runtime.Value
-var once_Main_makeEntry sync.Once
+type GRec_Main_3554445535 = struct {
+	P_count int64
+	P_label string
+}
 
 func Get_Main_makeEntry() gopurs_runtime.Value {
-	once_Main_makeEntry.Do(func() {
-		cache_Main_makeEntry = gopurs_runtime.Func2(func(count_0_box gopurs_runtime.Value, label_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return func() gopurs_runtime.Value {
-				orig := Call_Main_makeEntry(count_0_box.IntVal, label_1_box.StrVal())
-				_ = orig
-				return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.count), gopurs_runtime.Str(orig.label))
-			}()
-		})
+	return gopurs_runtime.Func2(func(count_0_box gopurs_runtime.Value, label_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_3554445535(Call_Main_makeEntry(count_0_box.IntVal, label_1_box.StrVal()))
 	})
-	return cache_Main_makeEntry
 }
-
-var cache_Main_describeEntry gopurs_runtime.Value
-var once_Main_describeEntry sync.Once
 
 func Get_Main_describeEntry() gopurs_runtime.Value {
-	once_Main_describeEntry.Do(func() {
-		cache_Main_describeEntry = gopurs_runtime.Func(func(entry_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Main_describeEntry(func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := entry_0_box
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}()))
-		})
+	return gopurs_runtime.Func(func(entry_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_describeEntry(UnboxRec_Main_3554445535(entry_0_box)))
 	})
-	return cache_Main_describeEntry
 }
-
-var cache_Main_consumeEntry gopurs_runtime.Value
-var once_Main_consumeEntry sync.Once
 
 func Get_Main_consumeEntry() gopurs_runtime.Value {
-	once_Main_consumeEntry.Do(func() {
-		cache_Main_consumeEntry = gopurs_runtime.Func2(func(consume_0_box gopurs_runtime.Value, entry_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Main_consumeEntry(consume_0_box, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := entry_1_box
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}()))
-		})
+	return gopurs_runtime.Func2(func(consume_0_box gopurs_runtime.Value, entry_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_consumeEntry(consume_0_box, UnboxRec_Main_3554445535(entry_1_box)))
 	})
-	return cache_Main_consumeEntry
 }
-
-var cache_Main_check gopurs_runtime.Value
-var once_Main_check sync.Once
 
 func Get_Main_check() gopurs_runtime.Value {
-	once_Main_check.Do(func() {
-		cache_Main_check = gopurs_runtime.Func3(func(label_0_box gopurs_runtime.Value, expected_1_box gopurs_runtime.Value, actual_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_check(label_0_box.StrVal(), expected_1_box.StrVal(), actual_2_box.StrVal())
-		})
+	return gopurs_runtime.Func3(func(label_0_box gopurs_runtime.Value, expected_1_box gopurs_runtime.Value, actual_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_check(label_0_box.StrVal(), expected_1_box.StrVal(), actual_2_box.StrVal())
 	})
-	return cache_Main_check
 }
-
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), Get_Main_describeEntry())
-			_ = __local_var_0_0
-			consumerRef_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = consumerRef_1_1
-			__local_var_2_2 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), consumerRef_1_1, gopurs_runtime.Value{})
-			_ = __local_var_2_2
-			__local_var_3_3 := gopurs_runtime.Apply2(Get_Effect_Ref__new(), func() gopurs_runtime.Value {
-				orig := Call_Main_makeEntry(int64(5), "alpha")
-				_ = orig
-				return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.count), gopurs_runtime.Str(orig.label))
-			}(), gopurs_runtime.Value{})
-			_ = __local_var_3_3
-			__local_var_4_4 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), __local_var_3_3, gopurs_runtime.Value{})
-			_ = __local_var_4_4
-			__local_var_5_5 := gopurs_runtime.Apply(Call_Main_check("original", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := __local_var_4_4
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_5_5
-			// TAST (Let): changedCount_6_6 shape=Other bindingType=(Record (Row [count: Int, label: String] Empty))
-			changedCount_6_6 := gopurs_runtime.RecordUpdate1(__local_var_4_4, "count", gopurs_runtime.Int(int64(-7)))
-			_ = changedCount_6_6
-			__local_var_7_7 := gopurs_runtime.Apply2(Get_Effect_Ref__new(), changedCount_6_6, gopurs_runtime.Value{})
-			_ = __local_var_7_7
-			__local_var_8_8 := gopurs_runtime.Apply(Call_Main_check("count updated", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := changedCount_6_6
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_8_8
-			__local_var_9_9 := gopurs_runtime.Apply(Call_Main_check("original after count update", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := __local_var_4_4
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_9_9
-			// TAST (Let): changedLabel_10_10 shape=Other bindingType=(Record (Row [label: String, count: Int] Empty))
-			changedLabel_10_10 := gopurs_runtime.RecordUpdate1(changedCount_6_6, "label", gopurs_runtime.StrWithCodeUnits("beta", 4))
-			_ = changedLabel_10_10
-			__local_var_11_11 := gopurs_runtime.Apply2(Get_Effect_Ref__new(), changedLabel_10_10, gopurs_runtime.Value{})
-			_ = __local_var_11_11
-			__local_var_12_12 := gopurs_runtime.Apply(Call_Main_check("label updated", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := changedLabel_10_10
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_12_12
-			__local_var_13_13 := gopurs_runtime.Apply(Call_Main_check("count version after label update", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := changedCount_6_6
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_13_13
-			__local_var_14_14 := gopurs_runtime.Apply(Call_Main_check("both fields updated", "0:", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := gopurs_runtime.RecordUpdate2(changedLabel_10_10, "count", gopurs_runtime.Int(int64(0)), "label", gopurs_runtime.StrWithCodeUnits("", 0))
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_14_14
-			__local_var_15_15 := gopurs_runtime.Apply(Call_Main_check("label version after both updates", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := changedLabel_10_10
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_15_15
-			__local_var_16_16 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), __local_var_3_3, gopurs_runtime.Value{})
-			_ = __local_var_16_16
-			__local_var_17_17 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), __local_var_7_7, gopurs_runtime.Value{})
-			_ = __local_var_17_17
-			__local_var_18_18 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), __local_var_11_11, gopurs_runtime.Value{})
-			_ = __local_var_18_18
-			__local_var_19_19 := gopurs_runtime.Apply(Call_Main_check("retained original", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := __local_var_16_16
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_19_19
-			__local_var_20_20 := gopurs_runtime.Apply(Call_Main_check("retained count version", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := __local_var_17_17
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_20_20
-			__local_var_21_21 := gopurs_runtime.Apply(Call_Main_check("retained label version", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, func() struct {
-				count int64
-				label string
-				/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-			} {
-				orig := __local_var_18_18
-				_ = orig
-				clone := struct {
-					count int64
-					label string
-					/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-				}{}
-				clone.count = gopurs_runtime.RecordGet(orig, "count").IntVal
-				clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), gopurs_runtime.Value{})
-			_ = __local_var_21_21
-			return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
-		})
-	})
-	return cache_Main_main
-}
-
-func Call_Main_makeEntry(count_0_loop int64, label_1_loop string) struct {
-	count int64
-	label string
-	/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-} {
-	var count_0 int64 = count_0_loop
-	_ = count_0
-	var label_1 string = label_1_loop
-	_ = label_1
-	return struct {
-		count int64
-		label string
-		/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-	}{count_0, label_1}
-}
-
-func Call_Main_describeEntry(entry_0_loop struct {
-	count int64
-	label string
-	/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-}) string {
-	var entry_0 struct {
-		count int64
-		label string
-		/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-	} = entry_0_loop
-	_ = entry_0
-	return gopurs_runtime.ConcatString(gopurs_runtime.ConcatString(Data_Show_ShowIntImpl(entry_0.count), ":"), entry_0.label)
-}
-
-func Call_Main_consumeEntry(consume_0_loop gopurs_runtime.Value, entry_1_loop struct {
-	count int64
-	label string
-	/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-}) string {
-	var consume_0 gopurs_runtime.Value = consume_0_loop
-	_ = consume_0
-	var entry_1 struct {
-		count int64
-		label string
-		/*gopurs:record-v1:2:0063006f0075006e0074,006c006100620065006c*/
-	} = entry_1_loop
-	_ = entry_1
-	return gopurs_runtime.Apply(consume_0, func() gopurs_runtime.Value {
-		orig := entry_1
-		_ = orig
-		return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.count), gopurs_runtime.Str(orig.label))
-	}()).StrVal()
-}
-
-func Call_Main_check(label_0_loop string, expected_1_loop string, actual_2_loop string) gopurs_runtime.Value {
-	var label_0 string = label_0_loop
-	_ = label_0
-	var expected_1 string = expected_1_loop
-	_ = expected_1
-	var actual_2 string = actual_2_loop
-	_ = actual_2
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		// TAST (Let): __local_var_3_0 shape=App(Var) bindingType=Any
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), Get_Main_describeEntry())
+		consumerRef_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		refRd_st_3 := gopurs_runtime.AsEffectRef(consumerRef_1_1)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		__local_var_2_2 := refRd_val_3
+		__local_var_3_4 := gopurs_runtime.NewEffectRef(BoxRec_Main_3554445535(Call_Main_makeEntry(int64(5), "alpha")))
+		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_3_4)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		__local_var_4_5 := refRd_val_6
+		__local_var_5_7 := gopurs_runtime.Apply(Call_Main_check("original", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(__local_var_4_5))), gopurs_runtime.Value{})
+		_ = __local_var_5_7
+		changedCount_6_8 := gopurs_runtime.RecordUpdate1(__local_var_4_5, "count", gopurs_runtime.Int(int64(-7)))
+		__local_var_7_9 := gopurs_runtime.NewEffectRef(changedCount_6_8)
+		__local_var_8_10 := gopurs_runtime.Apply(Call_Main_check("count updated", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(changedCount_6_8))), gopurs_runtime.Value{})
+		_ = __local_var_8_10
+		__local_var_9_11 := gopurs_runtime.Apply(Call_Main_check("original after count update", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(__local_var_4_5))), gopurs_runtime.Value{})
+		_ = __local_var_9_11
+		changedLabel_10_12 := gopurs_runtime.RecordUpdate1(changedCount_6_8, "label", gopurs_runtime.StrWithCodeUnits("beta", 4))
+		__local_var_11_13 := gopurs_runtime.NewEffectRef(changedLabel_10_12)
+		__local_var_12_14 := gopurs_runtime.Apply(Call_Main_check("label updated", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(changedLabel_10_12))), gopurs_runtime.Value{})
+		_ = __local_var_12_14
+		__local_var_13_15 := gopurs_runtime.Apply(Call_Main_check("count version after label update", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(changedCount_6_8))), gopurs_runtime.Value{})
+		_ = __local_var_13_15
+		__local_var_14_16 := gopurs_runtime.Apply(Call_Main_check("both fields updated", "0:", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(gopurs_runtime.RecordUpdate2(changedLabel_10_12, "count", gopurs_runtime.Int(int64(0)), "label", gopurs_runtime.StrWithCodeUnits("", 0))))), gopurs_runtime.Value{})
+		_ = __local_var_14_16
+		__local_var_15_17 := gopurs_runtime.Apply(Call_Main_check("label version after both updates", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(changedLabel_10_12))), gopurs_runtime.Value{})
+		_ = __local_var_15_17
+		refRd_st_19 := gopurs_runtime.AsEffectRef(__local_var_3_4)
+		refRd_st_19.Mu.Lock()
+		refRd_val_19 := refRd_st_19.Val
+		refRd_st_19.Mu.Unlock()
+		__local_var_16_18 := refRd_val_19
+		refRd_st_21 := gopurs_runtime.AsEffectRef(__local_var_7_9)
+		refRd_st_21.Mu.Lock()
+		refRd_val_21 := refRd_st_21.Val
+		refRd_st_21.Mu.Unlock()
+		__local_var_17_20 := refRd_val_21
+		refRd_st_23 := gopurs_runtime.AsEffectRef(__local_var_11_13)
+		refRd_st_23.Mu.Lock()
+		refRd_val_23 := refRd_st_23.Val
+		refRd_st_23.Mu.Unlock()
+		__local_var_18_22 := refRd_val_23
+		__local_var_19_24 := gopurs_runtime.Apply(Call_Main_check("retained original", "5:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(__local_var_16_18))), gopurs_runtime.Value{})
+		_ = __local_var_19_24
+		__local_var_20_25 := gopurs_runtime.Apply(Call_Main_check("retained count version", "-7:alpha", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(__local_var_17_20))), gopurs_runtime.Value{})
+		_ = __local_var_20_25
+		__local_var_21_26 := gopurs_runtime.Apply(Call_Main_check("retained label version", "-7:beta", Call_Main_consumeEntry(__local_var_2_2, UnboxRec_Main_3554445535(__local_var_18_22))), gopurs_runtime.Value{})
+		_ = __local_var_21_26
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+	})
+}
+
+func Call_Main_makeEntry(count_0 int64, label_1 string) GRec_Main_3554445535 {
+	return GRec_Main_3554445535{count_0, label_1}
+}
+
+func Call_Main_describeEntry(entry_0 GRec_Main_3554445535) string {
+	return gopurs_runtime.ConcatString3(Data_Show_ShowIntImpl(entry_0.P_count), ":", entry_0.P_label)
+}
+
+func Call_Main_consumeEntry(consume_0 gopurs_runtime.Value, entry_1 GRec_Main_3554445535) string {
+	__callback_fn_0 := consume_0
+	__callback_arg_1 := entry_1
+	return func(__native_callback func(GRec_Main_3554445535) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		if __native_callback_ok {
+			return __native_callback(__callback_arg_1)
+		}
+		return gopurs_runtime.Apply(__callback_fn_0, BoxRec_Main_3554445535(__callback_arg_1))
+	}(gopurs_runtime.FunctionData[func(GRec_Main_3554445535) gopurs_runtime.Value](__callback_fn_0)).StrVal()
+}
+
+func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_3_0 := Call_Test_Assert_assertEqual_prime___2399920497("", struct {
-			actual   string
-			expected string
-			/*gopurs:record-v1:2:00610063007400750061006c,00650078007000650063007400650064*/
+			P_actual   string
+			P_expected string
 		}{actual_2, expected_1})
-		_ = __local_var_3_0
 		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
 		_ = __local_var_4_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.ConcatString(label_0, ": "), actual_2)), gopurs_runtime.Value{})
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", actual_2)), gopurs_runtime.Value{})
 	})
 }
 
-var GopursRecordKeys_4d61696e_0 = gopurs_runtime.RecordKeys2{K0: "count", K1: "label"}
+func UnboxRec_Main_3554445535(orig gopurs_runtime.Value) GRec_Main_3554445535 {
+	_ = orig
+	clone := struct {
+		P_count int64
+		P_label string
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "count" && recordProjection_data.RecordKeys2.K1 == "label" {
+			clone.P_count = recordProjection_data.V0.IntVal
+			clone.P_label = recordProjection_data.V1.StrVal()
+			return clone
+		}
+	}
+	clone.P_count = gopurs_runtime.RecordGet(orig, "count").IntVal
+	clone.P_label = gopurs_runtime.RecordGet(orig, "label").StrVal()
+	return clone
+}
+
+func BoxRec_Main_3554445535(orig GRec_Main_3554445535) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_count), gopurs_runtime.Str(orig.P_label))
+}
+
+var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys2("count", "label")

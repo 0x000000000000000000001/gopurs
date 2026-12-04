@@ -26,8 +26,8 @@ import { withReboxFields } from './codegen-metadata.mjs';
 const put = (key, value, map) => insert(ordString)(key)(value)(map);
 const metadata = withReboxFields({
     elidedCtors: emptySet,
-    ctorTypes: put('Data.Maybe.Just', { vars: ['a'], fields: [new C.TypeVar('a')] },
-        put('Data.Maybe.Nothing', { vars: ['a'], fields: [] }, emptyMap)),
+    ctorTypes: put('Data_Maybe.Just', { vars: ['a'], fields: [new C.TypeVar('a')] },
+        put('Data_Maybe.Nothing', { vars: ['a'], fields: [] }, emptyMap)),
     pointerAdtPaths: emptyMap, pointerAdtNodes: singleton('Data_Data_Maybe_Just'),
     pointerAdtLeaves: put('Data_Data_Maybe_Nothing', { nodeBaseStruct: 'Data_Data_Maybe_Just', nodeCtor: 'Just' }, emptyMap),
     enumAdts: emptySet, enumCtors: emptySet, globalTypes: emptyMap,
@@ -130,10 +130,10 @@ func original(callback gopurs_runtime.Value, values []gopurs_runtime.Value)gopur
     apply:=func(f,a gopurs_runtime.Value)gopurs_runtime.Value{if f.UnsafePtr==nil||a.UnsafePtr==nil{return nothing()};return just(gopurs_runtime.Apply(payload(f),payload(a)))}
     mapFn:=func(f func(gopurs_runtime.Value)gopurs_runtime.Value,a gopurs_runtime.Value)gopurs_runtime.Value{if a.UnsafePtr==nil{return nothing()};return just(f(payload(a)))}
     concat:=func(a gopurs_runtime.Value)func(gopurs_runtime.Value)gopurs_runtime.Value{return func(b gopurs_runtime.Value)gopurs_runtime.Value{
-        av,bv:=*(*[]gopurs_runtime.Value)(a.UnsafePtr),*(*[]gopurs_runtime.Value)(b.UnsafePtr);out:=make([]gopurs_runtime.Value,len(av)+len(bv));copy(out,av);copy(out[len(av):],bv);return gopurs_runtime.Array(out)}}
+        av,bv:=gopurs_runtime.ValueSlice(a),gopurs_runtime.ValueSlice(b);out:=make([]gopurs_runtime.Value,len(av)+len(bv));copy(out,av);copy(out[len(av):],bv);return gopurs_runtime.Array(out)}}
     return TraverseArrayImpl(apply,mapFn,just,concat,func(v gopurs_runtime.Value)gopurs_runtime.Value{return gopurs_runtime.Apply(callback,v)},values)
 }
-func normalize(v gopurs_runtime.Value)string{if v.UnsafePtr==nil{return "Nothing"};a:=*(*[]gopurs_runtime.Value)(payload(v).UnsafePtr);out:=make([]int64,len(a));for i,v:=range a{out[i]=v.IntVal};return fmt.Sprint(out)}
+func normalize(v gopurs_runtime.Value)string{if v.UnsafePtr==nil{return "Nothing"};a:=gopurs_runtime.ArrayValues(payload(v));out:=make([]int64,len(a));for i,v:=range a{out[i]=v.IntVal};return fmt.Sprint(out)}
 ${declarations.join('\n')}
 func main(){
     cases:=0
@@ -147,8 +147,8 @@ func main(){
             if actual!=expected||!reflect.DeepEqual(trace,append(prefix,calls...))||!reflect.DeepEqual(values,before){panic(fmt.Sprint("differential failure ",mode,n,bad,actual,expected,trace))};cases++}
     }}
     callback:=gopurs_runtime.Func(func(v gopurs_runtime.Value)gopurs_runtime.Value{return just(v)});reused:=partial(callback);input:=gopurs_runtime.Array([]gopurs_runtime.Value{gopurs_runtime.Int(7)})
-    first:=gopurs_runtime.Apply(reused,input);second:=gopurs_runtime.Apply(reused,input);(*(*[]gopurs_runtime.Value)(payload(first).UnsafePtr))[0]=gopurs_runtime.Int(99)
-    if normalize(second)!="[7]"||(*(*[]gopurs_runtime.Value)(input.UnsafePtr))[0].IntVal!=7{panic("shared result")}
+    first:=gopurs_runtime.Apply(reused,input);second:=gopurs_runtime.Apply(reused,input);gopurs_runtime.ValueSlice(payload(first))[0]=gopurs_runtime.Int(99)
+    if normalize(second)!="[7]"||gopurs_runtime.ValueSlice(input)[0].IntVal!=7{panic("shared result")}
     for _,run:=range []func(gopurs_runtime.Value,gopurs_runtime.Value)gopurs_runtime.Value{boxed,func(f,a gopurs_runtime.Value)gopurs_runtime.Value{return gopurs_runtime.Apply(partial(f),a)}}{
         func(){defer func(){if recover()!="later callback"{panic("late exception lost")}}();run(gopurs_runtime.Func(func(v gopurs_runtime.Value)gopurs_runtime.Value{if v.IntVal==1{panic("later callback")};return nothing()}),gopurs_runtime.Array([]gopurs_runtime.Value{gopurs_runtime.Int(0),gopurs_runtime.Int(1)}));panic("callback skipped")}()
     }

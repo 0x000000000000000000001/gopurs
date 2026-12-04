@@ -73,22 +73,9 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 })
 var _Gopurs_Main_ReturnInt64Array = // TAST: (Func [(Array Int)] (Array Int))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func() []int64 {
-		_source := arg0
-		_out := make([]int64, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.Unbox[int64](gopurs_runtime.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
+	go_arg0 := gopurs_runtime.UnboxIntArray(arg0)
 	go_res := Main_ReturnInt64Array(go_arg0)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Int(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return gopurs_runtime.IntArray(go_res)
 })
 var _Gopurs_Main_ReturnIntArray = // TAST: (Func [(Array Int)] (Array Int))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {

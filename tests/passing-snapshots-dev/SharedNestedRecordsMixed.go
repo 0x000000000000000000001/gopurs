@@ -6,6 +6,31 @@ import (
 	unsafe "unsafe"
 )
 
+type GRec_Main_1262595258 = struct {
+	P_active bool
+	P_label  string
+	P_score  int64
+}
+
+type GRec_Main_1268297902 = struct {
+	P_enabled bool
+	P_left    GRec_Main_4277396190
+	P_payload gopurs_runtime.Value
+	P_right   GRec_Main_1262595258
+}
+
+type GRec_Main_3451133678 = struct {
+	P_actual   int64
+	P_expected int64
+}
+
+type GRec_Main_4277396190 = struct {
+	P_active bool
+	P_column int64
+	P_line   int64
+	P_note   gopurs_runtime.Value
+}
+
 var cache_Main_Vacant gopurs_runtime.Value
 var once_Main_Vacant sync.Once
 
@@ -16,415 +41,72 @@ func Get_Main_Vacant() gopurs_runtime.Value {
 	return cache_Main_Vacant
 }
 
-var cache_Main_Payload gopurs_runtime.Value
-var once_Main_Payload sync.Once
-
 func Get_Main_Payload() gopurs_runtime.Value {
-	once_Main_Payload.Do(func() {
-		cache_Main_Payload = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, value0}))}
-		})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, value0}))}
 	})
-	return cache_Main_Payload
 }
 
-var cache_Main_Tagged gopurs_runtime.Value
-var once_Main_Tagged sync.Once
-
+//go:noinline
 func Get_Main_Tagged() gopurs_runtime.Value {
-	once_Main_Tagged.Do(func() {
-		cache_Main_Tagged = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 2502599306, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tagged[gopurs_runtime.Value]{1, value0.StrVal(), value1}))}
-			})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 2502599306, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tagged[gopurs_runtime.Value]{1, value0.StrVal(), value1}))}
 		})
 	})
-	return cache_Main_Tagged
 }
-
-var cache_Main_score gopurs_runtime.Value
-var once_Main_score sync.Once
 
 func Get_Main_score() gopurs_runtime.Value {
-	once_Main_score.Do(func() {
-		cache_Main_score = gopurs_runtime.Func(func(packet_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_score(func() struct {
-				enabled bool
-				left    struct {
-					active bool
-					column int64
-					line   int64
-					note   gopurs_runtime.Value
-					/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-				}
-				payload gopurs_runtime.Value
-				right   struct {
-					active bool
-					label  string
-					score  int64
-					/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-				}
-				/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-			} {
-				orig := packet_0_box
-				_ = orig
-				clone := struct {
-					enabled bool
-					left    struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					}
-					payload gopurs_runtime.Value
-					right   struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					}
-					/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-				}{}
-				clone.enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
-				clone.left = func() struct {
-					active bool
-					column int64
-					line   int64
-					note   gopurs_runtime.Value
-					/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-				} {
-					orig := gopurs_runtime.RecordGet(orig, "left")
-					_ = orig
-					clone := struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					}{}
-					clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-					clone.column = gopurs_runtime.RecordGet(orig, "column").IntVal
-					clone.line = gopurs_runtime.RecordGet(orig, "line").IntVal
-					clone.note = gopurs_runtime.RecordGet(orig, "note")
-					return clone
-				}()
-				clone.payload = gopurs_runtime.RecordGet(orig, "payload")
-				clone.right = func() struct {
-					active bool
-					label  string
-					score  int64
-					/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-				} {
-					orig := gopurs_runtime.RecordGet(orig, "right")
-					_ = orig
-					clone := struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					}{}
-					clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-					clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-					clone.score = gopurs_runtime.RecordGet(orig, "score").IntVal
-					return clone
-				}()
-				return clone
-			}()))
-		})
+	return gopurs_runtime.Func(func(packet_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_score(UnboxRec_Main_1268297902(packet_0_box)))
 	})
-	return cache_Main_score
 }
-
-var cache_Main_rareIdentity gopurs_runtime.Value
-var once_Main_rareIdentity sync.Once
 
 func Get_Main_rareIdentity() gopurs_runtime.Value {
-	once_Main_rareIdentity.Do(func() {
-		cache_Main_rareIdentity = gopurs_runtime.Func(func(packet_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return func() gopurs_runtime.Value {
-				orig := Call_Main_rareIdentity(func() struct {
-					enabled bool
-					left    struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					}
-					payload gopurs_runtime.Value
-					right   struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					}
-					/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-				} {
-					orig := packet_0_box
-					_ = orig
-					clone := struct {
-						enabled bool
-						left    struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}
-						payload gopurs_runtime.Value
-						right   struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}
-						/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-					}{}
-					clone.enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
-					clone.left = func() struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "left")
-						_ = orig
-						clone := struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.column = gopurs_runtime.RecordGet(orig, "column").IntVal
-						clone.line = gopurs_runtime.RecordGet(orig, "line").IntVal
-						clone.note = gopurs_runtime.RecordGet(orig, "note")
-						return clone
-					}()
-					clone.payload = gopurs_runtime.RecordGet(orig, "payload")
-					clone.right = func() struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "right")
-						_ = orig
-						clone := struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-						clone.score = gopurs_runtime.RecordGet(orig, "score").IntVal
-						return clone
-					}()
-					return clone
-				}())
-				_ = orig
-				return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Bool(orig.enabled), func() gopurs_runtime.Value {
-					orig := orig.left
-					_ = orig
-					return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_1, gopurs_runtime.Bool(orig.active), gopurs_runtime.Int(orig.column), gopurs_runtime.Int(orig.line), orig.note)
-				}(), orig.payload, func() gopurs_runtime.Value {
-					orig := orig.right
-					_ = orig
-					return gopurs_runtime.RecordShape3(&GopursRecordKeys_4d61696e_2, gopurs_runtime.Bool(orig.active), gopurs_runtime.Str(orig.label), gopurs_runtime.Int(orig.score))
-				}())
-			}()
-		})
+	return gopurs_runtime.Func(func(packet_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_1268297902(Call_Main_rareIdentity(UnboxRec_Main_1268297902(packet_0_box)))
 	})
-	return cache_Main_rareIdentity
 }
-
-var cache_Main_makePacket gopurs_runtime.Value
-var once_Main_makePacket sync.Once
 
 func Get_Main_makePacket() gopurs_runtime.Value {
-	once_Main_makePacket.Do(func() {
-		cache_Main_makePacket = gopurs_runtime.Func(func(seed_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return func() gopurs_runtime.Value {
-				orig := Call_Main_makePacket(seed_0_box.IntVal)
-				_ = orig
-				return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Bool(orig.enabled), func() gopurs_runtime.Value {
-					orig := orig.left
-					_ = orig
-					return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_1, gopurs_runtime.Bool(orig.active), gopurs_runtime.Int(orig.column), gopurs_runtime.Int(orig.line), orig.note)
-				}(), orig.payload, func() gopurs_runtime.Value {
-					orig := orig.right
-					_ = orig
-					return gopurs_runtime.RecordShape3(&GopursRecordKeys_4d61696e_2, gopurs_runtime.Bool(orig.active), gopurs_runtime.Str(orig.label), gopurs_runtime.Int(orig.score))
-				}())
-			}()
-		})
+	return gopurs_runtime.Func(func(seed_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_1268297902(Call_Main_makePacket(seed_0_box.IntVal))
 	})
-	return cache_Main_makePacket
 }
-
-var cache_Main_bump gopurs_runtime.Value
-var once_Main_bump sync.Once
 
 func Get_Main_bump() gopurs_runtime.Value {
-	once_Main_bump.Do(func() {
-		cache_Main_bump = gopurs_runtime.Func2(func(amount_0_box gopurs_runtime.Value, packet_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return func() gopurs_runtime.Value {
-				orig := Call_Main_bump(amount_0_box.IntVal, func() struct {
-					enabled bool
-					left    struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					}
-					payload gopurs_runtime.Value
-					right   struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					}
-					/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-				} {
-					orig := packet_1_box
-					_ = orig
-					clone := struct {
-						enabled bool
-						left    struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}
-						payload gopurs_runtime.Value
-						right   struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}
-						/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-					}{}
-					clone.enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
-					clone.left = func() struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "left")
-						_ = orig
-						clone := struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.column = gopurs_runtime.RecordGet(orig, "column").IntVal
-						clone.line = gopurs_runtime.RecordGet(orig, "line").IntVal
-						clone.note = gopurs_runtime.RecordGet(orig, "note")
-						return clone
-					}()
-					clone.payload = gopurs_runtime.RecordGet(orig, "payload")
-					clone.right = func() struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "right")
-						_ = orig
-						clone := struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-						clone.score = gopurs_runtime.RecordGet(orig, "score").IntVal
-						return clone
-					}()
-					return clone
-				}())
-				_ = orig
-				return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Bool(orig.enabled), func() gopurs_runtime.Value {
-					orig := orig.left
-					_ = orig
-					return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_1, gopurs_runtime.Bool(orig.active), gopurs_runtime.Int(orig.column), gopurs_runtime.Int(orig.line), orig.note)
-				}(), orig.payload, func() gopurs_runtime.Value {
-					orig := orig.right
-					_ = orig
-					return gopurs_runtime.RecordShape3(&GopursRecordKeys_4d61696e_2, gopurs_runtime.Bool(orig.active), gopurs_runtime.Str(orig.label), gopurs_runtime.Int(orig.score))
-				}())
-			}()
-		})
+	return gopurs_runtime.Func2(func(amount_0_box gopurs_runtime.Value, packet_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_1268297902(Call_Main_bump(amount_0_box.IntVal, UnboxRec_Main_1268297902(packet_1_box)))
 	})
-	return cache_Main_bump
 }
-
-var cache_Main_run gopurs_runtime.Value
-var once_Main_run sync.Once
 
 func Get_Main_run() gopurs_runtime.Value {
-	once_Main_run.Do(func() {
-		cache_Main_run = gopurs_runtime.Func3(func(callback_0_box gopurs_runtime.Value, count_1_box gopurs_runtime.Value, seed_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_run(callback_0_box, count_1_box.IntVal, seed_2_box.IntVal))
-		})
+	return gopurs_runtime.Func3(func(callback_0_box gopurs_runtime.Value, count_1_box gopurs_runtime.Value, seed_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_run(callback_0_box, count_1_box.IntVal, seed_2_box.IntVal))
 	})
-	return cache_Main_run
 }
 
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
-
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Int(int64(5)))
-			_ = __local_var_0_0
-			seedRef_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = seedRef_1_1
-			seed_2_2 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), seedRef_1_1, gopurs_runtime.Value{})
-			_ = seed_2_2
-			callbackRef_3_3 := gopurs_runtime.Apply2(Get_Effect_Ref_go__new(), Get_Main_rareIdentity(), gopurs_runtime.Value{})
-			_ = callbackRef_3_3
-			callback_4_4 := gopurs_runtime.Apply2(Get_Effect_Ref_read(), callbackRef_3_3, gopurs_runtime.Value{})
-			_ = callback_4_4
-			_dollar___unused_5_5 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))), Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())))), func() gopurs_runtime.Value {
-				orig := struct {
-					actual   int64
-					expected int64
-					/*gopurs:record-v1:2:00610063007400750061006c,00650078007000650063007400650064*/
-				}{Call_Main_run(callback_4_4, int64(3), seed_2_2.IntVal), int64(109)}
-				_ = orig
-				return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e_3, gopurs_runtime.Int(orig.actual), gopurs_runtime.Int(orig.expected))
-			}(), gopurs_runtime.Value{})
-			_ = _dollar___unused_5_5
-			_dollar___unused_6_6 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))), Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())))), func() gopurs_runtime.Value {
-				orig := struct {
-					actual   int64
-					expected int64
-					/*gopurs:record-v1:2:00610063007400750061006c,00650078007000650063007400650064*/
-				}{Call_Main_run(callback_4_4, int64(0), seed_2_2.IntVal), int64(0)}
-				_ = orig
-				return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e_3, gopurs_runtime.Int(orig.actual), gopurs_runtime.Int(orig.expected))
-			}(), gopurs_runtime.Value{})
-			_ = _dollar___unused_6_6
-			return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Int(int64(5)))
+		seedRef_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		refRd_st_3 := gopurs_runtime.AsEffectRef(seedRef_1_1)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		seed_2_2 := refRd_val_3
+		callbackRef_3_4 := gopurs_runtime.NewEffectRef(Get_Main_rareIdentity())
+		refRd_st_6 := gopurs_runtime.AsEffectRef(callbackRef_3_4)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		callback_4_5 := refRd_val_6
+		_dollar___unused_5_7 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), BoxRec_Main_3451133678(GRec_Main_3451133678{Call_Main_run(callback_4_5, int64(3), seed_2_2.IntVal), int64(109)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_7
+		_dollar___unused_6_8 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), BoxRec_Main_3451133678(GRec_Main_3451133678{Call_Main_run(callback_4_5, int64(0), seed_2_2.IntVal), int64(0)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_8
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-	return cache_Main_main
 }
 
 type Constructor_Main_Vacant[T_a any] struct {
@@ -442,50 +124,12 @@ type Constructor_Main_Tagged[T_a any] struct {
 	V1 T_a
 }
 
-func Call_Main_score(packet_0_loop struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-}) int64 {
-	var packet_0 struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	} = packet_0_loop
-	_ = packet_0
+func Call_Main_score(packet_0 GRec_Main_1268297902) int64 {
 	var __t0 int64
 	{
-		if packet_0.left.active {
+		if packet_0.P_left.P_active {
 			__t0 = int64(1)
 			goto end_branch_0
-		} else {
-
 		}
 	}
 	{
@@ -494,11 +138,9 @@ func Call_Main_score(packet_0_loop struct {
 end_branch_0:
 	var __t1 int64
 	{
-		if packet_0.right.active {
+		if packet_0.P_right.P_active {
 			__t1 = int64(2)
 			goto end_branch_1
-		} else {
-
 		}
 	}
 	{
@@ -507,11 +149,9 @@ end_branch_0:
 end_branch_1:
 	var __t2 int64
 	{
-		if packet_0.enabled {
+		if packet_0.P_enabled {
 			__t2 = int64(4)
 			goto end_branch_2
-		} else {
-
 		}
 	}
 	{
@@ -520,126 +160,46 @@ end_branch_1:
 end_branch_2:
 	var __t6 int64
 	{
-		var __t_tag_3 gopurs_runtime.Value = packet_0.payload
+		var __t_tag_3 gopurs_runtime.Value = packet_0.P_payload
 		_ = __t_tag_3
 		if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 834710033 {
 			__t6 = int64(0)
 			goto end_branch_6
-		} else {
-
 		}
 	}
 	{
-		var __t_tag_4 gopurs_runtime.Value = packet_0.payload
+		var __t_tag_4 gopurs_runtime.Value = packet_0.P_payload
 		_ = __t_tag_4
 		if __t_tag_4.Type == 9 && __t_tag_4.IntVal == 1603531984 {
-			__t6 = (*Constructor_Main_Payload[gopurs_runtime.Value])(packet_0.payload.UnsafePtr).V0.IntVal
+			__t6 = (*Constructor_Main_Payload[gopurs_runtime.Value])(packet_0.P_payload.UnsafePtr).V0.IntVal
 			goto end_branch_6
-		} else {
-
 		}
 	}
 	{
-		var __t_tag_5 gopurs_runtime.Value = packet_0.payload
+		var __t_tag_5 gopurs_runtime.Value = packet_0.P_payload
 		_ = __t_tag_5
 		if __t_tag_5.Type == 9 && __t_tag_5.IntVal == 2502599306 {
-			__t6 = (*Constructor_Main_Tagged[gopurs_runtime.Value])(packet_0.payload.UnsafePtr).V1.IntVal
+			__t6 = (*Constructor_Main_Tagged[gopurs_runtime.Value])(packet_0.P_payload.UnsafePtr).V1.IntVal
 			goto end_branch_6
-		} else {
-
 		}
 	}
 	{
-		__t6 = func() gopurs_runtime.Value { panic("Failed pattern match") }().IntVal
+		__t6 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 	}
 end_branch_6:
-	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(packet_0.left.column, packet_0.left.line), packet_0.right.score), __t0), __t1), __t2), __t6)
+	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(packet_0.P_left.P_column, packet_0.P_left.P_line), packet_0.P_right.P_score), __t0), __t1), __t2), __t6)
 }
 
-func Call_Main_rareIdentity(packet_0_loop struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-}) struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-} {
-	var packet_0 struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	} = packet_0_loop
-	_ = packet_0
+func Call_Main_rareIdentity(packet_0 GRec_Main_1268297902) GRec_Main_1268297902 {
 	return packet_0
 }
 
-func Call_Main_makePacket(seed_0_loop int64) struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-} {
-	var seed_0 int64 = seed_0_loop
-	_ = seed_0
+func Call_Main_makePacket(seed_0 int64) GRec_Main_1268297902 {
 	var __t1 gopurs_runtime.Value
 	{
 		if (seed_0) < (int64(0)) {
 			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 834710033, UnsafePtr: unsafe.Pointer(nil)}
 			goto end_branch_1
-		} else {
-
 		}
 	}
 	{
@@ -648,482 +208,96 @@ func Call_Main_makePacket(seed_0_loop int64) struct {
 			if (seed_0) == (int64(0)) {
 				__t0 = gopurs_runtime.Value{Type: 9, IntVal: 2502599306, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tagged[gopurs_runtime.Value]{1, "zero", gopurs_runtime.Int(int64(0))}))}
 				goto end_branch_0
-			} else {
-
 			}
 		}
 		{
-			__t0 = gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, gopurs_runtime.Int(gopurs_runtime.IntMul(seed_0, int64(2)))}))}
+			__t0 = gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
+				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
+					return int64(int32((guardedLeft) * (guardedRight)))
+				}
+				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			}(seed_0, int64(2)))}))}
 		}
 	end_branch_0:
 		__t1 = __t0
 	}
 end_branch_1:
-	return struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	}{true, struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}{true, seed_0, int64(3), gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_0, int64(1)))}))}}, __t1, struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}{false, "keep", gopurs_runtime.IntAdd(seed_0, int64(7))}}
+	return GRec_Main_1268297902{true, GRec_Main_4277396190{true, seed_0, int64(3), gopurs_runtime.Value{Type: 9, IntVal: 1603531984, UnsafePtr: unsafe.Pointer((&Constructor_Main_Payload[gopurs_runtime.Value]{1, gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_0, int64(1)))}))}}, __t1, GRec_Main_1262595258{false, "keep", gopurs_runtime.IntAdd(seed_0, int64(7))}}
 }
 
-func Call_Main_bump(amount_0_loop int64, packet_1_loop struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-}) struct {
-	enabled bool
-	left    struct {
-		active bool
-		column int64
-		line   int64
-		note   gopurs_runtime.Value
-		/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-	}
-	payload gopurs_runtime.Value
-	right   struct {
-		active bool
-		label  string
-		score  int64
-		/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-	}
-	/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-} {
-	var amount_0 int64 = amount_0_loop
-	_ = amount_0
-	var packet_1 struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	} = packet_1_loop
-	_ = packet_1
-	return func() struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	} {
+func Call_Main_bump(amount_0 int64, packet_1 GRec_Main_1268297902) GRec_Main_1268297902 {
+	return func() GRec_Main_1268297902 {
 		clone := packet_1
-		clone.left = func() struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		} {
-			clone := packet_1.left
-			clone.column = gopurs_runtime.IntAdd(packet_1.left.column, amount_0)
+		clone.P_left = func() GRec_Main_4277396190 {
+			clone := packet_1.P_left
+			clone.P_column = gopurs_runtime.IntAdd(packet_1.P_left.P_column, amount_0)
 			return clone
 		}()
-		clone.right = func() struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		} {
-			clone := packet_1.right
-			clone.score = gopurs_runtime.IntAdd(packet_1.right.score, amount_0)
+		clone.P_right = func() GRec_Main_1262595258 {
+			clone := packet_1.P_right
+			clone.P_score = gopurs_runtime.IntAdd(packet_1.P_right.P_score, amount_0)
 			return clone
 		}()
-		clone.enabled = (packet_1.enabled) != (true)
+		clone.P_enabled = (packet_1.P_enabled) != (true)
 		return clone
 	}()
 }
 
-func Call_Main_run(callback_0_loop gopurs_runtime.Value, count_1_loop int64, seed_2_loop int64) int64 {
-	var callback_0 gopurs_runtime.Value = callback_0_loop
-	_ = callback_0
-	var count_1 int64 = count_1_loop
-	_ = count_1
-	var seed_2 int64 = seed_2_loop
-	_ = seed_2
-	var Call_local_Main_go__go_3_0_0 func(int64, struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
+func Call_Main___gopurs_localrec_1(n_4_loop int64, packet_5_loop GRec_Main_1268297902, total_6_loop int64) int64 {
+go__go_3_0_0:
+	for {
+		if false {
+			continue go__go_3_0_0
 		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	}, int64) int64
-	_ = Call_local_Main_go__go_3_0_0
-	var go__go_3_0_0 gopurs_runtime.Value
-	_ = go__go_3_0_0
-	Call_local_Main_go__go_3_0_0 = func(n_4_loop int64, packet_5_loop struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	}, total_6_loop int64) int64 {
-	go__go_3_0_0:
-		for {
-			if false {
-				continue go__go_3_0_0
+		var n_4 int64 = n_4_loop
+		_ = n_4
+		var packet_5 struct {
+			P_enabled bool
+			P_left    struct {
+				P_active bool
+				P_column int64
+				P_line   int64
+				P_note   gopurs_runtime.Value
 			}
-			var n_4 int64 = n_4_loop
-			_ = n_4
-			var packet_5 struct {
-				enabled bool
-				left    struct {
-					active bool
-					column int64
-					line   int64
-					note   gopurs_runtime.Value
-					/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-				}
-				payload gopurs_runtime.Value
-				right   struct {
-					active bool
-					label  string
-					score  int64
-					/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-				}
-				/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-			} = packet_5_loop
-			_ = packet_5
-			var total_6 int64 = total_6_loop
-			_ = total_6
-			var __t2 int64
-			{
-				if (n_4) <= (int64(0)) {
-					__t2 = total_6
-					goto end_branch_2
-				} else {
-
-				}
+			P_payload gopurs_runtime.Value
+			P_right   struct {
+				P_active bool
+				P_label  string
+				P_score  int64
 			}
-			{
-				// TAST (Let): next_7_1 shape=App(Var) bindingType=(Record (Row [payload: (ADT ["Main","Payload"] [Int]), left: (Record (Row [column: Int, line: Int, active: Boolean, note: (ADT ["Main","Payload"] [Int])] Empty)), right: (Record (Row [score: Int, label: String, active: Boolean] Empty)), enabled: Boolean] Empty))
-				next_7_1 := Call_Main_bump(int64(1), packet_5)
-				_ = next_7_1
-				n_4_loop = gopurs_runtime.IntSub(n_4, int64(1))
-				packet_5_loop = next_7_1
-				total_6_loop = gopurs_runtime.IntAdd(total_6, Call_Main_score(next_7_1))
-				continue go__go_3_0_0
-				__t2 = func() int64 { panic("unreachable") }()
+		} = packet_5_loop
+		_ = packet_5
+		var total_6 int64 = total_6_loop
+		_ = total_6
+		var __t2 int64
+		{
+			if (n_4) <= (int64(0)) {
+				__t2 = total_6
+				goto end_branch_2
 			}
-		end_branch_2:
-			return __t2
 		}
+		{
+			next_7_1 := Call_Main_bump(int64(1), packet_5)
+			n_4_loop = gopurs_runtime.IntSub(n_4, int64(1))
+			packet_5_loop = next_7_1
+			total_6_loop = gopurs_runtime.IntAdd(total_6, Call_Main_score(next_7_1))
+			continue go__go_3_0_0
+			__t2 = func() int64 { panic("unreachable") }()
+		}
+	end_branch_2:
+		return __t2
 	}
-	go__go_3_0_0 = gopurs_runtime.Func(func(n_4_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(packet_5_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(total_6_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(Call_local_Main_go__go_3_0_0(n_4_loop_val.IntVal, func() struct {
-					enabled bool
-					left    struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					}
-					payload gopurs_runtime.Value
-					right   struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					}
-					/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-				} {
-					orig := packet_5_loop_val
-					_ = orig
-					clone := struct {
-						enabled bool
-						left    struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}
-						payload gopurs_runtime.Value
-						right   struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}
-						/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-					}{}
-					clone.enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
-					clone.left = func() struct {
-						active bool
-						column int64
-						line   int64
-						note   gopurs_runtime.Value
-						/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "left")
-						_ = orig
-						clone := struct {
-							active bool
-							column int64
-							line   int64
-							note   gopurs_runtime.Value
-							/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.column = gopurs_runtime.RecordGet(orig, "column").IntVal
-						clone.line = gopurs_runtime.RecordGet(orig, "line").IntVal
-						clone.note = gopurs_runtime.RecordGet(orig, "note")
-						return clone
-					}()
-					clone.payload = gopurs_runtime.RecordGet(orig, "payload")
-					clone.right = func() struct {
-						active bool
-						label  string
-						score  int64
-						/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-					} {
-						orig := gopurs_runtime.RecordGet(orig, "right")
-						_ = orig
-						clone := struct {
-							active bool
-							label  string
-							score  int64
-							/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-						}{}
-						clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-						clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-						clone.score = gopurs_runtime.RecordGet(orig, "score").IntVal
-						return clone
-					}()
-					return clone
-				}(), total_6_loop_val.IntVal))
-			})
-		})
-	})
-	__callback_fn_3 := callback_0
-	_ = __callback_fn_3
-	__callback_arg_4 := Call_Main_makePacket(seed_2)
-	_ = __callback_arg_4
-	return Call_local_Main_go__go_3_0_0(count_1, func() struct {
-		enabled bool
-		left    struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		}
-		payload gopurs_runtime.Value
-		right   struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		}
-		/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-	} {
-		orig := func(__native_callback func(struct {
-			enabled bool
-			left    struct {
-				active bool
-				column int64
-				line   int64
-				note   gopurs_runtime.Value
-				/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-			}
-			payload gopurs_runtime.Value
-			right   struct {
-				active bool
-				label  string
-				score  int64
-				/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-			}
-			/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-		}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-			if __native_callback_ok {
-				return __native_callback(__callback_arg_4)
-			} else {
-
-			}
-			return gopurs_runtime.Apply(__callback_fn_3, func() gopurs_runtime.Value {
-				orig := __callback_arg_4
-				_ = orig
-				return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_0, gopurs_runtime.Bool(orig.enabled), func() gopurs_runtime.Value {
-					orig := orig.left
-					_ = orig
-					return gopurs_runtime.RecordShape4(&GopursRecordKeys_4d61696e_1, gopurs_runtime.Bool(orig.active), gopurs_runtime.Int(orig.column), gopurs_runtime.Int(orig.line), orig.note)
-				}(), orig.payload, func() gopurs_runtime.Value {
-					orig := orig.right
-					_ = orig
-					return gopurs_runtime.RecordShape3(&GopursRecordKeys_4d61696e_2, gopurs_runtime.Bool(orig.active), gopurs_runtime.Str(orig.label), gopurs_runtime.Int(orig.score))
-				}())
-			}())
-		}(gopurs_runtime.FunctionData[func(struct {
-			enabled bool
-			left    struct {
-				active bool
-				column int64
-				line   int64
-				note   gopurs_runtime.Value
-				/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-			}
-			payload gopurs_runtime.Value
-			right   struct {
-				active bool
-				label  string
-				score  int64
-				/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-			}
-			/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-		}) gopurs_runtime.Value](__callback_fn_3))
-		_ = orig
-		clone := struct {
-			enabled bool
-			left    struct {
-				active bool
-				column int64
-				line   int64
-				note   gopurs_runtime.Value
-				/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-			}
-			payload gopurs_runtime.Value
-			right   struct {
-				active bool
-				label  string
-				score  int64
-				/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-			}
-			/*gopurs:record-v1:4:0065006e00610062006c00650064,006c006500660074,007000610079006c006f00610064,00720069006700680074*/
-		}{}
-		clone.enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
-		clone.left = func() struct {
-			active bool
-			column int64
-			line   int64
-			note   gopurs_runtime.Value
-			/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-		} {
-			orig := gopurs_runtime.RecordGet(orig, "left")
-			_ = orig
-			clone := struct {
-				active bool
-				column int64
-				line   int64
-				note   gopurs_runtime.Value
-				/*gopurs:record-v1:4:006100630074006900760065,0063006f006c0075006d006e,006c0069006e0065,006e006f00740065*/
-			}{}
-			clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-			clone.column = gopurs_runtime.RecordGet(orig, "column").IntVal
-			clone.line = gopurs_runtime.RecordGet(orig, "line").IntVal
-			clone.note = gopurs_runtime.RecordGet(orig, "note")
-			return clone
-		}()
-		clone.payload = gopurs_runtime.RecordGet(orig, "payload")
-		clone.right = func() struct {
-			active bool
-			label  string
-			score  int64
-			/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-		} {
-			orig := gopurs_runtime.RecordGet(orig, "right")
-			_ = orig
-			clone := struct {
-				active bool
-				label  string
-				score  int64
-				/*gopurs:record-v1:3:006100630074006900760065,006c006100620065006c,00730063006f00720065*/
-			}{}
-			clone.active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
-			clone.label = gopurs_runtime.RecordGet(orig, "label").StrVal()
-			clone.score = gopurs_runtime.RecordGet(orig, "score").IntVal
-			return clone
-		}()
-		return clone
-	}(), int64(0))
 }
 
-func Rebox_Main_1053099733_3790796878(in *Constructor_Data_Eq_Eq[int64]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
+func Call_Main_run(callback_0 gopurs_runtime.Value, count_1 int64, seed_2 int64) int64 {
+	__callback_fn_3 := callback_0
+	__callback_arg_4 := Call_Main_makePacket(seed_2)
+	return Call_Main___gopurs_localrec_1(count_1, UnboxRec_Main_1268297902(func(__native_callback func(GRec_Main_1268297902) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		if __native_callback_ok {
+			return __native_callback(__callback_arg_4)
+		}
+		return gopurs_runtime.Apply(__callback_fn_3, BoxRec_Main_1268297902(__callback_arg_4))
+	}(gopurs_runtime.FunctionData[func(GRec_Main_1268297902) gopurs_runtime.Value](__callback_fn_3))), int64(0))
 }
 
 func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
@@ -1133,13 +307,6 @@ func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runt
 	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
-func Rebox_Main_1636311157_1386611502(in *Constructor_Data_Show_Show[int64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
 func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[int64] {
 	if in == nil {
 		return nil
@@ -1147,10 +314,93 @@ func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.
 	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
 }
 
-var GopursRecordKeys_4d61696e_0 = gopurs_runtime.RecordKeys4{K0: "enabled", K1: "left", K2: "payload", K3: "right"}
+func UnboxRec_Main_1262595258(orig gopurs_runtime.Value) GRec_Main_1262595258 {
+	_ = orig
+	clone := struct {
+		P_active bool
+		P_label  string
+		P_score  int64
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord3 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData3)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys3 != nil && recordProjection_data.RecordKeys3.K0 == "active" && recordProjection_data.RecordKeys3.K1 == "label" && recordProjection_data.RecordKeys3.K2 == "score" {
+			clone.P_active = (recordProjection_data.V0.IntVal) != (0)
+			clone.P_label = recordProjection_data.V1.StrVal()
+			clone.P_score = recordProjection_data.V2.IntVal
+			return clone
+		}
+	}
+	clone.P_active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
+	clone.P_label = gopurs_runtime.RecordGet(orig, "label").StrVal()
+	clone.P_score = gopurs_runtime.RecordGet(orig, "score").IntVal
+	return clone
+}
 
-var GopursRecordKeys_4d61696e_1 = gopurs_runtime.RecordKeys4{K0: "active", K1: "column", K2: "line", K3: "note"}
+func UnboxRec_Main_1268297902(orig gopurs_runtime.Value) GRec_Main_1268297902 {
+	_ = orig
+	clone := struct {
+		P_enabled bool
+		P_left    struct {
+			P_active bool
+			P_column int64
+			P_line   int64
+			P_note   gopurs_runtime.Value
+		}
+		P_payload gopurs_runtime.Value
+		P_right   struct {
+			P_active bool
+			P_label  string
+			P_score  int64
+		}
+	}{}
+	clone.P_enabled = (gopurs_runtime.RecordGet(orig, "enabled").IntVal) != (0)
+	clone.P_left = UnboxRec_Main_4277396190(gopurs_runtime.RecordGet(orig, "left"))
+	clone.P_payload = gopurs_runtime.RecordGet(orig, "payload")
+	clone.P_right = UnboxRec_Main_1262595258(gopurs_runtime.RecordGet(orig, "right"))
+	return clone
+}
 
-var GopursRecordKeys_4d61696e_2 = gopurs_runtime.RecordKeys3{K0: "active", K1: "label", K2: "score"}
+func UnboxRec_Main_4277396190(orig gopurs_runtime.Value) GRec_Main_4277396190 {
+	_ = orig
+	clone := struct {
+		P_active bool
+		P_column int64
+		P_line   int64
+		P_note   gopurs_runtime.Value
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord4 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData4)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys4 != nil && recordProjection_data.RecordKeys4.K0 == "active" && recordProjection_data.RecordKeys4.K1 == "column" && recordProjection_data.RecordKeys4.K2 == "line" && recordProjection_data.RecordKeys4.K3 == "note" {
+			clone.P_active = (recordProjection_data.V0.IntVal) != (0)
+			clone.P_column = recordProjection_data.V1.IntVal
+			clone.P_line = recordProjection_data.V2.IntVal
+			clone.P_note = recordProjection_data.V3
+			return clone
+		}
+	}
+	clone.P_active = (gopurs_runtime.RecordGet(orig, "active").IntVal) != (0)
+	clone.P_column = gopurs_runtime.RecordGet(orig, "column").IntVal
+	clone.P_line = gopurs_runtime.RecordGet(orig, "line").IntVal
+	clone.P_note = gopurs_runtime.RecordGet(orig, "note")
+	return clone
+}
 
-var GopursRecordKeys_4d61696e_3 = gopurs_runtime.RecordKeys2{K0: "actual", K1: "expected"}
+func BoxRec_Main_1262595258(orig GRec_Main_1262595258) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordDict3("active", "label", "score", gopurs_runtime.Bool(orig.P_active), gopurs_runtime.Str(orig.P_label), gopurs_runtime.Int(orig.P_score))
+}
+
+func BoxRec_Main_1268297902(orig GRec_Main_1268297902) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordDict4("enabled", "left", "payload", "right", gopurs_runtime.Bool(orig.P_enabled), BoxRec_Main_4277396190(orig.P_left), orig.P_payload, BoxRec_Main_1262595258(orig.P_right))
+}
+
+func BoxRec_Main_3451133678(orig GRec_Main_3451133678) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(orig.P_actual), gopurs_runtime.Int(orig.P_expected))
+}
+
+func BoxRec_Main_4277396190(orig GRec_Main_4277396190) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordDict4("active", "column", "line", "note", gopurs_runtime.Bool(orig.P_active), gopurs_runtime.Int(orig.P_column), gopurs_runtime.Int(orig.P_line), orig.P_note)
+}

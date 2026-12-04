@@ -1,6 +1,7 @@
 module Gopurs.ExprContext
   ( LocalBinding
   , LocalEnv
+  , KeyOrd(..)
   , LiftedLocal
   , ModuleFunctions
   , LoopTarget
@@ -50,6 +51,10 @@ type LocalBinding =
 type LocalEnv = Map String LocalBinding
 
 type ModuleFunctions = Map String FunctionInfo
+
+data KeyOrd = OrdInt | OrdString | OrdNumber | OrdTupleIntStr
+
+derive instance Eq KeyOrd
 
 type LoopTarget =
   { ident :: String
@@ -111,6 +116,7 @@ type ExprContext =
   , modNameStr :: String
   , recVars :: Array String
   , moduleFunctions :: ModuleFunctions
+  , localOrdKinds :: Map String KeyOrd
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
   , bound :: LocalEnv

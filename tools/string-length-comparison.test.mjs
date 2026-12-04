@@ -28,6 +28,7 @@ const metadata = (globalTypes = insert(ordString)('Data.String.CodeUnits.length'
 const context = (meta = metadata()) => ({
     metadata: meta, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
     depth: 0, modNameStr: 'LengthProbe', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
+    localOrdKinds: emptyMap, unusedModuleArgs: emptyMap, liftedLocals: emptyMap,
     tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
 });
@@ -125,7 +126,7 @@ function compiledModule() {
 test('public codegen emits equality and inequality helpers while retaining other length semantics', t => {
     const code = compiledModule();
     assert.equal((code.match(/StringCodeUnitsLengthsEqual/g) ?? []).length, 2);
-    assert.match(code, /Get_Data_String_CodeUnits_length/);
+    assert.match(code, /StringLengthCU/);
     assert.match(code, /Get_Other_length/);
     const directory = goModule(t, 'gopurs-length-codegen-', { runtime: runtimeGoCode });
     writeGoFile(directory, 'purescript/LengthProbe.go', code);

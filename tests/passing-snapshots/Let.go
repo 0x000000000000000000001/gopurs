@@ -5,35 +5,19 @@ import (
 	sync "sync"
 )
 
-var cache_Main_add gopurs_runtime.Value
-var once_Main_add sync.Once
-
 func Get_Main_add() gopurs_runtime.Value {
-	once_Main_add.Do(func() {
-		cache_Main_add = Get_Data_Semiring_numAdd()
-	})
-	return cache_Main_add
+	return Get_Data_Semiring_numAdd()
 }
-
-var cache_Main_test8 gopurs_runtime.Value
-var once_Main_test8 sync.Once
 
 func Get_Main_test8() gopurs_runtime.Value {
-	once_Main_test8.Do(func() {
-		cache_Main_test8 = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float(Call_Main_test8(x_0_box.FloatVal()))
-		})
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test8(x_0_box.FloatVal()))
 	})
-	return cache_Main_test8
 }
 
-var cache_Main_test7 gopurs_runtime.Value
-var once_Main_test7 sync.Once
+var cache_Main_test7 gopurs_runtime.Value = gopurs_runtime.Float(1.0)
 
 func Get_Main_test7() gopurs_runtime.Value {
-	once_Main_test7.Do(func() {
-		cache_Main_test7 = gopurs_runtime.Float(1.0)
-	})
 	return cache_Main_test7
 }
 
@@ -43,203 +27,129 @@ var once_Main_test5 sync.Once
 func Get_Main_test5() gopurs_runtime.Value {
 	once_Main_test5.Do(func() {
 		cache_Main_test5 = func() gopurs_runtime.Value {
-			var f__512709115_0_0_2 gopurs_runtime.Value
-			_ = f__512709115_0_0_2
-			var f__512709115_0_0_2_cell *gopurs_runtime.Value
-			_ = f__512709115_0_0_2_cell
-			// FALLBACK TCO: isLoop=false len=3
-			var g_0_1_3 gopurs_runtime.Value
-			_ = g_0_1_3
-			var g_0_1_3_cell *gopurs_runtime.Value
-			_ = g_0_1_3_cell
-			// FALLBACK TCO: isLoop=false len=3
-			var f_0_2_4 gopurs_runtime.Value
-			_ = f_0_2_4
-			var f_0_2_4_cell *gopurs_runtime.Value
-			_ = f_0_2_4_cell
-			// FALLBACK TCO: isLoop=false len=3
-			f__512709115_0_0_2 = gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				var __t4 gopurs_runtime.Value
+			var Call_local_Main_f__512709115_0_0_2 func(float64) float64
+			_ = Call_local_Main_f__512709115_0_0_2
+			var Call_local_Main_g_0_1_3 func(float64) float64
+			_ = Call_local_Main_g_0_1_3
+			Call_local_Main_f__512709115_0_0_2 = func(v_1 float64) float64 {
+				var __t5 float64
 				{
-					var __t_tag_3 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, v_1.FloatVal(), 0.0)
-					_ = __t_tag_3
-					if uint32(__t_tag_3.IntVal) == 380165415 {
-						__t4 = gopurs_runtime.Float((gopurs_runtime.Apply((*g_0_1_3_cell), gopurs_runtime.Float((v_1.FloatVal())/(2.0))).FloatVal()) + (1.0))
-						goto end_branch_4
-					} else {
-
+					var __t_tag_4 uint32 = func(ordCmp_x_3 float64, ordCmp_y_3 float64) uint32 {
+						if (ordCmp_x_3) < (ordCmp_y_3) {
+							return uint32(1527465420)
+						}
+						if (ordCmp_x_3) == (ordCmp_y_3) {
+							return uint32(902936544)
+						}
+						return uint32(380165415)
+					}(v_1, 0.0)
+					_ = __t_tag_4
+					if uint32(__t_tag_4) == 380165415 {
+						__t5 = (Call_local_Main_g_0_1_3((v_1) / (2.0))) + (1.0)
+						goto end_branch_5
 					}
 				}
 				{
-					__t4 = gopurs_runtime.Float(0.0)
+					__t5 = 0.0
 				}
-			end_branch_4:
-				return __t4
-			})
-			f__512709115_0_0_2_cell = &f__512709115_0_0_2
-			g_0_1_3 = gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Float((gopurs_runtime.Apply((*f__512709115_0_0_2_cell), gopurs_runtime.Float((x_1.FloatVal())-(1.0))).FloatVal()) + (1.0))
-			})
-			g_0_1_3_cell = &g_0_1_3
-			f_0_2_4 = gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				var __t6 gopurs_runtime.Value
-				{
-					var __t_tag_5 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, v_1.FloatVal(), 0.0)
-					_ = __t_tag_5
-					if uint32(__t_tag_5.IntVal) == 380165415 {
-						__t6 = gopurs_runtime.Float((gopurs_runtime.Apply((*g_0_1_3_cell), gopurs_runtime.Float((v_1.FloatVal())/(2.0))).FloatVal()) + (1.0))
-						goto end_branch_6
-					} else {
-
-					}
-				}
-				{
-					__t6 = gopurs_runtime.Float(0.0)
-				}
-			end_branch_6:
-				return __t6
-			})
-			f_0_2_4_cell = &f_0_2_4
-			return gopurs_runtime.Float(gopurs_runtime.Apply(f__512709115_0_0_2, gopurs_runtime.Float(10.0)).FloatVal())
+			end_branch_5:
+				return __t5
+			}
+			Call_local_Main_g_0_1_3 = func(x_1 float64) float64 {
+				return (Call_local_Main_f__512709115_0_0_2((x_1) - (1.0))) + (1.0)
+			}
+			return gopurs_runtime.Float(Call_local_Main_f__512709115_0_0_2(10.0))
 		}()
 	})
 	return cache_Main_test5
 }
 
-var cache_Main_test4 gopurs_runtime.Value
-var once_Main_test4 sync.Once
-
 func Get_Main_test4() gopurs_runtime.Value {
-	once_Main_test4.Do(func() {
-		cache_Main_test4 = gopurs_runtime.Func(func(dictPartial_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_test4(dictPartial_0_box)
-		})
-	})
-	return cache_Main_test4
+	return gopurs_runtime.Func(Call_Main_test4)
 }
 
-var cache_Main_test3 gopurs_runtime.Value
-var once_Main_test3 sync.Once
+var cache_Main_test3 gopurs_runtime.Value = gopurs_runtime.Float(6.0)
 
 func Get_Main_test3() gopurs_runtime.Value {
-	once_Main_test3.Do(func() {
-		cache_Main_test3 = gopurs_runtime.Float(6.0)
-	})
 	return cache_Main_test3
 }
 
-var cache_Main_test2 gopurs_runtime.Value
-var once_Main_test2 sync.Once
-
 func Get_Main_test2() gopurs_runtime.Value {
-	once_Main_test2.Do(func() {
-		cache_Main_test2 = gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float(Call_Main_test2(x_0_box.FloatVal(), y_1_box.FloatVal()))
-		})
+	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test2(x_0_box.FloatVal(), y_1_box.FloatVal()))
 	})
-	return cache_Main_test2
 }
-
-var cache_Main_test10 gopurs_runtime.Value
-var once_Main_test10 sync.Once
-
-func Get_Main_test10() gopurs_runtime.Value {
-	once_Main_test10.Do(func() {
-		cache_Main_test10 = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float(Call_Main_test10(v_0_box))
-		})
-	})
-	return cache_Main_test10
-}
-
-var cache_Main_test1 gopurs_runtime.Value
-var once_Main_test1 sync.Once
 
 func Get_Main_test1() gopurs_runtime.Value {
-	once_Main_test1.Do(func() {
-		cache_Main_test1 = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float(Call_Main_test1(x_0_box.FloatVal()))
-		})
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test1(x_0_box.FloatVal()))
 	})
-	return cache_Main_test1
 }
-
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(2.0)))
-			_ = __local_var_0_0
-			__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = __local_var_1_1
-			__local_var_2_2 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(5.0))), gopurs_runtime.Value{})
-			_ = __local_var_2_2
-			_dollar___unused_3_3 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(6.0))), gopurs_runtime.Value{})
-			_ = _dollar___unused_3_3
-			__local_var_4_4 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(3.0))), gopurs_runtime.Value{})
-			_ = __local_var_4_4
-			_dollar___unused_5_5 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Get_Main_test5().FloatVal()))), gopurs_runtime.Value{})
-			_ = _dollar___unused_5_5
-			_dollar___unused_6_6 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(1.0))), gopurs_runtime.Value{})
-			_ = _dollar___unused_6_6
-			__local_var_7_7 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Call_Main_test8(100.0)))), gopurs_runtime.Value{})
-			_ = __local_var_7_7
-			return gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done")), gopurs_runtime.Value{})
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(2.0)))
+		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = __local_var_1_1
+		__local_var_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(5.0)), gopurs_runtime.Value{})
+		_ = __local_var_2_2
+		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(6.0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_3
+		__local_var_4_4 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(3.0)), gopurs_runtime.Value{})
+		_ = __local_var_4_4
+		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Get_Main_test5().FloatVal())), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_5
+		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(1.0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_6
+		__local_var_7_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Call_Main_test8(100.0))), gopurs_runtime.Value{})
+		_ = __local_var_7_7
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-	return cache_Main_main
 }
 
-func Call_Main_test8(x_0_loop float64) float64 {
-	var x_0 float64 = x_0_loop
-	_ = x_0
+func Call_Main_test8(x_0 float64) float64 {
 	var Call_local_Main_go__512709115_1_0_0 func(float64) float64
 	_ = Call_local_Main_go__512709115_1_0_0
-	var go__512709115_1_0_0 gopurs_runtime.Value
-	_ = go__512709115_1_0_0
 	var Call_local_Main_go__go_1_1_1 func(float64) float64
 	_ = Call_local_Main_go__go_1_1_1
-	var go__go_1_1_1 gopurs_runtime.Value
-	_ = go__go_1_1_1
-	Call_local_Main_go__512709115_1_0_0 = func(v_2_loop float64) float64 {
-	go__512709115_1_0_0:
-		for {
-			if false {
-				continue go__512709115_1_0_0
-			}
-			var v_2 float64 = v_2_loop
-			_ = v_2
-			var __t5 float64
-			{
-				var __t_tag_2 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, (x_0)-(0.1), (v_2)*(v_2))
-				_ = __t_tag_2
-				var __t_and_4 bool = false
-				if uint32(__t_tag_2.IntVal) == 1527465420 {
-
-					var __t_tag_3 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, (v_2)*(v_2), (x_0)+(0.1))
-					_ = __t_tag_3
-					__t_and_4 = (uint32(__t_tag_3.IntVal) == 1527465420)
+	Call_local_Main_go__512709115_1_0_0 = func(v_2 float64) float64 {
+		var __t7 float64
+		{
+			var __t_tag_3 uint32 = func(ordCmp_x_2 float64, ordCmp_y_2 float64) uint32 {
+				if (ordCmp_x_2) < (ordCmp_y_2) {
+					return uint32(1527465420)
 				}
-				if __t_and_4 {
-					__t5 = v_2
-					goto end_branch_5
-				} else {
-
+				if (ordCmp_x_2) == (ordCmp_y_2) {
+					return uint32(902936544)
 				}
+				return uint32(380165415)
+			}((x_0)-(0.1), (v_2)*(v_2))
+			_ = __t_tag_3
+			var __t_and_6 bool = false
+			if uint32(__t_tag_3) == 1527465420 {
+				var __t_tag_5 uint32 = func(ordCmp_x_4 float64, ordCmp_y_4 float64) uint32 {
+					if (ordCmp_x_4) < (ordCmp_y_4) {
+						return uint32(1527465420)
+					}
+					if (ordCmp_x_4) == (ordCmp_y_4) {
+						return uint32(902936544)
+					}
+					return uint32(380165415)
+				}((v_2)*(v_2), (x_0)+(0.1))
+				_ = __t_tag_5
+				__t_and_6 = (uint32(__t_tag_5) == 1527465420)
 			}
-			{
-				__t5 = Call_local_Main_go__go_1_1_1(((v_2) + ((x_0) / (v_2))) / (2.0))
+			if __t_and_6 {
+				__t7 = v_2
+				goto end_branch_7
 			}
-		end_branch_5:
-			return __t5
 		}
+		{
+			__t7 = Call_local_Main_go__go_1_1_1(((v_2) + ((x_0) / (v_2))) / (2.0))
+		}
+	end_branch_7:
+		return __t7
 	}
-	go__512709115_1_0_0 = gopurs_runtime.Func(func(v_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_local_Main_go__512709115_1_0_0(v_2_loop_val.FloatVal()))
-	})
 	Call_local_Main_go__go_1_1_1 = func(v_2_loop float64) float64 {
 	go__go_1_1_1:
 		for {
@@ -248,88 +158,57 @@ func Call_Main_test8(x_0_loop float64) float64 {
 			}
 			var v_2 float64 = v_2_loop
 			_ = v_2
-			var __t9 float64
+			var __t13 float64
 			{
-				var __t_tag_6 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, (x_0)-(0.1), (v_2)*(v_2))
-				_ = __t_tag_6
-				var __t_and_8 bool = false
-				if uint32(__t_tag_6.IntVal) == 1527465420 {
-
-					var __t_tag_7 gopurs_runtime.Value = Data_Ord_OrdNumberImpl_nativeWorker(gopurs_runtime.Value{Type: 9, IntVal: int64(1527465420), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(902936544), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(380165415), UnsafePtr: nil}, (v_2)*(v_2), (x_0)+(0.1))
-					_ = __t_tag_7
-					__t_and_8 = (uint32(__t_tag_7.IntVal) == 1527465420)
+				var __t_tag_9 uint32 = func(ordCmp_x_8 float64, ordCmp_y_8 float64) uint32 {
+					if (ordCmp_x_8) < (ordCmp_y_8) {
+						return uint32(1527465420)
+					}
+					if (ordCmp_x_8) == (ordCmp_y_8) {
+						return uint32(902936544)
+					}
+					return uint32(380165415)
+				}((x_0)-(0.1), (v_2)*(v_2))
+				_ = __t_tag_9
+				var __t_and_12 bool = false
+				if uint32(__t_tag_9) == 1527465420 {
+					var __t_tag_11 uint32 = func(ordCmp_x_10 float64, ordCmp_y_10 float64) uint32 {
+						if (ordCmp_x_10) < (ordCmp_y_10) {
+							return uint32(1527465420)
+						}
+						if (ordCmp_x_10) == (ordCmp_y_10) {
+							return uint32(902936544)
+						}
+						return uint32(380165415)
+					}((v_2)*(v_2), (x_0)+(0.1))
+					_ = __t_tag_11
+					__t_and_12 = (uint32(__t_tag_11) == 1527465420)
 				}
-				if __t_and_8 {
-					__t9 = v_2
-					goto end_branch_9
-				} else {
-
+				if __t_and_12 {
+					__t13 = v_2
+					goto end_branch_13
 				}
 			}
 			{
 				v_2_loop = ((v_2) + ((x_0) / (v_2))) / (2.0)
 				continue go__go_1_1_1
-				__t9 = func() gopurs_runtime.Value { panic("unreachable") }().FloatVal()
+				__t13 = func() float64 { panic("unreachable") }()
 			}
-		end_branch_9:
-			return __t9
+		end_branch_13:
+			return __t13
 		}
 	}
-	go__go_1_1_1 = gopurs_runtime.Func(func(v_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_local_Main_go__go_1_1_1(v_2_loop_val.FloatVal()))
-	})
 	return Call_local_Main_go__512709115_1_0_0(x_0)
 }
 
-func Call_Main_test4(dictPartial_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var dictPartial_0 gopurs_runtime.Value = dictPartial_0_loop
-	_ = dictPartial_0
+func Call_Main_test4(dictPartial_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Float(3.0)
 }
 
-func Call_Main_test2(x_0_loop float64, y_1_loop float64) float64 {
-	var x_0 float64 = x_0_loop
-	_ = x_0
-	var y_1 float64 = y_1_loop
-	_ = y_1
+func Call_Main_test2(x_0 float64, y_1 float64) float64 {
 	return (((x_0) + (1.0)) + (y_1)) + (1.0)
 }
 
-func Call_Main_test10(v_0_loop gopurs_runtime.Value) float64 {
-	var v_0 gopurs_runtime.Value = v_0_loop
-	_ = v_0
-	var f__512709115_1_0_5 gopurs_runtime.Value
-	_ = f__512709115_1_0_5
-	var f__512709115_1_0_5_cell *gopurs_runtime.Value
-	_ = f__512709115_1_0_5_cell
-	// FALLBACK TCO: isLoop=false len=3
-	var g_1_1_6 gopurs_runtime.Value
-	_ = g_1_1_6
-	var g_1_1_6_cell *gopurs_runtime.Value
-	_ = g_1_1_6_cell
-	// FALLBACK TCO: isLoop=false len=3
-	var f_1_2_7 gopurs_runtime.Value
-	_ = f_1_2_7
-	var f_1_2_7_cell *gopurs_runtime.Value
-	_ = f_1_2_7_cell
-	// FALLBACK TCO: isLoop=false len=3
-	f__512709115_1_0_5 = gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float((gopurs_runtime.Apply((*g_1_1_6_cell), gopurs_runtime.Float(x_2.FloatVal())).FloatVal()) * (3.0))
-	})
-	f__512709115_1_0_5_cell = &f__512709115_1_0_5
-	g_1_1_6 = gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float((gopurs_runtime.Apply((*f__512709115_1_0_5_cell), gopurs_runtime.Float(x_2.FloatVal())).FloatVal()) / (2.0))
-	})
-	g_1_1_6_cell = &g_1_1_6
-	f_1_2_7 = gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float((gopurs_runtime.Apply((*g_1_1_6_cell), gopurs_runtime.Float(x_2.FloatVal())).FloatVal()) * (3.0))
-	})
-	f_1_2_7_cell = &f_1_2_7
-	return gopurs_runtime.Apply(f__512709115_1_0_5, gopurs_runtime.Float(10.0)).FloatVal()
-}
-
-func Call_Main_test1(x_0_loop float64) float64 {
-	var x_0 float64 = x_0_loop
-	_ = x_0
+func Call_Main_test1(x_0 float64) float64 {
 	return (x_0) + (1.0)
 }

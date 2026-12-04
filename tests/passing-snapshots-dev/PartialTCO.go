@@ -5,16 +5,10 @@ import (
 	sync "sync"
 )
 
-var cache_Main_partialTCO gopurs_runtime.Value
-var once_Main_partialTCO sync.Once
-
 func Get_Main_partialTCO() gopurs_runtime.Value {
-	once_Main_partialTCO.Do(func() {
-		cache_Main_partialTCO = gopurs_runtime.Func3(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value, v1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_partialTCO(_dollar___unused_0_box, (v_1_box.IntVal) != (0), v1_2_box.IntVal))
-		})
+	return gopurs_runtime.Func3(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value, v1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_partialTCO(_dollar___unused_0_box, (v_1_box.IntVal) != (0), v1_2_box.IntVal))
 	})
-	return cache_Main_partialTCO
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -22,7 +16,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done"))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }
@@ -51,8 +45,6 @@ func Call_Main_partialTCO(_dollar___unused_0_loop gopurs_runtime.Value, v_1_loop
 							if (v1_2) == (int32(0)) {
 								__t0 = int64(0)
 								goto end_branch_0
-							} else {
-
 							}
 						}
 						{
@@ -65,19 +57,15 @@ func Call_Main_partialTCO(_dollar___unused_0_loop gopurs_runtime.Value, v_1_loop
 					end_branch_0:
 						__t1 = __t0
 						goto end_branch_1
-					} else {
-
 					}
 				}
 				{
-					__t1 = func() int64 { panic("Failed pattern match") }()
+					__t1 = gopurs_runtime.Fail[int64]("Failed pattern match")
 				}
 			end_branch_1:
 				return __t1
 			}
 		}()
-	} else {
-
 	}
 partialTCO:
 	for {
@@ -98,8 +86,6 @@ partialTCO:
 					if (v1_2) == (int64(0)) {
 						__t0 = int64(0)
 						goto end_branch_0
-					} else {
-
 					}
 				}
 				{
@@ -112,12 +98,10 @@ partialTCO:
 			end_branch_0:
 				__t1 = __t0
 				goto end_branch_1
-			} else {
-
 			}
 		}
 		{
-			__t1 = func() int64 { panic("Failed pattern match") }()
+			__t1 = gopurs_runtime.Fail[int64]("Failed pattern match")
 		}
 	end_branch_1:
 		return __t1

@@ -70,15 +70,15 @@ function generatedModule() {
 
 test('local workers return native records while first-class and partial calls retain wrappers', t => {
     const code = generatedModule();
-    for (const [name, params] of [
-        ['makeDirect', 'int64'], ['makeBoxed', 'int64'], ['makePartial', 'int64, int64'],
-    ]) {
-        // Native record layouts carry the labels used when a worker result is
-        // boxed. Keep checking the concrete fields and their label metadata.
-        assert.match(code, new RegExp(
-            `var Call_local_LocalReturns_${name}_\\w+ func\\(${params}\\) struct\\{\\s*P_count int64\\s*P_label string\\s*\\}`),
-        `${name} must keep its native record result`);
-    }
+    // Single-use saturated and partial local helpers are beta-reduced directly
+    // into their module workers; escaping first-class helpers retain their
+    // native record return layout.
+    assert.match(code, /var Call_local_LocalReturns_makeBoxed_\w+ func\(int64\) struct\{\s*P_count int64\s*P_label string\s*\}/,
+        'makeBoxed must keep its native record result');
+    assert.doesNotMatch(code, /Call_local_LocalReturns_makeDirect_/,
+        'makeDirect is single-use beta-reduced directly into Call_LocalReturns_direct');
+    assert.match(code, /func Call_LocalReturns_partial\([^)]+, [^)]+\) gopurs_runtime\.Value/,
+        'makePartial is beta-reduced into a 2-argument module worker');
     // The computation separating the lambdas must remain at arity one. Its
     // result is a closure, so this worker legitimately retains a Value return.
     assert.match(code, /var Call_local_LocalReturns_makeStaged_\w+ func\(int64\) gopurs_runtime\.Value/);

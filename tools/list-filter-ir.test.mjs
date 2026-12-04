@@ -236,6 +236,7 @@ function callFixture({ imported = false, opaque = false, partial = false, admitt
         moduleFunctions: imported ? emptyMap : map([['select', info]]),
         codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
         depth: 0, modNameStr: 'BuilderProbe', recVars: [], bound: emptyMap,
+        localOrdKinds: emptyMap, unusedModuleArgs: emptyMap, liftedLocals: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
     };
@@ -287,8 +288,8 @@ test('an opaque predicate producer is captured once before source statements and
     const result = callFixture({ opaque: true });
     assert.deepEqual(result.translated, [result.callback, result.source]);
     assert.equal(result.text.match(/predicateFactory\(\)/g)?.length, 1);
-    assert.match(result.text, /func\(boxedPredicate gopurs_runtime.Value\) func\(int64\) bool/);
-    assert.match(result.text, /Apply\(boxedPredicate, gopurs_runtime.Int\(predicateInput\)\)/);
+    assert.match(result.text, /func\(boxedFn gopurs_runtime\.Value\) func\(int64\) bool/);
+    assert.match(result.text, /Apply\(boxedFn, gopurs_runtime\.Int\(fnArg0\)\)/);
     assert.ok(result.text.indexOf('predicateFactory()') < result.text.indexOf('sourceSetup()'));
 });
 

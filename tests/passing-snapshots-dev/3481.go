@@ -12,20 +12,17 @@ func Get_Main_message() gopurs_runtime.Value {
 	once_Main_message.Do(func() {
 		cache_Main_message = func() gopurs_runtime.Value {
 			orig := struct {
-				gopurs_field_48 struct {
-					gopurs_field_49 string
-					/*gopurs:record-v1:1:0031*/
+				PX_0030 struct {
+					PX_0031 string
 				}
-				/*gopurs:record-v1:1:0030*/
 			}{struct {
-				gopurs_field_49 string
-				/*gopurs:record-v1:1:0031*/
+				PX_0031 string
 			}{"Done"}}
 			_ = orig
 			return gopurs_runtime.RecordDict1("0", func() gopurs_runtime.Value {
-				orig := orig.gopurs_field_48
+				orig := orig.PX_0030
 				_ = orig
-				return gopurs_runtime.RecordDict1("1", gopurs_runtime.Str(orig.gopurs_field_49))
+				return gopurs_runtime.RecordDict1("1", gopurs_runtime.Str(orig.PX_0031))
 			}())
 		}()
 	})
@@ -38,36 +35,37 @@ var once_Main_main sync.Once
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
 		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(func() struct {
-			gopurs_field_48 struct {
-				gopurs_field_49 string
-				/*gopurs:record-v1:1:0031*/
+			PX_0030 struct {
+				PX_0031 string
 			}
-			/*gopurs:record-v1:1:0030*/
 		} {
 			orig := Get_Main_message()
 			_ = orig
 			clone := struct {
-				gopurs_field_48 struct {
-					gopurs_field_49 string
-					/*gopurs:record-v1:1:0031*/
+				PX_0030 struct {
+					PX_0031 string
 				}
-				/*gopurs:record-v1:1:0030*/
 			}{}
-			clone.gopurs_field_48 = func() struct {
-				gopurs_field_49 string
-				/*gopurs:record-v1:1:0031*/
+			clone.PX_0030 = func() struct {
+				PX_0031 string
 			} {
 				orig := gopurs_runtime.RecordGet(orig, "0")
 				_ = orig
 				clone := struct {
-					gopurs_field_49 string
-					/*gopurs:record-v1:1:0031*/
+					PX_0031 string
 				}{}
-				clone.gopurs_field_49 = gopurs_runtime.RecordGet(orig, "1").StrVal()
+				if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+					recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+					if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "1" {
+						clone.PX_0031 = recordProjection_data.V0.StrVal()
+						return clone
+					}
+				}
+				clone.PX_0031 = gopurs_runtime.RecordGet(orig, "1").StrVal()
 				return clone
 			}()
 			return clone
-		}().gopurs_field_48.gopurs_field_49))
+		}().PX_0030.PX_0031))
 	})
 	return cache_Main_main
 }

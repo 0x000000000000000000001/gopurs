@@ -33,19 +33,59 @@ changed[0]--; changed[15]++;
 expected.push([observed, changed, observed], [0, 1, 221]);
 const parse = stdout => stdout.trim().split("\n").map(line => JSON.parse(line));
 
+function sliceGoFunc(source, name) {
+  const match = new RegExp(`(?:^|\\n)(func ${name}\\()`).exec(source);
+  if (!match) return "";
+  const start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+  let i = start + match[1].length - 1, parens = 0;
+  for (; i < source.length; i++) {
+    if (source[i] === "(") parens++;
+    else if (source[i] === ")") { parens--; if (parens === 0) { i++; break; } }
+  }
+  const skipBrace = pos => {
+    let depth = 0, str = false, raw = false, rune = false, line = false, block = false;
+    for (let j = pos; j < source.length; j++) {
+      const c = source[j], n = source[j + 1];
+      if (line) { if (c === "\n") line = false; continue; }
+      if (block) { if (c === "*" && n === "/") { block = false; j++; } continue; }
+      if (str) { if (c === "\\") { j++; continue; } if (c === '"') str = false; continue; }
+      if (raw) { if (c === "`") raw = false; continue; }
+      if (rune) { if (c === "\\") { j++; continue; } if (c === "'") rune = false; continue; }
+      if (c === "/" && n === "/") { line = true; j++; continue; }
+      if (c === "/" && n === "*") { block = true; j++; continue; }
+      if (c === '"') { str = true; continue; }
+      if (c === "`") { raw = true; continue; }
+      if (c === "'") { rune = true; continue; }
+      if (c === "{") depth++;
+      else if (c === "}") { depth--; if (depth === 0) return j + 1; }
+    }
+    return source.length;
+  };
+  while (i < source.length) {
+    if (source[i] === "{") {
+      if (/(?:struct|interface)\s*$/.test(source.slice(start, i))) { i = skipBrace(i); continue; }
+      return source.slice(start, skipBrace(i));
+    }
+    i++;
+  }
+  return "";
+}
+
 function emittedWorker(directory, name) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (entry.name === ".gopurs-cache") continue;
     const path = join(directory, entry.name);
-    const source = entry.isDirectory() ? emittedWorker(path, name)
-      : entry.name.endsWith(".go") ? readFileSync(path, "utf8") : "";
-    const start = source.indexOf(`func ${name}(`);
-    if (start >= 0) {
-      const end = source.indexOf("\nfunc ", start + 1);
-      return source.slice(start, end < 0 ? undefined : end);
-    }
+    const found = entry.isDirectory() ? emittedWorker(path, name)
+      : entry.name.endsWith(".go") ? sliceGoFunc(readFileSync(path, "utf8"), name) : "";
+    if (found) return found;
   }
   return "";
+}
+
+function withUnboxHelpers(outputDir, body) {
+  const helpers = [...new Set([...body.matchAll(/\b(UnboxRec_Main_\d+)\(/g)].map(m => m[1]))]
+    .map(name => emittedWorker(outputDir, name));
+  return [body, ...helpers].join("\n");
 }
 
 test("record projection preserves complete records, aliases, Int32 results and evaluation order", async t => {
@@ -91,14 +131,16 @@ test("record projection preserves complete records, aliases, Int32 results and e
       if (process.env.GOPURS_TEST_FRONTEND_ONLY !== "1") {
         for (const profile of ["release", "dev"]) {
           run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
+          const outputDir = join(directory, "output");
           const workers = Object.fromEntries(["inspectWide", "inspectEight", "inspectPair"].map(name => [name,
-            emittedWorker(join(directory, "output"), `Get_Main_${name}`) +
-            emittedWorker(join(directory, "output"), `Call_Main_${name}`)]));
+            withUnboxHelpers(outputDir,
+              emittedWorker(outputDir, `Get_Main_${name}`) +
+              emittedWorker(outputDir, `Call_Main_${name}`))]));
           for (const name of ["inspectWide", "inspectEight"]) {
             assert.match(workers[name], /recordProjection_data/, `${profile}: ${name} must exercise guarded boxed-to-native projection`);
           }
           assert.match(workers.inspectPair, /TypeRecord2/, `${profile}: pair projection must check the compact record tag`);
-          assert.match(workers.inspectPair, /RecordFields2\(/, `${profile}: pair projection must preserve both compact payload layouts`);
+          assert.match(workers.inspectPair, /Record(?:Int)?Fields2\(/, `${profile}: pair projection must preserve compact payload layouts`);
           writeFileSync(join(directory, "logs", `${profile}-workers.json`), JSON.stringify(workers, null, 2) + "\n");
           const actual = parse(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")));
           assert.deepEqual(actual, oracle, `${profile}: complete records, overflow, immutable sources, shared references and evaluation order agree with JavaScript`);

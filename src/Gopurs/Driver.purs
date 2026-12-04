@@ -18,7 +18,8 @@ import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Effect.Exception (Error, error, message)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ident(..), Module(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.Semantics (EvalRef(..), InlineAccessor(..), InlineDirective(..), InlineDirectiveMap)
 import Effect.Console as Console
 import Gopurs.Driver.Build (buildWithHeadersAndWriter)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
@@ -33,6 +34,33 @@ import Data.Array as Array
 import Gopurs.Host.Diagnostics as Diagnostics
 import PureScript.Backend.Optimizer.App (loadDirectives)
 import PureScript.Backend.Optimizer.Cache as Cache
+
+-- Protect gopurs-specific intrinsic dictionaries from PBO's synthesized
+-- dictionary InlineAlways so RefLoopRegions, TailRecEffect, and DecoderSchemas
+-- continue to see canonical dictionary applications after PBO.
+gopursDirectives :: InlineDirectiveMap
+gopursDirectives = Map.fromFoldable
+  [ neverRef "Control.Monad.Rec.Class" "monadRecEffect"
+  , neverRef "Control.Monad.ST.Internal" "monadRecST"
+  , neverRef "Data.Traversable" "traversableArray"
+  , neverRef "Data.TraversableWithIndex" "traversableWithIndexArray"
+  , neverRef "Foreign.Object" "traversableWithIndexObject"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeRecord"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeArray"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonInt"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonNumber"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonString"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonBoolean"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonJson"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeJsonMaybe"
+  , neverRef "Data.Argonaut.Decode.Class" "gDecodeJsonCons"
+  , neverRef "Data.Argonaut.Decode.Class" "gDecodeJsonNil"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeFieldId"
+  , neverRef "Data.Argonaut.Decode.Class" "decodeFieldMaybe"
+  ]
+  where
+  neverRef modName ident =
+    Tuple (EvalExtern (Qualified (Just (ModuleName modName)) (Ident ident))) (Map.singleton InlineRef InlineNever)
 
 -- The driver owns phase ordering; each phase owns its inputs and mutable state.
 compile :: Aff Unit
@@ -79,7 +107,8 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
 
   -- Directive diagnostics are inexpensive and retain their normal behavior on
   -- hits too. Other semantic diagnostics conservatively disable reuse.
-  directives <- loadDirectives
+  loadedDirectives <- loadDirectives
+  let directives = Map.unionWith Map.union gopursDirectives loadedDirectives
   let preload = if not config.forceBuild && not (isJust config.allocationProfile)
         && config.buildManifest && config.optimizerJobs > 1
         then Just (preloadProjection config.prepareJobs directives)

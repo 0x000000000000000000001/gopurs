@@ -67,7 +67,8 @@ test('Just mapper proves closure, canonical constructor and every type layer', (
     reject(lambda([31], maybe(C.Int.value), typed(maybe(C.String.value), just(int(1)))));
     reject(lambda([31], maybe(C.Int.value), just(typed(C.String.value, int(1)))));
     reject(lambda([31], maybe(C.Int.value), just(apply(ref('Foreign', 'unknown'), [local(31)], C.Int.value))));
-    reject(lambda([31], maybe(C.Int.value), just(arithmetic(S.OpDivide.value, int(1), int(0)))));
+    assert.ok(Fusion.justMapper(1)(analyze([])(lambda([31], maybe(C.Int.value), just(arithmetic(S.OpDivide.value, int(1), int(0)))))) instanceof Just);
+    reject(lambda([31], maybe(C.Int.value), just(typed(C.Int.value, n(new S.PrimOp(new S.Op2(S.OpArrayIndex.value, local(31, array), int(0))))))));
     reject(lambda([31], maybe(C.Int.value), n(new S.CtorSaturated(qual('Data.Maybe', 'Nothing'), C.SumType.value, 'Maybe', 'Nothing', []))));
     reject(typed(new C.Func([C.Int.value], maybe(C.Int.value)), lambda([31], maybe(C.Int.value), just(int(1)), [C.String.value])));
     reject(typed(new C.Func([C.Int.value], maybe(C.Int.value)), typed(new C.Func([new C.TypeVar('a')], new C.TypeVar('a')), mapper())));

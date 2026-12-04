@@ -58,6 +58,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `build/embed-runtime.mjs` | embed `runtime/runtime.go` into the three hosts |
 | `build/prepare-native-output.mjs`, `build/native-workspace.mjs` | prepare a native test workspace |
 | `setup-libraries.mjs` | fetch and pin the sibling Go library checkouts |
+| `library-go-dependencies.mjs` | collect and link Go dependencies declared by pinned libraries |
 | `go-packages.mjs` | package-layout experiments and transport |
 
 ## Cache and storage
@@ -98,6 +99,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `release/release-npm-provenance.mjs` | npm provenance generation and verification |
 | `release/release-sbom.mjs` | deterministic SBOM serial numbers |
 | `check-package.mjs`, `bootstrap-checksums.mjs` | package contents and artefact checks |
+| `gen-readme-charts.mjs` | generate README performance SVG charts from `altbak.pub` tables |
 
 ## Guardrails
 

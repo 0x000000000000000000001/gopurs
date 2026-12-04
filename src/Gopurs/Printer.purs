@@ -585,7 +585,12 @@ writeGoDeclVarWith aliases out { identifier: symbol, expression, goType } =
   in
     if (goType == TypeValue && isStatelessFuncExpr expression) || isAliasGetterExpr identifier expression then
       let
-        out1 = emit (writeGoType aliases (emitMany out [ "func Get_", identifier, "() " ]) goType) " {\n\treturn "
+        noinline =
+          if goType == TypeValue && isStatelessFuncExpr expression && exprReturnsComplexClosure expression then
+            "//go:noinline\n"
+          else
+            ""
+        out1 = emit (writeGoType aliases (emitMany out [ noinline, "func Get_", identifier, "() " ]) goType) " {\n\treturn "
         out2 = writeGoExprWith aliases out1 expression
       in
         emit out2 "\n}"
@@ -642,23 +647,61 @@ writeGoDeclWith aliases out = case _ of
 
 returnsLoopClosure :: GoExpr -> Boolean
 returnsLoopClosure = case _ of
-  GoBlock [ GoReturn expr ] -> exprReturnsLoopClosure expr
-  GoReturn expr -> exprReturnsLoopClosure expr
+  GoBlock [ GoReturn expr ] -> exprReturnsComplexClosure expr
+  GoReturn expr -> exprReturnsComplexClosure expr
+  _ -> false
+
+-- Go's cross-package inliner clones closure bodies from export data without
+-- re-running inlining on calls inside those cloned closures. Prevent outer
+-- wrappers that return closures containing loops or nested closures from being
+-- inlined across packages so inner hot loops retain full Go inlining.
+exprReturnsComplexClosure :: GoExpr -> Boolean
+exprReturnsComplexClosure = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ fn, native ] ->
+    exprReturnsComplexClosure fn || exprReturnsComplexClosure native
+  GoCall (GoSelector (GoVar "gopurs_runtime") _) [ arg ] -> exprReturnsComplexClosure arg
+  GoCall (GoVar name) [ arg ] | String.indexOf (Pattern "gopurs_runtime.") name == Just 0 ->
+    exprReturnsComplexClosure arg
+  GoFuncBlock _ stmts _ -> any hasInnerClosureOrLoop stmts
+  GoFuncLit _ stmts body _ -> any hasInnerClosureOrLoop stmts || hasInnerClosureOrLoop body
   _ -> false
   where
-  exprReturnsLoopClosure = case _ of
-    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ GoFuncBlock _ stmts _ ] -> any containsLoop stmts
-    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ GoFuncLit _ stmts body _ ] -> any containsLoop stmts || containsLoop body
-    GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ fn, _ ] -> exprReturnsLoopClosure fn
-    GoFuncBlock _ stmts _ -> any containsLoop stmts
-    GoFuncLit _ stmts body _ -> any containsLoop stmts || containsLoop body
-    _ -> false
-
-  containsLoop = case _ of
+  hasInnerClosureOrLoop = case _ of
     GoFor _ _ -> true
     GoForRange _ _ -> true
-    GoBlock inner -> any containsLoop inner
-    GoIfElse _ y n -> any containsLoop y || any containsLoop n
+    GoFuncBlock _ _ _ -> true
+    GoFuncLit _ _ _ _ -> true
+    GoBranch _ _ -> true
+    GoIIFE _ _ _ -> true
+    GoLetRec _ _ -> true
+    GoBlock inner -> any hasInnerClosureOrLoop inner
+    GoReturn expr -> hasInnerClosureOrLoop expr
+    GoAssign _ expr -> hasInnerClosureOrLoop expr
+    GoMutate _ expr -> hasInnerClosureOrLoop expr
+    GoIfElse cond y n -> hasInnerClosureOrLoop cond || any hasInnerClosureOrLoop y || any hasInnerClosureOrLoop n
+    GoCall fn args -> hasInnerClosureOrLoop fn || any hasInnerClosureOrLoop args
+    GoTypeApply expr _ -> hasInnerClosureOrLoop expr
+    GoSelector expr _ -> hasInnerClosureOrLoop expr
+    GoRecordDict _ fields -> any (hasInnerClosureOrLoop <<< snd) fields
+    GoRecordUpdateDict base fields -> hasInnerClosureOrLoop base || any (hasInnerClosureOrLoop <<< snd) fields
+    GoRecordUpdateStatic base _ indexed named -> hasInnerClosureOrLoop base || any (hasInnerClosureOrLoop <<< snd) indexed || any (hasInnerClosureOrLoop <<< snd) named
+    GoRecordUpdateNative _ base fields -> hasInnerClosureOrLoop base || any (hasInnerClosureOrLoop <<< snd) fields
+    GoRecordAccess expr _ -> hasInnerClosureOrLoop expr
+    GoStructAccess expr _ -> hasInnerClosureOrLoop expr
+    GoRecordFieldAccess expr _ -> hasInnerClosureOrLoop expr
+    GoRecordAccessStatic expr _ _ -> hasInnerClosureOrLoop expr
+    GoConstructor _ _ _ args -> any hasInnerClosureOrLoop args
+    GoConstructorDict _ args -> any hasInnerClosureOrLoop args
+    GoConstructorAccess expr _ _ _ _ -> hasInnerClosureOrLoop expr
+    GoBinOp _ l r -> hasInnerClosureOrLoop l || hasInnerClosureOrLoop r
+    GoPrefixOp _ expr -> hasInnerClosureOrLoop expr
+    GoTypeAssertion expr _ -> hasInnerClosureOrLoop expr
+    GoIndex expr idx -> hasInnerClosureOrLoop expr || hasInnerClosureOrLoop idx
+    GoBoxStructPointer _ expr -> hasInnerClosureOrLoop expr
+    GoBoxIntArray expr -> hasInnerClosureOrLoop expr
+    GoUnboxIntArray expr -> hasInnerClosureOrLoop expr
+    GoFreshFilterArray expr -> hasInnerClosureOrLoop expr
+    GoStructValue _ _ args -> any hasInnerClosureOrLoop args
     _ -> false
 
 printParams :: Array (Tuple String GoType) -> String

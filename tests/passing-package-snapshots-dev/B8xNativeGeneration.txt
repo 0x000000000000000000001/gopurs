@@ -4,33 +4,13 @@ package main
 import (
 	"gopurs/output/gopurs_runtime"
 	_ "gopurs/output/purescript/init_all"
-	purescript "gopurs/output/purescript/p_root"
-	"os"
-	"runtime/pprof"
+	purescript "gopurs/output/purescript/p_4e7e97e8fdc1dd95fa2ebf24a72517e7"
 )
 
 func main() {
-	if os.Getenv("PPROF") == "1" {
-		f, err := os.Create("cpu.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.StartCPUProfile(f)
-		defer pprof.StopCPUProfile()
-	}
-
 	gopurs_runtime.Apply(purescript.Get_Main_main(), gopurs_runtime.Value{})
 
 	gopurs_runtime.EventLoopWait()
-
-	if os.Getenv("PPROF") == "1" {
-		mf, err := os.Create("mem.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.WriteHeapProfile(mf)
-		mf.Close()
-	}
 }
 
 // gopurs-package-file: purescript/init_all/init.go
@@ -38,6 +18,8 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	_ "gopurs/output/purescript/p_root"
 )
 
@@ -56,68 +38,34 @@ import (
 	_ "unsafe"
 )
 
-// gopurs-package-file: purescript/p_root/0_gopurs_package.go
-package p_root
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/0_gopurs_package.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
-	fmt "fmt"
-	r_ "gopurs/output/gopurs_runtime"
-	math "math"
-	os "os"
-	strconv "strconv"
-	strings "strings"
-	sync "sync"
-	atomic "sync/atomic"
-	unsafe "unsafe"
+	r "gopurs/output/gopurs_runtime"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_Packed r_.Value
-
-var once_Main_Packed sync.Once
-
-func Get_Main_Packed() r_.Value {
-	once_Main_Packed.Do(func() {
-		cache_Main_Packed = r_.Func(func(value0 r_.Value) r_.Value {
-			return r_.Func(func(value1 r_.Value) r_.Value {
-				return r_.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer((&Constructor_Main_Packed[r_.Value, r_.Value]{1, value0, value1}))}
-			})
-		})
-	})
-	return cache_Main_Packed
+type GRec_Main_3451133678 = struct {
+	P_actual   int64
+	P_expected int64
 }
 
-var cache_Main_unpack r_.Value
-
-var once_Main_unpack sync.Once
-
-func Get_Main_unpack() r_.Value {
-	once_Main_unpack.Do(func() {
-		cache_Main_unpack = Get_Unsafe_Coerce_unsafeCoerce()
-	})
-	return cache_Main_unpack
-}
-
-var cache_Main_sumEleven r_.Value
-
-var once_Main_sumEleven sync.Once
-
-func Get_Main_sumEleven() r_.Value {
-	once_Main_sumEleven.Do(func() {
-		cache_Main_sumEleven = r_.Func(func(a_0_box r_.Value) r_.Value {
-			return r_.Func(func(b_1_box r_.Value) r_.Value {
-				return r_.Func(func(c_2_box r_.Value) r_.Value {
-					return r_.Func(func(d_3_box r_.Value) r_.Value {
-						return r_.Func(func(e_4_box r_.Value) r_.Value {
-							return r_.Func(func(f_5_box r_.Value) r_.Value {
-								return r_.Func(func(g_6_box r_.Value) r_.Value {
-									return r_.Func(func(h_7_box r_.Value) r_.Value {
-										return r_.Func(func(i_8_box r_.Value) r_.Value {
-											return r_.Func(func(j_9_box r_.Value) r_.Value {
-												return r_.Func(func(k_10_box r_.Value) r_.Value {
-													return r_.Int(Call_Main_sumEleven(a_0_box.IntVal, b_1_box.IntVal, c_2_box.IntVal, d_3_box.IntVal, e_4_box.IntVal, f_5_box.IntVal, g_6_box.IntVal, h_7_box.IntVal, i_8_box.IntVal, j_9_box.IntVal, k_10_box.IntVal))
-												})
+//go:noinline
+func Get_Main_sumEleven() r.Value {
+	return r.Func(func(a_0_box r.Value) r.Value {
+		return r.Func(func(b_1_box r.Value) r.Value {
+			return r.Func(func(c_2_box r.Value) r.Value {
+				return r.Func(func(d_3_box r.Value) r.Value {
+					return r.Func(func(e_4_box r.Value) r.Value {
+						return r.Func(func(f_5_box r.Value) r.Value {
+							return r.Func(func(g_6_box r.Value) r.Value {
+								return r.Func(func(h_7_box r.Value) r.Value {
+									return r.Func(func(i_8_box r.Value) r.Value {
+										return r.Func(func(j_9_box r.Value) r.Value {
+											return r.Func(func(k_10_box r.Value) r.Value {
+												return r.Int(Call_Main_sumEleven(a_0_box.IntVal, b_1_box.IntVal, c_2_box.IntVal, d_3_box.IntVal, e_4_box.IntVal, f_5_box.IntVal, g_6_box.IntVal, h_7_box.IntVal, i_8_box.IntVal, j_9_box.IntVal, k_10_box.IntVal))
 											})
 										})
 									})
@@ -129,216 +77,73 @@ func Get_Main_sumEleven() r_.Value {
 			})
 		})
 	})
-	return cache_Main_sumEleven
 }
 
-var cache_Main_runErased r_.Value
-
-var once_Main_runErased sync.Once
-
-func Get_Main_runErased() r_.Value {
-	once_Main_runErased.Do(func() {
-		cache_Main_runErased = r_.Func(func(v_0_box r_.Value) r_.Value {
-			return Call_Main_runErased(v_0_box)
-		})
-	})
-	return cache_Main_runErased
+func Call_Main_sumEleven(a_0 int64, b_1 int64, c_2 int64, d_3 int64, e_4 int64, f_5 int64, g_6 int64, h_7 int64, i_8 int64, j_9 int64, k_10 int64) int64 {
+	return r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(a_0, b_1), c_2), d_3), e_4), f_5), g_6), h_7), i_8), j_9), k_10)
 }
 
-var cache_Main_pack r_.Value
-
-var once_Main_pack sync.Once
-
-func Get_Main_pack() r_.Value {
-	once_Main_pack.Do(func() {
-		cache_Main_pack = Get_Unsafe_Coerce_unsafeCoerce()
-	})
-	return cache_Main_pack
-}
-
-var cache_Main_markerInt r_.Value
-
-var once_Main_markerInt sync.Once
-
-func Get_Main_markerInt() r_.Value {
-	once_Main_markerInt.Do(func() {
-		cache_Main_markerInt = func() r_.Value {
-			orig := struct {
-			}{}
-			_ = orig
-			return r_.RecordDict0()
-		}()
-	})
-	return cache_Main_markerInt
-}
-
-var cache_Main_mapErased r_.Value
-
-var once_Main_mapErased sync.Once
-
-func Get_Main_mapErased() r_.Value {
-	once_Main_mapErased.Do(func() {
-		cache_Main_mapErased = r_.Func2(func(f_0_box r_.Value, v_1_box r_.Value) r_.Value {
-			return Call_Main_mapErased(f_0_box, v_1_box)
-		})
-	})
-	return cache_Main_mapErased
-}
-
-var cache_Main_main r_.Value
-
-var once_Main_main sync.Once
-
-func Get_Main_main() r_.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = r_.Func(func(_ r_.Value) r_.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := r_.Apply(Get_Effect_Ref_go__new(), r_.Int(int64(1)))
-			_ = __local_var_0_0
-			input_1_1 := r_.Apply(__local_var_0_0, r_.Value{})
-			_ = input_1_1
-			first_2_2 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), input_1_1), r_.Value{})
-			_ = first_2_2
-			_dollar___unused_3_3 := r_.Apply(r_.Apply(Call_Test_Assert_assertEqual(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Get_Data_Eq_eqInt()))), Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Get_Data_Show_showInt())))), func() r_.Value {
-				orig := struct {
-					P_actual   int64
-					P_expected int64
-				}{Call_Main_sumEleven(first_2_2.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}
-				_ = orig
-				return r_.RecordDict2("actual", "expected", r_.Int(orig.P_actual), r_.Int(orig.P_expected))
-			}()), r_.Value{})
-			_ = _dollar___unused_3_3
-			fnRef_4_4 := r_.Apply(r_.Apply(Get_Effect_Ref_go__new(), Get_Main_sumEleven()), r_.Value{})
-			_ = fnRef_4_4
-			fn_5_5 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), fnRef_4_4), r_.Value{})
-			_ = fn_5_5
-			_dollar___unused_6_6 := r_.Apply(r_.Apply(Call_Test_Assert_assertEqual(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Get_Data_Eq_eqInt()))), Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Get_Data_Show_showInt())))), func() r_.Value {
-				orig := struct {
-					P_actual   int64
-					P_expected int64
-				}{r_.Apply(r_.Apply10(fn_5_5, r_.Int(first_2_2.IntVal), r_.Int(int64(2)), r_.Int(int64(3)), r_.Int(int64(4)), r_.Int(int64(5)), r_.Int(int64(6)), r_.Int(int64(7)), r_.Int(int64(8)), r_.Int(int64(9)), r_.Int(int64(10))), r_.Int(int64(11))).IntVal, int64(66)}
-				_ = orig
-				return r_.RecordDict2("actual", "expected", r_.Int(orig.P_actual), r_.Int(orig.P_expected))
-			}()), r_.Value{})
-			_ = _dollar___unused_6_6
-			// TAST (Let): __local_var_7_8 shape=Other bindingType=(ADT ["Main","Erased"] [(TypeVar b$scope13)])
-			__local_var_7_8 := (&Constructor_Main_Packed[r_.Value, r_.Value]{1, r_.Apply2(Call_Control_Semigroupoid_compose(r_.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[r_.Value]](Get_Control_Semigroupoid_semigroupoidFn())), r_.Func(func(v_7 r_.Value) r_.Value {
-				return r_.Int(r_.IntMul(v_7.IntVal, int64(2)))
-			}), r_.Func(func(v_7 r_.Value) r_.Value {
-				return r_.Int(r_.IntAdd(v_7.IntVal, int64(1)))
-			})), r_.Int(int64(21))})
-			_ = __local_var_7_8
-			_dollar___unused_7_7 := r_.Apply(r_.Apply(Call_Test_Assert_assertEqual(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Get_Data_Eq_eqInt()))), Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Get_Data_Show_showInt())))), func() r_.Value {
-				orig := struct {
-					P_actual   int64
-					P_expected int64
-				}{r_.Apply((__local_var_7_8).V0, (__local_var_7_8).V1).IntVal, int64(44)}
-				_ = orig
-				return r_.RecordDict2("actual", "expected", r_.Int(orig.P_actual), r_.Int(orig.P_expected))
-			}()), r_.Value{})
-			_ = _dollar___unused_7_7
-			return r_.Apply(r_.Apply(Get_Effect_Console_log(), r_.Str("Done")), r_.Value{})
-		})
-	})
-	return cache_Main_main
-}
-
-type Constructor_Main_Packed[T_a any, T_b any] struct {
-	Rc uint32
-	V0 r_.Value
-	V1 T_a
-}
-
-type Constructor_Main_Marker[T_a any] struct {
-	Rc uint32
-}
-
-func init() {
-	r_.StructGetters[185911708] = func(ptr unsafe.Pointer, key string) r_.Value {
-		c := (*Constructor_Main_Marker[r_.Value])(ptr)
-		_ = c
-		switch key {
-
-		default:
-			panic("Key not found in dictionary Constructor_Main_Marker: " + key)
-		}
-	}
-}
-
-func Call_Main_sumEleven(a_0_loop int64, b_1_loop int64, c_2_loop int64, d_3_loop int64, e_4_loop int64, f_5_loop int64, g_6_loop int64, h_7_loop int64, i_8_loop int64, j_9_loop int64, k_10_loop int64) int64 {
-	var a_0 int64 = a_0_loop
-	_ = a_0
-	var b_1 int64 = b_1_loop
-	_ = b_1
-	var c_2 int64 = c_2_loop
-	_ = c_2
-	var d_3 int64 = d_3_loop
-	_ = d_3
-	var e_4 int64 = e_4_loop
-	_ = e_4
-	var f_5 int64 = f_5_loop
-	_ = f_5
-	var g_6 int64 = g_6_loop
-	_ = g_6
-	var h_7 int64 = h_7_loop
-	_ = h_7
-	var i_8 int64 = i_8_loop
-	_ = i_8
-	var j_9 int64 = j_9_loop
-	_ = j_9
-	var k_10 int64 = k_10_loop
-	_ = k_10
-	return r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(r_.IntAdd(a_0, b_1), c_2), d_3), e_4), f_5), g_6), h_7), i_8), j_9), k_10)
-}
-
-func Call_Main_runErased(v_0_loop r_.Value) r_.Value {
-	var v_0 r_.Value = v_0_loop
-	_ = v_0
-	return r_.Apply((*Constructor_Main_Packed[r_.Value, r_.Value])(v_0.UnsafePtr).V0, (*Constructor_Main_Packed[r_.Value, r_.Value])(v_0.UnsafePtr).V1)
-}
-
-func Call_Main_mapErased(f_0_loop r_.Value, v_1_loop r_.Value) r_.Value {
-	var f_0 r_.Value = f_0_loop
-	_ = f_0
-	var v_1 r_.Value = v_1_loop
-	_ = v_1
-	return r_.Value{Type: 9, IntVal: 214700806, UnsafePtr: unsafe.Pointer((&Constructor_Main_Packed[r_.Value, r_.Value]{1, r_.Apply2(Call_Control_Semigroupoid_compose(r_.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[r_.Value]](Get_Control_Semigroupoid_semigroupoidFn())), f_0, (*Constructor_Main_Packed[r_.Value, r_.Value])(v_1.UnsafePtr).V0), (*Constructor_Main_Packed[r_.Value, r_.Value])(v_1.UnsafePtr).V1}))}
-}
-
-func Rebox_Main_1053099733_3790796878(in *Constructor_Data_Eq_Eq[int64]) *Constructor_Data_Eq_Eq[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[r_.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1636311157_1386611502(in *Constructor_Data_Show_Show[int64]) *Constructor_Data_Show_Show[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[r_.Value]) *Constructor_Data_Eq_Eq[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
+func BoxRec_Main_3451133678(orig GRec_Main_3451133678) r.Value {
+	_ = orig
+	return r.RecordDict2("actual", "expected", r.Int(orig.P_actual), r.Int(orig.P_expected))
 }
 
 // gopurs-source-end-v1
 
-// gopurs-package-file: purescript/p_root/zz_gopurs_order.go
-package p_root
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
+
+// gopurs-package-file: purescript/p_4e7e97e8fdc1dd95fa2ebf24a72517e7/0_gopurs_package.go
+package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
 import (
-	_ "gopurs/output/purescript/init_external"
+	r "gopurs/output/gopurs_runtime"
+	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	g5df410 "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	gf7c1c4 "gopurs/output/purescript/p_root"
+)
+
+// gopurs-source-v1: 4d61696e2e676f
+
+func Get_Main_main() r.Value {
+	return r.Func(func(_ r.Value) r.Value {
+		__local_var_0_0 := r.Apply(g5df410.Get_Effect_Ref_go__new(), r.Int(int64(1)))
+		input_1_1 := r.Apply(__local_var_0_0, r.Value{})
+		refRd_st_3 := r.AsEffectRef(input_1_1)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		first_2_2 := refRd_val_3
+		_dollar___unused_3_4 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Call_Main_sumEleven(first_2_2.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), r.Value{})
+		_ = _dollar___unused_3_4
+		fnRef_4_5 := r.NewEffectRef(g286d37.Get_Main_sumEleven())
+		refRd_st_7 := r.AsEffectRef(fnRef_4_5)
+		refRd_st_7.Mu.Lock()
+		refRd_val_7 := refRd_st_7.Val
+		refRd_st_7.Mu.Unlock()
+		fn_5_6 := refRd_val_7
+		_dollar___unused_6_8 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(r.Apply10(fn_5_6, r.Int(first_2_2.IntVal), r.Int(int64(2)), r.Int(int64(3)), r.Int(int64(4)), r.Int(int64(5)), r.Int(int64(6)), r.Int(int64(7)), r.Int(int64(8)), r.Int(int64(9)), r.Int(int64(10))), r.Int(int64(11))).IntVal, int64(66)}), r.Value{})
+		_ = _dollar___unused_6_8
+		_dollar___unused_7_9 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{int64(44), int64(44)}), r.Value{})
+		_ = _dollar___unused_7_9
+		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
+	})
+}
+
+// gopurs-source-end-v1
+
+// gopurs-package-file: purescript/p_4e7e97e8fdc1dd95fa2ebf24a72517e7/zz_gopurs_order.go
+package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
+
+import (
+	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_root"
 )
 

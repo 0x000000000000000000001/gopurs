@@ -50,9 +50,13 @@ func BuildOverlaySource(packageName, source string, symbols map[string]string, p
 		}
 	}
 	selectors := map[*ast.Ident]bool{}
+	usedSelectors := map[string]bool{}
 	ast.Inspect(file, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok {
 			selectors[selector.Sel] = true
+			if ident, ok := selector.X.(*ast.Ident); ok && ident.Obj == nil {
+				usedSelectors[ident.Name] = true
+			}
 		}
 		return true
 	})
@@ -156,6 +160,15 @@ func BuildOverlaySource(packageName, source string, symbols map[string]string, p
 		}
 	}
 	for _, spec := range existing {
+		if spec.alias != "_" && spec.alias != "." {
+			effective := spec.alias
+			if effective == "" {
+				effective = spec.path[strings.LastIndex(spec.path, "/")+1:]
+			}
+			if token.IsIdentifier(effective) && (spec.alias != "" || !isMajorVersionSegment(effective)) && !usedSelectors[effective] {
+				continue
+			}
+		}
 		addImport(spec)
 	}
 	names := make([]string, 0, len(dependencies))
@@ -167,7 +180,10 @@ func BuildOverlaySource(packageName, source string, symbols map[string]string, p
 		dependency := dependencies[pkg]
 		addImport(importSpec{dependency.Alias, dependency.Path})
 	}
-	block := "import (\n" + strings.Join(lines, "\n") + "\n)\n"
+	block := ""
+	if len(lines) > 0 {
+		block = "import (\n" + strings.Join(lines, "\n") + "\n)\n"
+	}
 	var first, last int = -1, -1
 	for _, declaration := range file.Decls {
 		generic, ok := declaration.(*ast.GenDecl)
@@ -188,7 +204,7 @@ func BuildOverlaySource(packageName, source string, symbols map[string]string, p
 			last++
 		}
 		edits = append(edits, edit{first, last, block})
-	} else {
+	} else if block != "" {
 		offset := fset.Position(file.Name.End()).Offset
 		edits = append(edits, edit{offset, offset, "\n\n" + block})
 	}
@@ -215,4 +231,16 @@ func BuildOverlaySource(packageName, source string, symbols map[string]string, p
 		result = append(result, dependencies[pkg])
 	}
 	return text, result, nil
+}
+
+func isMajorVersionSegment(name string) bool {
+	if len(name) < 2 || name[0] != 'v' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

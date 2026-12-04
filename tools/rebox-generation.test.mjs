@@ -38,7 +38,7 @@ const pointer = (name, argument) => Go.structPointer({
 })([argument]);
 const boxedRoot = pointer('Root', Go.TypeValue.value);
 const nativeRoot = pointer('Root', Go.TypeInt64.value);
-const newState = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
+const newState = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
 const pairs = state => toUnfoldable(unfoldableArray)(Ref.read(state)().reboxPairs);
 const convert = state => expr => from => to => coerceGoExpr(state)('Consumer')(expr)(from)(to);
 const generate = state => generateReboxFunctions(metadata)(state)('Consumer')();

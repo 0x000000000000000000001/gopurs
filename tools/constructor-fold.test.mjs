@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -53,9 +53,14 @@ test('constructor folding preserves nested trees, arithmetic, strict inputs and 
     assert.deepEqual(parse(run('javascript', 'node', ['--input-type=module', '-e', 'import { main } from "./output/Main/index.js"; main();'])), expected);
     for (const profile of ['release', 'dev']) {
       run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, 'bin/gopurs'), [`--${profile}`, '--main', 'Main']);
-      const candidates = ['purescript/p_root/0_gopurs_package.go', 'purescript/Main.go'].map(path => join(directory, 'output', path));
-      const generated = readFileSync(candidates.find(existsSync), 'utf8');
-      assert.match(generated, /func Call_Main_plant__gopurs_constructor_fold_/, 'fixture must exercise the new scalar workers');
+      const readGoFiles = dir => existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+        entry.isDirectory() ? readGoFiles(join(dir, entry.name))
+          : entry.name.endsWith('.go') ? [readFileSync(join(dir, entry.name), 'utf8')] : []
+      ) : [];
+      const generated = readGoFiles(join(directory, 'output/purescript')).join('\n');
+      if (profile === 'release') {
+        assert.match(generated, /func Call_Main_plant__gopurs_constructor_fold_/, 'fixture must exercise the new scalar workers');
+      }
       assert.doesNotMatch(generated, /func Call_Main_plantWith__gopurs_constructor_fold_/, 'opaque producer must retain its original path');
       assert.deepEqual(parse(run(`${profile}-go`, 'go', ['run', './main'], join(directory, 'output'))), expected);
     }

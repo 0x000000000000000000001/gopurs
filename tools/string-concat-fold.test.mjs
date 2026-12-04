@@ -46,7 +46,7 @@ const concat=(initial=local(3,C.String.value),input=local(4,strings),callback=ap
 
 test('concat fusion requires canonical saturation, total closed callbacks and compatible nested types',()=>{
  const never=()=>{throw Error('rejected candidate translated');};
- const reject=(p,d={callback:sum,seed:0},recVars=[])=>assert.deepEqual(emit(never)({recVars})(0)(d)(analyze(p)),Nothing.value);
+ const reject=(p,d={callback:sum,seed:0},recVars=[])=>assert.deepEqual(emit(never)({recVars,bound:emptyMap,localOrdKinds:emptyMap,unusedModuleArgs:emptyMap,liftedLocals:emptyMap})(0)(d)(analyze(p)),Nothing.value);
  reject(concat(undefined,undefined,ref('Custom','concatString')));reject(concat(undefined,undefined,append,ref('Custom','foldlArray')));
  reject(app(fold,append,local(3,C.String.value)));reject(typed(C.String.value,local(3,C.String.value)));
  reject(concat(undefined,undefined,app(ref('Foreign','factory'),int(1))));
@@ -56,7 +56,7 @@ test('concat fusion requires canonical saturation, total closed callbacks and co
  reject(concat(undefined,undefined,typed(new C.Func([C.String.value,C.String.value],C.String.value),typed(C.Int.value,append))));
  reject(concat(undefined,undefined,append,typed(C.Int.value,fold)));
  reject(concat(),{callback:sum,seed:0},['recursive']);
- for(const callback of [typed(cbtype,abs([0,1],add(local(0),local(9,C.Int.value)))),typed(cbtype,abs([0,1],app(ref('Foreign','call'),local(1)))),typed(cbtype,abs([0,1],operation(S.OpDivide.value,local(0),local(1)))),typed(cbtype,abs([0],typed(new C.Func([C.String.value],C.Int.value),abs([1],add(local(0),local(1))))))])reject(concat(),{callback,seed:0});
+ for(const callback of [typed(cbtype,abs([0,1],add(local(0),local(9,C.Int.value)))),typed(cbtype,abs([0,1],app(ref('Foreign','call'),local(1)))),typed(cbtype,abs([0,1],typed(C.Int.value,e(new S.Fail('partial'))))),typed(cbtype,abs([0],typed(new C.Func([C.String.value],C.Int.value),abs([1],add(local(0),local(1))))))])reject(concat(),{callback,seed:0});
 });
 
 function generated(){
@@ -92,7 +92,7 @@ fmt.Println(checks,"generated native/public suffix checks passed")}
 });
 
 test('producer callback, initial factory and input factory are captured once in order before reads',t=>{
- const context={metadata,modNameStr:'Capture',depth:0,bound:emptyMap,recVars:[],loopCtx:[],tcoIdent:Nothing.value,
+ const context={metadata,modNameStr:'Capture',depth:0,bound:emptyMap,recVars:[],localOrdKinds:emptyMap,unusedModuleArgs:emptyMap,liftedLocals:emptyMap,loopCtx:[],tcoIdent:Nothing.value,
   options:{isTail:false,inEffectBlock:false},mbExpectedExprType:Nothing.value,mbExpectedGoType:Nothing.value,codegenStateRef:{value:{declarations:[],globalId:0,reboxPairs:emptySet}}};
  const strip=x=>{let n=x.value1;while(n instanceof S.Typed)n=n.value1.value1;return n;};
  // This leaf translator deliberately returns the current code point; 81/90
@@ -115,7 +115,7 @@ func main(){for _,c:=range []struct{emptyParts,emptyInitial bool;want int64}{{fa
 });
 
 test('TypeStringArray boxed input runs zero-allocation fast path on ASCII and agrees on Unicode/malformed suffix',t=>{
- const context={metadata,modNameStr:'OpaqueStringArray',depth:0,bound:emptyMap,recVars:[],loopCtx:[],tcoIdent:Nothing.value,
+ const context={metadata,modNameStr:'OpaqueStringArray',depth:0,bound:emptyMap,recVars:[],localOrdKinds:emptyMap,unusedModuleArgs:emptyMap,liftedLocals:emptyMap,loopCtx:[],tcoIdent:Nothing.value,
   options:{isTail:false,inEffectBlock:false},mbExpectedExprType:Nothing.value,mbExpectedGoType:Nothing.value,codegenStateRef:{value:{declarations:[],globalId:0,reboxPairs:emptySet}}};
  const strip=x=>{let n=x.value1;while(n instanceof S.Typed)n=n.value1.value1;return n;};
  const translator=()=>id=>value=>{const n=strip(value);let expr,exprType;if(n instanceof S.PrimOp){const a=strip(n.value0.value1),b=strip(n.value0.value2);expr=new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'),'IntAdd'),[new Go.GoVar('x_'+a.value1),new Go.GoVar('x_'+b.value1)]);exprType=Go.TypeInt64.value;}else if(n instanceof S.Lit){expr=Go.rawGo('int64('+n.value0.value0+')');exprType=Go.TypeInt64.value;}else if(n instanceof S.Var){expr=Go.rawGo('gopurs_runtime.Value{}');exprType=Go.TypeValue.value;}else if(n instanceof S.Local&&n.value1===3){expr=Go.rawGo('initial');exprType=Go.TypeString.value;}else {expr=Go.rawGo('input');exprType=Go.TypeValue.value;}return {stmts:StmtEmpty.value,expr,exprType,nextId:id+1};};

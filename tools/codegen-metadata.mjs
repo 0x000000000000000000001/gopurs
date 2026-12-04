@@ -21,6 +21,8 @@ export const withReboxFields = (metadata) => ({
   ffiFunctions: emptyMap,
   sharedRecords: emptySet,
   ...withGlobalTypes(metadata),
-  globalFunctions: map(functorMap)(info => ({ arrayFold: Nothing.value, codePointFold: Nothing.value, ...info }))(metadata.globalFunctions ?? emptyMap),
+  globalFunctions: map(functorMap)((info) => ({ arrayFold: Nothing.value, codePointFold: Nothing.value, ...info }))(
+    metadata.globalFunctions ?? emptyMap,
+  ),
   reboxFields: buildReboxFieldIndex(metadata.ctorTypes)(metadata.classDeclsFields),
 });

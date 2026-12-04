@@ -15,7 +15,7 @@ import * as CodeGen from '../output/Gopurs.CodeGen/index.js';
 import * as TypedExprs from '../output/Gopurs.TypedExprs/index.js';
 import { StmtEmpty, flattenStmts } from '../output/Gopurs.ExprContext/index.js';
 import * as Go from '../output/Gopurs.GoAst/index.js';
-import { printGoExpr } from '../output/Gopurs.Printer/index.js';
+import { printGoDecl, printGoExpr } from '../output/Gopurs.Printer/index.js';
 import { runtimeGoCode } from '../output/Gopurs.Runtime.Source/index.js';
 import { TcoExpr } from '../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js';
 import * as C from '../output/PureScript.Backend.Optimizer.CoreFn/index.js';
@@ -33,7 +33,7 @@ const get = (map, key) => lookup(ordString)(key)(map).value0;
 
 test('recursive workers publish peer signatures first, refine results in order, and declare before assigning', () => {
     const context = {
-        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 11, reboxPairs: emptySet })(),
+        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 11, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })(),
         depth: 0, modNameStr: 'Bindings', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
@@ -59,14 +59,14 @@ test('recursive workers publish peer signatures first, refine results in order, 
         } else if (value === secondBody) {
             assert.deepEqual(aInfo.fRet, Go.TypeInt64.value);
             assert.deepEqual(bInfo.fRet, Go.TypeValue.value);
-            // Peer bindings remain the predeclared view while bodies are translated.
-            assert.deepEqual(a.goType, new Go.TypeFunc([Go.TypeInt64.value], Go.TypeValue.value));
+            // Local wrapper bindings have boxed Value type; native ABIs live in moduleFunctions.
+            assert.deepEqual(a.goType, Go.TypeValue.value);
         } else {
             assert.equal(value, outerBody);
             assert.deepEqual(aInfo.fRet, Go.TypeInt64.value);
             assert.deepEqual(bInfo.fRet, Go.TypeInt64.value);
-            assert.deepEqual(a.goType, new Go.TypeFunc([Go.TypeInt64.value], Go.TypeInt64.value));
-            assert.deepEqual(b.goType, new Go.TypeFunc([Go.TypeInt64.value], Go.TypeInt64.value));
+            assert.deepEqual(a.goType, Go.TypeValue.value);
+            assert.deepEqual(b.goType, Go.TypeValue.value);
         }
         if (value !== outerBody) {
             assert.equal(child.loopCtx.length, 1);
@@ -81,11 +81,11 @@ test('recursive workers publish peer signatures first, refine results in order, 
     assert.equal(result.nextId, 10);
     assert.equal(Ref.read(context.codegenStateRef)().globalId, 13);
     const statements = flattenStmts(result.stmts);
-    assert.equal(statements.length, 12);
-    for (const statement of statements.slice(0, 8)) assert.ok(!(statement instanceof Go.GoMutate));
-    for (const statement of statements.slice(8)) assert.ok(statement instanceof Go.GoMutate);
+    assert.equal(statements.length, 6);
+    for (const statement of statements.slice(0, 4)) assert.ok(!(statement instanceof Go.GoMutate));
+    for (const statement of statements.slice(4)) assert.ok(statement instanceof Go.GoMutate);
     assert.match(printGoExpr(statements[0]), new RegExp(`^var Call_local_Bindings_${first}_5_11 func\\(int64\\) int64$`));
-    assert.match(printGoExpr(statements[4]), new RegExp(`^var Call_local_Bindings_${second}_6_12 func\\(int64\\) int64$`));
+    assert.match(printGoExpr(statements[2]), new RegExp(`^var Call_local_Bindings_${second}_6_12 func\\(int64\\) int64$`));
 });
 
 test('tail loops keep simultaneous argument values and per-iteration closure captures', t => {
@@ -162,7 +162,7 @@ test('recursive workers retain a function result after consuming only the list p
             new C.ADT('Probe.List', ['Probe', 'List'], [new C.TypeVar('a')])] })(emptyMap),
     });
     const context = {
-        metadata: meta, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+        metadata: meta, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })(),
         depth: 0, modNameStr: 'Bindings', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
@@ -211,6 +211,7 @@ test('recursive workers retain a function result after consuming only the list p
     writeFileSync(join(directory, 'main.go'), `package main
 import ("fmt"; "gopurs/output/gopurs_runtime")
 type Constructor_Probe_Cons[A any] struct { Rc uint32; V0 A; V1 *Constructor_Probe_Cons[A] }
+${Ref.read(context.codegenStateRef)().declarations.map(printGoDecl).join('\n')}
 func selectMethod(tags, methods *Constructor_Probe_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
 ${flattenStmts(result.stmts).map(printGoExpr).join('\n')}
 return ${printGoExpr(result.expr)}

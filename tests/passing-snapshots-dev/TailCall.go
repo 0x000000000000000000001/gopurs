@@ -6,18 +6,13 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_C gopurs_runtime.Value
-var once_Main_C sync.Once
-
+//go:noinline
 func Get_Main_C() gopurs_runtime.Value {
-	once_Main_C.Do(func() {
-		cache_Main_C = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 2167983901, UnsafePtr: unsafe.Pointer((&Constructor_Main_C[gopurs_runtime.Value]{1, value0, gopurs_runtime.CoerceToStruct[Constructor_Main_C[gopurs_runtime.Value]](value1)}))}
-			})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 2167983901, UnsafePtr: unsafe.Pointer((&Constructor_Main_C[gopurs_runtime.Value]{1, value0, gopurs_runtime.CoerceToStruct[Constructor_Main_C[gopurs_runtime.Value]](value1)}))}
 		})
 	})
-	return cache_Main_C
 }
 
 var cache_Main_N gopurs_runtime.Value
@@ -30,57 +25,19 @@ func Get_Main_N() gopurs_runtime.Value {
 	return cache_Main_N
 }
 
-var cache_Main_test gopurs_runtime.Value
-var once_Main_test sync.Once
-
 func Get_Main_test() gopurs_runtime.Value {
-	once_Main_test.Do(func() {
-		cache_Main_test = gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Float(Call_Main_test(v_0_box.FloatVal(), Rebox_Main_22075561_3242048177(gopurs_runtime.CoerceToStruct[Constructor_Main_C[gopurs_runtime.Value]](v1_1_box))))
-		})
+	return gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test(v_0_box.FloatVal(), Rebox_Main_22075561_3242048177(gopurs_runtime.CoerceToStruct[Constructor_Main_C[gopurs_runtime.Value]](v1_1_box))))
 	})
-	return cache_Main_test
 }
-
-var cache_Main_notATailCall gopurs_runtime.Value
-var once_Main_notATailCall sync.Once
-
-func Get_Main_notATailCall() gopurs_runtime.Value {
-	once_Main_notATailCall.Do(func() {
-		cache_Main_notATailCall = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_notATailCall(x_0_box)
-		})
-	})
-	return cache_Main_notATailCall
-}
-
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := Call_Effect_Console_logShow(Rebox_Main_3263178038_1386611502(Rebox_Main_1386611502_3263178038(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()))), gopurs_runtime.Float(Call_Main_test(0.0, (&Constructor_Main_C[float64]{1, 1.0, (&Constructor_Main_C[float64]{1, 2.0, (&Constructor_Main_C[float64]{1, 3.0, (*Constructor_Main_C[float64])(nil)})})}))))
-			_ = __local_var_0_0
-			_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = _dollar___unused_1_1
-			return gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done")), gopurs_runtime.Value{})
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(Call_Main_test(0.0, (&Constructor_Main_C[float64]{1, 1.0, (&Constructor_Main_C[float64]{1, 2.0, (&Constructor_Main_C[float64]{1, 3.0, (*Constructor_Main_C[float64])(nil)})})}))))
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-	return cache_Main_main
-}
-
-var cache_Main_loop gopurs_runtime.Value
-var once_Main_loop sync.Once
-
-func Get_Main_loop() gopurs_runtime.Value {
-	once_Main_loop.Do(func() {
-		cache_Main_loop = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_loop(x_0_box.FloatVal())
-		})
-	})
-	return cache_Main_loop
 }
 
 type Constructor_Main_C[T_a any] struct {
@@ -108,8 +65,6 @@ test:
 			if v1_1 == nil {
 				__t0 = v_0
 				goto end_branch_0
-			} else {
-
 			}
 		}
 		{
@@ -119,35 +74,13 @@ test:
 				continue test
 				__t0 = func() float64 { panic("unreachable") }()
 				goto end_branch_0
-			} else {
-
 			}
 		}
 		{
-			__t0 = func() float64 { panic("Failed pattern match") }()
+			__t0 = gopurs_runtime.Fail[float64]("Failed pattern match")
 		}
 	end_branch_0:
 		return __t0
-	}
-}
-
-func Call_Main_notATailCall(x_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var x_0 gopurs_runtime.Value = x_0_loop
-	_ = x_0
-	return x_0
-}
-
-func Call_Main_loop(x_0_loop float64) gopurs_runtime.Value {
-loop:
-	for {
-		if false {
-			continue loop
-		}
-		var x_0 float64 = x_0_loop
-		_ = x_0
-		x_0_loop = (x_0) + (1.0)
-		continue loop
-		return func() gopurs_runtime.Value { panic("unreachable") }()
 	}
 }
 
@@ -166,11 +99,4 @@ func Rebox_Main_22075561_3242048177(in *Constructor_Main_C[gopurs_runtime.Value]
 	out.V0 = in.V0.FloatVal()
 	out.V1 = Rebox_Main_22075561_3242048177(in.V1)
 	return out
-}
-
-func Rebox_Main_3263178038_1386611502(in *Constructor_Data_Show_Show[float64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

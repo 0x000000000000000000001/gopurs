@@ -23,8 +23,8 @@ import { hashString } from '../output/PureScript.Backend.Optimizer.FfiSupport/in
 import { NeutralExpr } from '../output/PureScript.Backend.Optimizer.Semantics/index.js';
 import * as S from '../output/PureScript.Backend.Optimizer.Syntax/index.js';
 
-const constructors = insert(ordString)('Data.Either.Left')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
-    insert(ordString)('Data.Either.Right')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
+const constructors = insert(ordString)('Data_Either.Left')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
+    insert(ordString)('Data_Either.Right')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
 const metadata = withReboxFields({
     elidedCtors: emptySet, ctorTypes: constructors, pointerAdtPaths: emptyMap,
     pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap, enumAdts: emptySet,
@@ -204,7 +204,7 @@ func original(callback gopurs_runtime.Value, values []gopurs_runtime.Value) gopu
     }
     concat:=func(a gopurs_runtime.Value)func(gopurs_runtime.Value)gopurs_runtime.Value {
         return func(b gopurs_runtime.Value)gopurs_runtime.Value {
-            av,bv:=*(*[]gopurs_runtime.Value)(a.UnsafePtr),*(*[]gopurs_runtime.Value)(b.UnsafePtr)
+            av,bv:=gopurs_runtime.ValueSlice(a),gopurs_runtime.ValueSlice(b)
             result:=make([]gopurs_runtime.Value,len(av)+len(bv));copy(result,av);copy(result[len(av):],bv)
             return gopurs_runtime.Array(result)
         }
@@ -213,7 +213,7 @@ func original(callback gopurs_runtime.Value, values []gopurs_runtime.Value) gopu
 }
 func normalize(result gopurs_runtime.Value) string {
     if result.IntVal==leftTag { return "Left:"+payload(result).StrVal() }
-    values:=*(*[]gopurs_runtime.Value)(payload(result).UnsafePtr);out:=make([]int64,len(values))
+    values:=gopurs_runtime.ArrayValues(payload(result));out:=make([]int64,len(values))
     for i,v:=range values {out[i]=v.IntVal};return fmt.Sprint(out)
 }
 ${declarations.join('\n')}
@@ -252,8 +252,8 @@ func main() {
     callback:=gopurs_runtime.Func2(func(i,v gopurs_runtime.Value)gopurs_runtime.Value{return right(v)})
     reused:=partial(callback);input:=gopurs_runtime.Array([]gopurs_runtime.Value{gopurs_runtime.Int(7)})
     first:=gopurs_runtime.Apply(reused,input);second:=gopurs_runtime.Apply(reused,input)
-    (*(*[]gopurs_runtime.Value)(payload(first).UnsafePtr))[0]=gopurs_runtime.Int(99)
-    if normalize(second)!="[7]" || (*(*[]gopurs_runtime.Value)(input.UnsafePtr))[0].IntVal!=7 {panic("result aliases input or another call")}
+    gopurs_runtime.ValueSlice(payload(first))[0]=gopurs_runtime.Int(99)
+    if normalize(second)!="[7]" || gopurs_runtime.ValueSlice(input)[0].IntVal!=7 {panic("result aliases input or another call")}
     fmt.Printf("%d strict traversal comparisons; fresh reusable closures: ok\\n",cases)
 }
 `);

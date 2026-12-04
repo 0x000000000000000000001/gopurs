@@ -10,20 +10,20 @@ import (
 var Main_CompactEntry = gopurs_runtime.Func(func(reverse gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		if reverse.BoolVal() {
-			return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e5f666669_0, gopurs_runtime.Str("alpha"), gopurs_runtime.Int(5))
+			return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e5f666669_0, gopurs_runtime.Str("alpha"), gopurs_runtime.Int(5))
 		}
-		return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e5f666669_1, gopurs_runtime.Int(5), gopurs_runtime.Str("alpha"))
+		return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e5f666669_1, gopurs_runtime.Int(5), gopurs_runtime.Str("alpha"))
 	})
 })
 
 var Main_CompactPayload = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-	child := gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e5f666669_0, gopurs_runtime.Str("nested"), gopurs_runtime.Int(2))
+	child := gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e5f666669_0, gopurs_runtime.Str("nested"), gopurs_runtime.Int(2))
 	values := gopurs_runtime.Array([]gopurs_runtime.Value{gopurs_runtime.Int(-3), gopurs_runtime.Int(0), gopurs_runtime.Int(7)})
-	return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e5f666669_2, values, child)
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e5f666669_2, values, child)
 })
 
 var Main_CompactScalars = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.RecordShape2(&GopursRecordKeys_4d61696e5f666669_3, gopurs_runtime.Float(-1.25), gopurs_runtime.Bool(true))
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e5f666669_3, gopurs_runtime.Float(-1.25), gopurs_runtime.Bool(true))
 })
 
 func Main_CompactKeys(record gopurs_runtime.Value) string {
@@ -74,7 +74,7 @@ var _Gopurs_Main_CompactKeys = // TAST: (ForAll [a] (Func [(TypeVar a)] String))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Main_CompactKeys(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Main_CompactPayload = // TAST: (ADT ["Effect","Effect"] [(Record (Row [child: (Record (Row [count: Int, label: String] Empty)), values: (Array Int)] Empty))])
 gopurs_runtime.Box(Main_CompactPayload)
@@ -83,37 +83,37 @@ gopurs_runtime.Box(Main_CompactScalars)
 var _Gopurs_Main_DescribeEntryMap = // TAST: (Func [(Record (Row [count: Int, label: String] Empty))] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	arg0_map := gopurs_runtime.RecordToMap(arg0)
-	go_arg0 := make(map[string]any)
+	go_arg0 := make(map[string]any, len(arg0_map))
 	for k, v := range arg0_map {
 		go_arg0[k] = v
 	}
 	go_res := Main_DescribeEntryMap(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Main_DescribePayloadMap = // TAST: (Func [(Record (Row [child: (Record (Row [count: Int, label: String] Empty)), values: (Array Int)] Empty))] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	arg0_map := gopurs_runtime.RecordToMap(arg0)
-	go_arg0 := make(map[string]any)
+	go_arg0 := make(map[string]any, len(arg0_map))
 	for k, v := range arg0_map {
 		go_arg0[k] = v
 	}
 	go_res := Main_DescribePayloadMap(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Main_DescribeScalarsMap = // TAST: (Func [(Record (Row [flag: Boolean, number: Number] Empty))] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	arg0_map := gopurs_runtime.RecordToMap(arg0)
-	go_arg0 := make(map[string]any)
+	go_arg0 := make(map[string]any, len(arg0_map))
 	for k, v := range arg0_map {
 		go_arg0[k] = v
 	}
 	go_res := Main_DescribeScalarsMap(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
-var GopursRecordKeys_4d61696e5f666669_0 = gopurs_runtime.RecordKeys2{K0: "label", K1: "count"}
+var GopursRecordKeys_4d61696e5f666669_0 = gopurs_runtime.InternRecordKeys2("label", "count")
 
-var GopursRecordKeys_4d61696e5f666669_1 = gopurs_runtime.RecordKeys2{K0: "count", K1: "label"}
+var GopursRecordKeys_4d61696e5f666669_1 = gopurs_runtime.InternRecordKeys2("count", "label")
 
-var GopursRecordKeys_4d61696e5f666669_2 = gopurs_runtime.RecordKeys2{K0: "values", K1: "child"}
+var GopursRecordKeys_4d61696e5f666669_2 = gopurs_runtime.InternRecordKeys2("values", "child")
 
-var GopursRecordKeys_4d61696e5f666669_3 = gopurs_runtime.RecordKeys2{K0: "number", K1: "flag"}
+var GopursRecordKeys_4d61696e5f666669_3 = gopurs_runtime.InternRecordKeys2("number", "flag")

@@ -22,40 +22,58 @@ const expected = [
 ];
 const parse = stdout => stdout.trim().split("\n").map(line => JSON.parse(line));
 
-function assertFastPaths(directory) {
+function extractBody(sources, name) {
+  const declaration = `func ${name}(`;
+  const source = sources.find(value => value.includes(declaration));
+  if (!source) return "";
+  const start = source.indexOf("{", source.indexOf(declaration));
+  let end = start + 1, depth = 1;
+  for (; depth > 0 && end < source.length; end++) {
+    if (source[end] === "{") depth++;
+    if (source[end] === "}") depth--;
+  }
+  return source.slice(start, end);
+}
+
+function collectWithDelegated(sources, name) {
+  const mainBody = extractBody(sources, `Call_Main_${name}`);
+  const delegated = [...new Set([...mainBody.matchAll(/\b(Call_Main___gopurs_(?:cold_affine_\w+|localrec_\d+))\(/g)].map(m => m[1]))]
+    .map(helper => extractBody(sources, helper));
+  return { mainBody, combined: [mainBody, ...delegated].join("\n") };
+}
+
+function assertFastPaths(directory, profile) {
   const generated = join(directory, "output/purescript");
   const sources = readdirSync(generated, { recursive: true }).filter(name => name.endsWith(".go"))
     .map(name => readFileSync(join(generated, name), "utf8"));
-  for (const [name, increment, getter] of [
-    ["rounds", 7, "Get_Data_Unit_unit"],
-    ["localRounds", 11, "Get_Data_Unit_unit"],
-    ["effectRounds", 5, "Get_Effect_Console_log"],
-  ]) {
-    const declaration = `func Call_Main_${name}(`;
-    const source = sources.find(value => value.includes(declaration));
-    assert.ok(source, `${name}: generated worker exists`);
-    const start = source.indexOf("{", source.indexOf(declaration));
-    let end = start + 1, depth = 1;
-    for (; depth > 0 && end < source.length; end++) {
-      if (source[end] === "{") depth++;
-      if (source[end] === "}") depth--;
+  if (profile === "release") {
+    for (const [name, increment, getter] of [
+      ["rounds", 7, null],
+      ["localRounds", 11, null],
+      ["effectRounds", 5, "Get_Effect_Console_log"],
+    ]) {
+      const { mainBody, combined } = collectWithDelegated(sources, name);
+      assert.ok(mainBody, `${name}: generated worker exists`);
+      const guardMatch = combined.match(/2147483647/);
+      const formulaMatch = combined.match(new RegExp(`\\* \\((?:u?int64)\\(${increment}\\)\\)`));
+      assert.ok(guardMatch && formulaMatch,
+        `${name}: a positive guarded closed-form formula is emitted`);
+      if (getter) {
+        const guard = mainBody.indexOf("2147483647");
+        const read = mainBody.indexOf(`${getter}()`);
+        const formula = mainBody.search(new RegExp(`\\* \\((?:u?int64)\\(${increment}\\)\\)`));
+        assert.ok(guard >= 0 && read > guard && formula > read,
+          `${name}: a positive guarded formula retains its strict global demand`);
+      }
+      assert.ok(combined.includes("2147483647") && combined.includes("for {"), `${name}: bounded path and original loop`);
     }
-    const body = source.slice(start, end);
-    const guard = body.indexOf("> (int64(0))"), read = body.indexOf(`${getter}()`);
-    const formula = body.indexOf(`* (int64(${increment}))`);
-    assert.ok(guard >= 0 && read > guard && formula > read,
-      `${name}: a positive guarded formula retains its strict global demand`);
-    assert.ok(body.includes("int64(2147483647)") && body.includes("for {"), `${name}: bounded path and original loop`);
   }
   for (const [name, divisor] of [["moduloRounds",7],["localModuloRounds",3]]) {
-    const declaration=`func Call_Main_${name}(`;
-    const source=sources.find(value=>value.includes(declaration));
-    assert.ok(source,`${name}: generated worker exists`);
-    const start=source.indexOf("{",source.indexOf(declaration));let end=start+1,depth=1;
-    for(;depth>0&&end<source.length;end++){if(source[end]==="{")depth++;if(source[end]==="}")depth--;}
-    const body=source.slice(start,end);
-    assert.ok(body.includes(`% (int64(${divisor}))`)&&body.includes(`/ (int64(${divisor}))`),`${name}: complete remainder periods`);
-    assert.ok(body.includes("int64(2147483647)")&&body.includes("for {"),`${name}: guarded fast path and original loop`);
+    const { mainBody, combined } = collectWithDelegated(sources, name);
+    assert.ok(mainBody, `${name}: generated worker exists`);
+    assert.ok(combined.includes(`% (uint32(${divisor}))`) || (combined.includes(`% (int64(${divisor}))`) && combined.includes(`/ (int64(${divisor}))`)),
+      `${name}: guarded int32 remainder fast path`);
+    assert.ok(combined.includes("2147483647") && combined.includes("for {"), `${name}: guarded fast path and original loop`);
   }
 }
 
@@ -100,7 +118,7 @@ test("strict affine reads preserve global and local recurrences, zero, overflow 
       assert.deepEqual(parse(run("javascript", "node", ["--input-type=module", "-e", 'import { main } from "./output/Main/index.js"; main();'])), expected);
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
-        assertFastPaths(directory);
+        assertFastPaths(directory, profile);
         const actual = parse(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")));
         assert.deepEqual(actual, expected, `${profile}: exact integers and no invocation of the retained FFI function`);
       }

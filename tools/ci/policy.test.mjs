@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildMatrix, docsOnly, parseChanges, validateTagVersion, fullFixtureMatrix } from "./policy.mjs";
 import { recoveryBase, recoveryHash, recoveryShards, validateRecoverySource, validateRecoveryManifest } from "./release-recovery.mjs";
 import { qualityInventory } from "../release/release-quality-report.mjs";
+import { fixtureBatches } from "../release/release-quality-resources.mjs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -76,8 +77,35 @@ test("RC20 recovery binds only the two reviewed Go fixture companions to exact b
   }
 });
 
-test("RC20 companion changes invalidate both profiles without requiring changed goldens", () => {
+const postRc20Fixtures = new Set([
+  "tests/passing/CompositeRepresentationFlow.purs",
+  "tests/passing/NativeArraySnoc.purs",
+  "tests/passing/NativeCallbackRecords.purs",
+  "tests/passing/PrivateSTRegions.purs",
+  "tests/passing/SharedListNative.purs",
+  "tests/passing/SharedListPayloads.purs",
+  "tests/passing/SharedNestedRecords.purs",
+  "tests/passing/SharedNestedRecordsMixed.purs",
+  "tests/passing/SharedNestedRecordsNative.purs",
+  "tests/passing/StringCodeUnitsLengthEquality.purs",
+]);
+
+function rc20Inventory() {
   const inventory = qualityInventory(fileURLToPath(new URL("../../", import.meta.url)));
+  const targets = inventory.targets.filter(path => !postRc20Fixtures.has(path));
+  return {
+    ...inventory,
+    targets,
+    batches: fixtureBatches(targets).map((batch, batchIndex) => ({
+      ...batch,
+      batchIndex,
+      name: `${batch.profile} fixtures ${batch.start + 1}-${batch.start + batch.targets.length}`,
+    })),
+  };
+}
+
+test("RC20 companion changes invalidate both profiles without requiring changed goldens", () => {
+  const inventory = rc20Inventory();
   for (const [name, expected] of [["PolyLabels", [0, 1]], ["RowUnion", [0, 1, 2]]]) {
     const { manifest } = recoverySource([name]); // The only golden remains unrelated 1110 Release (shard 0).
     assert.deepEqual(recoveryShards(inventory, manifest), expected);
@@ -92,7 +120,7 @@ test("RC20 companion changes invalidate both profiles without requiring changed 
 
 test("RC20 recovery maps only the reviewed golden profiles to existing shards", () => {
   const { manifest } = recoverySource();
-  const inventory = qualityInventory(fileURLToPath(new URL("../../", import.meta.url)));
+  const inventory = rc20Inventory();
   for (const [path, expected] of [["tests/passing-snapshots/1110.go", 0], ["tests/passing-snapshots/4105.go", 1], ["tests/passing-snapshots-dev/4105.go", 2]]) {
     manifest.goldens[0].path = path;
     manifest.goldens[0].fixture = `tests/passing/${path.split("/").at(-1).slice(0, -3)}.purs`;

@@ -31,8 +31,10 @@ test('native Array.sortBy preserves equal-key order and matches its JS implement
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(new URL('../runtime/runtime.go', import.meta.url)));
-    writeFileSync(join(directory, 'array.go'), 'package main\nimport "gopurs/output/gopurs_runtime"\n' + readFileSync(new URL('Array.go', arrays), 'utf8'));
+    for (const rtFile of ['runtime.go', 'simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s']) {
+        writeFileSync(join(directory, `gopurs_runtime/${rtFile}`), readFileSync(new URL(`../runtime/${rtFile}`, import.meta.url)));
+    }
+    writeFileSync(join(directory, 'array.go'), 'package main\n' + readFileSync(new URL('Array.go', arrays), 'utf8'));
     writeFileSync(join(directory, 'cases.json'), JSON.stringify(cases));
     writeFileSync(join(directory, 'main.go'), `package main
 import ("encoding/json"; "fmt"; "os"; "reflect"; r "gopurs/output/gopurs_runtime")
@@ -44,7 +46,8 @@ func main() {
     for number, fixture := range fixtures {
         input := make([]r.Value, len(fixture.Input))
         for i, value := range fixture.Input { input[i] = r.Box(value) }
-        result := SortByImpl(func(a, b r.Value) r.Value { return r.Int(int64(r.Unbox[row](a).Key - r.Unbox[row](b).Key)) }, func(value r.Value) int64 { return value.IntVal }, input)
+        resultVal := SortByImpl(r.Func2(func(a, b r.Value) r.Value { return r.Int(int64(r.Unbox[row](a).Key - r.Unbox[row](b).Key)) }), r.Func(func(value r.Value) r.Value { return value }), r.Array(input))
+        result := r.ArrayValues(resultVal)
         actual := make([]row, len(result))
         for i, value := range result { actual[i] = r.Unbox[row](value) }
         if !reflect.DeepEqual(actual, fixture.Expected) { panic(fmt.Sprintf("case %d: got %v, want %v", number, actual, fixture.Expected)) }

@@ -29,22 +29,24 @@ const metadata = withReboxFields({
     classDeclsFields: Maps.empty, globalTypes: Maps.empty, globalFunctions: Maps.empty,
 });
 const context = () => ({
-    metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: Sets.empty })(),
-    depth: 0, modNameStr: 'Probe', recVars: [], moduleFunctions: Maps.empty, bound: Maps.empty,
+    metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: Sets.empty, recordUnboxers: Maps.empty, recordBoxers: Maps.empty })(),
+    depth: 0, modNameStr: 'Probe', recVars: [], moduleFunctions: Maps.empty, localOrdKinds: Maps.empty,
+    unusedModuleArgs: Maps.empty, liftedLocals: Maps.empty, bound: Maps.empty,
     tcoIdent: Maybe.Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Maybe.Nothing.value, mbExpectedGoType: Maybe.Nothing.value,
 });
 const record = new Core.Record(new Core.Row([new Tuple('value', Core.Int.value)], Maybe.Nothing.value));
 const nativeRecord = new Go.TypeRecord([new Tuple('value', Go.TypeInt64.value)]);
-const variable = name => new Tco.TcoExpr(null, new Syntax.Var(new Core.Qualified(Maybe.Nothing.value, name)));
-const typed = (type, expression) => new Tco.TcoExpr(null, new Syntax.Typed(type, expression));
+const emptyAnalysis = { usages: Maps.empty };
+const variable = name => new Tco.TcoExpr(emptyAnalysis, new Syntax.Var(new Core.Qualified(Maybe.Nothing.value, name)));
+const typed = (type, expression) => new Tco.TcoExpr(emptyAnalysis, new Syntax.Typed(type, expression));
 
 function callback(arity, firstType = record) {
     const ctx = context();
     const params = Array.from({ length: arity }, (_, index) => new Tuple(new Maybe.Just(`arg${index}`), index));
     const body = variable('body');
     const expression = typed(new Core.Func([firstType, ...Array(arity - 1).fill(Core.Int.value)], Core.Int.value),
-        new Tco.TcoExpr(null, new Syntax.Abs(params, body)));
+        new Tco.TcoExpr(emptyAnalysis, new Syntax.Abs(params, body)));
     const seen = [];
     const translate = child => nextId => actualBody => {
         assert.equal(actualBody, body);
@@ -52,7 +54,7 @@ function callback(arity, firstType = record) {
         seen.push(bindings.map(binding => binding.goType));
         assert.deepEqual(child.mbExpectedGoType, new Maybe.Just(Go.TypeValue.value));
         const native = bindings[0].goType instanceof Go.TypeRecord;
-        let result = Records.getProp(metadata)(ctx.codegenStateRef)('Probe')('value')({
+        let result = Records.getProp(metadata)(ctx.codegenStateRef)('Probe')('value')(Core.Any.value)({
             expr: new Go.GoVar(bindings[0].name), exprType: bindings[0].goType,
         });
         let expr = Conversions.coerceGoExpr(ctx.codegenStateRef)('Probe')(result.expr)(result.exprType)(Go.TypeInt64.value);
@@ -80,7 +82,7 @@ function call(arity, { name = `call${arity}`, scalarType = Go.TypeInt64.value, l
         return { stmts: new Statements.StmtLeaf(Go.rawGo(`mark("${item.name}:statement")`)),
             expr: Go.rawGo(`markExpression("${item.name}:expression", ${literal && item.name.startsWith('arg') && item.name !== 'arg0' ? '5' : item.name})`), exprType: item.exprType, nextId };
     };
-    const result = Calls.application(translate)(ctx)(0)(new Tco.TcoExpr(null, new Syntax.App(fn, args)));
+    const result = Calls.application(translate)(ctx)(0)(new Tco.TcoExpr(emptyAnalysis, new Syntax.App(fn, args)));
     assert.deepEqual(translated, ['fn', ...args.map((_, i) => `arg${i}`)], 'code generation visits each operand once');
     const body = [...Statements.flattenStmts(result.stmts), new Go.GoReturn(result.expr)].map(printGoExpr).join('\n');
     const params = ['fn gopurs_runtime.Value', `arg0 ${Go.goTypeToStr(nativeRecord)}`,
@@ -92,7 +94,7 @@ test('native record callbacks have an exact Value-returning entry point within t
     for (const arity of [1, 2, 5]) {
         const result = callback(arity);
         assert.match(result.source, /WithFunctionData/);
-        assert.match(result.source, /arg0_0\.value/);
+        assert.match(result.source, /arg0_0\.P_value/);
         assert.match(result.source, /RecordGet/);
         assert.equal(result.seen.length, 2);
         assert.ok(result.seen[0].every(type => type instanceof Go.TypeValue));
@@ -128,7 +130,7 @@ ${[1, 2, 5].map(arity => call(arity)).join('\n')}
 ${[['Int',Go.TypeInt64.value],['Float',Go.TypeFloat64.value],['Enum',Go.TypeUint32.value]].map(([kind,scalarType]) => call(2,{name:`callLiteral${kind}`,scalarType,literal:true})).join('\n')}
 func check(got gopurs_runtime.Value, want int64) { if got.IntVal != want { panic(fmt.Sprintf("got %v want %v",got.IntVal,want)) } }
 func main() {
-    input := ${Go.goTypeToStr(nativeRecord)}{value: 7}
+    input := ${Go.goTypeToStr(nativeRecord)}{P_value: 7}
     unary, binary, five := callback1(30), callback2(30), callback5(30)
     tracing = true
     check(call1(unary, input),37)
@@ -149,7 +151,7 @@ func main() {
     if fastCalls != 3 || fallbackCalls != 4 { panic(fmt.Sprintf("fast=%d fallback=%d",fastCalls,fallbackCalls)) }
     ${[['Int','int64'],['Float','float64'],['Enum','uint32']].map(([kind,scalar]) => `{
         fn := gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(func(a,b gopurs_runtime.Value) gopurs_runtime.Value { panic("literal fallback") }),
-            func(record ${Go.goTypeToStr(nativeRecord)}, scalar ${scalar}) gopurs_runtime.Value { return gopurs_runtime.Int(record.value + int64(scalar)) })
+            func(record ${Go.goTypeToStr(nativeRecord)}, scalar ${scalar}) gopurs_runtime.Value { return gopurs_runtime.Int(record.P_value + int64(scalar)) })
         check(callLiteral${kind}(fn,input,0),12)
     }`).join('\n')}
     fast := testing.AllocsPerRun(1000,func(){ sink = call1(unary,input) })

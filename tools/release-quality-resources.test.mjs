@@ -154,8 +154,7 @@ test("partial phases require full intent and an explicit valid fixture shard", (
   ]) assert.throws(() => qualityOptions(args));
 });
 
-function partialQualityReports(root = fileURLToPath(new URL("../", import.meta.url))) {
-  const inventory = qualityInventory(root);
+function partialQualityReports(root = fileURLToPath(new URL("../", import.meta.url)), inventory = qualityInventory(root)) {
   const identity = { source: { commit: "a".repeat(40), dirty: false },
     compiler: { javascriptSha256: "b".repeat(64), nativeSha256: "c".repeat(64) }, target: "linux-amd64",
     environment: { profile: "/nix/store/" + "a".repeat(32) + "-gopurs-env", profileSha256: "b".repeat(64), closureSha256: "c".repeat(64), shell: "/nix/store/" + "d".repeat(32) + "-bash/bin/bash" },
@@ -226,9 +225,36 @@ function expectedFullGateNames(inventory) {
   ];
 }
 
+const postRc20Fixtures = new Set([
+  "tests/passing/CompositeRepresentationFlow.purs",
+  "tests/passing/NativeArraySnoc.purs",
+  "tests/passing/NativeCallbackRecords.purs",
+  "tests/passing/PrivateSTRegions.purs",
+  "tests/passing/SharedListNative.purs",
+  "tests/passing/SharedListPayloads.purs",
+  "tests/passing/SharedNestedRecords.purs",
+  "tests/passing/SharedNestedRecordsMixed.purs",
+  "tests/passing/SharedNestedRecordsNative.purs",
+  "tests/passing/StringCodeUnitsLengthEquality.purs",
+]);
+
+function rc20Inventory() {
+  const inventory = qualityInventory(fileURLToPath(new URL("../", import.meta.url)));
+  const targets = inventory.targets.filter(path => !postRc20Fixtures.has(path));
+  return {
+    ...inventory,
+    targets,
+    batches: fixtureBatches(targets).map((batch, batchIndex) => ({
+      ...batch,
+      batchIndex,
+      name: `${batch.profile} fixtures ${batch.start + 1}-${batch.start + batch.targets.length}`,
+    })),
+  };
+}
+
 test("bounded RC20 aggregation retains producer commits and requires the complete gate inventory", () => {
   const create = () => {
-    const value = partialQualityReports(), { core, fixtures, build } = value;
+    const value = partialQualityReports(undefined, rc20Inventory()), { core, fixtures, build } = value;
     core.identity.source.commit = recoveryBase.commit;
     core.identity.github = { repository: recoveryBase.repository, runId: recoveryBase.runId, runAttempt: "1" };
     build.source.commit = recoveryBase.commit;
@@ -283,11 +309,11 @@ test("four shards preserve every original batch and only their verified union is
   assert.deepEqual(inventory.nodeTests, nodeTests, "the full gate must discover every Node test file");
   assert(inventory.nodeTests.includes("check-docs.test.mjs"));
   assert(inventory.nodeTests.includes("check-output-identity.test.mjs"));
-  assert.equal(inventory.targets.length, 401);
+  assert.equal(inventory.targets.length, 411);
   assert.equal(inventory.modules.length, 51);
   assert.equal(core.full, false);
   assert(fixtures.every(report => report.full === false));
-  assert.deepEqual(fixtures.map(report => report.gates.length), [41, 41, 40, 40]);
+  assert.deepEqual(fixtures.map(report => report.gates.length), [41, 42, 42, 41]);
   for (const report of fixtures) {
     const release = report.gates.filter(gate => gate.fixtures.profile === "release").length;
     const dev = report.gates.filter(gate => gate.fixtures.profile === "dev").length;
@@ -302,7 +328,7 @@ test("four shards preserve every original batch and only their verified union is
   assert.equal(merged.status, "passed");
   const expectedGates = expectedFullGateNames(inventory);
   assert.deepEqual(merged.gates.map(gate => gate.name), expectedGates);
-  assert.deepEqual(merged.fixtures.passed, { release: 401, dev: 401 });
+  assert.deepEqual(merged.fixtures.passed, { release: 411, dev: 411 });
   assert.deepEqual(merged.modules, { selectedPerProfile: 51, passed: { release: 51, dev: 51 } });
   assert.deepEqual(merged.gates.map(gate => gate.index), Array.from({ length: expectedGates.length }, (_, index) => index + 1));
   for (const profile of ["release", "dev"]) assert.deepEqual(

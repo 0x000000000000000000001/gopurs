@@ -354,7 +354,7 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
     inName = "findArr_in_" <> suffix
     valName = "findArr_v_" <> suffix
     maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
-    makeLoop sliceExpr iterElemGoTy nextNid =
+    makeLoopBody sliceExpr iterElemGoTy nextNid =
       let
         varName = if iterElemGoTy == elemGoTy then valName else "findArr_elem_" <> suffix
         convertStmt = if iterElemGoTy == elemGoTy then []
@@ -372,55 +372,63 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
         , nextId: condRes.nextId
         }
     nothingExpr = GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ rawGo "gopurs_runtime.Value{}", rawGo "false" ]
-    Tuple bodyStmts finalNextId = case resXs.exprType, elemGoTy of
-      TypeNativeArray inner, _ ->
-        let loop = makeLoop inName inner (resXs.nextId + 1)
-        in Tuple [ GoAssign inName resXs.expr, loop.stmt, GoReturn nothingExpr ] loop.nextId
-      TypeValue, TypeInt64 ->
-        -- Fast path for BOTH TypeInt32Array (zero copy, zero alloc!) and TypeIntArray!
-        let
-          s32 = "findArr_s32_" <> suffix
-          s64 = "findArr_s64_" <> suffix
-          sVal = "findArr_sv_" <> suffix
-          loop32 = makeLoop s32 TypeInt64 (resXs.nextId + 1)
-          loop64 = makeLoop s64 TypeInt64 loop32.nextId
-          loopVal = makeLoop sVal TypeValue loop64.nextId
-          -- For TypeInt32Array, cast int32 -> int64 in register without allocating a slice!
-          varName = "findArr_e32_" <> suffix
-          bound32 = Map.insert paramKey { name: varName, goType: TypeInt64 } context.bound
-          cond32 = translate (childContext (context { bound = bound32 }) (Just Boolean)) loopVal.nextId predBody
-          cond32Bool = coerceGoExpr codegenStateRef modNameStr cond32.expr cond32.exprType TypeBool
-          stmt32 = GoForRange ("_, " <> valName <> " := range " <> s32)
-            ([ GoAssign varName (GoCall (GoVar "int64") [ GoVar valName ]) ] <> flattenStmts cond32.stmts <>
-              [ GoIfElse cond32Bool
-                  [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar varName ], rawGo "true" ]) ] []
-              ])
-        in Tuple
-          [ GoAssign inName resXs.expr
-          , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
-              [ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
-              , stmt32
-              , GoReturn nothingExpr
-              ] []
-          , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
-              [ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
-              , loop64.stmt
-              , GoReturn nothingExpr
-              ] []
-          , GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
-          , loopVal.stmt
-          , GoReturn nothingExpr
-          ] cond32.nextId
-      _, _ ->
-        let s = arraySource inName ("findArr_src_" <> suffix) resXs.exprType
-            loop = makeLoop s.target s.elementType (resXs.nextId + 1)
-        in Tuple [ GoAssign inName resXs.expr, s.assignment, loop.stmt, GoReturn nothingExpr ] loop.nextId
-  pure
-    { stmts: resXs.stmts
-    , expr: GoCall (GoFuncBlock [] bodyStmts maybeStructTy) []
-    , exprType: maybeStructTy
-    , nextId: finalNextId
-    }
+    mkResult bodyStmts finalNextId =
+      { stmts: resXs.stmts
+      , expr: GoCall (GoFuncBlock [] bodyStmts maybeStructTy) []
+      , exprType: maybeStructTy
+      , nextId: finalNextId
+      }
+  pure case resXs.exprType, elemGoTy of
+    TypeNativeArray inner, _ ->
+      case makeLoopBody inName inner (resXs.nextId + 1) of
+        { stmt, nextId: finalNextId } ->
+          mkResult [ GoAssign inName resXs.expr, stmt, GoReturn nothingExpr ] finalNextId
+    TypeValue, TypeInt64 ->
+      -- Fast path for BOTH TypeInt32Array (zero copy, zero alloc!) and TypeIntArray!
+      let
+        s32 = "findArr_s32_" <> suffix
+        s64 = "findArr_s64_" <> suffix
+        sVal = "findArr_sv_" <> suffix
+      in
+        case makeLoopBody s64 TypeInt64 (resXs.nextId + 1) of
+          { stmt: stmt64, nextId: nid64 } ->
+            case makeLoopBody sVal TypeValue nid64 of
+              { stmt: stmtVal, nextId: nidVal } ->
+                let
+                  -- For TypeInt32Array, cast int32 -> int64 in register without allocating a slice!
+                  varName = "findArr_e32_" <> suffix
+                  bound32 = Map.insert paramKey { name: varName, goType: TypeInt64 } context.bound
+                  cond32 = translate (childContext (context { bound = bound32 }) (Just Boolean)) nidVal predBody
+                  cond32Bool = coerceGoExpr codegenStateRef modNameStr cond32.expr cond32.exprType TypeBool
+                  stmt32 = GoForRange ("_, " <> valName <> " := range " <> s32)
+                    ([ GoAssign varName (GoCall (GoVar "int64") [ GoVar valName ]) ] <> flattenStmts cond32.stmts <>
+                      [ GoIfElse cond32Bool
+                          [ GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar varName ], rawGo "true" ]) ] []
+                      ])
+                in
+                  mkResult
+                    [ GoAssign inName resXs.expr
+                    , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                        [ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> inName <> ")"))
+                        , stmt32
+                        , GoReturn nothingExpr
+                        ] []
+                    , GoIfElse (rawGo (inName <> ".Type == gopurs_runtime.TypeIntArray"))
+                        [ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> inName <> ")"))
+                        , stmt64
+                        , GoReturn nothingExpr
+                        ] []
+                    , GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar inName ])
+                    , stmtVal
+                    , GoReturn nothingExpr
+                    ]
+                    cond32.nextId
+    _, _ ->
+      let s = arraySource inName ("findArr_src_" <> suffix) resXs.exprType
+      in
+        case makeLoopBody s.target s.elementType (resXs.nextId + 1) of
+          { stmt, nextId: finalNextId } ->
+            mkResult [ GoAssign inName resXs.expr, s.assignment, stmt, GoReturn nothingExpr ] finalNextId
   where
   isArrayType (Array _) = true
   isArrayType _ = false
@@ -1130,53 +1138,55 @@ emitScalarRefTraverseFold translate context@{ metadata, modNameStr, moduleFuncti
             ] <> normStmt
         , nextId: rVal.nextId
         }
-    Tuple sourceStmts finalNid = case resXs.exprType of
-      TypeNativeArray TypeInt64 ->
-        let l = buildInt64Loop xsName (GoVar valName) (foldFallback.nextId + 1)
-        in Tuple l.stmts l.nextId
-      TypeNativeArray _ ->
-        let l = buildInt64Loop xsName (GoSelector (GoVar valName) "IntVal") (foldFallback.nextId + 1)
-        in Tuple l.stmts l.nextId
-      _ ->
-        let
-          s32 = "refTrav_s32_" <> suffix
-          s64 = "refTrav_s64_" <> suffix
-          sVal = "refTrav_sVal_" <> suffix
-          l32Fallback = buildInt64Loop s32 (GoCall (GoVar "int64") [ GoVar valName ]) (foldFallback.nextId + 1)
-          l64 = buildInt64Loop s64 (GoVar valName) l32Fallback.nextId
-          lVal = buildInt64Loop sVal (GoSelector (GoVar valName) "IntVal") l64.nextId
-          stmts32 = case pureInt32Step of
-            Just emit32 -> emit32 s32
-            Nothing -> l32Fallback.stmts
-        in Tuple
-          [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
-              ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsName <> ")")) ] <> stmts32)
-              [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
-                  ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsName <> ")")) ] <> l64.stmts)
-                  ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
-              ]
-          ] lVal.nextId
     foldDecl = case inlineContrib32 of
       Just _ -> []
       Nothing -> [ GoAssign foldName foldFallback.expr ]
     initInt = coerceGoExpr codegenStateRef modNameStr resInit.expr resInit.exprType TypeInt64
-    body = foldDecl <>
-      [ GoAssign curName initInt
-      , GoAssign xsName resXs.expr
-      , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
-      ] <> sourceStmts
-    outExpr = GoCall (GoFuncLit [] body (GoVar resName) TypeInt64) []
     retInt = case context.mbExpectedGoType, context.mbExpectedExprType of
       Just TypeInt64, _ -> true
       _, Just (ADT "Effect.Effect" _ [ Int ]) -> true
       _, Just Int -> true
       _, _ -> false
-  pure
-    { stmts: resInit.stmts <> resXs.stmts
-    , expr: if retInt then outExpr else boxGoExpr codegenStateRef modNameStr outExpr TypeInt64
-    , exprType: if retInt then TypeInt64 else TypeValue
-    , nextId: finalNid + 1
-    }
+    finish sourceStmts finalNid =
+      let
+        body = foldDecl <>
+          [ GoAssign curName initInt
+          , GoAssign xsName resXs.expr
+          , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+          ] <> sourceStmts
+        outExpr = GoCall (GoFuncLit [] body (GoVar resName) TypeInt64) []
+      in pure
+        { stmts: resInit.stmts <> resXs.stmts
+        , expr: if retInt then outExpr else boxGoExpr codegenStateRef modNameStr outExpr TypeInt64
+        , exprType: if retInt then TypeInt64 else TypeValue
+        , nextId: finalNid + 1
+        }
+  case resXs.exprType of
+    TypeNativeArray TypeInt64 ->
+      let l = buildInt64Loop xsName (GoVar valName) (foldFallback.nextId + 1)
+      in finish l.stmts l.nextId
+    TypeNativeArray _ ->
+      let l = buildInt64Loop xsName (GoSelector (GoVar valName) "IntVal") (foldFallback.nextId + 1)
+      in finish l.stmts l.nextId
+    _ ->
+      let
+        s32 = "refTrav_s32_" <> suffix
+        s64 = "refTrav_s64_" <> suffix
+        sVal = "refTrav_sVal_" <> suffix
+        l32Fallback = buildInt64Loop s32 (GoCall (GoVar "int64") [ GoVar valName ]) (foldFallback.nextId + 1)
+        l64 = buildInt64Loop s64 (GoVar valName) l32Fallback.nextId
+        lVal = buildInt64Loop sVal (GoSelector (GoVar valName) "IntVal") l64.nextId
+        stmts32 = case pureInt32Step of
+          Just emit32 -> emit32 s32
+          Nothing -> l32Fallback.stmts
+      in finish
+        [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeInt32Array"))
+            ([ GoAssign s32 (rawGo ("gopurs_runtime.Int32Slice(" <> xsName <> ")")) ] <> stmts32)
+            [ GoIfElse (rawGo (xsName <> ".Type == gopurs_runtime.TypeIntArray"))
+                ([ GoAssign s64 (rawGo ("gopurs_runtime.Int64Slice(" <> xsName <> ")")) ] <> l64.stmts)
+                ([ GoAssign sVal (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar xsName ]) ] <> lVal.stmts)
+            ]
+        ] lVal.nextId
 
 -- ---- 8. Native Effect.forE, Effect.foreachE, Effect.Ref.{_new,read,write}, and Data.Foldable.foldM ----
 
@@ -1425,35 +1435,36 @@ emitForE immediate translate context@{ codegenStateRef, modNameStr } nextId fn a
       GoForRange (iVar <> " := " <> loVar <> "; " <> iVar <> " < " <> hiVar <> "; " <> iVar <> "++")
         (Array.cons (GoMutate "_" (GoVar iVar)) bodyStmts)
     setupStmts = [ GoAssign loVar loExpr, GoAssign hiVar hiExpr ]
-    Tuple extraPre (Tuple runStmts finalNid) = case extractHoistedRefModify bound1 iLvl effBody of
-      Just hoisted ->
-        let h = emitHoistedRefUpdateLoop translate context (rHi.nextId + 1) suffix makeFor (GoBinOp "<" (GoVar loVar) (GoVar hiVar)) bound1 hoisted
-        in Tuple h.preStmts (Tuple (setupStmts <> [ h.loopBlock ]) h.nextId)
-      Nothing ->
-        let
-          loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
-          rBody = case emitRefModifyBody translate loopCtx (rHi.nextId + 1) effBody of
-            Just r -> r
-            Nothing ->
-              let r = translate loopCtx (rHi.nextId + 1) effBody
-              in r { expr = executeIfOpaque effBody r.expr }
-          iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
-        in Tuple StmtEmpty (Tuple (setupStmts <> [ makeFor iterStmts ]) rBody.nextId)
-  if immediate then
-    pure
-      { stmts: rLo.stmts <> rHi.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
-      , expr: rawGo "gopurs_runtime.Value{}"
-      , exprType: TypeValue
-      , nextId: finalNid
-      }
-  else
-    pure
-      { stmts: rLo.stmts <> rHi.stmts <> extraPre
-      , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-          [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn (rawGo "gopurs_runtime.Value{}") ]) TypeValue ]
-      , exprType: TypeValue
-      , nextId: finalNid
-      }
+    finish extraPre runStmts finalNid =
+      if immediate then
+        pure
+          { stmts: rLo.stmts <> rHi.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
+          , expr: rawGo "gopurs_runtime.Value{}"
+          , exprType: TypeValue
+          , nextId: finalNid
+          }
+      else
+        pure
+          { stmts: rLo.stmts <> rHi.stmts <> extraPre
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+              [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn (rawGo "gopurs_runtime.Value{}") ]) TypeValue ]
+          , exprType: TypeValue
+          , nextId: finalNid
+          }
+  case extractHoistedRefModify bound1 iLvl effBody of
+    Just hoisted ->
+      let h = emitHoistedRefUpdateLoop translate context (rHi.nextId + 1) suffix makeFor (GoBinOp "<" (GoVar loVar) (GoVar hiVar)) bound1 hoisted
+      in finish h.preStmts (setupStmts <> [ h.loopBlock ]) h.nextId
+    Nothing ->
+      let
+        loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
+        rBody = case emitRefModifyBody translate loopCtx (rHi.nextId + 1) effBody of
+          Just r -> r
+          Nothing ->
+            let r = translate loopCtx (rHi.nextId + 1) effBody
+            in r { expr = executeIfOpaque effBody r.expr }
+        iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
+      in finish StmtEmpty (setupStmts <> [ makeFor iterStmts ]) rBody.nextId
 
 emitForeachE :: Boolean -> TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitForeachE immediate translate context@{ metadata, modNameStr } nextId fn args = do
@@ -1487,35 +1498,36 @@ emitForeachE immediate translate context@{ metadata, modNameStr } nextId fn args
     makeFor bodyStmts =
       GoForRange ("_, " <> valVar <> " := range " <> srcVar)
         (Array.cons (GoMutate "_" (GoVar valVar)) bodyStmts)
-    Tuple extraPre (Tuple runStmts finalNid) = case extractHoistedRefModify bound1 vLvl effBody of
-      Just hoisted ->
-        let h = emitHoistedRefUpdateLoop translate context (rXs.nextId + 1) suffix makeFor (GoBinOp ">" (GoCall (GoVar "len") [ GoVar srcVar ]) (GoInt 0)) bound1 hoisted
-        in Tuple h.preStmts (Tuple [ srcSetup.assign, h.loopBlock ] h.nextId)
-      Nothing ->
-        let
-          loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
-          rBody = case emitRefModifyBody translate loopCtx (rXs.nextId + 1) effBody of
-            Just r -> r
-            Nothing ->
-              let r = translate loopCtx (rXs.nextId + 1) effBody
-              in r { expr = executeIfOpaque effBody r.expr }
-          iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
-        in Tuple StmtEmpty (Tuple [ srcSetup.assign, makeFor iterStmts ] rBody.nextId)
-  if immediate then
-    pure
-      { stmts: rXs.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
-      , expr: rawGo "gopurs_runtime.Value{}"
-      , exprType: TypeValue
-      , nextId: finalNid
-      }
-  else
-    pure
-      { stmts: rXs.stmts <> extraPre
-      , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-          [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn (rawGo "gopurs_runtime.Value{}") ]) TypeValue ]
-      , exprType: TypeValue
-      , nextId: finalNid
-      }
+    finish extraPre runStmts finalNid =
+      if immediate then
+        pure
+          { stmts: rXs.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
+          , expr: rawGo "gopurs_runtime.Value{}"
+          , exprType: TypeValue
+          , nextId: finalNid
+          }
+      else
+        pure
+          { stmts: rXs.stmts <> extraPre
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+              [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn (rawGo "gopurs_runtime.Value{}") ]) TypeValue ]
+          , exprType: TypeValue
+          , nextId: finalNid
+          }
+  case extractHoistedRefModify bound1 vLvl effBody of
+    Just hoisted ->
+      let h = emitHoistedRefUpdateLoop translate context (rXs.nextId + 1) suffix makeFor (GoBinOp ">" (GoCall (GoVar "len") [ GoVar srcVar ]) (GoInt 0)) bound1 hoisted
+      in finish h.preStmts [ srcSetup.assign, h.loopBlock ] h.nextId
+    Nothing ->
+      let
+        loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
+        rBody = case emitRefModifyBody translate loopCtx (rXs.nextId + 1) effBody of
+          Just r -> r
+          Nothing ->
+            let r = translate loopCtx (rXs.nextId + 1) effBody
+            in r { expr = executeIfOpaque effBody r.expr }
+        iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
+      in finish StmtEmpty [ srcSetup.assign, makeFor iterStmts ] rBody.nextId
 
 -- ---- Data.Foldable.foldM on foldableArray for Either, Maybe, and Effect ----
 
@@ -1720,238 +1732,241 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
         eitherStructTy = TypeStructValue "Data.Either.Either" [ TypeValue, TypeValue, TypeBool ]
         leftVar = "foldM_left_" <> suffix
         isRightVar = "foldM_ok_" <> suffix
-        Tuple preCb (Tuple stepStmts finalNid) = case mbLambda2 of
-          Just lam ->
-            let
-              Tuple aId aLvl = lam.accP
-              Tuple xId xLvl = lam.elemP
-              stepBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-              stepCtx = (childContext context Nothing) { bound = stepBound }
-            in case emitZeroAllocEitherStep translate stepCtx (rXs.nextId + 1) accVar leftVar isRightVar accGoTy lam.body of
-              Just fast ->
-                Tuple StmtEmpty (Tuple ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> fast.stmts) fast.nextId)
-              Nothing ->
-                let
-                  rStep = translate stepCtx (rXs.nextId + 1) lam.body
-                  stepResVar = "foldM_step_" <> suffix
-                  updateStmts = case rStep.exprType of
-                    TypeStructValue "Data.Either.Either" [ lTy, rTy, _ ] ->
-                      [ GoAssign stepResVar rStep.expr
-                      , GoIfElse (GoSelector (GoVar stepResVar) "V2")
-                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V1") rTy accGoTy) ]
-                          [ GoMutate leftVar (boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") lTy), GoMutate isRightVar (rawGo "false"), rawGo "break" ]
-                      ]
-                    _ ->
-                      let
-                        stepBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
-                        rightHash = hashString "Data_Data_Either_Right"
-                        rightSym = generated "Data_Either" "Constructor_Data_Either_Right"
-                        leftSym = generated "Data_Either" "Constructor_Data_Either_Left"
-                        rVal = GoConstructorAccess (GoVar stepResVar) rightSym [ TypeValue, TypeValue ] 0 false
-                        lVal = GoConstructorAccess (GoVar stepResVar) leftSym [ TypeValue, TypeValue ] 0 false
-                      in
-                        [ GoAssign stepResVar stepBox
-                        , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> rightHash))
-                            [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr rVal TypeValue accGoTy) ]
-                            [ GoMutate leftVar lVal, GoMutate isRightVar (rawGo "false"), rawGo "break" ]
-                        ]
-                in Tuple StmtEmpty
-                  (Tuple ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> flattenStmts rStep.stmts <> updateStmts) rStep.nextId)
-          Nothing ->
-            let
-              rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
-              cbVar = "foldM_cb_" <> suffix
-              stepResVar = "foldM_step_" <> suffix
-              rightHash = hashString "Data_Data_Either_Right"
-              rightSym = generated "Data_Either" "Constructor_Data_Either_Right"
-              leftSym = generated "Data_Either" "Constructor_Data_Either_Left"
-              rVal = GoConstructorAccess (GoVar stepResVar) rightSym [ TypeValue, TypeValue ] 0 false
-              lVal = GoConstructorAccess (GoVar stepResVar) leftSym [ TypeValue, TypeValue ] 0 false
-              callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
-                [ GoVar cbVar
-                , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
-                , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
-                ]
-            in Tuple (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
-              (Tuple
-                [ GoAssign stepResVar callExpr
-                , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> rightHash))
-                    [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr rVal TypeValue accGoTy) ]
-                    [ GoMutate leftVar lVal, GoMutate isRightVar (rawGo "false"), rawGo "break" ]
-                ] (rCb.nextId + 1))
         retVal = GoStructValue "Data.Either.Either" [ TypeValue, TypeValue, TypeBool ]
           [ GoVar leftVar
           , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
           , GoVar isRightVar
           ]
-        bodyStmts =
-          [ srcSetup.assign
-          , GoAssign accVar initExpr
-          , rawGo ("var " <> leftVar <> " gopurs_runtime.Value")
-          , GoAssign isRightVar (rawGo "true")
-          , GoForRange ("_, " <> valVar <> " := range " <> srcVar) stepStmts
-          ]
-      in pure
-        { stmts: rInit.stmts <> rXs.stmts <> preCb
-        , expr: GoCall (GoFuncLit [] bodyStmts retVal eitherStructTy) []
-        , exprType: eitherStructTy
-        , nextId: finalNid
-        }
+        finish preCb stepStmts finalNid =
+          let
+            bodyStmts =
+              [ srcSetup.assign
+              , GoAssign accVar initExpr
+              , rawGo ("var " <> leftVar <> " gopurs_runtime.Value")
+              , GoAssign isRightVar (rawGo "true")
+              , GoForRange ("_, " <> valVar <> " := range " <> srcVar) stepStmts
+              ]
+          in pure
+            { stmts: rInit.stmts <> rXs.stmts <> preCb
+            , expr: GoCall (GoFuncLit [] bodyStmts retVal eitherStructTy) []
+            , exprType: eitherStructTy
+            , nextId: finalNid
+            }
+      in case mbLambda2 of
+        Just lam ->
+          let
+            Tuple aId aLvl = lam.accP
+            Tuple xId xLvl = lam.elemP
+            stepBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
+              (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
+            stepCtx = (childContext context Nothing) { bound = stepBound }
+          in case emitZeroAllocEitherStep translate stepCtx (rXs.nextId + 1) accVar leftVar isRightVar accGoTy lam.body of
+            Just fast ->
+              finish StmtEmpty ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> fast.stmts) fast.nextId
+            Nothing ->
+              let
+                rStep = translate stepCtx (rXs.nextId + 1) lam.body
+                stepResVar = "foldM_step_" <> suffix
+                updateStmts = case rStep.exprType of
+                  TypeStructValue "Data.Either.Either" [ lTy, rTy, _ ] ->
+                    [ GoAssign stepResVar rStep.expr
+                    , GoIfElse (GoSelector (GoVar stepResVar) "V2")
+                        [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V1") rTy accGoTy) ]
+                        [ GoMutate leftVar (boxGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") lTy), GoMutate isRightVar (rawGo "false"), rawGo "break" ]
+                    ]
+                  _ ->
+                    let
+                      stepBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
+                      rightHash = hashString "Data_Data_Either_Right"
+                      rightSym = generated "Data_Either" "Constructor_Data_Either_Right"
+                      leftSym = generated "Data_Either" "Constructor_Data_Either_Left"
+                      rVal = GoConstructorAccess (GoVar stepResVar) rightSym [ TypeValue, TypeValue ] 0 false
+                      lVal = GoConstructorAccess (GoVar stepResVar) leftSym [ TypeValue, TypeValue ] 0 false
+                    in
+                      [ GoAssign stepResVar stepBox
+                      , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> rightHash))
+                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr rVal TypeValue accGoTy) ]
+                          [ GoMutate leftVar lVal, GoMutate isRightVar (rawGo "false"), rawGo "break" ]
+                      ]
+              in finish StmtEmpty
+                ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> flattenStmts rStep.stmts <> updateStmts) rStep.nextId
+        Nothing ->
+          let
+            rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
+            cbVar = "foldM_cb_" <> suffix
+            stepResVar = "foldM_step_" <> suffix
+            rightHash = hashString "Data_Data_Either_Right"
+            rightSym = generated "Data_Either" "Constructor_Data_Either_Right"
+            leftSym = generated "Data_Either" "Constructor_Data_Either_Left"
+            rVal = GoConstructorAccess (GoVar stepResVar) rightSym [ TypeValue, TypeValue ] 0 false
+            lVal = GoConstructorAccess (GoVar stepResVar) leftSym [ TypeValue, TypeValue ] 0 false
+            callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+              [ GoVar cbVar
+              , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
+              , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
+              ]
+          in finish (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
+            [ GoAssign stepResVar callExpr
+            , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> rightHash))
+                [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr rVal TypeValue accGoTy) ]
+                [ GoMutate leftVar lVal, GoMutate isRightVar (rawGo "false"), rawGo "break" ]
+            ] (rCb.nextId + 1)
 
     "Maybe" ->
       let
         maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
         isJustVar = "foldM_ok_" <> suffix
-        Tuple preCb (Tuple stepStmts finalNid) = case mbLambda2 of
-          Just lam ->
-            let
-              Tuple aId aLvl = lam.accP
-              Tuple xId xLvl = lam.elemP
-              stepBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-              stepCtx = (childContext context Nothing) { bound = stepBound }
-            in case emitZeroAllocMaybeStep translate stepCtx (rXs.nextId + 1) accVar isJustVar accGoTy lam.body of
-              Just fast ->
-                Tuple StmtEmpty (Tuple ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> fast.stmts) fast.nextId)
-              Nothing ->
-                let
-                  rStep = translate stepCtx (rXs.nextId + 1) lam.body
-                  stepResVar = "foldM_step_" <> suffix
-                  updateStmts = case rStep.exprType of
-                    TypeStructValue "Data.Maybe.Maybe" [ jTy, _ ] ->
-                      [ GoAssign stepResVar rStep.expr
-                      , GoIfElse (GoSelector (GoVar stepResVar) "V1")
-                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") jTy accGoTy) ]
-                          [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
-                      ]
-                    _ ->
-                      let
-                        stepBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
-                        justHash = hashString "Data_Data_Maybe_Just"
-                        justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
-                        jVal = GoConstructorAccess (GoVar stepResVar) justSym [ TypeValue ] 0 false
-                      in
-                        [ GoAssign stepResVar stepBox
-                        , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> justHash <> " && " <> stepResVar <> ".UnsafePtr != nil"))
-                            [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr jVal TypeValue accGoTy) ]
-                            [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
-                        ]
-                in Tuple StmtEmpty
-                  (Tuple ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> flattenStmts rStep.stmts <> updateStmts) rStep.nextId)
-          Nothing ->
-            let
-              rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
-              cbVar = "foldM_cb_" <> suffix
-              stepResVar = "foldM_step_" <> suffix
-              justHash = hashString "Data_Data_Maybe_Just"
-              justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
-              jVal = GoConstructorAccess (GoVar stepResVar) justSym [ TypeValue ] 0 false
-              callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
-                [ GoVar cbVar
-                , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
-                , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
-                ]
-            in Tuple (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
-              (Tuple
-                [ GoAssign stepResVar callExpr
-                , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> justHash <> " && " <> stepResVar <> ".UnsafePtr != nil"))
-                    [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr jVal TypeValue accGoTy) ]
-                    [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
-                ] (rCb.nextId + 1))
         retVal = GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
           [ boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
           , GoVar isJustVar
           ]
-        bodyStmts =
-          [ srcSetup.assign
-          , GoAssign accVar initExpr
-          , GoAssign isJustVar (rawGo "true")
-          , GoForRange ("_, " <> valVar <> " := range " <> srcVar) stepStmts
-          ]
-      in pure
-        { stmts: rInit.stmts <> rXs.stmts <> preCb
-        , expr: GoCall (GoFuncLit [] bodyStmts retVal maybeStructTy) []
-        , exprType: maybeStructTy
-        , nextId: finalNid
-        }
+        finish preCb stepStmts finalNid =
+          let
+            bodyStmts =
+              [ srcSetup.assign
+              , GoAssign accVar initExpr
+              , GoAssign isJustVar (rawGo "true")
+              , GoForRange ("_, " <> valVar <> " := range " <> srcVar) stepStmts
+              ]
+          in pure
+            { stmts: rInit.stmts <> rXs.stmts <> preCb
+            , expr: GoCall (GoFuncLit [] bodyStmts retVal maybeStructTy) []
+            , exprType: maybeStructTy
+            , nextId: finalNid
+            }
+      in case mbLambda2 of
+        Just lam ->
+          let
+            Tuple aId aLvl = lam.accP
+            Tuple xId xLvl = lam.elemP
+            stepBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
+              (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
+            stepCtx = (childContext context Nothing) { bound = stepBound }
+          in case emitZeroAllocMaybeStep translate stepCtx (rXs.nextId + 1) accVar isJustVar accGoTy lam.body of
+            Just fast ->
+              finish StmtEmpty ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> fast.stmts) fast.nextId
+            Nothing ->
+              let
+                rStep = translate stepCtx (rXs.nextId + 1) lam.body
+                stepResVar = "foldM_step_" <> suffix
+                updateStmts = case rStep.exprType of
+                  TypeStructValue "Data.Maybe.Maybe" [ jTy, _ ] ->
+                    [ GoAssign stepResVar rStep.expr
+                    , GoIfElse (GoSelector (GoVar stepResVar) "V1")
+                        [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr (GoSelector (GoVar stepResVar) "V0") jTy accGoTy) ]
+                        [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
+                    ]
+                  _ ->
+                    let
+                      stepBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
+                      justHash = hashString "Data_Data_Maybe_Just"
+                      justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
+                      jVal = GoConstructorAccess (GoVar stepResVar) justSym [ TypeValue ] 0 false
+                    in
+                      [ GoAssign stepResVar stepBox
+                      , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> justHash <> " && " <> stepResVar <> ".UnsafePtr != nil"))
+                          [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr jVal TypeValue accGoTy) ]
+                          [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
+                      ]
+              in finish StmtEmpty
+                ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ] <> flattenStmts rStep.stmts <> updateStmts) rStep.nextId
+        Nothing ->
+          let
+            rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
+            cbVar = "foldM_cb_" <> suffix
+            stepResVar = "foldM_step_" <> suffix
+            justHash = hashString "Data_Data_Maybe_Just"
+            justSym = generated "Data_Maybe" "Constructor_Data_Maybe_Just"
+            jVal = GoConstructorAccess (GoVar stepResVar) justSym [ TypeValue ] 0 false
+            callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+              [ GoVar cbVar
+              , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
+              , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
+              ]
+          in finish (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
+            [ GoAssign stepResVar callExpr
+            , GoIfElse (rawGo (stepResVar <> ".Type == 9 && " <> stepResVar <> ".IntVal == " <> justHash <> " && " <> stepResVar <> ".UnsafePtr != nil"))
+                [ GoMutate accVar (coerceGoExpr codegenStateRef modNameStr jVal TypeValue accGoTy) ]
+                [ GoMutate isJustVar (rawGo "false"), rawGo "break" ]
+            ] (rCb.nextId + 1)
 
     _ -> -- Effect.monadEffect
       let
-        Tuple extraPre (Tuple runStmts finalNid) = case mbLambda2 of
-          Just lam ->
-            let
-              Tuple aId aLvl = lam.accP
-              Tuple xId xLvl = lam.elemP
-              baseBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-            in case extractPureReadEffect baseBound [ aLvl, xLvl ] lam.body of
-              Just pr ->
-                let
-                  rRef = translate (childContext context Nothing) (rXs.nextId + 1) pr.refArg
-                  refStVar = "foldM_refSt_" <> suffix
-                  refValVar = "foldM_refV_" <> suffix
-                  pureBound = Map.insert pr.readKey { name: refValVar, goType: TypeValue } baseBound
-                  pureCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing)) { bound = pureBound }
-                  rPure = translate pureCtx (rRef.nextId + 1) pr.pureExpr
-                  nxtExpr = coerceGoExpr codegenStateRef modNameStr rPure.expr rPure.exprType accGoTy
-                  loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar)
-                    ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ]
-                      <> flattenStmts rPure.stmts <> [ GoMutate accVar nxtExpr ])
-                  lockedLoop = GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ GoVar srcVar ]) (GoInt 0))
-                    [ GoAssign refStVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsEffectRef") [ boxGoExpr codegenStateRef modNameStr rRef.expr rRef.exprType ])
-                    , GoCall (GoSelector (GoSelector (GoVar refStVar) "Mu") "Lock") []
-                    , GoAssign refValVar (GoSelector (GoVar refStVar) "Val")
-                    , GoMutate "_" (GoVar refValVar)
-                    , loopStmt
-                    , GoCall (GoSelector (GoSelector (GoVar refStVar) "Mu") "Unlock") []
-                    ] []
-                in Tuple rRef.stmts (Tuple [ srcSetup.assign, GoAssign accVar initExpr, lockedLoop ] rPure.nextId)
-              Nothing ->
-                let
-                  stepCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-                    { bound = baseBound
-                    , options = { isTail: false, inEffectBlock: true }
-                    }
-                  rStep = translate stepCtx (rXs.nextId + 1) lam.body
-                  stepExec = executeIfOpaque lam.body rStep.expr
-                  nxtExpr = coerceGoExpr codegenStateRef modNameStr stepExec rStep.exprType accGoTy
-                  loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar)
-                    ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ]
-                      <> flattenStmts rStep.stmts <> [ GoMutate accVar nxtExpr ])
-                in Tuple StmtEmpty (Tuple [ srcSetup.assign, GoAssign accVar initExpr, loopStmt ] rStep.nextId)
-          Nothing ->
-            let
-              rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
-              cbVar = "foldM_cb_" <> suffix
-              callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
-                [ GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
-                    [ GoVar cbVar
-                    , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
-                    , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
-                    ]
-                , rawGo "gopurs_runtime.Value{}"
-                ]
-              nxtExpr = coerceGoExpr codegenStateRef modNameStr callExpr TypeValue accGoTy
-              loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar) [ GoMutate accVar nxtExpr ]
-            in Tuple (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
-              (Tuple [ srcSetup.assign, GoAssign accVar initExpr, loopStmt ] (rCb.nextId + 1))
-      in if immediate then
-        pure
-          { stmts: rInit.stmts <> rXs.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
-          , expr: GoVar accVar
-          , exprType: accGoTy
-          , nextId: finalNid
-          }
-      else
-        let retBox = boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
-        in pure
-          { stmts: rInit.stmts <> rXs.stmts <> extraPre
-          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-              [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn retBox ]) TypeValue ]
-          , exprType: TypeValue
-          , nextId: finalNid
-          }
+        finish extraPre runStmts finalNid =
+          if immediate then
+            pure
+              { stmts: rInit.stmts <> rXs.stmts <> extraPre <> foldl (\a s -> a <> StmtLeaf s) StmtEmpty runStmts
+              , expr: GoVar accVar
+              , exprType: accGoTy
+              , nextId: finalNid
+              }
+          else
+            let retBox = boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
+            in pure
+              { stmts: rInit.stmts <> rXs.stmts <> extraPre
+              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                  [ GoFuncBlock [ Tuple "_" TypeValue ] (runStmts <> [ GoReturn retBox ]) TypeValue ]
+              , exprType: TypeValue
+              , nextId: finalNid
+              }
+      in case mbLambda2 of
+        Just lam ->
+          let
+            Tuple aId aLvl = lam.accP
+            Tuple xId xLvl = lam.elemP
+            baseBound = Map.insert (localId xId xLvl) { name: valVar, goType: srcSetup.elemGo }
+              (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
+          in case extractPureReadEffect baseBound [ aLvl, xLvl ] lam.body of
+            Just pr ->
+              let
+                rRef = translate (childContext context Nothing) (rXs.nextId + 1) pr.refArg
+                refStVar = "foldM_refSt_" <> suffix
+                refValVar = "foldM_refV_" <> suffix
+                pureBound = Map.insert pr.readKey { name: refValVar, goType: TypeValue } baseBound
+                pureCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing)) { bound = pureBound }
+                rPure = translate pureCtx (rRef.nextId + 1) pr.pureExpr
+                nxtExpr = coerceGoExpr codegenStateRef modNameStr rPure.expr rPure.exprType accGoTy
+                loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar)
+                  ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ]
+                    <> flattenStmts rPure.stmts <> [ GoMutate accVar nxtExpr ])
+                lockedLoop = GoIfElse (GoBinOp ">" (GoCall (GoVar "len") [ GoVar srcVar ]) (GoInt 0))
+                  [ GoAssign refStVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsEffectRef") [ boxGoExpr codegenStateRef modNameStr rRef.expr rRef.exprType ])
+                  , GoCall (GoSelector (GoSelector (GoVar refStVar) "Mu") "Lock") []
+                  , GoAssign refValVar (GoSelector (GoVar refStVar) "Val")
+                  , GoMutate "_" (GoVar refValVar)
+                  , loopStmt
+                  , GoCall (GoSelector (GoSelector (GoVar refStVar) "Mu") "Unlock") []
+                  ] []
+              in finish rRef.stmts [ srcSetup.assign, GoAssign accVar initExpr, lockedLoop ] rPure.nextId
+            Nothing ->
+              let
+                stepCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
+                  { bound = baseBound
+                  , options = { isTail: false, inEffectBlock: true }
+                  }
+                rStep = translate stepCtx (rXs.nextId + 1) lam.body
+                stepExec = executeIfOpaque lam.body rStep.expr
+                nxtExpr = coerceGoExpr codegenStateRef modNameStr stepExec rStep.exprType accGoTy
+                loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar)
+                  ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ]
+                    <> flattenStmts rStep.stmts <> [ GoMutate accVar nxtExpr ])
+              in finish StmtEmpty [ srcSetup.assign, GoAssign accVar initExpr, loopStmt ] rStep.nextId
+        Nothing ->
+          let
+            rCb = translate (childContext context Nothing) (rXs.nextId + 1) cbArg
+            cbVar = "foldM_cb_" <> suffix
+            callExpr = GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
+              [ GoCall (GoSelector (GoVar "gopurs_runtime") "Apply2")
+                  [ GoVar cbVar
+                  , boxGoExpr codegenStateRef modNameStr (GoVar accVar) accGoTy
+                  , boxGoExpr codegenStateRef modNameStr (GoVar valVar) srcSetup.elemGo
+                  ]
+              , rawGo "gopurs_runtime.Value{}"
+              ]
+            nxtExpr = coerceGoExpr codegenStateRef modNameStr callExpr TypeValue accGoTy
+            loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar) [ GoMutate accVar nxtExpr ]
+          in finish (rCb.stmts <> StmtLeaf (GoAssign cbVar (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType)))
+            [ srcSetup.assign, GoAssign accVar initExpr, loopStmt ] (rCb.nextId + 1)
 
 -- Direct lowering for `foldlArray (\acc el x -> body[acc x]) seed arr` where
 -- `acc :: Int -> Int` only appears in a single non-closure `acc x` application

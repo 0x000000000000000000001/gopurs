@@ -35,6 +35,18 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
   <img alt="Runtime comparison: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-light.svg">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-c-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-c-light.svg">
+  <img alt="Runtime comparison ratio vs C (-O3): gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-c-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-ratio-js-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-runtime-ratio-js-light.svg">
+  <img alt="Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg">
+</picture>
+
 <sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
 
 ### Compilation
@@ -47,6 +59,12 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
   <img alt="End-to-end b8x compilation: iris + gopurs vs purs JS (lower is better)" src="docs/assets/bench-b8x-light.svg">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-ratio-js-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-ratio-js-light.svg">
+  <img alt="End-to-end b8x compilation ratio vs purs JS: iris + gopurs vs purs JS (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg">
+</picture>
+
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
 **Written in PureScript (self-compiled to Go). On par with [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
@@ -55,6 +73,12 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg">
   <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg">
+  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg">
 </picture>
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>

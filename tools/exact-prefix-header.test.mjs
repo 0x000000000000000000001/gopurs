@@ -49,14 +49,15 @@ test("exact canonical prefixes restore earlier absent readers independently of r
   writeFileSync(join(stage, "prior/index.json"), "[]");
   const oldFfi = Map.singleton("Anchor")(hash("ffi-base"));
   const session = { stage, output: join(stage, "output"), context: hash("compiler/options"), sameTast: false };
-  const prepared = (ms, meta = metadata, metadataUnchanged = false) => ({ modules: List.fromFoldable(F.foldableArray)(ms), metadata: meta, metadataUnchanged, metadataDemands: Nothing.value, directives: Map.empty });
+  const prepared = (ms, meta = metadata, metadataUnchanged = false) => ({ modules: List.fromFoldable(F.foldableArray)(ms), metadata: meta, metadataUnchanged, metadataDemands: Nothing.value, directives: Map.empty, devMode: false, sourceHashes: Map.empty, exportedGlobalTypes: Nothing.value });
   const initialize = (ms, settings = {}) => runAff(Cache.initialize(1)({ ...session, ...settings.session })
     (prepared(ms, settings.metadata ?? metadata, settings.metadataUnchanged ?? false))(Set.empty)(Ref.new(Map.empty)())
     (settings.ffi ?? oldFfi)(oldFfi)(settings.headerCandidates ?? namesSet));
   const base = await initialize(modules(10));
+  const baseMetadata = await runAff(base.metadata);
   const memos = Map.toUnfoldable(U.unfoldableArray)(base.keys).map(({ value0: name, value1: keys }) => ({
-    name, ...keys, emitterEnvironment: hash("emission/" + name), metadata: base.metadata,
-    ffiDigest: name === "Anchor" ? hash("ffi-base") : "no-foreign-v1", parts: [],
+    name, ...keys, emitterEnvironment: hash("emission/" + name), metadata: baseMetadata,
+    ffiDigest: name === "Anchor" ? hash("ffi-base") : "no-foreign-v1", parts: [], capsule: null,
   }));
   writeFileSync(join(stage, "prior/index.json"), JSON.stringify(memos));
   for (const name of names) {
@@ -72,7 +73,7 @@ test("exact canonical prefixes restore earlier absent readers independently of r
   const alreadyProven = { ...metadata };
   Object.defineProperty(alreadyProven, "globalTypes", { get() { throw new Error("unchanged metadata must not be encoded"); } });
   const trusted = await initialize(modules(11), { metadata: alreadyProven, metadataUnchanged: true });
-  assert.equal(trusted.metadata, base.metadata);
+  assert.equal(await runAff(trusted.metadata), baseMetadata);
   assert.deepEqual(array(trusted.headerSafe), ["Anchor", "Earlier"]);
 
   // Exact keys also prove unchanged output without a usable read-owner proof.
@@ -94,7 +95,7 @@ test("exact canonical prefixes restore earlier absent readers independently of r
   for (const metadataKey of [undefined, hash("other-metadata")]) {
     writeFileSync(join(stage, "prior/index.json"), JSON.stringify(memos.map(m => m.name === "Earlier" ? { ...m, metadata: metadataKey } : m)));
     const fallback = await initialize(modules(11), { metadataUnchanged: true });
-    assert.equal(fallback.metadata, base.metadata, "recompute the real metadata hash when committed keys disagree");
+    assert.equal(await runAff(fallback.metadata), baseMetadata, "recompute the real metadata hash when committed keys disagree");
     assert.deepEqual(array(fallback.headerSafe), []);
   }
 });
@@ -139,11 +140,12 @@ test("an exact contribution stops transitive invalidation while uncertain owners
   assert.ok(!prior.proofs.Reader.includes("Change"), "a forbidden inline keeps the reader independent of the future value");
   const currentNames = Set.fromFoldable(F.foldableArray)(Ord.ordString)(original.map(module => module.name));
   const initialize = (source, settings = {}) => runAff(Cache.initialize(1)({ stage, context: settings.context ?? "same-context", sameTast: false })
-    ({ modules: List.fromFoldable(F.foldableArray)(source), metadata: settings.metadata ?? metadata, metadataUnchanged: false, metadataDemands: Nothing.value, directives: Map.empty })
+    ({ modules: List.fromFoldable(F.foldableArray)(source), metadata: settings.metadata ?? metadata, metadataUnchanged: false, metadataDemands: Nothing.value, directives: Map.empty, devMode: false, sourceHashes: Map.empty, exportedGlobalTypes: Nothing.value })
     (Set.empty)(Ref.new(Map.empty)())(settings.ffi ?? Map.empty)(Map.empty)(currentNames));
   const baseline = await initialize(original);
+  const baselineMetadata = await runAff(baseline.metadata);
   const memos = Map.toUnfoldable(U.unfoldableArray)(baseline.keys).map(({ value0: name, value1: keys }) => ({
-    name, ...keys, metadata: baseline.metadata, ffiDigest: "no-foreign-v1", emitterEnvironment: hash(name), parts: [],
+    name, ...keys, metadata: baselineMetadata, ffiDigest: "no-foreign-v1", emitterEnvironment: hash(name), parts: [], capsule: null,
   }));
   writeFileSync(join(stage, "prior/index.json"), JSON.stringify(memos));
   for (const name of original.map(module => module.name)) {

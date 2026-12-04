@@ -76,9 +76,9 @@ test('dictionary declarations, getters and instantiated fields agree on supercla
     assert.deepEqual(structure.fields.map(field => [field.value0, Go.goTypeToStr(field.value1)]),
         [['Rc', 'uint32'], ['V0', boxed], ['V1', 'T_a'], ['V2', 'bool']]);
     const getter = printGoDecl(declarations[index + 1]);
-    assert.match(getter, /case "Ord0": return gopurs_runtime.Box\(c.V0\)/);
-    assert.match(getter, /case "alpha": return gopurs_runtime.Box\(c.V1\)/);
-    assert.match(getter, /case "z": return gopurs_runtime.Box\(c.V2\)/);
+    assert.match(getter, /case "Ord0": return c\.V0\b/);
+    assert.match(getter, /case "alpha": return c\.V1\b/);
+    assert.match(getter, /case "z": return gopurs_runtime\.Bool\(c\.V2\)/);
 
     const prepared = prepare(Layout.Definition.value, 'C', adt('C', [C.Int.value]));
     assert.equal(prepared.layout.identity.moduleName, 'Fixture_Model');

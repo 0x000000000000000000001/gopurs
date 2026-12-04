@@ -5,13 +5,9 @@ import (
 	sync "sync"
 )
 
-var cache_Main_done gopurs_runtime.Value
-var once_Main_done sync.Once
+var cache_Main_done gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("Done", 4)
 
 func Get_Main_done() gopurs_runtime.Value {
-	once_Main_done.Do(func() {
-		cache_Main_done = gopurs_runtime.Str("Done")
-	})
 	return cache_Main_done
 }
 
@@ -20,7 +16,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done"))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }

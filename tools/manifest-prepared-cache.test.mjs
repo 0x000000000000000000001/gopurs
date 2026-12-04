@@ -151,11 +151,12 @@ test("a caller body edit invalidates changed specializations and their PBO reade
       writeFileSync(join(stage, "prior", candidate.name, "reads.json"), owners.join("\n"));
     }
     const session = { root: directory, cacheRoot: join(directory, ".gopurs-cache"), stage, context, sameTast: false };
-    const prepared = { directives: Map.empty, modules: list(modules), metadata, mainModules: [], sources: [] };
+    const prepared = { directives: Map.empty, modules: list(modules), metadata, exportedGlobalTypes: nothing, mainModules: [], sources: [] };
     return runAff(Cache.initialize(1)(session)(prepared)(Set.empty)(Ref.new(Map.empty)())(ffiDigests)(ffiDigests)(allowed));
   }
   const first = await initialize("initial", before, [], Set.empty);
-  const candidates = entries(first.keys).map(([name, keys]) => ({ name, ...keys, emitterEnvironment: hash(name), metadata: first.metadata, ffiDigest: "no-foreign-v1", parts: [] }));
+  const metadataHash = typeof first.metadata === "string" ? first.metadata : await runAff(first.metadata);
+  const candidates = entries(first.keys).map(([name, keys]) => ({ name, ...keys, emitterEnvironment: hash(name), metadata: metadataHash, ffiDigest: "no-foreign-v1", parts: [], capsule: null }));
   const readsDirectory = join(directory, ".gopurs-cache/reads-v1");
   mkdirSync(readsDirectory, { recursive: true });
   for (const [name] of previous.reads) writeFileSync(join(readsDirectory, name + ".json"), "");

@@ -11,21 +11,13 @@ var once_Main_singleInstanceFundepRow sync.Once
 
 func Get_Main_singleInstanceFundepRow() gopurs_runtime.Value {
 	once_Main_singleInstanceFundepRow.Do(func() {
-		cache_Main_singleInstanceFundepRow = gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer((&Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]{1, 513803634}))}
+		cache_Main_singleInstanceFundepRow = gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer((&Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]{1, uint32(513803634)}))}
 	})
 	return cache_Main_singleInstanceFundepRow
 }
 
-var cache_Main_unified gopurs_runtime.Value
-var once_Main_unified sync.Once
-
 func Get_Main_unified() gopurs_runtime.Value {
-	once_Main_unified.Do(func() {
-		cache_Main_unified = gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_unified(dict_0_box)
-		})
-	})
-	return cache_Main_unified
+	return gopurs_runtime.Func(Call_Main_unified)
 }
 
 var cache_Main_test gopurs_runtime.Value
@@ -33,7 +25,7 @@ var once_Main_test sync.Once
 
 func Get_Main_test() gopurs_runtime.Value {
 	once_Main_test.Do(func() {
-		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(513803634), UnsafePtr: nil}
+		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil}
 	})
 	return cache_Main_test
 }
@@ -43,7 +35,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done"))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }
@@ -67,8 +59,6 @@ func init() {
 	}
 }
 
-func Call_Main_unified(dict_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var dict_0 gopurs_runtime.Value = dict_0_loop
-	_ = dict_0
-	return gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(gopurs_runtime.RecordGet(dict_0, "unified").IntVal)), UnsafePtr: nil}
+func Call_Main_unified(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordGet(dict_0, "unified")
 }

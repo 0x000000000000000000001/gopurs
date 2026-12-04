@@ -48,8 +48,8 @@ test("optimizer reuse checks observed values and absences instead of unrelated p
   const implementation = Map.lookup(qi)(qualified("f"))(backends[0].implementations).value0;
   const key = name => ({ prepared: hash(name), callerDemands: hash("demands/" + name), optimizerEnvironment: hash("prefix/" + name) });
   const keys = insert("Consumer")(key("Consumer"))(Map.singleton("Producer")(key("Producer")));
-  const state = () => ({ sameContext: true, reads: Ref.new(Map.empty)(), restoredPBO: Ref.new(Set.empty)(), priorImplementations: Ref.new(Map.empty)(), priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, lazyContributions: false, reused: Ref.new(Map.empty)(), priorWorkers: Ref.new(Map.empty)(), currentDigests: Ref.new(Map.empty)(), priorDigests: Ref.new(Map.empty)(), invalidations: Ref.new(Map.empty)(), restored: Ref.new(0)(), backends: Ref.new(Map.empty)(), ffiDigests: Map.empty, priorFfiDigests: Map.empty, headerSafe: Set.empty });
-  const makeCache = stage => ({ ...state(), session: { stage, output: join(stage, "output"), context: hash("compiler/options") }, metadata: hash("metadata"), metadataDemands: nothing, keys, candidates: Map.empty });
+  const state = () => ({ sameContext: true, reads: Ref.new(Map.empty)(), restoredPBO: Ref.new(Set.empty)(), priorImplementations: Ref.new(Map.empty)(), priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, lazyContributions: false, reused: Ref.new(Map.empty)(), priorWorkers: Ref.new(Map.empty)(), currentDigests: Ref.new(Map.empty)(), priorDigests: Ref.new(Map.empty)(), invalidations: Ref.new(Map.empty)(), restored: Ref.new(0)(), backends: Ref.new(Map.empty)(), ffiDigests: Map.empty, priorFfiDigests: Map.empty, headerSafe: Set.empty, devMode: false });
+  const makeCache = stage => ({ ...state(), session: { stage, output: join(stage, "output"), context: hash("compiler/options") }, metadata: Aff.applicativeAff.pure(hash("metadata")), metadataDemands: nothing, keys, candidates: Map.empty });
   const fresh = makeCache(join(directory, "fresh"));
   for (const path of ["modules", "output/purescript"]) mkdirSync(join(fresh.session.stage, path), { recursive: true });
   Ref.write(Map.singleton("Consumer")(reads))(fresh.reads)();
@@ -76,7 +76,7 @@ test("optimizer reuse checks observed values and absences instead of unrelated p
       const path = join(cache.session.stage, "prior", memo.name);
       mkdirSync(path, { recursive: true });
       for (let i = 0; i < 4; i++) copyFileSync(join(fresh.session.stage, "modules", memo.name, i + ".json"), join(path, i + ".json"));
-      cache.candidates = insert(memo.name)({ ...memo, metadata: new Just(memo.metadata), ffiDigest: new Just(memo.ffiDigest) })(cache.candidates);
+      cache.candidates = insert(memo.name)({ ...memo, metadata: new Just(memo.metadata), ffiDigest: new Just(memo.ffiDigest), capsule: nothing })(cache.candidates);
     }
     if (settings.directHeaders) {
       cache.lazyContributions = true;

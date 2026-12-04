@@ -8,14 +8,14 @@ function dispatch(content, prefix, sourcePrefix) {
     prefix === "--optimize-generated-source"
       ? globalThis.optimizeGeneratedSource(sourcePrefix, content)
       : prefix === "--share-record-shapes"
-      ? globalThis.shareRecordShapes(sourcePrefix, content)
-      : prefix === "--package-source"
-      ? globalThis.packageGoSource(content)
-      : prefix === "--bind-source"
-        ? globalThis.bindGoSource(content)
-        : prefix === undefined
-          ? globalThis.parseFFI(content)
-          : globalThis.parseFFI(content, prefix);
+        ? globalThis.shareRecordShapes(sourcePrefix, content)
+        : prefix === "--package-source"
+          ? globalThis.packageGoSource(content)
+          : prefix === "--bind-source"
+            ? globalThis.bindGoSource(content)
+            : prefix === undefined
+              ? globalThis.parseFFI(content)
+              : globalThis.parseFFI(content, prefix);
   if (!response || typeof response.json !== "string" || typeof response.error !== "string") {
     throw new Error("Invalid Go FFI parser response; rebuild with npm run build:ffi");
   }
@@ -43,12 +43,12 @@ async function runCli() {
 
 async function runWorker() {
   const { port, ctrl } = workerData;
-  const signal = code => {
+  const signal = (code) => {
     Atomics.store(ctrl, 0, code);
     Atomics.notify(ctrl, 0, 1);
   };
   try {
-    await initWasm(error => {
+    await initWasm((error) => {
       port.postMessage({ error: error?.message || String(error) });
       signal(2);
     });

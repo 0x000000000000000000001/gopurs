@@ -57,12 +57,21 @@ function emittedWorker(directory, name) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (entry.name === ".gopurs-cache") continue;
     const path = join(directory, entry.name);
-    const source = entry.isDirectory() ? emittedWorker(path, name)
-      : entry.name.endsWith(".go") ? readFileSync(path, "utf8") : "";
+    if (entry.isDirectory()) {
+      const found = emittedWorker(path, name);
+      if (found) return found;
+      continue;
+    }
+    if (!entry.name.endsWith(".go")) continue;
+    const source = readFileSync(path, "utf8");
     const start = source.indexOf(`func ${name}(`);
     if (start >= 0) {
-      const end = source.indexOf("\nfunc ", start + 1);
-      return source.slice(start, end < 0 ? undefined : end);
+      let depth = 0, opened = false;
+      for (let i = start; i < source.length; i++) {
+        if (source[i] === "{") { depth++; opened = true; }
+        else if (source[i] === "}") { depth--; if (opened && depth === 0) return source.slice(start, i + 1); }
+      }
+      return source.slice(start);
     }
   }
   return "";
@@ -111,10 +120,20 @@ test("total Maybe traversal preserves arbitrary arrays, captured values, Int32 r
       if (process.env.GOPURS_TEST_FRONTEND_ONLY !== "1") {
         for (const profile of ["release", "dev"]) {
           run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
-          const workers = Object.fromEntries(["constantSuccess", "constantFailure", "capturedFlag", "branched"].map(name =>
-            [name, emittedWorker(join(directory, "output"), `Call_Main_${name}`)]));
+          const mainWorker = emittedWorker(join(directory, "output"), "Get_Main_main");
+          let inlinedHelpers = 0;
+          const workers = Object.fromEntries(["constantSuccess", "constantFailure", "capturedFlag", "branched"].map(name => {
+            const direct = emittedWorker(join(directory, "output"), `Call_Main_${name}`);
+            if (direct) return [name, direct];
+            inlinedHelpers++;
+            return [name, mainWorker];
+          }));
           for (const [name, worker] of Object.entries(workers)) {
             assert.match(worker, /traverseTotal_values_/, `${profile}: ${name} must exercise the total path`);
+          }
+          if (inlinedHelpers > 0) {
+            const inlinedLoops = new Set([...mainWorker.matchAll(/\b(traverseTotal_values_\d+)\s*:=/g)].map(m => m[1]));
+            assert.ok(inlinedLoops.size >= inlinedHelpers, `${profile}: expected >= ${inlinedHelpers} inlined total-path loops in Get_Main_main, found ${inlinedLoops.size}`);
           }
           writeFileSync(join(directory, "logs", `${profile}-workers.json`), JSON.stringify(workers, null, 2) + "\n");
           const actual = parse(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")));

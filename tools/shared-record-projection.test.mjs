@@ -80,7 +80,7 @@ ${callback ? "saved = retain handler" : "saved packet = retain (handler packet)"
       context: "shared-record-proof", sameTast: false };
     const initialized = await runAff(Cache.initialize(1)(session)(cache.prepared)(Set.empty)
       (Ref.new(Map.empty)())(Map.empty)(Map.empty)(Set.empty));
-    return initialized.metadata;
+    return await runAff(initialized.metadata);
   }
   async function edited(previous, callback, recursion) {
     compile(callback, recursion);

@@ -34,6 +34,14 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_res := Main_ReadWhileDraining(go_arg0)
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		inner_res := go_res()
-		return gopurs_runtime.Box(inner_res)
+		return gopurs_runtime.Bool(inner_res)
 	})
 })
+
+// --- Boxed-result FFI workers ---
+func Main_ReadWhileDraining_runEffectWorker(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
+	go_arg0 := arg0
+	go_action := Main_ReadWhileDraining(go_arg0)
+	go_result := go_action()
+	return gopurs_runtime.Bool(go_result)
+}

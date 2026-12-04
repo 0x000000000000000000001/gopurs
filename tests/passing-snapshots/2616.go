@@ -6,52 +6,29 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_F gopurs_runtime.Value
-var once_Main_F sync.Once
+type GRec_Main_1516408859 = struct {
+	P_x string
+	P_y int64
+}
 
 func Get_Main_F() gopurs_runtime.Value {
-	once_Main_F.Do(func() {
-		cache_Main_F = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_F(x_0_box)
-		})
-	})
-	return cache_Main_F
+	return gopurs_runtime.Func(Call_Main_F)
 }
-
-var cache_Main_F__153731162 gopurs_runtime.Value
-var once_Main_F__153731162 sync.Once
 
 func Get_Main_F__153731162() gopurs_runtime.Value {
-	once_Main_F__153731162.Do(func() {
-		cache_Main_F__153731162 = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_F__153731162(x_0_box)
-		})
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_1516408859(Call_Main_F__153731162(UnboxRec_Main_1516408859(x_0_box)))
 	})
-	return cache_Main_F__153731162
 }
-
-var cache_Main_unF gopurs_runtime.Value
-var once_Main_unF sync.Once
 
 func Get_Main_unF() gopurs_runtime.Value {
-	once_Main_unF.Do(func() {
-		cache_Main_unF = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_unF(v_0_box)
-		})
-	})
-	return cache_Main_unF
+	return gopurs_runtime.Func(Call_Main_unF)
 }
 
-var cache_Main_unF__153731162 gopurs_runtime.Value
-var once_Main_unF__153731162 sync.Once
-
 func Get_Main_unF__153731162() gopurs_runtime.Value {
-	once_Main_unF__153731162.Do(func() {
-		cache_Main_unF__153731162 = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_unF__153731162(v_0_box)
-		})
+	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return BoxRec_Main_1516408859(Call_Main_unF__153731162(UnboxRec_Main_1516408859(v_0_box)))
 	})
-	return cache_Main_unF__153731162
 }
 
 var cache_Main_functorF gopurs_runtime.Value
@@ -71,43 +48,49 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.Str("Done").StrVal()))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 	})
 	return cache_Main_main
 }
 
-func Call_Main_F(x_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var x_0 gopurs_runtime.Value = x_0_loop
-	_ = x_0
+func Call_Main_F(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
-func Call_Main_F__153731162(x_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-F__153731162:
-	for {
-		if false {
-			continue F__153731162
-		}
-		var x_0 gopurs_runtime.Value = x_0_loop
-		_ = x_0
-		return x_0
-	}
+func Call_Main_F__153731162(x_0 GRec_Main_1516408859) GRec_Main_1516408859 {
+	return x_0
 }
 
-func Call_Main_unF(v_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var v_0 gopurs_runtime.Value = v_0_loop
-	_ = v_0
+func Call_Main_unF(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
 }
 
-func Call_Main_unF__153731162(v_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-unF__153731162:
-	for {
-		if false {
-			continue unF__153731162
-		}
-		var v_0 gopurs_runtime.Value = v_0_loop
-		_ = v_0
-		return v_0
-	}
+func Call_Main_unF__153731162(v_0 GRec_Main_1516408859) GRec_Main_1516408859 {
+	return v_0
 }
+
+func UnboxRec_Main_1516408859(orig gopurs_runtime.Value) GRec_Main_1516408859 {
+	_ = orig
+	clone := struct {
+		P_x string
+		P_y int64
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "x" && recordProjection_data.RecordKeys2.K1 == "y" {
+			clone.P_x = recordProjection_data.V0.StrVal()
+			clone.P_y = recordProjection_data.V1.IntVal
+			return clone
+		}
+	}
+	clone.P_x = gopurs_runtime.RecordGet(orig, "x").StrVal()
+	clone.P_y = gopurs_runtime.RecordGet(orig, "y").IntVal
+	return clone
+}
+
+func BoxRec_Main_1516408859(orig GRec_Main_1516408859) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, gopurs_runtime.Str(orig.P_x), gopurs_runtime.Int(orig.P_y))
+}
+
+var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys2("x", "y")

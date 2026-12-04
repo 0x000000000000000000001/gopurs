@@ -21,13 +21,13 @@ test('immediate Int array conversion copies fuse without exposing aliases or ski
     const normalizeValue = printGoExpr(box(unbox(read('readValue'), values), values));
     const normalizeInts = printGoExpr(box(unbox(read('readValue'), ints), ints));
     const stored = printGoExpr(unbox(new Go.GoVar('stored'), ints));
-    assert.doesNotMatch(nativeCopy, /boxed :=|unboxed :=/);
+    assert.doesNotMatch(nativeCopy, /gopurs_runtime\.IntArray\(|gopurs_runtime\.UnboxIntArray\(|boxed :=|unboxed :=/);
     assert.match(nativeCopy, /copy\(arrayCopy_output, arrayCopy_input\)/);
-    assert.equal((fullChain.match(/boxed :=/g) ?? []).length, 1);
-    assert.doesNotMatch(fullChain, /unboxed :=|arrayCopy_/);
-    assert.match(normalizeValue, /gopurs_runtime.Array\(/);
-    assert.match(normalizeInts, /unboxed :=/);
-    assert.match(stored, /unboxed :=/);
+    assert.equal((fullChain.match(/gopurs_runtime\.IntArray\(/g) ?? []).length, 1);
+    assert.doesNotMatch(fullChain, /gopurs_runtime\.UnboxIntArray\(|gopurs_runtime\.ArrayValues\(|arrayCopy_|boxed :=|unboxed :=/);
+    assert.match(normalizeValue, /gopurs_runtime\.Array\(/);
+    assert.match(normalizeInts, /gopurs_runtime\.IntArray\(gopurs_runtime\.UnboxIntArray\(/);
+    assert.match(stored, /gopurs_runtime\.UnboxIntArray\(/);
     for (const expression of [nativeCopy, fullChain]) {
         assert.equal((expression.match(/readNative\(input\)/g) ?? []).length, 1);
     }
@@ -41,7 +41,7 @@ func copyNative(input []int64) []int64 { return ${nativeCopy} }
 func fullChain(input []int64) gopurs_runtime.Value { return ${fullChain} }
 func normalizeValue(input gopurs_runtime.Value) gopurs_runtime.Value { return ${normalizeValue} }
 func normalizeInts(input gopurs_runtime.Value) gopurs_runtime.Value { return ${normalizeInts} }
-func valueSlice(value gopurs_runtime.Value) []gopurs_runtime.Value { return *(*[]gopurs_runtime.Value)(value.UnsafePtr) }
+func valueSlice(value gopurs_runtime.Value) []gopurs_runtime.Value { return gopurs_runtime.ArrayValues(value) }
 func TestFusion(t *testing.T) {
     for _, input := range [][]int64{nil, {}, {0}, {-1, -2147483648, 2147483648, 4294967295, -9223372036854775808, 9223372036854775807}} {
         original := slices.Clone(input)
@@ -50,7 +50,7 @@ func TestFusion(t *testing.T) {
         if reads != 1 || copied == nil || !slices.Equal(copied, input) { t.Fatal("copy changed values, nil handling or evaluation") }
         reads = 0
         boxed := fullChain(input)
-        if reads != 1 || boxed.Type != gopurs_runtime.TypeArray || boxed.IntVal != 0 { t.Fatal("chain changed evaluation or array normalization") }
+        if reads != 1 || (boxed.Type != gopurs_runtime.TypeInt32Array && boxed.Type != gopurs_runtime.TypeIntArray) || boxed.IntVal != int64(len(input)) { t.Fatal("chain changed evaluation or array normalization") }
         output := valueSlice(boxed)
         if output == nil || len(output) != len(input) { t.Fatal("chain changed nil/empty handling") }
         for i, scalar := range input {
@@ -76,10 +76,10 @@ func TestOpaqueNormalization(t *testing.T) {
         normalized := normalizeValue(value)
         if reads != 1 || normalized.Type != gopurs_runtime.TypeArray || normalized.IntVal != 0 { t.Fatal("opaque array tag normalization skipped") }
         normalizedSlice := valueSlice(normalized)
-        if (normalizedSlice == nil) != (input == nil) || !slices.Equal(normalizedSlice, input) { t.Fatal("Value view changed data/metadata/nil") }
+        if normalizedSlice == nil || !slices.Equal(normalizedSlice, input) { t.Fatal("Value view changed data/metadata/nil") }
         reads = 0
         normalized = normalizeInts(value)
-        if reads != 1 || normalized.Type != gopurs_runtime.TypeArray || normalized.IntVal != 0 { t.Fatal("opaque Int normalization changed") }
+        if reads != 1 || (normalized.Type != gopurs_runtime.TypeInt32Array && normalized.Type != gopurs_runtime.TypeIntArray) || normalized.IntVal != int64(len(input)) { t.Fatal("opaque Int normalization changed") }
         normalizedSlice = valueSlice(normalized)
         if normalizedSlice == nil || len(normalizedSlice) != len(input) { t.Fatal("Int view changed nil/empty handling") }
         for i, item := range input {

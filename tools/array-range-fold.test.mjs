@@ -2,7 +2,7 @@
 // semantics, without depending on the optimizer's generated helper names.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -71,16 +71,31 @@ const largeCases = [
   [1073741823, 2147483647], [2147483647, 2147483645], [2147483647, 2147483647],
 ].flatMap(([first, last]) => [0, -2147483648, 2147483647].map((seed) =>
   `{${first}, ${last}, ${seed}, ${largeSum(first, last, seed, 2, 0)}, ${largeSum(first, last, seed, 5, 3)}}`)).join(",\n");
-const allocationProbe = `package arrayrangeprobe
+const allocationProbe = (mainPkg, rangePkg) => `package arrayrangeprobe
 
 import (
   "testing"
   "slices"
-  p "gopurs/output/purescript/p_root"
+  da "gopurs/output/purescript/${rangePkg}"
+  p "gopurs/output/purescript/${mainPkg}"
   _ "gopurs/output/purescript/init_all"
 )
 
 var sumSink int64
+
+func sumBorrowedResidue(seed int64, source []int64) int64 {
+  acc := seed
+  for _, v := range source {
+    rem := v % 5
+    if rem < 0 {
+      rem += 5
+    }
+    if rem == 3 {
+      acc = int64(int32(acc + v))
+    }
+  }
+  return acc
+}
 
 func TestReleaseRangeFilterSumEliminatesArrays(t *testing.T) {
   for _, c := range []struct{first,last,seed,divisor,want int64}{${allocationCases}} {
@@ -119,7 +134,7 @@ func TestNoncanonicalInt64UsesTheMaterializedSemantics(t *testing.T) {
   } {
     for _, seed := range []int64{0,4294967295,-2147483649} {
       for _, divisor := range []int64{0,2,3} {
-        source := p.Call_Main_makeRange(bounds[0], bounds[1])
+        source := da.Data_Array_RangeImpl(bounds[0], bounds[1])
         original := slices.Clone(source)
         want := p.Call_Main_sumBorrowed(seed, divisor, source)
         got := p.Call_Main_sumRange(bounds[0], bounds[1], seed, divisor)
@@ -140,10 +155,10 @@ func TestConstantCongruencesPreserveWideBoundsAndSeeds(t *testing.T) {
     {4294967297,4294967295},
   } {
     for _, seed := range []int64{0,4294967295,-2147483649,9223372036854775807,-9223372036854775808} {
-      source := p.Call_Main_makeRange(bounds[0],bounds[1])
+      source := da.Data_Array_RangeImpl(bounds[0],bounds[1])
       original := slices.Clone(source)
       even := p.Call_Main_sumBorrowed(seed,2,source)
-      residue := p.Call_Main_sumBorrowedResidue(seed,source)
+      residue := sumBorrowedResidue(seed,source)
       if got := p.Call_Main_sumEven(bounds[0],bounds[1],seed); got != even { t.Fatalf("even bounds=%v seed=%d got=%d want=%d",bounds,seed,got,even) }
       if got := p.Call_Main_sumResidue(bounds[0],bounds[1],seed); got != residue { t.Fatalf("residue bounds=%v seed=%d got=%d want=%d",bounds,seed,got,residue) }
       if !slices.Equal(source,original) { t.Fatal("fallback changed shared range") }
@@ -195,13 +210,19 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
       assert.deepEqual(parseResults(reference), expected, "reference evaluation order and inclusive ranges");
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
+        let mainPkg = "p_root";
         if (profile === "release") {
-          const source = readFileSync(join(directory, "output/purescript/p_root/0_gopurs_package.go"), "utf8");
+          const mainEntry = readFileSync(join(directory, "output/Main/main.go"), "utf8");
+          const pkgMatch = mainEntry.match(/purescript\s+"gopurs\/output\/purescript\/([^"]+)"/);
+          assert.ok(pkgMatch, "Main package import found in output/Main/main.go");
+          mainPkg = pkgMatch[1];
+          const source = readFileSync(join(directory, "output/purescript", mainPkg, "0_gopurs_package.go"), "utf8");
           const worker = (name) => {
             const start = source.indexOf(`func ${name}(`);
             assert.ok(start >= 0, `${name}: generated worker exists`);
-            const end = source.indexOf("\nfunc ", start + 1);
-            return source.slice(start, end < 0 ? source.length : end);
+            const rest = source.slice(start + 1);
+            const end = rest.search(/\n(?:\/\/go:noinline\n)?func |\n\/\/ gopurs-source-end-v1/);
+            return end < 0 ? source.slice(start) : source.slice(start, start + 1 + end);
           };
           const admitted = ["sumEven", "sumResidue", "observedPureSum"].map((name) => {
             const body = worker(`Call_Main_${name}`);
@@ -222,8 +243,14 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
           expected, `${profile}: values, shared arrays and callback phases`);
         if (profile === "release") {
           const output = join(directory, "output");
+          const rangePkg = readdirSync(join(output, "purescript")).find((entry) => {
+            if (!entry.startsWith("p_")) return false;
+            const file = join(output, "purescript", entry, "0_gopurs_package.go");
+            return readFileSync(file, "utf8").includes("func Data_Array_RangeImpl(");
+          });
+          assert.ok(rangePkg, "Data_Array_RangeImpl package found");
           mkdirSync(join(output, "array-range-probe"));
-          writeFileSync(join(output, "array-range-probe", "range_test.go"), allocationProbe);
+          writeFileSync(join(output, "array-range-probe", "range_test.go"), allocationProbe(mainPkg, rangePkg));
           run("release-allocations-and-fallback", "go", ["test", "-count=1", "-timeout=30s", "-v", "./array-range-probe"], output);
         }
       }

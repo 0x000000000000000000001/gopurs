@@ -6,40 +6,73 @@ import (
 	unsafe "unsafe"
 )
 
+type GRec_Main_4064043045 = struct {
+	P_foo int64
+}
+
 var cache_Main_ordRecord gopurs_runtime.Value
 var once_Main_ordRecord sync.Once
 
 func Get_Main_ordRecord() gopurs_runtime.Value {
 	once_Main_ordRecord.Do(func() {
-		cache_Main_ordRecord = gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_290402411_4177771502(Rebox_Main_4177771502_290402411(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Call_Data_Ord_ordRecord(gopurs_runtime.Value{}, gopurs_runtime.Apply3(Call_Data_Ord_ordRecordCons(Get_Data_Ord_ordRecordNil()), gopurs_runtime.Value{}, gopurs_runtime.RecordDict1("reflectSymbol", gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str("foo")
-		})), gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_3308271157_4177771502(Rebox_Main_4177771502_3308271157(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordInt()))))}))))))}
+		cache_Main_ordRecord = func() gopurs_runtime.Value {
+			eqRec1_0_0 := (&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(ra_0 gopurs_runtime.Value, rb_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Bool((gopurs_runtime.RecordGet(ra_0, "foo").IntVal) == (gopurs_runtime.RecordGet(rb_1, "foo").IntVal))
+			})})
+			return gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_2117574404_4177771502((&Constructor_Data_Ord_Ord[GRec_Main_4064043045]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(eqRec1_0_0)}
+			}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(eqRec1_0_0)}
+			}), gopurs_runtime.Func2(func(ra_1 gopurs_runtime.Value, rb_2 gopurs_runtime.Value) gopurs_runtime.Value {
+				left_3_1 := func(ordCmp_x_2 int64, ordCmp_y_2 int64) uint32 {
+					if (ordCmp_x_2) < (ordCmp_y_2) {
+						return uint32(1527465420)
+					}
+					if (ordCmp_x_2) == (ordCmp_y_2) {
+						return uint32(902936544)
+					}
+					return uint32(380165415)
+				}(gopurs_runtime.RecordGet(ra_1, "foo").IntVal, gopurs_runtime.RecordGet(rb_2, "foo").IntVal)
+				_ = left_3_1
+				var __t3 gopurs_runtime.Value
+				{
+					if (left_3_1 == 902936544) != (true) {
+						__t3 = gopurs_runtime.Value{Type: 9, IntVal: int64(left_3_1), UnsafePtr: nil}
+						goto end_branch_3
+					}
+				}
+				{
+					__t3 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
+				}
+			end_branch_3:
+				return __t3
+			})})))}
+		}()
 	})
 	return cache_Main_ordRecord
 }
 
-var cache_Main_looper gopurs_runtime.Value
-var once_Main_looper sync.Once
-
 func Get_Main_looper() gopurs_runtime.Value {
-	once_Main_looper.Do(func() {
-		cache_Main_looper = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Main_looper(func() struct {
-				foo int64
-				/*gopurs:record-v1:1:0066006f006f*/
-			} {
-				orig := x_0_box
-				_ = orig
-				clone := struct {
-					foo int64
-					/*gopurs:record-v1:1:0066006f006f*/
-				}{}
-				clone.foo = gopurs_runtime.RecordGet(orig, "foo").IntVal
-				return clone
-			}()))
-		})
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_looper(func() struct {
+			P_foo int64
+		} {
+			orig := x_0_box
+			_ = orig
+			clone := struct {
+				P_foo int64
+			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "foo" {
+					clone.P_foo = recordProjection_data.V0.IntVal
+					return clone
+				}
+			}
+			clone.P_foo = gopurs_runtime.RecordGet(orig, "foo").IntVal
+			return clone
+		}()))
 	})
-	return cache_Main_looper
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -47,91 +80,51 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Call_Main_looper(struct {
-			foo int64
-			/*gopurs:record-v1:1:0066006f006f*/
-		}{int64(100000)})))
+		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Call_Main_looper(GRec_Main_4064043045{int64(100000)})))
 	})
 	return cache_Main_main
 }
 
-func Call_Main_looper(x_0_loop struct {
-	foo int64
-	/*gopurs:record-v1:1:0066006f006f*/
-}) string {
+func Call_Main_looper(x_0_loop GRec_Main_4064043045) string {
 looper:
 	for {
 		if false {
 			continue looper
 		}
 		var x_0 struct {
-			foo int64
-			/*gopurs:record-v1:1:0066006f006f*/
+			P_foo int64
 		} = x_0_loop
 		_ = x_0
-		var __t1 string
+		var __t2 string
 		{
-			var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Ord_ordRecord(gopurs_runtime.Value{}, gopurs_runtime.Apply3(Call_Data_Ord_ordRecordCons(Get_Data_Ord_ordRecordNil()), gopurs_runtime.Value{}, gopurs_runtime.RecordDict1("reflectSymbol", gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Str("foo")
-			})), gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_3308271157_4177771502(Rebox_Main_4177771502_3308271157(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordInt()))))})), "compare"), func() gopurs_runtime.Value {
-				orig := x_0
-				_ = orig
-				return gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(orig.foo))
-			}(), gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(int64(0))))
-			_ = __t_tag_0
-			if (uint32(__t_tag_0.IntVal) == 380165415) != (true) {
-				__t1 = "Done"
-				goto end_branch_1
-			} else {
-
+			left_1_0 := func(ordCmp_x_1 int64, ordCmp_y_1 int64) uint32 {
+				if (ordCmp_x_1) < (ordCmp_y_1) {
+					return uint32(1527465420)
+				}
+				if (ordCmp_x_1) == (ordCmp_y_1) {
+					return uint32(902936544)
+				}
+				return uint32(380165415)
+			}(x_0.P_foo, int64(0))
+			_ = left_1_0
+			if (((left_1_0 == 902936544) != (true)) && (left_1_0 == 380165415)) != (true) {
+				__t2 = "Done"
+				goto end_branch_2
 			}
 		}
 		{
-			x_0_loop = struct {
-				foo int64
-				/*gopurs:record-v1:1:0066006f006f*/
-			}{gopurs_runtime.IntSub(x_0.foo, int64(1))}
+			x_0_loop = GRec_Main_4064043045{gopurs_runtime.IntSub(x_0.P_foo, int64(1))}
 			continue looper
-			__t1 = func() string { panic("unreachable") }()
+			__t2 = func() string { panic("unreachable") }()
 		}
-	end_branch_1:
-		return __t1
+	end_branch_2:
+		return __t2
 	}
 }
 
-func Rebox_Main_290402411_4177771502(in *Constructor_Data_Ord_Ord[struct {
-	foo int64
-	/*gopurs:record-v1:1:0066006f006f*/
-}]) *Constructor_Data_Ord_Ord[gopurs_runtime.Value] {
+func Rebox_Main_2117574404_4177771502(in *Constructor_Data_Ord_Ord[GRec_Main_4064043045]) *Constructor_Data_Ord_Ord[gopurs_runtime.Value] {
 	if in == nil {
 		return nil
 	}
 	return (*Constructor_Data_Ord_Ord[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3308271157_4177771502(in *Constructor_Data_Ord_Ord[int64]) *Constructor_Data_Ord_Ord[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4177771502_290402411(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[struct {
-	foo int64
-	/*gopurs:record-v1:1:0066006f006f*/
-}] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[struct {
-		foo int64
-		/*gopurs:record-v1:1:0066006f006f*/
-	}])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4177771502_3308271157(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[int64])(unsafe.Pointer(in))
 }

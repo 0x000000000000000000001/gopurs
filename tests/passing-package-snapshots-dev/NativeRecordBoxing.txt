@@ -4,33 +4,13 @@ package main
 import (
 	"gopurs/output/gopurs_runtime"
 	_ "gopurs/output/purescript/init_all"
-	purescript "gopurs/output/purescript/p_root"
-	"os"
-	"runtime/pprof"
+	purescript "gopurs/output/purescript/p_20bfa512394f8d0b415a76e138875650"
 )
 
 func main() {
-	if os.Getenv("PPROF") == "1" {
-		f, err := os.Create("cpu.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.StartCPUProfile(f)
-		defer pprof.StopCPUProfile()
-	}
-
 	gopurs_runtime.Apply(purescript.Get_Main_main(), gopurs_runtime.Value{})
 
 	gopurs_runtime.EventLoopWait()
-
-	if os.Getenv("PPROF") == "1" {
-		mf, err := os.Create("mem.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.WriteHeapProfile(mf)
-		mf.Close()
-	}
 }
 
 // gopurs-package-file: purescript/init_all/init.go
@@ -38,6 +18,8 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	_ "gopurs/output/purescript/p_root"
 )
 
@@ -56,372 +38,182 @@ import (
 	_ "unsafe"
 )
 
-// gopurs-package-file: purescript/p_root/0_gopurs_package.go
-package p_root
+// gopurs-package-file: purescript/p_20bfa512394f8d0b415a76e138875650/0_gopurs_package.go
+package p_20bfa512394f8d0b415a76e138875650
 
 import (
-	fmt "fmt"
-	r_ "gopurs/output/gopurs_runtime"
-	math "math"
-	os "os"
-	strconv "strconv"
-	strings "strings"
-	sync "sync"
-	atomic "sync/atomic"
-	unsafe "unsafe"
+	r "gopurs/output/gopurs_runtime"
+	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	g5df410 "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	gf7c1c4 "gopurs/output/purescript/p_root"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_makeEntry r_.Value
-
-var once_Main_makeEntry sync.Once
-
-func Get_Main_makeEntry() r_.Value {
-	once_Main_makeEntry.Do(func() {
-		cache_Main_makeEntry = r_.Func2(func(count_0_box r_.Value, label_1_box r_.Value) r_.Value {
-			return func() r_.Value {
-				orig := Call_Main_makeEntry(count_0_box.IntVal, label_1_box.StrVal())
-				_ = orig
-				return r_.RecordDict2("count", "label", r_.Int(orig.P_count), r_.Str(orig.P_label))
-			}()
-		})
+func Get_Main_main() r.Value {
+	return r.Func(func(_ r.Value) r.Value {
+		__local_var_0_0 := r.Apply(g5df410.Get_Effect_Ref_go__new(), g286d37.Get_Main_describeEntry())
+		consumerRef_1_1 := r.Apply(__local_var_0_0, r.Value{})
+		refRd_st_3 := r.AsEffectRef(consumerRef_1_1)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		consume_2_2 := refRd_val_3
+		originalRef_3_4 := r.NewEffectRef(g286d37.BoxRec_Main_3554445535(g286d37.Call_Main_makeEntry(int64(5), "alpha")))
+		refRd_st_6 := r.AsEffectRef(originalRef_3_4)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		original_4_5 := refRd_val_6
+		_dollar___unused_5_7 := r.Apply(Call_Main_check("original", "5:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(original_4_5))), r.Value{})
+		_ = _dollar___unused_5_7
+		changedCount_6_8 := r.RecordUpdate1(original_4_5, "count", r.Int(int64(-7)))
+		countRef_7_9 := r.NewEffectRef(changedCount_6_8)
+		_dollar___unused_8_10 := r.Apply(Call_Main_check("count updated", "-7:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(changedCount_6_8))), r.Value{})
+		_ = _dollar___unused_8_10
+		_dollar___unused_9_11 := r.Apply(Call_Main_check("original after count update", "5:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(original_4_5))), r.Value{})
+		_ = _dollar___unused_9_11
+		changedLabel_10_12 := r.RecordUpdate1(changedCount_6_8, "label", r.StrWithCodeUnits("beta", 4))
+		labelRef_11_13 := r.NewEffectRef(changedLabel_10_12)
+		_dollar___unused_12_14 := r.Apply(Call_Main_check("label updated", "-7:beta", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(changedLabel_10_12))), r.Value{})
+		_ = _dollar___unused_12_14
+		_dollar___unused_13_15 := r.Apply(Call_Main_check("count version after label update", "-7:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(changedCount_6_8))), r.Value{})
+		_ = _dollar___unused_13_15
+		_dollar___unused_14_16 := r.Apply(Call_Main_check("both fields updated", "0:", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(r.RecordUpdate2(changedLabel_10_12, "count", r.Int(int64(0)), "label", r.StrWithCodeUnits("", 0))))), r.Value{})
+		_ = _dollar___unused_14_16
+		_dollar___unused_15_17 := r.Apply(Call_Main_check("label version after both updates", "-7:beta", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(changedLabel_10_12))), r.Value{})
+		_ = _dollar___unused_15_17
+		refRd_st_19 := r.AsEffectRef(originalRef_3_4)
+		refRd_st_19.Mu.Lock()
+		refRd_val_19 := refRd_st_19.Val
+		refRd_st_19.Mu.Unlock()
+		savedOriginal_16_18 := refRd_val_19
+		refRd_st_21 := r.AsEffectRef(countRef_7_9)
+		refRd_st_21.Mu.Lock()
+		refRd_val_21 := refRd_st_21.Val
+		refRd_st_21.Mu.Unlock()
+		savedCount_17_20 := refRd_val_21
+		refRd_st_23 := r.AsEffectRef(labelRef_11_13)
+		refRd_st_23.Mu.Lock()
+		refRd_val_23 := refRd_st_23.Val
+		refRd_st_23.Mu.Unlock()
+		savedLabel_18_22 := refRd_val_23
+		_dollar___unused_19_24 := r.Apply(Call_Main_check("retained original", "5:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(savedOriginal_16_18))), r.Value{})
+		_ = _dollar___unused_19_24
+		_dollar___unused_20_25 := r.Apply(Call_Main_check("retained count version", "-7:alpha", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(savedCount_17_20))), r.Value{})
+		_ = _dollar___unused_20_25
+		_dollar___unused_21_26 := r.Apply(Call_Main_check("retained label version", "-7:beta", g286d37.Call_Main_consumeEntry(consume_2_2, g286d37.UnboxRec_Main_3554445535(savedLabel_18_22))), r.Value{})
+		_ = _dollar___unused_21_26
+		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
-	return cache_Main_makeEntry
 }
 
-var cache_Main_describeEntry r_.Value
-
-var once_Main_describeEntry sync.Once
-
-func Get_Main_describeEntry() r_.Value {
-	once_Main_describeEntry.Do(func() {
-		cache_Main_describeEntry = r_.Func(func(entry_0_box r_.Value) r_.Value {
-			return r_.Str(Call_Main_describeEntry(func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := entry_0_box
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}()))
-		})
-	})
-	return cache_Main_describeEntry
-}
-
-var cache_Main_consumeEntry r_.Value
-
-var once_Main_consumeEntry sync.Once
-
-func Get_Main_consumeEntry() r_.Value {
-	once_Main_consumeEntry.Do(func() {
-		cache_Main_consumeEntry = r_.Func2(func(consume_0_box r_.Value, entry_1_box r_.Value) r_.Value {
-			return r_.Str(Call_Main_consumeEntry(consume_0_box, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := entry_1_box
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}()))
-		})
-	})
-	return cache_Main_consumeEntry
-}
-
-var cache_Main_check r_.Value
-
-var once_Main_check sync.Once
-
-func Get_Main_check() r_.Value {
-	once_Main_check.Do(func() {
-		cache_Main_check = r_.Func3(func(label_0_box r_.Value, expected_1_box r_.Value, actual_2_box r_.Value) r_.Value {
-			return Call_Main_check(label_0_box.StrVal(), expected_1_box.StrVal(), actual_2_box.StrVal())
-		})
-	})
-	return cache_Main_check
-}
-
-var cache_Main_main r_.Value
-
-var once_Main_main sync.Once
-
-func Get_Main_main() r_.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = r_.Func(func(_ r_.Value) r_.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := r_.Apply(Get_Effect_Ref_go__new(), Get_Main_describeEntry())
-			_ = __local_var_0_0
-			consumerRef_1_1 := r_.Apply(__local_var_0_0, r_.Value{})
-			_ = consumerRef_1_1
-			consume_2_2 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), consumerRef_1_1), r_.Value{})
-			_ = consume_2_2
-			originalRef_3_3 := r_.Apply(r_.Apply(Get_Effect_Ref_go__new(), func() r_.Value {
-				orig := Call_Main_makeEntry(int64(5), "alpha")
-				_ = orig
-				return r_.RecordDict2("count", "label", r_.Int(orig.P_count), r_.Str(orig.P_label))
-			}()), r_.Value{})
-			_ = originalRef_3_3
-			original_4_4 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), originalRef_3_3), r_.Value{})
-			_ = original_4_4
-			_dollar___unused_5_5 := r_.Apply(Call_Main_check("original", "5:alpha", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := original_4_4
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_5_5
-			// TAST (Let): changedCount_6_6 shape=Other bindingType=(Record (Row [count: Int, label: String] Empty))
-			changedCount_6_6 := func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := r_.RecordUpdate1(original_4_4, "count", r_.Int(int64(-7)))
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}()
-			_ = changedCount_6_6
-			countRef_7_7 := r_.Apply(r_.Apply(Get_Effect_Ref_go__new(), func() r_.Value {
-				orig := changedCount_6_6
-				_ = orig
-				return r_.RecordDict2("count", "label", r_.Int(orig.P_count), r_.Str(orig.P_label))
-			}()), r_.Value{})
-			_ = countRef_7_7
-			_dollar___unused_8_8 := r_.Apply(Call_Main_check("count updated", "-7:alpha", Call_Main_consumeEntry(consume_2_2, changedCount_6_6)), r_.Value{})
-			_ = _dollar___unused_8_8
-			_dollar___unused_9_9 := r_.Apply(Call_Main_check("original after count update", "5:alpha", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := original_4_4
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_9_9
-			// TAST (Let): changedLabel_10_10 shape=Other bindingType=(Record (Row [label: String, count: Int] Empty))
-			changedLabel_10_10 := func() struct {
-				P_count int64
-				P_label string
-			} {
-				clone := changedCount_6_6
-				clone.P_label = "beta"
-				return clone
-			}()
-			_ = changedLabel_10_10
-			labelRef_11_11 := r_.Apply(r_.Apply(Get_Effect_Ref_go__new(), func() r_.Value {
-				orig := changedLabel_10_10
-				_ = orig
-				return r_.RecordDict2("count", "label", r_.Int(orig.P_count), r_.Str(orig.P_label))
-			}()), r_.Value{})
-			_ = labelRef_11_11
-			_dollar___unused_12_12 := r_.Apply(Call_Main_check("label updated", "-7:beta", Call_Main_consumeEntry(consume_2_2, changedLabel_10_10)), r_.Value{})
-			_ = _dollar___unused_12_12
-			_dollar___unused_13_13 := r_.Apply(Call_Main_check("count version after label update", "-7:alpha", Call_Main_consumeEntry(consume_2_2, changedCount_6_6)), r_.Value{})
-			_ = _dollar___unused_13_13
-			_dollar___unused_14_14 := r_.Apply(Call_Main_check("both fields updated", "0:", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				clone := changedLabel_10_10
-				clone.P_count = int64(0)
-				clone.P_label = ""
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_14_14
-			_dollar___unused_15_15 := r_.Apply(Call_Main_check("label version after both updates", "-7:beta", Call_Main_consumeEntry(consume_2_2, changedLabel_10_10)), r_.Value{})
-			_ = _dollar___unused_15_15
-			savedOriginal_16_16 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), originalRef_3_3), r_.Value{})
-			_ = savedOriginal_16_16
-			savedCount_17_17 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), countRef_7_7), r_.Value{})
-			_ = savedCount_17_17
-			savedLabel_18_18 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), labelRef_11_11), r_.Value{})
-			_ = savedLabel_18_18
-			_dollar___unused_19_19 := r_.Apply(Call_Main_check("retained original", "5:alpha", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := savedOriginal_16_16
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_19_19
-			_dollar___unused_20_20 := r_.Apply(Call_Main_check("retained count version", "-7:alpha", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := savedCount_17_17
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_20_20
-			_dollar___unused_21_21 := r_.Apply(Call_Main_check("retained label version", "-7:beta", Call_Main_consumeEntry(consume_2_2, func() struct {
-				P_count int64
-				P_label string
-			} {
-				orig := savedLabel_18_18
-				_ = orig
-				clone := struct {
-					P_count int64
-					P_label string
-				}{}
-				clone.P_count = r_.RecordGet(orig, "count").IntVal
-				clone.P_label = r_.RecordGet(orig, "label").StrVal()
-				return clone
-			}())), r_.Value{})
-			_ = _dollar___unused_21_21
-			return r_.Apply(r_.Apply(Get_Effect_Console_log(), r_.Str("Done")), r_.Value{})
-		})
-	})
-	return cache_Main_main
-}
-
-func Call_Main_makeEntry(count_0_loop int64, label_1_loop string) struct {
-	P_count int64
-	P_label string
-} {
-	var count_0 int64 = count_0_loop
-	_ = count_0
-	var label_1 string = label_1_loop
-	_ = label_1
-	return struct {
-		P_count int64
-		P_label string
-	}{count_0, label_1}
-}
-
-func Call_Main_describeEntry(entry_0_loop struct {
-	P_count int64
-	P_label string
-}) string {
-	var entry_0 struct {
-		P_count int64
-		P_label string
-	} = entry_0_loop
-	_ = entry_0
-	return r_.ConcatString(r_.ConcatString(Data_Show_ShowIntImpl(entry_0.P_count), ":"), entry_0.P_label)
-}
-
-func Call_Main_consumeEntry(consume_0_loop r_.Value, entry_1_loop struct {
-	P_count int64
-	P_label string
-}) string {
-	var consume_0 r_.Value = consume_0_loop
-	_ = consume_0
-	var entry_1 struct {
-		P_count int64
-		P_label string
-	} = entry_1_loop
-	_ = entry_1
-	return r_.Apply(consume_0, func() r_.Value {
-		orig := entry_1
-		_ = orig
-		return r_.RecordDict2("count", "label", r_.Int(orig.P_count), r_.Str(orig.P_label))
-	}()).StrVal()
-}
-
-func Call_Main_check(label_0_loop string, expected_1_loop string, actual_2_loop string) r_.Value {
-	var label_0 string = label_0_loop
-	_ = label_0
-	var expected_1 string = expected_1_loop
-	_ = expected_1
-	var actual_2 string = actual_2_loop
-	_ = actual_2
-	return r_.Func(func(_ r_.Value) r_.Value {
-		// TAST (Let): __local_var_3_0 shape=App(Var) bindingType=Any
-		__local_var_3_0 := r_.Apply(Call_Test_Assert_assertEqual(Rebox_Main_1140313009_3790796878(Rebox_Main_3790796878_1140313009(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Get_Data_Eq_eqString()))), Rebox_Main_1514099793_1386611502(Rebox_Main_1386611502_1514099793(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Get_Data_Show_showString())))), func() r_.Value {
-			orig := struct {
-				P_actual   string
-				P_expected string
-			}{actual_2, expected_1}
-			_ = orig
-			return r_.RecordDict2("actual", "expected", r_.Str(orig.P_actual), r_.Str(orig.P_expected))
-		}())
-		_ = __local_var_3_0
-		_dollar___unused_4_1 := r_.Apply(__local_var_3_0, r_.Value{})
+func Call_Main_check(label_0 string, expected_1 string, actual_2 string) r.Value {
+	return r.Func(func(_ r.Value) r.Value {
+		__local_var_3_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), g286d37.BoxRec_Main_220637390(g286d37.GRec_Main_220637390{actual_2, expected_1}))
+		_dollar___unused_4_1 := r.Apply(__local_var_3_0, r.Value{})
 		_ = _dollar___unused_4_1
-		return r_.Apply(r_.Apply(Get_Effect_Console_log(), r_.Str(r_.ConcatString(r_.ConcatString(label_0, ": "), actual_2))), r_.Value{})
+		return r.Apply2(g211179.Get_Effect_Console_log(), r.Str(r.ConcatString3(label_0, ": ", actual_2)), r.Value{})
 	})
-}
-
-func Rebox_Main_1140313009_3790796878(in *Constructor_Data_Eq_Eq[string]) *Constructor_Data_Eq_Eq[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[r_.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1514099793_1386611502(in *Constructor_Data_Show_Show[string]) *Constructor_Data_Show_Show[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_1140313009(in *Constructor_Data_Eq_Eq[r_.Value]) *Constructor_Data_Eq_Eq[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[string])(unsafe.Pointer(in))
 }
 
 // gopurs-source-end-v1
 
-// gopurs-package-file: purescript/p_root/zz_gopurs_order.go
-package p_root
+// gopurs-package-file: purescript/p_20bfa512394f8d0b415a76e138875650/zz_gopurs_order.go
+package p_20bfa512394f8d0b415a76e138875650
 
 import (
-	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_root"
+)
+
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/0_gopurs_package.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
+
+import (
+	r "gopurs/output/gopurs_runtime"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+)
+
+// gopurs-source-v1: 4d61696e2e676f
+
+type GRec_Main_220637390 = struct {
+	P_actual   string
+	P_expected string
+}
+
+type GRec_Main_3554445535 = struct {
+	P_count int64
+	P_label string
+}
+
+func Get_Main_describeEntry() r.Value {
+	return r.Func(func(entry_0_box r.Value) r.Value {
+		return r.Str(Call_Main_describeEntry(UnboxRec_Main_3554445535(entry_0_box)))
+	})
+}
+
+func Call_Main_makeEntry(count_0 int64, label_1 string) GRec_Main_3554445535 {
+	return GRec_Main_3554445535{count_0, label_1}
+}
+
+func Call_Main_describeEntry(entry_0 GRec_Main_3554445535) string {
+	return r.ConcatString3(g7949ad.Data_Show_ShowIntImpl(entry_0.P_count), ":", entry_0.P_label)
+}
+
+func Call_Main_consumeEntry(consume_0 r.Value, entry_1 GRec_Main_3554445535) string {
+	__callback_fn_0 := consume_0
+	__callback_arg_1 := entry_1
+	return func(__native_callback func(GRec_Main_3554445535) r.Value, __native_callback_ok bool) r.Value {
+		if __native_callback_ok {
+			return __native_callback(__callback_arg_1)
+		}
+		return r.Apply(__callback_fn_0, BoxRec_Main_3554445535(__callback_arg_1))
+	}(r.FunctionData[func(GRec_Main_3554445535) r.Value](__callback_fn_0)).StrVal()
+}
+
+func UnboxRec_Main_3554445535(orig r.Value) GRec_Main_3554445535 {
+	_ = orig
+	clone := struct {
+		P_count int64
+		P_label string
+	}{}
+	if orig.Type == r.TypeRecord2 && orig.UnsafePtr != nil {
+		recordProjection_data := (*r.RecordData2)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "count" && recordProjection_data.RecordKeys2.K1 == "label" {
+			clone.P_count = recordProjection_data.V0.IntVal
+			clone.P_label = recordProjection_data.V1.StrVal()
+			return clone
+		}
+	}
+	clone.P_count = r.RecordGet(orig, "count").IntVal
+	clone.P_label = r.RecordGet(orig, "label").StrVal()
+	return clone
+}
+
+func BoxRec_Main_220637390(orig GRec_Main_220637390) r.Value {
+	_ = orig
+	return r.RecordDict2("actual", "expected", r.Str(orig.P_actual), r.Str(orig.P_expected))
+}
+
+func BoxRec_Main_3554445535(orig GRec_Main_3554445535) r.Value {
+	_ = orig
+	return r.RecordDict2("count", "label", r.Int(orig.P_count), r.Str(orig.P_label))
+}
+
+// gopurs-source-end-v1
+
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
+
+import (
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 

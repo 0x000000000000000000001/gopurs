@@ -14,7 +14,7 @@ import Data.String (Pattern(..), contains)
 import Data.String.CodePoints as CodePoints
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..))
 import Gopurs.GoFunctions (Parameters, iterationBindings)
 
 -- Int's public representation remains int64: zshr and bottom / -1 can produce
@@ -881,15 +881,15 @@ emitHoistedBranches label setup result stmts { root, sourceExprName, targets, in
           HoistInt64 -> "TypeIntArray"
           HoistArray -> "TypeArray"
           HoistString -> "TypeStringArray"
-        sliceType = case kind of
-          HoistInt32 -> "[]int32"
-          HoistInt64 -> "[]int64"
-          HoistArray -> "[]gopurs_runtime.Value"
-          HoistString -> "[]string"
+        sliceHelper = case kind of
+          HoistInt32 -> "Int32Slice"
+          HoistInt64 -> "Int64Slice"
+          HoistArray -> "ValueSlice"
+          HoistString -> "StringSlice"
         cond = GoBinOp "=="
           (GoSelector (GoVar sourceExprName) "Type")
           (GoSelector (GoVar "gopurs_runtime") tagName)
-        sliceDecl = GoAssign sliceVar (rawGo ("*(*" <> sliceType <> ")(" <> sourceExprName <> ".UnsafePtr)"))
+        sliceDecl = GoAssign sliceVar (GoCall (GoSelector (GoVar "gopurs_runtime") sliceHelper) [ GoVar sourceExprName ])
         rewritten = map (rewriteArrayAccess kind targets sliceVar) stmts
         iife = GoCall (GoFuncBlock [] (setup <> [ sliceDecl, GoFor label rewritten ]) result) []
       in

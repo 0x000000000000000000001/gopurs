@@ -90,14 +90,20 @@ function generated() {
 test('native producer buffers reach the fold while its generic wrapper keeps the original Value view', t => {
   const code = generated();
   assert.match(code, /func Call_IntermediateFixture_consume\([^\n]*\[\]int64/);
-  const getter = code.slice(code.indexOf('func Get_IntermediateFixture_consume()')).split('\nfunc ')[0];
-  assert.match(getter, /\*\[\]gopurs_runtime.Value/);
-  assert.doesNotMatch(getter, /make\(|GoUnboxIntArray|unboxed|Call_IntermediateFixture_consume/);
+  const sliceFunc = signature => {
+    const start = code.indexOf(signature);
+    assert.ok(start >= 0, `${signature} exists`);
+    const rest = code.slice(start + 1);
+    const end = rest.search(/\n(?:\/\/go:noinline\n)?func |\n\/\/ gopurs-source-end-v1/);
+    return end < 0 ? code.slice(start) : code.slice(start, start + 1 + end);
+  };
+  const getter = sliceFunc('func Get_IntermediateFixture_consume()');
+  assert.match(getter, /gopurs_runtime\.ValueSlice\(/);
+  assert.doesNotMatch(getter, /make\(|GoUnboxIntArray|UnboxIntArray|unboxed|Call_IntermediateFixture_consume/);
   for (const name of ['mapped', 'joined', 'aliasRight']) {
-    const worker = code.slice(code.indexOf(`func Call_IntermediateFixture_${name}(`)).split('\nfunc ')[0];
-    assert.match(worker, /Call_IntermediateFixture_consume\(/);
-    assert.doesNotMatch(worker, /boxed := make|unboxed := make|\[\]gopurs_runtime.Value, len/);
-    if (name !== 'mapped') assert.match(worker, /concatInt_output_/);
+    const worker = sliceFunc(`func Call_IntermediateFixture_${name}(`);
+    assert.match(worker, /arrayProducer_fold_/);
+    assert.doesNotMatch(worker, /make\(|boxed :=|unboxed :=|gopurs_runtime\.IntArray\(|gopurs_runtime\.UnboxIntArray\(/);
   }
   const directory = mkdtempSync(join(tmpdir(), 'gopurs-array-intermediates-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

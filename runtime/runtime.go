@@ -1909,6 +1909,17 @@ func RecordToMap(obj Value) map[string]Value {
 		}
 		return res
 	}
+	if obj.Type == TypeObject && obj.UnsafePtr != nil {
+		m := *(*map[string]Value)(obj.UnsafePtr)
+		res := make(map[string]Value, len(m))
+		for k, v := range m {
+			res[k] = v
+		}
+		return res
+	}
+	if obj.Type == TypeObjectTable && obj.UnsafePtr != nil {
+		return (*ObjectTable)(obj.UnsafePtr).ToMap()
+	}
 	if obj.Type == TypeAny {
 		v := obj.PtrVal()
 		if m, ok := v.(map[string]any); ok {

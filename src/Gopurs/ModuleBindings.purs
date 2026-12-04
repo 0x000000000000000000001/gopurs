@@ -184,6 +184,7 @@ declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -
 declarations translate metadata codegenStateRef modNameStr moduleFunctions groups =
   let
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
+    localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) -> case extractModuleAbs val of
@@ -201,7 +202,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, unusedModuleArgs, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, unusedModuleArgs, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =

@@ -140,7 +140,7 @@ test('open-row readers share native field signatures across wider record layouts
     }
     const body = generated.code.slice(start, end - 1);
     for (const name of ['active', 'id', 'name']) {
-        assert.match(body, new RegExp(`\\.${name}\\b`), `${name} is read natively`);
+        assert.match(body, new RegExp(`\\.P_${name}\\b`), `${name} is read natively`);
     }
     assert.doesNotMatch(body, /gopurs_runtime\.Record(?:Get|Dict)/,
         'typed open-row annotations must not rebox the native worker parameter');
@@ -174,8 +174,8 @@ import (
     "gopurs/output/gopurs_runtime"
 )
 func RunRecordWorkerProbe() {
-    first := struct { active bool; email string; id int64; name string }{true, "kept", 40, "alpha"}
-    second := struct { active bool; id int64; name string; rank int64; zone string }{false, 45, "beta", 7, "west"}
+    first := struct { P_active bool; P_email string; P_id int64; P_name string }{true, "kept", 40, "alpha"}
+    second := struct { P_active bool; P_id int64; P_name string; P_rank int64; P_zone string }{false, 45, "beta", 7, "west"}
     firstBefore, secondBefore := first, second
     fmt.Println("native", Call_NativeRecordConsumer_from0(first), Call_NativeRecordConsumer_from1(second))
     fmt.Println("unchanged", first == firstBefore, second == secondBefore)

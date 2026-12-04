@@ -180,7 +180,7 @@ emitFromFoldable translate context@{ codegenStateRef, modNameStr } nextId fn arg
           [ GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ boxedArr ])
           , GoAssign dstVar (GoCall (GoSelector (GoVar "gopurs_runtime") "NewObjectTable") [ GoCall (GoVar "len") [ GoVar srcVar ], rawGo "true" ])
           , GoForRange ("_, " <> itemVar <> " := range " <> srcVar)
-              [ GoAssign tupVar (GoRaw { text: "(*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(" <> itemVar <> ".UnsafePtr)", imports: [ "unsafe" ] })
+              [ GoAssign tupVar (rawGo ("(*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(" <> itemVar <> ".UnsafePtr)"))
               , rawGo (dstVar <> ".Set(" <> tupVar <> ".V0.StrVal(), " <> tupVar <> ".V1)")
               ]
           ]

@@ -23,8 +23,8 @@ import { hashString } from '../output/PureScript.Backend.Optimizer.FfiSupport/in
 import { NeutralExpr } from '../output/PureScript.Backend.Optimizer.Semantics/index.js';
 import * as S from '../output/PureScript.Backend.Optimizer.Syntax/index.js';
 
-const constructors = insert(ordString)('Data.Either.Left')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
-    insert(ordString)('Data.Either.Right')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
+const constructors = insert(ordString)('Data_Either.Left')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
+    insert(ordString)('Data_Either.Right')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
 const metadata = withReboxFields({
     elidedCtors: emptySet, ctorTypes: constructors, pointerAdtPaths: emptyMap,
     pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap, enumAdts: emptySet,
@@ -34,6 +34,7 @@ const metadata = withReboxFields({
 const context = () => ({
     metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
     depth: 0, modNameStr: 'Probe', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
+    localOrdKinds: emptyMap, unusedModuleArgs: emptyMap, liftedLocals: emptyMap,
     tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
 });
@@ -134,20 +135,19 @@ func right(v gopurs_runtime.Value) gopurs_runtime.Value {return gopurs_runtime.V
 func left(v gopurs_runtime.Value) gopurs_runtime.Value {return gopurs_runtime.Value{Type:9,IntVal:leftTag,UnsafePtr:unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value,gopurs_runtime.Value]{v})}}
 func payload(v gopurs_runtime.Value)gopurs_runtime.Value {if v.IntVal==leftTag{return (*Constructor_Data_Either_Left[gopurs_runtime.Value,gopurs_runtime.Value])(v.UnsafePtr).V0};return (*Constructor_Data_Either_Right[gopurs_runtime.Value,gopurs_runtime.Value])(v.UnsafePtr).V0}
 func original(callback gopurs_runtime.Value,values map[string]any)gopurs_runtime.Value {
-    bind:=func(acc any)func(any)any{return func(f any)any{return f.(func(any)any)(acc)}}
-    step:=func(acc any)func(string)func(any)any{return func(key string)func(any)any{return func(value any)any {
-        prior:=acc.(gopurs_runtime.Value)
-        result:=gopurs_runtime.Apply2(callback,gopurs_runtime.Str(key),gopurs_runtime.Box(value))
+    bind:=func(acc gopurs_runtime.Value)func(func(gopurs_runtime.Value)gopurs_runtime.Value)gopurs_runtime.Value{return func(f func(gopurs_runtime.Value)gopurs_runtime.Value)gopurs_runtime.Value{return f(acc)}}
+    step:=func(prior gopurs_runtime.Value)func(string)func(gopurs_runtime.Value)gopurs_runtime.Value{return func(key string)func(gopurs_runtime.Value)gopurs_runtime.Value{return func(value gopurs_runtime.Value)gopurs_runtime.Value {
+        result:=gopurs_runtime.Apply2(callback,gopurs_runtime.Str(key),value)
         if prior.IntVal==leftTag{return prior};if result.IntVal==leftTag{return result}
-        copied:=_CopyST(gopurs_runtime.UnboxObject(payload(prior)))(nil).(map[string]any)
-        copied[key]=payload(result);return right(gopurs_runtime.Any(copied))
+        copied:=gopurs_runtime.AsObjectMap(_CopyST(payload(prior))(gopurs_runtime.Value{}))
+        copied[key]=payload(result);return right(gopurs_runtime.ObjectMap(copied))
     }}}
-    return _FoldM(bind)(step)(right(gopurs_runtime.Any(map[string]any{})))(values).(gopurs_runtime.Value)
+    return _FoldM(bind)(step)(right(gopurs_runtime.ObjectMap(map[string]gopurs_runtime.Value{})))(gopurs_runtime.Any(values))
 }
 func normalize(result gopurs_runtime.Value)string {
     if result.IntVal==leftTag{return "Left:"+payload(result).StrVal()}
-    values:=gopurs_runtime.UnboxObject(payload(result));keys:=[]string{};for k:=range values{keys=append(keys,k)};sort.Strings(keys)
-    out:=[]string{};for _,key:=range keys{out=append(out,fmt.Sprintf("%s=%d",key,gopurs_runtime.Box(values[key]).IntVal))};return fmt.Sprint(out)
+    values:=gopurs_runtime.AsObjectMap(payload(result));keys:=[]string{};for k:=range values{keys=append(keys,k)};sort.Strings(keys)
+    out:=[]string{};for _,key:=range keys{out=append(out,fmt.Sprintf("%s=%d",key,values[key].IntVal))};return fmt.Sprint(out)
 }
 ${declarations.join('\n')}
 func main(){

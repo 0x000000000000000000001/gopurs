@@ -39,7 +39,12 @@ function generatedText(directory) {
 }
 function worker(source, name) {
     const start = source.indexOf(`func ${name}(`); if (start < 0) return '';
-    const end = source.indexOf('\nfunc ', start + 1); return source.slice(start, end < 0 ? undefined : end);
+    let depth = 0, opened = false;
+    for (let i = start; i < source.length; i++) {
+        if (source[i] === '{') { depth++; opened = true; }
+        else if (source[i] === '}') { depth--; if (opened && depth === 0) return source.slice(start, i + 1); }
+    }
+    return source.slice(start);
 }
 function snapshots(source) {
     return Object.fromEntries(['Get_Main_direct', 'Call_Main_direct', 'Get_Main_indexed', 'Call_Main_indexed', 'Get_Main_captured', 'Call_Main_captured',
@@ -87,8 +92,8 @@ test('traverse folds preserve source results, phases and imported descriptor cac
             const baselineSource = generatedText(join(directory, 'output/purescript')); const before = snapshots(baselineSource);
             writeFileSync(join(directory, 'logs', `${profile}-workers.json`), JSON.stringify(before, null, 2) + '\n');
             const baselineAbi = abi(baselineSource);
-            if (profile === 'release') for (const name of ['direct', 'indexed']) assert.match(before[`Get_Main_${name}`] + before[`Call_Main_${name}`], /traverseFold_fold_/, `${name}: actual imported descriptor must activate`);
-            for (const name of ['captured', 'withUnknown', 'mayFail', 'withBarrier']) assert.doesNotMatch(before[`Get_Main_${name}`] + before[`Call_Main_${name}`], /traverseFold_fold_/, `${name}: unknown or captured mapper remains a barrier`);
+            if (profile === 'release') for (const name of ['direct', 'indexed', 'mayFail']) assert.match(before[`Get_Main_${name}`] + before[`Call_Main_${name}`], /traverseFold_fold_/, `${name}: actual imported descriptor must activate`);
+            for (const name of ['captured', 'withUnknown', 'withBarrier']) assert.doesNotMatch(before[`Get_Main_${name}`] + before[`Call_Main_${name}`], /traverseFold_fold_/, `${name}: unknown or captured mapper remains a barrier`);
             assert.deepEqual(parse(run(`${profile}-go`, 'go', ['run', './main'], join(directory, 'output'))), oracle);
             if (process.env.GOPURS_TEST_SKIP_INCREMENTAL === '1') continue;
             for (const [variantIndex, variant] of variants(original).entries()) {

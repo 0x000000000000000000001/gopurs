@@ -10,7 +10,14 @@ const sources = join(tools, "ffi-gen");
 
 export function resolveGoPackagesHelper() {
   const hash = createHash("sha256");
-  for (const name of ["go.mod", "bindings.go", "packages.go", "packages_fast.go", "workspace.go", "main_workspace.go"]) {
+  for (const name of [
+    "go.mod",
+    "bindings.go",
+    "packages.go",
+    "packages_fast.go",
+    "workspace.go",
+    "main_workspace.go",
+  ]) {
     const content = readFileSync(join(sources, name));
     hash.update(`${name}:${content.length}:`).update(content);
   }

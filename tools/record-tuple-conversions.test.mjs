@@ -27,7 +27,7 @@ const emptyMetadata = withReboxFields({
     enumAdts: emptySet, enumCtors: emptySet, elidedCtors: emptySet,
     ctorTypes: emptyMap, classDeclsFields: emptyMap, globalTypes: emptyMap, globalFunctions: emptyMap,
 });
-const newState = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
+const newState = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
 
 const goType = exprTypeToGoType(emptySet)(emptyMap)(emptySet)(emptySet)('Test');
 const genericGoType = exprTypeToGenericGoType(emptySet)(emptyMap)(emptySet)(emptySet)([])('Test');
@@ -110,7 +110,7 @@ test('duplicate row labels preserve the first field through native access and bo
             const type = convert(row);
             const native = unboxGoExpr(ref)('Test')(new Go.GoVar('input'))(Go.TypeValue.value)(type);
             const boxed = boxGoExpr(ref)('Test')(new Go.GoVar('native'))(type);
-            const field = getProp(emptyMetadata)(ref)('Test')('y')({ expr: new Go.GoVar('native'), exprType: type });
+            const field = getProp(emptyMetadata)(ref)('Test')('y')(Core.Any.value)({ expr: new Go.GoVar('native'), exprType: type });
             const fieldValue = boxGoExpr(ref)('Test')(field.expr)(field.exprType);
             blocks.push(`{
     input := gopurs_runtime.RecordDict3("x", "y", "z", gopurs_runtime.Int(1), ${fixture.input}, gopurs_runtime.Bool(true))
@@ -129,8 +129,10 @@ test('duplicate row labels preserve the first field through native access and bo
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
     writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
+    const helpers = generateReboxFunctions(emptyMetadata)(ref)('Test')().map(printGoDecl).join('\n');
     writeFileSync(join(directory, 'main.go'), `package main
 import ("fmt"; "gopurs/output/gopurs_runtime")
+${helpers}
 func main() { ${blocks.join('\n')} }
 `);
     const result = spawnSync('go', ['run', '.'], {
@@ -155,11 +157,11 @@ test('record literals use the first duplicate label for field typing, including 
 test('record labels survive native layouts, boxing, accesses and every dictionary size', t => {
     const labels = ['\ud800', '\ud801', '\udf06', '💡', '💢', 'quote"slash\\\n', 'gopurs_field_55296'];
     const blocks = [];
+    const ref = newState();
     for (let size = 1; size <= labels.length; size++) {
         const names = labels.slice(0, size);
         const fields = names.map(name => new Tuple(name, Go.TypeInt64.value));
         const type = new Go.TypeRecord(fields);
-        const ref = newState();
         const props = names.map((name, i) => new Tuple(name, Go.rawGo(`gopurs_runtime.Int(${i + 1})`)));
         const input = printGoExpr(new Go.GoRecordDict(Go.TypeValue.value, props));
         const unboxed = printGoExpr(unboxGoExpr(ref)('Test')(new Go.GoVar('input'))(Go.TypeValue.value)(type));
@@ -179,12 +181,13 @@ test('record labels survive native layouts, boxing, accesses and every dictionar
     dictUpdated := ${dictUpdate}
     staticUpdated := ${staticUpdate}
     ${names.map((key, i) => {
-        const access = variable => printGoExpr(getProp(emptyMetadata)(ref)('Test')(key)({ expr: new Go.GoVar(variable), exprType: type }).expr);
+        const access = variable => printGoExpr(getProp(emptyMetadata)(ref)('Test')(key)(Core.Any.value)({ expr: new Go.GoVar(variable), exprType: type }).expr);
         const dynamic = variable => printGoExpr(new Go.GoRecordAccess(new Go.GoVar(variable), key));
         return `if ${access('native')} != ${i + 1} || ${dynamic('boxed')}.IntVal != ${i + 1} || ${access('updated')} != 9 || ${dynamic('dictUpdated')}.IntVal != 9 || ${dynamic('staticUpdated')}.IntVal != 9 { panic("record label roundtrip failed") }`;
     }).join('\n')}
 }`);
     }
+    const helpers = generateReboxFunctions(emptyMetadata)(ref)('Test')().map(printGoDecl).join('\n');
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-record-labels-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
@@ -192,6 +195,7 @@ test('record labels survive native layouts, boxing, accesses and every dictionar
     writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
     writeFileSync(join(directory, 'main.go'), `package main
 import ("fmt"; "unsafe"; "gopurs/output/gopurs_runtime")
+${helpers}
 func main() { ${blocks.join('\n')}\nfmt.Println("record labels passed") }
 `);
     const result = spawnSync('go', ['run', '.'], { cwd: directory, encoding: 'utf8', timeout: 60_000,
@@ -216,23 +220,17 @@ test('boxed record literals box their native scalar and array fields', () => {
     }
 });
 
-test('native Tuple payloads are converted before accessing a typed pointer', () => {
+test('native Tuple payloads are converted directly to typed pointers without intermediate boxing', () => {
     const ref = newState();
     const native = new Go.TypeStructValue('Data.Tuple.Tuple', [Go.TypeValue.value, Go.TypeValue.value]);
     const typed = Go.structPointer({ baseStructName: 'Data_Data_Tuple_Tuple', fullName: 'Data.Tuple.Tuple', structName: 'Constructor_Data_Tuple_Tuple', symbol: { owner: 'generated/Data_Tuple', name: 'Constructor_Data_Tuple_Tuple' } })([Go.TypeInt64.value, Go.TypeValue.value]);
     const result = coerceGoExpr(ref)('Test')(new Go.GoVar('tuple'))(native)(typed);
     const pairs = toUnfoldable(unfoldableArray)(Ref.read(ref)().reboxPairs);
 
-    assert.equal(pairs.length, 1, 'conversion must register a field-wise rebox');
-    assert.deepEqual(pairs[0].value0.value0.typeArgs, [Go.TypeValue.value, Go.TypeValue.value]);
-    assert.deepEqual(pairs[0].value1, typed);
-    assert.ok(result instanceof Go.GoCall);
-    assert.ok(result.value0 instanceof Go.GoRef);
-    assert.equal(result.value0.value0.value0.owner, 'generated/Test');
-    assert.match(result.value0.value0.value0.name, /^Rebox_Test_/);
+    assert.equal(pairs.length, 0, 'direct struct-value to typed pointer conversion avoids Rebox helpers');
     const code = printGoExpr(result);
-    assert.match(code, /CoerceToStruct\[Constructor_Data_Tuple_Tuple\[gopurs_runtime.Value, gopurs_runtime.Value\]\]/);
-    assert.doesNotMatch(code, /CoerceToStruct\[Constructor_Data_Tuple_Tuple\[int64,/);
+    assert.match(code, /&Constructor_Data_Tuple_Tuple\[int64, gopurs_runtime\.Value\]\{Rc: 1, V0: _v\.V0\.IntVal, V1: _v\.V1\}/);
+    assert.doesNotMatch(code, /CoerceToStruct|Rebox_/);
 });
 
 test('arrays of boxed Tuple values preserve fields when converted to native tuples', t => {
@@ -296,7 +294,7 @@ test('generic class properties retain the tag and fields of native ADT values', 
             vars: ['a'], fields: [{ name: 'bottom', type: new Core.TypeVar('a') }],
         })(emptyMap),
     });
-    const property = getProp(metadata)(ref)('Test')('bottom')({ expr: new Go.GoVar('dictionary'), exprType: boundedType });
+    const property = getProp(metadata)(ref)('Test')('bottom')(Core.Any.value)({ expr: new Go.GoVar('dictionary'), exprType: boundedType });
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-class-adt-field-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
@@ -365,7 +363,7 @@ func main() {
         Type: gopurs_runtime.TypeConstructor, UnsafePtr: unsafe.Pointer(boxed),
     })
     result := ${printGoExpr(expression)}
-    fmt.Printf("%d %d", result.payload.V0, result.payload.V1)
+    fmt.Printf("%d %d", result.P_payload.V0, result.P_payload.V1)
 }
 `);
     const result = spawnSync('go', ['run', '.'], {

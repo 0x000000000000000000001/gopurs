@@ -78,12 +78,14 @@ test('fresh integer normalization requires a resolved scalar fold, literal seed 
         // Fresh-array normalization occurs before the argument is captured.
         return [...flattenStmts(result.stmts), result.expr].map(printGoExpr).join('\n');
     };
-    const args = [callback, int(0), ref('Probe', 'array')];
+    const filterExpr = new TcoExpr(null, new S.App(ref('Data.Array', 'filter'), [ref('Probe', 'pred'), ref('Probe', 'array')]));
+    const args = [callback, int(0), filterExpr];
     assert.match(render(fn, args, roundtrip(source)), /source_int_array_/);
     for (const [callee, supplied, value] of [
         [ref('Other', 'foldlArray'), args, roundtrip(source)],
         [fn, [ref('Probe', 'unknown'), ...args.slice(1)], roundtrip(source)],
         [fn, [callback, typed(C.Int.value, ref('Probe', 'seed')), args[2]], roundtrip(source)],
+        [fn, [callback, int(0), ref('Probe', 'array')], roundtrip(source)],
         [fn, [...args, int(1)], roundtrip(source)],
         [fn, args, roundtrip(Go.rawGo('storedFilter'))],
         [fn, args, Go.rawGo('opaqueArray()')],
@@ -160,7 +162,7 @@ func main() {
                 trace=nil;result:=probe();if !slices.Equal(trace,input){panic(fmt.Sprintf("%s/%d callback order: %v",kind,mode,trace))}
                 if kind=="fold"{if result.IntVal!=fold{panic("left fold")};continue}
                 if !slices.Equal(values(result),expected){panic(fmt.Sprintf("%s/%d values: %v",kind,mode,values(result)))}
-                repeated:=probe();if len(expected)>0{if result.Type==gopurs_runtime.TypeInt32Array{(*(*[]int32)(result.UnsafePtr))[0]=99}else if result.Type==gopurs_runtime.TypeIntArray{(*(*[]int64)(result.UnsafePtr))[0]=99}else{(*(*[]gopurs_runtime.Value)(result.UnsafePtr))[0]=gopurs_runtime.Int(99)}}
+                repeated:=probe();if len(expected)>0{if result.Type==gopurs_runtime.TypeInt32Array{gopurs_runtime.Int32Slice(result)[0]=99}else if result.Type==gopurs_runtime.TypeIntArray{gopurs_runtime.Int64Slice(result)[0]=99}else{gopurs_runtime.ValueSlice(result)[0]=gopurs_runtime.Int(99)}}
                 if !slices.Equal(values(repeated),expected)||!slices.Equal(values(array),input){panic("array alias")}
             }
         }

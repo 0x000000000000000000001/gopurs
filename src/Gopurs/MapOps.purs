@@ -1,7 +1,8 @@
 module Gopurs.MapOps
-  ( KeyOrd(..)
+  ( module KeyOrdExport
   , emit
   , emitLetSetFromFoldable
+  , analyzeLocalOrdKinds
   , analyzeLocalInsertWithOrd
   , fromFoldableWithWorker
   ) where
@@ -19,7 +20,8 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, extractUncurriedAbs, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.ExprContext (ExprContext, ExprResult, KeyOrd(..), StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.ExprContext (KeyOrd(..)) as KeyOrdExport
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoSymbol (generated)
@@ -29,8 +31,6 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendOperator(Op1), BackendOperator1(OpIsTag), BackendSyntax(..), Level, Pair(..))
-
-data KeyOrd = OrdInt | OrdString | OrdNumber | OrdTupleIntStr
 
 isPureAdtMap :: ExprContext -> Boolean
 isPureAdtMap context =
@@ -161,22 +161,48 @@ isInlineOrdTupleIntStr expr = case extractInlineOrdCompare expr of
         _ -> false
   _ -> false
 
-extractOrdKind :: TcoExpr -> Maybe KeyOrd
-extractOrdKind expr
+isCurrentModuleTarget :: String -> Maybe ModuleName -> Boolean
+isCurrentModuleTarget modNameStr = case _ of
+  Nothing -> true
+  Just (ModuleName mn) -> String.replaceAll (Pattern ".") (Replacement "_") mn == modNameStr
+
+extractOrdKindWith :: String -> Map.Map String KeyOrd -> TcoExpr -> Maybe KeyOrd
+extractOrdKindWith modNameStr localOrdKinds expr
   | named "Data.Ord" "ordInt" expr = Just OrdInt
   | named "Data.Ord" "ordString" expr = Just OrdString
   | named "Data.Ord" "ordNumber" expr = Just OrdNumber
   | isInlineOrdTupleIntStr expr = Just OrdTupleIntStr
+  | Just target <- qualifiedTarget expr
+  , isCurrentModuleTarget modNameStr target.mbMod
+  , Just kind <- Map.lookup target.name localOrdKinds = Just kind
   | otherwise = case collectGoSpine expr of
       Tuple fn spine ->
         let args = getGoSpineArgs spine
         in case args of
-          [ ordDict ] | namedPrefixIn "Data_Map_Internal" "Data.Map.Internal" "compareInt" fn -> extractOrdKind ordDict
+          [ ordDict ] | namedPrefixIn "Data_Map_Internal" "Data.Map.Internal" "compareInt" fn -> extractOrdKindWith modNameStr localOrdKinds ordDict
           [ ordA, ordB ] | namedPrefix "Data.Tuple" "ordTuple" fn ->
-            case extractOrdKind ordA, extractOrdKind ordB of
+            case extractOrdKindWith modNameStr localOrdKinds ordA, extractOrdKindWith modNameStr localOrdKinds ordB of
               Just OrdInt, Just OrdString -> Just OrdTupleIntStr
               _, _ -> Nothing
           _ -> Nothing
+
+extractOrdKindIn :: ExprContext -> TcoExpr -> Maybe KeyOrd
+extractOrdKindIn context = extractOrdKindWith context.modNameStr context.localOrdKinds
+
+extractOrdKind :: TcoExpr -> Maybe KeyOrd
+extractOrdKind = extractOrdKindWith "" Map.empty
+
+analyzeLocalOrdKinds :: String -> Array { recursive :: Boolean, bindings :: Array (Tuple Ident TcoExpr) } -> Map.Map String KeyOrd
+analyzeLocalOrdKinds modNameStr = Foldable.foldl
+  (\acc group ->
+    if group.recursive then acc
+    else Foldable.foldl
+      (\m (Tuple (Ident rawName) expr) -> case extractOrdKindWith modNameStr m expr of
+        Just kind -> Map.insert rawName kind m
+        Nothing -> m)
+      acc
+      group.bindings)
+  Map.empty
 
 emitTupleISExtractFunc :: GoExpr
 emitTupleISExtractFunc =
@@ -370,15 +396,15 @@ emitLookup translate context@{ codegenStateRef, modNameStr } nextId fn args =
   case args of
     [ justArg, nothingArg, cmpArg, k, m ]
       | namedIn modNameStr "Data.Map.Internal" "lookupImpl" fn && isCanonicalJust justArg && isCanonicalNothing nothingArg ->
-          case extractOrdKind cmpArg of
+          case extractOrdKindIn context cmpArg of
             Just kind -> Just (emitTypedLookup kind k m)
             Nothing -> Just (emitCustomCmpLookup (extractCompareIntDict modNameStr cmpArg) cmpArg k m)
     [ justArg, nothingArg, cmpArg ]
       | namedIn modNameStr "Data.Map.Internal" "lookupImpl" fn && isCanonicalJust justArg && isCanonicalNothing nothingArg ->
-          Just (emitPartialLookup (extractOrdKind cmpArg) (extractCompareIntDict modNameStr cmpArg) cmpArg)
+          Just (emitPartialLookup (extractOrdKindIn context cmpArg) (extractCompareIntDict modNameStr cmpArg) cmpArg)
     [ ordArg, k, m ]
       | namedPrefixIn modNameStr "Data.Map.Internal" "lookup" fn ->
-          case extractOrdKind ordArg of
+          case extractOrdKindIn context ordArg of
             Just kind -> Just (emitTypedLookup kind k m)
             Nothing -> Just (emitCustomCmpLookup (Just ordArg) ordArg k m)
     _ -> Nothing
@@ -524,7 +550,7 @@ emitMember translate context@{ codegenStateRef, modNameStr } nextId fn args =
   case args of
     [ ordArg, k, m ]
       | namedPrefixIn modNameStr "Data.Map.Internal" "member" fn || namedPrefixIn modNameStr "Data.Set" "member" fn ->
-          case extractOrdKind ordArg of
+          case extractOrdKindIn context ordArg of
             Just kind -> Just (emitTypedMember kind k m)
             Nothing -> Just (emitCustomCmpMember ordArg k m)
     _ -> Nothing
@@ -598,11 +624,11 @@ emitInsert :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr ->
 emitInsert translate context@{ codegenStateRef, modNameStr } nextId fn args =
   case args of
     [ cmpArg, k, v, m ] | namedIn modNameStr "Data.Map.Internal" "insertImpl" fn ->
-      case extractOrdKind cmpArg of
+      case extractOrdKindIn context cmpArg of
         Just kind -> Just (emitTypedInsert kind k v m)
         Nothing -> Just (emitCustomCmpInsert (extractCompareIntDict modNameStr cmpArg) cmpArg k v m)
     [ ordArg, k, v, m ] | namedPrefixIn modNameStr "Data.Map.Internal" "insert" fn ->
-      case extractOrdKind ordArg of
+      case extractOrdKindIn context ordArg of
         Just kind -> Just (emitTypedInsert kind k v m)
         Nothing -> Just (emitCustomCmpInsert (Just ordArg) ordArg k v m)
     _ -> Nothing
@@ -730,11 +756,11 @@ emitInsertWith :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExp
 emitInsertWith translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   { kind, combArg, k, v, m } <- case args of
     [ cmpArg, comb, key, val, mp ] | namedIn modNameStr "Data.Map.Internal" "insertWithImpl" fn -> do
-      kind <- extractOrdKind cmpArg
+      kind <- extractOrdKindIn context cmpArg
       guard (kind == OrdInt || kind == OrdString)
       pure { kind, combArg: comb, k: key, v: val, m: mp }
     [ ordArg, comb, key, val, mp ] | namedPrefixIn modNameStr "Data.Map.Internal" "insertWith" fn -> do
-      kind <- extractOrdKind ordArg
+      kind <- extractOrdKindIn context ordArg
       guard (kind == OrdInt || kind == OrdString)
       pure { kind, combArg: comb, k: key, v: val, m: mp }
     _ -> Nothing
@@ -770,11 +796,11 @@ emitDelete :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr ->
 emitDelete translate context@{ codegenStateRef, modNameStr } nextId fn args =
   case args of
     [ cmpArg, k, m ] | namedIn modNameStr "Data.Map.Internal" "deleteImpl" fn ->
-      case extractOrdKind cmpArg of
+      case extractOrdKindIn context cmpArg of
         Just kind -> Just (emitTypedDelete kind k m)
         Nothing -> Just (emitCustomCmpDelete (extractCompareIntDict modNameStr cmpArg) cmpArg k m)
     [ ordArg, k, m ] | namedPrefixIn modNameStr "Data.Map.Internal" "delete" fn ->
-      case extractOrdKind ordArg of
+      case extractOrdKindIn context ordArg of
         Just kind -> Just (emitTypedDelete kind k m)
         Nothing -> Just (emitCustomCmpDelete (Just ordArg) ordArg k m)
     _ -> Nothing
@@ -931,7 +957,7 @@ emitAlter translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   { ordArg, fnArg, kArg, mArg } <- case args of
     [ o, f, k, m ] -> Just { ordArg: o, fnArg: f, kArg: k, mArg: m }
     _ -> Nothing
-  case extractOrdKind ordArg of
+  case extractOrdKindIn context ordArg of
     Just OrdTupleIntStr ->
       let
         rFn = emitAlterCallback translate context nextId fnArg
@@ -997,7 +1023,7 @@ emitFromFoldableWith translate context@{ codegenStateRef, modNameStr } nextId fn
     [ o, foldDict, c, a ] | named "Data.Foldable" "foldableArray" foldDict ->
       Just { ordArg: o, combArg: c, arrArg: a }
     _ -> Nothing
-  kind <- extractOrdKind ordArg
+  kind <- extractOrdKindIn context ordArg
   guard (kind == OrdInt || kind == OrdString)
   let
     rComb = emitCombineCallback translate context nextId combArg
@@ -1096,7 +1122,7 @@ emitSetOp translate context@{ codegenStateRef, modNameStr } nextId fn args = do
       | namedIn modNameStr "Data.Map.Internal" "intersectionWithImpl" fn ->
           Just { op: MergeIntersectionWith comb, ordArg: ordA, isCompareInt: true, m1: a, m2: b }
     _ -> Nothing
-  case extractOrdKind ordArg of
+  case extractOrdKindIn context ordArg of
     Just kind | kind == OrdInt || kind == OrdString -> do
       let
         rt name = GoSelector (GoVar "gopurs_runtime") name
@@ -1509,8 +1535,8 @@ data BatchMapBody
       , elseOp :: BatchLeafOp
       }
 
-extractBatchOrd :: String -> Boolean -> TcoExpr -> Maybe BatchOrd
-extractBatchOrd modNameStr isCompareInt expr = case extractOrdKind expr of
+extractBatchOrd :: String -> Map.Map String KeyOrd -> Boolean -> TcoExpr -> Maybe BatchOrd
+extractBatchOrd modNameStr localOrdKinds isCompareInt expr = case extractOrdKindWith modNameStr localOrdKinds expr of
   Just OrdInt -> Just BatchInt
   Just OrdString -> Just BatchStr
   Just OrdTupleIntStr -> Just BatchTupleIntStr
@@ -1535,8 +1561,8 @@ sameBatchOrdKind BatchTupleIntStr BatchTupleIntStr = true
 sameBatchOrdKind (BatchCmp _ _) (BatchCmp _ _) = true
 sameBatchOrdKind _ _ = false
 
-matchBatchLeaf :: String -> Level -> TcoExpr -> Maybe BatchLeafOp
-matchBatchLeaf modNameStr mapLvl rawBody =
+matchBatchLeaf :: String -> Map.Map String KeyOrd -> Level -> TcoExpr -> Maybe BatchLeafOp
+matchBatchLeaf modNameStr localOrdKinds mapLvl rawBody =
   let body = peelLets rawBody
   in if isLocalLevel mapLvl body then Just BatchNoOp
   else case collectGoSpine body of
@@ -1545,28 +1571,28 @@ matchBatchLeaf modNameStr mapLvl rawBody =
       in case args of
         [ cmpArg, k, v, m ] | named "Data.Map.Internal" "insertImpl" fn -> do
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v) && not (usesLevel mapLvl cmpArg))
-          ord <- extractBatchOrd modNameStr true cmpArg
+          ord <- extractBatchOrd modNameStr localOrdKinds true cmpArg
           Just (BatchInsert ord k v)
         [ ordArg, k, v, m ] | namedPrefix "Data.Map.Internal" "insert" fn -> do
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl v) && not (usesLevel mapLvl ordArg))
-          ord <- extractBatchOrd modNameStr false ordArg
+          ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
           Just (BatchInsert ord k v)
         [ cmpArg, k, m ] | named "Data.Map.Internal" "deleteImpl" fn -> do
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl cmpArg))
-          ord <- extractBatchOrd modNameStr true cmpArg
+          ord <- extractBatchOrd modNameStr localOrdKinds true cmpArg
           Just (BatchDelete ord k)
         [ ordArg, k, m ] | namedPrefix "Data.Map.Internal" "delete" fn -> do
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl ordArg))
-          ord <- extractBatchOrd modNameStr false ordArg
+          ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
           Just (BatchDelete ord k)
         [ ordArg, f, k, m ] | namedPrefix "Data.Map.Internal" "alter" fn -> do
           guard (isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl f) && not (usesLevel mapLvl ordArg))
-          ord <- extractBatchOrd modNameStr false ordArg
+          ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
           Just (BatchAlter ord f k)
         [ ordArg, m, other ]
           | namedPrefixIn modNameStr "Data.Map.Internal" "union" fn || namedPrefixIn modNameStr "Data.Set" "union" fn -> do
               guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl ordArg))
-              ord <- extractBatchOrd modNameStr false ordArg
+              ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
               guard (case ord of
                 BatchStr -> true
                 _ -> false)
@@ -1574,7 +1600,7 @@ matchBatchLeaf modNameStr mapLvl rawBody =
         [ ordArg, comb, m, other ]
           | namedPrefixIn modNameStr "Data.Map.Internal" "unionWith" fn -> do
               guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl comb) && not (usesLevel mapLvl ordArg))
-              ord <- extractBatchOrd modNameStr false ordArg
+              ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
               guard (case ord of
                 BatchStr -> true
                 _ -> false)
@@ -1582,7 +1608,7 @@ matchBatchLeaf modNameStr mapLvl rawBody =
         [ cmpArg, comb, m, other ]
           | namedIn modNameStr "Data.Map.Internal" "unionWithImpl" fn -> do
               guard (isLocalLevel mapLvl m && not (usesLevel mapLvl other) && not (usesLevel mapLvl comb) && not (usesLevel mapLvl cmpArg))
-              ord <- extractBatchOrd modNameStr true cmpArg
+              ord <- extractBatchOrd modNameStr localOrdKinds true cmpArg
               guard (case ord of
                 BatchStr -> true
                 _ -> false)
@@ -1602,23 +1628,24 @@ matchBatchLeaf modNameStr mapLvl rawBody =
           Nothing -> false
         Nothing -> false
 
-extractLookupCall :: String -> Level -> TcoExpr -> Maybe { ord :: BatchOrd, key :: TcoExpr }
-extractLookupCall modNameStr mapLvl expr = case collectGoSpine expr of
+extractLookupCall :: String -> Map.Map String KeyOrd -> Level -> TcoExpr -> Maybe { ord :: BatchOrd, key :: TcoExpr }
+extractLookupCall modNameStr localOrdKinds mapLvl expr = case collectGoSpine expr of
   Tuple fn spine -> case getGoSpineArgs spine of
     [ justArg, nothingArg, cmpArg, k, m ]
       | namedIn modNameStr "Data.Map.Internal" "lookupImpl" fn && isCanonicalJust justArg && isCanonicalNothing nothingArg
       && isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl cmpArg) -> do
-          ord <- extractBatchOrd modNameStr true cmpArg
+          ord <- extractBatchOrd modNameStr localOrdKinds true cmpArg
           Just { ord, key: k }
     [ ordArg, k, m ]
       | namedPrefixIn modNameStr "Data.Map.Internal" "lookup" fn
       && isLocalLevel mapLvl m && not (usesLevel mapLvl k) && not (usesLevel mapLvl ordArg) -> do
-          ord <- extractBatchOrd modNameStr false ordArg
+          ord <- extractBatchOrd modNameStr localOrdKinds false ordArg
           Just { ord, key: k }
     _ -> Nothing
 
 extractCondLookup
   :: String
+  -> Map.Map String KeyOrd
   -> Level
   -> Array { ident :: Maybe Ident, lvl :: Level, val :: TcoExpr }
   -> TcoExpr
@@ -1630,9 +1657,9 @@ extractCondLookup
        , lookupKey :: TcoExpr
        , condBody :: TcoExpr
        }
-extractCondLookup modNameStr mapLvl acc expr = case unwrapTcoExpr expr of
+extractCondLookup modNameStr localOrdKinds mapLvl acc expr = case unwrapTcoExpr expr of
   Let ident lvl val rest ->
-    case extractLookupCall modNameStr mapLvl val of
+    case extractLookupCall modNameStr localOrdKinds mapLvl val of
       Just lk | not (usesLevel mapLvl rest) ->
         let
           -- Drop lets that are not referenced by lookupKey or rest (e.g. Eq superclass dicts).
@@ -1652,21 +1679,21 @@ extractCondLookup modNameStr mapLvl acc expr = case unwrapTcoExpr expr of
           , condBody: rest
           }
       _ | not (usesLevel mapLvl val) ->
-        extractCondLookup modNameStr mapLvl (Array.snoc acc { ident, lvl, val }) rest
+        extractCondLookup modNameStr localOrdKinds mapLvl (Array.snoc acc { ident, lvl, val }) rest
       _ -> Nothing
   _ -> Nothing
 
-matchBatchBody :: String -> Level -> TcoExpr -> Maybe BatchMapBody
-matchBatchBody modNameStr mapLvl body =
-  case matchBatchLeaf modNameStr mapLvl body of
+matchBatchBody :: String -> Map.Map String KeyOrd -> Level -> TcoExpr -> Maybe BatchMapBody
+matchBatchBody modNameStr localOrdKinds mapLvl body =
+  case matchBatchLeaf modNameStr localOrdKinds mapLvl body of
     Just BatchNoOp -> Nothing
     Just op -> Just (BatchSingle op)
     Nothing -> case unwrapTcoExpr body of
       Branch branches fallback -> case NEA.toArray branches of
         [ Pair cond thenExpr ] -> do
-          lk <- extractCondLookup modNameStr mapLvl [] cond
-          thenOp <- matchBatchLeaf modNameStr mapLvl thenExpr
-          elseOp <- matchBatchLeaf modNameStr mapLvl fallback
+          lk <- extractCondLookup modNameStr localOrdKinds mapLvl [] cond
+          thenOp <- matchBatchLeaf modNameStr localOrdKinds mapLvl thenExpr
+          elseOp <- matchBatchLeaf modNameStr localOrdKinds mapLvl fallback
           let
             checkOrd op = case batchOrdOfLeaf op of
               Nothing -> true
@@ -1693,17 +1720,15 @@ isLocalLevel target expr = case unwrapTcoExpr expr of
   Local _ lvl -> lvl == target
   _ -> false
 
-derive instance Eq KeyOrd
-
-isFreshOwnedMap :: String -> TcoExpr -> Boolean
-isFreshOwnedMap modNameStr expr =
+isFreshOwnedMap :: String -> Map.Map String KeyOrd -> TcoExpr -> Boolean
+isFreshOwnedMap modNameStr localOrdKinds expr =
   isEmptyMapOrSet modNameStr expr
     || case extractArrayFoldl expr of
       Just { stepArg } -> case unwrapTcoExpr stepArg of
         Abs p b ->
           let grouped = collectCurriedAbs p b
           in case NEA.toArray grouped.args of
-            [ Tuple _ mapLvl, Tuple _ _ ] -> case matchBatchBody modNameStr mapLvl grouped.body of
+            [ Tuple _ mapLvl, Tuple _ _ ] -> case matchBatchBody modNameStr localOrdKinds mapLvl grouped.body of
               Just _ -> true
               Nothing -> false
             _ -> false
@@ -1714,7 +1739,7 @@ isFreshOwnedMap modNameStr expr =
             || namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn
 
 emitArrayFoldBatch :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr, localOrdKinds } nextId fn args = do
   { stepArg, initArg, arrArg } <- case unwrapTcoExpr fn, args of
     _, [ step, init, arr ] | named "Data.Foldable" "foldlArray" fn ->
       Just { stepArg: step, initArg: init, arrArg: arr }
@@ -1730,7 +1755,7 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
     _ -> Nothing
   case NEA.toArray params of
     [ Tuple _ mapLvl, Tuple mbElemIdent elemLvl ] -> do
-      batchBody <- matchBatchBody modNameStr mapLvl body
+      batchBody <- matchBatchBody modNameStr localOrdKinds mapLvl body
       let
         batchOrd = case batchBody of
           BatchSingle op -> case batchOrdOfLeaf op of
@@ -1751,7 +1776,7 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr } nextId fn a
         elemVar = "mapBatch_el_" <> suffix
         elemsVar = "mapBatch_elems_" <> suffix
         txVar = "mapBatch_tx_" <> suffix
-        takeStr = if isFreshOwnedMap modNameStr initArg then "true" else "false"
+        takeStr = if isFreshOwnedMap modNameStr localOrdKinds initArg then "true" else "false"
         arrSpec = case rArr.exprType of
           TypeNativeArray elemGoTy ->
             { arrParamTy: TypeNativeArray elemGoTy
@@ -1996,7 +2021,7 @@ emitLetSetFromFoldable translate context@{ codegenStateRef, modNameStr } nextId 
   kind <- case collectGoSpine binding of
     Tuple fn spine -> case getGoSpineArgs spine of
       [ ordArg ] | namedPrefixIn modNameStr "Data.Set" "insert" fn -> do
-        k <- extractOrdKind ordArg
+        k <- extractOrdKindIn context ordArg
         guard (k == OrdInt || k == OrdString)
         pure k
       _ -> Nothing

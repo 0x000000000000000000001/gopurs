@@ -48,7 +48,7 @@ func Concrete(value int64) int64 { return value + 1 }
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
     writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(join(root, 'runtime/runtime.go')));
     const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
-    writeFileSync(join(directory, 'ord.go'), header + ord.code);
+    writeFileSync(join(directory, 'ord.go'), 'package main\n' + ord.code);
     writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
     writeFileSync(join(directory, 'ffi_test.go'), `package main
 
@@ -161,8 +161,8 @@ test('generic array callbacks preserve short circuiting, values and input arrays
     const arrayPath = fileURLToPath(new URL('../../gopurs-arrays/src/Data/Array.go', import.meta.url));
     const arrays = prepare('Data.Array', arrayPath, readFileSync(arrayPath, 'utf8'), ['anyImpl']);
     const anyDeclaration = arrays.declarations.find(decl => decl.name === 'AnyImpl');
-    assert.equal(anyDeclaration.typeParams.length, 1);
-    assert.match(arrays.code, /Data_Array_AnyImpl\[gopurs_runtime\.Value\]\(/);
+    assert.equal(anyDeclaration.typeParams.length, 0);
+    assert.match(arrays.code, /Data_Array_AnyImpl\(/);
 
     const fixture = prepare('ArrayFixture', 'ArrayFixture.go', `
 func Transform[A, B any](f func(A) B, xs []A) []B {
@@ -172,6 +172,7 @@ func Transform[A, B any](f func(A) B, xs []A) []B {
 }
 func ReturnCallback[A, B any](f func(A) B) func(A) B { return f }
 `, ['transform', 'returnCallback']);
+    assert.match(fixture.code, /ArrayFixture_Transform\[gopurs_runtime\.Value, gopurs_runtime\.Value\]\(/);
     assert.doesNotMatch(fixture.code, /gopurs_runtime\.Unbox\[(?:A|B)\]/);
 
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-ffi-array-generics-'));
@@ -180,7 +181,7 @@ func ReturnCallback[A, B any](f func(A) B) func(A) B { return f }
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
     writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(join(root, 'runtime/runtime.go')));
     const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
-    writeFileSync(join(directory, 'array.go'), header + arrays.code);
+    writeFileSync(join(directory, 'array.go'), 'package main\n' + arrays.code);
     writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
     writeFileSync(join(directory, 'ffi_test.go'), `package main
 

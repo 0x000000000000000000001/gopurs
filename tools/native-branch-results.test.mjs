@@ -30,7 +30,7 @@ const metadata = withReboxFields({
 
 test('branch joins adapt mixed producers only when the consumer fixes a representation', () => {
     const context = {
-        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })(),
         depth: 0, modNameStr: 'Branches', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
@@ -68,7 +68,7 @@ test('branch joins adapt mixed producers only when the consumer fixes a represen
     const failure = Control.failure({ ...context, mbExpectedGoType: new Just(Go.TypeInt64.value) })
         (0)(node(new S.Fail('unreachable')))('unreachable');
     assert.deepEqual(failure.exprType, Go.TypeInt64.value);
-    assert.match(printGoExpr(failure.expr), /^func\(\) int64/);
+    assert.equal(printGoExpr(failure.expr), 'gopurs_runtime.Fail[int64]("unreachable")');
 });
 
 const expr = syntax => new NeutralExpr(syntax);

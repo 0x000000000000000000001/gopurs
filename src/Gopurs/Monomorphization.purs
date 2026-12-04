@@ -170,6 +170,20 @@ decoderReaderBarriers = Set.fromFoldable
   [ "Data.Argonaut.Decode.Combinators.getField"
   , "Data.Argonaut.Decode.Combinators.getFieldOptional"
   , "Data.Argonaut.Decode.Combinators.getFieldOptional'"
+  -- Keep Argonaut decoder dictionary builders un-specialized so DecoderSchemas
+  -- recognizes standard schemas and emits streaming decoders.
+  , "Data.Argonaut.Decode.Class.decodeRecord"
+  , "Data.Argonaut.Decode.Class.decodeArray"
+  , "Data.Argonaut.Decode.Class.decodeJsonInt"
+  , "Data.Argonaut.Decode.Class.decodeJsonNumber"
+  , "Data.Argonaut.Decode.Class.decodeJsonString"
+  , "Data.Argonaut.Decode.Class.decodeJsonBoolean"
+  , "Data.Argonaut.Decode.Class.decodeJsonJson"
+  , "Data.Argonaut.Decode.Class.decodeJsonMaybe"
+  , "Data.Argonaut.Decode.Class.gDecodeJsonCons"
+  , "Data.Argonaut.Decode.Class.gDecodeJsonNil"
+  , "Data.Argonaut.Decode.Class.decodeFieldId"
+  , "Data.Argonaut.Decode.Class.decodeFieldMaybe"
   -- Inline-always class-method accessors and primitive comparison wrappers
   -- must stay at call sites so same-module dictionary dependencies remain
   -- visible to BindingGroups topological sorting and foreignSemantics fires.
@@ -186,8 +200,12 @@ decoderReaderBarriers = Set.fromFoldable
   , "Data.Semiring.one"
   , "Data.Ring.sub"
   -- Keep container/monadic bulk intrinsics at call sites so explicit
-  -- Ord/Foldable/Monad dictionaries remain visible to FoldableOps/MapOps.
+  -- Ord/Foldable/Monad/Traversable/MonadRec dictionaries remain visible to
+  -- FoldableOps/MapOps/ArrayTraverse/RefLoopRegions.
   , "Data.Foldable.foldM"
+  , "Data.Traversable.traverse"
+  , "Data.TraversableWithIndex.traverseWithIndex"
+  , "Control.Monad.Rec.Class.tailRecM"
   , "Effect.Exception.try"
   , "Data.Map.Internal.fromFoldableWith"
   , "Data.Map.Internal.alter"

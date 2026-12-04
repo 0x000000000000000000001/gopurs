@@ -4,33 +4,13 @@ package main
 import (
 	"gopurs/output/gopurs_runtime"
 	_ "gopurs/output/purescript/init_all"
-	purescript "gopurs/output/purescript/p_root"
-	"os"
-	"runtime/pprof"
+	purescript "gopurs/output/purescript/p_7e6d8ae713c75a8a41d834b7b38e6a0b"
 )
 
 func main() {
-	if os.Getenv("PPROF") == "1" {
-		f, err := os.Create("cpu.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.StartCPUProfile(f)
-		defer pprof.StopCPUProfile()
-	}
-
 	gopurs_runtime.Apply(purescript.Get_Main_main(), gopurs_runtime.Value{})
 
 	gopurs_runtime.EventLoopWait()
-
-	if os.Getenv("PPROF") == "1" {
-		mf, err := os.Create("mem.prof")
-		if err != nil {
-			panic(err)
-		}
-		pprof.WriteHeapProfile(mf)
-		mf.Close()
-	}
 }
 
 // gopurs-package-file: purescript/init_all/init.go
@@ -38,6 +18,8 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	_ "gopurs/output/purescript/p_root"
 )
 
@@ -56,339 +38,72 @@ import (
 	_ "unsafe"
 )
 
-// gopurs-package-file: purescript/p_root/0_gopurs_package.go
-package p_root
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/0_gopurs_package.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
-	fmt "fmt"
-	r_ "gopurs/output/gopurs_runtime"
-	math "math"
-	os "os"
-	strconv "strconv"
-	strings "strings"
+	r "gopurs/output/gopurs_runtime"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	gf7c1c4 "gopurs/output/purescript/p_root"
 	sync "sync"
-	atomic "sync/atomic"
 	unsafe "unsafe"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
 
-var cache_Main_eqArray r_.Value
+type GRec_Main_3451133678 = struct {
+	P_actual   int64
+	P_expected int64
+}
+
+type GRec_Main_4106090606 = struct {
+	P_actual   bool
+	P_expected bool
+}
+
+type GRec_Main_885756974 = struct {
+	P_actual   []int64
+	P_expected []int64
+}
+
+var cache_Main_eqArray r.Value
 
 var once_Main_eqArray sync.Once
 
-func Get_Main_eqArray() r_.Value {
+func Get_Main_eqArray() r.Value {
 	once_Main_eqArray.Do(func() {
-		cache_Main_eqArray = r_.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_378698611_3790796878(Rebox_Main_3790796878_378698611(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Call_Data_Eq_eqArray(r_.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(r_.CoerceToStruct[Constructor_Data_Eq_Eq[r_.Value]](Get_Data_Eq_eqInt()))))})))))}
+		cache_Main_eqArray = gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})
 	})
 	return cache_Main_eqArray
 }
 
-var cache_Main_showArray r_.Value
+var cache_Main_showArray r.Value
 
 var once_Main_showArray sync.Once
 
-func Get_Main_showArray() r_.Value {
+func Get_Main_showArray() r.Value {
 	once_Main_showArray.Do(func() {
-		cache_Main_showArray = r_.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1469227923_1386611502(Rebox_Main_1386611502_1469227923(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Call_Data_Show_showArray(r_.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1636311157_1386611502(Rebox_Main_1386611502_1636311157(r_.CoerceToStruct[Constructor_Data_Show_Show[r_.Value]](Get_Data_Show_showInt()))))})))))}
+		cache_Main_showArray = r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1469227923_1386611502((&g7949ad.Constructor_Data_Show_Show[[]int64]{1, r.Apply(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl())})))}
 	})
 	return cache_Main_showArray
 }
 
-var cache_Main_checkConsumer r_.Value
-
-var once_Main_checkConsumer sync.Once
-
-func Get_Main_checkConsumer() r_.Value {
-	once_Main_checkConsumer.Do(func() {
-		cache_Main_checkConsumer = r_.Func(func(consume_0_box r_.Value) r_.Value {
-			return Call_Main_checkConsumer(consume_0_box)
-		})
-	})
-	return cache_Main_checkConsumer
-}
-
-var cache_Main_main r_.Value
-
-var once_Main_main sync.Once
-
-func Get_Main_main() r_.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = r_.Func(func(_ r_.Value) r_.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_ReturnInt64(int64(0)), int64(0)})
-			_ = __local_var_0_0
-			__local_var_1_1 := r_.Apply(__local_var_0_0, r_.Value{})
-			_ = __local_var_1_1
-			__local_var_2_2 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_ReturnInt64(int64(-7)), int64(-7)}), r_.Value{})
-			_ = __local_var_2_2
-			__local_var_3_3 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_ReturnInt64(int64(42)), int64(42)}), r_.Value{})
-			_ = __local_var_3_3
-			__local_var_4_4 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_ReturnInt64(int64(-2147483648)), int64(-2147483648)}), r_.Value{})
-			_ = __local_var_4_4
-			__local_var_5_5 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_ReturnInt64(int64(2147483647)), int64(2147483647)}), r_.Value{})
-			_ = __local_var_5_5
-			__local_var_6_6 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_returnInt(), r_.Int(int64(0))).IntVal, int64(0)}), r_.Value{})
-			_ = __local_var_6_6
-			__local_var_7_7 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_returnInt(), r_.Int(int64(-7))).IntVal, int64(-7)}), r_.Value{})
-			_ = __local_var_7_7
-			__local_var_8_8 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_returnInt(), r_.Int(int64(42))).IntVal, int64(42)}), r_.Value{})
-			_ = __local_var_8_8
-			__local_var_9_9 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_returnInt(), r_.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r_.Value{})
-			_ = __local_var_9_9
-			__local_var_10_10 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_returnInt(), r_.Int(int64(2147483647))).IntVal, int64(2147483647)}), r_.Value{})
-			_ = __local_var_10_10
-			__local_var_11_11 := r_.Apply(Call_Test_Assert_assertEqual_prime___1772858129("", struct {
-				P_actual   []int64
-				P_expected []int64
-			}{Main_ReturnInt64Array([]int64{}), []int64{}}), r_.Value{})
-			_ = __local_var_11_11
-			__local_var_12_12 := r_.Apply(Call_Test_Assert_assertEqual_prime___1772858129("", struct {
-				P_actual   []int64
-				P_expected []int64
-			}{Main_ReturnInt64Array([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r_.Value{})
-			_ = __local_var_12_12
-			__local_var_13_13 := r_.Apply(Call_Test_Assert_assertEqual_prime___1772858129("", struct {
-				P_actual   []int64
-				P_expected []int64
-			}{func() []int64 {
-				arr := *(*[]r_.Value)(r_.Apply(Get_Main_returnIntArray(), func() r_.Value {
-					arr := []int64{}
-					boxed := make([]r_.Value, len(arr))
-					for i, v := range arr {
-						boxed[i] = r_.Int(v)
-					}
-					return r_.Array(boxed)
-				}()).UnsafePtr)
-				unboxed := make([]int64, len(arr))
-				for i, v := range arr {
-					unboxed[i] = v.IntVal
-				}
-				return unboxed
-			}(), []int64{}}), r_.Value{})
-			_ = __local_var_13_13
-			__local_var_14_14 := r_.Apply(Call_Test_Assert_assertEqual_prime___1772858129("", struct {
-				P_actual   []int64
-				P_expected []int64
-			}{func() []int64 {
-				arr := *(*[]r_.Value)(r_.Apply(Get_Main_returnIntArray(), func() r_.Value {
-					arr := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
-					boxed := make([]r_.Value, len(arr))
-					for i, v := range arr {
-						boxed[i] = r_.Int(v)
-					}
-					return r_.Array(boxed)
-				}()).UnsafePtr)
-				unboxed := make([]int64, len(arr))
-				for i, v := range arr {
-					unboxed[i] = v.IntVal
-				}
-				return unboxed
-			}(), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r_.Value{})
-			_ = __local_var_14_14
-			__local_var_15_15 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_DynamicInt64_nativeWorker(int64(0)).IntVal, int64(0)}), r_.Value{})
-			_ = __local_var_15_15
-			__local_var_16_16 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_DynamicInt64_nativeWorker(int64(-2147483648)).IntVal, int64(-2147483648)}), r_.Value{})
-			_ = __local_var_16_16
-			__local_var_17_17 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{Main_DynamicInt64_nativeWorker(int64(2147483647)).IntVal, int64(2147483647)}), r_.Value{})
-			_ = __local_var_17_17
-			__local_var_18_18 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_dynamicInt(), r_.Int(int64(-7))).IntVal, int64(-7)}), r_.Value{})
-			_ = __local_var_18_18
-			__local_var_19_19 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_dynamicInt(), r_.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r_.Value{})
-			_ = __local_var_19_19
-			__local_var_20_20 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-				P_actual   int64
-				P_expected int64
-			}{r_.Apply(Get_Main_dynamicInt(), r_.Int(int64(2147483647))).IntVal, int64(2147483647)}), r_.Value{})
-			_ = __local_var_20_20
-			__local_var_21_21 := r_.Apply(Call_Test_Assert_assertEqual_prime___4176622598("", struct {
-				P_actual   string
-				P_expected string
-			}{Main_DynamicString_nativeWorker("fallback").StrVal(), "fallback"}), r_.Value{})
-			_ = __local_var_21_21
-			__local_var_22_22 := r_.Apply(Call_Test_Assert_assertEqual_prime___1138829510("", struct {
-				P_actual   bool
-				P_expected bool
-			}{(Main_DynamicBoolean_nativeWorker(false).IntVal) != (0), false}), r_.Value{})
-			_ = __local_var_22_22
-			__local_var_23_23 := r_.Apply(Call_Test_Assert_assertEqual_prime___1138829510("", struct {
-				P_actual   bool
-				P_expected bool
-			}{(Main_DynamicBoolean_nativeWorker(true).IntVal) != (0), true}), r_.Value{})
-			_ = __local_var_23_23
-			__local_var_24_24 := r_.Apply(r_.Apply(Get_Effect_Ref__new(), r_.Func(func(value_24 r_.Value) r_.Value {
-				return r_.Int(r_.IntAdd(r_.IntMul(value_24.IntVal, value_24.IntVal), int64(1)))
-			})), r_.Value{})
-			_ = __local_var_24_24
-			__local_var_25_25 := r_.Apply(r_.Apply(Get_Effect_Ref_read(), __local_var_24_24), r_.Value{})
-			_ = __local_var_25_25
-			__local_var_26_26 := r_.Apply(Call_Main_checkConsumer(__local_var_25_25), r_.Value{})
-			_ = __local_var_26_26
-			return r_.Apply(r_.Apply(Get_Effect_Console_log(), r_.Str("Done")), r_.Value{})
-		})
-	})
-	return cache_Main_main
-}
-
-func Call_Main_checkConsumer(consume_0_loop r_.Value) r_.Value {
-	var consume_0 r_.Value = consume_0_loop
-	_ = consume_0
-	return r_.Func(func(_ r_.Value) r_.Value {
-		// TAST (Let): __local_var_1_0 shape=App(Var) bindingType=Any
-		__local_var_1_0 := Call_Test_Assert_assertEqual_prime___627669702("", struct {
-			P_actual   int64
-			P_expected int64
-		}{r_.Apply(consume_0, r_.Int(Main_ReturnInt64(int64(-7)))).IntVal, int64(50)})
-		_ = __local_var_1_0
-		__local_var_2_1 := r_.Apply(__local_var_1_0, r_.Value{})
-		_ = __local_var_2_1
-		__local_var_3_2 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-			P_actual   int64
-			P_expected int64
-		}{r_.Apply(consume_0, r_.Int(r_.Apply(Get_Main_returnInt(), r_.Int(int64(5))).IntVal)).IntVal, int64(26)}), r_.Value{})
-		_ = __local_var_3_2
-		__local_var_4_3 := r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-			P_actual   int64
-			P_expected int64
-		}{r_.Apply(consume_0, r_.Int(Main_DynamicInt64_nativeWorker(int64(-3)).IntVal)).IntVal, int64(10)}), r_.Value{})
-		_ = __local_var_4_3
-		return r_.Apply(Call_Test_Assert_assertEqual_prime___627669702("", struct {
-			P_actual   int64
-			P_expected int64
-		}{r_.Apply(consume_0, r_.Int(r_.Apply(Get_Main_dynamicInt(), r_.Int(int64(0))).IntVal)).IntVal, int64(1)}), r_.Value{})
-	})
-}
-
-func Rebox_Main_1053099733_3790796878(in *Constructor_Data_Eq_Eq[int64]) *Constructor_Data_Eq_Eq[r_.Value] {
+func Rebox_Main_1469227923_1386611502(in *g7949ad.Constructor_Data_Show_Show[[]int64]) *g7949ad.Constructor_Data_Show_Show[r.Value] {
 	if in == nil {
 		return nil
 	}
-	return (*Constructor_Data_Eq_Eq[r_.Value])(unsafe.Pointer(in))
+	return (*g7949ad.Constructor_Data_Show_Show[r.Value])(unsafe.Pointer(in))
 }
 
-func Rebox_Main_1386611502_1469227923(in *Constructor_Data_Show_Show[r_.Value]) *Constructor_Data_Show_Show[[]int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[[]int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[r_.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1469227923_1386611502(in *Constructor_Data_Show_Show[[]int64]) *Constructor_Data_Show_Show[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1636311157_1386611502(in *Constructor_Data_Show_Show[int64]) *Constructor_Data_Show_Show[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_378698611_3790796878(in *Constructor_Data_Eq_Eq[[]int64]) *Constructor_Data_Eq_Eq[r_.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[r_.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[r_.Value]) *Constructor_Data_Eq_Eq[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_378698611(in *Constructor_Data_Eq_Eq[r_.Value]) *Constructor_Data_Eq_Eq[[]int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[[]int64])(unsafe.Pointer(in))
-}
-
-func Get_Main_dynamicBoolean() r_.Value {
-	return _Gopurs_Main_DynamicBoolean
-}
-
-func Get_Main_dynamicInt() r_.Value {
+func Get_Main_dynamicInt() r.Value {
 	return _Gopurs_Main_DynamicInt
 }
 
-func Get_Main_dynamicInt64() r_.Value {
-	return _Gopurs_Main_DynamicInt64
-}
-
-func Get_Main_dynamicString() r_.Value {
-	return _Gopurs_Main_DynamicString
-}
-
-func Get_Main_returnInt() r_.Value {
+func Get_Main_returnInt() r.Value {
 	return _Gopurs_Main_ReturnInt
 }
 
-func Get_Main_returnInt64() r_.Value {
-	return _Gopurs_Main_ReturnInt64
-}
-
-func Get_Main_returnInt64Array() r_.Value {
-	return _Gopurs_Main_ReturnInt64Array
-}
-
-func Get_Main_returnIntArray() r_.Value {
+func Get_Main_returnIntArray() r.Value {
 	return _Gopurs_Main_ReturnIntArray
 }
 
@@ -428,120 +143,178 @@ func Main_DynamicBoolean(value bool) any {
 	return value
 }
 
-// --- Auto-generated FFI wrappers ---
-var _Gopurs_Main_DynamicBoolean = // TAST: (Func [Boolean] Boolean)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[bool](arg0)
-	go_res := Main_DynamicBoolean(go_arg0)
-	return r_.Box(go_res)
-})
-
 var _Gopurs_Main_DynamicInt = // TAST: (Func [Int] Int)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[int](arg0)
+r.Func(func(arg0 r.Value) r.Value {
+	go_arg0 := r.Unbox[int](arg0)
 	go_res := Main_DynamicInt(go_arg0)
-	return r_.Box(go_res)
-})
-
-var _Gopurs_Main_DynamicInt64 = // TAST: (Func [Int] Int)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[int64](arg0)
-	go_res := Main_DynamicInt64(go_arg0)
-	return r_.Box(go_res)
-})
-
-var _Gopurs_Main_DynamicString = // TAST: (Func [String] String)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[string](arg0)
-	go_res := Main_DynamicString(go_arg0)
-	return r_.Box(go_res)
+	return r.Box(go_res)
 })
 
 var _Gopurs_Main_ReturnInt = // TAST: (Func [Int] Int)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[int](arg0)
+r.Func(func(arg0 r.Value) r.Value {
+	go_arg0 := r.Unbox[int](arg0)
 	go_res := Main_ReturnInt(go_arg0)
-	return r_.Int(int64(go_res))
-})
-
-var _Gopurs_Main_ReturnInt64 = // TAST: (Func [Int] Int)
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := r_.Unbox[int64](arg0)
-	go_res := Main_ReturnInt64(go_arg0)
-	return r_.Int(go_res)
-})
-
-var _Gopurs_Main_ReturnInt64Array = // TAST: (Func [(Array Int)] (Array Int))
-r_.Func(func(arg0 r_.Value) r_.Value {
-	go_arg0 := func() []int64 {
-		_source := arg0
-		_out := make([]int64, r_.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = r_.Unbox[int64](r_.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
-	go_res := Main_ReturnInt64Array(go_arg0)
-	return func() r_.Value {
-		res_arr := make([]r_.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = r_.Int(v)
-		}
-		return r_.Array(res_arr)
-	}()
+	return r.Int(int64(go_res))
 })
 
 var _Gopurs_Main_ReturnIntArray = // TAST: (Func [(Array Int)] (Array Int))
-r_.Func(func(arg0 r_.Value) r_.Value {
+r.Func(func(arg0 r.Value) r.Value {
 	go_arg0 := func() []int {
 		_source := arg0
-		_out := make([]int, r_.ArrayLength(_source))
+		_out := make([]int, r.ArrayLength(_source))
 		for _i := range _out {
-			_out[_i] = r_.Unbox[int](r_.ArrayAccess(_source, _i))
+			_out[_i] = r.Unbox[int](r.ArrayAccess(_source, _i))
 		}
 		return _out
 	}()
 	go_res := Main_ReturnIntArray(go_arg0)
-	return func() r_.Value {
-		res_arr := make([]r_.Value, len(go_res))
+	return func() r.Value {
+		res_arr := make([]r.Value, len(go_res))
 		for i, v := range go_res {
-			res_arr[i] = r_.Int(int64(v))
+			res_arr[i] = r.Int(int64(v))
 		}
-		return r_.Array(res_arr)
+		return r.Array(res_arr)
 	}()
 })
 
 // --- Boxed-result FFI workers ---
-func Main_DynamicBoolean_nativeWorker(arg0 bool) r_.Value {
+func Main_DynamicBoolean_nativeWorker(arg0 bool) r.Value {
 	go_arg0 := arg0
 	go_res := Main_DynamicBoolean(go_arg0)
-	return r_.Box(go_res)
+	return r.Box(go_res)
 }
 
-func Main_DynamicInt_nativeWorker(arg0 int) r_.Value {
-	go_arg0 := arg0
-	go_res := Main_DynamicInt(go_arg0)
-	return r_.Box(go_res)
-}
-
-func Main_DynamicInt64_nativeWorker(arg0 int64) r_.Value {
+func Main_DynamicInt64_nativeWorker(arg0 int64) r.Value {
 	go_arg0 := arg0
 	go_res := Main_DynamicInt64(go_arg0)
-	return r_.Box(go_res)
+	return r.Box(go_res)
 }
 
-func Main_DynamicString_nativeWorker(arg0 string) r_.Value {
+func Main_DynamicString_nativeWorker(arg0 string) r.Value {
 	go_arg0 := arg0
 	go_res := Main_DynamicString(go_arg0)
-	return r_.Box(go_res)
+	return r.Box(go_res)
 }
 
 // gopurs-source-end-v1
 
-// gopurs-package-file: purescript/p_root/zz_gopurs_order.go
-package p_root
+// gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
+package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
-	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_root"
+)
+
+// gopurs-package-file: purescript/p_7e6d8ae713c75a8a41d834b7b38e6a0b/0_gopurs_package.go
+package p_7e6d8ae713c75a8a41d834b7b38e6a0b
+
+import (
+	r "gopurs/output/gopurs_runtime"
+	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+)
+
+// gopurs-source-v1: 4d61696e2e676f
+
+//go:noinline
+func Get_Main_main() r.Value {
+	return r.Func(func(_ r.Value) r.Value {
+		__local_var_0_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(0)), int64(0)}), r.Value{})
+		_ = __local_var_0_0
+		__local_var_1_1 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-7)), int64(-7)}), r.Value{})
+		_ = __local_var_1_1
+		__local_var_2_2 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(42)), int64(42)}), r.Value{})
+		_ = __local_var_2_2
+		__local_var_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-2147483648)), int64(-2147483648)}), r.Value{})
+		_ = __local_var_3_3
+		__local_var_4_4 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(2147483647)), int64(2147483647)}), r.Value{})
+		_ = __local_var_4_4
+		__local_var_5_5 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(0))).IntVal, int64(0)}), r.Value{})
+		_ = __local_var_5_5
+		__local_var_6_6 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
+		_ = __local_var_6_6
+		__local_var_7_7 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(42))).IntVal, int64(42)}), r.Value{})
+		_ = __local_var_7_7
+		__local_var_8_8 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
+		_ = __local_var_8_8
+		__local_var_9_9 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
+		_ = __local_var_9_9
+		nativeArray_arg_11 := []int64{}
+		__local_var_10_10 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_11), []int64{}}), r.Value{})
+		_ = __local_var_10_10
+		nativeArray_arg_13 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
+		__local_var_11_12 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_13), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
+		_ = __local_var_11_12
+		__local_var_12_14 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{}))), []int64{}}), r.Value{})
+		_ = __local_var_12_14
+		__local_var_13_15 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}))), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
+		_ = __local_var_13_15
+		__local_var_14_16 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(0)).IntVal, int64(0)}), r.Value{})
+		_ = __local_var_14_16
+		__local_var_15_17 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(-2147483648)).IntVal, int64(-2147483648)}), r.Value{})
+		_ = __local_var_15_17
+		__local_var_16_18 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(2147483647)).IntVal, int64(2147483647)}), r.Value{})
+		_ = __local_var_16_18
+		__local_var_17_19 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
+		_ = __local_var_17_19
+		__local_var_18_20 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
+		_ = __local_var_18_20
+		__local_var_19_21 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
+		_ = __local_var_19_21
+		__local_var_20_22 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2399920497("", struct {
+			P_actual   string
+			P_expected string
+		}{g286d37.Main_DynamicString_nativeWorker("fallback").StrVal(), "fallback"}), r.Value{})
+		_ = __local_var_20_22
+		__local_var_21_23 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2660340401("", g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(false).IntVal) != (0), false}), r.Value{})
+		_ = __local_var_21_23
+		__local_var_22_24 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2660340401("", g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(true).IntVal) != (0), true}), r.Value{})
+		_ = __local_var_22_24
+		__local_var_23_25 := r.NewEffectRef(r.WithFunctionData(r.Func(func(value_23 r.Value) r.Value {
+			return r.Int(r.IntAdd(r.IntMul(value_23.IntVal, value_23.IntVal), int64(1)))
+		}), func(value_23 int64) int64 {
+			return r.IntAdd(r.IntMul(value_23, value_23), int64(1))
+		}))
+		refRd_st_27 := r.AsEffectRef(__local_var_23_25)
+		refRd_st_27.Mu.Lock()
+		refRd_val_27 := refRd_st_27.Val
+		refRd_st_27.Mu.Unlock()
+		__local_var_24_26 := refRd_val_27
+		__local_var_25_28 := r.Apply(Call_Main_checkConsumer(func(boxedFn r.Value) func(int64) int64 {
+			if _native, _ok := r.FunctionData[func(int64) int64](boxedFn); _ok {
+				return _native
+			}
+			return func(fnArg0 int64) int64 {
+				return r.Apply(boxedFn, r.Int(fnArg0)).IntVal
+			}
+		}(__local_var_24_26)), r.Value{})
+		_ = __local_var_25_28
+		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
+	})
+}
+
+func Call_Main_checkConsumer(consume_0 func(int64) int64) r.Value {
+	return r.Func(func(_ r.Value) r.Value {
+		__local_var_1_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_ReturnInt64(int64(-7))), int64(50)}), r.Value{})
+		_ = __local_var_1_0
+		__local_var_2_1 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(5))).IntVal), int64(26)}), r.Value{})
+		_ = __local_var_2_1
+		__local_var_3_2 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_DynamicInt64_nativeWorker(int64(-3)).IntVal), int64(10)}), r.Value{})
+		_ = __local_var_3_2
+		return r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(0))).IntVal), int64(1)}), r.Value{})
+	})
+}
+
+// gopurs-source-end-v1
+
+// gopurs-package-file: purescript/p_7e6d8ae713c75a8a41d834b7b38e6a0b/zz_gopurs_order.go
+package p_7e6d8ae713c75a8a41d834b7b38e6a0b
+
+import (
+	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
+	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
+	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
 )
 

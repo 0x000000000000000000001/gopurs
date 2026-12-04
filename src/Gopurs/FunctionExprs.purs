@@ -15,6 +15,7 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
 import Data.Tuple (Tuple(..), fst)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
@@ -314,7 +315,7 @@ hoistFieldCaptures translate context nextId paramKeys body@(TcoExpr (TcoAnalysis
           let k = localId mbIdent lvl
           in if Set.member k paramKeys then acc
              else case Map.lookup k context.bound of
-               Just binding | isHoistableStruct binding.goType -> Array.snoc acc ref
+               Just binding | isHoistableBinding binding -> Array.snoc acc ref
                _ -> acc
         _ -> acc
       )
@@ -331,7 +332,7 @@ hoistFieldCaptures translate context nextId paramKeys body@(TcoExpr (TcoAnalysis
           (\(Tuple varKey accMap) ->
             if Set.member varKey scanned.bare then []
             else case Map.lookup varKey context.bound of
-              Just binding | isHoistableStruct binding.goType ->
+              Just binding | isHoistableBinding binding ->
                 map (\(Tuple accKey accExpr) -> { varKey, accKey, accExpr }) (Map.toUnfoldable accMap)
               _ -> []
           )
@@ -366,6 +367,9 @@ hoistFieldCaptures translate context nextId paramKeys body@(TcoExpr (TcoAnalysis
           in
             { stmts: built.stmts, bound: built.bound, body: rewritten, nextId: built.nextId }
   where
+  isHoistableBinding binding =
+    isHoistableStruct binding.goType && String.take 2 binding.name /= "(*"
+
   isHoistableStruct = case _ of
     TypeStructValue "Data.Tuple.Tuple" _ -> true
     TypeRecord _ -> true

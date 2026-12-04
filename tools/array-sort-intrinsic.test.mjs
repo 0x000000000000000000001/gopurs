@@ -58,7 +58,7 @@ test('native sort preserves the library algorithm, conversion calls, strict capt
     const directory=mkdtempSync(join(tmpdir(),'gopurs-sort-intrinsic-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
     mkdirSync(join(directory,'gopurs_runtime'));writeFileSync(join(directory,'go.mod'),'module gopurs/output\n\ngo 1.22\n');
     writeFileSync(join(directory,'gopurs_runtime/runtime.go'),runtimeGoCode);
-    writeFileSync(join(directory,'array.go'),'package main\nimport "gopurs/output/gopurs_runtime"\n'+readFileSync(new URL('../../gopurs-arrays/src/Data/Array.go',import.meta.url),'utf8'));
+    writeFileSync(join(directory,'array.go'),'package main\n'+readFileSync(new URL('../../gopurs-arrays/src/Data/Array.go',import.meta.url),'utf8'));
     writeFileSync(join(directory,'main.go'),`package main
 import("fmt";"slices";"reflect";r "gopurs/output/gopurs_runtime";"gopurs/output/gopurs_runtime")
 var trace []string
@@ -73,7 +73,7 @@ func main(){
         original:=append([]int64{},input...);values:=make([]r.Value,len(input));for i,v:=range input{values[i]=r.Int(v)}
         convert:=func(tag uint32)int64{trace=append(trace,fmt.Sprint("convert:",tag));if mode==2{return 0};answer:=int64(0);if tag==lt{answer=-1};if tag==gt{answer=1};if mode==1{return -answer};return answer}
         dynamic:=r.Func(func(v r.Value)r.Value{return r.Int(convert(uint32(v.IntVal)))})
-        trace=nil;expectedValues:=SortByImpl(func(a,b r.Value)r.Value{return r.Value{Type:r.TypeConstructor,IntVal:int64(ordering(a.IntVal,b.IntVal))}},func(v r.Value)int64{return convert(uint32(v.IntVal))},values)
+        trace=nil;expectedValues:=r.ArrayValues(SortByImpl(r.Func2(func(a,b r.Value)r.Value{return r.Value{Type:r.TypeConstructor,IntVal:int64(ordering(a.IntVal,b.IntVal))}}),dynamic,r.Array(values)))
         expected:=make([]int64,len(expectedValues));for i,v:=range expectedValues{expected[i]=v.IntVal};calls:=append([]string{},trace...)
         probes:=[]func()[]int64{func()[]int64{return sort_false_false(input,dynamic)},func()[]int64{return sort_false_true(input,convert)},func()[]int64{return sort_true_false(r.Array(values),dynamic)},func()[]int64{return sort_true_true(r.Array(values),convert)}}
         for _,probe:=range probes{trace=[]string{};actual:=probe();prefix:=[]string{"comparator:statement","comparator:expression","conversion:statement","conversion:expression","array:statement","array:expression"};

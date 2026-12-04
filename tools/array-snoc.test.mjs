@@ -135,7 +135,7 @@ test('ModuleWorkers selects the native body before translation and retains its n
     });
     for (const [body, expectedFallbacks] of [[canonical(), 0], [canonical({ extraEffect: true }), 1]]) {
         const ctx = context();
-        const wrapper = declaration(fallback)(ctx)(false)({ ident: 'snoc', args: ['xs_0', 'x_1'], body,
+        const wrapper = declaration(fallback)(ctx)(emptyMap)(emptyMap)(false)({ ident: 'snoc', args: ['xs_0', 'x_1'], body,
             val: typed(body) });
         assert.equal(translated, expectedFallbacks);
         const declarations = Ref.read(ctx.codegenStateRef)().declarations.map(printGoDecl).join('\n');

@@ -11,37 +11,26 @@ var once_Main_pure sync.Once
 
 func Get_Main_pure() gopurs_runtime.Value {
 	once_Main_pure.Do(func() {
-		cache_Main_pure = Get_Effect_pureE()
+		cache_Main_pure = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect()).V1
 	})
 	return cache_Main_pure
 }
 
-var cache_Main_Y gopurs_runtime.Value
-var once_Main_Y sync.Once
-
+//go:noinline
 func Get_Main_Y() gopurs_runtime.Value {
-	once_Main_Y.Do(func() {
-		cache_Main_Y = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Func(func(value2 gopurs_runtime.Value) gopurs_runtime.Value {
-					return gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, value0.IntVal, value1.StrVal(), (value2.IntVal) != (0)}))}
-				})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Func(func(value2 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, value0.IntVal, value1.StrVal(), (value2.IntVal) != (0)}))}
 			})
 		})
 	})
-	return cache_Main_Y
 }
 
-var cache_Main_X gopurs_runtime.Value
-var once_Main_X sync.Once
-
 func Get_Main_X() gopurs_runtime.Value {
-	once_Main_X.Do(func() {
-		cache_Main_X = gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_X(x_0_box.IntVal))
-		})
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_X(x_0_box.IntVal))
 	})
-	return cache_Main_X
 }
 
 var cache_Main_Nil gopurs_runtime.Value
@@ -54,262 +43,137 @@ func Get_Main_Nil() gopurs_runtime.Value {
 	return cache_Main_Nil
 }
 
-var cache_Main_Cons gopurs_runtime.Value
-var once_Main_Cons sync.Once
-
+//go:noinline
 func Get_Main_Cons() gopurs_runtime.Value {
-	once_Main_Cons.Do(func() {
-		cache_Main_Cons = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, value0, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](value1)}))}
-			})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, value0, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](value1)}))}
 		})
 	})
-	return cache_Main_Cons
 }
-
-var cache_Main_Cons__41240261 gopurs_runtime.Value
-var once_Main_Cons__41240261 sync.Once
 
 func Get_Main_Cons__41240261() gopurs_runtime.Value {
-	once_Main_Cons__41240261.Do(func() {
-		cache_Main_Cons__41240261 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803(Call_Main_Cons__41240261(__eta_norm_1_0_box.IntVal, Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_norm_0_unused_1_box)))))}
-		})
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803(Call_Main_Cons__41240261(__eta_norm_1_0_box.IntVal, Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_norm_0_unused_1_box)))))}
 	})
-	return cache_Main_Cons__41240261
 }
-
-var cache_Main_Cons__2678532228 gopurs_runtime.Value
-var once_Main_Cons__2678532228 sync.Once
 
 func Get_Main_Cons__2678532228() gopurs_runtime.Value {
-	once_Main_Cons__2678532228.Do(func() {
-		cache_Main_Cons__2678532228 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803(Call_Main_Cons__2678532228(__eta_norm_1_0_box.IntVal, Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_norm_0_1_box)))))}
-		})
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803(Call_Main_Cons__2678532228(__eta_norm_1_0_box.IntVal, Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_norm_0_1_box)))))}
 	})
-	return cache_Main_Cons__2678532228
 }
 
-var cache_Main_patternWithParens gopurs_runtime.Value
-var once_Main_patternWithParens sync.Once
+var cache_Main_patternWithParens gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternWithParens() gopurs_runtime.Value {
-	once_Main_patternWithParens.Do(func() {
-		cache_Main_patternWithParens = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})).IntVal) != (0))
-	})
 	return cache_Main_patternWithParens
 }
 
-var cache_Main_patternWithNamedBinder gopurs_runtime.Value
-var once_Main_patternWithNamedBinder sync.Once
+var cache_Main_patternWithNamedBinder gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternWithNamedBinder() gopurs_runtime.Value {
-	once_Main_patternWithNamedBinder.Do(func() {
-		cache_Main_patternWithNamedBinder = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})).IntVal) != (0))
-	})
 	return cache_Main_patternWithNamedBinder
 }
 
-var cache_Main_patternSimple gopurs_runtime.Value
-var once_Main_patternSimple sync.Once
+var cache_Main_patternSimple gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternSimple() gopurs_runtime.Value {
-	once_Main_patternSimple.Do(func() {
-		cache_Main_patternSimple = gopurs_runtime.Bool(true)
-	})
 	return cache_Main_patternSimple
 }
 
-var cache_Main_patternNewtype gopurs_runtime.Value
-var once_Main_patternNewtype sync.Once
+var cache_Main_patternNewtype gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternNewtype() gopurs_runtime.Value {
-	once_Main_patternNewtype.Do(func() {
-		cache_Main_patternNewtype = gopurs_runtime.Bool(true)
-	})
 	return cache_Main_patternNewtype
 }
 
-var cache_Main_patternMultipleWithNormal gopurs_runtime.Value
-var once_Main_patternMultipleWithNormal sync.Once
+var cache_Main_patternMultipleWithNormal gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternMultipleWithNormal() gopurs_runtime.Value {
-	once_Main_patternMultipleWithNormal.Do(func() {
-		cache_Main_patternMultipleWithNormal = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})).IntVal) != (0))
-	})
 	return cache_Main_patternMultipleWithNormal
 }
 
-var cache_Main_patternMultiple gopurs_runtime.Value
-var once_Main_patternMultiple sync.Once
+var cache_Main_patternMultiple gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternMultiple() gopurs_runtime.Value {
-	once_Main_patternMultiple.Do(func() {
-		cache_Main_patternMultiple = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})).IntVal) != (0))
-	})
 	return cache_Main_patternMultiple
 }
 
-var cache_Main_patternDoWithParens gopurs_runtime.Value
-var once_Main_patternDoWithParens sync.Once
-
 func Get_Main_patternDoWithParens() gopurs_runtime.Value {
-	once_Main_patternDoWithParens.Do(func() {
-		cache_Main_patternDoWithParens = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoWithParens
 }
-
-var cache_Main_patternDoWithNamedBinder gopurs_runtime.Value
-var once_Main_patternDoWithNamedBinder sync.Once
 
 func Get_Main_patternDoWithNamedBinder() gopurs_runtime.Value {
-	once_Main_patternDoWithNamedBinder.Do(func() {
-		cache_Main_patternDoWithNamedBinder = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoWithNamedBinder
 }
-
-var cache_Main_patternDoSimple gopurs_runtime.Value
-var once_Main_patternDoSimple sync.Once
 
 func Get_Main_patternDoSimple() gopurs_runtime.Value {
-	once_Main_patternDoSimple.Do(func() {
-		cache_Main_patternDoSimple = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoSimple
 }
-
-var cache_Main_patternDoNewtype gopurs_runtime.Value
-var once_Main_patternDoNewtype sync.Once
 
 func Get_Main_patternDoNewtype() gopurs_runtime.Value {
-	once_Main_patternDoNewtype.Do(func() {
-		cache_Main_patternDoNewtype = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoNewtype
 }
-
-var cache_Main_patternDoMultipleWithNormal gopurs_runtime.Value
-var once_Main_patternDoMultipleWithNormal sync.Once
 
 func Get_Main_patternDoMultipleWithNormal() gopurs_runtime.Value {
-	once_Main_patternDoMultipleWithNormal.Do(func() {
-		cache_Main_patternDoMultipleWithNormal = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoMultipleWithNormal
 }
-
-var cache_Main_patternDoMultiple gopurs_runtime.Value
-var once_Main_patternDoMultiple sync.Once
 
 func Get_Main_patternDoMultiple() gopurs_runtime.Value {
-	once_Main_patternDoMultiple.Do(func() {
-		cache_Main_patternDoMultiple = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoMultiple
 }
-
-var cache_Main_patternDoDataIgnored gopurs_runtime.Value
-var once_Main_patternDoDataIgnored sync.Once
 
 func Get_Main_patternDoDataIgnored() gopurs_runtime.Value {
-	once_Main_patternDoDataIgnored.Do(func() {
-		cache_Main_patternDoDataIgnored = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoDataIgnored
 }
-
-var cache_Main_patternDoData gopurs_runtime.Value
-var once_Main_patternDoData sync.Once
 
 func Get_Main_patternDoData() gopurs_runtime.Value {
-	once_Main_patternDoData.Do(func() {
-		cache_Main_patternDoData = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoData
 }
-
-var cache_Main_patternDoArray gopurs_runtime.Value
-var once_Main_patternDoArray sync.Once
 
 func Get_Main_patternDoArray() gopurs_runtime.Value {
-	once_Main_patternDoArray.Do(func() {
-		cache_Main_patternDoArray = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(true)
 	})
-	return cache_Main_patternDoArray
 }
 
-var cache_Main_patternDataIgnored gopurs_runtime.Value
-var once_Main_patternDataIgnored sync.Once
+var cache_Main_patternDataIgnored gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternDataIgnored() gopurs_runtime.Value {
-	once_Main_patternDataIgnored.Do(func() {
-		cache_Main_patternDataIgnored = gopurs_runtime.Bool(true)
-	})
 	return cache_Main_patternDataIgnored
 }
 
-var cache_Main_patternData gopurs_runtime.Value
-var once_Main_patternData sync.Once
+var cache_Main_patternData gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternData() gopurs_runtime.Value {
-	once_Main_patternData.Do(func() {
-		cache_Main_patternData = gopurs_runtime.Bool(true)
-	})
 	return cache_Main_patternData
 }
 
-var cache_Main_patternArray gopurs_runtime.Value
-var once_Main_patternArray sync.Once
+var cache_Main_patternArray gopurs_runtime.Value = gopurs_runtime.Bool(true)
 
 func Get_Main_patternArray() gopurs_runtime.Value {
-	once_Main_patternArray.Do(func() {
-		cache_Main_patternArray = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})).IntVal) != (0))
-	})
 	return cache_Main_patternArray
 }
 
-var cache_Main_eqList gopurs_runtime.Value
-var once_Main_eqList sync.Once
-
 func Get_Main_eqList() gopurs_runtime.Value {
-	once_Main_eqList.Do(func() {
-		cache_Main_eqList = gopurs_runtime.Func(func(dictEq_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Main_eqList(dictEq_0_box)
-		})
-	})
-	return cache_Main_eqList
+	return gopurs_runtime.Func(Call_Main_eqList)
 }
 
 var cache_Main_eqList1 gopurs_runtime.Value
@@ -317,21 +181,17 @@ var once_Main_eqList1 sync.Once
 
 func Get_Main_eqList1() gopurs_runtime.Value {
 	once_Main_eqList1.Do(func() {
-		cache_Main_eqList1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_2495748075_3790796878(Rebox_Main_3790796878_2495748075(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Main_eqList(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))))})))))}
+		cache_Main_eqList1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_2495748075_3790796878((&Constructor_Data_Eq_Eq[*Constructor_Main_Cons[int64]]{1, gopurs_runtime.Func2(func(xs_0 gopurs_runtime.Value, ys_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main___gopurs_localrec_2(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_0), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_1), true))
+		})})))}
 	})
 	return cache_Main_eqList1
 }
 
-var cache_Main_patternDoWithInfixOp gopurs_runtime.Value
-var once_Main_patternDoWithInfixOp sync.Once
-
 func Get_Main_patternDoWithInfixOp() gopurs_runtime.Value {
-	once_Main_patternDoWithInfixOp.Do(func() {
-		cache_Main_patternDoWithInfixOp = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Main_eqList(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))))}), "eq"), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803((&Constructor_Main_Cons[int64]{1, int64(2), (&Constructor_Main_Cons[int64]{1, int64(3), (&Constructor_Main_Cons[int64]{1, int64(4), (*Constructor_Main_Cons[int64])(nil)})})})))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803((&Constructor_Main_Cons[int64]{1, int64(2), (&Constructor_Main_Cons[int64]{1, int64(3), (&Constructor_Main_Cons[int64]{1, int64(4), (*Constructor_Main_Cons[int64])(nil)})})})))}).IntVal) != (0))
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main___gopurs_localrec_4((&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(2)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(3)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})})}), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(2)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(3)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})})}), true))
 	})
-	return cache_Main_patternDoWithInfixOp
 }
 
 var cache_Main_patternWithInfixOp gopurs_runtime.Value
@@ -339,68 +199,57 @@ var once_Main_patternWithInfixOp sync.Once
 
 func Get_Main_patternWithInfixOp() gopurs_runtime.Value {
 	once_Main_patternWithInfixOp.Do(func() {
-		cache_Main_patternWithInfixOp = gopurs_runtime.Bool((gopurs_runtime.Apply(Get_Partial_Unsafe_unsafePartial(), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Main_eqList(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_1053099733_3790796878(Rebox_Main_3790796878_1053099733(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))))}), "eq"), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803((&Constructor_Main_Cons[int64]{1, int64(2), (&Constructor_Main_Cons[int64]{1, int64(3), (&Constructor_Main_Cons[int64]{1, int64(4), (*Constructor_Main_Cons[int64])(nil)})})})))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Rebox_Main_2737593216_176455803((&Constructor_Main_Cons[int64]{1, int64(2), (&Constructor_Main_Cons[int64]{1, int64(3), (&Constructor_Main_Cons[int64]{1, int64(4), (*Constructor_Main_Cons[int64])(nil)})})})))})
-		})).IntVal) != (0))
+		cache_Main_patternWithInfixOp = gopurs_runtime.Bool(Call_Main___gopurs_localrec_6((&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(2)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(3)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})})}), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(2)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(3)), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(4)), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})})}), true))
 	})
 	return cache_Main_patternWithInfixOp
 }
 
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
-
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("simple variable pattern"), gopurs_runtime.Bool(true))
-			_ = __local_var_0_0
-			__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = __local_var_1_1
-			__local_var_2_2 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("simple variable pattern with do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_2_2
-			__local_var_3_3 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern (newtype)"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_3_3
-			__local_var_4_4 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern (newtype) with do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_4_4
-			__local_var_5_5 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern (data)"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_5_5
-			__local_var_6_6 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern with ignorances"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_6_6
-			__local_var_7_7 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern (data) with do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_7_7
-			__local_var_8_8 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("constructor pattern with ignorances and do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_8_8
-			__local_var_9_9 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("array pattern"), gopurs_runtime.Bool((Get_Main_patternArray().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_9_9
-			__local_var_10_10 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("array pattern with do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_10_10
-			__local_var_11_11 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns"), gopurs_runtime.Bool((Get_Main_patternMultiple().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_11_11
-			__local_var_12_12 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_12_12
-			__local_var_13_13 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with normal let's"), gopurs_runtime.Bool((Get_Main_patternMultipleWithNormal().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_13_13
-			__local_var_14_14 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with normal let's and do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_14_14
-			__local_var_15_15 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with parens"), gopurs_runtime.Bool((Get_Main_patternWithParens().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_15_15
-			__local_var_16_16 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with parens and do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_16_16
-			__local_var_17_17 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with named binder"), gopurs_runtime.Bool((Get_Main_patternWithNamedBinder().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_17_17
-			__local_var_18_18 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("multiple patterns with named binder and do"), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_18_18
-			__local_var_19_19 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("pattern with infix operator"), gopurs_runtime.Bool((Get_Main_patternWithInfixOp().IntVal) != (0))), gopurs_runtime.Value{})
-			_ = __local_var_19_19
-			__local_var_20_21 := gopurs_runtime.Apply(Get_Main_patternDoWithInfixOp(), gopurs_runtime.Value{})
-			_ = __local_var_20_21
-			__local_var_20_20 := gopurs_runtime.Apply(gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.Str("pattern with infix operator and do"), __local_var_20_21), gopurs_runtime.Value{})
-			_ = __local_var_20_20
-			return gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done")), gopurs_runtime.Value{})
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("simple variable pattern", 23), gopurs_runtime.Bool(true))
+		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = __local_var_1_1
+		__local_var_2_2 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("simple variable pattern with do", 31), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_2_2
+		__local_var_3_3 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern (newtype)", 29), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_3_3
+		__local_var_4_4 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern (newtype) with do", 37), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_4_4
+		__local_var_5_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern (data)", 26), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_5_5
+		__local_var_6_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern with ignorances", 35), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_6_6
+		__local_var_7_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern (data) with do", 34), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_7_7
+		__local_var_8_8 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("constructor pattern with ignorances and do", 42), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_8_8
+		__local_var_9_9 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("array pattern", 13), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_9_9
+		__local_var_10_10 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("array pattern with do", 21), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_10_10
+		__local_var_11_11 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_11_11
+		__local_var_12_12 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with do", 25), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_12_12
+		__local_var_13_13 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with normal let's", 35), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_13_13
+		__local_var_14_14 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with normal let's and do", 42), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_14_14
+		__local_var_15_15 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with parens", 29), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_15_15
+		__local_var_16_16 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with parens and do", 36), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_16_16
+		__local_var_17_17 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with named binder", 35), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_17_17
+		__local_var_18_18 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("multiple patterns with named binder and do", 42), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_18_18
+		__local_var_19_19 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("pattern with infix operator", 27), gopurs_runtime.Bool((Get_Main_patternWithInfixOp().IntVal) != (0)), gopurs_runtime.Value{})
+		_ = __local_var_19_19
+		__local_var_20_21 := gopurs_runtime.Apply(Get_Main_patternDoWithInfixOp(), gopurs_runtime.Value{})
+		__local_var_20_20 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("pattern with infix operator and do", 34), __local_var_20_21, gopurs_runtime.Value{})
+		_ = __local_var_20_20
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-	return cache_Main_main
 }
 
 type Constructor_Main_Y struct {
@@ -420,83 +269,107 @@ type Constructor_Main_Cons[T_a any] struct {
 	V1 *Constructor_Main_Cons[T_a]
 }
 
-func Call_Main_X(x_0_loop int64) int64 {
-	var x_0 int64 = x_0_loop
-	_ = x_0
+func Call_Main_X(x_0 int64) int64 {
 	return x_0
 }
 
-func Call_Main_Cons__41240261(__eta_norm_1_0_loop int64, __eta_norm_0_unused_1_loop *Constructor_Main_Cons[int64]) *Constructor_Main_Cons[int64] {
-Cons__41240261:
-	for {
-		if false {
-			continue Cons__41240261
-		}
-		var __eta_norm_1_0 int64 = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_unused_1 *Constructor_Main_Cons[int64] = __eta_norm_0_unused_1_loop
-		_ = __eta_norm_0_unused_1
-		return (&Constructor_Main_Cons[int64]{1, __eta_norm_1_0, (*Constructor_Main_Cons[int64])(nil)})
-	}
+func Call_Main_Cons__41240261(__eta_norm_1_0 int64, __eta_norm_0_unused_1 *Constructor_Main_Cons[int64]) *Constructor_Main_Cons[int64] {
+	return (&Constructor_Main_Cons[int64]{1, __eta_norm_1_0, (*Constructor_Main_Cons[int64])(nil)})
 }
 
-func Call_Main_Cons__2678532228(__eta_norm_1_0_loop int64, __eta_norm_0_1_loop *Constructor_Main_Cons[int64]) *Constructor_Main_Cons[int64] {
-Cons__2678532228:
-	for {
-		if false {
-			continue Cons__2678532228
-		}
-		var __eta_norm_1_0 int64 = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_1 *Constructor_Main_Cons[int64] = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		return (&Constructor_Main_Cons[int64]{1, __eta_norm_1_0, __eta_norm_0_1})
-	}
+func Call_Main_Cons__2678532228(__eta_norm_1_0 int64, __eta_norm_0_1 *Constructor_Main_Cons[int64]) *Constructor_Main_Cons[int64] {
+	return (&Constructor_Main_Cons[int64]{1, __eta_norm_1_0, __eta_norm_0_1})
 }
 
-func Call_Main_eqList(dictEq_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var dictEq_0 gopurs_runtime.Value = dictEq_0_loop
-	_ = dictEq_0
+func Call_Main_eqList(dictEq_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_2465999344_3790796878((&Constructor_Data_Eq_Eq[*Constructor_Main_Cons[gopurs_runtime.Value]]{1, gopurs_runtime.Func2(func(xs_1 gopurs_runtime.Value, ys_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		var go__go_3_0_0 gopurs_runtime.Value
-		_ = go__go_3_0_0
-		var go__go_3_0_0_cell *gopurs_runtime.Value
-		_ = go__go_3_0_0_cell
-		// FALLBACK TCO: isLoop=false len=1
-		go__go_3_0_0 = gopurs_runtime.Func3(func(v_4 gopurs_runtime.Value, v1_5 gopurs_runtime.Value, v2_6 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t1 gopurs_runtime.Value
+		var Call_local_Main_go__go_3_0_0 func(*Constructor_Main_Cons[gopurs_runtime.Value], *Constructor_Main_Cons[gopurs_runtime.Value], bool) bool
+		_ = Call_local_Main_go__go_3_0_0
+		Call_local_Main_go__go_3_0_0 = func(v_4 *Constructor_Main_Cons[gopurs_runtime.Value], v1_5 *Constructor_Main_Cons[gopurs_runtime.Value], v2_6 bool) bool {
+			var __t1 bool
 			{
-				if ((v2_6.IntVal) != (0)) != (true) {
-					__t1 = gopurs_runtime.Bool(false)
+				if (v2_6) != (true) {
+					__t1 = false
 					goto end_branch_1
-				} else {
-
 				}
 			}
 			{
-				if v_4.Type == 9 && v_4.IntVal == 322902991 && v_4.UnsafePtr == nil {
-					__t1 = gopurs_runtime.Bool((v1_5.Type == 9 && v1_5.IntVal == 322902991 && v1_5.UnsafePtr == nil) && ((v2_6.IntVal) != (0)))
+				if v_4 == nil {
+					__t1 = (v1_5 == nil) && (v2_6)
 					goto end_branch_1
-				} else {
-
 				}
 			}
 			{
-				__t1 = gopurs_runtime.Bool((v_4.Type == 9 && v_4.IntVal == 322902991 && v_4.UnsafePtr != nil) && ((v1_5.Type == 9 && v1_5.IntVal == 322902991 && v1_5.UnsafePtr != nil) && ((gopurs_runtime.Bool((gopurs_runtime.Apply3((*go__go_3_0_0_cell), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_4.UnsafePtr).V1)}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v1_5.UnsafePtr).V1)}, gopurs_runtime.Bool(((v2_6.IntVal) != (0)) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (*Constructor_Main_Cons[gopurs_runtime.Value])(v1_5.UnsafePtr).V0, (*Constructor_Main_Cons[gopurs_runtime.Value])(v_4.UnsafePtr).V0).IntVal) != (0)))).IntVal) != (0)).IntVal) != (0))))
+				__t1 = (v_4 != nil) && ((v1_5 != nil) && (Call_local_Main_go__go_3_0_0((v_4).V1, (v1_5).V1, (v2_6) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (v1_5).V0, (v_4).V0).IntVal) != (0)))))
 			}
 		end_branch_1:
 			return __t1
-		})
-		go__go_3_0_0_cell = &go__go_3_0_0
-		return gopurs_runtime.Apply3(go__go_3_0_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2))}, gopurs_runtime.Bool(true))
+		}
+		return gopurs_runtime.Bool(Call_local_Main_go__go_3_0_0(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2), true))
 	})})))}
 }
 
-func Rebox_Main_1053099733_3790796878(in *Constructor_Data_Eq_Eq[int64]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
+func Call_Main___gopurs_localrec_2(v_3 *Constructor_Main_Cons[gopurs_runtime.Value], v1_4 *Constructor_Main_Cons[gopurs_runtime.Value], v2_5 bool) bool {
+	var __t1 bool
+	{
+		if (v2_5) != (true) {
+			__t1 = false
+			goto end_branch_1
+		}
 	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
+	{
+		if v_3 == nil {
+			__t1 = (v1_4 == nil) && (v2_5)
+			goto end_branch_1
+		}
+	}
+	{
+		__t1 = (v_3 != nil) && ((v1_4 != nil) && (Call_Main___gopurs_localrec_2((v_3).V1, (v1_4).V1, (v2_5) && (((v1_4).V0.IntVal) == ((v_3).V0.IntVal)))))
+	}
+end_branch_1:
+	return __t1
+}
+
+func Call_Main___gopurs_localrec_4(v_1 *Constructor_Main_Cons[gopurs_runtime.Value], v1_2 *Constructor_Main_Cons[gopurs_runtime.Value], v2_3 bool) bool {
+	var __t1 bool
+	{
+		if (v2_3) != (true) {
+			__t1 = false
+			goto end_branch_1
+		}
+	}
+	{
+		if v_1 == nil {
+			__t1 = (v1_2 == nil) && (v2_3)
+			goto end_branch_1
+		}
+	}
+	{
+		__t1 = (v_1 != nil) && ((v1_2 != nil) && (Call_Main___gopurs_localrec_4((v_1).V1, (v1_2).V1, (v2_3) && (((v1_2).V0.IntVal) == ((v_1).V0.IntVal)))))
+	}
+end_branch_1:
+	return __t1
+}
+
+func Call_Main___gopurs_localrec_6(v_1 *Constructor_Main_Cons[gopurs_runtime.Value], v1_2 *Constructor_Main_Cons[gopurs_runtime.Value], v2_3 bool) bool {
+	var __t1 bool
+	{
+		if (v2_3) != (true) {
+			__t1 = false
+			goto end_branch_1
+		}
+	}
+	{
+		if v_1 == nil {
+			__t1 = (v1_2 == nil) && (v2_3)
+			goto end_branch_1
+		}
+	}
+	{
+		__t1 = (v_1 != nil) && ((v1_2 != nil) && (Call_Main___gopurs_localrec_6((v_1).V1, (v1_2).V1, (v2_3) && (((v1_2).V0.IntVal) == ((v_1).V0.IntVal)))))
+	}
+end_branch_1:
+	return __t1
 }
 
 func Rebox_Main_176455803_2737593216(in *Constructor_Main_Cons[gopurs_runtime.Value]) *Constructor_Main_Cons[int64] {
@@ -531,18 +404,4 @@ func Rebox_Main_2737593216_176455803(in *Constructor_Main_Cons[int64]) *Construc
 	out.V0 = gopurs_runtime.Int(in.V0)
 	out.V1 = Rebox_Main_2737593216_176455803(in.V1)
 	return out
-}
-
-func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_2495748075(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[*Constructor_Main_Cons[int64]] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[*Constructor_Main_Cons[int64]])(unsafe.Pointer(in))
 }

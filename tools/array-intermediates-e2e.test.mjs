@@ -59,17 +59,51 @@ function ineligibleConsumer(original) {
 }
 const parse = stdout => stdout.trim().split("\n").map(line => JSON.parse(line));
 
+function sliceGoFunc(source, name) {
+  const match = new RegExp(`(?:^|\\n)(func ${name}\\()`).exec(source);
+  if (!match) return "";
+  const start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+  let i = start + match[1].length - 1, parens = 0;
+  for (; i < source.length; i++) {
+    if (source[i] === "(") parens++;
+    else if (source[i] === ")") { parens--; if (parens === 0) { i++; break; } }
+  }
+  const skipBrace = pos => {
+    let depth = 0, str = false, raw = false, rune = false, line = false, block = false;
+    for (let j = pos; j < source.length; j++) {
+      const c = source[j], n = source[j + 1];
+      if (line) { if (c === "\n") line = false; continue; }
+      if (block) { if (c === "*" && n === "/") { block = false; j++; } continue; }
+      if (str) { if (c === "\\") { j++; continue; } if (c === '"') str = false; continue; }
+      if (raw) { if (c === "`") raw = false; continue; }
+      if (rune) { if (c === "\\") { j++; continue; } if (c === "'") rune = false; continue; }
+      if (c === "/" && n === "/") { line = true; j++; continue; }
+      if (c === "/" && n === "*") { block = true; j++; continue; }
+      if (c === '"') { str = true; continue; }
+      if (c === "`") { raw = true; continue; }
+      if (c === "'") { rune = true; continue; }
+      if (c === "{") depth++;
+      else if (c === "}") { depth--; if (depth === 0) return j + 1; }
+    }
+    return source.length;
+  };
+  while (i < source.length) {
+    if (source[i] === "{") {
+      if (/(?:struct|interface)\s*$/.test(source.slice(start, i))) { i = skipBrace(i); continue; }
+      return source.slice(start, skipBrace(i));
+    }
+    i++;
+  }
+  return "";
+}
+
 function emittedWorker(directory, name) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (entry.name === ".gopurs-cache") continue;
     const path = join(directory, entry.name);
-    const source = entry.isDirectory() ? emittedWorker(path, name)
-      : entry.name.endsWith(".go") ? readFileSync(path, "utf8") : "";
-    const start = source.indexOf(`func ${name}(`);
-    if (start >= 0) {
-      const end = source.indexOf("\nfunc ", start + 1);
-      return source.slice(start, end < 0 ? undefined : end);
-    }
+    const found = entry.isDirectory() ? emittedWorker(path, name)
+      : entry.name.endsWith(".go") ? sliceGoFunc(readFileSync(path, "utf8"), name) : "";
+    if (found) return found;
   }
   return "";
 }
@@ -119,14 +153,19 @@ test("array intermediates preserve complete values, producer phases, alias bound
           run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
           const workers = Object.fromEntries(["mapScore", "appendScore", "traverseSuccess"].map(name => [name,
             emittedWorker(join(directory, "output"), `Call_Main_${name}`)]));
+          workers.main = emittedWorker(join(directory, "output"), "Get_Main_main");
           workers.consumer = emittedWorker(join(directory, "output"), "Call_Consumer_consume");
           workers.consumerGetter = emittedWorker(join(directory, "output"), "Get_Consumer_consume");
           if (profile === "release") {
+            const mapSite = workers.mapScore || workers.main;
+            const appendSite = workers.appendScore || workers.main;
+            const traverseCallee = workers.traverseSuccess.match(/\b(Call_Data_Traversable_traverse(?:__\d+)?)\(/)?.[1];
+            const traverseText = workers.traverseSuccess + (traverseCallee ? "\n" + emittedWorker(join(directory, "output"), traverseCallee) : "");
             assert.match(workers.consumer, /func Call_Consumer_consume\([^)]*\[\]int64/, "literal-seed consumer must publish a native array worker");
-            assert.match(workers.mapScore, /Call_Consumer_consume/, "map must actually call the imported native worker");
-            assert.match(workers.mapScore, /Call_Consumer_consume\(nativeArray_arg_\d+\)/, "map output must reach the native worker without boxing and unboxing");
-            assert.match(workers.appendScore, /concatInt_output_/, "append must use the native concatenation buffer");
-            assert.match(workers.traverseSuccess, /Constructor_Data_Maybe_Just\[\[\]int64\]/, "traverse must retain a native Maybe array payload");
+            assert.match(mapSite, /Call_Consumer_consume/, "map must actually call the imported native worker");
+            assert.match(mapSite, /Call_Consumer_consume\(nativeArray_arg_\d+\)/, "map output must reach the native worker without boxing and unboxing");
+            assert.match(appendSite, /concatInt_output_|arrayProducer_fold_/, "append must use the native concatenation buffer or fused producer fold");
+            assert.match(traverseText, /Constructor_Data_Maybe_Just\[\[\]int64\]/, "traverse must retain a native Maybe array payload");
             assert.match(workers.consumerGetter, /indexedFold_values_/, "the public getter must retain its direct boxed-array fold");
           }
           writeFileSync(join(directory, "logs", `${profile}-workers.json`), JSON.stringify(workers, null, 2) + "\n");

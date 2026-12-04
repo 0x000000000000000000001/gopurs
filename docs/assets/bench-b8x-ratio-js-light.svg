@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="274" viewBox="0 0 860 274" role="img" aria-label="End-to-end b8x compilation ratio vs purs JS: iris + gopurs vs purs JS (lower is better)">
+  <defs>
+    <linearGradient id="grad-green" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="grad-lime" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#84cc16"/>
+      <stop offset="100%" stop-color="#4d7c0f"/>
+    </linearGradient>
+    <linearGradient id="grad-yellow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#eab308"/>
+      <stop offset="100%" stop-color="#a16207"/>
+    </linearGradient>
+    <linearGradient id="grad-orange" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="grad-red" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#b91c1c"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="859" height="273" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <line x1="176.0" y1="32" x2="176.0" y2="240" stroke="#e5e9ef" stroke-width="1"/>
+  <text x="176.0" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">0</text>
+  <line x1="307.2" y1="32" x2="307.2" y2="240" stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3 4"/>
+  <text x="307.2" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">0.5</text>
+  <line x1="438.4" y1="32" x2="438.4" y2="240" stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3 4"/>
+  <text x="438.4" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">1</text>
+  <line x1="569.6" y1="32" x2="569.6" y2="240" stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3 4"/>
+  <text x="569.6" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">1.5</text>
+  <line x1="700.8" y1="32" x2="700.8" y2="240" stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3 4"/>
+  <text x="700.8" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">2</text>
+  <line x1="832.0" y1="32" x2="832.0" y2="240" stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3 4"/>
+  <text x="832.0" y="258" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#656d76">2.5x</text>
+  <text x="162" y="22" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1f2328">Ratio /JS</text>
+  <rect x="176" y="44.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
+  <rect x="176" y="84.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
+  <rect x="176" y="124.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
+  <rect x="176" y="164.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
+  <rect x="176" y="204.0" width="656" height="24" rx="6" fill="#f3f4f6"/>
+  <line x1="438.4" y1="30" x2="438.4" y2="240" stroke="#0969da" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="438.4" y="22" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0969da">1× JS</text>
+  <text x="162" y="60.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#1f2328">iris + gopurs --dev</text>
+  <rect x="176" y="44.0" width="133.8" height="24" rx="6" fill="url(#grad-green)"/>
+  <text x="319.8" y="60.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#1f2328">0.51x</text>
+  <text x="162" y="100.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">iris + gopurs</text>
+  <rect x="176" y="84.0" width="212.5" height="24" rx="6" fill="url(#grad-lime)"/>
+  <text x="398.5" y="100.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">0.81x</text>
+  <text x="162" y="140.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">purs</text>
+  <rect x="176" y="124.0" width="262.4" height="24" rx="6" fill="url(#grad-yellow)"/>
+  <text x="448.4" y="140.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">1.00x</text>
+  <text x="162" y="180.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">purs + gopurs --dev</text>
+  <rect x="176" y="164.0" width="383.1" height="24" rx="6" fill="url(#grad-orange)"/>
+  <text x="569.1" y="180.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">1.46x</text>
+  <text x="162" y="220.5" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#424a53">purs + gopurs</text>
+  <rect x="176" y="204.0" width="474.9" height="24" rx="6" fill="url(#grad-red)"/>
+  <text x="660.9" y="220.5" text-anchor="start" font-family="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace" font-size="12.5" font-weight="500" fill="#424a53">1.81x</text>
+</svg>

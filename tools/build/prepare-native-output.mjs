@@ -28,14 +28,34 @@ const buildCache = [
   "statcache_linux.go",
   "statcache_other.go",
 ];
-const c1c = ["manifest.go", "overlay.go", "qualify.go", "rewrite.go", "partition.go", "literals.go", "missing_ffi.go", "runtime_prune.go"];
+const c1c = [
+  "manifest.go",
+  "overlay.go",
+  "qualify.go",
+  "rewrite.go",
+  "partition.go",
+  "literals.go",
+  "missing_ffi.go",
+  "runtime_prune.go",
+];
 const groups = [
   {
     directory: "ffi-gen",
     packageName: "gopurs_ffi_parser",
     destination: "gopurs_ffi_parser",
     sourcePackage: "main",
-    files: ["parser.go", "types.go", "native_api.go", "record_shapes.go", "native_local_functions.go", "native_callback_workers.go", "bindings.go", "packages.go", "packages_fast.go", "workspace.go"],
+    files: [
+      "parser.go",
+      "types.go",
+      "native_api.go",
+      "record_shapes.go",
+      "native_local_functions.go",
+      "native_callback_workers.go",
+      "bindings.go",
+      "packages.go",
+      "packages_fast.go",
+      "workspace.go",
+    ],
   },
   {
     directory: "build-cache",

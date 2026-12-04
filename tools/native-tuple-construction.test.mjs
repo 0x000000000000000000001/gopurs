@@ -38,7 +38,7 @@ const metadata = withReboxFields({
     globalTypes: emptyMap, globalFunctions: emptyMap,
 });
 const goType = exprTypeToGoType(metadata.sharedRecords)(metadata.pointerAdtPaths)(emptySet)(emptySet)('NativeTuples');
-const state = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
+const state = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
 const prepare = (type, expected) => Adt.prepareSaturatedAs(metadata)('NativeTuples')(
     new Just('Data.Tuple'))('Tuple')(type)(expected);
 const construct = (prepared, names = ['left', 'right']) => Adt.saturated(state())(prepared)({
@@ -166,7 +166,7 @@ func boxedPair(left r.Value, right r.Value) r.Value {
     return ${printGoExpr(boxedExpression).replaceAll('gopurs_runtime.', 'r.')}
 }
 func TestNativeAndBoxed(t *testing.T) {
-    pos := ${Go.goTypeToStr(goType(position))}{column: 3, line: 8}
+    pos := ${Go.goTypeToStr(goType(position))}{P_column: 3, P_line: 8}
     tail := &Constructor_Data_List_Types_Cons[int64]{V0: 9}
     values := []int64{4, 7}
     first := positionList(pos, tail)
@@ -180,7 +180,7 @@ func TestNativeAndBoxed(t *testing.T) {
     boxed := boxedPair(l, rr)
     if boxed.Type != 9 || boxed.IntVal != ${hashString('Data_Data_Tuple_Tuple')} { t.Fatal("Tuple tag changed") }
     fields := (*Constructor_Data_Tuple_Tuple[r.Value,r.Value])(boxed.UnsafePtr)
-    if fields.V0 != l || fields.V1 != rr || generic.V0.IntVal != 9 || values[0] != 4 || pos.line != 8 { t.Fatal("boxed payload or inputs changed") }
+    if fields.V0 != l || fields.V1 != rr || generic.V0.IntVal != 9 || values[0] != 4 || pos.P_line != 8 { t.Fatal("boxed payload or inputs changed") }
 }
 `);
     runGo(directory, ['test', '-count=1', '.']);
@@ -214,13 +214,13 @@ test('native constructors retain their payloads and sum tags across worker resul
         [Go.TypeValue.value, Go.TypeValue.value, Go.TypeBool.value]);
     const directory = goModule(t, 'gopurs-native-constructor-conversion-', { runtime: runtimeGoCode });
     writeGoFile(directory, 'conversion_test.go', `package main
-import ("testing"; "unsafe"; r "gopurs/output/gopurs_runtime")
+import ("testing"; r "gopurs/output/gopurs_runtime")
 var order string
 func nextString() string { order += "s"; return "kept" }
 func nextInt() int64 { order += "i"; return 42 }
 func nextPosition() ${Go.goTypeToStr(goType(position))} {
     order += "p"
-    return ${Go.goTypeToStr(goType(position))}{column: 3, line: 8}
+    return ${Go.goTypeToStr(goType(position))}{P_column: 3, P_line: 8}
 }
 func nextArray() []int64 { order += "a"; return []int64{5, 9} }
 func scalarWorker() ${scalar.type} { return ${scalar.expression} }
@@ -235,8 +235,8 @@ func TestWorkerResults(t *testing.T) {
     }
     order = ""
     composite := compositeWorker()
-    values := *(*[]r.Value)(unsafe.Pointer(composite.V1.UnsafePtr))
-    if composite.V0.column != 3 || composite.V0.line != 8 || len(values) != 2 || values[0].IntVal != 5 || values[1].IntVal != 9 || order != "pa" {
+    values := r.ArrayValues(composite.V1)
+    if composite.V0.P_column != 3 || composite.V0.P_line != 8 || len(values) != 2 || values[0].IntVal != 5 || values[1].IntVal != 9 || order != "pa" {
         t.Fatal("composite payload or evaluation order lost", composite, values, order)
     }
     order = ""

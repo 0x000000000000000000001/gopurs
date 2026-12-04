@@ -7,7 +7,35 @@ import test from 'node:test';
 import { extractArtifact, fileSha256, flattenPages, githubContext, selectLatestJobs, selectQualifiedInputs, selectFixtureInputs, selectPreviewInputs, validateReportProducers, validateEnvironmentIdentity, validateFinalizationContext, verifyArtifactFile, selectRecoveryInputs, recoveryRequired } from './release-inputs.mjs';
 import { recoveryBase, recoveryHash, recoveryTag } from './release-recovery.mjs';
 import { qualityInventory } from '../release/release-quality-report.mjs';
+import { fixtureBatches } from '../release/release-quality-resources.mjs';
 import { fileURLToPath } from 'node:url';
+
+const postRc20Fixtures = new Set([
+  'tests/passing/CompositeRepresentationFlow.purs',
+  'tests/passing/NativeArraySnoc.purs',
+  'tests/passing/NativeCallbackRecords.purs',
+  'tests/passing/PrivateSTRegions.purs',
+  'tests/passing/SharedListNative.purs',
+  'tests/passing/SharedListPayloads.purs',
+  'tests/passing/SharedNestedRecords.purs',
+  'tests/passing/SharedNestedRecordsMixed.purs',
+  'tests/passing/SharedNestedRecordsNative.purs',
+  'tests/passing/StringCodeUnitsLengthEquality.purs',
+]);
+
+function rc20Inventory() {
+  const inventory = qualityInventory(fileURLToPath(new URL('../../', import.meta.url)));
+  const targets = inventory.targets.filter(path => !postRc20Fixtures.has(path));
+  return {
+    ...inventory,
+    targets,
+    batches: fixtureBatches(targets).map((batch, batchIndex) => ({
+      ...batch,
+      batchIndex,
+      name: `${batch.profile} fixtures ${batch.start + 1}-${batch.start + batch.targets.length}`,
+    })),
+  };
+}
 
 function recoveryFixture() {
   const convert = (data, context) => {
@@ -33,7 +61,7 @@ function recoveryFixture() {
   current.jobs.push({ ...current.jobs[0], id: 20000, name: 'repackage and smoke (linux-amd64)' });
   current.artifacts.push({ ...current.artifacts[0], id: 20001, name: 'repackaged-linux-amd64-attempt-1' });
   const manifest = { schema: 1, enabled: true, base: recoveryBase, targetTag: recoveryTag, fixtureSources: [], goldens: [{ path: 'tests/passing-snapshots/1110.go', fixture: 'tests/passing/1110.purs', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64) }] };
-  return { base, current, manifest, proof: { manifestSha256: recoveryHash(JSON.stringify(manifest)), changes: [] }, inventory: qualityInventory(fileURLToPath(new URL('../../', import.meta.url))) };
+  return { base, current, manifest, proof: { manifestSha256: recoveryHash(JSON.stringify(manifest)), changes: [] }, inventory: rc20Inventory() };
 }
 
 test('one-hop RC20 recovery keeps real producer origins and selects only changed or missing shards', () => {
@@ -393,13 +421,17 @@ test('recovery prepare-fixtures CLI completes its real ESM graph and writes veri
     answer(['show', `HEAD:${value.path}`], value.after);
   }
   const config = join(root, 'io.json'), preload = join(root, 'io.mjs'), trace = join(root, 'io.log');
-  writeFileSync(config, JSON.stringify({ git, api, downloads, manifest: data.manifest, trace }));
-  // Stub only external Git/GitHub I/O. The actual CLI, imports, source validation,
-  // inventory, producer selection, ZIP hashes/extraction and output writer run.
+  const excludedPassing = [...postRc20Fixtures].map(path => path.slice('tests/passing/'.length));
+  writeFileSync(config, JSON.stringify({ git, api, downloads, manifest: data.manifest, trace, excludedPassing }));
+  // Stub only external Git/GitHub I/O and filter post-RC20 fixtures so the historical RC20 CLI test sees RC20's 401 fixtures.
   writeFileSync(preload, `import child from 'node:child_process'; import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
-const data=JSON.parse(fs.readFileSync(process.env.GOPURS_CLI_IO,'utf8')), read=fs.readFileSync, exec=child.execFileSync;
+const data=JSON.parse(fs.readFileSync(process.env.GOPURS_CLI_IO,'utf8')), read=fs.readFileSync, readdir=fs.readdirSync, exec=child.execFileSync;
+const excluded=new Set(data.excludedPassing);
 fs.readFileSync=function(path,options) { if (String(path).endsWith('/tools/ci/rc20-recovery.json')) {
   const text=JSON.stringify(data.manifest); return options==='utf8' ? text : Buffer.from(text); } return read(path,options); };
+fs.readdirSync=function(path,options) { const entries=readdir(path,options);
+  if (String(path).endsWith('/tests/passing')) return entries.filter(name => !excluded.has(typeof name==='string' ? name : name.name));
+  return entries; };
 child.execFileSync=function(command,args,options={}) {
   fs.appendFileSync(data.trace,JSON.stringify({command,args:command==='python3' ? ['ZIP extraction'] : args})+'\\n');
   if(command==='python3') return exec(command,args,options);

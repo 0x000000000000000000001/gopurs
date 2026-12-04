@@ -11,7 +11,8 @@ import * as TypedExprs from '../output/Gopurs.TypedExprs/index.js';
 import * as ModuleBindings from '../output/Gopurs.ModuleBindings/index.js';
 import { StmtEmpty } from '../output/Gopurs.ExprContext/index.js';
 import * as Go from '../output/Gopurs.GoAst/index.js';
-import { printGoExpr } from '../output/Gopurs.Printer/index.js';
+import { generateReboxFunctions } from '../output/Gopurs.GoConversions/index.js';
+import { printGoDecl, printGoExpr } from '../output/Gopurs.Printer/index.js';
 import { runtimeGoCode } from '../output/Gopurs.Runtime.Source/index.js';
 import { TcoExpr } from '../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js';
 import * as C from '../output/PureScript.Backend.Optimizer.CoreFn/index.js';
@@ -52,7 +53,7 @@ const module = bindings => ({
 
 test('composite annotations preserve producers; explicit consumer representations still convert', () => {
     const context = {
-        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+        metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })(),
         depth: 0, modNameStr: 'CompositeFlow', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
@@ -68,7 +69,8 @@ test('composite annotations preserve producers; explicit consumer representation
     const target = new Go.TypeRecord([new Tuple('column', Go.TypeInt64.value), new Tuple('line', Go.TypeInt64.value)]);
     const concrete = TypedExprs.annotated(translate)({ ...context, mbExpectedGoType: new Just(target) })(0)(position)(syntax);
     assert.deepEqual(concrete.exprType, target);
-    assert.match(printGoExpr(concrete.expr), /RecordGet/);
+    const helpers = generateReboxFunctions(metadata)(context.codegenStateRef)('CompositeFlow')().map(printGoDecl).join('\n');
+    assert.match(printGoExpr(concrete.expr) + '\n' + helpers, /RecordGet/);
     assert.equal((printGoExpr(concrete.expr).match(/produce\(\)/g) ?? []).length, 1);
     const scalar = TypedExprs.annotated(translate)(context)(0)(C.Int.value)(syntax);
     assert.equal(printGoExpr(scalar.expr), 'produce().IntVal');
@@ -77,17 +79,22 @@ test('composite annotations preserve producers; explicit consumer representation
         'an open row must retain any additional fields');
 });
 
-test('Tuple worker results preserve instantiated array slots while ordinary scalar sums keep their ABI', () => {
+test('Tuple worker results preserve instantiated array slots while deep-rebox tuples and scalar sums use their ABI', () => {
+    const scalarArrayPair = new C.ADT('Data.Tuple.Tuple', ['Data', 'Tuple', 'Tuple'], [position, new C.Array(C.Int.value)]);
     const scalarPair = new C.ADT('Data.Tuple.Tuple', ['Data', 'Tuple', 'Tuple'], [C.Int.value, C.Int.value]);
     const prepared = ModuleBindings.prepare(metadata)('CompositeFlow')(module([
-        ['composite', typed(new C.Func([C.Any.value], pair), lambda([['input', 0]], typed(pair, local('input', 0))))],
+        ['composite', typed(new C.Func([C.Any.value], scalarArrayPair), lambda([['input', 0]], typed(scalarArrayPair, local('input', 0))))],
+        ['deepRebox', typed(new C.Func([C.Any.value], pair), lambda([['input', 0]], typed(pair, local('input', 0))))],
         ['scalar', typed(new C.Func([C.Any.value], scalarPair), lambda([['input', 0]], typed(scalarPair, local('input', 0))))],
     ]));
     const composite = lookup(ordString)('composite')(prepared.functions).value0;
     assert.ok(composite.fRet instanceof Go.TypeStructPointer);
     assert.ok(composite.fRet.value0.typeArgs[1] instanceof Go.TypeNativeArray);
+    const deepRebox = lookup(ordString)('deepRebox')(prepared.functions).value0;
+    const positionGoType = new Go.TypeRecord([new Tuple('column', Go.TypeInt64.value), new Tuple('line', Go.TypeInt64.value)]);
+    assert.deepEqual(deepRebox.fRet, new Go.TypeStructValue('Data.Tuple.Tuple', [positionGoType, Go.TypeValue.value]));
     const scalar = lookup(ordString)('scalar')(prepared.functions).value0;
-    assert.deepEqual(scalar.fRet, new Go.TypeStructValue('Data.Tuple.Tuple', [Go.TypeValue.value, Go.TypeValue.value]));
+    assert.deepEqual(scalar.fRet, new Go.TypeStructValue('Data.Tuple.Tuple', [Go.TypeInt64.value, Go.TypeInt64.value]));
 });
 
 test('imported Tuple workers retain native payloads and expose the same boxed getter', t => {
@@ -129,7 +136,7 @@ func TestNativeAndBoxed(t *testing.T) {
     result := r.Apply(p.Get_CompositeConsumer_nativeIdentity(), input)
     if result.Type != input.Type || result.IntVal != input.IntVal { t.Fatal("public getter tag changed") }
     tuple := (*p.Constructor_Data_Tuple_Tuple[r.Value, r.Value])(result.UnsafePtr)
-    if !slices.Equal(*(*[]r.Value)(tuple.V0.UnsafePtr), *(*[]r.Value)(boxed.V0.UnsafePtr)) || !slices.Equal(*(*[]r.Value)(tuple.V1.UnsafePtr), *(*[]r.Value)(boxed.V1.UnsafePtr)) { t.Fatal("public getter values changed") }
+    if !slices.Equal(r.ArrayValues(tuple.V0), r.ArrayValues(boxed.V0)) || !slices.Equal(r.ArrayValues(tuple.V1), r.ArrayValues(boxed.V1)) { t.Fatal("public getter values changed") }
 }
 `);
     runGo(directory, ['test', '-count=1', '.']);
@@ -148,8 +155,8 @@ test('boxed composite lets and local callback results avoid reconstruction and r
         typed(state, expr(new S.Update(typed(state, payload), [new C.Prop('consumed', typed(C.Boolean.value, expr(new S.Lit(new C.LitBoolean(true)))))]))),
         typed(state, local('saved', 2))));
     const code = CodeGen.translate(metadata)(module([['call', call], ['capture', capture], ['update', update]]));
-    assert.match(code, /var Call_local_CompositeFlow_forward_\w+ func\(gopurs_runtime.Value\) gopurs_runtime.Value/);
-    assert.doesNotMatch(code, /unboxed :=|boxed :=|clone\.(?:consumed|errors|stream)|Rebox_CompositeFlow/);
+    assert.doesNotMatch(code, /Call_local_CompositeFlow_forward/, 'single-use local callback is beta-reduced without closure allocation');
+    assert.doesNotMatch(code, /unboxed :=|boxed :=|clone\.(?:P_)?(?:consumed|errors|stream)|Rebox_CompositeFlow|UnboxRec_CompositeFlow|BoxRec_CompositeFlow/);
     const directory = goModule(t, 'gopurs-composite-flow-', { runtime: runtimeGoCode });
     writeGoFile(directory, 'purescript/CompositeFlow.go', code);
     writeGoFile(directory, 'flow_test.go', `package main

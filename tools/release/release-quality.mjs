@@ -247,29 +247,188 @@ try {
       );
   }
   if (full && phase !== "fixtures") {
-    const emissionTest = join(process.env.GOPURS_NATIVE_OUTPUT, "purescript/emission_native_test.go");
-    writeFileSync(emissionTest, readFileSync(join(root, "tools/emission-native_test.go")), { flag: "wx" });
-    try {
-      // Match the bounded functional-probe profile; preserve race detection
-      // and the runtime deadline. The release bootstrap remains optimized.
-      await runSingle(
-        emissionGateName,
-        "go",
-        [
-          "test",
-          "-race",
-          "-gcflags=gopurs/output/purescript=-N -l",
-          "-count=1",
-          "-run",
-          "^TestPipelineNative",
-          "-timeout",
-          "30s",
-          "./purescript",
-        ],
-        process.env.GOPURS_NATIVE_OUTPUT,
-      );
-    } finally {
-      rmSync(emissionTest, { force: true });
+    const nativeOutput = process.env.GOPURS_NATIVE_OUTPUT;
+    const purescriptDir = join(nativeOutput, "purescript");
+    const monolithic = existsSync(join(purescriptDir, "Gopurs_Emission.go"));
+    if (monolithic) {
+      const emissionTest = join(purescriptDir, "emission_native_test.go");
+      writeFileSync(emissionTest, readFileSync(join(root, "tools/emission-native_test.go")), { flag: "wx" });
+      try {
+        // Match the bounded functional-probe profile; preserve race detection
+        // and the runtime deadline. The release bootstrap remains optimized.
+        await runSingle(
+          emissionGateName,
+          "go",
+          [
+            "test",
+            "-race",
+            "-gcflags=gopurs/output/purescript=-N -l",
+            "-count=1",
+            "-run",
+            "^TestPipelineNative",
+            "-timeout",
+            "30s",
+            "./purescript",
+          ],
+          nativeOutput,
+        );
+      } finally {
+        rmSync(emissionTest, { force: true });
+      }
+    } else {
+      const findSymbol = (regex) => {
+        for (const entry of readdirSync(purescriptDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const file = join(purescriptDir, entry.name, "0_gopurs_package.go");
+          if (!existsSync(file)) continue;
+          const match = readFileSync(file, "utf8").match(regex);
+          if (match) return { pkg: `gopurs/output/purescript/${entry.name}`, match };
+        }
+        return null;
+      };
+      const aff = findSymbol(/\btype AffFn\s*=/);
+      const setEmpty = findSymbol(/\bfunc (Get_Data_Set_empty)\(/);
+      const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff)\(/);
+      const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
+      const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_withEmitter(?:__\d+)?)\(/);
+      const payloadType = findSymbol(/\btype (GRec_Gopurs_Emission_\d+) = struct\{\s*P_backendMod\b/);
+      if (!aff || !setEmpty || !forkAff || !createEmit || !withEmit) {
+        throw new Error("Bootstrap split packages are missing required Gopurs.Emission / Effect.Aff symbols");
+      }
+      const probeDir = mkdtempSync(join(workspaces, "emission-native-probe-"));
+      try {
+        const upstreamMod = existsSync(join(nativeOutput, "go.mod"))
+          ? readFileSync(join(nativeOutput, "go.mod"), "utf8")
+          : "";
+        const extraRequires = upstreamMod
+          .split("\n")
+          .filter((line) => /^\s*require\s+/.test(line))
+          .join("\n");
+        writeFileSync(
+          join(probeDir, "go.mod"),
+          `module emissionprobe\n\ngo 1.22\n\nrequire gopurs/output v0.0.0\n${extraRequires}\nreplace gopurs/output => ${JSON.stringify(nativeOutput)}\n`,
+        );
+        if (existsSync(join(nativeOutput, "go.sum"))) {
+          writeFileSync(join(probeDir, "go.sum"), readFileSync(join(nativeOutput, "go.sum")));
+        }
+        const testSource = readFileSync(join(root, "tools/emission-native_test.go"), "utf8").replace(
+          /^package purescript\b/m,
+          "package emissionprobe",
+        );
+        writeFileSync(join(probeDir, "emission_native_test.go"), testSource);
+        const createName = createEmit.match[1];
+        const withName = withEmit.match[1];
+        const forkName = forkAff.match[1];
+        const monoPayload = !createName.startsWith("Get_") && payloadType;
+        const payloadId = monoPayload ? payloadType.match[1].replace("GRec_", "") : "";
+        const wrapEntry = monoPayload
+          ? `func wrapEntry(entry rt.Value) rt.Value {
+\tvar payload payloadpkg.GRec_${payloadId}
+\tpayload.P_coreFnModule.P_name = strconv.FormatInt(rt.RecordGet(entry, "value").IntVal, 10)
+\treturn rt.RecordDict3("imports", "name", "value", rt.RecordGet(entry, "imports"), rt.RecordGet(entry, "name"), payloadpkg.BoxRec_${payloadId}(payload))
+}
+func wrapEmit(emit rt.Value) rt.Value {
+\treturn rt.Func(func(batch rt.Value) rt.Value {
+\t\tn := rt.ArrayLength(batch)
+\t\titems := make([]rt.Value, n)
+\t\tfor i := 0; i < n; i++ {
+\t\t\tid, _ := strconv.ParseInt(payloadpkg.UnboxRec_${payloadId}(rt.ArrayAccess(batch, i)).P_coreFnModule.P_name, 10, 64)
+\t\t\titems[i] = rt.Int(id)
+\t\t}
+\t\treturn rt.Apply(emit, rt.Array(items))
+\t})
+}
+func wrapEmitter(eff rt.Value) rt.Value {
+\treturn rt.Func(func(u rt.Value) rt.Value {
+\t\tem := rt.Apply(eff, u)
+\t\trawEnqueue := rt.RecordGet(em, "enqueue")
+\t\treturn rt.RecordDict3("cancel", "enqueue", "finish",
+\t\t\trt.RecordGet(em, "cancel"),
+\t\t\trt.Func(func(entry rt.Value) rt.Value { return rt.Apply(rawEnqueue, wrapEntry(entry)) }),
+\t\t\trt.RecordGet(em, "finish"))
+\t})
+}`
+          : "";
+        const createBody = createName.startsWith("Get_")
+          ? `return createpkg.${createName}()`
+          : monoPayload
+            ? `return rt.Func2(func(jobs, emit rt.Value) rt.Value { return wrapEmitter(createpkg.${createName}(jobs.IntVal, wrapEmit(emit))) })`
+            : `return rt.Func2(func(jobs, emit rt.Value) rt.Value { return createpkg.${createName}(jobs.IntVal, emit) })`;
+        const withBody = withName.startsWith("Get_")
+          ? `return withpkg.${withName}()`
+          : monoPayload
+            ? `return rt.Func3(func(opts, emit, prod rt.Value) rt.Value {
+\twrappedProd := rt.Func(func(rawEnqueue rt.Value) rt.Value {
+\t\treturn rt.Apply(prod, rt.Func(func(entry rt.Value) rt.Value { return rt.Apply(rawEnqueue, wrapEntry(entry)) }))
+\t})
+\treturn withpkg.${withName}(struct{ P_jobs int64; P_pipelined bool }{P_jobs: rt.RecordGet(opts, "jobs").IntVal, P_pipelined: rt.RecordGet(opts, "pipelined").IntVal != 0}, wrapEmit(emit), wrappedProd)
+})`
+            : `return rt.Func3(func(opts, emit, prod rt.Value) rt.Value { return withpkg.${withName}(struct{ P_jobs int64; P_pipelined bool }{P_jobs: rt.RecordGet(opts, "jobs").IntVal, P_pipelined: rt.RecordGet(opts, "pipelined").IntVal != 0}, emit, prod) })`;
+        const forkBody = forkName.startsWith("Get_")
+          ? `return forkpkg.${forkName}()`
+          : `return rt.Func(forkpkg.${forkName})`;
+        writeFileSync(
+          join(probeDir, "shims_test.go"),
+          `package emissionprobe
+import (
+\t"context"
+\t"fmt"
+${monoPayload ? '\t"strconv"\n' : ""}\taffpkg "${aff.pkg}"
+\tcreatepkg "${createEmit.pkg}"
+\tforkpkg "${forkAff.pkg}"
+${monoPayload ? `\tpayloadpkg "${payloadType.pkg}"\n` : ""}\tsetpkg "${setEmpty.pkg}"
+\twithpkg "${withEmit.pkg}"
+\trt "gopurs/output/gopurs_runtime"
+)
+type AffFn = affpkg.AffFn
+${wrapEntry}
+func Get_Data_Set_empty() rt.Value { return setpkg.Get_Data_Set_empty() }
+func Get_Effect_Aff_forkAff() rt.Value { ${forkBody} }
+func Get_Gopurs_Emission_createPipelinedEmitter() rt.Value { ${createBody} }
+func Get_Gopurs_Emission_withEmitter() rt.Value { ${withBody} }
+func runAffSync(aff AffFn, ctx context.Context) (result any, failure error) {
+\tdefer func() {
+\t\tif recovered := recover(); recovered != nil {
+\t\t\tresult = nil
+\t\t\tif err, ok := recovered.(error); ok { failure = err } else { failure = fmt.Errorf("%v", recovered) }
+\t\t}
+\t}()
+\tcurrent := aff
+\tvar stack []func(any) AffFn
+\tfor {
+\t\tval, err := current(ctx)
+\t\tif err != nil { return nil, err }
+\t\tif node, ok := val.(affpkg.AffBindNode); ok {
+\t\t\tstack = append(stack, node.K)
+\t\t\tcurrent = node.Aff.(AffFn)
+\t\t} else if len(stack) > 0 {
+\t\t\tk := stack[len(stack)-1]
+\t\t\tstack = stack[:len(stack)-1]
+\t\t\tcurrent = k(val)
+\t\t} else { return val, nil }
+\t}
+}
+`,
+        );
+        await runSingle(
+          emissionGateName,
+          "go",
+          [
+            "test",
+            "-race",
+            `-gcflags=${createEmit.pkg}=-N -l`,
+            "-count=1",
+            "-run",
+            "^TestPipelineNative",
+            "-timeout",
+            "30s",
+            ".",
+          ],
+          probeDir,
+        );
+      } finally {
+        rmSync(probeDir, { recursive: true, force: true });
+      }
     }
     const modules = moduleInventory(root);
     verifyModuleInputs(root, modules);

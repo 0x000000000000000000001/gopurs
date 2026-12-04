@@ -184,7 +184,7 @@ import r "gopurs/output/gopurs_runtime"
 func Position() r.Value {return r.RecordDict2("line", "column", r.Int(1), r.Int(2))}
 `;
     const sharedShapes = shareRecordShapesImpl('probe')(recordSource)();
-    assert.match(sharedShapes, /r\.RecordShape2\(&GopursRecordKeys_/);
+    assert.match(sharedShapes, /r\.RecordShape2\(GopursRecordKeys_/);
     assert.doesNotMatch(sharedShapes, /r\.RecordDict2/);
     for (const executable of ['bind', 'bind-rust']) {
         const result = run(directory, join(directory, executable), ['shapes'], recordSource);

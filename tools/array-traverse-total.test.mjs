@@ -31,9 +31,11 @@ const rejected = body => assert.equal(totalIntegerMaybe([2])(body), false);
 test('total Maybe proof admits constructors, total primitive arithmetic and evaluated captures', () => {
     accepted(just(int(7))); accepted(nothing); accepted(just(local(2)));
     accepted(just(add(local(2), local(3, C.Int.value))));
-    for (const operation of [S.OpAdd, S.OpSubtract, S.OpMultiply]) {
+    for (const operation of [S.OpAdd, S.OpSubtract, S.OpMultiply, S.OpDivide, S.OpMod]) {
         accepted(just(binary(new S.OpIntNum(operation.value), local(2), int(-2147483648))));
     }
+    accepted(just(binary(new S.OpIntNum(S.OpDivide.value), int(1), int(0))));
+    accepted(just(binary(new S.OpIntNum(S.OpMod.value), int(1), int(0))));
     for (const operation of [S.OpIntNegate, S.OpIntBitNot]) accepted(just(unary(operation.value, local(2))));
     const selected = choose(eq(local(2), local(3, C.Int.value)), nothing, just(add(local(2), int(1))));
     accepted(selected);
@@ -43,10 +45,9 @@ test('total Maybe proof admits constructors, total primitive arithmetic and eval
 
 test('total Maybe proof rejects partial or unknown work even under an unreachable branch', () => {
     const unknown = e(new S.App(e(new S.Var(qualified('Foreign', 'run'))), [local(2)]));
-    const divide = binary(new S.OpIntNum(S.OpDivide.value), int(1), int(0));
-    const mod = binary(new S.OpIntNum(S.OpMod.value), int(1), int(0));
     const arrayIndex = binary(S.OpArrayIndex.value, local(3), int(0));
-    for (const partial of [unknown, divide, mod, arrayIndex, local(99), local(3, C.String.value)]) {
+    const fail = e(new S.Fail('partial'));
+    for (const partial of [unknown, arrayIndex, fail, local(99), local(3, C.String.value)]) {
         rejected(just(partial));
         rejected(choose(bool(true), nothing, just(partial)));
         rejected(choose(eq(partial, int(0)), nothing, just(int(1))));
@@ -66,7 +67,7 @@ test('total path requires full application, exact TAST callback type and a nonre
     const check = (context, supplied) => assert.deepEqual(emit(neverTranslate)(context)(0)(false)(0)(supplied), Nothing.value);
     check({ recVars: [] }, [callback]);
     check({ recVars: ['recursiveValue'] }, [callback, array]);
-    check({ recVars: [] }, [typed(new C.Func([C.Any.value], maybeInt), callback.value1.value1), array]);
+    check({ recVars: [] }, [typed(new C.Func([C.Any.value], maybeInt), callback.value1.value1), local(3, new C.Array(C.Any.value))]);
     check({ recVars: [] }, [typed(new C.Func([C.Int.value], C.Int.value), callback.value1.value1), array]);
     check({ recVars: [] }, [typed(new C.Func([C.Int.value], maybeInt), local(4)), array]);
 });

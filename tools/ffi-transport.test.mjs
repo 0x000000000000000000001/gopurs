@@ -63,7 +63,7 @@ test('generated optimization and record shape sharing preserve programs larger t
         for (const operation of [api.shareRecordShapesImpl, api.optimizeGeneratedSourceImpl]) {
             const result = operation('transport')(source)();
             assert.ok(result.includes(comment), 'source bytes were truncated or altered');
-            assert.match(result, /r\\.RecordShape2\\(&GopursRecordKeys_/);
+            assert.match(result, /r\\.RecordShape2\\(GopursRecordKeys_/);
             assert.doesNotMatch(result, /r\\.RecordDict2/);
         }
     `);

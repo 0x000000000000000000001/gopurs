@@ -793,12 +793,16 @@ recognizeProducer producer = case unwrapTcoExpr producer of
         else if target.mbMod == Just (ModuleName "Data.Functor") && target.name == "arrayMap" then do
           guard (Array.length arguments == 2)
           callback <- Array.head arguments
-          signature <- extractFuncType callback
-          guard (signature.fArgs == [ Int ] && signature.fRet == Int && closedPrimitiveCallback 1 (neutral callback))
+          input <- Array.index arguments 1
           case unwrapTcoExpr callback of
             Abs parameters body -> do
               let grouped = collectCurriedAbs parameters body
-              guard (NEA.length grouped.args == 1 && readOnlyScalar (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
+              guard (NEA.length grouped.args == 1)
+              let
+                typedOk = case extractFuncType callback of
+                  Just signature -> signature.fArgs == [ Int ] && signature.fRet == Int
+                  Nothing -> compatibleIntArray input && getExprType grouped.body == Int
+              guard (typedOk && closedPrimitiveCallback 1 (neutral callback) && readOnlyScalar (map (\(Tuple _ level) -> level) (NEA.toArray grouped.args)) grouped.body)
               pure (MapPlan arguments)
             _ -> Nothing
         else if target.mbMod == Just (ModuleName "Data.Array") && target.name == "filter" then do

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -51,7 +51,9 @@ test('Go Show Number matches the JavaScript Prelude across binary64 boundaries',
     t.diagnostic(`${count} binary64 values compared with the actual JS FFI`);
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-number-show-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
-    writeFileSync(join(directory, 'go.mod'), 'module number-show\n\ngo 1.22\n');
+    mkdirSync(join(directory, 'gopurs_runtime'));
+    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(new URL('../runtime/runtime.go', import.meta.url)));
     writeFileSync(join(directory, 'show.go'), 'package show\n' + readFileSync(new URL('../../gopurs-prelude/src/Data/Show.go', import.meta.url), 'utf8'));
     writeFileSync(join(directory, 'cases.json'), JSON.stringify(cases));
     writeFileSync(join(directory, 'show_test.go'), `package show

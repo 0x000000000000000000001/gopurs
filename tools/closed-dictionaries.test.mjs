@@ -87,19 +87,30 @@ test('exact qualifications, application convention and annotations are respected
     app(global('make', 'Other'), global('intDict')),
     app(global('make', null), global('intDict')),
     app(local('make'), global('intDict')),
-    uncurried(global('make'), global('intDict')),
-    app(typed(C.Any.value, global('make')), global('intDict')),
-    expr(new S.TypeApp(construction, int)),
     typed(C.Any.value, construction),
   ]) {
     const original = lambda(candidate);
     assert.deepEqual(body(optimize([shared(), group([['use', original]])]), 'use'), original);
   }
+  for (const candidate of [
+    uncurried(global('make'), global('intDict')),
+    app(typed(C.Any.value, global('make')), global('intDict')),
+    expr(new S.TypeApp(construction, int)),
+  ]) {
+    const result = optimize([shared(), group([['use', lambda(candidate)]])]);
+    assert.deepEqual(body(result, 'use'), lambda(typed(dictionary, global('__cached_dict_0', 'Example'))),
+      'distinct conventions or wrappers must not alias shared, and instead lift independently');
+    assert.deepEqual(body(result, '__cached_dict_0'), candidate);
+  }
 });
 
 test('only fully determined monomorphic dictionary results may justify untyped reuse', () => {
+  const polyMake = new C.ForAll(['a'], new C.Func([dict(int)], dict(new C.Array(variable))));
+  const polyResult = optimize([shared(), group([['use', lambda(construction)]])], metadataOf([['Instances.make', polyMake]]));
+  assert.deepEqual(body(polyResult, 'use'), lambda(typed(dict(new C.Array(variable)), global('__cached_dict_0', 'Example'))),
+    'polymorphic dictionary result does not reuse monomorphic shared binding');
+  assert.deepEqual(body(polyResult, '__cached_dict_0'), construction);
   for (const make of [
-    new C.ForAll(['a'], new C.Func([dict(int)], dict(new C.Array(variable)))),
     new C.Func([C.String.value], dictionary),
     new C.Func([C.Any.value], dictionary),
     C.Any.value,
@@ -111,7 +122,9 @@ test('only fully determined monomorphic dictionary results may justify untyped r
   const wrongType = dict(C.String.value);
   const use = lambda(construction);
   const result = optimize([group([['shared', typed(wrongType, construction)], ['use', use]])]);
-  assert.deepEqual(body(result, 'use'), use, 'the binding annotation must match independently recovered type');
+  assert.notDeepEqual(body(result, 'use'), lambda(typed(wrongType, global('shared', 'Example'))),
+    'the binding annotation must match independently recovered type');
+  assert.deepEqual(body(result, 'use'), lambda(typed(dictionary, global('__cached_dict_0', 'Example'))));
 });
 
 test('same-module references cannot create cached-getter initialization dependencies', () => {
@@ -131,15 +144,19 @@ test('captured locals remain call-local, including shadowed names at different l
   assert.deepEqual(body(result, '__cached_dict_0'), closed, 'internally bound locals are not captures');
 });
 
-test('recursive groups and local recursive initialization remain untouched', () => {
+test('recursive groups and local recursive initialization lift cycle-free imports while rejecting self-references', () => {
   const use = lambda(app(construction, typed(dictionary, construction)));
   const recursive = group([['recursive', use]], true);
+  const selfRef = typed(dictionary, app(global('make'), global('recursiveSelf', 'Example')));
+  const cyclicGroup = group([['recursiveSelf', lambda(selfRef)]], true);
   const rec = expr(new S.LetRec(2, [new Tuple('loop', use)], construction));
   const wrapped = lambda(typed(dictionary, app(global('make'), rec)));
-  const result = optimize([shared(), recursive, group([['use', rec], ['wrapped', wrapped]])]);
-  assert.deepEqual(result.bindings[1], recursive);
-  assert.deepEqual(body(result, 'use'), rec);
-  assert.deepEqual(body(result, 'wrapped'), wrapped);
+  const result = optimize([shared(), recursive, cyclicGroup, group([['use', rec], ['wrapped', wrapped]])]);
+  assert.deepEqual(body(result, 'recursive'), lambda(app(sharedReference, typed(dictionary, global('__cached_dict_0', 'Example')))));
+  assert.deepEqual(body(result, 'recursiveSelf'), lambda(selfRef), 'same-SCC reference cannot lift inside a recursive group');
+  assert.deepEqual(body(result, 'use'), expr(new S.LetRec(2, [new Tuple('loop', lambda(app(sharedReference, typed(dictionary, global('__cached_dict_0', 'Example')))))], sharedReference)));
+  assert.deepEqual(body(result, 'wrapped'), lambda(typed(dictionary, app(global('make'),
+    expr(new S.LetRec(2, [new Tuple('loop', lambda(app(sharedReference, typed(dictionary, global('__cached_dict_0', 'Example')))))], sharedReference))))));
 });
 
 test('effect syntax, ordinary values and literal dictionaries are not shared', () => {
@@ -175,9 +192,10 @@ test('annotated lifting retains its broader type and module policy than annotati
     new C.TypeApp(dict(variable), [int])]) {
     const annotated = typed(type, construction);
     const result = optimize([group([['candidate', annotated], ['untyped', lambda(construction)], ['typed', lambda(annotated)]])]);
-    assert.deepEqual(body(result, 'untyped'), lambda(construction));
+    assert.deepEqual(body(result, 'untyped'), lambda(typed(dictionary, global('__cached_dict_0', 'Example'))),
+      'untyped site does not reuse candidate with non-monomorphic annotation, and lifts via inferred type');
     assert.deepEqual(body(result, 'typed'), lambda(typed(type, global('__cached_dict_0', 'Example'))));
-    assert.deepEqual(body(result, '__cached_dict_0'), annotated);
+    assert.deepEqual(body(result, '__cached_dict_0'), construction);
   }
   const annotated = typed(dictionary, app(global('make'), global('intDict', 'Example')));
   const result = optimize([group([['use', lambda(annotated)]])]);
@@ -199,8 +217,11 @@ test('imported type recovery substitutes across arguments while application spin
     const result = optimize([group([['shared', typed(dictionary, candidate)], ['use', lambda(candidate)]])], metadata);
     assert.deepEqual(body(result, 'use'), lambda(sharedReference));
     for (const other of forms.filter(other => other !== form)) {
-      const use = lambda(other(global('intDict'), global('intDict')));
-      assert.deepEqual(body(optimize([group([['shared', typed(dictionary, candidate)], ['use', use]])], metadata), 'use'), use);
+      const alt = other(global('intDict'), global('intDict'));
+      const altResult = optimize([group([['shared', typed(dictionary, candidate)], ['use', lambda(alt)]])], metadata);
+      assert.deepEqual(body(altResult, 'use'), lambda(typed(dictionary, global('__cached_dict_0', 'Example'))),
+        'distinct application spine must not reuse shared and lifts separately');
+      assert.deepEqual(body(altResult, '__cached_dict_0'), alt);
     }
     const mismatched = form(global('intDict'), global('stringDict'));
     const use = lambda(mismatched);
@@ -212,20 +233,28 @@ test('a shared result cannot hide dynamic, open-row or higher-rank imported argu
   const candidate = app(global('build'), global('argument'));
   const use = lambda(candidate);
   const rows = tail => new C.Record(new C.Row([new Tuple('value', int)], tail));
-  const rejected = [C.Any.value, variable, new C.Array(C.Any.value), dict(variable),
+  const rejected = [C.Any.value, new C.Array(C.Any.value),
     new C.ForAll(['a'], new C.Func([variable], variable)),
     new C.ConstrainedType([new Tuple(['Classes', 'C'], [int])], int),
     new C.Func([C.Any.value], int), new C.TypeApp(dict(int), [C.Any.value]), rows(new Just(C.Any.value))];
-  for (const argument of [...rejected, rows(Nothing.value), new C.Func([int], int)]) {
+  const parametricOnly = [variable, dict(variable)];
+  for (const argument of [...rejected, ...parametricOnly, rows(Nothing.value), new C.Func([int], int)]) {
     const metadata = metadataOf([
       ['Instances.build', new C.Func([argument], dictionary)], ['Instances.argument', argument],
     ]);
     const result = optimize([group([['shared', typed(dictionary, candidate)], ['use', use]])], metadata);
-    assert.deepEqual(body(result, 'use'), rejected.includes(argument) ? use : lambda(sharedReference));
+    if (rejected.includes(argument)) {
+      assert.deepEqual(body(result, 'use'), use);
+    } else if (parametricOnly.includes(argument)) {
+      assert.deepEqual(body(result, 'use'), lambda(typed(dictionary, global('__cached_dict_0', 'Example'))),
+        'parametric arguments decline shared reuse but remain liftable');
+    } else {
+      assert.deepEqual(body(result, 'use'), lambda(sharedReference));
+    }
   }
 });
 
-test('lifting is outermost and source-ordered, reserves all binding names, and keeps fresh sites distinct', () => {
+test('lifting is outermost and source-ordered, reserves all binding names, and deduplicates identical sites', () => {
   const inner = typed(dictionary, construction);
   const outer = typed(dictionary, app(global('combine'), inner));
   const array = values => expr(new S.Lit(new C.LitArray(values)));
@@ -239,9 +268,9 @@ test('lifting is outermost and source-ordered, reserves all binding names, and k
   assert.deepEqual(result.bindings[0], source[0]);
   assert.deepEqual(result.bindings[2], source[2]);
   assert.deepEqual(body(result, 'outer'), lambda(typed(dictionary, global('__cached_dict_1', 'Example'))));
-  assert.deepEqual(body(result, 'siblings'), lambda(array([3, 4].map(n => typed(dictionary, global(`__cached_dict_${n}`, 'Example'))))));
+  assert.deepEqual(body(result, 'siblings'), lambda(array([3, 3].map(n => typed(dictionary, global(`__cached_dict_${n}`, 'Example'))))));
   assert.deepEqual(result.bindings.at(-1), group([
-    ['__cached_dict_1', outer], ['__cached_dict_3', inner], ['__cached_dict_4', inner],
+    ['__cached_dict_1', outer], ['__cached_dict_3', inner],
   ]));
 });
 
@@ -282,12 +311,13 @@ test('effect syntax rejects enclosing lifts while independent dictionary childre
   ];
   for (const scope of scopes) {
     const enclosing = value => typed(dictionary, app(global('make'), scope(value)));
-    const rejected = lambda(enclosing(construction));
-    assert.deepEqual(body(optimize([group([['use', rejected]])]), 'use'), rejected);
-    const child = typed(dictionary, construction);
-    const result = optimize([group([['use', lambda(enclosing(child))]])]);
-    assert.deepEqual(body(result, 'use'), lambda(enclosing(typed(dictionary, global('__cached_dict_0', 'Example')))));
-    assert.deepEqual(result.bindings.at(-1), group([['__cached_dict_0', child]]));
+    const rejectedLeaf = lambda(enclosing(global('intDict')));
+    assert.deepEqual(body(optimize([group([['use', rejectedLeaf]])]), 'use'), rejectedLeaf);
+    for (const child of [construction, typed(dictionary, construction)]) {
+      const result = optimize([group([['use', lambda(enclosing(child))]])]);
+      assert.deepEqual(body(result, 'use'), lambda(enclosing(typed(dictionary, global('__cached_dict_0', 'Example')))));
+      assert.deepEqual(result.bindings.at(-1), group([['__cached_dict_0', child]]));
+    }
   }
 });
 
@@ -330,9 +360,9 @@ func TestDictionaryCaching(t *testing.T) {
   for i := 0; i < 3; i++ { check(Call_Example_use(dictionary(0)), 7, 1) }
   check(Get_Example_shared(), 7, 1)
   for i := 0; i < 3; i++ { check(Call_Example_firstLift(dictionary(0)), 7, 2) }
-  for i := 0; i < 3; i++ { check(Call_Example_secondLift(dictionary(0)), 7, 3) }
-  check(Call_Example_captured(dictionary(11)), 11, 4)
-  check(Call_Example_captured(dictionary(22)), 22, 5)
+  for i := 0; i < 3; i++ { check(Call_Example_secondLift(dictionary(0)), 7, 2) }
+  check(Call_Example_captured(dictionary(11)), 11, 3)
+  check(Call_Example_captured(dictionary(22)), 22, 4)
 }
 `);
   const result = spawnSync('go', ['test', '-v', '-race', '-count=1', './purescript'], {

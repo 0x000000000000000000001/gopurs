@@ -2,135 +2,81 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
 
-var cache_Main_Tuple gopurs_runtime.Value
-var once_Main_Tuple sync.Once
-
+//go:noinline
 func Get_Main_Tuple() gopurs_runtime.Value {
-	once_Main_Tuple.Do(func() {
-		cache_Main_Tuple = gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, value0, value1}))}
-			})
+	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func(func(value1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, value0, value1}))}
 		})
 	})
-	return cache_Main_Tuple
 }
-
-var cache_Main_Tuple__158284501 gopurs_runtime.Value
-var once_Main_Tuple__158284501 sync.Once
 
 func Get_Main_Tuple__158284501() gopurs_runtime.Value {
-	once_Main_Tuple__158284501.Do(func() {
-		cache_Main_Tuple__158284501 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_2291988990_1152654068(Call_Main_Tuple__158284501(Rebox_Main_1152654068_4045719060(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](__eta_norm_1_0_box)), __eta_norm_0_1_box.IntVal)))}
-		})
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_2291988990_1152654068(Call_Main_Tuple__158284501(Rebox_Main_1152654068_4045719060(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](__eta_norm_1_0_box)), __eta_norm_0_1_box.IntVal)))}
 	})
-	return cache_Main_Tuple__158284501
 }
-
-var cache_Main_Tuple__3273409525 gopurs_runtime.Value
-var once_Main_Tuple__3273409525 sync.Once
 
 func Get_Main_Tuple__3273409525() gopurs_runtime.Value {
-	once_Main_Tuple__3273409525.Do(func() {
-		cache_Main_Tuple__3273409525 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_4045719060_1152654068(Call_Main_Tuple__3273409525(__eta_norm_1_0_box.IntVal, __eta_norm_0_1_box.IntVal)))}
-		})
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_4045719060_1152654068(Call_Main_Tuple__3273409525(__eta_norm_1_0_box.IntVal, __eta_norm_0_1_box.IntVal)))}
 	})
-	return cache_Main_Tuple__3273409525
 }
-
-var cache_Main_Tuple__1512896373 gopurs_runtime.Value
-var once_Main_Tuple__1512896373 sync.Once
 
 func Get_Main_Tuple__1512896373() gopurs_runtime.Value {
-	once_Main_Tuple__1512896373.Do(func() {
-		cache_Main_Tuple__1512896373 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_2590881780_1152654068(Call_Main_Tuple__1512896373(__eta_norm_1_0_box.StrVal(), __eta_norm_0_1_box.StrVal())))}
-		})
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_2590881780_1152654068(Call_Main_Tuple__1512896373(__eta_norm_1_0_box.StrVal(), __eta_norm_0_1_box.StrVal())))}
 	})
-	return cache_Main_Tuple__1512896373
 }
 
-var cache_Main_test5 gopurs_runtime.Value
-var once_Main_test5 sync.Once
+var cache_Main_test5 gopurs_runtime.Value = gopurs_runtime.Int(int64(8))
 
 func Get_Main_test5() gopurs_runtime.Value {
-	once_Main_test5.Do(func() {
-		cache_Main_test5 = gopurs_runtime.Int(int64(8))
-	})
 	return cache_Main_test5
 }
 
-var cache_Main_test4 gopurs_runtime.Value
-var once_Main_test4 sync.Once
+var cache_Main_test4 gopurs_runtime.Value = gopurs_runtime.Int(int64(7))
 
 func Get_Main_test4() gopurs_runtime.Value {
-	once_Main_test4.Do(func() {
-		cache_Main_test4 = gopurs_runtime.Int(int64(7))
-	})
 	return cache_Main_test4
 }
 
-var cache_Main_test3 gopurs_runtime.Value
-var once_Main_test3 sync.Once
-
 func Get_Main_test3() gopurs_runtime.Value {
-	once_Main_test3.Do(func() {
-		cache_Main_test3 = gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_test3(Rebox_Main_1152654068_4242115998(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box))))
-		})
+	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_test3(Rebox_Main_1152654068_4242115998(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box))))
 	})
-	return cache_Main_test3
 }
 
-var cache_Main_test2 gopurs_runtime.Value
-var once_Main_test2 sync.Once
+var cache_Main_test2 gopurs_runtime.Value = gopurs_runtime.Int(int64(3))
 
 func Get_Main_test2() gopurs_runtime.Value {
-	once_Main_test2.Do(func() {
-		cache_Main_test2 = gopurs_runtime.Int(int64(3))
-	})
 	return cache_Main_test2
 }
 
-var cache_Main_test1 gopurs_runtime.Value
-var once_Main_test1 sync.Once
+var cache_Main_test1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("", 0)
 
 func Get_Main_test1() gopurs_runtime.Value {
-	once_Main_test1.Do(func() {
-		cache_Main_test1 = gopurs_runtime.Str("")
-	})
 	return cache_Main_test1
 }
 
-var cache_Main_main gopurs_runtime.Value
-var once_Main_main sync.Once
-
 func Get_Main_main() gopurs_runtime.Value {
-	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			// TAST (Let): __local_var_0_0 shape=App(Var) bindingType=Any
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true))
-			_ = __local_var_0_0
-			__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-			_ = __local_var_1_1
-			__local_var_2_2 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_2_2
-			__local_var_3_3 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Main_test3(Rebox_Main_2291988990_4242115998((&Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64]{1, (&Constructor_Main_Tuple[int64, int64]{1, int64(5), int64(10)}), int64(15)})))) == (int64(5)))), gopurs_runtime.Value{})
-			_ = __local_var_3_3
-			__local_var_4_4 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_4_4
-			__local_var_5_5 := gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
-			_ = __local_var_5_5
-			return gopurs_runtime.Apply(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str("Done")), gopurs_runtime.Value{})
-		})
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true))
+		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = __local_var_1_1
+		__local_var_2_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_2_2
+		__local_var_3_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Main_test3((&Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]{1, (&Constructor_Main_Tuple[int64, gopurs_runtime.Value]{1, int64(5), gopurs_runtime.Int(int64(10))}), gopurs_runtime.Int(int64(15))}))) == (int64(5))), gopurs_runtime.Value{})
+		_ = __local_var_3_3
+		__local_var_4_4 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_4_4
+		__local_var_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = __local_var_5_5
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-	return cache_Main_main
 }
 
 type Constructor_Main_Tuple[T_a any, T_b any] struct {
@@ -139,51 +85,19 @@ type Constructor_Main_Tuple[T_a any, T_b any] struct {
 	V1 T_b
 }
 
-func Call_Main_Tuple__158284501(__eta_norm_1_0_loop *Constructor_Main_Tuple[int64, int64], __eta_norm_0_1_loop int64) *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64] {
-Tuple__158284501:
-	for {
-		if false {
-			continue Tuple__158284501
-		}
-		var __eta_norm_1_0 *Constructor_Main_Tuple[int64, int64] = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_1 int64 = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		return (&Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64]{1, __eta_norm_1_0, __eta_norm_0_1})
-	}
+func Call_Main_Tuple__158284501(__eta_norm_1_0 *Constructor_Main_Tuple[int64, int64], __eta_norm_0_1 int64) *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64] {
+	return (&Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64]{1, __eta_norm_1_0, __eta_norm_0_1})
 }
 
-func Call_Main_Tuple__3273409525(__eta_norm_1_0_loop int64, __eta_norm_0_1_loop int64) *Constructor_Main_Tuple[int64, int64] {
-Tuple__3273409525:
-	for {
-		if false {
-			continue Tuple__3273409525
-		}
-		var __eta_norm_1_0 int64 = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_1 int64 = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		return (&Constructor_Main_Tuple[int64, int64]{1, __eta_norm_1_0, __eta_norm_0_1})
-	}
+func Call_Main_Tuple__3273409525(__eta_norm_1_0 int64, __eta_norm_0_1 int64) *Constructor_Main_Tuple[int64, int64] {
+	return (&Constructor_Main_Tuple[int64, int64]{1, __eta_norm_1_0, __eta_norm_0_1})
 }
 
-func Call_Main_Tuple__1512896373(__eta_norm_1_0_loop string, __eta_norm_0_1_loop string) *Constructor_Main_Tuple[string, string] {
-Tuple__1512896373:
-	for {
-		if false {
-			continue Tuple__1512896373
-		}
-		var __eta_norm_1_0 string = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_1 string = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		return (&Constructor_Main_Tuple[string, string]{1, __eta_norm_1_0, __eta_norm_0_1})
-	}
+func Call_Main_Tuple__1512896373(__eta_norm_1_0 string, __eta_norm_0_1 string) *Constructor_Main_Tuple[string, string] {
+	return (&Constructor_Main_Tuple[string, string]{1, __eta_norm_1_0, __eta_norm_0_1})
 }
 
-func Call_Main_test3(v_0_loop *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]) int64 {
-	var v_0 *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value] = v_0_loop
-	_ = v_0
+func Call_Main_test3(v_0 *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]) int64 {
 	return ((v_0).V0).V0
 }
 
@@ -227,16 +141,6 @@ func Rebox_Main_2291988990_1152654068(in *Constructor_Main_Tuple[*Constructor_Ma
 	return out
 }
 
-func Rebox_Main_2291988990_4242115998(in *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, int64], int64]) *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]{}
-	out.V0 = Rebox_Main_4045719060_813227567(in.V0)
-	out.V1 = gopurs_runtime.Int(in.V1)
-	return out
-}
-
 func Rebox_Main_2590881780_1152654068(in *Constructor_Main_Tuple[string, string]) *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
 	if in == nil {
 		return nil
@@ -253,16 +157,6 @@ func Rebox_Main_4045719060_1152654068(in *Constructor_Main_Tuple[int64, int64]) 
 	}
 	out := &Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{}
 	out.V0 = gopurs_runtime.Int(in.V0)
-	out.V1 = gopurs_runtime.Int(in.V1)
-	return out
-}
-
-func Rebox_Main_4045719060_813227567(in *Constructor_Main_Tuple[int64, int64]) *Constructor_Main_Tuple[int64, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[int64, gopurs_runtime.Value]{}
-	out.V0 = in.V0
 	out.V1 = gopurs_runtime.Int(in.V1)
 	return out
 }

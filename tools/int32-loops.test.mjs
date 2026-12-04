@@ -304,10 +304,10 @@ test('Int32Loops scalarizes nested native records, preserves simultaneous update
     ];
     const deepCode = printGoExpr(loop('again')(deepParams)(deepTy)(deepStmts));
     assert.match(deepCode, /\(uint64\(remaining_loop\)\) <= \(2147483647\)/);
-    assert.match(deepCode, /r_rf_0_loop := int32\(r_loop\.a\)/);
-    assert.match(deepCode, /r_rf_3_loop := int32\(r_loop\.b\.d\.f\)/);
+    assert.match(deepCode, /r_rf_0_loop := int32\(r_loop\.P_a\)/);
+    assert.match(deepCode, /r_rf_3_loop := int32\(r_loop\.P_b\.P_d\.P_f\)/);
     assert.match(deepCode, /int32\(\(uint32\(remaining\)\) % \(uint32\(5\)\)\)/);
-    assert.doesNotMatch(deepCode.split('} else {')[0], /clone :=/, 'nested record updates must be scalarized in fast path');
+    assert.doesNotMatch(deepCode.split('}()\n}')[0], /clone :=/, 'nested record updates must be scalarized in fast path');
 
     // Simultaneous cross-field swap + untouched wide int64 leaf + String leaf.
     const mixTy = new Go.TypeRecord([
@@ -327,8 +327,8 @@ test('Int32Loops scalarizes nested native records, preserves simultaneous update
         again,
     ];
     const mixCode = printGoExpr(loop('again')(mixParams)(mixTy)(mixStmts));
-    assert.match(mixCode, /r_rf_0_loop := int32\(r_loop\.x\)/);
-    assert.match(mixCode, /r_rf_1_loop := int32\(r_loop\.y\)/);
+    assert.match(mixCode, /r_rf_0_loop := int32\(r_loop\.P_x\)/);
+    assert.match(mixCode, /r_rf_1_loop := int32\(r_loop\.P_y\)/);
     assert.doesNotMatch(mixCode, /r_rf_3_loop := int32/, 'untouched Int64 leaf must not add an int32 guard');
     assert.match(mixCode, /int32\(\(uint32\(remaining\)\) \/ \(uint32\(3\)\)\)/);
 

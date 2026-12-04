@@ -29,7 +29,7 @@ const metadata = withReboxFields({
   classDeclsFields: emptyMap, globalTypes: emptyMap, globalFunctions: emptyMap,
 });
 const nativeType = exprTypeToGoType(metadata.sharedRecords)(metadata.pointerAdtPaths)(emptySet)(emptySet)('MaybeArrays')(sourceType);
-const state = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
+const state = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
 const prepare = (name, type = sourceType, expected = new Just(nativeType)) =>
   Adt.prepareSaturatedAs(metadata)('MaybeArrays')(new Just('Data.Maybe'))(name)(type)(expected);
 const construct = (name, type = sourceType, expected = new Just(nativeType)) => {
@@ -54,11 +54,12 @@ test('default sum layouts and mismatching type or constructor requests retain th
     assert.deepEqual(Adt.saturatedFieldType(prepare('Just', sourceType, expected))(0).goType, Go.TypeValue.value);
   }
   for (const type of [maybe(C.Int.value), maybe(new C.Array(C.String.value)), maybe(C.Any.value)]) {
-    assert.ok(construct('Just', type).exprType instanceof Go.TypeStructValue);
+    assert.ok(construct('Just', type, Nothing.value).exprType instanceof Go.TypeStructValue);
+    assert.deepEqual(construct('Just', type).exprType, nativeType, 'explicit Maybe pointer consumer selects its requested pointer layout');
   }
   for (const changed of [{ baseStructName: 'Data_Other_Just' }, { fullPath: 'Constructor_Other_Just' },
     { fullName: 'Other.Maybe' }, { symbol: { ...nativeType.value0.symbol, owner: 'generated/Other' } },
-    { typeArgs: [Go.TypeValue.value] }]) {
+    { typeArgs: [] }]) {
     const expected = new Just(new Go.TypeStructPointer({ ...nativeType.value0, ...changed }));
     assert.ok(construct('Just', sourceType, expected).exprType instanceof Go.TypeStructValue);
   }

@@ -7,7 +7,35 @@ import test from 'node:test';
 import { selectFinalizedInputs, validateFinalizedQuality, verifyFinalizedDirectory } from './release-finalized.mjs';
 import { recoveryBase, recoveryHash, validateRecoveryPackage, validateRecoverySmokeCommands } from './release-recovery.mjs';
 import { qualityInventory } from '../release/release-quality-report.mjs';
+import { fixtureBatches } from '../release/release-quality-resources.mjs';
 import { fileURLToPath } from 'node:url';
+
+const postRc20Fixtures = new Set([
+  'tests/passing/CompositeRepresentationFlow.purs',
+  'tests/passing/NativeArraySnoc.purs',
+  'tests/passing/NativeCallbackRecords.purs',
+  'tests/passing/PrivateSTRegions.purs',
+  'tests/passing/SharedListNative.purs',
+  'tests/passing/SharedListPayloads.purs',
+  'tests/passing/SharedNestedRecords.purs',
+  'tests/passing/SharedNestedRecordsMixed.purs',
+  'tests/passing/SharedNestedRecordsNative.purs',
+  'tests/passing/StringCodeUnitsLengthEquality.purs',
+]);
+
+function rc20Inventory() {
+  const inventory = qualityInventory(fileURLToPath(new URL('../../', import.meta.url)));
+  const targets = inventory.targets.filter(path => !postRc20Fixtures.has(path));
+  return {
+    ...inventory,
+    targets,
+    batches: fixtureBatches(targets).map((batch, batchIndex) => ({
+      ...batch,
+      batchIndex,
+      name: `${batch.profile} fixtures ${batch.start + 1}-${batch.start + batch.targets.length}`,
+    })),
+  };
+}
 
 const targets = ['linux-amd64', 'linux-arm64', 'darwin-arm64'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -66,7 +94,7 @@ test('final signing binds the new package smoke and unchanged RC20 producer iden
     current.artifacts.push({ ...current.artifacts[0], id: 21000 + index, name: `repackaged-${target}-attempt-1` });
   });
   const manifest = { schema: 1, enabled: true, base: recoveryBase, targetTag: 'v0.1.1', fixtureSources: [], goldens: [{ path: 'tests/passing-snapshots/1110.go', fixture: 'tests/passing/1110.purs', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64) }] };
-  const recovery = { base, manifest, proof: { manifestSha256: recoveryHash(JSON.stringify(manifest)), changes: [] }, inventory: qualityInventory(fileURLToPath(new URL('../../', import.meta.url))) };
+  const recovery = { base, manifest, proof: { manifestSha256: recoveryHash(JSON.stringify(manifest)), changes: [] }, inventory: rc20Inventory() };
   const selected = selectFinalizedInputs({ ...current, recovery });
   for (const item of selected) {
     const report = quality(item);

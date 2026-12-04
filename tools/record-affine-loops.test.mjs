@@ -131,7 +131,7 @@ test('emitted Go matches the loop and preserves wide seeds, borrowed fields and 
   const count = nName+'_loop', state = recordName+'_loop';
   const print = (name,body) => printGoDecl(new Go.GoFunctionDecl({name:{owner:'generated/Probe',name},params:params.map(p=>new Tuple(p.value0+'_loop',p.value1)),result:recordType,body}));
   for (const [i,config] of configs.entries()) {
-    const raw = Go.rawGo(`for ${count} != 0 { ${state}.sum=int64(int32(${state}.sum+${config.increment})); ${state}.nested.value=int64(int32(${state}.nested.value+${config.nestedIncrement})); ${count}=int64(int32(${count}-1)) }; return ${state}`);
+    const raw = Go.rawGo(`for ${count} != 0 { ${state}.P_sum=int64(int32(${state}.P_sum+${config.increment})); ${state}.P_nested.P_value=int64(int32(${state}.P_nested.P_value+${config.nestedIncrement})); ${count}=int64(int32(${count}-1)) }; return ${state}`);
     definitions.push(print('Run'+i,optimize(fixture(config),{fallback:raw})));
     definitions.push(print('Guard'+i,optimize(fixture(config))));
   }
@@ -149,12 +149,12 @@ func TestEmitted(t *testing.T) {
  cases:=0
  configs:=[]struct{f,g func(int64,state)state; increment,nestedIncrement int64}{${configs.map((c,i)=>`{Run${i},Guard${i},${c.increment},${c.nestedIncrement}}`).join(',')}}
  for _,c:=range configs { for _,n:=range []int64{0,1,2,4,5,6,7,30,1000,10000,4294967297,4294967303} { for _,seed:=range []int64{-9223372036854775808,-2147483648,-1,0,2147483647,2147483648,4294967295,9223372036854775807} {
-  input:=state{sum:seed,nested:struct{value int64}{seed},tag:"retained",borrowed:[]int64{7,11}};want:=input
-  for k:=n;k!=0;k=int64(int32(k-1)){want.sum=int64(int32(want.sum+c.increment));want.nested.value=int64(int32(want.nested.value+c.nestedIncrement))}
-  got:=c.f(n,input); if !reflect.DeepEqual(got,want)||input.sum!=seed||input.nested.value!=seed||&got.borrowed[0]!=&input.borrowed[0]{t.Fatalf("n=%d seed=%d got=%v want=%v",n,seed,got,want)};cases++
+  input:=state{P_sum:seed,P_nested:struct{P_value int64}{seed},P_tag:"retained",P_borrowed:[]int64{7,11}};want:=input
+  for k:=n;k!=0;k=int64(int32(k-1)){want.P_sum=int64(int32(want.P_sum+c.increment));want.P_nested.P_value=int64(int32(want.P_nested.P_value+c.nestedIncrement))}
+  got:=c.f(n,input); if !reflect.DeepEqual(got,want)||input.P_sum!=seed||input.P_nested.P_value!=seed||&got.P_borrowed[0]!=&input.P_borrowed[0]{t.Fatalf("n=%d seed=%d got=%v want=%v",n,seed,got,want)};cases++
  } } }
- for _,c:=range []struct{f func(int64,state)state;n,seed,a,b int64}{${large.join(',')}}{input:=state{sum:c.seed,nested:struct{value int64}{c.seed}};got:=c.f(c.n,input);if got.sum!=c.a||got.nested.value!=c.b{t.Fatalf("large n=%d got=%v want=%d/%d",c.n,got,c.a,c.b)};cases++}
- for _,c:=range configs{for _,n:=range []int64{-2147483648,-1,0,2147483648,4294967297}{input:=state{sum:4294967295,nested:struct{value int64}{-2147483649}};if got:=c.g(n,input);!reflect.DeepEqual(got,input){t.Fatalf("fallback n=%d got=%v",n,got)};cases++}}
+ for _,c:=range []struct{f func(int64,state)state;n,seed,a,b int64}{${large.join(',')}}{input:=state{P_sum:c.seed,P_nested:struct{P_value int64}{c.seed}};got:=c.f(c.n,input);if got.P_sum!=c.a||got.P_nested.P_value!=c.b{t.Fatalf("large n=%d got=%v want=%d/%d",c.n,got,c.a,c.b)};cases++}
+ for _,c:=range configs{for _,n:=range []int64{-2147483648,-1,0,2147483648,4294967297}{input:=state{P_sum:4294967295,P_nested:struct{P_value int64}{-2147483649}};if got:=c.g(n,input);!reflect.DeepEqual(got,input){t.Fatalf("fallback n=%d got=%v",n,got)};cases++}}
  t.Logf("%d emitted semantic, boundary and fallback cases passed",cases)
 }
 `);
@@ -186,11 +186,11 @@ test('generalized record affine loops accept n <= 0, ascending loops and invaria
 import "testing"
 type state = ${Go.goTypeToStr(recordType)}
 func TestGen(t *testing.T) {
-  s := state{sum: 10, tag: "ok"}
-  if got := Down(-3, s, 5); got.sum != 10 { t.Fatalf("Down neg: %v", got) }
-  if got := Down(1000, s, 7); got.sum != 7010 { t.Fatalf("Down 1000: %v", got) }
-  if got := Up(5, s, 3, 5); got.sum != 10 { t.Fatalf("Up eq: %v", got) }
-  if got := Up(2, s, 4, 102); got.sum != 410 { t.Fatalf("Up 2..102: %v", got) }
+  s := state{P_sum: 10, P_tag: "ok"}
+  if got := Down(-3, s, 5); got.P_sum != 10 { t.Fatalf("Down neg: %v", got) }
+  if got := Down(1000, s, 7); got.P_sum != 7010 { t.Fatalf("Down 1000: %v", got) }
+  if got := Up(5, s, 3, 5); got.P_sum != 10 { t.Fatalf("Up eq: %v", got) }
+  if got := Up(2, s, 4, 102); got.P_sum != 410 { t.Fatalf("Up 2..102: %v", got) }
 }
 `);
   const run = spawnSync('go', ['test', '-count=1', '-v', '.'], { cwd: dir, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });

@@ -65,22 +65,23 @@ test("emission keys cover referenced worker signatures and absences without unre
     const metadataDemands = [];
     const cache = {
       session: { stage, output, context: hash("compiler-options") },
-      candidates: previous ? Map.singleton("Consumer")({ ...previous.memo, metadata: new Just(previous.memo.metadata), ffiDigest: new Just(previous.memo.ffiDigest) }) : Map.empty,
-      keys: Map.singleton("Consumer")(keys), metadata: hash(metadataKey),
+      candidates: previous ? Map.singleton("Consumer")({ ...previous.memo, metadata: new Just(previous.memo.metadata), ffiDigest: new Just(previous.memo.ffiDigest), capsule: Nothing.value }) : Map.empty,
+      keys: Map.singleton("Consumer")(keys), metadata: Aff.applicativeAff.pure(hash(metadataKey)),
       metadataDemands: new Just(demands => () => { metadataDemands.push(demands); }),
       invalidations: Ref.new(Map.empty)(), restored: Ref.new(0)(),
       reads: Ref.new(Map.empty)(),
       lazyContributions: false, priorHeaderDirectives: Map.empty, priorPartTexts: Map.empty, reused: Ref.new(Map.empty)(), priorWorkers: Ref.new(Map.empty)(), backends: Ref.new(Map.empty)(), headerSafe: headerSafe ? singletonSet("Consumer") : emptySet,
-      ffiDigests: Map.empty, priorFfiDigests: Map.empty,
+      ffiDigests: Map.empty, priorFfiDigests: Map.empty, devMode: false,
     };
     // Different all-worker prefixes previously invalidated unrelated consumers.
     const prefix = Wire.hash(JSON.stringify(globalFunctions));
     // Observe actual preparation/emission metadata access without replacing a
-    // production function. A proven restore needs only the worker snapshot.
+    // production function. A proven restore checks only the worker snapshot
+    // and demanded global types for its early environment key.
     let preparationReads = 0;
     const observedMetadata = new Proxy({ ...sourceMetadata, globalFunctions }, {
       get(target, key) {
-        if (key !== "globalFunctions") preparationReads++;
+        if (key !== "globalFunctions" && key !== "globalTypes") preparationReads++;
         return target[key];
       },
     });
