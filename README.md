@@ -21,20 +21,27 @@ Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1
 
 ## Quick start
 
+Install `gopurs`:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
+```
+
+Start a new project:
+
+```bash
 gopurs init hello && cd hello
 gopurs --main Main -o hello && ./hello
 ```
 
-In an existing [Spago](https://github.com/purescript/spago) project (once dependencies are in `spago.lock` or local `path:` overrides):
+Or in an existing [Spago](https://github.com/purescript/spago) project (once dependencies are in `spago.lock` or local `path:` overrides):
 
 ```bash
 gopurs --main Main -o app && ./app       # Release build (default)
 gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
 ```
 
-Upstream `purs` stays untouched for IDE/LSP ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
+Upstream `purs`/`iris` stays untouched for IDE/LSP ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
 
 <details>
 <summary>Pin a version, download manually, or use Nix / npm</summary>
@@ -43,7 +50,7 @@ Pin this checkout's version (`install.sh` verifies the SHA-256 checksum automati
 
 <!-- gopurs:install:start -->
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=0.2.2 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.0.0-rc.1 sh
 ```
 <!-- gopurs:install:end -->
 
@@ -55,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@0.2.2`.
+`gopurs@1.0.0-rc.1`.
 <!-- gopurs:source-version:end -->
 
 </details>

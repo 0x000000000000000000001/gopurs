@@ -81,7 +81,8 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
         stream: true,
       });
       commands.checkInterrupted();
-      if (status.code !== 0) throw new Error(`self-hosted bootstrap failed (${status.signal ?? "exit " + status.code})`);
+      if (status.code !== 0)
+        throw new Error(`self-hosted bootstrap failed (${status.signal ?? "exit " + status.code})`);
       return;
     } catch (error) {
       console.error(`Native autonomous bootstrap failed: ${error.message}`);

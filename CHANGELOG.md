@@ -6,6 +6,78 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0-rc.1]
+
+First release candidate for **autonomous, self-hosted `gopurs` 1.0**: embeds the
+[mu](https://github.com/0x000000000000000000001/mu) typed PureScript frontend
+(`462b6a14210344e310354cb4e5c9e0c745190f26`),
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer)
+(`4074071ddfd7d786b828f17ed498643427a40040`), and Go codegen into a single
+native binary — **zero Node.js, zero `purs` fork, zero `iris`, only Go
+required**.
+
+### Added
+
+- **Autonomous single-binary pipeline (`mu` + PBO + Go codegen):** compiles
+  PureScript directly from `.purs` sources in memory (`tcorefn` never touches
+  disk on the hot path), auto-discovers workspace and transitive dependencies
+  from `spago.yaml` and `spago.lock`, and automatically resolves pinned Go
+  library modules declared in reachable `go-dependencies.json` files.
+- **One-command executable builds & watch loop:** add `-o <path>` / `--out`,
+  `--build`, `--watch` (foreground incremental rebuild loop with warm RAM
+  caches), `--spago`, `--spago-test`, `--spago-package`, `--sources <glob>`,
+  `--emit-tcorefn`, `--from-corefn`, `--json-errors`, `--censor-codes`, and
+  `--strict`.
+- **Developer experience & standalone distribution:**
+  - Add `gopurs init [dir] [--force]` to scaffold a zero-dependency
+    PureScript + ordinary Go FFI starter project.
+  - Add `-v` / `-V` / `--version` and `-h` / `--help` handlers.
+  - Add standalone POSIX installer [`install.sh`](install.sh) with OS/arch
+    detection (`darwin-arm64`, `linux-amd64`, `linux-arm64`), SHA-256 checksum
+    verification against release `-SHA256SUMS`, atomic install, and PATH/Go
+    diagnostics.
+  - Bake native multi-package layout, incremental build manifest, worker
+    parallelism, and GC defaults directly into the standalone native executable
+    (preserving all explicit caller environment overrides).
+  - Add pure-Go 2-stage fixed-point self-hosted bootstrap
+    (`tools/bootstrap-selfhosted.sh`, verified 0-byte diff between Stage 1 and
+    Stage 2, 0 `corefn.json` files on disk).
+
+### Performance
+
+- **End-to-end compilation beats `purs → JS` and `iris → JS` (verified against
+  official `altbak.pub` README baselines, `b8x` 2,711 modules, `Test.Main`,
+  287/287 PASS):**
+  - `gopurs --dev` 4-scenario total: **9.39 s** (`Cold 7.22 s`, `Lit 0.84 s`,
+    `Str 0.39 s`, `Shd 0.93 s`) — **0.96×** vs `iris → JS` (`9.80 s`) and
+    **0.19×** vs `purs → JS` (`49.0 s`).
+  - `gopurs` Release 4-scenario total: **28.17 s** (`Cold 23.56 s`,
+    `Lit 1.36 s`, `Str 0.53 s`, `Shd 2.72 s`).
+  - `App + AppAll` vs Rust `googoo` (`4.73 s`): **3.84 s** in `--dev`
+    (`0.81×`, faster on 6/6 scenarios) and **4.89 s** in Release (`1.03×`).
+- Add `go-build-stamp-v1.json` clean `go build` skip (`0 ms (cached binary)`)
+  when no emitted Go, `go.mod`, or `go.sum` inputs changed, parallel Go
+  dependency prewarming during `--build`/`-o`, `mid1-150KB` Go package
+  partitioning, `-ldflags="-s -w"` in `--dev`, zero-copy `BorrowStringArray` /
+  `BorrowFloatArray`, `tryReuseHeaderSafeFast`, and `isTrivialNormalDev` in
+  PBO.
+
+### Changed
+
+- Rewrite `README.md`, `docs/quickstart.md`, `docs/cli.md`, `docs/migration.md`,
+  `docs/troubleshooting.md`, `docs/limitations.md`, `docs/architecture-overview.md`,
+  `docs/ffi-idiomatic.md`, `docs/bootstrap.md`, `docs/nix.md`,
+  `docs/publication-scope.md`, `docs/module-map.md`, `CONTRIBUTING.md`, and
+  `examples/*/README.md` around the autonomous single-binary workflow.
+- Pin `mu` (`462b6a14210344e310354cb4e5c9e0c745190f26`) and
+  `purescript-backend-optimizer` (`4074071ddfd7d786b828f17ed498643427a40040`)
+  by exact Git commit in `spago.yaml`, `spago.lock`, and
+  `bootstrap-sources.json`.
+
+Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+reference toolchain). Qualification status is tracked in the
+[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
+
 ## [0.2.2]
 
 Major performance and compiler-architecture release. Pure functional PureScript

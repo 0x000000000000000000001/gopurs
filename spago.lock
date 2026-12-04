@@ -760,7 +760,11 @@
     "extra_packages": {
       "backend-optimizer": {
         "git": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-        "ref": "0e6a8f69db6267dec8c6722050d2e99945bc067e"
+        "ref": "4074071ddfd7d786b828f17ed498643427a40040"
+      },
+      "mu": {
+        "git": "https://github.com/0x000000000000000000001/mu.git",
+        "ref": "462b6a14210344e310354cb4e5c9e0c745190f26"
       },
       "st": {
         "git": "https://github.com/0x000000000000000000001/gopurs-st.git",
@@ -917,8 +921,9 @@
       ]
     },
     "backend-optimizer": {
-      "type": "local",
-      "path": "../../purescript-backend-optimizer",
+      "type": "git",
+      "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
+      "rev": "4074071ddfd7d786b828f17ed498643427a40040",
       "dependencies": [
         "argonaut",
         "arrays",
@@ -1373,6 +1378,23 @@
         "prelude"
       ]
     },
+    "mu": {
+      "type": "git",
+      "url": "https://github.com/0x000000000000000000001/mu.git",
+      "rev": "462b6a14210344e310354cb4e5c9e0c745190f26",
+      "dependencies": [
+        "arrays",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "integers",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "tuples"
+      ]
+    },
     "newtype": {
       "type": "registry",
       "version": "5.0.0",
@@ -1767,22 +1789,6 @@
       "url": "https://github.com/0x000000000000000000001/gopurs-unsafe-coerce.git",
       "rev": "39977a5ae0d38078ced78103db5b03c30d9e8609",
       "dependencies": []
-    },
-    "mu": {
-      "type": "local",
-      "path": "../../mu",
-      "dependencies": [
-        "arrays",
-        "effect",
-        "either",
-        "foldable-traversable",
-        "integers",
-        "maybe",
-        "ordered-collections",
-        "prelude",
-        "strings",
-        "tuples"
-      ]
     }
   }
 }

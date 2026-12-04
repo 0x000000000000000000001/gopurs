@@ -62,7 +62,16 @@ function resolveOptimizer(root) {
   throw new Error("Missing backend optimizer; run npm ci or set GOPURS_PBO_DIR to a checkout");
 }
 
-function resolveMu(root) {
+function hasDependency(root, name) {
+  try {
+    const pkg = compilerPackage(root);
+    return new RegExp(`^\\s*-\\s+${name}\\s*$`, "m").test(pkg);
+  } catch {
+    return false;
+  }
+}
+
+function resolveMu(root, { required = hasDependency(root, "mu") } = {}) {
   const configured = process.env.GOPURS_MU_DIR;
   if (configured) {
     const directory = resolve(configured);
@@ -71,8 +80,6 @@ function resolveMu(root) {
     }
     return directory;
   }
-  const sibling = resolve(root, "../../mu");
-  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
   try {
     const lock = readJson(join(root, "spago.lock"));
     const entry = lock.packages?.["mu"];
@@ -80,10 +87,17 @@ function resolveMu(root) {
       const local = resolve(root, entry.path);
       if (existsSync(join(local, "spago.yaml"))) return local;
     }
+    if (entry?.type === "git" && entry.rev) {
+      const fetched = join(root, ".spago/p/mu", entry.rev);
+      if (existsSync(join(fetched, "spago.yaml"))) return fetched;
+    }
   } catch {
-    // Fall through to the actionable error below.
+    // Fall through to sibling discovery or error below.
   }
-  throw new Error("Missing mu compiler package; set GOPURS_MU_DIR to a checkout");
+  const sibling = resolve(root, "../../mu");
+  if (existsSync(join(sibling, "spago.yaml"))) return sibling;
+  if (!required) return null;
+  throw new Error("Missing mu compiler package; run npm ci or set GOPURS_MU_DIR to a checkout");
 }
 
 // Keep the JavaScript dependencies from the source manifest, replacing only
@@ -92,9 +106,10 @@ export function nodeWorkspaceConfig(root) {
   const lines = readFileSync(join(root, "spago.yaml"), "utf8").split(/\r?\n/);
   const start = lines.findIndex((line) => /^workspace:\s*$/.test(line));
   if (start < 0) throw new Error("spago.yaml has no workspace section");
+  const muDir = resolveMu(root);
   const override = [
     `    backend-optimizer:\n      path: ${JSON.stringify(resolveOptimizer(root))}`,
-    `    mu:\n      path: ${JSON.stringify(resolveMu(root))}`,
+    ...(muDir ? [`    mu:\n      path: ${JSON.stringify(muDir)}`] : []),
   ].join("\n");
   const result = [];
   let skipOverride = false;
@@ -162,10 +177,7 @@ export function nativeWorkspaceConfig(
   if (!["go", "rust"].includes(runtime)) throw new Error(`Unknown compiler runtime: ${runtime}`);
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
-  const packages = new Map([
-    ["backend-optimizer", optimizer],
-    ["mu", muDir],
-  ]);
+  const packages = new Map([["backend-optimizer", optimizer], ...(muDir ? [["mu", muDir]] : [])]);
   const family = runtime === "rust" ? "purust-" : "gopurs-";
   const libraries =
     runtime === "rust" ? dirname(purust) : resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));

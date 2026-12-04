@@ -48,7 +48,7 @@ const sources = [
       `pub fn Gopurs_Runtime_Source_runtimeGoCode() -> String {\n` +
       `    purust_string_from_utf8(${rustRawString(runtime)})\n}\n` +
       `pub fn Gopurs_Runtime_Source_gopursVersion() -> String {\n` +
-      `    purust_string_from_utf8(${rustRawString(version)})\n}\n`,
+      `    purust_string_from_utf8(${JSON.stringify(version)})\n}\n`,
   ],
 ];
 

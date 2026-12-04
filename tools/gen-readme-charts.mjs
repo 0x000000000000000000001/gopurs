@@ -119,7 +119,8 @@ const CHARTS = [
   },
   {
     id: "bench-b8x-ratio-js",
-    ariaLabel: "End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
+    ariaLabel:
+      "End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
     unit: "x",
     title: "Ratio /JS",
     refValue: 1,
