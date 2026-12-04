@@ -20,7 +20,7 @@ function fixture() {
   const smoke = encode({ version: '0.1.0-test', tests: [{ host: 'javascript', passed: true }, { host: 'native', passed: true }] });
   const counts = QUICK_TESTS.map((_, index) => 1 + index % 13);
   const total = counts.reduce((sum, count) => sum + count, 0);
-  const receipt = { schema: 1, policy: 'linux-quick-v2', repository, ref: 'refs/pull/7/merge', commit, tree,
+  const receipt = { schema: 1, policy: 'linux-quick-v3', repository, ref: 'refs/pull/7/merge', commit, tree,
     runId: '123', runAttempt: '1', version: '0.1.0-test', parents: [base, head], qualitySha256: hash(quality), smokeSha256: hash(smoke),
     nodeResults: QUICK_TESTS.map((name, index) => ({ name: `Node ${name}.test.mjs`, tests: counts[index], pass: counts[index], fail: 0, cancelled: 0, skipped: 0, todo: 0 })),
     nodeTotals: { tests: total, pass: total, fail: 0, cancelled: 0, skipped: 0, todo: 0 } };
@@ -103,15 +103,17 @@ test('quality must include every gate, exact source/run, zero failures and both 
   assert.throws(() => validateQualification(f.receipt, f.quality, f.smoke));
 });
 
-test('quick v2 rejects old receipts and any omitted cleanup gate despite coherent hashes and counts', () => {
-  const cleanup = ['check-output-identity', 'check-docs', 'embed-runtime', 'compiler-snapshot']
+test('quick v3 rejects old receipts and any omitted quick gate despite coherent hashes and counts', () => {
+  const sample = ['check-output-identity', 'check-docs', 'divmod-peephole', 'simd-kernels', 'runtime-contracts']
     .map(name => `Node ${name}.test.mjs`);
-  const old = fixture();
-  old.receipt.policy = 'linux-quick-v1';
-  assert.throws(() => validateQualification(old.receipt, old.quality, old.smoke));
-  // Reject both the complete v1 gate inventory relabelled as v2 and any
-  // individually omitted new suite, even if all summaries remain consistent.
-  for (const omitted of [cleanup, ...cleanup.map(name => [name])]) {
+  for (const oldPolicy of ['linux-quick-v1', 'linux-quick-v2']) {
+    const old = fixture();
+    old.receipt.policy = oldPolicy;
+    assert.throws(() => validateQualification(old.receipt, old.quality, old.smoke), oldPolicy);
+  }
+  // Reject both a subset relabelled as v3 and any individually omitted quick
+  // suite, even if all summaries remain consistent.
+  for (const omitted of [sample, ...sample.map(name => [name])]) {
     const f = fixture(), quality = JSON.parse(f.quality);
     quality.gates = quality.gates.filter(gate => !omitted.includes(gate.name))
       .map((gate, index) => ({ ...gate, index: index + 1 }));

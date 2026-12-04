@@ -46,7 +46,6 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `ci/release-draft.mjs` | prepare GitHub release drafts |
 | `ci/release-finalized.mjs` | finalize a release |
 | `ci/release-inputs.mjs` | verify release inputs and provenance |
-| `ci/release-recovery.mjs` | verify the restricted RC20 recovery inputs and retained qualification artifacts |
 
 ## Build and bootstrap
 
