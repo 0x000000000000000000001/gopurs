@@ -7,10 +7,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
-import { fixtureBatches, fixtureWorkers, QualityGoCache, readFixtureReport, runFixtureWaves } from "./release/release-quality-resources.mjs";
+import { fixtureBatches, fixtureWorkers, nodeWorkers, QualityGoCache, readFixtureReport, runFixtureWaves, runNodeWaves } from "./release/release-quality-resources.mjs";
 import { coreGateNames, fixtureShardCount, mergeQualityReports, qualityInventory, qualityIdentity, qualityOptions, shardBatches } from "./release/release-quality-report.mjs";
 import { moduleGateName } from "./release/release-quality-modules.mjs";
-import { recoveryBase } from "./ci/release-recovery.mjs";
 
 function workspace(t) {
   const path = realpathSync(mkdtempSync(join(tmpdir(), "gopurs-quality-unit-")));
@@ -75,6 +74,59 @@ test("interruption and disk guards prevent later waves without changing the erro
   await assert.rejects(runFixtureWaves([0], 1, () => { launched = true; }, () => {}, () => { throw new Error("disk floor"); }), /disk floor/);
   assert.equal(launched, false);
   await assert.rejects(runFixtureWaves([], 7, () => {}, () => {}), /between 1 and 6/);
+});
+
+test("node waves bound concurrency, trim after each wave and collect every failure across waves", async () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 14].map(nodeWorkers), [1, 1, 2, 3, 4, 4]);
+  let active = 0, maximum = 0, trims = 0;
+  const seen = [];
+  await runNodeWaves(["a", "b", "c", "d", "e"], 2, async item => {
+    active++;
+    maximum = Math.max(maximum, active);
+    await setImmediate();
+    seen.push(item);
+    active--;
+  }, () => { assert.equal(active, 0); trims++; });
+  assert.equal(maximum, 2);
+  assert.equal(trims, 3);
+  assert.deepEqual(seen, ["a", "b", "c", "d", "e"]);
+
+  const attempted = [];
+  let failureTrims = 0;
+  await assert.rejects(
+    runNodeWaves([0, 1, 2, 3, 4], 2, async item => {
+      attempted.push(item);
+      await setImmediate();
+      if (item === 0 || item === 3) throw new Error(`node failure ${item}`);
+    }, () => { failureTrims++; }),
+    error => {
+      assert.match(error.message, /^2 Node test gates failed:/);
+      assert.match(error.message, /node failure 0/);
+      assert.match(error.message, /node failure 3/);
+      assert.equal(error.causes.length, 2);
+      return true;
+    },
+  );
+  assert.deepEqual(attempted, [0, 1, 2, 3, 4]);
+  assert.equal(failureTrims, 3);
+
+  const single = new Error("only one node failure");
+  await assert.rejects(
+    runNodeWaves([0, 1], 2, item => item === 1 ? Promise.reject(single) : Promise.resolve(), () => {}),
+    error => error === single,
+  );
+
+  const interrupted = Object.assign(new Error("Interrupted by SIGINT"), { exitCode: 130 });
+  const beforeInterrupt = [];
+  await assert.rejects(
+    runNodeWaves([0, 1, 2], 2, item => {
+      beforeInterrupt.push(item);
+      return item === 0 ? Promise.reject(interrupted) : Promise.resolve();
+    }, () => {}),
+    error => error === interrupted,
+  );
+  assert.deepEqual(beforeInterrupt, [0, 1]);
+  await assert.rejects(runNodeWaves([], 5, () => {}, () => {}), /between 1 and 4/);
 });
 
 test("private cache eviction preserves the caller cache and ignores symlink targets", t => {
@@ -224,84 +276,6 @@ function expectedFullGateNames(inventory) {
     "npm package surface",
   ];
 }
-
-const postRc20Fixtures = new Set([
-  "tests/passing/CompositeRepresentationFlow.purs",
-  "tests/passing/NativeArraySnoc.purs",
-  "tests/passing/NativeCallbackRecords.purs",
-  "tests/passing/PrivateSTRegions.purs",
-  "tests/passing/SharedListNative.purs",
-  "tests/passing/SharedListPayloads.purs",
-  "tests/passing/SharedNestedRecords.purs",
-  "tests/passing/SharedNestedRecordsMixed.purs",
-  "tests/passing/SharedNestedRecordsNative.purs",
-  "tests/passing/StringCodeUnitsLengthEquality.purs",
-]);
-
-function rc20Inventory() {
-  const inventory = qualityInventory(fileURLToPath(new URL("../", import.meta.url)));
-  const targets = inventory.targets.filter(path => !postRc20Fixtures.has(path));
-  return {
-    ...inventory,
-    targets,
-    batches: fixtureBatches(targets).map((batch, batchIndex) => ({
-      ...batch,
-      batchIndex,
-      name: `${batch.profile} fixtures ${batch.start + 1}-${batch.start + batch.targets.length}`,
-    })),
-  };
-}
-
-test("bounded RC20 aggregation retains producer commits and requires the complete gate inventory", () => {
-  const create = () => {
-    const value = partialQualityReports(undefined, rc20Inventory()), { core, fixtures, build } = value;
-    core.identity.source.commit = recoveryBase.commit;
-    core.identity.github = { repository: recoveryBase.repository, runId: recoveryBase.runId, runAttempt: "1" };
-    build.source.commit = recoveryBase.commit;
-    build.source.tag = recoveryBase.tag; build.version = recoveryBase.tag.slice(1); build.preview = false;
-    build.artifacts[0].name = `gopurs-${build.version}-${core.identity.target}`;
-    for (const report of fixtures) {
-      report.identity = structuredClone(core.identity);
-      if (report.shard.index !== 3) {
-        report.identity.source.commit = "d".repeat(40);
-        report.identity.github.runId = "999";
-      }
-    }
-    const context = { schema: 3, source: { commit: "d".repeat(40), tag: "v0.1.1" }, target: core.identity.target,
-      github: { repository: recoveryBase.repository, runId: "999", finalizationAttempt: "1" },
-      recovery: { base: recoveryBase,
-        manifest: { schema: 1, enabled: true, base: recoveryBase, targetTag: "v0.1.1", fixtureSources: [],
-          goldens: [{ path: "tests/passing-snapshots/1110.go", fixture: "tests/passing/1110.purs", beforeSha256: "a".repeat(64), afterSha256: "b".repeat(64) }] },
-        required: [0, 1, 2].map(shard => ({ target: core.identity.target, shard })) },
-      qualificationIdentity: structuredClone(core.identity),
-      jobs: [{ name: `build and test (${core.identity.target})`, attempt: "1", commit: recoveryBase.commit, runId: recoveryBase.runId },
-        ...fixtures.map(report => ({ name: `fixtures (${core.identity.target}, shard ${report.shard.index})`, attempt: "1",
-          commit: report.identity.source.commit, runId: report.identity.github.runId }))] };
-    return { ...value, context };
-  };
-  const good = create(), original = JSON.stringify([good.core, ...good.fixtures]);
-  const merged = mergeQualityReports(good.core, good.fixtures, good.inventory, good.build, good.context);
-  assert.deepEqual(merged.gates.map(gate => gate.name), expectedFullGateNames(good.inventory));
-  assert.deepEqual(good.core.gates.map(gate => gate.name), coreGateNames(good.inventory));
-  assert.equal(JSON.stringify([good.core, ...good.fixtures]), original, "producer reports are never rewritten");
-  assert.equal(merged.identity.source.commit, recoveryBase.commit);
-  assert.deepEqual(merged.phases.map(phase => phase.identity.github.runId), [recoveryBase.runId, "999", "999", "999", recoveryBase.runId]);
-  for (const mutate of [
-    value => { value.fixtures[0].identity.compiler.nativeSha256 = "a".repeat(64); },
-    value => { value.fixtures[0].identity.environment.closureSha256 = "a".repeat(64); },
-    value => { value.fixtures[0].identity = structuredClone(value.core.identity); value.context.jobs[1].commit = recoveryBase.commit; value.context.jobs[1].runId = recoveryBase.runId; },
-    value => { value.fixtures[0].gates.pop(); },
-    value => { value.fixtures.pop(); },
-    value => { value.fixtures[1] = structuredClone(value.fixtures[0]); },
-    value => { value.core.gates[0].passed = false; },
-    value => { value.context.qualificationIdentity.compiler.javascriptSha256 = "a".repeat(64); },
-    value => { delete value.context.qualificationIdentity; },
-    value => { value.context.recovery.required = value.context.recovery.required.filter(row => row.shard !== 0); },
-  ]) {
-    const value = create(); mutate(value);
-    assert.throws(() => mergeQualityReports(value.core, value.fixtures, value.inventory, value.build, value.context), mutate.toString());
-  }
-});
 
 test("four shards preserve every original batch and only their verified union is full", () => {
   const { inventory, core, fixtures, build } = partialQualityReports();

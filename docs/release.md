@@ -87,7 +87,7 @@ Choose the gate for the scope being qualified:
 | Mode | Checks |
 | --- | --- |
 | `--full`, required for a release | Every Node test file directly under `tools/`; Go tests with the race detector; native emission cancellation/concurrency tests; all pinned libraries through `bin/modtest`; all selected fixtures. Libraries and fixtures run under both Release and Dev. |
-| Default, for ordinary CI changes | Tooling/CLI/cache checks, native scanner and preparation probes, Go tests, and a smaller executable fixture sample. |
+| Default, for ordinary CI changes | All fast unit and contract Node tests under `tools/` (excluding heavy multi-workspace E2E suites and experimental Rust), native scanner and preparation probes, Go tests, a smaller executable fixture sample, and a targeted `linux-arm64` architecture check. |
 
 Both modes require freshly bootstrapped native output so native probes cannot
 silently skip. Host-parity tests explicitly select JavaScript, native sequential
@@ -117,7 +117,7 @@ caller's `GOCACHE`.
 
 | Resource | Policy |
 | --- | --- |
-| Node tests | Separate, sequential processes; trim the private cache to 2 GiB after each file or Go test command. |
+| Node tests | Bounded waves of separate processes (one fewer than available CPUs, minimum one and maximum four), each with an isolated temporary directory; trim the private cache to 2 GiB after each wave settles and report every failing Node file across all waves before stopping. |
 | Full fixture selection | Once per profile, in batches of at most five fixtures. |
 | Concurrent batches | One fewer than available CPUs, minimum one and maximum six: two batches on three CPUs, three on four. |
 | Each batch | `GOMAXPROCS=2`, `GOGC=100`, `GOMEMLIMIT=4GiB`; prepare/PBO/emission worker counts of 1/1/2; snapshot updates forced off. |
@@ -223,8 +223,18 @@ A signed release tag starts CI qualification and creates draft artifacts.
 <details>
 <summary>CI gates, retries and bounded qualification</summary>
 
-Commit the reviewed source, version and notes, then create a signed annotated
-tag using the maintainer's configured Git signing key:
+Commit the reviewed source, version and notes on `main`, and pre-qualify
+across all three platforms before creating any stable `vX.Y.Z` tag:
+
+```bash
+gh workflow run ci.yml --ref main -f full=true
+```
+
+Wait until `linux-amd64`, `linux-arm64` and `darwin-arm64` all pass green (or
+qualify through a signed `-rc.N` candidate tag first). Do not burn immutable
+stable `vX.Y.Z` tags to discover platform-specific regressions. Once the
+3-platform qualification passes, create a signed annotated tag using the
+maintainer's configured Git signing key:
 
 ```bash
 git tag -s vVERSION -m 'gopurs VERSION'
@@ -247,10 +257,18 @@ starting any tagged build.
 
 `.github/workflows/ci.yml` runs on branch changes, pull requests and version
 tags. Ordinary PRs and branch pushes run the
-[declared quick gates](https://github.com/0x000000000000000000001/gopurs/blob/main/tools/ci/gates.mjs) on Linux amd64,
-including output-identity and documentation checker tests, embedded-runtime
-consistency, compiler snapshot tests, both compiler hosts, the native race
-probe and artifact smokes.
+[declared quick gates](https://github.com/0x000000000000000000001/gopurs/blob/main/tools/ci/gates.mjs) on Linux amd64 —
+covering all fast `tools/*.test.mjs` unit and contract suites, output-identity
+and documentation checks, embedded-runtime consistency, compiler snapshot tests,
+both compiler hosts, the native race probe and artifact smokes — alongside a
+lightweight `linux-arm64` architecture job (`arch-linux-arm64`) that runs
+architecture-sensitive tests (`divmod-peephole.test.mjs`,
+`simd-kernels.test.mjs`, `runtime-contracts.test.mjs`) and Go `-race` checks
+without rebuilding the Haskell frontend.
+On ordinary branch and PR runs whose `package.json` version is still the latest
+already published on npm, CI skips the registry `npm publish --dry-run` check
+(while retaining `check-package` and `release-smoke`); tagged runs always run
+`npm publish --dry-run` strictly.
 A small planning job always runs the classification, quality-inventory and
 qualification-reuse tests before any build. It skips heavy builds only when every changed path is an explicitly
 allowed regular Markdown document. Renames are examined as deletions and
@@ -258,10 +276,10 @@ additions; code under `docs/`, file type changes and unknown paths require a
 build. Manual non-full runs also build Linux.
 
 A push to `main` may reuse one successful, associated, same-repository PR
-qualification. Its small `linux-quick-v2` receipt binds that exact gate inventory, each
+qualification. Its small `linux-quick-v3` receipt binds that exact gate inventory, each
 Node file's actual passing test counts with no skips, both artifact smokes, the run attempt and
-the actual tested merge commit. Receipts using the old `linux-quick-v1`
-policy or missing any required gate cannot be reused.
+the actual tested merge commit. Receipts using older `linux-quick-v1` or
+`linux-quick-v2` policies or missing any required gate cannot be reused.
 The planner verifies the artifact ZIP against GitHub's SHA-256 and compares the
 tested Git object's tree with the new `main` tree. The PR head alone is
 insufficient. Missing, expired, ambiguous or inconsistent evidence, fork runs
@@ -347,57 +365,18 @@ published release stop recovery. Do not rerun successful signing jobs after
 starting a draft: new signatures would change its assets.
 
 This recovery uses the workflow stored at the original tag. A source or workflow
-fix normally requires a new candidate and fresh qualification. The single
-release transition below has a separate, bounded qualification contract.
+fix requires fixing `main`, pre-qualifying via `workflow_dispatch -f full=true`
+(or a new `-rc.N` tag), and issuing a fresh version tag.
 
 ### Bounded RC20 to 0.1.1 qualification
 
-**Historical exception for the 13 November 2026 release.** This section records
-the bounded recovery used for `0.1.1`; it is not a shortcut for future releases.
-
-The 0.1.1 tag used a one-hop recovery from signed `v0.1.0-rc.20`, commit
-`2202368d4b19849fdc365afacaffa4a617b0ea43`, Actions run `43412666316`.
-This mechanism cannot promote another base, another final version, or a chain
-of inherited qualifications. `tools/ci/rc20-recovery.json` must be explicitly
-sealed after the exact obsolete goldens and the two fixture FFI migrations
-have been reviewed. An incomplete or
-invalid recovery stops the plan; it does not fall back to a complete rebuild.
-
-**Allowed changes.** The source check permits only the listed golden paths with
-their before/after hashes and owning fixtures, the existing `tests/passing/PolyLabels.go` and
-`tests/passing/RowUnion.go` companions with their exact before/after hashes,
-the three package version fields, and the explicit
-documentation and release-control paths in `release-recovery.mjs`. Compiler
-sources, runtime, runners, dependencies, pins and executable tools must remain
-identical. The plan runs the release-control tests on the new source. The
-original run must be terminal, and its three core producers must have passed.
-The two companion migrations use direct Go arguments for `UnsafeSet` and
-`MergeImpl`: their curried Go result cannot be validated against the declared
-open-record result. This is a fixture FFI migration, not a compiler change.
-Their PureScript sources remain identical, and no other fixture source is
-allowed to change. `fixtureSources` in the manifest identifies each companion
-and its owning fixture; a missing or unreviewed hash prevents sealing.
-
-**Checks to rerun.** Only invalidated, missing or unsuccessful fixture shards run
-again. A changed companion invalidates its fixture's Release and Dev shards even when neither
-golden changes. Each job
-imports the exact compiler and prepared Nix closure from its original RC20
-producer. The aggregate still requires 222 core gates plus all 162 fixture
-batches per platform: 384 gates, covering all 401 fixtures in both profiles.
-Original reports keep their source commit, run, attempt and artifact identity;
-new reports name their actual final source and run. The schema-3 finalization
-context records both origins. Original report bytes are also retained in the
-signed `recovery-inputs.tar.gz` asset.
-
-**Final packages.** Three small repackage jobs produce the final metadata and
-execute the installed final package with both JS and native hosts on their actual target platforms.
-They reuse the compiler bytes without a bootstrap or core campaign. Final
-build metadata records the old `compilerOrigin` separately from the final
-packaging source. Finalization verifies the fresh package producers and exact
-compiler bytes before signing. The final tag receives its own GitHub OIDC and
-npm provenance; RC20 is never relabeled as a successful final-tag run. Public
-installation, application qualification and benchmark-byte binding remain
-separate publication requirements.
+**Retired historical exception for the 13 November 2026 release.** The one-shot
+RC20-to-`0.1.1` recovery machinery (`tools/ci/release-recovery.mjs`,
+`tools/ci/rc20-recovery.json` and the dedicated `repackage` workflow job) was
+retired after `0.1.1` shipped. Its exact historical contract and evidence remain
+preserved at the immutable `v0.1.1` tag and in the
+[quality record](quality-0.1.0.md#011-publication--13-november-2026). Future
+releases always run standard full qualification.
 
 The selector recognizes copied successful jobs whose new creation time
 is after their recorded completion. Their status, execution timestamps, runner

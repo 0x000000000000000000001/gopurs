@@ -6,6 +6,14 @@ export function fixtureWorkers(cpus = availableParallelism()) {
   return Math.max(1, Math.min(6, cpus - 1));
 }
 
+export function nodeWorkers(cpus = availableParallelism()) {
+  return Math.max(1, Math.min(4, cpus - 1));
+}
+
+function isInterruption(error) {
+  return error?.exitCode === 130 || error?.exitCode === 143;
+}
+
 export function fixtureBatches(targets) {
   if (!targets.length || new Set(targets).size !== targets.length)
     throw new Error("Fixture selection must be nonempty and unique");
@@ -29,6 +37,33 @@ export async function runFixtureWaves(batches, workers, run, afterWave, beforeWa
     await afterWave();
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
+  }
+}
+
+// Run Node test files in bounded waves and trim the private Go cache only
+// after every process in the wave settles. Collect every failing Node file
+// across all waves before throwing so one run surfaces all regressions;
+// signals (SIGINT/SIGTERM) still stop immediately after the active wave.
+export async function runNodeWaves(items, workers, run, afterWave) {
+  if (!Number.isInteger(workers) || workers < 1 || workers > 4) throw new Error("Node workers must be between 1 and 4");
+  const failures = [];
+  for (let index = 0; index < items.length; index += workers) {
+    const wave = items.slice(index, index + workers);
+    const results = await Promise.allSettled(wave.map((item) => Promise.resolve().then(() => run(item))));
+    await afterWave();
+    const interrupted = results.find((result) => result.status === "rejected" && isInterruption(result.reason));
+    if (interrupted) throw interrupted.reason;
+    for (const result of results) {
+      if (result.status === "rejected") failures.push(result.reason);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    const error = new Error(
+      `${failures.length} Node test gates failed:\n${failures.map((item) => `- ${item?.message ?? String(item)}`).join("\n")}`,
+    );
+    error.causes = failures;
+    throw error;
   }
 }
 

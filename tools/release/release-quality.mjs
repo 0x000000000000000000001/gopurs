@@ -22,9 +22,11 @@ import { corePackages, prepareFixture } from "../test-workspace.mjs";
 import {
   fixtureBatches,
   fixtureWorkers,
+  nodeWorkers,
   QualityGoCache,
   readFixtureReport,
   runFixtureWaves,
+  runNodeWaves,
 } from "./release-quality-resources.mjs";
 import {
   emissionGateName,
@@ -67,6 +69,7 @@ const workspaces = join(report, "workspaces");
 ensureDirectory(workspaces);
 const cache = new QualityGoCache();
 const workers = fixtureWorkers();
+const nodeTestWorkers = nodeWorkers();
 const results = [],
   cacheTrims = [];
 let sequence = 0,
@@ -74,6 +77,7 @@ let sequence = 0,
   failure,
   fixtureCount,
   fixturePreparation,
+  spagoInitialized = false,
   moduleCount;
 const baseEnv = {
   ...process.env,
@@ -113,6 +117,7 @@ function save() {
     identity,
     status,
     error: failure,
+    nodeWorkers: nodeTestWorkers,
     fixtureWorkers: workers,
     fixturePreparation,
     fixtures:
@@ -155,8 +160,7 @@ function trimCache() {
   cacheTrims.push(cache.trim());
   save();
 }
-async function run(name, command, args, cwd = root, extraEnv = {}, verify) {
-  const index = ++sequence;
+async function run(name, command, args, cwd = root, extraEnv = {}, verify, { index = ++sequence } = {}) {
   const log = join(report, `${String(index).padStart(3, "0")}-${name.replace(/[^a-zA-Z0-9_-]+/g, "-")}.log`);
   step("release quality", `${name} — ${log}`);
   const started = Date.now();
@@ -214,6 +218,7 @@ async function initializeFixtureDependencies(target) {
       throw new Error(`Spago fixture preparation failed: ${result.signal ?? result.code}; see ${log}`);
     }
     fixturePreparation.passed = true;
+    spagoInitialized = true;
   } catch (error) {
     fixturePreparation.error = error.message;
     throw error;
@@ -233,11 +238,39 @@ try {
         .filter((name) => name.endsWith(".test.mjs"))
         .sort()
     : QUICK_TEST_FILES;
-  // node --test isolates files in child processes too. Separate invocations let
-  // us bound the shared private Go cache between those same file boundaries.
+  // node --test isolates files in child processes too. Bounded waves bound the
+  // shared private Go cache between wave boundaries while reporting every
+  // failing Node file in one run instead of stopping on the first failure.
   if (phase !== "fixtures") {
-    for (const name of tests)
-      await runSingle(`Node ${name}`, process.execPath, ["--test", "--test-concurrency=1", `tools/${name}`]);
+    if (nodeTestWorkers > 1 && tests.length > 1) {
+      const { selected } = selectFixtures(root, parseOptions(["--all"], { env: { UPDATE_SNAPSHOTS: "0" } }));
+      if (selected.length) await initializeFixtureDependencies(selected[0]);
+    }
+    info(`Node test selection: ${tests.length} files, ${nodeTestWorkers} concurrent workers.`);
+    const nodeTasks = tests.map((name) => ({ name, index: ++sequence }));
+    await runNodeWaves(
+      nodeTasks,
+      nodeTestWorkers,
+      async (task) => {
+        const testTmp = mkdtempSync(join(workspaces, "node-tmp-"));
+        let passed = false;
+        try {
+          await run(
+            `Node ${task.name}`,
+            process.execPath,
+            ["--test", "--test-concurrency=1", `tools/${task.name}`],
+            root,
+            { TMPDIR: testTmp, TMP: testTmp, TEMP: testTmp },
+            undefined,
+            { index: task.index },
+          );
+          passed = true;
+        } finally {
+          if (passed) rmSync(testTmp, { recursive: true, force: true });
+        }
+      },
+      trimCache,
+    );
     for (const module of ["build-cache", "c1c", "ffi-gen"])
       await runSingle(
         `Go ${module}${full ? " (race)" : ""}`,
@@ -459,7 +492,7 @@ func runAffSync(aff AffFn, ctx context.Context) (result any, failure error) {
     const assignedBatches = shard ? shardBatches(batches, shard) : batches;
     // Spago's cold shared registry must be initialized before concurrent clients.
     // Fetch does not compile; the unchanged gates still test every fixture.
-    if (assignedBatches.length) await initializeFixtureDependencies(assignedBatches[0].targets[0]);
+    if (!spagoInitialized && assignedBatches.length) await initializeFixtureDependencies(assignedBatches[0].targets[0]);
     ensureDirectory(join(report, "fixture-reports"));
     await runFixtureWaves(
       assignedBatches,
