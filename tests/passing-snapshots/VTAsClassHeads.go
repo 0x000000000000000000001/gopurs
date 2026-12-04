@@ -1231,11 +1231,11 @@ func UnboxRec_Main_2455582796(orig gopurs_runtime.Value) GRec_Main_2455582796 {
 		P_Superclass0  gopurs_runtime.Value
 		P_mainClassInt int64
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "Superclass0" && recordProjection_data.RecordKeys2.K1 == "mainClassInt" {
-			clone.P_Superclass0 = recordProjection_data.V0
-			clone.P_mainClassInt = recordProjection_data.V1.IntVal
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "Superclass0" && recordProjection_keys.K1 == "mainClassInt" {
+			clone.P_Superclass0 = recordProjection_value0
+			clone.P_mainClassInt = recordProjection_value1.IntVal
 			return clone
 		}
 	}

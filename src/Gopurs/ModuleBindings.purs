@@ -184,6 +184,7 @@ declarations :: TranslateExpr -> CodegenMetadata -> Ref CodegenState -> String -
 declarations translate metadata codegenStateRef modNameStr moduleFunctions groups =
   let
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
+    moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
@@ -215,7 +216,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
                   case if group.recursive && Array.length fns >= 2 then MutualTailRec.declarations translate context fns else Nothing of
                     Just sccDecls -> sccDecls
                     Nothing ->
-                      map (ModuleWorkers.declaration translate context countedCombinators localInsertWithOrd (group.recursive && Array.length group.bindings == 1)) fns
+                      map (ModuleWorkers.declaration translate context moduleBindingNames countedCombinators localInsertWithOrd (group.recursive && Array.length group.bindings == 1)) fns
                 Nothing ->
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->

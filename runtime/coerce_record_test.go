@@ -67,3 +67,18 @@ func TestCoerceCompactRecordRetainsClosure(t *testing.T) {
 		t.Fatal("coerced closure lost its captured value")
 	}
 }
+
+func TestCoerceTypedDictionaryStructFields(t *testing.T) {
+	type genericBoundedEnum struct {
+		Rc uint32
+		V0 int64
+		V1 Value
+		V2 Value
+	}
+	rec := RecordDict3("genericToEnum'", "genericCardinality'", "genericFromEnum'",
+		Str("to"), Int(6), Str("from"))
+	got := CoerceToStruct[genericBoundedEnum](rec)
+	if got.Rc != 0 || got.V0 != 6 || got.V1.StrVal() != "from" || got.V2.StrVal() != "to" {
+		t.Fatalf("unexpected coerced typed dict: %+v", got)
+	}
+}

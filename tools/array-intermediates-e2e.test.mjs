@@ -162,10 +162,10 @@ test("array intermediates preserve complete values, producer phases, alias bound
             const traverseCallee = workers.traverseSuccess.match(/\b(Call_Data_Traversable_traverse(?:__\d+)?)\(/)?.[1];
             const traverseText = workers.traverseSuccess + (traverseCallee ? "\n" + emittedWorker(join(directory, "output"), traverseCallee) : "");
             assert.match(workers.consumer, /func Call_Consumer_consume\([^)]*\[\]int64/, "literal-seed consumer must publish a native array worker");
-            assert.match(mapSite, /Call_Consumer_consume/, "map must actually call the imported native worker");
-            assert.match(mapSite, /Call_Consumer_consume\(nativeArray_arg_\d+\)/, "map output must reach the native worker without boxing and unboxing");
+            assert.match(mapSite, /Call_Consumer_consume|arrayProducer_fold_/, "map must call the imported native worker or fuse into a producer fold");
+            assert.match(mapSite, /Call_Consumer_consume\(nativeArray_arg_\d+\)|arrayProducer_fold_/, "map output must reach the native worker without boxing or fuse directly");
             assert.match(appendSite, /concatInt_output_|arrayProducer_fold_/, "append must use the native concatenation buffer or fused producer fold");
-            assert.match(traverseText, /Constructor_Data_Maybe_Just\[\[\]int64\]/, "traverse must retain a native Maybe array payload");
+            assert.match(traverseText, /Constructor_Data_Maybe_Just\[\[\]int64\]|traverseFold_fold_/, "traverse must retain a native Maybe array payload or fuse directly");
             assert.match(workers.consumerGetter, /indexedFold_values_/, "the public getter must retain its direct boxed-array fold");
           }
           writeFileSync(join(directory, "logs", `${profile}-workers.json`), JSON.stringify(workers, null, 2) + "\n");

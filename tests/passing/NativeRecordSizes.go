@@ -51,15 +51,16 @@ func nativeSizesRender(value gopurs_runtime.Value) string {
 		return fmt.Sprintf("b:%t", gopurs_runtime.Unbox[bool](value))
 	case gopurs_runtime.TypeFloat:
 		return fmt.Sprintf("n:%g", gopurs_runtime.Unbox[float64](value))
-	case gopurs_runtime.TypeArray:
-		values := gopurs_runtime.Unbox[[]any](value)
+	case gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
+		values := gopurs_runtime.ArrayValues(value)
 		parts := make([]string, len(values))
 		for i, item := range values {
-			parts[i] = nativeSizesRender(item.(gopurs_runtime.Value))
+			parts[i] = nativeSizesRender(item)
 		}
 		return "[" + strings.Join(parts, ",") + "]"
 	default:
 		if value.Type == gopurs_runtime.TypeRecord ||
+			value.Type == gopurs_runtime.TypeRecord2Int32 ||
 			(value.Type >= gopurs_runtime.TypeRecord0 && value.Type <= gopurs_runtime.TypeRecordData) {
 			return nativeSizesRenderRecord(value)
 		}

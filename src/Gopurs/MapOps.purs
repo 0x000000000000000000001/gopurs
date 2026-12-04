@@ -1226,7 +1226,6 @@ emitFilterWithKey translate context@{ codegenStateRef, modNameStr } nextId fn ar
   guard (namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn)
   Tuple predArg mapArg <- case args of
     [ _, pred, mp ] -> Just (Tuple pred mp)
-    [ pred, mp ] -> Just (Tuple pred mp)
     _ -> Nothing
   let
     rm = translate (childContext context Nothing) nextId mapArg
@@ -1734,9 +1733,10 @@ isFreshOwnedMap modNameStr localOrdKinds expr =
             _ -> false
         _ -> false
       Nothing -> case collectGoSpine expr of
-        Tuple fn _ ->
-          namedPrefixIn modNameStr "Data.Map.Internal" "fromFoldableWith" fn
-            || namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn
+        Tuple fn spine ->
+          let nArgs = Array.length (getGoSpineArgs spine)
+          in (namedPrefixIn modNameStr "Data.Map.Internal" "fromFoldableWith" fn && nArgs == 4)
+            || (namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn && nArgs == 3)
 
 emitArrayFoldBatch :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr, localOrdKinds } nextId fn args = do

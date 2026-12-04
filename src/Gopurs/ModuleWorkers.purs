@@ -6,6 +6,8 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
@@ -51,8 +53,8 @@ type Worker =
 -- Use precisely the ABI published by ModuleBindings, including native record
 -- projections. A self-recursive singleton gets a loop; peers in larger groups
 -- remain ordinary calls. Module bodies begin with no captured local bindings.
-declaration :: TranslateExpr -> ExprContext -> Map.Map String FunctionFusion.CountedSummary -> Map.Map String MapOps.KeyOrd -> Boolean -> Worker -> GoDecl
-declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } countedCombinators localInsertWithOrd isSelfRecursive fn =
+declaration :: TranslateExpr -> ExprContext -> Set String -> Map.Map String FunctionFusion.CountedSummary -> Map.Map String MapOps.KeyOrd -> Boolean -> Worker -> GoDecl
+declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } moduleBindingNames countedCombinators localInsertWithOrd isSelfRecursive fn =
   let
     info = Map.lookup fn.ident moduleFunctions
     params = namedParameters fn.args (case info of
@@ -183,7 +185,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } c
               Just wrapper -> wrapper
               Nothing -> case elementaryIterWrapper workerContext fn.val fn.args fn.body of
                 Just iterVal -> iterVal
-                Nothing -> case comparingWrapper context fn.ident params resultType fn.body of
+                Nothing -> case comparingWrapper context moduleBindingNames fn.ident params resultType fn.body of
                   Just cmpVal -> cmpVal
                   Nothing -> boxedWrapper context fn.ident params resultType)
   in
@@ -469,8 +471,8 @@ elementaryIterWrapper workerContext val args body = case extractExprFuncType (ge
           Nothing -> Nothing
   _, _ -> Nothing
 
-comparingWrapper :: ExprContext -> String -> Parameters -> GoType -> TcoExpr -> Maybe GoExpr
-comparingWrapper { codegenStateRef, modNameStr } name params resultType body
+comparingWrapper :: ExprContext -> Set String -> String -> Parameters -> GoType -> TcoExpr -> Maybe GoExpr
+comparingWrapper { codegenStateRef, modNameStr } moduleBindingNames name params resultType body
   | modNameStr /= "Data_Ord" = Nothing
   | name == "comparing" = case params of
       [ Tuple p0 t0, Tuple p1 t1, Tuple p2 t2, Tuple p3 t3 ] ->
@@ -484,22 +486,29 @@ comparingWrapper { codegenStateRef, modNameStr } name params resultType body
           boxed = boxGoExpr codegenStateRef modNameStr call resultType
           cmpFn = GoCall (GoSelector (GoVar "gopurs_runtime") "Func2")
             [ GoFuncLit [ Tuple (p2 <> "_box") TypeValue, Tuple (p3 <> "_box") TypeValue ] [] boxed TypeValue ]
+          ordChecks = Array.catMaybes
+            [ if Set.member "ordInt" moduleBindingNames then
+                Just (GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordInt().UnsafePtr"))
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
+                      [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyInt{Project: " <> p1 <> "_box}") ]) ] [])
+              else Nothing
+            , if Set.member "ordString" moduleBindingNames then
+                Just (GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordString().UnsafePtr"))
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
+                      [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyString{Project: " <> p1 <> "_box}") ]) ] [])
+              else Nothing
+            , if Set.member "ordNumber" moduleBindingNames then
+                Just (GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordNumber().UnsafePtr"))
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
+                      [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyFloat{Project: " <> p1 <> "_box}") ]) ] [])
+              else Nothing
+            ]
+          guardStmts =
+            if Array.null ordChecks then []
+            else [ GoIfElse (rawGo (p0 <> "_box.UnsafePtr != nil")) ordChecks [] ]
         in Just $ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2")
           [ GoFuncBlock [ Tuple (p0 <> "_box") TypeValue, Tuple (p1 <> "_box") TypeValue ]
-              [ GoAssign "_cmp" cmpFn
-              , GoIfElse (rawGo (p0 <> "_box.UnsafePtr != nil"))
-                  [ GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordInt().UnsafePtr"))
-                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
-                          [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyInt{Project: " <> p1 <> "_box}") ]) ] []
-                  , GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordString().UnsafePtr"))
-                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
-                          [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyString{Project: " <> p1 <> "_box}") ]) ] []
-                  , GoIfElse (rawGo (p0 <> "_box.UnsafePtr == Get_Data_Ord_ordNumber().UnsafePtr"))
-                      [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData")
-                          [ GoVar "_cmp", rawGo ("gopurs_runtime.ComparingKeyFloat{Project: " <> p1 <> "_box}") ]) ] []
-                  ] []
-              , GoReturn (GoVar "_cmp")
-              ] TypeValue
+              ([ GoAssign "_cmp" cmpFn ] <> guardStmts <> [ GoReturn (GoVar "_cmp") ]) TypeValue
           ]
       _ -> Nothing
   | String.indexOf (Pattern "comparing__") name == Just 0 = case params of

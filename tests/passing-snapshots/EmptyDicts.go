@@ -328,11 +328,11 @@ func UnboxRec_Main_962474261(orig gopurs_runtime.Value) GRec_Main_962474261 {
 		P_WithArgEmpty0        gopurs_runtime.Value
 		P_withArgHasEmptySuper gopurs_runtime.Value
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "WithArgEmpty0" && recordProjection_data.RecordKeys2.K1 == "withArgHasEmptySuper" {
-			clone.P_WithArgEmpty0 = recordProjection_data.V0
-			clone.P_withArgHasEmptySuper = recordProjection_data.V1
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper" {
+			clone.P_WithArgEmpty0 = recordProjection_value0
+			clone.P_withArgHasEmptySuper = recordProjection_value1
 			return clone
 		}
 	}

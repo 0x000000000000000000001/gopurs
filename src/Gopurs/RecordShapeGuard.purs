@@ -64,14 +64,21 @@ valueReads prefix input keys body =
     size = Array.length keys
     count = show size
     dataName = prefix <> "_data"
-    keysName = dataName <> ".RecordKeys" <> count
+    keysName = if size == 2 then prefix <> "_keys" else dataName <> ".RecordKeys" <> count
+    valueName index = prefix <> "_value" <> show index
     quote key = printGoExpr (GoString key)
     compactLabels = String.joinWith " && " (Array.mapWithIndex
       (\index key -> keysName <> ".K" <> show index <> " == " <> quote key) keys)
     compactValues = Array.mapWithIndex (\index _ ->
-      GoSelector (GoVar dataName) ("V" <> show index)) keys
+      if size == 2 then GoVar (valueName index)
+      else GoSelector (GoVar dataName) ("V" <> show index)) keys
   in
-    if size >= 1 && size <= 5 then
+    if size == 2 then
+      "if (" <> input <> ".Type == gopurs_runtime.TypeRecord2 || " <> input <> ".Type == gopurs_runtime.TypeRecord2Int32) && " <> input <> ".UnsafePtr != nil {\n"
+        <> keysName <> ", " <> valueName 0 <> ", " <> valueName 1 <> " := gopurs_runtime.RecordFields2(" <> input <> ")\n"
+        <> "if " <> keysName <> " != nil && " <> compactLabels <> " {\n"
+        <> body compactValues <> "\n}\n}\n"
+    else if size >= 1 && size <= 5 then
       "if " <> input <> ".Type == gopurs_runtime.TypeRecord" <> count <> " && " <> input <> ".UnsafePtr != nil {\n"
         <> dataName <> " := (*gopurs_runtime.RecordData" <> count <> ")(" <> input <> ".UnsafePtr)\n"
         <> "if " <> keysName <> " != nil && " <> compactLabels <> " {\n"

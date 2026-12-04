@@ -112,11 +112,11 @@ func UnboxRec_Main_1230294989(orig gopurs_runtime.Value) GRec_Main_1230294989 {
 		P_fn  gopurs_runtime.Value
 		P_val gopurs_runtime.Value
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "fn" && recordProjection_data.RecordKeys2.K1 == "val" {
-			clone.P_fn = recordProjection_data.V0
-			clone.P_val = recordProjection_data.V1
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val" {
+			clone.P_fn = recordProjection_value0
+			clone.P_val = recordProjection_value1
 			return clone
 		}
 	}
@@ -131,11 +131,11 @@ func UnboxRec_Main_3714484201(orig gopurs_runtime.Value) GRec_Main_3714484201 {
 		P_fn  gopurs_runtime.Value
 		P_val bool
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "fn" && recordProjection_data.RecordKeys2.K1 == "val" {
-			clone.P_fn = recordProjection_data.V0
-			clone.P_val = (recordProjection_data.V1.IntVal) != (0)
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val" {
+			clone.P_fn = recordProjection_value0
+			clone.P_val = (recordProjection_value1.IntVal) != (0)
 			return clone
 		}
 	}

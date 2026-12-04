@@ -6,7 +6,7 @@
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "e46103b9fe720d19cd1f17ce912e8faee2012219"
+    "rev": "0e6a8f69db6267dec8c6722050d2e99945bc067e"
   },
   "libraries": {
     "aff": {
@@ -15,7 +15,7 @@
     },
     "argonaut-core": {
       "url": "https://github.com/0x000000000000000000001/gopurs-argonaut-core.git",
-      "rev": "e8c06a22ebe0e61538776cf6a7615421dc4ac0fa"
+      "rev": "4d265aa6c75b4ce4a10a01bee05189ae30704c8b"
     },
     "arrays": {
       "url": "https://github.com/0x000000000000000000001/gopurs-arrays.git",
@@ -179,7 +179,7 @@
     },
     "spec": {
       "url": "https://github.com/0x000000000000000000001/gopurs-spec.git",
-      "rev": "df5c3d8bf30002c3470ee3ce95210cea841dbf98"
+      "rev": "4e1191cb5107c54eb360599a32bdae3bc93c5cf8"
     },
     "st": {
       "url": "https://github.com/0x000000000000000000001/gopurs-st.git",

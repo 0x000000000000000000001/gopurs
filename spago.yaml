@@ -30,7 +30,7 @@ workspace:
   extraPackages:
     backend-optimizer:
       git: https://github.com/0x000000000000000000001/purescript-backend-optimizer.git
-      ref: e46103b9fe720d19cd1f17ce912e8faee2012219
+      ref: 0e6a8f69db6267dec8c6722050d2e99945bc067e
     st:
       git: https://github.com/0x000000000000000000001/gopurs-st.git
       ref: bc4eea0d97b655550e8df42829f174b3b722c77a

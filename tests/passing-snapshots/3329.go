@@ -83,11 +83,11 @@ func UnboxRec_Main_2571433723(orig gopurs_runtime.Value) GRec_Main_2571433723 {
 		P_inj gopurs_runtime.Value
 		P_prj gopurs_runtime.Value
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "inj" && recordProjection_data.RecordKeys2.K1 == "prj" {
-			clone.P_inj = recordProjection_data.V0
-			clone.P_prj = recordProjection_data.V1
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "inj" && recordProjection_keys.K1 == "prj" {
+			clone.P_inj = recordProjection_value0
+			clone.P_prj = recordProjection_value1
 			return clone
 		}
 	}

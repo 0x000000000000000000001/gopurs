@@ -145,11 +145,11 @@ func UnboxRec_Main_3554445535(orig gopurs_runtime.Value) GRec_Main_3554445535 {
 		P_count int64
 		P_label string
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "count" && recordProjection_data.RecordKeys2.K1 == "label" {
-			clone.P_count = recordProjection_data.V0.IntVal
-			clone.P_label = recordProjection_data.V1.StrVal()
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "count" && recordProjection_keys.K1 == "label" {
+			clone.P_count = recordProjection_value0.IntVal
+			clone.P_label = recordProjection_value1.StrVal()
 			return clone
 		}
 	}

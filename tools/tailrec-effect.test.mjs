@@ -20,8 +20,8 @@ import * as S from '../output/PureScript.Backend.Optimizer.Syntax/index.js';
 import { hashString } from '../output/PureScript.Backend.Optimizer.FfiSupport/index.js';
 import { withReboxFields } from './codegen-metadata.mjs';
 
-const constructors = insert(ordString)('Control.Monad.Rec.Class.Loop')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
-    insert(ordString)('Control.Monad.Rec.Class.Done')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
+const constructors = insert(ordString)('Control_Monad_Rec_Class.Loop')({ vars: ['a', 'b'], fields: [new C.TypeVar('a')] })(
+    insert(ordString)('Control_Monad_Rec_Class.Done')({ vars: ['a', 'b'], fields: [new C.TypeVar('b')] })(emptyMap));
 const metadata = withReboxFields({
     elidedCtors: emptySet, ctorTypes: constructors, pointerAdtPaths: emptyMap,
     pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap, enumAdts: emptySet,

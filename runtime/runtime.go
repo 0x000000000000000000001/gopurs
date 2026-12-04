@@ -1978,6 +1978,8 @@ func RecordToMap(obj Value) map[string]Value {
 	return res
 }
 
+var valueReflectType = reflect.TypeOf(Value{})
+
 func CoerceToStruct[T any](val Value) *T {
 	if val.Type == TypeConstructor {
 		return (*T)(val.UnsafePtr)
@@ -1987,17 +1989,62 @@ func CoerceToStruct[T any](val Value) *T {
 	if val.Type == TypeRecord0 {
 		return res
 	}
-	coerceRecordIntoStruct(unsafe.Pointer(res), unsafe.Sizeof(*res), val)
+	coerceRecordIntoTypedStruct(res, val)
 	return res
 }
 
-func coerceRecordIntoStruct(dst unsafe.Pointer, dstSize uintptr, val Value) {
+func coerceRecordField(fv reflect.Value, val Value) {
+	if fv.Type() == valueReflectType {
+		fv.Set(reflect.ValueOf(val))
+		return
+	}
+	switch fv.Kind() {
+	case reflect.Int64, reflect.Int32, reflect.Int:
+		fv.SetInt(val.IntVal)
+	case reflect.Uint64, reflect.Uint32, reflect.Uint:
+		fv.SetUint(uint64(val.IntVal))
+	case reflect.Float64, reflect.Float32:
+		fv.SetFloat(val.FloatVal())
+	case reflect.Bool:
+		fv.SetBool(val.IntVal != 0)
+	case reflect.String:
+		fv.SetString(val.StrVal())
+	case reflect.Pointer:
+		if val.Type == TypeConstructor {
+			if val.UnsafePtr != nil {
+				fv.Set(reflect.NewAt(fv.Type().Elem(), val.UnsafePtr))
+			}
+			return
+		}
+		if val.Type == TypeRecord || val.Type == TypeRecord2Int32 || (val.Type >= TypeRecord0 && val.Type <= TypeRecordData) {
+			sub := reflect.New(fv.Type().Elem())
+			if val.Type != TypeRecord0 {
+				coerceRecordIntoTypedStruct(sub.Interface(), val)
+			}
+			fv.Set(sub)
+			return
+		}
+	default:
+		if raw := ValueToAny(val); raw != nil {
+			rv := reflect.ValueOf(raw)
+			if rv.Type().AssignableTo(fv.Type()) {
+				fv.Set(rv)
+			} else if rv.Type().ConvertibleTo(fv.Type()) {
+				fv.Set(rv.Convert(fv.Type()))
+			}
+		}
+	}
+}
+
+func coerceRecordIntoTypedStruct(res any, val Value) {
+	rv := reflect.ValueOf(res).Elem()
+	// Constructor/dictionary structs always have field 0 = Rc uint32, followed by V0..Vn.
 	// Single-field records need neither a map nor key sorting.
 	if val.Type == TypeRecord1 {
-		if valueDictBaseOffset+valueDictFieldStride > dstSize {
+		if rv.NumField() < 2 {
 			panic("CoerceToStruct: target struct too small for 1-field record")
 		}
-		*(*Value)(unsafe.Add(dst, valueDictBaseOffset)) = (*RecordData1)(val.UnsafePtr).V0
+		coerceRecordField(rv.Field(1), (*RecordData1)(val.UnsafePtr).V0)
 		return
 	}
 	m := RecordToMap(val)
@@ -2014,11 +2061,11 @@ func coerceRecordIntoStruct(dst unsafe.Pointer, dstSize uintptr, val Value) {
 		}
 		keys[j+1] = v
 	}
-	if valueDictBaseOffset+uintptr(len(keys))*valueDictFieldStride > dstSize {
+	if 1+len(keys) > rv.NumField() {
 		panic("CoerceToStruct: target struct too small for record")
 	}
 	for i, k := range keys {
-		*(*Value)(unsafe.Add(dst, valueDictBaseOffset+uintptr(i)*valueDictFieldStride)) = m[k]
+		coerceRecordField(rv.Field(1+i), m[k])
 	}
 }
 

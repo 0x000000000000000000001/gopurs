@@ -22,7 +22,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Array.ST (STArray)
 import Data.Array.ST as STArray
 import Data.Generic.Rep (class Generic, Argument(..), Constructor(..), NoArguments(..), Product(..), Sum(..), from, to)
-import Data.List (List(..))
+import Data.List (List)
 import Data.List as List
 import Data.Map (Map)
 import Data.Map as Map

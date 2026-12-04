@@ -949,11 +949,11 @@ func UnboxRec_Main_2218412215(orig gopurs_runtime.Value) GRec_Main_2218412215 {
 		P_consumed bool
 		P_extra    string
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "consumed" && recordProjection_data.RecordKeys2.K1 == "extra" {
-			clone.P_consumed = (recordProjection_data.V0.IntVal) != (0)
-			clone.P_extra = recordProjection_data.V1.StrVal()
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "consumed" && recordProjection_keys.K1 == "extra" {
+			clone.P_consumed = (recordProjection_value0.IntVal) != (0)
+			clone.P_extra = recordProjection_value1.StrVal()
 			return clone
 		}
 	}
