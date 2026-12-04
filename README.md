@@ -5,7 +5,7 @@
 <h1 align="center">🐹<br>gopurs</h1>
 
 <p align="center">
-  <strong>Compile PureScript to native Go executables. Near C speed at runtime, faster than <code>purs → JS</code> to build.</strong>
+  Compile PureScript to <strong>native Go executables</strong>. <strong>Near C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build.
 </p>
 
 ---
