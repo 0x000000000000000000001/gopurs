@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -7,6 +7,13 @@ import { arch, platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+
+const runAsync = (cmd, args, opts = {}) =>
+  new Promise((resolve) => {
+    execFile(cmd, args, { encoding: "utf8", ...opts }, (error, stdout, stderr) => {
+      resolve({ status: error ? (typeof error.code === "number" ? error.code : 1) : 0, stdout, stderr });
+    });
+  });
 
 const script = fileURLToPath(new URL("../install.sh", import.meta.url));
 const target = `${platform()}-${{ x64: "amd64", arm64: "arm64" }[arch()] ?? arch()}`;
@@ -86,9 +93,7 @@ test("install.sh downloads latest release, verifies SHA-256, and rejects tamperi
 
   // 1. Happy path: resolves /releases/latest redirect, downloads binary + SHA256SUMS, verifies, installs.
   const destOk = join(work, "ok-bin");
-  const okRes = spawnSync("sh", [script, "--base-url", baseUrl, "--dir", destOk], {
-    encoding: "utf8",
-  });
+  const okRes = await runAsync("sh", [script, "--base-url", baseUrl, "--dir", destOk]);
   assert.equal(okRes.status, 0, okRes.stdout + okRes.stderr);
   assert.match(okRes.stdout, /Verified SHA-256 checksum/);
   assert.match(okRes.stdout, /Installed gopurs 0\.3\.0/);
@@ -98,9 +103,7 @@ test("install.sh downloads latest release, verifies SHA-256, and rejects tamperi
   tampered = true;
   const destBad = join(work, "bad-bin");
   mkdirSync(destBad, { recursive: true });
-  const badRes = spawnSync("sh", [script, "--base-url", baseUrl, "--version", `v${version}`, "--dir", destBad], {
-    encoding: "utf8",
-  });
+  const badRes = await runAsync("sh", [script, "--base-url", baseUrl, "--version", `v${version}`, "--dir", destBad]);
   assert.equal(badRes.status, 1);
   assert.match(badRes.stderr, /SHA-256 mismatch/);
   assert.equal(existsSync(join(destBad, "gopurs")), false);
