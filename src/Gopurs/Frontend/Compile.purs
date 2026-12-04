@@ -11,7 +11,7 @@ import Data.Either (Either(..))
 import Data.Foldable (foldl, for_)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
@@ -37,33 +37,21 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 -- | provider ready for PBO + Go codegen with zero `corefn.json` I/O on the hot path.
 runMuFrontend :: CompilerConfig -> Aff MemoryTast
 runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
-  spagoProj <-
-    if config.spagoMode then do
-      res <- liftEffect (discoverSpagoProject { includeTests: config.spagoTest, packageName: config.spagoPackage, workspaceDir: "." })
-      case res of
-        Left err -> throwError (error err)
-        Right proj -> pure proj
-    else pure { files: [], packageDirs: [], censorWarnings: [] }
-  explicitFiles <-
-    if Array.null config.sources then pure []
-    else liftEffect (Host.expandGlobs config.sources)
-  let
-    allFiles = dedupPreserve (spagoProj.files <> explicitFiles)
-  when (Array.null allFiles) $
-    throwError (error "gopurs: no PureScript source files found for --spago/--sources")
-
   let
     outputDir = "output"
     cacheDir = outputDir <> "/.mu-cache"
     manifestPath = cacheDir <> "/tast-manifest.json"
     prevSourcesPackPath = cacheDir <> "/prev-sources.pack"
-    censorSet :: Set String
-    censorSet = Set.fromFoldable (config.censorCodes <> spagoProj.censorWarnings)
+    scopePath = cacheDir <> "/prune-scope.txt"
+    fastScopePath = cacheDir <> "/spago-fast-v1.json"
     ffiDirStr = fromMaybe "" config.ffiDirectory
+    scopeKey = case config.mainModule of
+      Just mainMod | config.explicitMain && not config.noPrune -> mainMod <> "\n" <> ffiDirStr
+      _ -> ""
     prePruneFilter = case config.mainModule of
       Just mainMod | config.explicitMain && not config.noPrune ->
         Just
-          { scopeKey: mainMod <> "\n" <> ffiDirStr
+          { scopeKey
           , select: \nodes -> do
               keepStr <- BuildCache.pruneReachableModules mainMod ffiDirStr (map _.name nodes) (map _.path nodes) (map _.depsCsv nodes)
               pure (Set.fromFoldable (Array.filter (_ /= "") (String.split (Pattern "\n") keepStr)))
@@ -78,9 +66,59 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
         , forceAll = config.forceBuild
         , pruneFilter = prePruneFilter
         }
+    pkgNameStr = fromMaybe "" config.spagoPackage
 
-  muRes <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts allFiles)
-  case muRes of
+  fastHit <-
+    if config.spagoMode && Array.null config.sources && not config.forceBuild && scopeKey /= "" then
+      liftEffect (Host.tryFastSpagoScope fastScopePath scopePath scopeKey "spago.yaml" "spago.lock" (outputDir <> "/go.mod") config.spagoTest pkgNameStr)
+    else
+      pure { ok: false, files: [], packageDirs: [], censorWarnings: [], goModMatched: false }
+
+  let
+    discoverFull = do
+      spagoProj <-
+        if config.spagoMode then do
+          res <- liftEffect (discoverSpagoProject { includeTests: config.spagoTest, packageName: config.spagoPackage, workspaceDir: "." })
+          case res of
+            Left err -> throwError (error err)
+            Right proj -> pure proj
+        else pure { files: [], packageDirs: [], censorWarnings: [] }
+      explicitFiles <-
+        if Array.null config.sources then pure []
+        else liftEffect (Host.expandGlobs config.sources)
+      let allFiles = dedupPreserve (spagoProj.files <> explicitFiles)
+      when (Array.null allFiles) $
+        throwError (error "gopurs: no PureScript source files found for --spago/--sources")
+      pure { proj: spagoProj, files: allFiles }
+
+  runCtx <-
+    if fastHit.ok then do
+      resFast <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts fastHit.files)
+      case resFast of
+        Right res ->
+          pure
+            { proj: { files: fastHit.files, packageDirs: fastHit.packageDirs, censorWarnings: fastHit.censorWarnings }
+            , muRes: Right res
+            , usedFast: true
+            , goModMatched: fastHit.goModMatched
+            }
+        Left _ -> do
+          -- A deleted file, newly imported module outside the cached scope, or real error:
+          -- fall back to full Spago glob discovery so discovery and diagnostics remain 100% exact.
+          full <- discoverFull
+          resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+          pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
+    else do
+      full <- discoverFull
+      resFull <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts full.files)
+      pure { proj: full.proj, muRes: resFull, usedFast: false, goModMatched: false }
+
+  let
+    spagoProj = runCtx.proj
+    censorSet :: Set String
+    censorSet = Set.fromFoldable (config.censorCodes <> spagoProj.censorWarnings)
+
+  case runCtx.muRes of
     Left diags -> do
       liftEffect do
         if config.jsonErrors then
@@ -117,7 +155,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
         _ -> pure res.moduleEntries
 
       goDepsFiber :: Maybe (Fiber Unit) <-
-        if Array.null spagoProj.packageDirs then pure Nothing
+        if Array.null spagoProj.packageDirs || (runCtx.usedFast && runCtx.goModMatched) then pure Nothing
         else do
           modExists <- liftEffect (Host.fileExists (outputDir <> "/go.mod"))
           let
@@ -130,6 +168,11 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
             pure Nothing
           else
             Just <$> forkAff runGoDeps
+
+      let
+        reachablePaths = map _.path reachableEntries
+      when (config.spagoMode && Array.null config.sources && scopeKey /= "" && (not runCtx.usedFast || not runCtx.goModMatched || Array.length reachablePaths /= Array.length spagoProj.files)) $
+        liftEffect (void (Host.saveFastSpagoScope fastScopePath scopeKey "spago.yaml" "spago.lock" (outputDir <> "/go.mod") config.spagoTest pkgNameStr spagoProj.packageDirs spagoProj.censorWarnings reachablePaths))
 
       let
         reachableSet = Set.fromFoldable (map _.name reachableEntries)
@@ -165,10 +208,12 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
 
       -- Snapshot raw `.purs` texts of compiled reachable modules so Cold builds can defer
       -- `Proof.moduleProofFull` and reconstruct any single pre-edit module lazily on edit.
-      -- On Cold (`compiledCount == totalCount`), `loadPrevious` is never called in this build,
-      -- so overlap the pack write with prepare + PBO + emit and join before returning.
-      prevSourcesFiber :: Maybe (Fiber Unit) <-
-        if Array.null reachableCompiled then pure Nothing
+      -- On Cold (`compiledCount == totalCount`), `loadPrevious` is never called in this build:
+      -- when `--build` is active, defer the pack write to `awaitBackground` so it overlaps
+      -- with `go build` instead of contending with prepare + PBO; in codegen-only mode,
+      -- overlap it in the background during prepare + PBO as before.
+      { prevSourcesFiber, deferredPrevPack } <-
+        if Array.null reachableCompiled then pure { prevSourcesFiber: Nothing, deferredPrevPack: Nothing }
         else do
           let
             resetPack = compiledCount == totalCount
@@ -186,10 +231,14 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
                     (Array.zip reachableCompiled rawItems)
               when (not (Array.null packEntries)) do
                 void (Host.writePackEntries prevSourcesPackPath resetPack packEntries)
-          if resetPack then Just <$> forkAff writePrevPack
+          if resetPack && isJust config.buildBinary && totalCount >= 250 then
+            pure { prevSourcesFiber: Nothing, deferredPrevPack: Just writePrevPack }
+          else if resetPack then do
+            f <- forkAff writePrevPack
+            pure { prevSourcesFiber: Just f, deferredPrevPack: Nothing }
           else do
             writePrevPack
-            pure Nothing
+            pure { prevSourcesFiber: Nothing, deferredPrevPack: Nothing }
 
       -- Mutable cache of loaded modules & reusable mu CacheSession for lazy on-demand materialization.
       loadedRef <- liftEffect (Ref.new compiledMap)
@@ -282,6 +331,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
         awaitBackground = do
           awaitGoDeps
           for_ prevSourcesFiber joinFiber
+          for_ deferredPrevPack identity
 
         cancelBackground :: Aff Unit
         cancelBackground = do

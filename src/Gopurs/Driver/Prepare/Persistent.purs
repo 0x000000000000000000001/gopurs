@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, preparePersistentWithMemoryForProfile, sessionSnapshotStamp, publishPersistent) where
+module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, preparePersistentWithMemoryForProfile, sessionSnapshotStamp, publishPersistent, publishPersistentWithOptions) where
 
 import Prelude
 import Data.Argonaut.Core (stringify)
@@ -19,7 +19,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Traversable (traverse)
+import Data.Traversable (sequence, traverse)
 import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
@@ -39,6 +39,7 @@ import Gopurs.Driver.Prepare.Projection as Projection
 import Gopurs.Driver.Prepare.ProjectionCapsule as ProjectionCapsule
 import Gopurs.Driver.TreeShake as TreeShake
 import Gopurs.Frontend.MemoryTast (MemoryTast)
+import Gopurs.Frontend.MuHost as Host
 import Gopurs.GlobalTypes (buildGlobalTypes)
 import Gopurs.Preparation (mapPreparationJobs, runPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
@@ -180,6 +181,29 @@ preloadProjection jobs directives encodedSeed = case hush (jsonParser encodedSee
           result <- readProjection { cacheRoot: seed.cacheRoot, count } jobs saved.value.projection saved.value.projectionDeltas saved.value.capsule
           pure (map (\projected -> { root: seed.root, cacheRoot: seed.cacheRoot, context: seed.context, count, proofHash: saved.hash, captured: saved, directivesKey, projected }) result)
       _ -> pure Nothing
+
+preloadProjectionEarly :: Int -> InlineDirectiveMap -> String -> Aff (Maybe PreloadedProjection)
+preloadProjectionEarly jobs directives cacheRoot = do
+  captured <- readCapturedProof cacheRoot
+  case captured of
+    Just saved | saved.value.schema == proofSchema -> do
+      directivesKey <- liftEffect (Wire.hashV2 directives)
+      if saved.value.directives /= directivesKey then pure Nothing
+      else do
+        let count = Array.length saved.value.sources
+        result <- readProjection { cacheRoot, count } jobs saved.value.projection saved.value.projectionDeltas saved.value.capsule
+        pure (map (\projected -> { root: "", cacheRoot, context: saved.value.context, count, proofHash: saved.hash, captured: saved, directivesKey, projected }) result)
+    _ -> pure Nothing
+
+preloadProjectionWithEarly :: Aff (Maybe PreloadedProjection) -> Int -> InlineDirectiveMap -> String -> Aff (Maybe PreloadedProjection)
+preloadProjectionWithEarly awaitEarly jobs directives encodedSeed = case hush (jsonParser encodedSeed) >>= hush <<< decodeJson of
+  Nothing -> pure Nothing
+  Just (seed :: { root :: String, cacheRoot :: String, context :: String }) -> do
+    early <- awaitEarly
+    case early of
+      Just preloaded | preloaded.context == seed.context ->
+        pure (Just (preloaded { root = seed.root, cacheRoot = seed.cacheRoot }))
+      _ -> preloadProjection jobs directives encodedSeed
 
 preparePersistent :: Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
 preparePersistent = preparePersistentWithProjection Nothing
@@ -383,7 +407,10 @@ readProjection session jobs digests deltas capsule
         Just texts, Just decodedDeltas -> do
           -- Immutable full bytes are verified even on a capsule hit. No I/O is
           -- hidden in the Lazy; malformed complete data stays an explicit Left.
-          let delayed = defer \_ -> case traverse Wire.read texts >>= Projection.merge of
+          -- Decode full fragments in parallel on a capsule miss (e.g. editing a
+          -- different module than the previous incremental build) instead of
+          -- stalling emission on a serial decode of all fragments.
+          let delayed = defer \_ -> case sequence (Host.parMap Wire.read texts) >>= Projection.merge of
                 Nothing -> Left "complete projection codec"
                 Just projection -> LookupTable.complete projection.metadata.globalTypes
           partial <- case capsule of
@@ -1002,14 +1029,17 @@ readOwn root index payloads name = do
 -- are immutable; replacing the proof is one atomic rename. A failed later build
 -- cannot pair this proof with different committed cache objects.
 publishPersistent :: Session -> Int -> PreparedCache -> Aff Unit
-publishPersistent session jobs cache = do
-  result <- attempt (publishPersistentImpl session jobs cache)
+publishPersistent = publishPersistentWithOptions false
+
+publishPersistentWithOptions :: Boolean -> Session -> Int -> PreparedCache -> Aff Unit
+publishPersistentWithOptions eagerProofs session jobs cache = do
+  result <- attempt (publishPersistentImpl eagerProofs session jobs cache)
   case result of
     Left _ -> liftEffect $ Console.error "[gopurs] compact preparation publication skipped: cache write unavailable"
     Right _ -> pure unit
 
-publishPersistentImpl :: Session -> Int -> PreparedCache -> Aff Unit
-publishPersistentImpl session jobs cache = do
+publishPersistentImpl :: Boolean -> Session -> Int -> PreparedCache -> Aff Unit
+publishPersistentImpl eagerProofs session jobs cache = do
   stamp <- snapshotStamp (session.stage <> "/session.json")
   case stamp of
     Nothing -> pure unit
@@ -1114,7 +1144,7 @@ publishPersistentImpl session jobs cache = do
               Just lm -> TreeShake.moduleExternalRefs (fromMaybe Set.empty (Map.lookup name lm)) mod
           -- Each proof owns its Wire encoder state. Join in source order before
           -- publishing any object, using the same bounded preparation workers.
-          let deferMemoryProofs = session.inputLayout == "memory-v1"
+          let deferMemoryProofs = session.inputLayout == "memory-v1" && not eagerProofs
           modules <- Metrics.measure "prepare source proofs" \_ ->
             mapPreparationJobs jobs (\mod@(Module m) ->
               let
@@ -1127,11 +1157,11 @@ publishPersistentImpl session jobs cache = do
                   | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed && savedProof.liveExternalRefs == curLiveExt ->
                       if savedProof.shape /= "" || deferMemoryProofs then pure savedProof
                       else liftEffect do
-                        shared <- BuildCache.hasSharedInput session.root curH
+                        shared <- if eagerProofs then pure false else BuildCache.hasSharedInput session.root curH
                         if shared then pure savedProof
                         else Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
                 _, Just curH, _ -> liftEffect do
-                  shared <- if deferMemoryProofs then pure true else BuildCache.hasSharedInput session.root curH
+                  shared <- if eagerProofs then pure false else if deferMemoryProofs then pure true else BuildCache.hasSharedInput session.root curH
                   if shared then
                     pure
                       { name, shape: "", bindings: [], metaHash: "", localMetaHash: "", barrierHash: ""

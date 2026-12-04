@@ -615,14 +615,21 @@ loadHeaderTexts = loadHeaderTextsWithPreload Nothing
 loadHeaderTextsWithPreload :: Maybe HeaderPreload.Reservoir -> ModuleCache -> Aff ModuleCache
 loadHeaderTextsWithPreload pending cache
   | not cache.lazyContributions || Set.isEmpty cache.headerSafe = pure cache
-  | Just headers <- pending >>= HeaderPreload.select cache.session cache.headerSafe =
-      pure (cache { priorHeaderDirectives = headers })
-  | otherwise = do
-      contributions <- Cache.readParts cache.session (Set.toUnfoldable cache.headerSafe) [ "2" ]
-      texts <- foldM add Map.empty contributions
-      unless (Array.length contributions == Set.size cache.headerSafe) $
-        throwError (error "incremental cache: incomplete header contributions")
-      pure (cache { priorPartTexts = texts })
+  | otherwise =
+      let
+        preloadOwners =
+          Set.union cache.headerSafe
+            (Set.filter (\n -> Map.member n cache.candidates) (Set.fromFoldable (Map.keys cache.schedulingReads)))
+      in
+        case pending >>= HeaderPreload.select cache.session preloadOwners of
+          Just headers ->
+            pure (cache { priorHeaderDirectives = headers })
+          Nothing -> do
+            contributions <- Cache.readParts cache.session (Set.toUnfoldable cache.headerSafe) [ "2" ]
+            texts <- foldM add Map.empty contributions
+            unless (Array.length contributions == Set.size cache.headerSafe) $
+              throwError (error "incremental cache: incomplete header contributions")
+            pure (cache { priorPartTexts = texts })
   where
   add texts entry = do
     let parts = fromMaybe Map.empty (Map.lookup entry.name texts)

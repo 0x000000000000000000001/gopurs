@@ -736,11 +736,35 @@ type verifiedPackageFile struct {
 	importError      error
 }
 
+func readSinglePackagePlanFile(output string, file packagePlanFile) (verifiedPackageFile, error) {
+	path := filepath.Join(output, "purescript", filepath.FromSlash(file.Path))
+	info, err := os.Lstat(path)
+	if !outputPath(file.Kind, file.Module, "purescript/"+file.Path) || err != nil || !info.Mode().IsRegular() || info.Size() != file.Bytes {
+		return verifiedPackageFile{}, fmt.Errorf("published Go package file changed: %s", file.Path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || int64(len(data)) != file.Bytes || digest(data) != file.SHA256 {
+		return verifiedPackageFile{}, fmt.Errorf("published Go package file changed: %s", file.Path)
+	}
+	var res verifiedPackageFile
+	if file.Kind == "package" || file.Kind == "ffi-package" {
+		pkg, _, _ := strings.Cut(file.Path, "/")
+		res.imports, res.aliases, res.importError = parseBundleImports(data, pkg)
+	}
+	res.source = string(data)
+	return res, nil
+}
+
 func readPackagePlanFiles(output string, result *packagePlanResult) (map[string]verifiedPackageFile, error) {
 	return readPackagePlanFilesWithMode(output, result, true)
 }
 
 func readPackagePlanFilesWithMode(output string, result *packagePlanResult, parseImports bool) (map[string]verifiedPackageFile, error) {
+	statCacheDir := ""
+	if output != "" {
+		statCacheDir = filepath.Join(output, ".gopurs-cache")
+		loadStatDigestCache(statCacheDir)
+	}
 	files := make([]verifiedPackageFile, len(result.Files))
 	if err := boundedEach(len(result.Files), func(i int) error {
 		file := result.Files[i]
@@ -749,9 +773,22 @@ func readPackagePlanFilesWithMode(output string, result *packagePlanResult, pars
 		if !outputPath(file.Kind, file.Module, "purescript/"+file.Path) || err != nil || !info.Mode().IsRegular() || info.Size() != file.Bytes {
 			return fmt.Errorf("published Go package file changed: %s", file.Path)
 		}
+		if !parseImports {
+			if cachedSHA, _, hit := lookupStatDigest(path, info); hit {
+				if cachedSHA != file.SHA256 {
+					return fmt.Errorf("published Go package file changed: %s", file.Path)
+				}
+				return nil
+			}
+		}
 		data, err := os.ReadFile(path)
 		if err != nil || int64(len(data)) != file.Bytes || digest(data) != file.SHA256 {
 			return fmt.Errorf("published Go package file changed: %s", file.Path)
+		}
+		if statCacheDir != "" {
+			if stamp, okS := fileStampFromInfo(info); okS {
+				storeStatDigest(path, stamp, file.SHA256, statCacheDir)
+			}
 		}
 		if parseImports && (file.Kind == "package" || file.Kind == "ffi-package") {
 			pkg, _, _ := strings.Cut(file.Path, "/")
@@ -766,6 +803,9 @@ func readPackagePlanFilesWithMode(output string, result *packagePlanResult, pars
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	if !parseImports {
+		return nil, nil
 	}
 	sources := make(map[string]verifiedPackageFile, len(result.Files))
 	for i, file := range result.Files {
@@ -837,11 +877,10 @@ func inspectPackagePlanInCache(output, cache string, request, previous *packageF
 	if err != nil {
 		return "miss-result", nil
 	}
-	sources, err := readPackagePlanFilesWithMode(output, result, sourceChanged)
-	if err != nil {
+	if _, err := readPackagePlanFilesWithMode(output, result, false); err != nil {
 		return "miss-output", nil
 	}
-	snapshot := &packagePlanSnapshot{request: previous, result: result, sources: sources}
+	snapshot := &packagePlanSnapshot{request: previous, result: result, sources: nil}
 	if sourceChanged {
 		return "eligible-body", snapshot
 	}

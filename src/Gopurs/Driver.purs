@@ -2,7 +2,7 @@ module Gopurs.Driver (compile, compileWithConfig, compileWithConfigCache) where
 
 import Prelude
 
-import Data.Either (Either(..))
+import Data.Either (Either(..), hush)
 import Data.Foldable (for_)
 import Data.List as List
 import Data.Map as Map
@@ -28,7 +28,7 @@ import Gopurs.Driver.Cache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig, readConfig)
 import Gopurs.Driver.Output (writeEntryPointsWithPprof, writeRuntime, writePackageFilesWithPprof)
 import Gopurs.Driver.Prepare (PreparedCache, prepareLoadedModulesWithOptionsForProfile, prepareModulesDeltaForProfile, prepareModulesWithOptionsForProfile)
-import Gopurs.Driver.Prepare.Persistent (preloadProjection, preparePersistentWithMemoryForProfile, publishPersistent)
+import Gopurs.Driver.Prepare.Persistent (PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistentWithMemoryForProfile, publishPersistent, publishPersistentWithOptions)
 import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuHost as MuHost
@@ -111,6 +111,16 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
     Nothing -> liftEffect (Metrics.setMemProfileRate 0)
     Just _ -> pure unit
 
+  -- Directive diagnostics are inexpensive and retain their normal behavior on
+  -- hits too. Load them before the frontend so incremental projection preload
+  -- can overlap with `mu` and `cache lookup + freeze`.
+  loadedDirectives <- loadDirectives
+  let
+    directives = Map.unionWith Map.union gopursDirectives loadedDirectives
+    canPreload = not config.forceBuild && not (isJust config.allocationProfile)
+      && config.buildManifest && config.optimizerJobs > 1
+    earlyCacheRoot = if config.devMode then "output/.gopurs-cache/profiles/dev" else "output/.gopurs-cache"
+
   -- When `--build` / `-o <bin>` is requested on a cold output dir, start
   -- compiling external & stdlib Go packages into the active GOCACHE in
   -- parallel with `mu + PBO + Go codegen` (zero daemon, 100% reproducible).
@@ -120,14 +130,22 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
       Nothing -> pure 0
   bracket startPrewarm (\tok -> liftEffect (MuHost.waitGoDepsPrewarm tok)) \prewarmTok -> do
     goBuildFiberRef <- liftEffect (Ref.new (Nothing :: Maybe (Fiber { ok :: Boolean, error :: String })))
-    -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
-    -- directly in memory before opening the backend build-cache session.
+    -- Overlap incremental projection decoding with `mu` (on Cold builds, the
+    -- proof file does not exist and this fiber finishes immediately).
     bracket
-      (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
-      (\mbMemory -> for_ mbMemory _.cancelBackground)
-      \mbMemory -> do
-        compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory
-        for_ mbMemory _.awaitBackground
+      (if config.memoryTast && canPreload
+        then Just <$> forkAff (preloadProjectionEarly (min 4 config.prepareJobs) directives earlyCacheRoot)
+        else pure Nothing)
+      (\mbEarly -> for_ mbEarly \f -> void (attempt (killFiber (error "early projection preload cancelled") f)))
+      \mbEarlyPreload ->
+        -- When `--spago` or `--sources` is given, run the integrated `mu` frontend
+        -- directly in memory before opening the backend build-cache session.
+        bracket
+          (if config.memoryTast then Just <$> FrontendCompile.runMuFrontend config else pure Nothing)
+          (\mbMemory -> for_ mbMemory _.cancelBackground)
+          \mbMemory -> do
+            compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory
+            for_ mbMemory _.awaitBackground
     mbBuildFiber <- liftEffect (Ref.read goBuildFiberRef)
     case mbBuildFiber of
       Just fiber -> do
@@ -141,6 +159,8 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
 
 compileWithMemory
   :: CompilerConfig
+  -> InlineDirectiveMap
+  -> Maybe (Fiber (Maybe PreloadedProjection))
   -> Int
   -> Ref.Ref (Maybe (Fiber { ok :: Boolean, error :: String }))
   -> Ref.Ref (Maybe PreparedCache)
@@ -148,7 +168,7 @@ compileWithMemory
   -> Ref.Ref (Map.Map String String)
   -> Maybe MemoryTast
   -> Aff Unit
-compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory = do
+compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef cacheRef backends ffiDigestsRef mbMemory = do
   let
     launchGoBuild = case config.buildBinary of
       Nothing -> pure unit
@@ -157,14 +177,15 @@ compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigests
           liftEffect (MuHost.waitGoDepsPrewarm prewarmTok)
           liftEffect (MuHost.runGoBuild "output" outBin config.devMode)
         liftEffect (Ref.write (Just fiber) goBuildFiberRef)
-  -- Directive diagnostics are inexpensive and retain their normal behavior on
-  -- hits too. Other semantic diagnostics conservatively disable reuse.
-  loadedDirectives <- loadDirectives
-  let directives = Map.unionWith Map.union gopursDirectives loadedDirectives
-  let preload = if not config.forceBuild && not (isJust config.allocationProfile)
-        && config.buildManifest && config.optimizerJobs > 1
-        then Just (preloadProjection config.prepareJobs directives)
-        else Nothing
+  let
+    preload = if not config.forceBuild && not (isJust config.allocationProfile)
+      && config.buildManifest && config.optimizerJobs > 1
+      then Just case mbEarlyPreload of
+        Just earlyFiber ->
+          preloadProjectionWithEarly (fromMaybe Nothing <<< hush <$> attempt (joinFiber earlyFiber)) config.prepareJobs directives
+        Nothing ->
+          preloadProjection config.prepareJobs directives
+      else Nothing
   BuildCache.withSession config preload \session projected -> do
     if session.status == "hit" then do
       for_ mbMemory _.awaitGoDeps
@@ -281,20 +302,25 @@ compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigests
         let
           writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
           -- On cold builds, preparation data is immutable before optimize + emit
-          -- and has no dynamic metadataDemandKeys. Compute module interfaces once
-          -- and overlap proof + manifest serialization with PBO/emission.
+          -- and has no dynamic metadataDemandKeys. When `--build` is requested,
+          -- defer cold manifest + proof serialization until right after `launchGoBuild`
+          -- so it runs on idle cores during `go build` instead of contending with
+          -- `optimize + emit` CPU and heap. In codegen-only mode, overlap it with
+          -- PBO/emission as before.
           overlapColdMeta = config.buildManifest && deferColdManifest && isNothing withCache.proof && isNothing withCache.metadataDemandKeys
+          deferColdMetaToGoBuild = overlapColdMeta && isJust config.buildBinary && Array.length (Array.fromFoldable preparedBase.sourceModules) >= 250
+          runColdMeta metaJobs eagerProofs = do
+            interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
+              pairs <- mapPreparationJobs metaJobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> Manifest.moduleInterface mod)) (Array.fromFoldable preparedBase.sourceModules)
+              pure (Map.fromFoldable pairs)
+            current <- Metrics.measure "build manifest encode" \_ ->
+              liftEffect (Manifest.buildManifestWithInterfaces interfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
+            liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
+            Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
+            Metrics.measure "prepare proof publish" \_ -> publishPersistentWithOptions eagerProofs session metaJobs (withCache { sourceInterfaces = interfaces })
         withAsyncWriter writerWorkers \scheduleWrite drainWrites -> do
-          coldMetaFiber <- if overlapColdMeta
-            then Just <$> forkAff do
-              interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
-                pairs <- mapPreparationJobs config.prepareJobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> Manifest.moduleInterface mod)) (Array.fromFoldable preparedBase.sourceModules)
-                pure (Map.fromFoldable pairs)
-              current <- Metrics.measure "build manifest encode" \_ ->
-                liftEffect (Manifest.buildManifestWithInterfaces interfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
-              liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
-              Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
-              Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs (withCache { sourceInterfaces = interfaces })
+          coldMetaFiber <- if overlapColdMeta && not deferColdMetaToGoBuild
+            then Just <$> forkAff (runColdMeta config.prepareJobs false)
             else pure Nothing
           reused <- Metrics.measure "optimize + emit" \_ -> buildWithHeadersAndWriter scheduleWrite headers session ffi config prepared withCache.reusable withCache.materialize headerCandidates backends priorFfi
           -- Preparation proof & cold manifest serialization read immutable
@@ -334,6 +360,8 @@ compileWithMemory config prewarmTok goBuildFiberRef cacheRef backends ffiDigests
           -- cache metadata joins, `ffi digests write`, `cache close`, and `prev-sources.pack`
           -- all overlap with Go compilation and linking.
           launchGoBuild
+          when deferColdMetaToGoBuild $
+            runColdMeta (min 4 config.prepareJobs) false
           when config.buildManifest $ do
             case coldMetaFiber of
               Just fiber -> void (joinFiber fiber)

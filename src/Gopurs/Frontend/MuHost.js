@@ -532,3 +532,16 @@ export const runGoBuild = (outputDir) => (outBin) => (devMode) => () => {
     return { ok: false, error: "go build failed:\n" + detail };
   }
 };
+
+export const tryFastSpagoScope = () => () => () => () => () => () => () => () => () => ({
+  ok: false,
+  files: [],
+  packageDirs: [],
+  censorWarnings: [],
+  goModMatched: false,
+});
+
+export const saveFastSpagoScope = () => () => () => () => () => () => () => () => () => () => () => ({
+  ok: true,
+  error: "",
+});

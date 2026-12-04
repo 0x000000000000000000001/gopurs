@@ -32,10 +32,29 @@ type memoryTastManifestEntry struct {
 	Digest string `json:"digest"`
 }
 
+type cachedMemTastManifest struct {
+	entries []memoryTastManifestEntry
+	digest  string
+}
+
+var memTastManifestCache = struct {
+	mu      sync.RWMutex
+	entries map[string]cachedMemTastManifest
+}{
+	entries: map[string]cachedMemTastManifest{},
+}
+
 func readMemoryTastManifest(path string) ([]memoryTastManifestEntry, string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, "", err
+	}
+	rawSHA := digest(data)
+	memTastManifestCache.mu.RLock()
+	cached, ok := memTastManifestCache.entries[rawSHA]
+	memTastManifestCache.mu.RUnlock()
+	if ok {
+		return cached.entries, cached.digest, nil
 	}
 	var entries []memoryTastManifestEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
@@ -49,7 +68,14 @@ func readMemoryTastManifest(path string) ([]memoryTastManifestEntry, string, err
 		}
 		parts = append(parts, e.Name, e.Path, e.Digest)
 	}
-	return entries, Key("tast", parts...), nil
+	d := Key("tast", parts...)
+	memTastManifestCache.mu.Lock()
+	if len(memTastManifestCache.entries) > 16 {
+		memTastManifestCache.entries = map[string]cachedMemTastManifest{}
+	}
+	memTastManifestCache.entries[rawSHA] = cachedMemTastManifest{entries: entries, digest: d}
+	memTastManifestCache.mu.Unlock()
+	return entries, d, nil
 }
 
 type FrozenFFI struct {
@@ -271,13 +297,44 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 		return publishSession(stage, state, req, result)
 	case "abort":
 		forgetLazyPrior(stage)
+		pinnedCacheDir, pinnedPackPaths := takePinnedPacks(stage)
+		type pinnedSnap struct {
+			path  string
+			sha   string
+			stamp fileStatStamp
+		}
+		var pinnedBefore []pinnedSnap
+		if len(pinnedPackPaths) > 0 && os.Getenv("GOPURS_KEEP_STAGE") != "1" {
+			for _, p := range pinnedPackPaths {
+				if info, err := os.Lstat(p); err == nil {
+					if sha, st, hit := lookupStatDigest(p, info); hit {
+						pinnedBefore = append(pinnedBefore, pinnedSnap{path: p, sha: sha, stamp: st})
+					}
+				}
+			}
+		}
 		forgetMemStage(stage)
 		if os.Getenv("GOPURS_KEEP_STAGE") == "1" {
 			result.Status = "kept"
 			return nil
 		}
 		result.Status = "closed"
-		return removeAllParallel(stage)
+		err := removeAllParallel(stage)
+		if len(pinnedBefore) > 0 {
+			for _, ps := range pinnedBefore {
+				if info, errA := os.Lstat(ps.path); errA == nil {
+					if stA, okA := fileStampFromInfo(info); okA &&
+						stA.Dev == ps.stamp.Dev &&
+						stA.Ino == ps.stamp.Ino &&
+						stA.Size == ps.stamp.Size &&
+						stA.MtimeNs == ps.stamp.MtimeNs {
+						storeStatDigest(ps.path, stA, ps.sha, pinnedCacheDir)
+					}
+				}
+			}
+			saveStatDigestCache(pinnedCacheDir)
+		}
+		return err
 	default:
 		return fmt.Errorf("unknown driver cache operation")
 	}
@@ -340,7 +397,9 @@ func removeAllParallel(root string) error {
 		targets = append(targets, child)
 	}
 	if len(targets) > 1 {
-		workers := 16
+		// Cap cleanup concurrency so stage teardown overlapping with `go build`
+		// does not saturate APFS metadata locks and stall Go compilation startup.
+		workers := 4
 		if len(targets) < workers {
 			workers = len(targets)
 		}
@@ -1761,9 +1820,9 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 	if response.Status != "published" {
 		return fmt.Errorf("%s during publication; retry the build", response.Reason)
 	}
-	// Publish the flat reads-v1 diagnostic mirror concurrently in Go instead of
-	// running sequential per-module FS calls from the PureScript driver.
-	if len(readMirrors) > 0 {
+	// Publish the flat reads-v1 diagnostic mirror only when explicitly requested;
+	// normal incremental builds read exclusively from the committed manifest/owners-v2.
+	if len(readMirrors) > 0 && os.Getenv("GOPURS_READS_MIRROR") == "1" {
 		readsDir := filepath.Join(cacheDirectory(state.Spec), "reads-v1")
 		if os.MkdirAll(readsDir, 0700) == nil {
 			_ = boundedEach(len(readMirrors), func(i int) error {
@@ -1777,6 +1836,9 @@ func publishSession(stage string, state buildSession, req SessionRequest, result
 				return nil
 			})
 		}
+	}
+	if usesGoPackages(state.Spec) {
+		updateSourceBundlesCacheOnPublish(stage, cacheDirectory(state.Spec), state.Spec.Output)
 	}
 	// This is a lookup hint, not authority. A stale/corrupt recipe cannot match
 	// the manifest's content key; concurrent writers can at worst cause a miss.
@@ -2351,6 +2413,36 @@ func ReadFrozenInput(stage, name string) string {
 		return ""
 	}
 	return string(data)
+}
+
+type memPinnedPackEntry struct {
+	cacheDir string
+	paths    []string
+}
+
+var (
+	memPinnedMu    sync.Mutex
+	memPinnedPacks = map[string]memPinnedPackEntry{}
+)
+
+func registerPinnedPacks(stage, cacheDir string, paths []string) {
+	if stage == "" || len(paths) == 0 {
+		return
+	}
+	memPinnedMu.Lock()
+	memPinnedPacks[stage] = memPinnedPackEntry{cacheDir: cacheDir, paths: paths}
+	memPinnedMu.Unlock()
+}
+
+func takePinnedPacks(stage string) (string, []string) {
+	if stage == "" {
+		return "", nil
+	}
+	memPinnedMu.Lock()
+	entry := memPinnedPacks[stage]
+	delete(memPinnedPacks, stage)
+	memPinnedMu.Unlock()
+	return entry.cacheDir, entry.paths
 }
 
 func forgetMemStage(stage string) {

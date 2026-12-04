@@ -252,12 +252,12 @@ type frozenReads struct {
 }
 
 type cachedOwnersV2 struct {
-	Schema     int                      `json:"schema"`
-	PackStamps map[string]fileStatStamp `json:"packStamps"`
-	Entries    map[string]string        `json:"entries"` // Reads.Object.SHA256 -> raw reads JSON text
+	Schema      int               `json:"schema"`
+	PackDigests map[string]string `json:"packDigests"`
+	Entries     map[string]string `json:"entries"` // Reads.Object.SHA256 -> raw reads JSON text
 }
 
-func currentPackStamps(manifest *Manifest, pinned store) (map[string]fileStatStamp, bool) {
+func currentPackDigests(manifest *Manifest, source, pinned store) (map[string]string, bool) {
 	if statCacheDisabled() || !packPublicationEnabled() || pinned.packs == nil {
 		return nil, false
 	}
@@ -272,22 +272,44 @@ func currentPackStamps(manifest *Manifest, pinned store) (map[string]fileStatSta
 		}
 		packNames[entry.Pack] = true
 	}
-	stamps := make(map[string]fileStatStamp, len(packNames))
+	if len(packNames) == 0 {
+		return nil, false
+	}
+	persistCacheDir := ""
+	if source.root != "" {
+		persistCacheDir = filepath.Join(source.root, ".gopurs-cache")
+		loadStatDigestCache(persistCacheDir)
+	}
+	digests := make(map[string]string, len(packNames))
 	for pack := range packNames {
-		info, err := os.Lstat(filepath.Join(pinned.cache, "packs", pack+".pack"))
-		if err != nil {
+		pubPath := filepath.Join(source.cache, "packs", pack+".pack")
+		info, err := os.Lstat(pubPath)
+		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		st, ok := fileStampFromInfo(info)
-		if ok && statStampTrustworthy(st) {
-			stamps[pack] = st
+		if sha, _, hit := lookupStatDigest(pubPath, info); hit && sha != "" {
+			digests[pack] = sha
+			continue
 		}
+		f, oErr := os.Open(pubPath)
+		if oErr != nil {
+			continue
+		}
+		sha, _, dErr := digestReader(f)
+		_ = f.Close()
+		if dErr != nil || sha == "" {
+			continue
+		}
+		if st, okSt := fileStampFromInfo(info); okSt {
+			storeStatDigest(pubPath, st, sha, persistCacheDir)
+		}
+		digests[pack] = sha
 	}
-	return stamps, len(stamps) > 0
+	return digests, len(digests) > 0
 }
 
-func loadDeltaCachedOwners(cacheDir string, currentStamps map[string]fileStatStamp) (map[string]string, map[string]bool) {
-	if cacheDir == "" || len(currentStamps) == 0 {
+func loadDeltaCachedOwners(cacheDir string, currentDigests map[string]string) (map[string]string, map[string]bool) {
+	if cacheDir == "" || len(currentDigests) == 0 {
 		return nil, nil
 	}
 	raw, err := os.ReadFile(filepath.Join(cacheDir, "owners-v2.json"))
@@ -295,12 +317,12 @@ func loadDeltaCachedOwners(cacheDir string, currentStamps map[string]fileStatSta
 		return nil, nil
 	}
 	var disk cachedOwnersV2
-	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 2 || len(disk.Entries) == 0 {
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 3 || len(disk.Entries) == 0 {
 		return nil, nil
 	}
-	validPacks := make(map[string]bool, len(currentStamps))
-	for pack, cur := range currentStamps {
-		if prev, ok := disk.PackStamps[pack]; ok && prev == cur {
+	validPacks := make(map[string]bool, len(currentDigests))
+	for pack, cur := range currentDigests {
+		if prev, ok := disk.PackDigests[pack]; ok && prev == cur {
 			validPacks[pack] = true
 		}
 	}
@@ -325,9 +347,26 @@ func freezeLazyModuleCacheWithSHA(stage string, state buildSession, manifest *Ma
 	linkedManifest := false
 	if manifestSHA != "" {
 		manifestSrc := filepath.Join(s.cache, "objects", manifestSHA)
-		if info, statErr := os.Lstat(manifestSrc); statErr == nil && info.Mode().IsRegular() {
+		if infoB, statErr := os.Lstat(manifestSrc); statErr == nil && infoB.Mode().IsRegular() {
+			beforeSt, hadBeforeSt := fileStampFromInfo(infoB)
 			if os.Link(manifestSrc, manifestDst) == nil {
 				linkedManifest = true
+				// POSIX hardlink bumps st_ctime without altering content; refresh
+				// manifestMem only when (dev, ino, size, mtime) are unchanged.
+				if hadBeforeSt {
+					if infoA, errA := os.Lstat(manifestSrc); errA == nil {
+						if afterSt, okA := fileStampFromInfo(infoA); okA &&
+							afterSt.Dev == beforeSt.Dev && afterSt.Ino == beforeSt.Ino &&
+							afterSt.Size == beforeSt.Size && afterSt.MtimeNs == beforeSt.MtimeNs {
+							manifestMem.mu.Lock()
+							if entry, ok := manifestMem.entries[manifestSrc]; ok && entry.stamp == beforeSt {
+								entry.stamp = afterSt
+								manifestMem.entries[manifestSrc] = entry
+							}
+							manifestMem.mu.Unlock()
+						}
+					}
+				}
 			}
 		}
 	}
@@ -342,8 +381,8 @@ func freezeLazyModuleCacheWithSHA(stage string, state buildSession, manifest *Ma
 	}
 	index := make([]ModuleMemo, len(manifest.Modules))
 	valid := make([]bool, len(index))
-	packStamps, canCacheOwners := currentPackStamps(manifest, pinned)
-	cachedEntries, validPacks := loadDeltaCachedOwners(s.cache, packStamps)
+	packDigests, canCacheOwners := currentPackDigests(manifest, s, pinned)
+	cachedEntries, validPacks := loadDeltaCachedOwners(s.cache, packDigests)
 	reads := make([]frozenReads, len(index))
 	newCacheEntries := make(map[string]string, len(index))
 	var cacheMu sync.Mutex
@@ -406,11 +445,11 @@ func freezeLazyModuleCacheWithSHA(stage string, state buildSession, manifest *Ma
 	if err := os.WriteFile(filepath.Join(stage, "prior", "owners.json"), ownersData, 0400); err != nil {
 		return err
 	}
-	if allValid && canCacheOwners && s.cache != "" && (missedCount > 0 || len(validPacks) != len(packStamps)) {
+	if allValid && canCacheOwners && s.cache != "" && (missedCount > 0 || len(validPacks) != len(packDigests)) {
 		if encoded, mErr := json.Marshal(cachedOwnersV2{
-			Schema:     2,
-			PackStamps: packStamps,
-			Entries:    newCacheEntries,
+			Schema:      3,
+			PackDigests: packDigests,
+			Entries:     newCacheEntries,
 		}); mErr == nil {
 			_ = atomicReplaceFileFast(filepath.Join(s.cache, "owners-v2.json"), encoded, 0600)
 		}
@@ -766,10 +805,21 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 			relList = append(relList, rel)
 		}
 	}
+	persistCacheDir := filepath.Join(source.root, ".gopurs-cache")
+	pinnedPacks := make([]string, len(relList))
 	relExists := make([]bool, len(relList))
 	if err := boundedEach(len(relList), func(i int) error {
 		relative := relList[i]
 		from, to := filepath.Join(source.cache, relative), filepath.Join(pinned.cache, relative)
+		isPack := strings.HasPrefix(relative, "packs"+string(filepath.Separator))
+		var beforeSHA string
+		var beforeStamp fileStatStamp
+		var hadBefore bool
+		if isPack {
+			if infoB, errB := os.Lstat(from); errB == nil {
+				beforeSHA, beforeStamp, hadBefore = lookupStatDigest(from, infoB)
+			}
+		}
 		// Hardlink pinned packs/objects so they share the OS page cache with
 		// the public cache (APFS clonefileat creates cold vnodes that fault on read).
 		if err := os.Link(from, to); err != nil {
@@ -786,11 +836,35 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 			if err := os.WriteFile(to, data, 0400); err != nil {
 				return err
 			}
+		} else if isPack {
+			pinnedPacks[i] = from
+			// POSIX hardlink bumps st_nlink and st_ctime without altering content.
+			// Refresh the stat-cache entry only when (dev, ino, size, mtime) are unchanged.
+			if hadBefore {
+				if infoA, errA := os.Lstat(from); errA == nil {
+					if afterStamp, okA := fileStampFromInfo(infoA); okA &&
+						afterStamp.Dev == beforeStamp.Dev &&
+						afterStamp.Ino == beforeStamp.Ino &&
+						afterStamp.Size == beforeStamp.Size &&
+						afterStamp.MtimeNs == beforeStamp.MtimeNs {
+						storeStatDigest(from, afterStamp, beforeSHA, persistCacheDir)
+					}
+				}
+			}
 		}
 		relExists[i] = true
 		return nil
 	}); err != nil {
 		return pinned, err
+	}
+	var linkedPacks []string
+	for _, p := range pinnedPacks {
+		if p != "" {
+			linkedPacks = append(linkedPacks, p)
+		}
+	}
+	if len(linkedPacks) > 0 {
+		registerPinnedPacks(stage, persistCacheDir, linkedPacks)
 	}
 	existsByRel := make(map[string]bool, len(relList))
 	for i, rel := range relList {
@@ -818,9 +892,25 @@ func pinLazyArtifacts(stage string, manifest *Manifest, source store) (store, er
 		}
 		if allSourcePacksPinned {
 			indexSrc := filepath.Join(source.cache, "packs", "index.json")
-			if info, statErr := os.Lstat(indexSrc); statErr == nil && info.Mode().IsRegular() {
+			if infoB, statErr := os.Lstat(indexSrc); statErr == nil && infoB.Mode().IsRegular() {
+				beforeSt, hadBeforeSt := fileStampFromInfo(infoB)
 				if os.Link(indexSrc, indexDst) == nil {
 					linkedIndex = true
+					// Refresh packIndexMem ctime after our own hardlink when content is unchanged.
+					if hadBeforeSt {
+						if infoA, errA := os.Lstat(indexSrc); errA == nil {
+							if afterSt, okA := fileStampFromInfo(infoA); okA &&
+								afterSt.Dev == beforeSt.Dev && afterSt.Ino == beforeSt.Ino &&
+								afterSt.Size == beforeSt.Size && afterSt.MtimeNs == beforeSt.MtimeNs {
+								packIndexMem.mu.Lock()
+								if entry, ok := packIndexMem.entries[indexSrc]; ok && entry.stamp == beforeSt {
+									entry.stamp = afterSt
+									packIndexMem.entries[indexSrc] = entry
+								}
+								packIndexMem.mu.Unlock()
+							}
+						}
+					}
 				}
 			}
 		}

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -667,6 +668,11 @@ func execute(req Request) (Response, error) {
 	if err := atomicWrite(filepath.Join(s.cache, "current.json"), data, 0600); err != nil {
 		return Response{}, err
 	}
+	// Write a 64-byte digest of the exact published Go output tree so `gopurs --build`
+	// can skip invoking `go build` when zero Go files changed and the target binary matches.
+	if outDigest := outputsTreeDigest(manifest.Outputs); outDigest != "" {
+		_ = atomicReplaceFileFast(filepath.Join(s.cache, "outputs-digest-v1"), []byte(outDigest+"\n"), 0600)
+	}
 	if err := s.writeOwnership(manifest.Outputs); err != nil {
 		return Response{}, err
 	}
@@ -676,6 +682,17 @@ func execute(req Request) (Response, error) {
 	response.Status = "published"
 	response.Manifest = &manifest
 	return response, nil
+}
+
+func outputsTreeDigest(outputs []OwnedOutput) string {
+	h := sha256.New()
+	for _, out := range outputs {
+		h.Write([]byte(out.Path))
+		h.Write([]byte{0})
+		h.Write([]byte(out.Object.SHA256))
+		h.Write([]byte{'\n'})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func privateDirectory(path string) error {
@@ -1769,6 +1786,11 @@ func (s store) writeOutputsSynced(outputs []OwnedOutput, alreadySynced map[strin
 }
 
 func (s store) writeOutputsSyncedWithData(outputs []OwnedOutput, alreadySynced map[string]Object, stagedData map[string][]byte) error {
+	statCacheDir := ""
+	if s.root != "" {
+		statCacheDir = filepath.Join(s.root, ".gopurs-cache")
+		loadStatDigestCache(statCacheDir)
+	}
 	paths := make([]string, len(outputs))
 	needsSync := make([]bool, len(outputs))
 	if err := boundedEach(len(outputs), func(i int) error {
@@ -1795,7 +1817,17 @@ func (s store) writeOutputsSyncedWithData(outputs []OwnedOutput, alreadySynced m
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		return atomicReplaceFileFast(path, data, 0644)
+		if err := atomicReplaceFileFast(path, data, 0644); err != nil {
+			return err
+		}
+		if statCacheDir != "" {
+			if info, sErr := os.Lstat(path); sErr == nil {
+				if stamp, okS := fileStampFromInfo(info); okS {
+					storeStatDigest(path, stamp, out.Object.SHA256, statCacheDir)
+				}
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -2392,24 +2424,42 @@ func atomicReplaceFile(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(f.Name(), path)
 }
 
+var (
+	fastTxnPid = os.Getpid()
+	fastTxnSeq atomic.Uint64
+)
+
 func atomicReplaceFileFast(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".gopurs-txn-")
+	dir := filepath.Dir(path)
+	tmp := filepath.Join(dir, fmt.Sprintf(".gopurs-txn-%d-%d", fastTxnPid, fastTxnSeq.Add(1)))
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
-		return err
+		// Fallback to CreateTemp if name collided (e.g. reused PID across containers).
+		f, err = os.CreateTemp(dir, ".gopurs-txn-")
+		if err != nil {
+			return err
+		}
+		tmp = f.Name()
+		if chErr := f.Chmod(mode); chErr != nil {
+			f.Close()
+			_ = os.Remove(tmp)
+			return chErr
+		}
 	}
-	defer os.Remove(f.Name())
 	if _, err := f.Write(data); err != nil {
 		f.Close()
-		return err
-	}
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func syncDirectory(path string) error {

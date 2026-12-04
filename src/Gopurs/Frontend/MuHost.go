@@ -1769,8 +1769,9 @@ func StartGoDepsPrewarm(outputDir string, ffiDir string, devMode bool) int64 {
 			pkgSet[imp] = struct{}{}
 		}
 	}
-	// Scan local spago package dirs only for third-party modules pinned in go.mod
-	// so unused stdlib packages from optional packages are not compiled on small apps.
+	// Scan local spago package dirs for third-party modules pinned in go.mod so
+	// they prewarm during mu + PBO instead of stalling go build. Do not prewarm
+	// unrelated Go stdlib packages from unused FFI files (e.g. net/http, os/exec).
 	if len(allowedMods) > 0 {
 		depImps := make(map[string]struct{}, 64)
 		for _, srcDir := range discoverLocalSpagoPackageDirs() {
@@ -1832,6 +1833,74 @@ func WaitGoDepsPrewarm(tok int64) {
 	}
 }
 
+type goBuildStamp struct {
+	Key     string `json:"k"`
+	AbsOut  string `json:"o"`
+	Size    int64  `json:"s"`
+	MtimeNs int64  `json:"m"`
+}
+
+func computeGoBuildKey(outputDir string, absOut string, devMode bool) string {
+	digestPath := filepath.Join(outputDir, ".gopurs-cache", "outputs-digest-v1")
+	if devMode {
+		digestPath = filepath.Join(outputDir, ".gopurs-cache", "profiles", "dev", "outputs-digest-v1")
+	}
+	outDigest, err := os.ReadFile(digestPath)
+	if err != nil {
+		return ""
+	}
+	trimmed := strings.TrimSpace(string(outDigest))
+	if len(trimmed) != 64 {
+		return ""
+	}
+	goMod, err := os.ReadFile(filepath.Join(outputDir, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	goSum, _ := os.ReadFile(filepath.Join(outputDir, "go.sum"))
+	h := sha256.New()
+	h.Write([]byte("go-build-v1\x00"))
+	h.Write([]byte(trimmed))
+	h.Write([]byte{0})
+	if devMode {
+		h.Write([]byte("dev\x00"))
+	} else {
+		h.Write([]byte("rel\x00"))
+	}
+	h.Write([]byte(absOut))
+	h.Write([]byte{0})
+	h.Write(goMod)
+	h.Write([]byte{0})
+	h.Write(goSum)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+var (
+	goBuildPFlagOnce sync.Once
+	goBuildPFlag     string
+)
+
+// On hybrid Apple Silicon CPUs (P-cores + E-cores), capping `go build -p` to the
+// performance-core count avoids scheduling heavy `go tool compile` jobs on slower
+// E-cores and reduces APFS/GOCACHE lock contention on large multi-package builds.
+func goBuildParallelFlag() string {
+	goBuildPFlagOnce.Do(func() {
+		if runtime.GOOS != "darwin" {
+			return
+		}
+		out, err := exec.Command("/usr/sbin/sysctl", "-n", "hw.perflevel0.logicalcpu").Output()
+		if err != nil {
+			return
+		}
+		pCores, err := strconv.Atoi(strings.TrimSpace(string(out)))
+		if err != nil || pCores <= 0 || pCores >= runtime.NumCPU() {
+			return
+		}
+		goBuildPFlag = "-p=" + strconv.Itoa(pCores)
+	})
+	return goBuildPFlag
+}
+
 func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 	absOut, err := filepath.Abs(outBin)
 	if err != nil {
@@ -1840,7 +1909,24 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 	if mkErr := os.MkdirAll(filepath.Dir(absOut), 0o755); mkErr != nil {
 		return WriteResult{Ok: false, Error: "failed to create output binary directory: " + mkErr.Error()}
 	}
+	stampPath := filepath.Join(outputDir, ".gopurs-cache", "go-build-stamp-v1.json")
+	buildKey := computeGoBuildKey(outputDir, absOut, devMode)
+	if buildKey != "" {
+		if raw, rErr := os.ReadFile(stampPath); rErr == nil {
+			var prev goBuildStamp
+			if json.Unmarshal(raw, &prev) == nil && prev.Key == buildKey && prev.AbsOut == absOut {
+				if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() &&
+					info.Size() == prev.Size && info.ModTime().UnixNano() == prev.MtimeNs {
+					fmt.Fprintf(os.Stderr, "[gopurs] go build: 0 ms (cached binary)\n")
+					return WriteResult{Ok: true, Error: ""}
+				}
+			}
+		}
+	}
 	args := []string{"build", "-buildvcs=false", "-pgo=off"}
+	if pFlag := goBuildParallelFlag(); pFlag != "" {
+		args = append(args, pFlag)
+	}
 	if devMode {
 		args = append(args, "-gcflags=all=-N -l", "-ldflags=-w")
 	}
@@ -1856,6 +1942,118 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 			msg = runErr.Error()
 		}
 		return WriteResult{Ok: false, Error: "go build failed:\n" + msg}
+	}
+	if buildKey != "" {
+		if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() {
+			if raw, mErr := json.Marshal(goBuildStamp{
+				Key:     buildKey,
+				AbsOut:  absOut,
+				Size:    info.Size(),
+				MtimeNs: info.ModTime().UnixNano(),
+			}); mErr == nil {
+				_ = os.WriteFile(stampPath, raw, 0o600)
+			}
+		}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+type FastSpagoResult struct {
+	CensorWarnings []string
+	Files          []string
+	GoModMatched   bool
+	Ok             bool
+	PackageDirs    []string
+}
+
+type fastSpagoDisk struct {
+	Schema         int      `json:"s"`
+	ScopeKey       string   `json:"k"`
+	IncludeTests   bool     `json:"t"`
+	PackageName    string   `json:"p"`
+	YamlStamp      string   `json:"y"`
+	LockStamp      string   `json:"l"`
+	GoModStamp     string   `json:"g"`
+	PackageDirs    []string `json:"d"`
+	CensorWarnings []string `json:"c"`
+	Files          []string `json:"f"`
+}
+
+func fileStampToken(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
+}
+
+func TryFastSpagoScope(cachePath, scopePath, scopeKey, spagoYaml, spagoLock, goModPath string, includeTests bool, pkgName string) FastSpagoResult {
+	empty := FastSpagoResult{Ok: false, Files: []string{}, PackageDirs: []string{}, CensorWarnings: []string{}, GoModMatched: false}
+	if scopeKey == "" {
+		return empty
+	}
+	scopeBytes, err := os.ReadFile(scopePath)
+	if err != nil || string(scopeBytes) != scopeKey {
+		return empty
+	}
+	raw, err := os.ReadFile(cachePath)
+	if err != nil {
+		return empty
+	}
+	var disk fastSpagoDisk
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.ScopeKey != scopeKey ||
+		disk.IncludeTests != includeTests || disk.PackageName != pkgName || len(disk.Files) == 0 {
+		return empty
+	}
+	yStamp := fileStampToken(spagoYaml)
+	lStamp := fileStampToken(spagoLock)
+	if yStamp == "" || lStamp == "" || yStamp != disk.YamlStamp || lStamp != disk.LockStamp {
+		return empty
+	}
+	goModMatched := disk.GoModStamp != "" && fileStampToken(goModPath) == disk.GoModStamp
+	if disk.PackageDirs == nil {
+		disk.PackageDirs = []string{}
+	}
+	if disk.CensorWarnings == nil {
+		disk.CensorWarnings = []string{}
+	}
+	return FastSpagoResult{
+		CensorWarnings: disk.CensorWarnings,
+		Files:          disk.Files,
+		GoModMatched:   goModMatched,
+		Ok:             true,
+		PackageDirs:    disk.PackageDirs,
+	}
+}
+
+func SaveFastSpagoScope(cachePath, scopeKey, spagoYaml, spagoLock, goModPath string, includeTests bool, pkgName string, packageDirs, censorWarnings, files []string) WriteResult {
+	if scopeKey == "" || len(files) == 0 {
+		return WriteResult{Ok: true, Error: ""}
+	}
+	yStamp := fileStampToken(spagoYaml)
+	lStamp := fileStampToken(spagoLock)
+	if yStamp == "" || lStamp == "" {
+		return WriteResult{Ok: true, Error: ""}
+	}
+	disk := fastSpagoDisk{
+		Schema:         1,
+		ScopeKey:       scopeKey,
+		IncludeTests:   includeTests,
+		PackageName:    pkgName,
+		YamlStamp:      yStamp,
+		LockStamp:      lStamp,
+		GoModStamp:     fileStampToken(goModPath),
+		PackageDirs:    packageDirs,
+		CensorWarnings: censorWarnings,
+		Files:          files,
+	}
+	raw, err := json.Marshal(disk)
+	if err != nil {
+		return WriteResult{Ok: false, Error: err.Error()}
+	}
+	_ = os.MkdirAll(filepath.Dir(cachePath), 0o755)
+	if err := os.WriteFile(cachePath, raw, 0o644); err != nil {
+		return WriteResult{Ok: false, Error: err.Error()}
 	}
 	return WriteResult{Ok: true, Error: ""}
 }

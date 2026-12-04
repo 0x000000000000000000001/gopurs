@@ -298,6 +298,192 @@ func loadOverlayIndex(result *packagePlanResult, sources map[string]verifiedPack
 	return loadOverlayIndexCached("", result, sources, overlayPackage, "")
 }
 
+type sourceBundlesCacheFile struct {
+	Schema   int                 `json:"schema"`
+	PlanHash string              `json:"planHash"`
+	FilesKey string              `json:"filesKey"`
+	Bundles  map[string][]string `json:"bundles"`
+}
+
+func sourceBundlesFilesKey(files []packagePlanFile) string {
+	parts := make([]string, 0, len(files)*3)
+	for _, f := range files {
+		parts = append(parts, f.Path, f.Kind, f.SHA256)
+	}
+	return Key("source-bundles-v1", parts...)
+}
+
+func scanBundleMarkerSources(data []byte) []string {
+	text := string(data)
+	seen := map[string]bool{}
+	var out []string
+	pos := 0
+	for {
+		idx := strings.Index(text[pos:], sourceMarker)
+		if idx < 0 {
+			break
+		}
+		start := pos + idx
+		lineEnd := strings.IndexByte(text[start:], '\n')
+		if lineEnd < 0 {
+			break
+		}
+		lineEnd += start
+		encoded := strings.TrimSpace(text[start+len(sourceMarker) : lineEnd])
+		if decoded, err := hex.DecodeString(encoded); err == nil && len(decoded) > 0 {
+			name := string(decoded)
+			if !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+		pos = lineEnd + 1
+	}
+	return out
+}
+
+func loadSourceBundlesCache(cacheDir string, result *packagePlanResult) map[string][]string {
+	if cacheDir == "" || result == nil {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(cacheDir, "go-packages", "plan-v1", "source-bundles-v1.json"))
+	if err != nil {
+		return nil
+	}
+	var disk sourceBundlesCacheFile
+	if json.Unmarshal(raw, &disk) != nil || disk.Schema != 1 || disk.PlanHash != result.PlanHash ||
+		disk.FilesKey != sourceBundlesFilesKey(result.Files) || disk.Bundles == nil {
+		return nil
+	}
+	return disk.Bundles
+}
+
+func saveSourceBundlesCache(cacheDir string, result *packagePlanResult, bundles map[string][]string) {
+	if cacheDir == "" || result == nil || len(bundles) == 0 {
+		return
+	}
+	disk := sourceBundlesCacheFile{
+		Schema:   1,
+		PlanHash: result.PlanHash,
+		FilesKey: sourceBundlesFilesKey(result.Files),
+		Bundles:  bundles,
+	}
+	if encoded, err := json.Marshal(disk); err == nil {
+		dir := filepath.Join(cacheDir, "go-packages", "plan-v1")
+		_ = os.MkdirAll(dir, 0700)
+		_ = atomicReplaceFileFast(filepath.Join(dir, "source-bundles-v1.json"), encoded, 0600)
+	}
+}
+
+func updateSourceBundlesCacheOnPublish(stage, cacheDir, outputDir string) {
+	planDir := filepath.Join(cacheDir, "go-packages", "plan-v1")
+	result, err := readPackagePlan(filepath.Join(stage, "package-result.json"))
+	if err != nil {
+		result, err = readPackagePlan(filepath.Join(planDir, "result.json"))
+		if err != nil {
+			return
+		}
+	}
+	filesKey := sourceBundlesFilesKey(result.Files)
+	existingPath := filepath.Join(planDir, "source-bundles-v1.json")
+	var prev sourceBundlesCacheFile
+	hasPrev := false
+	if raw, rErr := os.ReadFile(existingPath); rErr == nil {
+		if json.Unmarshal(raw, &prev) == nil && prev.Schema == 1 && prev.Bundles != nil {
+			if prev.PlanHash == result.PlanHash && prev.FilesKey == filesKey {
+				return
+			}
+			hasPrev = true
+		}
+	}
+	// If this was an in-place section update (most files ReusePublished == true),
+	// preserve existing bundle mappings for unchanged files and only rescan updated ones.
+	reusedCount := 0
+	var changedIndices []int
+	for i, f := range result.Files {
+		if f.Kind != "package" {
+			continue
+		}
+		if f.ReusePublished {
+			reusedCount++
+		} else {
+			changedIndices = append(changedIndices, i)
+		}
+	}
+	if hasPrev && reusedCount > 0 && len(changedIndices) <= 8 {
+		changedSet := make(map[string]bool, len(changedIndices))
+		for _, idx := range changedIndices {
+			changedSet[result.Files[idx].Path] = true
+		}
+		updated := make(map[string][]string, len(prev.Bundles))
+		for src, paths := range prev.Bundles {
+			var kept []string
+			for _, bp := range paths {
+				if !changedSet[bp] {
+					kept = append(kept, bp)
+				}
+			}
+			if len(kept) > 0 {
+				updated[src] = kept
+			}
+		}
+		ok := true
+		for _, idx := range changedIndices {
+			f := result.Files[idx]
+			p := filepath.Join(outputDir, "purescript", filepath.FromSlash(f.Path))
+			data, rErr := os.ReadFile(p)
+			if rErr != nil {
+				ok = false
+				break
+			}
+			if filepath.Base(f.Path) == packageBundleName {
+				for _, src := range scanBundleMarkerSources(data) {
+					updated[src] = append(updated[src], f.Path)
+				}
+			} else {
+				src := filepath.Base(f.Path)
+				updated[src] = append(updated[src], f.Path)
+			}
+		}
+		if ok {
+			saveSourceBundlesCache(cacheDir, result, updated)
+			return
+		}
+	}
+	perFile := make([][]string, len(result.Files))
+	scanErr := boundedEach(len(result.Files), func(i int) error {
+		f := result.Files[i]
+		if f.Kind != "package" {
+			return nil
+		}
+		if filepath.Base(f.Path) != packageBundleName {
+			perFile[i] = []string{filepath.Base(f.Path)}
+			return nil
+		}
+		p := filepath.Join(outputDir, "purescript", filepath.FromSlash(f.Path))
+		data, rErr := os.ReadFile(p)
+		if rErr != nil {
+			return rErr
+		}
+		perFile[i] = scanBundleMarkerSources(data)
+		return nil
+	})
+	if scanErr != nil {
+		return
+	}
+	bundles := make(map[string][]string, len(result.Files))
+	for i, srcs := range perFile {
+		if len(srcs) == 0 {
+			continue
+		}
+		bp := result.Files[i].Path
+		for _, src := range srcs {
+			bundles[src] = append(bundles[src], bp)
+		}
+	}
+	saveSourceBundlesCache(cacheDir, result, bundles)
+}
+
 // A partial index is only sufficient for an in-place, proven literal change:
 // neither names nor edges can change. Other edits need the complete inventory.
 func loadOverlayIndexForSource(result *packagePlanResult, sources map[string]verifiedPackageFile, overlayPackage, onlySource string) (*overlayIndex, error) {
@@ -330,6 +516,9 @@ func loadOverlayIndexCached(cacheDir string, result *packagePlanResult, sources 
 		}
 		verified, ok := sources[file.Path]
 		if !ok {
+			if onlySource != "" {
+				return nil
+			}
 			return fmt.Errorf("missing verified package: %s", file.Path)
 		}
 		if verified.importError != nil {
@@ -1084,6 +1273,68 @@ func preferInPlaceSectionUpdate(previous *packagePlanResult, sources map[string]
 	return inPlaceRecompiles < overlayRecompiles
 }
 
+func preferInPlaceSectionUpdateLazy(output string, previous *packagePlanResult, partialSources map[string]verifiedPackageFile, packagePath string, sec overlaySectionRef) bool {
+	if len(sec.bundle.source) > 512*1024 {
+		return false
+	}
+	origPkg := sec.bundle.packageName
+	importers := map[string][]string{}
+	for _, pkg := range previous.Packages {
+		for _, dep := range pkg.Dependencies {
+			importers[dep] = append(importers[dep], pkg.Name)
+		}
+	}
+	directOrig := importers[origPkg]
+	if len(directOrig) == 0 {
+		return false
+	}
+	anySecondHop := false
+	for _, imp := range directOrig {
+		if len(importers[imp]) > 0 {
+			anySecondHop = true
+			break
+		}
+	}
+	if !anySecondHop {
+		return false
+	}
+	if len(exportedNames(sec.section.names)) == 0 {
+		return false
+	}
+	wantPkg := make(map[string]bool, len(directOrig))
+	for _, imp := range directOrig {
+		wantPkg[imp] = true
+	}
+	var toRead []packagePlanFile
+	for _, f := range previous.Files {
+		if f.Kind == "package" {
+			pkgName := filepath.Dir(filepath.ToSlash(f.Path))
+			if wantPkg[pkgName] {
+				if _, already := partialSources[f.Path]; !already {
+					toRead = append(toRead, f)
+				}
+			}
+		}
+	}
+	if len(toRead) > 0 {
+		loaded := make([]verifiedPackageFile, len(toRead))
+		if err := boundedEach(len(toRead), func(i int) error {
+			v, rErr := readSinglePackagePlanFile(output, toRead[i])
+			if rErr != nil {
+				return rErr
+			}
+			loaded[i] = v
+			return nil
+		}); err != nil {
+			return false
+		}
+		for i, f := range toRead {
+			partialSources[f.Path] = loaded[i]
+		}
+	}
+	return preferInPlaceSectionUpdate(previous, partialSources, packagePath, sec)
+}
+
 func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []string, request *packageFileRequest, snapshot *packagePlanSnapshot) (*packageOverlayRecord, string, error) {
 	return preparePackageOverlaySnapshotMode(stage, state, entries, request, snapshot, true)
 }
@@ -1099,13 +1350,23 @@ func preparePackageOverlaySnapshotMode(stage string, state *buildSession, entrie
 		if err != nil {
 			return nil, "missing previous result", nil
 		}
-		sources, err := readPackagePlanFiles(state.Spec.Output, result)
-		if err != nil {
+		if _, err := readPackagePlanFilesWithMode(state.Spec.Output, result, false); err != nil {
 			return nil, "published plan is stale", nil
 		}
-		snapshot = &packagePlanSnapshot{request: previous, result: result, sources: sources}
+		snapshot = &packagePlanSnapshot{request: previous, result: result, sources: nil}
 	}
 	previous, previousResult := snapshot.request, snapshot.result
+	ensureAllSources := func() error {
+		if snapshot.sources != nil {
+			return nil
+		}
+		sources, err := readPackagePlanFilesWithMode(state.Spec.Output, previousResult, true)
+		if err != nil {
+			return err
+		}
+		snapshot.sources = sources
+		return nil
+	}
 	changed, reason := changedPackageSource(previous, request)
 	if reason != "" {
 		return nil, reason, nil
@@ -1130,6 +1391,49 @@ func preparePackageOverlaySnapshotMode(stage string, state *buildSession, entrie
 			literals := packageLiteralChanges(stage, state, previous, changed, source)
 			if literals != nil {
 				marker := sourceMarker + hex.EncodeToString([]byte(changed.Path)) + "\n"
+				if snapshot.sources == nil {
+					if bundleMap := loadSourceBundlesCache(cacheDirectory(state.Spec), previousResult); bundleMap != nil {
+						if bundlePaths := bundleMap[changed.Path]; len(bundlePaths) >= 1 {
+							byPath := make(map[string]packagePlanFile, len(previousResult.Files))
+							for _, f := range previousResult.Files {
+								byPath[f.Path] = f
+							}
+							partialSources := make(map[string]verifiedPackageFile, len(bundlePaths))
+							loadOK := true
+							for _, bp := range bundlePaths {
+								f, okF := byPath[bp]
+								if !okF {
+									loadOK = false
+									break
+								}
+								v, rErr := readSinglePackagePlanFile(state.Spec.Output, f)
+								if rErr != nil {
+									loadOK = false
+									break
+								}
+								partialSources[bp] = v
+							}
+							if loadOK {
+								count := 0
+								for _, file := range partialSources {
+									count += strings.Count(file.source, marker)
+								}
+								if count >= 1 {
+									index, indexErr := loadOverlayIndexForSource(previousResult, partialSources, overlayPackage, changed.Path)
+									if indexErr == nil {
+										secs := index.sections[changed.Path]
+										if len(secs) > 1 || (len(secs) == 1 && (len(secs[0].bundle.sections) == 1 || preferInPlaceSectionUpdateLazy(state.Spec.Output, previousResult, partialSources, request.PackagePath, secs[0]))) {
+											return preparePackageSectionsProvenMode(stage, state, entries, request, previous, previousResult, index, changed, literals, stageUnchanged)
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+				if err := ensureAllSources(); err != nil {
+					return nil, "published plan is stale", nil
+				}
 				count := 0
 				for _, file := range snapshot.sources {
 					count += strings.Count(file.source, marker)
@@ -1146,6 +1450,9 @@ func preparePackageOverlaySnapshotMode(stage string, state *buildSession, entrie
 				}
 			}
 		}
+	}
+	if err := ensureAllSources(); err != nil {
+		return nil, "published plan is stale", nil
 	}
 	index, err := loadOverlayIndexCached(cacheDirectory(state.Spec), previousResult, snapshot.sources, overlayPackage, "")
 	if err != nil {

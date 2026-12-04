@@ -8,6 +8,9 @@ module Gopurs.Frontend.MuHost
   , startGoDepsPrewarm
   , waitGoDepsPrewarm
   , runGoBuild
+  , FastSpagoResult
+  , tryFastSpagoScope
+  , saveFastSpagoScope
   , readTextFile
   , readTextFilesPar
   , writeTextFile
@@ -48,6 +51,14 @@ type IntResult =
   , value :: Int
   }
 
+type FastSpagoResult =
+  { ok :: Boolean
+  , files :: Array String
+  , packageDirs :: Array String
+  , censorWarnings :: Array String
+  , goModMatched :: Boolean
+  }
+
 foreign import data NativePtrMemo :: Type
 foreign import data NativeStrInterner :: Type
 foreign import data NativeCodePoints :: Type
@@ -65,6 +76,8 @@ foreign import ensureGoDependencies :: String -> Array String -> Array String ->
 foreign import startGoDepsPrewarm :: String -> String -> Boolean -> Effect Int
 foreign import waitGoDepsPrewarm :: Int -> Effect Unit
 foreign import runGoBuild :: String -> String -> Boolean -> Effect WriteResult
+foreign import tryFastSpagoScope :: String -> String -> String -> String -> String -> String -> Boolean -> String -> Effect FastSpagoResult
+foreign import saveFastSpagoScope :: String -> String -> String -> String -> String -> Boolean -> String -> Array String -> Array String -> Array String -> Effect WriteResult
 foreign import mkdirAll :: String -> Effect WriteResult
 foreign import packExistingKeys :: String -> Effect (Array String)
 foreign import readPackEntries :: String -> Array String -> Effect (Array ReadFileItem)
