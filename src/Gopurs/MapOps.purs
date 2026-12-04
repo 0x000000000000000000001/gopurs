@@ -1221,11 +1221,19 @@ emitSetOp translate context@{ codegenStateRef, modNameStr } nextId fn args = do
 
 -- ---- 3c. Data.Map.Internal.filterWithKey (linear O(N) collect + bulk load, Ord-independent!) ----
 
+isSpecializedFilterWithKey :: String -> TcoExpr -> Boolean
+isSpecializedFilterWithKey currentMod expr = case qualifiedTarget expr of
+  Just target ->
+    (target.mbMod == Just (ModuleName "Data.Map.Internal") || (target.mbMod == Nothing && currentMod == "Data_Map_Internal"))
+      && String.indexOf (Pattern "filterWithKey__") target.name == Just 0
+  Nothing -> false
+
 emitFilterWithKey :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitFilterWithKey translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   guard (namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn)
   Tuple predArg mapArg <- case args of
     [ _, pred, mp ] -> Just (Tuple pred mp)
+    [ pred, mp ] | isSpecializedFilterWithKey modNameStr fn -> Just (Tuple pred mp)
     _ -> Nothing
   let
     rm = translate (childContext context Nothing) nextId mapArg
@@ -1736,7 +1744,8 @@ isFreshOwnedMap modNameStr localOrdKinds expr =
         Tuple fn spine ->
           let nArgs = Array.length (getGoSpineArgs spine)
           in (namedPrefixIn modNameStr "Data.Map.Internal" "fromFoldableWith" fn && nArgs == 4)
-            || (namedPrefixIn modNameStr "Data.Map.Internal" "filterWithKey" fn && nArgs == 3)
+            || (namedIn modNameStr "Data.Map.Internal" "filterWithKey" fn && nArgs == 3)
+            || (isSpecializedFilterWithKey modNameStr fn && nArgs == 2)
 
 emitArrayFoldBatch :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr, localOrdKinds } nextId fn args = do

@@ -6,11 +6,11 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (qualifiedTarget)
-import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -47,7 +47,7 @@ type PurePlan =
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId fn args = do
   { mode, callback, seed } <- recognizeCall fn args
-  plan <- recognizePlan context mode callback
+  plan <- recognizePlan context mode callback seed
   pure (emitLoop translate context nextId seed plan)
 
 recognizeCall :: TcoExpr -> Array TcoExpr -> Maybe { mode :: PureRecMode, callback :: TcoExpr, seed :: TcoExpr }
@@ -72,16 +72,16 @@ pureMonadRecInstance expr
   | named "Control.Monad.Rec.Class" "monadRecIdentity" expr = Just ModeIdentity
   | otherwise = Nothing
 
-recognizePlan :: ExprContext -> PureRecMode -> TcoExpr -> Maybe PurePlan
-recognizePlan { metadata, modNameStr } mode callback = case unwrapTcoExpr callback of
+recognizePlan :: ExprContext -> PureRecMode -> TcoExpr -> TcoExpr -> Maybe PurePlan
+recognizePlan { metadata, modNameStr } mode callback seed = case unwrapTcoExpr callback of
   Abs args body -> do
     Tuple ident level <- case NEA.toArray args of
       [ param ] -> Just param
       _ -> Nothing
     plan <- analyze mode body
-    fnType <- extractFuncType callback
-    stateExprType <- Array.head fnType.fArgs
-    let stateType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr stateExprType
+    let
+      stateExprType = fromMaybe (getExprType seed) (extractFuncType callback >>= (\fnType -> Array.head fnType.fArgs))
+      stateType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr stateExprType
     pure { mode, parameter: localId ident level, stateType, body: plan }
   _ -> Nothing
 

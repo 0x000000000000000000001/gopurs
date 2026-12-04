@@ -119,34 +119,62 @@ function space(minimum) {
 }
 function baseline(altbak) {
   const readme = join(altbak, "README.md");
-  const report = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md");
-  const results = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.json");
-  const data = readJson(results);
-  const text = readFileSync(readme, "utf8").split("#### ... to Go")[1]?.split("#### ... to Rust")[0];
+  const historicalReport = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.md");
+  const historicalResults = join(altbak, "docs/benchmark-results/2026-10-25-gopurs-compilation-refresh.json");
+  const historical = readJson(historicalResults);
+  const c16Report = join(altbak, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.md");
+  const c16Results = join(altbak, "docs/benchmark-results/2026-12-03-gopurs-compilation-refresh-c16.json");
+  const useC16 = existsSync(c16Results) && existsSync(c16Report);
+  const report = useC16 ? c16Report : historicalReport;
+  const results = useC16 ? c16Results : historicalResults;
+  const data = useC16 ? readJson(c16Results) : historical;
+  const rows = useC16
+    ? Object.fromEntries(
+        data.projects.map((project) => [
+          project.name,
+          {
+            js: { median_ms: project.js_ms },
+            go: { median_ms: project.go_ms },
+            dev: { median_ms: project.dev_ms },
+          },
+        ]),
+      )
+    : data.results;
+  const totalsMs = useC16
+    ? { js: data.totals.all.js_ms, go: data.totals.all.go_ms, dev: data.totals.all.dev_ms }
+    : data.totals_ms;
+  const text = readFileSync(readme, "utf8").split("\n#### ... to Go\n")[1]?.split("\n#### ... to Rust")[0];
   assert(text, "Cannot find the official Go compilation table in altbak README");
-  for (const [name, row] of Object.entries(data.results)) {
+  for (const [name, row] of Object.entries(rows)) {
     const line = text.split("\n").find((line) => line.startsWith(`[${name}](`));
     assert(line, `README baseline row is missing: ${name}`);
     const cells = line
       .split("|")
       .slice(1, 4)
       .map((cell) => {
-        const match = cell.match(/~\s*([\d.]+)\s*(ms|s)/);
+        const match = cell.match(/~?\s*([\d.]+)\s*(ms|s)/);
         assert(match, `Invalid README baseline cell: ${cell}`);
-        return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
+        return { ms: Number(match[1]) * (match[2] === "s" ? 1000 : 1), unit: match[2] };
       });
-    for (const [index, variant] of variants.entries())
+    for (const [index, variant] of variants.entries()) {
+      const tolerance = cells[index].unit === "s" ? 10 : 0.51;
       assert(
-        Math.abs(cells[index] - row[variant].median_ms) < 0.51,
-        `README/JSON baseline mismatch: ${name}/${variant}`,
+        Math.abs(cells[index].ms - row[variant].median_ms) <= tolerance,
+        `README/JSON baseline mismatch: ${name}/${variant} (${cells[index].ms} vs ${row[variant].median_ms})`,
       );
+    }
   }
   return {
-    files: [readme, report, results].map((path) => ({ path, sha256: fileHash(path) })),
+    files: [readme, report, results, ...(useC16 ? [historicalReport, historicalResults] : [])].map((path) => ({
+      path,
+      sha256: fileHash(path),
+    })),
+    date: data.date,
     machine: data.machine,
     protocol: data.protocol,
-    rows: data.results,
-    totals_ms: data.totals_ms,
+    rows,
+    totals_ms: totalsMs,
+    historical_20261025_totals_ms: historical.totals_ms,
   };
 }
 function environment(state, variant) {

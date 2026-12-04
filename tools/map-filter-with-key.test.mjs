@@ -80,4 +80,10 @@ test("MapOps.emit optimizes saturated 3-argument Data.Map.Internal.filterWithKey
   const result = emit(translate)(makeContext("Probe"))(0)(expr)(fn)([ordDict, pred, mp]);
   assert.ok(result instanceof Just);
   assert.match(printGoExpr(result.value0.expr), /OrdMapFilterWithKey\(sampleMap,/);
+
+  const specializedFn = variable("Data.Map.Internal", "filterWithKey__123");
+  const specializedExpr = new TcoExpr(null, new S.App(specializedFn, [pred, mp]));
+  const specialized = emit(translate)(makeContext("Probe"))(0)(specializedExpr)(specializedFn)([pred, mp]);
+  assert.ok(specialized instanceof Just);
+  assert.match(printGoExpr(specialized.value0.expr), /OrdMapFilterWithKey\(sampleMap,/);
 });
