@@ -6,18 +6,18 @@
 
 <p align="center">
   Compile PureScript directly to <strong>native Go executables</strong>.<br>
-  <strong>Near-C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build — in a <strong>single autonomous binary</strong>.
+  <strong>Near-C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build, in a <strong>single autonomous binary</strong>.
 </p>
 
 <p align="center">
-  <strong>Zero Node.js · Zero <code>purs</code> fork · Zero <code>iris</code> · Only Go required</strong>
+  <strong>Zero Node.js · Zero <code>purs</code> · Zero <code>iris</code> · Only Go required</strong>
 </p>
 
 ---
 
 Embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend,
 `purescript-backend-optimizer`, and Go codegen in one self-hosted executable
-(`tcorefn` stays in memory — no `corefn.json` roundtrip).
+(`tcorefn` stays in memory, with no `corefn.json` roundtrip).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1.27+**.
 
 ## Quick start
@@ -122,13 +122,6 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 </picture>
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
-
-## Highlights
-
-- **Single autonomous binary.** Embeds `mu`, `purescript-backend-optimizer`, and Go codegen — zero Node.js, zero `purs` fork, zero `iris` (optional `--emit-tcorefn` / `--from-corefn` for external JSON workflows).
-- **Unboxed native Go.** Preserves full `tcorefn` types to emit unboxed primitives, structs, specialized calls, fused loops, `--main` tree-shaking, and `go/ast`-pruned runtime.
-- **Idiomatic Go FFI.** Write ordinary Go functions (`string`, `int64`, `error`, `context.Context`, structs, callbacks) beside your `.purs` files with zero `gopurs_runtime` imports; pinned library `go-dependencies.json` modules resolve automatically ([FFI guide](docs/ffi-idiomatic.md)).
-- **Fast iteration.** Release by default; `--dev`, `--watch`, `-o <bin>`, parallel multi-package output, and persistent binary caches (`GW2`) work out of the box.
 
 ## Guides
 
