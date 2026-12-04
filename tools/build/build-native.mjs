@@ -28,11 +28,11 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log(
-    "Usage: npm run build:native -- [--keep-workspace] [--self-host]\nBuild a native compiler using the Node backend (or an existing native binary with --self-host) and pinned Go library sources from local checkouts.\nGOPURS_PURS=/absolute/path/to/typed/purs overrides discovery of the local compiler fork.\nGOPURS_PBO_DIR selects a local backend optimizer for both the Node seed and native compiler.\nGOPURS_LIBRARY_ROOT selects development library sources instead of the manifest pins.\nGOPURS_BOOTSTRAP_HOST=native selects an existing bin/gopurs-native for Go code generation.\nGOPURS_BOOTSTRAP_WORKSPACE=/path/to/dir reuses a persistent bootstrap workspace.",
+    "Usage: npm run build:native -- [--keep-workspace] [--self-host] [--fixed-point] [--legacy]\nBuild a native gopurs compiler (embedding mu + PBO). By default, when bin/gopurs-native exists, runs the autonomous self-hosted Go bootstrap (zero purs fork, zero Node/Spago). Pass --fixed-point for a 2-stage Stage 1 == Stage 2 verification, or --legacy (or GOPURS_PURS) for the historical Node+typed-purs bootstrap.\nGOPURS_PBO_DIR selects a local backend optimizer checkout.\nGOPURS_MU_DIR selects a local mu frontend checkout.\nGOPURS_LIBRARY_ROOT selects development library sources.\nGOPURS_BOOTSTRAP_WORKSPACE=/path/to/dir reuses a persistent bootstrap workspace.",
   );
   process.exit(0);
 }
-const allowedFlags = new Set(["--keep-workspace", "--self-host"]);
+const allowedFlags = new Set(["--keep-workspace", "--self-host", "--fixed-point", "--legacy"]);
 if (args.some((arg) => !allowedFlags.has(arg))) {
   console.error(`Unknown option: ${args.find((arg) => !allowedFlags.has(arg))}`);
   process.exit(1);
@@ -52,8 +52,47 @@ function publishNativeBinary(binary, destination) {
   }
 }
 
-async function buildNative({ keepWorkspace, selfHost }) {
+async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
   const commands = new CommandRunner();
+  const existingNative = join(root, "bin/gopurs-native");
+  const selfHostedScript = join(root, "tools/bootstrap-selfhosted.sh");
+  const useAutonomousSelfHost =
+    !legacy && !process.env.GOPURS_PURS && existsSync(existingNative) && existsSync(selfHostedScript);
+
+  if (useAutonomousSelfHost) {
+    try {
+      // Refresh embedded Go runtime source before self-compiling if runtime files changed.
+      const rtStatus = await commands.run(process.execPath, [join(root, "tools/build/embed-runtime.mjs")], {
+        cwd: root,
+        stream: true,
+      });
+      if (rtStatus.code !== 0) throw new Error(`embed-runtime failed (exit ${rtStatus.code})`);
+
+      const bootArgs = [selfHostedScript, "--install"];
+      if (!fixedPoint) bootArgs.push("--once");
+      if (keepWorkspace) bootArgs.push("--keep-workspace");
+      const bootEnv = { ...process.env };
+      if (process.env.GOPURS_BOOTSTRAP_WORKSPACE) {
+        bootEnv.GOPURS_SELFHOST_WORK = process.env.GOPURS_BOOTSTRAP_WORKSPACE;
+      }
+      const status = await commands.run("bash", bootArgs, {
+        cwd: root,
+        env: bootEnv,
+        stream: true,
+      });
+      commands.checkInterrupted();
+      if (status.code !== 0) throw new Error(`self-hosted bootstrap failed (${status.signal ?? "exit " + status.code})`);
+      return;
+    } catch (error) {
+      console.error(`Native autonomous bootstrap failed: ${error.message}`);
+      const interruption = commands.signal ? new Interrupted(commands.signal) : null;
+      process.exitCode = interruption?.exitCode ?? 1;
+      return;
+    } finally {
+      commands.dispose();
+    }
+  }
+
   const environment = {
     ...process.env,
     PATH: [join(root, "node_modules/.bin"), dirname(process.execPath), process.env.PATH ?? ""].join(delimiter),
@@ -207,4 +246,9 @@ async function buildNative({ keepWorkspace, selfHost }) {
   }
 }
 
-await buildNative({ keepWorkspace: args.includes("--keep-workspace"), selfHost: args.includes("--self-host") });
+await buildNative({
+  keepWorkspace: args.includes("--keep-workspace"),
+  selfHost: args.includes("--self-host"),
+  fixedPoint: args.includes("--fixed-point"),
+  legacy: args.includes("--legacy"),
+});

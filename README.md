@@ -10,7 +10,7 @@
 
 ---
 
-gopurs uses a type-preserving IR (`tcorefn`) to emit unboxed, statically typed Go code and lets PureScript call Go libraries directly through FFI.
+gopurs is a self-hosted, autonomous PureScript-to-Go compiler: it embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend and `purescript-backend-optimizer` in a single binary, passing a type-preserving IR (`tcorefn`) directly in memory to emit unboxed, statically typed Go code and letting PureScript call Go libraries directly through FFI.
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -56,13 +56,13 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-light.svg">
-  <img alt="End-to-end b8x compilation: iris + gopurs vs purs JS (lower is better)" src="docs/assets/bench-b8x-light.svg">
+  <img alt="End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-light.svg">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-ratio-js-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-ratio-js-light.svg">
-  <img alt="End-to-end b8x compilation ratio vs purs JS: iris + gopurs vs purs JS (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg">
+  <img alt="End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg">
 </picture>
 
 <sub>Source table: [`b8x` JS vs Go](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
@@ -89,36 +89,34 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 directory and follow the guide until your executable prints `Hello from gopurs`.
 It includes the project files and the Go port of `console` used by the example.
 
-You'll need the [typed PureScript compiler fork](https://github.com/0x000000000000000000001/purescript)
-(or the Rust [iris](https://github.com/purefunctor/purescript-iris) frontend)
-because gopurs uses the type information it emits. The quickstart shows how to
-get that compiler, Spago, Node.js and Go together in a Nix shell, and lists the
-versions for a manual setup.
+gopurs compiles Spago projects directly from `.purs` sources using its embedded
+[mu](https://github.com/0x000000000000000000001/mu) frontend (no `purs` fork or
+`iris` required; Go is the only target toolchain needed, and `--from-corefn`
+remains supported for external `tcorefn` producers). Upstream `purs` can be used
+untouched for IDE/LSP tooling.
 
 ### Compile an existing application
 
 Follow the [JavaScript migration walkthrough](docs/migration.md#from-a-javascript-project)
-to select the typed frontend, configure library ports and add Go implementations
-of your application's FFI. The walkthrough includes a check of the emitted
-type information and comparison with the application's JavaScript output.
+to configure library ports and add Go implementations of your application's FFI.
+The walkthrough includes comparison with the application's JavaScript output.
 
-Once those steps are complete, build from your Spago project directory.
+Once those steps are complete, build directly from your Spago project directory.
 This example assumes your entry module is `Main`.
 
 <!-- gopurs:install:start -->
 ```bash
 npm install --save-dev --ignore-scripts gopurs@0.2.2
-spago build                 # Compile PureScript with the typed fork
-npx gopurs --main Main      # Generate Go source and go.mod in output/
+npx gopurs --main Main      # Compile PureScript directly to Go in output/
 (cd output && go build -o app ./main && ./app)
 ```
 <!-- gopurs:install:end -->
 
 ## What gopurs provides
 
-- **Typed Go generation.** Uses `tcorefn` type information (ADT layouts, type-class shapes, call-site instantiations) to emit unboxed Go structs, primitives and specialized calls.
-- **Whole-program optimization & pruning.** Combines `purescript-backend-optimizer` with `--main` tree-shaking and exact `go/ast` pruning of `gopurs_runtime`.
-- **Fast profiles & Go FFI.** Release is the default; `--dev` (`go build -N -l`) speeds up iteration with incremental binary caches (`GW2`). See the [Go FFI guide](docs/ffi-idiomatic.md) and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
+- **Autonomous single-binary pipeline.** Embeds the [mu](https://github.com/0x000000000000000000001/mu) typed frontend, `purescript-backend-optimizer`, and Go codegen in one native binary — zero `corefn.json` roundtrip on the hot path, zero Haskell/`purs` fork required (optional `--emit-tcorefn` / `--from-corefn` for external JSON workflows).
+- **Typed Go generation.** Uses full in-memory `tcorefn` type information (ADT layouts, type-class shapes, call-site instantiations) to emit unboxed Go structs, primitives and specialized calls, plus `--main` tree-shaking and exact `go/ast` pruning of `gopurs_runtime`.
+- **Fast profiles & Go FFI.** Release is the default; `--dev` (`go build -N -l`) and `--watch` speed up iteration with unified incremental binary caches (`GW2`). See the [Go FFI guide](docs/ffi-idiomatic.md) and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
 
 ## Find the right guide
 

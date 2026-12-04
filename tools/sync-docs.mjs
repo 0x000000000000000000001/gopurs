@@ -38,8 +38,7 @@ function blocks({ version, tag, sources }) {
       "source-version": sourceVersion,
       install: fence("bash", [
         npm,
-        "spago build                 # Compile PureScript with the typed fork",
-        "npx gopurs --main Main      # Generate Go source and go.mod in output/",
+        "npx gopurs --main Main      # Compile PureScript directly to Go in output/",
         "(cd output && go build -o app ./main && ./app)",
       ]),
     },

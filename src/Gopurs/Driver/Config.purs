@@ -10,6 +10,7 @@ import Data.String.Pattern (Pattern(..))
 import Effect (Effect)
 import Effect.Exception (throw)
 import Gopurs.Emission (EmissionOptions)
+import Gopurs.Frontend.MuHost as MuHost
 import Node.Process as Process
 import PureScript.Backend.Optimizer.App (parseCLIArgs)
 
@@ -39,6 +40,7 @@ type CompilerConfig =
   , censorCodes :: Array String
   , strictWarnings :: Boolean
   , memoryTast :: Boolean
+  , watchMode :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -51,7 +53,8 @@ readConfig = do
   let
     sources = collectOptionValues "--sources" argv
     spagoTest = Array.elem "--spago-test" argv
-    spagoMode = Array.elem "--spago" argv || spagoTest
+    explicitSpago = Array.elem "--spago" argv || spagoTest
+    fromCorefn = Array.elem "--from-corefn" argv
     spagoPackage = firstOptionValue "--spago-package" argv
     emitTcorefn = Array.elem "--emit-tcorefn" argv || hasCodegenTcorefn argv
     jsonErrors = Array.elem "--json-errors" argv
@@ -60,6 +63,21 @@ readConfig = do
         (\v -> Array.filter (_ /= "") (map String.trim (String.split (Pattern ",") v)))
         (collectOptionValues "--censor-codes" argv)
     strictWarnings = Array.elem "--strict" argv
+    watchMode = Array.elem "--watch" argv
+  -- Autonomous mode is the default in Spago projects whenever no pre-generated
+  -- `output/*/corefn.json` is present (and `--from-corefn` is not requested).
+  autoSpago <-
+    if explicitSpago || not (Array.null sources) || fromCorefn then
+      pure false
+    else do
+      hasYaml <- MuHost.fileExists "spago.yaml"
+      if not hasYaml then
+        pure false
+      else do
+        hasLegacyCorefn <- MuHost.hasCorefnOutput "output"
+        pure (not hasLegacyCorefn)
+  let
+    spagoMode = explicitSpago || autoSpago
     memoryTast = spagoMode || not (Array.null sources)
   prepareJobs <- readJobs "GOPURS_PREPARE_JOBS" 2
   emitJobs <- readJobs "GOPURS_EMIT_JOBS" 8
@@ -96,6 +114,7 @@ readConfig = do
     , censorCodes
     , strictWarnings
     , memoryTast
+    , watchMode
     }
 
 collectOptionValues :: String -> Array String -> Array String

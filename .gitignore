@@ -17,6 +17,7 @@ bootstrap-checksums.txt
 bin/gopurs.js
 bin/gopurs-native
 bin/gopurs-rust
+/tools/build-cache/build-cache
 /src/Gopurs/Runtime/Source.js
 /src/Gopurs/Runtime/Source.go
 /src/Gopurs/Runtime/Source.rs

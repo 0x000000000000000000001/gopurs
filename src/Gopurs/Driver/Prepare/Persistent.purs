@@ -303,13 +303,19 @@ probeWithProjection mbMem devMode preloaded session jobs mainModule directives =
                   let previousProofRaw = Array.find (\entry -> entry.name == changedName) old.modules
                   previousProof <- case previousProofRaw of
                     Just prev | prev.shape == "" -> case Map.lookup changedName previousHashes of
-                      Just oldHash -> liftEffect do
-                        raw <- BuildCache.readSharedInput session.root oldHash
-                        if raw == "" || Wire.hash raw /= oldHash then pure Nothing
-                        else case hush (parseModule raw) of
-                          Just oldSource@(Module value) | unwrap value.name == changedName ->
-                            Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource
-                          _ -> pure Nothing
+                      Just oldHash -> case mbMem of
+                        Just mem -> do
+                          mbOld <- mem.loadPrevious changedName oldHash
+                          case mbOld of
+                            Just oldSource -> liftEffect (Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource)
+                            Nothing -> pure Nothing
+                        Nothing -> liftEffect do
+                          raw <- BuildCache.readSharedInput session.root oldHash
+                          if raw == "" || Wire.hash raw /= oldHash then pure Nothing
+                          else case hush (parseModule raw) of
+                            Just oldSource@(Module value) | unwrap value.name == changedName ->
+                              Just <$> Proof.moduleProofFull watched prev.rawSpecs prev.missedSpecs prev.liveExternalRefs oldSource
+                            _ -> pure Nothing
                       Nothing -> pure Nothing
                     other -> pure other
                   case previousProof of
@@ -683,8 +689,18 @@ prepareProjectedStructural mbMem devMode session jobs mainModule directives sour
           loadSet names = do
             available <- liftEffect (Ref.read sources)
             let pending = Set.filter (\n -> Map.member n sourceHashes && not (Map.member n available)) names
-            loaded <- traverse load (Set.toUnfoldable pending :: Array String)
-            pure (Array.all isJust loaded)
+            if Set.isEmpty pending then pure true
+            else case mbMem of
+              Just mem -> do
+                let pendingArr = Set.toUnfoldable pending :: Array String
+                batch <- mem.loadMany pendingArr
+                liftEffect do
+                  Ref.modify_ (\m -> foldl (\acc (Tuple k v) -> Map.insert k v acc) m (Map.toUnfoldable batch :: Array _)) rawSources
+                  Ref.modify_ (\m -> foldl (\acc (Tuple k v) -> Map.insert k (enrich k v) acc) m (Map.toUnfoldable batch :: Array _)) sources
+                pure (Array.all (\n -> Map.member n batch) pendingArr)
+              Nothing -> do
+                loaded <- traverse load (Set.toUnfoldable pending :: Array String)
+                pure (Array.all isJust loaded)
           inIndex idx qualName specKey = case Map.lookup qualName idx of
             Just keys -> Set.member (Wire.hash specKey) keys
             Nothing -> false
@@ -1098,6 +1114,7 @@ publishPersistentImpl session jobs cache = do
               Just lm -> TreeShake.moduleExternalRefs (fromMaybe Set.empty (Map.lookup name lm)) mod
           -- Each proof owns its Wire encoder state. Join in source order before
           -- publishing any object, using the same bounded preparation workers.
+          let deferMemoryProofs = session.inputLayout == "memory-v1"
           modules <- Metrics.measure "prepare source proofs" \_ ->
             mapPreparationJobs jobs (\mod@(Module m) ->
               let
@@ -1108,13 +1125,13 @@ publishPersistentImpl session jobs cache = do
               in case Map.lookup name prevSources, Map.lookup name cache.sourceHashes, Map.lookup name prevModuleProofs of
                 Just oldH, Just curH, Just savedProof
                   | oldH == curH && savedProof.rawSpecs == curRaw && savedProof.missedSpecs == curMissed && savedProof.liveExternalRefs == curLiveExt ->
-                      if savedProof.shape /= "" then pure savedProof
+                      if savedProof.shape /= "" || deferMemoryProofs then pure savedProof
                       else liftEffect do
                         shared <- BuildCache.hasSharedInput session.root curH
                         if shared then pure savedProof
                         else Proof.moduleProofFull watched curRaw curMissed curLiveExt mod
                 _, Just curH, _ -> liftEffect do
-                  shared <- BuildCache.hasSharedInput session.root curH
+                  shared <- if deferMemoryProofs then pure true else BuildCache.hasSharedInput session.root curH
                   if shared then
                     pure
                       { name, shape: "", bindings: [], metaHash: "", localMetaHash: "", barrierHash: ""

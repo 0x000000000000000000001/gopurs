@@ -1,0 +1,1551 @@
+// Handwritten FFI for Gopurs.Frontend.MuHost; keep in sync with MuHost.purs.
+package Gopurs_Frontend_MuHost
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"gopurs/output/gopurs_runtime"
+	"io/fs"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"unicode"
+	"unsafe"
+)
+
+type ReadResult struct {
+	Error string
+	Ok    bool
+	Value string
+}
+
+type ReadFileItem struct {
+	Error string
+	Ok    bool
+	Path  string
+	Value string
+}
+
+type WriteResult struct {
+	Error string
+	Ok    bool
+}
+
+type WriteOutputItem struct {
+	Json    string
+	ModName string
+}
+
+type WriteFileItem struct {
+	Content string
+	Path    string
+}
+
+type StatItem struct {
+	Exists  bool
+	MtimeNs string
+	Path    string
+	Size    int64
+}
+
+type NumberResult struct {
+	Ok    bool
+	Value float64
+}
+
+type IntResult struct {
+	Ok    bool
+	Value int64
+}
+
+type DagPlan struct {
+	DepFlat    []int64
+	DepOffsets []int64
+	Order      []int64
+}
+
+func ReadTextFile(path string) ReadResult {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ReadResult{Ok: false, Value: "", Error: err.Error()}
+	}
+	return ReadResult{Ok: true, Value: string(data), Error: ""}
+}
+
+func ReadTextFilesPar(paths []string) []ReadFileItem {
+	n := len(paths)
+	if n == 0 {
+		return []ReadFileItem{}
+	}
+	out := make([]ReadFileItem, n)
+	if n <= 4 {
+		for i, p := range paths {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				out[i] = ReadFileItem{Path: p, Ok: false, Error: err.Error()}
+			} else {
+				out[i] = ReadFileItem{Path: p, Ok: true, Value: string(data)}
+			}
+		}
+		return out
+	}
+	workers := runtime.GOMAXPROCS(0) * 2
+	if workers > 32 {
+		workers = 32
+	}
+	if workers > n {
+		workers = n
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				p := paths[i]
+				data, err := os.ReadFile(p)
+				if err != nil {
+					out[i] = ReadFileItem{Path: p, Ok: false, Error: err.Error()}
+				} else {
+					out[i] = ReadFileItem{Path: p, Ok: true, Value: string(data)}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func WriteTextFile(path string, content string) WriteResult {
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return WriteResult{Ok: false, Error: err.Error()}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func StatFilesPar(paths []string) []StatItem {
+	n := len(paths)
+	if n == 0 {
+		return []StatItem{}
+	}
+	out := make([]StatItem, n)
+	statOne := func(i int) {
+		p := paths[i]
+		info, err := os.Stat(p)
+		if err != nil {
+			out[i] = StatItem{Path: p, Exists: false, MtimeNs: "", Size: 0}
+			return
+		}
+		out[i] = StatItem{
+			Path:    p,
+			Exists:  true,
+			MtimeNs: strconv.FormatInt(info.ModTime().UnixNano(), 10),
+			Size:    info.Size(),
+		}
+	}
+	if n <= 8 {
+		for i := 0; i < n; i++ {
+			statOne(i)
+		}
+		return out
+	}
+	workers := runtime.GOMAXPROCS(0) * 2
+	if workers > 32 {
+		workers = 32
+	}
+	if workers > n {
+		workers = n
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				statOne(i)
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func WriteFilesPar(items []WriteFileItem) WriteResult {
+	n := len(items)
+	if n == 0 {
+		return WriteResult{Ok: true, Error: ""}
+	}
+	dirs := make(map[string]struct{}, 8)
+	for _, it := range items {
+		d := filepath.Dir(it.Path)
+		if _, ok := dirs[d]; !ok {
+			dirs[d] = struct{}{}
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return WriteResult{Ok: false, Error: "mu: failed to create " + d + ": " + err.Error()}
+			}
+		}
+	}
+	if n <= 4 {
+		for _, it := range items {
+			if err := os.WriteFile(it.Path, []byte(it.Content), 0o644); err != nil {
+				return WriteResult{Ok: false, Error: "mu: failed to write " + it.Path + ": " + err.Error()}
+			}
+		}
+		return WriteResult{Ok: true, Error: ""}
+	}
+	errs := make([]string, n)
+	workers := runtime.GOMAXPROCS(0) * 2
+	if workers > 32 {
+		workers = 32
+	}
+	if workers > n {
+		workers = n
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				it := items[i]
+				if err := os.WriteFile(it.Path, []byte(it.Content), 0o644); err != nil {
+					errs[i] = "mu: failed to write " + it.Path + ": " + err.Error()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for i := 0; i < n; i++ {
+		if errs[i] != "" {
+			return WriteResult{Ok: false, Error: errs[i]}
+		}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func WriteOutputsPar(outputDir string, quiet bool, items []WriteOutputItem) WriteResult {
+	n := len(items)
+	if n == 0 {
+		return WriteResult{Ok: true, Error: ""}
+	}
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to create " + outputDir + ": " + err.Error()}
+	}
+	errs := make([]string, n)
+	workers := runtime.GOMAXPROCS(0) * 2
+	if workers > 32 {
+		workers = 32
+	}
+	if workers > n {
+		workers = n
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				it := items[i]
+				modDir := outputDir + "/" + it.ModName
+				if err := os.MkdirAll(modDir, 0o755); err != nil {
+					errs[i] = "mu: failed to create " + modDir + ": " + err.Error()
+					continue
+				}
+				outPath := modDir + "/corefn.json"
+				if err := os.WriteFile(outPath, []byte(it.Json), 0o644); err != nil {
+					errs[i] = "mu: failed to write " + outPath + ": " + err.Error()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for i := 0; i < n; i++ {
+		if errs[i] != "" {
+			return WriteResult{Ok: false, Error: errs[i]}
+		}
+	}
+	PrintCompiledSummary(outputDir, quiet, func() []string {
+		names := make([]string, n)
+		for i, it := range items {
+			names[i] = it.ModName
+		}
+		return names
+	}())
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func MkdirAll(path string) WriteResult {
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return WriteResult{Ok: false, Error: err.Error()}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func FileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func HasCorefnOutput(outputDir string) bool {
+	entries, err := os.ReadDir(outputDir)
+	if err != nil {
+		return false
+	}
+	for _, ent := range entries {
+		if !ent.IsDir() {
+			continue
+		}
+		name := ent.Name()
+		if strings.HasPrefix(name, ".") || name == "gopurs_runtime" || name == "purescript" || name == "main" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(outputDir, name, "corefn.json")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+type goDepsManifest struct {
+	Schema  int               `json:"schema"`
+	Require map[string]string `json:"require"`
+}
+
+func parseGoModRequires(content string) map[string]string {
+	reqs := make(map[string]string)
+	inBlock := false
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if idx := strings.Index(line, "//"); idx >= 0 {
+			line = strings.TrimSpace(line[:idx])
+		}
+		if line == "" {
+			continue
+		}
+		if inBlock {
+			if line == ")" {
+				inBlock = false
+				continue
+			}
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				reqs[fields[0]] = fields[1]
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "require (") || line == "require(" {
+			inBlock = true
+			continue
+		}
+		if strings.HasPrefix(line, "require ") {
+			fields := strings.Fields(strings.TrimPrefix(line, "require "))
+			if len(fields) >= 2 {
+				reqs[fields[0]] = fields[1]
+			}
+		}
+	}
+	return reqs
+}
+
+func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths []string) WriteResult {
+	type pinnedDep struct {
+		version string
+		srcPath string
+	}
+	reqs := make(map[string]pinnedDep)
+	seenDir := make(map[string]struct{}, len(pkgDirs))
+	for _, dir := range pkgDirs {
+		if dir == "" {
+			continue
+		}
+		cleanDir := filepath.Clean(dir)
+		if _, ok := seenDir[cleanDir]; ok {
+			continue
+		}
+		seenDir[cleanDir] = struct{}{}
+		manifestPath := filepath.Join(cleanDir, "go-dependencies.json")
+		data, err := os.ReadFile(manifestPath)
+		if err != nil {
+			continue
+		}
+		var m goDepsManifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			return WriteResult{Ok: false, Error: "invalid go-dependencies.json " + manifestPath + ": " + err.Error()}
+		}
+		if m.Schema != 1 || m.Require == nil {
+			return WriteResult{Ok: false, Error: "invalid go-dependencies.json schema: " + manifestPath}
+		}
+		for mod, ver := range m.Require {
+			if prev, exists := reqs[mod]; exists && prev.version != ver {
+				return WriteResult{Ok: false, Error: fmt.Sprintf("conflicting Go dependency %s: %s (%s) vs %s (%s)", mod, prev.version, prev.srcPath, ver, manifestPath)}
+			}
+			reqs[mod] = pinnedDep{version: ver, srcPath: manifestPath}
+		}
+	}
+	if len(reqs) == 0 {
+		return WriteResult{Ok: true, Error: ""}
+	}
+
+	modPath := filepath.Join(outputDir, "go.mod")
+	sumPath := filepath.Join(outputDir, "go.sum")
+	origMod, modErr := os.ReadFile(modPath)
+	origSum, sumErr := os.ReadFile(sumPath)
+	existing := map[string]string{}
+	if modErr == nil {
+		existing = parseGoModRequires(string(origMod))
+	}
+
+	missingMods := make([]string, 0, len(reqs))
+	names := make([]string, 0, len(reqs))
+	for mod := range reqs {
+		names = append(names, mod)
+	}
+	sort.Strings(names)
+	for _, mod := range names {
+		dep := reqs[mod]
+		if curVer, ok := existing[mod]; ok {
+			if curVer != dep.version {
+				return WriteResult{Ok: false, Error: fmt.Sprintf("Go dependency %s: output/go.mod pins %s, but %s requires %s", mod, curVer, dep.srcPath, dep.version)}
+			}
+		} else {
+			missingMods = append(missingMods, mod)
+		}
+	}
+	if len(missingMods) == 0 && modErr == nil {
+		return WriteResult{Ok: true, Error: ""}
+	}
+
+	// Only run `go get` for missing modules actually imported by a reachable Go FFI file.
+	if len(missingMods) > 0 && len(reachablePursPaths) > 0 {
+		needed := make(map[string]bool, len(missingMods))
+		for _, p := range reachablePursPaths {
+			if !strings.HasSuffix(p, ".purs") {
+				continue
+			}
+			goPath := strings.TrimSuffix(p, ".purs") + ".go"
+			data, err := os.ReadFile(goPath)
+			if err != nil {
+				continue
+			}
+			text := string(data)
+			for _, mod := range missingMods {
+				if !needed[mod] && strings.Contains(text, "\""+mod) {
+					needed[mod] = true
+				}
+			}
+			if len(needed) == len(missingMods) {
+				break
+			}
+		}
+		filtered := make([]string, 0, len(needed))
+		for _, mod := range missingMods {
+			if needed[mod] {
+				filtered = append(filtered, mod)
+			}
+		}
+		missingMods = filtered
+	}
+
+	missing := make([]string, 0, len(missingMods))
+	for _, mod := range missingMods {
+		missing = append(missing, mod+"@"+reqs[mod].version)
+	}
+	if len(missing) == 0 {
+		if modErr != nil {
+			if err := os.MkdirAll(outputDir, 0o755); err != nil {
+				return WriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
+			}
+			if err := os.WriteFile(modPath, []byte("module gopurs/output\n\ngo 1.24.0\n"), 0o644); err != nil {
+				return WriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
+			}
+		}
+		return WriteResult{Ok: true, Error: ""}
+	}
+
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return WriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
+	}
+	rollback := func() {
+		if modErr != nil {
+			_ = os.Remove(modPath)
+		} else {
+			_ = os.WriteFile(modPath, origMod, 0o644)
+		}
+		if sumErr != nil {
+			_ = os.Remove(sumPath)
+		} else {
+			_ = os.WriteFile(sumPath, origSum, 0o644)
+		}
+	}
+	if modErr != nil {
+		if err := os.WriteFile(modPath, []byte("module gopurs/output\n\ngo 1.24.0\n"), 0o644); err != nil {
+			return WriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
+		}
+	}
+	cmdArgs := append([]string{"get"}, missing...)
+	cmd := exec.Command("go", cmdArgs...)
+	cmd.Dir = outputDir
+	env := make([]string, 0, len(os.Environ())+3)
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "GOWORK=") || strings.HasPrefix(kv, "GOTOOLCHAIN=") || strings.HasPrefix(kv, "GOFLAGS=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "GOWORK=off", "GOTOOLCHAIN=local", "GOFLAGS=")
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		rollback()
+		return WriteResult{Ok: false, Error: fmt.Sprintf("go %s failed: %v\n%s", strings.Join(cmdArgs, " "), err, strings.TrimSpace(string(out)))}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func PrintLine(message string) {
+	fmt.Println(message)
+}
+
+func PrintErrLine(message string) {
+	fmt.Fprintln(os.Stderr, message)
+}
+
+func PrintCompiledSummary(outputDir string, quiet bool, modNames []string) {
+	n := len(modNames)
+	if n == 0 {
+		return
+	}
+	if quiet {
+		bw := bufio.NewWriter(os.Stderr)
+		for i, m := range modNames {
+			fmt.Fprintf(bw, "[%d of %d] Compiling %s\n", i+1, n, m)
+		}
+		_ = bw.Flush()
+	} else {
+		bw := bufio.NewWriter(os.Stdout)
+		for _, m := range modNames {
+			fmt.Fprintf(bw, "mu: compiled %s -> %s/%s/corefn.json\n", m, outputDir, m)
+		}
+		_ = bw.Flush()
+	}
+}
+
+var (
+	packCacheMu    sync.Mutex
+	packCachePath  string
+	packCacheBytes []byte
+	packCacheIndex map[string][2]int
+)
+
+func loadPackLocked(packPath string) {
+	if packCachePath == packPath && packCacheIndex != nil {
+		return
+	}
+	data, err := os.ReadFile(packPath)
+	if err != nil {
+		packCachePath = packPath
+		packCacheBytes = nil
+		packCacheIndex = map[string][2]int{}
+		return
+	}
+	idx := make(map[string][2]int, 512)
+	pos := 0
+	n := len(data)
+	for pos+8 <= n {
+		kLen := int(binary.BigEndian.Uint32(data[pos : pos+4]))
+		vLen := int(binary.BigEndian.Uint32(data[pos+4 : pos+8]))
+		pos += 8
+		if kLen < 0 || vLen < 0 || pos+kLen+vLen > n {
+			break
+		}
+		k := string(data[pos : pos+kLen])
+		vStart := pos + kLen
+		vEnd := vStart + vLen
+		idx[k] = [2]int{vStart, vEnd}
+		pos = vEnd
+	}
+	packCachePath = packPath
+	packCacheBytes = data
+	packCacheIndex = idx
+}
+
+func PackExistingKeys(packPath string) []string {
+	packCacheMu.Lock()
+	defer packCacheMu.Unlock()
+	loadPackLocked(packPath)
+	out := make([]string, 0, len(packCacheIndex))
+	for k := range packCacheIndex {
+		out = append(out, k)
+	}
+	return out
+}
+
+func ReadPackEntries(packPath string, keys []string) []ReadFileItem {
+	packCacheMu.Lock()
+	defer packCacheMu.Unlock()
+	loadPackLocked(packPath)
+	out := make([]ReadFileItem, len(keys))
+	for i, k := range keys {
+		span, ok := packCacheIndex[k]
+		if !ok {
+			out[i] = ReadFileItem{Path: k, Ok: false, Error: "missing pack entry: " + k}
+		} else {
+			out[i] = ReadFileItem{Path: k, Ok: true, Value: string(packCacheBytes[span[0]:span[1]])}
+		}
+	}
+	return out
+}
+
+func WritePackEntries(packPath string, reset bool, items []WriteFileItem) WriteResult {
+	packCacheMu.Lock()
+	defer packCacheMu.Unlock()
+	packCachePath = ""
+	packCacheBytes = nil
+	packCacheIndex = nil
+	if len(items) == 0 && !reset {
+		return WriteResult{Ok: true, Error: ""}
+	}
+	dir := filepath.Dir(packPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
+	}
+	total := 0
+	for _, it := range items {
+		total += 8 + len(it.Path) + len(it.Content)
+	}
+	buf := make([]byte, total)
+	pos := 0
+	for _, it := range items {
+		binary.BigEndian.PutUint32(buf[pos:pos+4], uint32(len(it.Path)))
+		binary.BigEndian.PutUint32(buf[pos+4:pos+8], uint32(len(it.Content)))
+		pos += 8
+		copy(buf[pos:], it.Path)
+		pos += len(it.Path)
+		copy(buf[pos:], it.Content)
+		pos += len(it.Content)
+	}
+	if reset {
+		if err := os.WriteFile(packPath, buf, 0o644); err != nil {
+			return WriteResult{Ok: false, Error: "mu: failed to write " + packPath + ": " + err.Error()}
+		}
+		return WriteResult{Ok: true, Error: ""}
+	}
+	f, err := os.OpenFile(packPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to open " + packPath + ": " + err.Error()}
+	}
+	_, werr := f.Write(buf)
+	cerr := f.Close()
+	if werr != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to append " + packPath + ": " + werr.Error()}
+	}
+	if cerr != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to close " + packPath + ": " + cerr.Error()}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifaceStrs []string, instsStrs []string, manifestEntries []string) WriteResult {
+	dir := filepath.Dir(packPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return WriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
+	}
+	n := len(modKeys)
+	var wg sync.WaitGroup
+	var packErr, manErr string
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		total := 0
+		for i := 0; i < n; i++ {
+			kLen := len(modKeys[i]) + 6
+			total += 8 + kLen + len(ifaceStrs[i])
+			if len(instsStrs[i]) > 0 {
+				total += 8 + kLen + len(instsStrs[i])
+			}
+		}
+		buf := make([]byte, total)
+		pos := 0
+		for i := 0; i < n; i++ {
+			mk := modKeys[i]
+			ifc := ifaceStrs[i]
+			kLen := len(mk) + 6
+			binary.BigEndian.PutUint32(buf[pos:pos+4], uint32(kLen))
+			binary.BigEndian.PutUint32(buf[pos+4:pos+8], uint32(len(ifc)))
+			pos += 8
+			copy(buf[pos:], mk)
+			pos += len(mk)
+			copy(buf[pos:], ".iface")
+			pos += 6
+			copy(buf[pos:], ifc)
+			pos += len(ifc)
+			ins := instsStrs[i]
+			if len(ins) > 0 {
+				binary.BigEndian.PutUint32(buf[pos:pos+4], uint32(kLen))
+				binary.BigEndian.PutUint32(buf[pos+4:pos+8], uint32(len(ins)))
+				pos += 8
+				copy(buf[pos:], mk)
+				pos += len(mk)
+				copy(buf[pos:], ".insts")
+				pos += 6
+				copy(buf[pos:], ins)
+				pos += len(ins)
+			}
+		}
+		packCacheMu.Lock()
+		packCachePath = ""
+		packCacheBytes = nil
+		packCacheIndex = nil
+		packCacheMu.Unlock()
+		if err := os.WriteFile(packPath, buf, 0o644); err != nil {
+			packErr = "mu: failed to write " + packPath + ": " + err.Error()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		var sb strings.Builder
+		sb.Grow(32 + len(manifestEntries)*256)
+		sb.WriteString("mu-externs-v2\n")
+		sb.WriteString(strconv.Itoa(len(manifestEntries)))
+		for _, e := range manifestEntries {
+			sb.WriteByte('\n')
+			sb.WriteString(e)
+		}
+		f, err := os.OpenFile(manifestPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err != nil {
+			manErr = "mu: failed to write " + manifestPath + ": " + err.Error()
+			return
+		}
+		_, werr := f.WriteString(sb.String())
+		cerr := f.Close()
+		if werr != nil {
+			manErr = "mu: failed to write " + manifestPath + ": " + werr.Error()
+		} else if cerr != nil {
+			manErr = "mu: failed to close " + manifestPath + ": " + cerr.Error()
+		}
+	}()
+	wg.Wait()
+	if packErr != "" {
+		return WriteResult{Ok: false, Error: packErr}
+	}
+	if manErr != "" {
+		return WriteResult{Ok: false, Error: manErr}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+type asyncWriteJob struct {
+	modName string
+	jsonStr string
+}
+
+var (
+	asyncOutMu  sync.Mutex
+	asyncOutDir string
+	asyncOutCh  chan asyncWriteJob
+	asyncOutWg  sync.WaitGroup
+	asyncOutErr string
+)
+
+func writeOutputFileSync(outputDir string, modName string, jsonStr string) string {
+	modDir := outputDir + "/" + modName
+	if err := os.Mkdir(modDir, 0o755); err != nil && !os.IsExist(err) {
+		if err2 := os.MkdirAll(modDir, 0o755); err2 != nil {
+			return "mu: failed to create " + modDir + ": " + err2.Error()
+		}
+	}
+	outPath := modDir + "/corefn.json"
+	if err := os.WriteFile(outPath, []byte(jsonStr), 0o644); err != nil {
+		return "mu: failed to write " + outPath + ": " + err.Error()
+	}
+	return ""
+}
+
+func StartAsyncOutputWriter(outputDir string) int64 {
+	asyncOutMu.Lock()
+	asyncOutDir = outputDir
+	asyncOutErr = ""
+	asyncOutCh = make(chan asyncWriteJob, 256)
+	ch := asyncOutCh
+	asyncOutMu.Unlock()
+	_ = os.MkdirAll(outputDir, 0o755)
+	writers := 8
+	asyncOutWg.Add(writers)
+	for w := 0; w < writers; w++ {
+		go func() {
+			defer asyncOutWg.Done()
+			for job := range ch {
+				if err := writeOutputFileSync(outputDir, job.modName, job.jsonStr); err != "" {
+					asyncOutMu.Lock()
+					if asyncOutErr == "" {
+						asyncOutErr = err
+					}
+					asyncOutMu.Unlock()
+				}
+			}
+		}()
+	}
+	return 1
+}
+
+func EnqueueOutputFile(_ int64, modName string, jsonStr string) string {
+	ch := asyncOutCh
+	if ch == nil {
+		return writeOutputFileSync(asyncOutDir, modName, jsonStr)
+	}
+	ch <- asyncWriteJob{modName: modName, jsonStr: jsonStr}
+	return ""
+}
+
+func FlushAsyncOutputWriter(_ gopurs_runtime.Value) WriteResult {
+	asyncOutMu.Lock()
+	ch := asyncOutCh
+	asyncOutCh = nil
+	asyncOutMu.Unlock()
+	if ch != nil {
+		close(ch)
+		asyncOutWg.Wait()
+	}
+	asyncOutMu.Lock()
+	err := asyncOutErr
+	asyncOutErr = ""
+	asyncOutMu.Unlock()
+	if err != "" {
+		return WriteResult{Ok: false, Error: err}
+	}
+	return WriteResult{Ok: true, Error: ""}
+}
+
+func Sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func ExpandGlobs(patterns []string) []string {
+	seen := make(map[string]struct{}, len(patterns)*4)
+	out := make([]string, 0, len(patterns)*4)
+	add := func(p string) {
+		if _, ok := seen[p]; !ok {
+			seen[p] = struct{}{}
+			out = append(out, p)
+		}
+	}
+	for _, pat := range patterns {
+		if !strings.ContainsAny(pat, "*?[") {
+			add(pat)
+			continue
+		}
+		if idx := strings.Index(pat, "**"); idx >= 0 {
+			prefix := strings.TrimSuffix(pat[:idx], "/")
+			if prefix == "" {
+				prefix = "."
+			}
+			suffix := strings.TrimPrefix(pat[idx+2:], "/")
+			walkRoot := prefix
+			if fi, lerr := os.Lstat(prefix); lerr == nil && (fi.Mode()&os.ModeSymlink) != 0 {
+				if resolved, rerr := filepath.EvalSymlinks(prefix); rerr == nil {
+					walkRoot = resolved
+				}
+			}
+			var matched []string
+			_ = filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return nil
+				}
+				relPath := path
+				if walkRoot != prefix {
+					if rel, rerr := filepath.Rel(walkRoot, path); rerr == nil {
+						relPath = filepath.Join(prefix, rel)
+					}
+				}
+				if suffix == "" {
+					matched = append(matched, relPath)
+					return nil
+				}
+				target := d.Name()
+				if strings.Contains(suffix, "/") {
+					if rel, rerr := filepath.Rel(prefix, relPath); rerr == nil {
+						target = filepath.ToSlash(rel)
+					}
+				}
+				if ok, _ := filepath.Match(suffix, target); ok {
+					matched = append(matched, relPath)
+				}
+				return nil
+			})
+			sort.Strings(matched)
+			for _, m := range matched {
+				add(m)
+			}
+			continue
+		}
+		if matches, err := filepath.Glob(pat); err == nil {
+			sort.Strings(matches)
+			for _, m := range matches {
+				add(m)
+			}
+		}
+	}
+	return out
+}
+
+func ParMap(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
+	}
+	if n == 1 {
+		return gopurs_runtime.Array([]gopurs_runtime.Value{
+			gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, 0)),
+		})
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers > n {
+		workers = n
+	}
+	out := make([]gopurs_runtime.Value, n)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				out[i] = gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i))
+			}
+		}()
+	}
+	wg.Wait()
+	return gopurs_runtime.Array(out)
+}
+
+func RunDag(
+	_ int64,
+	depOffsets []int64,
+	depFlat []int64,
+	priorities []int64,
+	initEnv gopurs_runtime.Value,
+	workerFn gopurs_runtime.Value,
+	commitFn gopurs_runtime.Value,
+	isErrFn gopurs_runtime.Value,
+) gopurs_runtime.Value {
+	n := len(priorities)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
+	}
+	indegree := make([]int32, n)
+	depCount := make([]int32, n)
+	for i := 0; i < n; i++ {
+		start := int(depOffsets[i])
+		end := int(depOffsets[i+1])
+		indegree[i] = int32(end - start)
+		for k := start; k < end; k++ {
+			depCount[depFlat[k]]++
+		}
+	}
+	revOffsets := make([]int32, n+1)
+	for i := 0; i < n; i++ {
+		revOffsets[i+1] = revOffsets[i] + depCount[i]
+	}
+	revFlat := make([]int32, revOffsets[n])
+	cursor := make([]int32, n)
+	copy(cursor, revOffsets[:n])
+	for i := 0; i < n; i++ {
+		start := int(depOffsets[i])
+		end := int(depOffsets[i+1])
+		for k := start; k < end; k++ {
+			d := depFlat[k]
+			revFlat[cursor[d]] = int32(i)
+			cursor[d]++
+		}
+	}
+	cpHeight := make([]int64, n)
+	cpWeight := make([]int64, n)
+	for i := n - 1; i >= 0; i-- {
+		maxH := int64(0)
+		for k := revOffsets[i]; k < revOffsets[i+1]; k++ {
+			if h := cpHeight[revFlat[k]]; h > maxH {
+				maxH = h
+			}
+		}
+		cpHeight[i] = maxH + 1
+		cpWeight[i] = cpHeight[i]*10000000 + priorities[i]
+	}
+	ready := make([]int, 0, n)
+	heapPush := func(node int) {
+		ready = append(ready, node)
+		i := len(ready) - 1
+		for i > 0 {
+			p := (i - 1) >> 1
+			if cpWeight[ready[p]] >= cpWeight[ready[i]] {
+				break
+			}
+			ready[p], ready[i] = ready[i], ready[p]
+			i = p
+		}
+	}
+	heapPop := func() int {
+		top := ready[0]
+		last := ready[len(ready)-1]
+		ready = ready[:len(ready)-1]
+		if len(ready) > 0 {
+			ready[0] = last
+			i := 0
+			sz := len(ready)
+			for {
+				l := 2*i + 1
+				if l >= sz {
+					break
+				}
+				best := l
+				r := l + 1
+				if r < sz && cpWeight[ready[r]] > cpWeight[ready[l]] {
+					best = r
+				}
+				if cpWeight[ready[i]] >= cpWeight[ready[best]] {
+					break
+				}
+				ready[i], ready[best] = ready[best], ready[i]
+				i = best
+			}
+		}
+		return top
+	}
+	for i := 0; i < n; i++ {
+		if indegree[i] == 0 {
+			heapPush(i)
+		}
+	}
+	results := make([]gopurs_runtime.Value, n)
+	var mu sync.Mutex
+	cond := sync.NewCond(&mu)
+	sharedEnv := initEnv
+	remaining := n
+	hadErr := false
+	var firstErr gopurs_runtime.Value
+
+	workers := runtime.GOMAXPROCS(0)
+	if workers > n {
+		workers = n
+	}
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for {
+				mu.Lock()
+				for len(ready) == 0 && remaining > 0 && !hadErr {
+					cond.Wait()
+				}
+				if hadErr || remaining == 0 {
+					mu.Unlock()
+					return
+				}
+				node := heapPop()
+				snap := sharedEnv
+				mu.Unlock()
+
+				res := gopurs_runtime.Apply2(workerFn, snap, gopurs_runtime.Int(int64(node)))
+				isErr := gopurs_runtime.Apply(isErrFn, res).IntVal != 0
+
+				mu.Lock()
+				if isErr {
+					if !hadErr {
+						hadErr = true
+						firstErr = res
+					}
+					cond.Broadcast()
+					mu.Unlock()
+					return
+				}
+				results[node] = res
+				sharedEnv = gopurs_runtime.Apply2(commitFn, res, sharedEnv)
+				remaining--
+				rStart := revOffsets[node]
+				rEnd := revOffsets[node+1]
+				pushed := 0
+				for k := rStart; k < rEnd; k++ {
+					dep := int(revFlat[k])
+					indegree[dep]--
+					if indegree[dep] == 0 {
+						heapPush(dep)
+						pushed++
+					}
+				}
+				if remaining == 0 || pushed > 1 {
+					cond.Broadcast()
+				} else if pushed == 1 {
+					cond.Signal()
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if hadErr {
+		return gopurs_runtime.Array([]gopurs_runtime.Value{firstErr})
+	}
+	return gopurs_runtime.Array(results)
+}
+
+type NativePtrMemo struct {
+	byPtr map[unsafe.Pointer]gopurs_runtime.Value
+}
+
+func NewNativePtrMemo(capHint int64) *NativePtrMemo {
+	c := int(capHint)
+	if c < 16 {
+		c = 16
+	}
+	return &NativePtrMemo{byPtr: make(map[unsafe.Pointer]gopurs_runtime.Value, c)}
+}
+
+func NativePtrMemoApply(m *NativePtrMemo, f gopurs_runtime.Value, v gopurs_runtime.Value) gopurs_runtime.Value {
+	if v.UnsafePtr == nil {
+		return gopurs_runtime.Apply(f, v)
+	}
+	p := v.UnsafePtr
+	if cached, ok := m.byPtr[p]; ok {
+		return cached
+	}
+	res := gopurs_runtime.Apply(f, v)
+	m.byPtr[p] = res
+	return res
+}
+
+func JoinStrings(sep string, xs []string) string {
+	return strings.Join(xs, sep)
+}
+
+func JoinInts(sep string, xs []int64) string {
+	n := len(xs)
+	if n == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.Grow(n * 4)
+	sb.WriteString(strconv.FormatInt(xs[0], 10))
+	for i := 1; i < n; i++ {
+		sb.WriteString(sep)
+		sb.WriteString(strconv.FormatInt(xs[i], 10))
+	}
+	return sb.String()
+}
+
+func EscapeJsonString(s string) string {
+	needsEscape := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c == '"' || c == '\\' {
+			needsEscape = true
+			break
+		}
+	}
+	if !needsEscape {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	const hexChars = "0123456789abcdef"
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch c {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if c < 0x20 {
+				b.WriteString(`\u00`)
+				b.WriteByte(hexChars[c>>4])
+				b.WriteByte(hexChars[c&0x0f])
+			} else {
+				b.WriteByte(c)
+			}
+		}
+	}
+	return b.String()
+}
+
+func EscapeLine(s string) string {
+	needs := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '\\' || c == '\n' || c == '\r' || c == '\t' {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			b.WriteString(`\\`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
+}
+
+func UnescapeLine(s string) string {
+	if strings.IndexByte(s, '\\') < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+			switch s[i] {
+			case 'n':
+				b.WriteByte('\n')
+			case 'r':
+				b.WriteByte('\r')
+			case 't':
+				b.WriteByte('\t')
+			case '\\':
+				b.WriteByte('\\')
+			default:
+				b.WriteByte('\\')
+				b.WriteByte(s[i])
+			}
+		} else {
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
+}
+
+func SplitLines(s string) []string {
+	return strings.Split(s, "\n")
+}
+
+func ParseNumberImpl(s string) NumberResult {
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return NumberResult{Ok: false, Value: 0}
+	}
+	return NumberResult{Ok: true, Value: v}
+}
+
+func ParseHexIntImpl(s string) IntResult {
+	v, err := strconv.ParseInt(s, 16, 64)
+	if err != nil {
+		return IntResult{Ok: false, Value: 0}
+	}
+	return IntResult{Ok: true, Value: v}
+}
+
+func CharFromCode(code int64) string {
+	return string(rune(code))
+}
+
+type NativeCodePoints struct {
+	src     string
+	isASCII bool
+	runes   []rune
+}
+
+func NewNativeCodePoints(s string) *NativeCodePoints {
+	isASCII := true
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			isASCII = false
+			break
+		}
+	}
+	if isASCII {
+		return &NativeCodePoints{src: s, isASCII: true}
+	}
+	return &NativeCodePoints{src: s, isASCII: false, runes: []rune(s)}
+}
+
+func NativeCodePointsArray(ncp *NativeCodePoints) []int64 {
+	if ncp.isASCII {
+		s := ncp.src
+		out := make([]int64, len(s))
+		for i := 0; i < len(s); i++ {
+			out[i] = int64(s[i])
+		}
+		return out
+	}
+	rs := ncp.runes
+	out := make([]int64, len(rs))
+	for i, r := range rs {
+		out[i] = int64(r)
+	}
+	return out
+}
+
+func NativeCodePointsSlice(ncp *NativeCodePoints, start int64, end int64) string {
+	if ncp.isASCII {
+		n := int64(len(ncp.src))
+		if start < 0 {
+			start = 0
+		}
+		if end > n {
+			end = n
+		}
+		if start >= end {
+			return ""
+		}
+		return strings.Clone(ncp.src[start:end])
+	}
+	n := int64(len(ncp.runes))
+	if start < 0 {
+		start = 0
+	}
+	if end > n {
+		end = n
+	}
+	if start >= end {
+		return ""
+	}
+	return string(ncp.runes[start:end])
+}
+
+func CodePointsToString(cps []int64) string {
+	if len(cps) == 0 {
+		return ""
+	}
+	isASCII := true
+	for _, cp := range cps {
+		if cp >= 0x80 || cp < 0 {
+			isASCII = false
+			break
+		}
+	}
+	if isASCII {
+		buf := make([]byte, len(cps))
+		for i, cp := range cps {
+			buf[i] = byte(cp)
+		}
+		return string(buf)
+	}
+	var b strings.Builder
+	b.Grow(len(cps) * 2)
+	for _, cp := range cps {
+		b.WriteRune(rune(cp))
+	}
+	return b.String()
+}
+
+func IsUnicodeLower(cp int64) bool {
+	r := rune(cp)
+	return unicode.IsLower(r) || unicode.Is(unicode.Lm, r) || unicode.Is(unicode.Lo, r)
+}
+
+func IsUnicodeUpper(cp int64) bool {
+	r := rune(cp)
+	return unicode.IsUpper(r) || unicode.IsTitle(r)
+}
+
+func IsUnicodeOp(cp int64) bool {
+	r := rune(cp)
+	return unicode.IsSymbol(r) || unicode.IsPunct(r)
+}
+
+func BuildDagPlan(names []string, depCsvs []string) DagPlan {
+	n := len(names)
+	if n == 0 {
+		return DagPlan{Order: []int64{}, DepOffsets: []int64{0}, DepFlat: []int64{}}
+	}
+	nameToIdx := make(map[string]int, n)
+	for i, name := range names {
+		nameToIdx[name] = i
+	}
+	indegree := make([]int32, n)
+	revCount := make([]int32, n)
+	seen := make([]int32, n)
+	localDeps := make([]int32, 0, n*8)
+	localOffs := make([]int32, n+1)
+	for i := 0; i < n; i++ {
+		stamp := int32(i + 1)
+		seen[i] = stamp
+		csv := depCsvs[i]
+		start := 0
+		for pos := 0; pos <= len(csv); pos++ {
+			if pos == len(csv) || csv[pos] == ',' {
+				if pos > start {
+					depName := csv[start:pos]
+					if dIdx, ok := nameToIdx[depName]; ok && seen[dIdx] != stamp {
+						seen[dIdx] = stamp
+						localDeps = append(localDeps, int32(dIdx))
+						indegree[i]++
+						revCount[dIdx]++
+					}
+				}
+				start = pos + 1
+			}
+		}
+		localOffs[i+1] = int32(len(localDeps))
+	}
+	revOffs := make([]int32, n+1)
+	for i := 0; i < n; i++ {
+		revOffs[i+1] = revOffs[i] + revCount[i]
+	}
+	revFlat := make([]int32, revOffs[n])
+	cursor := make([]int32, n)
+	copy(cursor, revOffs[:n])
+	for i := 0; i < n; i++ {
+		for k := localOffs[i]; k < localOffs[i+1]; k++ {
+			d := localDeps[k]
+			revFlat[cursor[d]] = int32(i)
+			cursor[d]++
+		}
+	}
+	ready := make([]int, 0, n)
+	heapPush := func(idx int) {
+		ready = append(ready, idx)
+		i := len(ready) - 1
+		for i > 0 {
+			p := (i - 1) >> 1
+			if names[ready[p]] <= names[ready[i]] {
+				break
+			}
+			ready[p], ready[i] = ready[i], ready[p]
+			i = p
+		}
+	}
+	heapPop := func() int {
+		top := ready[0]
+		last := ready[len(ready)-1]
+		ready = ready[:len(ready)-1]
+		if len(ready) > 0 {
+			ready[0] = last
+			i := 0
+			sz := len(ready)
+			for {
+				l := 2*i + 1
+				if l >= sz {
+					break
+				}
+				best := l
+				r := l + 1
+				if r < sz && names[ready[r]] < names[ready[l]] {
+					best = r
+				}
+				if names[ready[i]] <= names[ready[best]] {
+					break
+				}
+				ready[i], ready[best] = ready[best], ready[i]
+				i = best
+			}
+		}
+		return top
+	}
+	for i := 0; i < n; i++ {
+		if indegree[i] == 0 {
+			heapPush(i)
+		}
+	}
+	order := make([]int64, 0, n)
+	posInOrder := make([]int64, n)
+	for len(ready) > 0 {
+		u := heapPop()
+		posInOrder[u] = int64(len(order))
+		order = append(order, int64(u))
+		for k := revOffs[u]; k < revOffs[u+1]; k++ {
+			v := int(revFlat[k])
+			indegree[v]--
+			if indegree[v] == 0 {
+				heapPush(v)
+			}
+		}
+	}
+	if len(order) < n {
+		return DagPlan{Order: []int64{-1}, DepOffsets: []int64{0}, DepFlat: []int64{}}
+	}
+	dagOffs := make([]int64, n+1)
+	dagFlat := make([]int64, 0, len(localDeps))
+	for newIdx := 0; newIdx < n; newIdx++ {
+		origIdx := int(order[newIdx])
+		for k := localOffs[origIdx]; k < localOffs[origIdx+1]; k++ {
+			dagFlat = append(dagFlat, posInOrder[localDeps[k]])
+		}
+		dagOffs[newIdx+1] = int64(len(dagFlat))
+	}
+	return DagPlan{Order: order, DepOffsets: dagOffs, DepFlat: dagFlat}
+}
+
+func ComputeAncestors(depOffsets []int64, depFlat []int64, seeds []int64) []bool {
+	n := len(depOffsets) - 1
+	if n <= 0 {
+		return nil
+	}
+	visited := make([]bool, n)
+	stack := make([]int, 0, len(seeds)*2+16)
+	for _, s := range seeds {
+		idx := int(s)
+		if idx >= 0 && idx < n && !visited[idx] {
+			visited[idx] = true
+			stack = append(stack, idx)
+		}
+	}
+	for len(stack) > 0 {
+		u := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		start := int(depOffsets[u])
+		end := int(depOffsets[u+1])
+		for k := start; k < end; k++ {
+			d := int(depFlat[k])
+			if d >= 0 && d < n && !visited[d] {
+				visited[d] = true
+				stack = append(stack, d)
+			}
+		}
+	}
+	return visited
+}

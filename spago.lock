@@ -17,7 +17,9 @@
             "effect",
             "either",
             "enums",
+            "foreign-object",
             "identity",
+            "mu",
             "node-buffer",
             "node-fs",
             "node-process",
@@ -67,6 +69,7 @@
             "lazy",
             "lists",
             "maybe",
+            "mu",
             "newtype",
             "node-buffer",
             "node-event-emitter",
@@ -914,9 +917,8 @@
       ]
     },
     "backend-optimizer": {
-      "type": "git",
-      "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-      "rev": "0e6a8f69db6267dec8c6722050d2e99945bc067e",
+      "type": "local",
+      "path": "../../purescript-backend-optimizer",
       "dependencies": [
         "argonaut",
         "arrays",
@@ -1765,6 +1767,22 @@
       "url": "https://github.com/0x000000000000000000001/gopurs-unsafe-coerce.git",
       "rev": "39977a5ae0d38078ced78103db5b03c30d9e8609",
       "dependencies": []
+    },
+    "mu": {
+      "type": "local",
+      "path": "../../mu",
+      "dependencies": [
+        "arrays",
+        "effect",
+        "either",
+        "foldable-traversable",
+        "integers",
+        "maybe",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "tuples"
+      ]
     }
   }
 }

@@ -40,3 +40,4 @@ export const hasSharedInput = _output => _sha => () => false;
 export const readSharedInput = _output => _sha => () => "";
 export const readSnapshotStamp = _path => () => "";
 export const readProofEnvelopeHash = _path => () => "";
+export const pruneReachableModules = _root => _ffiDir => names => _paths => _depsCsvs => () => names.join("\n");

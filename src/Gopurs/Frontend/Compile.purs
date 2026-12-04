@@ -11,9 +11,11 @@ import Data.Either (Either(..))
 import Data.Foldable (foldl, for_)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff, throwError)
@@ -21,33 +23,32 @@ import Effect.Class (liftEffect)
 import Effect.Console as Console
 import Effect.Exception (error)
 import Effect.Ref as Ref
-import Gopurs.Cache.Wire as Wire
+import Gopurs.BuildCache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig)
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuBridge (muModuleToCoreFn)
-import Gopurs.Frontend.SpagoSources (discoverSpagoSources)
+import Gopurs.Frontend.MuHost as Host
+import Gopurs.Frontend.SpagoSources (discoverSpagoProject)
 import Gopurs.Host.Metrics as Metrics
-import Gopurs.Preparation (mapPreparationJobs)
 import Mu.Api as Mu
-import Mu.FFI.Host as Host
 import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 
 -- | Run the integrated `mu` frontend directly in memory and return a `MemoryTast`
 -- | provider ready for PBO + Go codegen with zero `corefn.json` I/O on the hot path.
 runMuFrontend :: CompilerConfig -> Aff MemoryTast
 runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
-  spagoFiles <-
+  spagoProj <-
     if config.spagoMode then do
-      res <- liftEffect (discoverSpagoSources { includeTests: config.spagoTest, packageName: config.spagoPackage, workspaceDir: "." })
+      res <- liftEffect (discoverSpagoProject { includeTests: config.spagoTest, packageName: config.spagoPackage, workspaceDir: "." })
       case res of
         Left err -> throwError (error err)
-        Right fs -> pure fs
-    else pure []
+        Right proj -> pure proj
+    else pure { files: [], packageDirs: [], censorWarnings: [] }
   explicitFiles <-
     if Array.null config.sources then pure []
     else liftEffect (Host.expandGlobs config.sources)
   let
-    allFiles = dedupPreserve (spagoFiles <> explicitFiles)
+    allFiles = dedupPreserve (spagoProj.files <> explicitFiles)
   when (Array.null allFiles) $
     throwError (error "gopurs: no PureScript source files found for --spago/--sources")
 
@@ -55,9 +56,19 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
     outputDir = "output"
     cacheDir = outputDir <> "/.mu-cache"
     manifestPath = cacheDir <> "/tast-manifest.json"
-    astPackPath = cacheDir <> "/tast-ast.pack"
+    prevSourcesPackPath = cacheDir <> "/prev-sources.pack"
     censorSet :: Set String
-    censorSet = Set.fromFoldable config.censorCodes
+    censorSet = Set.fromFoldable (config.censorCodes <> spagoProj.censorWarnings)
+    ffiDirStr = fromMaybe "" config.ffiDirectory
+    prePruneFilter = case config.mainModule of
+      Just mainMod | config.explicitMain && not config.noPrune ->
+        Just
+          { scopeKey: mainMod <> "\n" <> ffiDirStr
+          , select: \nodes -> do
+              keepStr <- BuildCache.pruneReachableModules mainMod ffiDirStr (map _.name nodes) (map _.path nodes) (map _.depsCsv nodes)
+              pure (Set.fromFoldable (Array.filter (_ /= "") (String.split (Pattern "\n") keepStr)))
+          }
+      _ -> Nothing
     muOpts =
       (Mu.defaultCompileOptions outputDir)
         { cacheDir = Just cacheDir
@@ -65,17 +76,10 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
         , quiet = true
         , expandGlobs = false
         , forceAll = config.forceBuild
+        , pruneFilter = prePruneFilter
         }
 
-  convertedRef <- liftEffect (Ref.new (Map.empty :: Map String (Module Ann)))
-  let
-    onLevel :: Array Mu.CompiledModuleMem -> Effect Unit
-    onLevel level = do
-      let
-        pairs = Host.parMap (\m -> Tuple m.modKey (muModuleToCoreFn m.coreModule)) level
-      Ref.modify_ (\acc -> foldl (\m (Tuple k v) -> Map.insert k v m) acc pairs) convertedRef
-
-  muRes <- liftEffect (Mu.compileFilesStreaming muOpts allFiles onLevel)
+  muRes <- liftEffect (Mu.compileFilesWithHost Host.gopursMuHost muOpts allFiles)
   case muRes of
     Left diags -> do
       liftEffect do
@@ -97,17 +101,48 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
       when (config.strictWarnings && not (Array.null filteredWarnings)) $
         throwError (error ("mu frontend failed under --strict with " <> show (Array.length filteredWarnings) <> " warning(s)"))
 
-      compiledMap <- liftEffect (Ref.read convertedRef)
+      -- When `--main` is explicit (and pruning is enabled), prune to the exact reachable
+      -- module subgraph before converting to PBO CoreFn or writing `tast-manifest.json`.
+      reachableEntries <- case config.mainModule of
+        Just mainMod | config.explicitMain && not config.noPrune -> do
+          let
+            allNames = map _.name res.moduleEntries
+            allPaths = map _.path res.moduleEntries
+            allDepsCsv = map (\e -> Host.joinStrings "," e.deps) res.moduleEntries
+          keepStr <- liftEffect (BuildCache.pruneReachableModules mainMod (fromMaybe "" config.ffiDirectory) allNames allPaths allDepsCsv)
+          let
+            keepNames = Array.filter (_ /= "") (String.split (Pattern "\n") keepStr)
+            keepSet = Set.fromFoldable keepNames
+          pure (Array.filter (\e -> Set.member e.name keepSet) res.moduleEntries)
+        _ -> pure res.moduleEntries
+
+      when (not (Array.null spagoProj.packageDirs)) do
+        depRes <- liftEffect (Host.ensureGoDependencies outputDir spagoProj.packageDirs (map _.path reachableEntries))
+        when (not depRes.ok) $
+          throwError (error ("gopurs: " <> depRes.error))
+
       let
-        totalCount = Array.length res.moduleEntries
+        reachableSet = Set.fromFoldable (map _.name reachableEntries)
+        reachableCompiled = Array.filter (\m -> Set.member m.modKey reachableSet) res.compiled
+        convertedPairs = Host.parMap (\m -> Tuple m.modKey (muModuleToCoreFn m.coreModule)) reachableCompiled
+        compiledMap = foldl (\m (Tuple k v) -> Map.insert k v m) Map.empty convertedPairs
+        totalCount = Array.length reachableEntries
+        allTotalCount = Array.length res.moduleEntries
         compiledCount = Map.size compiledMap
-        cachedCount = Array.length res.cachedKeys
+        cachedCount = Array.length (Array.filter (\k -> Set.member k reachableSet) res.cachedKeys)
         hashes =
-          Map.fromFoldable (map (\e -> Tuple e.name e.digest) res.moduleEntries)
-        manifestJson = stringify (encodeJson res.moduleEntries)
+          Map.fromFoldable (map (\e -> Tuple e.name e.digest) reachableEntries)
+        manifestItems =
+          map (\e -> { name: e.name, path: e.path, digest: e.digest }) reachableEntries
+        manifestJson = stringify (encodeJson manifestItems)
+        prunedNote =
+          if totalCount < allTotalCount then
+            " [pruned " <> show totalCount <> "/" <> show allTotalCount <> "]"
+          else ""
 
       liftEffect $ Console.error
         ("[gopurs] mu: " <> show compiledCount <> " compiled, " <> show cachedCount <> " cached (" <> show totalCount <> " total)"
+          <> prunedNote
           <> (if config.emitTcorefn then " [+tcorefn]" else " [in-memory]"))
 
       -- Write compact manifest only when missing or changed so stat/mtime stays stable on cache hits.
@@ -117,98 +152,114 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
           wr <- Host.writeTextFile manifestPath manifestJson
           when (not wr.ok) $ Host.printErrLine wr.error
 
-      -- Mutable cache of loaded modules for lazy on-demand materialization during this build.
+      -- Snapshot raw `.purs` texts of compiled reachable modules so Cold builds can defer
+      -- `Proof.moduleProofFull` and reconstruct any single pre-edit module lazily on edit.
+      when (not (Array.null reachableCompiled)) $ liftEffect do
+        rawItems <- Host.readTextFilesPar (map _.modulePath reachableCompiled)
+        let
+          packEntries =
+            Array.mapMaybe
+              (\(Tuple m it) ->
+                if not it.ok then Nothing
+                else case Map.lookup m.modKey hashes of
+                  Just d -> Just { path: m.modKey <> ":" <> d, content: it.value }
+                  Nothing -> Nothing
+              )
+              (Array.zip reachableCompiled rawItems)
+        when (not (Array.null packEntries)) do
+          let resetPack = compiledCount == totalCount
+          void (Host.writePackEntries prevSourcesPackPath resetPack packEntries)
+
+      -- Mutable cache of loaded modules & reusable mu CacheSession for lazy on-demand materialization.
       loadedRef <- liftEffect (Ref.new compiledMap)
       allLoadedRef <- liftEffect (Ref.new (compiledCount == totalCount))
+      sessionRef <- liftEffect (Ref.new (Nothing :: Maybe Mu.CacheSession))
 
       let
-        packKeyFor name = case Map.lookup name hashes of
-          Just d -> name <> ":" <> d
-          Nothing -> name
+        getSession :: Effect (Either String Mu.CacheSession)
+        getSession = do
+          cur <- Ref.read sessionRef
+          case cur of
+            Just s -> pure (Right s)
+            Nothing -> do
+              resS <- Mu.openCacheSessionWithHost Host.gopursMuHost muOpts
+              case resS of
+                Right s -> do
+                  Ref.write (Just s) sessionRef
+                  pure (Right s)
+                Left err -> pure (Left err)
 
-        loadAllFallback :: Aff (Map String (Module Ann))
-        loadAllFallback = do
-          alreadyAll <- liftEffect (Ref.read allLoadedRef)
-          if alreadyAll then liftEffect (Ref.read loadedRef)
-          else do
-            cur <- liftEffect (Ref.read loadedRef)
-            let
-              missingNames = Array.filter (\e -> not (Map.member e.name cur)) res.moduleEntries
-              missingKeys = map (\e -> packKeyFor e.name) missingNames
-            packItems <-
-              if Array.null missingKeys then pure []
-              else liftEffect (Host.readPackEntries astPackPath missingKeys)
-            let
-              okItems = Array.filter _.ok (Array.zipWith (\e it -> { name: e.name, ok: it.ok, value: it.value }) missingNames packItems)
-            decodedPairs <-
-              if Array.null okItems then pure []
-              else
-                mapPreparationJobs config.prepareJobs
-                  (\it -> pure (map (Tuple it.name) (Wire.read it.value :: Maybe (Module Ann))))
-                  okItems
-            let
-              fromPack = foldl (\m mb -> case mb of
-                Just (Tuple k v) -> Map.insert k v m
-                Nothing -> m) cur decodedPairs
-            if Map.size fromPack == totalCount then do
-              liftEffect do
-                Ref.write fromPack loadedRef
-                Ref.write true allLoadedRef
-              pure fromPack
+        loadPrevious :: String -> String -> Aff (Maybe (Module Ann))
+        loadPrevious name oldHash = liftEffect do
+          items <- Host.readPackEntries prevSourcesPackPath [ name <> ":" <> oldHash ]
+          case Array.head items of
+            Just it | it.ok -> do
+              eSess <- getSession
+              case eSess of
+                Left _ -> pure Nothing
+                Right sess -> do
+                  mat <- Mu.materializeFromSessionWithHost Host.gopursMuHost sess [ name ] (Map.singleton name it.value)
+                  case mat of
+                    Right r -> do
+                      Ref.write (Just r.session) sessionRef
+                      pure (map (\m -> muModuleToCoreFn m.coreModule) (Array.head r.modules))
+                    Left _ -> pure Nothing
+            _ -> pure Nothing
+
+        loadMany :: Array String -> Aff (Map String (Module Ann))
+        loadMany names = do
+          cur <- liftEffect (Ref.read loadedRef)
+          let
+            uniqueNames = dedupPreserve names
+            missing = Array.filter (\n -> Map.member n hashes && not (Map.member n cur)) uniqueNames
+          updated <-
+            if Array.null missing then pure cur
             else do
-              liftEffect $ Console.error ("[gopurs] mu: materializing " <> show (totalCount - Map.size fromPack) <> " uncached AST(s) in memory")
-              fullRes <- liftEffect (Mu.compileFiles (muOpts { forceAll = true, emitCoreFnJson = false }) allFiles)
-              case fullRes of
-                Left errs -> throwError (error ("mu materialization failed: " <> show (Array.length errs) <> " error(s)"))
-                Right r -> do
-                  let
-                    pairs = Host.parMap (\m -> Tuple m.modKey (muModuleToCoreFn m.coreModule)) r.compiled
-                    fullMap = foldl (\m (Tuple k v) -> Map.insert k v m) Map.empty pairs
-                  liftEffect do
-                    Ref.write fullMap loadedRef
-                    Ref.write true allLoadedRef
-                  pure fullMap
+              liftEffect $ Console.error ("[gopurs] mu: materializing " <> show (Array.length missing) <> " cached module(s) on demand")
+              eSess <- liftEffect getSession
+              case eSess of
+                Left err -> throwError (error err)
+                Right sess -> do
+                  matRes <- liftEffect (Mu.materializeFromSessionWithHost Host.gopursMuHost sess missing Map.empty)
+                  case matRes of
+                    Left errs -> throwError (error ("mu on-demand materialization failed: " <> show (Array.length errs) <> " error(s)"))
+                    Right r -> do
+                      liftEffect (Ref.write (Just r.session) sessionRef)
+                      let
+                        pairs = Host.parMap (\m -> Tuple m.modKey (muModuleToCoreFn m.coreModule)) r.modules
+                        merged = foldl (\m (Tuple k v) -> Map.insert k v m) cur pairs
+                      liftEffect (Ref.write merged loadedRef)
+                      pure merged
+          pure (foldl (\acc n -> case Map.lookup n updated of
+            Just v -> Map.insert n v acc
+            Nothing -> acc) Map.empty uniqueNames)
 
         loadOne :: String -> Aff (Maybe (Module Ann))
         loadOne name = do
           cur <- liftEffect (Ref.read loadedRef)
           case Map.lookup name cur of
             Just mod -> pure (Just mod)
-            Nothing -> do
-              items <- liftEffect (Host.readPackEntries astPackPath [ packKeyFor name ])
-              case Array.head items of
-                Just it | it.ok ->
-                  case (Wire.read it.value :: Maybe (Module Ann)) of
-                    Just mod -> do
-                      liftEffect (Ref.modify_ (Map.insert name mod) loadedRef)
-                      pure (Just mod)
-                    Nothing -> do
-                      full <- loadAllFallback
-                      pure (Map.lookup name full)
-                _ -> do
-                  full <- loadAllFallback
-                  pure (Map.lookup name full)
+            Nothing -> Map.lookup name <$> loadMany [ name ]
 
-        publishAstPack :: Aff Unit
-        publishAstPack = do
-          when (not (Map.isEmpty compiledMap)) $ Metrics.measure "mu ast pack write" \_ -> do
-            let
-              entriesToEncode = Map.toUnfoldable compiledMap :: Array (Tuple String (Module Ann))
-              resetPack = compiledCount == totalCount
-            encodedItems <- mapPreparationJobs config.prepareJobs
-              (\(Tuple name mod) -> liftEffect do
-                wire <- Wire.writeV2 mod
-                pure { path: packKeyFor name, content: wire })
-              entriesToEncode
-            wr <- liftEffect (Host.writePackEntries astPackPath resetPack encodedItems)
-            when (not wr.ok) $ liftEffect (Host.printErrLine wr.error)
+        loadAllFallback :: Aff (Map String (Module Ann))
+        loadAllFallback = do
+          alreadyAll <- liftEffect (Ref.read allLoadedRef)
+          if alreadyAll then liftEffect (Ref.read loadedRef)
+          else do
+            let allNames = map _.name reachableEntries
+            void (loadMany allNames)
+            full <- liftEffect (Ref.read loadedRef)
+            when (Map.size full == totalCount) $
+              liftEffect (Ref.write true allLoadedRef)
+            pure full
 
       pure
         { modules: compiledMap
         , hashes
         , loadOne
+        , loadMany
         , loadAll: loadAllFallback
-        , publishAstPack
+        , loadPrevious
         }
 
 dedupPreserve :: Array String -> Array String

@@ -88,6 +88,7 @@ func HasSharedInput(output, sha string) bool { return false }
 func ReadSharedInput(output, sha string) string { return "" }
 func ReadSnapshotStamp(output string) string { return "" }
 func ReadProofEnvelopeHash(path string) string { return "" }
+func PruneReachableModules(rootModule, ffiDir string, names, paths, depsCsvs []string) string { return "" }
 `);
   copyFileSync(join(root, 'tools/native-ffi/compiler_bridge_test.go'), join(directory, 'bridge_test.go'));
   const output = execFileSync('go', ['test', '-race', '-count=1', '-timeout=45s', '-v', './...'], {

@@ -29,8 +29,10 @@ const THEMES = {
     labelBold: "#f0f6fc",
     value: "#f0f6fc",
     valueMuted: "#b1bac4",
-    refLine: "#58a6ff",
-    refText: "#79c0ff",
+    refLine: "#ffffff",
+    refLineOpacity: "0.95",
+    refHalo: "#0d1117",
+    refText: "#ffffff",
   },
   light: {
     bg: "#ffffff",
@@ -42,8 +44,10 @@ const THEMES = {
     labelBold: "#1f2328",
     value: "#1f2328",
     valueMuted: "#424a53",
-    refLine: "#0969da",
-    refText: "#0969da",
+    refLine: "#1f2328",
+    refLineOpacity: "0.9",
+    refHalo: "#ffffff",
+    refText: "#1f2328",
   },
 };
 
@@ -101,33 +105,33 @@ const CHARTS = [
   },
   {
     id: "bench-b8x",
-    ariaLabel: "End-to-end b8x compilation: iris + gopurs vs purs JS (lower is better)",
+    ariaLabel: "End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)",
     unit: "s",
-    maxVal: 100,
-    ticks: [0, 20, 40, 60, 80, 100],
+    maxVal: 60,
+    ticks: [0, 10, 20, 30, 40, 50, 60],
     rows: [
-      { label: "iris + gopurs --dev", value: 24.53, color: "green", bold: true },
-      { label: "iris + gopurs", value: 39.28, color: "lime", bold: false },
-      { label: "purs", value: 48.21, color: "yellow", bold: false },
-      { label: "purs + gopurs --dev", value: 70.29, color: "orange", bold: false },
-      { label: "purs + gopurs", value: 87.29, color: "red", bold: false },
+      { label: "PS → IR, mu", value: 7.04, color: "green", bold: false },
+      { label: "PS → JS, iris", value: 9.8, color: "green", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 21.78, color: "green", bold: true },
+      { label: "PS → Go, gopurs", value: 38.37, color: "lime", bold: true },
+      { label: "PS → JS, purs", value: 48.21, color: "yellow", bold: false },
     ],
   },
   {
     id: "bench-b8x-ratio-js",
-    ariaLabel: "End-to-end b8x compilation ratio vs purs JS: iris + gopurs vs purs JS (lower is better)",
+    ariaLabel: "End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)",
     unit: "x",
     title: "Ratio /JS",
     refValue: 1,
     refLabel: "1× JS",
-    maxVal: 2.5,
-    ticks: [0, 0.5, 1, 1.5, 2, 2.5],
+    maxVal: 1.2,
+    ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
-      { label: "iris + gopurs --dev", value: 0.51, display: "0.51x", color: "green", bold: true },
-      { label: "iris + gopurs", value: 0.81, display: "0.81x", color: "lime", bold: false },
-      { label: "purs", value: 1.0, display: "1.00x", color: "yellow", bold: false },
-      { label: "purs + gopurs --dev", value: 1.46, display: "1.46x", color: "orange", bold: false },
-      { label: "purs + gopurs", value: 1.81, display: "1.81x", color: "red", bold: false },
+      { label: "PS → IR, mu", value: 0.15, display: "0.15x", color: "green", bold: false },
+      { label: "PS → JS, iris", value: 0.2, display: "0.20x", color: "green", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 0.45, display: "0.45x", color: "green", bold: true },
+      { label: "PS → Go, gopurs", value: 0.8, display: "0.80x", color: "lime", bold: true },
+      { label: "PS → JS, purs", value: 1.0, display: "1.00x", color: "yellow", bold: false },
     ],
   },
   {
@@ -138,8 +142,8 @@ const CHARTS = [
     ticks: [0, 2, 4, 6, 8],
     rows: [
       { label: "googoo", value: 4.73, color: "green", bold: false },
-      { label: "gopurs --dev", value: 4.8, color: "green", bold: true },
-      { label: "gopurs", value: 6.25, color: "lime", bold: false },
+      { label: "gopurs --dev", value: 4.75, color: "green", bold: true },
+      { label: "gopurs", value: 5.87, color: "lime", bold: false },
     ],
   },
   {
@@ -153,8 +157,8 @@ const CHARTS = [
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5],
     rows: [
       { label: "googoo", value: 1.0, display: "1.00x", color: "green", bold: false },
-      { label: "gopurs --dev", value: 1.02, display: "1.02x", color: "green", bold: true },
-      { label: "gopurs", value: 1.32, display: "1.32x", color: "lime", bold: false },
+      { label: "gopurs --dev", value: 1.0, display: "1.00x", color: "green", bold: true },
+      { label: "gopurs", value: 1.24, display: "1.24x", color: "lime", bold: false },
     ],
   },
 ];
@@ -212,21 +216,23 @@ function renderSvg(chart, mode) {
   }
 
   const refOverlay = [];
+  let refX = null;
   if (chart.refValue != null && chart.refLabel) {
     const refRelX = (chart.refValue / chart.maxVal) * plotWidth;
     if (refRelX >= 12 && refRelX <= plotWidth + 0.5) {
-      const refX = plotLeft + refRelX;
+      refX = plotLeft + refRelX;
       const refAnchor = refRelX < 24 ? "start" : refRelX > plotWidth - 36 ? "end" : "middle";
       refOverlay.push(
-        `  <line x1="${refX.toFixed(1)}" y1="${padTop - 6}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refLine}" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 3"/>`,
+        `  <line x1="${refX.toFixed(1)}" y1="${padTop - 6}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refHalo}" stroke-opacity="0.45" stroke-width="3" stroke-dasharray="4 3"/>`,
+        `  <line x1="${refX.toFixed(1)}" y1="${padTop - 6}" x2="${refX.toFixed(1)}" y2="${axisY}" stroke="${th.refLine}" stroke-opacity="${th.refLineOpacity}" stroke-width="1.5" stroke-dasharray="4 3"/>`,
         `  <text x="${refX.toFixed(1)}" y="22" text-anchor="${refAnchor}" font-family="${font}" font-size="11.5" font-weight="600" fill="${th.refText}">${esc(chart.refLabel)}</text>`,
       );
     }
   }
 
   const firstBoldIdx = chart.rows.findIndex((r) => r.bold);
-  const tracks = [];
   const bars = [];
+  const rowTexts = [];
   chart.rows.forEach((row, i) => {
     const isBold = i === firstBoldIdx;
     const rowTop = padTop + i * rowPitch;
@@ -243,8 +249,17 @@ function renderSvg(chart, mode) {
     const valEl = `  <text x="${valX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="start" font-family="${mono}" font-size="12.5" font-weight="${isBold ? "600" : "500"}" fill="${isBold ? th.value : th.valueMuted}">${esc(valStr)}</text>`;
 
     if (refOverlay.length > 0) {
-      tracks.push(trackEl);
-      bars.push(labelEl, fillEl, valEl);
+      bars.push(trackEl, fillEl);
+      rowTexts.push(labelEl);
+      const valW = valStr.length * 7.6;
+      if (refX !== null && refX >= valX - 4 && refX <= valX + valW + 4) {
+        const bgX = valX - 3;
+        const bgW = Math.min(plotLeft + plotWidth - bgX, valW + 6);
+        rowTexts.push(
+          `  <rect x="${bgX.toFixed(1)}" y="${(barY + 2).toFixed(1)}" width="${bgW.toFixed(1)}" height="${barHeight - 4}" rx="3" fill="${th.track}"/>`,
+        );
+      }
+      rowTexts.push(valEl);
     } else {
       bars.push(labelEl, trackEl, fillEl, valEl);
     }
@@ -258,9 +273,9 @@ function renderSvg(chart, mode) {
     `  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="12" fill="${th.bg}" stroke="${th.border}"/>`,
     ...gridLines,
     ...headerAndRef,
-    ...tracks,
-    ...refOverlay,
     ...bars,
+    ...refOverlay,
+    ...rowTexts,
     `</svg>`,
     "",
   ].join("\n");

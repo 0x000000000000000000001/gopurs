@@ -244,9 +244,6 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           proofFiber <- if config.buildManifest
             then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
             else pure Nothing
-          astPackFiber <- case mbMemory of
-            Just mem -> Just <$> forkAff mem.publishAstPack
-            Nothing -> pure Nothing
           manifestFiber <- if deferColdManifest
             then Just <$> forkAff do
               current <- Metrics.measure "build manifest encode" \_ ->
@@ -272,9 +269,6 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
           Metrics.measure "module cache flush" \_ -> drainWrites
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
-          case astPackFiber of
-            Just fiber -> void (joinFiber fiber)
-            Nothing -> pure unit
           when config.buildManifest $ do
             case manifestFiber of
               Just fiber -> void (joinFiber fiber)

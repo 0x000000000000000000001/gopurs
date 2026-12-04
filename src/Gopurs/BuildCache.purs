@@ -11,6 +11,7 @@ module Gopurs.BuildCache
   , readSharedInput
   , readSnapshotStamp
   , readProofEnvelopeHash
+  , pruneReachableModules
   ) where
 
 import Data.Unit (Unit)
@@ -47,3 +48,7 @@ foreign import readSharedInput :: String -> String -> Effect String
 foreign import readSnapshotStamp :: String -> Effect String
 
 foreign import readProofEnvelopeHash :: String -> Effect String
+
+-- | Compute the reachable module subgraph from `rootModule` (including Go FFI cross-module refs),
+-- | returned as a newline-separated string of module names.
+foreign import pruneReachableModules :: String -> String -> Array String -> Array String -> Array String -> Effect String

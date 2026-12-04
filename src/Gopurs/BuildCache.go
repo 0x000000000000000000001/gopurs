@@ -44,3 +44,7 @@ func ReadSnapshotStamp(path string, _ any) string {
 func ReadProofEnvelopeHash(path string, _ any) string {
 	return gopurs_build_cache.ReadProofEnvelopeHash(path)
 }
+
+func PruneReachableModules(rootModule, ffiDir string, names, paths, depsCsvs []string, _ any) string {
+	return gopurs_build_cache.PruneReachableModules(rootModule, ffiDir, names, paths, depsCsvs)
+}

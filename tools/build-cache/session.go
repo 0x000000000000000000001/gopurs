@@ -2377,3 +2377,102 @@ func forgetMemStage(stage string) {
 		fs.mu.Unlock()
 	}
 }
+
+// PruneReachableModules computes the exact set of modules reachable from rootModule
+// by traversing PureScript CoreFn module deps and any Go FFI cross-module references,
+// returning a newline-separated list of reachable module names.
+func PruneReachableModules(rootModule, ffiDir string, names, paths, depsCsvs []string) string {
+	n := len(names)
+	if n == 0 || rootModule == "" {
+		return strings.Join(names, "\n")
+	}
+	byName := make(map[string]int, n)
+	goModToPursMod := make(map[string]string, n)
+	for i, name := range names {
+		byName[name] = i
+		goModToPursMod[strings.ReplaceAll(name, ".", "_")] = name
+	}
+	if _, ok := byName[rootModule]; !ok {
+		return strings.Join(names, "\n")
+	}
+	workspace, _ := os.Getwd()
+	if workspace != "" {
+		if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
+			workspace = resolved
+		}
+	}
+	// Pre-index any Go FFI files under ffiDir once (O(F) instead of O(N*roots) stats).
+	ffiExtraByMod := map[string]string{}
+	if workspace != "" && ffiDir != "" {
+		ffiRoot := absolute(workspace, ffiDir)
+		_ = filepath.WalkDir(ffiRoot, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".go") {
+				return nil
+			}
+			rel, rErr := filepath.Rel(ffiRoot, p)
+			if rErr != nil {
+				return nil
+			}
+			rel = filepath.ToSlash(strings.TrimSuffix(rel, ".go"))
+			rel = strings.TrimPrefix(rel, "src/")
+			modSlash := strings.ReplaceAll(rel, "/", ".")
+			if _, ok := byName[modSlash]; ok {
+				ffiExtraByMod[modSlash] = p
+			} else if _, ok := byName[rel]; ok {
+				ffiExtraByMod[rel] = p
+			}
+			return nil
+		})
+	}
+
+	seen := make(map[string]bool, n)
+	seen[rootModule] = true
+	queue := []string{rootModule}
+	for head := 0; head < len(queue); head++ {
+		mod := queue[head]
+		idx, ok := byName[mod]
+		if !ok {
+			continue
+		}
+		if idx < len(depsCsvs) && depsCsvs[idx] != "" {
+			for _, dep := range strings.Split(depsCsvs[idx], ",") {
+				if dep == "" || seen[dep] {
+					continue
+				}
+				if _, exists := byName[dep]; exists {
+					seen[dep] = true
+					queue = append(queue, dep)
+				}
+			}
+		}
+		if workspace != "" {
+			var ffiBytes []byte
+			if idx < len(paths) && paths[idx] != "" {
+				cand := paths[idx]
+				if strings.HasSuffix(cand, ".purs") {
+					cand = strings.TrimSuffix(cand, ".purs") + ".go"
+				}
+				if data, okRead := readPruneFFIFileCached(absolute(workspace, cand)); okRead {
+					ffiBytes = data
+				}
+			}
+			if len(ffiBytes) == 0 {
+				if extraPath, okExtra := ffiExtraByMod[mod]; okExtra {
+					if data, okRead := readPruneFFIFileCached(extraPath); okRead {
+						ffiBytes = data
+					}
+				}
+			}
+			if len(ffiBytes) > 0 {
+				for _, dep := range scanFFIModuleRefs(ffiBytes, goModToPursMod) {
+					if !seen[dep] {
+						seen[dep] = true
+						queue = append(queue, dep)
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(queue)
+	return strings.Join(queue, "\n")
+}
