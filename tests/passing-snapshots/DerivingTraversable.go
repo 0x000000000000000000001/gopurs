@@ -1162,43 +1162,43 @@ func Get_Main_main() gopurs_runtime.Value {
 						_ = __local_var_19_23
 						__local_var_20_24 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("traverse - m5", 13))
 						__local_var_21_25 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_14(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_traverseStr__2196212058(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m5())).IntVal) != (0)
-						__local_var_22_26 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+						__local_var_22_26 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 							__local_var_22_27 := gopurs_runtime.Apply(__local_var_20_24, gopurs_runtime.Bool(__local_var_21_25))
 							__local_var_23_28 := gopurs_runtime.Apply(__local_var_22_27, gopurs_runtime.Value{})
 							_ = __local_var_23_28
 							__local_var_24_29 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("traverse - m6", 13))
 							__local_var_25_30 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_16(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_traverseStr__147041497(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m6())).IntVal) != (0)
-							__local_var_26_31 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+							__local_var_26_31 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 								__local_var_26_32 := gopurs_runtime.Apply(__local_var_24_29, gopurs_runtime.Bool(__local_var_25_30))
 								__local_var_27_33 := gopurs_runtime.Apply(__local_var_26_32, gopurs_runtime.Value{})
 								_ = __local_var_27_33
 								__local_var_28_34 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("traverse - m7", 13))
 								__local_var_29_35 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_18(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_traverseStr__200967768(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m7())).IntVal) != (0)
-								__local_var_30_36 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+								__local_var_30_36 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 									__local_var_30_37 := gopurs_runtime.Apply(__local_var_28_34, gopurs_runtime.Bool(__local_var_29_35))
 									__local_var_31_38 := gopurs_runtime.Apply(__local_var_30_37, gopurs_runtime.Value{})
 									_ = __local_var_31_38
 									__local_var_32_39 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m0", 13))
 									__local_var_33_40 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_20(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array1(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}), gopurs_runtime.Array1(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(Rebox_Main_3741832558_67812977(nil))})).IntVal) != (0)
-									__local_var_34_41 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+									__local_var_34_41 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 										__local_var_34_42 := gopurs_runtime.Apply(__local_var_32_39, gopurs_runtime.Bool(__local_var_33_40))
 										__local_var_35_43 := gopurs_runtime.Apply(__local_var_34_42, gopurs_runtime.Value{})
 										_ = __local_var_35_43
 										__local_var_36_44 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m1", 13))
 										__local_var_37_45 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_22(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_sequenceStr__3939787455(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m1())).IntVal) != (0)
-										__local_var_38_46 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+										__local_var_38_46 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 											__local_var_38_47 := gopurs_runtime.Apply(__local_var_36_44, gopurs_runtime.Bool(__local_var_37_45))
 											__local_var_39_48 := gopurs_runtime.Apply(__local_var_38_47, gopurs_runtime.Value{})
 											_ = __local_var_39_48
 											__local_var_40_49 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m2", 13))
 											__local_var_41_50 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_24(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array1(gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer((&Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}), gopurs_runtime.Array1(gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer(Rebox_Main_4256935660_1521903347((&Constructor_Main_M2[gopurs_runtime.Value, string]{1, int64(0)})))})).IntVal) != (0)
-											__local_var_42_51 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+											__local_var_42_51 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 												__local_var_42_52 := gopurs_runtime.Apply(__local_var_40_49, gopurs_runtime.Bool(__local_var_41_50))
 												__local_var_43_53 := gopurs_runtime.Apply(__local_var_42_52, gopurs_runtime.Value{})
 												_ = __local_var_43_53
 												__local_var_44_54 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m3", 13))
 												__local_var_45_55 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_26(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_sequenceStr__3339932093(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m3())).IntVal) != (0)
-												__local_var_46_56 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+												__local_var_46_56 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 													__local_var_46_57 := gopurs_runtime.Apply(__local_var_44_54, gopurs_runtime.Bool(__local_var_45_55))
 													__local_var_47_58 := gopurs_runtime.Apply(__local_var_46_57, gopurs_runtime.Value{})
 													_ = __local_var_47_58
@@ -1222,51 +1222,51 @@ func Get_Main_main() gopurs_runtime.Value {
 													}(UnboxRec_Main_2023679871(Get_Main_recordValue_prime_()))}))})), gopurs_runtime.Array1(gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer(Rebox_Main_1039524714_2770120821((&Constructor_Main_M4[gopurs_runtime.Value, string]{1, func(record GRec_Main_2827508889) GRec_Main_3399048802 {
 														return GRec_Main_3399048802{record.P_a, record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
 													}(UnboxRec_Main_2827508889(Get_Main_recordValue()))})))})).IntVal) != (0)
-													__local_var_50_61 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+													__local_var_50_61 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 														__local_var_50_62 := gopurs_runtime.Apply(__local_var_48_59, gopurs_runtime.Bool(__local_var_49_60))
 														__local_var_51_63 := gopurs_runtime.Apply(__local_var_50_62, gopurs_runtime.Value{})
 														_ = __local_var_51_63
 														__local_var_52_64 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m5", 13))
 														__local_var_53_65 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_30(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_sequenceStr__222769851(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m5())).IntVal) != (0)
-														__local_var_54_66 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+														__local_var_54_66 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 															__local_var_54_67 := gopurs_runtime.Apply(__local_var_52_64, gopurs_runtime.Bool(__local_var_53_65))
 															__local_var_55_68 := gopurs_runtime.Apply(__local_var_54_67, gopurs_runtime.Value{})
 															_ = __local_var_55_68
 															__local_var_56_69 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m6", 13))
 															__local_var_57_70 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_32(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_sequenceStr__1182812664(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m6())).IntVal) != (0)
-															__local_var_58_71 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+															__local_var_58_71 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 																__local_var_58_72 := gopurs_runtime.Apply(__local_var_56_69, gopurs_runtime.Bool(__local_var_57_70))
 																__local_var_59_73 := gopurs_runtime.Apply(__local_var_58_72, gopurs_runtime.Value{})
 																_ = __local_var_59_73
 																__local_var_60_74 := gopurs_runtime.Apply(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("sequence - m7", 13))
 																__local_var_61_75 := (gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(Call_Main_eqM(gopurs_runtime.Value{Type: 9, IntVal: 1715248107, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq1[gopurs_runtime.Value]](Get_Data_Eq_eq1Array()))}, gopurs_runtime.Value{}, Get_Main___cached_dict_34(), gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), "eq"), gopurs_runtime.Array(Call_Main_sequenceStr__3917881785(gopurs_runtime.Value{})), gopurs_runtime.Array1(Get_Main_m7())).IntVal) != (0)
-																__local_var_62_76 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+																__local_var_62_76 := gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 																	__local_var_62_77 := gopurs_runtime.Apply(__local_var_60_74, gopurs_runtime.Bool(__local_var_61_75))
 																	__local_var_63_78 := gopurs_runtime.Apply(__local_var_62_77, gopurs_runtime.Value{})
 																	_ = __local_var_63_78
 																	return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
-																}
-																return __local_var_62_76(gopurs_runtime.Value{})
-															}
-															return __local_var_58_71(gopurs_runtime.Value{})
-														}
-														return __local_var_54_66(gopurs_runtime.Value{})
-													}
-													return __local_var_50_61(gopurs_runtime.Value{})
-												}
-												return __local_var_46_56(gopurs_runtime.Value{})
-											}
-											return __local_var_42_51(gopurs_runtime.Value{})
-										}
-										return __local_var_38_46(gopurs_runtime.Value{})
-									}
-									return __local_var_34_41(gopurs_runtime.Value{})
-								}
-								return __local_var_30_36(gopurs_runtime.Value{})
-							}
-							return __local_var_26_31(gopurs_runtime.Value{})
-						}
-						return __local_var_22_26(gopurs_runtime.Value{})
+																})
+																return gopurs_runtime.Apply(__local_var_62_76, gopurs_runtime.Value{})
+															})
+															return gopurs_runtime.Apply(__local_var_58_71, gopurs_runtime.Value{})
+														})
+														return gopurs_runtime.Apply(__local_var_54_66, gopurs_runtime.Value{})
+													})
+													return gopurs_runtime.Apply(__local_var_50_61, gopurs_runtime.Value{})
+												})
+												return gopurs_runtime.Apply(__local_var_46_56, gopurs_runtime.Value{})
+											})
+											return gopurs_runtime.Apply(__local_var_42_51, gopurs_runtime.Value{})
+										})
+										return gopurs_runtime.Apply(__local_var_38_46, gopurs_runtime.Value{})
+									})
+									return gopurs_runtime.Apply(__local_var_34_41, gopurs_runtime.Value{})
+								})
+								return gopurs_runtime.Apply(__local_var_30_36, gopurs_runtime.Value{})
+							})
+							return gopurs_runtime.Apply(__local_var_26_31, gopurs_runtime.Value{})
+						})
+						return gopurs_runtime.Apply(__local_var_22_26, gopurs_runtime.Value{})
 					}
 					return __local_var_18_21(gopurs_runtime.Value{})
 				}

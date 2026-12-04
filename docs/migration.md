@@ -8,7 +8,7 @@ already uses gopurs and you are changing compiler revisions, use
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@0.2.1`.
+`gopurs@0.2.2`.
 <!-- gopurs:source-version:end -->
 
 ## From a JavaScript project
@@ -68,10 +68,10 @@ toolchain requirements.
 
 <!-- gopurs:toolchain:start -->
 ```bash
-nix develop github:0x000000000000000000001/gopurs/v0.2.1
+nix develop github:0x000000000000000000001/gopurs/v0.2.2
 command -v purs
 purs --version
-npm install --save-dev --ignore-scripts gopurs@0.2.1
+npm install --save-dev --ignore-scripts gopurs@0.2.2
 ```
 <!-- gopurs:toolchain:end -->
 
@@ -87,7 +87,7 @@ Add this `extraPackages` block to the application's existing `workspace` in
 `spago.yaml`.
 
 <!-- gopurs:libraries:start -->
-These revisions come from the [source manifest for `v0.2.1`](https://github.com/0x000000000000000000001/gopurs/blob/v0.2.1/bootstrap-sources.json).
+These revisions come from the [source manifest for `v0.2.2`](https://github.com/0x000000000000000000001/gopurs/blob/v0.2.2/bootstrap-sources.json).
 
 ```yaml
   extraPackages:

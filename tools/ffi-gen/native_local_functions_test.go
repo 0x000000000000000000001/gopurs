@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -169,5 +170,43 @@ func main(){a:=captureCall(17);b:=captureValue(21);e:=escape(31);for i:=0;i<100;
 	want := `{"captureCall":21,"captureValue":24,"direct":14,"escaped":33,"multiDecl":6,"ordered":[1,2,3,3],"partial":12,"reassigned":103,"recursive":7,"shadowed":1,"stored":15,"unused":12}` + "\n"
 	if baseline != want {
 		t.Fatalf("unexpected semantic control result: %s", baseline)
+	}
+}
+
+func TestNativeLocalFunctionsDepthCap(t *testing.T) {
+	// Build a 32-level nested local closure chain (as emitted for long Effect do-blocks).
+	// Without a nesting depth cap, Go's unmemoized amd64 objfile contentHash blows up in O(2^32).
+	const depth = 32
+	var b strings.Builder
+	b.WriteString("package p\nimport r \"gopurs/output/gopurs_runtime\"\nfunc chain(x r.Value) r.Value {\n")
+	for i := 0; i < depth; i++ {
+		fmt.Fprintf(&b, "f%d := r.Func(func(_ r.Value) r.Value {\n", i)
+	}
+	b.WriteString("return x\n")
+	for i := depth - 1; i >= 0; i-- {
+		fmt.Fprintf(&b, "})\nreturn r.Apply(f%d, r.Value{})\n", i)
+	}
+	b.WriteString("}\n")
+	output, err := optimizeNativeLocalFunctions(b.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unboxed := depth - strings.Count(output, "r.Func(")
+	if unboxed != 4 {
+		t.Fatalf("expected exactly 4 outer closures unboxed, got %d:\n%s", unboxed, output)
+	}
+	directory := t.TempDir()
+	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
+	runtime, err := os.ReadFile("../../runtime/runtime.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	packagePut(t, directory, "p/chain.go", output)
+	command := exec.Command("go", "build", "./p")
+	command.Dir = directory
+	command.Env = append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local", "GOARCH=amd64")
+	if result, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("amd64 build of deep closure chain failed: %v\n%s", err, result)
 	}
 }

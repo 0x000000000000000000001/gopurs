@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -243,10 +243,16 @@ test('SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar orac
   }
   writeFileSync(join(dir, 'gopurs_runtime/kernels_test.go'), kernelTestSource);
 
+  const canRunAmd64Rosetta =
+    process.platform === 'darwin' &&
+    process.arch === 'arm64' &&
+    existsSync('/Library/Apple/usr/libexec/oah/libRosettaRuntime');
   for (const [label, args, envExtra] of [
     ['go vet', ['vet', './gopurs_runtime'], {}],
     ['go test -race (native)', ['test', '-race', '-count=1', './gopurs_runtime'], {}],
-    ['go test (amd64 via Rosetta)', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }],
+    ...(canRunAmd64Rosetta
+      ? [['go test (amd64 via Rosetta)', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }]]
+      : []),
     ['cross linux/arm64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'arm64' }],
     ['cross linux/amd64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'amd64' }],
     ['cross linux/riscv64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'riscv64' }],

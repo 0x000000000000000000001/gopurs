@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -179,9 +179,16 @@ func TestDivModHelpersExact(t *testing.T) {
 `,
   );
 
+  const canRunAmd64 =
+    process.arch === 'x64' ||
+    (process.platform === 'darwin' &&
+      process.arch === 'arm64' &&
+      existsSync('/Library/Apple/usr/libexec/oah/libRosettaRuntime'));
   for (const [label, args, envExtra] of [
-    ['arm64 -race', ['test', '-race', '-count=1', './gopurs_runtime'], {}],
-    ['amd64 Rosetta', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }],
+    [`${process.arch} -race`, ['test', '-race', '-count=1', './gopurs_runtime'], {}],
+    ...(canRunAmd64
+      ? [['amd64', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }]]
+      : [['cross amd64 build', ['build', './gopurs_runtime'], { GOARCH: 'amd64' }]]),
   ]) {
     const res = spawnSync('go', args, {
       cwd: dir,

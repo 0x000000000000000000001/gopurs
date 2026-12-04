@@ -6,15 +6,13 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.2.1]
+## [0.2.2]
 
 Major performance and compiler-architecture release. Pure functional PureScript
 compiled by gopurs reaches parity with idiomatic C11 (`-O3`) on runtime
 benchmarks while cutting backend cold compilation times by **5.5×** in native
-Release and **11.1×** in native Dev compared to `0.1.1` (RC20). Prepared from
-the exact qualified `0.2.0` compiler, runtime and library pins after correcting
-case-sensitive `output/main/main.go` paths in two full-gate test scripts.
-Qualification and publication status are tracked in the live
+Release and **11.1×** in native Dev compared to `0.1.1` (RC20). Qualification
+and publication status are tracked in the live
 [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
 ### Performance & Code Generation
@@ -57,6 +55,16 @@ Qualification and publication status are tracked in the live
 
 ### Fixed
 
+- Cap nested unboxed local closure depth (`maxNestedNativeLocalFunctions = 4`)
+  in `tools/ffi-gen/native_local_functions.go` (and rebuild `tools/ffi_gen.wasm`),
+  avoiding Go 1.27's unmemoized `amd64` `cmd/internal/obj.(*writer).contentHash`
+  exponential `O(2^D)` compile-time hang on deeply nested `Effect` `do` blocks
+  (fixing `decoder-stream-e2e.test.mjs` on `linux-amd64` from >180 s timeout to
+  `8.7 s`, with regression test `TestNativeLocalFunctionsDepthCap` and refreshed
+  `tests/passing-snapshots/DerivingTraversable.go`).
+- Guard Rosetta `GOARCH=amd64` test execution in `tools/divmod-peephole.test.mjs`
+  and `tools/simd-kernels.test.mjs` so `linux-arm64` cross-compiles `amd64`
+  without attempting to execute `amd64` binaries natively.
 - Fix case-sensitive `output/main/main.go` path lookups in
   `tools/array-range-fold.test.mjs` and `tools/list-fusion.test.mjs` for Linux
   full-gate qualification.
@@ -103,6 +111,22 @@ The supported reference remains Node.js 24.8.0 and Go 1.27.0 on Linux amd64,
 Linux arm64 and macOS arm64. This is a `0.x` release; the
 [compatibility policy](docs/publication-scope.md) and
 [limitations](docs/limitations.md) define its scope.
+
+## [0.2.1] — not published
+
+Signed tag `v0.2.1` (`37c94437c355510993aa8e89f3e725046584fe6a`, commit
+`d815d3d297548f4a5fcafaf5199fea8e14120471`) remains available for traceability.
+Quick Linux CI on `main` (run `47278346197`) passed, but full-gate tag CI (run
+`47278352634`) exposed two Linux-specific defects:
+1. On `linux-amd64`, `tools/decoder-stream-e2e.test.mjs` hit a `>180 s`
+   `go run` timeout caused by Go 1.27's unmemoized `amd64` `contentHash`
+   traversing 34 nested unboxed local closures in `O(2^D)`.
+2. On `linux-arm64`, `tools/divmod-peephole.test.mjs` (and
+   `tools/simd-kernels.test.mjs`) attempted to execute an `amd64` binary via
+   macOS Rosetta (`exec format error`).
+
+No npm package or GitHub release was published. Version `0.2.2` fixes both
+issues and resumes full 3-platform qualification.
 
 ## [0.2.0] — not published
 

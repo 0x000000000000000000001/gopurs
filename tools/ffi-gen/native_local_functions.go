@@ -313,7 +313,25 @@ func optimizeNativeLocalFunctionsParsed(source string, set *token.FileSet, file 
 		}
 		return false
 	}
+	// Cap the nesting depth of unboxed direct-called local closures. On amd64,
+	// each nested closure referenced both by creation and direct call adds two
+	// PkgIdxHashed relocations, which makes Go's unmemoized objfile contentHash
+	// traverse deeply nested chains in O(2^depth) time.
+	const maxNestedNativeLocalFunctions = 4
+	acceptedFuncLits := map[*ast.FuncLit]bool{}
+	nestedAcceptedDepth := func(node ast.Node) int {
+		depth := 0
+		for cur := parents[node]; cur != nil; cur = parents[cur] {
+			if lit, ok := cur.(*ast.FuncLit); ok && acceptedFuncLits[lit] {
+				depth++
+			}
+		}
+		return depth
+	}
 	for _, candidate := range candidates {
+		if nestedAcceptedDepth(candidate.assign) >= maxNestedNativeLocalFunctions {
+			continue
+		}
 		group := map[*ast.Object]bool{candidate.object: true}
 		queue := []*ast.Object{candidate.object}
 		localCalls := map[*ast.CallExpr]bool{}
@@ -377,6 +395,7 @@ func optimizeNativeLocalFunctionsParsed(source string, set *token.FileSet, file 
 			}
 		}
 		if valid {
+			acceptedFuncLits[candidate.value] = true
 			for object := range group {
 				accepted[object] = candidate
 			}

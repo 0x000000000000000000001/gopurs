@@ -6,6 +6,38 @@ describe the state observed at that date. For the checks required of a new
 candidate, see the [release procedure](release.md); the
 [release checklist](release-checklist.md) preserves the preparation snapshot.
 
+## 0.2.2 pre-tag qualification — 4 December 2026
+
+Following green Linux amd64 quick CI on `main`
+([run 47278346197](https://github.com/0x000000000000000000001/gopurs/actions/runs/47278346197)),
+signed tag `v0.2.1` (`37c94437c355510993aa8e89f3e725046584fe6a`,
+[run 47278352634](https://github.com/0x000000000000000000001/gopurs/actions/runs/47278352634))
+exposed two Linux-specific full-gate defects (`v0.2.1` remains immutable and
+unpublished):
+
+- **`linux-amd64` (`tools/decoder-stream-e2e.test.mjs`)**: Go 1.27's unmemoized
+  `cmd/internal/obj.(*writer).contentHash` blew up in `O(2^D)` on 34 nested
+  unboxed local closures in `Get_Main_main()` (`>180 s` timeout). Capping nested
+  unboxed local closures at `maxNestedNativeLocalFunctions = 4` in
+  `tools/ffi-gen/native_local_functions.go` (rebuilt into `tools/ffi_gen.wasm`
+  and `bin/gopurs-native`, with `TestNativeLocalFunctionsDepthCap` and refreshed
+  `tests/passing-snapshots/DerivingTraversable.go`) reduced `GOARCH=amd64`
+  `decoder-stream-e2e.test.mjs` to `22.6 s` (`8.7 s` native-parallel).
+- **`linux-arm64` (`tools/divmod-peephole.test.mjs`, `tools/simd-kernels.test.mjs`)**:
+  Guarded Rosetta `GOARCH=amd64` execution behind macOS arm64 Rosetta detection
+  while retaining `GOARCH=amd64` cross-compilation on `linux-arm64`.
+
+Local pre-tag verification for `0.2.2` passed:
+- **24/24** `tools/*-e2e.test.mjs` suites under `GOARCH=amd64` (`1m20s`).
+- `tools/ffi-gen` Go `-race` (including `TestNativeLocalFunctionsDepthCap` in
+  `0.41 s`), `driver-package-consumers` (`18/18`), `DerivingTraversable`
+  Release/Dev snapshots, transport/cache/CI suites (`101/101`), `format:check`,
+  `check:docs` and `test:package`.
+
+Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
+and public npm / GitHub release publication remain pending the signed `v0.2.2`
+tag.
+
 ## 0.2.1 pre-tag qualification — 4 December 2026
 
 Following green Linux amd64 quick CI on `main`
