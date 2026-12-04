@@ -6,7 +6,7 @@ the Go port of `console` for `Effect.Console.log`.
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@0.2.0`.
+`gopurs@0.2.1`.
 <!-- gopurs:source-version:end -->
 
 ## Prerequisites
@@ -17,7 +17,7 @@ and run the rest of the guide inside it.
 
 <!-- gopurs:toolchain:start -->
 ```bash
-nix develop github:0x000000000000000000001/gopurs/v0.2.0
+nix develop github:0x000000000000000000001/gopurs/v0.2.1
 ```
 <!-- gopurs:toolchain:end -->
 
@@ -63,7 +63,7 @@ been published; for an unreleased checkout, use the
 
 <!-- gopurs:install:start -->
 ```bash
-npm install --save-dev --ignore-scripts gopurs@0.2.0
+npm install --save-dev --ignore-scripts gopurs@0.2.1
 ```
 <!-- gopurs:install:end -->
 

@@ -6,13 +6,15 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0]
+## [0.2.1]
 
 Major performance and compiler-architecture release. Pure functional PureScript
 compiled by gopurs reaches parity with idiomatic C11 (`-O3`) on runtime
 benchmarks while cutting backend cold compilation times by **5.5×** in native
-Release and **11.1×** in native Dev compared to `0.1.1` (RC20). Qualification
-and publication status are tracked in the live
+Release and **11.1×** in native Dev compared to `0.1.1` (RC20). Prepared from
+the exact qualified `0.2.0` compiler, runtime and library pins after correcting
+case-sensitive `output/main/main.go` paths in two full-gate test scripts.
+Qualification and publication status are tracked in the live
 [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
 ### Performance & Code Generation
@@ -55,6 +57,9 @@ and publication status are tracked in the live
 
 ### Fixed
 
+- Fix case-sensitive `output/main/main.go` path lookups in
+  `tools/array-range-fold.test.mjs` and `tools/list-fusion.test.mjs` for Linux
+  full-gate qualification.
 - Pin `purescript-backend-optimizer` to
   `0e6a8f69db6267dec8c6722050d2e99945bc067e`:
   - Bind non-trivial branch results with `makeLet` in `RewriteDistBranchesLet`
@@ -98,6 +103,18 @@ The supported reference remains Node.js 24.8.0 and Go 1.27.0 on Linux amd64,
 Linux arm64 and macOS arm64. This is a `0.x` release; the
 [compatibility policy](docs/publication-scope.md) and
 [limitations](docs/limitations.md) define its scope.
+
+## [0.2.0] — not published
+
+Signed tag `v0.2.0` (`e7783ba99c5531b58abcbf863987e79785f5c32a`, commit
+`3a6064fe383eba2d097fcec57f90045a22b10ab1`) remains available for traceability.
+Quick Linux CI on `main` (run `47268016730`) passed, but full-gate tag CI (run
+`47271588168`) stopped on Linux during `tools/array-range-fold.test.mjs` because
+`tools/array-range-fold.test.mjs` and `tools/list-fusion.test.mjs` read
+`output/Main/main.go` instead of `output/main/main.go` (hidden on
+case-insensitive macOS APFS). No npm package or GitHub release was published.
+Version `0.2.1` resumes full qualification with those two test paths fixed and
+unchanged compiler, runtime and library sources.
 
 ## [0.1.1]
 

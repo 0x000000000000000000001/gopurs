@@ -1,10 +1,39 @@
-# Quality-gate status — 0.1.x / 0.2.0
+# Quality-gate status — 0.1.x / 0.2.x
 
 This record retains dated qualification and publication observations for the
 sources and artifacts named in each entry. Historical npm channels and failures
 describe the state observed at that date. For the checks required of a new
 candidate, see the [release procedure](release.md); the
 [release checklist](release-checklist.md) preserves the preparation snapshot.
+
+## 0.2.1 pre-tag qualification — 4 December 2026
+
+Following green Linux amd64 quick CI on `main`
+([run 47268016730](https://github.com/0x000000000000000000001/gopurs/actions/runs/47268016730),
+`28m42s` on commit `3a6064fe383eba2d097fcec57f90045a22b10ab1`), signed tag
+`v0.2.0` (`e7783ba99c5531b58abcbf863987e79785f5c32a`,
+[run 47271588168](https://github.com/0x000000000000000000001/gopurs/actions/runs/47271588168))
+stopped on Linux during full-gate test `014` (`tools/array-range-fold.test.mjs`)
+because `tools/array-range-fold.test.mjs` and `tools/list-fusion.test.mjs` read
+`output/Main/main.go` instead of `output/main/main.go` (passing on
+case-insensitive macOS APFS but failing with `ENOENT` on case-sensitive Linux).
+Tag `v0.2.0` remains immutable and unpublished.
+
+Version `0.2.1` fixes those two test paths with unchanged compiler, runtime,
+benchmark and library sources, and adds complete local full-core verification:
+
+- **All `tools/*.test.mjs` suites**: **214/214** passed locally; **213/213**
+  suites passed with temporary workspaces mounted on a **case-sensitive APFS**
+  volume (with `driver-package-consumers.test.mjs` separately verified on real
+  case-sensitive Linux ext4 in run `47268016730` due to its `>8 GiB` free-space
+  assertion).
+- **Go `-race` & native emission cancellation probe**: `tools/build-cache`,
+  `tools/c1c`, `tools/ffi-gen` and `TestPipelineNative` (`emissionprobe`,
+  `1.75 s`) all passed with `-race`.
+
+Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
+and public npm / GitHub release publication remain pending the signed `v0.2.1`
+tag.
 
 ## 0.2.0 pre-tag qualification — 4 December 2026
 

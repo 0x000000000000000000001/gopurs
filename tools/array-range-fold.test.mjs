@@ -212,9 +212,9 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
         let mainPkg = "p_root";
         if (profile === "release") {
-          const mainEntry = readFileSync(join(directory, "output/Main/main.go"), "utf8");
+          const mainEntry = readFileSync(join(directory, "output/main/main.go"), "utf8");
           const pkgMatch = mainEntry.match(/purescript\s+"gopurs\/output\/purescript\/([^"]+)"/);
-          assert.ok(pkgMatch, "Main package import found in output/Main/main.go");
+          assert.ok(pkgMatch, "Main package import found in output/main/main.go");
           mainPkg = pkgMatch[1];
           const source = readFileSync(join(directory, "output/purescript", mainPkg, "0_gopurs_package.go"), "utf8");
           const worker = (name) => {
