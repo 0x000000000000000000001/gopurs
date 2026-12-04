@@ -3,3 +3,7 @@
 export const exitFailure = () => {
   process.exitCode = 1;
 };
+
+export const cliArgs = () => process.argv.slice(2);
+
+export const initNativeDefaults = () => {};

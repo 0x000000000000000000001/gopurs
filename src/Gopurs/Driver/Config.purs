@@ -86,6 +86,10 @@ readConfig = do
   let
     spagoMode = explicitSpago || autoSpago
     memoryTast = spagoMode || not (Array.null sources)
+  when (not memoryTast && not fromCorefn) do
+    hasOutput <- MuHost.fileExists "output"
+    when (not hasOutput) $
+      throw "no spago.yaml, --sources, or pre-generated output/ found in this directory. Run 'gopurs init <dir>' to create a starter project, or 'gopurs --help' for usage."
   prepareJobs <- readJobs "GOPURS_PREPARE_JOBS" 2
   emitJobs <- readJobs "GOPURS_EMIT_JOBS" 8
   optimizerJobs <- readJobs "GOPURS_PBO_JOBS" 1
