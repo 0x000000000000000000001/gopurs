@@ -149,6 +149,14 @@ func PartitionSource(source, packageName string, placements, symbols, imports ma
 			body = body[:edit.start] + edit.text + body[edit.end:]
 		}
 		out.WriteString("\n\n")
+		if fn, ok := declaration.(*ast.FuncDecl); ok && fn.Doc != nil {
+			for _, comment := range fn.Doc.List {
+				if strings.TrimSpace(comment.Text) == "//go:noinline" {
+					out.WriteString("//go:noinline\n")
+					break
+				}
+			}
+		}
 		out.WriteString(body)
 		out.WriteByte('\n')
 	}

@@ -71,6 +71,32 @@ func preparePackageSections(stage string, state *buildSession, entries []string,
 	return preparePackageSectionsProven(stage, state, entries, request, previousRequest, previous, index, changed, nil)
 }
 
+// hasDisallowedGoDirective rejects Go compiler/build directives that affect
+// compilation units or ABI (e.g. //go:build, //go:embed, //go:linkname), while
+// permitting gopurs's own benign //go:noinline annotations on function bodies.
+func hasDisallowedGoDirective(source string) bool {
+	pos := 0
+	for {
+		idx := strings.Index(source[pos:], "//go:")
+		if idx < 0 {
+			return false
+		}
+		start := pos + idx
+		end := strings.IndexByte(source[start:], '\n')
+		line := source[start:]
+		if end >= 0 {
+			line = source[start : start+end]
+		}
+		if strings.TrimSpace(line) != "//go:noinline" {
+			return true
+		}
+		if end < 0 {
+			return false
+		}
+		pos = start + end + 1
+	}
+}
+
 func preparePackageSectionsProven(stage string, state *buildSession, entries []string, request, previousRequest *packageFileRequest, previous *packagePlanResult, index *overlayIndex, changed packageSource, literals *c1c.LiteralChanges) (*packageOverlayRecord, string, error) {
 	if _, err := topologicalPackages(previous.Packages); err != nil {
 		return nil, "published package graph is not reusable", nil
@@ -82,7 +108,7 @@ func preparePackageSectionsProven(stage string, state *buildSession, entries []s
 	if digest(source) != changed.SHA256 {
 		return nil, "generated source changed during preparation", nil
 	}
-	if strings.Contains(string(source), "//go:") {
+	if hasDisallowedGoDirective(string(source)) {
 		return nil, "module contains a Go directive", nil
 	}
 	if literals == nil {

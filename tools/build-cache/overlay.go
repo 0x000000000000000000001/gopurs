@@ -1001,6 +1001,89 @@ func preparePackageOverlay(stage string, state *buildSession, entries []string, 
 	return preparePackageOverlaySnapshot(stage, state, entries, request, nil)
 }
 
+// preferInPlaceSectionUpdate compares Go's exact recompilation blast radius for
+// updating a single-section module in place inside its existing bundle versus
+// relocating it into a new overlay package and rewriting its callers.
+// In Go, editing package P in place without changing export data recompiles P
+// and its direct importers. Relocating a module into a new overlay package
+// rewrites every caller package C (changing C's source & contentID), which in
+// turn forces all direct importers of every C to recompile. When P is not a
+// giant monolithic bundle and the in-place blast radius is strictly smaller
+// than the overlay cascade, updating P in place saves both overlay work and Go
+// package recompilations.
+func preferInPlaceSectionUpdate(previous *packagePlanResult, sources map[string]verifiedPackageFile, packagePath string, sec overlaySectionRef) bool {
+	if len(sec.bundle.source) > 512*1024 {
+		return false
+	}
+	origPkg := sec.bundle.packageName
+	importers := map[string][]string{}
+	for _, pkg := range previous.Packages {
+		for _, dep := range pkg.Dependencies {
+			importers[dep] = append(importers[dep], pkg.Name)
+		}
+	}
+	directOrig := importers[origPkg]
+	if len(directOrig) == 0 {
+		return false
+	}
+	// Quick lower-bound check: if no direct importer of origPkg has its own
+	// importers, overlay cannot cause a 2nd-hop cascade.
+	anySecondHop := false
+	for _, imp := range directOrig {
+		if len(importers[imp]) > 0 {
+			anySecondHop = true
+			break
+		}
+	}
+	if !anySecondHop {
+		return false
+	}
+	exported := exportedNames(sec.section.names)
+	if len(exported) == 0 {
+		return false
+	}
+	oldImportPath := packagePath + "/" + origPkg
+	bundleByPkg := map[string]verifiedPackageFile{}
+	for _, f := range previous.Files {
+		if f.Kind == "package" {
+			if src, ok := sources[f.Path]; ok {
+				pkgName := filepath.Dir(filepath.ToSlash(f.Path))
+				bundleByPkg[pkgName] = src
+			}
+		}
+	}
+	overlayAffected := map[string]bool{}
+	for _, imp := range directOrig {
+		src, ok := bundleByPkg[imp]
+		if !ok {
+			continue
+		}
+		alias := src.imports[oldImportPath]
+		if alias == "" || alias == "_" || alias == "." {
+			continue
+		}
+		callsChanged := false
+		for _, sym := range exported {
+			if strings.Contains(src.source, alias+"."+sym) {
+				callsChanged = true
+				break
+			}
+		}
+		if callsChanged {
+			overlayAffected[imp] = true
+			for _, secondHop := range importers[imp] {
+				overlayAffected[secondHop] = true
+			}
+		}
+	}
+	if len(overlayAffected) == 0 {
+		return false
+	}
+	inPlaceRecompiles := 1 + len(directOrig)
+	overlayRecompiles := 1 + len(overlayAffected)
+	return inPlaceRecompiles < overlayRecompiles
+}
+
 func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []string, request *packageFileRequest, snapshot *packagePlanSnapshot) (*packageOverlayRecord, string, error) {
 	if snapshot == nil {
 		planDir := filepath.Join(cacheDirectory(state.Spec), "go-packages", "plan-v1")
@@ -1053,7 +1136,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 						return nil, "published bundles are not reusable", nil
 					}
 					secs := index.sections[changed.Path]
-					if len(secs) > 1 || (len(secs) == 1 && len(secs[0].bundle.sections) == 1) {
+					if len(secs) > 1 || (len(secs) == 1 && (len(secs[0].bundle.sections) == 1 || preferInPlaceSectionUpdate(previousResult, snapshot.sources, request.PackagePath, secs[0]))) {
 						return preparePackageSectionsProven(stage, state, entries, request, previous, previousResult, index, changed, literals)
 					}
 				}
@@ -1066,7 +1149,7 @@ func preparePackageOverlaySnapshot(stage string, state *buildSession, entries []
 	}
 	if overlay == nil {
 		secs := index.sections[changed.Path]
-		if len(secs) > 1 || (len(secs) == 1 && len(secs[0].bundle.sections) == 1) {
+		if len(secs) > 1 || (len(secs) == 1 && (len(secs[0].bundle.sections) == 1 || preferInPlaceSectionUpdate(previousResult, snapshot.sources, request.PackagePath, secs[0]))) {
 			return preparePackageSections(stage, state, entries, request, previous, previousResult, index, changed)
 		}
 	}
