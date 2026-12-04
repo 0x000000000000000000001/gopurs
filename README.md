@@ -16,7 +16,7 @@
 ---
 
 Embeds the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
-[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen in one self-hosted executable.
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen in one **self-hosted executable**.
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1.27+**.
 
 ## Quick start
