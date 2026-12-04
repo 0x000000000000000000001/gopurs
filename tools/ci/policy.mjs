@@ -2,7 +2,6 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isRecovery, readRecoverySource, recoveryPlatforms } from "./release-recovery.mjs";
 
 const platforms = [
   { target: "linux-amd64", os: "ubuntu-24.04" },
@@ -101,20 +100,6 @@ async function main() {
     full: env.CI_FULL === "true",
     changes,
   });
-  if (isRecovery(env)) {
-    const { readRecoveryBase, recoveryRequired } = await import("./release-inputs.mjs");
-    const { qualityInventory } = await import("../release/release-quality-report.mjs");
-    const { manifest, proof } = readRecoverySource();
-    const required = recoveryRequired(readRecoveryBase(env), qualityInventory(process.cwd()), manifest);
-    plan = {
-      build: false,
-      recovery: true,
-      reason: "One-hop RC20 qualification recovery for 0.1.1",
-      matrix: { include: recoveryPlatforms },
-      fixtureMatrix: { include: required },
-      proof,
-    };
-  }
   if (
     plan.build &&
     env.GITHUB_EVENT_NAME === "push" &&
@@ -131,10 +116,9 @@ async function main() {
     }
   }
   writeFileSync(`${env.RUNNER_TEMP}/ci-plan.json`, JSON.stringify(plan, null, 2) + "\n");
-  const fixtureMatrix = plan.fixtureMatrix ?? fullFixtureMatrix;
   appendFileSync(
     env.GITHUB_OUTPUT,
-    `build=${plan.build}\nrecovery=${plan.recovery === true}\nmatrix=${JSON.stringify(plan.matrix)}\nfixture_matrix=${JSON.stringify(fixtureMatrix)}\n`,
+    `build=${plan.build}\nmatrix=${JSON.stringify(plan.matrix)}\nfixture_matrix=${JSON.stringify(fullFixtureMatrix)}\n`,
   );
   console.log(JSON.stringify(plan, null, 2));
 }

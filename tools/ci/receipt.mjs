@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NODE_GATES } from "./gates.mjs";
 
-const policy = "linux-quick-v2";
+const policy = "linux-quick-v3";
 const nodeGates = NODE_GATES;
 const gates = [
   ...nodeGates,
@@ -109,14 +109,14 @@ export function validateReuse(receipt, quality, smoke, { repository, tree, pr, r
 }
 
 export function readQualificationArtifact(bytes, artifact) {
-  assert.ok(artifact.size_in_bytes > 0 && artifact.size_in_bytes < 512 * 1024);
+  assert.ok(artifact.size_in_bytes > 0 && artifact.size_in_bytes < 1024 * 1024);
   assert.equal(bytes.length, artifact.size_in_bytes);
   assert.equal(`sha256:${sha(bytes)}`, artifact.digest);
   const directory = mkdtempSync(join(tmpdir(), "gopurs-ci-receipt-"));
   try {
     const file = join(directory, "receipt.zip");
     writeFileSync(file, bytes);
-    const unzip = (...args) => execFileSync("unzip", args, { timeout: 10000, maxBuffer: 128 * 1024 });
+    const unzip = (...args) => execFileSync("unzip", args, { timeout: 10000, maxBuffer: 1024 * 1024 });
     assert.deepEqual(unzip("-Z1", file).toString().trim().split("\n").sort(), [
       "quality.json",
       "receipt.json",
