@@ -8,7 +8,7 @@ and Go codegen in one binary with only Go required), targeting
 Go still differs from targeting JavaScript in FFI, library coverage, and
 platform support.
 
-gopurs is a `0.x` compiler. Its compatibility policy is in
+gopurs is currently in public beta (`1.x`). Its compatibility policy is in
 [publication-scope.md](publication-scope.md).
 
 ## Go target vs JavaScript target
@@ -92,7 +92,7 @@ The following are not production compatibility contracts:
 
 ## Support
 
-- Only the latest `0.x` minor line receives fixes.
-- There is no LTS promise before `1.0.0`.
-- The project is experimental and does not promise compatibility with future
-  minor releases.
+- Only the latest minor line receives fixes; there is no LTS branch during the
+  public beta.
+- While in beta, non-core surfaces and internal formats may still evolve across
+  minor releases; see [publication-scope.md](publication-scope.md).

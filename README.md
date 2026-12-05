@@ -5,7 +5,8 @@
 <h1 align="center">🐹<br>gopurs</h1>
 
 <p align="center">
-  Compile PureScript to <strong>Go</strong> and <strong>native executables</strong>.<br>
+  Compile PureScript to <strong>Go</strong> and <strong>native executables</strong>.
+</p>
 
 <p align="center">
   <strong>Near-C speed</strong> at runtime, <strong>blazing-fast</strong> compilation builds, from a <strong>single binary</strong>.

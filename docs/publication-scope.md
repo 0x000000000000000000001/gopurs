@@ -28,10 +28,9 @@ guides at its tag when installing a published version.
 Consult the live [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
 for qualification and publication status.
 
-During `0.y.z`, a minor release may change or remove documented behavior. Patch
-releases do not intentionally break the compatibility commitments below.
-`1.0.0` is reserved for the point where the CLI, generated-project contract and
-input-format policy are stable enough to make those commitments across minor
+During the `1.x` public beta, patch releases do not intentionally break the
+compatibility commitments below. Non-core surfaces and internal formats (listed
+under *Experimental or internal surfaces*) may still evolve across minor
 releases.
 
 Pre-releases use `-rc.N`. A release candidate is published through the same
@@ -41,7 +40,7 @@ checkout. Their names alone do not establish qualification. Publication,
 rollback and consumer checks are retained in the dated
 [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
-## Compatibility commitments for `0.x`
+## Compatibility commitments
 
 The following surfaces are supported and will not change intentionally in a
 patch release:
@@ -74,7 +73,7 @@ README remain valid.
 
 ## Experimental or internal surfaces
 
-The following are not compatibility commitments for `0.1.x`:
+The following are not compatibility commitments:
 
 - The exact generated file layout beyond the documented entry points, Go
   package partitioning, identifiers, import layout and emitted comments.
@@ -83,8 +82,6 @@ The following are not compatibility commitments for `0.1.x`:
 - Incremental caches and state, including `output/.gopurs-cache`,
   `.gopurs-daemon`, build manifests, overlays and package caches.
 - The daemon and resident modes (`GOPURS_DAEMON`, `GOPURS_RESIDENT`).
-- The Rust compiler host (`GOPURS_RUST=1`) and Rust PGO. They are supported for
-  development but are not required for a production installation.
 - The FFI ABI, the `gopurs_runtime` Go API, closure lifetime rules and other
   interfaces used by generated code.
 - Optimizer behavior, generated-code performance and benchmark results.
@@ -108,8 +105,8 @@ The target matrix is:
 | `linux/arm64` | Tier 1 | Tier 1 | Release-blocking |
 | `linux/amd64` | Tier 1 | Tier 1 | Release-blocking |
 | `darwin/arm64` | Tier 1 | Tier 1 | Release-blocking |
-| Windows | Not supported | Not supported | Out of scope for `0.x` |
-| 32-bit targets | Not supported | Not supported | Out of scope for `0.x` |
+| Windows | Not supported | Not supported | Currently out of scope |
+| 32-bit targets | Not supported | Not supported | Currently out of scope |
 
 Release-blocking means that the platform must pass the
 [release checks](release.md). It is not a claim that those checks have already
@@ -126,9 +123,10 @@ Toolchain reference:
 | External typed `purs` fork | Optional | Pinned in `bootstrap-sources.json` | Only needed for legacy `--from-corefn` workflows or legacy JS bootstrap |
 
 Generated `go.mod` files declare Go 1.22. That declaration is not a support
-claim for older toolchains: only the reference Go version is validated for
-`0.1.1`. The initial CI validated the Nix packages, application checks and
-development shell on `aarch64-linux`, `x86_64-linux` and `aarch64-darwin`.
+claim for older toolchains: only the reference Go `1.27.0+` toolchain is
+validated for the current release. The initial `0.1.1` CI validated the Nix
+packages, application checks and development shell on `aarch64-linux`,
+`x86_64-linux` and `aarch64-darwin`.
 The [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md) records 0.1.1 publication and its CI
 qualification, together with the historical RC14 public consumer checks. The development shell is a
 development environment, not a production artifact.
@@ -160,8 +158,8 @@ A new runtime dependency must not be added without updating
 
 ## Support and deprecation
 
-- During `0.x`, only the latest minor line receives fixes. There is no LTS
-  promise before `1.0.0`.
+- Only the latest minor line receives fixes; there is no LTS branch during the
+  public beta.
 - Security fixes may be released outside the normal cadence.
 - A public surface is deprecated in the changelog and documentation before
   removal when a compatible migration exists. Removal may be immediate when
