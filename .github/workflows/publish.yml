@@ -97,7 +97,15 @@ jobs:
       - name: Fetch the registry artifact and repeat the offline application smoke
         run: |
           mkdir "$RUNNER_TEMP/registry"
-          nix develop --no-update-lock-file --command npm pack "gopurs@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP/registry"
+          deadline=$((SECONDS + 600))
+          until nix develop --no-update-lock-file --command npm pack "gopurs@$RELEASE_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP/registry"; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for gopurs@$RELEASE_VERSION to become available on the npm registry" >&2
+              exit 1
+            fi
+            echo "Waiting for npm registry processing of gopurs@$RELEASE_VERSION..."
+            sleep 15
+          done
           cmp "$RUNNER_TEMP/candidate/gopurs-$RELEASE_VERSION.tgz" "$RUNNER_TEMP/registry/gopurs-$RELEASE_VERSION.tgz"
           typed_package=$(nix build .#purs-tast --out-link "$RUNNER_TEMP/published-purs-tast" --print-out-paths --no-update-lock-file)
           official_package=$(nix build .#purs-official --out-link "$RUNNER_TEMP/published-purs-official" --print-out-paths --no-update-lock-file)

@@ -50,18 +50,11 @@ Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-ls
 <details>
 <summary>Pin a version, download manually, or use Nix / npm</summary>
 
-Pin this checkout's version (`install.sh` verifies the SHA-256 checksum automatically):
-
 <!-- gopurs:install:start -->
-```bash
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.1.2 sh
-```
 <!-- gopurs:install:end -->
 
-- **Manual binary:** download `gopurs-<version>-<target>` and its `-SHA256SUMS` from [GitHub releases](https://github.com/0x000000000000000000001/gopurs/releases/latest), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 - **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
-- **Nix:** see the [Nix guide](docs/nix.md).
-- **Optional npm package (for Spago/npm workspaces):** `npm install --save-dev --ignore-scripts gopurs` (remains available alongside the native binary; runs the JS host on Node.js `24.8.0`).
+- **Nix guide:** see [docs/nix.md](docs/nix.md) for development shells and `nix build`.
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)

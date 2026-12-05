@@ -37,7 +37,25 @@ function blocks({ version, tag, sources }) {
   return {
     "README.md": {
       "source-version": sourceVersion,
-      install: fence("bash", [installPinned]),
+      install: [
+        `Pin a specific version (\`${version}\`; \`install.sh\` verifies SHA-256 automatically):`,
+        "",
+        fence("bash", [
+          "# Installer script",
+          installPinned,
+          "",
+          "# Optional npm package (JS host on Node.js 24.8.0, for Spago/npm workspaces)",
+          `npm install --save-dev --save-exact --ignore-scripts gopurs@${version}`,
+          "",
+          "# Nix flake (see docs/nix.md)",
+          `nix run github:0x000000000000000000001/gopurs/${tag} -- --version`,
+          "",
+          "# Source checkout",
+          `git clone ${repository}.git && cd gopurs && git checkout ${tag}`,
+        ]),
+        "",
+        `- **Manual binary:** download \`gopurs-${version}-<target>\` and its \`-SHA256SUMS\` from [release \`${tag}\`](${repository}/releases/tag/${tag}) (or [all releases](${repository}/releases)), verify, \`chmod +x\`, and place on \`PATH\` as \`gopurs\`.`,
+      ].join("\n"),
     },
     "docs/quickstart.md": {
       "source-version": sourceVersion,
