@@ -54,7 +54,7 @@ Pin this checkout's version (`install.sh` verifies the SHA-256 checksum automati
 
 <!-- gopurs:install:start -->
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.1.1 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.1.2 sh
 ```
 <!-- gopurs:install:end -->
 
@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.1.1`.
+`gopurs@1.1.2`.
 <!-- gopurs:source-version:end -->
 
 </details>

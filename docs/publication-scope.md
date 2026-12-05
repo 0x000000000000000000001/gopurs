@@ -13,12 +13,12 @@ The [release procedure](release.md) defines the checks required for publication.
 | Item | Source of truth |
 | --- | --- |
 | Package | `gopurs` |
-| Documentation target | `1.1.1`, the version in this checkout |
+| Documentation target | `1.1.2`, the version in this checkout |
 | Published release | [Latest GitHub release](https://github.com/0x000000000000000000001/gopurs/releases/latest) |
 | npm channels | [Current registry state](https://www.npmjs.com/package/gopurs?activeTab=versions) |
 | Source version | [`package.json`](../package.json) |
 | Versioning | [Semantic Versioning 2.0.0](https://semver.org/) |
-| Version tag | `v1.1.1`; release tags are annotated and signed |
+| Version tag | `v1.1.2`; release tags are annotated and signed |
 <!-- gopurs:identity:end -->
 
 The documentation target identifies these sources. It does not establish that

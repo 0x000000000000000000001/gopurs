@@ -6,6 +6,36 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2]
+
+Patch release on top of `1.1.1` hardening release CI reruns and disabling flaky
+Nix installer diagnostic telemetry in GitHub Actions workflows.
+
+### Fixed
+
+- **CI rerun recovery for unexecuted jobs and matrix placeholders
+  (`tools/ci/release-inputs.mjs`, `tools/ci/release-finalized.mjs`):**
+  - Handle freshly skipped and never-executed cancelled jobs even when GitHub
+    records `completed_at` earlier than `created_at`, always recording the
+    latest skipped/cancelled state so a newer skip can never fall back to an
+    earlier successful attempt.
+  - Exclude superseded unexpanded matrix placeholders (`build and test`,
+    `fixtures`, `qualify and attest`) from earlier failed or cancelled attempts
+    once the current attempt expands the real matrix jobs.
+- **CI Nix installer post-hook stability (`.github/workflows/ci.yml`,
+  `.github/workflows/publish.yml`):** pass `diagnostic-endpoint: ""` to
+  `DeterminateSystems/determinate-nix-action@v3.5.2` to disable flaky
+  post-cleanup diagnostic uploads on Node 24 runners.
+
+### Source Pins & Compatibility
+
+- Identical compiler, runtime, and source pins to `1.1.0` and `1.1.1`:
+  - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+  - `mu`: `0x000000000000000000001/mu@462b6a14210344e310354cb4e5c9e0c745190f26`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@d30686d99a91e60c3adafc476d2e43dba1d1ec44`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain).
+
 ## [1.1.1]
 
 Patch release on top of `1.1.0` fixing release CI rerun recovery when GitHub
