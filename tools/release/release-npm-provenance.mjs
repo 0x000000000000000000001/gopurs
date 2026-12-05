@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 export const repository = "0x000000000000000000001/gopurs";
 const repositoryURL = `https://github.com/${repository}`;
 const workflowPath = ".github/workflows/ci.yml";
+const publishWorkflowPath = ".github/workflows/publish.yml";
 const payloadType = "application/vnd.in-toto+json";
 const workflowBuildType = "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1";
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -201,7 +202,7 @@ export function createStatement(release, env = process.env) {
   };
 }
 
-export async function verifyBundle(bundle, release, sigstore) {
+export async function verifyBundle(bundle, release, sigstore, { expectedWorkflow = workflowPath } = {}) {
   requireValue(bundle.dsseEnvelope?.payloadType === payloadType, "Expected an in-toto DSSE bundle");
   const statement = JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, "base64").toString("utf8"));
   requireValue(
@@ -221,7 +222,7 @@ export async function verifyBundle(bundle, release, sigstore) {
   requireValue(
     definition?.buildType === workflowBuildType &&
       workflow?.repository === repositoryURL &&
-      workflow?.path === workflowPath &&
+      workflow?.path === expectedWorkflow &&
       workflow?.ref === ref,
     "Provenance repository/workflow/tag differs from the release",
   );
@@ -248,7 +249,7 @@ export async function verifyBundle(bundle, release, sigstore) {
   await sigstore.verify(bundle, {
     certificateIssuer: "https://token.actions.githubusercontent.com",
     certificateIdentityURI: new RegExp(
-      `^${`${repositoryURL}/${workflowPath}@${ref}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+      `^${`${repositoryURL}/${expectedWorkflow}@${ref}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
     ),
   });
   return statement;
@@ -320,13 +321,22 @@ export async function verifyPublished(release, approvedBundle, sigstore, fetchJS
   const provenance = attestations?.filter((value) => value.predicateType === "https://slsa.dev/provenance/v1") ?? [];
   requireValue(provenance.length === 1, "Expected exactly one published SLSA v1 provenance bundle");
   const bundle = provenance[0].bundle;
-  await verifyBundle(bundle, release, sigstore);
-  requireValue(
-    bundle.dsseEnvelope.payloadType === approvedBundle.dsseEnvelope.payloadType &&
-      bundle.dsseEnvelope.payload === approvedBundle.dsseEnvelope.payload &&
-      sameSignatures(bundle.dsseEnvelope.signatures, approvedBundle.dsseEnvelope.signatures),
-    "Published provenance differs from the approved signed CI envelope",
-  );
+  requireValue(bundle?.dsseEnvelope?.payloadType === payloadType, "Expected an in-toto DSSE bundle");
+  const publishedStatement = JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, "base64").toString("utf8"));
+  const publishedWorkflow = publishedStatement?.predicate?.buildDefinition?.externalParameters?.workflow?.path;
+  if (publishedWorkflow === publishWorkflowPath) {
+    // npm Trusted Publisher OIDC generates its own SLSA v1 provenance bound to
+    // publish.yml; verify its Fulcio certificate, tag, commit and SHA-512.
+    await verifyBundle(bundle, release, sigstore, { expectedWorkflow: publishWorkflowPath });
+  } else {
+    await verifyBundle(bundle, release, sigstore);
+    requireValue(
+      bundle.dsseEnvelope.payloadType === approvedBundle.dsseEnvelope.payloadType &&
+        bundle.dsseEnvelope.payload === approvedBundle.dsseEnvelope.payload &&
+        sameSignatures(bundle.dsseEnvelope.signatures, approvedBundle.dsseEnvelope.signatures),
+      "Published provenance differs from the approved signed CI envelope",
+    );
+  }
   return {
     package: manifest.name,
     version: manifest.version,

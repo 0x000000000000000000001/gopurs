@@ -341,3 +341,29 @@ test("published DSSE envelopes allow only absent/empty keyid normalization", asy
     } }, fetchJSON), /invalid signature/);
   }
 });
+
+test("already-published recovery accepts npm Trusted Publisher OIDC provenance signed by publish.yml", async () => {
+  const approved = envelope();
+  const oidcStatement = createStatement(release, { ...ciEnvironment(), GITHUB_RUN_ID: "999" });
+  oidcStatement.predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/publish.yml";
+  const oidcPublished = envelope(oidcStatement);
+  const manifest = { name: "gopurs", version: release.version, dist: {
+    integrity: `sha512-${Buffer.from(release.subject.digest.sha512, "hex").toString("base64")}`,
+    attestations: { url: "https://registry.npmjs.org/-/npm/v1/attestations/gopurs@0.1.0" },
+  } };
+  const fetchJSON = async url => url.includes("/-/")
+    ? { attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: oidcPublished }] } : manifest;
+  const identities = [];
+  const sigstore = { async verify(_bundle, options) { identities.push(options.certificateIdentityURI); } };
+  const result = await verifyPublished(release, approved, sigstore, fetchJSON);
+  assert.equal(result.version, release.version);
+  assert.equal(identities.length, 2);
+  assert(identities[0].test(`https://github.com/${repository}/.github/workflows/ci.yml@refs/tags/v0.1.0`));
+  assert(identities[1].test(`https://github.com/${repository}/.github/workflows/publish.yml@refs/tags/v0.1.0`));
+  assert.equal(identities[1].test(`https://github.com/${repository}/.github/workflows/ci.yml@refs/tags/v0.1.0`), false);
+
+  const wrongCommit = structuredClone(oidcStatement);
+  wrongCommit.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "b".repeat(40);
+  await assert.rejects(verifyPublished(release, approved, sigstore, async url => url.includes("/-/")
+    ? { attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: envelope(wrongCommit) }] } : manifest), /source commit/);
+});
