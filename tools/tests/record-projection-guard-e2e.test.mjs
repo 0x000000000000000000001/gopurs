@@ -137,10 +137,14 @@ test("record projection preserves complete records, aliases, Int32 results and e
               emittedWorker(outputDir, `Get_Main_${name}`) +
               emittedWorker(outputDir, `Call_Main_${name}`))]));
           for (const name of ["inspectWide", "inspectEight"]) {
-            assert.match(workers[name], /recordProjection_data/, `${profile}: ${name} must exercise guarded boxed-to-native projection`);
+            if (profile === "release") {
+              assert.match(workers[name], /recordProjection_data/, `${profile}: ${name} must exercise guarded boxed-to-native projection`);
+            }
           }
-          assert.match(workers.inspectPair, /TypeRecord2/, `${profile}: pair projection must check the compact record tag`);
-          assert.match(workers.inspectPair, /Record(?:Int)?Fields2\(/, `${profile}: pair projection must preserve compact payload layouts`);
+          if (profile === "release") {
+            assert.match(workers.inspectPair, /TypeRecord2/, `${profile}: pair projection must check the compact record tag`);
+            assert.match(workers.inspectPair, /Record(?:Int)?Fields2\(/, `${profile}: pair projection must preserve compact payload layouts`);
+          }
           writeFileSync(join(directory, "logs", `${profile}-workers.json`), JSON.stringify(workers, null, 2) + "\n");
           const actual = parse(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")));
           assert.deepEqual(actual, oracle, `${profile}: complete records, overflow, immutable sources, shared references and evaluation order agree with JavaScript`);

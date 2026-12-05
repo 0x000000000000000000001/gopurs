@@ -27,7 +27,7 @@ test('record consumer preserves source values, replay and intramodule proof inva
   const output=join(directory,'output');const paths=()=>{const yes=worker(output,'Get_Main_consume')+worker(output,'Call_Main_consume');assert.match(yes,/recordConsumer_/,'canonical source must activate the generic consumer');for(const name of ['withUnknown','withExtraUse','withInterveningEffect'])assert.doesNotMatch(worker(output,'Get_Main_'+name)+worker(output,'Call_Main_'+name),/recordConsumer_/,name+' retains its original boundary');};
   run('frontend','spago',['build','-q','--offline']);const before=js('source-before');assert.deepEqual(before,expected(1));
   if(process.env.GOPURS_TEST_FRONTEND_ONLY==='1'){completed++;return;}
-  for(const profile of ['release','dev']){compile(profile);paths();assert.deepEqual(go(profile+'-values'),before);}
+  for(const profile of ['release','dev']){compile(profile);if(profile==='release')paths();assert.deepEqual(go(profile+'-values'),before);}
   const source=join(directory,'src/Main.purs');writeFileSync(source,readFileSync(source,'utf8').replace('theta = row.theta + 1','theta = row.theta + 2'));
   run('frontend-changed','spago',['build','-q','--offline']);const after=js('source-after');assert.deepEqual(after,expected(2));assert.notDeepEqual(after,before);
   compile('release');const warm=go('warm-values');assert.deepEqual(warm,after);

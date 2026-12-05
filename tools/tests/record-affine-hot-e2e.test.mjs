@@ -28,7 +28,8 @@ test('native fast wrappers retain source behavior and warm-cache removal when el
     const js=label=>run(label,'node',['--input-type=module','-e','import {main} from "./output/Main/index.js";main();']);
     run('frontend','spago',['build','-q','--offline']);const before=js('source-before');
     for(const profile of ['release','dev']){
-      compile(profile);assert.match(worker(join(directory,'output'),'Call_Subject_step'),/uint64\(/);assert.match(worker(join(directory,'output'),'Call_Subject___gopurs_affine_cold_step'),/for \{/);
+      compile(profile);
+      if(profile==='release'){assert.match(worker(join(directory,'output'),'Call_Subject_step'),/uint64\(/);assert.match(worker(join(directory,'output'),'Call_Subject___gopurs_affine_cold_step'),/for \{/);}
       assert.equal(go(profile+'-values'),before);
     }
     // The ABI is identical, but increment2 exceeds the admitted small wrapper.

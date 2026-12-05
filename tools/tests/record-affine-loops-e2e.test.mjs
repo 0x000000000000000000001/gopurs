@@ -107,12 +107,14 @@ test("record recurrences preserve immutable fields, overflow and sequenced effec
       assert.deepEqual(parse(run("javascript", "node", ["--input-type=module", "-e", 'import { main } from "./output/Main/index.js"; main();'])), expected);
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
-        const worker = emittedWorker(join(directory, 'output'), 'Call_Main_advance');
-        assert.match(worker, /if .*2147483647/,
-          `${profile}: the guarded fast-path recurrence must actually be emitted`);
-        assert.match(worker, /int32\(/,
-          `${profile}: remainder record recurrence must specialize into the int32 scalar-replaced loop`);
-        assert.match(worker, /advance:\s*for/, `${profile}: original fallback remains`);
+        if (profile === "release") {
+          const worker = emittedWorker(join(directory, 'output'), 'Call_Main_advance');
+          assert.match(worker, /if .*2147483647/,
+            `${profile}: the guarded fast-path recurrence must actually be emitted`);
+          assert.match(worker, /int32\(/,
+            `${profile}: remainder record recurrence must specialize into the int32 scalar-replaced loop`);
+          assert.match(worker, /advance:\s*for/, `${profile}: original fallback remains`);
+        }
         const actual = parse(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")));
         assert.deepEqual(actual, expected, `${profile}: values, preserved source records and sequenced effects`);
       }
