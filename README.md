@@ -51,6 +51,23 @@ Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-ls
 <summary>Pin a version, download manually, or use Nix / npm</summary>
 
 <!-- gopurs:install:start -->
+Pin a specific version (`1.1.2`; `install.sh` verifies SHA-256 automatically):
+
+```bash
+# Installer script
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.1.2 sh
+
+# Optional npm package (JS host on Node.js 24.8.0, for Spago/npm workspaces)
+npm install --save-dev --save-exact --ignore-scripts gopurs@1.1.2
+
+# Nix flake (see docs/nix.md)
+nix run github:0x000000000000000000001/gopurs/v1.1.2 -- --version
+
+# Source checkout
+git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && git checkout v1.1.2
+```
+
+- **Manual binary:** download `gopurs-1.1.2-<target>` and its `-SHA256SUMS` from [release `v1.1.2`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.1.2) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 <!-- gopurs:install:end -->
 
 - **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
@@ -156,6 +173,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ```bash
 git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
+# git checkout <tag-or-commit>                # Optional: pin a specific version
 bash tools/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
 npm ci                                        # Or build the JS host (bin/gopurs.js)
 ```
