@@ -6,6 +6,94 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+First stable release of **autonomous, self-hosted `gopurs`** following
+`1.0.0-rc.1`: ships the embedded [mu](https://github.com/0x000000000000000000001/mu)
+typed PureScript frontend (`462b6a14210344e310354cb4e5c9e0c745190f26`),
+[`purescript-backend-optimizer`](https://github.com/0x000000000000000000001/purescript-backend-optimizer)
+(`d30686d99a91e60c3adafc476d2e43dba1d1ec44`), and Go codegen inside a single
+native executable (only Go required), paired with a repository-wide cleanup,
+reorganized docs and test harnesses, and full 3-platform CI fixes.
+
+### Added
+
+- **Autonomous single-binary pipeline & DX** (promoted from `1.0.0-rc.1`):
+  - In-memory PureScript compilation via embedded `mu` + PBO + Go codegen
+    (`tcorefn` never touches disk on the hot path), automatic `spago.yaml` /
+    `spago.lock` workspace discovery, and automatic pinned Go dependency
+    resolution from reachable `go-dependencies.json` files.
+  - Direct executable builds (`-o <path>` / `--out`, `--build`), incremental
+    watch mode (`--watch`), `gopurs init [dir] [--force]`, `-v`/`--version`,
+    `-h`/`--help`, and the standalone POSIX installer [`install.sh`](install.sh)
+    with SHA-256 verification.
+  - Pure-Go 2-stage fixed-point self-hosted bootstrap
+    (`tools/bootstrap-selfhosted.sh`, verified 0-byte diff between Stage 1 and
+    Stage 2, zero `corefn.json` files on disk).
+- **Inlined-predicate list filter lowering:** extend `Gopurs.ListFilter`
+  (`workerWith`) and `Gopurs.ModuleWorkers` to lower inlined-predicate
+  filter/prepend/reverse loops into zero-closure suffix-sharing forward
+  builders, covered by new IR regression tests in
+  `tools/tests/list-filter-ir.test.mjs`.
+- **Floated `LetRec` list fusion:** extend `Gopurs.ListFusion` to fuse
+  producer/consumer chains whose local workers float into `LetRec` bindings.
+
+### Fixed
+
+- **Constructor monomorphization in PBO (`d30686d9`):** pin
+  `purescript-backend-optimizer` fix that strips root `ForAll` quantifiers
+  before `applyStaticArgs` eta-expansion so specialized constructors instantiate
+  their type variables instead of degrading to boxed `r.Value`.
+- **`linux-arm64` 4 GiB WASM32 OOM:** compile `tools/ffi_gen.wasm` once in
+  `tools/ffi-runner.mjs` and recycle clean WASM instances across call budget
+  boundaries, preventing linear-memory exhaustion on ARM64 runners.
+- **`darwin-arm64` V8 bootstrap heap cap:** pass `--max-old-space-size=4096`
+  for the JS bootstrap seed in `tools/build/build-native.mjs`.
+- **Cache test & harness paths:** fix `driver-context-cache.test.mjs`
+  `Source.js` version-line parsing, fix `driver-source-cache.test.mjs` harness
+  paths, and scope release-only native record/inlining codegen regex checks in
+  5 `*-e2e.test.mjs` suites to `--release` while keeping full `--dev` compile,
+  execution, and JS oracle checks.
+- **Example build staging:** copy `gopurs_runtime/*.s` SIMD assembly files in
+  `examples/task-list-api/tools/build.mjs` and refresh standalone checked-in
+  `examples/*/output` snapshots.
+
+### Changed & Cleaned Up
+
+- **Repository reorganization:**
+  - Move 19 compiler-internal design and optimization documents under
+    [`docs/internals/`](docs/internals/).
+  - Organize `tools/` test suites and shared test helpers into `tools/tests/`
+    and `tools/harness/`.
+- **Dead code & legacy host removal:**
+  - Remove the obsolete Rust host (`purust`), `tools/native-pbo/`, carchive
+    bridges, `docs/pgo.md`, RC20 recovery scripts/CI jobs, and historical FFI
+    baseline/RC20 benchmark dumps.
+  - Delete unused `Gopurs.Cache.Pool` module along with 8 dead PureScript
+    functions and 5 dead Go helper functions; rebuild `tools/ffi_gen.wasm`.
+- **CI & snapshots:**
+  - Adopt auto-discovered `QUICK_TEST_FILES` and `arch-linux-arm64` quick gate,
+    and enforce 3-platform pre-qualification before stable tags.
+  - Refresh Release (38), Dev (142), and Dev package (8) fixture snapshots to
+    reflect PBO constructor monomorphization, `needsLocalMono` dead local clone
+    elimination, `BorrowStringArray`/`BorrowFloatArray`, and Dev record boxing.
+
+### Source Pins & Compatibility
+
+- Typed PureScript frontend (`purs-tast` fallback / reference):
+  `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+- Embedded frontend (`mu`):
+  `0x000000000000000000001/mu@462b6a14210344e310354cb4e5c9e0c745190f26`
+- Backend optimizer (`purescript-backend-optimizer`):
+  `0x000000000000000000001/purescript-backend-optimizer@d30686d99a91e60c3adafc476d2e43dba1d1ec44`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain). Local validation covers 2-stage fixed-point bootstrap
+  (0-byte diff), all 219 Node test files, Go `-race` suites, all 822 Release +
+  Dev compiler fixtures, all 3 example projects (including `-race` HTTP
+  cancellation), Nix build+smoke, and strict-`PATH` standalone DX checks.
+  Qualification status is tracked in the
+  [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
+
 ## [1.0.0-rc.1]
 
 First release candidate for **autonomous, self-hosted `gopurs` 1.0**: embeds the
