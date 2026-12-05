@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Just <code>go</code> to compile</strong>
+  <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Just Go</strong>
 </p>
 
 ---
