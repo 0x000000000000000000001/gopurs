@@ -6,6 +6,28 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1]
+
+Patch release on top of `1.1.0` fixing release CI rerun recovery when GitHub
+copies skipped non-producer jobs across workflow attempts.
+
+### Fixed
+
+- **CI targeted rerun recovery (`tools/ci/release-inputs.mjs`):** accept copied
+  `skipped` non-producer jobs (such as the quick-only `arch check (linux-arm64)`
+  job on full/tag runs) with matching completion metadata during `gh run rerun
+  --failed`, while keeping strict success checks on all required build, fixture,
+  and finalization producer jobs (`tools/ci/release-inputs.test.mjs`).
+
+### Source Pins & Compatibility
+
+- Identical compiler, runtime, and source pins to `1.1.0`:
+  - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+  - `mu`: `0x000000000000000000001/mu@462b6a14210344e310354cb4e5c9e0c745190f26`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@d30686d99a91e60c3adafc476d2e43dba1d1ec44`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain).
+
 ## [1.1.0]
 
 First stable release of **autonomous, self-hosted `gopurs`** following
