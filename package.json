@@ -91,6 +91,7 @@
     "build:native": "node tools/build/build-native.mjs",
     "build:ffi": "node tools/build/build-ffi.mjs",
     "checksums": "node tools/bootstrap-checksums.mjs",
+    "release": "node tools/release/release-flow.mjs",
     "release:prepare": "node tools/release/release-prepare.mjs",
     "release:smoke": "node tools/release/release-smoke.mjs",
     "release:quality": "node tools/release/release-quality.mjs",

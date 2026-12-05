@@ -43,6 +43,7 @@ type CompilerConfig =
   , memoryTast :: Boolean
   , watchMode :: Boolean
   , buildBinary :: Maybe String
+  , outputDir :: String
   }
 
 readConfig :: Effect CompilerConfig
@@ -52,7 +53,9 @@ readConfig = do
   let devMode = Array.elem "--dev" argv
   when (devMode && Array.elem "--release" argv) $
     throw "Choose either --dev or --release, not both."
+  outputDirOpt <- readRequiredOptionValue "--output" argv
   let
+    outputDir = fromMaybe "output" outputDirOpt
     sources = collectOptionValues "--sources" argv
     spagoTest = Array.elem "--spago-test" argv
     explicitSpago = Array.elem "--spago" argv || spagoTest
@@ -70,9 +73,9 @@ readConfig = do
     buildBinary =
       case outBinOpt of
         Just path -> Just path
-        Nothing -> if Array.elem "--build" argv then Just "output/app" else Nothing
+        Nothing -> if Array.elem "--build" argv then Just (outputDir <> "/app") else Nothing
   -- Autonomous mode is the default in Spago projects whenever no pre-generated
-  -- `output/*/corefn.json` is present (and `--from-corefn` is not requested).
+  -- `<outputDir>/*/corefn.json` is present (and `--from-corefn` is not requested).
   autoSpago <-
     if explicitSpago || not (Array.null sources) || fromCorefn then
       pure false
@@ -81,15 +84,15 @@ readConfig = do
       if not hasYaml then
         pure false
       else do
-        hasLegacyCorefn <- MuHost.hasCorefnOutput "output"
+        hasLegacyCorefn <- MuHost.hasCorefnOutput outputDir
         pure (not hasLegacyCorefn)
   let
     spagoMode = explicitSpago || autoSpago
     memoryTast = spagoMode || not (Array.null sources)
   when (not memoryTast && not fromCorefn) do
-    hasOutput <- MuHost.fileExists "output"
+    hasOutput <- MuHost.fileExists outputDir
     when (not hasOutput) $
-      throw "no spago.yaml, --sources, or pre-generated output/ found in this directory. Run 'gopurs init <dir>' to create a starter project, or 'gopurs --help' for usage."
+      throw ("no spago.yaml, --sources, or pre-generated " <> outputDir <> "/ found in this directory. Run 'gopurs init <dir>' to create a starter project, or 'gopurs --help' for usage.")
   prepareJobs <- readJobs "GOPURS_PREPARE_JOBS" 2
   emitJobs <- readJobs "GOPURS_EMIT_JOBS" 8
   optimizerJobs <- readJobs "GOPURS_PBO_JOBS" 1
@@ -127,12 +130,14 @@ readConfig = do
     , memoryTast
     , watchMode
     , buildBinary
+    , outputDir
     }
 
 collectOptionValues :: String -> Array String -> Array String
 collectOptionValues flag argv = go 0 []
   where
   n = Array.length argv
+  eqPrefix = Pattern (flag <> "=")
   go i acc =
     if i >= n then acc
     else case Array.index argv i of
@@ -140,7 +145,30 @@ collectOptionValues flag argv = go 0 []
         case Array.index argv (i + 1) of
           Just val -> go (i + 2) (Array.snoc acc val)
           Nothing -> acc
-      _ -> go (i + 1) acc
+      Just cur -> case String.stripPrefix eqPrefix cur of
+        Just val -> go (i + 1) (Array.snoc acc val)
+        Nothing -> go (i + 1) acc
+      Nothing -> acc
+
+readRequiredOptionValue :: String -> Array String -> Effect (Maybe String)
+readRequiredOptionValue flag argv = go 0 Nothing
+  where
+  n = Array.length argv
+  eqPrefix = Pattern (flag <> "=")
+  go i found =
+    if i >= n then pure found
+    else case Array.index argv i of
+      Just cur | cur == flag ->
+        case Array.index argv (i + 1) of
+          Just val | val /= "" && String.indexOf (Pattern "-") val /= Just 0 ->
+            go (i + 2) (Just val)
+          _ -> throw ("Missing or invalid value for " <> flag <> ".")
+      Just cur -> case String.stripPrefix eqPrefix cur of
+        Just val ->
+          if val == "" then throw ("Empty value for " <> flag <> ".")
+          else go (i + 1) (Just val)
+        Nothing -> go (i + 1) found
+      Nothing -> pure found
 
 firstOptionValue :: String -> Array String -> Maybe String
 firstOptionValue flag argv = Array.head (collectOptionValues flag argv)

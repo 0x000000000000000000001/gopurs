@@ -38,7 +38,7 @@ import PureScript.Backend.Optimizer.CoreFn (Ann, Module)
 runMuFrontend :: CompilerConfig -> Aff MemoryTast
 runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
   let
-    outputDir = "output"
+    outputDir = config.outputDir
     cacheDir = outputDir <> "/.mu-cache"
     manifestPath = cacheDir <> "/tast-manifest.json"
     prevSourcesPackPath = cacheDir <> "/prev-sources.pack"

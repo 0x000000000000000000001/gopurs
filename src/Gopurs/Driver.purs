@@ -119,14 +119,14 @@ compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend 
     directives = Map.unionWith Map.union gopursDirectives loadedDirectives
     canPreload = not config.forceBuild && not (isJust config.allocationProfile)
       && config.buildManifest && config.optimizerJobs > 1
-    earlyCacheRoot = if config.devMode then "output/.gopurs-cache/profiles/dev" else "output/.gopurs-cache"
+    earlyCacheRoot = if config.devMode then config.outputDir <> "/.gopurs-cache/profiles/dev" else config.outputDir <> "/.gopurs-cache"
 
   -- When `--build` / `-o <bin>` is requested on a cold output dir, start
   -- compiling external & stdlib Go packages into the active GOCACHE in
   -- parallel with `mu + PBO + Go codegen` (zero daemon, 100% reproducible).
   let
     startPrewarm = case config.buildBinary of
-      Just _ -> liftEffect (MuHost.startGoDepsPrewarm "output" (fromMaybe "" config.ffiDirectory) config.devMode)
+      Just _ -> liftEffect (MuHost.startGoDepsPrewarm config.outputDir (fromMaybe "" config.ffiDirectory) config.devMode)
       Nothing -> pure 0
   bracket startPrewarm (\tok -> liftEffect (MuHost.waitGoDepsPrewarm tok)) \prewarmTok -> do
     goBuildFiberRef <- liftEffect (Ref.new (Nothing :: Maybe (Fiber { ok :: Boolean, error :: String })))
@@ -175,7 +175,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
       Just outBin -> do
         fiber <- forkAff do
           liftEffect (MuHost.waitGoDepsPrewarm prewarmTok)
-          liftEffect (MuHost.runGoBuild "output" outBin config.devMode)
+          liftEffect (MuHost.runGoBuild config.outputDir outBin config.devMode)
         liftEffect (Ref.write (Just fiber) goBuildFiberRef)
   let
     preload = if not config.forceBuild && not (isJust config.allocationProfile)

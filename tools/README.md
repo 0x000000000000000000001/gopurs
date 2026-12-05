@@ -84,6 +84,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | Script | Purpose |
 | --- | --- |
 | `harness/preparation-source-variants.mjs`, `harness/preparation-transition-oracles.mjs` | preparation contract helpers used by tests |
+| `release/release-flow.mjs` | interactive-start, unattended overnight release CLI (`npm run release`) |
 | `release/release-prepare.mjs` | package existing compiler artifacts and record their inputs |
 | `release/release-smoke.mjs` | install the prepared package and execute a fresh application |
 | `release/release-quality.mjs` | run the qualification checks and retain their reports |

@@ -61,7 +61,7 @@ curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main
 - **Manual binary:** download `gopurs-<version>-<target>` and its `-SHA256SUMS` from [GitHub releases](https://github.com/0x000000000000000000001/gopurs/releases/latest), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 - **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
 - **Nix:** see the [Nix guide](docs/nix.md).
-- **Optional npm JS host:** `npm install --save-dev --ignore-scripts gopurs` (Node.js `24.8.0`).
+- **Optional npm package (for Spago/npm workspaces):** `npm install --save-dev --ignore-scripts gopurs` (remains available alongside the native binary; runs the JS host on Node.js `24.8.0`).
 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
@@ -141,7 +141,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 | Migrate an existing JS PureScript project | [Migration guide](docs/migration.md#from-a-javascript-project) |
 | Call Go libraries from PureScript | [Go FFI guide](docs/ffi-idiomatic.md) |
 | Browse runnable examples | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) · [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) · [Task list API](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) ([all](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
-| Look up CLI flags, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
+| Look up CLI flags, `--output`, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
 | Check limitations or diagnose an error | [Limitations](docs/limitations.md) · [Troubleshooting & FAQ](docs/troubleshooting.md) |
 | Understand the compiler internals | [Architecture overview](docs/architecture-overview.md) · [All docs](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/README.md) |
 
@@ -149,7 +149,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 `gopurs` does not replace your editor's LSP. Keep using [`purescript-language-server`](https://github.com/nwolverson/purescript-language-server) (`purs ide`) or `purescript-analyzer` (`iris`) in VS Code, Cursor, Neovim, Emacs, Helix, or Zed.
 
-- **Go-only FFI projects (no `.js` files):** set `"purescript.codegenTargets": ["corefn"]` in your editor's LSP settings (for example `.vscode/settings.json`). This stops `purs ide` from requiring `.js` FFI modules; `gopurs` ignores upstream non-TAST `corefn.json` files automatically so both tools coexist cleanly in `output/`.
+- **Go-only FFI projects (no `.js` files):** set `"purescript.codegenTargets": ["corefn"]` in your editor's LSP settings (for example `.vscode/settings.json`). This stops `purs ide` from requiring `.js` FFI modules; `gopurs` ignores upstream non-TAST `corefn.json` files automatically so both tools coexist cleanly in `output/` (or pass `--output <dir>` to isolate generated Go and caches in a separate build directory).
 - **Build loop while editing:** run `gopurs --dev --watch --main Main -o app` in a terminal, or wire `gopurs` directly as your LSP build command (`gopurs` emits `purs`-compatible `--json-errors` diagnostics):
 
 ```json

@@ -88,6 +88,7 @@ type FrozenFFI struct {
 
 type SessionRequest struct {
 	Operation   string         `json:"operation"`
+	OutputDir   string         `json:"outputDir,omitempty"`
 	Options     []Setting      `json:"options"`
 	Force       bool           `json:"force"`
 	Stage       string         `json:"stage"`
@@ -190,10 +191,18 @@ func sessionOperationOnMiss(req SessionRequest, result *SessionResponse, onMiss 
 	if err != nil {
 		return err
 	}
-	if req.Operation == "begin" && isMemoryTastOptions(req.Options) {
-		_ = os.MkdirAll(filepath.Join(workspace, "output"), 0755)
+	rawOutput := req.OutputDir
+	if rawOutput == "" {
+		rawOutput = "output"
 	}
-	output, err := filepath.EvalSymlinks(filepath.Join(workspace, "output"))
+	outputPath := rawOutput
+	if !filepath.IsAbs(outputPath) {
+		outputPath = filepath.Join(workspace, outputPath)
+	}
+	if req.Operation == "begin" && isMemoryTastOptions(req.Options) {
+		_ = os.MkdirAll(outputPath, 0755)
+	}
+	output, err := filepath.EvalSymlinks(outputPath)
 	if err != nil {
 		return err
 	}

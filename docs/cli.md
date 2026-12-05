@@ -9,11 +9,11 @@ By default, running `gopurs` in a workspace with `spago.yaml` compiles `.purs`
 sources directly in memory (with zero `corefn.json` disk roundtrip), resolves
 any pinned Go module dependencies from `go-dependencies.json`, and writes the
 generated Go project (`go.mod`, `gopurs_runtime`, packages, entry points) under
-`output/`. Pass `-o <path>` (or `--build`) to also compile the final native Go
-executable in one command.
+`output/` (or the directory passed to `--output <dir>`). Pass `-o <path>` (or
+`--build`) to also compile the final native Go executable in one command.
 
 For external typed-CoreFn workflows, `--from-corefn` reads pre-generated
-`output/<Module>/corefn.json` files instead of invoking `mu`.
+`<output>/<Module>/corefn.json` files instead of invoking `mu`.
 
 ## Synopsis
 
@@ -42,8 +42,9 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 | Option | Behavior |
 | --- | --- |
 | `--main Module` | Select the entry module explicitly. Enables declaration tree-shaking, module reachability pruning, and upfront missing-FFI validation. Without it, every loaded module exporting `main` is discovered. |
+| `--output directory` | Build and cache directory for generated Go files, `.mu-cache`, and `.gopurs-cache`; default `output`. Useful for hybrid JS + Go repositories or isolated parallel builds. Accepts `--output dir` or `--output=dir`. |
 | `-o path`, `--out path` | Also run `go build` to produce the final native executable at `path` (overlaps Go dependency prewarming with PureScript compilation and skips linking when outputs are unchanged). |
-| `--build` | Shorthand for `-o output/app`. |
+| `--build` | Shorthand for `-o <output>/app`. |
 | `--dev` | Fast development profile: skips monomorphization/cross-module inlining, builds Go with `-gcflags=all=-N -l -ldflags=-s -w`. Keeps separate incremental caches; see [build profiles](#build-profiles). |
 | `--release` | Optimized release profile. This is the default. |
 | `--watch` | Explicit foreground watch mode (no background daemon). Keeps prepared caches, backend modules, and FFI digests warm in RAM, rebuilds incrementally on source changes, and exits cleanly on `Ctrl+C`. |
@@ -61,8 +62,8 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 | `--spago-test` | Implies `--spago` and includes `test/**/*.purs` plus test dependencies from `spago.lock`. |
 | `--spago-package name` | Select a single package in a multi-package `spago.lock` workspace. |
 | `--sources glob` | Compile explicit `.purs` file globs with embedded `mu` without requiring `spago.yaml` (repeatable). |
-| `--from-corefn` | Skip embedded `mu` and read pre-generated typed TAST (`output/<Module>/corefn.json`) produced by an external compiler (`purs` TAST fork, standalone `mu`, or [`iris`](https://github.com/purefunctor/purescript-iris)). |
-| `--emit-tcorefn` | In embedded `mu` mode, also write `output/<Module>/corefn.json` to disk alongside the in-memory IR. Also activated by `--codegen tcorefn` / `--codegen corefn`. |
+| `--from-corefn` | Skip embedded `mu` and read pre-generated typed TAST (`<output>/<Module>/corefn.json`) produced by an external compiler (`purs` TAST fork, standalone `mu`, or [`iris`](https://github.com/purefunctor/purescript-iris)). |
+| `--emit-tcorefn` | In embedded `mu` mode, also write `<output>/<Module>/corefn.json` to disk alongside the in-memory IR. Also activated by `--codegen tcorefn` / `--codegen corefn`. |
 | `--json-errors` | Emit `mu` frontend errors and warnings in PureScript-compatible JSON format on stdout. |
 | `--censor-codes codes` | Suppress comma-separated warning codes from `mu` (repeatable; merged with `package.build.censorProjectWarnings` in `spago.yaml`). |
 | `--strict` | Fail compilation if any uncensored frontend warnings are emitted. |
@@ -74,28 +75,32 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 | `-v`, `-V`, `--version` | Print `gopurs <version>` to stdout and exit `0`. |
 | `-h`, `--help` | Print command-line usage summary to stdout and exit `0`. |
 
-The shared optimizer parser also recognizes `--output` and `--bundle`, but they
-do not change gopurs output behavior and are not part of the supported interface.
+The shared optimizer parser also recognizes `--bundle`, but it does not change
+gopurs output behavior and is not part of the supported interface.
 
 ## Source discovery rules
 
-1. If `--from-corefn` is passed, `gopurs` reads `output/*/corefn.json`.
+1. If `--from-corefn` is passed, `gopurs` reads `<output>/*/corefn.json`
+   (`output/` by default, or the directory given to `--output`).
 2. If `--spago`, `--spago-test`, or `--sources` is passed, `gopurs` runs the
    embedded `mu` frontend directly in memory.
-3. Otherwise, if `spago.yaml` exists in the current directory and `output/` does
-   not contain external typed TAST `output/*/corefn.json` files (or already has
-   `output/.mu-cache`), autonomous `--spago` mode is selected automatically.
-   Upstream `corefn.json` files written by `purs ide` / `purescript-language-server`
-   are ignored automatically so IDE/LSP coexists cleanly in `output/`.
+3. Otherwise, if `spago.yaml` exists in the current directory and `<output>/`
+   does not contain external typed TAST `<output>/*/corefn.json` files (or
+   already has `<output>/.mu-cache`), autonomous `--spago` mode is selected
+   automatically. Upstream `corefn.json` files written by `purs ide` /
+   `purescript-language-server` are ignored automatically so IDE/LSP coexists
+   cleanly in `output/` (or pass `--output <dir>` to keep build artifacts
+   completely separate).
    - When `spago.lock` exists, `gopurs` reads the exact workspace and transitive
      dependency graph from `spago.lock` (plus any local `path:` overrides in
      `spago.yaml`) without invoking the `spago` CLI.
    - When only `spago.yaml` exists (no `spago.lock`), `gopurs` discovers
      `src/**/*.purs` (and `test/**/*.purs` with `--spago-test`) plus
      `src/**/*.purs` inside each local `workspace.extraPackages.<pkg>.path`.
-4. Otherwise, if `output/` exists, `gopurs` falls back to reading
-   `output/*/corefn.json`. If neither `spago.yaml`, `--sources`, nor `output/`
-   exists, `gopurs` exits `1` with guidance to run `gopurs init` or `gopurs --help`.
+4. Otherwise, if `<output>/` exists, `gopurs` falls back to reading
+   `<output>/*/corefn.json`. If neither `spago.yaml`, `--sources`, nor
+   `<output>/` exists, `gopurs` exits `1` with guidance to run `gopurs init` or
+   `gopurs --help`.
 
 ## Exit status and errors
 

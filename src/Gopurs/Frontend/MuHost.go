@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"gopurs/output/gopurs_runtime"
 	"io/fs"
 	"math"
 	"os"
@@ -23,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
-	"unsafe"
 )
 
 type ReadResult struct {
@@ -853,7 +851,7 @@ func EnqueueOutputFile(_ int64, modName string, jsonStr string) string {
 	return ""
 }
 
-func FlushAsyncOutputWriter(_ gopurs_runtime.Value) WriteResult {
+func FlushAsyncOutputWriter[A any](_ A) WriteResult {
 	asyncOutMu.Lock()
 	ch := asyncOutCh
 	asyncOutCh = nil
@@ -992,21 +990,19 @@ func ExpandGlobs(patterns []string) []string {
 	return out
 }
 
-func ParMap(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
-	n := gopurs_runtime.ArrayLength(xsVal)
+func ParMap[A, B any](f func(A) B, xs []A) []B {
+	n := len(xs)
 	if n == 0 {
-		return gopurs_runtime.Array(nil)
+		return nil
 	}
 	if n == 1 {
-		return gopurs_runtime.Array([]gopurs_runtime.Value{
-			gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, 0)),
-		})
+		return []B{f(xs[0])}
 	}
 	workers := runtime.GOMAXPROCS(0)
 	if workers > n {
 		workers = n
 	}
-	out := make([]gopurs_runtime.Value, n)
+	out := make([]B, n)
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	wg.Add(workers)
@@ -1018,27 +1014,27 @@ func ParMap(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.V
 				if i >= n {
 					return
 				}
-				out[i] = gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i))
+				out[i] = f(xs[i])
 			}
 		}()
 	}
 	wg.Wait()
-	return gopurs_runtime.Array(out)
+	return out
 }
 
-func RunDag(
+func RunDag[Env, Res any](
 	_ int64,
 	depOffsets []int64,
 	depFlat []int64,
 	priorities []int64,
-	initEnv gopurs_runtime.Value,
-	workerFn gopurs_runtime.Value,
-	commitFn gopurs_runtime.Value,
-	isErrFn gopurs_runtime.Value,
-) gopurs_runtime.Value {
+	initEnv Env,
+	workerFn func(Env, int64) Res,
+	commitFn func(Res, Env) Env,
+	isErrFn func(Res) bool,
+) []Res {
 	n := len(priorities)
 	if n == 0 {
-		return gopurs_runtime.Array(nil)
+		return nil
 	}
 	indegree := make([]int32, n)
 	depCount := make([]int32, n)
@@ -1123,13 +1119,13 @@ func RunDag(
 			heapPush(i)
 		}
 	}
-	results := make([]gopurs_runtime.Value, n)
+	results := make([]Res, n)
 	var mu sync.Mutex
 	cond := sync.NewCond(&mu)
 	sharedEnv := initEnv
 	remaining := n
 	hadErr := false
-	var firstErr gopurs_runtime.Value
+	var firstErr Res
 
 	workers := runtime.GOMAXPROCS(0)
 	if workers > n {
@@ -1153,8 +1149,8 @@ func RunDag(
 				snap := sharedEnv
 				mu.Unlock()
 
-				res := gopurs_runtime.Apply2(workerFn, snap, gopurs_runtime.Int(int64(node)))
-				isErr := gopurs_runtime.Apply(isErrFn, res).IntVal != 0
+				res := workerFn(snap, int64(node))
+				isErr := isErrFn(res)
 
 				mu.Lock()
 				if isErr {
@@ -1167,7 +1163,7 @@ func RunDag(
 					return
 				}
 				results[node] = res
-				sharedEnv = gopurs_runtime.Apply2(commitFn, res, sharedEnv)
+				sharedEnv = commitFn(res, sharedEnv)
 				remaining--
 				rStart := revOffsets[node]
 				rEnd := revOffsets[node+1]
@@ -1191,66 +1187,71 @@ func RunDag(
 	}
 	wg.Wait()
 	if hadErr {
-		return gopurs_runtime.Array([]gopurs_runtime.Value{firstErr})
+		return []Res{firstErr}
 	}
-	return gopurs_runtime.Array(results)
+	return results
 }
 
-type nativePtrMemoEntry struct {
-	k unsafe.Pointer
-	v gopurs_runtime.Value
+type nativePtrMemoEntry[A comparable, B any] struct {
+	k A
+	v B
+}
+
+type nativePtrMemoImpl[A comparable, B any] struct {
+	byKey map[A]B
+	n     int
+	small [4]nativePtrMemoEntry[A, B]
 }
 
 type NativePtrMemo struct {
-	byPtr map[unsafe.Pointer]gopurs_runtime.Value
-	n     int
-	small [4]nativePtrMemoEntry
+	impl any
 }
 
 func NewNativePtrMemo(_ int64) *NativePtrMemo {
 	return &NativePtrMemo{}
 }
 
-func NativePtrMemoApply(m *NativePtrMemo, f gopurs_runtime.Value, v gopurs_runtime.Value) gopurs_runtime.Value {
-	if v.UnsafePtr == nil {
-		return gopurs_runtime.Apply(f, v)
+func NativePtrMemoApply[A comparable, B any](m *NativePtrMemo, f func(A) B, v A) B {
+	st, ok := m.impl.(*nativePtrMemoImpl[A, B])
+	if !ok {
+		st = &nativePtrMemoImpl[A, B]{}
+		m.impl = st
 	}
-	p := v.UnsafePtr
-	if m.byPtr != nil {
-		if cached, ok := m.byPtr[p]; ok {
+	if st.byKey != nil {
+		if cached, hit := st.byKey[v]; hit {
 			return cached
 		}
-		res := gopurs_runtime.Apply(f, v)
-		m.byPtr[p] = res
+		res := f(v)
+		st.byKey[v] = res
 		return res
 	}
-	for i := 0; i < m.n; i++ {
-		if m.small[i].k == p {
-			return m.small[i].v
+	for i := 0; i < st.n; i++ {
+		if st.small[i].k == v {
+			return st.small[i].v
 		}
 	}
-	res := gopurs_runtime.Apply(f, v)
-	if m.byPtr != nil {
-		m.byPtr[p] = res
+	res := f(v)
+	if st.byKey != nil {
+		st.byKey[v] = res
 		return res
 	}
-	for i := 0; i < m.n; i++ {
-		if m.small[i].k == p {
-			m.small[i].v = res
+	for i := 0; i < st.n; i++ {
+		if st.small[i].k == v {
+			st.small[i].v = res
 			return res
 		}
 	}
-	if m.n < len(m.small) {
-		m.small[m.n] = nativePtrMemoEntry{k: p, v: res}
-		m.n++
+	if st.n < len(st.small) {
+		st.small[st.n] = nativePtrMemoEntry[A, B]{k: v, v: res}
+		st.n++
 		return res
 	}
-	mp := make(map[unsafe.Pointer]gopurs_runtime.Value, 8)
-	for i := 0; i < m.n; i++ {
-		mp[m.small[i].k] = m.small[i].v
+	mp := make(map[A]B, 8)
+	for i := 0; i < st.n; i++ {
+		mp[st.small[i].k] = st.small[i].v
 	}
-	mp[p] = res
-	m.byPtr = mp
+	mp[v] = res
+	st.byKey = mp
 	return res
 }
 
@@ -1740,7 +1741,7 @@ func scanGoFileImports(path string, out map[string]struct{}) {
 	}
 }
 
-func scanGoDirImports(dir string, out map[string]struct{}) {
+func scanGoDirImports(dir string, skipAbs string, out map[string]struct{}) {
 	if dir == "" {
 		return
 	}
@@ -1752,6 +1753,11 @@ func scanGoDirImports(dir string, out map[string]struct{}) {
 			name := d.Name()
 			if name == ".git" || name == "output" || name == "node_modules" {
 				return filepath.SkipDir
+			}
+			if skipAbs != "" {
+				if absP, absErr := filepath.Abs(p); absErr == nil && absP == skipAbs {
+					return filepath.SkipDir
+				}
 			}
 			return nil
 		}
@@ -1818,9 +1824,10 @@ func StartGoDepsPrewarm(outputDir string, ffiDir string, devMode bool) int64 {
 	for _, p := range runtimeCoreStdPkgs {
 		directImps[p] = struct{}{}
 	}
-	scanGoDirImports(ffiDir, directImps)
-	scanGoDirImports("src", directImps)
-	scanGoDirImports("test", directImps)
+	skipOutputAbs, _ := filepath.Abs(outputDir)
+	scanGoDirImports(ffiDir, skipOutputAbs, directImps)
+	scanGoDirImports("src", skipOutputAbs, directImps)
+	scanGoDirImports("test", skipOutputAbs, directImps)
 	pkgSet := make(map[string]struct{}, len(directImps)+32)
 	for imp := range directImps {
 		if isAllowedPrewarmPkg(imp, allowedMods, true) {
@@ -1833,7 +1840,7 @@ func StartGoDepsPrewarm(outputDir string, ffiDir string, devMode bool) int64 {
 	if len(allowedMods) > 0 {
 		depImps := make(map[string]struct{}, 64)
 		for _, srcDir := range discoverLocalSpagoPackageDirs() {
-			scanGoDirImports(srcDir, depImps)
+			scanGoDirImports(srcDir, skipOutputAbs, depImps)
 		}
 		for imp := range depImps {
 			if isAllowedPrewarmPkg(imp, allowedMods, false) {

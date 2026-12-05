@@ -35,14 +35,14 @@ type ReusedMemo =
   , callerDemands :: String, emitterEnvironment :: String, metadata :: String, ffiDigest :: String
   }
 type Request =
-  { operation :: String, options :: Array Setting, force :: Boolean, stage :: String
+  { operation :: String, outputDir :: String, options :: Array Setting, force :: Boolean, stage :: String
   , modules :: Array SourceModule, entries :: Array String, diagnostics :: Boolean
   , moduleCache :: Boolean
   , owners :: Array String, all :: Boolean, parts :: Array String, reused :: Array ReusedMemo
   }
 
 request :: String -> Request
-request operation = { operation, options: [], force: false, stage: "", modules: [], entries: [], diagnostics: false, moduleCache: false, owners: [], all: false, parts: [], reused: [] }
+request operation = { operation, outputDir: "", options: [], force: false, stage: "", modules: [], entries: [], diagnostics: false, moduleCache: false, owners: [], all: false, parts: [], reused: [] }
 
 exchange :: Request -> Aff Session
 exchange = liftEffect <<< exchangeSync
@@ -65,7 +65,8 @@ begin = exchange <<< beginRequest
 
 beginRequest :: CompilerConfig -> Request
 beginRequest config = (request "begin")
-  { force = config.forceBuild || isJust config.allocationProfile
+  { outputDir = config.outputDir
+  , force = config.forceBuild || isJust config.allocationProfile
   , options =
       [ { name: "main", value: show config.mainModule }
       , { name: "ffi", value: fromMaybe "" config.ffiDirectory }
@@ -142,25 +143,25 @@ withSessionUsing acquire release preload use = bracket
     use session projected)
 
 plan :: Session -> Array SourceModule -> Aff (Array FrozenFFI)
-plan session modules = _.ffi <$> exchange ((request "plan") { stage = session.stage, modules = modules })
+plan session modules = _.ffi <$> exchange ((request "plan") { outputDir = session.root, stage = session.stage, modules = modules })
 
 materialize :: Session -> Array String -> Array String -> Aff Unit
 materialize session owners parts = liftEffect (materializeSync session owners parts)
 
 materializeSync :: Session -> Array String -> Array String -> Effect Unit
-materializeSync session owners parts = void $ exchangeSync ((request "materialize") { stage = session.stage, owners = owners, parts = parts })
+materializeSync session owners parts = void $ exchangeSync ((request "materialize") { outputDir = session.root, stage = session.stage, owners = owners, parts = parts })
 
 materializeInputs :: Session -> Array String -> Aff Unit
 materializeInputs session owners = when (session.inputLayout == "packed-v1") $
-  void $ exchange ((request "materialize-input") { stage = session.stage, owners = owners })
+  void $ exchange ((request "materialize-input") { outputDir = session.root, stage = session.stage, owners = owners })
 
 materializeAllInputs :: Session -> Aff Unit
 materializeAllInputs session = when (session.inputLayout == "packed-v1") $
-  void $ exchange ((request "materialize-input") { stage = session.stage, all = true })
+  void $ exchange ((request "materialize-input") { outputDir = session.root, stage = session.stage, all = true })
 
 readParts :: Session -> Array String -> Array String -> Aff (Array PartText)
 readParts session owners parts = liftEffect do
-  text <- sessionExchange (stringify (encodeJson ((request "read-parts") { stage = session.stage, owners = owners, parts = parts })))
+  text <- sessionExchange (stringify (encodeJson ((request "read-parts") { outputDir = session.root, stage = session.stage, owners = owners, parts = parts })))
   json <- either (throwException <<< error <<< ("incremental cache: " <> _)) pure (jsonParser text)
   response <- either (throwException <<< error <<< ("incremental cache: " <> _) <<< printJsonDecodeError) pure
     (decodeJson json :: _ { status :: String, reason :: String })
@@ -171,7 +172,7 @@ readParts session owners parts = liftEffect do
 
 readCapsule :: Session -> String -> Aff (Maybe String)
 readCapsule session reader = liftEffect do
-  text <- sessionExchange (stringify (encodeJson ((request "read-capsule") { stage = session.stage, owners = [ reader ] })))
+  text <- sessionExchange (stringify (encodeJson ((request "read-capsule") { outputDir = session.root, stage = session.stage, owners = [ reader ] })))
   json <- either (throwException <<< error <<< ("incremental cache: " <> _)) pure (jsonParser text)
   response <- either (throwException <<< error <<< ("incremental cache: " <> _) <<< printJsonDecodeError) pure
     (decodeJson json :: _ { status :: String, reason :: String, capsule :: Maybe String })
@@ -179,16 +180,16 @@ readCapsule session reader = liftEffect do
   pure response.capsule
 
 validateFFI :: Session -> Array String -> Aff Unit
-validateFFI session entries = void $ exchange ((request "validate-ffi") { stage = session.stage, entries = entries })
+validateFFI session entries = void $ exchange ((request "validate-ffi") { outputDir = session.root, stage = session.stage, entries = entries })
 
 packages :: Session -> Array String -> Aff String
-packages session entries = _.packageRequest <$> exchange ((request "packages") { stage = session.stage, entries = entries })
+packages session entries = _.packageRequest <$> exchange ((request "packages") { outputDir = session.root, stage = session.stage, entries = entries })
 
 packagesWithExports :: Session -> Array String -> Aff String
-packagesWithExports session entries = _.packageRequest <$> exchange ((request "packages") { stage = session.stage, entries = entries, force = true })
+packagesWithExports session entries = _.packageRequest <$> exchange ((request "packages") { outputDir = session.root, stage = session.stage, entries = entries, force = true })
 
 publish :: Session -> Array String -> Boolean -> Array ReusedMemo -> Aff Unit
-publish session entries diagnostics reused = void $ exchange ((request "publish") { stage = session.stage, entries = entries, diagnostics = diagnostics, moduleCache = true, reused = reused })
+publish session entries diagnostics reused = void $ exchange ((request "publish") { outputDir = session.root, stage = session.stage, entries = entries, diagnostics = diagnostics, moduleCache = true, reused = reused })
 
 close :: Session -> Aff Unit
-close session = when (session.stage /= "") $ void $ exchange ((request "abort") { stage = session.stage })
+close session = when (session.stage /= "") $ void $ exchange ((request "abort") { outputDir = session.root, stage = session.stage })

@@ -9,6 +9,13 @@ The sequence is: prepare and merge the release changes, pre-qualify on all three
 platforms before tagging a stable version, push a signed tag, review the
 successful CI draft, then dispatch publication.
 
+> [!TIP]
+> To run the complete flow unattended (interactive checks and changelog edit up
+> front, then autonomous bump, pre-qualification, signed tag, draft release, and
+> optional publication under `caffeinate -i` on macOS), use `npm run release`
+> (`tools/release/release-flow.mjs`, supporting `--dry-run`, `--resume`,
+> `--draft-only`, and `--publish`).
+
 Before starting, have the [pinned development tools](nix.md), a Git signing key
 recognized by GitHub, and maintainer access through the GitHub CLI. The tag
 creates a CI candidate; publication is a separate step after review.

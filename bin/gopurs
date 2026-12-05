@@ -84,11 +84,28 @@ if [[ "${GOPURS_DAEMON:-0}" == "1" && "${GOPURS_DAEMON_SERVER:-0}" != "1" && "${
   identity_file="$daemon_dir/identity"
   status_file="$daemon_dir/status"
   running=0
+  daemon_out_rel="output"
+  _prev_is_output=0
+  for _arg in "$@"; do
+    if [[ "$_prev_is_output" == "1" ]]; then
+      daemon_out_rel="$_arg"
+      _prev_is_output=0
+    elif [[ "$_arg" == "--output" ]]; then
+      _prev_is_output=1
+    elif [[ "$_arg" == --output=* ]]; then
+      daemon_out_rel="${_arg#--output=}"
+    fi
+  done
+  if [[ "$daemon_out_rel" == /* ]]; then
+    daemon_out_dir="$daemon_out_rel"
+  else
+    daemon_out_dir="$workspace/$daemon_out_rel"
+  fi
   if [[ -f "$pid_file" ]]; then
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       if [[ "$(cat "$identity_file" 2>/dev/null || true)" == "$identity" ]] &&
-         { [[ -f "$workspace/output/.gopurs-cache/current.json" ]] || [[ -f "$workspace/output/.gopurs-cache/profiles/dev/current.json" ]]; }; then
+         { [[ -f "$daemon_out_dir/.gopurs-cache/current.json" ]] || [[ -f "$daemon_out_dir/.gopurs-cache/profiles/dev/current.json" ]]; }; then
         running=1
       else
         kill -TERM "$pid" 2>/dev/null || true
