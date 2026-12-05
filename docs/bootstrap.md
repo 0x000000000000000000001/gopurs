@@ -199,7 +199,7 @@ substitute for verifying the manifest-selected inputs.
 Run the bootstrap orchestration checks with:
 
 ```bash
-node --test tools/bootstrap-inputs.test.mjs tools/build-native.test.mjs
+node --test tools/tests/bootstrap-inputs.test.mjs tools/tests/build-native.test.mjs
 ```
 
 These cover pinned installation, refusal to overwrite changed inputs, optimizer

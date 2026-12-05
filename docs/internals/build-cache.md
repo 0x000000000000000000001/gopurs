@@ -304,7 +304,7 @@ npm run test:cache-driver
 npm run test:cache-sources
 npm run test:cache-context
 npm run test:cache-codecs
-node --test tools/preparation-persistent.test.mjs
+node --test tools/tests/preparation-persistent.test.mjs
 # Storage in isolation:
 go -C tools/build-cache test -race -count=1 -v -timeout 90s ./...
 ```

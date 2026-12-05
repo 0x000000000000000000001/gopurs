@@ -258,7 +258,7 @@ starting any tagged build.
 `.github/workflows/ci.yml` runs on branch changes, pull requests and version
 tags. Ordinary PRs and branch pushes run the
 [declared quick gates](https://github.com/0x000000000000000000001/gopurs/blob/main/tools/ci/gates.mjs) on Linux amd64 —
-covering all fast `tools/*.test.mjs` unit and contract suites, output-identity
+covering all fast `tools/tests/*.test.mjs` unit and contract suites, output-identity
 and documentation checks, embedded-runtime consistency, compiler snapshot tests,
 both compiler hosts, the native race probe and artifact smokes — alongside a
 lightweight `linux-arm64` architecture job (`arch-linux-arm64`) that runs

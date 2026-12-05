@@ -76,7 +76,7 @@ native or generalize the layout to arbitrary ADTs.
 After building:
 
 ```sh
-node --test tools/array-traverse-either.test.mjs tools/immediate-applications.test.mjs tools/native-sum-results.test.mjs
+node --test tools/tests/array-traverse-either.test.mjs tools/tests/immediate-applications.test.mjs tools/tests/native-sum-results.test.mjs
 ```
 
 The tests execute generated Go against explicit oracles, covering callback and

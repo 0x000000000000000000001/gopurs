@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { fixtureBatches } from "./release-quality-resources.mjs";
-import { parseOptions, selectFixtures } from "../test-selection.mjs";
+import { parseOptions, selectFixtures } from "../harness/test-selection.mjs";
 import {
   validateFinalizationContext,
   validateReportProducers,
@@ -127,7 +127,7 @@ function validateIdentity(identity) {
 }
 
 export function qualityInventory(root) {
-  const nodeTests = readdirSync(join(root, "tools"))
+  const nodeTests = readdirSync(join(root, "tools/tests"))
     .filter((name) => name.endsWith(".test.mjs"))
     .sort();
   const { selected, skipped } = selectFixtures(root, parseOptions(["--all"], { env: { UPDATE_SNAPSHOTS: "0" } }));

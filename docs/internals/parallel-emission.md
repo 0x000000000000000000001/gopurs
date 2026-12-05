@@ -63,7 +63,7 @@ and publishes generated signatures in module order.
 After building the compiler:
 
 ```sh
-node --test tools/emission.test.mjs
+node --test tools/tests/emission.test.mjs
 ```
 
 The tests cover sequential emission, bounded and partial batches, dependency
@@ -71,7 +71,7 @@ barriers, producer overlap, backpressure, ordered signature snapshots, failure
 propagation and low-level draining. Managed-scope tests include producer and
 emission failures with workers blocked on unconsumed results.
 
-Native checks are in [emission-native_test.go](../../tools/emission-native_test.go).
+Native checks are in [emission-native_test.go](../../tools/tests/emission-native_test.go).
 Follow its header instructions to run against a retained bootstrap under the
 Go race detector. For output comparisons and performance measurements, use the
 [benchmark protocol](../benchmark-protocol.md).

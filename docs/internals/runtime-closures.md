@@ -16,7 +16,7 @@ one program point does not itself force the captured environment onto the heap.
 Run the focused lifetime and concurrency checks with:
 
 ```sh
-node --test tools/closure-lifetime.test.mjs
+node --test tools/tests/closure-lifetime.test.mjs
 ```
 
 The tests use an isolated copy of the actual runtime, exercising returned
@@ -31,6 +31,6 @@ using the same heap-escape guarantee. Smaller arities fall back to sequential
 application, preserving the order of calls when a function returns another
 function. These paths avoid allocating temporary closures for saturated calls.
 
-`node --test tools/apply-arity.test.mjs` checks the arity matrix, argument order,
+`node --test tools/tests/apply-arity.test.mjs` checks the arity matrix, argument order,
 panics and saturated-call allocations, together with the lifetime/concurrency
 suite above, both normally and under the race detector.

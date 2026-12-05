@@ -77,9 +77,9 @@ baseline, including its inlined specializations.
 
 ## Validation
 
-`tools/native-record-args.test.mjs` fixes the source and TCO proof boundaries,
+`tools/tests/native-record-args.test.mjs` fixes the source and TCO proof boundaries,
 annotation precedence, row/label policy, lexical shadowing and result admission.
-`tools/native-record-workers.test.mjs` checks native signatures and reads,
+`tools/tests/native-record-workers.test.mjs` checks native signatures and reads,
 multiple imported layouts, scalar arguments, dynamic/partial applications, full
 record preservation, and unsupported/escaping cases. The PureScript fixture
 `tests/passing/NativeRecordWorkers.purs` and its companion `Worker` module exercise

@@ -87,6 +87,6 @@ chooses whether a private filter buffer can be normalized before printing.
 The printer renders surviving conversions and treats the freshness marker
 transparently. See [array-roundtrip.md](array-roundtrip.md).
 
-Relevant checks include `tools/go-imports.test.mjs`,
-`tools/native-ffi.test.mjs` and the code-generation fixtures described in
+Relevant checks include `tools/tests/go-imports.test.mjs`,
+`tools/tests/native-ffi.test.mjs` and the code-generation fixtures described in
 [testing.md](../testing.md).

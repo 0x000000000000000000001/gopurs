@@ -1,8 +1,9 @@
 # Tools
 
 The scripts in this directory build, test, measure and release gopurs. They are
-plain Node ESM unless noted. `*.test.mjs` files stay at the top level so that
-`node --test tools/*.test.mjs` remains the canonical test entry point.
+plain Node ESM unless noted. Unit, contract and end-to-end tests live in
+`tools/tests/`, so `node --test tools/tests/*.test.mjs` is the canonical test
+entry point.
 
 For commands to run, start with the [testing guide](../docs/testing.md),
 [compiler bootstrap](../docs/bootstrap.md) or
@@ -19,20 +20,20 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `lib/cli.mjs` | usage and failure output |
 | `lib/log.mjs` | step and info output |
 | `lib/go.mjs` | temporary Go modules, files and commands for tests |
-| `codegen-metadata.mjs` | TAST metadata fixtures shared by codegen tests |
+| `harness/codegen-metadata.mjs` | TAST metadata fixtures shared by codegen tests |
 
 ## Test harness
 
 | Script | Purpose |
 | --- | --- |
-| `test-runner.mjs` | fixture runner behind `bin/test` |
-| `test-snapshots.mjs` | snapshot comparison and update |
-| `test-selection.mjs` | fixture selection and exclusions |
-| `test-compiler.mjs`, `test-go.mjs`, `test-process.mjs` | compilation, Go build and process phases |
-| `test-campaign.mjs` | long multi-fixture campaigns |
-| `test-workspace.mjs` | fixture workspaces and module copies |
-| `modtest-runner.mjs` | library-module runner behind `bin/modtest` |
-| `*.test.mjs` | unit and contract tests (`node --test tools/*.test.mjs`) |
+| `harness/test-runner.mjs` | fixture runner behind `bin/test` |
+| `harness/test-snapshots.mjs` | snapshot comparison and update |
+| `harness/test-selection.mjs` | fixture selection and exclusions |
+| `harness/test-compiler.mjs`, `harness/test-go.mjs`, `harness/test-process.mjs` | compilation, Go build and process phases |
+| `harness/test-campaign.mjs` | long multi-fixture campaigns |
+| `harness/test-workspace.mjs` | fixture workspaces and module copies |
+| `harness/modtest-runner.mjs` | library-module runner behind `bin/modtest` |
+| `tests/*.test.mjs` | unit, contract and e2e tests (`node --test tools/tests/*.test.mjs`) |
 
 ## CI helpers
 
@@ -63,11 +64,11 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | Path | Purpose |
 | --- | --- |
 | `build-cache.mjs` | driver for the native build-cache helper |
-| `cache-source-variants.mjs` | source-edit variants for cache tests |
+| `harness/cache-source-variants.mjs` | source-edit variants for cache tests |
 | `build-cache/` | Go storage protocol, sessions and overlays |
 | `c1c/` | package partition and rewrite helpers |
 | `build-cache-fixtures/` | protocol fixtures |
-| `driver-*.test.mjs`, `cache-*.test.mjs` | cache contracts |
+| `tests/driver-*.test.mjs`, `tests/cache-*.test.mjs` | cache contracts |
 
 ## FFI
 
@@ -76,13 +77,13 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `ffi-gen/` | Go parser for foreign declarations |
 | `ffi-runner.mjs` | WASM/JS runner for the parser |
 | `ffi_gen.wasm`, `wasm_exec.js` | generated parser artefact and its runtime |
-| `native-ffi/` | native FFI workspace |
+| `tests/native-ffi/` | native FFI test probes |
 
 ## Measurement and release
 
 | Script | Purpose |
 | --- | --- |
-| `preparation-source-variants.mjs`, `preparation-transition-oracles.mjs` | preparation contract helpers used by tests |
+| `harness/preparation-source-variants.mjs`, `harness/preparation-transition-oracles.mjs` | preparation contract helpers used by tests |
 | `release/release-prepare.mjs` | package existing compiler artifacts and record their inputs |
 | `release/release-smoke.mjs` | install the prepared package and execute a fresh application |
 | `release/release-quality.mjs` | run the qualification checks and retain their reports |
@@ -141,7 +142,7 @@ PureScript.
 ## Conventions
 
 - Resolve the repository root from `import.meta.url`, not from `process.cwd()`.
-- Keep test files flat; put helpers in subdirectories.
+- Keep unit/contract/e2e tests in `tools/tests/`; put reusable helpers in `tools/lib/` or `tools/harness/`.
 - Do not write outside a temporary directory in tests; clean up with
   `t.after(...)`.
 - A script that changes compiler behaviour needs a matching fixture or contract

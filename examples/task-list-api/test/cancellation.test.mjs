@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const compiler = resolve(process.env.GOPURS_COMPILER_ROOT || join(root, '../..'));
 const libraries = resolve(process.env.GOPURS_LIBRARY_ROOT || join(compiler, '..'));
-const { corePackages } = await import(pathToFileURL(join(compiler, 'tools/test-workspace.mjs')));
+const { corePackages } = await import(pathToFileURL(join(compiler, 'tools/harness/test-workspace.mjs')));
 const { findTypedCompiler } = await import(pathToFileURL(join(compiler, 'tools/build/native-workspace.mjs')));
 
 test('compiled killFiber drains the HTTP handler before releasing its outer resource', { timeout: 240000 }, async t => {

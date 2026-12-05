@@ -2,10 +2,10 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const toolsDirectory = fileURLToPath(new URL("../", import.meta.url));
+const testsDirectory = fileURLToPath(new URL("../tests/", import.meta.url));
 
-// Heavy multi-workspace campaigns and optional-host suites stay in --full.
-// Every other tools/*.test.mjs file (excluding *-e2e.test.mjs) automatically
+// Heavy multi-workspace campaigns stay in --full.
+// Every other tools/tests/*.test.mjs file (excluding *-e2e.test.mjs) automatically
 // runs in quick CI so new fast unit and contract tests stay aligned with --full.
 export const FULL_ONLY_TESTS = Object.freeze([
   "dev-specialization",
@@ -22,13 +22,13 @@ export const ARCH_SENSITIVE_TEST_FILES = Object.freeze(ARCH_SENSITIVE_TESTS.map(
 
 const fullOnlyFiles = new Set(FULL_ONLY_TESTS.map((name) => `${name}.test.mjs`));
 for (const name of [...fullOnlyFiles, ...ARCH_SENSITIVE_TEST_FILES]) {
-  if (!existsSync(join(toolsDirectory, name))) {
-    throw new Error(`Declared CI gate test is missing: tools/${name}`);
+  if (!existsSync(join(testsDirectory, name))) {
+    throw new Error(`Declared CI gate test is missing: tools/tests/${name}`);
   }
 }
 
 export const QUICK_TEST_FILES = Object.freeze(
-  readdirSync(toolsDirectory)
+  readdirSync(testsDirectory)
     .filter((name) => name.endsWith(".test.mjs") && !name.endsWith("-e2e.test.mjs") && !fullOnlyFiles.has(name))
     .sort(),
 );

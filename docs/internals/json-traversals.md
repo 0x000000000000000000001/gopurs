@@ -73,7 +73,7 @@ semantics. The parser and TypeTable helpers are unchanged.
 Run the focused compiler checks after building:
 
 ```sh
-node --test tools/array-traverse-either.test.mjs tools/object-traverse-either.test.mjs
+node --test tools/tests/array-traverse-either.test.mjs tools/tests/object-traverse-either.test.mjs
 bin/test NativeTraverseCallback ArrayTraverseEither ObjectTraverseEither
 ```
 

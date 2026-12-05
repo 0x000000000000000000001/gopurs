@@ -92,7 +92,7 @@ This pass recomputes its proof on lexical references and paths in the final IR;
 After building:
 
 ```sh
-node --test tools/owned-trees.test.mjs
+node --test tools/tests/owned-trees.test.mjs
 bin/test OwnedTrees
 ```
 

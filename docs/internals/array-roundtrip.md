@@ -70,7 +70,7 @@ array header is distinct from a `Value` with a nil `UnsafePtr`.
 After building:
 
 ```sh
-node --test tools/array-intrinsics.test.mjs
+node --test tools/tests/array-intrinsics.test.mjs
 bin/test ArrayRoundtrip
 ```
 

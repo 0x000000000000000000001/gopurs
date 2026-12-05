@@ -17,8 +17,8 @@ import { ensureDirectory, writeJsonAtomic } from "../lib/fs.mjs";
 import { fail, showUsage } from "../lib/cli.mjs";
 import { info, step } from "../lib/log.mjs";
 import { repoRoot } from "../lib/repo.mjs";
-import { parseOptions, selectFixtures } from "../test-selection.mjs";
-import { corePackages, prepareFixture } from "../test-workspace.mjs";
+import { parseOptions, selectFixtures } from "../harness/test-selection.mjs";
+import { corePackages, prepareFixture } from "../harness/test-workspace.mjs";
 import {
   fixtureBatches,
   fixtureWorkers,
@@ -46,7 +46,7 @@ import { QUICK_TEST_FILES } from "../ci/gates.mjs";
 const root = repoRoot(import.meta.url);
 if (process.argv.includes("--help")) {
   showUsage(
-    "Usage: node tools/release/release-quality.mjs [--full [--phase core|fixtures --shard INDEX --shard-count COUNT]] [--report DIRECTORY]\nRequires a fresh JS/native build, typed purs and locked libraries. Core/all phases also require GOPURS_NATIVE_OUTPUT from --keep-workspace. --full without --phase runs the entire campaign. Partial phases never claim full qualification. Rust remains outside this gate.",
+    "Usage: node tools/release/release-quality.mjs [--full [--phase core|fixtures --shard INDEX --shard-count COUNT]] [--report DIRECTORY]\nRequires a fresh JS/native build, typed purs and locked libraries. Core/all phases also require GOPURS_NATIVE_OUTPUT from --keep-workspace. --full without --phase runs the entire campaign. Partial phases never claim full qualification.",
   );
 }
 const { full, phase, shard, report: reportOption } = qualityOptions(process.argv.slice(2));
@@ -234,7 +234,7 @@ info(`Release quality evidence: ${report}`);
 save();
 try {
   const tests = full
-    ? readdirSync(join(root, "tools"))
+    ? readdirSync(join(root, "tools/tests"))
         .filter((name) => name.endsWith(".test.mjs"))
         .sort()
     : QUICK_TEST_FILES;
@@ -258,7 +258,7 @@ try {
           await run(
             `Node ${task.name}`,
             process.execPath,
-            ["--test", "--test-concurrency=1", `tools/${task.name}`],
+            ["--test", "--test-concurrency=1", `tools/tests/${task.name}`],
             root,
             { TMPDIR: testTmp, TMP: testTmp, TEMP: testTmp },
             undefined,
@@ -285,7 +285,7 @@ try {
     const monolithic = existsSync(join(purescriptDir, "Gopurs_Emission.go"));
     if (monolithic) {
       const emissionTest = join(purescriptDir, "emission_native_test.go");
-      writeFileSync(emissionTest, readFileSync(join(root, "tools/emission-native_test.go")), { flag: "wx" });
+      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/emission-native_test.go")), { flag: "wx" });
       try {
         // Match the bounded functional-probe profile; preserve race detection
         // and the runtime deadline. The release bootstrap remains optimized.
@@ -344,7 +344,7 @@ try {
         if (existsSync(join(nativeOutput, "go.sum"))) {
           writeFileSync(join(probeDir, "go.sum"), readFileSync(join(nativeOutput, "go.sum")));
         }
-        const testSource = readFileSync(join(root, "tools/emission-native_test.go"), "utf8").replace(
+        const testSource = readFileSync(join(root, "tools/tests/emission-native_test.go"), "utf8").replace(
           /^package purescript\b/m,
           "package emissionprobe",
         );

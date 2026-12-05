@@ -86,7 +86,7 @@ test("tag and explicit full runs always build all three supported targets", () =
   assert.match(workflow, /\barch-linux-arm64:/);
   for (const file of ARCH_SENSITIVE_TEST_FILES) {
     assert.ok(QUICK_TEST_FILES.includes(file), `quick CI must include ${file}`);
-    assert.ok(workflow.includes(`tools/${file}`), `arch-linux-arm64 must run tools/${file}`);
+    assert.ok(workflow.includes(`tools/tests/${file}`), `arch-linux-arm64 must run tools/tests/${file}`);
   }
   assert.ok(!QUICK_TEST_FILES.some(file => file.endsWith("-e2e.test.mjs")), "quick CI excludes heavy *-e2e suites");
   for (const name of FULL_ONLY_TESTS) {

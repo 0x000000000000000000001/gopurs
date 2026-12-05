@@ -48,7 +48,7 @@ typed transformed bodies, independently of source usage annotations.
 After building, run:
 
 ```sh
-node --test tools/counted-functions.test.mjs
+node --test tools/tests/counted-functions.test.mjs
 bin/test CountedFunctions
 ```
 
