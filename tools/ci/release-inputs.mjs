@@ -60,6 +60,28 @@ function copiedExecution(job, previous) {
   // artifact. Keep its original identity only when the latest real execution
   // matches; never fall back across a newer failed or pending execution.
   assert.ok(previous && previous.run_attempt < job.run_attempt, "Copied job has no original execution");
+  if (job.status === "completed" && job.conclusion === "skipped") {
+    assert.ok(
+      previous.status === "completed" && previous.conclusion === "skipped",
+      "Copied skipped job differs from the latest original execution",
+    );
+    assert.equal(
+      job.completed_at,
+      previous.completed_at,
+      "Copied skipped job differs from the latest original execution",
+    );
+    assert.ok(job.runner_id == null && previous.runner_id == null, "Copied skipped job must not carry runner identity");
+    assert.ok(
+      job.runner_name == null && previous.runner_name == null,
+      "Copied skipped job must not carry runner identity",
+    );
+    assert.ok(Array.isArray(job.steps) && job.steps.length === 0, "Copied skipped job must not carry execution steps");
+    assert.ok(
+      Array.isArray(previous.steps) && previous.steps.length === 0,
+      "Copied skipped job must not carry execution steps",
+    );
+    return true;
+  }
   assert.ok(job.status === "completed" && job.conclusion === "success", "Copied job did not succeed");
   assert.ok(
     timestamp(previous.created_at) <= timestamp(previous.started_at) &&

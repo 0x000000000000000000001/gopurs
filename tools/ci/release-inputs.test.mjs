@@ -77,6 +77,21 @@ test('copied successful jobs retain the original identity only with matching exe
   assert.equal(selectLatestJobs([original, failed], data.context).get(original.name).id, failed.id);
   const laterCopy = { ...copy, id: 2000, run_attempt: 3, created_at: '2026-10-30T02:00:00Z' };
   assert.throws(() => selectLatestJobs([original, failed, laterCopy], { ...data.context, runAttempt: '3' }), /copied job/i);
+
+  const skippedOriginal = {
+    id: 3000, run_id: 42, run_attempt: 1, head_sha: data.context.commit,
+    name: 'arch check (linux-arm64)', status: 'completed', conclusion: 'skipped',
+    created_at: '2026-10-30T00:00:00Z', started_at: '2026-10-30T00:00:00Z', completed_at: '2026-10-30T00:00:00Z',
+    runner_id: null, runner_name: null, steps: [],
+  };
+  const skippedCopy = {
+    ...skippedOriginal, id: 3001, run_attempt: 2,
+    created_at: '2026-10-30T01:00:00Z', started_at: '2026-10-30T01:00:00Z',
+  };
+  assert.deepEqual(selectLatestJobs([skippedCopy, skippedOriginal], data.context).get(skippedOriginal.name), skippedOriginal);
+  assert.throws(() => selectLatestJobs([original, { ...skippedCopy, name: original.name }], data.context), /copied skipped job/i);
+  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, completed_at: '2026-10-30T00:05:00Z' }], data.context), /copied skipped job/i);
+  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, runner_id: 7 }], data.context), /copied skipped job/i);
 });
 
 test('latest actual qualification jobs must all succeed without hiding newer failures', () => {
