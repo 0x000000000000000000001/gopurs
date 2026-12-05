@@ -3,8 +3,7 @@
 This record retains dated qualification and publication observations for the
 sources and artifacts named in each entry. Historical npm channels and failures
 describe the state observed at that date. For the checks required of a new
-candidate, see the [release procedure](release.md); the
-[release checklist](release-checklist.md) preserves the preparation snapshot.
+candidate, see the [release procedure](release.md).
 
 ## 0.2.2 pre-tag qualification — 4 December 2026
 
@@ -137,7 +136,7 @@ of a cyclic module import in the recovery command. Version `0.1.1` corrected
 that release-control error without changing the RC20 compiler, runtime or
 pins. The failed tag remains unchanged and unpublished.
 
-The [RC20 benchmark](release-benchmark.md#completed-rc20-campaign--13-november-2026-utc)
+The [RC20 benchmark](https://github.com/0x000000000000000000001/gopurs/blob/v1.0.0-rc.1/docs/release-benchmark.md#completed-rc20-campaign--13-november-2026-utc)
 retains its original compiler and measurement identity. Local installed-artifact
 b8x execution passed 287 application tests with the RC20 artifact; that result
 is separate from a public final-package installation.

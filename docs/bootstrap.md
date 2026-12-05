@@ -16,8 +16,7 @@ using an already available compiler and toolchain.
 
 These pins describe the current checkout. Consult the live
 [quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
-for qualification and publication status. The
-[historical release checklist](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-checklist.md) retains the preparation state.
+for qualification and publication status.
 
 ## Pinned inputs
 

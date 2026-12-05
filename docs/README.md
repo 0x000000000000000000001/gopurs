@@ -30,8 +30,8 @@ For contributors changing the compiler or its library ports:
 | Check publication requirements or recover a release | [Detailed release reference](release.md) |
 | Review supported interfaces and source pins | [Publication scope](publication-scope.md), [library source review](library-source-audit.md) |
 
-The [release checklist](release-checklist.md) and [quality record](quality-0.1.0.md)
-contain dated qualification evidence, not a guarantee about an untested checkout.
+The [quality record](quality-0.1.0.md) contains dated qualification evidence,
+not a guarantee about an untested checkout.
 
 ## Compiler internals
 
@@ -50,10 +50,8 @@ changing that part of the implementation.
 
 ## Historical records
 
-[FFI baseline](ffi-baseline.md) and [FFI validation](ffi-validation.md) describe
-the work of 12 November 2026. Use [Go FFI](ffi-idiomatic.md) for the current
-interface. Older designs and campaign logs remain in
-[Git history](https://github.com/0x000000000000000000001/gopurs/tree/7589ec34aed08ec3b7dfc52014a4253b007b2fdc/docs).
+Older designs, FFI migration baselines, checklists and campaign logs remain in
+[Git history](https://github.com/0x000000000000000000001/gopurs/tree/v1.0.0-rc.1/docs).
 
 ## Keeping these guides current
 
