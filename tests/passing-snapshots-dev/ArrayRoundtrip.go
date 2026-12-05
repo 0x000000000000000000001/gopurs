@@ -2,18 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
-
-type GRec_Main_3436753617 = struct {
-	P_end   int64
-	P_start int64
-}
-
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
 
 func Get_Main_go__range() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(start_0_box gopurs_runtime.Value, end_1_box gopurs_runtime.Value) gopurs_runtime.Value {
@@ -292,7 +281,7 @@ func Call_Main_sumRangeEvens(start_0 int64, end_1 int64) int64 {
 
 func Call_Main_check(label_0 string, expected_1 int64, actual_2 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), BoxRec_Main_3451133678(GRec_Main_3451133678{actual_2, expected_1}))
+		__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(actual_2), gopurs_runtime.Int(expected_1)))
 		_dollar___unused_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_4_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))), gopurs_runtime.Value{})
@@ -326,47 +315,15 @@ func Call_Main_checkBenchmark(label_0 string, expected_1 int64, n_2 int64) gopur
 	})
 }
 
-//go:noinline
 func Call_Main_checkRange(label_0 string, expected_1 int64, start_2 int64, end_3 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__callback_fn_1 := Get_Effect_Ref_go__new()
-		__callback_arg_2 := GRec_Main_3436753617{end_3, start_2}
-		__local_var_4_0 := func(__native_callback func(GRec_Main_3436753617) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-			if __native_callback_ok {
-				return __native_callback(__callback_arg_2)
-			}
-			return gopurs_runtime.Apply(__callback_fn_1, BoxRec_Main_3436753617(__callback_arg_2))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_3436753617) gopurs_runtime.Value](__callback_fn_1))
-		inputRef_5_3 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
-		refRd_st_5 := gopurs_runtime.AsEffectRef(inputRef_5_3)
-		refRd_st_5.Mu.Lock()
-		refRd_val_5 := refRd_st_5.Val
-		refRd_st_5.Mu.Unlock()
-		input_6_4 := refRd_val_5
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_6_4, "start").IntVal, gopurs_runtime.RecordGet(input_6_4, "end").IntVal)), gopurs_runtime.Value{})
+		__local_var_4_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.RecordDict2("end", "start", gopurs_runtime.Int(end_3), gopurs_runtime.Int(start_2)))
+		inputRef_5_1 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
+		refRd_st_3 := gopurs_runtime.AsEffectRef(inputRef_5_1)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		input_6_2 := refRd_val_3
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_6_2, "start").IntVal, gopurs_runtime.RecordGet(input_6_2, "end").IntVal)), gopurs_runtime.Value{})
 	})
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
-}
-
-func BoxRec_Main_3436753617(orig GRec_Main_3436753617) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict2("end", "start", gopurs_runtime.Int(orig.P_end), gopurs_runtime.Int(orig.P_start))
-}
-
-func BoxRec_Main_3451133678(orig GRec_Main_3451133678) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(orig.P_actual), gopurs_runtime.Int(orig.P_expected))
 }

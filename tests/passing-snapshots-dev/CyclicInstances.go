@@ -17,9 +17,7 @@ func Get_Main_main() gopurs_runtime.Value {
 
 type Constructor_Main_B2 struct {
 	Rc uint32
-	V0 struct {
-		P_x *Constructor_Main_B2
-	}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_Z2 struct {

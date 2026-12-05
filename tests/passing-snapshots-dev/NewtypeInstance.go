@@ -23,9 +23,9 @@ var once_Main_singletonArray sync.Once
 
 func Get_Main_singletonArray() gopurs_runtime.Value {
 	once_Main_singletonArray.Do(func() {
-		cache_Main_singletonArray = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer(Rebox_Main_2655323845_2269342371((&Constructor_Main_Singleton[gopurs_runtime.Value, []gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_singletonArray = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer((&Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Array1(x_0)
-		})})))}
+		})}))}
 	})
 	return cache_Main_singletonArray
 }
@@ -86,7 +86,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = arrayIntrinsic_arg_4
 		arrayIntrinsic_arg_5 := []int64{int64(1), int64(2), int64(3)}
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Main_showMyArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), gopurs_runtime.StringArray(gopurs_runtime.UnboxStringArray(gopurs_runtime.StringArray(func() []string {
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Main_showMyArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), gopurs_runtime.StringArray(gopurs_runtime.BorrowStringArray(gopurs_runtime.StringArray(func() []string {
 			arr_val_arrayMap5 := arrayIntrinsic_arg_5
 			_ = arr_val_arrayMap5
 			arr_go_arrayMap5 := arr_val_arrayMap5
@@ -142,25 +142,4 @@ func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value
 
 func Call_Main_showMyArray(dictShow_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return Call_Data_Show_showArray(dictShow_0)
-}
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_1953100407(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[[]string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[[]string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_2655323845_2269342371(in *Constructor_Main_Singleton[gopurs_runtime.Value, []gopurs_runtime.Value]) *Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
 }

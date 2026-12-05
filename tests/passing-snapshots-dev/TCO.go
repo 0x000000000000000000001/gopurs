@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 var cache_Main_applyN gopurs_runtime.Value
@@ -74,9 +73,9 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.Apply3(Get_Main_applyN(), gopurs_runtime.Int(int64(4)), gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.Int(int64(0))).IntVal)), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(int64(len(Call_Data_Array_span(gopurs_runtime.Func(func(v1_6 gopurs_runtime.Value) gopurs_runtime.Value {
+		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(gopurs_runtime.RecordGet(Call_Data_Array_span(gopurs_runtime.Func(func(v1_6 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
-		}), gopurs_runtime.ArrayValues(gopurs_runtime.IntArray(Call_Data_Array_go__range(int64(1), int64(10000))))).P_init)))), gopurs_runtime.Value{})
+		}), gopurs_runtime.ArrayValues(gopurs_runtime.IntArray(Call_Data_Array_go__range(int64(1), int64(10000))))), "init"))))), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
 		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(func() gopurs_runtime.Value {
 			tailRecPure_state_8 := int64(0)
@@ -96,11 +95,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_7_7
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }

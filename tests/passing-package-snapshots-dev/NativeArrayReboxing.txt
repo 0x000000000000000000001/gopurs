@@ -51,21 +51,6 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-type GRec_Main_1325180814 = struct {
-	P_actual   []string
-	P_expected []string
-}
-
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
-
-type GRec_Main_539514162 = struct {
-	P_label string
-	P_line  int64
-}
-
 var cache_Main_showArray r.Value
 
 var once_Main_showArray sync.Once
@@ -79,7 +64,7 @@ func Get_Main_showArray() r.Value {
 
 func Get_Main_describe() r.Value {
 	return r.Func(func(v_0_box r.Value) r.Value {
-		return r.Str(Call_Main_describe(Rebox_Main_4122662347_1274856246(r.CoerceToStruct[Constructor_Main_Binding[r.Value]](v_0_box))))
+		return r.Str(Call_Main_describe(r.CoerceToStruct[Constructor_Main_Binding[r.Value]](v_0_box)))
 	})
 }
 
@@ -91,7 +76,7 @@ type Constructor_Main_Binding[T_a any] struct {
 
 type Constructor_Main_NonRec[T_a any] struct {
 	Rc uint32
-	V0 *Constructor_Main_Binding[T_a]
+	V0 *Constructor_Main_Binding[r.Value]
 }
 
 type Constructor_Main_Rec[T_a any] struct {
@@ -99,80 +84,29 @@ type Constructor_Main_Rec[T_a any] struct {
 	V0 []*Constructor_Main_Binding[r.Value]
 }
 
-func Call_Main_flatten(v_0 r.Value) []*Constructor_Main_Binding[GRec_Main_539514162] {
-	var __t0 []*Constructor_Main_Binding[struct {
-		P_label string
-		P_line  int64
-	}]
+func Call_Main_flatten(v_0 r.Value) []*Constructor_Main_Binding[r.Value] {
+	var __t0 []*Constructor_Main_Binding[r.Value]
 	{
 		if v_0.Type == 9 && v_0.IntVal == 3480592549 {
-			__t0 = []*Constructor_Main_Binding[struct {
-				P_label string
-				P_line  int64
-			}]{Rebox_Main_4122662347_1274856246((*Constructor_Main_NonRec[r.Value])(v_0.UnsafePtr).V0)}
+			__t0 = []*Constructor_Main_Binding[r.Value]{(*Constructor_Main_NonRec[r.Value])(v_0.UnsafePtr).V0}
 			goto end_branch_0
 		}
 	}
 	{
 		if v_0.Type == 9 && v_0.IntVal == 4196596074 {
-			__t0 = r.UnboxReboxedStructPtrSlice(r.BoxStructPtrSlice((*Constructor_Main_Rec[r.Value])(v_0.UnsafePtr).V0, 3177043775), Rebox_Main_4122662347_1274856246)
+			__t0 = (*Constructor_Main_Rec[r.Value])(v_0.UnsafePtr).V0
 			goto end_branch_0
 		}
 	}
 	{
-		__t0 = r.Fail[[]*Constructor_Main_Binding[struct {
-			P_label string
-			P_line  int64
-		}]]("Failed pattern match")
+		__t0 = r.Fail[[]*Constructor_Main_Binding[r.Value]]("Failed pattern match")
 	}
 end_branch_0:
 	return __t0
 }
 
-func Call_Main_describe(v_0 *Constructor_Main_Binding[GRec_Main_539514162]) string {
-	return r.ConcatString(r.ConcatString4((v_0).V1, ":", (v_0).V0.P_label, ":"), g7949ad.Data_Show_ShowIntImpl((v_0).V0.P_line))
-}
-
-func Rebox_Main_4122662347_1274856246(in *Constructor_Main_Binding[r.Value]) *Constructor_Main_Binding[GRec_Main_539514162] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Binding[struct {
-		P_label string
-		P_line  int64
-	}]{}
-	out.V0 = UnboxRec_Main_539514162(in.V0)
-	out.V1 = in.V1
-	return out
-}
-
-func UnboxRec_Main_539514162(orig r.Value) GRec_Main_539514162 {
-	_ = orig
-	clone := struct {
-		P_label string
-		P_line  int64
-	}{}
-	if (orig.Type == r.TypeRecord2 || orig.Type == r.TypeRecord2Int32) && orig.UnsafePtr != nil {
-		recordProjection_keys, recordProjection_value0, recordProjection_value1 := r.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "label" && recordProjection_keys.K1 == "line" {
-			clone.P_label = recordProjection_value0.StrVal()
-			clone.P_line = recordProjection_value1.IntVal
-			return clone
-		}
-	}
-	clone.P_label = r.RecordGet(orig, "label").StrVal()
-	clone.P_line = r.RecordGet(orig, "line").IntVal
-	return clone
-}
-
-func BoxRec_Main_1325180814(orig GRec_Main_1325180814) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.StringArray(orig.P_actual), r.StringArray(orig.P_expected))
-}
-
-func BoxRec_Main_3451133678(orig GRec_Main_3451133678) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.Int(orig.P_actual), r.Int(orig.P_expected))
+func Call_Main_describe(v_0 *Constructor_Main_Binding[r.Value]) string {
+	return r.ConcatString(r.ConcatString4((v_0).V1, ":", r.RecordGet((v_0).V0, "label").StrVal(), ":"), g7949ad.Data_Show_ShowIntImpl(r.RecordGet((v_0).V0, "line").IntVal))
 }
 
 // gopurs-source-end-v1
@@ -214,7 +148,7 @@ func Get_Main_main() r.Value {
 		_ = arrayIntrinsic_arg_5
 		arrayIntrinsic_arg_6 := g286d37.Call_Main_flatten(value_2_2)
 		_ = arrayIntrinsic_arg_6
-		_dollar___unused_3_4 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), g286d37.BoxRec_Main_1325180814(g286d37.GRec_Main_1325180814{func() []string {
+		_dollar___unused_3_4 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.StringArray(func() []string {
 			arr_val_arrayMap6 := arrayIntrinsic_arg_6
 			_ = arr_val_arrayMap6
 			arr_go_arrayMap6 := arr_val_arrayMap6
@@ -224,9 +158,9 @@ func Get_Main_main() r.Value {
 				res_go_arrayMap6[i_arrayMap6] = g286d37.Call_Main_describe(v_arrayMap6)
 			}
 			return res_go_arrayMap6
-		}(), []string{"x:typed:42"}}), r.Value{})
+		}()), r.StringArray([]string{"x:typed:42"})), r.Value{})
 		_ = _dollar___unused_3_4
-		_dollar___unused_4_7 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.Array(nil))}))}))), int64(0)}), r.Value{})
+		_dollar___unused_4_7 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.Array(nil))}))})))), r.Int(int64(0))), r.Value{})
 		_ = _dollar___unused_4_7
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})

@@ -28,10 +28,3 @@ func Call_Main_x(a_0 gopurs_runtime.Value) string {
 		return gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_1)), a1_2)
 	}(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}, gopurs_runtime.StrWithCodeUnits("Test", 4)).StrVal()
 }
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}

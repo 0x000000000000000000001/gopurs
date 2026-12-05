@@ -158,7 +158,7 @@ var once_Main_keepItems sync.Once
 func Get_Main_keepItems() gopurs_runtime.Value {
 	once_Main_keepItems.Do(func() {
 		cache_Main_keepItems = func() gopurs_runtime.Value {
-			var Call_local_Main_go__770030980_0_0_3 func(*Constructor_Data_List_Types_Cons[struct {
+			var Call_local_Main_go__go_0_0_3 func(*Constructor_Data_List_Types_Cons[struct {
 				P_keep  bool
 				P_value int64
 			}], *Constructor_Data_List_Types_Cons[struct {
@@ -174,10 +174,10 @@ func Get_Main_keepItems() gopurs_runtime.Value {
 				}]
 				var __slab_idx_0 int
 				__slab_cap_0 := 1
-			go__770030980_0_0_3:
+			go__go_0_0_3:
 				for {
 					if false {
-						continue go__770030980_0_0_3
+						continue go__go_0_0_3
 					}
 					var acc_1 *Constructor_Data_List_Types_Cons[struct {
 						P_keep  bool
@@ -189,13 +189,13 @@ func Get_Main_keepItems() gopurs_runtime.Value {
 						P_value int64
 					}] = v_2_loop
 					_ = v_2
-					var __t4 *Constructor_Data_List_Types_Cons[struct {
+					var __t3 *Constructor_Data_List_Types_Cons[struct {
 						P_keep  bool
 						P_value int64
 					}]
 					{
 						if v_2 != nil {
-							var __t2 *Constructor_Data_List_Types_Cons[struct {
+							var __t1 *Constructor_Data_List_Types_Cons[struct {
 								P_keep  bool
 								P_value int64
 							}]
@@ -232,95 +232,95 @@ func Get_Main_keepItems() gopurs_runtime.Value {
 									__slab_ptr_0.V1 = acc_1
 									acc_1_loop = __slab_ptr_0
 									v_2_loop = (v_2).V1
-									continue go__770030980_0_0_3
-									__t2 = func() *Constructor_Data_List_Types_Cons[struct {
+									continue go__go_0_0_3
+									__t1 = func() *Constructor_Data_List_Types_Cons[struct {
 										P_keep  bool
 										P_value int64
 									}] {
 										panic("unreachable")
 									}()
-									goto end_branch_2
+									goto end_branch_1
 								}
 							}
 							{
 								acc_1_loop = acc_1
 								v_2_loop = (v_2).V1
-								continue go__770030980_0_0_3
-								__t2 = func() *Constructor_Data_List_Types_Cons[struct {
+								continue go__go_0_0_3
+								__t1 = func() *Constructor_Data_List_Types_Cons[struct {
 									P_keep  bool
 									P_value int64
 								}] {
 									panic("unreachable")
 								}()
 							}
-						end_branch_2:
-							__t4 = __t2
-							goto end_branch_4
+						end_branch_1:
+							__t3 = __t1
+							goto end_branch_3
 						}
 					}
 					{
 						if v_2 == nil {
-							__t4 = func() *Constructor_Data_List_Types_Cons[GRec_Main_2044994929] {
-								listRev_3_cur := acc_1
-								if ((listRev_3_cur) == (nil)) || ((listRev_3_cur.V1) == (nil)) {
-									return listRev_3_cur
+							__t3 = func() *Constructor_Data_List_Types_Cons[GRec_Main_2044994929] {
+								listRev_2_cur := acc_1
+								if ((listRev_2_cur) == (nil)) || ((listRev_2_cur.V1) == (nil)) {
+									return listRev_2_cur
 								}
-								var listRev_3_acc *Constructor_Data_List_Types_Cons[struct {
+								var listRev_2_acc *Constructor_Data_List_Types_Cons[struct {
 									P_keep  bool
 									P_value int64
 								}]
-								var listRev_3_slab []Constructor_Data_List_Types_Cons[struct {
+								var listRev_2_slab []Constructor_Data_List_Types_Cons[struct {
 									P_keep  bool
 									P_value int64
 								}]
-								var listRev_3_sidx int
-								listRev_3_scap := 8
-								for ; listRev_3_cur != nil; listRev_3_cur = listRev_3_cur.V1 {
-									var listRev_3_node *Constructor_Data_List_Types_Cons[struct {
+								var listRev_2_sidx int
+								listRev_2_scap := 8
+								for ; listRev_2_cur != nil; listRev_2_cur = listRev_2_cur.V1 {
+									var listRev_2_node *Constructor_Data_List_Types_Cons[struct {
 										P_keep  bool
 										P_value int64
 									}]
-									if (listRev_3_sidx) < (len(listRev_3_slab)) {
-										listRev_3_node = &listRev_3_slab[listRev_3_sidx]
-										listRev_3_sidx++
+									if (listRev_2_sidx) < (len(listRev_2_slab)) {
+										listRev_2_node = &listRev_2_slab[listRev_2_sidx]
+										listRev_2_sidx++
 									} else {
-										listRev_3_slab = make([]Constructor_Data_List_Types_Cons[struct {
+										listRev_2_slab = make([]Constructor_Data_List_Types_Cons[struct {
 											P_keep  bool
 											P_value int64
-										}], listRev_3_scap)
-										listRev_3_node = &listRev_3_slab[0]
-										listRev_3_sidx = 1
-										if listRev_3_scap < 4096 {
-											listRev_3_scap <<= 1
+										}], listRev_2_scap)
+										listRev_2_node = &listRev_2_slab[0]
+										listRev_2_sidx = 1
+										if listRev_2_scap < 4096 {
+											listRev_2_scap <<= 1
 										}
 									}
-									listRev_3_node.Rc = 1
-									listRev_3_node.V0 = listRev_3_cur.V0
-									listRev_3_node.V1 = listRev_3_acc
-									listRev_3_acc = listRev_3_node
+									listRev_2_node.Rc = 1
+									listRev_2_node.V0 = listRev_2_cur.V0
+									listRev_2_node.V1 = listRev_2_acc
+									listRev_2_acc = listRev_2_node
 								}
-								return listRev_3_acc
+								return listRev_2_acc
 							}()
-							goto end_branch_4
+							goto end_branch_3
 						}
 					}
 					{
-						__t4 = gopurs_runtime.Fail[*Constructor_Data_List_Types_Cons[struct {
+						__t3 = gopurs_runtime.Fail[*Constructor_Data_List_Types_Cons[struct {
 							P_keep  bool
 							P_value int64
 						}]]("Failed pattern match")
 					}
-				end_branch_4:
-					return __t4
+				end_branch_3:
+					return __t3
 				}
 			}
-			_ = Call_local_Main_go__770030980_0_0_3
-			var go__770030980_0_0_3 gopurs_runtime.Value
-			_ = go__770030980_0_0_3
-			go__770030980_0_0_3 = gopurs_runtime.Func2(func(acc_1_loop_val gopurs_runtime.Value, v_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer(Rebox_Main_1278836311_849153993(Call_local_Main_go__770030980_0_0_3(Rebox_Main_849153993_1278836311(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](acc_1_loop_val)), Rebox_Main_849153993_1278836311(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](v_2_loop_val)))))}
+			_ = Call_local_Main_go__go_0_0_3
+			var go__go_0_0_3 gopurs_runtime.Value
+			_ = go__go_0_0_3
+			go__go_0_0_3 = gopurs_runtime.Func2(func(acc_1_loop_val gopurs_runtime.Value, v_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer(Rebox_Main_1278836311_849153993(Call_local_Main_go__go_0_0_3(Rebox_Main_849153993_1278836311(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](acc_1_loop_val)), Rebox_Main_849153993_1278836311(gopurs_runtime.CoerceToStruct[Constructor_Data_List_Types_Cons[gopurs_runtime.Value]](v_2_loop_val)))))}
 			})
-			return gopurs_runtime.Apply(go__770030980_0_0_3, gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil))})
+			return gopurs_runtime.Apply(go__go_0_0_3, gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil))})
 		}()
 	})
 	return cache_Main_keepItems

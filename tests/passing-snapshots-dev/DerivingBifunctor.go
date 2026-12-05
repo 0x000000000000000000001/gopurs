@@ -41,17 +41,13 @@ type Constructor_Main_Test3[T_f any, T_a any, T_b any] struct {
 
 type Constructor_Main_Test4[T_f any, T_a any, T_b any] struct {
 	Rc uint32
-	V0 []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, int64]
-	V1 *Constructor_Data_Tuple_Tuple[T_b, int64]
+	V0 []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]
+	V1 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]
 }
 
 type Constructor_Main_Test5[T_f any, T_a any, T_b any] struct {
 	Rc uint32
-	V0 struct {
-		P_nested []struct {
-			P_x gopurs_runtime.Value
-		}
-	}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_FromProAndContra[T_a any, T_b any] struct {

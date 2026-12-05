@@ -17,7 +17,7 @@ var once_Main_defaultString sync.Once
 
 func Get_Main_defaultString() gopurs_runtime.Value {
 	once_Main_defaultString.Do(func() {
-		cache_Main_defaultString = gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer(Rebox_Main_998170654_401051297((&Constructor_Main_Default[string]{1, "Done"})))}
+		cache_Main_defaultString = gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer((&Constructor_Main_Default[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4)}))}
 	})
 	return cache_Main_defaultString
 }
@@ -61,22 +61,4 @@ func Call_Main_def(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
 
 func Call_Main_defaultI(dictDefault_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 1853528597, UnsafePtr: unsafe.Pointer((&Constructor_Main_Default[gopurs_runtime.Value]{1, gopurs_runtime.RecordGet(dictDefault_0, "def")}))}
-}
-
-func Rebox_Main_401051297_998170654(in *Constructor_Main_Default[gopurs_runtime.Value]) *Constructor_Main_Default[string] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Default[string]{}
-	out.V0 = in.V0.StrVal()
-	return out
-}
-
-func Rebox_Main_998170654_401051297(in *Constructor_Main_Default[string]) *Constructor_Main_Default[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Default[gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Str(in.V0)
-	return out
 }

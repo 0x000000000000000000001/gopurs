@@ -415,7 +415,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		__local_var_57_117 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2520287255("", struct {
 			P_actual   []string
 			P_expected []string
-		}{gopurs_runtime.UnboxStringArray(__local_var_56_115), []string{"before", "produce", "consume:compact4:child|count|label|values", "after"}}), gopurs_runtime.Value{})
+		}{gopurs_runtime.BorrowStringArray(__local_var_56_115), []string{"before", "produce", "consume:compact4:child|count|label|values", "after"}}), gopurs_runtime.Value{})
 		_ = __local_var_57_117
 		__local_var_58_118 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), __local_var_56_115).StrVal())), gopurs_runtime.Value{})
 		_ = __local_var_58_118

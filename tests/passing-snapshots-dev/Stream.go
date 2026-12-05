@@ -26,11 +26,11 @@ var once_Main_streamIsStream sync.Once
 
 func Get_Main_streamIsStream() gopurs_runtime.Value {
 	once_Main_streamIsStream.Do(func() {
-		cache_Main_streamIsStream = gopurs_runtime.Value{Type: 9, IntVal: 668736856, UnsafePtr: unsafe.Pointer(Rebox_Main_506827641_2356788234((&Constructor_Main_IsStream[gopurs_runtime.Value, *Constructor_Main_Stream[gopurs_runtime.Value]]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, xs_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_streamIsStream = gopurs_runtime.Value{Type: 9, IntVal: 668736856, UnsafePtr: unsafe.Pointer((&Constructor_Main_IsStream[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, xs_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 1020906690, UnsafePtr: unsafe.Pointer((&Constructor_Main_Stream[gopurs_runtime.Value]{1, x_0, xs_1}))}
 		}), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.RecordDict2("head", "tail", (*Constructor_Main_Stream[gopurs_runtime.Value])(v_0.UnsafePtr).V0, gopurs_runtime.Apply((*Constructor_Main_Stream[gopurs_runtime.Value])(v_0.UnsafePtr).V1, Get_Data_Unit_unit()))
-		})})))}
+		})}))}
 	})
 	return cache_Main_streamIsStream
 }
@@ -53,16 +53,16 @@ var once_Main_main sync.Once
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
 		cache_Main_main = func() gopurs_runtime.Value {
-			var dones_0_0_0 *Constructor_Main_Stream[string]
+			var dones_0_0_0 *Constructor_Main_Stream[gopurs_runtime.Value]
 			_ = dones_0_0_0
-			var dones_0_0_0_cell **Constructor_Main_Stream[string]
+			var dones_0_0_0_cell **Constructor_Main_Stream[gopurs_runtime.Value]
 			_ = dones_0_0_0_cell
 			// FALLBACK TCO: isLoop=false len=1
-			dones_0_0_0 = Rebox_Main_356935894_759323721((&Constructor_Main_Stream[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1020906690, UnsafePtr: unsafe.Pointer(Rebox_Main_759323721_356935894((*dones_0_0_0_cell)))}
-			})}))
+			dones_0_0_0 = (&Constructor_Main_Stream[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1020906690, UnsafePtr: unsafe.Pointer((*dones_0_0_0_cell))}
+			})})
 			dones_0_0_0_cell = &dones_0_0_0
-			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str((dones_0_0_0).V0))
+			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue((dones_0_0_0).V0))
 		}()
 	})
 	return cache_Main_main
@@ -99,31 +99,4 @@ func Call_Main_test(dictIsStream_0 *Constructor_Main_IsStream[gopurs_runtime.Val
 	return gopurs_runtime.Apply2(dictIsStream_0.V0, gopurs_runtime.RecordGet(v_2_0, "head"), gopurs_runtime.Func(func(v1_4 gopurs_runtime.Value) gopurs_runtime.Value {
 		return __local_var_3_1
 	}))
-}
-
-func Rebox_Main_356935894_759323721(in *Constructor_Main_Stream[gopurs_runtime.Value]) *Constructor_Main_Stream[string] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Stream[string]{}
-	out.V0 = in.V0.StrVal()
-	out.V1 = in.V1
-	return out
-}
-
-func Rebox_Main_506827641_2356788234(in *Constructor_Main_IsStream[gopurs_runtime.Value, *Constructor_Main_Stream[gopurs_runtime.Value]]) *Constructor_Main_IsStream[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_IsStream[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_759323721_356935894(in *Constructor_Main_Stream[string]) *Constructor_Main_Stream[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Stream[gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Str(in.V0)
-	out.V1 = in.V1
-	return out
 }

@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-type GRec_Main_4064043045 = struct {
-	P_foo int64
-}
-
 var cache_Main_fooIsSymbol gopurs_runtime.Value
 var once_Main_fooIsSymbol sync.Once
 
@@ -66,27 +62,12 @@ func Get_Main_fooLens() gopurs_runtime.Value {
 	})
 }
 
-//go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Main_lens(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()), gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()), uint32(513803634), gopurs_runtime.Apply(Get_Effect_Console_logShow(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(int64(1))))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
-		__callback_fn_2 := Get_Main_getFoo()
-		__callback_fn_3 := Get_Main_setFoo()
-		__callback_arg_4 := "Done"
-		__callback_arg_5 := GRec_Main_4064043045{int64(1)}
-		__callback_arg_6 := func(__native_callback func(string, GRec_Main_4064043045) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-			if __native_callback_ok {
-				return __native_callback(__callback_arg_4, __callback_arg_5)
-			}
-			return gopurs_runtime.Apply2(__callback_fn_3, gopurs_runtime.Str(__callback_arg_4), func() gopurs_runtime.Value {
-				orig := __callback_arg_5
-				_ = orig
-				return gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(orig.P_foo))
-			}())
-		}(gopurs_runtime.FunctionData[func(string, GRec_Main_4064043045) gopurs_runtime.Value](__callback_fn_3))
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(__callback_fn_2, __callback_arg_6)), gopurs_runtime.Value{})
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(Get_Main_getFoo(), gopurs_runtime.Apply2(Get_Main_setFoo(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.RecordDict1("foo", gopurs_runtime.Int(int64(1)))))), gopurs_runtime.Value{})
 	})
 }
 
@@ -106,13 +87,6 @@ func Call_Main_lens(dictIsSymbol_0 *Constructor_Data_Symbol_IsSymbol[gopurs_runt
 
 func Call_Main_fooLens(dictFunctor_0 *Constructor_Data_Functor_Functor[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return gopurs_runtime.Apply5(Get_Main_lens(), gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()))}, gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer(dictFunctor_0)}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil})
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
 func Get_Main_unsafeGet() gopurs_runtime.Value {

@@ -47,10 +47,3 @@ func Call_Main_usesShowTwice(dictShow_0 *Constructor_Data_Show_Show[gopurs_runti
 end_branch_0:
 	return __t0
 }
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}

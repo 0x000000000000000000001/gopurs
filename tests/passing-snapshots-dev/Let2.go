@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 var cache_Main_test gopurs_runtime.Value
@@ -57,11 +56,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Rebox_Main_1386611502_2735895690(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[bool])(unsafe.Pointer(in))
 }

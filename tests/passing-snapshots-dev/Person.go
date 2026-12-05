@@ -17,8 +17,5 @@ func Get_Main_main() gopurs_runtime.Value {
 
 type Constructor_Main_Person struct {
 	Rc uint32
-	V0 struct {
-		P_age  float64
-		P_name string
-	}
+	V0 gopurs_runtime.Value
 }

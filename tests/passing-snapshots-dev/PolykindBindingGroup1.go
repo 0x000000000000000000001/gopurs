@@ -26,5 +26,5 @@ type Constructor_Main_Z[T_a any] struct {
 
 type Constructor_Main_Y[T_a any] struct {
 	Rc uint32
-	V0 *Constructor_Main_X[T_a]
+	V0 *Constructor_Main_X[gopurs_runtime.Value]
 }

@@ -50,26 +50,6 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-type GRec_Main_220637390 = struct {
-	P_actual   string
-	P_expected string
-}
-
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
-
-type GRec_Main_4106090606 = struct {
-	P_actual   bool
-	P_expected bool
-}
-
-type GRec_Main_885756974 = struct {
-	P_actual   []int64
-	P_expected []int64
-}
-
 var cache_Main_showArray r.Value
 
 var once_Main_showArray sync.Once
@@ -79,26 +59,6 @@ func Get_Main_showArray() r.Value {
 		cache_Main_showArray = g7949ad.Call_Data_Show_showArray(r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt()))})
 	})
 	return cache_Main_showArray
-}
-
-func BoxRec_Main_220637390(orig GRec_Main_220637390) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.Str(orig.P_actual), r.Str(orig.P_expected))
-}
-
-func BoxRec_Main_3451133678(orig GRec_Main_3451133678) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.Int(orig.P_actual), r.Int(orig.P_expected))
-}
-
-func BoxRec_Main_4106090606(orig GRec_Main_4106090606) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.Bool(orig.P_actual), r.Bool(orig.P_expected))
-}
-
-func BoxRec_Main_885756974(orig GRec_Main_885756974) r.Value {
-	_ = orig
-	return r.RecordDict2("actual", "expected", r.IntArray(orig.P_actual), r.IntArray(orig.P_expected))
 }
 
 func Get_Main_dynamicInt() r.Value {
@@ -229,54 +189,54 @@ import (
 //go:noinline
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_0_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(0)), int64(0)}))
+		__local_var_0_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(g286d37.Main_ReturnInt64(int64(0))), r.Int(int64(0))))
 		_dollar___unused_1_1 := r.Apply(__local_var_0_0, r.Value{})
 		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-7)), int64(-7)}), r.Value{})
+		_dollar___unused_2_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(g286d37.Main_ReturnInt64(int64(-7))), r.Int(int64(-7))), r.Value{})
 		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(42)), int64(42)}), r.Value{})
+		_dollar___unused_3_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(g286d37.Main_ReturnInt64(int64(42))), r.Int(int64(42))), r.Value{})
 		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-2147483648)), int64(-2147483648)}), r.Value{})
+		_dollar___unused_4_4 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(g286d37.Main_ReturnInt64(int64(-2147483648))), r.Int(int64(-2147483648))), r.Value{})
 		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(2147483647)), int64(2147483647)}), r.Value{})
+		_dollar___unused_5_5 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(g286d37.Main_ReturnInt64(int64(2147483647))), r.Int(int64(2147483647))), r.Value{})
 		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(0))).IntVal, int64(0)}), r.Value{})
+		_dollar___unused_6_6 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(0))), r.Int(int64(0))), r.Value{})
 		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
+		_dollar___unused_7_7 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-7))), r.Int(int64(-7))), r.Value{})
 		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(42))).IntVal, int64(42)}), r.Value{})
+		_dollar___unused_8_8 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(42))), r.Int(int64(42))), r.Value{})
 		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
+		_dollar___unused_9_9 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-2147483648))), r.Int(int64(-2147483648))), r.Value{})
 		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
+		_dollar___unused_10_10 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(2147483647))), r.Int(int64(2147483647))), r.Value{})
 		_ = _dollar___unused_10_10
 		nativeArray_arg_12 := []int64{}
-		_dollar___unused_11_11 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), g286d37.BoxRec_Main_885756974(g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_12), []int64{}}), r.Value{})
+		_dollar___unused_11_11 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.IntArray(g286d37.Main_ReturnInt64Array(nativeArray_arg_12)), r.IntArray([]int64{})), r.Value{})
 		_ = _dollar___unused_11_11
 		nativeArray_arg_14 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
-		_dollar___unused_12_13 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), g286d37.BoxRec_Main_885756974(g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_14), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
+		_dollar___unused_12_13 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.IntArray(g286d37.Main_ReturnInt64Array(nativeArray_arg_14)), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)})), r.Value{})
 		_ = _dollar___unused_12_13
-		_dollar___unused_13_15 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), g286d37.BoxRec_Main_885756974(g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{}))), []int64{}}), r.Value{})
+		_dollar___unused_13_15 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{})), r.IntArray([]int64{})), r.Value{})
 		_ = _dollar___unused_13_15
-		_dollar___unused_14_16 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), g286d37.BoxRec_Main_885756974(g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}))), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
+		_dollar___unused_14_16 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)})), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)})), r.Value{})
 		_ = _dollar___unused_14_16
-		_dollar___unused_15_17 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(0)).IntVal, int64(0)}), r.Value{})
+		_dollar___unused_15_17 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicInt64_nativeWorker(int64(0)), r.Int(int64(0))), r.Value{})
 		_ = _dollar___unused_15_17
-		_dollar___unused_16_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(-2147483648)).IntVal, int64(-2147483648)}), r.Value{})
+		_dollar___unused_16_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicInt64_nativeWorker(int64(-2147483648)), r.Int(int64(-2147483648))), r.Value{})
 		_ = _dollar___unused_16_18
-		_dollar___unused_17_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(2147483647)).IntVal, int64(2147483647)}), r.Value{})
+		_dollar___unused_17_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicInt64_nativeWorker(int64(2147483647)), r.Int(int64(2147483647))), r.Value{})
 		_ = _dollar___unused_17_19
-		_dollar___unused_18_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
+		_dollar___unused_18_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-7))), r.Int(int64(-7))), r.Value{})
 		_ = _dollar___unused_18_20
-		_dollar___unused_19_21 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
+		_dollar___unused_19_21 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-2147483648))), r.Int(int64(-2147483648))), r.Value{})
 		_ = _dollar___unused_19_21
-		_dollar___unused_20_22 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
+		_dollar___unused_20_22 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(2147483647))), r.Int(int64(2147483647))), r.Value{})
 		_ = _dollar___unused_20_22
-		_dollar___unused_21_23 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), g286d37.BoxRec_Main_220637390(g286d37.GRec_Main_220637390{g286d37.Main_DynamicString_nativeWorker("fallback").StrVal(), "fallback"}), r.Value{})
+		_dollar___unused_21_23 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicString_nativeWorker("fallback"), r.StrWithCodeUnits("fallback", 8)), r.Value{})
 		_ = _dollar___unused_21_23
-		_dollar___unused_22_24 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), g286d37.BoxRec_Main_4106090606(g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(false).IntVal) != (0), false}), r.Value{})
+		_dollar___unused_22_24 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicBoolean_nativeWorker(false), r.Bool(false)), r.Value{})
 		_ = _dollar___unused_22_24
-		_dollar___unused_23_25 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), g286d37.BoxRec_Main_4106090606(g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(true).IntVal) != (0), true}), r.Value{})
+		_dollar___unused_23_25 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", g286d37.Main_DynamicBoolean_nativeWorker(true), r.Bool(true)), r.Value{})
 		_ = _dollar___unused_23_25
 		consumerRef_24_26 := r.NewEffectRef(r.WithFunctionData(r.Func(func(value_24 r.Value) r.Value {
 			return r.Int(r.IntAdd(r.IntMul(value_24.IntVal, value_24.IntVal), int64(1)))
@@ -303,14 +263,14 @@ func Get_Main_main() r.Value {
 
 func Call_Main_checkConsumer(consume_0 func(int64) int64) r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_1_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_ReturnInt64(int64(-7))), int64(50)}))
+		__local_var_1_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(consume_0(g286d37.Main_ReturnInt64(int64(-7)))), r.Int(int64(50))))
 		_dollar___unused_2_1 := r.Apply(__local_var_1_0, r.Value{})
 		_ = _dollar___unused_2_1
-		_dollar___unused_3_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(5))).IntVal), int64(26)}), r.Value{})
+		_dollar___unused_3_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(consume_0(r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(5))).IntVal)), r.Int(int64(26))), r.Value{})
 		_ = _dollar___unused_3_2
-		_dollar___unused_4_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_DynamicInt64_nativeWorker(int64(-3)).IntVal), int64(10)}), r.Value{})
+		_dollar___unused_4_3 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(consume_0(g286d37.Main_DynamicInt64_nativeWorker(int64(-3)).IntVal)), r.Int(int64(10))), r.Value{})
 		_ = _dollar___unused_4_3
-		return r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), g286d37.BoxRec_Main_3451133678(g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(0))).IntVal), int64(1)}), r.Value{})
+		return r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(consume_0(r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(0))).IntVal)), r.Int(int64(1))), r.Value{})
 	})
 }
 

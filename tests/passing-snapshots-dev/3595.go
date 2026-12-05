@@ -11,13 +11,11 @@ var once_Main_showString sync.Once
 
 func Get_Main_showString() gopurs_runtime.Value {
 	once_Main_showString.Do(func() {
-		cache_Main_showString = gopurs_runtime.Value{Type: 9, IntVal: 3143145725, UnsafePtr: unsafe.Pointer(Rebox_Main_2177390102_590014985((&Constructor_Main_Show[string]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_showString = gopurs_runtime.Value{Type: 9, IntVal: 3143145725, UnsafePtr: unsafe.Pointer((&Constructor_Main_Show[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}
 		}), gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_0
-		})})))}
+		})}))}
 	})
 	return cache_Main_showString
 }
@@ -51,18 +49,4 @@ func init() {
 
 func Call_Main_id(dict_0 *Constructor_Main_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V1
-}
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_2177390102_590014985(in *Constructor_Main_Show[string]) *Constructor_Main_Show[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

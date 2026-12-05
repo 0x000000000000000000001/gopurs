@@ -149,7 +149,7 @@ type Constructor_Main_Sequence[T_t any] struct {
 type Constructor_Main_Cons[T_a any] struct {
 	Rc uint32
 	V0 T_a
-	V1 *Constructor_Main_Cons[T_a]
+	V1 *Constructor_Main_Cons[gopurs_runtime.Value]
 }
 
 type Constructor_Main_Nil[T_a any] struct {

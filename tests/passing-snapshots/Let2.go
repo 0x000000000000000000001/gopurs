@@ -11,11 +11,25 @@ var once_Main_test sync.Once
 func Get_Main_test() gopurs_runtime.Value {
 	once_Main_test.Do(func() {
 		cache_Main_test = func() gopurs_runtime.Value {
-			var Call_local_Main_f__4286688220_0_0_0 func(float64) bool
-			_ = Call_local_Main_f__4286688220_0_0_0
-			var Call_local_Main_g_0_1_1 func(float64) bool
-			_ = Call_local_Main_g_0_1_1
-			Call_local_Main_f__4286688220_0_0_0 = func(v_1 float64) bool {
+			var Call_local_Main_g_0_0_0 func(float64) bool
+			_ = Call_local_Main_g_0_0_0
+			var Call_local_Main_f_0_1_1 func(float64) bool
+			_ = Call_local_Main_f_0_1_1
+			Call_local_Main_g_0_0_0 = func(v_1 float64) bool {
+				var __t2 bool
+				{
+					if (v_1) == (0.0) {
+						__t2 = true
+						goto end_branch_2
+					}
+				}
+				{
+					__t2 = Call_local_Main_f_0_1_1((v_1) - (1.0))
+				}
+			end_branch_2:
+				return __t2
+			}
+			Call_local_Main_f_0_1_1 = func(v_1 float64) bool {
 				var __t3 bool
 				{
 					if (v_1) == (0.0) {
@@ -24,26 +38,12 @@ func Get_Main_test() gopurs_runtime.Value {
 					}
 				}
 				{
-					__t3 = Call_local_Main_g_0_1_1((v_1) - (1.0))
+					__t3 = Call_local_Main_g_0_0_0((v_1) - (1.0))
 				}
 			end_branch_3:
 				return __t3
 			}
-			Call_local_Main_g_0_1_1 = func(v_1 float64) bool {
-				var __t4 bool
-				{
-					if (v_1) == (0.0) {
-						__t4 = true
-						goto end_branch_4
-					}
-				}
-				{
-					__t4 = Call_local_Main_f__4286688220_0_0_0((v_1) - (1.0))
-				}
-			end_branch_4:
-				return __t4
-			}
-			return gopurs_runtime.Bool((Call_local_Main_f__4286688220_0_0_0(1.0)) != (true))
+			return gopurs_runtime.Bool((Call_local_Main_f_0_1_1(1.0)) != (true))
 		}()
 	})
 	return cache_Main_test

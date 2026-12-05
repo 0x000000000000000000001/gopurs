@@ -1156,7 +1156,7 @@ func Rebox_Main_138441832_839290894(in *Constructor_Data_Tuple_Tuple[gopurs_runt
 		return nil
 	}
 	out := &Constructor_Data_Tuple_Tuple[[]string, string]{}
-	out.V0 = gopurs_runtime.UnboxStringArray(in.V0)
+	out.V0 = gopurs_runtime.BorrowStringArray(in.V0)
 	out.V1 = in.V1.StrVal()
 	return out
 }

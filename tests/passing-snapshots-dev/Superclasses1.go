@@ -11,9 +11,9 @@ var once_Main_suNumber sync.Once
 
 func Get_Main_suNumber() gopurs_runtime.Value {
 	once_Main_suNumber.Do(func() {
-		cache_Main_suNumber = gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(Rebox_Main_673865076_3110518380((&Constructor_Main_Su[float64]{1, gopurs_runtime.Func(func(n_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_suNumber = gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer((&Constructor_Main_Su[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(n_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Float((n_0.FloatVal()) + (1.0))
-		})})))}
+		})}))}
 	})
 	return cache_Main_suNumber
 }
@@ -29,13 +29,11 @@ var once_Main_clNumber sync.Once
 
 func Get_Main_clNumber() gopurs_runtime.Value {
 	once_Main_clNumber.Do(func() {
-		cache_Main_clNumber = gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer(Rebox_Main_203979197_636750501((&Constructor_Main_Cl[float64]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](Get_Main_suNumber()))}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_clNumber = gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cl[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](Get_Main_suNumber()))}
 		}), gopurs_runtime.Func2(func(n_0 gopurs_runtime.Value, m_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Float((n_0.FloatVal()) + (m_1.FloatVal()))
-		})})))}
+		})}))}
 	})
 	return cache_Main_clNumber
 }
@@ -96,32 +94,4 @@ func Call_Main_test(dictCl_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply(Su0_1_0.V0, gopurs_runtime.Apply2(dictCl_0.V1, a_2, a_2))
 	})
-}
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_203979197_636750501(in *Constructor_Main_Cl[float64]) *Constructor_Main_Cl[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Cl[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3110518380_673865076(in *Constructor_Main_Su[gopurs_runtime.Value]) *Constructor_Main_Su[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Su[float64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_673865076_3110518380(in *Constructor_Main_Su[float64]) *Constructor_Main_Su[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Su[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

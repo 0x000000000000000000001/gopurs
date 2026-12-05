@@ -263,11 +263,11 @@ func Call_Main_bump(amount_0 int64, packet_1 GRec_Main_1268297902) GRec_Main_126
 	}()
 }
 
-func Call_Main___gopurs_localrec_2(n_4_loop int64, packet_5_loop GRec_Main_1268297902, total_6_loop int64) int64 {
-go__2528240558_3_0_0:
+func Call_Main___gopurs_localrec_1(n_4_loop int64, packet_5_loop GRec_Main_1268297902, total_6_loop int64) int64 {
+go__go_3_0_0:
 	for {
 		if false {
-			continue go__2528240558_3_0_0
+			continue go__go_3_0_0
 		}
 		var n_4 int64 = n_4_loop
 		_ = n_4
@@ -289,35 +289,35 @@ go__2528240558_3_0_0:
 		_ = packet_5
 		var total_6 int64 = total_6_loop
 		_ = total_6
-		var __t3 int64
+		var __t2 int64
 		{
 			if (n_4) <= (int64(0)) {
-				__t3 = total_6
-				goto end_branch_3
+				__t2 = total_6
+				goto end_branch_2
 			}
 		}
 		{
-			next_7_2 := Call_Main_bump(int64(1), packet_5)
+			next_7_1 := Call_Main_bump(int64(1), packet_5)
 			n_4_loop = gopurs_runtime.IntSub(n_4, int64(1))
-			packet_5_loop = next_7_2
-			total_6_loop = gopurs_runtime.IntAdd(total_6, Call_Main_score(next_7_2))
-			continue go__2528240558_3_0_0
-			__t3 = func() int64 { panic("unreachable") }()
+			packet_5_loop = next_7_1
+			total_6_loop = gopurs_runtime.IntAdd(total_6, Call_Main_score(next_7_1))
+			continue go__go_3_0_0
+			__t2 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_3:
-		return __t3
+	end_branch_2:
+		return __t2
 	}
 }
 
 func Call_Main_run(callback_0 gopurs_runtime.Value, count_1 int64, seed_2 int64) int64 {
-	__callback_fn_4 := callback_0
-	__callback_arg_5 := Call_Main_makePacket(seed_2)
-	return Call_Main___gopurs_localrec_2(count_1, UnboxRec_Main_1268297902(func(__native_callback func(GRec_Main_1268297902) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+	__callback_fn_3 := callback_0
+	__callback_arg_4 := Call_Main_makePacket(seed_2)
+	return Call_Main___gopurs_localrec_1(count_1, UnboxRec_Main_1268297902(func(__native_callback func(GRec_Main_1268297902) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 		if __native_callback_ok {
-			return __native_callback(__callback_arg_5)
+			return __native_callback(__callback_arg_4)
 		}
-		return gopurs_runtime.Apply(__callback_fn_4, BoxRec_Main_1268297902(__callback_arg_5))
-	}(gopurs_runtime.FunctionData[func(GRec_Main_1268297902) gopurs_runtime.Value](__callback_fn_4))), int64(0))
+		return gopurs_runtime.Apply(__callback_fn_3, BoxRec_Main_1268297902(__callback_arg_4))
+	}(gopurs_runtime.FunctionData[func(GRec_Main_1268297902) gopurs_runtime.Value](__callback_fn_3))), int64(0))
 }
 
 func UnboxRec_Main_1262595258(orig gopurs_runtime.Value) GRec_Main_1262595258 {

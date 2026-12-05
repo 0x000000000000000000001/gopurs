@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 func Get_Main_test7() gopurs_runtime.Value {
@@ -193,11 +192,4 @@ func Call_Main_test2(x_0 float64, y_1 float64) float64 {
 
 func Call_Main_test1(x_0 float64) float64 {
 	return (x_0) + (1.0)
-}
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
 }

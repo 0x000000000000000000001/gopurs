@@ -251,11 +251,11 @@ func Call_Main_bump(amount_0 int64, packet_1 GRec_Main_1268297902) GRec_Main_126
 	}()
 }
 
-func Call_Main___gopurs_localrec_2(n_3_loop int64, packet_4_loop GRec_Main_1268297902, total_5_loop int64) int64 {
-go__2528240558_2_0_0:
+func Call_Main___gopurs_localrec_1(n_3_loop int64, packet_4_loop GRec_Main_1268297902, total_5_loop int64) int64 {
+go__go_2_0_0:
 	for {
 		if false {
-			continue go__2528240558_2_0_0
+			continue go__go_2_0_0
 		}
 		var n_3 int64 = n_3_loop
 		_ = n_3
@@ -277,28 +277,28 @@ go__2528240558_2_0_0:
 		_ = packet_4
 		var total_5 int64 = total_5_loop
 		_ = total_5
-		var __t3 int64
+		var __t2 int64
 		{
 			if (n_3) <= (int64(0)) {
-				__t3 = total_5
-				goto end_branch_3
+				__t2 = total_5
+				goto end_branch_2
 			}
 		}
 		{
-			next_6_2 := Call_Main_bump(int64(1), packet_4)
+			next_6_1 := Call_Main_bump(int64(1), packet_4)
 			n_3_loop = gopurs_runtime.IntSub(n_3, int64(1))
-			packet_4_loop = next_6_2
-			total_5_loop = gopurs_runtime.IntAdd(total_5, Call_Main_score(next_6_2))
-			continue go__2528240558_2_0_0
-			__t3 = func() int64 { panic("unreachable") }()
+			packet_4_loop = next_6_1
+			total_5_loop = gopurs_runtime.IntAdd(total_5, Call_Main_score(next_6_1))
+			continue go__go_2_0_0
+			__t2 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_3:
-		return __t3
+	end_branch_2:
+		return __t2
 	}
 }
 
 func Call_Main_run(count_0 int64, seed_1 int64) int64 {
-	return Call_Main___gopurs_localrec_2(count_0, Call_Main_makePacket(seed_1), int64(0))
+	return Call_Main___gopurs_localrec_1(count_0, Call_Main_makePacket(seed_1), int64(0))
 }
 
 func UnboxRec_Main_1262595258(orig gopurs_runtime.Value) GRec_Main_1262595258 {

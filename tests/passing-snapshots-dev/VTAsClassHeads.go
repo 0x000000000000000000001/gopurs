@@ -21,7 +21,7 @@ var once_Main_superclassA2 sync.Once
 
 func Get_Main_superclassA2() gopurs_runtime.Value {
 	once_Main_superclassA2.Do(func() {
-		cache_Main_superclassA2 = gopurs_runtime.Value{Type: 9, IntVal: 3942833201, UnsafePtr: unsafe.Pointer(Rebox_Main_1743531624_470725445((&Constructor_Main_Superclass[uint32]{1, uint32(2540403533)})))}
+		cache_Main_superclassA2 = gopurs_runtime.Value{Type: 9, IntVal: 3942833201, UnsafePtr: unsafe.Pointer((&Constructor_Main_Superclass[gopurs_runtime.Value]{1, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(2540403533)), UnsafePtr: nil}}))}
 	})
 	return cache_Main_superclassA2
 }
@@ -31,7 +31,7 @@ var once_Main_singletonString sync.Once
 
 func Get_Main_singletonString() gopurs_runtime.Value {
 	once_Main_singletonString.Do(func() {
-		cache_Main_singletonString = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer(Rebox_Main_1773804058_825457317((&Constructor_Main_Singleton[string]{1, "string"})))}
+		cache_Main_singletonString = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer((&Constructor_Main_Singleton[gopurs_runtime.Value]{1, "string"}))}
 	})
 	return cache_Main_singletonString
 }
@@ -41,7 +41,7 @@ var once_Main_singletonInt sync.Once
 
 func Get_Main_singletonInt() gopurs_runtime.Value {
 	once_Main_singletonInt.Do(func() {
-		cache_Main_singletonInt = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer(Rebox_Main_3423874878_825457317((&Constructor_Main_Singleton[int64]{1, "int"})))}
+		cache_Main_singletonInt = gopurs_runtime.Value{Type: 9, IntVal: 3773262993, UnsafePtr: unsafe.Pointer((&Constructor_Main_Singleton[gopurs_runtime.Value]{1, "int"}))}
 	})
 	return cache_Main_singletonInt
 }
@@ -51,7 +51,7 @@ var once_Main_multiWithFDsStringInt sync.Once
 
 func Get_Main_multiWithFDsStringInt() gopurs_runtime.Value {
 	once_Main_multiWithFDsStringInt.Do(func() {
-		cache_Main_multiWithFDsStringInt = gopurs_runtime.Value{Type: 9, IntVal: 4172703812, UnsafePtr: unsafe.Pointer(Rebox_Main_1655796530_2009327254((&Constructor_Main_MultiWithFDs[string, int64]{1, int64(1)})))}
+		cache_Main_multiWithFDsStringInt = gopurs_runtime.Value{Type: 9, IntVal: 4172703812, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1)}))}
 	})
 	return cache_Main_multiWithFDsStringInt
 }
@@ -61,7 +61,7 @@ var once_Main_multiWithFDsIntInt sync.Once
 
 func Get_Main_multiWithFDsIntInt() gopurs_runtime.Value {
 	once_Main_multiWithFDsIntInt.Do(func() {
-		cache_Main_multiWithFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 4172703812, UnsafePtr: unsafe.Pointer(Rebox_Main_625849654_2009327254((&Constructor_Main_MultiWithFDs[int64, int64]{1, int64(0)})))}
+		cache_Main_multiWithFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 4172703812, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
 	})
 	return cache_Main_multiWithFDsIntInt
 }
@@ -71,7 +71,7 @@ var once_Main_multiWithBidiFDsStringStr sync.Once
 
 func Get_Main_multiWithBidiFDsStringStr() gopurs_runtime.Value {
 	once_Main_multiWithBidiFDsStringStr.Do(func() {
-		cache_Main_multiWithBidiFDsStringStr = gopurs_runtime.Value{Type: 9, IntVal: 3391744610, UnsafePtr: unsafe.Pointer(Rebox_Main_4110399984_77741296((&Constructor_Main_MultiWithBidiFDs[string, string]{1, int64(1)})))}
+		cache_Main_multiWithBidiFDsStringStr = gopurs_runtime.Value{Type: 9, IntVal: 3391744610, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1)}))}
 	})
 	return cache_Main_multiWithBidiFDsStringStr
 }
@@ -81,7 +81,7 @@ var once_Main_multiWithBidiFDsIntInt sync.Once
 
 func Get_Main_multiWithBidiFDsIntInt() gopurs_runtime.Value {
 	once_Main_multiWithBidiFDsIntInt.Do(func() {
-		cache_Main_multiWithBidiFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 3391744610, UnsafePtr: unsafe.Pointer(Rebox_Main_787286736_77741296((&Constructor_Main_MultiWithBidiFDs[int64, int64]{1, int64(0)})))}
+		cache_Main_multiWithBidiFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 3391744610, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
 	})
 	return cache_Main_multiWithBidiFDsIntInt
 }
@@ -91,7 +91,7 @@ var once_Main_multiNoFDsStringInt sync.Once
 
 func Get_Main_multiNoFDsStringInt() gopurs_runtime.Value {
 	once_Main_multiNoFDsStringInt.Do(func() {
-		cache_Main_multiNoFDsStringInt = gopurs_runtime.Value{Type: 9, IntVal: 2354658663, UnsafePtr: unsafe.Pointer(Rebox_Main_3635165681_2228149845((&Constructor_Main_MultiNoFDs[string, int64]{1, int64(1)})))}
+		cache_Main_multiNoFDsStringInt = gopurs_runtime.Value{Type: 9, IntVal: 2354658663, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(1)}))}
 	})
 	return cache_Main_multiNoFDsStringInt
 }
@@ -101,7 +101,7 @@ var once_Main_multiNoFDsIntInt sync.Once
 
 func Get_Main_multiNoFDsIntInt() gopurs_runtime.Value {
 	once_Main_multiNoFDsIntInt.Do(func() {
-		cache_Main_multiNoFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 2354658663, UnsafePtr: unsafe.Pointer(Rebox_Main_252480501_2228149845((&Constructor_Main_MultiNoFDs[int64, int64]{1, int64(0)})))}
+		cache_Main_multiNoFDsIntInt = gopurs_runtime.Value{Type: 9, IntVal: 2354658663, UnsafePtr: unsafe.Pointer((&Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0)}))}
 	})
 	return cache_Main_multiNoFDsIntInt
 }
@@ -111,11 +111,9 @@ var once_Main_mainClassA2 sync.Once
 
 func Get_Main_mainClassA2() gopurs_runtime.Value {
 	once_Main_mainClassA2.Do(func() {
-		cache_Main_mainClassA2 = gopurs_runtime.Value{Type: 9, IntVal: 1673006587, UnsafePtr: unsafe.Pointer(Rebox_Main_3107240322_1441597775((&Constructor_Main_MainClass[uint32]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_mainClassA2 = gopurs_runtime.Value{Type: 9, IntVal: 1673006587, UnsafePtr: unsafe.Pointer((&Constructor_Main_MainClass[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3942833201, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Superclass[gopurs_runtime.Value]](Get_Main_superclassA2()))}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3942833201, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Superclass[gopurs_runtime.Value]](Get_Main_superclassA2()))}
-		}), int64(0)})))}
+		}), int64(0)}))}
 	})
 	return cache_Main_mainClassA2
 }
@@ -125,9 +123,9 @@ var once_Main_eqA2 sync.Once
 
 func Get_Main_eqA2() gopurs_runtime.Value {
 	once_Main_eqA2.Do(func() {
-		cache_Main_eqA2 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_3768443459_3790796878((&Constructor_Data_Eq_Eq[uint32]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_eqA2 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
-		})})))}
+		})}))}
 	})
 	return cache_Main_eqA2
 }
@@ -137,9 +135,9 @@ var once_Main_conflictingIdentSynonymSt sync.Once
 
 func Get_Main_conflictingIdentSynonymSt() gopurs_runtime.Value {
 	once_Main_conflictingIdentSynonymSt.Do(func() {
-		cache_Main_conflictingIdentSynonymSt = gopurs_runtime.Value{Type: 9, IntVal: 3172630699, UnsafePtr: unsafe.Pointer(Rebox_Main_2443084704_894194143((&Constructor_Main_ConflictingIdentSynonym[string]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_conflictingIdentSynonymSt = gopurs_runtime.Value{Type: 9, IntVal: 3172630699, UnsafePtr: unsafe.Pointer((&Constructor_Main_ConflictingIdentSynonym[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(int64(1))
-		})})))}
+		})}))}
 	})
 	return cache_Main_conflictingIdentSynonymSt
 }
@@ -149,9 +147,9 @@ var once_Main_conflictingIdentString sync.Once
 
 func Get_Main_conflictingIdentString() gopurs_runtime.Value {
 	once_Main_conflictingIdentString.Do(func() {
-		cache_Main_conflictingIdentString = gopurs_runtime.Value{Type: 9, IntVal: 1296752506, UnsafePtr: unsafe.Pointer(Rebox_Main_3638271217_2825386606((&Constructor_Main_ConflictingIdent[string]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_conflictingIdentString = gopurs_runtime.Value{Type: 9, IntVal: 1296752506, UnsafePtr: unsafe.Pointer((&Constructor_Main_ConflictingIdent[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(int64(1))
-		})})))}
+		})}))}
 	})
 	return cache_Main_conflictingIdentString
 }
@@ -313,18 +311,17 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
 		}), Get_Main_multiWithBidiFDsRightWorks(), Get_Main_mainClassWorks()}))
 		arr_prime__1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = arr_prime__1_1
-		var v_2_2 *Constructor_Data_Maybe_Just[[]string] = Rebox_Main_2807397954_1731162461(Call_Data_Array_NonEmpty_fromArray(gopurs_runtime.ArrayValues(gopurs_runtime.Apply(Get_Data_Array_catMaybes(), arr_prime__1_1))))
+		v_2_2 := Call_Data_Array_NonEmpty_fromArray(gopurs_runtime.ArrayValues(gopurs_runtime.Apply(Get_Data_Array_catMaybes(), arr_prime__1_1)))
 		_ = v_2_2
 		var __t3 gopurs_runtime.Value
 		{
-			if v_2_2 != nil {
-				__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), gopurs_runtime.StringArray((v_2_2).V0)).StrVal())))
+			if v_2_2.V1 {
+				__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), v_2_2.V0).StrVal())))
 				goto end_branch_3
 			}
 		}
 		{
-			if v_2_2 == nil {
+			if !v_2_2.V1 {
 				__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 				goto end_branch_3
 			}
@@ -528,125 +525,4 @@ func Call_Main_conflictingIdentSynonym(dict_0 *Constructor_Main_ConflictingIdent
 
 func Call_Main_conflictingIdent(dict_0 *Constructor_Main_ConflictingIdent[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_1201789390_1950344881(in *Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]) *Constructor_Data_Monoid_Monoid[string] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Data_Monoid_Monoid[string]{}
-	out.V0 = in.V0
-	out.V1 = in.V1.StrVal()
-	return out
-}
-
-func Rebox_Main_1655796530_2009327254(in *Constructor_Main_MultiWithFDs[string, int64]) *Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1743531624_470725445(in *Constructor_Main_Superclass[uint32]) *Constructor_Main_Superclass[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Superclass[gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Value{Type: 9, IntVal: int64(in.V0), UnsafePtr: nil}
-	return out
-}
-
-func Rebox_Main_1773804058_825457317(in *Constructor_Main_Singleton[string]) *Constructor_Main_Singleton[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Singleton[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_2443084704_894194143(in *Constructor_Main_ConflictingIdentSynonym[string]) *Constructor_Main_ConflictingIdentSynonym[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_ConflictingIdentSynonym[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_252480501_2228149845(in *Constructor_Main_MultiNoFDs[int64, int64]) *Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_2807397954_1731162461(in *Constructor_Data_Maybe_Just[[]gopurs_runtime.Value]) *Constructor_Data_Maybe_Just[[]string] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Data_Maybe_Just[[]string]{}
-	out.V0 = gopurs_runtime.UnboxStringArray(gopurs_runtime.Array(in.V0))
-	return out
-}
-
-func Rebox_Main_3107240322_1441597775(in *Constructor_Main_MainClass[uint32]) *Constructor_Main_MainClass[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MainClass[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3423874878_825457317(in *Constructor_Main_Singleton[int64]) *Constructor_Main_Singleton[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Singleton[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3635165681_2228149845(in *Constructor_Main_MultiNoFDs[string, int64]) *Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiNoFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3638271217_2825386606(in *Constructor_Main_ConflictingIdent[string]) *Constructor_Main_ConflictingIdent[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_ConflictingIdent[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3768443459_3790796878(in *Constructor_Data_Eq_Eq[uint32]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4110399984_77741296(in *Constructor_Main_MultiWithBidiFDs[string, string]) *Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_470725445_1743531624(in *Constructor_Main_Superclass[gopurs_runtime.Value]) *Constructor_Main_Superclass[uint32] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Superclass[uint32]{}
-	out.V0 = uint32(in.V0.IntVal)
-	return out
-}
-
-func Rebox_Main_625849654_2009327254(in *Constructor_Main_MultiWithFDs[int64, int64]) *Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiWithFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_787286736_77741296(in *Constructor_Main_MultiWithBidiFDs[int64, int64]) *Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_MultiWithBidiFDs[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
 }

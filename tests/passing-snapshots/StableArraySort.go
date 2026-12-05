@@ -96,7 +96,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				P_name string
 			}{int64(1), "first"}})
 			_ = arrayIntrinsic_arg_2
-			arrayEq_arg_3 := gopurs_runtime.UnboxStringArray(gopurs_runtime.StringArray(func() []string {
+			arrayEq_arg_3 := gopurs_runtime.BorrowStringArray(gopurs_runtime.StringArray(func() []string {
 				arr_val_arrayMap4 := arrayIntrinsic_arg_2
 				_ = arr_val_arrayMap4
 				arr_go_arrayMap4 := arr_val_arrayMap4
@@ -151,7 +151,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				P_name string
 			}{int64(1), "first"}}
 			_ = arrayIntrinsic_arg_9
-			arrayEq_arg_10 := gopurs_runtime.UnboxStringArray(gopurs_runtime.StringArray(func() []string {
+			arrayEq_arg_10 := gopurs_runtime.BorrowStringArray(gopurs_runtime.StringArray(func() []string {
 				arr_val_arrayMap6 := arrayIntrinsic_arg_9
 				_ = arr_val_arrayMap6
 				arr_go_arrayMap6 := arr_val_arrayMap6

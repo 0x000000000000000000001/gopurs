@@ -36,7 +36,7 @@ var once_Main_sequenceList sync.Once
 
 func Get_Main_sequenceList() gopurs_runtime.Value {
 	once_Main_sequenceList.Do(func() {
-		cache_Main_sequenceList = gopurs_runtime.Value{Type: 9, IntVal: 3858394017, UnsafePtr: unsafe.Pointer(Rebox_Main_2264881643_916613845((&Constructor_Main_Sequence[*Constructor_Main_Cons[gopurs_runtime.Value]]{1, gopurs_runtime.Func(func(dictMonad_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_sequenceList = gopurs_runtime.Value{Type: 9, IntVal: 3858394017, UnsafePtr: unsafe.Pointer((&Constructor_Main_Sequence[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(dictMonad_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var Applicative0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}))
 			_ = Applicative0_1_0
 			Bind1_2_1 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{})
@@ -55,7 +55,7 @@ func Get_Main_sequenceList() gopurs_runtime.Value {
 				}
 				{
 					if v_5.Type == 9 && v_5.IntVal == 322902991 && v_5.UnsafePtr != nil {
-						__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V0), gopurs_runtime.Apply2(Rebox_Main_916613845_2264881643(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList())).V0, dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V1)}))
+						__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList()).V0, dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V1)}))
 						goto end_branch_4
 					}
 				}
@@ -65,7 +65,7 @@ func Get_Main_sequenceList() gopurs_runtime.Value {
 			end_branch_4:
 				return __t4
 			})
-		})})))}
+		})}))}
 	})
 	return cache_Main_sequenceList
 }
@@ -75,7 +75,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply2(Call_Control_Monad_ap(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect())), gopurs_runtime.Apply2(Call_Control_Applicative_liftA1(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect())), Get_Main_Cons(), gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))), gopurs_runtime.Apply2(Rebox_Main_916613845_2264881643(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList())).V0, gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))}))
+		cache_Main_main = gopurs_runtime.Apply2(Call_Control_Monad_ap(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect())), gopurs_runtime.Apply2(Call_Control_Applicative_liftA1(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect())), Get_Main_Cons(), gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))), gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList()).V0, gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Effect_monadEffect()))}, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))}))
 	})
 	return cache_Main_main
 }
@@ -83,7 +83,7 @@ func Get_Main_main() gopurs_runtime.Value {
 type Constructor_Main_Cons[T_a any] struct {
 	Rc uint32
 	V0 T_a
-	V1 *Constructor_Main_Cons[T_a]
+	V1 *Constructor_Main_Cons[gopurs_runtime.Value]
 }
 
 type Constructor_Main_Nil[T_a any] struct {
@@ -102,18 +102,4 @@ func init() {
 
 func Call_Main_sequence(dict_0 *Constructor_Main_Sequence[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_2264881643_916613845(in *Constructor_Main_Sequence[*Constructor_Main_Cons[gopurs_runtime.Value]]) *Constructor_Main_Sequence[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Sequence[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_916613845_2264881643(in *Constructor_Main_Sequence[gopurs_runtime.Value]) *Constructor_Main_Sequence[*Constructor_Main_Cons[gopurs_runtime.Value]] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Sequence[*Constructor_Main_Cons[gopurs_runtime.Value]])(unsafe.Pointer(in))
 }

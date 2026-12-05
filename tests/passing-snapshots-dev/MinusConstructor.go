@@ -28,7 +28,7 @@ func Get_Main_test4() gopurs_runtime.Value {
 
 func Get_Main_test3() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_test3(Rebox_Main_1152654068_4242115998(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box))))
+		return gopurs_runtime.Int(Call_Main_test3(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box)))
 	})
 }
 
@@ -51,7 +51,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_1_1
 		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Main_test3((&Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]{1, (&Constructor_Main_Tuple[int64, gopurs_runtime.Value]{1, int64(5), gopurs_runtime.Int(int64(10))}), gopurs_runtime.Int(int64(15))}))) == (int64(5))), gopurs_runtime.Value{})
+		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Main_test3((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(5)), gopurs_runtime.Int(int64(10))}))}, gopurs_runtime.Int(int64(15))}))) == (int64(5))), gopurs_runtime.Value{})
 		_ = _dollar___unused_3_3
 		_dollar___unused_4_4 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_4
@@ -67,26 +67,6 @@ type Constructor_Main_Tuple[T_a any, T_b any] struct {
 	V1 T_b
 }
 
-func Call_Main_test3(v_0 *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]) int64 {
-	return ((v_0).V0).V0
-}
-
-func Rebox_Main_1152654068_4242115998(in *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[*Constructor_Main_Tuple[int64, gopurs_runtime.Value], gopurs_runtime.Value]{}
-	out.V0 = Rebox_Main_1152654068_813227567(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](in.V0))
-	out.V1 = in.V1
-	return out
-}
-
-func Rebox_Main_1152654068_813227567(in *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[int64, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[int64, gopurs_runtime.Value]{}
-	out.V0 = in.V0.IntVal
-	out.V1 = in.V1
-	return out
+func Call_Main_test3(v_0 *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) int64 {
+	return (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_0).V0.UnsafePtr).V0.IntVal
 }

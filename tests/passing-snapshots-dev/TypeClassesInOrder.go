@@ -11,9 +11,9 @@ var once_Main_fooString sync.Once
 
 func Get_Main_fooString() gopurs_runtime.Value {
 	once_Main_fooString.Do(func() {
-		cache_Main_fooString = gopurs_runtime.Value{Type: 9, IntVal: 2763139640, UnsafePtr: unsafe.Pointer(Rebox_Main_752630355_3584142444((&Constructor_Main_Foo[string]{1, gopurs_runtime.Func(func(s_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_fooString = gopurs_runtime.Value{Type: 9, IntVal: 2763139640, UnsafePtr: unsafe.Pointer((&Constructor_Main_Foo[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(s_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return s_0
-		})})))}
+		})}))}
 	})
 	return cache_Main_fooString
 }
@@ -46,11 +46,4 @@ func init() {
 
 func Call_Main_foo(dict_0 *Constructor_Main_Foo[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_752630355_3584142444(in *Constructor_Main_Foo[string]) *Constructor_Main_Foo[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Foo[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

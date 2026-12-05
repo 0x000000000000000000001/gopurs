@@ -10,13 +10,7 @@ var once_Main_o sync.Once
 
 func Get_Main_o() gopurs_runtime.Value {
 	once_Main_o.Do(func() {
-		cache_Main_o = func() gopurs_runtime.Value {
-			orig := struct {
-				P_type string
-			}{"o"}
-			_ = orig
-			return gopurs_runtime.RecordDict1("type", gopurs_runtime.Str(orig.P_type))
-		}()
+		cache_Main_o = gopurs_runtime.RecordDict1("type", gopurs_runtime.StrWithCodeUnits("o", 1))
 	})
 	return cache_Main_o
 }
@@ -26,34 +20,7 @@ var once_Main_p sync.Once
 
 func Get_Main_p() gopurs_runtime.Value {
 	once_Main_p.Do(func() {
-		cache_Main_p = func() gopurs_runtime.Value {
-			orig := func() struct {
-				P_type string
-			} {
-				clone := func() struct {
-					P_type string
-				} {
-					orig := Get_Main_o()
-					_ = orig
-					clone := struct {
-						P_type string
-					}{}
-					if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-						recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-						if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "type" {
-							clone.P_type = recordProjection_data.V0.StrVal()
-							return clone
-						}
-					}
-					clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
-					return clone
-				}()
-				clone.P_type = "p"
-				return clone
-			}()
-			_ = orig
-			return gopurs_runtime.RecordDict1("type", gopurs_runtime.Str(orig.P_type))
-		}()
+		cache_Main_p = gopurs_runtime.RecordUpdate1(Get_Main_o(), "type", gopurs_runtime.StrWithCodeUnits("p", 1))
 	})
 	return cache_Main_p
 }
@@ -89,24 +56,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		cache_Main_main = func() gopurs_runtime.Value {
 			var __t0 string
 			{
-				if (func() struct {
-					P_type string
-				} {
-					orig := Get_Main_p()
-					_ = orig
-					clone := struct {
-						P_type string
-					}{}
-					if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-						recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-						if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "type" {
-							clone.P_type = recordProjection_data.V0.StrVal()
-							return clone
-						}
-					}
-					clone.P_type = gopurs_runtime.RecordGet(orig, "type").StrVal()
-					return clone
-				}().P_type) == ("p") {
+				if (gopurs_runtime.RecordGet(Get_Main_p(), "type").StrVal()) == ("p") {
 					__t0 = "Done"
 					goto end_branch_0
 				}

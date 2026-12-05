@@ -25,16 +25,12 @@ func Get_Main_cons_prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_cons_prime_)
 }
 
-func Get_Main_cons_prime___498012883() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, v_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_cons_prime___498012883(x_0_box.IntVal, v_unused_1_box)
-	})
+func Get_Main_cons_prime___3465664284() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_cons_prime___3465664284)
 }
 
-func Get_Main_cons_prime___1736767744() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_cons_prime___1736767744(x_0_box.IntVal, v_1_box)
-	})
+func Get_Main_cons_prime___4090481583() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_cons_prime___4090481583)
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -71,10 +67,10 @@ func Call_Main_cons_prime_(x_0 gopurs_runtime.Value, v_1 gopurs_runtime.Value) g
 	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), gopurs_runtime.Array1(x_0), v_1)))
 }
 
-func Call_Main_cons_prime___498012883(x_0 int64, v_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), gopurs_runtime.IntArray([]int64{x_0}), Get_Main_nil())))
+func Call_Main_cons_prime___3465664284(x_0 gopurs_runtime.Value, v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), gopurs_runtime.Array1(x_0), v_1)))
 }
 
-func Call_Main_cons_prime___1736767744(x_0 int64, v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), gopurs_runtime.IntArray([]int64{x_0}), v_1)))
+func Call_Main_cons_prime___4090481583(x_0 gopurs_runtime.Value, v_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Array(gopurs_runtime.ArrayValues(gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), gopurs_runtime.Array1(x_0), Get_Main_nil())))
 }

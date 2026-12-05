@@ -2,7 +2,6 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
 
 func Get_Main_sum() gopurs_runtime.Value {
@@ -24,18 +23,4 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_sum(dictSemiring_0 *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value], x_1 gopurs_runtime.Value, y_2 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Apply2(dictSemiring_0.V0, x_1, y_2)
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
 }

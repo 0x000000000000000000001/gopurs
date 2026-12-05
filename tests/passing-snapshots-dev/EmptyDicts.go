@@ -21,11 +21,9 @@ var once_Main_withArgHasEmptySuperCheck sync.Once
 
 func Get_Main_withArgHasEmptySuperCheck() gopurs_runtime.Value {
 	once_Main_withArgHasEmptySuperCheck.Do(func() {
-		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722((&Constructor_Main_WithArgHasEmptySuper[uint32]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer((&Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), uint32(60647608)})))}
+		}), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}}))}
 	})
 	return cache_Main_withArgHasEmptySuperCheck
 }
@@ -53,9 +51,9 @@ var once_Main_eqCheck sync.Once
 
 func Get_Main_eqCheck() gopurs_runtime.Value {
 	once_Main_eqCheck.Do(func() {
-		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_3768443459_3790796878((&Constructor_Data_Eq_Eq[uint32]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
-		})})))}
+		})}))}
 	})
 	return cache_Main_eqCheck
 }
@@ -65,9 +63,7 @@ var once_Main_hasEmptySuperInst sync.Once
 
 func Get_Main_hasEmptySuperInst() gopurs_runtime.Value {
 	once_Main_hasEmptySuperInst.Do(func() {
-		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{}
 		}), uint32(60647608)}))}
 	})
@@ -200,36 +196,7 @@ func init() {
 }
 
 func Call_Main_hasNonEmptySuperInst(dictHasEmptySuper_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 3506164383, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasNonEmptySuper{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return dictHasEmptySuper_0
-	}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 3506164383, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasNonEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return dictHasEmptySuper_0
 	})}))}
-}
-
-func Rebox_Main_1292520722_761192255(in *Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value]) *Constructor_Main_WithArgHasEmptySuper[uint32] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_WithArgHasEmptySuper[uint32]{}
-	out.V0 = in.V0
-	out.V1 = uint32(in.V1.IntVal)
-	return out
-}
-
-func Rebox_Main_3768443459_3790796878(in *Constructor_Data_Eq_Eq[uint32]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_761192255_1292520722(in *Constructor_Main_WithArgHasEmptySuper[uint32]) *Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value]{}
-	out.V0 = in.V0
-	out.V1 = gopurs_runtime.Value{Type: 9, IntVal: int64(in.V1), UnsafePtr: nil}
-	return out
 }

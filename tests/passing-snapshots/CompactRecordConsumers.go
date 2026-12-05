@@ -160,7 +160,7 @@ func Get_Main_checkEffects() gopurs_runtime.Value {
 		__local_var_9_21 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", struct {
 			P_actual   []string
 			P_expected []string
-		}{gopurs_runtime.UnboxStringArray(__local_var_8_19), []string{"before", "produce", "consume:9:created", "after"}}), gopurs_runtime.Value{})
+		}{gopurs_runtime.BorrowStringArray(__local_var_8_19), []string{"before", "produce", "consume:9:created", "after"}}), gopurs_runtime.Value{})
 		_ = __local_var_9_21
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), __local_var_8_19).StrVal())), gopurs_runtime.Value{})
 	})

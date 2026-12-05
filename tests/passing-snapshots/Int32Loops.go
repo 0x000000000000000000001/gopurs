@@ -126,10 +126,10 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = __local_var_16_17
 		__local_var_17_18 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalCompare(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
 		_ = __local_var_17_18
-		__local_var_18_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main___gopurs_localrec_5(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal, int64(5))}), gopurs_runtime.Value{})
+		__local_var_18_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main___gopurs_localrec_3(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal, int64(5))}), gopurs_runtime.Value{})
 		_ = __local_var_18_19
-		__local_var_19_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main___gopurs_localrec_8(int64(0), unsigned_2_3), unsigned_2_3}), gopurs_runtime.Value{})
-		_ = __local_var_19_23
+		__local_var_19_22 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main___gopurs_localrec_5(int64(0), unsigned_2_3), unsigned_2_3}), gopurs_runtime.Value{})
+		_ = __local_var_19_22
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -192,7 +192,7 @@ shiftState:
 	}
 }
 
-func Call_Main___gopurs_localrec_2(v_3_loop int64, v1_4_loop int64) int64 {
+func Call_Main___gopurs_localrec_1(v_3_loop int64, v1_4_loop int64) int64 {
 	if (((v_3_loop) > (int64(0))) && ((v_3_loop) <= (int64(2147483647)))) && ((v1_4_loop) == (int64(int32(v1_4_loop)))) {
 		if (int64(1)) > (v_3_loop) {
 			return v1_4_loop
@@ -204,62 +204,62 @@ func Call_Main___gopurs_localrec_2(v_3_loop int64, v1_4_loop int64) int64 {
 		return func() int64 {
 			v_3_loop := int32(v_3_loop)
 			v1_4_loop := int32(v1_4_loop)
-		go__467072791_2_0_0:
+		go__go_2_0_0:
 			for {
 				if false {
-					continue go__467072791_2_0_0
+					continue go__go_2_0_0
 				}
 				v_3 := v_3_loop
 				_ = v_3
 				v1_4 := v1_4_loop
 				_ = v1_4
-				var __t2 int64
+				var __t1 int64
 				{
 					if (v_3) == (int32(0)) {
-						__t2 = int64(v1_4)
-						goto end_branch_2
+						__t1 = int64(v1_4)
+						goto end_branch_1
 					}
 				}
 				{
 					v_3_loop = (v_3) - (int32(1))
 					v1_4_loop = (v1_4) + (v_3)
-					continue go__467072791_2_0_0
-					__t2 = func() int64 { panic("unreachable") }()
+					continue go__go_2_0_0
+					__t1 = func() int64 { panic("unreachable") }()
 				}
-			end_branch_2:
-				return __t2
+			end_branch_1:
+				return __t1
 			}
 		}()
 	}
-go__467072791_2_0_0:
+go__go_2_0_0:
 	for {
 		if false {
-			continue go__467072791_2_0_0
+			continue go__go_2_0_0
 		}
 		var v_3 int64 = v_3_loop
 		_ = v_3
 		var v1_4 int64 = v1_4_loop
 		_ = v1_4
-		var __t2 int64
+		var __t1 int64
 		{
 			if (v_3) == (int64(0)) {
-				__t2 = v1_4
-				goto end_branch_2
+				__t1 = v1_4
+				goto end_branch_1
 			}
 		}
 		{
 			v_3_loop = gopurs_runtime.IntSub(v_3, int64(1))
 			v1_4_loop = gopurs_runtime.IntAdd(v1_4, v_3)
-			continue go__467072791_2_0_0
-			__t2 = func() int64 { panic("unreachable") }()
+			continue go__go_2_0_0
+			__t1 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
 }
 
 func Call_Main_localLoop(count_0 int64, initial_1 int64) int64 {
-	return Call_Main___gopurs_localrec_2(count_0, initial_1)
+	return Call_Main___gopurs_localrec_1(count_0, initial_1)
 }
 
 func Call_Main_literalStep(v_0_loop int64, v1_1_loop int64) int64 {
@@ -701,7 +701,7 @@ func Call_Main_accumulate(v_0_loop int64, v1_1_loop int64, v2_2_loop int64) int6
 	return Call_Main___gopurs_cold_affine_accumulate(v_0_loop, v1_1_loop, v2_2_loop)
 }
 
-func Call_Main___gopurs_localrec_5(v_19_loop int64, v1_20_loop int64) int64 {
+func Call_Main___gopurs_localrec_3(v_19_loop int64, v1_20_loop int64) int64 {
 	if (((v_19_loop) > (int64(0))) && ((v_19_loop) <= (int64(2147483647)))) && ((v1_20_loop) == (int64(int32(v1_20_loop)))) {
 		if (int64(1)) > (v_19_loop) {
 			return v1_20_loop
@@ -713,61 +713,61 @@ func Call_Main___gopurs_localrec_5(v_19_loop int64, v1_20_loop int64) int64 {
 		return func() int64 {
 			v_19_loop := int32(v_19_loop)
 			v1_20_loop := int32(v1_20_loop)
-		go__467072791_18_20_3:
+		go__go_18_20_2:
 			for {
 				if false {
-					continue go__467072791_18_20_3
+					continue go__go_18_20_2
 				}
 				v_19 := v_19_loop
 				_ = v_19
 				v1_20 := v1_20_loop
 				_ = v1_20
-				var __t22 int64
+				var __t21 int64
 				{
 					if (v_19) == (int32(0)) {
-						__t22 = int64(v1_20)
-						goto end_branch_22
+						__t21 = int64(v1_20)
+						goto end_branch_21
 					}
 				}
 				{
 					v_19_loop = (v_19) - (int32(1))
 					v1_20_loop = (v1_20) + (v_19)
-					continue go__467072791_18_20_3
-					__t22 = func() int64 { panic("unreachable") }()
+					continue go__go_18_20_2
+					__t21 = func() int64 { panic("unreachable") }()
 				}
-			end_branch_22:
-				return __t22
+			end_branch_21:
+				return __t21
 			}
 		}()
 	}
-go__467072791_18_20_3:
+go__go_18_20_2:
 	for {
 		if false {
-			continue go__467072791_18_20_3
+			continue go__go_18_20_2
 		}
 		var v_19 int64 = v_19_loop
 		_ = v_19
 		var v1_20 int64 = v1_20_loop
 		_ = v1_20
-		var __t22 int64
+		var __t21 int64
 		{
 			if (v_19) == (int64(0)) {
-				__t22 = v1_20
-				goto end_branch_22
+				__t21 = v1_20
+				goto end_branch_21
 			}
 		}
 		{
 			v_19_loop = gopurs_runtime.IntSub(v_19, int64(1))
 			v1_20_loop = gopurs_runtime.IntAdd(v1_20, v_19)
-			continue go__467072791_18_20_3
-			__t22 = func() int64 { panic("unreachable") }()
+			continue go__go_18_20_2
+			__t21 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_22:
-		return __t22
+	end_branch_21:
+		return __t21
 	}
 }
 
-func Call_Main___gopurs_localrec_8(v_20_loop int64, v1_21_loop int64) int64 {
+func Call_Main___gopurs_localrec_5(v_20_loop int64, v1_21_loop int64) int64 {
 	if (((v_20_loop) > (int64(0))) && ((v_20_loop) <= (int64(2147483647)))) && ((v1_21_loop) == (int64(int32(v1_21_loop)))) {
 		if (int64(1)) > (v_20_loop) {
 			return v1_21_loop
@@ -779,57 +779,57 @@ func Call_Main___gopurs_localrec_8(v_20_loop int64, v1_21_loop int64) int64 {
 		return func() int64 {
 			v_20_loop := int32(v_20_loop)
 			v1_21_loop := int32(v1_21_loop)
-		go__467072791_19_24_6:
+		go__go_19_23_4:
 			for {
 				if false {
-					continue go__467072791_19_24_6
+					continue go__go_19_23_4
 				}
 				v_20 := v_20_loop
 				_ = v_20
 				v1_21 := v1_21_loop
 				_ = v1_21
-				var __t26 int64
+				var __t24 int64
 				{
 					if (v_20) == (int32(0)) {
-						__t26 = int64(v1_21)
-						goto end_branch_26
+						__t24 = int64(v1_21)
+						goto end_branch_24
 					}
 				}
 				{
 					v_20_loop = (v_20) - (int32(1))
 					v1_21_loop = (v1_21) + (v_20)
-					continue go__467072791_19_24_6
-					__t26 = func() int64 { panic("unreachable") }()
+					continue go__go_19_23_4
+					__t24 = func() int64 { panic("unreachable") }()
 				}
-			end_branch_26:
-				return __t26
+			end_branch_24:
+				return __t24
 			}
 		}()
 	}
-go__467072791_19_24_6:
+go__go_19_23_4:
 	for {
 		if false {
-			continue go__467072791_19_24_6
+			continue go__go_19_23_4
 		}
 		var v_20 int64 = v_20_loop
 		_ = v_20
 		var v1_21 int64 = v1_21_loop
 		_ = v1_21
-		var __t26 int64
+		var __t24 int64
 		{
 			if (v_20) == (int64(0)) {
-				__t26 = v1_21
-				goto end_branch_26
+				__t24 = v1_21
+				goto end_branch_24
 			}
 		}
 		{
 			v_20_loop = gopurs_runtime.IntSub(v_20, int64(1))
 			v1_21_loop = gopurs_runtime.IntAdd(v1_21, v_20)
-			continue go__467072791_19_24_6
-			__t26 = func() int64 { panic("unreachable") }()
+			continue go__go_19_23_4
+			__t24 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_26:
-		return __t26
+	end_branch_24:
+		return __t24
 	}
 }
 

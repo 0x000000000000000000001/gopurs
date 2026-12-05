@@ -65,34 +65,34 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main___gopurs_localrec_4(acc_2_loop int64, arr_3_loop []int64) int64 {
-go__4172905617_1_0_2:
+func Call_Main___gopurs_localrec_3(acc_2_loop int64, arr_3_loop []int64) int64 {
+go__go_1_0_2:
 	for {
 		if false {
-			continue go__4172905617_1_0_2
+			continue go__go_1_0_2
 		}
 		var acc_2 int64 = acc_2_loop
 		_ = acc_2
 		var arr_3 []int64 = arr_3_loop
 		_ = arr_3
-		var __t2 int64
+		var __t1 int64
 		{
 			if (int64(len(arr_3))) == (int64(0)) {
-				__t2 = acc_2
-				goto end_branch_2
+				__t1 = acc_2
+				goto end_branch_1
 			}
 		}
 		{
 			acc_2_loop = gopurs_runtime.IntAdd(acc_2, int64(1))
 			arr_3_loop = gopurs_runtime.UnboxIntArray(gopurs_runtime.UncurriedApp3(Get_Data_Array_sliceImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(len(arr_3))), gopurs_runtime.IntArray(arr_3)))
-			continue go__4172905617_1_0_2
-			__t2 = func() int64 { panic("unreachable") }()
+			continue go__go_1_0_2
+			__t1 = func() int64 { panic("unreachable") }()
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
 }
 
 func Call_Main_length__1126613660(__eta_norm_0_0 []int64) int64 {
-	return Call_Main___gopurs_localrec_4(int64(0), __eta_norm_0_0)
+	return Call_Main___gopurs_localrec_3(int64(0), __eta_norm_0_0)
 }

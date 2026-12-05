@@ -84,10 +84,3 @@ func Call_Main_add(dict_0 *Constructor_Main_E[gopurs_runtime.Value]) gopurs_runt
 func Call_Main_three(dictE_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictE_0, "add"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictE_0, "num"), gopurs_runtime.Float(1.0)), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictE_0, "num"), gopurs_runtime.Float(2.0)))
 }
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
-}

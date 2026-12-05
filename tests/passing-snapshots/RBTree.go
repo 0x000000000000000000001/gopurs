@@ -1141,76 +1141,76 @@ end_branch_308:
 }
 
 func Call_Main_insert(x_0 int64, s_1 *Constructor_Main_T) *Constructor_Main_T {
-	var Call_local_Main_ins__3997675643_2_0_0 func(*Constructor_Main_T) *Constructor_Main_T
-	_ = Call_local_Main_ins__3997675643_2_0_0
-	Call_local_Main_ins__3997675643_2_0_0 = func(v_3 *Constructor_Main_T) *Constructor_Main_T {
-		var __t4 *Constructor_Main_T
+	var Call_local_Main_ins_2_0_0 func(*Constructor_Main_T) *Constructor_Main_T
+	_ = Call_local_Main_ins_2_0_0
+	Call_local_Main_ins_2_0_0 = func(v_3 *Constructor_Main_T) *Constructor_Main_T {
+		var __t3 *Constructor_Main_T
 		{
 			if v_3 == nil {
-				__t4 = (&Constructor_Main_T{1, uint32(3558538316), (*Constructor_Main_T)(nil), x_0, (*Constructor_Main_T)(nil)})
-				goto end_branch_4
+				__t3 = (&Constructor_Main_T{1, uint32(3558538316), (*Constructor_Main_T)(nil), x_0, (*Constructor_Main_T)(nil)})
+				goto end_branch_3
 			}
 		}
 		{
 			if v_3 != nil {
-				var __t3 *Constructor_Main_T
+				var __t2 *Constructor_Main_T
 				{
 					if (x_0) < ((v_3).V2) {
-						__t3 = Call_Main_balance((v_3).V0, Call_local_Main_ins__3997675643_2_0_0((v_3).V1), (v_3).V2, (v_3).V3)
-						goto end_branch_3
+						__t2 = Call_Main_balance((v_3).V0, Call_local_Main_ins_2_0_0((v_3).V1), (v_3).V2, (v_3).V3)
+						goto end_branch_2
 					}
 				}
 				{
-					var __t2 *Constructor_Main_T
+					var __t1 *Constructor_Main_T
 					{
 						if (x_0) > ((v_3).V2) {
-							__t2 = Call_Main_balance((v_3).V0, (v_3).V1, (v_3).V2, Call_local_Main_ins__3997675643_2_0_0((v_3).V3))
-							goto end_branch_2
+							__t1 = Call_Main_balance((v_3).V0, (v_3).V1, (v_3).V2, Call_local_Main_ins_2_0_0((v_3).V3))
+							goto end_branch_1
 						}
 					}
 					{
-						__t2 = (&Constructor_Main_T{1, (v_3).V0, (v_3).V1, (v_3).V2, (v_3).V3})
+						__t1 = (&Constructor_Main_T{1, (v_3).V0, (v_3).V1, (v_3).V2, (v_3).V3})
 					}
-				end_branch_2:
-					__t3 = __t2
+				end_branch_1:
+					__t2 = __t1
 				}
-			end_branch_3:
-				__t4 = __t3
-				goto end_branch_4
+			end_branch_2:
+				__t3 = __t2
+				goto end_branch_3
 			}
 		}
 		{
-			__t4 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
+			__t3 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
 		}
-	end_branch_4:
-		return __t4
+	end_branch_3:
+		return __t3
 	}
-	__local_var_3_5 := Call_local_Main_ins__3997675643_2_0_0(s_1)
-	_ = __local_var_3_5
-	var __t7 *Constructor_Main_T
+	__local_var_3_4 := Call_local_Main_ins_2_0_0(s_1)
+	_ = __local_var_3_4
+	var __t6 *Constructor_Main_T
 	{
-		if __local_var_3_5 != nil {
-			var __reuse_6 *Constructor_Main_T
-			if ((__local_var_3_5) != (nil)) && (((__local_var_3_5).V0) == (uint32(4250879068))) {
-				__reuse_6 = __local_var_3_5
+		if __local_var_3_4 != nil {
+			var __reuse_5 *Constructor_Main_T
+			if ((__local_var_3_4) != (nil)) && (((__local_var_3_4).V0) == (uint32(4250879068))) {
+				__reuse_5 = __local_var_3_4
 			} else {
-				__reuse_6 = (&Constructor_Main_T{1, uint32(4250879068), (__local_var_3_5).V1, (__local_var_3_5).V2, (__local_var_3_5).V3})
+				__reuse_5 = (&Constructor_Main_T{1, uint32(4250879068), (__local_var_3_4).V1, (__local_var_3_4).V2, (__local_var_3_4).V3})
 			}
-			__t7 = __reuse_6
-			goto end_branch_7
+			__t6 = __reuse_5
+			goto end_branch_6
 		}
 	}
 	{
-		if __local_var_3_5 == nil {
-			__t7 = (*Constructor_Main_T)(nil)
-			goto end_branch_7
+		if __local_var_3_4 == nil {
+			__t6 = (*Constructor_Main_T)(nil)
+			goto end_branch_6
 		}
 	}
 	{
-		__t7 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
+		__t6 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
 	}
-end_branch_7:
-	return __t7
+end_branch_6:
+	return __t6
 }
 
 func Call_Main_buildTree(v_0_loop int64, v1_1_loop *Constructor_Main_T) *Constructor_Main_T {

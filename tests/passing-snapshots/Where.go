@@ -27,38 +27,38 @@ var once_Main_test5 sync.Once
 func Get_Main_test5() gopurs_runtime.Value {
 	once_Main_test5.Do(func() {
 		cache_Main_test5 = func() gopurs_runtime.Value {
-			var Call_local_Main_g__512709115_0_0_2 func(float64) float64
-			_ = Call_local_Main_g__512709115_0_0_2
-			var Call_local_Main_f_0_2_4 func(float64) float64
-			_ = Call_local_Main_f_0_2_4
-			Call_local_Main_g__512709115_0_0_2 = func(x_1 float64) float64 {
-				return (Call_local_Main_f_0_2_4((x_1) - (1.0))) + (1.0)
+			var Call_local_Main_g_0_0_1 func(float64) float64
+			_ = Call_local_Main_g_0_0_1
+			var Call_local_Main_f_0_1_2 func(float64) float64
+			_ = Call_local_Main_f_0_1_2
+			Call_local_Main_g_0_0_1 = func(x_1 float64) float64 {
+				return (Call_local_Main_f_0_1_2((x_1) - (1.0))) + (1.0)
 			}
-			Call_local_Main_f_0_2_4 = func(v_1 float64) float64 {
-				var __t5 float64
+			Call_local_Main_f_0_1_2 = func(v_1 float64) float64 {
+				var __t4 float64
 				{
-					var __t_tag_4 uint32 = func(ordCmp_x_3 float64, ordCmp_y_3 float64) uint32 {
-						if (ordCmp_x_3) < (ordCmp_y_3) {
+					var __t_tag_3 uint32 = func(ordCmp_x_2 float64, ordCmp_y_2 float64) uint32 {
+						if (ordCmp_x_2) < (ordCmp_y_2) {
 							return uint32(1527465420)
 						}
-						if (ordCmp_x_3) == (ordCmp_y_3) {
+						if (ordCmp_x_2) == (ordCmp_y_2) {
 							return uint32(902936544)
 						}
 						return uint32(380165415)
 					}(v_1, 0.0)
-					_ = __t_tag_4
-					if uint32(__t_tag_4) == 380165415 {
-						__t5 = (Call_local_Main_g__512709115_0_0_2((v_1) / (2.0))) + (1.0)
-						goto end_branch_5
+					_ = __t_tag_3
+					if uint32(__t_tag_3) == 380165415 {
+						__t4 = (Call_local_Main_g_0_0_1((v_1) / (2.0))) + (1.0)
+						goto end_branch_4
 					}
 				}
 				{
-					__t5 = 0.0
+					__t4 = 0.0
 				}
-			end_branch_5:
-				return __t5
+			end_branch_4:
+				return __t4
 			}
-			return gopurs_runtime.Float(Call_local_Main_g__512709115_0_0_2(10.0))
+			return gopurs_runtime.Float(Call_local_Main_g_0_0_1(10.0))
 		}()
 	})
 	return cache_Main_test5
@@ -108,97 +108,56 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_test7(x_0 float64) float64 {
-	var Call_local_Main_go__512709115_1_0_0 func(float64) float64
-	_ = Call_local_Main_go__512709115_1_0_0
-	var Call_local_Main_go__go_1_1_1 func(float64) float64
-	_ = Call_local_Main_go__go_1_1_1
-	Call_local_Main_go__512709115_1_0_0 = func(v_2 float64) float64 {
-		var __t7 float64
-		{
-			var __t_tag_3 uint32 = func(ordCmp_x_2 float64, ordCmp_y_2 float64) uint32 {
-				if (ordCmp_x_2) < (ordCmp_y_2) {
-					return uint32(1527465420)
-				}
-				if (ordCmp_x_2) == (ordCmp_y_2) {
-					return uint32(902936544)
-				}
-				return uint32(380165415)
-			}((x_0)-(0.1), (v_2)*(v_2))
-			_ = __t_tag_3
-			var __t_and_6 bool = false
-			if uint32(__t_tag_3) == 1527465420 {
-				var __t_tag_5 uint32 = func(ordCmp_x_4 float64, ordCmp_y_4 float64) uint32 {
-					if (ordCmp_x_4) < (ordCmp_y_4) {
-						return uint32(1527465420)
-					}
-					if (ordCmp_x_4) == (ordCmp_y_4) {
-						return uint32(902936544)
-					}
-					return uint32(380165415)
-				}((v_2)*(v_2), (x_0)+(0.1))
-				_ = __t_tag_5
-				__t_and_6 = (uint32(__t_tag_5) == 1527465420)
-			}
-			if __t_and_6 {
-				__t7 = v_2
-				goto end_branch_7
-			}
-		}
-		{
-			__t7 = Call_local_Main_go__go_1_1_1(((v_2) + ((x_0) / (v_2))) / (2.0))
-		}
-	end_branch_7:
-		return __t7
-	}
-	Call_local_Main_go__go_1_1_1 = func(v_2_loop float64) float64 {
-	go__go_1_1_1:
+	var Call_local_Main_go__go_1_0_0 func(float64) float64 = func(v_2_loop float64) float64 {
+	go__go_1_0_0:
 		for {
 			if false {
-				continue go__go_1_1_1
+				continue go__go_1_0_0
 			}
 			var v_2 float64 = v_2_loop
 			_ = v_2
-			var __t13 float64
+			var __t6 float64
 			{
-				var __t_tag_9 uint32 = func(ordCmp_x_8 float64, ordCmp_y_8 float64) uint32 {
-					if (ordCmp_x_8) < (ordCmp_y_8) {
+				var __t_tag_2 uint32 = func(ordCmp_x_1 float64, ordCmp_y_1 float64) uint32 {
+					if (ordCmp_x_1) < (ordCmp_y_1) {
 						return uint32(1527465420)
 					}
-					if (ordCmp_x_8) == (ordCmp_y_8) {
+					if (ordCmp_x_1) == (ordCmp_y_1) {
 						return uint32(902936544)
 					}
 					return uint32(380165415)
 				}((x_0)-(0.1), (v_2)*(v_2))
-				_ = __t_tag_9
-				var __t_and_12 bool = false
-				if uint32(__t_tag_9) == 1527465420 {
-					var __t_tag_11 uint32 = func(ordCmp_x_10 float64, ordCmp_y_10 float64) uint32 {
-						if (ordCmp_x_10) < (ordCmp_y_10) {
+				_ = __t_tag_2
+				var __t_and_5 bool = false
+				if uint32(__t_tag_2) == 1527465420 {
+					var __t_tag_4 uint32 = func(ordCmp_x_3 float64, ordCmp_y_3 float64) uint32 {
+						if (ordCmp_x_3) < (ordCmp_y_3) {
 							return uint32(1527465420)
 						}
-						if (ordCmp_x_10) == (ordCmp_y_10) {
+						if (ordCmp_x_3) == (ordCmp_y_3) {
 							return uint32(902936544)
 						}
 						return uint32(380165415)
 					}((v_2)*(v_2), (x_0)+(0.1))
-					_ = __t_tag_11
-					__t_and_12 = (uint32(__t_tag_11) == 1527465420)
+					_ = __t_tag_4
+					__t_and_5 = (uint32(__t_tag_4) == 1527465420)
 				}
-				if __t_and_12 {
-					__t13 = v_2
-					goto end_branch_13
+				if __t_and_5 {
+					__t6 = v_2
+					goto end_branch_6
 				}
 			}
 			{
 				v_2_loop = ((v_2) + ((x_0) / (v_2))) / (2.0)
-				continue go__go_1_1_1
-				__t13 = func() float64 { panic("unreachable") }()
+				continue go__go_1_0_0
+				__t6 = func() float64 { panic("unreachable") }()
 			}
-		end_branch_13:
-			return __t13
+		end_branch_6:
+			return __t6
 		}
 	}
-	return Call_local_Main_go__512709115_1_0_0(x_0)
+	_ = Call_local_Main_go__go_1_0_0
+	return Call_local_Main_go__go_1_0_0(x_0)
 }
 
 func Call_Main_test4(dictPartial_0 gopurs_runtime.Value) gopurs_runtime.Value {

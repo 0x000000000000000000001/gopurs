@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 func Get_Main_null() gopurs_runtime.Value {
@@ -46,18 +45,4 @@ func Call_Main_comparing(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Valu
 	return gopurs_runtime.Func3(func(f_2 gopurs_runtime.Value, x_3 gopurs_runtime.Value, y_4 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply2(compare_1_0, gopurs_runtime.Apply(f_2, x_3), gopurs_runtime.Apply(f_2, y_4))
 	})
-}
-
-func Rebox_Main_1386611502_1209612131(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[uint32] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[uint32])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4177771502_219188042(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[bool])(unsafe.Pointer(in))
 }

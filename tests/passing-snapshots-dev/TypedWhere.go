@@ -18,7 +18,7 @@ func Get_Main_main() gopurs_runtime.Value {
 type Constructor_Main_C[T_a any] struct {
 	Rc uint32
 	V0 T_a
-	V1 *Constructor_Main_C[T_a]
+	V1 *Constructor_Main_C[gopurs_runtime.Value]
 }
 
 type Constructor_Main_N[T_a any] struct {

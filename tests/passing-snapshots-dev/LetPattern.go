@@ -317,7 +317,7 @@ type Constructor_Main_Nil[T_a any] struct {
 type Constructor_Main_Cons[T_a any] struct {
 	Rc uint32
 	V0 T_a
-	V1 *Constructor_Main_Cons[T_a]
+	V1 *Constructor_Main_Cons[gopurs_runtime.Value]
 }
 
 func Call_Main_X(x_0 int64) int64 {
@@ -325,7 +325,7 @@ func Call_Main_X(x_0 int64) int64 {
 }
 
 func Call_Main_eqList(dictEq_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_2465999344_3790796878((&Constructor_Data_Eq_Eq[*Constructor_Main_Cons[gopurs_runtime.Value]]{1, gopurs_runtime.Func2(func(xs_1 gopurs_runtime.Value, ys_2 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(xs_1 gopurs_runtime.Value, ys_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		var Call_local_Main_go__go_3_0_0 func(*Constructor_Main_Cons[gopurs_runtime.Value], *Constructor_Main_Cons[gopurs_runtime.Value], bool) bool
 		_ = Call_local_Main_go__go_3_0_0
 		Call_local_Main_go__go_3_0_0 = func(v_4 *Constructor_Main_Cons[gopurs_runtime.Value], v1_5 *Constructor_Main_Cons[gopurs_runtime.Value], v2_6 bool) bool {
@@ -349,19 +349,5 @@ func Call_Main_eqList(dictEq_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return __t1
 		}
 		return gopurs_runtime.Bool(Call_local_Main_go__go_3_0_0(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2), true))
-	})})))}
-}
-
-func Rebox_Main_2465999344_3790796878(in *Constructor_Data_Eq_Eq[*Constructor_Main_Cons[gopurs_runtime.Value]]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
+	})}))}
 }

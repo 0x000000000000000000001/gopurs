@@ -30,10 +30,3 @@ func Call_Main_foo(x_0 gopurs_runtime.Value, dictMonad_1 gopurs_runtime.Value) g
 func Call_Main_bar(dictMonad_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}), "pure"), gopurs_runtime.Float(3.0))
 }
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
-}

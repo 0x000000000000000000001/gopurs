@@ -42,9 +42,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		})))
 		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = __local_var_1_1
-		__local_var_2_2 := gopurs_runtime.Apply(func(__local_var_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(__local_var_2.FloatVal())))
-		}(gopurs_runtime.Float(0.0)), gopurs_runtime.Value{})
+		__local_var_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(0.0)), gopurs_runtime.Value{})
 		_ = __local_var_2_2
 		__local_var_3_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl(), gopurs_runtime.FloatArray([]float64{0.0, 0.0}))), gopurs_runtime.Value{})
 		_ = __local_var_3_3

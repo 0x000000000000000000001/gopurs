@@ -176,7 +176,7 @@ func Get_Main_M0__4162883579() gopurs_runtime.Value {
 
 func Get_Main_M0__203000413() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_M0__203000413(__eta_norm_1_0_box.StrVal(), gopurs_runtime.UnboxStringArray(__eta_norm_0_1_box))
+		return Call_Main_M0__203000413(__eta_norm_1_0_box.StrVal(), gopurs_runtime.BorrowStringArray(__eta_norm_0_1_box))
 	})
 }
 
@@ -212,7 +212,7 @@ func Get_Main_M2__3242620837() gopurs_runtime.Value {
 
 func Get_Main_M2__1636493957() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_M2__1636493957(gopurs_runtime.UnboxStringArray(__eta_norm_0_0_box))
+		return Call_Main_M2__1636493957(gopurs_runtime.BorrowStringArray(__eta_norm_0_0_box))
 	})
 }
 
@@ -451,7 +451,7 @@ func Get_Main_M5__2942877928() gopurs_runtime.Value {
 
 func Get_Main_M5__2842544566() gopurs_runtime.Value {
 	return gopurs_runtime.Func8(func(__eta_norm_7_0_box gopurs_runtime.Value, __eta_norm_6_1_box gopurs_runtime.Value, __eta_norm_5_2_box gopurs_runtime.Value, __eta_norm_4_3_box gopurs_runtime.Value, __eta_norm_3_4_box gopurs_runtime.Value, __eta_norm_2_5_box gopurs_runtime.Value, __eta_norm_1_unused_6_box gopurs_runtime.Value, __eta_norm_0_7_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_M5__2842544566(__eta_norm_7_0_box.IntVal, __eta_norm_6_1_box.StrVal(), gopurs_runtime.UnboxIntArray(__eta_norm_5_2_box), gopurs_runtime.UnboxStringArray(__eta_norm_4_3_box), gopurs_runtime.UnboxStringArray(__eta_norm_3_4_box), gopurs_runtime.UnboxIntArray(__eta_norm_2_5_box), UnboxRec_Main_2033327781(__eta_norm_1_unused_6_box), func() struct {
+		return Call_Main_M5__2842544566(__eta_norm_7_0_box.IntVal, __eta_norm_6_1_box.StrVal(), gopurs_runtime.UnboxIntArray(__eta_norm_5_2_box), gopurs_runtime.BorrowStringArray(__eta_norm_4_3_box), gopurs_runtime.BorrowStringArray(__eta_norm_3_4_box), gopurs_runtime.UnboxIntArray(__eta_norm_2_5_box), UnboxRec_Main_2033327781(__eta_norm_1_unused_6_box), func() struct {
 			P_nested struct {
 				P_a           string
 				P_arrayIgnore []int64
@@ -535,7 +535,7 @@ func Get_Main_M6__2005871109() gopurs_runtime.Value {
 					arr := gopurs_runtime.ArrayValues(v)
 					unboxed := make([][]string, len(arr))
 					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.UnboxStringArray(v)
+						unboxed[i] = gopurs_runtime.BorrowStringArray(v)
 					}
 					return unboxed
 				}()
@@ -1357,7 +1357,7 @@ func Get_Main_f2Test() gopurs_runtime.Value {
 					}()))
 					unboxed := make([][]string, len(arr))
 					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.UnboxStringArray(v)
+						unboxed[i] = gopurs_runtime.BorrowStringArray(v)
 					}
 					return unboxed
 				}()
@@ -1382,7 +1382,7 @@ func Get_Main_f2Test() gopurs_runtime.Value {
 					}()))
 					unboxed := make([][]string, len(arr))
 					for i, v := range arr {
-						unboxed[i] = gopurs_runtime.UnboxStringArray(v)
+						unboxed[i] = gopurs_runtime.BorrowStringArray(v)
 					}
 					return unboxed
 				}()
@@ -4577,7 +4577,7 @@ func Rebox_Main_138441832_1200068938(in *Constructor_Data_Tuple_Tuple[gopurs_run
 	}
 	out := &Constructor_Data_Tuple_Tuple[int64, []string]{}
 	out.V0 = in.V0.IntVal
-	out.V1 = gopurs_runtime.UnboxStringArray(in.V1)
+	out.V1 = gopurs_runtime.BorrowStringArray(in.V1)
 	return out
 }
 
@@ -4906,10 +4906,10 @@ func UnboxRec_Main_2033327781(orig gopurs_runtime.Value) GRec_Main_2033327781 {
 		return clone
 	}()
 	clone.P_fIgnore = gopurs_runtime.UnboxIntArray(gopurs_runtime.RecordGet(orig, "fIgnore"))
-	clone.P_fa = gopurs_runtime.UnboxStringArray(gopurs_runtime.RecordGet(orig, "fa"))
+	clone.P_fa = gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(orig, "fa"))
 	clone.P_ignore = gopurs_runtime.RecordGet(orig, "ignore").IntVal
 	clone.P_recursiveA = gopurs_runtime.UnboxReboxedStructPtrSlice(gopurs_runtime.RecordGet(orig, "recursiveA"), Rebox_Main_138441832_1200068938)
-	clone.P_zArrayA = gopurs_runtime.UnboxStringArray(gopurs_runtime.RecordGet(orig, "zArrayA"))
+	clone.P_zArrayA = gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(orig, "zArrayA"))
 	return clone
 }
 

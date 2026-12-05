@@ -5,27 +5,12 @@ import (
 	sync "sync"
 )
 
-type GRec_Main_1002279808 = struct {
-	P_lhs int64
-	P_rhs int64
-}
-
-type GRec_Main_264675791 = struct {
-	P_baz int64
-	P_qux GRec_Main_1002279808
-}
-
-type GRec_Main_3556008242 = struct {
-	P_bar GRec_Main_264675791
-	P_foo int64
-}
-
 var cache_Main_go__init gopurs_runtime.Value
 var once_Main_go__init sync.Once
 
 func Get_Main_go__init() gopurs_runtime.Value {
 	once_Main_go__init.Do(func() {
-		cache_Main_go__init = BoxRec_Main_3556008242(GRec_Main_3556008242{GRec_Main_264675791{int64(2), GRec_Main_1002279808{int64(3), int64(4)}}, int64(1)})
+		cache_Main_go__init = gopurs_runtime.RecordDict2("bar", "foo", gopurs_runtime.RecordDict2("baz", "qux", gopurs_runtime.Int(int64(2)), gopurs_runtime.RecordDict2("lhs", "rhs", gopurs_runtime.Int(int64(3)), gopurs_runtime.Int(int64(4)))), gopurs_runtime.Int(int64(1)))
 	})
 	return cache_Main_go__init
 }
@@ -35,22 +20,7 @@ var once_Main_updated sync.Once
 
 func Get_Main_updated() gopurs_runtime.Value {
 	once_Main_updated.Do(func() {
-		cache_Main_updated = BoxRec_Main_3556008242(func() GRec_Main_3556008242 {
-			clone := UnboxRec_Main_3556008242(Get_Main_go__init())
-			clone.P_foo = int64(10)
-			clone.P_bar = func() GRec_Main_264675791 {
-				clone := UnboxRec_Main_3556008242(Get_Main_go__init()).P_bar
-				clone.P_baz = int64(20)
-				clone.P_qux = func() GRec_Main_1002279808 {
-					clone := UnboxRec_Main_3556008242(Get_Main_go__init()).P_bar.P_qux
-					clone.P_lhs = int64(30)
-					clone.P_rhs = int64(40)
-					return clone
-				}()
-				return clone
-			}()
-			return clone
-		}())
+		cache_Main_updated = gopurs_runtime.RecordUpdate2(Get_Main_go__init(), "foo", gopurs_runtime.Int(int64(10)), "bar", gopurs_runtime.RecordUpdate2(gopurs_runtime.RecordGet(Get_Main_go__init(), "bar"), "baz", gopurs_runtime.Int(int64(20)), "qux", gopurs_runtime.RecordUpdate2(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_go__init(), "bar"), "qux"), "lhs", gopurs_runtime.Int(int64(30)), "rhs", gopurs_runtime.Int(int64(40)))))
 	})
 	return cache_Main_updated
 }
@@ -60,7 +30,7 @@ var once_Main_expected sync.Once
 
 func Get_Main_expected() gopurs_runtime.Value {
 	once_Main_expected.Do(func() {
-		cache_Main_expected = BoxRec_Main_3556008242(GRec_Main_3556008242{GRec_Main_264675791{int64(20), GRec_Main_1002279808{int64(30), int64(40)}}, int64(10)})
+		cache_Main_expected = gopurs_runtime.RecordDict2("bar", "foo", gopurs_runtime.RecordDict2("baz", "qux", gopurs_runtime.Int(int64(20)), gopurs_runtime.RecordDict2("lhs", "rhs", gopurs_runtime.Int(int64(30)), gopurs_runtime.Int(int64(40)))), gopurs_runtime.Int(int64(10)))
 	})
 	return cache_Main_expected
 }
@@ -81,7 +51,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if ((UnboxRec_Main_3556008242(Get_Main_updated()).P_foo) == (int64(10))) && (((UnboxRec_Main_3556008242(Get_Main_updated()).P_bar.P_baz) == (UnboxRec_Main_3556008242(Get_Main_expected()).P_bar.P_baz)) && (((UnboxRec_Main_3556008242(Get_Main_updated()).P_bar.P_qux.P_lhs) == (UnboxRec_Main_3556008242(Get_Main_expected()).P_bar.P_qux.P_lhs)) && ((UnboxRec_Main_3556008242(Get_Main_updated()).P_bar.P_qux.P_rhs) == (UnboxRec_Main_3556008242(Get_Main_expected()).P_bar.P_qux.P_rhs)))) {
+				if ((gopurs_runtime.RecordGet(Get_Main_updated(), "foo").IntVal) == (int64(10))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "baz").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "baz").IntVal)) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "lhs").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "qux"), "lhs").IntVal)) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "rhs").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "qux"), "rhs").IntVal)))) {
 					__t1 = __local_var_0_0
 					goto end_branch_1
 				}
@@ -100,69 +70,4 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_check(dictEq_0 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dictEq1_1 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dictEq2_2 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dictEq3_3 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], l_4 gopurs_runtime.Value, r_5 gopurs_runtime.Value) bool {
 	return ((gopurs_runtime.Apply2(dictEq_0.V0, gopurs_runtime.RecordGet(l_4, "foo"), gopurs_runtime.RecordGet(r_5, "foo")).IntVal) != (0)) && (((gopurs_runtime.Apply2(dictEq1_1.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "baz"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "baz")).IntVal) != (0)) && (((gopurs_runtime.Apply2(dictEq2_2.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "qux"), "lhs"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "qux"), "lhs")).IntVal) != (0)) && ((gopurs_runtime.Apply2(dictEq3_3.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_4, "bar"), "qux"), "rhs"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_5, "bar"), "qux"), "rhs")).IntVal) != (0))))
-}
-
-func UnboxRec_Main_1002279808(orig gopurs_runtime.Value) GRec_Main_1002279808 {
-	_ = orig
-	clone := struct {
-		P_lhs int64
-		P_rhs int64
-	}{}
-	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
-		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordIntFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "lhs" && recordProjection_keys.K1 == "rhs" {
-			clone.P_lhs = recordProjection_value0
-			clone.P_rhs = recordProjection_value1
-			return clone
-		}
-	}
-	clone.P_lhs = gopurs_runtime.RecordGet(orig, "lhs").IntVal
-	clone.P_rhs = gopurs_runtime.RecordGet(orig, "rhs").IntVal
-	return clone
-}
-
-func UnboxRec_Main_264675791(orig gopurs_runtime.Value) GRec_Main_264675791 {
-	_ = orig
-	clone := struct {
-		P_baz int64
-		P_qux struct {
-			P_lhs int64
-			P_rhs int64
-		}
-	}{}
-	clone.P_baz = gopurs_runtime.RecordGet(orig, "baz").IntVal
-	clone.P_qux = UnboxRec_Main_1002279808(gopurs_runtime.RecordGet(orig, "qux"))
-	return clone
-}
-
-func UnboxRec_Main_3556008242(orig gopurs_runtime.Value) GRec_Main_3556008242 {
-	_ = orig
-	clone := struct {
-		P_bar struct {
-			P_baz int64
-			P_qux struct {
-				P_lhs int64
-				P_rhs int64
-			}
-		}
-		P_foo int64
-	}{}
-	clone.P_bar = UnboxRec_Main_264675791(gopurs_runtime.RecordGet(orig, "bar"))
-	clone.P_foo = gopurs_runtime.RecordGet(orig, "foo").IntVal
-	return clone
-}
-
-func BoxRec_Main_1002279808(orig GRec_Main_1002279808) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict2("lhs", "rhs", gopurs_runtime.Int(orig.P_lhs), gopurs_runtime.Int(orig.P_rhs))
-}
-
-func BoxRec_Main_264675791(orig GRec_Main_264675791) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict2("baz", "qux", gopurs_runtime.Int(orig.P_baz), BoxRec_Main_1002279808(orig.P_qux))
-}
-
-func BoxRec_Main_3556008242(orig GRec_Main_3556008242) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict2("bar", "foo", BoxRec_Main_264675791(orig.P_bar), gopurs_runtime.Int(orig.P_foo))
 }

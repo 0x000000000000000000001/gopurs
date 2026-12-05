@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 var cache_Main_main gopurs_runtime.Value
@@ -27,11 +26,4 @@ func Get_Main_main() gopurs_runtime.Value {
 		}()
 	})
 	return cache_Main_main
-}
-
-func Rebox_Main_4177771502_3308271157(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[int64])(unsafe.Pointer(in))
 }

@@ -11,7 +11,7 @@ var once_Main_convertSB sync.Once
 
 func Get_Main_convertSB() gopurs_runtime.Value {
 	once_Main_convertSB.Do(func() {
-		cache_Main_convertSB = gopurs_runtime.Value{Type: 9, IntVal: 3639075177, UnsafePtr: unsafe.Pointer(Rebox_Main_1758696223_1198875995((&Constructor_Main_Convert[int64, string]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_convertSB = gopurs_runtime.Value{Type: 9, IntVal: 3639075177, UnsafePtr: unsafe.Pointer((&Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
 				if (v_0.IntVal) == (int64(0)) {
@@ -24,7 +24,7 @@ func Get_Main_convertSB() gopurs_runtime.Value {
 			}
 		end_branch_0:
 			return __t0
-		})})))}
+		})}))}
 	})
 	return cache_Main_convertSB
 }
@@ -57,11 +57,4 @@ func init() {
 
 func Call_Main_convert(dict_0 *Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_1758696223_1198875995(in *Constructor_Main_Convert[int64, string]) *Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
 }

@@ -41,10 +41,3 @@ func Call_Main_memptyB(dictMonoid_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Data_Monoid_mempty(dictMonoid_0)
 	})}))}
 }
-
-func Rebox_Main_1386611502_2735895690(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[bool])(unsafe.Pointer(in))
-}

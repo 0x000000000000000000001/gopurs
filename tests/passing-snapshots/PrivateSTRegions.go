@@ -1090,7 +1090,7 @@ func UnboxRec_Main_681564162(orig gopurs_runtime.Value) GRec_Main_681564162 {
 	}{}
 	clone.P_failed = (gopurs_runtime.RecordGet(orig, "failed").IntVal) != (0)
 	clone.P_next = gopurs_runtime.RecordGet(orig, "next").IntVal
-	clone.P_values = gopurs_runtime.UnboxStringArray(gopurs_runtime.RecordGet(orig, "values"))
+	clone.P_values = gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(orig, "values"))
 	return clone
 }
 

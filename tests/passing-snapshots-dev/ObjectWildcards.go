@@ -2,19 +2,10 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
 
-type GRec_Main_4284954697 = struct {
-	P_bar gopurs_runtime.Value
-	P_baz string
-	P_foo gopurs_runtime.Value
-}
-
 func Get_Main_mkRecord() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return BoxRec_Main_4284954697(Call_Main_mkRecord(v_0_box, v1_1_box))
-	})
+	return gopurs_runtime.Func2(Call_Main_mkRecord)
 }
 
 func Get_Main_getValue() gopurs_runtime.Value {
@@ -43,22 +34,10 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((gopurs_runtime.RecordGet(point_3_3, "y").FloatVal()) == (1.0)), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)).P_bar), gopurs_runtime.Value{})
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.RecordGet(Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)), "bar")), gopurs_runtime.Value{})
 	})
 }
 
-func Call_Main_mkRecord(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) GRec_Main_4284954697 {
-	return GRec_Main_4284954697{v1_1, "baz", v_0}
-}
-
-func Rebox_Main_1386611502_2735895690(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[bool])(unsafe.Pointer(in))
-}
-
-func BoxRec_Main_4284954697(orig GRec_Main_4284954697) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordDict3("bar", "baz", "foo", orig.P_bar, gopurs_runtime.Str(orig.P_baz), orig.P_foo)
+func Call_Main_mkRecord(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordDict3("bar", "baz", "foo", v1_1, gopurs_runtime.StrWithCodeUnits("baz", 3), v_0)
 }

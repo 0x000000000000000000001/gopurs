@@ -22,7 +22,5 @@ type Constructor_Main_Test1[T_a any] struct {
 
 type Constructor_Main_Test2[T_a any] struct {
 	Rc uint32
-	V0 struct {
-		P_x gopurs_runtime.Value
-	}
+	V0 gopurs_runtime.Value
 }

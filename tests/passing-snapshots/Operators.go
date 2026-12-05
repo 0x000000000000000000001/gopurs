@@ -79,7 +79,7 @@ func Get_Main_op5() gopurs_runtime.Value {
 
 func Get_Main_op5__3153226578() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(as_0_box gopurs_runtime.Value, bs_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.FloatArray(Call_Main_op5__3153226578(gopurs_runtime.UnboxFloatArray(as_0_box), gopurs_runtime.UnboxFloatArray(bs_1_box)))
+		return gopurs_runtime.FloatArray(Call_Main_op5__3153226578(gopurs_runtime.BorrowFloatArray(as_0_box), gopurs_runtime.BorrowFloatArray(bs_1_box)))
 	})
 }
 

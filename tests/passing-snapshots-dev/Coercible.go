@@ -28,23 +28,17 @@ type Constructor_Main_RoleNotReserved[T_role any] struct {
 
 type Constructor_Main_Rec3[T_a any] struct {
 	Rc uint32
-	V0 struct{}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_Rec2[T_a any, T_b any] struct {
 	Rc uint32
-	V0 struct {
-		P_f T_a
-		P_g int64
-		P_h T_b
-	}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_Rec1[T_a any] struct {
 	Rc uint32
-	V0 struct {
-		P_f T_a
-	}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_RankN4[T_z any] struct {
@@ -80,7 +74,7 @@ type Constructor_Main_MutuallyRecursiveRepresentational1[T_a any] struct {
 
 type Constructor_Main_MutuallyRecursiveRepresentational2[T_a any] struct {
 	Rc uint32
-	V0 *Constructor_Main_MutuallyRecursiveRepresentational1[T_a]
+	V0 *Constructor_Main_MutuallyRecursiveRepresentational1[gopurs_runtime.Value]
 }
 
 type Constructor_Main_MutuallyRecursivePhantom1[T_a any] struct {

@@ -400,6 +400,29 @@ func Get_Main_ConflictingIdent_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_ConflictingIdent_dollar_Dict__2795380192() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Value{Type: 9, IntVal: 1296752506, UnsafePtr: unsafe.Pointer(Rebox_Main_3638271217_2825386606(Call_Main_ConflictingIdent_dollar_Dict__2795380192(func() struct {
+			P_conflictingIdent gopurs_runtime.Value
+		} {
+			orig := x_0_box
+			_ = orig
+			clone := struct {
+				P_conflictingIdent gopurs_runtime.Value
+			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "conflictingIdent" {
+					clone.P_conflictingIdent = recordProjection_data.V0
+					return clone
+				}
+			}
+			clone.P_conflictingIdent = gopurs_runtime.RecordGet(orig, "conflictingIdent")
+			return clone
+		}())))}
+	})
+}
+
 var cache_Main_A2 gopurs_runtime.Value
 var once_Main_A2 sync.Once
 
@@ -1058,6 +1081,16 @@ func Call_Main_ConflictingIdent_dollar_Dict(x_0 struct {
 	P_conflictingIdent gopurs_runtime.Value
 }) *Constructor_Main_ConflictingIdent[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_ConflictingIdent[gopurs_runtime.Value]](func() gopurs_runtime.Value {
+		orig := x_0
+		_ = orig
+		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_6, orig.P_conflictingIdent)
+	}())
+}
+
+func Call_Main_ConflictingIdent_dollar_Dict__2795380192(x_0 struct {
+	P_conflictingIdent gopurs_runtime.Value
+}) *Constructor_Main_ConflictingIdent[string] {
+	return gopurs_runtime.CoerceToStruct[Constructor_Main_ConflictingIdent[string]](func() gopurs_runtime.Value {
 		orig := x_0
 		_ = orig
 		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_6, orig.P_conflictingIdent)

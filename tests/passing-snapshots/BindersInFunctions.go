@@ -12,7 +12,7 @@ func Get_Main_snd() gopurs_runtime.Value {
 
 func Get_Main_snd__689548512() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_snd__689548512(gopurs_runtime.UnboxFloatArray(v_0_box)))
+		return gopurs_runtime.Float(Call_Main_snd__689548512(gopurs_runtime.BorrowFloatArray(v_0_box)))
 	})
 }
 

@@ -15,9 +15,9 @@ var once_Main_testBoolean sync.Once
 
 func Get_Main_testBoolean() gopurs_runtime.Value {
 	once_Main_testBoolean.Do(func() {
-		cache_Main_testBoolean = gopurs_runtime.Value{Type: 9, IntVal: 3423238824, UnsafePtr: unsafe.Pointer(Rebox_Main_1531651672_2549914428((&Constructor_Main_Test[bool]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_testBoolean = gopurs_runtime.Value{Type: 9, IntVal: 3423238824, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return y_1
-		}), true})))}
+		}), gopurs_runtime.Bool(true)}))}
 	})
 	return cache_Main_testBoolean
 }
@@ -54,14 +54,4 @@ func Call_Main_val(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
 
 func Call_Main_fn(dict_0 *Constructor_Main_Test[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_1531651672_2549914428(in *Constructor_Main_Test[bool]) *Constructor_Main_Test[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Test[gopurs_runtime.Value]{}
-	out.V0 = in.V0
-	out.V1 = gopurs_runtime.Bool(in.V1)
-	return out
 }

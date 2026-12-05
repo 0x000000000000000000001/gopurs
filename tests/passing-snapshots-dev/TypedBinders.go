@@ -23,7 +23,7 @@ func Get_Main_State() gopurs_runtime.Value {
 
 func Get_Main_test4() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Rebox_Main_4045719060_1152654068(Call_Main_test4(Rebox_Main_1152654068_4045719060(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box)))))}
+		return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Call_Main_test4(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_0_box)))}
 	})
 }
 
@@ -90,13 +90,9 @@ var once_Main_monadState sync.Once
 
 func Get_Main_monadState() gopurs_runtime.Value {
 	once_Main_monadState.Do(func() {
-		cache_Main_monadState = gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Monad[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_monadState = gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Monad[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_applicativeState()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
-			return Get_Main_applicativeState()
-		}), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_bindState()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		}), gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_bindState()
 		})}))}
 	})
@@ -118,9 +114,7 @@ var once_Main_bindState sync.Once
 
 func Get_Main_bindState() gopurs_runtime.Value {
 	once_Main_bindState.Do(func() {
-		cache_Main_bindState = gopurs_runtime.Value{Type: 9, IntVal: 4032919565, UnsafePtr: unsafe.Pointer((&Constructor_Control_Bind_Bind[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_applyState()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_bindState = gopurs_runtime.Value{Type: 9, IntVal: 4032919565, UnsafePtr: unsafe.Pointer((&Constructor_Control_Bind_Bind[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_applyState()
 		}), gopurs_runtime.Func2(func(f_0 gopurs_runtime.Value, g_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(s_2 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -137,9 +131,7 @@ var once_Main_applyState sync.Once
 
 func Get_Main_applyState() gopurs_runtime.Value {
 	once_Main_applyState.Do(func() {
-		cache_Main_applyState = gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_functorState()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_applyState = gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_functorState()
 		}), Call_Control_Monad_ap(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadState()))}))}
 	})
@@ -151,9 +143,7 @@ var once_Main_applicativeState sync.Once
 
 func Get_Main_applicativeState() gopurs_runtime.Value {
 	once_Main_applicativeState.Do(func() {
-		cache_Main_applicativeState = gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer((&Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_applyState()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_applicativeState = gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer((&Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_applyState()
 		}), gopurs_runtime.Func(func(a_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(s_1 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -226,8 +216,8 @@ func init() {
 	gopurs_runtime.RegisterValueDict(2980279296, "Constructor_Main_MonadState", "get", "put")
 }
 
-func Call_Main_test4(v_0 *Constructor_Main_Tuple[int64, int64]) *Constructor_Main_Tuple[int64, int64] {
-	return (&Constructor_Main_Tuple[int64, int64]{1, (v_0).V1, (v_0).V0})
+func Call_Main_test4(v_0 *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
+	return (&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (v_0).V1, (v_0).V0})
 }
 
 func Call_Main_test3(n_0 int64) bool {
@@ -261,24 +251,4 @@ func Call_Main_modify(dictMonad_0 *Constructor_Control_Monad_Monad[gopurs_runtim
 			}))
 		})
 	})
-}
-
-func Rebox_Main_1152654068_4045719060(in *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[int64, int64] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[int64, int64]{}
-	out.V0 = in.V0.IntVal
-	out.V1 = in.V1.IntVal
-	return out
-}
-
-func Rebox_Main_4045719060_1152654068(in *Constructor_Main_Tuple[int64, int64]) *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Int(in.V0)
-	out.V1 = gopurs_runtime.Int(in.V1)
-	return out
 }

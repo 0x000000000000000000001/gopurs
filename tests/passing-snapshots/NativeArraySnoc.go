@@ -414,7 +414,7 @@ func Get_Main_applyAppend() gopurs_runtime.Value {
 
 func Get_Main_applyAppend__3199238329() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(append_0_box gopurs_runtime.Value, values_1_box gopurs_runtime.Value, value_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.StringArray(Call_Main_applyAppend__3199238329(append_0_box, gopurs_runtime.UnboxStringArray(values_1_box), value_2_box.StrVal()))
+		return gopurs_runtime.StringArray(Call_Main_applyAppend__3199238329(append_0_box, gopurs_runtime.BorrowStringArray(values_1_box), value_2_box.StrVal()))
 	})
 }
 
@@ -458,7 +458,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			P_expected []float64
 		}{Call_Data_Array_snoc__2031673812(gopurs_runtime.BorrowFloatArray(gopurs_runtime.RecordGet(__local_var_1_1, "numbers")), 3.75), []float64{1.25, -2.5, 3.75}}), gopurs_runtime.Value{})
 		_ = __local_var_4_5
-		__local_var_5_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{Call_Data_Array_snoc__2342910242(gopurs_runtime.UnboxStringArray(gopurs_runtime.RecordGet(__local_var_1_1, "strings")), "last"), []string{"", "λ😀", "last"}}), gopurs_runtime.Value{})
+		__local_var_5_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{Call_Data_Array_snoc__2342910242(gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(__local_var_1_1, "strings")), "last"), []string{"", "λ😀", "last"}}), gopurs_runtime.Value{})
 		_ = __local_var_5_6
 		__local_var_6_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3733099526("", struct {
 			P_actual   []bool
@@ -623,9 +623,9 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_30 := refRd_st_30.Val
 		refRd_st_30.Mu.Unlock()
 		__local_var_19_29 := refRd_val_30
-		__local_var_20_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(gopurs_runtime.Apply2(__local_var_19_29, gopurs_runtime.RecordGet(__local_var_1_1, "strings"), gopurs_runtime.StrWithCodeUnits("alias", 5))), []string{"", "λ😀", "alias"}}), gopurs_runtime.Value{})
+		__local_var_20_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(gopurs_runtime.Apply2(__local_var_19_29, gopurs_runtime.RecordGet(__local_var_1_1, "strings"), gopurs_runtime.StrWithCodeUnits("alias", 5))), []string{"", "λ😀", "alias"}}), gopurs_runtime.Value{})
 		_ = __local_var_20_31
-		__local_var_21_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(gopurs_runtime.Apply2(__local_var_19_29, gopurs_runtime.StringArray([]string{}), gopurs_runtime.StrWithCodeUnits("only", 4))), []string{"only"}}), gopurs_runtime.Value{})
+		__local_var_21_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(gopurs_runtime.Apply2(__local_var_19_29, gopurs_runtime.StringArray([]string{}), gopurs_runtime.StrWithCodeUnits("only", 4))), []string{"only"}}), gopurs_runtime.Value{})
 		_ = __local_var_21_32
 		__local_var_22_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply2(Get_Main_appendInt(), gopurs_runtime.RecordGet(__local_var_1_1, "ints"), gopurs_runtime.Int(int64(5))))
 		refRd_st_35 := gopurs_runtime.AsEffectRef(__local_var_22_33)
@@ -655,7 +655,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			return unboxed
 		}(), [][]int64{[]int64{}, []int64{int64(1), int64(2)}}}), gopurs_runtime.Value{})
 		_ = __local_var_29_42
-		__local_var_30_43 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(gopurs_runtime.RecordGet(__local_var_27_39, "strings")), []string{"", "λ😀"}}), gopurs_runtime.Value{})
+		__local_var_30_43 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___924391334("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(gopurs_runtime.RecordGet(__local_var_27_39, "strings")), []string{"", "λ😀"}}), gopurs_runtime.Value{})
 		_ = __local_var_30_43
 		__local_var_31_44 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(10)))
 		_ = __local_var_31_44
@@ -929,7 +929,7 @@ func Call_Main_applyAppend(append_0 gopurs_runtime.Value, values_1 []gopurs_runt
 }
 
 func Call_Main_applyAppend__3199238329(append_0 gopurs_runtime.Value, values_1 []string, value_2 string) []string {
-	return gopurs_runtime.UnboxStringArray(gopurs_runtime.Apply2(append_0, gopurs_runtime.StringArray(values_1), gopurs_runtime.Str(value_2)))
+	return gopurs_runtime.BorrowStringArray(gopurs_runtime.Apply2(append_0, gopurs_runtime.StringArray(values_1), gopurs_runtime.Str(value_2)))
 }
 
 func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {

@@ -214,7 +214,7 @@ func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value
 }
 
 func Call_Main_singleton__1047566281(__eta_norm_0_0 string) []string {
-	return gopurs_runtime.UnboxStringArray(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Get_Main_singletonY(), "singleton"), gopurs_runtime.Str(__eta_norm_0_0)))
+	return gopurs_runtime.BorrowStringArray(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Get_Main_singletonY(), "singleton"), gopurs_runtime.Str(__eta_norm_0_0)))
 }
 
 func Call_Main_showMyArray(dictShow_0 gopurs_runtime.Value) gopurs_runtime.Value {

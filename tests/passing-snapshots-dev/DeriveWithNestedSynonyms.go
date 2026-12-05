@@ -17,17 +17,15 @@ func Get_Main_main() gopurs_runtime.Value {
 
 type Constructor_Main_Z struct {
 	Rc uint32
-	V0 struct{}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_Y struct {
 	Rc uint32
-	V0 struct {
-		P_foo struct{}
-	}
+	V0 gopurs_runtime.Value
 }
 
 type Constructor_Main_X struct {
 	Rc uint32
-	V0 struct{}
+	V0 gopurs_runtime.Value
 }

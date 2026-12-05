@@ -96,18 +96,9 @@ func Call_Main_applySecond(dictApply_0 *Constructor_Control_Apply_Apply[gopurs_r
 }
 
 func Call_Main_applyConst(dictSemigroup_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return Get_Main_functorConst()
-	}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return Get_Main_functorConst()
 	}), gopurs_runtime.Func2(func(v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply2(Call_Data_Semigroup_go__append(gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](dictSemigroup_0)), v_1, v1_2)
 	})}))}
-}
-
-func Rebox_Main_4179793454_443971153(in *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]) *Constructor_Data_Semigroup_Semigroup[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Semigroup_Semigroup[string])(unsafe.Pointer(in))
 }

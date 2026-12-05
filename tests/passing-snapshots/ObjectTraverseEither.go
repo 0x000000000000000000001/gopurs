@@ -188,7 +188,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_8 := refRd_st_8.Val
 		refRd_st_8.Mu.Unlock()
 		__local_var_4_7 := refRd_val_8
-		__local_var_4_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(__local_var_4_7), []string{"a", "b"}}), gopurs_runtime.Value{})
+		__local_var_4_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(__local_var_4_7), []string{"a", "b"}}), gopurs_runtime.Value{})
 		_ = __local_var_4_6
 		refWr_st_10 := gopurs_runtime.AsEffectRef(__local_var_1_1)
 		refWr_st_10.Mu.Lock()
@@ -208,7 +208,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_15 := refRd_st_15.Val
 		refRd_st_15.Mu.Unlock()
 		__local_var_7_14 := refRd_val_15
-		__local_var_7_13 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(__local_var_7_14), []string{"a", "b", "c"}}), gopurs_runtime.Value{})
+		__local_var_7_13 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(__local_var_7_14), []string{"a", "b", "c"}}), gopurs_runtime.Value{})
 		_ = __local_var_7_13
 		refWr_st_17 := gopurs_runtime.AsEffectRef(__local_var_1_1)
 		refWr_st_17.Mu.Lock()
@@ -221,7 +221,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_21 := refRd_st_21.Val
 		refRd_st_21.Mu.Unlock()
 		__local_var_10_20 := refRd_val_21
-		__local_var_10_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(__local_var_10_20), []string{}}), gopurs_runtime.Value{})
+		__local_var_10_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(__local_var_10_20), []string{}}), gopurs_runtime.Value{})
 		_ = __local_var_10_19
 		__local_var_11_22 := gopurs_runtime.NewEffectRef(Call_Main_partial(__local_var_1_1, int64(10)))
 		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_1_1)
@@ -229,7 +229,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_25 := refRd_st_25.Val
 		refRd_st_25.Mu.Unlock()
 		__local_var_12_24 := refRd_val_25
-		__local_var_12_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(__local_var_12_24), []string{"capture"}}), gopurs_runtime.Value{})
+		__local_var_12_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(__local_var_12_24), []string{"capture"}}), gopurs_runtime.Value{})
 		_ = __local_var_12_23
 		refRd_st_27 := gopurs_runtime.AsEffectRef(__local_var_11_22)
 		refRd_st_27.Mu.Lock()
@@ -245,7 +245,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_32 := refRd_st_32.Val
 		refRd_st_32.Mu.Unlock()
 		__local_var_16_31 := refRd_val_32
-		__local_var_16_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.UnboxStringArray(__local_var_16_31), []string{"capture"}}), gopurs_runtime.Value{})
+		__local_var_16_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", GRec_Main_1325180814{gopurs_runtime.BorrowStringArray(__local_var_16_31), []string{"capture"}}), gopurs_runtime.Value{})
 		_ = __local_var_16_30
 		__local_var_17_33 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___1573067846("", struct {
 			P_actual   *Constructor_Data_Maybe_Just[int64]

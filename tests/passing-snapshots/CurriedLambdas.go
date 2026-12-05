@@ -468,26 +468,26 @@ func Call_Main_makeSix(count_0 int64, a_2 int64, b_3 int64, c_4 int64, d_5 int64
 }
 
 func Call_Main_makeRecursiveBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
-	var Call_local_Main_visit__3466805691_3_0_0 func(int64) int64
-	_ = Call_local_Main_visit__3466805691_3_0_0
-	Call_local_Main_visit__3466805691_3_0_0 = func(n_4 int64) int64 {
-		var __t2 int64
+	var Call_local_Main_visit_3_0_0 func(int64) int64
+	_ = Call_local_Main_visit_3_0_0
+	Call_local_Main_visit_3_0_0 = func(n_4 int64) int64 {
+		var __t1 int64
 		{
 			if (n_4) == (int64(0)) {
-				__t2 = Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), a_2)
-				goto end_branch_2
+				__t1 = Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), a_2)
+				goto end_branch_1
 			}
 		}
 		{
-			__t2 = gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_3_0_0(gopurs_runtime.IntSub(n_4, int64(1))), int64(1))
+			__t1 = gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(gopurs_runtime.IntSub(n_4, int64(1))), int64(1))
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
 	return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_3_0_0(b_4.IntVal), Call_local_Main_visit__3466805691_3_0_0(gopurs_runtime.IntAdd(b_4.IntVal, int64(1)))))
+		return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(b_4.IntVal), Call_local_Main_visit_3_0_0(gopurs_runtime.IntAdd(b_4.IntVal, int64(1)))))
 	}), func(b_4 int64) int64 {
-		return gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_3_0_0(b_4), Call_local_Main_visit__3466805691_3_0_0(gopurs_runtime.IntAdd(b_4, int64(1))))
+		return gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(b_4), Call_local_Main_visit_3_0_0(gopurs_runtime.IntAdd(b_4, int64(1))))
 	})
 }
 

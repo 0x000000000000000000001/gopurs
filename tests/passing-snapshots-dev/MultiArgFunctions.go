@@ -118,10 +118,3 @@ func Call_Main_g(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtim
 func Call_Main_f(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return Call_Main___scc_g(int64(1), __local_var_0, __local_var_1)
 }
-
-func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
-}

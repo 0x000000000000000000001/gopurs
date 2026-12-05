@@ -2,7 +2,6 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
 
 func Get_Main_collatz() gopurs_runtime.Value {
@@ -57,11 +56,4 @@ func Call_Main_collatz(n_0 int64) int64 {
 		_ = _dollar___unused_3_4
 		return gopurs_runtime.ReadSTRef(count_2_2)
 	})).IntVal
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }

@@ -19,7 +19,7 @@ func Get_Main_comparing() gopurs_runtime.Value {
 
 func Get_Main_comparing__3462002636() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(__eta_norm_2_unused_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing__3462002636(__eta_norm_2_unused_0_box, gopurs_runtime.UnboxFloatArray(__eta_norm_1_1_box), gopurs_runtime.UnboxFloatArray(__eta_norm_0_2_box))), UnsafePtr: nil}
+		return gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing__3462002636(__eta_norm_2_unused_0_box, gopurs_runtime.BorrowFloatArray(__eta_norm_1_1_box), gopurs_runtime.BorrowFloatArray(__eta_norm_0_2_box))), UnsafePtr: nil}
 	})
 }
 

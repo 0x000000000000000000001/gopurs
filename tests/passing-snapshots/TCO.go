@@ -67,44 +67,44 @@ func Get_Main_applyN__1066644181() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_6(gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_4(gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_1
 		}), int64(0), gopurs_runtime.IntAddFunc(int64(1))), gopurs_runtime.Int(int64(0))).IntVal)))
-		__local_var_1_4 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = __local_var_1_4
-		__local_var_2_5 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_9(gopurs_runtime.Func(func(x_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_1_3 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = __local_var_1_3
+		__local_var_2_4 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_6(gopurs_runtime.Func(func(x_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_3
 		}), int64(1), gopurs_runtime.IntAddFunc(int64(1))), gopurs_runtime.Int(int64(0))).IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_2_5
-		__local_var_3_9 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_12(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+		_ = __local_var_2_4
+		__local_var_3_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_8(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_4
 		}), int64(2), gopurs_runtime.IntAddFunc(int64(1))), gopurs_runtime.Int(int64(0))).IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_3_9
-		__local_var_4_13 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_15(gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
+		_ = __local_var_3_7
+		__local_var_4_10 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_10(gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_5
 		}), int64(3), gopurs_runtime.IntAddFunc(int64(1))), gopurs_runtime.Int(int64(0))).IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_4_13
-		__local_var_5_17 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_18(gopurs_runtime.Func(func(x_6 gopurs_runtime.Value) gopurs_runtime.Value {
+		_ = __local_var_4_10
+		__local_var_5_13 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply(Call_Main___gopurs_localrec_12(gopurs_runtime.Func(func(x_6 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_6
 		}), int64(4), gopurs_runtime.IntAddFunc(int64(1))), gopurs_runtime.Int(int64(0))).IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_5_17
-		nativePredicate_arg_22 := func(v1_6 int64) bool {
+		_ = __local_var_5_13
+		nativePredicate_arg_17 := func(v1_6 int64) bool {
 			return true
 		}
-		nativePredicate_arg_23 := gopurs_runtime.UncurriedApp2(Get_Data_Array_rangeImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(10000)))
-		__local_var_6_21 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(int64(len(Call_Data_Array_span__2676604243(nativePredicate_arg_22, gopurs_runtime.BorrowIntArray(nativePredicate_arg_23)).P_init)))), gopurs_runtime.Value{})
-		_ = __local_var_6_21
-		__local_var_7_24 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main___gopurs_localrec_20(gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(1))}))}))), gopurs_runtime.Value{})
-		_ = __local_var_7_24
+		nativePredicate_arg_18 := gopurs_runtime.UncurriedApp2(Get_Data_Array_rangeImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(10000)))
+		__local_var_6_16 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(int64(len(Call_Data_Array_span__2676604243(nativePredicate_arg_17, gopurs_runtime.BorrowIntArray(nativePredicate_arg_18)).P_init)))), gopurs_runtime.Value{})
+		_ = __local_var_6_16
+		__local_var_7_19 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main___gopurs_localrec_14(gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer((&Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(1))}))}))), gopurs_runtime.Value{})
+		_ = __local_var_7_19
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
 
-func Call_Main___gopurs_localrec_3(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_3_0_1:
+func Call_Main___gopurs_localrec_2(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_3_0_1:
 	for {
 		if false {
-			continue go__1633702519_3_0_1
+			continue go__go_3_0_1
 		}
 		var v_4 gopurs_runtime.Value = v_4_loop
 		_ = v_4
@@ -112,11 +112,11 @@ go__1633702519_3_0_1:
 		_ = v1_5
 		var v2_6 gopurs_runtime.Value = v2_6_loop
 		_ = v2_6
-		var __t2 gopurs_runtime.Value
+		var __t1 gopurs_runtime.Value
 		{
 			if (v1_5) <= (int64(0)) {
-				__t2 = v_4
-				goto end_branch_2
+				__t1 = v_4
+				goto end_branch_1
 			}
 		}
 		{
@@ -125,25 +125,25 @@ go__1633702519_3_0_1:
 			})
 			v1_5_loop = gopurs_runtime.IntSub(v1_5, int64(1))
 			v2_6_loop = v2_6
-			continue go__1633702519_3_0_1
-			__t2 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_3_0_1
+			__t1 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
 }
 
 func Call_Main_applyN__1066644181(__eta_norm_2_0 int64, __eta_norm_1_1 gopurs_runtime.Value, __eta_norm_0_2 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main___gopurs_localrec_3(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(Call_Main___gopurs_localrec_2(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
 		return x_4
 	}), __eta_norm_2_0, __eta_norm_1_1), gopurs_runtime.Int(__eta_norm_0_2)).IntVal
 }
 
-func Call_Main___gopurs_localrec_6(v_1_loop gopurs_runtime.Value, v1_2_loop int64, v2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_0_1_4:
+func Call_Main___gopurs_localrec_4(v_1_loop gopurs_runtime.Value, v1_2_loop int64, v2_3_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_0_1_3:
 	for {
 		if false {
-			continue go__1633702519_0_1_4
+			continue go__go_0_1_3
 		}
 		var v_1 gopurs_runtime.Value = v_1_loop
 		_ = v_1
@@ -151,11 +151,11 @@ go__1633702519_0_1_4:
 		_ = v1_2
 		var v2_3 gopurs_runtime.Value = v2_3_loop
 		_ = v2_3
-		var __t3 gopurs_runtime.Value
+		var __t2 gopurs_runtime.Value
 		{
 			if (v1_2) <= (int64(0)) {
-				__t3 = v_1
-				goto end_branch_3
+				__t2 = v_1
+				goto end_branch_2
 			}
 		}
 		{
@@ -164,19 +164,19 @@ go__1633702519_0_1_4:
 			})
 			v1_2_loop = gopurs_runtime.IntSub(v1_2, int64(1))
 			v2_3_loop = v2_3
-			continue go__1633702519_0_1_4
-			__t3 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_0_1_3
+			__t2 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_3:
-		return __t3
+	end_branch_2:
+		return __t2
 	}
 }
 
-func Call_Main___gopurs_localrec_9(v_3_loop gopurs_runtime.Value, v1_4_loop int64, v2_5_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_2_6_7:
+func Call_Main___gopurs_localrec_6(v_3_loop gopurs_runtime.Value, v1_4_loop int64, v2_5_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_2_5_5:
 	for {
 		if false {
-			continue go__1633702519_2_6_7
+			continue go__go_2_5_5
 		}
 		var v_3 gopurs_runtime.Value = v_3_loop
 		_ = v_3
@@ -184,11 +184,11 @@ go__1633702519_2_6_7:
 		_ = v1_4
 		var v2_5 gopurs_runtime.Value = v2_5_loop
 		_ = v2_5
-		var __t8 gopurs_runtime.Value
+		var __t6 gopurs_runtime.Value
 		{
 			if (v1_4) <= (int64(0)) {
-				__t8 = v_3
-				goto end_branch_8
+				__t6 = v_3
+				goto end_branch_6
 			}
 		}
 		{
@@ -197,19 +197,19 @@ go__1633702519_2_6_7:
 			})
 			v1_4_loop = gopurs_runtime.IntSub(v1_4, int64(1))
 			v2_5_loop = v2_5
-			continue go__1633702519_2_6_7
-			__t8 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_2_5_5
+			__t6 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_8:
-		return __t8
+	end_branch_6:
+		return __t6
 	}
 }
 
-func Call_Main___gopurs_localrec_12(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_3_10_10:
+func Call_Main___gopurs_localrec_8(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_3_8_7:
 	for {
 		if false {
-			continue go__1633702519_3_10_10
+			continue go__go_3_8_7
 		}
 		var v_4 gopurs_runtime.Value = v_4_loop
 		_ = v_4
@@ -217,11 +217,11 @@ go__1633702519_3_10_10:
 		_ = v1_5
 		var v2_6 gopurs_runtime.Value = v2_6_loop
 		_ = v2_6
-		var __t12 gopurs_runtime.Value
+		var __t9 gopurs_runtime.Value
 		{
 			if (v1_5) <= (int64(0)) {
-				__t12 = v_4
-				goto end_branch_12
+				__t9 = v_4
+				goto end_branch_9
 			}
 		}
 		{
@@ -230,19 +230,19 @@ go__1633702519_3_10_10:
 			})
 			v1_5_loop = gopurs_runtime.IntSub(v1_5, int64(1))
 			v2_6_loop = v2_6
-			continue go__1633702519_3_10_10
-			__t12 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_3_8_7
+			__t9 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_12:
-		return __t12
+	end_branch_9:
+		return __t9
 	}
 }
 
-func Call_Main___gopurs_localrec_15(v_5_loop gopurs_runtime.Value, v1_6_loop int64, v2_7_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_4_14_13:
+func Call_Main___gopurs_localrec_10(v_5_loop gopurs_runtime.Value, v1_6_loop int64, v2_7_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_4_11_9:
 	for {
 		if false {
-			continue go__1633702519_4_14_13
+			continue go__go_4_11_9
 		}
 		var v_5 gopurs_runtime.Value = v_5_loop
 		_ = v_5
@@ -250,11 +250,11 @@ go__1633702519_4_14_13:
 		_ = v1_6
 		var v2_7 gopurs_runtime.Value = v2_7_loop
 		_ = v2_7
-		var __t16 gopurs_runtime.Value
+		var __t12 gopurs_runtime.Value
 		{
 			if (v1_6) <= (int64(0)) {
-				__t16 = v_5
-				goto end_branch_16
+				__t12 = v_5
+				goto end_branch_12
 			}
 		}
 		{
@@ -263,19 +263,19 @@ go__1633702519_4_14_13:
 			})
 			v1_6_loop = gopurs_runtime.IntSub(v1_6, int64(1))
 			v2_7_loop = v2_7
-			continue go__1633702519_4_14_13
-			__t16 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_4_11_9
+			__t12 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_16:
-		return __t16
+	end_branch_12:
+		return __t12
 	}
 }
 
-func Call_Main___gopurs_localrec_18(v_6_loop gopurs_runtime.Value, v1_7_loop int64, v2_8_loop gopurs_runtime.Value) gopurs_runtime.Value {
-go__1633702519_5_18_16:
+func Call_Main___gopurs_localrec_12(v_6_loop gopurs_runtime.Value, v1_7_loop int64, v2_8_loop gopurs_runtime.Value) gopurs_runtime.Value {
+go__go_5_14_11:
 	for {
 		if false {
-			continue go__1633702519_5_18_16
+			continue go__go_5_14_11
 		}
 		var v_6 gopurs_runtime.Value = v_6_loop
 		_ = v_6
@@ -283,11 +283,11 @@ go__1633702519_5_18_16:
 		_ = v1_7
 		var v2_8 gopurs_runtime.Value = v2_8_loop
 		_ = v2_8
-		var __t20 gopurs_runtime.Value
+		var __t15 gopurs_runtime.Value
 		{
 			if (v1_7) <= (int64(0)) {
-				__t20 = v_6
-				goto end_branch_20
+				__t15 = v_6
+				goto end_branch_15
 			}
 		}
 		{
@@ -296,53 +296,53 @@ go__1633702519_5_18_16:
 			})
 			v1_7_loop = gopurs_runtime.IntSub(v1_7, int64(1))
 			v2_8_loop = v2_8
-			continue go__1633702519_5_18_16
-			__t20 = func() gopurs_runtime.Value { panic("unreachable") }()
+			continue go__go_5_14_11
+			__t15 = func() gopurs_runtime.Value { panic("unreachable") }()
 		}
-	end_branch_20:
-		return __t20
+	end_branch_15:
+		return __t15
 	}
 }
 
-func Call_Main___gopurs_localrec_20(v_8_loop gopurs_runtime.Value) int64 {
-go__go_7_25_19:
+func Call_Main___gopurs_localrec_14(v_8_loop gopurs_runtime.Value) int64 {
+go__go_7_20_13:
 	for {
 		if false {
-			continue go__go_7_25_19
+			continue go__go_7_20_13
 		}
 		var v_8 gopurs_runtime.Value = v_8_loop
 		_ = v_8
-		var __t27 int64
+		var __t22 int64
 		{
 			if v_8.Type == 9 && v_8.IntVal == 525585346 {
-				var __t26 gopurs_runtime.Value
+				var __t21 gopurs_runtime.Value
 				{
 					if ((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal) < (int64(10000)) {
-						__t26 = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer(Rebox_Main_2795810992_4008603408((&Constructor_Control_Monad_Rec_Class_Loop[int64, int64]{1, gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal, int64(1))})))}
-						goto end_branch_26
+						__t21 = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer(Rebox_Main_2795810992_4008603408((&Constructor_Control_Monad_Rec_Class_Loop[int64, int64]{1, gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal, int64(1))})))}
+						goto end_branch_21
 					}
 				}
 				{
-					__t26 = gopurs_runtime.Value{Type: 9, IntVal: 60402430, UnsafePtr: unsafe.Pointer(Rebox_Main_1462327052_3603546092((&Constructor_Control_Monad_Rec_Class_Done[int64, int64]{1, int64(42)})))}
+					__t21 = gopurs_runtime.Value{Type: 9, IntVal: 60402430, UnsafePtr: unsafe.Pointer(Rebox_Main_1462327052_3603546092((&Constructor_Control_Monad_Rec_Class_Done[int64, int64]{1, int64(42)})))}
 				}
-			end_branch_26:
-				v_8_loop = __t26
-				continue go__go_7_25_19
-				__t27 = func() int64 { panic("unreachable") }()
-				goto end_branch_27
+			end_branch_21:
+				v_8_loop = __t21
+				continue go__go_7_20_13
+				__t22 = func() int64 { panic("unreachable") }()
+				goto end_branch_22
 			}
 		}
 		{
 			if v_8.Type == 9 && v_8.IntVal == 60402430 {
-				__t27 = (*Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal
-				goto end_branch_27
+				__t22 = (*Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal
+				goto end_branch_22
 			}
 		}
 		{
-			__t27 = gopurs_runtime.Fail[int64]("Failed pattern match")
+			__t22 = gopurs_runtime.Fail[int64]("Failed pattern match")
 		}
-	end_branch_27:
-		return __t27
+	end_branch_22:
+		return __t22
 	}
 }
 

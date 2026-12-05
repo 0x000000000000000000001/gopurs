@@ -891,47 +891,47 @@ func Call_Main_runTwice(depth_0 int64, seed_1 int64) int64 {
 }
 
 func Call_Main_runRecursiveBody(depth_0 int64, seed_1 int64) int64 {
-	var Call_local_Main_visit__3466805691_2_0_0 func(int64) int64
-	_ = Call_local_Main_visit__3466805691_2_0_0
-	Call_local_Main_visit__3466805691_2_0_0 = func(n_3 int64) int64 {
-		var __t2 int64
+	var Call_local_Main_visit_2_0_0 func(int64) int64
+	_ = Call_local_Main_visit_2_0_0
+	Call_local_Main_visit_2_0_0 = func(n_3 int64) int64 {
+		var __t1 int64
 		{
 			if (n_3) == (int64(0)) {
-				__t2 = seed_1
-				goto end_branch_2
+				__t1 = seed_1
+				goto end_branch_1
 			}
 		}
 		{
-			__t2 = gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_2_0_0(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
+			__t1 = gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_0(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
-	return gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_2_0_0(depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_0(depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(seed_1)
 	})), Get_Data_Unit_unit()).IntVal)
 }
 
 func Call_Main_runRecursiveBinding(depth_0 int64, seed_1 int64) int64 {
-	var Call_local_Main_visit__3466805691_2_0_2 func(int64) int64
-	_ = Call_local_Main_visit__3466805691_2_0_2
-	Call_local_Main_visit__3466805691_2_0_2 = func(n_3 int64) int64 {
-		var __t2 int64
+	var Call_local_Main_visit_2_0_1 func(int64) int64
+	_ = Call_local_Main_visit_2_0_1
+	Call_local_Main_visit_2_0_1 = func(n_3 int64) int64 {
+		var __t1 int64
 		{
 			if (n_3) == (int64(0)) {
-				__t2 = gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_4 gopurs_runtime.Value) gopurs_runtime.Value {
+				__t1 = gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_4 gopurs_runtime.Value) gopurs_runtime.Value {
 					return gopurs_runtime.Int(seed_1)
 				})), Get_Data_Unit_unit()).IntVal
-				goto end_branch_2
+				goto end_branch_1
 			}
 		}
 		{
-			__t2 = gopurs_runtime.IntAdd(Call_local_Main_visit__3466805691_2_0_2(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
+			__t1 = gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_1(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
 		}
-	end_branch_2:
-		return __t2
+	end_branch_1:
+		return __t1
 	}
-	return Call_local_Main_visit__3466805691_2_0_2(depth_0)
+	return Call_local_Main_visit_2_0_1(depth_0)
 }
 
 func Call_Main_runOverwriteTotal(depth_0 int64, seed_1 int64) int64 {
