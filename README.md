@@ -45,7 +45,7 @@ gopurs --main Main -o app && ./app       # Release build (default)
 gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
 ```
 
-Upstream `purs`/`iris` stays untouched for IDE/LSP ([`purescript-language-server`](https://github.com/nwolverson/purescript-language-server)).
+Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
 
 <details>
 <summary>Pin a version, download manually, or use Nix / npm</summary>
@@ -144,6 +144,20 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 | Look up CLI flags, `--watch`, `-o`, or env vars | [CLI reference](docs/cli.md) |
 | Check limitations or diagnose an error | [Limitations](docs/limitations.md) · [Troubleshooting & FAQ](docs/troubleshooting.md) |
 | Understand the compiler internals | [Architecture overview](docs/architecture-overview.md) · [All docs](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/README.md) |
+
+## Editor and LSP
+
+`gopurs` does not replace your editor's LSP. Keep using [`purescript-language-server`](https://github.com/nwolverson/purescript-language-server) (`purs ide`) or `purescript-analyzer` (`iris`) in VS Code, Cursor, Neovim, Emacs, Helix, or Zed.
+
+- **Go-only FFI projects (no `.js` files):** set `"purescript.codegenTargets": ["corefn"]` in your editor's LSP settings (for example `.vscode/settings.json`). This stops `purs ide` from requiring `.js` FFI modules; `gopurs` ignores upstream non-TAST `corefn.json` files automatically so both tools coexist cleanly in `output/`.
+- **Build loop while editing:** run `gopurs --dev --watch --main Main -o app` in a terminal, or wire `gopurs` directly as your LSP build command (`gopurs` emits `purs`-compatible `--json-errors` diagnostics):
+
+```json
+{
+  "purescript.codegenTargets": ["corefn"],
+  "purescript.buildCommand": "gopurs --dev --json-errors --main Main -o app"
+}
+```
 
 ## Development
 

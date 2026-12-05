@@ -133,8 +133,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
           Array.filter (\w -> not (Set.member w.code censorSet)) res.warnings
       liftEffect do
         if config.jsonErrors then
-          when (not (Array.null filteredWarnings)) $
-            Host.printLine (Mu.diagnosticsToPursJson filteredWarnings [])
+          Host.printLine (Mu.diagnosticsToPursJson filteredWarnings [])
         else
           for_ filteredWarnings \w -> Host.printErrLine (Mu.formatDiagnosticText w)
       when (config.strictWarnings && not (Array.null filteredWarnings)) $

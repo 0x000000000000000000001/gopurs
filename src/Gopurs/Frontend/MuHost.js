@@ -78,12 +78,29 @@ export const mkdirAll = (p) => () => {
 
 export const fileExists = (p) => () => fs.existsSync(p);
 
+function isTastCorefnFile(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    if (!raw.includes('"dataDecls"') && !raw.includes('"classDecls"') && !raw.includes('"typeTable"')) {
+      return false;
+    }
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+      (Array.isArray(parsed.dataDecls) || Array.isArray(parsed.classDecls) || Array.isArray(parsed.typeTable))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const hasCorefnOutput = (outputDir) => () => {
   try {
+    if (fs.existsSync(path.join(outputDir, ".mu-cache"))) return false;
     for (const ent of fs.readdirSync(outputDir, { withFileTypes: true })) {
       if (!ent.isDirectory()) continue;
       if (ent.name.startsWith(".") || ent.name === "gopurs_runtime" || ent.name === "purescript" || ent.name === "main") continue;
-      if (fs.existsSync(path.join(outputDir, ent.name, "corefn.json"))) return true;
+      if (isTastCorefnFile(path.join(outputDir, ent.name, "corefn.json"))) return true;
     }
     return false;
   } catch {

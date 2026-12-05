@@ -83,8 +83,10 @@ do not change gopurs output behavior and are not part of the supported interface
 2. If `--spago`, `--spago-test`, or `--sources` is passed, `gopurs` runs the
    embedded `mu` frontend directly in memory.
 3. Otherwise, if `spago.yaml` exists in the current directory and `output/` does
-   not contain legacy `output/*/corefn.json` files, autonomous `--spago` mode is
-   selected automatically.
+   not contain external typed TAST `output/*/corefn.json` files (or already has
+   `output/.mu-cache`), autonomous `--spago` mode is selected automatically.
+   Upstream `corefn.json` files written by `purs ide` / `purescript-language-server`
+   are ignored automatically so IDE/LSP coexists cleanly in `output/`.
    - When `spago.lock` exists, `gopurs` reads the exact workspace and transitive
      dependency graph from `spago.lock` (plus any local `path:` overrides in
      `spago.yaml`) without invoking the `spago` CLI.
