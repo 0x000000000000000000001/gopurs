@@ -89,4 +89,4 @@ transparently. See [array-roundtrip.md](array-roundtrip.md).
 
 Relevant checks include `tools/go-imports.test.mjs`,
 `tools/native-ffi.test.mjs` and the code-generation fixtures described in
-[testing.md](testing.md).
+[testing.md](../testing.md).

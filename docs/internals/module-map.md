@@ -246,4 +246,4 @@ Update a module row when its declaration, path or imports change. Add or
 remove rows with the corresponding source changes, then run the documentation
 checker. Foreign companions and dynamically loaded resources are not
 PureScript import edges; consult the [FFI contracts](runtime-ffi-contracts.md)
-and [development guide](development.md) before removing them.
+and [development guide](../development.md) before removing them.

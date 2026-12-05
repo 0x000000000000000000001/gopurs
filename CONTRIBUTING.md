@@ -52,10 +52,10 @@ corresponding snapshots and explain the intended difference.
 
 ## Vocabulary and module map
 
-- [docs/naming.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/naming.md) is the normative glossary: one concept, one
+- [docs/internals/naming.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/naming.md) is the normative glossary: one concept, one
   word. Phases are verbs, data are nouns, proofs are adjectives. Read it before
   naming a module, a function or a field.
-- [docs/module-map.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/module-map.md) is the source of truth for module
+- [docs/internals/module-map.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/module-map.md) is the source of truth for module
   responsibilities, target phases and allowed dependencies. Add or update the
   matching row in the same commit as a module change.
 - The target phases are **Driver**, **Prepare**, **Rewrite**, **Emit**,
@@ -74,8 +74,8 @@ corresponding snapshots and explain the intended difference.
 - Follow the style of the surrounding module and keep responsibilities in the
   phase described by the module map.
 - Keep public documentation in English. Historical campaign notes may use their
-  original language. Use the vocabulary from `docs/naming.md` in normative
-  documents and link to `docs/module-map.md` instead of duplicating the module
+  original language. Use the vocabulary from `docs/internals/naming.md` in normative
+  documents and link to `docs/internals/module-map.md` instead of duplicating the module
   list.
 - Do not commit generated output, caches, benchmark workspaces, logs or
   platform binaries.

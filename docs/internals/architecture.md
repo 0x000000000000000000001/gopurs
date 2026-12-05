@@ -2,10 +2,10 @@
 
 This guide is for changes to the compiler: it explains which phase owns each
 decision, where its type information comes from, and which guarantees later
-phases rely on. It follows [Driver](../src/Gopurs/Driver.purs), entered through
-[Main](../src/Main.purs).
+phases rely on. It follows [Driver](../../src/Gopurs/Driver.purs), entered through
+[Main](../../src/Main.purs).
 
-Read the [overview](architecture-overview.md) first for the complete flow. Use
+Read the [overview](../architecture-overview.md) first for the complete flow. Use
 the [module map](module-map.md) to locate source files and direct dependencies,
 and [naming](naming.md) for terminology.
 
@@ -269,9 +269,9 @@ primitive semantics, asynchronous work and companion implementations.
 | `altbak.pub` | Reference generated-program benchmarks and historical baselines. |
 | Go toolchain | Compiles and runs the generated application after gopurs finishes. |
 
-Use [development.md](development.md) for the checkout layout and library ports,
-[bootstrap.md](bootstrap.md) for compiler hosts, [testing.md](testing.md) for
-validation commands and [benchmark-protocol.md](benchmark-protocol.md) for
+Use [development.md](../development.md) for the checkout layout and library ports,
+[bootstrap.md](../bootstrap.md) for compiler hosts, [testing.md](../testing.md) for
+validation commands and [benchmark-protocol.md](../benchmark-protocol.md) for
 measurement boundaries. Foreign companions, runtime embedding, package file
 lists and dynamically selected test fixtures remain uses even when they have
 no PureScript import edge.

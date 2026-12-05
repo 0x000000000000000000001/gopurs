@@ -1,7 +1,7 @@
 # Packed string payloads
 
 Boxed strings do not need a separate allocation for their Go string header.
-[`runtime/runtime.go`](../runtime/runtime.go) stores the byte length and data
+[`runtime/runtime.go`](../../runtime/runtime.go) stores the byte length and data
 pointer directly in the tagged `Value` container for `TypeString`. Runtime and
 FFI code must use the shared accessors so they respect this layout:
 
@@ -35,12 +35,12 @@ func StrValue(v Value) string {
 
 Runtime changes must also regenerate `src/Gopurs/Runtime/Source.go` and
 `Source.js` using `npm run build:runtime`. The generated sources are checked by
-[embed-runtime.test.mjs](../tools/embed-runtime.test.mjs).
+[embed-runtime.test.mjs](../../tools/embed-runtime.test.mjs).
 
 ## Validation
 
-[ffi-generics.test.mjs](../tools/ffi-generics.test.mjs) checks the generic bridge,
+[ffi-generics.test.mjs](../../tools/ffi-generics.test.mjs) checks the generic bridge,
 including its allocation contract. Library regression runs should include
 `argonaut-core`, `foreign`, `foreign-object`, `node-buffer` and `strings-extra`.
-Performance comparisons use the [benchmark protocol](benchmark-protocol.md)
+Performance comparisons use the [benchmark protocol](../benchmark-protocol.md)
 and the official altbak baselines.

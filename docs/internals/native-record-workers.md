@@ -90,7 +90,7 @@ carrying a closed record, including dynamic calls and retained results.
 Use the typed PureScript fork in PATH when running `bin/test`. The native
 bootstrap discovers that fork itself. Runtime benchmarking, separate from tests,
 uses the generated caller/producer pipeline with an unchanged scalar oracle.
-See the [benchmark protocol](benchmark-protocol.md) for comparisons against
+See the [benchmark protocol](../benchmark-protocol.md) for comparisons against
 the official altbak baselines.
 
 Projection applies only to proven read-only parameters. Whole-row returns,

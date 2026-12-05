@@ -10,7 +10,7 @@ validation retain their existing semantics.
 
 ## Array/Either traversal
 
-[ArrayTraverse](../src/Gopurs/ArrayTraverse.purs) recognizes qualified indexed
+[ArrayTraverse](../../src/Gopurs/ArrayTraverse.purs) recognizes qualified indexed
 traversals with the standard Array and Either dictionaries. It replaces the
 intermediate mapped-result array and repeated reconstruction with one private
 output buffer. Two supplied arguments create a reusable binary worker, three
@@ -30,7 +30,7 @@ itself returns a native result.
 
 ## Immediate applications
 
-[ImmediateApplications](../src/Gopurs/ImmediateApplications.purs) reduces a
+[ImmediateApplications](../../src/Gopurs/ImmediateApplications.purs) reduces a
 known unary lambda application after function/thunk fusion and before ownership
 analysis and tail-call optimization. It can move an application into a `Let`
 or branches only when every result permits eliminating that application.
@@ -53,7 +53,7 @@ Callback effects and divergence stay deferred until invocation.
 
 ## Native Maybe, Either and Tuple results
 
-[TypedExprs](../src/Gopurs/TypedExprs.purs) can preserve a `TypeStructValue`
+[TypedExprs](../../src/Gopurs/TypedExprs.purs) can preserve a `TypeStructValue`
 when the expected representation is boxed but its ADT identity matches the
 recognized native result. An annotation alone then does not force an
 intermediate `Value` wrapper.
@@ -83,6 +83,6 @@ The tests execute generated Go against explicit oracles, covering callback and
 argument order, calls after failure, first-error priority, untouched inputs,
 independent buffers, partial applications, lexical capture, effect timing,
 rejected shapes, native fields and dynamic boundaries. Real application
-performance comparisons follow the [benchmark protocol](benchmark-protocol.md).
+performance comparisons follow the [benchmark protocol](../benchmark-protocol.md).
 These rules still consume the existing JSON tree; they are not a byte-stream
 decoder and do not alter the typed `tcorefn` contract.

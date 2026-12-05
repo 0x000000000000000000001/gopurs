@@ -9,7 +9,7 @@ representations, optimize calls and loops, and generate adapters for ordinary
 Go foreign functions.
 
 Read this for the overall flow. When changing the compiler, use the
-[architecture reference](architecture.md) and [module map](module-map.md).
+[architecture reference](internals/architecture.md) and [module map](internals/module-map.md).
 
 ## Terminology
 
@@ -26,7 +26,7 @@ a generated Go function, while a **job** is a unit of parallel compiler work.
 A **host** runs the compiler (native Go or JS); the
 **runtime** (`gopurs_runtime`) supports the generated Go application.
 
-The [module map](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/module-map.md)
+The [module map](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/module-map.md)
 lists every module's current name, source path, and direct dependencies.
 
 ## Hosts and driver
@@ -95,7 +95,7 @@ For interoperability with external tools:
    and invokes `go build` when `-o` / `--build` is specified.
 
 The exact pass order and metadata provenance are documented in
-[architecture.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/architecture.md).
+[architecture.md](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/architecture.md).
 
 ## Generated output
 

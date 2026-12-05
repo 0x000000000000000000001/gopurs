@@ -1,6 +1,6 @@
 # Native signed-32-bit loops
 
-[`Gopurs.Int32Loops`](../src/Gopurs/Int32Loops.purs) keeps eligible loop variables
+[`Gopurs.Int32Loops`](../../src/Gopurs/Int32Loops.purs) keeps eligible loop variables
 and their iteration operations in Go `int32`, avoiding repeated sign extension
 inside the loop. These variables, called slots in the implementation, carry
 values from one iteration to the next. Public function, wrapper and FFI
@@ -48,5 +48,5 @@ The tool tests compile and execute generated before/after Go under the race
 detector against a JavaScript oracle. Cases cover overflow, wide entry and exit
 values, zero iterations, branches, simultaneous updates, effectful operand
 order, and rejected AST forms. Performance measurements follow the
-[benchmark protocol](benchmark-protocol.md); old scratch binaries and timings
+[benchmark protocol](../benchmark-protocol.md); old scratch binaries and timings
 are not the current implementation contract.

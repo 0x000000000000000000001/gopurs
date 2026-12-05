@@ -264,7 +264,7 @@ remain intact, and snapshots are still checked strictly.
 
 Fresh fixture workspaces are independent of `-c`. That option rebuilds the
 compiler; it does not clear global caches. The backend's own reuse and
-invalidation rules are described in [build-cache.md](build-cache.md).
+invalidation rules are described in [build-cache.md](internals/build-cache.md).
 
 ## Library tests
 

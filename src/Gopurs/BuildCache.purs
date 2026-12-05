@@ -1,4 +1,4 @@
--- | Versioned storage protocol; see docs/build-cache.md. The driver supplies
+-- | Versioned storage protocol; see docs/internals/build-cache.md. The driver supplies
 -- | complete input recipes and private staging outputs through Driver.Cache.
 module Gopurs.BuildCache
   ( exchange

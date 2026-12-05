@@ -76,4 +76,4 @@ Documentation is written in English and describes current behavior. Update
 source paths, commands, anchors and the module map when their implementation
 changes. Keep dated experiments and completed development plans in Git history
 rather than presenting them as current contracts. Link new guides from the
-[documentation index](README.md) and run `npm run check:docs`.
+[documentation index](../README.md) and run `npm run check:docs`.

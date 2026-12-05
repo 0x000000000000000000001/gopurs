@@ -2,7 +2,7 @@
 
 This reference is for maintainers changing the runtime, generated value
 representations or the compiler's own foreign implementations. For application
-FFI, start with [Writing Go FFI](ffi-idiomatic.md).
+FFI, start with [Writing Go FFI](../ffi-idiomatic.md).
 
 Two kinds of Go code appear here. The **runtime** accompanies each generated
 application and stores values, invokes functions and tracks unfinished work.
@@ -155,7 +155,7 @@ boxing. These companions retain some legacy effect conventions: a final
 `_ any` parameter keeps an operation delayed, and a `String -> Effect Unit`
 callback becomes `func(string) func()`. The returned function runs the effect.
 New application FFI can use the ordinary signatures in the
-[Go FFI guide](ffi-idiomatic.md#choose-the-purescript-contract-first).
+[Go FFI guide](../ffi-idiomatic.md#choose-the-purescript-contract-first).
 `GoImports.concatStringArrays` is generic to preserve element representation.
 
 For pointer-returning workers, the bridge reuses an argument's wrapper when
@@ -170,7 +170,7 @@ share parser and representation policy.
 
 ## Verification
 
-After [building the compiler](bootstrap.md), select the suites for the contract
+After [building the compiler](../bootstrap.md), select the suites for the contract
 you changed:
 
 | Tests | What they verify |
@@ -194,4 +194,4 @@ node --test tools/native-ffi.test.mjs tools/embed-runtime.test.mjs \
 
 `native-go-code.test.mjs` additionally checks the compiled scanner with a
 bounded stack using `GOPURS_NATIVE_OUTPUT` from a retained bootstrap.
-See [testing.md](testing.md) for setup and command selection.
+See [testing.md](../testing.md) for setup and command selection.

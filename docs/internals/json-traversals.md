@@ -77,5 +77,5 @@ node --test tools/array-traverse-either.test.mjs tools/object-traverse-either.te
 bin/test NativeTraverseCallback ArrayTraverseEither ObjectTraverseEither
 ```
 
-For performance measurements, use the [benchmark protocol](benchmark-protocol.md)
+For performance measurements, use the [benchmark protocol](../benchmark-protocol.md)
 and official altbak baselines.

@@ -13,7 +13,7 @@ const usage = () => {
   console.error(`Usage: node tools/check-docs.mjs [options] [files...]
 
 Checks relative links and heading anchors, every package.json "files" entry,
-and that docs/module-map.md has exactly one row per src/**/*.purs module.
+and that docs/internals/module-map.md has exactly one row per src/**/*.purs module.
 
 Options:
   --root <dir>     Repository root to inspect (default: this checkout).
@@ -197,8 +197,8 @@ const checkPackageFiles = (root, sourceOnly) => {
 };
 
 const readModuleMap = (root) => {
-  const path = join(root, "docs/module-map.md");
-  if (!existsSync(path)) return { rows: [], errors: ["docs/module-map.md: missing"] };
+  const path = join(root, "docs/internals/module-map.md");
+  if (!existsSync(path)) return { rows: [], errors: ["docs/internals/module-map.md: missing"] };
   const rows = [];
   const errors = [];
   for (const [index, line] of readFileSync(path, "utf8").split("\n").entries()) {
@@ -206,7 +206,7 @@ const readModuleMap = (root) => {
     if (!match) continue;
     rows.push({ name: match[1], path: match[2], phase: match[3], line: index + 1 });
   }
-  if (rows.length === 0) errors.push("docs/module-map.md: no module rows found");
+  if (rows.length === 0) errors.push("docs/internals/module-map.md: no module rows found");
   return { rows, errors };
 };
 
@@ -233,23 +233,25 @@ const checkModuleMap = (root) => {
   const modules = sourceModules(root);
   const seen = new Set();
   for (const row of rows) {
-    if (seen.has(row.name)) errors.push(`docs/module-map.md:${row.line}: duplicate module ${row.name}`);
+    if (seen.has(row.name)) errors.push(`docs/internals/module-map.md:${row.line}: duplicate module ${row.name}`);
     seen.add(row.name);
     if (!modules.has(row.name)) {
-      errors.push(`docs/module-map.md:${row.line}: ${row.name} is not a module under src/`);
+      errors.push(`docs/internals/module-map.md:${row.line}: ${row.name} is not a module under src/`);
       continue;
     }
     const actual = modules.get(row.name);
     if (actual !== row.path) {
-      errors.push(`docs/module-map.md:${row.line}: ${row.name} declares ${row.path}, actual file is ${actual}`);
+      errors.push(
+        `docs/internals/module-map.md:${row.line}: ${row.name} declares ${row.path}, actual file is ${actual}`,
+      );
     }
   }
   for (const [name, path] of modules) {
-    if (!seen.has(name)) errors.push(`docs/module-map.md: missing row for ${name} (${path})`);
+    if (!seen.has(name)) errors.push(`docs/internals/module-map.md: missing row for ${name} (${path})`);
   }
   const expected = modules.size;
   if (rows.length !== expected) {
-    errors.push(`docs/module-map.md: ${rows.length} rows for ${expected} modules`);
+    errors.push(`docs/internals/module-map.md: ${rows.length} rows for ${expected} modules`);
   }
   return { errors, checked: rows.length };
 };

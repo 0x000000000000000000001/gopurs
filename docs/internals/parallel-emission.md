@@ -4,7 +4,7 @@ Go emission translates prepared modules into Go declarations. It can work on
 several modules together and overlap with PBO optimization, while keeping the
 same publication order and dependency visibility as sequential compilation.
 This page explains the scheduling and cleanup guarantees for changes to the
-driver; the [CLI reference](cli.md) covers user controls.
+driver; the [CLI reference](../cli.md) covers user controls.
 
 `GOPURS_EMIT_JOBS` selects the maximum number of modules emitted together
 (default 8; set 1 for sequential emission).
@@ -71,7 +71,7 @@ barriers, producer overlap, backpressure, ordered signature snapshots, failure
 propagation and low-level draining. Managed-scope tests include producer and
 emission failures with workers blocked on unconsumed results.
 
-Native checks are in [emission-native_test.go](../tools/emission-native_test.go).
+Native checks are in [emission-native_test.go](../../tools/emission-native_test.go).
 Follow its header instructions to run against a retained bootstrap under the
 Go race detector. For output comparisons and performance measurements, use the
-[benchmark protocol](benchmark-protocol.md).
+[benchmark protocol](../benchmark-protocol.md).

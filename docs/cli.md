@@ -199,7 +199,7 @@ gopurs --force --main Main -o app
 gopurs --from-corefn --main Main
 ```
 
-See the [cache guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/build-cache.md)
+See the [cache guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/build-cache.md)
 for cache layout and concurrent builds, and the
 [compatibility policy](publication-scope.md) for stability commitments.
 

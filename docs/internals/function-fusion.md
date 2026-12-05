@@ -5,7 +5,7 @@ number of times. For the recognized shape below, gopurs can replace the
 recursive chain of functions with one closure holding the count and calling
 a loop worker.
 
-[`Gopurs.FunctionFusion`](../src/Gopurs/FunctionFusion.purs) performs this
+[`Gopurs.FunctionFusion`](../../src/Gopurs/FunctionFusion.purs) performs this
 transformation after PBO and thunk fusion, before ownership analysis and
 tail-call optimization.
 

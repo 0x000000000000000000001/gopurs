@@ -81,8 +81,8 @@ stopwatch:
 
 - [Release benchmark runner](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-benchmark.md),
   including cold/warm cache policy, output comparison and result reporting.
-- [Parallel emission](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/parallel-emission.md)
-  and [parallel preparation](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/parallel-preparation.md).
+- [Parallel emission](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/parallel-emission.md)
+  and [parallel preparation](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/parallel-preparation.md).
 - The altbak refresh record linked above, including the raw JSON and campaign
   scripts.
 

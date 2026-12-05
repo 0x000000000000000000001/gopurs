@@ -80,7 +80,7 @@ test("checks every package.json files entry", t => {
   write("package.json", JSON.stringify({ files: ["README.md", "missing.md"] }));
   write("README.md", "# Root\n");
   write("src/Test.purs", "module Test where\n");
-  write("docs/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("Test"));
+  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("Test"));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /files entry does not exist: missing\.md/);
@@ -91,7 +91,7 @@ test("source-only accepts an unbuilt checkout while the default requires the bun
   write("package.json", JSON.stringify({ files: ["README.md", "bin/gopurs.js"] }));
   write("README.md", "# Root\n");
   write("src/Test.purs", "module Test where\n");
-  write("docs/module-map.md", "# Map\n\n" + moduleRow("Test"));
+  write("docs/internals/module-map.md", "# Map\n\n" + moduleRow("Test"));
 
   const unbuilt = run();
   assert.equal(unbuilt.status, 1);
@@ -114,7 +114,7 @@ test("source-only still requires packaged sources and checked-in generated files
   write("package.json", JSON.stringify({ files: ["README.md", "bin/gopurs.js", "bin/gopurs", "tools/ffi_gen.wasm"] }));
   write("README.md", "# Root\n");
   write("src/Test.purs", "module Test where\n");
-  write("docs/module-map.md", "# Map\n\n" + moduleRow("Test"));
+  write("docs/internals/module-map.md", "# Map\n\n" + moduleRow("Test"));
   const result = run("--source-only");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /files entry does not exist: bin\/gopurs\n/);
@@ -128,7 +128,7 @@ test("source-only still checks links and complete module-map coverage", t => {
   write("README.md", "# Root\n\n[missing](docs/missing.md)\n");
   write("src/A.purs", "module A where\n");
   write("src/B.purs", "module B where\n");
-  write("docs/module-map.md", "# Map\n\n" + moduleRow("A"));
+  write("docs/internals/module-map.md", "# Map\n\n" + moduleRow("A"));
   const result = run("--source-only");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /missing target docs\/missing\.md/);
@@ -141,7 +141,7 @@ test("requires one module-map row per source module", t => {
   write("README.md", "# Root\n");
   write("src/A.purs", "module A where\n");
   write("src/B.purs", "module B where\n");
-  write("docs/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A"));
+  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A"));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /missing row for B \(src\/B\.purs\)/);
@@ -152,7 +152,7 @@ test("rejects a module-map path that does not match the source file", t => {
   write("package.json", JSON.stringify({ files: ["README.md"] }));
   write("README.md", "# Root\n");
   write("src/A.purs", "module A where\n");
-  write("docs/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A", "src/Wrong.purs"));
+  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A", "src/Wrong.purs"));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /declares src\/Wrong\.purs, actual file is src\/A\.purs/);

@@ -14,7 +14,7 @@ Run from the application directory with its typed PureScript compiler and
 Spago on `PATH`. If `spago.yaml` configures gopurs as its backend, `spago build`
 invokes it automatically. Otherwise invoke gopurs after the frontend build,
 using the same entry and FFI options on each run. See the
-[quickstart](quickstart.md).
+[quickstart](../quickstart.md).
 
 Caching is enabled by default. To force a complete backend computation:
 
@@ -53,7 +53,7 @@ declaration-edge, import and initialization checks pass. Otherwise the complete
 planner recomputes the layout. Output migration uses the ownership journal;
 external files, `go.mod`, `go.sum` and the stable lock are preserved.
 
-[`Driver.Prepare.Persistent`](../src/Gopurs/Driver/Prepare/Persistent.purs)
+[`Driver.Prepare.Persistent`](../../src/Gopurs/Driver/Prepare/Persistent.purs)
 can reuse a committed compact preparation proof for a single admissible literal
 edit. It checks compiler/options context, directives, the committed snapshot,
 source inventory, interface/body-read constraints and projection integrity.
@@ -88,7 +88,7 @@ a conflicting external output produces an error.
 
 Pipeline pass times may overlap. Backend timing excludes Spago, startup and
 `go build`; measure the complete workflow separately when assessing iteration
-time. Follow the [benchmark protocol](benchmark-protocol.md).
+time. Follow the [benchmark protocol](../benchmark-protocol.md).
 
 ## Recovery and maintenance
 
@@ -124,12 +124,12 @@ through their reasons and reuse counters.
 
 | Component | Responsibility |
 | --- | --- |
-| [BuildCache.purs](../src/Gopurs/BuildCache.purs) | String-based storage and session FFI |
-| [Driver.Cache](../src/Gopurs/Driver/Cache.purs) | Driver adapter, semantic options and session lifetime |
-| [tools/build-cache](../tools/build-cache/) | Keys, validation, frozen inputs, locking, objects, packages and publication |
-| [Cache.Modules](../src/Gopurs/Cache/Modules.purs) | Typed module reuse decisions and canonical restoration |
-| [Cache.Wire](../src/Gopurs/Cache/Wire.purs) | Portable encoders and decoders for typed compiler artifacts |
-| [Driver.Prepare.Persistent](../src/Gopurs/Driver/Prepare/Persistent.purs) | Durable preparation proofs and projection reuse |
+| [BuildCache.purs](../../src/Gopurs/BuildCache.purs) | String-based storage and session FFI |
+| [Driver.Cache](../../src/Gopurs/Driver/Cache.purs) | Driver adapter, semantic options and session lifetime |
+| [tools/build-cache](../../tools/build-cache/) | Keys, validation, frozen inputs, locking, objects, packages and publication |
+| [Cache.Modules](../../src/Gopurs/Cache/Modules.purs) | Typed module reuse decisions and canonical restoration |
+| [Cache.Wire](../../src/Gopurs/Cache/Wire.purs) | Portable encoders and decoders for typed compiler artifacts |
+| [Driver.Prepare.Persistent](../../src/Gopurs/Driver/Prepare/Persistent.purs) | Durable preparation proofs and projection reuse |
 
 Native Go calls the storage package directly. JavaScript uses
 `tools/build-cache.mjs`, compiling the Go helper on first use and caching it by
@@ -317,6 +317,6 @@ output on identical TAST and execute the resulting programs. Persistent
 preparation tests enforce proof invalidation and full-preparation fallbacks.
 `GOPURS_TEST_RUST=1` adds Rust where supported;
 `GOPURS_TEST_KEEP_WORKSPACE=1` retains diagnostic workspaces. See
-[testing](testing.md) for selecting a suitable validation scope.
+[testing](../testing.md) for selecting a suitable validation scope.
 
 </details>

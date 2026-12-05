@@ -41,12 +41,12 @@ changing that part of the implementation.
 
 | Area | Reference |
 | --- | --- |
-| Pipeline and code locations | [Architecture](architecture.md), [module map](module-map.md), [naming](naming.md) |
-| Caching and scheduling | [Build cache](build-cache.md), [parallel preparation](parallel-preparation.md), [parallel emission](parallel-emission.md) |
-| Go output and runtime boundary | [Go AST/printer](go-ast-printer.md), [runtime/FFI contracts](runtime-ffi-contracts.md), [closure lifetime](runtime-closures.md) |
-| Loops and allocation | [ADT reuse](adt-reuse.md), [array round-trips](array-roundtrip.md), [function fusion](function-fusion.md), [Int32 loops](int32-loops.md) |
-| JSON | [Decoders](json-decoder-optimizations.md), [record plans](json-record-plans.md), [traversals](json-traversals.md) |
-| Representations | [Record workers](native-record-workers.md), [shared containers](shared-container-layouts.md), [packed strings](packed-strings.md) |
+| Pipeline and code locations | [Architecture](internals/architecture.md), [module map](internals/module-map.md), [naming](internals/naming.md) |
+| Caching and scheduling | [Build cache](internals/build-cache.md), [parallel preparation](internals/parallel-preparation.md), [parallel emission](internals/parallel-emission.md) |
+| Go output and runtime boundary | [Go AST/printer](internals/go-ast-printer.md), [runtime/FFI contracts](internals/runtime-ffi-contracts.md), [closure lifetime](internals/runtime-closures.md) |
+| Loops and allocation | [ADT reuse](internals/adt-reuse.md), [array round-trips](internals/array-roundtrip.md), [function fusion](internals/function-fusion.md), [Int32 loops](internals/int32-loops.md) |
+| JSON | [Decoders](internals/json-decoder-optimizations.md), [record plans](internals/json-record-plans.md), [traversals](internals/json-traversals.md) |
+| Representations | [Record workers](internals/native-record-workers.md), [shared containers](internals/shared-container-layouts.md), [packed strings](internals/packed-strings.md) |
 
 ## Historical records
 
