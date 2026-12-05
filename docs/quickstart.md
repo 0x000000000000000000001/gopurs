@@ -14,7 +14,9 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 Only two tools are needed:
 
-- **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)).
+- **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)) — used by `gopurs`
+  (`go build`) to compile the generated Go code and FFI into a standalone
+  native executable (no Go installation is needed to run the built binary).
 - **`gopurs`** (single standalone native binary — embeds the
   [mu](https://github.com/0x000000000000000000001/mu) PureScript frontend,
   [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),

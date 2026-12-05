@@ -5,19 +5,22 @@
 <h1 align="center">🐹<br>gopurs</h1>
 
 <p align="center">
-  Compile PureScript directly to <strong>native Go executables</strong>.<br>
-  <strong>Near-C speed</strong> at runtime, <strong>faster than <code>purs → JS</code></strong> to build, in a <strong>single autonomous binary</strong>.
+  Compile PureScript to <strong>Go</strong> and <strong>native executables</strong>.<br>
+
+<p align="center">
+  <strong>Near-C speed</strong> at runtime, <strong>blazing-fast</strong> compilation builds, from a <strong>single binary</strong>.
 </p>
 
 <p align="center">
-  <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Zero <a href="https://github.com/purefunctor/purescript-iris"><code>iris</code></a> · Only Go required</strong>
+  <strong>Zero Node.js · Zero <a href="https://github.com/purescript/purescript"><code>purs</code></a> · Just <code>go</code> to compile</strong>
 </p>
 
 ---
 
-Embeds the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
-[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen in one **self-hosted executable**.
-Targets **Linux amd64**, **Linux arm64**, and **macOS arm64** · Requires **Go 1.27+**.
+`gopurs` is a **self-hosted binary** embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
+[`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen.
+It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
+Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
 ## Quick start
 
