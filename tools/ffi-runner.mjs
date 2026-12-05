@@ -25,17 +25,52 @@ function dispatch(content, prefix, sourcePrefix) {
   return response.json + (["--share-record-shapes", "--optimize-generated-source"].includes(prefix) ? "" : "\n");
 }
 
-async function initWasm(onFailure) {
+const WASM_RECYCLE_BYTES = 256 * 1024 * 1024;
+const WASM_RECYCLE_CALLS = 64;
+
+let wasmModule = null;
+let activeGo = null;
+let activeMem = null;
+let activeCalls = 0;
+
+function releaseActiveWasm() {
+  if (!activeGo) return;
+  activeGo.exited = true;
+  if (activeGo._scheduledTimeouts) {
+    for (const timeout of activeGo._scheduledTimeouts.values()) clearTimeout(timeout);
+    activeGo._scheduledTimeouts.clear();
+  }
+  activeGo._inst = null;
+  activeGo.mem = null;
+  activeGo._values = null;
+  activeGo._ids = null;
+  activeGo = null;
+  activeMem = null;
+  activeCalls = 0;
+}
+
+async function ensureWasm(onFailure, forceReset = false) {
+  if (!wasmModule) {
+    const wasmBuffer = readFileSync(new URL("./ffi_gen.wasm", import.meta.url));
+    wasmModule = await WebAssembly.compile(wasmBuffer);
+  }
+  const overBudget = activeMem && activeMem.buffer.byteLength >= WASM_RECYCLE_BYTES;
+  if (!forceReset && activeGo && !activeGo.exited && activeCalls < WASM_RECYCLE_CALLS && !overBudget) {
+    return;
+  }
+  releaseActiveWasm();
   const go = new globalThis.Go();
-  const wasmBuffer = readFileSync(new URL("./ffi_gen.wasm", import.meta.url));
-  const result = await WebAssembly.instantiate(wasmBuffer, go.importObject);
+  const instance = await WebAssembly.instantiate(wasmModule, go.importObject);
+  activeGo = go;
+  activeMem = instance.exports.mem;
+  activeCalls = 0;
   // The Go main registers parseFFI, then waits for calls indefinitely.
   // Observe startup failures without waiting for the runtime to finish.
-  go.run(result.instance).catch(onFailure);
+  go.run(instance).catch(onFailure);
 }
 
 async function runCli() {
-  await initWasm(fail);
+  await ensureWasm(fail);
   const content = readFileSync(0, "utf8");
   const output = dispatch(content, process.argv[2], process.argv[3]);
   process.stdout.write(output, () => process.exit(0));
@@ -47,15 +82,25 @@ async function runWorker() {
     Atomics.store(ctrl, 0, code);
     Atomics.notify(ctrl, 0, 1);
   };
+  const onFatal = (error) => {
+    releaseActiveWasm();
+    port.postMessage({ error: error?.message || String(error) });
+    signal(2);
+  };
   try {
-    await initWasm((error) => {
-      port.postMessage({ error: error?.message || String(error) });
-      signal(2);
-    });
-    port.on("message", ({ content, prefix, sourcePrefix }) => {
+    await ensureWasm(onFatal);
+    port.on("message", async ({ content, prefix, sourcePrefix }) => {
       try {
-        port.postMessage({ ok: dispatch(content, prefix, sourcePrefix) });
+        const isWholeProgram = prefix === "--package-source" || prefix === "--bind-source";
+        await ensureWasm(onFatal, isWholeProgram && activeCalls > 0);
+        const ok = dispatch(content, prefix, sourcePrefix);
+        activeCalls += 1;
+        if (isWholeProgram || (activeMem && activeMem.buffer.byteLength >= WASM_RECYCLE_BYTES)) {
+          releaseActiveWasm();
+        }
+        port.postMessage({ ok });
       } catch (error) {
+        releaseActiveWasm();
         port.postMessage({ error: error?.message || String(error) });
       }
       signal(1);

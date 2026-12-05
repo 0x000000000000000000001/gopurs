@@ -319,10 +319,16 @@ recognizeFilter mbMetadata mod name value = do
   let lambda = abstractions value
   input <- single lambda.args
   loop <- localLoop lambda.body
-  guard (loop.signature.args == [ ty, ty ] && loop.signature.result == ty)
+  { filter: flt, initial } <- recognizeFilterLoop shape name loop
+  guard (isLocal input initial)
+  pure flt
+
+recognizeFilterLoop :: Shape -> Ident -> Loop -> Maybe { filter :: Filter, initial :: NeutralExpr }
+recognizeFilterLoop shape name loop = do
+  guard (loop.signature.args == [ shape.ty, shape.ty ] && loop.signature.result == shape.ty)
   Tuple item acc <- two loop.args
   Tuple initial seed <- two loop.initial
-  guard (isLocal input initial && emptyList shape seed)
+  guard (emptyList shape seed)
   branches <- listCases shape item loop.body
   guard (isLocal acc branches.empty)
   branch <- case strip branches.cons of
@@ -337,7 +343,7 @@ recognizeFilter mbMetadata mod name value = do
   guard (field shape item 0 head && isLocal acc tail)
   predicate <- scalar (\expr -> if field shape item 0 expr then Just (integer 0) else Nothing) branch.predicate
   guard (predicate.ty == Boolean)
-  pure { shape, name, item, predicate: branch.predicate }
+  pure { filter: { shape, name, item, predicate: branch.predicate }, initial }
 
 recognizeMapper :: Maybe CodegenMetadata -> BackendModule -> Ident -> NeutralExpr -> Maybe Mapper
 recognizeMapper mbMetadata mod name value = do
@@ -348,10 +354,16 @@ recognizeMapper mbMetadata mod name value = do
   let lambda = abstractions value
   input <- single lambda.args
   loop <- localLoop lambda.body
-  guard (loop.signature.args == [ ty, ty ] && loop.signature.result == ty)
+  { mapper: mp, initial } <- recognizeMapperLoop shape name loop
+  guard (isLocal input initial)
+  pure mp
+
+recognizeMapperLoop :: Shape -> Ident -> Loop -> Maybe { mapper :: Mapper, initial :: NeutralExpr }
+recognizeMapperLoop shape name loop = do
+  guard (loop.signature.args == [ shape.ty, shape.ty ] && loop.signature.result == shape.ty)
   Tuple item acc <- two loop.args
   Tuple initial seed <- two loop.initial
-  guard (isLocal input initial && emptyList shape seed)
+  guard (emptyList shape seed)
   branches <- listCases shape item loop.body
   guard (isLocal acc branches.empty)
   Tuple nextTail nextAcc <- selfCall loop branches.cons >>= two
@@ -359,7 +371,7 @@ recognizeMapper mbMetadata mod name value = do
   guard (field shape item 1 nextTail && isLocal acc tail)
   probe <- scalar (\expr -> if field shape item 0 expr then Just (integer 0) else Nothing) mappedHead
   guard (probe.ty == Int)
-  pure { shape, name, item, transform: mappedHead }
+  pure { mapper: { shape, name, item, transform: mappedHead }, initial }
 
 -- | Pure total scalar expressions over Int/Boolean. No arbitrary calls,
 -- | effects, callbacks, partial matches, division, or zero-divisor modulo.
@@ -413,7 +425,7 @@ fuseLocalPipeline ctx inScope base original = do
     _ -> Nothing
   guard (isEvaluatedInt inScope args.seed)
   -- Peel zero or more local filter/map wrappers around the range producer loop.
-  { producerExpr, stages } <- peelLocalStages ctx folder.shape 0 args.input
+  { producerExpr, stages } <- peelLocalStages ctx folder.shape Map.empty 0 args.input
   loop <- localLoop producerExpr
   guard (loop.signature.args == [ Int, folder.shape.ty ] && loop.signature.result == folder.shape.ty)
   Tuple counter acc <- two loop.args
@@ -487,23 +499,67 @@ data LocalStage
   = LocalFilter Filter
   | LocalMap Mapper
 
-peelLocalStages :: FusionCtx -> Shape -> Int -> NeutralExpr -> Maybe { producerExpr :: NeutralExpr, stages :: Array LocalStage }
-peelLocalStages ctx shape depth expr = do
+type LetRecBindings = Map.Map Ref { level :: Level, bindings :: NEA.NonEmptyArray (Tuple Ident NeutralExpr), def :: NeutralExpr }
+
+collectLetRecs :: LetRecBindings -> NeutralExpr -> { letRecs :: LetRecBindings, body :: NeutralExpr }
+collectLetRecs acc expr = case strip expr of
+  LetRec level bindings body
+    | all (not <<< Array.null <<< _.args <<< abstractions <<< snd) bindings ->
+        let
+          next = foldl
+            (\m (Tuple ident def) -> Map.insert (Tuple (Just ident) level) { level, bindings, def } m)
+            acc
+            (NEA.toArray bindings)
+        in
+          collectLetRecs next body
+  _ -> { letRecs: acc, body: expr }
+
+loopFromLetRec :: Ident -> { level :: Level, bindings :: NEA.NonEmptyArray (Tuple Ident NeutralExpr), def :: NeutralExpr } -> Array NeutralExpr -> Maybe Loop
+loopFromLetRec name info entryArgs = do
+  signature <- arrow <$> annotation info.def
+  let lambda = abstractions info.def
+  pure { level: info.level, name, args: lambda.args, body: lambda.body, initial: entryArgs, signature }
+
+peelLocalStages :: FusionCtx -> Shape -> LetRecBindings -> Int -> NeutralExpr -> Maybe { producerExpr :: NeutralExpr, stages :: Array LocalStage }
+peelLocalStages ctx shape outerLetRecs depth expr = do
   guard (depth <= 4)
-  let app = application expr
+  let
+    { letRecs, body } = collectLetRecs outerLetRecs expr
+    app = application body
   case global ctx.current app.head of
     Just name -> case Map.lookup name ctx.filters of
       Just flt | flt.shape.ty == shape.ty -> do
         inner <- single app.args
-        rest <- peelLocalStages ctx shape (depth + 1) inner
+        rest <- peelLocalStages ctx shape letRecs (depth + 1) inner
         pure (rest { stages = Array.snoc rest.stages (LocalFilter flt) })
       _ -> case Map.lookup name ctx.mappers of
         Just mp | mp.shape.ty == shape.ty -> do
           inner <- single app.args
-          rest <- peelLocalStages ctx shape (depth + 1) inner
+          rest <- peelLocalStages ctx shape letRecs (depth + 1) inner
           pure (rest { stages = Array.snoc rest.stages (LocalMap mp) })
         _ -> Just { producerExpr: expr, stages: [] }
-    Nothing -> Just { producerExpr: expr, stages: [] }
+    Nothing -> case strip app.head of
+      Local (Just name) level ->
+        let
+          ref = Tuple (Just name) level
+        in
+          case Map.lookup ref letRecs of
+            Just info ->
+              let
+                remaining = Map.delete ref letRecs
+              in
+                case loopFromLetRec name info app.args >>= recognizeFilterLoop shape name of
+                  Just { filter: flt, initial } -> do
+                    rest <- peelLocalStages ctx shape remaining (depth + 1) initial
+                    pure (rest { stages = Array.snoc rest.stages (LocalFilter flt) })
+                  Nothing -> case loopFromLetRec name info app.args >>= recognizeMapperLoop shape name of
+                    Just { mapper: mp, initial } -> do
+                      rest <- peelLocalStages ctx shape remaining (depth + 1) initial
+                      pure (rest { stages = Array.snoc rest.stages (LocalMap mp) })
+                    Nothing ->
+                      Just { producerExpr: NeutralExpr (LetRec info.level info.bindings body), stages: [] }
+            Nothing -> Just { producerExpr: expr, stages: [] }
+      _ -> Just { producerExpr: expr, stages: [] }
 
 applyLocalStages :: NeutralExpr -> Array LocalStage -> Maybe { elemExpr :: NeutralExpr, predicateOpt :: Maybe NeutralExpr }
 applyLocalStages initialElem stages =

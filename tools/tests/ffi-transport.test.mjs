@@ -92,3 +92,13 @@ test('complete-program runner failures preserve diagnostics and remove temporary
         }
     `, true);
 });
+
+test('persistent WASM worker recycles instances cleanly across call budget boundaries', async t => {
+    await runTransport(t, `
+        const source = 'package p\\nimport r "gopurs/output/gopurs_runtime"\\nvar v = r.RecordDict2("a", "b", r.Int(1), r.Int(2))\\n';
+        for (let i = 0; i < 70; i++) {
+            const result = api.shareRecordShapesImpl('recycle')(source)();
+            assert.match(result, /r\\.RecordShape2\\(GopursRecordKeys_/);
+        }
+    `);
+});

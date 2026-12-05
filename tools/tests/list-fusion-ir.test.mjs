@@ -207,3 +207,59 @@ test('each fusion has distinct local levels beyond all binders in its containing
     assert.equal(new Set(levels).size, 6);
     assert.ok(levels.every(level => level > 3));
 });
+
+test('fusion recognizes PBO-inlined and floated LetRec filter stages', () => {
+    const module = 'FusionProbe';
+    const list = new C.ADT(`${module}.Chain`, [module, 'Chain'], [int]);
+    const generic = new C.ADT(`${module}.Chain`, [module, 'Chain'], [new C.TypeVar('a')]);
+    const callbackType = new C.Func([int, int], int);
+    const folderType = new C.Func([callbackType, int, list], int);
+    const traversalType = new C.Func([list, list], list);
+    const producerType = new C.Func([int, list], list);
+    const ctor = (name, ...fields) => typed(list, expression(new S.CtorSaturated(
+        qualified(module, name), C.SumType.value, 'Chain', name,
+        fields.map((value, index) => new Tuple(`value${index}`, value)))));
+    const field = (input, index) => typed(index === 0 ? int : list, expression(new S.Accessor(input,
+        new S.GetCtorField(qualified(module, 'Link'), C.SumType.value, 'Chain', 'Link', `value${index}`, index))));
+    const tag = (name, input) => typed(bool, expression(new S.PrimOp(new S.Op1(new S.OpIsTag(qualified(module, name)), input))));
+    const cases = (ty, input, yes, no) => typed(ty, expression(new S.Branch([
+        new S.Pair(tag('End', input), yes), new S.Pair(tag('Link', input), no),
+    ], expression(new S.Fail('incomplete')))));
+    const add = variable('Data.Semiring', 'intAdd');
+    const acc = local('acc', 1, int), src = local('source', 2, list);
+    const fold = lambda(folderType, [['ignored', 0], ['acc', 1], ['source', 2]],
+        cases(int, src, acc, apply(int, variable(module, 'reduce'), add,
+            number(S.OpAdd.value, acc, field(src, 0)), field(src, 1))));
+    const current = local('current', 3, int), built = local('built', 4, list), descend = local('descend', 2, producerType);
+    const producerDef = lambda(producerType, [['current', 3], ['built', 4]],
+        branch(list, order(S.OpLt.value, current, integer(1)), built,
+            apply(list, descend, number(S.OpSubtract.value, current, integer(1)), ctor('Link', current, built))));
+    const item = local('item', 6, list), gathered = local('gathered', 7, list), select = local('select', 5, traversalType);
+    const pred = order(S.OpEq.value, number(S.OpMod.value, field(item, 0), integer(5)), integer(3));
+    const filterDef = lambda(traversalType, [['item', 6], ['gathered', 7]],
+        cases(list, item, gathered, branch(list, pred,
+            apply(list, select, field(item, 1), ctor('Link', field(item, 0), gathered)),
+            apply(list, select, field(item, 1), gathered))));
+    const floated = typed(list, expression(new S.LetRec(2, [new Tuple('descend', producerDef)],
+        typed(list, expression(new S.LetRec(5, [new Tuple('select', filterDef)],
+            apply(list, select, apply(list, descend, local('n', 0, int), ctor('End')), ctor('End'))))))));
+    const pipeline = apply(int, variable(module, 'reduce'), add, integer(0), floated);
+    const mod = {
+        name: module,
+        bindings: [
+            { recursive: true, bindings: [new Tuple('reduce', fold)] },
+            { recursive: false, bindings: [new Tuple('consume', lambda(new C.Func([int], int), [['n', 0]], pipeline))] },
+        ],
+        dataDecls: [{ name: 'Chain', vars: ['a'], constructors: [
+            { name: 'End', fields: [] }, { name: 'Link', fields: [new C.TypeVar('a'), generic] },
+        ] }],
+        classDecls: [], dataTypes: emptyMap, foreign: emptyMap, implementations: emptyMap,
+        directives: emptyMap, comments: [], imports: emptySet, exports: emptySet, reExports: emptySet,
+    };
+    const result = optimize(mod);
+    const body = result.bindings[1].bindings[0].value1;
+    assert.notDeepEqual(body, mod.bindings[1].bindings[0].value1, 'floated LetRec filter + producer must fuse into one scalar loop');
+    const loops = [];
+    inspect(body, node => { if (node instanceof S.LetRec) loops.push(node); });
+    assert.equal(loops.length, 1);
+});

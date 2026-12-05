@@ -199,10 +199,13 @@ async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
     if (useNativeHost) {
       await runStage("generate-go", join(root, "bin/gopurs"), ["--main", "Main"], { cwd: workspace, env: generateEnv });
     } else {
+      const nodeHeapFlag = /--max-old-space-size(?:=|\s)/.test(generateEnv.NODE_OPTIONS ?? "")
+        ? []
+        : ["--max-old-space-size=4096"];
       await runStage(
         "generate-go",
         process.execPath,
-        ["--stack-size=65536", join(root, "bin/gopurs.js"), "--main", "Main"],
+        [...nodeHeapFlag, "--stack-size=65536", join(root, "bin/gopurs.js"), "--main", "Main"],
         { cwd: workspace, env: generateEnv },
       );
     }
