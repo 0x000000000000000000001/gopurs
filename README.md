@@ -8,7 +8,7 @@
   Compile PureScript to <strong>Go</strong> and <strong>native executables</strong>.<br>
 
 <p align="center">
-  <strong>Near-C speed</strong> at runtime, <strong>blazing-fast</strong> compilation builds, from a <strong>single binary</strong>.
+  <strong>Near-C speed</strong> at runtime, <strong>blazing-fast</strong> compilation builds, from a <strong>single binary</strong>.<br>The PureScript DX you've been dreaming of.
 </p>
 
 <p align="center">
