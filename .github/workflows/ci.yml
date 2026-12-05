@@ -111,6 +111,8 @@ jobs:
 
       - name: Install the pinned Nix runner
         uses: DeterminateSystems/determinate-nix-action@v3.5.2
+        with:
+          diagnostic-endpoint: ""
 
       # Cache only the exported runtime closure of the pinned TAST frontend.
       # Never archive /nix itself (installer state can contain credentials),
@@ -334,6 +336,8 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Install the pinned Nix runner
         uses: DeterminateSystems/determinate-nix-action@v3.5.2
+        with:
+          diagnostic-endpoint: ""
       - name: Build JS modules and run architecture-sensitive arm64 tests
         env:
           GOWORK: off
@@ -395,6 +399,8 @@ jobs:
       - name: Install the pinned Nix runner
         timeout-minutes: 10
         uses: DeterminateSystems/determinate-nix-action@v3.5.2
+        with:
+          diagnostic-endpoint: ""
       - name: Select the exact tested compiler
         timeout-minutes: 3
         run: |

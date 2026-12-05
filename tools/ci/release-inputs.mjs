@@ -34,6 +34,11 @@ const artifactNames = (target) => [
   "candidate-" + target,
   ...[0, 1, 2, 3].map((shard) => "fixtures-" + target + "-" + shard),
 ];
+const unexpandedMatrixNames = new Set([
+  "build and test (${{ matrix.target }})",
+  "fixtures (${{ matrix.target }}, shard ${{ matrix.shard }})",
+  "qualify and attest (${{ matrix.target }})",
+]);
 const producerName = (target, index) =>
   index === 0 ? "build and test (" + target + ")" : "fixtures (" + target + ", shard " + (index - 1) + ")";
 const timestamp = (value) => {
@@ -53,35 +58,38 @@ function validateContext(context) {
   assert.ok(targets.includes(context.target));
 }
 
+function isNeverExecutedJob(job) {
+  return (
+    job.status === "completed" &&
+    (job.conclusion === "skipped" || job.conclusion === "cancelled") &&
+    job.runner_id == null &&
+    job.runner_name == null &&
+    Array.isArray(job.steps) &&
+    job.steps.length === 0
+  );
+}
+
+export function isSupersededMatrixPlaceholder(job, currentAttempt) {
+  return unexpandedMatrixNames.has(job.name) && job.run_attempt < Number(id(currentAttempt)) && isNeverExecutedJob(job);
+}
+
 function copiedExecution(job, previous) {
+  if (job.status === "completed" && job.conclusion === "skipped") {
+    assert.ok(job.runner_id == null && job.runner_name == null, "Skipped job must not carry runner identity");
+    assert.ok(Array.isArray(job.steps) && job.steps.length === 0, "Skipped job must not carry execution steps");
+    // Skipped jobs never execute on a runner or produce artifacts, and GitHub
+    // may assign completed_at earlier than created_at (both on fresh downstream
+    // skips and on rerun copies). Always record the latest skipped state so a
+    // newer skip can never fall back to an earlier successful attempt.
+    return false;
+  }
+  if (isNeverExecutedJob(job)) return false;
   if (!job.created_at || !job.completed_at || timestamp(job.created_at) <= timestamp(job.completed_at)) return false;
   // GitHub may copy a completed job into a rerun with a new ID/attempt and
   // creation time, while retaining the original execution and producing no
   // artifact. Keep its original identity only when the latest real execution
   // matches; never fall back across a newer failed or pending execution.
   assert.ok(previous && previous.run_attempt < job.run_attempt, "Copied job has no original execution");
-  if (job.status === "completed" && job.conclusion === "skipped") {
-    assert.ok(
-      previous.status === "completed" && previous.conclusion === "skipped",
-      "Copied skipped job differs from the latest original execution",
-    );
-    assert.equal(
-      job.completed_at,
-      previous.completed_at,
-      "Copied skipped job differs from the latest original execution",
-    );
-    assert.ok(job.runner_id == null && previous.runner_id == null, "Copied skipped job must not carry runner identity");
-    assert.ok(
-      job.runner_name == null && previous.runner_name == null,
-      "Copied skipped job must not carry runner identity",
-    );
-    assert.ok(Array.isArray(job.steps) && job.steps.length === 0, "Copied skipped job must not carry execution steps");
-    assert.ok(
-      Array.isArray(previous.steps) && previous.steps.length === 0,
-      "Copied skipped job must not carry execution steps",
-    );
-    return true;
-  }
   assert.ok(job.status === "completed" && job.conclusion === "success", "Copied job did not succeed");
   assert.ok(
     timestamp(previous.created_at) <= timestamp(previous.started_at) &&
@@ -220,7 +228,10 @@ function selection({ run, jobs, artifacts, tag, context }, { preview = false, fi
   const latest = selectLatestJobs(jobs, context);
   const names = fixtures ? [producerName(context.target, 0)] : jobNames;
   if (!fixtures) {
-    const qualification = [...latest.values()].filter((job) => /^(build and test|fixtures) \(/.test(job.name));
+    const qualification = [...latest.values()].filter(
+      (job) =>
+        /^(build and test|fixtures) \(/.test(job.name) && !isSupersededMatrixPlaceholder(job, context.runAttempt),
+    );
     assert.deepEqual(
       qualification.map((job) => job.name).sort(),
       [...jobNames].sort(),

@@ -45,6 +45,8 @@ jobs:
           ref: ${{ inputs.tag }}
           fetch-depth: 0
       - uses: DeterminateSystems/determinate-nix-action@v3.5.2
+        with:
+          diagnostic-endpoint: ""
       - name: Download the draft produced by the successful CI matrix
         run: |
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true

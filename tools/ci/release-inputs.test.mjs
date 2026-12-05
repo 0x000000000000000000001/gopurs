@@ -88,10 +88,39 @@ test('copied successful jobs retain the original identity only with matching exe
     ...skippedOriginal, id: 3001, run_attempt: 2,
     created_at: '2026-10-30T01:00:00Z', started_at: '2026-10-30T01:00:00Z',
   };
-  assert.deepEqual(selectLatestJobs([skippedCopy, skippedOriginal], data.context).get(skippedOriginal.name), skippedOriginal);
-  assert.throws(() => selectLatestJobs([original, { ...skippedCopy, name: original.name }], data.context), /copied skipped job/i);
-  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, completed_at: '2026-10-30T00:05:00Z' }], data.context), /copied skipped job/i);
-  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, runner_id: 7 }], data.context), /copied skipped job/i);
+  const freshSkippedInverted = {
+    id: 3002, run_id: 42, run_attempt: 1, head_sha: data.context.commit,
+    name: 'qualify and attest (${{ matrix.target }})', status: 'completed', conclusion: 'skipped',
+    created_at: '2026-10-30T00:10:01Z', started_at: '2026-10-30T00:10:01Z', completed_at: '2026-10-30T00:10:00Z',
+    runner_id: null, runner_name: null, steps: [],
+  };
+  assert.deepEqual(selectLatestJobs([skippedCopy, skippedOriginal], data.context).get(skippedOriginal.name), skippedCopy);
+  assert.deepEqual(selectLatestJobs([freshSkippedInverted], data.context).get(freshSkippedInverted.name), freshSkippedInverted);
+  // A newer skipped job must replace an older success rather than falling back to it.
+  assert.equal(selectLatestJobs([original, { ...skippedCopy, name: original.name }], data.context).get(original.name).conclusion, 'skipped');
+  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, runner_id: 7 }], data.context), /skipped job/i);
+  assert.throws(() => selectLatestJobs([skippedOriginal, { ...skippedCopy, steps: [{ name: 'bad' }] }], data.context), /skipped job/i);
+});
+
+test('superseded unexpanded matrix placeholders from earlier failed or cancelled attempts are ignored once expanded', () => {
+  for (const conclusion of ['skipped', 'cancelled']) {
+    const data = fixture();
+    data.jobs.push({
+      id: 4000, run_id: 42, run_attempt: 1, head_sha: data.context.commit,
+      name: 'fixtures (${{ matrix.target }}, shard ${{ matrix.shard }})',
+      status: 'completed', conclusion,
+      created_at: '2026-10-30T00:10:01Z', started_at: '2026-10-30T00:10:01Z', completed_at: '2026-10-30T00:10:00Z',
+      runner_id: null, runner_name: null, steps: [],
+    });
+    assert.equal(selectQualifiedInputs(data).jobs.length, 15);
+    // Current-attempt placeholders or non-template names must still fail.
+    const sameAttempt = structuredClone(data);
+    sameAttempt.jobs.at(-1).run_attempt = 2;
+    assert.throws(() => selectQualifiedInputs(sameAttempt), /Expected exactly three builds and twelve fixture jobs/);
+    const unknownName = structuredClone(data);
+    unknownName.jobs.at(-1).name = 'fixtures (windows-amd64, shard 0)';
+    assert.throws(() => selectQualifiedInputs(unknownName), /Expected exactly three builds and twelve fixture jobs/);
+  }
 });
 
 test('latest actual qualification jobs must all succeed without hiding newer failures', () => {

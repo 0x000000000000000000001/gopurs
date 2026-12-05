@@ -10,6 +10,7 @@ import {
   flattenPages,
   githubAPI,
   githubContext,
+  isSupersededMatrixPlaceholder,
   readVerifiedTag,
   selectLatestJobs,
   selectQualifiedInputs,
@@ -33,7 +34,12 @@ export function selectFinalizedInputs({ run, jobs, artifacts, tag, context }) {
   const latest = selectLatestJobs(jobs, context);
   const names = targets.map((target) => `qualify and attest (${target})`);
   assert.deepEqual(
-    [...latest.keys()].filter((name) => name.startsWith("qualify and attest (")).sort(),
+    [...latest.values()]
+      .filter(
+        (job) => job.name.startsWith("qualify and attest (") && !isSupersededMatrixPlaceholder(job, context.runAttempt),
+      )
+      .map((job) => job.name)
+      .sort(),
     [...names].sort(),
   );
   const selected = targets.map((target, index) => {

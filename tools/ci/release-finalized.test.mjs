@@ -82,6 +82,22 @@ test('a repaired fixture shard retains original build and eleven other shard pro
   for (const target of selected) validateFinalizedQuality(quality(target), target, environment(data.context));
   const report = quality(selected[0]); report.phases[3].identity.github.runAttempt = '1';
   assert.throws(() => validateFinalizedQuality(report, selected[0], environment(data.context)), /actual artifact producer/);
+
+  // Attempt 1 skipped/cancelled unexpanded finalizer placeholders with inverted timestamps must not block attempt 2.
+  for (const conclusion of ['skipped', 'cancelled']) {
+    const withPlaceholder = structuredClone(data);
+    withPlaceholder.jobs.push({
+      id: 998, run_id: 42, run_attempt: 1, head_sha: data.context.commit,
+      name: 'qualify and attest (${{ matrix.target }})',
+      status: 'completed', conclusion,
+      created_at: '2026-10-30T00:10:01Z', started_at: '2026-10-30T00:10:01Z', completed_at: '2026-10-30T00:10:00Z',
+      runner_id: null, runner_name: null, steps: [],
+    });
+    assert.deepEqual(selectFinalizedInputs(withPlaceholder), selected);
+    const sameAttempt = structuredClone(withPlaceholder);
+    sameAttempt.jobs.at(-1).run_attempt = 2;
+    assert.throws(() => selectFinalizedInputs(sameAttempt));
+  }
 });
 
 test('draft-only retry keeps original producers when GitHub copies completed jobs into a later attempt', () => {
