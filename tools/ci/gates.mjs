@@ -14,7 +14,6 @@ export const FULL_ONLY_TESTS = Object.freeze([
   "driver-packages",
   "driver-source-cache",
   "list-filter",
-  "rust-host",
 ]);
 
 export const ARCH_SENSITIVE_TESTS = Object.freeze(["divmod-peephole", "simd-kernels", "runtime-contracts"]);

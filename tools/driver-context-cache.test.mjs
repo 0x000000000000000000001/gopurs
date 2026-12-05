@@ -15,14 +15,12 @@ const load = path => JSON.parse(readFileSync(path));
 const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
 
 test("compiler context, options and entry transitions equal fresh generation in every selected host", t => {
-  const selected = process.env.GOPURS_TEST_MODES?.split(",") ?? ["js", "native-sequential", "native-parallel",
-    ...(process.env.GOPURS_TEST_RUST === "1" ? ["rust"] : [])];
+  const selected = process.env.GOPURS_TEST_MODES?.split(",") ?? ["js", "native-sequential", "native-parallel"];
   assert.ok(selected.length > 0 && new Set(selected).size === selected.length);
   const modes = [
     { name: "js", js: "1", jobs: "1", pipeline: "0" },
     { name: "native-sequential", js: "0", jobs: "1", pipeline: "0" },
     { name: "native-parallel", js: "0", jobs: "8", pipeline: "1" },
-    { name: "rust", js: "0", jobs: "4", pipeline: "1" },
   ].filter(mode => selected.includes(mode.name));
   assert.equal(modes.length, selected.length, "unknown host mode");
   const catalogPath = process.env.GOPURS_TEST_CONTEXT_VARIANTS;
@@ -32,23 +30,19 @@ test("compiler context, options and entry transitions equal fresh generation in 
     assert.deepEqual(Object.keys(catalog).sort(), ["alternate", "baseline", "runtime"]);
   } else {
     const compiler = process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs");
-    const rust = process.env.GOPURS_TEST_RUST_BINARY ?? join(root, "bin/gopurs-rust");
     const compilerRoot = dirname(dirname(compiler));
     const sourcePath = join(compilerRoot, "src/Gopurs/Runtime/Source.js");
-    const embedded = JSON.parse(readFileSync(sourcePath, "utf8").split("export const runtimeGoCode = ")[1].trim().slice(0, -1));
+    const embedded = JSON.parse(readFileSync(sourcePath, "utf8").match(/^export const runtimeGoCode = (.*);$/m)[1]);
     const files = new Set([sourcePath]);
     for (const mode of modes) {
-      if (mode.name === "rust") files.add(rust);
-      else {
-        files.add(compiler);
-        files.add(join(dirname(compiler), mode.js === "1" ? "gopurs.js" : "gopurs-native"));
-      }
+      files.add(compiler);
+      files.add(join(dirname(compiler), mode.js === "1" ? "gopurs.js" : "gopurs-native"));
     }
-    catalog = { baseline: { compiler, rust, runtimeSHA256: hash(embedded),
+    catalog = { baseline: { compiler, runtimeSHA256: hash(embedded),
       files: Object.fromEntries([...files].map(file => [file, hash(readFileSync(file))])) } };
   }
   for (const kind of Object.keys(catalog)) {
-    for (const key of ["compiler", "rust", "runtimeSHA256"]) assert.equal(typeof catalog[kind]?.[key], "string", `${kind}.${key}`);
+    for (const key of ["compiler", "runtimeSHA256"]) assert.equal(typeof catalog[kind]?.[key], "string", `${kind}.${key}`);
     for (const [file, digest] of Object.entries(catalog[kind].files)) assert.equal(hash(readFileSync(file)), digest, file);
   }
   if (catalogPath) {
@@ -180,8 +174,8 @@ test("compiler context, options and entry transitions equal fresh generation in 
     let previous, previousDates, initial;
     for (const state of transitions(mode)) {
       const label = mode.name + "-" + state.label, variant = catalog[state.compiler ?? "baseline"];
-      const compiler = mode.name === "rust" ? variant.rust : variant.compiler;
-      const env = { ...baseEnv, GOPURS_JS: mode.js, GOPURS_RUST: mode.name === "rust" ? "1" : "0",
+      const compiler = variant.compiler;
+      const env = { ...baseEnv, GOPURS_JS: mode.js,
         GOPURS_PREPARE_JOBS: mode.jobs, GOPURS_PBO_JOBS: mode.jobs, GOPURS_EMIT_JOBS: mode.jobs,
         GOPURS_PIPELINE: mode.pipeline, ...state.env };
       const invoke = suffix => command(label + suffix, compiler, state.args ?? [], env);

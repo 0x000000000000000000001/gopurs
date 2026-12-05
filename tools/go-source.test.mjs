@@ -119,7 +119,7 @@ test('typed source binding qualifies types, map keys and callbacks while preserv
     assert.ok(printBoundGoCode(split)(stale) instanceof Left);
 });
 
-test('WASM, native and the Rust C bridge return identical complete binding bytes', t => {
+test('WASM and native bridges return identical complete binding bytes', t => {
     const directory = workspace(t);
     for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'packages_fast.go', 'workspace.go'])
         copyFileSync(new URL(`./ffi-gen/${name}`, import.meta.url), join(directory, name));
@@ -138,46 +138,6 @@ func main(){ input, err := io.ReadAll(os.Stdin); if err != nil {panic(err)}; ope
     writeFileSync(join(directory, 'request.json'), json);
     writeFileSync(join(directory, 'native.json'), native.stdout);
     writeFileSync(join(directory, 'wasm.json'), wasm);
-    const archive = join(directory, 'archive');
-    mkdirSync(archive);
-    for (const name of ['parser.go', 'types.go', 'native_api.go', 'record_shapes.go', 'native_local_functions.go', 'native_callback_workers.go', 'bindings.go', 'packages.go', 'packages_fast.go', 'workspace.go', 'main_carchive.go', 'go.mod'])
-        copyFileSync(new URL(`./ffi-gen/${name}`, import.meta.url), join(archive, name));
-    const library = run(archive, 'go', ['build', '-tags=carchive', '-buildmode=c-archive', '-o', 'libgopurs_ffi.a', '.']);
-    assert.equal(library.status, 0, library.stderr);
-    // Compile the production Rust bridge itself. This small harness supplies
-    // only the host's Value/effect shell; parsing and C memory ownership are real.
-    writeFileSync(join(directory, 'transport.rs'), `
-use std::io::Read;
-enum Value { String(String), Func1(Func1) }
-enum Func1 { Shared(std::rc::Rc<dyn Fn(Value) -> Value>) }
-fn purust_string_to_utf8_lossy(value: &str) -> String { value.to_owned() }
-fn purust_string_from_utf8(value: &str) -> String { value.to_owned() }
-#[allow(non_snake_case)] mod Purs_Effect_Exception {
-  pub fn Effect_Exception_error(value: String) -> String { value }
-  pub fn purust_exception_raise(value: String) -> ! { panic!("{}", value) }
-}
-${readFileSync(new URL('../src/Gopurs/FfiSupport.rs', import.meta.url), 'utf8')}
-fn main() {
-  let mut input = String::new(); std::io::stdin().read_to_string(&mut input).unwrap();
-  let operation = match std::env::args().nth(1).as_deref() {
-    Some("packages") => Gopurs_FfiSupport_packageGoSourceImpl(input),
-    Some("files") => Gopurs_FfiSupport_packageGoFilesImpl(input),
-    Some("shapes") => Gopurs_FfiSupport_shareRecordShapesImpl("probe".to_owned(), input),
-    Some("optimize") => Gopurs_FfiSupport_optimizeGeneratedSourceImpl("probe".to_owned(), input),
-    _ => Gopurs_FfiSupport_bindGoSourceImpl(input)
-  };
-  let Value::Func1(Func1::Shared(effect)) = operation else { panic!("missing effect") };
-  let Value::String(result) = effect(Value::String(String::new())) else { panic!("missing JSON") };
-  print!("{}", result);
-}
-`);
-    const rust = run(directory, 'rustc', ['--edition=2021', 'transport.rs', '-L', `native=${archive}`,
-        '-l', 'static=gopurs_ffi', ...(process.platform === 'darwin' ? ['-l', 'resolv'] : ['-l', 'pthread', '-l', 'dl', '-l', 'm']), '-o', 'bind-rust']);
-    assert.equal(rust.status, 0, rust.stderr);
-    const response = run(directory, join(directory, 'bind-rust'), [], json);
-    assert.equal(response.status, 0, response.stderr);
-    assert.equal(response.stdout, wasm);
-    writeFileSync(join(directory, 'rust.json'), response.stdout);
 
     const recordSource = `package purescript
 import r "gopurs/output/gopurs_runtime"
@@ -186,7 +146,7 @@ func Position() r.Value {return r.RecordDict2("line", "column", r.Int(1), r.Int(
     const sharedShapes = shareRecordShapesImpl('probe')(recordSource)();
     assert.match(sharedShapes, /r\.RecordShape2\(GopursRecordKeys_/);
     assert.doesNotMatch(sharedShapes, /r\.RecordDict2/);
-    for (const executable of ['bind', 'bind-rust']) {
+    for (const executable of ['bind']) {
         const result = run(directory, join(directory, executable), ['shapes'], recordSource);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stdout, sharedShapes, executable + ': record shape bytes');
@@ -204,7 +164,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
     assert.match(optimized, /return g\(r\.Int\(42\)\)/);
     assert.equal(shareRecordShapesImpl('probe')(localFunctionSource)(), localFunctionSource,
         'the FFI preparation path must retain user function wrappers');
-    for (const executable of ['bind', 'bind-rust']) {
+    for (const executable of ['bind']) {
         const result = run(directory, join(directory, executable), ['optimize'], localFunctionSource);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stdout, optimized, executable + ': native local function bytes');
@@ -232,7 +192,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
         const input = JSON.stringify(data), expected = bindGoSourceImpl(input)().trimEnd();
         writeFileSync(join(directory, label + '-request.json'), input);
         writeFileSync(join(directory, label + '-wasm.json'), expected);
-        for (const [host, executable] of [['native', 'bind'], ['rust', 'bind-rust']]) {
+        for (const [host, executable] of [['native', 'bind']]) {
             const result = run(directory, join(directory, executable), [], input);
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stdout, expected, label + ': ' + host);
@@ -244,7 +204,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
     }
     const invalid = JSON.stringify({ ...withImport, exports: {} });
     assert.throws(() => bindGoSourceImpl(invalid)(), /missing Go export data: example\/native/);
-    for (const executable of ['bind', 'bind-rust']) {
+    for (const executable of ['bind']) {
         const result = run(directory, join(directory, executable), [], invalid);
         assert.notEqual(result.status, 0);
         assert.match(result.stderr, /missing Go export data: example\/native/);
@@ -276,7 +236,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
     assert.ok(decoded.files.every(file => !file.content.includes('/*gopurs:record-')));
     writeFileSync(join(directory, 'packages-request.json'), input);
     writeFileSync(join(directory, 'packages-wasm.json'), expected);
-    for (const [host, executable] of [['native', 'bind'], ['rust', 'bind-rust']]) {
+    for (const [host, executable] of [['native', 'bind']]) {
         const result = run(directory, join(directory, executable), ['packages'], input);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stdout, expected, 'package bytes: ' + host);
@@ -293,7 +253,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
     mkdirSync(join(frozen, 'tools'), { recursive: true });
     copyFileSync(resolveGoPackagesHelper(), join(frozen, 'tools/go-packages-helper'));
     let reference;
-    for (const host of ['js', 'native', 'rust']) {
+    for (const host of ['js', 'native']) {
         const filesRequest = { format: 'gopurs/go-package-files-v1', packagePath: packaged.packagePath,
             goVersion: packaged.goVersion, arch: packaged.arch, files: sourceFiles, exports: [],
             entries: packaged.entries, output: join(directory, 'emitted-' + host) };
@@ -308,7 +268,7 @@ func Local() r.Value {f:=r.Func(func(v r.Value)r.Value{return v}); g:=f; return 
                 else process.env.GOPURS_COMPILER_SNAPSHOT = previous;
             }
         } else {
-            const result = run(directory, join(directory, host === 'rust' ? 'bind-rust' : 'bind'), ['files'], JSON.stringify(filesRequest));
+            const result = run(directory, join(directory, 'bind'), ['files'], JSON.stringify(filesRequest));
             assert.equal(result.status, 0, result.stderr);
             response = result.stdout;
         }

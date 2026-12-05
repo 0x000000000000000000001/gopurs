@@ -9,10 +9,9 @@ It covers the compiler distribution; it does not cover application builds.
 | Install gopurs to build an application | [Application quickstart](quickstart.md) |
 | Self-host the native Go compiler (zero Node, zero `purs`) | [Native bootstrap](#native-bootstrap) |
 | Build the JS host from source (`npm ci`) | [Clean source installation](#clean-source-installation) |
-| Work on the experimental Rust executable | [Rust bootstrap](#rust-bootstrap) |
 
-A compiler **host** is the executable that runs gopurs: JavaScript, Go or Rust.
-All three generate Go applications. **Bootstrapping** builds a compiler host
+A compiler **host** is the executable that runs gopurs: native Go or JavaScript.
+Both generate Go applications. **Bootstrapping** builds a compiler host
 using an already available compiler and toolchain.
 
 These pins describe the current checkout. Consult the live
@@ -43,19 +42,16 @@ inventory; see
 | `bin/gopurs.js` | `npm ci` → `npm run build` | Yes |
 | `tools/ffi_gen.wasm` | Checked in; `npm run build:ffi` with Go 1.27.0 | Yes |
 | `tools/wasm_exec.js` | Checked in with the FFI parser | Yes |
-| `bin/gopurs-native` | `npm run build:native` | Optional native host |
-| `bin/gopurs-rust` | `npm run build:rust` | Optional experimental host |
+| `bin/gopurs-native` | `npm run build:native` | Native self-hosted compiler |
 
 `bin/gopurs.js` is the bootstrap root. It is built from the checked-in
 PureScript sources and the pinned npm/Spago dependencies; no prebuilt compiler
 binary is used to produce it. The native binary is then bootstrapped by the
-JavaScript compiler, the typed `purs` fork and the Go toolchain. The Rust binary
-is bootstrapped separately by the Purust toolchain.
+JavaScript compiler, the typed `purs` fork and the Go toolchain.
 
-The source install does not require the Rust toolchain or a prebuilt native
-compiler. If `bin/gopurs-native` is absent, the launcher falls back to the
-JavaScript host and prints a notice. Run `npm run build:native` to build the
-native host.
+The source install does not require a prebuilt native compiler. If
+`bin/gopurs-native` is absent, the launcher falls back to the JavaScript host
+and prints a notice. Run `npm run build:native` to build the native host.
 
 The npm tarball is restricted by the `files` allowlist in `package.json` to the
 launcher, the JavaScript bundle, the runtime helpers needed by that bundle, the
@@ -166,49 +162,6 @@ The native PBO implementation cache retains immutable modules in memory for
 one build; it does not use the JavaScript host's disk spill or memory budget.
 This is separate from the driver's persistent incremental cache.
 
-## Rust bootstrap
-
-```bash
-npm run build:rust
-GOPURS_RUST=1 ../gopurs/bin/gopurs --main Main # from a project with typed output/
-```
-
-`build:rust` compiles **gopurs itself** through the sibling `../../purust/purust`
-backend and Cargo. The resulting `bin/gopurs-rust` generates Go, just like the
-Go and JavaScript executables. It uses this repository's PureScript sources,
-`purescript-backend-optimizer-gopurs`, and the `purust-*` libraries for its host
-runtime. The same Go FFI parser is linked through a C archive into the executable.
-
-The bootstrap requires the npm dependencies from the source installation,
-typed `purs`, Go with cgo and a C toolchain, Cargo, Purust and its sibling
-library ports. It builds threaded Rust
-with release O3 and ThinLTO, then compiles and executes a fresh Go/FFI smoke test
-before atomically installing the compiler. Failures retain the workspace/logs;
-`--keep-workspace` retains successful builds too.
-On macOS it uses the Mach-O linker bundled with the Rust toolchain, keeping
-the linker compatible with rustc's LLVM bitcode version.
-
-`GOPURS_PURS` overrides the frontend, `PURUST_DIR` the Purust checkout,
-`GOPURS_NATIVE_TMPDIR` the workspace parent, and `GOPURS_RUST_OUTPUT` the binary
-destination. `GOPURS_KEEP_WORKSPACE=1` also retains successful builds invoked by
-library runners. Cargo honors `CARGO_TARGET_DIR`. `PURUST_JS=1` selects the JavaScript
-Purust executable for this bootstrap; it has no effect on an installed gopurs
-compiler's host selection. `GOPURS_JS=1` and `GOPURS_RUST=1` are mutually exclusive.
-
-In `../gopurs-aff`, `GOPURS_RUST=1 ./bin/test` generates, builds and executes Go;
-adding `-c` rebuilds this Rust-hosted compiler first.
-On machines with at least 32 GiB of RAM, the launcher selects eight preparation
-and PBO workers for Rust as well as Go and JavaScript. Explicit worker settings
-take precedence; the automatic Go GC policy applies only to the Go compiler host.
-
-With all three compiler executables built, `npm run test:rust` checks exact Go
-output and CLI failures in sequential/parallel modes, then compiles and executes
-the string, FFI, record-worker, owned-tree and JSON regression fixtures on each
-host. `GOPURS_TEST_KEEP_WORKSPACE=1` retains successful fixture workspaces.
-
-The Rust build uses PGO by default. Set `GOPURS_RUST_PGO=0` for a plain O3
-ThinLTO build. See the [PGO guide](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/pgo.md) for training and retained profiles.
-
 ## Checksums
 
 Generate checksums for the artifacts present in the checkout:
@@ -227,8 +180,7 @@ checksums together with:
 - the native compiler for each release-blocking platform, when built.
 
 Use `node tools/bootstrap-checksums.mjs --require-all` for a release that
-includes both native and Rust compilers. The flag fails if either binary is
-missing.
+includes the native compiler. The flag fails if `bin/gopurs-native` is missing.
 
 ## Reproducibility and input checks
 
@@ -238,8 +190,7 @@ an unpinned global `purs` can produce different output. Applications and the
 native bootstrap require the typed compiler fork.
 
 The native build uses `-trimpath`. Its typed compiler, library sources and Go
-toolchain must match the recorded release provenance. Rust PGO is experimental;
-profile data and LLVM versions can change the resulting binary.
+toolchain must match the recorded release provenance.
 
 `./bin/setup --locked --all` installs the exact library and support revisions
 from `bootstrap-sources.json`. The Argonaut codec adaptation is a separate

@@ -114,13 +114,9 @@ compiler pipeline and emit identical Go applications.
   worker parallelism, and Go GC defaults unless overridden via environment
   variables.
 - **Source-checkout launcher (`bin/gopurs`):** selects a host in this order:
-  1. `GOPURS_RUST=1`: `bin/gopurs-rust` (experimental).
-  2. `GOPURS_JS=1`: `bin/gopurs.js` through Node.js `24.8.0`.
-  3. `bin/gopurs-native` when it exists.
-  4. Otherwise falls back to `bin/gopurs.js` and prints a notice.
-
-`GOPURS_JS=1` and `GOPURS_RUST=1` are mutually exclusive. A missing requested
-host is an error; the implicit fallback applies only when no host was requested.
+  1. `GOPURS_JS=1`: `bin/gopurs.js` through Node.js `24.8.0`.
+  2. `bin/gopurs-native` when it exists.
+  3. Otherwise falls back to `bin/gopurs.js` and prints a notice.
 
 ## Environment variables
 
@@ -143,7 +139,7 @@ use or reproducing a benchmark; use the
 | `GOPURS_BUILD_MANIFEST` | `0` or `1`; native default `1` | Publish and reuse the persistent incremental build manifest. |
 | `GOPURS_NO_PRUNE` | `0` or `1`; default `0` | Disable `--main` reachability pruning and declaration tree-shaking. |
 | `GOPURS_FORCE_BUILD` | `0` or `1`; default `0` | Same effect as `--force`. |
-| `GOPURS_ALLOC_PROFILE` | Output file path; unset by default | Write a native Go allocation profile and force measured passes. Unsupported by JS/Rust. Experimental; unset to disable (`0` is a filename). |
+| `GOPURS_ALLOC_PROFILE` | Output file path; unset by default | Write a native Go allocation profile and force measured passes. Unsupported by JS. Experimental; unset to disable (`0` is a filename). |
 
 On the standalone native Go binary (and via `bin/gopurs`), `GOPURS_GO_PACKAGES`,
 `GOPURS_GO_PACKAGE_OVERLAY`, and `GOPURS_BUILD_MANIFEST` default to `1`. Any
@@ -162,8 +158,8 @@ The daemon and resident modes are not part of the public compatibility contract:
 - `GOPURS_RESIDENT_STATUS`
 
 Prefer `--watch` for interactive incremental builds. The same experimental
-classification applies to the Rust host, PGO controls, `GOPURS_EMIT_PPROF`, and
-test-only variables documented in the build guides.
+classification applies to `GOPURS_EMIT_PPROF` and test-only variables documented
+in the build guides.
 
 ### Caller environment
 

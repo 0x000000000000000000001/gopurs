@@ -8,7 +8,6 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const defaultArtifacts = [
   "bin/gopurs.js",
   "bin/gopurs-native",
-  "bin/gopurs-rust",
   "tools/ffi_gen.wasm",
   "tools/wasm_exec.js",
   "package-lock.json",
@@ -28,7 +27,7 @@ if (args.includes("--help") || args.includes("-h")) {
   console.log("");
   console.log("Print SHA-256 checksums for the bootstrap artifacts.");
   console.log("With no FILE arguments, existing default artifacts are included.");
-  console.log("--require-all fails unless the native and Rust compiler binaries exist too.");
+  console.log("--require-all fails unless the native compiler binary exists too.");
   process.exit(0);
 }
 
@@ -54,7 +53,7 @@ if (!requested.length) {
     process.exit(1);
   }
   if (requireAll) {
-    for (const path of ["bin/gopurs-native", "bin/gopurs-rust"]) {
+    for (const path of ["bin/gopurs-native"]) {
       if (!existsSync(join(root, path))) {
         console.error(`Missing required release artifact: ${path}`);
         process.exit(1);

@@ -7,29 +7,17 @@ else
   DIR="$( cd "$( dirname "$_src" )" >/dev/null 2>&1 && pwd )"
 fi
 
-if [[ "${GOPURS_RUST:-0}" == "1" && "${GOPURS_JS:-0}" == "1" ]]; then
-  echo "Error: select only one compiler host: GOPURS_RUST=1 or GOPURS_JS=1." >&2
-  exit 1
-fi
-
-if [[ "${GOPURS_RUST:-0}" == "1" ]]; then
-  if [[ ! -x "$DIR/gopurs-rust" ]]; then
-    echo "Error: Rust-hosted gopurs is not built. Run npm run build:rust in $(dirname "$DIR")." >&2
-    exit 1
-  fi
-fi
-
 # A source install builds the JavaScript compiler by default. Keep the
 # launcher usable when the native bootstrap has not been run, and make the
 # fallback explicit so Go-only tuning is not applied to the JavaScript host.
-if [[ "${GOPURS_RUST:-0}" != "1" && "${GOPURS_JS:-0}" != "1" && ! -x "$DIR/gopurs-native" ]]; then
+if [[ "${GOPURS_JS:-0}" != "1" && ! -x "$DIR/gopurs-native" ]]; then
   export GOPURS_JS=1
   echo "[gopurs] Native compiler not found; using the JavaScript host. Run npm run build:native to build it." >&2
 fi
 
 # Native one-shot builds use the persistent incremental path by default.
-# Preserve explicit settings, including 0; other hosts remain opt-in.
-if [[ "${GOPURS_RUST:-0}" != "1" && "${GOPURS_JS:-0}" != "1" ]]; then
+# Preserve explicit settings, including 0; the JS host remains opt-in.
+if [[ "${GOPURS_JS:-0}" != "1" ]]; then
   export GOPURS_GO_PACKAGES="${GOPURS_GO_PACKAGES:-1}"
   export GOPURS_GO_PACKAGE_OVERLAY="${GOPURS_GO_PACKAGE_OVERLAY:-1}"
   export GOPURS_BUILD_MANIFEST="${GOPURS_BUILD_MANIFEST:-1}"
@@ -38,7 +26,7 @@ fi
 # Choose parallelism before dispatching the host. Explicit job settings take
 # precedence, independently of the caller's Go GC policy.
 _need_gc=0
-if [[ "${GOPURS_RUST:-0}" != "1" && "${GOPURS_JS:-0}" != "1" && -z "${GOGC:-}" && -z "${GOMEMLIMIT:-}" ]]; then
+if [[ "${GOPURS_JS:-0}" != "1" && -z "${GOGC:-}" && -z "${GOMEMLIMIT:-}" ]]; then
   _need_gc=1
 fi
 if [[ -z "${GOPURS_PBO_JOBS:-}" || -z "${GOPURS_PREPARE_JOBS:-}" || "$_need_gc" == "1" ]]; then
@@ -57,8 +45,7 @@ if [[ -z "${GOPURS_PBO_JOBS:-}" || -z "${GOPURS_PREPARE_JOBS:-}" || "$_need_gc" 
       export GOPURS_PREPARE_JOBS=8
     fi
 
-    # Bounded-memory GC policy belongs to the Go host only. In particular, the
-    # Go parser embedded in the Rust host keeps its ordinary GC settings.
+    # Bounded-memory GC policy belongs to the Go host only.
     if [[ "$_need_gc" == "1" ]]; then
       export GOGC=800
       export GOMEMLIMIT=10GiB
@@ -87,7 +74,6 @@ if [[ "${GOPURS_DAEMON:-0}" == "1" && "${GOPURS_DAEMON_SERVER:-0}" != "1" && "${
   fi
   compiler_file="$DIR/gopurs-native"
   if [[ "${GOPURS_JS:-0}" == "1" ]]; then compiler_file="$DIR/gopurs.js"; fi
-  if [[ "${GOPURS_RUST:-0}" == "1" ]]; then compiler_file="$DIR/gopurs-rust"; fi
   compiler_stamp="$(stat -f '%m:%z' "$compiler_file" 2>/dev/null || stat -c '%Y:%s' "$compiler_file" 2>/dev/null || true)"
   identity="$(printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s' \
     "$DIR" "$workspace" "$*" "$compiler_stamp" "${GOPURS_GO_PACKAGES:-}" \
@@ -145,9 +131,7 @@ if [[ "${GOPURS_DAEMON:-0}" == "1" && "${GOPURS_DAEMON_SERVER:-0}" != "1" && "${
   done
 fi
 
-if [[ "${GOPURS_RUST:-0}" == "1" ]]; then
-  exec "$DIR/gopurs-rust" "$@"
-elif [[ "${GOPURS_JS:-0}" == "1" ]]; then
+if [[ "${GOPURS_JS:-0}" == "1" ]]; then
   NODE_BIN=$(command -v node)
   if [ -z "$NODE_BIN" ]; then
       echo "Error: 'node' is not installed or not in the PATH." >&2

@@ -73,7 +73,6 @@ gopurs is a `0.x` compiler. Its compatibility policy is in
 
 The following are not production compatibility contracts:
 
-- `bin/gopurs-rust`, Purust, and Rust PGO;
 - daemon/resident modes (`GOPURS_DAEMON`, `GOPURS_RESIDENT`); use `--watch`
   instead;
 - incremental cache formats (`output/.mu-cache`, `output/.gopurs-cache`) and

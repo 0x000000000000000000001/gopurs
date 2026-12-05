@@ -4,7 +4,6 @@ import test from "node:test";
 
 const tools = [
   "build/build-native.mjs",
-  "build/build-rust.mjs",
   "release/release-benchmark.mjs",
   "release/release-prepare.mjs",
   "release/release-quality-report.mjs",
@@ -14,7 +13,6 @@ const tools = [
   "check-docs.mjs",
   "sync-docs.mjs",
   "check-output-identity.mjs",
-  "test-native-pbo.mjs",
 ];
 
 test("manual tools provide a usable --help entry point", () => {

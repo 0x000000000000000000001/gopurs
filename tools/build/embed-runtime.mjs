@@ -1,11 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-const rustRawString = (content) => {
-  let delimiter = "#";
-  while (content.includes('"' + delimiter)) delimiter += "#";
-  return `r${delimiter}"${content}"${delimiter}`;
-};
-
 const writeIfChanged = (name, source) => {
   const ffiPath = new URL(`../../src/Gopurs/${name}`, import.meta.url);
   let previous;
@@ -42,14 +36,6 @@ const sources = [
       `var RuntimeGoCode = ${JSON.stringify(runtime)}\n` +
       `var GopursVersion = ${JSON.stringify(version)}\n`,
   ],
-  [
-    "Runtime/Source.rs",
-    header +
-      `pub fn Gopurs_Runtime_Source_runtimeGoCode() -> String {\n` +
-      `    purust_string_from_utf8(${rustRawString(runtime)})\n}\n` +
-      `pub fn Gopurs_Runtime_Source_gopursVersion() -> String {\n` +
-      `    purust_string_from_utf8(${JSON.stringify(version)})\n}\n`,
-  ],
 ];
 
 for (const [name, source] of sources) {
@@ -81,17 +67,6 @@ const simdSources = [
     simdHeader +
       "package Gopurs_Runtime_Simd\n\n" +
       simdEntries.map(({ goName, content }) => `var ${goName} = ${JSON.stringify(content)}\n`).join(""),
-  ],
-  [
-    "Runtime/Simd.rs",
-    simdHeader +
-      simdEntries
-        .map(
-          ({ jsName, content }) =>
-            `pub fn Gopurs_Runtime_Simd_${jsName}() -> String {\n` +
-            `    purust_string_from_utf8(${rustRawString(content)})\n}\n`,
-        )
-        .join("\n"),
   ],
 ];
 

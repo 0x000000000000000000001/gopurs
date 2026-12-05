@@ -163,14 +163,12 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
     return { files, parts, keys, sources, moduleOutputs };
   }
 
-  const selected = process.env.GOPURS_TEST_MODES?.split(",") ?? ["js", "native-sequential", "native-parallel",
-    ...(process.env.GOPURS_TEST_RUST === "1" ? ["rust"] : [])];
+  const selected = process.env.GOPURS_TEST_MODES?.split(",") ?? ["js", "native-sequential", "native-parallel"];
   assert.ok(selected.length > 0 && new Set(selected).size === selected.length);
   const modes = [
     { name: "js", js: "1", jobs: "1", pipeline: "0" },
     { name: "native-sequential", js: "0", jobs: "1", pipeline: "0" },
     { name: "native-parallel", js: "0", jobs: "8", pipeline: "1" },
-    { name: "rust", js: "0", jobs: "4", pipeline: "1" },
   ].filter(mode => selected.includes(mode.name));
   assert.equal(modes.length, selected.length, "unknown host mode");
   const states = (preparationCorpus ? preparationSourceVariants : sourceVariants)(fixtureDirectory);
@@ -208,11 +206,10 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
   let completedModes = 0;
   for (const mode of modes) await t.test(mode.name, () => {
     rmSync(output, { recursive: true, force: true });
-    const compiler = mode.name === "rust" ? process.env.GOPURS_TEST_RUST_BINARY ?? join(root, "bin/gopurs-rust")
-      : process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs");
-    const compilerFiles = mode.name === "rust" ? [compiler] : [compiler, join(dirname(compiler), mode.js === "1" ? "gopurs.js" : "gopurs-native")];
+    const compiler = process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs");
+    const compilerFiles = [compiler, join(dirname(compiler), mode.js === "1" ? "gopurs.js" : "gopurs-native")];
     const compilerHashes = Object.fromEntries(compilerFiles.map(path => [path, hash(readFileSync(path))]));
-    const env = { ...baseEnv, GOPURS_JS: mode.js, GOPURS_RUST: mode.name === "rust" ? "1" : "0",
+    const env = { ...baseEnv, GOPURS_JS: mode.js,
       GOPURS_PREPARE_JOBS: mode.jobs, GOPURS_PBO_JOBS: mode.jobs, GOPURS_EMIT_JOBS: mode.jobs, GOPURS_PIPELINE: mode.pipeline };
     const invoke = label => command(mode.name + "-" + label, compiler, [], { env });
     let previous, initial;

@@ -170,17 +170,12 @@ export function prepareNativeGoLibraries(root, workspace, { libraryRoot = proces
   return destination;
 }
 
-export function nativeWorkspaceConfig(
-  root,
-  { runtime = "go", purust = resolve(root, "../../purust/purust"), libraryRoot } = {},
-) {
-  if (!["go", "rust"].includes(runtime)) throw new Error(`Unknown compiler runtime: ${runtime}`);
+export function nativeWorkspaceConfig(root, { libraryRoot } = {}) {
   const optimizer = resolveOptimizer(root);
   const muDir = resolveMu(root);
   const packages = new Map([["backend-optimizer", optimizer], ...(muDir ? [["mu", muDir]] : [])]);
-  const family = runtime === "rust" ? "purust-" : "gopurs-";
-  const libraries =
-    runtime === "rust" ? dirname(purust) : resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));
+  const family = "gopurs-";
+  const libraries = resolve(libraryRoot || process.env.GOPURS_LIBRARY_ROOT || dirname(root));
   for (const name of readdirSync(libraries).sort()) {
     if (!name.startsWith(family)) continue;
     const directory = join(libraries, name);
@@ -196,13 +191,13 @@ export function nativeWorkspaceConfig(
   // A Go bootstrap needs the pinned Argonaut codec support checkout. The
   // sibling scan above supplies it; fail early rather than silently falling
   // back to the registry package's JavaScript-only FFI.
-  if (runtime === "go" && !packages.has("argonaut-codecs")) {
+  if (!packages.has("argonaut-codecs")) {
     throw new Error(
       "Missing gopurs-argonaut-codecs; run ./bin/setup to install the pinned Argonaut codec support checkout",
     );
   }
-  // Select the host runtime's library representations, retaining gopurs's PBO
-  // sources and Go code generator for either native executable.
+  // Select the Go library representations, retaining gopurs's PBO sources and
+  // Go code generator for the native executable.
   return (
     compilerPackage(root) +
     "workspace:\n  packageSet:\n    registry: 77.10.1\n  extraPackages:\n" +

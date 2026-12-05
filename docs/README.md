@@ -47,7 +47,6 @@ changing that part of the implementation.
 | Loops and allocation | [ADT reuse](adt-reuse.md), [array round-trips](array-roundtrip.md), [function fusion](function-fusion.md), [Int32 loops](int32-loops.md) |
 | JSON | [Decoders](json-decoder-optimizations.md), [record plans](json-record-plans.md), [traversals](json-traversals.md) |
 | Representations | [Record workers](native-record-workers.md), [shared containers](shared-container-layouts.md), [packed strings](packed-strings.md) |
-| Experimental Rust host | [PGO](pgo.md) |
 
 ## Historical records
 

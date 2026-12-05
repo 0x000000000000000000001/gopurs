@@ -23,7 +23,7 @@ generated Go packages.
 
 Two other distinctions matter when reading the implementation. A **worker** is
 a generated Go function, while a **job** is a unit of parallel compiler work.
-A **host** runs the compiler (native Go, JS, or experimental Rust); the
+A **host** runs the compiler (native Go or JS); the
 **runtime** (`gopurs_runtime`) supports the generated Go application.
 
 The [module map](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/module-map.md)
@@ -32,16 +32,14 @@ lists every module's current name, source path, and direct dependencies.
 ## Hosts and driver
 
 The compiler is written in PureScript (including its embedded `mu` frontend and
-PBO optimizer) and can run on three hosts:
+PBO optimizer) and can run on two hosts:
 
 - **Standalone native Go binary (`gopurs` / `bin/gopurs-native`):** self-hosted
   Go executable — the primary autonomous distribution (zero Node.js, zero
   `purs` fork, zero wrapper script).
 - **`bin/gopurs.js`:** optional JavaScript/Node bundle shipped on npm and Nix.
-- **`bin/gopurs-rust`:** experimental Rust-hosted executable built through
-  Purust.
 
-All hosts execute the same driver, frontend, optimizer, and Go backend,
+Both hosts execute the same driver, frontend, optimizer, and Go backend,
 producing identical Go applications.
 
 ## Input: in-memory `tcorefn` (and optional `--from-corefn`)

@@ -1,4 +1,4 @@
-//go:build packagecli && !js && !carchive
+//go:build packagecli && !js
 
 package main
 

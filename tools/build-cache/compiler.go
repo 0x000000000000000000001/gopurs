@@ -33,7 +33,7 @@ func readCompilerSnapshot() (string, compilerSnapshot, error) {
 	if err := strictJSON(data, &manifest); err != nil {
 		return "", manifest, err
 	}
-	if manifest.Schema != 1 || (manifest.Host != "go" && manifest.Host != "js" && manifest.Host != "rust") {
+	if manifest.Schema != 1 || (manifest.Host != "go" && manifest.Host != "js") {
 		return "", manifest, fmt.Errorf("compiler snapshot version/host")
 	}
 	for _, input := range manifest.Resources {
@@ -166,9 +166,7 @@ var frozenInProcessRoot string
 // running process matches the frozen bytes.
 func FreezeCompiler(host string) error {
 	name := "gopurs-native"
-	if host == "rust" {
-		name = "gopurs-rust"
-	} else if host != "go" {
+	if host != "go" {
 		return fmt.Errorf("unknown native compiler host")
 	}
 	executable, err := os.Executable()
