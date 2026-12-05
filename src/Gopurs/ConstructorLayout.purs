@@ -21,6 +21,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.ConstructorMetadata as ConstructorMetadata
 import Gopurs.GoAst (GoType(..), constructorNames, structPointer)
+import Gopurs.GoConversions.NativeAdts (unboxableADTs)
 import Gopurs.GoSymbol (GoSymbol)
 import Gopurs.GoTypes (appliedAdt, exprTypeToGoType, exprTypeToGenericGoType, instantiateGenericGoType)
 import Gopurs.SharedContainerLayout (canonicalContainerArguments)
@@ -131,7 +132,27 @@ prepare form metadata modNameStr fallbackModule name ctorType =
     expectedType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ctorType
     ctorLayout = layout metadata fallbackModule name (Just expectedType)
     { identity, fields } = ctorLayout
-    typeArgs = constructionTypeArguments form metadata modNameStr fields ctorType
+    adtFullName = case ctorType of
+      ADT fullName _ _ -> Just fullName
+      _ -> case identity.key of
+        "Data_Tuple.Tuple" -> Just "Data.Tuple.Tuple"
+        "Data_Maybe.Just" -> Just "Data.Maybe.Maybe"
+        "Data_Maybe.Nothing" -> Just "Data.Maybe.Maybe"
+        "Data_Either.Left" -> Just "Data.Either.Either"
+        "Data_Either.Right" -> Just "Data.Either.Either"
+        _ -> Nothing
+    -- Boxed-only multi-constructor sum ADTs (e.g. `Control.Monad.Rec.Class.Step`)
+    -- are always represented as `gopurs_runtime.Value`, whose payloads mandate
+    -- erased `Value` type arguments. Allocate them erased directly instead of
+    -- specializing nested containers only to deep-rebox them back to `Value`
+    -- (which turns `tailRec` list accumulators quadratic).
+    isBoxedOnlySum = case form, expectedType, adtFullName of
+      Saturated, TypeValue, Just fullName ->
+        not (Map.member fullName unboxableADTs) && not (Set.member identity.structName metadata.elidedCtors)
+      _, _, _ -> false
+    typeArgs =
+      if isBoxedOnlySum then map (const TypeValue) fields.vars
+      else constructionTypeArguments form metadata modNameStr fields ctorType
     pointerType = structPointer identity typeArgs
     leafPointerType = map
       (\leaf ->
@@ -150,15 +171,6 @@ prepare form metadata modNameStr fallbackModule name ctorType =
             }
             typeArgs)
       (Map.lookup identity.baseStructName metadata.pointerAdtLeaves)
-    adtFullName = case ctorType of
-      ADT fullName _ _ -> Just fullName
-      _ -> case identity.key of
-        "Data_Tuple.Tuple" -> Just "Data.Tuple.Tuple"
-        "Data_Maybe.Just" -> Just "Data.Maybe.Maybe"
-        "Data_Maybe.Nothing" -> Just "Data.Maybe.Maybe"
-        "Data_Either.Left" -> Just "Data.Either.Either"
-        "Data_Either.Right" -> Just "Data.Either.Either"
-        _ -> Nothing
   in
     { layout: ctorLayout, fieldTypeArgs: typeArgs, typeArgs, pointerType, leafPointerType, adtFullName }
 

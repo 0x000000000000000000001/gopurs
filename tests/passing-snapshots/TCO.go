@@ -305,6 +305,12 @@ go__go_5_14_11:
 }
 
 func Call_Main___gopurs_localrec_14(v_8_loop gopurs_runtime.Value) int64 {
+	var __slab_0 []Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]
+	var __slab_idx_0 int
+	__slab_cap_0 := 1
+	var __slab_1 []Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value]
+	var __slab_idx_1 int
+	__slab_cap_1 := 1
 go__go_7_20_13:
 	for {
 		if false {
@@ -318,12 +324,50 @@ go__go_7_20_13:
 				var __t21 gopurs_runtime.Value
 				{
 					if ((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal) < (int64(10000)) {
-						__t21 = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer(Rebox_Main_2795810992_4008603408((&Constructor_Control_Monad_Rec_Class_Loop[int64, int64]{1, gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal, int64(1))})))}
+						var __slab_ptr_0 *Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]
+						if (__slab_idx_0) < (len(__slab_0)) {
+							__slab_ptr_0 = &__slab_0[__slab_idx_0]
+							__slab_idx_0++
+						} else {
+							if (__slab_cap_0) == (1) {
+								__slab_ptr_0 = new(Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])
+								__slab_cap_0 = 4
+							} else {
+								__slab_0 = make([]Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value], __slab_cap_0)
+								__slab_ptr_0 = &__slab_0[0]
+								__slab_idx_0 = 1
+								if __slab_cap_0 < 4096 {
+									__slab_cap_0 <<= 1
+								}
+							}
+						}
+						__slab_ptr_0.Rc = 1
+						__slab_ptr_0.V0 = gopurs_runtime.Int(gopurs_runtime.IntAdd((*Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value])(v_8.UnsafePtr).V0.IntVal, int64(1)))
+						__t21 = gopurs_runtime.Value{Type: 9, IntVal: 525585346, UnsafePtr: unsafe.Pointer(__slab_ptr_0)}
 						goto end_branch_21
 					}
 				}
 				{
-					__t21 = gopurs_runtime.Value{Type: 9, IntVal: 60402430, UnsafePtr: unsafe.Pointer(Rebox_Main_1462327052_3603546092((&Constructor_Control_Monad_Rec_Class_Done[int64, int64]{1, int64(42)})))}
+					var __slab_ptr_1 *Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value]
+					if (__slab_idx_1) < (len(__slab_1)) {
+						__slab_ptr_1 = &__slab_1[__slab_idx_1]
+						__slab_idx_1++
+					} else {
+						if (__slab_cap_1) == (1) {
+							__slab_ptr_1 = new(Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value])
+							__slab_cap_1 = 4
+						} else {
+							__slab_1 = make([]Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value], __slab_cap_1)
+							__slab_ptr_1 = &__slab_1[0]
+							__slab_idx_1 = 1
+							if __slab_cap_1 < 4096 {
+								__slab_cap_1 <<= 1
+							}
+						}
+					}
+					__slab_ptr_1.Rc = 1
+					__slab_ptr_1.V0 = gopurs_runtime.Int(int64(42))
+					__t21 = gopurs_runtime.Value{Type: 9, IntVal: 60402430, UnsafePtr: unsafe.Pointer(__slab_ptr_1)}
 				}
 			end_branch_21:
 				v_8_loop = __t21
@@ -344,22 +388,4 @@ go__go_7_20_13:
 	end_branch_22:
 		return __t22
 	}
-}
-
-func Rebox_Main_1462327052_3603546092(in *Constructor_Control_Monad_Rec_Class_Done[int64, int64]) *Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Control_Monad_Rec_Class_Done[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Int(in.V0)
-	return out
-}
-
-func Rebox_Main_2795810992_4008603408(in *Constructor_Control_Monad_Rec_Class_Loop[int64, int64]) *Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Control_Monad_Rec_Class_Loop[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Int(in.V0)
-	return out
 }

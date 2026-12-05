@@ -44,6 +44,16 @@ reorganized docs and test harnesses, and full 3-platform CI fixes.
   `purescript-backend-optimizer` fix that strips root `ForAll` quantifiers
   before `applyStaticArgs` eta-expansion so specialized constructors instantiate
   their type variables instead of degrading to boxed `r.Value`.
+- **`GenericFusion` live `Let` preservation:** preserve peeled `Let` bindings
+  still referenced by fused `genericEq`/`genericCompare`/`genericShow`
+  arguments or field dictionaries while still dropping dead pure dictionary
+  bindings (`tools/tests/generic-fusion.test.mjs`).
+- **Boxed-only sum constructor allocation (`ConstructorLayout`):** allocate
+  saturated boxed-only multi-constructor sum ADTs (such as
+  `Control.Monad.Rec.Class.Step`) directly with erased `Value` payloads instead
+  of specializing nested containers only to deep-rebox them on every `tailRec`
+  step, eliminating quadratic list reboxing and enabling slab allocation
+  (`tools/tests/shared-container-rebox.test.mjs`).
 - **`linux-arm64` 4 GiB WASM32 OOM:** compile `tools/ffi_gen.wasm` once in
   `tools/ffi-runner.mjs` and recycle clean WASM instances across call budget
   boundaries, preventing linear-memory exhaustion on ARM64 runners.

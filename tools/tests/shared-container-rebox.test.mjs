@@ -7,6 +7,7 @@ import { Tuple } from '../../output/Data.Tuple/index.js';
 import { unfoldableArray } from '../../output/Data.Unfoldable/index.js';
 import * as Ref from '../../output/Effect.Ref/index.js';
 import { buildPointerAdtMetadata, buildEnumAdtMetadata } from '../../output/Gopurs.AdtMetadata/index.js';
+import * as ConstructorLayout from '../../output/Gopurs.ConstructorLayout/index.js';
 import { buildConstructorTypes, collectElidedConstructors } from '../../output/Gopurs.ConstructorMetadata/index.js';
 import * as Go from '../../output/Gopurs.GoAst/index.js';
 import { coerceGoExpr, unboxGoExpr } from '../../output/Gopurs.GoConversions/index.js';
@@ -30,6 +31,14 @@ const modules = [
     { name: 'Data.List.Types', dataDecls: [{ name: 'List', vars: ['a'], constructors: [
         { name: 'Nil', fields: [] },
         { name: 'Cons', fields: [variable('a'), list(variable('a'))] },
+    ] }], classDecls: [] },
+    { name: 'Data.Either', dataDecls: [{ name: 'Either', vars: ['a', 'b'], constructors: [
+        { name: 'Left', fields: [variable('a')] },
+        { name: 'Right', fields: [variable('b')] },
+    ] }], classDecls: [] },
+    { name: 'Control.Monad.Rec.Class', dataDecls: [{ name: 'Step', vars: ['a', 'b'], constructors: [
+        { name: 'Loop', fields: [variable('a')] },
+        { name: 'Done', fields: [variable('b')] },
     ] }], classDecls: [] },
 ];
 const metadata = withReboxFields({
@@ -130,4 +139,20 @@ test('GoConversions cancels redundant ArrayValues(Array(_)) and Unbox*(Box*Struc
     assert.equal(printGoExpr(roundTripped), 'typedPtrs');
     assert.equal(toUnfoldable(unfoldableArray)(Ref.read(state)().reboxPairs).length, 1,
         'cancelling UnboxReboxedStructPtrSlice(BoxReboxedStructPtrSlice(_)) must not register the reverse Rebox helper');
+});
+
+test('saturated boxed-only sum constructors (e.g. Step) allocate erased Value payloads while Either and List stay specialized', () => {
+    const stepTy = adt('Control.Monad.Rec.Class.Step', [row([['count', C.Int.value], ['items', list(C.Int.value)]]), list(C.Int.value)]);
+    const preparedLoop = ConstructorLayout.prepare(ConstructorLayout.Saturated.value)(metadata)('Test')('Control.Monad.Rec.Class')('Loop')(stepTy);
+    assert.deepEqual(preparedLoop.typeArgs, [Go.TypeValue.value, Go.TypeValue.value]);
+
+    const preparedDone = ConstructorLayout.prepare(ConstructorLayout.Saturated.value)(metadata)('Test')('Control.Monad.Rec.Class')('Done')(stepTy);
+    assert.deepEqual(preparedDone.typeArgs, [Go.TypeValue.value, Go.TypeValue.value]);
+
+    const eitherTy = adt('Data.Either.Either', [C.String.value, C.Int.value]);
+    const preparedRight = ConstructorLayout.prepare(ConstructorLayout.Saturated.value)(metadata)('Test')('Data.Either')('Right')(eitherTy);
+    assert.deepEqual(preparedRight.typeArgs, [Go.TypeString.value, Go.TypeInt64.value]);
+
+    const preparedCons = ConstructorLayout.prepare(ConstructorLayout.Saturated.value)(metadata)('Test')('Data.List.Types')('Cons')(list(C.Int.value));
+    assert.deepEqual(preparedCons.typeArgs, [Go.TypeInt64.value]);
 });

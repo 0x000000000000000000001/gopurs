@@ -33,15 +33,6 @@ type GRec_Main_2827508889 = struct {
 	P_zArrayA     []string
 }
 
-type GRec_Main_3399048802 = struct {
-	P_a           string
-	P_arrayIgnore []int64
-	P_fIgnore     gopurs_runtime.Value
-	P_fa          gopurs_runtime.Value
-	P_ignore      int64
-	P_zArrayA     []gopurs_runtime.Value
-}
-
 type GRec_Main_419578083 = struct {
 	P_nested GRec_Main_2827508889
 }
@@ -352,7 +343,7 @@ var once_Main_m7 sync.Once
 
 func Get_Main_m7() gopurs_runtime.Value {
 	once_Main_m7.Do(func() {
-		cache_Main_m7 = gopurs_runtime.Value{Type: 9, IntVal: 1168316772, UnsafePtr: unsafe.Pointer(Rebox_Main_82800937_961717174((&Constructor_Main_M7[gopurs_runtime.Value, string]{1, func() gopurs_runtime.Value {
+		cache_Main_m7 = gopurs_runtime.Value{Type: 9, IntVal: 1168316772, UnsafePtr: unsafe.Pointer((&Constructor_Main_M7[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() gopurs_runtime.Value {
 			arr := [][]struct {
 				P_nested struct {
 					P_a           string
@@ -397,7 +388,7 @@ func Get_Main_m7() gopurs_runtime.Value {
 				}()
 			}
 			return gopurs_runtime.Array(boxed)
-		}()})))}
+		}()}))}
 	})
 	return cache_Main_m7
 }
@@ -424,11 +415,9 @@ var once_Main_m5 sync.Once
 
 func Get_Main_m5() gopurs_runtime.Value {
 	once_Main_m5.Do(func() {
-		cache_Main_m5 = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer(Rebox_Main_1302345387_2067946548((&Constructor_Main_M5[gopurs_runtime.Value, string]{1, struct {
-			P_nested GRec_Main_3399048802
-		}{func(record GRec_Main_2827508889) GRec_Main_3399048802 {
-			return GRec_Main_3399048802{record.P_a, record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
-		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}})))}
+		cache_Main_m5 = gopurs_runtime.Value{Type: 9, IntVal: 108241190, UnsafePtr: unsafe.Pointer((&Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{1, GRec_Main_1408298119{func(record GRec_Main_2827508889) GRec_Main_2562909917 {
+			return GRec_Main_2562909917{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
+		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}}))}
 	})
 	return cache_Main_m5
 }
@@ -438,9 +427,9 @@ var once_Main_m4 sync.Once
 
 func Get_Main_m4() gopurs_runtime.Value {
 	once_Main_m4.Do(func() {
-		cache_Main_m4 = gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer(Rebox_Main_1039524714_2770120821((&Constructor_Main_M4[gopurs_runtime.Value, string]{1, func(record GRec_Main_2827508889) GRec_Main_3399048802 {
-			return GRec_Main_3399048802{record.P_a, record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
-		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))})))}
+		cache_Main_m4 = gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
+			return GRec_Main_2562909917{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
+		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))}
 	})
 	return cache_Main_m4
 }
@@ -450,7 +439,7 @@ var once_Main_m3 sync.Once
 
 func Get_Main_m3() gopurs_runtime.Value {
 	once_Main_m3.Do(func() {
-		cache_Main_m3 = gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer(Rebox_Main_2785108781_2554376626((&Constructor_Main_M3[gopurs_runtime.Value, string]{1, gopurs_runtime.StringArray([]string{"a", "b", "c"})})))}
+		cache_Main_m3 = gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer((&Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StringArray([]string{"a", "b", "c"})}))}
 	})
 	return cache_Main_m3
 }
@@ -460,9 +449,9 @@ var once_Main_m2 sync.Once
 
 func Get_Main_m2() gopurs_runtime.Value {
 	once_Main_m2.Do(func() {
-		cache_Main_m2 = gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer(Rebox_Main_4256935660_1521903347((&Constructor_Main_M2[gopurs_runtime.Value, string]{1, int64(0), gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_m2 = gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer((&Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value]{1, int64(0), gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return x_0
-		})})))}
+		})}))}
 	})
 	return cache_Main_m2
 }
@@ -472,7 +461,7 @@ var once_Main_m1 sync.Once
 
 func Get_Main_m1() gopurs_runtime.Value {
 	once_Main_m1.Do(func() {
-		cache_Main_m1 = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer(Rebox_Main_4004653231_3660606000((&Constructor_Main_M1[gopurs_runtime.Value, string]{1, "a", gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"b", "c"}))})))}
+		cache_Main_m1 = gopurs_runtime.Value{Type: 9, IntVal: 769986722, UnsafePtr: unsafe.Pointer((&Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("a", 1), gopurs_runtime.ArrayValues(gopurs_runtime.StringArray([]string{"b", "c"}))}))}
 	})
 	return cache_Main_m1
 }
@@ -482,7 +471,7 @@ var once_Main_m0 sync.Once
 
 func Get_Main_m0() gopurs_runtime.Value {
 	once_Main_m0.Do(func() {
-		cache_Main_m0 = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(Rebox_Main_3741832558_67812977(nil))}
+		cache_Main_m0 = gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}
 	})
 	return cache_Main_m0
 }
@@ -1577,38 +1566,6 @@ func Call_Main_foldMapStr__612506675(__eta_norm_0_unused_0 gopurs_runtime.Value)
 	}), Get_Main_m7()).StrVal()
 }
 
-func Rebox_Main_1039524714_2770120821(in *Constructor_Main_M4[gopurs_runtime.Value, string]) *Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = func(record struct {
-		P_a           string
-		P_arrayIgnore []int64
-		P_fIgnore     gopurs_runtime.Value
-		P_fa          gopurs_runtime.Value
-		P_ignore      int64
-		P_zArrayA     []gopurs_runtime.Value
-	}) struct {
-		P_a           gopurs_runtime.Value
-		P_arrayIgnore []int64
-		P_fIgnore     gopurs_runtime.Value
-		P_fa          gopurs_runtime.Value
-		P_ignore      int64
-		P_zArrayA     []gopurs_runtime.Value
-	} {
-		return struct {
-			P_a           gopurs_runtime.Value
-			P_arrayIgnore []int64
-			P_fIgnore     gopurs_runtime.Value
-			P_fa          gopurs_runtime.Value
-			P_ignore      int64
-			P_zArrayA     []gopurs_runtime.Value
-		}{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, record.P_fIgnore, record.P_fa, record.P_ignore, record.P_zArrayA}
-	}(in.V0)
-	return out
-}
-
 func Rebox_Main_1201789390_1950344881(in *Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]) *Constructor_Data_Monoid_Monoid[string] {
 	if in == nil {
 		return nil
@@ -1617,105 +1574,6 @@ func Rebox_Main_1201789390_1950344881(in *Constructor_Data_Monoid_Monoid[gopurs_
 	out.V0 = in.V0
 	out.V1 = in.V1.StrVal()
 	return out
-}
-
-func Rebox_Main_1302345387_2067946548(in *Constructor_Main_M5[gopurs_runtime.Value, string]) *Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = func(record struct {
-		P_nested struct {
-			P_a           string
-			P_arrayIgnore []int64
-			P_fIgnore     gopurs_runtime.Value
-			P_fa          gopurs_runtime.Value
-			P_ignore      int64
-			P_zArrayA     []gopurs_runtime.Value
-		}
-	}) struct {
-		P_nested struct {
-			P_a           gopurs_runtime.Value
-			P_arrayIgnore []int64
-			P_fIgnore     gopurs_runtime.Value
-			P_fa          gopurs_runtime.Value
-			P_ignore      int64
-			P_zArrayA     []gopurs_runtime.Value
-		}
-	} {
-		return struct {
-			P_nested struct {
-				P_a           gopurs_runtime.Value
-				P_arrayIgnore []int64
-				P_fIgnore     gopurs_runtime.Value
-				P_fa          gopurs_runtime.Value
-				P_ignore      int64
-				P_zArrayA     []gopurs_runtime.Value
-			}
-		}{func(record struct {
-			P_a           string
-			P_arrayIgnore []int64
-			P_fIgnore     gopurs_runtime.Value
-			P_fa          gopurs_runtime.Value
-			P_ignore      int64
-			P_zArrayA     []gopurs_runtime.Value
-		}) struct {
-			P_a           gopurs_runtime.Value
-			P_arrayIgnore []int64
-			P_fIgnore     gopurs_runtime.Value
-			P_fa          gopurs_runtime.Value
-			P_ignore      int64
-			P_zArrayA     []gopurs_runtime.Value
-		} {
-			return struct {
-				P_a           gopurs_runtime.Value
-				P_arrayIgnore []int64
-				P_fIgnore     gopurs_runtime.Value
-				P_fa          gopurs_runtime.Value
-				P_ignore      int64
-				P_zArrayA     []gopurs_runtime.Value
-			}{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, record.P_fIgnore, record.P_fa, record.P_ignore, record.P_zArrayA}
-		}(record.P_nested)}
-	}(in.V0)
-	return out
-}
-
-func Rebox_Main_2785108781_2554376626(in *Constructor_Main_M3[gopurs_runtime.Value, string]) *Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_3741832558_67812977(in *Constructor_Main_M0[gopurs_runtime.Value, string]) *Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_M0[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4004653231_3660606000(in *Constructor_Main_M1[gopurs_runtime.Value, string]) *Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Str(in.V0)
-	out.V1 = in.V1
-	return out
-}
-
-func Rebox_Main_4256935660_1521903347(in *Constructor_Main_M2[gopurs_runtime.Value, string]) *Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_82800937_961717174(in *Constructor_Main_M7[gopurs_runtime.Value, string]) *Constructor_Main_M7[gopurs_runtime.Value, gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Main_M7[gopurs_runtime.Value, gopurs_runtime.Value])(unsafe.Pointer(in))
 }
 
 func UnboxRec_Main_2562909917(orig gopurs_runtime.Value) GRec_Main_2562909917 {

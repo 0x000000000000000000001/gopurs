@@ -10,6 +10,7 @@ import Data.Foldable (foldM, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
@@ -131,11 +132,82 @@ resolveRef modName modBindings localEnv expr = case strip expr of
         Nothing -> expr
   _ -> expr
 
+type PeeledLet =
+  { ident :: Maybe Ident
+  , level :: Level
+  , value :: NeutralExpr
+  , envBefore :: Map.Map Level NeutralExpr
+  }
+
+-- Unwrap a `Let`-chain into localEnv and return the peeled bindings (outer-to-inner)
+-- alongside the inner expression so any referenced binding can be re-wrapped.
+peelLetsCollected :: Map.Map Level NeutralExpr -> NeutralExpr -> { env :: Map.Map Level NeutralExpr, lets :: Array PeeledLet, body :: NeutralExpr }
+peelLetsCollected = go []
+  where
+  go lets env expr = case strip expr of
+    NeutralExpr (Let ident lvl val body) ->
+      go (Array.snoc lets { ident, level: lvl, value: val, envBefore: env }) (Map.insert lvl val env) body
+    _ -> { env, lets, body: expr }
+
 -- Unwrap a `Let`-chain into localEnv and return the inner expression.
 peelLets :: Map.Map Level NeutralExpr -> NeutralExpr -> Tuple (Map.Map Level NeutralExpr) NeutralExpr
-peelLets env expr = case strip expr of
-  NeutralExpr (Let _ lvl val body) -> peelLets (Map.insert lvl val env) body
-  _ -> Tuple env expr
+peelLets env expr =
+  let res = peelLetsCollected env expr
+  in Tuple res.env res.body
+
+freeLevels :: NeutralExpr -> Set.Set Level
+freeLevels (NeutralExpr syn) = case syn of
+  Local _ lvl -> Set.singleton lvl
+  Abs params body ->
+    foldl (\s (Tuple _ l) -> Set.delete l s) (freeLevels body) params
+  UncurriedAbs params body ->
+    foldl (\s (Tuple _ l) -> Set.delete l s) (freeLevels body) params
+  UncurriedEffectAbs params body ->
+    foldl (\s (Tuple _ l) -> Set.delete l s) (freeLevels body) params
+  Let _ lvl val body ->
+    Set.union (freeLevels val) (Set.delete lvl (freeLevels body))
+  EffectBind _ lvl val body ->
+    Set.union (freeLevels val) (Set.delete lvl (freeLevels body))
+  LetRec (Level start) bindings body ->
+    let
+      recCount = NEA.length bindings
+      bound = foldl (\s i -> Set.insert (Level (start + i)) s) Set.empty (Array.range 0 (recCount - 1))
+      rhsFree = foldl (\s (Tuple _ e) -> Set.union s (freeLevels e)) (freeLevels body) bindings
+    in Set.difference rhsFree bound
+  _ ->
+    foldl (\s child -> Set.union s (freeLevels child)) Set.empty syn
+
+isPureGenericBinding :: NeutralExpr -> Boolean
+isPureGenericBinding expr = case strip expr of
+  NeutralExpr (Var _) -> true
+  NeutralExpr (Local _ _) -> true
+  NeutralExpr (Lit _) -> true
+  NeutralExpr (Accessor target _) -> isPureGenericBinding target
+  NeutralExpr (CtorSaturated _ _ _ _ fields) -> Array.all (\(Tuple _ e) -> isPureGenericBinding e) fields
+  NeutralExpr (App _ _) ->
+    let Tuple fn args = collectSpine expr
+    in case strip fn of
+      NeutralExpr (Var (Qualified (Just (ModuleName m)) _))
+        | m == "Data.Eq.Generic" || m == "Data.Ord.Generic" || m == "Data.Show.Generic" || m == "Data.Generic.Rep" ->
+            Array.all isPureGenericBinding args
+      _ -> false
+  _ -> false
+
+rewrapNeededLets :: Array { ident :: Maybe Ident, level :: Level, value :: NeutralExpr } -> NeutralExpr -> NeutralExpr
+rewrapNeededLets lets body =
+  (Array.foldr step { expr: body, free: freeLevels body } lets).expr
+  where
+  step entry acc =
+    if Set.member entry.level acc.free || not (isPureGenericBinding entry.value) then
+      { expr: NeutralExpr (Let entry.ident entry.level entry.value acc.expr)
+      , free: Set.union (freeLevels entry.value) (Set.delete entry.level acc.free)
+      }
+    else
+      acc
+
+maxEnvLevel :: Map.Map Level NeutralExpr -> Int
+maxEnvLevel env =
+  foldl (\m (Tuple (Level l) e) -> max m (max l (maximumLevel e))) (-1) (Map.toUnfoldable env :: Array (Tuple Level NeutralExpr))
 
 -- Extract GenericShape from a derived `Data.Generic.Rep.Generic` dictionary.
 extractGenericShape :: ModuleName -> Map.Map String NeutralExpr -> Map.Map Level NeutralExpr -> NeutralExpr -> Maybe GenericShape
@@ -209,58 +281,62 @@ extractProductFields xLvl expr = case strip expr of
 -- Extract per-constructor Eq/Ord/Show field dictionaries by walking the Sum/Product
 -- dictionary tree following each arm's `sumPath`.
 extractEqDicts :: ModuleName -> Map.Map String NeutralExpr -> Map.Map Level NeutralExpr -> Array Boolean -> NeutralExpr -> Maybe (Array NeutralExpr)
-extractEqDicts modName modBindings = goSum
+extractEqDicts modName modBindings = goSum []
   where
-  goSum env path expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goSum innerLets env path expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in case Array.uncons path of
       Just { head: isRight, tail } -> case args of
         [ lDict, rDict ] | namedQual "Data.Eq.Generic" "genericEqSum" fn ->
-          goSum env1 tail (if isRight then rDict else lDict)
+          goSum innerLets' peeled.env tail (if isRight then rDict else lDict)
         _ -> Nothing
       Nothing -> case args of
         [ inner ] | namedQual "Data.Eq.Generic" "genericEqConstructor" fn ->
-          goArgs env1 inner
+          goArgs innerLets' peeled.env inner
         _ -> Nothing
-  goArgs env expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goArgs innerLets env expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in if namedQual "Data.Eq.Generic" "genericEqNoArguments" fn && Array.null args then Just []
     else case args of
       [ eqDict ] | namedQual "Data.Eq.Generic" "genericEqArgument" fn ->
-        Just [ resolveRef modName modBindings env1 eqDict ]
+        Just [ rewrapNeededLets innerLets' (resolveRef modName modBindings peeled.env eqDict) ]
       [ lArgs, rArgs ] | namedQual "Data.Eq.Generic" "genericEqProduct" fn -> do
-        ls <- goArgs env1 lArgs
-        rs <- goArgs env1 rArgs
+        ls <- goArgs innerLets' peeled.env lArgs
+        rs <- goArgs innerLets' peeled.env rArgs
         Just (ls <> rs)
       _ -> Nothing
 
 extractOrdDicts :: ModuleName -> Map.Map String NeutralExpr -> Map.Map Level NeutralExpr -> Array Boolean -> NeutralExpr -> Maybe (Array NeutralExpr)
-extractOrdDicts modName modBindings = goSum
+extractOrdDicts modName modBindings = goSum []
   where
-  goSum env path expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goSum innerLets env path expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in case Array.uncons path of
       Just { head: isRight, tail } -> case args of
         [ lDict, rDict ] | namedQual "Data.Ord.Generic" "genericOrdSum" fn ->
-          goSum env1 tail (if isRight then rDict else lDict)
+          goSum innerLets' peeled.env tail (if isRight then rDict else lDict)
         _ -> Nothing
       Nothing -> case args of
         [ inner ] | namedQual "Data.Ord.Generic" "genericOrdConstructor" fn ->
-          goArgs env1 inner
+          goArgs innerLets' peeled.env inner
         _ -> Nothing
-  goArgs env expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goArgs innerLets env expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in if namedQual "Data.Ord.Generic" "genericOrdNoArguments" fn && Array.null args then Just []
     else case args of
       [ ordDict ] | namedQual "Data.Ord.Generic" "genericOrdArgument" fn ->
-        Just [ resolveRef modName modBindings env1 ordDict ]
+        Just [ rewrapNeededLets innerLets' (resolveRef modName modBindings peeled.env ordDict) ]
       [ lArgs, rArgs ] | namedQual "Data.Ord.Generic" "genericOrdProduct" fn -> do
-        ls <- goArgs env1 lArgs
-        rs <- goArgs env1 rArgs
+        ls <- goArgs innerLets' peeled.env lArgs
+        rs <- goArgs innerLets' peeled.env rArgs
         Just (ls <> rs)
       _ -> Nothing
 
@@ -271,20 +347,21 @@ extractShowInfo
   -> Array Boolean
   -> NeutralExpr
   -> Maybe { ctorName :: String, showDicts :: Array NeutralExpr }
-extractShowInfo modName modBindings = goSum
+extractShowInfo modName modBindings = goSum []
   where
-  goSum env path expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goSum innerLets env path expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in case Array.uncons path of
       Just { head: isRight, tail } -> case args of
         [ lDict, rDict ] | namedQual "Data.Show.Generic" "genericShowSum" fn ->
-          goSum env1 tail (if isRight then rDict else lDict)
+          goSum innerLets' peeled.env tail (if isRight then rDict else lDict)
         _ -> Nothing
       Nothing -> case args of
         [ argsDict, symDict ] | namedQual "Data.Show.Generic" "genericShowConstructor" fn -> do
-          ctorName <- extractSymbolString env1 symDict
-          showDicts <- goArgs env1 argsDict
+          ctorName <- extractSymbolString peeled.env symDict
+          showDicts <- goArgs innerLets' peeled.env argsDict
           Just { ctorName, showDicts }
         _ -> Nothing
   extractSymbolString env symExpr =
@@ -303,16 +380,17 @@ extractShowInfo modName modBindings = goSum
           _ -> Nothing
         _ -> Nothing
       _ -> Nothing
-  goArgs env expr =
-    let Tuple env1 e1 = peelLets env (resolveRef modName modBindings env expr)
-        Tuple fn args = collectSpine e1
+  goArgs innerLets env expr =
+    let peeled = peelLetsCollected env (resolveRef modName modBindings env expr)
+        innerLets' = innerLets <> map (\l -> { ident: l.ident, level: l.level, value: l.value }) peeled.lets
+        Tuple fn args = collectSpine peeled.body
     in if namedQual "Data.Show.Generic" "genericShowArgsNoArguments" fn && Array.null args then Just []
     else case args of
       [ showDict ] | namedQual "Data.Show.Generic" "genericShowArgsArgument" fn ->
-        Just [ resolveRef modName modBindings env1 showDict ]
+        Just [ rewrapNeededLets innerLets' (resolveRef modName modBindings peeled.env showDict) ]
       [ lArgs, rArgs ] | namedQual "Data.Show.Generic" "genericShowArgsProduct" fn -> do
-        ls <- goArgs env1 lArgs
-        rs <- goArgs env1 rArgs
+        ls <- goArgs innerLets' peeled.env lArgs
+        rs <- goArgs innerLets' peeled.env rArgs
         Just (ls <> rs)
       _ -> Nothing
 
@@ -508,68 +586,77 @@ tryFuseGenericCall :: ModuleName -> Map.Map String NeutralExpr -> Map.Map Level 
 tryFuseGenericCall modName modBindings localEnv expr =
   let
     Tuple fn args = collectSpine expr
-    baseLvl = maximumLevel expr + 10
+    baseFor dicts =
+      max (maximumLevel expr) (max (maxEnvLevel localEnv) (foldl (\m d -> max m (maximumLevel d)) (-1) dicts)) + 10
   in case args of
     [ dictG, dictGEq ] | namedQual "Data.Eq.Generic" "genericEq" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       fieldDicts <- foldM (\acc arm -> do
         ds <- extractEqDicts modName modBindings localEnv arm.sumPath dictGEq
         if Array.length ds == Array.length arm.fields then Just (Array.snoc acc ds) else Nothing) [] shape.arms
-      Just (buildFusedEq shape fieldDicts baseLvl)
+      Just (buildFusedEq shape fieldDicts (baseFor (Array.concat fieldDicts)))
     [ dictG, dictGEq, xArg, yArg ] | namedQual "Data.Eq.Generic" "genericEq" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       fieldDicts <- foldM (\acc arm -> do
         ds <- extractEqDicts modName modBindings localEnv arm.sumPath dictGEq
         if Array.length ds == Array.length arm.fields then Just (Array.snoc acc ds) else Nothing) [] shape.arms
-      let fused = buildFusedEq shape fieldDicts baseLvl
-      Just (typed Boolean (NeutralExpr (App fused (NEA.cons' xArg [ yArg ]))))
+      let xArg' = rewriteExpr modName modBindings localEnv xArg
+          yArg' = rewriteExpr modName modBindings localEnv yArg
+          fused = buildFusedEq shape fieldDicts (baseFor (Array.concat fieldDicts <> [ xArg', yArg' ]))
+      Just (typed Boolean (NeutralExpr (App fused (NEA.cons' xArg' [ yArg' ]))))
     [ dictG, dictGOrd ] | namedQual "Data.Ord.Generic" "genericCompare" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       fieldDicts <- foldM (\acc arm -> do
         ds <- extractOrdDicts modName modBindings localEnv arm.sumPath dictGOrd
         if Array.length ds == Array.length arm.fields then Just (Array.snoc acc ds) else Nothing) [] shape.arms
-      Just (buildFusedCompare shape fieldDicts baseLvl)
+      Just (buildFusedCompare shape fieldDicts (baseFor (Array.concat fieldDicts)))
     [ dictG, dictGOrd, xArg, yArg ] | namedQual "Data.Ord.Generic" "genericCompare" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       fieldDicts <- foldM (\acc arm -> do
         ds <- extractOrdDicts modName modBindings localEnv arm.sumPath dictGOrd
         if Array.length ds == Array.length arm.fields then Just (Array.snoc acc ds) else Nothing) [] shape.arms
-      let fused = buildFusedCompare shape fieldDicts baseLvl
-      Just (typed orderingType (NeutralExpr (App fused (NEA.cons' xArg [ yArg ]))))
+      let xArg' = rewriteExpr modName modBindings localEnv xArg
+          yArg' = rewriteExpr modName modBindings localEnv yArg
+          fused = buildFusedCompare shape fieldDicts (baseFor (Array.concat fieldDicts <> [ xArg', yArg' ]))
+      Just (typed orderingType (NeutralExpr (App fused (NEA.cons' xArg' [ yArg' ]))))
     [ dictG, dictGShow ] | namedQual "Data.Show.Generic" "genericShow" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       infos <- foldM (\acc arm -> do
         info <- extractShowInfo modName modBindings localEnv arm.sumPath dictGShow
         if Array.length info.showDicts == Array.length arm.fields then Just (Array.snoc acc info) else Nothing) [] shape.arms
-      Just (buildFusedShow shape infos baseLvl)
+      Just (buildFusedShow shape infos (baseFor (Array.concatMap _.showDicts infos)))
     [ dictG, dictGShow, xArg ] | namedQual "Data.Show.Generic" "genericShow" fn -> do
       shape <- extractGenericShape modName modBindings localEnv dictG
       infos <- foldM (\acc arm -> do
         info <- extractShowInfo modName modBindings localEnv arm.sumPath dictGShow
         if Array.length info.showDicts == Array.length arm.fields then Just (Array.snoc acc info) else Nothing) [] shape.arms
-      let fused = buildFusedShow shape infos baseLvl
-      Just (typed String (NeutralExpr (App fused (NEA.singleton xArg))))
+      let xArg' = rewriteExpr modName modBindings localEnv xArg
+          fused = buildFusedShow shape infos (baseFor (Array.concatMap _.showDicts infos <> [ xArg' ]))
+      Just (typed String (NeutralExpr (App fused (NEA.singleton xArg'))))
     _ -> Nothing
 
 rewriteExpr :: ModuleName -> Map.Map String NeutralExpr -> Map.Map Level NeutralExpr -> NeutralExpr -> NeutralExpr
-rewriteExpr modName modBindings localEnv expr@(NeutralExpr syn) =
-  let
-    Tuple envPeeled bodyPeeled = peelLets localEnv expr
-  in case tryFuseGenericCall modName modBindings envPeeled bodyPeeled of
-    Just fused -> fused
-    Nothing -> case syn of
-      Let ident lvl val body ->
+rewriteExpr modName modBindings localEnv expr@(NeutralExpr syn) = case syn of
+  Typed ty inner ->
+    NeutralExpr (Typed ty (rewriteExpr modName modBindings localEnv inner))
+  _ ->
+    let
+      peeled = peelLetsCollected localEnv expr
+    in case tryFuseGenericCall modName modBindings peeled.env peeled.body of
+      Just fused ->
         let
-          val' = rewriteExpr modName modBindings localEnv val
-          body' = rewriteExpr modName modBindings (Map.insert lvl val' localEnv) body
-        in NeutralExpr (Let ident lvl val' body')
-      Typed ty inner ->
-        let Tuple envIn bodyIn = peelLets localEnv inner
-        in case tryFuseGenericCall modName modBindings envIn bodyIn of
-          Just fused -> NeutralExpr (Typed ty fused)
-          Nothing -> NeutralExpr (Typed ty (rewriteExpr modName modBindings localEnv inner))
-      _ ->
-        NeutralExpr (map (rewriteExpr modName modBindings localEnv) syn)
+          rewrittenLets = map
+            (\l -> { ident: l.ident, level: l.level, value: rewriteExpr modName modBindings l.envBefore l.value })
+            peeled.lets
+        in rewrapNeededLets rewrittenLets fused
+      Nothing -> case syn of
+        Let ident lvl val body ->
+          let
+            val' = rewriteExpr modName modBindings localEnv val
+            body' = rewriteExpr modName modBindings (Map.insert lvl val' localEnv) body
+          in NeutralExpr (Let ident lvl val' body')
+        _ ->
+          NeutralExpr (map (rewriteExpr modName modBindings localEnv) syn)
 
 -- ---- Direct module-local worker extraction for fused Eq/Ord/Show dictionaries ----
 
