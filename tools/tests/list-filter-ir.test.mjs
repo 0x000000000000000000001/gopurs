@@ -15,7 +15,7 @@ import { generated, SymbolReference } from '../../output/Gopurs.GoSymbol/index.j
 import { StmtEmpty, StmtLeaf, flattenStmts } from '../../output/Gopurs.ExprContext/index.js';
 import { printGoExpr } from '../../output/Gopurs.Printer/index.js';
 import { application } from '../../output/Gopurs.CallExprs/index.js';
-import { worker, workerArguments } from '../../output/Gopurs.ListFilter/index.js';
+import { worker, workerWith, workerArguments } from '../../output/Gopurs.ListFilter/index.js';
 
 const map = entries => entries.reduce((result, [key, value]) => insert(ordString)(key)(value)(result), emptyMap);
 const expr = syntax => new TcoExpr(null, syntax);
@@ -304,4 +304,62 @@ test('an ordinary callback slot does not enable native predicate lowering', () =
     const result = callFixture({ admitted: false });
     assert.deepEqual(result.translated, [result.callback, result.source]);
     assert.doesNotMatch(result.text, /nativePredicate|func\(int64\) bool|boxedPredicate/);
+});
+
+function inlineFixture(conditionFor) {
+    const list = new C.ADT('BuilderProbe.Chain', ['BuilderProbe', 'Chain'], []);
+    const loopType = new C.Func([list, list], list);
+    const base = fixture();
+    const native = base.result;
+    const divisor = local('divisor', 0, C.Int.value);
+    const source = local('source', 1, list);
+    const input = local('input', 3, list), acc = local('acc', 4, list);
+    const current = local('current', 6, list), reversed = local('reversed', 7, list);
+    const reverseSelf = local('reverse', 5, loopType);
+    const field = (value, index) => typed(index === 0 ? C.Int.value : list, expr(new S.Accessor(value,
+        new S.GetCtorField(qualified('BuilderProbe', 'Push'), C.SumType.value, 'Chain', 'Push', `value${index}`, index))));
+    const ctor = (name, ...values) => typed(list, expr(new S.CtorSaturated(qualified('BuilderProbe', name),
+        C.SumType.value, 'Chain', name, values.map((v, i) => new Tuple(`value${i}`, v)))));
+    const tag = (name, value) => typed(C.Boolean.value, expr(new S.PrimOp(new S.Op1(new S.OpIsTag(qualified('BuilderProbe', name)), value))));
+    const cases = (v, nil, cons) => typed(list, expr(new S.Branch([new S.Pair(tag('Stop', v), nil), new S.Pair(tag('Push', v), cons)], expr(new S.Fail('impossible')))));
+    const reverseLoop = lambda(loopType, [['current', 6], ['reversed', 7]],
+        cases(current, reversed, apply(list, reverseSelf, field(current, 1), ctor('Push', field(current, 0), reversed))));
+    const reverse = typed(list, expr(new S.LetRec(5, [new Tuple('reverse', reverseLoop)], apply(list, reverseSelf, acc, ctor('Stop')))));
+    const self = local('walk', 2, loopType);
+    const condition = conditionFor({ divisor, input, acc, head: field(input, 0) });
+    const choice = typed(list, expr(new S.Branch([new S.Pair(condition, apply(list, self, field(input, 1), ctor('Push', field(input, 0), acc)))], apply(list, self, field(input, 1), acc))));
+    const loop = lambda(loopType, [['input', 3], ['acc', 4]], cases(input, reverse, choice));
+    const body = typed(list, expr(new S.LetRec(2, [new Tuple('walk', loop)], apply(list, self, source, ctor('Stop')))));
+    const value = lambda(new C.Func([C.Int.value, list], list), [['divisor', 0], ['source', 1]], body);
+    const params = [new Tuple('divisor_0', Go.TypeInt64.value), new Tuple('source_1', native)];
+    const context = {
+        metadata: base.metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(), modNameStr: 'BuilderProbe',
+        depth: 0, bound: emptyMap, tcoIdent: Nothing.value, loopCtx: [],
+        options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
+    };
+    const translate = () => nextId => () => ({
+        stmts: StmtEmpty.value,
+        expr: new Go.GoBinOp('==', new Go.GoStructAccess(new Go.GoVar('input_3'), 'V0'), new Go.GoVar('divisor_0')),
+        exprType: Go.TypeBool.value,
+        nextId,
+    });
+    return { result: workerWith(translate)(context)(params)(native)(value), native };
+}
+
+test('workerWith lowers an inlined-predicate filter loop directly without a callback closure', () => {
+    const { result, native } = inlineFixture(({ divisor, head }) =>
+        typed(C.Boolean.value, expr(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpEq.value), head, divisor)))));
+    assert.ok(result instanceof Just);
+    assert.deepEqual(result.value0.exprType, native);
+    const text = printGoExpr(result.value0.expr);
+    assert.match(text, /filter_forward:/);
+    assert.match(text, /\(input_3\.V0\) == \(divisor_0\)/);
+    assert.doesNotMatch(text, /__lf_pred|Apply|predicate/);
+});
+
+test('workerWith rejects an inlined predicate referencing the accumulator or bare list node', () => {
+    const usesAcc = inlineFixture(({ acc, head }) => apply(C.Boolean.value, acc, head));
+    assert.ok(usesAcc.result instanceof Nothing);
+    const usesNode = inlineFixture(({ input, divisor }) => apply(C.Boolean.value, input, divisor));
+    assert.ok(usesNode.result instanceof Nothing);
 });

@@ -1,4 +1,4 @@
-module Gopurs.ListFilter (worker, workerArguments) where
+module Gopurs.ListFilter (worker, workerWith, workerArguments) where
 
 import Prelude
 
@@ -16,10 +16,11 @@ import Gopurs.CallAnalysis (extractUncurriedAbs)
 import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.ConstructorLayout as Layout
 import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprResult, StmtTree(..))
+import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), StructPointer, constructorNames, goTypeToStr, rawGo)
+import Gopurs.GoConversions (coerceGoExpr)
 import Gopurs.GoFunctions (Parameters)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -47,6 +48,133 @@ worker :: CodegenMetadata -> Parameters -> GoType -> TcoExpr -> Maybe ExprResult
 worker metadata params resultType value = do
   found <- recognize metadata params resultType value
   pure (builder found)
+
+-- Also recognize specialized filter/prepend/reverse workers where PBO inlined
+-- the predicate expression directly into the local collect loop.
+workerWith :: TranslateExpr -> ExprContext -> Parameters -> GoType -> TcoExpr -> Maybe ExprResult
+workerWith translate context params resultType value =
+  case worker context.metadata params resultType value of
+    Just filtered -> Just filtered
+    Nothing -> do
+      found <- recognizeInline context.metadata params resultType value
+      pure (builderInline translate context found)
+
+type InlineFilter =
+  { source :: String
+  , inputVar :: String
+  , pointer :: StructPointer
+  , condition :: TcoExpr
+  }
+
+recognizeInline :: CodegenMetadata -> Parameters -> GoType -> TcoExpr -> Maybe InlineFilter
+recognizeInline metadata params resultType value = do
+  signature <- signatureOf value
+  let listType = signature.result
+  pointer <- case resultType of
+    TypeStructPointer p -> Just p
+    _ -> Nothing
+  lambda <- extractUncurriedAbs value
+  guard (map fst params == lambda.args && Array.length signature.args == Array.length params)
+  loop <- localLoop listType lambda.body
+  Tuple initial seed <- two loop.initial
+  source <- localName initial
+  sourceIndex <- Array.findIndex (\(Tuple name goTy) -> name == source && goTy == resultType) params
+  sourceExprType <- Array.index signature.args sourceIndex
+  guard (sourceExprType == listType)
+  shape <- shapeFrom loop.input loop.body
+  guard (emptyList shape seed)
+  validateLayout metadata listType pointer shape
+  cases <- listCases shape loop.input loop.body
+  guard (reverseOf listType shape loop.acc cases.empty)
+  branch <- case unwrapTcoExpr cases.cons of
+    Syn.Branch choices no -> case NEA.toArray choices of
+      [ Pair condition yes ] -> Just { condition, yes, no }
+      _ -> Nothing
+    _ -> Nothing
+  guard (safeCondition shape loop branch.condition)
+  Tuple yesTail yesAcc <- selfCall loop branch.yes >>= two
+  Tuple noTail noAcc <- selfCall loop branch.no >>= two
+  Tuple head tail <- consFields shape yesAcc
+  guard (field shape loop.input 1 yesTail && field shape loop.input 1 noTail)
+  guard (field shape loop.input 0 head && local loop.acc tail && local loop.acc noAcc)
+  pure { source, inputVar: loop.input, pointer, condition: branch.condition }
+
+safeCondition :: Shape -> Loop -> TcoExpr -> Boolean
+safeCondition shape loop = go
+  where
+  go expr@(TcoExpr _ syn)
+    | field shape loop.input 0 expr = true
+    | otherwise = case syn of
+        Syn.Local name level ->
+          let id = localId name level
+          in id /= loop.self && id /= loop.acc && id /= loop.input
+        _ -> all go syn
+
+builderInline :: TranslateExpr -> ExprContext -> InlineFilter -> ExprResult
+builderInline translate context { source, inputVar, pointer, condition } =
+  let
+    resultType = TypeStructPointer pointer
+    nil = rawGo ("(" <> goTypeToStr resultType <> ")(nil)")
+    condCtx = context
+      { depth = context.depth + 1
+      , bound = Map.insert inputVar { name: inputVar, goType: resultType } context.bound
+      , tcoIdent = Nothing
+      , loopCtx = []
+      , options = { isTail: false, inEffectBlock: false }
+      , mbExpectedExprType = Just Boolean
+      , mbExpectedGoType = Just TypeBool
+      }
+    condRes = translate condCtx 0 condition
+    condBool = coerceGoExpr context.codegenStateRef context.modNameStr condRes.expr condRes.exprType TypeBool
+    condStmts = flattenStmts condRes.stmts
+    cursor = GoVar inputVar
+    run = GoVar "__lf_run"
+    output = GoVar "__lf_output"
+    node = GoVar "__lf_node"
+    predSetup =
+      if Array.null condStmts then []
+      else
+        [ GoAssign "__lf_pred"
+            (GoFuncLit [ Tuple inputVar resultType ] condStmts condBool TypeBool)
+        ]
+    selected =
+      if Array.null condStmts then condBool
+      else GoCall (GoVar "__lf_pred") [ cursor ]
+    append =
+      [ GoAssign "__lf_node" (GoConstructor (hashString pointer.baseStructName) pointer.symbol pointer.typeArgs
+          [ GoStructAccess run "V0", nil ])
+      , GoIfElse (GoBinOp "==" output nil)
+          [ GoMutate "__lf_output" node ] [ GoMutate "__lf_tail.V1" node ]
+      , GoMutate "__lf_tail" node
+      ]
+    advance = GoMutate inputVar (GoStructAccess cursor "V1")
+    scanRejected = GoForRange (inputVar <> " != nil")
+      [ GoIfElse selected [ rawGo "break" ] [], advance ]
+    scanRetained = GoForRange (inputVar <> " != nil")
+      [ GoIfElse (GoPrefixOp "!" selected) [ rawGo "break" ] [], advance ]
+    finish =
+      [ GoIfElse (GoBinOp "==" output nil) [ GoReturn run ] []
+      , GoMutate "__lf_tail.V1" run
+      , GoReturn output
+      ]
+    body =
+      predSetup
+        <> [ GoAssign "__lf_output" nil
+           , GoAssign "__lf_tail" nil
+           , GoFor "filter_forward"
+               [ scanRejected
+               , GoIfElse (GoBinOp "==" cursor nil) [ GoReturn output ] []
+               , GoAssign "__lf_run" cursor
+               , advance
+               , scanRetained
+               , GoIfElse (GoBinOp "==" cursor nil) finish []
+               , GoForRange ("__lf_run != " <> inputVar) (append <> [ GoMutate "__lf_run" (GoStructAccess run "V1") ])
+               , advance
+               ]
+           ]
+    expr = GoCall (GoFuncBlock [ Tuple inputVar resultType ] body resultType)
+      [ GoVar source ]
+  in { stmts: StmtEmpty, expr, exprType: resultType, nextId: condRes.nextId }
 
 recognize :: CodegenMetadata -> Parameters -> GoType -> TcoExpr -> Maybe Filter
 recognize metadata params resultType value = do

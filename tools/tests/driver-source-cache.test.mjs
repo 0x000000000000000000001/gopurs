@@ -27,8 +27,8 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
   const preparationCorpus = process.env.GOPURS_TEST_SOURCE_CORPUS === "preparation";
   const fixtureDirectory = join(root, "tests/host", preparationCorpus ? "PreparationTransitions" : "CacheTransitions");
   mkdirSync(join(workspace, "harness"));
-  for (const name of ["driver-source-cache.test.mjs", "cache-source-variants.mjs", "preparation-source-variants.mjs", "preparation-transition-oracles.mjs"])
-    copyFileSync(join(root, "tools", name), join(workspace, "harness", name));
+  for (const rel of ["tests/driver-source-cache.test.mjs", "harness/cache-source-variants.mjs", "harness/preparation-source-variants.mjs", "harness/preparation-transition-oracles.mjs"])
+    copyFileSync(join(root, "tools", rel), join(workspace, "harness", rel.split("/").pop()));
   cpSync(fixtureDirectory, join(workspace, "harness/fixture"), { recursive: true });
   const fixture = prepareFixture(root, workspace, join(fixtureDirectory, "Main.purs"), 0, corePackages(root));
   const directory = fixture.directory, output = join(directory, "output"), sourceDirectory = join(directory, "src");

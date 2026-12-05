@@ -86,7 +86,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
       else Nothing
     buildStatements boxed =
       let
-        native = case ListFilter.worker context.metadata params resultType fn.val of
+        native = case ListFilter.workerWith translate workerContext params resultType fn.val of
           Just filtered -> Just filtered
           Nothing -> case ArraySnoc.worker modNameStr fn.ident params resultType fn.body of
             Just snoc -> Just snoc
