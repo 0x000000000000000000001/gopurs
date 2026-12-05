@@ -182,8 +182,9 @@ func (p *argonautJSONParser) string() (string, bool) {
 }
 
 // Decode JSON escapes without starting a complete decoder for each string.
-// The builder owns the output; invalid UTF-8 and unpaired UTF-16 surrogates
-// become U+FFFD, as they do in encoding/json. Invalid JSON uses the full fallback.
+// The builder owns the output; invalid UTF-8 becomes U+FFFD as in encoding/json,
+// while unpaired UTF-16 \uD800..\uDFFF escapes decode to WTF-8 matching JS
+// JSON.parse and Data.Enum.fromCharCode. Invalid JSON uses the full fallback.
 func argonautUnquoteJSON(text string) (string, bool) {
 	var output strings.Builder
 	output.Grow(len(text))
@@ -237,14 +238,19 @@ func argonautUnquoteJSON(text string) (string, bool) {
 					if valid && low >= 0xdc00 && low <= 0xdfff {
 						r = utf16.DecodeRune(r, low)
 						i += 6
-					} else {
-						r = utf8.RuneError
+						output.WriteRune(r)
+						continue
 					}
-				} else {
-					r = utf8.RuneError
 				}
+				output.WriteByte(0xed)
+				output.WriteByte(byte(0x80 | ((r >> 6) & 0x3f)))
+				output.WriteByte(byte(0x80 | (r & 0x3f)))
+				continue
 			} else if r >= 0xdc00 && r <= 0xdfff {
-				r = utf8.RuneError
+				output.WriteByte(0xed)
+				output.WriteByte(byte(0x80 | ((r >> 6) & 0x3f)))
+				output.WriteByte(byte(0x80 | (r & 0x3f)))
+				continue
 			}
 			output.WriteRune(r)
 		default:

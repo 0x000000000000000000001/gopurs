@@ -68,9 +68,9 @@ func Get_Data_Show_show() gopurs_runtime.Value {
 	})
 }
 
-func Get_Data_Show_show__1986550628() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Data_Show_show__1986550628(__eta0_0_box.IntVal))
+func Get_Data_Show_show__1828968440() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Show_show__1828968440(__eta_norm_0_0_box.IntVal))
 	})
 }
 
@@ -118,8 +118,8 @@ func Call_Data_Show_show(dict_0 *Constructor_Data_Show_Show[gopurs_runtime.Value
 	return dict_0.V0
 }
 
-func Call_Data_Show_show__1986550628(__eta0_0 int64) string {
-	return Data_Show_ShowIntImpl(__eta0_0)
+func Call_Data_Show_show__1828968440(__eta_norm_0_0 int64) string {
+	return Data_Show_ShowIntImpl(__eta_norm_0_0)
 }
 
 func Rebox_Data_Show_1636311157_1386611502(in *Constructor_Data_Show_Show[int64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {

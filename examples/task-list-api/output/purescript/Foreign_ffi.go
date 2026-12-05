@@ -19,8 +19,8 @@ func Foreign_UnsafeReadBoolean(value any) bool {
 }
 
 func Foreign_UnsafeReadArray(value gopurs_runtime.Value) []gopurs_runtime.Value {
-	if value.Type == gopurs_runtime.TypeArray {
-		return gopurs_runtime.Unbox[[]gopurs_runtime.Value](value)
+	if value.Type == gopurs_runtime.TypeArray || value.Type == gopurs_runtime.TypeIntArray || value.Type == gopurs_runtime.TypeInt32Array || value.Type == gopurs_runtime.TypeStringArray || value.Type == gopurs_runtime.TypeFloatArray {
+		return gopurs_runtime.ArrayValues(value)
 	}
 	// Reading an array inspects only its outer shape. Do not traverse or
 	// convert its children: they can include shared/cyclic native containers,
@@ -95,7 +95,7 @@ func Foreign_TagOf(v gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str("Number")
 	case gopurs_runtime.TypeString:
 		return gopurs_runtime.Str("String")
-	case gopurs_runtime.TypeArray:
+	case gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
 		return gopurs_runtime.Str("Array")
 	case gopurs_runtime.TypeFunc, gopurs_runtime.TypeFunc2, gopurs_runtime.TypeFunc3,
 		gopurs_runtime.TypeFunc4, gopurs_runtime.TypeFunc5, gopurs_runtime.TypeFunc6,
@@ -161,7 +161,7 @@ func Foreign_IsUndefined(v gopurs_runtime.Value) gopurs_runtime.Value {
 }
 
 func Foreign_IsArray(v gopurs_runtime.Value) gopurs_runtime.Value {
-	if v.Type == gopurs_runtime.TypeArray {
+	if v.Type == gopurs_runtime.TypeArray || v.Type == gopurs_runtime.TypeIntArray || v.Type == gopurs_runtime.TypeInt32Array || v.Type == gopurs_runtime.TypeStringArray || v.Type == gopurs_runtime.TypeFloatArray {
 		return gopurs_runtime.Bool(true)
 	}
 	if v.Type == gopurs_runtime.TypeAny && v.UnsafePtr != nil {
@@ -194,9 +194,9 @@ func foreignDeepUnbox(v interface{}) interface{} {
 			return ""
 		case gopurs_runtime.TypeBool:
 			return val.IntVal != 0
-		case gopurs_runtime.TypeArray:
+		case gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
 			if val.UnsafePtr != nil {
-				arr := *(*[]gopurs_runtime.Value)(val.UnsafePtr)
+				arr := gopurs_runtime.ArrayValues(val)
 				res := make([]interface{}, len(arr))
 				for i, x := range arr {
 					res[i] = foreignJSONElement(x)
@@ -204,7 +204,17 @@ func foreignDeepUnbox(v interface{}) interface{} {
 				return res
 			}
 			return []interface{}{}
-		case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5, gopurs_runtime.TypeRecordData:
+		case gopurs_runtime.TypeObject, gopurs_runtime.TypeObjectTable:
+			m := gopurs_runtime.AsObjectMap(val)
+			res := make(map[string]interface{}, len(m))
+			for k, x := range m {
+				unboxed := foreignDeepUnbox(x)
+				if unboxed != undefinedForJSON {
+					res[k] = unboxed
+				}
+			}
+			return res
+		case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord2Int32, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5, gopurs_runtime.TypeRecordData:
 			rec := gopurs_runtime.RecordToMap(val)
 			res := make(map[string]interface{})
 			for k, x := range rec {
@@ -322,17 +332,17 @@ var _Gopurs_Foreign_UnsafeReadBoolean = // TAST: (Func [(ADT ["Foreign","Foreign
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.ForeignValue(arg0)
 	go_res := Foreign_UnsafeReadBoolean(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Bool(go_res)
 })
 var _Gopurs_Foreign_UnsafeReadNumber = // TAST: (Func [(ADT ["Foreign","Foreign"] [])] Number)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.ForeignValue(arg0)
 	go_res := Foreign_UnsafeReadNumber(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Float(go_res)
 })
 var _Gopurs_Foreign_UnsafeReadString = // TAST: (Func [(ADT ["Foreign","Foreign"] [])] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.ForeignValue(arg0)
 	go_res := Foreign_UnsafeReadString(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })

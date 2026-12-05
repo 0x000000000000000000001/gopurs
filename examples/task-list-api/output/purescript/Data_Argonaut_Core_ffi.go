@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"gopurs/output/gopurs_runtime"
 	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 func argonautDeepUnbox(v interface{}) interface{} {
@@ -29,9 +32,9 @@ func argonautDeepUnbox(v interface{}) interface{} {
 			return ""
 		case gopurs_runtime.TypeBool:
 			return val.IntVal != 0
-		case gopurs_runtime.TypeArray:
+		case gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
 			if val.UnsafePtr != nil {
-				arr := *(*[]gopurs_runtime.Value)(val.UnsafePtr)
+				arr := gopurs_runtime.ArrayValues(val)
 				res := make([]interface{}, len(arr))
 				for i, x := range arr {
 					res[i] = argonautDeepUnbox(x)
@@ -39,9 +42,16 @@ func argonautDeepUnbox(v interface{}) interface{} {
 				return res
 			}
 			return []interface{}{}
-		case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5:
+		case gopurs_runtime.TypeObject, gopurs_runtime.TypeObjectTable:
+			m := gopurs_runtime.AsObjectMap(val)
+			res := make(map[string]interface{}, len(m))
+			for k, x := range m {
+				res[k] = argonautDeepUnbox(x)
+			}
+			return res
+		case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord2Int32, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5, gopurs_runtime.TypeRecordData:
 			rec := gopurs_runtime.RecordToMap(val)
-			res := make(map[string]interface{})
+			res := make(map[string]interface{}, len(rec))
 			for k, x := range rec {
 				res[k] = argonautDeepUnbox(x)
 			}
@@ -62,6 +72,13 @@ func argonautDeepUnbox(v interface{}) interface{} {
 		res := make([]interface{}, len(valSlice))
 		for i, x := range valSlice {
 			res[i] = argonautDeepUnbox(x)
+		}
+		return res
+	}
+	if mapVal, ok := v.(map[string]gopurs_runtime.Value); ok {
+		res := make(map[string]interface{}, len(mapVal))
+		for k, x := range mapVal {
+			res[k] = argonautDeepUnbox(x)
 		}
 		return res
 	}
@@ -104,9 +121,153 @@ func Data_Argonaut_Core_FromObject(o any) any {
 
 var Data_Argonaut_Core_JsonNull any = nil
 
+const argonautHexDigits = "0123456789abcdef"
+
+func argonautWriteJSONString(buf *bytes.Buffer, s string) {
+	buf.WriteByte('"')
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			switch c {
+			case '"':
+				buf.WriteString(`\"`)
+			case '\\':
+				buf.WriteString(`\\`)
+			case '\b':
+				buf.WriteString(`\b`)
+			case '\f':
+				buf.WriteString(`\f`)
+			case '\n':
+				buf.WriteString(`\n`)
+			case '\r':
+				buf.WriteString(`\r`)
+			case '\t':
+				buf.WriteString(`\t`)
+			default:
+				if c < 0x20 {
+					buf.WriteString(`\u00`)
+					buf.WriteByte(argonautHexDigits[c>>4])
+					buf.WriteByte(argonautHexDigits[c&0x0f])
+				} else {
+					buf.WriteByte(c)
+				}
+			}
+			i++
+			continue
+		}
+		// Escape WTF-8 lone UTF-16 surrogates (0xD800..0xDFFF) as \udxxx (ES2019 JSON.stringify).
+		if c == 0xed && i+2 < len(s) && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			cp := uint16(c&0x0f)<<12 | uint16(s[i+1]&0x3f)<<6 | uint16(s[i+2]&0x3f)
+			buf.WriteString(`\u`)
+			buf.WriteByte(argonautHexDigits[(cp>>12)&0x0f])
+			buf.WriteByte(argonautHexDigits[(cp>>8)&0x0f])
+			buf.WriteByte(argonautHexDigits[(cp>>4)&0x0f])
+			buf.WriteByte(argonautHexDigits[cp&0x0f])
+			i += 3
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			buf.WriteString(`\ufffd`)
+			i++
+			continue
+		}
+		buf.WriteString(s[i : i+size])
+		i += size
+	}
+	buf.WriteByte('"')
+}
+
+func argonautWriteJSON(buf *bytes.Buffer, v any, indent string, depth int) {
+	switch x := v.(type) {
+	case nil:
+		buf.WriteString("null")
+	case bool:
+		if x {
+			buf.WriteString("true")
+		} else {
+			buf.WriteString("false")
+		}
+	case int64:
+		buf.WriteString(strconv.FormatInt(x, 10))
+	case int:
+		buf.WriteString(strconv.Itoa(x))
+	case float64:
+		b, err := json.Marshal(x)
+		if err != nil {
+			buf.WriteString("null")
+		} else {
+			buf.Write(b)
+		}
+	case string:
+		argonautWriteJSONString(buf, x)
+	case []any:
+		if len(x) == 0 {
+			buf.WriteString("[]")
+			return
+		}
+		buf.WriteByte('[')
+		for i, item := range x {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if indent != "" {
+				buf.WriteByte('\n')
+				buf.WriteString(strings.Repeat(indent, depth+1))
+			}
+			argonautWriteJSON(buf, item, indent, depth+1)
+		}
+		if indent != "" {
+			buf.WriteByte('\n')
+			buf.WriteString(strings.Repeat(indent, depth))
+		}
+		buf.WriteByte(']')
+	case map[string]any:
+		if len(x) == 0 {
+			buf.WriteString("{}")
+			return
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		buf.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if indent != "" {
+				buf.WriteByte('\n')
+				buf.WriteString(strings.Repeat(indent, depth+1))
+			}
+			argonautWriteJSONString(buf, k)
+			if indent != "" {
+				buf.WriteString(": ")
+			} else {
+				buf.WriteByte(':')
+			}
+			argonautWriteJSON(buf, x[k], indent, depth+1)
+		}
+		if indent != "" {
+			buf.WriteByte('\n')
+			buf.WriteString(strings.Repeat(indent, depth))
+		}
+		buf.WriteByte('}')
+	default:
+		b, err := json.Marshal(x)
+		if err != nil {
+			buf.WriteString("null")
+		} else {
+			buf.Write(b)
+		}
+	}
+}
+
 func Data_Argonaut_Core_Stringify(j any) string {
-	b, _ := json.Marshal(argonautDeepUnbox(j))
-	return string(b)
+	var buf bytes.Buffer
+	argonautWriteJSON(&buf, argonautDeepUnbox(j), "", 0)
+	return buf.String()
 }
 
 func Data_Argonaut_Core_StringifyWithIndent(i int, j any) string {
@@ -115,15 +276,10 @@ func Data_Argonaut_Core_StringifyWithIndent(i int, j any) string {
 		if i > 10 {
 			i = 10
 		}
-		for k := 0; k < i; k++ {
-			spaces += " "
-		}
+		spaces = strings.Repeat(" ", i)
 	}
 	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetIndent("", spaces)
-	enc.SetEscapeHTML(false)
-	enc.Encode(argonautDeepUnbox(j))
+	argonautWriteJSON(&buf, argonautDeepUnbox(j), spaces, 0)
 	return buf.String()
 }
 
@@ -279,11 +435,11 @@ func Data_Argonaut_Core_CaseJsonImpl(onNull, onBool, onNum, onStr, onArr, onObj,
 		return gopurs_runtime.Apply(onNum, j)
 	case gopurs_runtime.TypeString:
 		return gopurs_runtime.Apply(onStr, j)
-	case gopurs_runtime.TypeArray:
+	case gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
 		return gopurs_runtime.Apply(onArr, j)
 	case 0:
 		return gopurs_runtime.Apply(onNull, gopurs_runtime.Value{})
-	case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5:
+	case gopurs_runtime.TypeRecord, gopurs_runtime.TypeRecord0, gopurs_runtime.TypeRecord1, gopurs_runtime.TypeRecord2, gopurs_runtime.TypeRecord2Int32, gopurs_runtime.TypeRecord3, gopurs_runtime.TypeRecord4, gopurs_runtime.TypeRecord5, gopurs_runtime.TypeRecordData:
 		return gopurs_runtime.Apply(onObj, j)
 	case gopurs_runtime.TypeAny:
 		if j.UnsafePtr == nil {
@@ -315,7 +471,7 @@ func argoJsonIsNull(j gopurs_runtime.Value) bool {
 
 func argoJsonIsScalarOrNull(j gopurs_runtime.Value) bool {
 	switch j.Type {
-	case gopurs_runtime.TypeBool, gopurs_runtime.TypeInt, gopurs_runtime.TypeFloat, gopurs_runtime.TypeString, gopurs_runtime.TypeArray:
+	case gopurs_runtime.TypeBool, gopurs_runtime.TypeInt, gopurs_runtime.TypeFloat, gopurs_runtime.TypeString, gopurs_runtime.TypeArray, gopurs_runtime.TypeIntArray, gopurs_runtime.TypeInt32Array, gopurs_runtime.TypeStringArray, gopurs_runtime.TypeFloatArray:
 		return true
 	case 0:
 		return true
@@ -357,7 +513,7 @@ func Data_Argonaut_Core__CaseJsonString(d, f, j gopurs_runtime.Value) gopurs_run
 }
 
 func Data_Argonaut_Core__CaseJsonArray(d, f, j gopurs_runtime.Value) gopurs_runtime.Value {
-	if j.Type == gopurs_runtime.TypeArray {
+	if j.Type == gopurs_runtime.TypeArray || j.Type == gopurs_runtime.TypeIntArray || j.Type == gopurs_runtime.TypeInt32Array || j.Type == gopurs_runtime.TypeStringArray || j.Type == gopurs_runtime.TypeFloatArray {
 		return gopurs_runtime.Apply(f, j)
 	}
 	return d
@@ -477,14 +633,14 @@ var _Gopurs_Data_Argonaut_Core_Stringify = // TAST: (Func [(ADT ["Data","Argonau
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Data_Argonaut_Core_Stringify(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_Argonaut_Core_StringifyWithIndent = // TAST: (Func [Int, (ADT ["Data","Argonaut","Core","Json"] [])] String)
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int](arg0)
 	go_arg1 := arg1
 	go_res := Data_Argonaut_Core_StringifyWithIndent(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 
 // --- Boxed-result FFI workers ---

@@ -68,9 +68,9 @@ func Get_Data_Semigroup_go__append() gopurs_runtime.Value {
 	})
 }
 
-func Get_Data_Semigroup_append__1694605992() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta0_0_box gopurs_runtime.Value, __eta1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Data_Semigroup_append__1694605992(__eta0_0_box.StrVal(), __eta1_1_box.StrVal()))
+func Get_Data_Semigroup_append__3000920326() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Semigroup_append__3000920326(__eta_norm_1_0_box.StrVal(), __eta_norm_0_1_box.StrVal()))
 	})
 }
 
@@ -118,8 +118,8 @@ func Call_Data_Semigroup_go__append(dict_0 *Constructor_Data_Semigroup_Semigroup
 	return dict_0.V0
 }
 
-func Call_Data_Semigroup_append__1694605992(__eta0_0 string, __eta1_1 string) string {
-	return gopurs_runtime.ConcatString(__eta0_0, __eta1_1)
+func Call_Data_Semigroup_append__3000920326(__eta_norm_1_0 string, __eta_norm_0_1 string) string {
+	return gopurs_runtime.ConcatString(__eta_norm_1_0, __eta_norm_0_1)
 }
 
 func Rebox_Data_Semigroup_443971153_4179793454(in *Constructor_Data_Semigroup_Semigroup[string]) *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] {

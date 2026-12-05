@@ -2,70 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
-
-var cache_Data_Function_Uncurried_runFn1 gopurs_runtime.Value
-var once_Data_Function_Uncurried_runFn1 sync.Once
-
-func Get_Data_Function_Uncurried_runFn1() gopurs_runtime.Value {
-	once_Data_Function_Uncurried_runFn1.Do(func() {
-		cache_Data_Function_Uncurried_runFn1 = gopurs_runtime.Func(func(f_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Function_Uncurried_runFn1(f_0_box)
-		})
-	})
-	return cache_Data_Function_Uncurried_runFn1
-}
-
-var cache_Data_Function_Uncurried_runFn1__3939456157 gopurs_runtime.Value
-var once_Data_Function_Uncurried_runFn1__3939456157 sync.Once
-
-func Get_Data_Function_Uncurried_runFn1__3939456157() gopurs_runtime.Value {
-	once_Data_Function_Uncurried_runFn1__3939456157.Do(func() {
-		cache_Data_Function_Uncurried_runFn1__3939456157 = gopurs_runtime.Func2(func(f_unused_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Data_Function_Uncurried_runFn1__3939456157(f_unused_0_box, __eta_norm_0_1_box))
-		})
-	})
-	return cache_Data_Function_Uncurried_runFn1__3939456157
-}
-
-var cache_Data_Function_Uncurried_mkFn1 gopurs_runtime.Value
-var once_Data_Function_Uncurried_mkFn1 sync.Once
-
-func Get_Data_Function_Uncurried_mkFn1() gopurs_runtime.Value {
-	once_Data_Function_Uncurried_mkFn1.Do(func() {
-		cache_Data_Function_Uncurried_mkFn1 = gopurs_runtime.Func(func(f_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Function_Uncurried_mkFn1(f_0_box)
-		})
-	})
-	return cache_Data_Function_Uncurried_mkFn1
-}
-
-func Call_Data_Function_Uncurried_runFn1(f_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var f_0 gopurs_runtime.Value = f_0_loop
-	_ = f_0
-	return f_0
-}
-
-func Call_Data_Function_Uncurried_runFn1__3939456157(f_unused_0_loop gopurs_runtime.Value, __eta_norm_0_1_loop gopurs_runtime.Value) string {
-runFn1__3939456157:
-	for {
-		if false {
-			continue runFn1__3939456157
-		}
-		var f_unused_0 gopurs_runtime.Value = f_unused_0_loop
-		_ = f_unused_0
-		var __eta_norm_0_1 gopurs_runtime.Value = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		return gopurs_runtime.Apply(Get_Node_Symbol_showSymbolImpl(), __eta_norm_0_1).StrVal()
-	}
-}
-
-func Call_Data_Function_Uncurried_mkFn1(f_0_loop gopurs_runtime.Value) gopurs_runtime.Value {
-	var f_0 gopurs_runtime.Value = f_0_loop
-	_ = f_0
-	return f_0
-}
 
 func Get_Data_Function_Uncurried_mkFn0() gopurs_runtime.Value {
 	return _Gopurs_Data_Function_Uncurried_MkFn0

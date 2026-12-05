@@ -5,6 +5,13 @@ import (
 	unsafe "unsafe"
 )
 
+type GRec_Data_Semiring_1053001325 = struct {
+	P_add  gopurs_runtime.Value
+	P_mul  gopurs_runtime.Value
+	P_one  gopurs_runtime.Value
+	P_zero gopurs_runtime.Value
+}
+
 func Get_Data_Semiring_Semiring_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 134961754, UnsafePtr: unsafe.Pointer(Call_Data_Semiring_Semiring_dollar_Dict(UnboxRec_Data_Semiring_1053001325(x_0_box)))}
@@ -41,12 +48,7 @@ func init() {
 	gopurs_runtime.RegisterValueDict(134961754, "Constructor_Data_Semiring_Semiring", "add", "mul", "one", "zero")
 }
 
-func Call_Data_Semiring_Semiring_dollar_Dict(x_0 struct {
-	P_add  gopurs_runtime.Value
-	P_mul  gopurs_runtime.Value
-	P_one  gopurs_runtime.Value
-	P_zero gopurs_runtime.Value
-}) *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value] {
+func Call_Data_Semiring_Semiring_dollar_Dict(x_0 GRec_Data_Semiring_1053001325) *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]](BoxRec_Data_Semiring_1053001325(x_0))
 }
 
@@ -54,12 +56,7 @@ func Call_Data_Semiring_zero(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.RecordGet(dict_0, "zero")
 }
 
-func UnboxRec_Data_Semiring_1053001325(orig gopurs_runtime.Value) struct {
-	P_add  gopurs_runtime.Value
-	P_mul  gopurs_runtime.Value
-	P_one  gopurs_runtime.Value
-	P_zero gopurs_runtime.Value
-} {
+func UnboxRec_Data_Semiring_1053001325(orig gopurs_runtime.Value) GRec_Data_Semiring_1053001325 {
 	_ = orig
 	clone := struct {
 		P_add  gopurs_runtime.Value
@@ -84,12 +81,7 @@ func UnboxRec_Data_Semiring_1053001325(orig gopurs_runtime.Value) struct {
 	return clone
 }
 
-func BoxRec_Data_Semiring_1053001325(orig struct {
-	P_add  gopurs_runtime.Value
-	P_mul  gopurs_runtime.Value
-	P_one  gopurs_runtime.Value
-	P_zero gopurs_runtime.Value
-}) gopurs_runtime.Value {
+func BoxRec_Data_Semiring_1053001325(orig GRec_Data_Semiring_1053001325) gopurs_runtime.Value {
 	_ = orig
 	return gopurs_runtime.RecordShape4(GopursRecordKeys_446174615f53656d6972696e67_0, orig.P_add, orig.P_mul, orig.P_one, orig.P_zero)
 }

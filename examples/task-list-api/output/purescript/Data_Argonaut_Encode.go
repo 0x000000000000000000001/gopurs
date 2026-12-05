@@ -2,438 +2,222 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
 
-var cache_Data_Argonaut_Encode_composeFlipped gopurs_runtime.Value
-var once_Data_Argonaut_Encode_composeFlipped sync.Once
-
-func Get_Data_Argonaut_Encode_composeFlipped() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_composeFlipped.Do(func() {
-		cache_Data_Argonaut_Encode_composeFlipped = Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()))
-	})
-	return cache_Data_Argonaut_Encode_composeFlipped
+type GRec_Data_Argonaut_Encode_3274860764 = struct {
+	P_completed bool
+	P_id        string
+	P_title     string
 }
-
-var cache_Data_Argonaut_Encode_composeFlipped__2837117588 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_composeFlipped__2837117588 sync.Once
-
-func Get_Data_Argonaut_Encode_composeFlipped__2837117588() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_composeFlipped__2837117588.Do(func() {
-		cache_Data_Argonaut_Encode_composeFlipped__2837117588 = gopurs_runtime.Func2(func(__eta_norm_1_unused_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_composeFlipped__2837117588(__eta_norm_1_unused_0_box, __eta_norm_0_unused_1_box)
-		})
-	})
-	return cache_Data_Argonaut_Encode_composeFlipped__2837117588
-}
-
-var cache_Data_Argonaut_Encode_composeFlipped__2170759508 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_composeFlipped__2170759508 sync.Once
-
-func Get_Data_Argonaut_Encode_composeFlipped__2170759508() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_composeFlipped__2170759508.Do(func() {
-		cache_Data_Argonaut_Encode_composeFlipped__2170759508 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_composeFlipped__2170759508(__eta_norm_1_0_box, __eta_norm_0_unused_1_box)
-		})
-	})
-	return cache_Data_Argonaut_Encode_composeFlipped__2170759508
-}
-
-var cache_Data_Argonaut_Encode_composeFlipped__1050801172 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_composeFlipped__1050801172 sync.Once
-
-func Get_Data_Argonaut_Encode_composeFlipped__1050801172() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_composeFlipped__1050801172.Do(func() {
-		cache_Data_Argonaut_Encode_composeFlipped__1050801172 = gopurs_runtime.Func2(func(__eta_norm_1_unused_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_composeFlipped__1050801172(__eta_norm_1_unused_0_box, __eta_norm_0_unused_1_box)
-		})
-	})
-	return cache_Data_Argonaut_Encode_composeFlipped__1050801172
-}
-
-var cache_Data_Argonaut_Encode_composeFlipped__3683799540 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_composeFlipped__3683799540 sync.Once
-
-func Get_Data_Argonaut_Encode_composeFlipped__3683799540() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_composeFlipped__3683799540.Do(func() {
-		cache_Data_Argonaut_Encode_composeFlipped__3683799540 = gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_composeFlipped__3683799540(__eta_norm_1_0_box, __eta_norm_0_unused_1_box)
-		})
-	})
-	return cache_Data_Argonaut_Encode_composeFlipped__3683799540
-}
-
-var cache_Data_Argonaut_Encode_toJsonString gopurs_runtime.Value
-var once_Data_Argonaut_Encode_toJsonString sync.Once
 
 func Get_Data_Argonaut_Encode_toJsonString() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_toJsonString.Do(func() {
-		cache_Data_Argonaut_Encode_toJsonString = gopurs_runtime.Func(func(dictEncodeJson_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_toJsonString(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](dictEncodeJson_0_box))
-		})
+	return gopurs_runtime.Func(func(dictEncodeJson_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Data_Argonaut_Encode_toJsonString(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](dictEncodeJson_0_box))
 	})
-	return cache_Data_Argonaut_Encode_toJsonString
 }
 
-var cache_Data_Argonaut_Encode_toJsonString__2078790066 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_toJsonString__2078790066 sync.Once
-
-func Get_Data_Argonaut_Encode_toJsonString__2078790066() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_toJsonString__2078790066.Do(func() {
-		cache_Data_Argonaut_Encode_toJsonString__2078790066 = gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__2078790066(func() []struct {
-				completed bool
-				id        string
-				title     string
-				/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-			} {
-				arr := *(*[]gopurs_runtime.Value)(__eta0_0_box.UnsafePtr)
-				unboxed := make([]struct {
-					completed bool
-					id        string
-					title     string
-					/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-				}, len(arr))
-				for i, v := range arr {
-					unboxed[i] = func() struct {
-						completed bool
-						id        string
-						title     string
-						/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-					} {
-						orig := v
-						_ = orig
-						clone := struct {
-							completed bool
-							id        string
-							title     string
-							/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-						}{}
-						clone.completed = (gopurs_runtime.RecordGet(orig, "completed").IntVal) != (0)
-						clone.id = gopurs_runtime.RecordGet(orig, "id").StrVal()
-						clone.title = gopurs_runtime.RecordGet(orig, "title").StrVal()
-						return clone
-					}()
+func Get_Data_Argonaut_Encode_toJsonString__1566076282() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__1566076282(func() []struct {
+			P_completed bool
+			P_id        string
+			P_title     string
+		} {
+			arr := gopurs_runtime.ArrayValues(__eta_norm_0_0_box)
+			unboxed := make([]struct {
+				P_completed bool
+				P_id        string
+				P_title     string
+			}, len(arr))
+			if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord3 && arr[0].UnsafePtr != nil {
+				_keys0 := (*gopurs_runtime.RecordData3)(arr[0].UnsafePtr).RecordKeys3
+				if _keys0 != nil && _keys0.K0 == "completed" && _keys0.K1 == "id" && _keys0.K2 == "title" {
+					for i, v := range arr {
+						if v.Type == gopurs_runtime.TypeRecord3 && v.UnsafePtr != nil {
+							_d := (*gopurs_runtime.RecordData3)(v.UnsafePtr)
+							if _d.RecordKeys3 == _keys0 {
+								unboxed[i] = struct {
+									P_completed bool
+									P_id        string
+									P_title     string
+								}{(_d.V0.IntVal) != (0), _d.V1.StrVal(), _d.V2.StrVal()}
+								continue
+							}
+						}
+						unboxed[i] = UnboxRec_Data_Argonaut_Encode_3274860764(v)
+					}
+					return unboxed
 				}
-				return unboxed
-			}()))
-		})
-	})
-	return cache_Data_Argonaut_Encode_toJsonString__2078790066
-}
-
-var cache_Data_Argonaut_Encode_toJsonString__938966123 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_toJsonString__938966123 sync.Once
-
-func Get_Data_Argonaut_Encode_toJsonString__938966123() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_toJsonString__938966123.Do(func() {
-		cache_Data_Argonaut_Encode_toJsonString__938966123 = gopurs_runtime.Func(func(dictEncodeJson_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_toJsonString__938966123(Rebox_Data_Argonaut_Encode_2831479053_614949298(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](dictEncodeJson_0_box)))
-		})
-	})
-	return cache_Data_Argonaut_Encode_toJsonString__938966123
-}
-
-var cache_Data_Argonaut_Encode_toJsonString__2285955122 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_toJsonString__2285955122 sync.Once
-
-func Get_Data_Argonaut_Encode_toJsonString__2285955122() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_toJsonString__2285955122.Do(func() {
-		cache_Data_Argonaut_Encode_toJsonString__2285955122 = gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__2285955122(func() struct {
-				completed bool
-				id        string
-				title     string
-				/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-			} {
-				orig := __eta0_0_box
-				_ = orig
-				clone := struct {
-					completed bool
-					id        string
-					title     string
-					/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-				}{}
-				clone.completed = (gopurs_runtime.RecordGet(orig, "completed").IntVal) != (0)
-				clone.id = gopurs_runtime.RecordGet(orig, "id").StrVal()
-				clone.title = gopurs_runtime.RecordGet(orig, "title").StrVal()
-				return clone
-			}()))
-		})
-	})
-	return cache_Data_Argonaut_Encode_toJsonString__2285955122
-}
-
-var cache_Data_Argonaut_Encode_toJsonString__1304219019 gopurs_runtime.Value
-var once_Data_Argonaut_Encode_toJsonString__1304219019 sync.Once
-
-func Get_Data_Argonaut_Encode_toJsonString__1304219019() gopurs_runtime.Value {
-	once_Data_Argonaut_Encode_toJsonString__1304219019.Do(func() {
-		cache_Data_Argonaut_Encode_toJsonString__1304219019 = gopurs_runtime.Func(func(dictEncodeJson_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-			return Call_Data_Argonaut_Encode_toJsonString__1304219019(Rebox_Data_Argonaut_Encode_2831479053_1331040862(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](dictEncodeJson_0_box)))
-		})
-	})
-	return cache_Data_Argonaut_Encode_toJsonString__1304219019
-}
-
-func Call_Data_Argonaut_Encode_composeFlipped__2837117588(__eta_norm_1_unused_0_loop gopurs_runtime.Value, __eta_norm_0_unused_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
-composeFlipped__2837117588:
-	for {
-		if false {
-			continue composeFlipped__2837117588
-		}
-		var __eta_norm_1_unused_0 gopurs_runtime.Value = __eta_norm_1_unused_0_loop
-		_ = __eta_norm_1_unused_0
-		var __eta_norm_0_unused_1 gopurs_runtime.Value = __eta_norm_0_unused_1_loop
-		_ = __eta_norm_0_unused_1
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_4242125399_2831479053(Rebox_Data_Argonaut_Encode_2831479053_4242125399(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Call_Data_Argonaut_Encode_Class_encodeJsonArray(gopurs_runtime.Apply(Get_Main_encodeRecord(), gopurs_runtime.Value{})))))), Get_Data_Argonaut_Core_stringify())
-	}
-}
-
-func Call_Data_Argonaut_Encode_composeFlipped__2170759508(__eta_norm_1_0_loop gopurs_runtime.Value, __eta_norm_0_unused_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
-composeFlipped__2170759508:
-	for {
-		if false {
-			continue composeFlipped__2170759508
-		}
-		var __eta_norm_1_0 gopurs_runtime.Value = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_unused_1 gopurs_runtime.Value = __eta_norm_0_unused_1_loop
-		_ = __eta_norm_0_unused_1
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), __eta_norm_1_0, Get_Data_Argonaut_Core_stringify())
-	}
-}
-
-func Call_Data_Argonaut_Encode_composeFlipped__1050801172(__eta_norm_1_unused_0_loop gopurs_runtime.Value, __eta_norm_0_unused_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
-composeFlipped__1050801172:
-	for {
-		if false {
-			continue composeFlipped__1050801172
-		}
-		var __eta_norm_1_unused_0 gopurs_runtime.Value = __eta_norm_1_unused_0_loop
-		_ = __eta_norm_1_unused_0
-		var __eta_norm_0_unused_1 gopurs_runtime.Value = __eta_norm_0_unused_1_loop
-		_ = __eta_norm_0_unused_1
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_2037062001_2831479053(Rebox_Data_Argonaut_Encode_2831479053_2037062001(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](gopurs_runtime.Apply(Get_Main_encodeRecord(), gopurs_runtime.Value{}))))), Get_Data_Argonaut_Core_stringify())
-	}
-}
-
-func Call_Data_Argonaut_Encode_composeFlipped__3683799540(__eta_norm_1_0_loop gopurs_runtime.Value, __eta_norm_0_unused_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
-composeFlipped__3683799540:
-	for {
-		if false {
-			continue composeFlipped__3683799540
-		}
-		var __eta_norm_1_0 gopurs_runtime.Value = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_unused_1 gopurs_runtime.Value = __eta_norm_0_unused_1_loop
-		_ = __eta_norm_0_unused_1
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), __eta_norm_1_0, Get_Data_Argonaut_Core_stringify())
-	}
-}
-
-func Call_Data_Argonaut_Encode_toJsonString(dictEncodeJson_0_loop *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var dictEncodeJson_0 *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value] = dictEncodeJson_0_loop
-	_ = dictEncodeJson_0
-	return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(dictEncodeJson_0), Get_Data_Argonaut_Core_stringify())
-}
-
-func Call_Data_Argonaut_Encode_toJsonString__2078790066(__eta0_0_loop []struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}) string {
-toJsonString__2078790066:
-	for {
-		if false {
-			continue toJsonString__2078790066
-		}
-		var __eta0_0 []struct {
-			completed bool
-			id        string
-			title     string
-			/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-		} = __eta0_0_loop
-		_ = __eta0_0
-		return gopurs_runtime.Apply(Call_Data_Argonaut_Encode_composeFlipped__2837117588(Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_4242125399_2831479053(Rebox_Data_Argonaut_Encode_2831479053_4242125399(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Call_Data_Argonaut_Encode_Class_encodeJsonArray(gopurs_runtime.Apply(Get_Main_encodeRecord(), gopurs_runtime.Value{})))))), Get_Data_Argonaut_Core_stringify()), func() gopurs_runtime.Value {
-			arr := __eta0_0
-			boxed := make([]gopurs_runtime.Value, len(arr))
-			for i, v := range arr {
-				boxed[i] = func() gopurs_runtime.Value {
-					orig := v
-					_ = orig
-					return gopurs_runtime.RecordDict3("completed", "id", "title", gopurs_runtime.Bool(orig.completed), gopurs_runtime.Str(orig.id), gopurs_runtime.Str(orig.title))
-				}()
 			}
-			return gopurs_runtime.Array(boxed)
-		}()).StrVal()
-	}
+			for i, v := range arr {
+				unboxed[i] = UnboxRec_Data_Argonaut_Encode_3274860764(v)
+			}
+			return unboxed
+		}()))
+	})
 }
 
-func Call_Data_Argonaut_Encode_toJsonString__938966123(dictEncodeJson_0_loop *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	error string
-	/*gopurs:record-v1:1:006500720072006f0072*/
-}]) gopurs_runtime.Value {
-toJsonString__938966123:
-	for {
-		if false {
-			continue toJsonString__938966123
-		}
-		var dictEncodeJson_0 *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-			error string
-			/*gopurs:record-v1:1:006500720072006f0072*/
-		}] = dictEncodeJson_0_loop
-		_ = dictEncodeJson_0
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_614949298_2831479053(dictEncodeJson_0)), Get_Data_Argonaut_Core_stringify())
-	}
-}
-
-func Call_Data_Argonaut_Encode_toJsonString__2285955122(__eta0_0_loop struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}) string {
-toJsonString__2285955122:
-	for {
-		if false {
-			continue toJsonString__2285955122
-		}
-		var __eta0_0 struct {
-			completed bool
-			id        string
-			title     string
-			/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-		} = __eta0_0_loop
-		_ = __eta0_0
-		return gopurs_runtime.Apply3(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_2037062001_2831479053(Rebox_Data_Argonaut_Encode_2831479053_2037062001(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](gopurs_runtime.Apply(Get_Main_encodeRecord(), gopurs_runtime.Value{}))))), Get_Data_Argonaut_Core_stringify(), func() gopurs_runtime.Value {
-			orig := __eta0_0
+func Get_Data_Argonaut_Encode_toJsonString__3007840150() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__3007840150(func() struct {
+			P_error string
+		} {
+			orig := __eta_norm_0_0_box
 			_ = orig
-			return gopurs_runtime.RecordDict3("completed", "id", "title", gopurs_runtime.Bool(orig.completed), gopurs_runtime.Str(orig.id), gopurs_runtime.Str(orig.title))
-		}()).StrVal()
-	}
+			clone := struct {
+				P_error string
+			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "error" {
+					clone.P_error = recordProjection_data.V0.StrVal()
+					return clone
+				}
+			}
+			clone.P_error = gopurs_runtime.RecordGet(orig, "error").StrVal()
+			return clone
+		}()))
+	})
 }
 
-func Call_Data_Argonaut_Encode_toJsonString__1304219019(dictEncodeJson_0_loop *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	status string
-	/*gopurs:record-v1:1:007300740061007400750073*/
-}]) gopurs_runtime.Value {
-toJsonString__1304219019:
-	for {
-		if false {
-			continue toJsonString__1304219019
-		}
-		var dictEncodeJson_0 *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-			status string
-			/*gopurs:record-v1:1:007300740061007400750073*/
-		}] = dictEncodeJson_0_loop
-		_ = dictEncodeJson_0
-		return gopurs_runtime.Apply2(Call_Control_Semigroupoid_composeFlipped(gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn())), Call_Data_Argonaut_Encode_Class_encodeJson(Rebox_Data_Argonaut_Encode_1331040862_2831479053(dictEncodeJson_0)), Get_Data_Argonaut_Core_stringify())
-	}
+func Get_Data_Argonaut_Encode_toJsonString__1261238468() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__1261238468(UnboxRec_Data_Argonaut_Encode_3274860764(__eta_norm_0_0_box)))
+	})
 }
 
-func Rebox_Data_Argonaut_Encode_1331040862_2831479053(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	status string
-	/*gopurs:record-v1:1:007300740061007400750073*/
-}]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value])(unsafe.Pointer(in))
+func Get_Data_Argonaut_Encode_toJsonString__3005027909() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Data_Argonaut_Encode_toJsonString__3005027909(func() struct {
+			P_status string
+		} {
+			orig := __eta_norm_0_0_box
+			_ = orig
+			clone := struct {
+				P_status string
+			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "status" {
+					clone.P_status = recordProjection_data.V0.StrVal()
+					return clone
+				}
+			}
+			clone.P_status = gopurs_runtime.RecordGet(orig, "status").StrVal()
+			return clone
+		}()))
+	})
 }
 
-func Rebox_Data_Argonaut_Encode_2037062001_2831479053(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value])(unsafe.Pointer(in))
+func Call_Data_Argonaut_Encode_toJsonString(dictEncodeJson_0 *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) gopurs_runtime.Value {
+	__local_var_1_0 := Call_Data_Argonaut_Encode_Class_encodeJson(dictEncodeJson_0)
+	return gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Data_Argonaut_Core_Stringify(gopurs_runtime.Apply(__local_var_1_0, x_2)))
+	})
 }
 
-func Rebox_Data_Argonaut_Encode_2831479053_1331040862(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	status string
-	/*gopurs:record-v1:1:007300740061007400750073*/
+func Call_Data_Argonaut_Encode_toJsonString__1566076282(__eta_norm_0_0 []GRec_Data_Argonaut_Encode_3274860764) string {
+	return Data_Argonaut_Core_Stringify(gopurs_runtime.Apply(Rebox_Data_Argonaut_Encode_2831479053_2587460280(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Get_Main_encodeJsonArray())).V0, gopurs_runtime.MapBoxSlice(__eta_norm_0_0, BoxRec_Data_Argonaut_Encode_3274860764)))
+}
+
+func Call_Data_Argonaut_Encode_toJsonString__3007840150(__eta_norm_0_0 struct {
+	P_error string
+}) string {
+	return Data_Argonaut_Core_Stringify(gopurs_runtime.Apply(Rebox_Data_Argonaut_Encode_2831479053_1714085053(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Get_Main_encodeRecord())).V0, func() gopurs_runtime.Value {
+		orig := __eta_norm_0_0
+		_ = orig
+		return gopurs_runtime.RecordShape1(GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_0, gopurs_runtime.Str(orig.P_error))
+	}()))
+}
+
+func Call_Data_Argonaut_Encode_toJsonString__1261238468(__eta_norm_0_0 GRec_Data_Argonaut_Encode_3274860764) string {
+	return Data_Argonaut_Core_Stringify(gopurs_runtime.Apply(Rebox_Data_Argonaut_Encode_2831479053_2665385182(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Get_Main_encodeRecord2())).V0, BoxRec_Data_Argonaut_Encode_3274860764(__eta_norm_0_0)))
+}
+
+func Call_Data_Argonaut_Encode_toJsonString__3005027909(__eta_norm_0_0 struct {
+	P_status string
+}) string {
+	return Data_Argonaut_Core_Stringify(gopurs_runtime.Apply(Rebox_Data_Argonaut_Encode_2831479053_3689939537(gopurs_runtime.CoerceToStruct[Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]](Get_Main_encodeRecord3())).V0, func() gopurs_runtime.Value {
+		orig := __eta_norm_0_0
+		_ = orig
+		return gopurs_runtime.RecordShape1(GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_1, gopurs_runtime.Str(orig.P_status))
+	}()))
+}
+
+func Rebox_Data_Argonaut_Encode_2831479053_1714085053(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
+	P_error string
 }] {
 	if in == nil {
 		return nil
 	}
 	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-		status string
-		/*gopurs:record-v1:1:007300740061007400750073*/
+		P_error string
 	}])(unsafe.Pointer(in))
 }
 
-func Rebox_Data_Argonaut_Encode_2831479053_2037062001(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-		completed bool
-		id        string
-		title     string
-		/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-	}])(unsafe.Pointer(in))
-}
-
-func Rebox_Data_Argonaut_Encode_2831479053_4242125399(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[[]struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}] {
+func Rebox_Data_Argonaut_Encode_2831479053_2587460280(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[[]GRec_Data_Argonaut_Encode_3274860764] {
 	if in == nil {
 		return nil
 	}
 	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[[]struct {
-		completed bool
-		id        string
-		title     string
-		/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
+		P_completed bool
+		P_id        string
+		P_title     string
 	}])(unsafe.Pointer(in))
 }
 
-func Rebox_Data_Argonaut_Encode_2831479053_614949298(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	error string
-	/*gopurs:record-v1:1:006500720072006f0072*/
+func Rebox_Data_Argonaut_Encode_2831479053_2665385182(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[GRec_Data_Argonaut_Encode_3274860764] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
+		P_completed bool
+		P_id        string
+		P_title     string
+	}])(unsafe.Pointer(in))
+}
+
+func Rebox_Data_Argonaut_Encode_2831479053_3689939537(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
+	P_status string
 }] {
 	if in == nil {
 		return nil
 	}
 	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-		error string
-		/*gopurs:record-v1:1:006500720072006f0072*/
+		P_status string
 	}])(unsafe.Pointer(in))
 }
 
-func Rebox_Data_Argonaut_Encode_4242125399_2831479053(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[[]struct {
-	completed bool
-	id        string
-	title     string
-	/*gopurs:record-v1:3:0063006f006d0070006c0065007400650064,00690064,007400690074006c0065*/
-}]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
+func UnboxRec_Data_Argonaut_Encode_3274860764(orig gopurs_runtime.Value) GRec_Data_Argonaut_Encode_3274860764 {
+	_ = orig
+	clone := struct {
+		P_completed bool
+		P_id        string
+		P_title     string
+	}{}
+	if orig.Type == gopurs_runtime.TypeRecord3 && orig.UnsafePtr != nil {
+		recordProjection_data := (*gopurs_runtime.RecordData3)(orig.UnsafePtr)
+		if recordProjection_data.RecordKeys3 != nil && recordProjection_data.RecordKeys3.K0 == "completed" && recordProjection_data.RecordKeys3.K1 == "id" && recordProjection_data.RecordKeys3.K2 == "title" {
+			clone.P_completed = (recordProjection_data.V0.IntVal) != (0)
+			clone.P_id = recordProjection_data.V1.StrVal()
+			clone.P_title = recordProjection_data.V2.StrVal()
+			return clone
+		}
 	}
-	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value])(unsafe.Pointer(in))
+	clone.P_completed = (gopurs_runtime.RecordGet(orig, "completed").IntVal) != (0)
+	clone.P_id = gopurs_runtime.RecordGet(orig, "id").StrVal()
+	clone.P_title = gopurs_runtime.RecordGet(orig, "title").StrVal()
+	return clone
 }
 
-func Rebox_Data_Argonaut_Encode_614949298_2831479053(in *Constructor_Data_Argonaut_Encode_Class_EncodeJson[struct {
-	error string
-	/*gopurs:record-v1:1:006500720072006f0072*/
-}]) *Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Argonaut_Encode_Class_EncodeJson[gopurs_runtime.Value])(unsafe.Pointer(in))
+func BoxRec_Data_Argonaut_Encode_3274860764(orig GRec_Data_Argonaut_Encode_3274860764) gopurs_runtime.Value {
+	_ = orig
+	return gopurs_runtime.RecordShape3(GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_2, gopurs_runtime.Bool(orig.P_completed), gopurs_runtime.Str(orig.P_id), gopurs_runtime.Str(orig.P_title))
 }
+
+var GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_0 = gopurs_runtime.InternRecordKeys1("error")
+
+var GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_1 = gopurs_runtime.InternRecordKeys1("status")
+
+var GopursRecordKeys_446174615f4172676f6e6175745f456e636f6465_2 = gopurs_runtime.InternRecordKeys3("completed", "id", "title")

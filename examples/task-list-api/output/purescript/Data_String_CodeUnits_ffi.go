@@ -38,12 +38,38 @@ func stringUnits(s string) []uint16 {
 	return units
 }
 
+func isIsolatedSurrogateWTF8(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
 func Data_String_CodeUnits_FromCharArray(a []string) string {
+	totalBytes := 0
+	hasSurrogate := false
+	for _, c := range a {
+		totalBytes += len(c)
+		if len(c) >= 3 && !hasSurrogate && isIsolatedSurrogateWTF8(c) {
+			hasSurrogate = true
+		}
+	}
+	if !hasSurrogate {
+		var b strings.Builder
+		b.Grow(totalBytes)
+		for _, c := range a {
+			b.WriteString(c)
+		}
+		return b.String()
+	}
 	var units []uint16
 	for _, c := range a {
 		units = append(units, stringUnits(c)...)
 	}
 	var b strings.Builder
+	b.Grow(totalBytes)
 	for i := 0; i < len(units); i++ {
 		c := units[i]
 		if c >= 0xd800 && c <= 0xdbff && i+1 < len(units) && units[i+1] >= 0xdc00 && units[i+1] <= 0xdfff {
@@ -59,6 +85,11 @@ func Data_String_CodeUnits_FromCharArray(a []string) string {
 func Data_String_CodeUnits_ToCharArray(str string) []string {
 	arr := make([]string, 0, gopurs_runtime.CountStringCodeUnits(str))
 	for i := 0; i < len(str); {
+		if str[i] < 0x80 {
+			arr = append(arr, str[i:i+1])
+			i++
+			continue
+		}
 		r, size := decodeUnitRune(str[i:])
 		if r > 0xffff {
 			hi, lo := utf16.EncodeRune(r)
@@ -81,7 +112,15 @@ func unitBoundary(s string, index int) (offset int, split bool) {
 	if index <= 0 {
 		return 0, false
 	}
-	for i, unit := 0, 0; i < len(s); {
+	limit := index
+	if limit > len(s) {
+		limit = len(s)
+	}
+	ascii := gopurs_runtime.FirstNonASCII(s[:limit])
+	if ascii >= index {
+		return index, false
+	}
+	for i, unit := ascii, ascii; i < len(s); {
 		if unit == index {
 			return i, false
 		}
@@ -129,13 +168,24 @@ func Data_String_CodeUnits__ToChar(just func(string) interface{}, nothing interf
 
 // The boxed string may carry immutable UTF-16 length metadata. Native strings
 // without metadata retain the same UTF-8/WTF-8 scan.
-func Data_String_CodeUnits_Length(value gopurs_runtime.Value) int {
-	return gopurs_runtime.StringCodeUnitsLength(value)
+func Data_String_CodeUnits_Length(value gopurs_runtime.Value) int64 {
+	if value.Type == gopurs_runtime.TypeString && value.IntVal < 0 {
+		return ^value.IntVal & 0x7fffffff
+	}
+	return gopurs_runtime.StringCodeUnitsLengthSlow(value)
 }
 
 func Data_String_CodeUnits_CountPrefix(p func(string) bool, str string) int {
 	count := 0
 	for i := 0; i < len(str); {
+		if str[i] < 0x80 {
+			if !p(str[i : i+1]) {
+				return count
+			}
+			count++
+			i++
+			continue
+		}
 		r, size := decodeUnitRune(str[i:])
 		if r > 0xffff {
 			hi, lo := utf16.EncodeRune(r)
@@ -188,14 +238,101 @@ func Data_String_CodeUnits__IndexOf(just func(int) interface{}, nothing interfac
 // it. Supplementary scalars and isolated surrogates must use the code-unit path
 // because the same UTF-16 units can have two encodings.
 func isBMPText(s string) bool {
-	for i := 0; i < len(s); {
-		r, size := decodeUnitRune(s[i:])
-		if r > 0xffff || (r >= 0xd800 && r <= 0xdfff) {
-			return false
+	n := len(s)
+	for i := 0; i < n; i++ {
+		b := s[i]
+		if b >= 0xED {
+			if b == 0xED && i+2 < n && s[i+1] >= 0xA0 && s[i+1] <= 0xBF && s[i+2]&0xC0 == 0x80 {
+				return false
+			}
+			if b >= 0xF0 && b <= 0xF4 && i+3 < n &&
+				((s[i+1]^0x80)|(s[i+2]^0x80)|(s[i+3]^0x80)) < 0x40 &&
+				(b != 0xF0 || s[i+1] >= 0x90) && (b != 0xF4 || s[i+1] <= 0x8F) {
+				return false
+			}
 		}
-		i += size
 	}
 	return true
+}
+
+// Adaptive byte substring search with fused single-pass prefix ASCII check.
+// Uses SIMD IndexByteASCII on x[0] first so ASCII prefixes avoid a second
+// pass for UTF-16 code-unit counting; when x[0] suffers repeated false
+// positives, pivots to a distinct anchor byte and falls back to strings.Index
+// if that anchor also saturates, preserving O(n) worst-case.
+func indexBytesAdaptive(s, x string) (int, bool) {
+	m := len(x)
+	if m == 0 {
+		return 0, true
+	}
+	if len(s) < m {
+		return -1, false
+	}
+	if m == 1 {
+		return gopurs_runtime.IndexByteASCII(s, x[0])
+	}
+	if len(s) <= 64 {
+		return strings.Index(s, x), false
+	}
+	first := x[0]
+	limit := len(s) - m
+	pos := 0
+	misses := 0
+	allASCII := true
+	for pos <= limit {
+		rel, chunkASCII := gopurs_runtime.IndexByteASCII(s[pos:limit+1], first)
+		if rel < 0 {
+			return -1, false
+		}
+		allASCII = allASCII && chunkASCII
+		cand := pos + rel
+		if s[cand:cand+m] == x {
+			return cand, allASCII
+		}
+		allASCII = allASCII && first < 0x80
+		pos = cand + 1
+		misses++
+		if misses >= 4 {
+			// Pick a distinct anchor byte from the end of x (Horspool-style).
+			anchor := -1
+			for k := m - 1; k >= 1; k-- {
+				if x[k] != first {
+					anchor = k
+					break
+				}
+			}
+			if anchor < 0 {
+				rest := strings.Index(s[pos:], x)
+				if rest < 0 {
+					return -1, false
+				}
+				return pos + rest, false
+			}
+			anchorByte := x[anchor]
+			anchorMisses := 0
+			for pos <= limit {
+				r, _ := gopurs_runtime.IndexByteASCII(s[pos+anchor:limit+anchor+1], anchorByte)
+				if r < 0 {
+					return -1, false
+				}
+				cand := pos + r
+				if s[cand:cand+m] == x {
+					return cand, false
+				}
+				pos = cand + 1
+				anchorMisses++
+				if anchorMisses >= 8 {
+					rest := strings.Index(s[pos:], x)
+					if rest < 0 {
+						return -1, false
+					}
+					return pos + rest, false
+				}
+			}
+			return -1, false
+		}
+	}
+	return -1, false
 }
 
 func Data_String_CodeUnits__IndexOfStartingAt(just func(int) interface{}, nothing interface{}, x string, startIdx int, str string) interface{} {
@@ -205,9 +342,12 @@ func Data_String_CodeUnits__IndexOfStartingAt(just func(int) interface{}, nothin
 			if startIdx > 0 && begin == len(str) && startIdx != gopurs_runtime.CountStringCodeUnits(str) {
 				return nothing
 			}
-			off := strings.Index(str[begin:], x)
+			off, prefixASCII := indexBytesAdaptive(str[begin:], x)
 			if off < 0 {
 				return nothing
+			}
+			if prefixASCII {
+				return just(startIdx + off)
 			}
 			return just(startIdx + gopurs_runtime.CountStringCodeUnits(str[begin:begin+off]))
 		}
@@ -327,7 +467,7 @@ func Data_String_CodeUnits_SplitAt(idx int, str string) map[string]interface{} {
 var _Gopurs_Data_String_CodeUnits__CharAt = // TAST: (Func [(ForAll [a] (Func [(TypeVar a)] (ADT ["Data","Maybe","Maybe"] [(TypeVar a)]))), (ForAll [a] (ADT ["Data","Maybe","Maybe"] [(TypeVar a)])), Int, String] (ADT ["Data","Maybe","Maybe"] [Char]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		return gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 	}
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.Unbox[int](arg2)
@@ -384,7 +524,7 @@ gopurs_runtime.Func5(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 var _Gopurs_Data_String_CodeUnits__ToChar = // TAST: (Func [(ForAll [a] (Func [(TypeVar a)] (ADT ["Data","Maybe","Maybe"] [(TypeVar a)]))), (ForAll [a] (ADT ["Data","Maybe","Maybe"] [(TypeVar a)])), String] (ADT ["Data","Maybe","Maybe"] [Char]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		return gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 	}
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.Unbox[string](arg2)
@@ -394,7 +534,7 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 var _Gopurs_Data_String_CodeUnits_CountPrefix = // TAST: (Func [(Func [Char] Boolean), String] Int)
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) bool {
-		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 		return gopurs_runtime.Unbox[bool](inner_res0)
 	}
 	go_arg1 := gopurs_runtime.Unbox[string](arg1)
@@ -406,7 +546,7 @@ gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) 
 	go_arg0 := gopurs_runtime.Unbox[int](arg0)
 	go_arg1 := gopurs_runtime.Unbox[string](arg1)
 	go_res := Data_String_CodeUnits_Drop(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_FromCharArray = // TAST: (Func [(Array Char)] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -419,19 +559,19 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return _out
 	}()
 	go_res := Data_String_CodeUnits_FromCharArray(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_Length = // TAST: (Func [String] Int)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Data_String_CodeUnits_Length(go_arg0)
-	return gopurs_runtime.Int(int64(go_res))
+	return gopurs_runtime.Int(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_Singleton = // TAST: (Func [Char] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[string](arg0)
 	go_res := Data_String_CodeUnits_Singleton(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_Slice = // TAST: (Func [Int, Int, String] String)
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -439,7 +579,7 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 	go_arg1 := gopurs_runtime.Unbox[int](arg1)
 	go_arg2 := gopurs_runtime.Unbox[string](arg2)
 	go_res := Data_String_CodeUnits_Slice(go_arg0, go_arg1, go_arg2)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_SplitAt = // TAST: (Func [Int, String] (Record (Row [before: String, after: String] Empty)))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -448,7 +588,7 @@ gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) 
 	go_res := Data_String_CodeUnits_SplitAt(go_arg0, go_arg1)
 	return func() gopurs_runtime.Value {
 		_raw := go_res
-		res_map := make(map[string]gopurs_runtime.Value)
+		res_map := make(map[string]gopurs_runtime.Value, 2)
 		res_map["before"] = gopurs_runtime.Box(_raw["before"])
 		res_map["after"] = gopurs_runtime.Box(_raw["after"])
 		return gopurs_runtime.Record(res_map)
@@ -459,7 +599,7 @@ gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) 
 	go_arg0 := gopurs_runtime.Unbox[int](arg0)
 	go_arg1 := gopurs_runtime.Unbox[string](arg1)
 	go_res := Data_String_CodeUnits_Take(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_CodeUnits_ToCharArray = // TAST: (Func [String] (Array Char))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -468,7 +608,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return func() gopurs_runtime.Value {
 		res_arr := make([]gopurs_runtime.Value, len(go_res))
 		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
+			res_arr[i] = gopurs_runtime.Str(v)
 		}
 		return gopurs_runtime.Array(res_arr)
 	}()
@@ -477,7 +617,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 // --- Boxed-result FFI workers ---
 func Data_String_CodeUnits__CharAt_nativeWorker(arg0 gopurs_runtime.Value, arg1 any, arg2 int, arg3 string) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		return gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 	}
 	go_arg1 := arg1
 	go_arg2 := arg2
@@ -534,7 +674,7 @@ func Data_String_CodeUnits__LastIndexOfStartingAt_nativeWorker(arg0 gopurs_runti
 
 func Data_String_CodeUnits__ToChar_nativeWorker(arg0 gopurs_runtime.Value, arg1 any, arg2 string) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		return gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 	}
 	go_arg1 := arg1
 	go_arg2 := arg2
@@ -544,10 +684,10 @@ func Data_String_CodeUnits__ToChar_nativeWorker(arg0 gopurs_runtime.Value, arg1 
 
 func Data_String_CodeUnits_CountPrefix_nativeWorker(arg0 gopurs_runtime.Value, arg1 string) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) bool {
-		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 		return gopurs_runtime.Unbox[bool](inner_res0)
 	}
 	go_arg1 := arg1
 	go_res := Data_String_CodeUnits_CountPrefix(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Int(int64(go_res))
 }

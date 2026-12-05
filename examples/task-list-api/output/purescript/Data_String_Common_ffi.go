@@ -3,6 +3,7 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	"strings"
+	"unsafe"
 )
 
 func Data_String_Common__LocaleCompare(lt interface{}, eq interface{}, gt interface{}, s1 string, s2 string) interface{} {
@@ -28,11 +29,57 @@ func Data_String_Common_Split(sep string, s string) []string {
 }
 
 func Data_String_Common_ToLower(s string) string {
-	return strings.ToLower(s)
+	n := len(s)
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return strings.ToLower(s)
+		}
+		if c >= 'A' && c <= 'Z' {
+			buf := make([]byte, n)
+			copy(buf[:i], s[:i])
+			buf[i] = c + ('a' - 'A')
+			for j := i + 1; j < n; j++ {
+				b := s[j]
+				if b >= 0x80 {
+					return strings.ToLower(s)
+				}
+				if b >= 'A' && b <= 'Z' {
+					b += 'a' - 'A'
+				}
+				buf[j] = b
+			}
+			return unsafe.String(unsafe.SliceData(buf), n)
+		}
+	}
+	return s
 }
 
 func Data_String_Common_ToUpper(s string) string {
-	return strings.ToUpper(s)
+	n := len(s)
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return strings.ToUpper(s)
+		}
+		if c >= 'a' && c <= 'z' {
+			buf := make([]byte, n)
+			copy(buf[:i], s[:i])
+			buf[i] = c - ('a' - 'A')
+			for j := i + 1; j < n; j++ {
+				b := s[j]
+				if b >= 0x80 {
+					return strings.ToUpper(s)
+				}
+				if b >= 'a' && b <= 'z' {
+					b -= 'a' - 'A'
+				}
+				buf[j] = b
+			}
+			return unsafe.String(unsafe.SliceData(buf), n)
+		}
+	}
+	return s
 }
 
 func Data_String_Common_Trim(s string) string {
@@ -78,7 +125,7 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 	go_arg1 := gopurs_runtime.Unbox[string](arg1)
 	go_arg2 := gopurs_runtime.Unbox[string](arg2)
 	go_res := Data_String_Common_Replace(go_arg0, go_arg1, go_arg2)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_Common_ReplaceAll = // TAST: (Func [String, String, String] String)
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -86,7 +133,7 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 	go_arg1 := gopurs_runtime.Unbox[string](arg1)
 	go_arg2 := gopurs_runtime.Unbox[string](arg2)
 	go_res := Data_String_Common_ReplaceAll(go_arg0, go_arg1, go_arg2)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_Common_Split = // TAST: (Func [String, String] (Array String))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -96,7 +143,7 @@ gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) 
 	return func() gopurs_runtime.Value {
 		res_arr := make([]gopurs_runtime.Value, len(go_res))
 		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
+			res_arr[i] = gopurs_runtime.Str(v)
 		}
 		return gopurs_runtime.Array(res_arr)
 	}()
@@ -105,19 +152,19 @@ var _Gopurs_Data_String_Common_ToLower = // TAST: (Func [String] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[string](arg0)
 	go_res := Data_String_Common_ToLower(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_Common_ToUpper = // TAST: (Func [String] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[string](arg0)
 	go_res := Data_String_Common_ToUpper(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Data_String_Common_Trim = // TAST: (Func [String] String)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[string](arg0)
 	go_res := Data_String_Common_Trim(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 
 // --- Boxed-result FFI workers ---

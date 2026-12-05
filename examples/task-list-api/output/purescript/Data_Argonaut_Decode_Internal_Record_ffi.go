@@ -38,10 +38,46 @@ type recordDecodePlan struct {
 	leftOf       gopurs_runtime.Value
 	nothing      gopurs_runtime.Value
 	just         gopurs_runtime.Value
+	justFn       func(gopurs_runtime.Value) gopurs_runtime.Value
+	justTag      int64
+	justSlabOK   bool
 
 	// hasCustom reports whether any field needs the generic step, and therefore
 	// whether a boxed object value must be materialised for nested records.
 	hasCustom bool
+}
+
+// argonautJustCell matches Constructor_Data_Maybe_Just[gopurs_runtime.Value]
+// when verified by initJustSlab against plan.justFn at plan creation time.
+type argonautJustCell struct {
+	Rc uint32
+	V0 gopurs_runtime.Value
+}
+
+func (plan *recordDecodePlan) initJustSlab() {
+	if plan.justFn == nil {
+		return
+	}
+	const (
+		probe1 int64 = 0x1357246813572468
+		probe2 int64 = -0x2468135724681357
+	)
+	s1 := plan.justFn(gopurs_runtime.Int(probe1))
+	if s1.Type != gopurs_runtime.TypeConstructor || s1.UnsafePtr == nil {
+		return
+	}
+	s2 := plan.justFn(gopurs_runtime.Int(probe2))
+	if s2.Type != gopurs_runtime.TypeConstructor || s2.UnsafePtr == nil || s2.IntVal != s1.IntVal || s2.UnsafePtr == s1.UnsafePtr {
+		return
+	}
+	c1 := (*argonautJustCell)(s1.UnsafePtr)
+	c2 := (*argonautJustCell)(s2.UnsafePtr)
+	if c1.Rc == 1 && c2.Rc == 1 &&
+		c1.V0.Type == gopurs_runtime.TypeInt && c1.V0.IntVal == probe1 &&
+		c2.V0.Type == gopurs_runtime.TypeInt && c2.V0.IntVal == probe2 {
+		plan.justTag = s1.IntVal
+		plan.justSlabOK = true
+	}
 }
 
 // captureErrors reads the support record once per plan construction. The
@@ -158,10 +194,12 @@ func newErrorPlan(support gopurs_runtime.Value) *recordDecodePlan {
 	plan.captureErrors(support)
 	plan.nothing = gopurs_runtime.RecordGet(support, "nothing")
 	plan.just = gopurs_runtime.RecordGet(support, "just")
+	plan.justFn, _ = gopurs_runtime.UnaryFunc(plan.just)
 	plan.isRight = gopurs_runtime.RecordGet(support, "isRight")
 	plan.rightValue = gopurs_runtime.RecordGet(support, "rightValue")
 	plan.left = gopurs_runtime.RecordGet(support, "left")
 	plan.right = gopurs_runtime.RecordGet(support, "right")
+	plan.initJustSlab()
 	return plan
 }
 
@@ -268,6 +306,9 @@ func (plan *recordDecodePlan) mkNothing() gopurs_runtime.Value {
 }
 
 func (plan *recordDecodePlan) mkJust(value gopurs_runtime.Value) gopurs_runtime.Value {
+	if plan.justFn != nil {
+		return plan.justFn(value)
+	}
 	return gopurs_runtime.Apply(plan.just, value)
 }
 
@@ -369,8 +410,8 @@ func domArrayValues(raw any) (domArray, bool) {
 	case []any:
 		return domArray{raw: value}, true
 	case gopurs_runtime.Value:
-		if value.Type == gopurs_runtime.TypeArray && value.UnsafePtr != nil {
-			return domArray{boxed: *(*[]gopurs_runtime.Value)(value.UnsafePtr)}, true
+		if (value.Type == gopurs_runtime.TypeArray || value.Type == gopurs_runtime.TypeIntArray || value.Type == gopurs_runtime.TypeInt32Array || value.Type == gopurs_runtime.TypeStringArray || value.Type == gopurs_runtime.TypeFloatArray) && value.UnsafePtr != nil {
+			return domArray{boxed: gopurs_runtime.ArrayValues(value)}, true
 		}
 	}
 	return domArray{}, false
@@ -786,6 +827,7 @@ func Data_Argonaut_Decode_Internal_Record_FieldStep(field, step gopurs_runtime.V
 func Data_Argonaut_Decode_Internal_Record_RecordNilImpl(left, errors, right gopurs_runtime.Value) gopurs_runtime.Value {
 	plan := &recordDecodePlan{left: left, right: right}
 	plan.captureErrors(errors)
+	plan.initJustSlab()
 	return gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(plan.decodeDirect), plan)
 }
 
@@ -799,6 +841,7 @@ func Data_Argonaut_Decode_Internal_Record_RecordConsImpl(reflectName, step, tail
 	field := recordDecodeField{reflectName: reflectName, step: step, kind: kind}
 	fields[0] = field
 	copy(fields[1:], tailPlan.fields)
+	justFn, _ := gopurs_runtime.UnaryFunc(just)
 	plan := &recordDecodePlan{
 		fields:     fields,
 		isRight:    isRight,
@@ -807,9 +850,11 @@ func Data_Argonaut_Decode_Internal_Record_RecordConsImpl(reflectName, step, tail
 		left:       left,
 		nothing:    nothing,
 		just:       just,
+		justFn:     justFn,
 		hasCustom:  tailPlan.hasCustom || kind == nil,
 	}
 	plan.captureErrors(errors)
+	plan.initJustSlab()
 	return gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(plan.decodeDirect), plan)
 }
 

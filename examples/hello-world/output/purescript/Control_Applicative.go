@@ -5,6 +5,11 @@ import (
 	unsafe "unsafe"
 )
 
+type GRec_Control_Applicative_2130533032 = struct {
+	P_Apply0 gopurs_runtime.Value
+	P_pure   gopurs_runtime.Value
+}
+
 func Get_Control_Applicative_Applicative_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer(Call_Control_Applicative_Applicative_dollar_Dict(UnboxRec_Control_Applicative_2130533032(x_0_box)))}
@@ -18,8 +23,8 @@ func Get_Control_Applicative_pure() gopurs_runtime.Value {
 }
 
 func Get_Control_Applicative_liftA1() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(dictApplicative_0_box gopurs_runtime.Value, f_1_box gopurs_runtime.Value, a_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Control_Applicative_liftA1(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](dictApplicative_0_box), f_1_box, a_2_box)
+	return gopurs_runtime.Func(func(dictApplicative_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Control_Applicative_liftA1(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](dictApplicative_0_box))
 	})
 }
 
@@ -34,10 +39,7 @@ func init() {
 	gopurs_runtime.RegisterValueDict(1459134221, "Constructor_Control_Applicative_Applicative", "Apply0", "pure")
 }
 
-func Call_Control_Applicative_Applicative_dollar_Dict(x_0 struct {
-	P_Apply0 gopurs_runtime.Value
-	P_pure   gopurs_runtime.Value
-}) *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] {
+func Call_Control_Applicative_Applicative_dollar_Dict(x_0 GRec_Control_Applicative_2130533032) *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](BoxRec_Control_Applicative_2130533032(x_0))
 }
 
@@ -45,24 +47,25 @@ func Call_Control_Applicative_pure(dict_0 *Constructor_Control_Applicative_Appli
 	return dict_0.V1
 }
 
-func Call_Control_Applicative_liftA1(dictApplicative_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value], f_1 gopurs_runtime.Value, a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(gopurs_runtime.Apply(dictApplicative_0.V0, gopurs_runtime.Value{}), "apply"), gopurs_runtime.Apply(dictApplicative_0.V1, f_1), a_2)
+func Call_Control_Applicative_liftA1(dictApplicative_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]) gopurs_runtime.Value {
+	var Apply0_1_0 *Constructor_Control_Apply_Apply[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(dictApplicative_0.V0, gopurs_runtime.Value{}))
+	_ = Apply0_1_0
+	return gopurs_runtime.Func2(func(f_2 gopurs_runtime.Value, a_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply2(Apply0_1_0.V1, gopurs_runtime.Apply(dictApplicative_0.V1, f_2), a_3)
+	})
 }
 
-func UnboxRec_Control_Applicative_2130533032(orig gopurs_runtime.Value) struct {
-	P_Apply0 gopurs_runtime.Value
-	P_pure   gopurs_runtime.Value
-} {
+func UnboxRec_Control_Applicative_2130533032(orig gopurs_runtime.Value) GRec_Control_Applicative_2130533032 {
 	_ = orig
 	clone := struct {
 		P_Apply0 gopurs_runtime.Value
 		P_pure   gopurs_runtime.Value
 	}{}
-	if orig.Type == gopurs_runtime.TypeRecord2 && orig.UnsafePtr != nil {
-		recordProjection_data := (*gopurs_runtime.RecordData2)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys2 != nil && recordProjection_data.RecordKeys2.K0 == "Apply0" && recordProjection_data.RecordKeys2.K1 == "pure" {
-			clone.P_Apply0 = recordProjection_data.V0
-			clone.P_pure = recordProjection_data.V1
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys != nil && recordProjection_keys.K0 == "Apply0" && recordProjection_keys.K1 == "pure" {
+			clone.P_Apply0 = recordProjection_value0
+			clone.P_pure = recordProjection_value1
 			return clone
 		}
 	}
@@ -71,10 +74,7 @@ func UnboxRec_Control_Applicative_2130533032(orig gopurs_runtime.Value) struct {
 	return clone
 }
 
-func BoxRec_Control_Applicative_2130533032(orig struct {
-	P_Apply0 gopurs_runtime.Value
-	P_pure   gopurs_runtime.Value
-}) gopurs_runtime.Value {
+func BoxRec_Control_Applicative_2130533032(orig GRec_Control_Applicative_2130533032) gopurs_runtime.Value {
 	_ = orig
 	return gopurs_runtime.RecordShape2(GopursRecordKeys_436f6e74726f6c5f4170706c69636174697665_0, orig.P_Apply0, orig.P_pure)
 }

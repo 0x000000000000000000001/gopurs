@@ -111,14 +111,14 @@ var _Gopurs_Data_Int_ToNumber = // TAST: (Func [Int] Number)
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int](arg0)
 	go_res := Data_Int_ToNumber(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Float(go_res)
 })
 var _Gopurs_Data_Int_ToStringAs = // TAST: (Func [Int, Int] String)
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int](arg0)
 	go_arg1 := gopurs_runtime.Unbox[int](arg1)
 	go_res := Data_Int_ToStringAs(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 
 // --- Boxed-result FFI workers ---

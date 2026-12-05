@@ -396,7 +396,7 @@ var _Gopurs_Database_SQLite3_ExecuteImpl = gopurs_runtime.Func3(func(arg0 gopurs
 		return func() gopurs_runtime.Value {
 			_source := go_res
 			_ = _source
-			return gopurs_runtime.RecordDict2("changes", "lastInsertRowId", gopurs_runtime.Int(_source.Changes), gopurs_runtime.Box(_source.LastInsertRowId))
+			return gopurs_runtime.RecordShape2(GopursRecordKeys_44617461626173655f53514c697465335f666669_0, gopurs_runtime.Int(_source.Changes), gopurs_runtime.Str(_source.LastInsertRowId))
 		}(), nil
 	})
 })
@@ -417,7 +417,7 @@ var _Gopurs_Database_SQLite3_ExecuteTransactionImpl = gopurs_runtime.Func3(func(
 		return func() gopurs_runtime.Value {
 			_source := go_res
 			_ = _source
-			return gopurs_runtime.RecordDict2("changes", "lastInsertRowId", gopurs_runtime.Int(_source.Changes), gopurs_runtime.Box(_source.LastInsertRowId))
+			return gopurs_runtime.RecordShape2(GopursRecordKeys_44617461626173655f53514c697465335f666669_0, gopurs_runtime.Int(_source.Changes), gopurs_runtime.Str(_source.LastInsertRowId))
 		}(), nil
 	})
 })
@@ -434,7 +434,7 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 var _Gopurs_Database_SQLite3_IntegerTextImpl = // TAST: (ForAll [r] (Func [(Func [String] (TypeVar r)), (TypeVar r), (ADT ["Foreign","Foreign"] [])] (TypeVar r)))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := func(p0_0 string) gopurs_runtime.Value {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
+		return gopurs_runtime.Apply(arg0, gopurs_runtime.Str(p0_0))
 	}
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.ForeignValue(arg2)
@@ -470,11 +470,11 @@ var _Gopurs_Database_SQLite3_QueryImpl = gopurs_runtime.Func3(func(arg0 gopurs_r
 		return func() gopurs_runtime.Value {
 			_source := go_res
 			_ = _source
-			return gopurs_runtime.RecordDict2("columns", "rows", func() gopurs_runtime.Value {
+			return gopurs_runtime.RecordShape2(GopursRecordKeys_44617461626173655f53514c697465335f666669_1, func() gopurs_runtime.Value {
 				_source := _source.Columns
 				_out := make([]gopurs_runtime.Value, len(_source))
 				for _i, _item := range _source {
-					_out[_i] = gopurs_runtime.Box(_item)
+					_out[_i] = gopurs_runtime.Str(_item)
 				}
 				return gopurs_runtime.Array(_out)
 			}(), func() gopurs_runtime.Value {
@@ -512,11 +512,11 @@ var _Gopurs_Database_SQLite3_QueryTransactionImpl = gopurs_runtime.Func3(func(ar
 		return func() gopurs_runtime.Value {
 			_source := go_res
 			_ = _source
-			return gopurs_runtime.RecordDict2("columns", "rows", func() gopurs_runtime.Value {
+			return gopurs_runtime.RecordShape2(GopursRecordKeys_44617461626173655f53514c697465335f666669_1, func() gopurs_runtime.Value {
 				_source := _source.Columns
 				_out := make([]gopurs_runtime.Value, len(_source))
 				for _i, _item := range _source {
-					_out[_i] = gopurs_runtime.Box(_item)
+					_out[_i] = gopurs_runtime.Str(_item)
 				}
 				return gopurs_runtime.Array(_out)
 			}(), func() gopurs_runtime.Value {
@@ -549,3 +549,6 @@ var _Gopurs_Database_SQLite3_RollbackImpl = gopurs_runtime.Func(func(arg0 gopurs
 		return gopurs_runtime.Value{}, go_err
 	})
 })
+var GopursRecordKeys_44617461626173655f53514c697465335f666669_0 = gopurs_runtime.InternRecordKeys2("changes", "lastInsertRowId")
+
+var GopursRecordKeys_44617461626173655f53514c697465335f666669_1 = gopurs_runtime.InternRecordKeys2("columns", "rows")

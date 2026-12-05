@@ -1,9 +1,7 @@
 package purescript
 
-import "gopurs/output/gopurs_runtime"
-
 import (
-	r "gopurs/output/gopurs_runtime"
+	"gopurs/output/gopurs_runtime"
 	"slices"
 )
 
@@ -25,158 +23,269 @@ func Data_Array_RangeImpl(start int64, end int64) []int64 {
 	return result
 }
 
-func Data_Array_ReplicateImpl(count int64, value interface{}) []interface{} {
+func Data_Array_ReplicateImpl(count int64, value gopurs_runtime.Value) gopurs_runtime.Value {
 	if count < 1 {
-		return make([]interface{}, 0)
+		return gopurs_runtime.Array(make([]gopurs_runtime.Value, 0))
 	}
-	result := make([]interface{}, count)
-	for i := 0; i < int(count); i++ {
+	if value.Type == gopurs_runtime.TypeString {
+		s := gopurs_runtime.StrValue(value)
+		result := make([]string, count)
+		for i := range result {
+			result[i] = s
+		}
+		return gopurs_runtime.StringArray(result)
+	}
+	if value.Type == gopurs_runtime.TypeInt {
+		if n := int32(value.IntVal); int64(n) == value.IntVal {
+			result := make([]int32, count)
+			for i := range result {
+				result[i] = n
+			}
+			return gopurs_runtime.Int32Array(result)
+		}
+		result := make([]int64, count)
+		for i := range result {
+			result[i] = value.IntVal
+		}
+		return gopurs_runtime.IntArray(result)
+	}
+	result := make([]gopurs_runtime.Value, count)
+	for i := range result {
 		result[i] = value
 	}
-	return result
+	return gopurs_runtime.Array(result)
 }
 
-func Data_Array_Length(xs []interface{}) int64 {
-	return int64(len(xs))
+func Data_Array_Length(xs gopurs_runtime.Value) int64 {
+	return int64(gopurs_runtime.ArrayLength(xs))
 }
 
-func Data_Array_UnconsImpl(empty func(interface{}) interface{}, next func(interface{}, []interface{}) interface{}, xs []interface{}) interface{} {
-	if len(xs) == 0 {
-		return empty(nil)
+func sliceArrayCopy(xsVal gopurs_runtime.Value, s, e int) gopurs_runtime.Value {
+	if s >= e {
+		return gopurs_runtime.Array(nil)
 	}
-	head := xs[0]
-	tail := make([]interface{}, len(xs)-1)
-	copy(tail, xs[1:])
-	return next(head, tail)
+	switch xsVal.Type {
+	case gopurs_runtime.TypeInt32Array:
+		src := gopurs_runtime.Int32Slice(xsVal)
+		out := make([]int32, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.Int32Array(out)
+	case gopurs_runtime.TypeIntArray:
+		src := gopurs_runtime.Int64Slice(xsVal)
+		out := make([]int64, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.IntArrayRaw(out)
+	case gopurs_runtime.TypeStringArray:
+		src := gopurs_runtime.StringSlice(xsVal)
+		out := make([]string, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.StringArray(out)
+	case gopurs_runtime.TypeFloatArray:
+		src := gopurs_runtime.Float64Slice(xsVal)
+		out := make([]float64, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.FloatArray(out)
+	default:
+		src := gopurs_runtime.ValueSlice(xsVal)
+		out := make([]gopurs_runtime.Value, e-s)
+		copy(out, src[s:e])
+		return gopurs_runtime.Array(out)
+	}
 }
 
-func Data_Array_IndexImpl(just func(interface{}) interface{}, nothing interface{}, xs []interface{}, i int64) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func Data_Array_UnconsImpl(empty gopurs_runtime.Value, next gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Apply(empty, gopurs_runtime.Value{})
+	}
+	head := gopurs_runtime.ArrayAccess(xsVal, 0)
+	tail := sliceArrayCopy(xsVal, 1, n)
+	return gopurs_runtime.Apply2(next, head, tail)
+}
+
+func Data_Array_IndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, xsVal gopurs_runtime.Value, i int64) gopurs_runtime.Value {
+	if i < 0 || int(i) >= gopurs_runtime.ArrayLength(xsVal) {
 		return nothing
 	}
-	return just(xs[int(i)])
+	return gopurs_runtime.Apply(just, gopurs_runtime.ArrayAccess(xsVal, int(i)))
 }
 
-func Data_Array__UpdateAt(just func([]interface{}) interface{}, nothing interface{}, i int64, a interface{}, xs []interface{}) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func Data_Array__UpdateAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, a gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) >= n {
 		return nothing
 	}
-	l1 := make([]interface{}, len(xs))
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	l1 := make([]gopurs_runtime.Value, n)
 	copy(l1, xs)
 	l1[int(i)] = a
-	return just(l1)
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func Data_Array__InsertAt(just func([]interface{}) interface{}, nothing interface{}, i int64, a interface{}, xs []interface{}) interface{} {
-	if i < 0 || int(i) > len(xs) {
+func Data_Array__InsertAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, a gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) > n {
 		return nothing
 	}
-	l1 := make([]interface{}, 0, len(xs)+1)
-	l1 = append(l1, xs[:int(i)]...)
-	l1 = append(l1, a)
-	l1 = append(l1, xs[int(i):]...)
-	return just(l1)
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	idx := int(i)
+	l1 := make([]gopurs_runtime.Value, n+1)
+	copy(l1[:idx], xs[:idx])
+	l1[idx] = a
+	copy(l1[idx+1:], xs[idx:])
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func Data_Array__DeleteAt(just func([]interface{}) interface{}, nothing interface{}, i int64, xs []interface{}) interface{} {
-	if i < 0 || int(i) >= len(xs) {
+func Data_Array__DeleteAt(just gopurs_runtime.Value, nothing gopurs_runtime.Value, i int64, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if i < 0 || int(i) >= n {
 		return nothing
 	}
-	l1 := make([]interface{}, 0, len(xs)-1)
-	l1 = append(l1, xs[:int(i)]...)
-	l1 = append(l1, xs[int(i)+1:]...)
-	return just(l1)
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	idx := int(i)
+	l1 := make([]gopurs_runtime.Value, n-1)
+	copy(l1[:idx], xs[:idx])
+	copy(l1[idx:], xs[idx+1:])
+	return gopurs_runtime.Apply(just, gopurs_runtime.Array(l1))
 }
 
-func Data_Array_Reverse(xs []interface{}) []interface{} {
-	l := len(xs)
-	l1 := make([]interface{}, l)
-	for i := 0; i < l; i++ {
-		l1[i] = xs[l-1-i]
+func Data_Array_Reverse(xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return l1
+	switch xsVal.Type {
+	case gopurs_runtime.TypeInt32Array:
+		src := gopurs_runtime.Int32Slice(xsVal)
+		out := make([]int32, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.Int32Array(out)
+	case gopurs_runtime.TypeIntArray:
+		src := gopurs_runtime.Int64Slice(xsVal)
+		out := make([]int64, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.IntArrayRaw(out)
+	case gopurs_runtime.TypeStringArray:
+		src := gopurs_runtime.StringSlice(xsVal)
+		out := make([]string, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.StringArray(out)
+	case gopurs_runtime.TypeFloatArray:
+		src := gopurs_runtime.Float64Slice(xsVal)
+		out := make([]float64, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.FloatArray(out)
+	default:
+		src := gopurs_runtime.ValueSlice(xsVal)
+		out := make([]gopurs_runtime.Value, n)
+		for i := 0; i < n; i++ {
+			out[i] = src[n-1-i]
+		}
+		return gopurs_runtime.Array(out)
+	}
 }
 
-func Data_Array_Concat(xss []r.Value) []r.Value {
-	total := 0
-	for _, v := range xss {
-		total += len(r.Unbox[[]r.Value](v))
-	}
-	if total == 0 {
-		return nil
-	}
-	result := make([]r.Value, 0, total)
-	for _, v := range xss {
-		result = append(result, r.Unbox[[]r.Value](v)...)
-	}
-	return result
+func Data_Array_Concat(xss gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.ConcatArrays(gopurs_runtime.ArrayValues(xss))
 }
 
-func Data_Array_FilterImpl(f func(r.Value) r.Value, xs []r.Value) []r.Value {
-	result := make([]r.Value, 0, len(xs))
-	for _, x := range xs {
-		if r.Unbox[bool](f(x)) {
-			result = append(result, x)
+func Data_Array_FilterImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
+	}
+	result := make([]gopurs_runtime.Value, 0, n)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				result = append(result, x)
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			x := gopurs_runtime.ArrayAccess(xsVal, i)
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				result = append(result, x)
+			}
 		}
 	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
+	return gopurs_runtime.Array(result)
 }
 
-func Data_Array_SliceImpl(s int64, e int64, l []interface{}) []interface{} {
+func Data_Array_SliceImpl(s int64, e int64, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
 	sInt := int(s)
 	eInt := int(e)
 	if sInt < 0 {
-		sInt = len(l) + sInt
+		sInt = n + sInt
 	}
 	if eInt < 0 {
-		eInt = len(l) + eInt
+		eInt = n + eInt
 	}
 	if sInt < 0 {
 		sInt = 0
 	}
-	if eInt > len(l) {
-		eInt = len(l)
+	if eInt > n {
+		eInt = n
 	}
 	if sInt > eInt {
 		sInt = eInt
 	}
-
-	res := make([]interface{}, eInt-sInt)
-	copy(res, l[sInt:eInt])
-	return res
+	return sliceArrayCopy(xsVal, sInt, eInt)
 }
 
-func Data_Array_ZipWithImpl(f func(interface{}, interface{}) interface{}, xs []interface{}, ys []interface{}) []interface{} {
-	length := len(xs)
-	if len(ys) < length {
-		length = len(ys)
+func Data_Array_ZipWithImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value, ysVal gopurs_runtime.Value) gopurs_runtime.Value {
+	xlen := gopurs_runtime.ArrayLength(xsVal)
+	ylen := gopurs_runtime.ArrayLength(ysVal)
+	length := xlen
+	if ylen < length {
+		length = ylen
 	}
-	result := make([]interface{}, length)
-	for i := 0; i < length; i++ {
-		result[i] = f(xs[i], ys[i])
+	if length == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return result
+	result := make([]gopurs_runtime.Value, length)
+	if xsVal.Type == gopurs_runtime.TypeArray && ysVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		ys := gopurs_runtime.ValueSlice(ysVal)
+		for i := 0; i < length; i++ {
+			result[i] = gopurs_runtime.Apply2(f, xs[i], ys[i])
+		}
+	} else {
+		for i := 0; i < length; i++ {
+			result[i] = gopurs_runtime.Apply2(f, gopurs_runtime.ArrayAccess(xsVal, i), gopurs_runtime.ArrayAccess(ysVal, i))
+		}
+	}
+	return gopurs_runtime.Array(result)
 }
 
-func Data_Array_UnsafeIndexImpl(xs []r.Value, n int64) r.Value {
-	return xs[int(n)]
+func Data_Array_UnsafeIndexImpl(xsVal gopurs_runtime.Value, n int64) gopurs_runtime.Value {
+	return gopurs_runtime.ArrayAccess(xsVal, int(n))
 }
 
-func Data_Array_SortByImpl(compare func(r.Value, r.Value) r.Value, fromOrdering func(r.Value) int64, xs []r.Value) []r.Value {
-	if len(xs) < 2 {
-		return xs
+func Data_Array_SortByImpl(compare gopurs_runtime.Value, fromOrdering gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n < 2 {
+		return xsVal
 	}
-	out := make([]r.Value, len(xs))
+	xs := gopurs_runtime.ArrayValues(xsVal)
+	out := make([]gopurs_runtime.Value, n)
 	copy(out, xs)
 	// Recognize a single monotone run before the general stable sort. A
 	// decreasing run must be strict: reversing equal keys would lose stability.
-	descending := fromOrdering(compare(out[1], out[0])) < 0
+	descending := gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, out[1], out[0])).IntVal < 0
 	i := 2
 	for ; i < len(out); i++ {
-		order := fromOrdering(compare(out[i], out[i-1]))
+		order := gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, out[i], out[i-1])).IntVal
 		if (descending && order >= 0) || (!descending && order < 0) {
 			break
 		}
@@ -185,132 +294,208 @@ func Data_Array_SortByImpl(compare func(r.Value, r.Value) r.Value, fromOrdering 
 		if descending {
 			slices.Reverse(out)
 		}
-		return out
+		return gopurs_runtime.Array(out)
 	}
-	slices.SortStableFunc(out, func(a, b r.Value) int {
-		return int(fromOrdering(compare(a, b)))
+	slices.SortStableFunc(out, func(a, b gopurs_runtime.Value) int {
+		return int(gopurs_runtime.Apply(fromOrdering, gopurs_runtime.Apply2(compare, a, b)).IntVal)
 	})
-	return out
+	return gopurs_runtime.Array(out)
 }
 
-func Data_Array_ScanrImpl(f func(interface{}, interface{}) interface{}, b interface{}, xs []interface{}) []interface{} {
-	out := make([]interface{}, len(xs))
-	acc := b
-	for i := len(xs) - 1; i >= 0; i-- {
-		acc = f(xs[i], acc)
-		out[i] = acc
+func Data_Array_ScanrImpl(f gopurs_runtime.Value, b gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
-	return out
-}
-
-func Data_Array_ScanlImpl(f func(interface{}, interface{}) interface{}, b interface{}, xs []interface{}) []interface{} {
-	out := make([]interface{}, len(xs))
+	out := make([]gopurs_runtime.Value, n)
 	acc := b
-	for i := 0; i < len(xs); i++ {
-		acc = f(acc, xs[i])
-		out[i] = acc
-	}
-	return out
-}
-
-func Data_Array_PartitionImpl(f func(interface{}) bool, xs []interface{}) map[string]interface{} {
-	var yes []interface{}
-	var no []interface{}
-	for _, x := range xs {
-		if f(x) {
-			yes = append(yes, x)
-		} else {
-			no = append(no, x)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := n - 1; i >= 0; i-- {
+			acc = gopurs_runtime.Apply2(f, xs[i], acc)
+			out[i] = acc
+		}
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			acc = gopurs_runtime.Apply2(f, gopurs_runtime.ArrayAccess(xsVal, i), acc)
+			out[i] = acc
 		}
 	}
-	return map[string]interface{}{
-		"yes": yes,
-		"no":  no,
+	return gopurs_runtime.Array(out)
+}
+
+func Data_Array_ScanlImpl(f gopurs_runtime.Value, b gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if n == 0 {
+		return gopurs_runtime.Array(nil)
 	}
+	out := make([]gopurs_runtime.Value, n)
+	acc := b
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := 0; i < n; i++ {
+			acc = gopurs_runtime.Apply2(f, acc, xs[i])
+			out[i] = acc
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			acc = gopurs_runtime.Apply2(f, acc, gopurs_runtime.ArrayAccess(xsVal, i))
+			out[i] = acc
+		}
+	}
+	return gopurs_runtime.Array(out)
+}
+
+var partitionRecordKeys = gopurs_runtime.InternRecordKeys2("no", "yes")
+
+func Data_Array_PartitionImpl(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	var yes []gopurs_runtime.Value
+	var no []gopurs_runtime.Value
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				yes = append(yes, x)
+			} else {
+				no = append(no, x)
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			x := gopurs_runtime.ArrayAccess(xsVal, i)
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				yes = append(yes, x)
+			} else {
+				no = append(no, x)
+			}
+		}
+	}
+	return gopurs_runtime.RecordShape2(partitionRecordKeys, gopurs_runtime.Array(no), gopurs_runtime.Array(yes))
 }
 
 type consList struct {
-	head interface{}
-	tail interface{}
+	head gopurs_runtime.Value
+	tail *consList
 }
 
-func Data_Array_FromFoldableImpl(foldr func(func(interface{}) func(interface{}) interface{}, interface{}, interface{}) interface{}, xsVal interface{}) []interface{} {
-	var emptyList interface{} = nil
-
-	curryCons := func(head interface{}) func(interface{}) interface{} {
-		return func(tail interface{}) interface{} {
-			return &consList{head: head, tail: tail}
+func Data_Array_FromFoldableImpl(foldr gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	emptyVal := gopurs_runtime.Any((*consList)(nil))
+	curryCons := gopurs_runtime.Func2(func(head gopurs_runtime.Value, tail gopurs_runtime.Value) gopurs_runtime.Value {
+		var next *consList
+		if tail.Type == gopurs_runtime.TypeAny && tail.UnsafePtr != nil {
+			next, _ = (*(*any)(tail.UnsafePtr)).(*consList)
 		}
+		return gopurs_runtime.Any(&consList{head: head, tail: next})
+	})
+
+	list := gopurs_runtime.Apply3(foldr, curryCons, emptyVal, xsVal)
+	var curr *consList
+	if list.Type == gopurs_runtime.TypeAny && list.UnsafePtr != nil {
+		curr, _ = (*(*any)(list.UnsafePtr)).(*consList)
 	}
-
-	list := foldr(curryCons, emptyList, xsVal)
-
-	var unboxAny func(interface{}) interface{}
-	unboxAny = func(v interface{}) interface{} {
-		if val, ok := v.(gopurs_runtime.Value); ok && val.Type == gopurs_runtime.TypeAny {
-			if val.UnsafePtr != nil {
-				return unboxAny(*(*any)(val.UnsafePtr))
-			}
-			return nil
-		}
-		return v
+	if curr == nil {
+		return gopurs_runtime.Array(nil)
 	}
-
-	list = unboxAny(list)
-
-	var result []interface{}
-	curr, ok := list.(*consList)
-	for ok && curr != nil {
+	var result []gopurs_runtime.Value
+	for curr != nil {
 		result = append(result, curr.head)
-		curr, ok = unboxAny(curr.tail).(*consList)
+		curr = curr.tail
 	}
-
-	if result == nil {
-		return make([]interface{}, 0)
-	}
-	return result
+	return gopurs_runtime.Array(result)
 }
 
-func Data_Array_FindMapImpl(nothing interface{}, isJust func(interface{}) bool, f func(interface{}) interface{}, xs []interface{}) interface{} {
-	for _, x := range xs {
-		res := f(x)
-		if isJust(res) {
-			return res
+func Data_Array_FindMapImpl(nothing gopurs_runtime.Value, isJust gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			res := gopurs_runtime.Apply(f, x)
+			if gopurs_runtime.Apply(isJust, res).IntVal != 0 {
+				return res
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			res := gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i))
+			if gopurs_runtime.Apply(isJust, res).IntVal != 0 {
+				return res
+			}
 		}
 	}
 	return nothing
 }
 
-func Data_Array_FindLastIndexImpl(just func(int64) interface{}, nothing interface{}, f func(interface{}) bool, xs []interface{}) interface{} {
-	for i := len(xs) - 1; i >= 0; i-- {
-		if f(xs[i]) {
-			return just(int64(i))
+func Data_Array_FindLastIndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i := n - 1; i >= 0; i-- {
+			if gopurs_runtime.Apply(f, xs[i]).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
+		}
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			if gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
 		}
 	}
 	return nothing
 }
 
-func Data_Array_FindIndexImpl(just func(int64) interface{}, nothing interface{}, f func(interface{}) bool, xs []interface{}) interface{} {
-	for i := 0; i < len(xs); i++ {
-		if f(xs[i]) {
-			return just(int64(i))
+func Data_Array_FindIndexImpl(just gopurs_runtime.Value, nothing gopurs_runtime.Value, f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for i, x := range xs {
+			if gopurs_runtime.Apply(f, x).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
+		}
+	} else {
+		for i := 0; i < n; i++ {
+			if gopurs_runtime.Apply(f, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
+				return gopurs_runtime.Apply(just, gopurs_runtime.Int(int64(i)))
+			}
 		}
 	}
 	return nothing
 }
 
-func Data_Array_AnyImpl[A any](p func(A) bool, xs []A) bool {
-	for _, x := range xs {
-		if p(x) {
+func Data_Array_AnyImpl(p gopurs_runtime.Value, xsVal gopurs_runtime.Value) bool {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(p, x).IntVal != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if gopurs_runtime.Apply(p, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func Data_Array_AllImpl(p func(interface{}) bool, xs []interface{}) bool {
-	for _, x := range xs {
-		if !p(x) {
+func Data_Array_AllImpl(p gopurs_runtime.Value, xsVal gopurs_runtime.Value) bool {
+	n := gopurs_runtime.ArrayLength(xsVal)
+	if xsVal.Type == gopurs_runtime.TypeArray {
+		xs := gopurs_runtime.ValueSlice(xsVal)
+		for _, x := range xs {
+			if gopurs_runtime.Apply(p, x).IntVal == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	for i := 0; i < n; i++ {
+		if gopurs_runtime.Apply(p, gopurs_runtime.ArrayAccess(xsVal, i)).IntVal == 0 {
 			return false
 		}
 	}
@@ -320,490 +505,188 @@ func Data_Array_AllImpl(p func(interface{}) bool, xs []interface{}) bool {
 // --- Auto-generated FFI wrappers ---
 var _Gopurs_Data_Array__DeleteAt = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn4"] [(ForAll [b] (Func [(TypeVar b)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)]))), (ForAll [b] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), Int, (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [(Array (TypeVar a))])]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 []any) any {
-		return gopurs_runtime.Apply(arg0, func() gopurs_runtime.Value {
-			res_arr := make([]gopurs_runtime.Value, len(p0_0))
-			for i, v := range p0_0 {
-				res_arr[i] = gopurs_runtime.Box(v)
-			}
-			return gopurs_runtime.Array(res_arr)
-		}())
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.Unbox[int64](arg2)
-	go_arg3 := func() []any {
-		_source := arg3
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg3 := arg3
 	go_res := Data_Array__DeleteAt(go_arg0, go_arg1, go_arg2, go_arg3)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array__InsertAt = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn5"] [(ForAll [b] (Func [(TypeVar b)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)]))), (ForAll [b] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), Int, (TypeVar a), (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [(Array (TypeVar a))])]))
 gopurs_runtime.Func5(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value, arg4 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 []any) any {
-		return gopurs_runtime.Apply(arg0, func() gopurs_runtime.Value {
-			res_arr := make([]gopurs_runtime.Value, len(p0_0))
-			for i, v := range p0_0 {
-				res_arr[i] = gopurs_runtime.Box(v)
-			}
-			return gopurs_runtime.Array(res_arr)
-		}())
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.Unbox[int64](arg2)
 	go_arg3 := arg3
-	go_arg4 := func() []any {
-		_source := arg4
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg4 := arg4
 	go_res := Data_Array__InsertAt(go_arg0, go_arg1, go_arg2, go_arg3, go_arg4)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array__UpdateAt = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn5"] [(ForAll [b] (Func [(TypeVar b)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)]))), (ForAll [b] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), Int, (TypeVar a), (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [(Array (TypeVar a))])]))
 gopurs_runtime.Func5(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value, arg4 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 []any) any {
-		return gopurs_runtime.Apply(arg0, func() gopurs_runtime.Value {
-			res_arr := make([]gopurs_runtime.Value, len(p0_0))
-			for i, v := range p0_0 {
-				res_arr[i] = gopurs_runtime.Box(v)
-			}
-			return gopurs_runtime.Array(res_arr)
-		}())
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
 	go_arg2 := gopurs_runtime.Unbox[int64](arg2)
 	go_arg3 := arg3
-	go_arg4 := func() []any {
-		_source := arg4
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg4 := arg4
 	go_res := Data_Array__UpdateAt(go_arg0, go_arg1, go_arg2, go_arg3, go_arg4)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_AllImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [(Func [(TypeVar a)] Boolean), (Array (TypeVar a)), Boolean]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any) bool {
-		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg1 := func() []any {
-		_source := arg1
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
 	go_res := Data_Array_AllImpl(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Bool(go_res)
 })
 var _Gopurs_Data_Array_AnyImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [(Func [(TypeVar a)] Boolean), (Array (TypeVar a)), Boolean]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 gopurs_runtime.Value) bool {
-		inner_res0 := gopurs_runtime.Apply(arg0, p0_0)
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg1 := gopurs_runtime.Unbox[[]gopurs_runtime.Value](arg1)
-	go_res := Data_Array_AnyImpl[gopurs_runtime.Value](go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	go_arg0 := arg0
+	go_arg1 := arg1
+	go_res := Data_Array_AnyImpl(go_arg0, go_arg1)
+	return gopurs_runtime.Bool(go_res)
 })
 var _Gopurs_Data_Array_Concat = // TAST: (ForAll [a] (Func [(Array (Array (TypeVar a)))] (Array (TypeVar a))))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func() []r.Value {
-		_source := arg0
-		_out := make([]r.Value, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.Unbox[r.Value](gopurs_runtime.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
+	go_arg0 := arg0
 	go_res := Data_Array_Concat(go_arg0)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_FilterImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [(Func [(TypeVar a)] Boolean), (Array (TypeVar a)), (Array (TypeVar a))]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 r.Value) r.Value {
-		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[r.Value](inner_res0)
-	}
-	go_arg1 := func() []r.Value {
-		_source := arg1
-		_out := make([]r.Value, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.Unbox[r.Value](gopurs_runtime.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
 	go_res := Data_Array_FilterImpl(go_arg0, go_arg1)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_FindIndexImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn4"] [(ForAll [b] (Func [(TypeVar b)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)]))), (ForAll [b] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), (Func [(TypeVar a)] Boolean), (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [Int])]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 int64) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Int(p0_0))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
-	go_arg2 := func(p0_0 any) bool {
-		inner_res0 := gopurs_runtime.Apply(arg2, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg3 := func() []any {
-		_source := arg3
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
+	go_arg3 := arg3
 	go_res := Data_Array_FindIndexImpl(go_arg0, go_arg1, go_arg2, go_arg3)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_FindLastIndexImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn4"] [(ForAll [b] (Func [(TypeVar b)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)]))), (ForAll [b] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), (Func [(TypeVar a)] Boolean), (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [Int])]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 int64) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Int(p0_0))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
-	go_arg2 := func(p0_0 any) bool {
-		inner_res0 := gopurs_runtime.Apply(arg2, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg3 := func() []any {
-		_source := arg3
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
+	go_arg3 := arg3
 	go_res := Data_Array_FindLastIndexImpl(go_arg0, go_arg1, go_arg2, go_arg3)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_FindMapImpl = // TAST: (ForAll [a, b] (ADT ["Data","Function","Uncurried","Fn4"] [(ForAll [c] (ADT ["Data","Maybe","Maybe"] [(TypeVar c)])), (ForAll [c] (Func [(ADT ["Data","Maybe","Maybe"] [(TypeVar c)])] Boolean)), (Func [(TypeVar a)] (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])), (Array (TypeVar a)), (ADT ["Data","Maybe","Maybe"] [(TypeVar b)])]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
-	go_arg1 := func(p0_0 any) bool {
-		inner_res0 := gopurs_runtime.Apply(arg1, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg2 := func(p0_0 any) any {
-		return gopurs_runtime.Apply(arg2, gopurs_runtime.Box(p0_0))
-	}
-	go_arg3 := func() []any {
-		_source := arg3
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg1 := arg1
+	go_arg2 := arg2
+	go_arg3 := arg3
 	go_res := Data_Array_FindMapImpl(go_arg0, go_arg1, go_arg2, go_arg3)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_FromFoldableImpl = // TAST: (ForAll [f, a] (ADT ["Data","Function","Uncurried","Fn2"] [(ForAll [b] (Func [(Func [(TypeVar a), (TypeVar b)] (TypeVar b)), (TypeVar b), (TypeApp (TypeVar f) [(TypeVar a)])] (TypeVar b))), (TypeApp (TypeVar f) [(TypeVar a)]), (Array (TypeVar a))]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 func(any) func(any) any, p0_1 any, p0_2 any) any {
-		return gopurs_runtime.Apply3(arg0, gopurs_runtime.Func(func(arg gopurs_runtime.Value) gopurs_runtime.Value {
-			inner_res := p0_0(arg)
-			return gopurs_runtime.Func(func(arg gopurs_runtime.Value) gopurs_runtime.Value {
-				inner_res := inner_res(arg)
-				return gopurs_runtime.Box(inner_res)
-			})
-		}), gopurs_runtime.Box(p0_1), gopurs_runtime.Box(p0_2))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
 	go_res := Data_Array_FromFoldableImpl(go_arg0, go_arg1)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_IndexImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn4"] [(ForAll [r] (Func [(TypeVar r)] (ADT ["Data","Maybe","Maybe"] [(TypeVar r)]))), (ForAll [r] (ADT ["Data","Maybe","Maybe"] [(TypeVar r)])), (Array (TypeVar a)), Int, (ADT ["Data","Maybe","Maybe"] [(TypeVar a)])]))
 gopurs_runtime.Func4(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value, arg3 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
 	go_arg3 := gopurs_runtime.Unbox[int64](arg3)
 	go_res := Data_Array_IndexImpl(go_arg0, go_arg1, go_arg2, go_arg3)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_Length = // TAST: (ForAll [a] (Func [(Array (TypeVar a))] Int))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func() []any {
-		_source := arg0
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
 	go_res := Data_Array_Length(go_arg0)
 	return gopurs_runtime.Int(go_res)
 })
 var _Gopurs_Data_Array_PartitionImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [(Func [(TypeVar a)] Boolean), (Array (TypeVar a)), (Record (Row [yes: (Array (TypeVar a)), no: (Array (TypeVar a))] Empty))]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any) bool {
-		inner_res0 := gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[bool](inner_res0)
-	}
-	go_arg1 := func() []any {
-		_source := arg1
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
 	go_res := Data_Array_PartitionImpl(go_arg0, go_arg1)
-	return func() gopurs_runtime.Value {
-		_raw := go_res
-		res_map := make(map[string]gopurs_runtime.Value)
-		res_map["yes"] = gopurs_runtime.Box(_raw["yes"])
-		res_map["no"] = gopurs_runtime.Box(_raw["no"])
-		return gopurs_runtime.Record(res_map)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_RangeImpl = // TAST: (ADT ["Data","Function","Uncurried","Fn2"] [Int, Int, (Array Int)])
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int64](arg0)
 	go_arg1 := gopurs_runtime.Unbox[int64](arg1)
 	go_res := Data_Array_RangeImpl(go_arg0, go_arg1)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Int(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return gopurs_runtime.IntArray(go_res)
 })
 var _Gopurs_Data_Array_ReplicateImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [Int, (TypeVar a), (Array (TypeVar a))]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int64](arg0)
 	go_arg1 := arg1
 	go_res := Data_Array_ReplicateImpl(go_arg0, go_arg1)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_Reverse = // TAST: (ForAll [a] (Func [(Array (TypeVar a))] (Array (TypeVar a))))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func() []any {
-		_source := arg0
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
 	go_res := Data_Array_Reverse(go_arg0)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_ScanlImpl = // TAST: (ForAll [a, b] (ADT ["Data","Function","Uncurried","Fn3"] [(Func [(TypeVar b), (TypeVar a)] (TypeVar b)), (TypeVar b), (Array (TypeVar a)), (Array (TypeVar b))]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any, p0_1 any) any {
-		return gopurs_runtime.Apply2(arg0, gopurs_runtime.Box(p0_0), gopurs_runtime.Box(p0_1))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
 	go_res := Data_Array_ScanlImpl(go_arg0, go_arg1, go_arg2)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_ScanrImpl = // TAST: (ForAll [a, b] (ADT ["Data","Function","Uncurried","Fn3"] [(Func [(TypeVar a), (TypeVar b)] (TypeVar b)), (TypeVar b), (Array (TypeVar a)), (Array (TypeVar b))]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any, p0_1 any) any {
-		return gopurs_runtime.Apply2(arg0, gopurs_runtime.Box(p0_0), gopurs_runtime.Box(p0_1))
-	}
+	go_arg0 := arg0
 	go_arg1 := arg1
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
 	go_res := Data_Array_ScanrImpl(go_arg0, go_arg1, go_arg2)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_SliceImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn3"] [Int, Int, (Array (TypeVar a)), (Array (TypeVar a))]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := gopurs_runtime.Unbox[int64](arg0)
 	go_arg1 := gopurs_runtime.Unbox[int64](arg1)
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg2 := arg2
 	go_res := Data_Array_SliceImpl(go_arg0, go_arg1, go_arg2)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_SortByImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn3"] [(Func [(TypeVar a), (TypeVar a)] (ADT ["Data","Ordering","Ordering"] [])), (Func [(ADT ["Data","Ordering","Ordering"] [])] Int), (Array (TypeVar a)), (Array (TypeVar a))]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 r.Value, p0_1 r.Value) r.Value {
-		inner_res0 := gopurs_runtime.Apply2(arg0, gopurs_runtime.Box(p0_0), gopurs_runtime.Box(p0_1))
-		return gopurs_runtime.Unbox[r.Value](inner_res0)
-	}
-	go_arg1 := func(p0_0 r.Value) int64 {
-		inner_res0 := gopurs_runtime.Apply(arg1, gopurs_runtime.Box(p0_0))
-		return gopurs_runtime.Unbox[int64](inner_res0)
-	}
-	go_arg2 := func() []r.Value {
-		_source := arg2
-		_out := make([]r.Value, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.Unbox[r.Value](gopurs_runtime.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
+	go_arg2 := arg2
 	go_res := Data_Array_SortByImpl(go_arg0, go_arg1, go_arg2)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })
 var _Gopurs_Data_Array_UnconsImpl = // TAST: (ForAll [a, b] (ADT ["Data","Function","Uncurried","Fn3"] [(Func [Unit] (TypeVar b)), (Func [(TypeVar a), (Array (TypeVar a))] (TypeVar b)), (Array (TypeVar a)), (TypeVar b)]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-	}
-	go_arg1 := func(p0_0 any, p0_1 []any) any {
-		return gopurs_runtime.Apply2(arg1, gopurs_runtime.Box(p0_0), func() gopurs_runtime.Value {
-			res_arr := make([]gopurs_runtime.Value, len(p0_1))
-			for i, v := range p0_1 {
-				res_arr[i] = gopurs_runtime.Box(v)
-			}
-			return gopurs_runtime.Array(res_arr)
-		}())
-	}
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
+	go_arg2 := arg2
 	go_res := Data_Array_UnconsImpl(go_arg0, go_arg1, go_arg2)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_UnsafeIndexImpl = // TAST: (ForAll [a] (ADT ["Data","Function","Uncurried","Fn2"] [(Array (TypeVar a)), Int, (TypeVar a)]))
 gopurs_runtime.Func2(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func() []r.Value {
-		_source := arg0
-		_out := make([]r.Value, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.Unbox[r.Value](gopurs_runtime.ArrayAccess(_source, _i))
-		}
-		return _out
-	}()
+	go_arg0 := arg0
 	go_arg1 := gopurs_runtime.Unbox[int64](arg1)
 	go_res := Data_Array_UnsafeIndexImpl(go_arg0, go_arg1)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Array_ZipWithImpl = // TAST: (ForAll [a, b, c] (ADT ["Data","Function","Uncurried","Fn3"] [(Func [(TypeVar a), (TypeVar b)] (TypeVar c)), (Array (TypeVar a)), (Array (TypeVar b)), (Array (TypeVar c))]))
 gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, arg2 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any, p0_1 any) any {
-		return gopurs_runtime.Apply2(arg0, gopurs_runtime.Box(p0_0), gopurs_runtime.Box(p0_1))
-	}
-	go_arg1 := func() []any {
-		_source := arg1
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
-	go_arg2 := func() []any {
-		_source := arg2
-		_out := make([]any, gopurs_runtime.ArrayLength(_source))
-		for _i := range _out {
-			_out[_i] = gopurs_runtime.ArrayAccess(_source, _i)
-		}
-		return _out
-	}()
+	go_arg0 := arg0
+	go_arg1 := arg1
+	go_arg2 := arg2
 	go_res := Data_Array_ZipWithImpl(go_arg0, go_arg1, go_arg2)
-	return func() gopurs_runtime.Value {
-		res_arr := make([]gopurs_runtime.Value, len(go_res))
-		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
-		}
-		return gopurs_runtime.Array(res_arr)
-	}()
+	return go_res
 })

@@ -39,7 +39,19 @@ func Control_Monad_ST_Internal_ForImpl(lo int64, hi int64, f gopurs_runtime.Valu
 }
 
 func Control_Monad_ST_Internal_Foreach(as gopurs_runtime.Value, f gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	for _, item := range *(*[]gopurs_runtime.Value)(as.UnsafePtr) {
+	if as.Type == gopurs_runtime.TypeInt32Array {
+		for _, item := range gopurs_runtime.Int32Slice(as) {
+			gopurs_runtime.Apply(gopurs_runtime.Apply(f, gopurs_runtime.Int(int64(item))), unit)
+		}
+		return unit
+	}
+	if as.Type == gopurs_runtime.TypeIntArray {
+		for _, item := range gopurs_runtime.Int64Slice(as) {
+			gopurs_runtime.Apply(gopurs_runtime.Apply(f, gopurs_runtime.Int(item)), unit)
+		}
+		return unit
+	}
+	for _, item := range gopurs_runtime.ArrayValues(as) {
 		gopurs_runtime.Apply(gopurs_runtime.Apply(f, item), unit)
 	}
 	return unit

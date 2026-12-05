@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unsafe"
 )
 
 var startTime = time.Now()
@@ -30,7 +29,7 @@ func Node_Process_Argv(_ interface{}) interface{} {
 	for i, arg := range os.Args {
 		arr[i] = gopurs_runtime.Str(arg)
 	}
-	return gopurs_runtime.Value{Type: gopurs_runtime.TypeArray, UnsafePtr: unsafe.Pointer(&arr)}
+	return gopurs_runtime.Array(arr)
 }
 
 func Node_Process_Argv0(_ interface{}) interface{} {
@@ -337,7 +336,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_res := Node_Process_CpuUsage(go_arg0)
 	return func() gopurs_runtime.Value {
 		_raw := gopurs_runtime.RecordToMap(gopurs_runtime.Box(go_res))
-		res_map := make(map[string]gopurs_runtime.Value)
+		res_map := make(map[string]gopurs_runtime.Value, 2)
 		res_map["user"] = gopurs_runtime.Box(_raw["user"])
 		res_map["system"] = gopurs_runtime.Box(_raw["system"])
 		return gopurs_runtime.Record(res_map)
@@ -349,7 +348,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_res := Node_Process_CpuUsageDiffImpl(go_arg0)
 	return func() gopurs_runtime.Value {
 		_raw := gopurs_runtime.RecordToMap(gopurs_runtime.Box(go_res))
-		res_map := make(map[string]gopurs_runtime.Value)
+		res_map := make(map[string]gopurs_runtime.Value, 2)
 		res_map["user"] = gopurs_runtime.Box(_raw["user"])
 		res_map["system"] = gopurs_runtime.Box(_raw["system"])
 		return gopurs_runtime.Record(res_map)
@@ -359,7 +358,7 @@ var _Gopurs_Node_Process_Cwd = // TAST: (ADT ["Effect","Effect"] [String])
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Node_Process_Cwd(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Node_Process_DebugPort = // TAST: Int
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -379,7 +378,7 @@ var _Gopurs_Node_Process_ExecArgv = gopurs_runtime.Func(func(_ gopurs_runtime.Va
 	return func() gopurs_runtime.Value {
 		res_arr := make([]gopurs_runtime.Value, len(go_res))
 		for i, v := range go_res {
-			res_arr[i] = gopurs_runtime.Box(v)
+			res_arr[i] = gopurs_runtime.Str(v)
 		}
 		return gopurs_runtime.Array(res_arr)
 	}()
@@ -388,7 +387,7 @@ var _Gopurs_Node_Process_ExecPath = // TAST: (ADT ["Effect","Effect"] [String])
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Node_Process_ExecPath(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return gopurs_runtime.Str(go_res)
 })
 var _Gopurs_Node_Process_Exit = // TAST: (ForAll [a] (ADT ["Effect","Effect"] [(TypeVar a)]))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -464,7 +463,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_res := Node_Process_MemoryUsage(go_arg0)
 	return func() gopurs_runtime.Value {
 		_raw := gopurs_runtime.RecordToMap(gopurs_runtime.Box(go_res))
-		res_map := make(map[string]gopurs_runtime.Value)
+		res_map := make(map[string]gopurs_runtime.Value, 5)
 		res_map["rss"] = gopurs_runtime.Box(_raw["rss"])
 		res_map["heapTotal"] = gopurs_runtime.Box(_raw["heapTotal"])
 		res_map["heapUsed"] = gopurs_runtime.Box(_raw["heapUsed"])
@@ -514,7 +513,7 @@ gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_res := Node_Process_ResourceUsage(go_arg0)
 	return func() gopurs_runtime.Value {
 		_raw := gopurs_runtime.RecordToMap(gopurs_runtime.Box(go_res))
-		res_map := make(map[string]gopurs_runtime.Value)
+		res_map := make(map[string]gopurs_runtime.Value, 16)
 		res_map["userCPUTime"] = gopurs_runtime.Box(_raw["userCPUTime"])
 		res_map["systemCPUTime"] = gopurs_runtime.Box(_raw["systemCPUTime"])
 		res_map["maxRSS"] = gopurs_runtime.Box(_raw["maxRSS"])

@@ -32,7 +32,7 @@ writeFileSync(join(workspace, 'spago.yaml'),
   overrides.map(name => `    ${name}:\n      path: ${JSON.stringify(join(snapshots, 'gopurs-' + name))}\n`).join(''));
 
 const env = { ...process.env, PATH: [join(workspace, 'bin'), process.env.PATH].join(delimiter),
-  GOPURS_JS: process.env.GOPURS_JS || '1', GOPURS_RUST: '0', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
+  GOPURS_JS: process.env.GOPURS_JS || '1', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
   GOPURS_GO_PACKAGES: process.env.GOPURS_GO_PACKAGES || '0',
   GOWORK: 'off', GOPURS_PBO_JOBS: '2', GOPURS_PREPARE_JOBS: '2' };
 function run(label, command, args, cwd = workspace) {

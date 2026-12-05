@@ -2,7 +2,7 @@ package purescript
 
 import "gopurs/output/gopurs_runtime"
 
-func identity(fn any) any {
+func identity(fn gopurs_runtime.Value) gopurs_runtime.Value {
 	return fn
 }
 
@@ -26,12 +26,12 @@ var Data_Function_Uncurried_MkFn8 = identity
 var Data_Function_Uncurried_MkFn9 = identity
 var Data_Function_Uncurried_MkFn10 = identity
 
-func Data_Function_Uncurried_MkFn0(f any) any {
+func Data_Function_Uncurried_MkFn0(f gopurs_runtime.Value) gopurs_runtime.Value {
 	return f
 }
 
-func Data_Function_Uncurried_RunFn0(f func(any) any) any {
-	return f(nil)
+func Data_Function_Uncurried_RunFn0(f gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(f, gopurs_runtime.Value{})
 }
 
 // --- Auto-generated FFI wrappers ---
@@ -39,7 +39,7 @@ var _Gopurs_Data_Function_Uncurried_MkFn0 = // TAST: (ForAll [a] (Func [(Func [U
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
 	go_arg0 := arg0
 	go_res := Data_Function_Uncurried_MkFn0(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Function_Uncurried_MkFn10 = // TAST: (ForAll [a, b, c, d, e, f, g, h, i, j, k] (Func [(Func [(TypeVar a), (TypeVar b), (TypeVar c), (TypeVar d), (TypeVar e), (TypeVar f), (TypeVar g), (TypeVar h), (TypeVar i), (TypeVar j)] (TypeVar k))] (ADT ["Data","Function","Uncurried","Fn10"] [(TypeVar a), (TypeVar b), (TypeVar c), (TypeVar d), (TypeVar e), (TypeVar f), (TypeVar g), (TypeVar h), (TypeVar i), (TypeVar j), (TypeVar k)])))
 gopurs_runtime.Box(Data_Function_Uncurried_MkFn10)
@@ -61,11 +61,9 @@ var _Gopurs_Data_Function_Uncurried_MkFn9 = // TAST: (ForAll [a, b, c, d, e, f, 
 gopurs_runtime.Box(Data_Function_Uncurried_MkFn9)
 var _Gopurs_Data_Function_Uncurried_RunFn0 = // TAST: (ForAll [a] (Func [(ADT ["Data","Function","Uncurried","Fn0"] [(TypeVar a)])] (TypeVar a)))
 gopurs_runtime.Func(func(arg0 gopurs_runtime.Value) gopurs_runtime.Value {
-	go_arg0 := func(p0_0 any) any {
-		return gopurs_runtime.Apply(arg0, gopurs_runtime.Box(p0_0))
-	}
+	go_arg0 := arg0
 	go_res := Data_Function_Uncurried_RunFn0(go_arg0)
-	return gopurs_runtime.Box(go_res)
+	return go_res
 })
 var _Gopurs_Data_Function_Uncurried_RunFn10 = // TAST: (ForAll [a, b, c, d, e, f, g, h, i, j, k] (Func [(ADT ["Data","Function","Uncurried","Fn10"] [(TypeVar a), (TypeVar b), (TypeVar c), (TypeVar d), (TypeVar e), (TypeVar f), (TypeVar g), (TypeVar h), (TypeVar i), (TypeVar j), (TypeVar k)]), (TypeVar a), (TypeVar b), (TypeVar c), (TypeVar d), (TypeVar e), (TypeVar f), (TypeVar g), (TypeVar h), (TypeVar i), (TypeVar j)] (TypeVar k)))
 gopurs_runtime.Box(Data_Function_Uncurried_RunFn10)

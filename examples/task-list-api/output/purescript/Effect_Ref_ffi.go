@@ -1,58 +1,50 @@
 package purescript
 
-import (
-	"gopurs/output/gopurs_runtime"
-	"sync"
-)
-
-type RefState struct {
-	mu  sync.Mutex
-	val gopurs_runtime.Value
-}
+import "gopurs/output/gopurs_runtime"
 
 // The explicit final Unit is the Effect execution boundary. The FFI bridge
 // captures partial applications; executing a saturated call needs no extra thunk.
 func Effect_Ref__New(val gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Any(&RefState{val: val})
+	return gopurs_runtime.NewEffectRef(val)
 }
 
 func Effect_Ref_NewWithSelf(f gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	ref := &RefState{}
-	ref.val = gopurs_runtime.Apply(f, gopurs_runtime.Any(ref))
+	ref := &gopurs_runtime.EffectRef{}
+	ref.Val = gopurs_runtime.Apply(f, gopurs_runtime.Any(ref))
 	return gopurs_runtime.Any(ref)
 }
 
 func Effect_Ref_Read(ref gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	state := ref.AnyVal().(*RefState)
-	state.mu.Lock()
-	val := state.val
-	state.mu.Unlock()
+	state := gopurs_runtime.AsEffectRef(ref)
+	state.Mu.Lock()
+	val := state.Val
+	state.Mu.Unlock()
 	return val
 }
 
 func Effect_Ref_ModifyImpl(f gopurs_runtime.Value, ref gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	state := ref.AnyVal().(*RefState)
-	state.mu.Lock()
-	res := gopurs_runtime.Apply(f, state.val)
-	state.val = gopurs_runtime.RecordGet(res, "state")
+	state := gopurs_runtime.AsEffectRef(ref)
+	state.Mu.Lock()
+	res := gopurs_runtime.Apply(f, state.Val)
+	state.Val = gopurs_runtime.RecordGet(res, "state")
 	value := gopurs_runtime.RecordGet(res, "value")
-	state.mu.Unlock()
+	state.Mu.Unlock()
 	return value
 }
 
 func Effect_Ref_Modify_(f gopurs_runtime.Value, ref gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	state := ref.AnyVal().(*RefState)
-	state.mu.Lock()
-	state.val = gopurs_runtime.Apply(f, state.val)
-	state.mu.Unlock()
+	state := gopurs_runtime.AsEffectRef(ref)
+	state.Mu.Lock()
+	state.Val = gopurs_runtime.Apply(f, state.Val)
+	state.Mu.Unlock()
 	return gopurs_runtime.Any(nil)
 }
 
 func Effect_Ref_Write(val gopurs_runtime.Value, ref gopurs_runtime.Value, _ gopurs_runtime.Value) gopurs_runtime.Value {
-	state := ref.AnyVal().(*RefState)
-	state.mu.Lock()
-	state.val = val
-	state.mu.Unlock()
+	state := gopurs_runtime.AsEffectRef(ref)
+	state.Mu.Lock()
+	state.Val = val
+	state.Mu.Unlock()
 	return gopurs_runtime.Any(nil)
 }
 

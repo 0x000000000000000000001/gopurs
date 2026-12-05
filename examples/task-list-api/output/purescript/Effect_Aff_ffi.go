@@ -587,7 +587,7 @@ func Effect_Aff__MakeSupervisedFiber(aff AffFn) any {
 			Id:     fiberId,
 		}
 
-		rec := gopurs_runtime.RecordDict2("fiber", "supervisor", gopurs_runtime.Box(nf), gopurs_runtime.Box(sup))
+		rec := gopurs_runtime.RecordShape2(GopursRecordKeys_4566666563745f4166665f666669_0, gopurs_runtime.Box(nf), gopurs_runtime.Box(sup))
 
 		return rec
 	}
@@ -828,3 +828,4 @@ gopurs_runtime.Func3(func(arg0 gopurs_runtime.Value, arg1 gopurs_runtime.Value, 
 	go_res := Effect_Aff_GeneralBracket(go_arg0, go_arg1, go_arg2)
 	return gopurs_runtime.Box(go_res)
 })
+var GopursRecordKeys_4566666563745f4166665f666669_0 = gopurs_runtime.InternRecordKeys2("fiber", "supervisor")

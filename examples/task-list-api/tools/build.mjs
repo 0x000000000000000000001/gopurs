@@ -37,7 +37,8 @@ writeFileSync(join(workspace, 'spago.yaml'),
   overrides.map(name => `    ${name}:\n      path: ${JSON.stringify(join(snapshots, 'gopurs-' + name))}\n`).join(''));
 
 const env = { ...process.env, PATH: [join(workspace, 'bin'), process.env.PATH].join(delimiter),
-  GOPURS_JS: process.env.GOPURS_JS || '1', GOPURS_RUST: '0', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
+  GOPURS_JS: process.env.GOPURS_JS || '1', GOPURS_DAEMON: '0', GOPURS_RESIDENT: '0',
+  GOPURS_GO_PACKAGES: process.env.GOPURS_GO_PACKAGES || '0',
   GOWORK: 'off', GOPURS_PBO_JOBS: '2', GOPURS_PREPARE_JOBS: '2' };
 function run(label, command, args, cwd = workspace) {
   console.log(label);
@@ -56,12 +57,14 @@ function stageGoOutput() {
   for (const name of ['go.mod', 'go.sum', 'main/main.go']) {
     cpSync(join(source, name), join(staged, name));
   }
-  for (const name of ['purescript', 'gopurs_runtime']) {
-    cpSync(join(source, name), join(staged, name), {
-      recursive: true,
-      filter: path => statSync(path).isDirectory() || path.endsWith('.go'),
-    });
-  }
+  cpSync(join(source, 'purescript'), join(staged, 'purescript'), {
+    recursive: true,
+    filter: path => statSync(path).isDirectory() || path.endsWith('.go'),
+  });
+  cpSync(join(source, 'gopurs_runtime'), join(staged, 'gopurs_runtime'), {
+    recursive: true,
+    filter: path => statSync(path).isDirectory() || path.endsWith('.go') || path.endsWith('.s'),
+  });
   // Diagnostic metadata should identify the source port, not the temporary
   // workspace (which changes on every build, even for identical sources).
   for (const name of readdirSync(staged, { recursive: true }).filter(name => name.endsWith('.go'))) {

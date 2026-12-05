@@ -155,7 +155,7 @@ var _Gopurs_Example_HTTP_StartImpl = gopurs_runtime.Func2(func(arg0 gopurs_runti
 			gopurs_runtime.Apply2(arg1, func() gopurs_runtime.Value {
 				_source := p0_0
 				_ = _source
-				return gopurs_runtime.RecordDict3("method", "path", "body", gopurs_runtime.Box(_source.Method), gopurs_runtime.Box(_source.Path), gopurs_runtime.Box(_source.Body))
+				return gopurs_runtime.RecordShape3(GopursRecordKeys_4578616d706c655f485454505f666669_0, gopurs_runtime.Str(_source.Method), gopurs_runtime.Str(_source.Path), gopurs_runtime.Str(_source.Body))
 			}(), gopurs_runtime.Func(func(arg gopurs_runtime.Value) gopurs_runtime.Value {
 				p0_1(func() Response {
 					_source := arg
@@ -196,3 +196,4 @@ var _Gopurs_Example_HTTP_WaitImpl = gopurs_runtime.Func(func(arg0 gopurs_runtime
 		return gopurs_runtime.Value{}, go_err
 	})
 })
+var GopursRecordKeys_4578616d706c655f485454505f666669_0 = gopurs_runtime.InternRecordKeys3("method", "path", "body")

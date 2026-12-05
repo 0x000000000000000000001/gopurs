@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"fmt"
 	"math"
 	"math/bits"
 	"reflect"
@@ -18,6 +17,31 @@ import (
 	"unicode/utf8"
 	"unsafe"
 )
+
+func rtItoa(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [24]byte
+	i := len(buf)
+	neg := n < 0
+	var u uint64
+	if neg {
+		u = uint64(-n)
+	} else {
+		u = uint64(n)
+	}
+	for u > 0 {
+		i--
+		buf[i] = byte('0' + u%10)
+		u /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
 
 var EventLoop sync.WaitGroup
 
@@ -1648,7 +1672,8 @@ var (
 func recordKeysCacheKey(keys ...string) string {
 	var sb strings.Builder
 	for _, k := range keys {
-		sb.WriteString(fmt.Sprintf("%d:", len(k)))
+		sb.WriteString(rtItoa(int64(len(k))))
+		sb.WriteByte(':')
 		sb.WriteString(k)
 	}
 	return sb.String()
@@ -1884,6 +1909,17 @@ func RecordToMap(obj Value) map[string]Value {
 		}
 		return res
 	}
+	if obj.Type == TypeObject && obj.UnsafePtr != nil {
+		m := *(*map[string]Value)(obj.UnsafePtr)
+		res := make(map[string]Value, len(m))
+		for k, v := range m {
+			res[k] = v
+		}
+		return res
+	}
+	if obj.Type == TypeObjectTable && obj.UnsafePtr != nil {
+		return (*ObjectTable)(obj.UnsafePtr).ToMap()
+	}
 	if obj.Type == TypeAny {
 		v := obj.PtrVal()
 		if m, ok := v.(map[string]any); ok {
@@ -1942,31 +1978,95 @@ func RecordToMap(obj Value) map[string]Value {
 	return res
 }
 
+var valueReflectType = reflect.TypeOf(Value{})
+
 func CoerceToStruct[T any](val Value) *T {
 	if val.Type == TypeConstructor {
 		return (*T)(val.UnsafePtr)
 	}
 	res := new(T)
-	// Empty and single-field records need neither a map nor key sorting.
+	// Empty records need neither a map nor key sorting.
 	if val.Type == TypeRecord0 {
 		return res
 	}
-	resVal := reflect.ValueOf(res).Elem()
+	coerceRecordIntoTypedStruct(res, val)
+	return res
+}
+
+func coerceRecordField(fv reflect.Value, val Value) {
+	if fv.Type() == valueReflectType {
+		fv.Set(reflect.ValueOf(val))
+		return
+	}
+	switch fv.Kind() {
+	case reflect.Int64, reflect.Int32, reflect.Int:
+		fv.SetInt(val.IntVal)
+	case reflect.Uint64, reflect.Uint32, reflect.Uint:
+		fv.SetUint(uint64(val.IntVal))
+	case reflect.Float64, reflect.Float32:
+		fv.SetFloat(val.FloatVal())
+	case reflect.Bool:
+		fv.SetBool(val.IntVal != 0)
+	case reflect.String:
+		fv.SetString(val.StrVal())
+	case reflect.Pointer:
+		if val.Type == TypeConstructor {
+			if val.UnsafePtr != nil {
+				fv.Set(reflect.NewAt(fv.Type().Elem(), val.UnsafePtr))
+			}
+			return
+		}
+		if val.Type == TypeRecord || val.Type == TypeRecord2Int32 || (val.Type >= TypeRecord0 && val.Type <= TypeRecordData) {
+			sub := reflect.New(fv.Type().Elem())
+			if val.Type != TypeRecord0 {
+				coerceRecordIntoTypedStruct(sub.Interface(), val)
+			}
+			fv.Set(sub)
+			return
+		}
+	default:
+		if raw := ValueToAny(val); raw != nil {
+			rv := reflect.ValueOf(raw)
+			if rv.Type().AssignableTo(fv.Type()) {
+				fv.Set(rv)
+			} else if rv.Type().ConvertibleTo(fv.Type()) {
+				fv.Set(rv.Convert(fv.Type()))
+			}
+		}
+	}
+}
+
+func coerceRecordIntoTypedStruct(res any, val Value) {
+	rv := reflect.ValueOf(res).Elem()
+	// Constructor/dictionary structs always have field 0 = Rc uint32, followed by V0..Vn.
+	// Single-field records need neither a map nor key sorting.
 	if val.Type == TypeRecord1 {
-		resVal.Field(1).Set(reflect.ValueOf((*RecordData1)(val.UnsafePtr).V0))
-		return res
+		if rv.NumField() < 2 {
+			panic("CoerceToStruct: target struct too small for 1-field record")
+		}
+		coerceRecordField(rv.Field(1), (*RecordData1)(val.UnsafePtr).V0)
+		return
 	}
 	m := RecordToMap(val)
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
-
-	for i, k := range keys {
-		resVal.Field(i + 1).Set(reflect.ValueOf(m[k]))
+	for i := 1; i < len(keys); i++ {
+		v := keys[i]
+		j := i - 1
+		for j >= 0 && keys[j] > v {
+			keys[j+1] = keys[j]
+			j--
+		}
+		keys[j+1] = v
 	}
-	return res
+	if 1+len(keys) > rv.NumField() {
+		panic("CoerceToStruct: target struct too small for record")
+	}
+	for i, k := range keys {
+		coerceRecordField(rv.Field(1+i), m[k])
+	}
 }
 
 func Record(m map[string]Value) Value {
@@ -2078,7 +2178,7 @@ func RecordGet(obj Value, key string) Value {
 	if obj.Type == TypeString && obj.UnsafePtr != nil {
 		strVal = StrValue(obj)
 	}
-	panic(fmt.Sprintf("Key '%s' not found in record. Object type: %d, String value: '%s', Object: %+v\n", key, obj.Type, strVal, obj))
+	panic("Key '" + key + "' not found in record. Object type: " + rtItoa(int64(obj.Type)) + ", String value: '" + strVal + "'\n")
 }
 
 // RecordSet inserts or replaces a field without modifying the original record.
@@ -3396,7 +3496,7 @@ func applySlow(f Value, arg Value) Value {
 		return makeCountedIntPartial(f.IntVal, arg)
 	}
 	if f.UnsafePtr == nil {
-		panic(fmt.Sprintf("PANIC in Apply: f.Type = %v, f.UnsafePtr is nil", f.Type))
+		panic("PANIC in Apply: f.Type = " + rtItoa(int64(f.Type)) + ", f.UnsafePtr is nil")
 	}
 	switch f.Type {
 	case TypeFunctionData:
@@ -3895,21 +3995,33 @@ func Unbox[T any](v any) T {
 		return any(val.IntVal == 1).(T)
 	case Value:
 		return any(val).(T)
+	case map[string]any, []Value, []int64, []float64, []string, []any, func(any) any:
+		return unboxCompositeSlow(val, t).(T)
+	default:
+		if val.Type == TypeAny {
+			return (*(*any)(val.UnsafePtr)).(T)
+		}
+		return *(*T)(val.UnsafePtr)
+	}
+}
+
+func unboxCompositeSlow(val Value, zero any) any {
+	switch zero.(type) {
 	case map[string]any:
 		m := RecordToMap(val)
 		res := make(map[string]any, len(m))
 		for k, v2 := range m {
 			res[k] = v2
 		}
-		return any(res).(T)
+		return res
 	case []Value:
-		return any(ArrayValues(val)).(T)
+		return ArrayValues(val)
 	case []int64:
-		return any(UnboxIntArray(val)).(T)
+		return UnboxIntArray(val)
 	case []float64:
-		return any(UnboxFloatArray(val)).(T)
+		return UnboxFloatArray(val)
 	case []string:
-		return any(UnboxStringArray(val)).(T)
+		return UnboxStringArray(val)
 	case []any:
 		if val.Type == TypeInt32Array {
 			var src []int32
@@ -3920,7 +4032,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Int(int64(v2))
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeIntArray {
 			var src []int64
@@ -3931,7 +4043,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Int(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeStringArray {
 			var src []string
@@ -3942,7 +4054,7 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Str(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		if val.Type == TypeFloatArray {
 			var src []float64
@@ -3953,23 +4065,18 @@ func Unbox[T any](v any) T {
 			for i, v2 := range src {
 				res[i] = Float(v2)
 			}
-			return any(res).(T)
+			return res
 		}
 		arr := ValueSlice(val)
 		res := make([]any, len(arr))
 		for i, v2 := range arr {
 			res[i] = v2
 		}
-		return any(res).(T)
+		return res
 	case func(any) any:
-		res := func(arg any) any { return Apply(val, Box(arg)) }
-		return any(res).(T)
-	default:
-		if val.Type == TypeAny {
-			return (*(*any)(val.UnsafePtr)).(T)
-		}
-		return *(*T)(val.UnsafePtr)
+		return func(arg any) any { return Apply(val, Box(arg)) }
 	}
+	panic("unboxCompositeSlow: unexpected type")
 }
 
 func Box[T any](val T) Value {
@@ -4778,6 +4885,12 @@ func STArrayUnsafeThaw(xs Value) Value {
 			return wrapSTArray(&STArray{Kind: stArrayFloats})
 		}
 		return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: Float64Slice(xs)})
+	case TypeArray:
+		s := ValueSlice(xs)
+		if len(s) == 0 {
+			return wrapSTArray(&STArray{})
+		}
+		return wrapSTArray(&STArray{Kind: stArrayVals, Vals: s[:len(s):len(s)]})
 	default:
 		return STArrayThaw(xs)
 	}
@@ -5386,9 +5499,7 @@ func STArraySplice(start int64, count int64, xs Value, arr Value) Value {
 	}
 	// Keep integer STArrays unboxed when inserting integer arrays or empty arrays.
 	if st.Kind == stArrayInt32s || st.Kind == stArrayInts {
-		xsEmpty := (xs.Type == TypeArray && xs.IntVal == 0) ||
-			(xs.Type == TypeIntArray && xs.IntVal == 0) ||
-			(xs.Type == TypeInt32Array && xs.IntVal == 0)
+		xsEmpty := ArrayLength(xs) == 0
 		if xsEmpty || xs.Type == TypeInt32Array || xs.Type == TypeIntArray {
 			if st.Kind == stArrayInt32s {
 				canStay32 := xsEmpty || xs.Type == TypeInt32Array
