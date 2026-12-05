@@ -1,4 +1,4 @@
-module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeEntryPointsWithPprof, writeRuntime, writePackageOutput, writePackageFiles, writePackageFilesWithPprof) where
+module Gopurs.Driver.Output (emitModule, emitPreparedModule, emitPreparedModuleForProfile, writeEntryPoints, writeEntryPointsWithPprof, writeRuntime, writePackageOutput, writePackageFilesWithPprof) where
 
 import Prelude
 
@@ -222,9 +222,6 @@ packageEntries modules placements = Map.fromFoldable <$> traverse entry modules
     case Array.find (\value -> value.symbol == symbol) placements of
       Just value -> pure (Tuple moduleName value."package")
       Nothing -> throwError (error ("Missing generated entry: " <> moduleName))
-
-writePackageFiles :: String -> String -> Array String -> String -> String -> String -> Aff Unit
-writePackageFiles = writePackageFilesWithPprof false
 
 writePackageFilesWithPprof :: Boolean -> String -> String -> Array String -> String -> String -> String -> Aff Unit
 writePackageFilesWithPprof emitPprof output cacheRoot modules requestPath resultPath overlayPath = do

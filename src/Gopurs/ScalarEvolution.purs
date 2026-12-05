@@ -7,7 +7,6 @@ module Gopurs.ScalarEvolution
   , StepUpdate(..)
   , VarTerm
   , addLinear
-  , boundConstExpr
   , emitDomainSum
   , emitLinearDelta
   , negateLinear
@@ -666,9 +665,6 @@ boundRefExpr ref delta = case ref, delta of
       Nothing -> GoBinOp "+" (integer k) (integer d)
   BoundVar v, 0 -> GoVar v
   BoundVar v, d -> GoBinOp "+" (GoVar v) (integer d)
-
-boundConstExpr :: BoundRef -> GoExpr
-boundConstExpr = flip boundRefExpr 0
 
 wrapAcc :: GoExpr -> GoExpr -> GoExpr
 wrapAcc accExpr deltaExpr =

@@ -634,10 +634,6 @@ func pruneGraphToLive(graph *declarationGraph, entries []SourceSymbol) []bool {
 	return live
 }
 
-func planPackages(graph *declarationGraph, density uint64) (*packagePlan, error) {
-	return planPackagesWithLive(graph, density, nil, nil)
-}
-
 func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, entries []SourceSymbol) (*packagePlan, error) {
 	if density == 0 {
 		return nil, fmt.Errorf("zero package anchor density")

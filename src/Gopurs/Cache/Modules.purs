@@ -1,4 +1,4 @@
-module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, recordOptimizedExports, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, tryReuseHeaderSafeFast, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, publishReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
+module Gopurs.Cache.Modules (ModuleCache, Memo, Keys, Part, initialize, loadHeaderTexts, loadHeaderTextsWithPreload, lookupAll, lookupHeaders, lookupBackend, lookupBackendWithReads, recordOptimizedExports, captureReads, emit, emitWithWorkerSnapshot, emitWithWorkerSnapshotAsync, tryReuseHeaderSafeFast, resolveWorkerSnapshot, warmWorkerSnapshot, readWorkerContribution, report, loadReads, headerSafeFromReads, implementationOwners, warmImplementations, warmImplementationInputs, readCachedBinding, readImplementationsSync) where
 
 import Prelude
 
@@ -1288,13 +1288,6 @@ headerSafeFromReads changed reads names =
 
 -- Keep the flat mirror for diagnostics and older tooling. Reuse reads only
 -- the committed, hash-verified objects frozen under the private prior tree.
-publishReads :: String -> String -> Array String -> Aff Unit
-publishReads stage output names = do
-  let directory = output <> "/reads-v1"
-  void $ attempt (FS.mkdir directory)
-  for_ names \name -> void $ attempt
-    (linkOrCopy (stage <> "/modules/" <> name <> "/reads.json") (directory <> "/" <> name <> ".json"))
-
 report :: ModuleCache -> Int -> Int -> Aff Unit
 report cache total optimized = do
   invalidations <- liftEffect (Ref.read cache.invalidations)

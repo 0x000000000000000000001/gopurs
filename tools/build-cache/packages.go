@@ -390,17 +390,6 @@ func isValidFastImportIdent(s string) bool {
 	return true
 }
 
-func sourceImports(name string, data []byte, imports map[string]bool) error {
-	paths, _, err := sourceImportsAndFastCheck(name, data)
-	if err != nil {
-		return err
-	}
-	for _, p := range paths {
-		imports[p] = true
-	}
-	return nil
-}
-
 func (resolver *ffiResolver) freezeGoTree(source, destination string, ancestors map[string]bool) error {
 	entry, err := resolver.observe("directory", source)
 	if err != nil {

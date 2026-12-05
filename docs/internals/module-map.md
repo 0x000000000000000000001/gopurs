@@ -206,7 +206,6 @@ are sorted and deduplicated from the module source.
 | `Gopurs.Cache.HeaderPreload`<br>`src/Gopurs/Cache/HeaderPreload.purs` | Cache | Preloads and decodes cache headers. | `Cache.Wire`, `Driver.Cache`, `Host.Metrics`, `Preparation` |
 | `Gopurs.Cache.LookupTable`<br>`src/Gopurs/Cache/LookupTable.purs` | Cache | Represents proven, complete cache lookups. | `Cache.Wire` |
 | `Gopurs.Cache.Modules`<br>`src/Gopurs/Cache/Modules.purs` | Cache | Manages prepared, PBO and emission keys and per-module reuse. | `BuildCache`, `Cache.BindingCapsule`, `Cache.HeaderPreload`, `Cache.LookupTable`, `Cache.Wire`, `ClosedIndexedFolds`, `CodeGen`, `CodePointFold`, `CodegenState`, `Driver.Cache`, `Driver.Output`, `Driver.Prepare`, `ExprContext`, `GoAst`, `GoSymbol`, `Host.Metrics`, `Preparation` |
-| `Gopurs.Cache.Pool`<br>`src/Gopurs/Cache/Pool.purs` | Cache | Interns canonical JSON fragments within an artifact. | — |
 | `Gopurs.Cache.TypeMemo`<br>`src/Gopurs/Cache/TypeMemo.purs` | Cache | Memoizes immutable types by canonical index. | — |
 | `Gopurs.Cache.Wire`<br>`src/Gopurs/Cache/Wire.purs` | Cache | Provides portable codecs and shared tables. | `Cache.TypeMemo`, `GoAst`, `GoSymbol` |
 | `Gopurs.Driver.Cache`<br>`src/Gopurs/Driver/Cache.purs` | Cache | Owns the storage session, staging and FFI recipe. | `BuildCache`, `Driver.Config`, `Host.Metrics` |

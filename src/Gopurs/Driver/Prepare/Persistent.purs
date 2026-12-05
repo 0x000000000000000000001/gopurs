@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, preparePersistentWithMemoryForProfile, sessionSnapshotStamp, publishPersistent, publishPersistentWithOptions) where
+module Gopurs.Driver.Prepare.Persistent (Projected, CapturedProof, PreloadedProjection, preloadProjection, preloadProjectionEarly, preloadProjectionWithEarly, preparePersistent, preparePersistentForProfile, preparePersistentWithProjection, preparePersistentWithProjectionForProfile, preparePersistentWithResidentForProfile, preparePersistentWithMemoryForProfile, publishPersistent, publishPersistentWithOptions) where
 
 import Prelude
 import Data.Argonaut.Core (stringify)
@@ -83,9 +83,6 @@ snapshotStamp path = do
       case Array.filter (\input -> input.name == "tast" && input.kind == "tast") document.snapshot.inputs of
         [ tast ] -> Just (Wire.hash (document.snapshot.compiler <> "/" <> tast.digest))
         _ -> Nothing
-
-sessionSnapshotStamp :: Session -> Aff (Maybe String)
-sessionSnapshotStamp session = snapshotStamp (session.stage <> "/session.json")
 
 writeAtomicIfMissing :: String -> String -> String -> Aff Unit
 writeAtomicIfMissing stage path text = do

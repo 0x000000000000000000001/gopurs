@@ -104,7 +104,7 @@
     "test:cache-driver": "node --test tools/tests/driver-cache.test.mjs",
     "test:cache-sources": "node --test tools/tests/driver-source-cache.test.mjs",
     "test:cache-context": "node --test tools/tests/driver-context-cache.test.mjs",
-    "test:cache-codecs": "node --test tools/tests/module-codec.test.mjs tools/tests/cache-pool.test.mjs",
+    "test:cache-codecs": "node --test tools/tests/module-codec.test.mjs",
     "test:identity": "node --test tools/tests/check-output-identity.test.mjs",
     "check:identity": "node tools/check-output-identity.mjs",
     "prepare": "npm run build",

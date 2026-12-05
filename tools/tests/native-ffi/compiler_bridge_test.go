@@ -24,26 +24,6 @@ func stringArray(value rt.Value) []string {
 	return result
 }
 
-func TestCompilerHandles(t *testing.T) {
-	pool := runEffect(_Gopurs_Gopurs_Cache_Pool_Create)
-	finish := rt.Apply(_Gopurs_Gopurs_Cache_Pool_Finish, pool)
-	a := rt.Apply2(_Gopurs_Gopurs_Cache_Pool_Intern, pool, rt.Str("a"))
-	b := rt.Apply2(_Gopurs_Gopurs_Cache_Pool_InternRef, pool, rt.Str("b"))
-	if runEffect(finish).StrVal() != "" {
-		t.Fatal("pool operations ran before their Effect thunks")
-	}
-	if runEffect(a).IntVal != 0 {
-		t.Fatal("first pool index")
-	}
-	c := rt.Apply2(_Gopurs_Gopurs_Cache_Pool_Intern, pool, rt.Str("c"))
-	if runEffect(c).IntVal != 1 || runEffect(b).StrVal() != `["int","2"]` || runEffect(b).StrVal() != `["int","2"]` {
-		t.Fatal("numeric indices and references lost execution order or shared namespace")
-	}
-	if runEffect(finish).StrVal() != "a,c,b" || runEffect(a).IntVal != 0 {
-		t.Fatal("pool deduplication changed")
-	}
-}
-
 func TestCompilerTypeMemo(t *testing.T) {
 	memo := runEffect(_Gopurs_Gopurs_Cache_TypeMemo_Create)
 	other := runEffect(_Gopurs_Gopurs_Cache_TypeMemo_Create)

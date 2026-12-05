@@ -1,4 +1,4 @@
-module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, DeclDceConfig, prepareModules, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesWithHashesForProfile, prepareModulesWithOptionsForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModules, prepareLoadedModulesForProfile, prepareLoadedModulesWithHashesForProfile, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, sourceMetadata, selectMainModules) where
+module Gopurs.Driver.Prepare (PreparedModules, PreparedCache, DeclDceConfig, prepareModulesWithCache, prepareModulesWithCacheForProfile, prepareModulesWithHashesForProfile, prepareModulesWithOptionsForProfile, prepareModulesDelta, prepareModulesDeltaForProfile, prepareLoadedModulesForProfile, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, sourceMetadata, selectMainModules) where
 
 import Prelude
 
@@ -99,10 +99,6 @@ sourceFileHash input (Module m) = do
   text <- FS.readTextFile UTF8 (input <> "/" <> unwrap m.name <> "/corefn.json")
   pure (Tuple (unwrap m.name) (Wire.hash text))
 
-prepareModules :: String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedModules
-prepareModules input expectedCount jobs mainModule directives =
-  _.prepared <$> prepareModulesWithCache input expectedCount jobs mainModule directives
-
 prepareModulesWithCache :: String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
 prepareModulesWithCache = prepareModulesWithCacheForProfile false
 
@@ -121,14 +117,8 @@ prepareModulesWithOptionsForProfile devMode declDce knownHashes input expectedCo
 
 -- Reuse the decoded inventory on a resident fallback. A source edit can change
 -- another module's specializations even when every interface remains identical.
-prepareLoadedModules :: String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
-prepareLoadedModules = prepareLoadedModulesForProfile false
-
 prepareLoadedModulesForProfile :: Boolean -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
 prepareLoadedModulesForProfile devMode = prepareLoadedModulesWithOptionsForProfile devMode Nothing Nothing
-
-prepareLoadedModulesWithHashesForProfile :: Boolean -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
-prepareLoadedModulesWithHashesForProfile devMode = prepareLoadedModulesWithOptionsForProfile devMode Nothing
 
 prepareLoadedModulesWithOptionsForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
 prepareLoadedModulesWithOptionsForProfile = prepareLoadedModulesWithUsageForProfile false

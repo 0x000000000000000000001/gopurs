@@ -1065,18 +1065,6 @@ func resolveChildCorefn(outputDir, outputResolved, mod string) (string, os.FileI
 // PureScript import of Effect.Exception).
 // Returns nil (no pruning) if rootModule's corefn.json is missing or unreadable so
 // downstream error handling preserves exact diagnostics.
-func reachableTastModules(workspace, outputDir, rootModule, ffiDir string) (map[string]bool, error) {
-	observed, err := reachableTastModulesObserved(workspace, outputDir, "", rootModule, ffiDir, "", false)
-	if err != nil || observed == nil {
-		return nil, err
-	}
-	out := make(map[string]bool, len(observed))
-	for k := range observed {
-		out[k] = true
-	}
-	return out, nil
-}
-
 func reachableTastModulesObserved(workspace, outputDir, outputResolved, rootModule, ffiDir, cacheDir string, retainBytes bool) (map[string]tastObservedModule, error) {
 	if rootModule == "" {
 		return nil, nil
@@ -1489,10 +1477,6 @@ func baseSnapshot(spec Spec, observed *Snapshot) (Snapshot, bool) {
 	sort.Slice(inputs, func(i, j int) bool { return inputs[i].Name < inputs[j].Name })
 	result, err := snapshotFromFingerprints(spec, observed.Compiler, inputs)
 	return result, err == nil
-}
-
-func fingerprints(root string, inputs []Input) ([]Fingerprint, error) {
-	return fingerprintsFor("", "")(root, inputs)
 }
 
 func fingerprintsFor(pruneMain, ffiDir string) func(string, []Input) ([]Fingerprint, error) {

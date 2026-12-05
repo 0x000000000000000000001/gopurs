@@ -16,17 +16,10 @@ const fn = (args, result) => new C.Func(args, result);
 const opaque = name => new C.ADT(name, name.split('.'), []);
 const effect = result => new C.ADT('Effect.Effect', ['Effect', 'Effect'], [result]);
 const strings = new C.Array(C.String.value);
-const pool = opaque('Gopurs.Cache.Pool.Pool');
 const typeMemo = opaque('Gopurs.Cache.TypeMemo.TypeMemo');
 const exprType = opaque('PureScript.Backend.Optimizer.CoreFn.ExprType');
 const unitEffect = effect(C.Unit.value);
 const modules = [
-  ['Cache/Pool', [
-    ['create', effect(pool)],
-    ['intern', fn([pool, C.String.value], effect(C.Int.value))],
-    ['internRef', fn([pool, C.String.value], effect(C.String.value))],
-    ['finish', fn([pool], effect(C.String.value))],
-  ]],
   ['Cache/TypeMemo', [
     ['create', effect(typeMemo)],
     ['lookup', fn([typeMemo, exprType], effect(C.Int.value))],
@@ -95,7 +88,7 @@ func PruneReachableModules(rootModule, ffiDir string, names, paths, depsCsvs []s
     cwd: directory, encoding: 'utf8', timeout: 90_000,
     env: { ...process.env, GOWORK: 'off' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
-  for (const name of ['CompilerHandles', 'CompilerTypeMemo', 'CompilerTypeMemoRetainsOwner', 'CompilerImportArrays', 'CompilerHostEffects']) {
+  for (const name of ['CompilerTypeMemo', 'CompilerTypeMemoRetainsOwner', 'CompilerImportArrays', 'CompilerHostEffects']) {
     assert.match(output, new RegExp(`--- PASS: Test${name}`));
   }
 });

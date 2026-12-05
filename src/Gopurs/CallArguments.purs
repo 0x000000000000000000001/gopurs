@@ -1,7 +1,6 @@
 module Gopurs.CallArguments
   ( Arguments
   , translate
-  , translateBoxed
   , capture
   , coercePrefix
   , coercePrefixBorrow
@@ -32,11 +31,6 @@ translate translateExpr context expected = translateWith translateExpr (childCon
 
 -- Curried intrinsics box each argument immediately, before translating the
 -- next one. Keep its source type for the existing surplus-argument adaptation.
-translateBoxed :: TranslateExpr -> ExprContext -> { stmts :: StmtTree, nextId :: Int } -> Array TcoExpr -> Arguments
-translateBoxed translateExpr context@{ codegenStateRef, modNameStr } =
-  translateWith translateExpr (childContext context Nothing)
-    (\result -> boxGoExpr codegenStateRef modNameStr result.expr result.exprType)
-
 translateWith :: TranslateExpr -> ExprContext -> (ExprResult -> GoExpr) -> { stmts :: StmtTree, nextId :: Int } -> Array TcoExpr -> Arguments
 translateWith translateExpr context adapt initial =
   foldl

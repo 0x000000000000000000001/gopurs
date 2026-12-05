@@ -1116,10 +1116,6 @@ func saveFFISummaryDiskCache(cacheRoot string, keepKeys []string) {
 	}
 }
 
-func loadOrComputeFFISummary(stage string, state buildSession, file packageSource) (*c1c.FileFFISummary, string, bool, error) {
-	return loadOrComputeFFISummaryWithData(stage, state, file, nil)
-}
-
 func loadOrComputeFFISummaryWithData(stage string, state buildSession, file packageSource, preloaded []byte) (*c1c.FileFFISummary, string, bool, error) {
 	cacheKey := digest([]byte("ffi-reach-v1\x00" + file.Path + "\x00" + file.SHA256))
 	ffiSummaryMemMu.RLock()
