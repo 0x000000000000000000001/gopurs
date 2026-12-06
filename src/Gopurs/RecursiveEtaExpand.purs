@@ -434,22 +434,34 @@ canFloatLetRhs = go 0
         Let _ _ val inner | isPureRhs val -> go (depth + 1) inner
         _ -> false
 
--- Inline a single-use Let-bound lambda (optionally under <= 3 pure Lets, or a
--- Branch whose non-Fail arms are pure lambdas when immediately applied to
--- trivial args) directly into its sole non-closure application site,
--- beta-reducing its args.
+-- Inline a single-use Let-bound lambda directly into its sole application site,
+-- beta-reducing its arguments.
+-- - A bare lambda (`\p1..pk -> body`, with no outer Let doing work at the binding
+--   site) does zero work when defined, so beta-reducing its sole saturated call
+--   site is safe even inside a closure or LetRec (no code duplication, no work
+--   moved into a loop), enabling Case-of-Case fusion across the call boundary.
+-- - A lambda wrapped in <= 3 pure Lets (or a Branch of lambdas) is only inlined
+--   outside closures/LetRecs so outer Let work is never sunk into a loop.
 tryInlineSingleUseLambda :: Set.Set String -> Level -> NeutralExpr -> NeutralExpr -> Maybe (State Int NeutralExpr)
 tryInlineSingleUseLambda stateDicts target rhs body =
-  if isPureLetLambda 0 rhs then do
+  if isBareAbs rhs then do
+    guard (not (exprSizeExceeds 160 rhs))
+    guard (not (hasRecursion rhs))
+    let arity = Array.length (peelOuterAbs rhs).params
+    let stats = analyzeSingleApp target true arity body
+    let okCount = stats.count == 1 || (stats.count == 2 && not (exprSizeExceeds 60 rhs))
+    guard (okCount && stats.safe)
+    pure (replaceSingleApp target rhs body)
+  else if isPureLetLambda 0 rhs then do
     guard (not (exprSizeExceeds 80 rhs))
     guard (not (hasRecursion rhs))
-    let stats = analyzeSingleApp target false body
+    let stats = analyzeSingleApp target false 1 body
     guard (stats.count == 1 && stats.safe)
     pure (replaceSingleApp target rhs body)
   else if isPureStateArrayTraverse stateDicts rhs then do
     guard (not (exprSizeExceeds 120 rhs))
     guard (not (hasRecursion rhs))
-    let stats = analyzeSingleApp target false body
+    let stats = analyzeSingleApp target false 1 body
     guard (stats.count == 1 && stats.safe)
     pure (replaceSingleApp target rhs body)
   else do
@@ -457,9 +469,14 @@ tryInlineSingleUseLambda stateDicts target rhs body =
     guard (not (exprSizeExceeds 400 rhs))
     guard (not (hasRecursion rhs))
     guard (isImmediateTrivialAppOf target body)
-    let stats = analyzeSingleApp target false body
+    let stats = analyzeSingleApp target false 1 body
     guard (stats.count == 1 && stats.safe)
     pure (replaceSingleApp target rhs body)
+
+isBareAbs :: NeutralExpr -> Boolean
+isBareAbs expr = case strip expr of
+  Abs _ _ -> true
+  _ -> false
 
 isPureStateArrayTraverse :: Set.Set String -> NeutralExpr -> Boolean
 isPureStateArrayTraverse stateDicts expr = case collectApp expr of
@@ -524,15 +541,19 @@ isImmediateTrivialAppOf target expr = case collectApp expr of
     Let _ l val _ | l /= target -> isImmediateTrivialAppOf target val
     _ -> false
 
-analyzeSingleApp :: Level -> Boolean -> NeutralExpr -> { count :: Int, safe :: Boolean }
-analyzeSingleApp target = go
+analyzeSingleApp :: Level -> Boolean -> Int -> NeutralExpr -> { count :: Int, safe :: Boolean }
+analyzeSingleApp target allowInClosure minArityInClosure = go false
   where
   merge a b = { count: a.count + b.count, safe: a.safe && b.safe }
   go inClosure expr = case collectApp expr of
     Just { head, args } -> case strip head of
       Local _ l | l == target ->
-        let argStats = foldl (\acc a -> merge acc (go inClosure a)) { count: 0, safe: true } args
-        in { count: 1 + argStats.count, safe: (not inClosure) && not (Array.null args) && argStats.safe }
+        let
+          argStats = foldl (\acc a -> merge acc (go inClosure a)) { count: 0, safe: true } args
+          callOk =
+            if inClosure then allowInClosure && Array.length args >= minArityInClosure
+            else not (Array.null args)
+        in { count: 1 + argStats.count, safe: callOk && argStats.safe }
       _ ->
         foldl (\acc a -> merge acc (go inClosure a)) (go inClosure head) args
     Nothing -> case expr of
@@ -1355,9 +1376,24 @@ promoteTopLevelRec mod =
           -- Don't rewrite a compatibility wrapper's own body (it already calls workerName)
           if Map.member name collected.workers then Tuple name expr
           else Tuple name (rewriteCallsToWorkers mod.name collected.workers topLevelArities expr)
+        rewrittenGroups = map (\group -> group { bindings = map rewriteBinding group.bindings }) modWithWorkers.bindings
+        -- Once intra-group calls have been rewritten to promoted workers, peel
+        -- non-recursive compatibility wrappers out of mutually-recursive groups
+        -- when no remaining peer still mentions them. This avoids synthesizing
+        -- needless MutualTailRec SCC trampolines for non-tail-recursive peers.
+        splitRecWrappers group =
+          if not group.recursive then [ group ]
+          else
+            let
+              part = Array.partition (\(Tuple bName _) -> Map.member bName collected.workers) group.bindings
+              wrapperNames = Set.fromFoldable (map fst part.yes)
+            in
+              if Array.null part.yes || Array.null part.no then [ group ]
+              else if any (\b -> mentionsGroupMember mod.name wrapperNames (snd b)) part.no then [ group ]
+              else [ { recursive: true, bindings: part.no }, { recursive: false, bindings: part.yes } ]
       in
         modWithWorkers
-          { bindings = map (\group -> group { bindings = map rewriteBinding group.bindings }) modWithWorkers.bindings }
+          { bindings = Array.concatMap splitRecWrappers rewrittenGroups }
 
 -- Rewrite saturated calls `App (Var name) args` -> `App (Var workerName) args`
 -- and partial aliases `Let x = App (Var f) pArgs in ... App (Local x) eArgs ...`

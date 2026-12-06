@@ -20,7 +20,7 @@ import * as S from '../../output/PureScript.Backend.Optimizer.Syntax/index.js';
 const e=s=>new TcoExpr(null,s), token=s=>e(new S.Lit(new C.LitString(s))), pure=n=>e(new S.EffectPure(e(new S.Lit(new C.LitInt(n)))));
 const branch=(condition,yes,no)=>e(new S.Branch([new S.Pair(token(condition),yes)],no));
 const context=()=>({modNameStr:'ImmediateBranches',metadata:{},depth:0,recVars:[],moduleFunctions:emptyMap,
-  localOrdKinds:emptyMap,unusedModuleArgs:emptyMap,liftedLocals:emptyMap,bound:emptyMap,tcoIdent:Nothing.value,loopCtx:[],
+  localOrdKinds:emptyMap,unusedModuleArgs:emptyMap,liftedLocals: emptyMap, inlineLoops: emptyMap,bound:emptyMap,tcoIdent:Nothing.value,loopCtx:[],
   options:{isTail:true,inEffectBlock:true},mbExpectedExprType:Nothing.value,mbExpectedGoType:Nothing.value,
   codegenStateRef:{value:{declarations:[],globalId:0,reboxPairs:emptySet,recordUnboxers:emptyMap,recordBoxers:emptyMap}}});
 const translate=ctx=>id=>expression=>{

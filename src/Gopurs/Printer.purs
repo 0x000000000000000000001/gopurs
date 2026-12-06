@@ -13,6 +13,7 @@ import Gopurs.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), goTy
 import Gopurs.GoCode (BoundGoCode, renderBoundCode)
 import Gopurs.GoSymbol (GoSymbol, RenderContext, referenceName)
 import Gopurs.Printer.Builder (Out, emit, emitMany, withOut)
+import Gopurs.TailReturnPass as TailReturnPass
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 
 foreign import escapeGoStringImpl :: String -> String
@@ -638,8 +639,9 @@ writeGoDeclWith aliases out = case _ of
       emit out3 "\n}\n"
   GoFunctionDecl { name, params, result, body } ->
     let
+      optBody = TailReturnPass.optimize body
       noinline =
-        if String.contains (Pattern "___gopurs_cold_") name.name || returnsLoopClosure body then
+        if String.contains (Pattern "___gopurs_cold_") name.name || returnsLoopClosure optBody then
           "//go:noinline\n"
         else
           ""
@@ -647,7 +649,7 @@ writeGoDeclWith aliases out = case _ of
       out2 = writeParamsWith aliases out1 params
       out3 = emit (writeGoType aliases (emit out2 ") ") result) " {\n"
     in
-      emit (writeGoExprWith aliases out3 body) "\n}"
+      emit (writeGoExprWith aliases out3 optBody) "\n}"
   GoInitDecl symbol body ->
     emit (writeGoExprWith aliases (emitMany out
       [ "//gopurs:init-v1:", recordLabelUnits symbol.owner, ":", recordLabelUnits symbol.name

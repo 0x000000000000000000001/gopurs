@@ -38,7 +38,7 @@ const mkCtx = (localStateIdentityDicts = emptyMap) => ({
     codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
     depth: 1, modNameStr: 'Probe', recVars: [], moduleFunctions: emptyMap,
     localOrdKinds: emptyMap, localStateIdentityDicts,
-    unusedModuleArgs: emptyMap, liftedLocals: emptyMap, bound: emptyMap,
+    unusedModuleArgs: emptyMap, liftedLocals: emptyMap, inlineLoops: emptyMap, bound: emptyMap,
     tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
 });

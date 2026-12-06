@@ -5,6 +5,7 @@ module Gopurs.LocalWorkers
   , liftNonRecursive
   , emit
   , emitTopLevel
+  , buildInlineLoop
   , freeLocalsIn
   , isConcreteGoType
   ) where
@@ -24,7 +25,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
+import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -95,7 +96,7 @@ liftNonRecursive
   -> Maybe GoType
   -> TcoExpr
   -> Maybe LiftedLocal
-liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleFunctions, liftedLocals } params expectedRet body =
+liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleFunctions, liftedLocals, inlineLoops } params expectedRet body =
   if Array.null params then Nothing
   else
     let
@@ -106,10 +107,12 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
       classify acc key = case acc of
         Nothing -> Nothing
         Just st ->
-          if hasThunkBinding key || Map.member key moduleFunctions then Nothing
+          if hasThunkBinding key || Map.member key moduleFunctions || Map.member key inlineLoops then Nothing
           else case Map.lookup key bound of
             Nothing -> Nothing
-            Just binding -> case Map.lookup binding.name liftedLocals of
+            Just binding ->
+              if Map.member binding.name inlineLoops then Nothing
+              else case Map.lookup binding.name liftedLocals of
               Just liftedInfo ->
                 Just
                   { usedLifted: Array.snoc st.usedLifted { key, name: binding.name, info: liftedInfo }
@@ -173,6 +176,7 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
                   , bound = liftedBound
                   , moduleFunctions = globalOnlyFunctions
                   , liftedLocals = remappedLifted
+                  , inlineLoops = Map.empty
                   , tcoIdent = Nothing
                   , loopCtx = []
                   , recVars = []
@@ -349,6 +353,77 @@ emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName lo
     unsafePerformEffect do
       Ref.modify_ (\current -> current { declarations = current.declarations <> [ decl ] }) codegenStateRef
       pure (SymbolReference sym)
+
+-- Build an inlineable Go loop block for a single-call, strictly tail-recursive
+-- local LetRec worker. Rewrites top-level GoReturn statements into
+-- `<resVar> = expr; goto <doneLabel>` (without touching nested GoFunc literals),
+-- eliminating the extra wrapper-to-localrec function call and closure frame.
+buildInlineLoop
+  :: TranslateExpr
+  -> ExprContext
+  -> String
+  -> String
+  -> String
+  -> Parameters
+  -> TcoExpr
+  -> ExprResult
+  -> Maybe InlineLoop
+buildInlineLoop translate context@{ modNameStr, bound } loopName resVar doneLabel params source result =
+  let
+    nativeName = workerName modNameStr loopName
+    resultType = result.exprType
+    body = flattenStmts result.stmts <> [ GoReturn result.expr ]
+    hasBodyLoop = SlabLoops.hasContinue loopName body
+  in
+    if not hasBodyLoop then Nothing
+    else
+      let
+        looped = SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body))
+        functionBody = AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
+      in
+        if mentionsName nativeName functionBody then Nothing
+        else
+          let
+            rewritten = rewriteLoopReturns doneLabel resVar functionBody
+          in
+            Just
+              { loopParams: loopParameters params
+              , loopStmts: rewritten.stmts
+              , resVar
+              , doneLabel
+              , hasGoto: rewritten.hasGoto
+              , fArgs: map snd params
+              , fRet: resultType
+              , arity: Array.length params
+              }
+
+rewriteLoopReturns :: String -> String -> GoExpr -> { stmts :: Array GoExpr, hasGoto :: Boolean }
+rewriteLoopReturns doneLabel resVar = goStmt
+  where
+  goStmts stmts = foldl
+    (\acc s ->
+      let r = goStmt s
+      in { stmts: acc.stmts <> r.stmts, hasGoto: acc.hasGoto || r.hasGoto })
+    { stmts: [], hasGoto: false }
+    stmts
+  goStmt = case _ of
+    GoReturn e ->
+      { stmts: [ GoMutate resVar e, rawGo ("goto " <> doneLabel) ], hasGoto: true }
+    GoBlock stmts ->
+      goStmts stmts
+    GoIfElse cond yes no ->
+      let
+        ry = goStmts yes
+        rn = goStmts no
+      in { stmts: [ GoIfElse cond ry.stmts rn.stmts ], hasGoto: ry.hasGoto || rn.hasGoto }
+    GoFor lbl stmts ->
+      let rs = goStmts stmts
+      in { stmts: [ GoFor lbl rs.stmts ], hasGoto: rs.hasGoto }
+    GoForRange hdr stmts ->
+      let rs = goStmts stmts
+      in { stmts: [ GoForRange hdr rs.stmts ], hasGoto: rs.hasGoto }
+    other ->
+      { stmts: [ other ], hasGoto: false }
 
 mentionsName :: String -> GoExpr -> Boolean
 mentionsName target = go

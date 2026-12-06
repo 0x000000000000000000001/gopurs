@@ -466,7 +466,7 @@ tryEmitStep translate context@{ codegenStateRef, modNameStr } nextId body = do
     stepBound = case mbArgVar of
       Just av -> Map.insert av.key { name: "_lazyArg", goType: TypeInt64 } stepBound0
       Nothing -> stepBound0
-    stepCtx = childContext (context { bound = stepBound, liftedLocals = Map.empty, recVars = [] }) Nothing
+    stepCtx = childContext (context { bound = stepBound, liftedLocals = Map.empty, inlineLoops = Map.empty, recVars = [] }) Nothing
     rStep = translate stepCtx nextId substBody
     rBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
     argExpr = case mbArgVar of

@@ -2,6 +2,7 @@ package gopurs_runtime
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -164,4 +165,103 @@ func TestSumCaseAndShowASCII(t *testing.T) {
 			t.Fatalf("SumShowStringASCII should reject %q", bad)
 		}
 	}
+}
+
+func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
+	// Empty string and out-of-bounds indices.
+	for _, idx := range []int64{-1, 0, 1} {
+		if c, ok := StringCharAtCU(idx, ""); ok || c != "" {
+			t.Fatalf("empty string idx=%d: got (%q, %v), want (\"\", false)", idx, c, ok)
+		}
+	}
+
+	// Short ASCII (< 64 bytes) caches on first miss and hits StringIsCachedASCII.
+	short := "(12+34)*5-(6*7+8)+(9+10)*3"
+	for i := 0; i < len(short); i++ {
+		c, ok := StringCharAtCU(int64(i), short)
+		if !ok || c != short[i:i+1] {
+			t.Fatalf("short idx=%d: got (%q, %v), want (%q, true)", i, c, ok, short[i:i+1])
+		}
+	}
+	if !StringIsCachedASCII(short) {
+		t.Fatalf("expected short ASCII string to be cached")
+	}
+	// Prefix slice sharing backing array has different length -> must not falsely match cache.
+	sub := short[:10]
+	if StringIsCachedASCII(sub) {
+		t.Fatalf("prefix slice must not match cached longer string")
+	}
+	if c, ok := StringCharAtCU(10, sub); ok || c != "" {
+		t.Fatalf("sub OOB idx=10: got (%q, %v)", c, ok)
+	}
+	if c, ok := StringCharAtCU(9, sub); !ok || c != sub[9:10] {
+		t.Fatalf("sub idx=9: got (%q, %v)", c, ok)
+	}
+
+	// Long ASCII (<= 1 MiB) caches and serves all indices.
+	longASCII := strings.Repeat("abcd0123", 1024)
+	if c, ok := StringCharAtCU(4095, longASCII); !ok || c != "3" {
+		t.Fatalf("longASCII idx=4095: got (%q, %v)", c, ok)
+	}
+	if !StringIsCachedASCII(longASCII) {
+		t.Fatalf("expected longASCII to be cached")
+	}
+	if c, ok := StringCharAtCU(-1, longASCII); ok || c != "" {
+		t.Fatalf("longASCII idx=-1: got (%q, %v)", c, ok)
+	}
+	if c, ok := StringCharAtCU(int64(len(longASCII)), longASCII); ok || c != "" {
+		t.Fatalf("longASCII OOB: got (%q, %v)", c, ok)
+	}
+
+	// Huge ASCII (> 1 MiB) must not be pinned in lastASCIIString but still resolves accurately.
+	huge := strings.Repeat("x", (1<<20)+17)
+	if c, ok := StringCharAtCU(int64(len(huge)-1), huge); !ok || c != "x" {
+		t.Fatalf("huge last char: got (%q, %v)", c, ok)
+	}
+	if StringIsCachedASCII(huge) {
+		t.Fatalf("string > 1 MiB must not be pinned in cache")
+	}
+
+	// Non-ASCII UTF-8 and UTF-16 surrogate pairs must never be cached as ASCII.
+	unicodeStr := "aé漢😀z" // UTF-16 code units: 0:'a', 1:'é', 2:'漢', 3:hi(😀), 4:lo(😀), 5:'z'
+	wantCU := []string{"a", "é", "漢", "\xed\xa0\xbd", "\xed\xb8\x80", "z"}
+	for i, want := range wantCU {
+		got, ok := StringCharAtCU(int64(i), unicodeStr)
+		if !ok || got != want {
+			t.Fatalf("unicode idx=%d: got (%x, %v), want (%x, true)", i, got, ok, want)
+		}
+		if StringIsCachedASCII(unicodeStr) {
+			t.Fatalf("non-ASCII string must never be cached as ASCII")
+		}
+	}
+	if c, ok := StringCharAtCU(int64(len(wantCU)), unicodeStr); ok || c != "" {
+		t.Fatalf("unicode OOB: got (%x, %v)", c, ok)
+	}
+
+	// Concurrent stress under -race mixing short ASCII, long ASCII, and non-ASCII.
+	var wg sync.WaitGroup
+	inputs := []string{short, sub, longASCII, unicodeStr}
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for iter := 0; iter < 200; iter++ {
+				s := inputs[(id+iter)%len(inputs)]
+				if StringIsCachedASCII(s) {
+					if len(s) > 0 {
+						_ = s[0:1]
+					}
+				} else {
+					_, _ = StringCharAtCU(0, s)
+				}
+				if s == unicodeStr {
+					got, ok := StringCharAtCU(5, s)
+					if !ok || got != "z" {
+						t.Errorf("concurrent unicode mismatch: %q %v", got, ok)
+					}
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
 }

@@ -31,7 +31,7 @@ const metadata = withReboxFields({
 const context = () => ({
     metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: Sets.empty, recordUnboxers: Maps.empty, recordBoxers: Maps.empty })(),
     depth: 0, modNameStr: 'Probe', recVars: [], moduleFunctions: Maps.empty, localOrdKinds: Maps.empty,
-    unusedModuleArgs: Maps.empty, liftedLocals: Maps.empty, bound: Maps.empty,
+    unusedModuleArgs: Maps.empty, liftedLocals: Maps.empty, inlineLoops: Maps.empty, bound: Maps.empty,
     tcoIdent: Maybe.Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Maybe.Nothing.value, mbExpectedGoType: Maybe.Nothing.value,
 });
@@ -201,7 +201,7 @@ test('a callback with a local recursive worker retains each factory capture in b
         implementations: Maps.empty, directives: Maps.empty,
     });
     assert.match(code, /WithFunctionData/);
-    assert.match(code, /Call_local_CallbackLetRec_go/);
+    assert.match(code, /(Call_local_CallbackLetRec_go|go__go_\d+_\d+_\d+:)/);
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-native-callback-letrec-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));

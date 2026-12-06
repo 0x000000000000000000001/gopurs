@@ -36,7 +36,7 @@ const makeContext = (modNameStr = "Data_Map_Internal") => ({
   bound: emptyMap,
   localOrdKinds: emptyMap,
   unusedModuleArgs: emptyMap,
-  liftedLocals: emptyMap,
+  liftedLocals: emptyMap, inlineLoops: emptyMap,
   tcoIdent: Nothing.value,
   loopCtx: [],
   options: { isTail: false, inEffectBlock: false },

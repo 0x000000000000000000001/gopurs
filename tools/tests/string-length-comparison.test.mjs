@@ -28,7 +28,7 @@ const metadata = (globalTypes = insert(ordString)('Data.String.CodeUnits.length'
 const context = (meta = metadata()) => ({
     metadata: meta, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
     depth: 0, modNameStr: 'LengthProbe', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
-    localOrdKinds: emptyMap, unusedModuleArgs: emptyMap, liftedLocals: emptyMap,
+    localOrdKinds: emptyMap, unusedModuleArgs: emptyMap, liftedLocals: emptyMap, inlineLoops: emptyMap,
     tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
     mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
 });

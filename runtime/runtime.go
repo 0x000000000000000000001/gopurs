@@ -7141,14 +7141,18 @@ func isASCIIPrefix(s string, limit int) bool {
 	return true
 }
 
+// StringIsCachedASCII reports whether s is the most recently validated pure-ASCII
+// string. Kept tiny so Go inlines it at call sites before StringCharAtCU.
+func StringIsCachedASCII(s string) bool {
+	c := lastASCIIString.Load()
+	return c != nil && len(*c) == len(s) && unsafe.StringData(*c) == unsafe.StringData(s)
+}
+
 func StringCharAtCU(idx int64, s string) (string, bool) {
 	if uint64(idx) >= uint64(len(s)) {
 		return "", false
 	}
 	n := int(idx)
-	if n == 0 && s[0] < 0x80 {
-		return s[:1], true
-	}
 	if cached := lastASCIIString.Load(); cached != nil && len(*cached) == len(s) && unsafe.StringData(*cached) == unsafe.StringData(s) {
 		return s[n : n+1], true
 	}
@@ -7157,7 +7161,7 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 
 //go:noinline
 func stringCharAtCUCacheMiss(n int, s string) (string, bool) {
-	if len(s) >= 16 && len(s) <= 1<<20 && isASCIIPrefix(s, len(s)) {
+	if len(s) <= 1<<20 && isASCIIPrefix(s, len(s)) {
 		cp := s
 		lastASCIIString.Store(&cp)
 		return s[n : n+1], true

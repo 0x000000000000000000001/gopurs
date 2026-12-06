@@ -117,7 +117,8 @@ test('native results survive nested branches and identity lets without changing 
         assert.doesNotMatch(codes[name], /var __t\d+ gopurs_runtime\.Value/);
     }
     assert.match(codes.Unrelated, /var __t\d+ int64/);
-    assert.match(codes.Generic, /var __t\d+ gopurs_runtime\.Value/);
+    assert.match(codes.Generic, /(?:var __t\d+|func Call_Generic_run\([^)]*\)) gopurs_runtime\.Value/);
+    assert.doesNotMatch(codes.Generic, /var __t\d+ struct\{/);
 
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-native-branch-results-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));

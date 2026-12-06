@@ -327,31 +327,50 @@ guardNullableSelfCalls workerName params stmts = case params of
       Nothing -> stmts
   _ -> stmts
   where
-  findNullConstReturn paramName xs = do
-    decl <- Array.index xs 0
-    open <- Array.index xs 1
-    firstIf <- Array.index xs 2
-    endLabel <- Array.index xs (Array.length xs - 2)
-    ret <- Array.last xs
-    tmpVar <- case ret of
-      GoReturn (GoVar v) -> Just v
-      _ -> Nothing
-    label <- case endLabel of
-      GoRaw { text } -> String.stripSuffix (Pattern ":") text
-      _ -> Nothing
-    case decl, open, firstIf of
-      GoRaw { text: declText }, GoRaw { text: "{" }, GoIfElse cond [ GoMutate lhs constVal, GoRaw { text: gotoText } ] []
+  findNullConstReturn paramName xs =
+    case xs of
+      [ GoRaw { text: declText }, GoIfElse cond [ GoMutate lhs constVal ] _, GoReturn (GoVar tmpVar) ]
         | String.contains (Pattern ("var " <> tmpVar <> " ")) declText
         , lhs == tmpVar
-        , gotoText == "goto " <> label
         , isNullParamCond paramName cond
         , isPureConstantExpr constVal ->
             Just constVal
-      _, _, _ -> Nothing
+      [ GoRaw { text: declText }, GoIfElse cond _ [ GoMutate lhs constVal ], GoReturn (GoVar tmpVar) ]
+        | String.contains (Pattern ("var " <> tmpVar <> " ")) declText
+        , lhs == tmpVar
+        , isNonNullParamCond paramName cond
+        , isPureConstantExpr constVal ->
+            Just constVal
+      _ -> do
+        decl <- Array.index xs 0
+        open <- Array.index xs 1
+        firstIf <- Array.index xs 2
+        endLabel <- Array.index xs (Array.length xs - 2)
+        ret <- Array.last xs
+        tmpVar <- case ret of
+          GoReturn (GoVar v) -> Just v
+          _ -> Nothing
+        label <- case endLabel of
+          GoRaw { text } -> String.stripSuffix (Pattern ":") text
+          _ -> Nothing
+        case decl, open, firstIf of
+          GoRaw { text: declText }, GoRaw { text: "{" }, GoIfElse cond [ GoMutate lhs constVal, GoRaw { text: gotoText } ] []
+            | String.contains (Pattern ("var " <> tmpVar <> " ")) declText
+            , lhs == tmpVar
+            , gotoText == "goto " <> label
+            , isNullParamCond paramName cond
+            , isPureConstantExpr constVal ->
+                Just constVal
+          _, _, _ -> Nothing
 
   isNullParamCond paramName = case _ of
     GoRaw { text } -> text == "(" <> paramName <> " == nil)"
     GoBinOp "==" (GoVar v) (GoRaw { text: "nil" }) -> v == paramName
+    _ -> false
+
+  isNonNullParamCond paramName = case _ of
+    GoRaw { text } -> text == "(" <> paramName <> " != nil)"
+    GoBinOp "!=" (GoVar v) (GoRaw { text: "nil" }) -> v == paramName
     _ -> false
 
   isPureCheapPtrArg = case _ of

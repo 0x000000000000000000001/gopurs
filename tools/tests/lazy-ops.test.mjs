@@ -38,7 +38,7 @@ const makeContext = (bound = emptyMap) => ({
   bound,
   localOrdKinds: emptyMap,
   unusedModuleArgs: emptyMap,
-  liftedLocals: emptyMap,
+  liftedLocals: emptyMap, inlineLoops: emptyMap,
   tcoIdent: Nothing.value,
   loopCtx: [],
   options: { isTail: false, inEffectBlock: false },

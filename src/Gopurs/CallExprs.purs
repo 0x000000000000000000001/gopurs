@@ -47,7 +47,7 @@ import Gopurs.CallArguments as CallArguments
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
+import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoConversions.NativeAdts (zeroGoExpr)
@@ -254,24 +254,52 @@ application translate context nextId expression =
           in case ArrayIntrinsics.recognize ArrayIntrinsics.Curried context.modNameStr target (Array.length args) of
             Just intrinsic ->
               ArrayIntrinsics.emitCurried translate context nextId fn args intrinsic
-            Nothing -> case liftedFunction context target (Array.length args) of
-              Just lifted ->
-                let translated = directArguments translate context nextId lifted.fArgs args
-                    remFnTy = case extractExprFuncType (getExprType fn) of
-                      Just sig | lifted.arity <= Array.length sig.fArgs -> functionResultAfter lifted.arity sig
-                      _ -> Any
-                    remArgTys = map getExprType (Array.drop lifted.arity args)
-                in nativeCallWithPrefix context (GoRef lifted.ref) lifted.captures lifted.fArgs lifted.fRet lifted.arity remFnTy remArgTys translated
-              Nothing -> case directFunction context target (Array.length args) of
-                Just info ->
-                  let unusedFlags = fromMaybe [] (directUnusedFlags context target)
-                      translated = directArgumentsWithUnused translate context nextId unusedFlags info.fArgs args
+            Nothing -> case inlineLoopFunction context target (Array.length args) of
+              Just il ->
+                let
+                  translated = directArguments translate context nextId il.fArgs args
+                  coercedArgs = Array.zipWith
+                    (\(Tuple expr actualTy) expectedTy -> coerceGoExpr context.codegenStateRef context.modNameStr expr actualTy expectedTy)
+                    (Array.zip translated.exprs translated.exprTypes)
+                    il.fArgs
+                  paramInitStmts = Array.concatMap
+                    (\(Tuple (Tuple lpName lpTy) argExpr) ->
+                      [ GoMutate ("var " <> lpName <> " " <> goTypeToStr lpTy) argExpr
+                      , rawGo ("_ = " <> lpName)
+                      ])
+                    (Array.zip il.loopParams coercedArgs)
+                  doneStmt = if il.hasGoto then StmtLeaf (rawGo (il.doneLabel <> ": ;")) else StmtEmpty
+                  loopBlockStmts =
+                    translated.stmts
+                      <> StmtLeaf (rawGo ("var " <> il.resVar <> " " <> goTypeToStr il.fRet))
+                      <> StmtLeaf (rawGo "{")
+                      <> foldMap StmtLeaf (paramInitStmts <> il.loopStmts)
+                      <> StmtLeaf (rawGo "}")
+                      <> doneStmt
+                in
+                  { stmts: loopBlockStmts
+                  , expr: GoVar il.resVar
+                  , exprType: il.fRet
+                  , nextId: translated.nextId
+                  }
+              Nothing -> case liftedFunction context target (Array.length args) of
+                Just lifted ->
+                  let translated = directArguments translate context nextId lifted.fArgs args
                       remFnTy = case extractExprFuncType (getExprType fn) of
-                        Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
+                        Just sig | lifted.arity <= Array.length sig.fArgs -> functionResultAfter lifted.arity sig
                         _ -> Any
-                      remArgTys = map getExprType (Array.drop info.arity args)
-                  in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
-                Nothing -> curriedCall translate context nextId fn args
+                      remArgTys = map getExprType (Array.drop lifted.arity args)
+                  in nativeCallWithPrefix context (GoRef lifted.ref) lifted.captures lifted.fArgs lifted.fRet lifted.arity remFnTy remArgTys translated
+                Nothing -> case directFunction context target (Array.length args) of
+                  Just info ->
+                    let unusedFlags = fromMaybe [] (directUnusedFlags context target)
+                        translated = directArgumentsWithUnused translate context nextId unusedFlags info.fArgs args
+                        remFnTy = case extractExprFuncType (getExprType fn) of
+                          Just sig | info.arity <= Array.length sig.fArgs -> functionResultAfter info.arity sig
+                          _ -> Any
+                        remArgTys = map getExprType (Array.drop info.arity args)
+                    in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
+                  Nothing -> curriedCall translate context nextId fn args
 
 emitSemigroupoidFn :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitSemigroupoidFn translate context@{ codegenStateRef, modNameStr } nextId fn args = do
@@ -470,6 +498,14 @@ directArgumentsWithUnused translate context@{ codegenStateRef, modNameStr } next
             })
       { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId }
       (Array.mapWithIndex Tuple args)
+
+inlineLoopFunction :: ExprContext -> Maybe CallTarget -> Int -> Maybe InlineLoop
+inlineLoopFunction { inlineLoops } target count = do
+  { mbMod, name } <- target
+  if mbMod /= Nothing then Nothing
+  else do
+    il <- Map.lookup name inlineLoops
+    if count == il.arity && il.arity >= 1 then Just il else Nothing
 
 liftedFunction :: ExprContext -> Maybe CallTarget -> Int -> Maybe LiftedLocal
 liftedFunction { liftedLocals } target count = do

@@ -163,11 +163,11 @@ test('recursive workers retain a function result after consuming only the list p
     });
     const context = {
         metadata: meta, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })(),
-        depth: 0, modNameStr: 'Bindings', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
+        depth: 0, modNameStr: 'Bindings', recVars: [], moduleFunctions: emptyMap, inlineLoops: emptyMap, bound: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
     };
-    const node = syntax => new TcoExpr(null, syntax);
+    const node = syntax => new TcoExpr({ usages: emptyMap }, syntax);
     const selected = node(new S.Lit(new C.LitInt(0)));
     const outer = node(new S.Lit(new C.LitInt(1)));
     const abstraction = node(new S.Typed(functionType, node(new S.Abs([

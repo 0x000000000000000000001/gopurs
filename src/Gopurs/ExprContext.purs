@@ -3,6 +3,7 @@ module Gopurs.ExprContext
   , LocalEnv
   , KeyOrd(..)
   , LiftedLocal
+  , InlineLoop
   , ModuleFunctions
   , LoopTarget
   , LoopContext
@@ -39,6 +40,17 @@ type LiftedLocal =
   , arity :: Int
   , captures :: Array GoExpr
   , captureKeys :: Array String
+  }
+
+type InlineLoop =
+  { loopParams :: Array (Tuple String GoType)
+  , loopStmts :: Array GoExpr
+  , resVar :: String
+  , doneLabel :: String
+  , hasGoto :: Boolean
+  , fArgs :: Array GoType
+  , fRet :: GoType
+  , arity :: Int
   }
 
 type LocalBinding =
@@ -120,6 +132,7 @@ type ExprContext =
   , localStateIdentityDicts :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
+  , inlineLoops :: Map String InlineLoop
   , bound :: LocalEnv
   , tcoIdent :: Maybe String
   , loopCtx :: LoopContext

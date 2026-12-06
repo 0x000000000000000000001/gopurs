@@ -25,7 +25,7 @@ import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, ge
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
@@ -723,16 +723,30 @@ emitCharAt translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     rs = translate (childContext context (Just String)) ri.nextId sArg
     iInt = coerceGoExpr codegenStateRef modNameStr ri.expr ri.exprType TypeInt64
     sStr = coerceGoExpr codegenStateRef modNameStr rs.expr rs.exprType TypeString
+    cuId = show rs.nextId
+    iVar = "__cu_i_" <> cuId
+    sVar = "__cu_s_" <> cuId
+    rVar = "__cu_r_" <> cuId
+    cVar = "__cu_c_" <> cuId
+    okVar = "__cu_ok_" <> cuId
     maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ]
-    call = GoCall (GoFuncBlock [ Tuple "_i" TypeInt64, Tuple "_s" TypeString ]
-      [ rawGo "_c, _ok := gopurs_runtime.StringCharAtCU(_i, _s)"
-      , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar "_c", GoVar "_ok" ])
-      ] maybeStructTy) [ iInt, sStr ]
+    cuStmts =
+      StmtLeaf (GoAssign iVar iInt)
+        <> StmtLeaf (GoAssign sVar sStr)
+        <> StmtLeaf (rawGo ("var " <> rVar <> " " <> goTypeToStr maybeStructTy))
+        <> StmtLeaf (GoIfElse (rawGo ("gopurs_runtime.StringIsCachedASCII(" <> sVar <> ")"))
+            [ GoIfElse (rawGo ("uint64(" <> iVar <> ") < uint64(len(" <> sVar <> "))"))
+                [ GoMutate rVar (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ rawGo (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]"), rawGo "true" ]) ]
+                []
+            ]
+            [ rawGo (cVar <> ", " <> okVar <> " := gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ")")
+            , GoMutate rVar (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cVar, GoVar okVar ])
+            ])
   pure
-    { stmts: ri.stmts <> rs.stmts
-    , expr: call
+    { stmts: ri.stmts <> rs.stmts <> cuStmts
+    , expr: GoVar rVar
     , exprType: maybeStructTy
-    , nextId: rs.nextId
+    , nextId: rs.nextId + 1
     }
 
 -- ---- 4. Data.String.CodeUnits.uncons ----

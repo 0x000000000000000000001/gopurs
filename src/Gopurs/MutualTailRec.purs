@@ -68,41 +68,53 @@ declarations translate context@{ codegenStateRef, modNameStr, moduleFunctions } 
       fns
     -- Thread nextId sequentially across all peers so Go labels (`end_branch_N`)
     -- are guaranteed unique within the single merged SCC function!
-    translatedPeers = foldl
-      (\acc (Tuple stateIdx fn) ->
-        let
-          params = namedParameters fn.args sharedArgs
-          expectedBodyType = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
-          workerCtx = context
-            { depth = 0
-            , bound = bindParameters params Map.empty
-            , tcoIdent = Just fn.ident
-            , loopCtx = targets
-            , options = { isTail: true, inEffectBlock: false }
-            , mbExpectedExprType = expectedBodyType
-            , mbExpectedGoType = Just sharedRet
+    -- Snapshot codegenStateRef first and roll back if no peer actually performs
+    -- a mutual/self tail jump, so speculative lifted/localrec helpers aren't leaked.
+  translatedArms <- unsafePerformEffect do
+    savedState <- Ref.read codegenStateRef
+    let
+      translatedPeers = foldl
+        (\acc (Tuple stateIdx fn) ->
+          let
+            params = namedParameters fn.args sharedArgs
+            expectedBodyType = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
+            workerCtx = context
+              { depth = 0
+              , bound = bindParameters params Map.empty
+              , tcoIdent = Just fn.ident
+              , loopCtx = targets
+              , options = { isTail: true, inEffectBlock: false }
+              , mbExpectedExprType = expectedBodyType
+              , mbExpectedGoType = Just sharedRet
+              }
+            res = translate workerCtx acc.nextId fn.body
+            retExpr = coerceGoExpr codegenStateRef modNameStr res.expr res.exprType sharedRet
+            paramBinds = Array.zipWith
+              (\(Tuple pName pTy) loopParam ->
+                rawGo ("var " <> pName <> " " <> goTypeToStr pTy <> " = " <> loopParam <> "\n_ = " <> pName))
+              params
+              sharedLoopParams
+            flatBody = flattenStmts res.stmts
+            tailReturn = case Array.last flatBody of
+              Just (GoContinue _) -> []
+              _ -> [ GoReturn retExpr ]
+            armStmts = paramBinds <> flatBody <> tailReturn
+          in
+            { nextId: res.nextId + 1
+            , arms: Array.snoc acc.arms { stateIdx, fn, params, stmts: armStmts }
             }
-          res = translate workerCtx acc.nextId fn.body
-          retExpr = coerceGoExpr codegenStateRef modNameStr res.expr res.exprType sharedRet
-          paramBinds = Array.zipWith
-            (\(Tuple pName pTy) loopParam ->
-              rawGo ("var " <> pName <> " " <> goTypeToStr pTy <> " = " <> loopParam <> "\n_ = " <> pName))
-            params
-            sharedLoopParams
-          armStmts = paramBinds <> flattenStmts res.stmts <> [ GoReturn retExpr ]
-        in
-          { nextId: res.nextId + 1
-          , arms: Array.snoc acc.arms { stateIdx, fn, params, stmts: armStmts }
-          }
-      )
-      { nextId: 0, arms: [] }
-      (Array.mapWithIndex Tuple fns)
-  -- Only emit the state machine if at least one peer performs a mutual/self tail jump!
-  guard (any (\arm -> any (hasContinue sccLabel) arm.stmts) translatedPeers.arms)
+        )
+        { nextId: 0, arms: [] }
+        (Array.mapWithIndex Tuple fns)
+    if any (\arm -> any (hasContinue sccLabel) arm.stmts) translatedPeers.arms then
+      pure (Just translatedPeers.arms)
+    else do
+      Ref.write savedState codegenStateRef
+      pure Nothing
   let
     switchBody = Array.concatMap
       (\arm -> [ rawGo ("case " <> show arm.stateIdx <> ":") ] <> arm.stmts)
-      translatedPeers.arms
+      translatedArms
       <> [ rawGo "default:", rawGo "panic(\"unreachable mutual-rec state\")" ]
     loopExpr = SlabLoops.optimize (GoFor sccLabel
       ([ rawGo ("switch " <> stateVar <> " {") ] <> switchBody <> [ rawGo "}" ]))
@@ -126,7 +138,7 @@ declarations translate context@{ codegenStateRef, modNameStr, moduleFunctions } 
             , body: callBody
             }
       )
-      translatedPeers.arms
+      translatedArms
     cachedValues = map
       (\arm ->
         GoCachedValue
@@ -135,7 +147,7 @@ declarations translate context@{ codegenStateRef, modNameStr, moduleFunctions } 
           , goType: TypeValue
           }
       )
-      translatedPeers.arms
+      translatedArms
   pure $ unsafePerformEffect do
     Ref.modify_ (\s -> s { declarations = s.declarations <> [ sccDecl ] <> peerFuncDecls }) codegenStateRef
     pure cachedValues

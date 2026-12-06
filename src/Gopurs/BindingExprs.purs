@@ -202,7 +202,18 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                   { oldName, newName, params, expectedReturn, resultType, body: fn.body }
             )
             fns
-          hoistTarget = case workers of
+          inlineLoopCandidate = case workers, fns of
+            [ worker ], [ fn ] | standaloneGroup ->
+              let
+                keepW = LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) body
+                  || LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) fn.val
+                concreteSig = Array.all (LocalWorkers.isConcreteGoType <<< snd) worker.params
+              in
+                not keepW
+                  && concreteSig
+                  && usedExactlyOnceDirectlyAsSaturatedApp (Just (Ident fn.rawIdent)) lvl (Array.length worker.params) body
+            _, _ -> false
+          hoistTarget = if inlineLoopCandidate then Nothing else case workers of
             [ worker ] ->
               let
                 keepW = LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) body
@@ -277,6 +288,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               , recVars = combinedRecVars
                               , moduleFunctions = hoistGlobalFns
                               , liftedLocals = Map.empty
+                              , inlineLoops = Map.empty
                               , bound = workerBound
                               , tcoIdent = (if isLoop then Just newName else Nothing)
                               , loopCtx = currentLoopCtx
@@ -317,22 +329,39 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               newFunctions = Map.insert newName finalSig acc.moduleFunctions
                               newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
                             in
-                              { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, newBound: newBound2 }
+                              { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, inlineLoops: acc.inlineLoops, newBound: newBound2 }
                           _ ->
                             let
-                              emitted = LocalWorkers.emit translate (context { bound = published.bound }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
-                              baseSig = LocalWorkers.signature context newName params trueFRet
-                              finalSig = case emitted.hoisted of
-                                Just ref -> baseSig { reference = ref }
-                                Nothing -> baseSig
-                              newFunctions = Map.insert newName finalSig acc.moduleFunctions
-                              newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
-                            in
-                              { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, newBound: newBound2 }
+                              mbInlineLoop =
+                                if inlineLoopCandidate && LocalWorkers.isConcreteGoType trueFRet then
+                                  let
+                                    loopId = show resBodyMut.nextId
+                                    resVar = "__loop_res_" <> loopId
+                                    doneLabel = "__loop_done_" <> loopId
+                                  in LocalWorkers.buildInlineLoop translate (context { bound = published.bound }) newName resVar doneLabel params worker.body resBodyMut
+                                else Nothing
+                            in case mbInlineLoop of
+                              Just il ->
+                                let
+                                  newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
+                                  newInlineLoops = Map.insert newName il acc.inlineLoops
+                                in
+                                  { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId + 1, moduleFunctions: acc.moduleFunctions, inlineLoops: newInlineLoops, newBound: newBound2 }
+                              Nothing ->
+                                let
+                                  emitted = LocalWorkers.emit translate (context { bound = published.bound }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
+                                  baseSig = LocalWorkers.signature context newName params trueFRet
+                                  finalSig = case emitted.hoisted of
+                                    Just ref -> baseSig { reference = ref }
+                                    Nothing -> baseSig
+                                  newFunctions = Map.insert newName finalSig acc.moduleFunctions
+                                  newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
+                                in
+                                  { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, inlineLoops: acc.inlineLoops, newBound: newBound2 }
                   )
-                  { declarations: [], stmts: [], nextId: allocated.nextId, moduleFunctions: published.functions, newBound: published.bound }
+                  { declarations: [], stmts: [], nextId: allocated.nextId, moduleFunctions: published.functions, inlineLoops: context.inlineLoops, newBound: published.bound }
                   workers
-                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
+                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
               in
                 -- Every function in the recursive group must be in scope
                 -- before emitting bodies that can refer to its peers.
@@ -622,6 +651,56 @@ usedOnlyAsTailSaturatedApps targetIdent targetLvl expectedArity maxCount root@(T
             else { valid: true, count: 1 }
           _ -> invalid
       _ -> invalid
+
+usedExactlyOnceDirectlyAsSaturatedApp :: Maybe Ident -> Level -> Int -> TcoExpr -> Boolean
+usedExactlyOnceDirectlyAsSaturatedApp targetIdent targetLvl expectedArity root@(TcoExpr (TcoAnalysis { usages: rootUsages }) _) =
+  case Map.lookup targetRef rootUsages of
+    Just (TcoUsage u) | u.total == 1 && u.call == 1 ->
+      let res = inspect root
+      in res.valid && res.count == 1
+    _ -> false
+  where
+  targetRef = TcoLocal targetIdent targetLvl
+  same i l = i == targetIdent && l == targetLvl
+  empty = { valid: true, count: 0 }
+  invalid = { valid: false, count: 0 }
+  combine a b = { valid: a.valid && b.valid, count: a.count + b.count }
+  hasTarget (TcoAnalysis { usages }) = Map.member targetRef usages
+  onlyCurried expr = case unwrapTcoExpr expr of
+    App fn _ -> onlyCurried fn
+    Local _ _ -> true
+    _ -> false
+  inspectChild acc child@(TcoExpr childAn _) =
+    if not acc.valid || acc.count > 1 || not (hasTarget childAn) then acc
+    else combine acc (inspect child)
+  inspect expr@(TcoExpr an syntax) =
+    if not (hasTarget an) then empty
+    else case syntax of
+      Local i l | same i l -> invalid
+      App _ _ ->
+        let
+          Tuple spineFn spine = collectGoSpine expr
+          spineArgs = getGoSpineArgs spine
+        in case unwrapTcoExpr spineFn of
+          Local i l | same i l ->
+            if expectedArity > 0 && Array.length spineArgs == expectedArity && onlyCurried expr then
+              foldl inspectChild { valid: true, count: 1 } spineArgs
+            else invalid
+          _ -> foldl inspectChild (inspect spineFn) spineArgs
+      Let i l v inner ->
+        let acc1 = inspect v
+        in if same i l then acc1 else inspectChild acc1 inner
+      -- Never inline a loop across nested closure/effect-thunk/LetRec boundaries.
+      Abs ps _ ->
+        if Array.any (\(Tuple i l) -> same i l) (NEA.toArray ps) then empty else invalid
+      UncurriedAbs ps _ ->
+        if Array.any (\(Tuple i l) -> same i l) ps then empty else invalid
+      UncurriedEffectAbs ps _ ->
+        if Array.any (\(Tuple i l) -> same i l) ps then empty else invalid
+      EffectDefer _ -> invalid
+      LetRec l binds _ ->
+        if Array.any (\(Tuple i _) -> same (Just i) l) (NEA.toArray binds) then empty else invalid
+      _ -> foldl inspectChild empty syntax
 
 usedExactlyOnceAsSaturatedApp :: Maybe Ident -> Level -> Int -> TcoExpr -> Boolean
 usedExactlyOnceAsSaturatedApp targetIdent targetLvl expectedArity root@(TcoExpr (TcoAnalysis { usages: rootUsages }) _) =

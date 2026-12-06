@@ -99,15 +99,31 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
     declTmp = StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr expectedGoType))
     labelName = "end_branch_" <> show computedBranches.nextId
 
+    endsWithContinue stmts = case Array.last stmts of
+      Just (GoContinue _) -> true
+      _ -> false
+
+    armStmts withGoto body =
+      let
+        flat = flattenStmts body.stmts
+      in
+        if endsWithContinue flat then flat
+        else flat
+          <> [ GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType) ]
+          <> if withGoto then [ rawGo ("goto " <> labelName) ] else []
+
     buildIfs = foldl
       ( \acc r ->
           let
-            goIf = GoIfElse (unboxGoExpr codegenStateRef modNameStr r.cond.expr r.cond.exprType TypeBool) (flattenStmts r.body.stmts <> [ GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr r.body.expr r.body.exprType expectedGoType), rawGo ("goto " <> labelName) ]) []
+            goIf = GoIfElse (unboxGoExpr codegenStateRef modNameStr r.cond.expr r.cond.exprType TypeBool) (armStmts true r.body) []
           in
             acc <> StmtLeaf (rawGo "{") <> r.cond.stmts <> StmtLeaf goIf <> StmtLeaf (rawGo "}")
       )
       StmtEmpty
       computedBranches.results
+
+    usedGoto = Array.any (\r -> not (endsWithContinue (flattenStmts r.body.stmts))) computedBranches.results
+    endLabelStmt = if usedGoto then StmtLeaf (rawGo (labelName <> ":")) else StmtEmpty
 
     outlinedDef = case toArray branches of
       [ Pair _ fastBody ]
@@ -125,30 +141,121 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
       Just callExpr ->
         StmtLeaf (GoMutate tmpVar callExpr)
       Nothing ->
-        StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr resDef.expr resDef.exprType expectedGoType)) <> StmtLeaf (rawGo "}")
+        let flatDef = flattenStmts resDef.stmts
+        in if endsWithContinue flatDef then
+            StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (rawGo "}")
+          else
+            StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr resDef.expr resDef.exprType expectedGoType)) <> StmtLeaf (rawGo "}")
+
+    complementaryPair =
+      if not isFailNode then Nothing
+      else case computedBranches.results of
+        [ b1, b2 ] -> case b2.cond.stmts of
+          StmtEmpty ->
+            let
+              c1 = unboxGoExpr codegenStateRef modNameStr b1.cond.expr b1.cond.exprType TypeBool
+              c2 = unboxGoExpr codegenStateRef modNameStr b2.cond.expr b2.cond.exprType TypeBool
+            in
+              if areComplementaryConds c1 c2 then
+                let
+                  s1 = armStmts false b1.body
+                  s2 = armStmts false b2.body
+                  allCont = endsWithContinue s1 && endsWithContinue s2
+                  keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+                in
+                  Just
+                    { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse c1 s1 s2)
+                    , expr: GoVar tmpVar
+                    , exprType: expectedGoType
+                    , nextId: computedBranches.nextId + 1
+                    }
+              else Nothing
+          _ -> Nothing
+        _ -> Nothing
   in
-    case matchAdtSwitch computedBranches.results of
-      Just { scrutinee, arms } ->
-        let
-          caseStmts = foldl
-            (\acc { hash, body } ->
-              acc
-                <> StmtLeaf (rawGo ("case " <> hash <> ":"))
-                <> body.stmts
-                <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType))
-                <> StmtLeaf (rawGo ("goto " <> labelName))
-            )
-            StmtEmpty
-            arms
-          switchBlock =
-            StmtLeaf (rawGo ("if " <> scrutinee <> ".Type == 9 {"))
-              <> StmtLeaf (rawGo ("switch " <> scrutinee <> ".IntVal {"))
-              <> caseStmts
-              <> StmtLeaf (rawGo "} }")
-        in
-          { stmts: declTmp <> switchBlock <> defStmts <> StmtLeaf (rawGo (labelName <> ":")), expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
-      Nothing ->
-        { stmts: declTmp <> buildIfs <> defStmts <> StmtLeaf (rawGo (labelName <> ":")), expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+    case complementaryPair of
+      Just res -> res
+      Nothing -> case matchAdtSwitch computedBranches.results of
+        Just { scrutinee, arms } ->
+          let
+            caseStmts = foldl
+              (\acc { hash, body } ->
+                let
+                  flat = flattenStmts body.stmts
+                  bodyPart =
+                    if endsWithContinue flat then body.stmts
+                    else body.stmts
+                      <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType))
+                      <> StmtLeaf (rawGo ("goto " <> labelName))
+                in
+                  acc <> StmtLeaf (rawGo ("case " <> hash <> ":")) <> bodyPart
+              )
+              StmtEmpty
+              arms
+            switchBlock =
+              StmtLeaf (rawGo ("if " <> scrutinee <> ".Type == 9 {"))
+                <> StmtLeaf (rawGo ("switch " <> scrutinee <> ".IntVal {"))
+                <> caseStmts
+                <> StmtLeaf (rawGo "} }")
+            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
+            keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+          in
+            { stmts: declTmp <> keepTmp <> switchBlock <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+        Nothing ->
+          let
+            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
+            keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+          in
+            { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+
+areComplementaryConds :: GoExpr -> GoExpr -> Boolean
+areComplementaryConds c1 c2 = case c1, c2 of
+  GoPrefixOp "!" a, b -> isPureSimpleCond a && a == b
+  a, GoPrefixOp "!" b -> isPureSimpleCond a && a == b
+  GoBinOp "==" a (GoRaw { text: "true" }), GoBinOp "==" b (GoRaw { text: "false" }) -> isPureSimpleCond a && a == b
+  GoBinOp "==" a (GoRaw { text: "false" }), GoBinOp "==" b (GoRaw { text: "true" }) -> isPureSimpleCond a && a == b
+  GoBinOp "!=" a (GoRaw { text: "true" }), b -> isPureSimpleCond a && a == b
+  a, GoBinOp "!=" b (GoRaw { text: "true" }) -> isPureSimpleCond a && a == b
+  GoBinOp "==" a (GoRaw { text: "false" }), b -> isPureSimpleCond a && a == b
+  a, GoBinOp "==" b (GoRaw { text: "false" }) -> isPureSimpleCond a && a == b
+  GoBinOp "==" a1 b1, GoBinOp "!=" a2 b2 -> isPureSimpleCond a1 && isPureSimpleCond b1 && a1 == a2 && b1 == b2
+  GoBinOp "!=" a1 b1, GoBinOp "==" a2 b2 -> isPureSimpleCond a1 && isPureSimpleCond b1 && a1 == a2 && b1 == b2
+  GoRaw r1, GoRaw r2 -> isComplementaryRaw r1.text r2.text
+  _, _ -> false
+  where
+  isPureSimpleCond = case _ of
+    GoVar _ -> true
+    GoRef _ -> true
+    GoInt _ -> true
+    GoString _ -> true
+    GoSelector e _ -> isPureSimpleCond e
+    GoStructAccess e _ -> isPureSimpleCond e
+    GoRecordAccess e _ -> isPureSimpleCond e
+    GoRecordFieldAccess e _ -> isPureSimpleCond e
+    GoRaw r -> not (String.contains (Pattern " ") r.text) && not (String.contains (Pattern "(") r.text)
+    _ -> false
+
+  isSimpleAtom s =
+    String.length s > 0
+      && not (String.contains (Pattern " ") s)
+      && not (String.contains (Pattern "(") s)
+
+  isComplementaryRaw t1 t2 =
+    let
+      negMatch a b =
+        (a == "(!" <> b <> ")" || a == "!" <> b) && isSimpleAtom b
+      nilCheck a =
+        case String.stripPrefix (Pattern "(") a >>= String.stripSuffix (Pattern " == nil)") of
+          Just x | isSimpleAtom x -> Just { var: x, eq: true }
+          _ -> case String.stripPrefix (Pattern "(") a >>= String.stripSuffix (Pattern " != nil)") of
+            Just x | isSimpleAtom x -> Just { var: x, eq: false }
+            _ -> Nothing
+    in
+      negMatch t1 t2
+        || negMatch t2 t1
+        || case nilCheck t1, nilCheck t2 of
+          Just a, Just b -> a.var == b.var && a.eq /= b.eq
+          _, _ -> false
 
 -- PureScript ADTs are immutable: when a branch tests `OpIsTag C v` and returns
 -- `C (v.0) (v.1) ... (v.k-1)`, returning `v` directly is 100% equivalent with zero allocation.
@@ -269,12 +376,13 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
       Map.member ("$gopursBoundThunk$" <> key) bound
         || Map.member ("$gopursStatelessThunk$" <> key) bound
     resolve key =
-      if hasThunkBinding key || Map.member key moduleFunctions || Map.member key context.liftedLocals then Nothing
+      if hasThunkBinding key || Map.member key moduleFunctions || Map.member key context.liftedLocals || Map.member key context.inlineLoops then Nothing
       else case Map.lookup key bound of
         Just binding
           | isConcreteGoType binding.goType
           , not (Map.member binding.name moduleFunctions)
-          , not (Map.member binding.name context.liftedLocals) ->
+          , not (Map.member binding.name context.liftedLocals)
+          , not (Map.member binding.name context.inlineLoops) ->
               Just { key, binding }
         _ -> Nothing
     resolved = Array.mapMaybe resolve keys
@@ -294,6 +402,7 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
           { bound = coldBound
           , moduleFunctions = coldModuleFunctions
           , liftedLocals = Map.empty
+          , inlineLoops = Map.empty
           , depth = 0
           , tcoIdent = Nothing
           , loopCtx = []
