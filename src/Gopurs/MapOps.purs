@@ -26,7 +26,7 @@ import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoSymbol (generated)
 import Gopurs.Printer (printGoExpr)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -1390,7 +1390,7 @@ emitIsEmpty translate context@{ codegenStateRef, modNameStr } nextId fn args = d
 
 -- ---- 5. Data.Map.Internal.foldableMap.foldl / Data.Set.foldableSet.foldl / Data.Map.Internal.foldableWithIndexMap.foldlWithIndex ----
 
-data MapFoldKind = FoldMapValues | FoldSetKeys | FoldMapWithKey
+data MapFoldKind = FoldMapValues | FoldSetKeys | FoldMapWithKey | FoldMapImpl
 
 extractSetToList :: TcoExpr -> Maybe TcoExpr
 extractSetToList expr =
@@ -1424,7 +1424,7 @@ extractSetToList expr =
       _ -> Nothing
 
 emitFoldl :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emitFoldl translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+emitFoldl translate context nextId fn args = do
   { foldKind, stepArg, initArg, mapArg } <- case unwrapTcoExpr fn, args of
     Accessor dict (GetProp "foldl"), [ step, init, m ]
       | named "Data.Map.Internal" "foldableMap" dict ->
@@ -1448,73 +1448,111 @@ emitFoldl translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     _, [ dict, step, init, m ]
       | namedPrefix "Data.FoldableWithIndex" "foldlWithIndex" fn && named "Data.Map.Internal" "foldableWithIndexMap" dict ->
         Just { foldKind: FoldMapWithKey, stepArg: step, initArg: init, mapArg: m }
+    _, [ step, init, m ]
+      | named "Data.Map.Internal" "foldlImpl" fn ->
+        Just { foldKind: FoldMapImpl, stepArg: step, initArg: init, mapArg: m }
     _, _ -> Nothing
   case foldKind of
     FoldMapWithKey -> emitFoldlWithKey translate context nextId stepArg initArg mapArg
+    FoldMapImpl -> do
+      { args: params, body } <- case unwrapTcoExpr stepArg of
+        Abs p b -> Just (collectCurriedAbs p b)
+        _ -> Nothing
+      case NEA.toArray params of
+        [ accP, kP@(Tuple _ kLvl), vP ] ->
+          if tcoMentionsLevel kLvl body then
+            emitFoldlWithKeyParts translate context nextId { kParam: kP, lets: [], accParam: accP, vParam: vP, body } initArg mapArg
+          else
+            emitFoldl2 translate context nextId FoldMapValues accP vP body stepArg initArg mapArg
+        _ -> Nothing
     _ -> do
       { args: params, body } <- case unwrapTcoExpr stepArg of
         Abs p b -> Just (collectCurriedAbs p b)
         _ -> Nothing
-      let
-        Tuple intHelper valHelper = case foldKind of
-          FoldSetKeys -> Tuple "OrdMapFoldlKeysInt" "OrdMapFoldlKeysVal"
-          _ -> Tuple "OrdMapFoldlInt" "OrdMapFoldlVal"
       case NEA.toArray params of
-        [ Tuple mbAccIdent accLvl, Tuple mbValIdent valLvl ] -> do
-          let
-            rInit = translate (childContext context Nothing) nextId initArg
-            rMap = translate (childContext context Nothing) rInit.nextId mapArg
-            mBox = boxGoExpr codegenStateRef modNameStr rMap.expr rMap.exprType
-            suffix = show rMap.nextId
-            accId = localId mbAccIdent accLvl
-            valId = localId mbValIdent valLvl
-            accVar = "mapFold_acc_" <> suffix
-            valVar = "mapFold_val_" <> suffix
-          if rInit.exprType == TypeInt64 then do
-            let
-              isIntSet = case foldKind of
-                FoldSetKeys -> case getExprType mapArg of
-                  ADT _ _ [ Int, _ ] -> true
-                  ADT _ _ [ Int ] -> true
-                  _ -> case extractFuncType stepArg of
-                    Just { fArgs: [ _, Int ] } -> true
-                    _ -> false
-                _ -> false
-              Tuple helperFn valGoTy = if isIntSet
-                then Tuple "OrdMapFoldlIntKeys" TypeInt64
-                else Tuple intHelper TypeValue
-              bodyCtx = (childContext context (Just Int))
-                { bound = Map.insert valId { name: valVar, goType: valGoTy }
-                    (Map.insert accId { name: accVar, goType: TypeInt64 } context.bound)
-                }
-              rBody = translate bodyCtx (rMap.nextId + 1) body
-              bodyInt = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeInt64
-              cb = GoFuncBlock [ Tuple accVar TypeInt64, Tuple valVar valGoTy ]
-                (flattenStmts rBody.stmts <> [ GoReturn bodyInt ]) TypeInt64
-            pure
-              { stmts: rInit.stmts <> rMap.stmts
-              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") helperFn) [ mBox, rInit.expr, cb ]
-              , exprType: TypeInt64
-              , nextId: rBody.nextId
-              }
-          else do
-            let
-              initBox = boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType
-              bodyCtx = (childContext context Nothing)
-                { bound = Map.insert valId { name: valVar, goType: TypeValue }
-                    (Map.insert accId { name: accVar, goType: TypeValue } context.bound)
-                }
-              rBody = translate bodyCtx (rMap.nextId + 1) body
-              bodyBox = boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
-              cb = GoFuncBlock [ Tuple accVar TypeValue, Tuple valVar TypeValue ]
-                (flattenStmts rBody.stmts <> [ GoReturn bodyBox ]) TypeValue
-            pure
-              { stmts: rInit.stmts <> rMap.stmts
-              , expr: GoCall (GoSelector (GoVar "gopurs_runtime") valHelper) [ mBox, initBox, cb ]
-              , exprType: TypeValue
-              , nextId: rBody.nextId
-              }
+        [ accP, valP ] -> emitFoldl2 translate context nextId foldKind accP valP body stepArg initArg mapArg
         _ -> Nothing
+
+tcoMentionsLevel :: Level -> TcoExpr -> Boolean
+tcoMentionsLevel target (TcoExpr _ syn) = case syn of
+  Local _ lvl -> lvl == target
+  Abs refs body -> not (Foldable.any (\(Tuple _ l) -> l == target) refs) && tcoMentionsLevel target body
+  UncurriedAbs refs body -> not (Foldable.any (\(Tuple _ l) -> l == target) refs) && tcoMentionsLevel target body
+  UncurriedEffectAbs refs body -> not (Foldable.any (\(Tuple _ l) -> l == target) refs) && tcoMentionsLevel target body
+  Let _ lvl val body -> tcoMentionsLevel target val || (lvl /= target && tcoMentionsLevel target body)
+  EffectBind _ lvl val body -> tcoMentionsLevel target val || (lvl /= target && tcoMentionsLevel target body)
+  LetRec lvl binds body -> lvl /= target && (Foldable.any (\(Tuple _ v) -> tcoMentionsLevel target v) binds || tcoMentionsLevel target body)
+  _ -> Foldable.any (tcoMentionsLevel target) syn
+
+emitFoldl2
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> MapFoldKind
+  -> Tuple (Maybe Ident) Level
+  -> Tuple (Maybe Ident) Level
+  -> TcoExpr
+  -> TcoExpr
+  -> TcoExpr
+  -> TcoExpr
+  -> Maybe ExprResult
+emitFoldl2 translate context@{ codegenStateRef, modNameStr } nextId foldKind (Tuple mbAccIdent accLvl) (Tuple mbValIdent valLvl) body stepArg initArg mapArg = do
+  let
+    Tuple intHelper valHelper = case foldKind of
+      FoldSetKeys -> Tuple "OrdMapFoldlKeysInt" "OrdMapFoldlKeysVal"
+      _ -> Tuple "OrdMapFoldlInt" "OrdMapFoldlVal"
+    rInit = translate (childContext context Nothing) nextId initArg
+    rMap = translate (childContext context Nothing) rInit.nextId mapArg
+    mBox = boxGoExpr codegenStateRef modNameStr rMap.expr rMap.exprType
+    suffix = show rMap.nextId
+    accId = localId mbAccIdent accLvl
+    valId = localId mbValIdent valLvl
+    accVar = "mapFold_acc_" <> suffix
+    valVar = "mapFold_val_" <> suffix
+  if rInit.exprType == TypeInt64 then do
+    let
+      isIntSet = case foldKind of
+        FoldSetKeys -> case getExprType mapArg of
+          ADT _ _ [ Int, _ ] -> true
+          ADT _ _ [ Int ] -> true
+          _ -> case extractFuncType stepArg of
+            Just { fArgs: [ _, Int ] } -> true
+            _ -> false
+        _ -> false
+      Tuple helperFn valGoTy = if isIntSet
+        then Tuple "OrdMapFoldlIntKeys" TypeInt64
+        else Tuple intHelper TypeValue
+      bodyCtx = (childContext context (Just Int))
+        { bound = Map.insert valId { name: valVar, goType: valGoTy }
+            (Map.insert accId { name: accVar, goType: TypeInt64 } context.bound)
+        }
+      rBody = translate bodyCtx (rMap.nextId + 1) body
+      bodyInt = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType TypeInt64
+      cb = GoFuncBlock [ Tuple accVar TypeInt64, Tuple valVar valGoTy ]
+        (flattenStmts rBody.stmts <> [ GoReturn bodyInt ]) TypeInt64
+    pure
+      { stmts: rInit.stmts <> rMap.stmts
+      , expr: GoCall (GoSelector (GoVar "gopurs_runtime") helperFn) [ mBox, rInit.expr, cb ]
+      , exprType: TypeInt64
+      , nextId: rBody.nextId
+      }
+  else do
+    let
+      initBox = boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType
+      bodyCtx = (childContext context Nothing)
+        { bound = Map.insert valId { name: valVar, goType: TypeValue }
+            (Map.insert accId { name: accVar, goType: TypeValue } context.bound)
+        }
+      rBody = translate bodyCtx (rMap.nextId + 1) body
+      bodyBox = boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
+      cb = GoFuncBlock [ Tuple accVar TypeValue, Tuple valVar TypeValue ]
+        (flattenStmts rBody.stmts <> [ GoReturn bodyBox ]) TypeValue
+    pure
+      { stmts: rInit.stmts <> rMap.stmts
+      , expr: GoCall (GoSelector (GoVar "gopurs_runtime") valHelper) [ mBox, initBox, cb ]
+      , exprType: TypeValue
+      , nextId: rBody.nextId
+      }
 
 type FoldWithKeyParts =
   { kParam :: Tuple (Maybe Ident) Level
@@ -1547,8 +1585,12 @@ extractFoldlWithIndexStep stepArg = case unwrapTcoExpr stepArg of
   _ -> Nothing
 
 emitFoldlWithKey :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> TcoExpr -> Maybe ExprResult
-emitFoldlWithKey translate context@{ codegenStateRef, modNameStr } nextId stepArg initArg mapArg = do
+emitFoldlWithKey translate context nextId stepArg initArg mapArg = do
   parts <- extractFoldlWithIndexStep stepArg
+  emitFoldlWithKeyParts translate context nextId parts initArg mapArg
+
+emitFoldlWithKeyParts :: TranslateExpr -> ExprContext -> Int -> FoldWithKeyParts -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitFoldlWithKeyParts translate context@{ codegenStateRef, modNameStr } nextId parts initArg mapArg = do
   let
     rInit = translate (childContext context Nothing) nextId initArg
     rMap = translate (childContext context Nothing) rInit.nextId mapArg

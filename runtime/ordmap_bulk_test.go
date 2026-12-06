@@ -733,3 +733,96 @@ func TestOrdMapIntTxDenseAndFlat(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestOrdStrOAMapAoSContracts(t *testing.T) {
+	keys := []string{
+		"", "a", "ab", "abc", "abcd", "abcde", "abcdef", "abcdefg", "abcdefgh",
+		"abcdefghi", "prefix_00000001", "prefix_00000002", "prefix_00000010",
+		"a\x00a", "a\x00b", "a\x00", "sym_0", "sym_1", "sym_10", "sym_2",
+		"very_long_key_exceeding_sixteen_bytes_1", "very_long_key_exceeding_sixteen_bytes_2",
+	}
+	// Build via OrdMapBeginStrCap + UnionWithStr over small leaf valRoot maps and check exact sums & order.
+	tx := OrdMapBeginStrCap(OrdMapEmptyVal, 512, true)
+	addFn := func(a, b Value) Value { return Int(a.IntVal + b.IntVal) }
+	for round := 0; round < 3; round++ {
+		for i, k := range keys {
+			leaf := OrdMapSingletonVal(Str(k), Int(int64(i+1)))
+			if i+1 < len(keys) {
+				leaf = OrdMapInsertStr(keys[i+1], Int(10), leaf)
+			}
+			tx.UnionWithStr(leaf, addFn)
+		}
+	}
+	// Delete + re-insert + grow past tombstone threshold
+	tx.Delete("abcde")
+	if _, ok := tx.Lookup("abcde"); ok {
+		t.Fatal("deleted key abcde still present")
+	}
+	tx.Insert("abcde", Int(777))
+	for i := 0; i < 60; i++ {
+		tx.Insert("extra_"+rtItoa(int64(i)), Int(int64(i)))
+	}
+	m := tx.Finish()
+	if v, ok := OrdMapLookupStr("abcde", m); !ok || v.IntVal != 777 {
+		t.Fatalf("re-inserted abcde = (%v,%v), want 777", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("a\x00a", m); !ok || v.IntVal == 0 {
+		t.Fatalf("NUL key a\\x00a missing: %v,%v", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("a\x00b", m); !ok || v.IntVal == 0 {
+		t.Fatalf("NUL key a\\x00b missing: %v,%v", v, ok)
+	}
+
+	// Verify strictly ascending lexicographic order under concurrent ensureSorted (-race check)
+	var wg sync.WaitGroup
+	for g := 0; g < 6; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			prev := ""
+			first := true
+			count := OrdMapFoldlWithKeyStrInt(m, 0, func(k string, acc int64, _ Value) int64 {
+				if !first && !(prev < k) {
+					t.Errorf("unsorted keys: %q >= %q", prev, k)
+				}
+				prev = k
+				first = false
+				return acc + 1
+			})
+			if int(count) != AsOrdMap(m).size {
+				t.Errorf("fold count=%d, want %d", count, AsOrdMap(m).size)
+			}
+		}()
+	}
+	wg.Wait()
+
+	// Intersection, Difference, FilterWithKeyStr
+	other := OrdMapFromPairsStrWith(3, func(i int) (string, Value) {
+		switch i {
+		case 0:
+			return "abcde", Int(100)
+		case 1:
+			return "a\x00b", Int(5)
+		default:
+			return "only_in_other", Int(9)
+		}
+	}, nil)
+	inter := OrdMapIntersectionWithStr(m, other, addFn)
+	if AsOrdMap(inter).size != 2 {
+		t.Fatalf("intersection size=%d, want 2", AsOrdMap(inter).size)
+	}
+	if v, ok := OrdMapLookupStr("abcde", inter); !ok || v.IntVal != 877 {
+		t.Fatalf("intersection abcde=%v,%v want 877", v, ok)
+	}
+	diff := OrdMapDifferenceStr(other, m)
+	if AsOrdMap(diff).size != 1 {
+		t.Fatalf("difference size=%d, want 1", AsOrdMap(diff).size)
+	}
+	if v, ok := OrdMapLookupStr("only_in_other", diff); !ok || v.IntVal != 9 {
+		t.Fatalf("difference only_in_other=%v,%v want 9", v, ok)
+	}
+	filt := OrdMapFilterWithKeyStr(inter, func(k string, _ Value) bool { return k == "abcde" })
+	if AsOrdMap(filt).size != 1 {
+		t.Fatalf("filter size=%d, want 1", AsOrdMap(filt).size)
+	}
+}

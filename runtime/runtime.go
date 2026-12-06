@@ -7609,15 +7609,28 @@ type ordIntFlat struct {
 func ordStrHash32(s string) uint32 {
 	n := len(s)
 	h := uint64(0x9e3779b97f4a7c15) ^ uint64(n)
-	i := 0
-	for i+4 <= n {
-		w := uint64(s[i]) | uint64(s[i+1])<<8 | uint64(s[i+2])<<16 | uint64(s[i+3])<<24
-		h = (h ^ w) * 0x100000001b3
-		i += 4
+	if n > 0 {
+		b := unsafe.Slice(unsafe.StringData(s), n)
+		if n <= 8 {
+			if n >= 4 {
+				w := uint64(binary.LittleEndian.Uint32(b)) | uint64(binary.LittleEndian.Uint32(b[n-4:]))<<32
+				h = (h ^ w) * 0x9e3779b185ebca87
+			} else {
+				w := uint64(b[0]) | uint64(b[n>>1])<<8 | uint64(b[n-1])<<16
+				h = (h ^ w) * 0x9e3779b185ebca87
+			}
+		} else {
+			i := 0
+			for ; i+8 <= n; i += 8 {
+				h = (h ^ binary.LittleEndian.Uint64(b[i:])) * 0x9e3779b185ebca87
+			}
+			if i < n {
+				h = (h ^ binary.LittleEndian.Uint64(b[n-8:])) * 0x9e3779b185ebca87
+			}
+		}
 	}
-	for ; i < n; i++ {
-		h = (h ^ uint64(s[i])) * 0x100000001b3
-	}
+	h ^= h >> 33
+	h *= 0xff51afd7ed558ccd
 	h ^= h >> 33
 	r := uint32(h)
 	if r == 0 {
@@ -7628,13 +7641,28 @@ func ordStrHash32(s string) uint32 {
 
 func ordStrPrefix8(s string) uint64 {
 	n := len(s)
+	if n == 0 {
+		return 0
+	}
+	b := unsafe.Slice(unsafe.StringData(s), n)
 	if n >= 8 {
-		return uint64(s[0])<<56 | uint64(s[1])<<48 | uint64(s[2])<<40 | uint64(s[3])<<32 |
-			uint64(s[4])<<24 | uint64(s[5])<<16 | uint64(s[6])<<8 | uint64(s[7])
+		return binary.BigEndian.Uint64(b)
+	}
+	if n >= 4 {
+		p := uint64(binary.BigEndian.Uint32(b)) << 32
+		if n >= 6 {
+			p |= uint64(binary.BigEndian.Uint16(b[4:])) << 16
+			if n == 7 {
+				p |= uint64(b[6]) << 8
+			}
+		} else if n == 5 {
+			p |= uint64(b[4]) << 24
+		}
+		return p
 	}
 	var p uint64
 	for i := 0; i < n; i++ {
-		p |= uint64(s[i]) << uint(56-i*8)
+		p |= uint64(b[i]) << uint(56-i*8)
 	}
 	return p
 }
@@ -7658,13 +7686,20 @@ func ordPow2Slots(capHint int) int {
 	return sz
 }
 
-// Compact SoA Open-Addressed IndexMap for String keys (immutable once published;
-// hashes[i] == 0 marks a deleted tombstone). Lazy sortedIdx is race-safe via sync.Once.
+// Compact AoS Open-Addressed IndexMap for String keys (immutable once published;
+// entries[i].hash == 0 marks a deleted tombstone). Each slot packs
+// (uint64(hash)<<32 | uint64(entryIdx+1)) so hash mismatches avoid touching
+// entries, while hits read key and val in a single cache line.
+// Lazy sortedIdx is race-safe via sync.Once.
+type ordStrEntry struct {
+	hash uint32
+	key  string
+	val  Value
+}
+
 type ordStrOAMap struct {
-	hashes     []uint32
-	keys       []string
-	vals       []Value
-	slots      []uint32 // 0 = empty, >0 = index+1 into hashes/keys/vals
+	entries    []ordStrEntry
+	slots      []uint64 // 0 = empty, else (uint64(hash)<<32 | uint64(idx+1))
 	mask       uint32
 	size       int
 	sortedOnce sync.Once
@@ -7677,22 +7712,38 @@ func newOrdStrOAMap(capHint int) *ordStrOAMap {
 	}
 	sz := ordPow2Slots(capHint)
 	return &ordStrOAMap{
-		hashes: make([]uint32, 0, capHint),
-		keys:   make([]string, 0, capHint),
-		vals:   make([]Value, 0, capHint),
-		slots:  make([]uint32, sz),
-		mask:   uint32(sz - 1),
+		entries: make([]ordStrEntry, 0, capHint),
+		slots:   make([]uint64, sz),
+		mask:    uint32(sz - 1),
+	}
+}
+
+func ordStrBuildFromEntries(entries []ordStrEntry) *ordStrOAMap {
+	sz := ordPow2Slots(len(entries))
+	slots := make([]uint64, sz)
+	mask := uint32(sz - 1)
+	for i := range entries {
+		h := entries[i].hash
+		idx := h & mask
+		for slots[idx] != 0 {
+			idx = (idx + 1) & mask
+		}
+		slots[idx] = uint64(h)<<32 | uint64(i+1)
+	}
+	return &ordStrOAMap{
+		entries: entries,
+		slots:   slots,
+		mask:    mask,
+		size:    len(entries),
 	}
 }
 
 func (m *ordStrOAMap) clone() *ordStrOAMap {
 	return &ordStrOAMap{
-		hashes: append([]uint32(nil), m.hashes...),
-		keys:   append([]string(nil), m.keys...),
-		vals:   append([]Value(nil), m.vals...),
-		slots:  append([]uint32(nil), m.slots...),
-		mask:   m.mask,
-		size:   m.size,
+		entries: append([]ordStrEntry(nil), m.entries...),
+		slots:   append([]uint64(nil), m.slots...),
+		mask:    m.mask,
+		size:    m.size,
 	}
 }
 
@@ -7705,29 +7756,24 @@ func (m *ordStrOAMap) grow() {
 		}
 	}
 	// Compact tombstones while reindexing.
-	if m.size < len(m.hashes) {
-		nh := make([]uint32, 0, m.size+8)
-		nk := make([]string, 0, m.size+8)
-		nv := make([]Value, 0, m.size+8)
-		for i, h := range m.hashes {
-			if h != 0 {
-				nh = append(nh, h)
-				nk = append(nk, m.keys[i])
-				nv = append(nv, m.vals[i])
+	if m.size < len(m.entries) {
+		ne := make([]ordStrEntry, 0, m.size+8)
+		for i := range m.entries {
+			if m.entries[i].hash != 0 {
+				ne = append(ne, m.entries[i])
 			}
 		}
-		m.hashes = nh
-		m.keys = nk
-		m.vals = nv
+		m.entries = ne
 	}
-	slots := make([]uint32, nsz)
+	slots := make([]uint64, nsz)
 	mask := uint32(nsz - 1)
-	for i, h := range m.hashes {
+	for i := range m.entries {
+		h := m.entries[i].hash
 		idx := h & mask
 		for slots[idx] != 0 {
 			idx = (idx + 1) & mask
 		}
-		slots[idx] = uint32(i + 1)
+		slots[idx] = uint64(h)<<32 | uint64(i+1)
 	}
 	m.slots = slots
 	m.mask = mask
@@ -7735,73 +7781,135 @@ func (m *ordStrOAMap) grow() {
 
 func (m *ordStrOAMap) lookup(k string) (Value, bool) {
 	h := ordStrHash32(k)
-	idx := h & m.mask
+	htag := uint64(h) << 32
+	slots := m.slots
+	mask := m.mask
+	entries := m.entries
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			return Value{}, false
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.keys[ei] == k {
-			return m.vals[ei], true
+		if (sl & 0xffffffff00000000) == htag {
+			e := &entries[uint32(sl)-1]
+			if e.key == k {
+				return e.val, true
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordStrOAMap) putRaw(k string, v Value, h uint32) {
-	if len(m.hashes)*2 >= len(m.slots) {
-		m.grow()
-	}
-	idx := h & m.mask
+	htag := uint64(h) << 32
+	slots := m.slots
+	mask := m.mask
+	entries := m.entries
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
-			m.hashes = append(m.hashes, h)
-			m.keys = append(m.keys, k)
-			m.vals = append(m.vals, v)
-			m.slots[idx] = uint32(len(m.hashes))
+			if len(entries)*2 >= len(slots) {
+				m.grow()
+				slots = m.slots
+				mask = m.mask
+				entries = m.entries
+				idx = h & mask
+				for slots[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+			}
+			m.entries = append(entries, ordStrEntry{hash: h, key: k, val: v})
+			slots[idx] = htag | uint64(len(m.entries))
 			m.size++
 			return
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.keys[ei] == k {
-			m.vals[ei] = v
-			return
+		if (sl & 0xffffffff00000000) == htag {
+			e := &entries[uint32(sl)-1]
+			if e.key == k {
+				if e.val.UnsafePtr == nil && v.UnsafePtr == nil {
+					e.val.Type = v.Type
+					e.val.IntVal = v.IntVal
+				} else {
+					e.val = v
+				}
+				return
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordStrOAMap) putCombine(k string, v Value, h uint32, combine func(Value, Value) Value, newFirst bool) {
-	if len(m.hashes)*2 >= len(m.slots) {
-		m.grow()
-	}
-	idx := h & m.mask
+	htag := uint64(h) << 32
+	slots := m.slots
+	mask := m.mask
+	entries := m.entries
+	kn := len(k)
+	kp := unsafe.StringData(k)
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
-			m.hashes = append(m.hashes, h)
-			m.keys = append(m.keys, k)
-			m.vals = append(m.vals, v)
-			m.slots[idx] = uint32(len(m.hashes))
+			if len(entries)*2 >= len(slots) {
+				m.grow()
+				slots = m.slots
+				mask = m.mask
+				entries = m.entries
+				idx = h & mask
+				for slots[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+			}
+			m.entries = append(entries, ordStrEntry{hash: h, key: k, val: v})
+			slots[idx] = htag | uint64(len(m.entries))
 			m.size++
 			return
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.keys[ei] == k {
-			if combine == nil {
-				if newFirst {
-					m.vals[ei] = v
+		if (sl & 0xffffffff00000000) == htag {
+			e := &entries[uint32(sl)-1]
+			ek := e.key
+			eq := len(ek) == kn
+			if eq && kn > 0 {
+				ep := unsafe.StringData(ek)
+				if ep != kp {
+					if kn <= 8 {
+						ba := unsafe.Slice(ep, kn)
+						bb := unsafe.Slice(kp, kn)
+						if kn >= 4 {
+							eq = binary.LittleEndian.Uint32(ba) == binary.LittleEndian.Uint32(bb) &&
+								binary.LittleEndian.Uint32(ba[kn-4:]) == binary.LittleEndian.Uint32(bb[kn-4:])
+						} else {
+							eq = ba[0] == bb[0] && ba[kn>>1] == bb[kn>>1] && ba[kn-1] == bb[kn-1]
+						}
+					} else {
+						eq = ek == k
+					}
 				}
-			} else if newFirst {
-				m.vals[ei] = combine(v, m.vals[ei])
-			} else {
-				m.vals[ei] = combine(m.vals[ei], v)
 			}
-			return
+			if eq {
+				var nv Value
+				if combine == nil {
+					if !newFirst {
+						return
+					}
+					nv = v
+				} else if newFirst {
+					nv = combine(v, e.val)
+				} else {
+					nv = combine(e.val, v)
+				}
+				if e.val.UnsafePtr == nil && nv.UnsafePtr == nil {
+					e.val.Type = nv.Type
+					e.val.IntVal = nv.IntVal
+				} else {
+					e.val = nv
+				}
+				return
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
@@ -7810,52 +7918,116 @@ func (m *ordStrOAMap) deleteKey(k string) bool {
 		return false
 	}
 	h := ordStrHash32(k)
-	idx := h & m.mask
+	htag := uint64(h) << 32
+	slots := m.slots
+	mask := m.mask
+	entries := m.entries
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			return false
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.keys[ei] == k {
-			m.hashes[ei] = 0
-			m.vals[ei] = Value{}
-			m.size--
-			return true
+		if (sl & 0xffffffff00000000) == htag {
+			e := &entries[uint32(sl)-1]
+			if e.key == k {
+				e.hash = 0
+				e.val = Value{}
+				slots[idx] = uint64(uint32(sl)) // clear high hash tag so deleted slot never matches htag
+				m.size--
+				return true
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
+	}
+}
+
+type ordStrPKey struct {
+	p uint64
+	i uint32
+}
+
+func ordStrSortPKeys(pks []ordStrPKey, entries []ordStrEntry, depth int) {
+	for len(pks) > 16 {
+		if depth <= 0 {
+			slices.SortFunc(pks, func(a, b ordStrPKey) int {
+				if a.p < b.p {
+					return -1
+				}
+				if a.p > b.p {
+					return 1
+				}
+				ka, kb := entries[a.i].key, entries[b.i].key
+				if ka < kb {
+					return -1
+				}
+				if ka > kb {
+					return 1
+				}
+				return 0
+			})
+			return
+		}
+		depth--
+		mid := len(pks) >> 1
+		last := len(pks) - 1
+		if pks[mid].p < pks[0].p {
+			pks[0], pks[mid] = pks[mid], pks[0]
+		}
+		if pks[last].p < pks[0].p {
+			pks[0], pks[last] = pks[last], pks[0]
+		}
+		if pks[last].p < pks[mid].p {
+			pks[mid], pks[last] = pks[last], pks[mid]
+		}
+		piv := pks[mid]
+		pivKey := entries[piv.i].key
+		i, j := 0, last
+		for {
+			for pks[i].p < piv.p || (pks[i].p == piv.p && entries[pks[i].i].key < pivKey) {
+				i++
+			}
+			for piv.p < pks[j].p || (piv.p == pks[j].p && pivKey < entries[pks[j].i].key) {
+				j--
+			}
+			if i >= j {
+				break
+			}
+			pks[i], pks[j] = pks[j], pks[i]
+			i++
+			j--
+		}
+		left := pks[:j+1]
+		right := pks[j+1:]
+		if len(left) < len(right) {
+			ordStrSortPKeys(left, entries, depth)
+			pks = right
+		} else {
+			ordStrSortPKeys(right, entries, depth)
+			pks = left
+		}
+	}
+	for i := 1; i < len(pks); i++ {
+		cur := pks[i]
+		j := i - 1
+		for j >= 0 && (cur.p < pks[j].p || (cur.p == pks[j].p && entries[cur.i].key < entries[pks[j].i].key)) {
+			pks[j+1] = pks[j]
+			j--
+		}
+		pks[j+1] = cur
 	}
 }
 
 func (m *ordStrOAMap) ensureSorted() []uint32 {
 	m.sortedOnce.Do(func() {
-		type pkey struct {
-			p uint64
-			i uint32
-		}
-		pks := make([]pkey, 0, m.size)
-		for i, h := range m.hashes {
-			if h != 0 {
-				pks = append(pks, pkey{p: ordStrPrefix8(m.keys[i]), i: uint32(i)})
+		entries := m.entries
+		pks := make([]ordStrPKey, 0, m.size)
+		for i := range entries {
+			if entries[i].hash != 0 {
+				pks = append(pks, ordStrPKey{p: ordStrPrefix8(entries[i].key), i: uint32(i)})
 			}
 		}
-		keys := m.keys
-		slices.SortFunc(pks, func(a, b pkey) int {
-			if a.p < b.p {
-				return -1
-			}
-			if a.p > b.p {
-				return 1
-			}
-			ka, kb := keys[a.i], keys[b.i]
-			if ka < kb {
-				return -1
-			}
-			if ka > kb {
-				return 1
-			}
-			return 0
-		})
+		ordStrSortPKeys(pks, entries, 2*bits.Len(uint(len(pks))+1))
 		idx := make([]uint32, len(pks))
 		for i, pk := range pks {
 			idx[i] = pk.i
@@ -10027,6 +10199,9 @@ func OrdMapBeginStr(m Value) OrdMapStrTx {
 func OrdMapBeginStrCap(m Value, capHint int, take bool) OrdMapStrTx {
 	om := AsOrdMap(m)
 	if om.size == 0 {
+		if capHint > 256 {
+			capHint = 256
+		}
 		return OrdMapStrTx{oa: newOrdStrOAMap(capHint)}
 	}
 	if om.strOA != nil {
@@ -10123,51 +10298,97 @@ func (b *OrdMapStrTx) Finish() Value {
 	return OrdMapVal(&OrdMap{valRoot: b.root, size: b.size})
 }
 
+func ordValStrKey(v Value) string {
+	if v.Type == TypeString && v.UnsafePtr != nil {
+		return unsafe.String((*byte)(v.UnsafePtr), int(v.IntVal))
+	}
+	return v.StrVal()
+}
+
+func (m *ordStrOAMap) putValNodeCombine(n *ordValNode, combine func(Value, Value) Value) {
+	cnt := int(n.n)
+	if n.leaf {
+		for i := 0; i < cnt; i++ {
+			it := &n.items[i]
+			k := ordValStrKey(it.Key)
+			m.putCombine(k, it.Val, ordStrHash32(k), combine, false)
+		}
+		return
+	}
+	for i := 0; i < cnt; i++ {
+		m.putValNodeCombine(n.children[i], combine)
+		it := &n.items[i]
+		k := ordValStrKey(it.Key)
+		m.putCombine(k, it.Val, ordStrHash32(k), combine, false)
+	}
+	m.putValNodeCombine(n.children[cnt], combine)
+}
+
 func (b *OrdMapStrTx) UnionStr(otherVal Value) {
-	other := AsOrdMap(otherVal)
+	if otherVal.Type != TypeOrdMap || otherVal.UnsafePtr == nil {
+		return
+	}
+	other := (*OrdMap)(otherVal.UnsafePtr)
 	if other.size == 0 {
 		return
 	}
-	if b.oa != nil {
+	if oa := b.oa; oa != nil {
+		if vr := other.valRoot; vr != nil && vr.leaf {
+			cnt := int(vr.n)
+			for i := 0; i < cnt; i++ {
+				it := &vr.items[i]
+				k := ordValStrKey(it.Key)
+				oa.putCombine(k, it.Val, ordStrHash32(k), nil, false)
+			}
+			b.size = oa.size
+			return
+		}
 		if other.strOA != nil {
-			oa := other.strOA
-			for i, h := range oa.hashes {
-				if h != 0 {
-					b.oa.putCombine(oa.keys[i], oa.vals[i], h, nil, false)
+			entries := other.strOA.entries
+			for i := range entries {
+				if h := entries[i].hash; h != 0 {
+					oa.putCombine(entries[i].key, entries[i].val, h, nil, false)
 				}
 			}
 		} else if other.valRoot != nil {
-			visitOrdValNode(other.valRoot, func(it OrdMapItem) {
-				k := it.Key.StrVal()
-				b.oa.putCombine(k, it.Val, ordStrHash32(k), nil, false)
-			})
+			oa.putValNodeCombine(other.valRoot, nil)
 		}
-		b.size = b.oa.size
+		b.size = oa.size
 		return
 	}
 	b.root, b.size = ordValRootInsertOrdMapStr(b.root, b.size, other, nil, false, false, b.tx)
 }
 
 func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Value) {
-	other := AsOrdMap(otherVal)
+	if otherVal.Type != TypeOrdMap || otherVal.UnsafePtr == nil {
+		return
+	}
+	other := (*OrdMap)(otherVal.UnsafePtr)
 	if other.size == 0 {
 		return
 	}
-	if b.oa != nil {
+	if oa := b.oa; oa != nil {
+		if vr := other.valRoot; vr != nil && vr.leaf {
+			cnt := int(vr.n)
+			for i := 0; i < cnt; i++ {
+				it := &vr.items[i]
+				k := ordValStrKey(it.Key)
+				oa.putCombine(k, it.Val, ordStrHash32(k), combine, false)
+			}
+			b.size = oa.size
+			return
+		}
 		if other.strOA != nil {
-			oa := other.strOA
-			for i, h := range oa.hashes {
-				if h != 0 {
-					b.oa.putCombine(oa.keys[i], oa.vals[i], h, combine, false)
+			entries := other.strOA.entries
+			for i := range entries {
+				if h := entries[i].hash; h != 0 {
+					oa.putCombine(entries[i].key, entries[i].val, h, combine, false)
 				}
 			}
 		} else if other.valRoot != nil {
-			visitOrdValNode(other.valRoot, func(it OrdMapItem) {
-				k := it.Key.StrVal()
-				b.oa.putCombine(k, it.Val, ordStrHash32(k), combine, false)
-			})
+			oa.putValNodeCombine(other.valRoot, combine)
 		}
-		b.size = b.oa.size
+		b.size = oa.size
 		return
 	}
 	b.root, b.size = ordValRootInsertOrdMapStr(b.root, b.size, other, combine, false, true, b.tx)
@@ -10403,17 +10624,18 @@ func (m *OrdMap) LookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
 	}
 	if m.strOA != nil {
 		idx := m.strOA.ensureSorted()
+		entries := m.strOA.entries
 		lo, hi := 0, len(idx)
 		for lo < hi {
 			mid := int(uint(lo+hi) >> 1)
 			ei := idx[mid]
-			c := cmp(k, Str(m.strOA.keys[ei]))
+			c := cmp(k, Str(entries[ei].key))
 			if c > 0 {
 				lo = mid + 1
 			} else if c < 0 {
 				hi = mid
 			} else {
-				return m.strOA.vals[ei], true
+				return entries[ei].val, true
 			}
 		}
 		return Value{}, false
@@ -10618,8 +10840,9 @@ func (m *OrdMap) FoldlWithKey(z Value, f func(Value, Value, Value) Value) Value 
 	}
 	if m.strOA != nil {
 		acc := z
+		entries := m.strOA.entries
 		for _, ei := range m.strOA.ensureSorted() {
-			acc = f(acc, Str(m.strOA.keys[ei]), m.strOA.vals[ei])
+			acc = f(acc, Str(entries[ei].key), entries[ei].val)
 		}
 		return acc
 	}
@@ -10667,10 +10890,11 @@ func (m *OrdMap) FoldrWithKey(z Value, f func(Value, Value, Value) Value) Value 
 	}
 	if m.strOA != nil {
 		idx := m.strOA.ensureSorted()
+		entries := m.strOA.entries
 		acc := z
 		for i := len(idx) - 1; i >= 0; i-- {
 			ei := idx[i]
-			acc = f(acc, Str(m.strOA.keys[ei]), m.strOA.vals[ei])
+			acc = f(acc, Str(entries[ei].key), entries[ei].val)
 		}
 		return acc
 	}
@@ -10707,9 +10931,9 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 	}
 	if m.strOA != nil {
 		oa := m.strOA.clone()
-		for i, h := range oa.hashes {
-			if h != 0 {
-				oa.vals[i] = f(oa.vals[i])
+		for i := range oa.entries {
+			if oa.entries[i].hash != 0 {
+				oa.entries[i].val = f(oa.entries[i].val)
 			}
 		}
 		return &OrdMap{strOA: oa, size: m.size}
@@ -10794,8 +11018,9 @@ func collectOrdMapItems(m *OrdMap) []OrdMapItem {
 		return out
 	}
 	if m.strOA != nil {
+		entries := m.strOA.entries
 		for _, ei := range m.strOA.ensureSorted() {
-			out = append(out, OrdMapItem{Key: Str(m.strOA.keys[ei]), Val: m.strOA.vals[ei]})
+			out = append(out, OrdMapItem{Key: Str(entries[ei].key), Val: entries[ei].val})
 		}
 		return out
 	}
@@ -11495,11 +11720,11 @@ func OrdMapDifferenceInt(aVal, bVal Value) Value {
 
 func ordValRootInsertOrdMapStr(root *ordValNode, size int, src *OrdMap, combine func(Value, Value) Value, swapCombine, replaceOnFound bool, tx uint64) (*ordValNode, int) {
 	if src.strOA != nil {
-		oa := src.strOA
-		for i, h := range oa.hashes {
-			if h != 0 {
-				k := oa.keys[i]
-				root, size = ordValRootInsertWithStr(root, size, k, Str(k), oa.vals[i], combine, swapCombine, replaceOnFound, tx)
+		entries := src.strOA.entries
+		for i := range entries {
+			if entries[i].hash != 0 {
+				k := entries[i].key
+				root, size = ordValRootInsertWithStr(root, size, k, Str(k), entries[i].val, combine, swapCombine, replaceOnFound, tx)
 			}
 		}
 		return root, size
@@ -11546,28 +11771,29 @@ func OrdMapUnionStr(aVal, bVal Value) Value {
 	}
 	if a.strOA != nil && b.strOA != nil {
 		out := newOrdStrOAMap(a.size + b.size)
-		if a.strOA.size == len(a.strOA.hashes) {
-			out.hashes = append(out.hashes, a.strOA.hashes...)
-			out.keys = append(out.keys, a.strOA.keys...)
-			out.vals = append(out.vals, a.strOA.vals...)
+		ae := a.strOA.entries
+		if a.strOA.size == len(ae) {
+			out.entries = append(out.entries, ae...)
 			out.size = a.strOA.size
-			for i, h := range out.hashes {
+			for i := range out.entries {
+				h := out.entries[i].hash
 				idx := h & out.mask
 				for out.slots[idx] != 0 {
 					idx = (idx + 1) & out.mask
 				}
-				out.slots[idx] = uint32(i + 1)
+				out.slots[idx] = uint64(h)<<32 | uint64(i+1)
 			}
 		} else {
-			for i, h := range a.strOA.hashes {
-				if h != 0 {
-					out.putRaw(a.strOA.keys[i], a.strOA.vals[i], h)
+			for i := range ae {
+				if h := ae[i].hash; h != 0 {
+					out.putRaw(ae[i].key, ae[i].val, h)
 				}
 			}
 		}
-		for i, h := range b.strOA.hashes {
-			if h != 0 {
-				out.putCombine(b.strOA.keys[i], b.strOA.vals[i], h, nil, false)
+		be := b.strOA.entries
+		for i := range be {
+			if h := be[i].hash; h != 0 {
+				out.putCombine(be[i].key, be[i].val, h, nil, false)
 			}
 		}
 		return OrdMapVal(&OrdMap{strOA: out, size: out.size, setOnly: a.setOnly && b.setOnly})
@@ -11622,28 +11848,29 @@ func OrdMapUnionWithStr(aVal, bVal Value, combine func(Value, Value) Value) Valu
 	}
 	if a.strOA != nil && b.strOA != nil {
 		out := newOrdStrOAMap(a.size + b.size)
-		if a.strOA.size == len(a.strOA.hashes) {
-			out.hashes = append(out.hashes, a.strOA.hashes...)
-			out.keys = append(out.keys, a.strOA.keys...)
-			out.vals = append(out.vals, a.strOA.vals...)
+		ae := a.strOA.entries
+		if a.strOA.size == len(ae) {
+			out.entries = append(out.entries, ae...)
 			out.size = a.strOA.size
-			for i, h := range out.hashes {
+			for i := range out.entries {
+				h := out.entries[i].hash
 				idx := h & out.mask
 				for out.slots[idx] != 0 {
 					idx = (idx + 1) & out.mask
 				}
-				out.slots[idx] = uint32(i + 1)
+				out.slots[idx] = uint64(h)<<32 | uint64(i+1)
 			}
 		} else {
-			for i, h := range a.strOA.hashes {
-				if h != 0 {
-					out.putRaw(a.strOA.keys[i], a.strOA.vals[i], h)
+			for i := range ae {
+				if h := ae[i].hash; h != 0 {
+					out.putRaw(ae[i].key, ae[i].val, h)
 				}
 			}
 		}
-		for i, h := range b.strOA.hashes {
-			if h != 0 {
-				out.putCombine(b.strOA.keys[i], b.strOA.vals[i], h, combine, false)
+		be := b.strOA.entries
+		for i := range be {
+			if h := be[i].hash; h != 0 {
+				out.putCombine(be[i].key, be[i].val, h, combine, false)
 			}
 		}
 		return OrdMapVal(&OrdMap{strOA: out, size: out.size})
@@ -11677,47 +11904,34 @@ func OrdMapIntersectionStr(aVal, bVal Value) Value {
 	}
 	if a.strOA != nil && b.strOA != nil {
 		capHint := min(a.size, b.size)
-		fh := make([]uint32, 0, capHint)
-		fk := make([]string, 0, capHint)
-		fv := make([]Value, 0, capHint)
+		fe := make([]ordStrEntry, 0, capHint)
 		ao, bo := a.strOA, b.strOA
-		for i, h := range ao.hashes {
+		for i := range ao.entries {
+			h := ao.entries[i].hash
 			if h == 0 {
 				continue
 			}
-			k := ao.keys[i]
+			k := ao.entries[i].key
+			htag := uint64(h) << 32
 			idx := h & bo.mask
 			for {
 				sl := bo.slots[idx]
 				if sl == 0 {
 					break
 				}
-				ei := sl - 1
-				if bo.hashes[ei] == h && bo.keys[ei] == k {
-					fh = append(fh, h)
-					fk = append(fk, k)
-					fv = append(fv, ao.vals[i])
+				if (sl&0xffffffff00000000) == htag && bo.entries[uint32(sl)-1].key == k {
+					fe = append(fe, ao.entries[i])
 					break
 				}
 				idx = (idx + 1) & bo.mask
 			}
 		}
-		if len(fh) == 0 {
+		if len(fe) == 0 {
 			return OrdMapEmptyVal
 		}
-		sz := ordPow2Slots(len(fh))
-		slots := make([]uint32, sz)
-		mask := uint32(sz - 1)
-		for i, h := range fh {
-			idx := h & mask
-			for slots[idx] != 0 {
-				idx = (idx + 1) & mask
-			}
-			slots[idx] = uint32(i + 1)
-		}
 		return OrdMapVal(&OrdMap{
-			strOA:   &ordStrOAMap{hashes: fh, keys: fk, vals: fv, slots: slots, mask: mask, size: len(fh)},
-			size:    len(fh),
+			strOA:   ordStrBuildFromEntries(fe),
+			size:    len(fe),
 			setOnly: a.setOnly && b.setOnly,
 		})
 	}
@@ -11746,47 +11960,37 @@ func OrdMapIntersectionWithStr(aVal, bVal Value, combine func(Value, Value) Valu
 	}
 	if a.strOA != nil && b.strOA != nil {
 		capHint := min(a.size, b.size)
-		fh := make([]uint32, 0, capHint)
-		fk := make([]string, 0, capHint)
-		fv := make([]Value, 0, capHint)
+		fe := make([]ordStrEntry, 0, capHint)
 		ao, bo := a.strOA, b.strOA
-		for i, h := range ao.hashes {
+		for i := range ao.entries {
+			h := ao.entries[i].hash
 			if h == 0 {
 				continue
 			}
-			k := ao.keys[i]
+			k := ao.entries[i].key
+			htag := uint64(h) << 32
 			idx := h & bo.mask
 			for {
 				sl := bo.slots[idx]
 				if sl == 0 {
 					break
 				}
-				ei := sl - 1
-				if bo.hashes[ei] == h && bo.keys[ei] == k {
-					fh = append(fh, h)
-					fk = append(fk, k)
-					fv = append(fv, combine(ao.vals[i], bo.vals[ei]))
-					break
+				if (sl & 0xffffffff00000000) == htag {
+					ei := uint32(sl) - 1
+					if bo.entries[ei].key == k {
+						fe = append(fe, ordStrEntry{hash: h, key: k, val: combine(ao.entries[i].val, bo.entries[ei].val)})
+						break
+					}
 				}
 				idx = (idx + 1) & bo.mask
 			}
 		}
-		if len(fh) == 0 {
+		if len(fe) == 0 {
 			return OrdMapEmptyVal
 		}
-		sz := ordPow2Slots(len(fh))
-		slots := make([]uint32, sz)
-		mask := uint32(sz - 1)
-		for i, h := range fh {
-			idx := h & mask
-			for slots[idx] != 0 {
-				idx = (idx + 1) & mask
-			}
-			slots[idx] = uint32(i + 1)
-		}
 		return OrdMapVal(&OrdMap{
-			strOA: &ordStrOAMap{hashes: fh, keys: fk, vals: fv, slots: slots, mask: mask, size: len(fh)},
-			size:  len(fh),
+			strOA: ordStrBuildFromEntries(fe),
+			size:  len(fe),
 		})
 	}
 	ia, ib := collectOrdMapItems(a), collectOrdMapItems(b)
@@ -11813,15 +12017,15 @@ func OrdMapDifferenceStr(aVal, bVal Value) Value {
 		return aVal
 	}
 	if a.strOA != nil && b.strOA != nil {
-		fh := make([]uint32, 0, a.size)
-		fk := make([]string, 0, a.size)
-		fv := make([]Value, 0, a.size)
+		fe := make([]ordStrEntry, 0, a.size)
 		ao, bo := a.strOA, b.strOA
-		for i, h := range ao.hashes {
+		for i := range ao.entries {
+			h := ao.entries[i].hash
 			if h == 0 {
 				continue
 			}
-			k := ao.keys[i]
+			k := ao.entries[i].key
+			htag := uint64(h) << 32
 			found := false
 			idx := h & bo.mask
 			for {
@@ -11829,35 +12033,22 @@ func OrdMapDifferenceStr(aVal, bVal Value) Value {
 				if sl == 0 {
 					break
 				}
-				ei := sl - 1
-				if bo.hashes[ei] == h && bo.keys[ei] == k {
+				if (sl&0xffffffff00000000) == htag && bo.entries[uint32(sl)-1].key == k {
 					found = true
 					break
 				}
 				idx = (idx + 1) & bo.mask
 			}
 			if !found {
-				fh = append(fh, h)
-				fk = append(fk, k)
-				fv = append(fv, ao.vals[i])
+				fe = append(fe, ao.entries[i])
 			}
 		}
-		if len(fh) == 0 {
+		if len(fe) == 0 {
 			return OrdMapEmptyVal
 		}
-		sz := ordPow2Slots(len(fh))
-		slots := make([]uint32, sz)
-		mask := uint32(sz - 1)
-		for i, h := range fh {
-			idx := h & mask
-			for slots[idx] != 0 {
-				idx = (idx + 1) & mask
-			}
-			slots[idx] = uint32(i + 1)
-		}
 		return OrdMapVal(&OrdMap{
-			strOA:   &ordStrOAMap{hashes: fh, keys: fk, vals: fv, slots: slots, mask: mask, size: len(fh)},
-			size:    len(fh),
+			strOA:   ordStrBuildFromEntries(fe),
+			size:    len(fe),
 			setOnly: a.setOnly,
 		})
 	}
@@ -11887,37 +12078,21 @@ func OrdMapFilterWithKeyStr(m Value, pred func(string, Value) bool) Value {
 	}
 	if om.strOA != nil {
 		oa := om.strOA
-		fh := make([]uint32, 0, oa.size)
-		fk := make([]string, 0, oa.size)
-		fv := make([]Value, 0, oa.size)
-		for i, h := range oa.hashes {
-			if h == 0 {
+		fe := make([]ordStrEntry, 0, oa.size)
+		for i := range oa.entries {
+			if oa.entries[i].hash == 0 {
 				continue
 			}
-			k := oa.keys[i]
-			v := oa.vals[i]
-			if pred(k, v) {
-				fh = append(fh, h)
-				fk = append(fk, k)
-				fv = append(fv, v)
+			if pred(oa.entries[i].key, oa.entries[i].val) {
+				fe = append(fe, oa.entries[i])
 			}
 		}
-		if len(fh) == 0 {
+		if len(fe) == 0 {
 			return OrdMapEmptyVal
 		}
-		sz := ordPow2Slots(len(fh))
-		slots := make([]uint32, sz)
-		mask := uint32(sz - 1)
-		for i, h := range fh {
-			idx := h & mask
-			for slots[idx] != 0 {
-				idx = (idx + 1) & mask
-			}
-			slots[idx] = uint32(i + 1)
-		}
 		return OrdMapVal(&OrdMap{
-			strOA:   &ordStrOAMap{hashes: fh, keys: fk, vals: fv, slots: slots, mask: mask, size: len(fh)},
-			size:    len(fh),
+			strOA:   ordStrBuildFromEntries(fe),
+			size:    len(fe),
 			setOnly: om.setOnly,
 		})
 	}
@@ -11938,37 +12113,21 @@ func OrdMapFilterWithKey(m Value, pred func(Value, Value) bool) Value {
 	}
 	if om.strOA != nil {
 		oa := om.strOA
-		fh := make([]uint32, 0, oa.size)
-		fk := make([]string, 0, oa.size)
-		fv := make([]Value, 0, oa.size)
-		for i, h := range oa.hashes {
-			if h == 0 {
+		fe := make([]ordStrEntry, 0, oa.size)
+		for i := range oa.entries {
+			if oa.entries[i].hash == 0 {
 				continue
 			}
-			k := oa.keys[i]
-			v := oa.vals[i]
-			if pred(Str(k), v) {
-				fh = append(fh, h)
-				fk = append(fk, k)
-				fv = append(fv, v)
+			if pred(Str(oa.entries[i].key), oa.entries[i].val) {
+				fe = append(fe, oa.entries[i])
 			}
 		}
-		if len(fh) == 0 {
+		if len(fe) == 0 {
 			return OrdMapEmptyVal
 		}
-		sz := ordPow2Slots(len(fh))
-		slots := make([]uint32, sz)
-		mask := uint32(sz - 1)
-		for i, h := range fh {
-			idx := h & mask
-			for slots[idx] != 0 {
-				idx = (idx + 1) & mask
-			}
-			slots[idx] = uint32(i + 1)
-		}
 		return OrdMapVal(&OrdMap{
-			strOA:   &ordStrOAMap{hashes: fh, keys: fk, vals: fv, slots: slots, mask: mask, size: len(fh)},
-			size:    len(fh),
+			strOA:   ordStrBuildFromEntries(fe),
+			size:    len(fe),
 			setOnly: om.setOnly,
 		})
 	}
@@ -12166,8 +12325,9 @@ func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
 	}
 	if om.strOA != nil {
 		acc := z
+		entries := om.strOA.entries
 		for _, ei := range om.strOA.ensureSorted() {
-			acc = f(acc, om.strOA.vals[ei])
+			acc = f(acc, entries[ei].val)
 		}
 		return acc
 	}
@@ -12221,8 +12381,9 @@ func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
 	}
 	if om.strOA != nil {
 		acc := z
+		entries := om.strOA.entries
 		for _, ei := range om.strOA.ensureSorted() {
-			acc = f(acc, Str(om.strOA.keys[ei]))
+			acc = f(acc, Str(entries[ei].key))
 		}
 		return acc
 	}
@@ -12307,8 +12468,9 @@ func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) 
 	}
 	if om.strOA != nil {
 		acc := z
+		entries := om.strOA.entries
 		for _, ei := range om.strOA.ensureSorted() {
-			acc = f(Str(om.strOA.keys[ei]), acc, om.strOA.vals[ei])
+			acc = f(Str(entries[ei].key), acc, entries[ei].val)
 		}
 		return acc
 	}
@@ -12332,8 +12494,9 @@ func OrdMapFoldlWithKeyStrInt(m Value, z int64, f func(string, int64, Value) int
 	}
 	if om.strOA != nil {
 		acc := z
+		entries := om.strOA.entries
 		for _, ei := range om.strOA.ensureSorted() {
-			acc = f(om.strOA.keys[ei], acc, om.strOA.vals[ei])
+			acc = f(entries[ei].key, acc, entries[ei].val)
 		}
 		return acc
 	}
