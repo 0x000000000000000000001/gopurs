@@ -85,6 +85,8 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
 
+> **No benchmark overfitting:** Every performance improvement driven by [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) is built as a general, semantics-preserving pass in `gopurs`, `purescript-backend-optimizer`, or `mu`—never a narrow pattern match tailored to a single test. Benchmarks serve as diagnostic probes to uncover structural compiler bottlenecks (boxing, closures, ownership, monadic overhead, data-structure dispatch) so gains carry over to real-world programs and the self-hosted compiler itself.
+
 ### Runtime
 
 **11× faster than `purs` JS. On par with hand-written C (`-O3`).**
