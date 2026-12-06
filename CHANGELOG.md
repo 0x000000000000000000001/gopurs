@@ -6,6 +6,110 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+Minor release on top of `1.1.2` delivering major compilation speedups and
+memory reductions on large PureScript codebases (`mu` CSE float gating, PBO
+phantom-row erasure, bounded specialization keys, `O(N)` dead-continuation
+quoting, and fanout-bucketed Go package coalescing), new CLI flags
+(`--output`, `--verbose`, `--quiet`), improved diagnostics and `--watch`
+coverage, and an end-to-end unattended release workflow (`npm run release`).
+
+### Added
+
+- **End-to-end unattended release runner (`npm run release` /
+  `tools/release/release-flow.mjs`):** interactive-start, autonomous-finish
+  release flow under `caffeinate -i` on macOS with Git signing dry-run
+  verification (supporting repo-local SSH signing config), SemVer bump &
+  Keep-a-Changelog scaffolding, 3-platform CI pre-qualification, Nix hang
+  recovery, signed tag creation/verification, draft release propagation retry,
+  optional `publish.yml` dispatch (`--publish`), and idempotent `--resume`.
+- **CLI output & verbosity flags (`--output <dir>`, `--verbose`, `--quiet` /
+  `-q`):**
+  - Support `--output <dir>` across autonomous builds, legacy CoreFn runs,
+    `--build`, and the daemon launcher (`bin/gopurs`, `Gopurs.Driver.Config`).
+  - Gate detailed per-phase compiler metrics behind `--verbose` /
+    `GOPURS_VERBOSE=1` and allow silent operation via `--quiet` / `-q` /
+    `GOPURS_QUIET=1` (`Gopurs.Host.Metrics`).
+- **Actionable FFI & Spago dependency diagnostics:**
+  - `tools/c1c/missing_ffi.go` detects unexported matching Go symbols in
+    companion FFI files and hints at official `gopurs-*` Go library ports for
+    `.spago/` modules.
+  - `Gopurs.Frontend.SpagoSources` detects missing `.spago/` registry checkouts
+    and missing local package paths upfront with actionable hints, parses
+    `spago.yaml` `dependencies` when no `spago.lock` is present, and honors
+    `package.build.censorProjectWarnings`.
+- **Expanded `--watch` coverage (`Gopurs.Frontend.Watch`):** monitor companion
+  `.go` FFI files, `--ffi` directories, and `spago.yaml`/`spago.lock` manifests
+  in addition to `.purs` sources.
+- **npm README rendering (`tools/release/release-prepare.mjs`):** rewrite
+  relative documentation links to absolute GitHub URLs and strip relative image
+  references when packing the npm tarball without mutating root `README.md`.
+
+### Performance
+
+- **Eliminated exponential `O(2^N)` PBO dead-continuation quoting
+  (`purescript-backend-optimizer@486d974`):**
+  - Quote `SemLet` bodies before bindings in `Semantics.quote` and use a 1-node
+    `PrimUndefined` placeholder for unreferenced pure `SemLam`/`SemMkFn`/
+    `SemEffect*` bindings during branch distribution, preventing `O(2^N)` AST
+    blowup on nested `Either`/`Maybe` `do`-blocks while preserving contiguous
+    De Bruijn levels.
+  - Unwrap `Typed`/`SemTyped` in `isAbs`, `isKnownEffect`,
+    `shouldInlineExternAppArg`, and `evalMkFn`.
+  - Reduces `Gopurs_Frontend_SpagoSources.go` from `64 MB` to `376 KB`
+    (`-99.4%`) and `Mu_Module_Externs.go` from `11 MB` to `586 KB` (`-94.7%`),
+    keeping JS-seeded native bootstrap comfortably within the 4 GiB V8 heap.
+- **Monomorphization & TAST preparation
+  (`purescript-backend-optimizer@486d974`, `Gopurs.Monomorphization`):**
+  - Erase non-record phantom rows (e.g. `Variant`, `Run`, `HalogenM`) from
+    specialization keys and instantiations while preserving `Record` rows, open
+    row tails, and immutable static argument references.
+  - Bound specialization map/cache keys via 96-bit `compactSpecKey` while
+    recovering canonical 32-bit suffixes (`specKeySuffix`) for bit-identical Go
+    symbol names.
+  - Preserve caller callback type annotations across extern evaluation
+    (`unwrapNonCallbackExternSpine`) without wrapping ordinary data arguments
+    in spurious `Typed` coercions.
+  - Add surgical monomorphization barriers for `Control.Semigroupoid.compose`,
+    `Control.Semigroupoid.composeFlipped`, and `Data.Symbol.IsSymbol$Dict`.
+- **Embedded `mu` CSE float gating (`mu@501355c`):** avoid floating
+  function-like and trivial expressions in `Mu.CoreFn.Optimize`, eliminating
+  ~74% of redundant `$cse_*` `Get_*` bindings on large apps.
+- **Large-project Go package coalescing (`tools/ffi-gen/packages.go`,
+  `tools/ffi_gen.wasm`):** bucket ready DAG components by external caller
+  fanout (`>12`, `4..12`, `0..3`) and avoid splitting non-mid-shared modules
+  that add zero new callers on large projects (`>320` modules), cutting batch
+  package counts by >50% and `prep-lits` size by >90% while keeping tight
+  incremental rebuild blast radius.
+
+### Fixed
+
+- **Zero-warning compilation (`mu@501355c`, `Gopurs.Frontend.Compile`,
+  `Gopurs.SlabLoops`):**
+  - Mark `bind`/`discard`/`negate`/`map`/`apply`/`pure` used in `do`/`ado` and
+    negated-literal contexts in `Mu.Check.Warnings`, and bind `$pgnext_N` guard
+    continuations in `Mu.Syntax.Parser` to eliminate false-positive
+    `RedundantPattern` warnings.
+  - Filter `.spago/p/` registry dependency warnings by default in
+    `Gopurs.Frontend.Compile` (matching Spago) and resolve `ShadowedName`
+    warnings in `Gopurs.SlabLoops`.
+- **Release publication & provenance resilience (`.github/workflows/publish.yml`,
+  `tools/release/release-npm-provenance.mjs`):**
+  - Poll npm registry availability for up to 10 minutes before running the
+    post-publish `npm pack` offline smoke verification.
+  - Accept npm Trusted Publisher OIDC provenance signed by `publish.yml` during
+    `verify-published` recovery.
+
+### Source Pins & Compatibility
+
+- Source pins:
+  - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+  - `mu`: `0x000000000000000000001/mu@501355c636fcbdde5065417f8fc7f6d10651de00`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@486d974e76c4d79de520e46bf943f693acc45479`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain).
+
 ## [1.1.2]
 
 Patch release on top of `1.1.1` hardening release CI reruns and disabling flaky

@@ -51,23 +51,23 @@ Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-ls
 <summary>Pin a version, download manually, or use Nix / npm</summary>
 
 <!-- gopurs:install:start -->
-Pin a specific version (`1.1.2`; `install.sh` verifies SHA-256 automatically):
+Pin a specific version (`1.2.0`; `install.sh` verifies SHA-256 automatically):
 
 ```bash
 # Installer script
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.1.2 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.2.0 sh
 
 # Optional npm package (JS host on Node.js 24.8.0, for Spago/npm workspaces)
-npm install --save-dev --save-exact --ignore-scripts gopurs@1.1.2
+npm install --save-dev --save-exact --ignore-scripts gopurs@1.2.0
 
 # Nix flake (see docs/nix.md)
-nix run github:0x000000000000000000001/gopurs/v1.1.2 -- --version
+nix run github:0x000000000000000000001/gopurs/v1.2.0 -- --version
 
 # Source checkout
-git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && git checkout v1.1.2
+git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && git checkout v1.2.0
 ```
 
-- **Manual binary:** download `gopurs-1.1.2-<target>` and its `-SHA256SUMS` from [release `v1.1.2`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.1.2) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
+- **Manual binary:** download `gopurs-1.2.0-<target>` and its `-SHA256SUMS` from [release `v1.2.0`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.2.0) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 <!-- gopurs:install:end -->
 
 - **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
@@ -76,7 +76,7 @@ git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.1.2`.
+`gopurs@1.2.0`.
 <!-- gopurs:source-version:end -->
 
 </details>
