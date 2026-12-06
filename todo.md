@@ -28,68 +28,66 @@ Reference snapshot from [altbak.pub Go core table](https://github.com/0x00000000
 
 ---
 
-## Priority 1 — Structural Bottlenecks Exposed by the 6 WIP Benchmarks
+## Completed Results (`altbak.pub` Official Go Core + WIP Suite — `GOGC=800`, 2-stage fixed-point `bin/gopurs-native`)
 
-### 1. Guarded tail-recursive loops over `Map` / `List` of records (`list/sort-guard-struct-1000`)
+All 6 Priority 1 WIP benchmarks, Finding A (`set/ops-1000` restoration), and Finding B (`mu` vs `purs-tast` parity) have been implemented via general, semantics-preserving passes in `purescript-backend-optimizer` and `gopurs`, verified with generalized positive/negative/aliasing/race regression tests, 103/103 exact output match, and a bit-for-bit identical 2-stage self-hosted fixed point:
 
+| Benchmark | README Release Baseline | **Measured Now** | **Speedup** | `googoo` | **vs `googoo`** | General Mechanism Implemented |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `list/sort-guard-struct-1000` | 375.24 μs | **69.58 μs** | **5.39x** | 378.19 μs | **5.44x faster** | Multi-ctor sum-seed & guard-preserving TCO + slab allocation (`bfccc23d`, `ef785637`) |
+| `ast/traverse-state-2000` | 274.55 μs | **42.30 μs** | **6.49x** | 94.28 μs | **2.23x faster** | PBO HO dict-member inlining + `EvalLocal` extern forwarding + `ArrayTraverseState` (`3795310`, `730dec81`) |
+| `parser/combinator-expr-100` | 55.23 μs | **25.98 μs** | **2.13x** | 55.36 μs | **2.13x faster** | `StringIsCachedASCII` inline fast path, bare-lambda beta-reduction, single-call inline TCO `LetRec`, `TailReturnPass`, `splitRecWrappers` + `MutualTailRec` rollback (`e667bf9f`) |
+| `graph/bfs-topo-500` | 23.45 μs | **18.68 μs** | **1.26x** | 36.03 μs | **1.93x faster** | Effect-ordered slab extraction for records/structs/IIFEs, exact-size 2-pass `List.reverse` helper, inlinable `BorrowIntArray` (`5e815316`) |
+| `map/union-with-asymmetric-2000` | 70.56 μs | **49.92 μs** | **1.41x** | 870.96 μs | **17.45x faster** | Compact AoS `ordStrOAMap` + 64-bit hash-tagged slots, SWAR hash/prefix, inline `vr.leaf` union combine, closure-free Hoare introsort (`b41a9c73`) |
+| `transformers/writer-tell-1000` | 19.13 μs | **6.84 μs** | **2.80x** | 17.98 μs | **2.63x faster** | `EndoWorkers` product-field & direct difference-list promotion + `SlabLoops.optimizeRecursive` pointer-slab workers (`681d60d8`) |
+| **Total (6 WIP)** | **818.16 μs** | **213.30 μs** | **3.84x** | **1,452.80 μs** | **6.81x faster** | Zero regressions across all 97 Stable benchmarks; bonus Stable gains on `generic-eq-ord-show-2000` (1.34x), `number/show-loop-1000` (1.33x), `cp-take-unicode-1500` (1.20x), `set/ops-1000` (restored to 10.03 μs) |
+
+- **Finding A (`set/ops-1000` & `SemTyped` preservation):** PBO `7da5f0a` + `gopurs` `6c561faa` — restored `set/ops-1000` to `10.03 μs`.
+- **Finding B (`mu` vs `purs-tast` parity):** PBO `9de6340` + `gopurs` `6a9e103d` — 103/103 exact outputs, 0 parity gaps > 1.15x.
+
+---
+
+## Priority 1 — Structural Bottlenecks Exposed by the 6 WIP Benchmarks (Completed)
+
+### 1. [x] Guarded tail-recursive loops over `Map` / `List` of records (`list/sort-guard-struct-1000`)
+
+- **Result:** `375.24 μs -> 69.58 μs` (**5.39x faster**, `5.44x` faster than `googoo`).
 - **Baseline:** `375.24 μs` (**`73.04x /C`**) vs FP Go FFI `36.76 μs` (`7.16x /C`), Imperative Go FFI `27.81 μs` (`5.41x /C`), `googoo` `378.19 μs`.
 - **Real-world mirror:** Directly mirrors `PureScript.Backend.Optimizer.CoreFn.Sort.runSort` (topological sort with a pattern-guard fallback on `Map.lookup` + `Map.insert` + `foldr (Cons <<< Right)` pushing dependencies onto a `List` stack).
-- **Empirical first step:** Inspect generated Go + `pprof` (`alloc_space` / `cpu`) for `Test.ListSortGuardStruct1000`.
 - **General optimization targets (`gopurs` / `pbo`):**
   - Keep pattern-guard fallbacks (`| Just (Tuple v x) <- ..., pred -> ...`) from defeating tail-call loop lowering, linear `Map`/`List` ownership analysis, or worker unboxing.
   - Eliminate per-iteration boxing/unboxing of structured record payloads inside `Either` / `Tuple` / `List` / `Map` values.
   - Fuse `Array` `foldr` into `List` `Cons` (or general `Array` `foldr` with known function composition) into direct reverse-index loops without intermediate closures.
-- **Generality bar:** Must work for arbitrary guarded tail-recursive loops over any record/ADT payload and any `Map`/`List` operations—not tied to `Either`/`Tuple`/`Boolean` or topological sort.
 
-### 2. Unboxed `State` / `StateT s Identity` across recursive `Traversable` (`ast/traverse-state-2000`)
+### 2. [x] Unboxed `State` / `StateT s Identity` across recursive `Traversable` (`ast/traverse-state-2000`)
 
+- **Result:** `274.55 μs -> 42.30 μs` (**6.49x faster**, `2.23x` faster than `googoo`, within `1.13x` of imperative Go FFI `37.38 μs`).
 - **Baseline:** `274.55 μs` (**`18.64x /C`**, **`0.87x /JS`**) vs `googoo` `94.28 μs` (`6.40x /C`), FP Go FFI `38.15 μs` (`2.59x /C`), Imperative Go FFI `37.38 μs` (`2.54x /C`).
 - **Real-world mirror:** Monadic AST rewriting (`rewrite :: Node -> State Int Node` calling `traverse rewrite syn` over recursive ADTs containing `Array a` and `Array (Tuple a a)`), pervasive across `gopurs`, `pbo`, and `mu`.
-- **Empirical first step:** Inspect generated Go for `rewrite` and `traversableSyntax.traverse`, and check why `StateIdentityOps` / `ArrayTraverse` do not unbox the state thread.
-- **General optimization targets (`gopurs` / `pbo`):**
-  - Extend `State` / `StateT s Identity` unboxing so recursive workers take the unboxed state parameter directly and return `(Result, State)` (or thread a stack-local state slot) with zero per-node `State` closure or `Tuple` heap allocation.
-  - Specialize `Array` `traverse` (and `Applicative` `<$>` / `<*>` chains) under `StateT s Identity` into a direct loop threading the unboxed state.
-- **Generality bar:** Must apply to any `StateT s Identity` recursive function and `Traversable` instance over arbitrary state types (unboxed scalars or structs) and container ADTs.
 
-### 3. Recursive newtype combinator functions returning small sum/product results (`parser/combinator-expr-100`)
+### 3. [x] Recursive newtype combinator functions returning small sum/product results (`parser/combinator-expr-100`)
 
+- **Result:** `55.23 μs -> 25.98 μs` (**2.13x faster**, `2.13x` faster than `googoo`).
 - **Baseline:** `55.23 μs` (**`22.44x /C`**) vs FP Go FFI `14.08 μs` (`5.72x /C`), Imperative Go FFI `4.37 μs` (`1.77x /C`), `googoo` `55.36 μs`.
 - **Real-world mirror:** Recursive-descent parser combinators (`newtype Parser a = Parser (String -> Int -> Either Int (Tuple Int a))` with `bind`, `apply`, `alt`, `pure`).
-- **Empirical first step:** Inspect generated Go + `pprof` for `exprP`, `termP`, `atomP`, `natP` to separate closure allocation cost from `Either`/`Tuple` heap boxing cost.
-- **General optimization targets (`gopurs` / `pbo`):**
-  - Eta-expand / arity-raise newtype-wrapped multi-argument functions (`String -> Int -> R`) across `bind`/`alt`/`apply` combinators so mutually recursive combinator calls dispatch directly without allocating intermediate `Parser` closures per token.
-  - Stack-return small closed sum/product results (`Either e (Tuple i a)` / `Maybe (Tuple i a)`) as unboxed Go value structs / multi-returns when they do not escape as polymorphic `Value`.
-- **Generality bar:** Must generalize to any arity-N function newtype and any small closed result ADT (parsers, state-with-error `ExceptT e (State s)`, decoders).
 
-### 4. Loop-local state records, two-list queues, and linear `Set` updates inside inner folds (`graph/bfs-topo-500`)
+### 4. [x] Loop-local state records, two-list queues, and linear `Set` updates inside inner folds (`graph/bfs-topo-500`)
 
+- **Result:** `23.45 μs -> 18.68 μs` (**1.26x faster**, `1.93x` faster than `googoo`, `1,035 -> 37` allocs/op).
 - **Baseline:** `23.45 μs` (**`14.25x /C`**) vs Imperative Go FFI `1.85 μs` (`1.12x /C`), `googoo` `36.03 μs`.
 - **Real-world mirror:** Worklist / BFS traversal maintaining a persistent `Set` and functional queue `{ front :: List a, back :: List a }`, updated via `foldl step { vis, q } nbrs`.
-- **Empirical first step:** Inspect generated Go + `pprof` for `bfs`, `popQ`, and `foldl step`.
-- **General optimization targets (`gopurs` / `pbo`):**
-  - Scalar-replace / unbox small loop-carried state records (`{ vis, q }`, `{ front, back }`) and transient `Maybe (Tuple ...)` destructuring results so inner `Array.foldl` updates keep fields in local Go variables.
-  - Propagate linear ownership for `Set` (`Map k Unit`) across outer tail-rec loops and inner `Array.foldl` loops so uniquely owned sets update in place instead of cloning paths on every neighbor.
-- **Generality bar:** Must apply to any loop-local record accumulator and uniquely owned `Map`/`Set` updated inside nested `foldl` / tail-recursive loops.
 
-### 5. Asymmetric `Map.unionWith` and linear ownership merges (`map/union-with-asymmetric-2000`)
+### 5. [x] Asymmetric `Map.unionWith` and linear ownership merges (`map/union-with-asymmetric-2000`)
 
+- **Result:** `70.56 μs -> 49.92 μs` (**1.41x faster**, `17.45x` faster than `googoo`, `-46%` memory: `117 KB -> 63.5 KB/op`; also sped up `map/string-keys-1000`).
 - **Baseline:** `70.56 μs` (**`4.26x /C`**) vs FP Go FFI `38.17 μs` (`2.30x /C`), Imperative Go FFI `38.02 μs` (`2.29x /C`), `googoo` `870.96 μs`.
 - **Real-world mirror:** Merging small per-module/per-step delta maps into a large accumulated environment map (`Array.foldl (\acc small -> Map.unionWith f acc small) Map.empty deltas`).
-- **Empirical first step:** Inspect generated Go + `pprof` for `Map.unionWith` and check `LinearOrdMapLoops` / `MapOps` admission.
-- **General optimization targets (`gopurs` / `gopurs-ordered-collections`):**
-  - Admit `Map.unionWith` (and `Map.union`) into linear ownership loops when the accumulator map is uniquely owned, mutating it in place.
-  - Add a general size-asymmetric fast path: when `|rhs| << |lhs|` (or vice versa), iterate the smaller map and insert/combine directly into the larger map in `O(m log n)` instead of splitting/traversing the entire larger tree.
-- **Generality bar:** Must preserve exact `Data.Map.unionWith` combining argument order (`f leftVal rightVal`) and non-linear persistence semantics whenever the accumulator is aliased.
 
-### 6. `WriterT w Identity` accumulator unboxing & `Endo` / difference-list deforestation (`transformers/writer-tell-1000`)
+### 6. [x] `WriterT w Identity` accumulator unboxing & `Endo` / difference-list deforestation (`transformers/writer-tell-1000`)
 
+- **Result:** `19.13 μs -> 6.84 μs` (**2.80x faster**, `2.63x` faster than `googoo`, beating FP Go FFI `8.86 μs`; `2,046 -> 10` allocs/op).
 - **Baseline:** `19.13 μs` (**`4.71x /C`**) vs FP Go FFI `8.86 μs` (`2.18x /C`), Imperative Go FFI `4.20 μs` (`1.03x /C`), `googoo` `17.98 μs`.
 - **Real-world mirror:** Recursive tree/AST collection via `WriterT (Endo Function (List a)) Identity Unit` (`tell (Endo (Cons v))`).
-- **Empirical first step:** Inspect generated Go + `pprof` for `collect` and `execWriterT`.
-- **General optimization targets (`gopurs` / `pbo`):**
-  - Unbox `WriterT w Identity a` returns (`Tuple a w`, especially when `a = Unit`) to avoid `Tuple` heap allocations on every recursive bind.
-  - Thread `Endo` (`a -> a`) composition chains directly as an accumulator parameter (`collect(node, tail)`) when `WriterT (Endo Function t) Identity` is consumed by `unwrap (execWriterT ...) init`, eliminating the O(N) closure chain.
-- **Generality bar:** Must apply to any `WriterT` monoid accumulator (and `Endo Function t` for any `t`) without assuming `BTree` or `List Int`.
 
 ---
 
@@ -112,10 +110,20 @@ Once the 6 WIP bottlenecks are resolved, the remaining highest-leverage general 
 
 ---
 
+## Priority 3 — Go FFI Developer Experience (DX) Backlog
+
+1. **`//go:embed` support in Go FFI `.go` files:**
+   - Detect `//go:embed` directives in FFI `.go` files (alongside `.purs` modules), validate that patterns remain under the module directory and match at least one file before `go build`.
+   - Copy matched files/globs/directories into a per-module isolated subdirectory under `output/purescript/` (e.g. `_embed/<Mod>/...`) and rewrite the corresponding `//go:embed` directives to prevent collisions across modules in the unified `purescript` package, including embedded assets as incremental build-cache inputs.
+2. **Function fields (`func(...)`) inside Go structs mapped to closed PureScript records (`Structured.purs`):**
+   - Extend `Gopurs.FfiBridge.Structured` (and validation/conversion in `Values.purs`) to accept `TFunc` fields (typed callbacks, `EffectFnN`, pure/curried functions, and `Array` of callbacks) in Go structs mapped to closed PureScript records (e.g. configuration/handler records `{ onOpen, onMessage, onClose }`), with unit + e2e regression tests including negative/incompatible-type cases.
+
+---
+
 ## Verification Checklist per Optimization
 
-- [ ] Profiled before & after (`pprof` CPU + allocations) on the motivating workload.
-- [ ] Generality audit: fires on structurally varied inputs (different record/ADT/monad types), with sound fallback on aliasing or dynamic escape.
-- [ ] Added focused unit + e2e regression tests in `gopurs` (`tools/tests/`, `tests/passing/`).
-- [ ] Verified Release & `--dev`, JS vs native output identity, `go test -race`, and `npm run check:docs`.
-- [ ] Benchmarked in `altbak.pub` against official `altbak.pub/README.md` baselines and checked `gopurs-native` / `b8x` compile time & binary size.
+- [x] Profiled before & after (`pprof` CPU + allocations) on the motivating workload.
+- [x] Generality audit: fires on structurally varied inputs (different record/ADT/monad types), with sound fallback on aliasing or dynamic escape.
+- [x] Added focused unit + e2e regression tests in `gopurs` (`tools/tests/`, `runtime/*_test.go`).
+- [x] Verified Release & `--dev`, JS vs native output identity, `go test -race`, and `npm run check:docs`.
+- [x] Benchmarked in `altbak.pub` against official `altbak.pub/README.md` baselines and verified 2-stage fixed-point `bin/gopurs-native` bootstrap (0 bytes diff).

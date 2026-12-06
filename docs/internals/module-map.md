@@ -6,7 +6,7 @@ module. The phase groups organize responsibilities; they are not execution
 order or a proposed directory layout. The [architecture guide](architecture.md)
 explains execution order; the [naming guide](naming.md) defines the terminology.
 
-The map covers **179 modules**. `node tools/check-docs.mjs` verifies source
+The map covers **181 modules**. `node tools/check-docs.mjs` verifies source
 paths, duplicate rows and complete coverage against `src/`. Import lists below
 are sorted and deduplicated from the module source.
 
@@ -74,6 +74,7 @@ are sorted and deduplicated from the module source.
 | `Gopurs.DecoderSchemas.Stream`<br>`src/Gopurs/DecoderSchemas/Stream.purs` | Rewrite | Builds transactional streaming decoders with the historical fallback. | `CodegenState`, `DecoderSchemas.Types`, `GoAst`, `GoSymbol`, `GoTypes`, `Printer` |
 | `Gopurs.DecoderSchemas.Types`<br>`src/Gopurs/DecoderSchemas/Types.purs` | Rewrite | Defines schemas, programs and admission weights. | — |
 | `Gopurs.DecoderSchemas.Workers`<br>`src/Gopurs/DecoderSchemas/Workers.purs` | Rewrite | Constructs decoder-schema workers. | `CodegenState`, `DecoderSchemas.Stream`, `DecoderSchemas.Types`, `GoAst`, `GoSymbol`, `Printer` |
+| `Gopurs.EndoWorkers`<br>`src/Gopurs/EndoWorkers.purs` | Rewrite | Promotes recursive Endo / difference-list builders into direct accumulator workers. | `ImmediateApplications.Scope`, `WorkerNames` |
 | `Gopurs.FunctionFusion`<br>`src/Gopurs/FunctionFusion.purs` | Rewrite | Admits counted function producers and reduces their proved scalar consumers before creating workers. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoFunctions`, `WorkerNames` |
 | `Gopurs.GenericFusion`<br>`src/Gopurs/GenericFusion.purs` | Rewrite | Deforests `genericEq`, `genericCompare` and `genericShow` directly onto constructors. | `ImmediateApplications.Scope` |
 | `Gopurs.ImmediateApplications`<br>`src/Gopurs/ImmediateApplications.purs` | Rewrite | Admits and reduces safe immediate applications. | `ImmediateApplications.Scope` |
@@ -91,7 +92,7 @@ are sorted and deduplicated from the module source.
 | `Gopurs.Ownership.Types`<br>`src/Gopurs/Ownership/Types.purs` | Rewrite | Defines ownership-analysis types. | `CodegenState`, `GoAst` |
 | `Gopurs.Ownership.Workers`<br>`src/Gopurs/Ownership/Workers.purs` | Rewrite | Emits captures, reusable cells and consuming declarations. | `CodegenState`, `GoAst`, `GoSymbol`, `Ownership.Analysis`, `Ownership.Continuations`, `Ownership.Types` |
 | `Gopurs.RecordBuilderFusion`<br>`src/Gopurs/RecordBuilderFusion.purs` | Rewrite | Fuses linear `Record.Builder` insert, modify, delete and rename pipelines. | `GoTypes`, `ImmediateApplications.Scope` |
-| `Gopurs.RecursiveEtaExpand`<br>`src/Gopurs/RecursiveEtaExpand.purs` | Rewrite | Promotes curried recursive arity and fuses constructor-continuation loops. | `ImmediateApplications.Scope`, `WorkerNames` |
+| `Gopurs.RecursiveEtaExpand`<br>`src/Gopurs/RecursiveEtaExpand.purs` | Rewrite | Promotes curried recursive arity and fuses constructor-continuation loops. | `EndoWorkers`, `ImmediateApplications.Scope`, `WorkerNames` |
 | `Gopurs.RefLoopRegions`<br>`src/Gopurs/RefLoopRegions.purs` | Rewrite | Eliminates intermediate writes in proven private, non-escaping mutable reference regions. | `ImmediateApplications.Scope` |
 | `Gopurs.RegexMatchProjection`<br>`src/Gopurs/RegexMatchProjection.purs` | Rewrite | Projects whole-match regex consumers when the compatible port contract and complete uses are proven. | `Cache.LookupTable`, `CodegenState` |
 | `Gopurs.ThunkFusion`<br>`src/Gopurs/ThunkFusion.purs` | Rewrite | Admits and rewrites thunk producers into counted workers, then simplifies their closed scalar calls. | `ClosedScalar`, `WorkerNames` |
@@ -115,8 +116,9 @@ are sorted and deduplicated from the module source.
 | `Gopurs.ArrayRangeFold`<br>`src/Gopurs/ArrayRangeFold.purs` | Emit | Fuses an Int range/filter/sum pipeline without intermediate arrays. | `ArrayIntrinsics.Callback`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoSymbol`, `ScalarArrayFold`, `ScalarEvolution` |
 | `Gopurs.ArraySnoc`<br>`src/Gopurs/ArraySnoc.purs` | Emit | Recognizes canonical snoc workers and emits a fresh native array with shallow element copies. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoFunctions` |
 | `Gopurs.ArraySort`<br>`src/Gopurs/ArraySort.purs` | Emit | Emits native stable array sorting for the canonical Int comparator. | `AdtExprs`, `ArrayIntrinsics.Callback`, `ArrayIntrinsics.Source`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
-| `Gopurs.ArrayTraverse`<br>`src/Gopurs/ArrayTraverse.purs` | Emit | Emits Either traversal loops over arrays. | `AdtExprs`, `ArrayTraverseTotal`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
+| `Gopurs.ArrayTraverse`<br>`src/Gopurs/ArrayTraverse.purs` | Emit | Emits Either and State traversal loops over arrays. | `AdtExprs`, `ArrayTraverseState`, `ArrayTraverseTotal`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
 | `Gopurs.ArrayTraverseFold`<br>`src/Gopurs/ArrayTraverseFold.purs` | Emit | Fuses array traversals with downstream folds and indexed consumers. | `ArrayProducerFold`, `ArrayTraverse`, `ArrayTraverseTotal`, `CallAnalysis`, `CallArguments`, `ClosedIndexedFolds`, `CodegenState`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `ImmediateApplications.Scope`, `IndexedAddLanes` |
+| `Gopurs.ArrayTraverseState`<br>`src/Gopurs/ArrayTraverseState.purs` | Emit | Emits native `State s` array traversal loops without intermediate thunks. | `ArrayIntrinsics.Callback`, `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoTypes` |
 | `Gopurs.ArrayTraverseTotal`<br>`src/Gopurs/ArrayTraverseTotal.purs` | Emit | Emits total array traversals for Maybe and Effect without intermediate allocations. | `AdtExprs`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoTypes` |
 | `Gopurs.BindingExprs`<br>`src/Gopurs/BindingExprs.purs` | Emit | Emits local bindings, recursion and initialization. | `ArrayOps`, `ArrayTraverseFold`, `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoFunctions`, `GoSymbol`, `GoTypes`, `ImmediateEffectBranches`, `ImmediateEffectCombinators`, `ImmediateFfiEffects`, `LazyOps`, `ListOps`, `LocalWorkers`, `MapOps`, `Printer`, `StringOps`, `StringSplitFold` |
 | `Gopurs.CallAnalysis`<br>`src/Gopurs/CallAnalysis.purs` | Emit | Analyzes call targets, application spines and closures. | `Cache.LookupTable`, `ExprAnalysis`, `ExprContext`, `GoAst` |
@@ -174,7 +176,7 @@ are sorted and deduplicated from the module source.
 | `Gopurs.ObjectOps`<br>`src/Gopurs/ObjectOps.purs` | Emit | Specializes `Foreign.Object` construction, lookup, union, map, filter and fold operations. | `ArrayTraverseTotal`, `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
 | `Gopurs.ObjectTraverse`<br>`src/Gopurs/ObjectTraverse.purs` | Emit | Emits Either traversal loops over objects. | `AdtExprs`, `CallAnalysis`, `CallArguments`, `ExprContext`, `GoAst`, `GoConversions` |
 | `Gopurs.PrimitiveExprs`<br>`src/Gopurs/PrimitiveExprs.purs` | Emit | Translates primitives and their conversions, using native integer products where operand bounds prove exactness. | `Cache.LookupTable`, `CallAnalysis`, `CodegenState`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
-| `Gopurs.Printer`<br>`src/Gopurs/Printer.purs` | Emit | Renders Go declarations as text. | `GoAst`, `GoCode`, `GoSymbol`, `Printer.Builder` |
+| `Gopurs.Printer`<br>`src/Gopurs/Printer.purs` | Emit | Renders Go declarations as text. | `GoAst`, `GoCode`, `GoSymbol`, `Printer.Builder`, `TailReturnPass` |
 | `Gopurs.Printer.Builder`<br>`src/Gopurs/Printer/Builder.purs` | Emit | Owns the private mutable buffer for one rendering operation. | — |
 | `Gopurs.PrivateSTRegions`<br>`src/Gopurs/PrivateSTRegions.purs` | Emit | Proves private ST regions and emits native locals, arrays and loops. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `ImmediateFfiEffects` |
 | `Gopurs.RecordAffineLoops`<br>`src/Gopurs/RecordAffineLoops.purs` | Emit | Collapses proved pure record recurrences while retaining unchanged fields. | `GoAst`, `GoFunctions` |
@@ -186,7 +188,7 @@ are sorted and deduplicated from the module source.
 | `Gopurs.ScalarArrayFold`<br>`src/Gopurs/ScalarArrayFold.purs` | Emit | Emits read-only scalar array folds for canonical Int addition and string concatenation. | `ArrayIntrinsics.Source`, `CallAnalysis`, `CallArguments`, `ExprContext`, `GoAst`, `GoConversions` |
 | `Gopurs.ScalarEvolution`<br>`src/Gopurs/ScalarEvolution.purs` | Emit | Analyzes loop induction variables and affine recurrences for closed-form reduction. | `GoAst` |
 | `Gopurs.SharedContainerLayout`<br>`src/Gopurs/SharedContainerLayout.purs` | Emit | Shares selected product/list payload layouts across higher-order boundaries. | `AdtMetadata`, `GoAst` |
-| `Gopurs.SlabLoops`<br>`src/Gopurs/SlabLoops.purs` | Emit | Applies geometric slab allocation to pointer ADT constructors allocated inside TCO loops. | `GoAst` |
+| `Gopurs.SlabLoops`<br>`src/Gopurs/SlabLoops.purs` | Emit | Applies geometric slab allocation to pointer ADT constructors allocated inside TCO loops and self-recursive workers. | `GoAst`, `GoSymbol` |
 | `Gopurs.StateIdentityOps`<br>`src/Gopurs/StateIdentityOps.purs` | Emit | Specializes `StateT s Identity` (`State`) dictionaries and operations. | `CallAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
 | `Gopurs.StringConcatFold`<br>`src/Gopurs/StringConcatFold.purs` | Emit | Fuses canonical string concatenation producers with closed code-point folds. | `ArrayIntrinsics.Source`, `ArrayProducerFold`, `ArrayTraverseTotal`, `CallAnalysis`, `CallArguments`, `CodePointFold`, `CodegenState`, `ExprContext`, `GoAst`, `GoConversions`, `ImmediateApplications.Scope` |
 | `Gopurs.StringOps`<br>`src/Gopurs/StringOps.purs` | Emit | Specializes string length, indexOf, split, replace, case conversion, regex and char operations. | `CallAnalysis`, `CodegenState`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions` |
@@ -195,6 +197,7 @@ are sorted and deduplicated from the module source.
 | `Gopurs.TailRecEffect`<br>`src/Gopurs/TailRecEffect.purs` | Emit | Emits sequential tail-recursive effect loops for the standard instances. | `AdtExprs`, `CallAnalysis`, `CallArguments`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `TailRecEffectStep` |
 | `Gopurs.TailRecEffectStep`<br>`src/Gopurs/TailRecEffectStep.purs` | Emit | Recognizes canonical Step action paths and emits native loop state transitions. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `FoldableOps`, `GoAst`, `GoConversions`, `GoTypes`, `ImmediateFfiEffects`, `IndexedAddLanes` |
 | `Gopurs.TailRecPure`<br>`src/Gopurs/TailRecPure.purs` | Emit | Lowers `tailRecM` for pure monads (`Either`, `Maybe`, `Identity`) into native loops. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoTypes` |
+| `Gopurs.TailReturnPass`<br>`src/Gopurs/TailReturnPass.purs` | Emit | Eliminates redundant tail-position branch/loop result temporaries in Go function bodies. | `GoAst`, `GoSymbol` |
 | `Gopurs.TypedExprs`<br>`src/Gopurs/TypedExprs.purs` | Emit | Propagates type annotations and constructs class dictionaries. | `CallAnalysis`, `ExprAnalysis`, `ExprContext`, `GoAst`, `GoConversions`, `GoTypes` |
 
 ## Cache — protocol and reuse
