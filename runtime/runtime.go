@@ -1361,11 +1361,8 @@ func UnboxIntArray(arr Value) []int64 {
 // BorrowIntArray returns a read-only []int64 view for pure PureScript workers
 // without copying when the boxed value already holds a []int64 backing slice.
 func BorrowIntArray(arr Value) []int64 {
-	if arr.Type == TypeIntArray {
-		if arr.UnsafePtr == nil {
-			return make([]int64, 0)
-		}
-		return Int64Slice(arr)
+	if arr.Type == TypeIntArray && arr.UnsafePtr != nil {
+		return unsafe.Slice((*int64)(arr.UnsafePtr), int(arr.IntVal))
 	}
 	return UnboxIntArray(arr)
 }

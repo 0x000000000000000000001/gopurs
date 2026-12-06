@@ -161,3 +161,51 @@ test("LinearOrdMapLoops uses word-boundary matching so __slab_idx_2 does not fal
   const rejected = printGoExpr(LinearOrdMapLoops.optimize(params)(escapingLoop));
   assert.doesNotMatch(rejected, /OrdMapBeginInt/, "real raw use of idx_2 must still reject linear promotion");
 });
+
+test("SlabLoops extracts constructors inside GoRecordDict, GoRecordUpdateNative, and GoStructValue while preserving left-to-right effect order", () => {
+  const consSym = generated("Data_List_Types")("Constructor_Data_List_Types_Cons");
+  const tupleSym = generated("Data_Tuple")("Constructor_Data_Tuple_Tuple");
+  const tupleCtor = new Go.GoConstructor("2339352186", tupleSym, [Go.TypeInt64.value, Go.TypeInt64.value], [new Go.GoVar("x"), new Go.GoInt(1)]);
+  const consCtor = new Go.GoConstructor("1358893437", consSym, [Go.TypeValue.value], [tupleCtor, new Go.GoVar("back")]);
+  const qRecTy = new Go.TypeRecord([new Tuple("back", Go.TypeValue.value), new Tuple("front", Go.TypeValue.value)]);
+  const stateRecTy = new Go.TypeRecord([new Tuple("q", qRecTy), new Tuple("vis", Go.TypeValue.value)]);
+  const sideEff = new Go.GoCall(new Go.GoVar("mutateSide"), [new Go.GoVar("x")]);
+
+  // 1. Constructor inside GoRecordUpdateNative before an effectful sibling field
+  const recUpdateBeforeEff = new Go.GoRecordDict(stateRecTy, [
+    new Tuple("q", new Go.GoRecordUpdateNative(qRecTy, new Go.GoRecordAccess(new Go.GoVar("st"), "q"), [new Tuple("back", consCtor)])),
+    new Tuple("vis", sideEff),
+  ]);
+  // 2. Effectful sibling field BEFORE a GoRecordUpdateNative: slab alloc must stay AFTER sideEff (inside the update's IIFE)
+  const flippedRecTy = new Go.TypeRecord([new Tuple("a", Go.TypeValue.value), new Tuple("q", qRecTy)]);
+  const recUpdateAfterEff = new Go.GoRecordDict(flippedRecTy, [
+    new Tuple("a", sideEff),
+    new Tuple("q", new Go.GoRecordUpdateNative(qRecTy, new Go.GoRecordAccess(new Go.GoVar("st"), "q"), [new Tuple("back", consCtor)])),
+  ]);
+  // 3. Negative order check: plain constructor AFTER an effectful sibling in GoStructValue must NOT hoist before sideEff
+  const structAfterEff = new Go.GoStructValue("Pair", [Go.TypeValue.value, Go.TypeValue.value], [sideEff, consCtor]);
+
+  const loop1 = new Go.GoFor("loop1", [
+    new Go.GoMutate("res", recUpdateBeforeEff),
+    new Go.GoContinue("loop1"),
+  ]);
+  const printed1 = printGoExpr(SlabLoops.optimize(loop1));
+  assert.match(printed1, /var __slab_0 \[\]Constructor_Data_Tuple_Tuple/);
+  assert.match(printed1, /var __slab_1 \[\]Constructor_Data_List_Types_Cons/);
+  assert.ok(printed1.indexOf("__slab_ptr_1") < printed1.indexOf("mutateSide(x)"), "constructor before side effect hoists before record");
+
+  const loop2 = new Go.GoFor("loop2", [
+    new Go.GoMutate("res", recUpdateAfterEff),
+    new Go.GoContinue("loop2"),
+  ]);
+  const printed2 = printGoExpr(SlabLoops.optimize(loop2));
+  assert.match(printed2, /var __slab_0 \[\]Constructor_Data_Tuple_Tuple/);
+  assert.ok(printed2.indexOf("mutateSide(x)") < printed2.indexOf("__slab_ptr_0"), "record update after side effect keeps slab alloc strictly after side effect");
+
+  const loop3 = new Go.GoFor("loop3", [
+    new Go.GoMutate("res", structAfterEff),
+    new Go.GoContinue("loop3"),
+  ]);
+  const printed3 = printGoExpr(SlabLoops.optimize(loop3));
+  assert.doesNotMatch(printed3, /__slab_0/, "bare constructor after effectful sibling must not hoist ahead of side effect");
+});

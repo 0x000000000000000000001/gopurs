@@ -14,11 +14,14 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
+import Effect.Ref as Ref
+import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ArraySort as ArraySort
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
+import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
@@ -398,57 +401,58 @@ emitListFilter translate context@{ codegenStateRef, modNameStr } nextId _express
 -- ---- 3. Data.List.reverse ----
 
 emitListReverse :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emitListReverse translate context nextId _expression fn args = do
+emitListReverse translate context@{ codegenStateRef, modNameStr } nextId _expression fn args = do
   guard (namedPrefix "Data.List" "reverse" fn)
   xsArg <- case args of
     [ xs ] -> Just xs
     _ -> Nothing
   let
     rXs = translate (childContext context Nothing) nextId xsArg
-    suffix = show rXs.nextId
-    prefix = "listRev_" <> suffix
-    curVar = prefix <> "_cur"
-    accVar = prefix <> "_acc"
-    slabVar = prefix <> "_slab"
-    idxVar = prefix <> "_sidx"
-    capVar = prefix <> "_scap"
-    nodeVar = prefix <> "_node"
-    inSpec = listInputSpec context curVar rXs
-    elemTy = inSpec.elemGoTy
+    Tuple elemTy argExpr = case rXs.exprType of
+      TypeStructPointer ptr | ptr.structName == "Constructor_Data_List_Types_Cons", [ et ] <- ptr.typeArgs ->
+        Tuple et rXs.expr
+      _ ->
+        let valConsPtr = consPtrType TypeValue
+        in Tuple TypeValue (coerceGoExpr codegenStateRef modNameStr rXs.expr rXs.exprType valConsPtr)
     outPtrTy = consPtrType elemTy
     nodeTypeStr = consFullPath elemTy
-    allocNode = GoIfElse (GoBinOp "<" (GoVar idxVar) (GoCall (GoVar "len") [ GoVar slabVar ]))
-      [ rawGo (nodeVar <> " = &" <> slabVar <> "[" <> idxVar <> "]")
-      , rawGo (idxVar <> "++")
-      ]
-      [ rawGo (slabVar <> " = make([]" <> nodeTypeStr <> ", " <> capVar <> ")")
-      , rawGo (nodeVar <> " = &" <> slabVar <> "[0]")
-      , rawGo (idxVar <> " = 1")
-      , rawGo ("if " <> capVar <> " < 4096 { " <> capVar <> " <<= 1 }")
-      ]
-    loopStmts =
-      [ inSpec.initStmt
-      , GoIfElse (GoBinOp "||" (GoBinOp "==" (GoVar curVar) (rawGo "nil")) (GoBinOp "==" (GoSelector (GoVar curVar) "V1") (rawGo "nil")))
-          [ GoReturn (GoVar curVar) ]
-          []
-      , rawGo ("var " <> accVar <> " *" <> nodeTypeStr)
-      , rawGo ("var " <> slabVar <> " []" <> nodeTypeStr)
-      , rawGo ("var " <> idxVar <> " int")
-      , rawGo (capVar <> " := 8")
-      , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-          [ rawGo ("var " <> nodeVar <> " *" <> nodeTypeStr)
-          , allocNode
-          , rawGo (nodeVar <> ".Rc = 1")
-          , GoMutate (nodeVar <> ".V0") (GoSelector (GoVar curVar) "V0")
-          , GoMutate (nodeVar <> ".V1") (GoVar accVar)
-          , GoMutate accVar (GoVar nodeVar)
+    helperRef = unsafePerformEffect do
+      state <- Ref.read codegenStateRef
+      let
+        helperName = "Call_" <> modNameStr <> "___gopurs_list_reverse_" <> show state.globalId
+        sym = generated modNameStr helperName
+        body = GoBlock
+          [ GoIfElse (GoBinOp "||" (GoBinOp "==" (GoVar "cur") (rawGo "nil")) (GoBinOp "==" (GoSelector (GoVar "cur") "V1") (rawGo "nil")))
+              [ GoReturn (GoVar "cur") ]
+              []
+          , rawGo "n := 0"
+          , GoForRange "p := cur; p != nil; p = p.V1"
+              [ rawGo "n++" ]
+          , rawGo ("slab := make([]" <> nodeTypeStr <> ", n)")
+          , rawGo ("var acc *" <> nodeTypeStr)
+          , GoForRange "i := 0; cur != nil; i++"
+              [ rawGo "node := &slab[i]"
+              , rawGo "node.Rc = 1"
+              , rawGo "node.V0 = cur.V0"
+              , rawGo "node.V1 = acc"
+              , rawGo "acc = node"
+              , rawGo "cur = cur.V1"
+              ]
+          , GoReturn (GoVar "acc")
           ]
-      ]
+        decl = GoFunctionDecl
+          { name: sym
+          , params: [ Tuple "cur" outPtrTy ]
+          , result: outPtrTy
+          , body
+          }
+      Ref.modify_ (\s -> s { globalId = s.globalId + 1, declarations = s.declarations <> [ decl ] }) codegenStateRef
+      pure (SymbolReference sym)
   pure
     { stmts: rXs.stmts
-    , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) outPtrTy) []
+    , expr: GoCall (GoRef helperRef) [ argExpr ]
     , exprType: outPtrTy
-    , nextId: rXs.nextId + 1
+    , nextId: rXs.nextId
     }
 
 -- ---- 4. Data.List.zipWith ----
