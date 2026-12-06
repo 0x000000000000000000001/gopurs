@@ -36,8 +36,9 @@ import Gopurs.NativeRecordArgs (workerArguments)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.FreeVars (localId)
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
 
 type TcoBindingGroup =
   { recursive :: Boolean
@@ -87,22 +88,100 @@ boxedSignature modNameStr name =
   { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (generated modNameStr ("Call_" <> modNameStr <> "_" <> sanitizeName name)), fArgs: [], fRet: TypeValue, arity: 0 }
 
 -- Unwrap leading pure-function LetRec bindings floated above a module lambda
--- (e.g. `f = let rec go = \a -> ... in \x y -> ...`), turning the CAF into a
--- direct native Go function while preserving exact scoping and purity.
+-- (e.g. `f = let rec go = \a -> ... in \x y -> ...`), or eta-expand a pure
+-- worker-wrapper partial application (`f = let rec go = \a b c -> ... in go Nil`),
+-- turning the CAF into a direct native Go function while preserving exact
+-- scoping, evaluation order, and purity.
 extractModuleAbs :: TcoExpr -> Maybe { args :: Array String, body :: TcoExpr }
-extractModuleAbs expr = case extractUncurriedAbs expr of
-  Just abs -> Just abs
-  Nothing -> case expr of
-    TcoExpr _ (Typed _ inner) -> extractModuleAbs inner
-    TcoExpr analysis (LetRec lvl binds inner)
-      | Array.all (\(Tuple _ v) -> case extractUncurriedAbs v of
-          Just bAbs -> not (Array.null bAbs.args)
-          Nothing -> false) (NEA.toArray binds) ->
-          case extractUncurriedAbs inner of
-            Just { args, body } | not (Array.null args) ->
-              Just { args, body: TcoExpr analysis (LetRec lvl binds body) }
-            _ -> Nothing
-    _ -> Nothing
+extractModuleAbs root = go root
+  where
+  declaredArity = map (\s -> Array.length s.fArgs) (extractFuncType root)
+  go expr = case extractUncurriedAbs expr of
+    Just abs -> Just abs
+    Nothing -> case expr of
+      TcoExpr _ (Typed _ inner) -> go inner
+      TcoExpr analysis (LetRec lvl binds inner)
+        | Array.all (\(Tuple _ v) -> case extractUncurriedAbs v of
+            Just bAbs -> not (Array.null bAbs.args)
+            Nothing -> false) (NEA.toArray binds) ->
+            case extractUncurriedAbs inner of
+              Just { args, body } | not (Array.null args) ->
+                Just { args, body: TcoExpr analysis (LetRec lvl binds body) }
+              _ ->
+                etaExpandLetRecApp analysis lvl binds inner
+      _ -> Nothing
+
+  etaExpandLetRecApp analysis lvl binds inner =
+    let
+      Tuple fn spine = collectGoSpine inner
+      appliedArgs = getGoSpineArgs spine
+      isDirectCurried = case unwrapTcoExpr inner of
+        UncurriedApp _ _ -> false
+        _ -> true
+    in
+      if not isDirectCurried || Array.null appliedArgs || not (Array.all isTrivialPureArg appliedArgs) then
+        Nothing
+      else case unwrapTcoExpr fn of
+        Local (Just targetIdent) targetLvl | targetLvl == lvl ->
+          case Array.find (\(Tuple bindIdent _) -> bindIdent == targetIdent) (NEA.toArray binds) of
+            Just (Tuple _ targetVal) -> case extractUncurriedAbs targetVal of
+              Just targetAbs ->
+                let
+                  missing = Array.length targetAbs.args - Array.length appliedArgs
+                  withinDeclared = case declaredArity of
+                    Just n -> missing <= n
+                    Nothing -> false
+                in
+                  if missing > 0 && withinDeclared then
+                    let
+                      baseLvl = maxTcoLevel root + 1
+                      TcoExpr innerAn _ = inner
+                      extraParams = Array.mapWithIndex
+                        (\i _ ->
+                          let
+                            ident = Just (Ident ("__eta_" <> show i))
+                            pLvl = Level (baseLvl + i)
+                          in
+                            { key: localId ident pLvl
+                            , expr: TcoExpr innerAn (Local ident pLvl)
+                            }
+                        )
+                        (Array.replicate missing unit)
+                    in
+                      case NEA.fromArray (map _.expr extraParams) of
+                        Just extraNEA ->
+                          Just
+                            { args: map _.key extraParams
+                            , body: TcoExpr analysis (LetRec lvl binds (TcoExpr innerAn (App inner extraNEA)))
+                            }
+                        Nothing -> Nothing
+                  else Nothing
+              Nothing -> Nothing
+            Nothing -> Nothing
+        _ -> Nothing
+
+  isTrivialPureArg arg = case unwrapTcoExpr arg of
+    Lit (LitInt _) -> true
+    Lit (LitNumber _) -> true
+    Lit (LitString _) -> true
+    Lit (LitBoolean _) -> true
+    Lit (LitChar _) -> true
+    Lit (LitArray xs) -> Array.null xs
+    Lit (LitRecord fs) -> Array.null fs
+    CtorSaturated _ _ _ _ fs -> Array.null fs
+    CtorDef _ _ _ _ -> true
+    Var _ -> true
+    Local _ _ -> true
+    _ -> false
+
+  maxTcoLevel (TcoExpr _ syn) = case syn of
+    Local _ (Level n) -> n
+    Abs params body -> max (foldl (\m (Tuple _ (Level n)) -> max m n) 0 params) (maxTcoLevel body)
+    UncurriedAbs params body -> max (foldl (\m (Tuple _ (Level n)) -> max m n) 0 params) (maxTcoLevel body)
+    Let _ (Level n) v b -> max n (max (maxTcoLevel v) (maxTcoLevel b))
+    LetRec (Level n) bs b -> max n (max (foldl (\m (Tuple _ v) -> max m (maxTcoLevel v)) 0 bs) (maxTcoLevel b))
+    EffectBind _ (Level n) v b -> max n (max (maxTcoLevel v) (maxTcoLevel b))
+    other -> foldl (\m child -> max m (maxTcoLevel child)) 0 other
 
 -- Syntax fixes worker arity. A computation between lambdas leaves a boxed
 -- function result; fully consumed native sums use their specialized ABI.

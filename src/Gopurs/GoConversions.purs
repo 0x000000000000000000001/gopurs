@@ -389,13 +389,20 @@ isPureScalarField = case _ of
   TypeString -> true
   TypeBool -> true
   TypeValue -> true
+  TypeNativeArray TypeInt64 -> true
   _ -> false
+
+unboxRecordField :: (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
+unboxRecordField _ value (TypeNativeArray TypeInt64) =
+  GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ value ]
+unboxRecordField coerceField value fieldType =
+  coerceField value TypeValue fieldType
 
 unboxRecordBody :: (GoExpr -> GoType -> GoType -> GoExpr) -> Array (Tuple String GoType) -> String
 unboxRecordBody coerceField fields =
   let
     recordType = goTypeToStr (TypeRecord fields)
-    assignments = String.joinWith "\n" (map (\(Tuple key fieldType) -> "\tclone." <> recordFieldName key <> " = " <> printGoExpr (coerceField (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ GoVar "orig", GoString key ]) TypeValue fieldType)) fields)
+    assignments = String.joinWith "\n" (map (\(Tuple key fieldType) -> "\tclone." <> recordFieldName key <> " = " <> printGoExpr (unboxRecordField coerceField (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ GoVar "orig", GoString key ]) fieldType)) fields)
     keys = map (\(Tuple key _) -> key) fields
     uniqueKeys = Array.length fields > 0 && Array.length (Array.nub keys) == Array.length keys
     -- TAST gives the target layout, not the layout of an opaque boxed value.
@@ -410,7 +417,7 @@ unboxRecordBody coerceField fields =
       else if uniqueKeys && Array.length fields <= 5 && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
         RecordShapeGuard.valueReads "recordProjection" "orig" keys (\values ->
           String.joinWith "\n" (Array.zipWith (\(Tuple key fieldType) value ->
-            "clone." <> recordFieldName key <> " = " <> printGoExpr (coerceField value TypeValue fieldType)) fields values)
+            "clone." <> recordFieldName key <> " = " <> printGoExpr (unboxRecordField coerceField value fieldType)) fields values)
             <> "\nreturn clone")
       else ""
   in

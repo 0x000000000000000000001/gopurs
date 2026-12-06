@@ -17,6 +17,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.Tuple (Tuple(..))
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
+import Gopurs.GoSymbol (generated)
 import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
@@ -148,7 +149,8 @@ unboxableADTs = Map.fromFoldable
               GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw { text: "false" } ] ->
                 rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> "}")
               GoStructValue "Data.Maybe.Maybe" _ [ inner, GoRaw { text: "true" } ] ->
-                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr (boxSlot inner slot) <> "})}")
+                GoBoxStructPointer justTag
+                  (GoConstructor justTag (generated "Data_Maybe" "Constructor_Data_Maybe_Just") [ TypeValue ] [ boxSlot inner slot ])
               _ ->
                 let payload = boxSlot (GoSelector (GoVar "_v") "V0") slot
                 in rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr payload <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> "}\n\t\t\t}()")
@@ -173,7 +175,8 @@ unboxableADTs = Map.fromFoldable
           in
             case expr of
               GoStructValue "Data.Tuple.Tuple" _ [ e0, e1 ] ->
-                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> tupleTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e0 (slotType signature 0)) <> ", V1: " <> printGoExpr (boxSlot e1 (slotType signature 1)) <> "})}")
+                GoBoxStructPointer tupleTag
+                  (GoConstructor tupleTag (generated "Data_Tuple" "Constructor_Data_Tuple_Tuple") [ TypeValue, TypeValue ] [ boxSlot e0 (slotType signature 0), boxSlot e1 (slotType signature 1) ])
               _ ->
                 let
                   v0 = boxSlot (GoSelector (GoVar "_v") "V0") (slotType signature 0)
@@ -217,9 +220,11 @@ unboxableADTs = Map.fromFoldable
           in
             case expr of
               GoStructValue "Data.Either.Either" _ [ e0, _, GoRaw { text: "false" } ] ->
-                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> leftTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e0 left) <> "})}")
+                GoBoxStructPointer leftTag
+                  (GoConstructor "" (generated "Data_Either" "Constructor_Data_Either_Left") [ TypeValue, TypeValue ] [ boxSlot e0 left ])
               GoStructValue "Data.Either.Either" _ [ _, e1, GoRaw { text: "true" } ] ->
-                rawGo ("gopurs_runtime.Value{Type: 9, IntVal: " <> rightTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr (boxSlot e1 right) <> "})}")
+                GoBoxStructPointer rightTag
+                  (GoConstructor "" (generated "Data_Either" "Constructor_Data_Either_Right") [ TypeValue, TypeValue ] [ boxSlot e1 right ])
               _ ->
                 let
                   v0 = boxSlot (GoSelector (GoVar "_v") "V0") left

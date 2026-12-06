@@ -72,17 +72,22 @@ rewriteStmts state stmts =
 
 rewriteStmt :: SlabState -> GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 rewriteStmt state = case _ of
-  GoMutate target rhs | hasExtractableConstructor rhs ->
-    case extractExpr state rhs of
-      Just r -> { state: r.state, stmts: r.stmts <> [ GoMutate target r.expr ] }
-      Nothing -> { state, stmts: [ GoMutate target rhs ] }
-  GoAssign target rhs | hasExtractableConstructor rhs ->
-    case extractExpr state rhs of
-      Just r -> { state: r.state, stmts: r.stmts <> [ GoAssign target r.expr ] }
-      Nothing -> { state, stmts: [ GoAssign target rhs ] }
+  GoMutate target rhs ->
+    let r = rewriteRhs state rhs
+    in { state: r.state, stmts: r.stmts <> [ GoMutate target r.expr ] }
+  GoAssign target rhs ->
+    let r = rewriteRhs state rhs
+    in { state: r.state, stmts: r.stmts <> [ GoAssign target r.expr ] }
+  GoCall fn args | isPureCallee fn && Array.any hasExtractableConstructor args ->
+    case extractCallArgs state fn args of
+      Just r -> { state: r.state, stmts: r.stmts <> [ r.expr ] }
+      Nothing -> { state, stmts: [ GoCall fn args ] }
   GoBlock inner ->
     let r = rewriteStmts state inner
     in { state: r.state, stmts: [ GoBlock r.stmts ] }
+  GoForRange header inner ->
+    let r = rewriteStmts state inner
+    in { state: r.state, stmts: [ GoForRange header r.stmts ] }
   GoIfElse cond yes no ->
     let
       ry = rewriteStmts state yes
@@ -91,6 +96,68 @@ rewriteStmt state = case _ of
       { state: rn.state, stmts: [ GoIfElse cond ry.stmts rn.stmts ] }
   other ->
     { state, stmts: [ other ] }
+
+rewriteRhs :: SlabState -> GoExpr -> { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
+rewriteRhs state rhs = case rhs of
+  GoCall (GoFuncBlock [] body retType) [] ->
+    let rb = rewriteStmts state body
+    in { state: rb.state, stmts: [], expr: GoCall (GoFuncBlock [] rb.stmts retType) [] }
+  GoCall (GoFuncLit [] body retExpr retType) [] ->
+    let
+      rb = rewriteStmts state body
+      rr = case extractExpr rb.state retExpr of
+        Just r | not (Array.null r.stmts) -> r
+        _ -> { state: rb.state, stmts: [], expr: retExpr }
+    in
+      { state: rr.state
+      , stmts: []
+      , expr: GoCall (GoFuncLit [] (rb.stmts <> rr.stmts) rr.expr retType) []
+      }
+  GoCall fn [ GoCall (GoFuncBlock [] body retType) [] ] | isPureCallee fn ->
+    let rb = rewriteStmts state body
+    in { state: rb.state, stmts: [], expr: GoCall fn [ GoCall (GoFuncBlock [] rb.stmts retType) [] ] }
+  GoCall fn [ GoCall (GoFuncLit [] body retExpr retType) [] ] | isPureCallee fn ->
+    let
+      rb = rewriteStmts state body
+      rr = case extractExpr rb.state retExpr of
+        Just r | not (Array.null r.stmts) -> r
+        _ -> { state: rb.state, stmts: [], expr: retExpr }
+    in
+      { state: rr.state
+      , stmts: []
+      , expr: GoCall fn [ GoCall (GoFuncLit [] (rb.stmts <> rr.stmts) rr.expr retType) [] ]
+      }
+  GoCall fn args | isPureCallee fn && Array.any hasExtractableConstructor args ->
+    case extractCallArgs state fn args of
+      Just r -> r
+      Nothing -> { state, stmts: [], expr: rhs }
+  _ | hasExtractableConstructor rhs ->
+    case extractExpr state rhs of
+      Just r -> r
+      Nothing -> { state, stmts: [], expr: rhs }
+  _ ->
+    { state, stmts: [], expr: rhs }
+
+isPureCallee :: GoExpr -> Boolean
+isPureCallee = case _ of
+  GoVar _ -> true
+  GoRef _ -> true
+  GoSelector (GoVar _) _ -> true
+  GoSelector (GoRef _) _ -> true
+  GoRaw _ -> true
+  _ -> false
+
+extractCallArgs :: SlabState -> GoExpr -> Array GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
+extractCallArgs state fn args = do
+  extracted <- foldl
+    (\mbAcc arg -> do
+      acc <- mbAcc
+      r <- extractExpr acc.state arg
+      Just { state: r.state, stmts: acc.stmts <> r.stmts, exprs: Array.snoc acc.exprs r.expr }
+    )
+    (Just { state, stmts: [], exprs: [] })
+    args
+  Just { state: extracted.state, stmts: extracted.stmts, expr: GoCall fn extracted.exprs }
 
 -- Extract nested constructor trees (including GoBoxStructPointer wrappers)
 -- left-to-right into geometric slab allocations while preserving exact
@@ -104,7 +171,7 @@ hasExtractableConstructor = case _ of
 
 extractExpr :: SlabState -> GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
 extractExpr state = case _ of
-  GoConstructor _ structName typeArgs args | not (Array.null args) -> do
+  GoConstructor tag structName typeArgs args | not (Array.null args) -> do
     extracted <- foldl
       (\mbAcc arg -> do
         acc <- mbAcc
@@ -113,7 +180,7 @@ extractExpr state = case _ of
       )
       (Just { state, stmts: [], exprs: [] })
       args
-    let allocated = emitSlabAlloc extracted.state structName.name typeArgs extracted.exprs
+    let allocated = emitSlabAlloc extracted.state (tag /= "") structName.name typeArgs extracted.exprs
     Just
       { state: allocated.state
       , stmts: extracted.stmts <> allocated.stmts
@@ -126,8 +193,8 @@ extractExpr state = case _ of
     if containsConstructor other then Nothing
     else Just { state, stmts: [], expr: other }
 
-emitSlabAlloc :: SlabState -> String -> Array GoType -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr, ptrVar :: String }
-emitSlabAlloc state structName typeArgs args =
+emitSlabAlloc :: SlabState -> Boolean -> String -> Array GoType -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr, ptrVar :: String }
+emitSlabAlloc state hasRc structName typeArgs args =
   let
     typeStr = structTypeName structName typeArgs
     Tuple slabIdx state1 = case Map.lookup typeStr state.slabs of
@@ -163,15 +230,16 @@ emitSlabAlloc state structName typeArgs args =
           [ rawGo (slabVar <> " = make([]" <> typeStr <> ", " <> capVar <> ")")
           , rawGo (ptrVar <> " = &" <> slabVar <> "[0]")
           , rawGo (idxVar <> " = 1")
-          , rawGo ("if " <> capVar <> " < 4096 { " <> capVar <> " <<= 1 }")
+          , rawGo ("if " <> capVar <> " < 512 { " <> capVar <> " <<= 1 }")
           ]
       ]
+    rcStmts = if hasRc then [ rawGo (ptrVar <> ".Rc = 1") ] else []
     fieldSets = Array.mapWithIndex (\i arg -> GoMutate (ptrVar <> ".V" <> show i) arg) args
     stmts =
       [ rawGo ("var " <> ptrVar <> " *" <> typeStr)
       , allocStmt
-      , rawGo (ptrVar <> ".Rc = 1")
       ]
+      <> rcStmts
       <> fieldSets
   in
     { state: state2, stmts, ptrVar }

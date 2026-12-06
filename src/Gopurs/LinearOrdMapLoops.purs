@@ -10,6 +10,7 @@ import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
@@ -42,6 +43,32 @@ type Carriers =
   { vars :: Set String
   , fields :: Set (Tuple String String)
   }
+
+containsIdent :: String -> String -> Boolean
+containsIdent needle haystack =
+  let
+    nLen = CU.length needle
+    hLen = CU.length haystack
+    isIdentChar c =
+      (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+    isBoundary idx =
+      let
+        beforeOk = case CU.charAt (idx - 1) haystack of
+          Just c -> not (isIdentChar c)
+          Nothing -> true
+        afterOk = case CU.charAt (idx + nLen) haystack of
+          Just c -> not (isIdentChar c)
+          Nothing -> true
+      in beforeOk && afterOk
+    go offset =
+      if offset + nLen > hLen then false
+      else case String.indexOf (Pattern needle) (CU.drop offset haystack) of
+        Nothing -> false
+        Just rel ->
+          let pos = offset + rel
+          in if isBoundary pos then true else go (pos + 1)
+  in
+    nLen > 0 && go 0
 
 normField :: String -> String
 normField f =
@@ -493,7 +520,7 @@ verifyStmt label paramName loopVar c isOuter st stmt
             }
       GoForRange rangeHeader inner ->
         let tracked = allTrackedOf c
-        in if Array.any (\v -> String.contains (Pattern v) rangeHeader) (Array.fromFoldable tracked) then Nothing
+        in if Array.any (\v -> containsIdent v rangeHeader) (Array.fromFoldable tracked) then Nothing
         else do
           -- Verify loop body once, then verify fixpoint from converged live set (1-2 passes).
           pass1 <- verifyStmtSeq label paramName loopVar c false (st { mutated = false, terminated = false, retAtoms = [], retStructVars = [] }) inner
@@ -517,7 +544,7 @@ verifyStmt label paramName loopVar c isOuter st stmt
           isAllowedVarDecl =
             String.indexOf (Pattern "var ") txt == Just 0
               && not (String.contains (Pattern "=") txt)
-          mentionsAny = Array.any (\v -> String.contains (Pattern v) txt) (Array.fromFoldable tracked)
+          mentionsAny = Array.any (\v -> containsIdent v txt) (Array.fromFoldable tracked)
         in
           if txt == initLine then
             if Set.member (LinVar loopVar) st.live then
@@ -713,7 +740,7 @@ verifyNoLinUse c live = go
       GoFuncLit _ _ _ _ -> not (mentionsTracked tracked e)
       GoRaw code ->
         String.indexOf (Pattern "//") (String.trim code.text) == Just 0
-          || not (Array.any (\v -> String.contains (Pattern v) code.text) (Array.fromFoldable tracked))
+          || not (Array.any (\v -> containsIdent v code.text) (Array.fromFoldable tracked))
       GoBlock inner -> Array.all goStmt inner
       _ -> not (mentionsTracked tracked e)
   goStmt = case _ of
@@ -758,10 +785,10 @@ mentionsTracked tracked = go
     GoBoxIntArray x -> go x
     GoUnboxIntArray x -> go x
     GoFreshFilterArray x -> go x
-    GoRaw code -> Array.any (\v -> String.contains (Pattern v) code.text) (Array.fromFoldable tracked)
+    GoRaw code -> Array.any (\v -> containsIdent v code.text) (Array.fromFoldable tracked)
     GoFor _ inner -> many inner
-    GoForRange r inner -> Array.any (\v -> String.contains (Pattern v) r) (Array.fromFoldable tracked) || many inner
-    GoMutate lhs rhs -> Array.any (\v -> String.contains (Pattern v) lhs) (Array.fromFoldable tracked) || go rhs
+    GoForRange r inner -> Array.any (\v -> containsIdent v r) (Array.fromFoldable tracked) || many inner
+    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) (Array.fromFoldable tracked) || go rhs
     GoIfElse c y n -> go c || many y || many n
     GoFuncBlock _ inner _ -> many inner
     GoFuncLit _ inner e _ -> many inner || go e

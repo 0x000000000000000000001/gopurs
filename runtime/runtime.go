@@ -1106,6 +1106,9 @@ func IntArray(v []int64) Value {
 	if len(v) == 0 {
 		return Value{Type: TypeInt32Array, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt32Slice)}
 	}
+	if len(v) <= 16 {
+		return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
+	}
 	compact := make([]int32, len(v))
 	for i, x := range v {
 		n := int32(x)
@@ -9536,6 +9539,8 @@ const (
 	ordIntTxSmallBits uint8 = 1 // setOnly keys in [0, 1024), inline stack bitset
 	ordIntTxAsc       uint8 = 2 // strictly ascending keys in ascKeys/ascVals
 	ordIntTxTree      uint8 = 3 // persistent COW B-tree
+	ordIntTxDense     uint8 = 4 // contiguous keys [denseBase, denseBase+len(ascVals)), owned ascVals
+	ordIntTxFlat      uint8 = 5 // sorted immutable ascKeys + owned ascVals (in-place updates)
 )
 
 func isOrdUnitVal(v Value) bool {
@@ -9552,6 +9557,7 @@ type OrdMapIntTx struct {
 	ascVals   []Value
 	intRoot   *ordIntNode
 	valRoot   *ordValNode
+	denseBase int64
 	size      int
 	tx        uint64
 	mode      uint8
@@ -9612,6 +9618,25 @@ func OrdMapBeginInt(m Value) OrdMapIntTx {
 			b.size = om.size
 			return b
 		}
+		if om.intFlat.vals != nil && len(om.intFlat.keys) > 0 && len(om.intFlat.keys) == len(om.intFlat.vals) {
+			vals := make([]Value, len(om.intFlat.vals))
+			copy(vals, om.intFlat.vals)
+			if om.intFlat.dense {
+				return OrdMapIntTx{
+					mode:      ordIntTxDense,
+					denseBase: om.intFlat.base,
+					ascKeys:   om.intFlat.keys,
+					ascVals:   vals,
+					size:      om.size,
+				}
+			}
+			return OrdMapIntTx{
+				mode:    ordIntTxFlat,
+				ascKeys: om.intFlat.keys,
+				ascVals: vals,
+				size:    om.size,
+			}
+		}
 		tx := nextOrdMapTx()
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
@@ -9660,10 +9685,25 @@ func (b *OrdMapIntTx) spillToTree() {
 			sz = len(ks)
 		}
 		b.smallBits = [16]uint64{}
-	case ordIntTxAsc:
+	case ordIntTxAsc, ordIntTxFlat:
 		if len(b.ascKeys) > 0 {
 			root = ordIntBulkLoad(b.ascKeys, b.ascVals).intRoot
 			sz = len(b.ascKeys)
+		}
+		b.ascKeys = nil
+		b.ascVals = nil
+	case ordIntTxDense:
+		n := len(b.ascVals)
+		if n > 0 {
+			ks := b.ascKeys
+			if len(ks) != n {
+				ks = make([]int64, n)
+				for i := range ks {
+					ks[i] = b.denseBase + int64(i)
+				}
+			}
+			root = ordIntBulkLoad(ks, b.ascVals).intRoot
+			sz = n
 		}
 		b.ascKeys = nil
 		b.ascVals = nil
@@ -9686,7 +9726,13 @@ func (b *OrdMapIntTx) Lookup(k int64) (Value, bool) {
 			}
 		}
 		return Value{}, false
-	case ordIntTxAsc:
+	case ordIntTxDense:
+		idx := uint64(k) - uint64(b.denseBase)
+		if idx < uint64(len(b.ascVals)) {
+			return b.ascVals[idx], true
+		}
+		return Value{}, false
+	case ordIntTxAsc, ordIntTxFlat:
 		ks := b.ascKeys
 		lo, hi := 0, len(ks)
 		for lo < hi {
@@ -9760,6 +9806,38 @@ func (b *OrdMapIntTx) Insert(k int64, v Value) {
 		}
 		b.spillToTree()
 		b.intRoot, b.size = ordIntRootInsert(b.intRoot, b.size, k, v, b.tx)
+	case ordIntTxDense:
+		idx := uint64(k) - uint64(b.denseBase)
+		if idx < uint64(len(b.ascVals)) {
+			b.ascVals[idx] = v
+			return
+		}
+		n := len(b.ascVals)
+		if idx == uint64(n) && n > 0 && k > b.denseBase+int64(n-1) {
+			b.ascVals = append(b.ascVals, v)
+			b.ascKeys = nil
+			b.size++
+			return
+		}
+		b.spillToTree()
+		b.intRoot, b.size = ordIntRootInsert(b.intRoot, b.size, k, v, b.tx)
+	case ordIntTxFlat:
+		ks := b.ascKeys
+		lo, hi := 0, len(ks)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if ks[mid] < k {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		if lo < len(ks) && ks[lo] == k {
+			b.ascVals[lo] = v
+			return
+		}
+		b.spillToTree()
+		b.intRoot, b.size = ordIntRootInsert(b.intRoot, b.size, k, v, b.tx)
 	default:
 		if b.valRoot != nil {
 			b.valRoot, b.size = ordValRootInsertCmp(b.valRoot, b.size, Int(k), v, ordIntCmp, false, b.tx)
@@ -9783,7 +9861,13 @@ func (b *OrdMapIntTx) Delete(k int64) {
 				b.size--
 			}
 		}
-	case ordIntTxAsc:
+	case ordIntTxDense:
+		if uint64(k)-uint64(b.denseBase) >= uint64(len(b.ascVals)) {
+			return
+		}
+		b.spillToTree()
+		b.intRoot, b.size, _ = ordIntRootDelete(b.intRoot, b.size, k, b.tx)
+	case ordIntTxAsc, ordIntTxFlat:
 		b.spillToTree()
 		b.intRoot, b.size, _ = ordIntRootDelete(b.intRoot, b.size, k, b.tx)
 	default:
@@ -9850,7 +9934,20 @@ func (b *OrdMapIntTx) Finish() Value {
 			size:    b.size,
 			setOnly: true,
 		})
-	case ordIntTxAsc:
+	case ordIntTxDense:
+		n := len(b.ascVals)
+		ks := b.ascKeys
+		if len(ks) != n {
+			ks = make([]int64, n)
+			for i := range ks {
+				ks[i] = b.denseBase + int64(i)
+			}
+		}
+		return OrdMapVal(&OrdMap{
+			intFlat: &ordIntFlat{keys: ks, vals: b.ascVals, base: b.denseBase, dense: true},
+			size:    n,
+		})
+	case ordIntTxAsc, ordIntTxFlat:
 		return OrdMapVal(ordIntFlatFromSorted(b.ascKeys, b.ascVals))
 	default:
 		return OrdMapVal(&OrdMap{intRoot: b.intRoot, valRoot: b.valRoot, size: b.size})

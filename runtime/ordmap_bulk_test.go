@@ -605,3 +605,131 @@ func TestMemoSuperclassThunkConcurrent(t *testing.T) {
 		t.Fatalf("expected cached calls to remain %d, got %d", before, calls)
 	}
 }
+
+func TestOrdMapIntTxDenseAndFlat(t *testing.T) {
+	// 1. Dense flat map: in-place updates, contiguous append, persistence of original, out-of-range spill & delete.
+	baseKeys := []int64{-5, -4, -3, -2, -1, 0, 1, 2}
+	baseVals := make([]Value, len(baseKeys))
+	for i, k := range baseKeys {
+		baseVals[i] = Int(k * 10)
+	}
+	origDense := OrdMapVal(ordIntFlatFromSorted(baseKeys, baseVals))
+
+	tx1 := OrdMapBeginInt(origDense)
+	if tx1.mode != ordIntTxDense {
+		t.Fatalf("expected ordIntTxDense, got %d", tx1.mode)
+	}
+	// Update existing key and append contiguous next key
+	tx1.Insert(-3, Int(333))
+	tx1.Insert(3, Int(30))
+	if tx1.mode != ordIntTxDense {
+		t.Fatalf("expected to remain in ordIntTxDense after update+append, got %d", tx1.mode)
+	}
+	if v, ok := tx1.Lookup(-3); !ok || v.IntVal != 333 {
+		t.Fatalf("dense lookup(-3) = (%v,%v), want 333", v, ok)
+	}
+	if _, ok := tx1.Lookup(-6); ok {
+		t.Fatal("dense lookup(-6) unexpectedly found")
+	}
+	if _, ok := tx1.Lookup(4); ok {
+		t.Fatal("dense lookup(4) unexpectedly found")
+	}
+	// Original map must stay completely immutable
+	if v, ok := OrdMapLookupInt(-3, origDense); !ok || v.IntVal != -30 {
+		t.Fatalf("origDense mutated: got (%v,%v), want -30", v, ok)
+	}
+	if _, ok := OrdMapLookupInt(3, origDense); ok {
+		t.Fatal("origDense unexpectedly saw appended key 3")
+	}
+	fin1 := tx1.Finish()
+	if AsOrdMap(fin1).size != 9 {
+		t.Fatalf("fin1 size=%d, want 9", AsOrdMap(fin1).size)
+	}
+	if v, ok := OrdMapLookupInt(3, fin1); !ok || v.IntVal != 30 {
+		t.Fatalf("fin1 lookup(3) = (%v,%v), want 30", v, ok)
+	}
+
+	// Out-of-range insert and delete spill cleanly from dense to tree
+	tx2 := OrdMapBeginInt(origDense)
+	tx2.Delete(999) // non-existent delete must not spill or corrupt
+	if tx2.mode != ordIntTxDense || tx2.Size() != 8 {
+		t.Fatalf("non-existent delete changed mode=%d size=%d", tx2.mode, tx2.Size())
+	}
+	tx2.Insert(100, Int(1000))
+	if tx2.mode != ordIntTxTree || tx2.Size() != 9 {
+		t.Fatalf("expected spill to tree on gap insert, mode=%d size=%d", tx2.mode, tx2.Size())
+	}
+	tx2.Delete(-2)
+	fin2 := tx2.Finish()
+	if AsOrdMap(fin2).size != 8 {
+		t.Fatalf("fin2 size=%d, want 8", AsOrdMap(fin2).size)
+	}
+	if v, ok := OrdMapLookupInt(100, fin2); !ok || v.IntVal != 1000 {
+		t.Fatalf("fin2 lookup(100) = (%v,%v), want 1000", v, ok)
+	}
+	if _, ok := OrdMapLookupInt(-2, fin2); ok {
+		t.Fatal("fin2 still contains deleted key -2")
+	}
+
+	// 2. Sparse sorted flat map: in-place update without spill, new key spills cleanly.
+	sparseKeys := []int64{10, 42, 100, 999}
+	sparseVals := []Value{Int(1), Int(2), Int(3), Int(4)}
+	origSparse := OrdMapVal(ordIntFlatFromSorted(sparseKeys, sparseVals))
+	tx3 := OrdMapBeginInt(origSparse)
+	if tx3.mode != ordIntTxFlat {
+		t.Fatalf("expected ordIntTxFlat, got %d", tx3.mode)
+	}
+	tx3.Insert(42, Int(420))
+	if tx3.mode != ordIntTxFlat {
+		t.Fatalf("expected ordIntTxFlat after existing-key update, got %d", tx3.mode)
+	}
+	if v, ok := tx3.Lookup(42); !ok || v.IntVal != 420 {
+		t.Fatalf("flat lookup(42) = (%v,%v), want 420", v, ok)
+	}
+	if v, ok := OrdMapLookupInt(42, origSparse); !ok || v.IntVal != 2 {
+		t.Fatalf("origSparse mutated: got (%v,%v), want 2", v, ok)
+	}
+	tx3.Insert(50, Int(500))
+	if tx3.mode != ordIntTxTree || tx3.Size() != 5 {
+		t.Fatalf("expected spill on new sparse key, mode=%d size=%d", tx3.mode, tx3.Size())
+	}
+	fin3 := tx3.Finish()
+	if v, ok := OrdMapLookupInt(50, fin3); !ok || v.IntVal != 500 {
+		t.Fatalf("fin3 lookup(50) = (%v,%v), want 500", v, ok)
+	}
+
+	// 3. MaxInt64 boundary: appending past MaxInt64 must NOT wrap around into dense!
+	maxKeys := []int64{math.MaxInt64 - 1, math.MaxInt64}
+	maxVals := []Value{Int(1), Int(2)}
+	origMax := OrdMapVal(ordIntFlatFromSorted(maxKeys, maxVals))
+	tx4 := OrdMapBeginInt(origMax)
+	if tx4.mode != ordIntTxDense {
+		t.Fatalf("expected ordIntTxDense for MaxInt64-1..MaxInt64, got %d", tx4.mode)
+	}
+	tx4.Insert(math.MinInt64, Int(99))
+	if tx4.mode != ordIntTxTree || tx4.Size() != 3 {
+		t.Fatalf("MinInt64 wraparound did not spill to tree: mode=%d size=%d", tx4.mode, tx4.Size())
+	}
+	fin4 := tx4.Finish()
+	if v, ok := OrdMapLookupInt(math.MinInt64, fin4); !ok || v.IntVal != 99 {
+		t.Fatalf("fin4 lookup(MinInt64) = (%v,%v), want 99", v, ok)
+	}
+
+	// 4. Concurrent transactions starting from the same shared origDense map (-race check).
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(id int64) {
+			defer wg.Done()
+			tx := OrdMapBeginInt(origDense)
+			for i := int64(-5); i <= 2; i++ {
+				tx.Insert(i, Int(id*100+i))
+			}
+			m := tx.Finish()
+			if v, ok := OrdMapLookupInt(0, m); !ok || v.IntVal != id*100 {
+				t.Errorf("goroutine %d got %v,%v", id, v, ok)
+			}
+		}(int64(g + 1))
+	}
+	wg.Wait()
+}

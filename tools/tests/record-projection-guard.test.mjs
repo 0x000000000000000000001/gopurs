@@ -37,16 +37,16 @@ test('record projection guards cover unique integer and compact scalar fields wh
     assert.doesNotMatch(projection([]), /orig.Type ==/);
     assert.doesNotMatch(projection([['alpha'], ['alpha']]), /orig.Type ==/);
     assert.doesNotMatch(projection([...integers, ['field0']]), /recordProjection_data/);
-    for (const type of [Go.TypeBool.value, Go.TypeString.value, Go.TypeFloat64.value, Go.TypeValue.value]) {
+    for (const type of [Go.TypeBool.value, Go.TypeString.value, Go.TypeFloat64.value, Go.TypeValue.value, new Go.TypeNativeArray(Go.TypeInt64.value)]) {
         assert.doesNotMatch(projection([...integers, ['other', type]]), /recordProjection_data/);
         for (let size = 1; size <= 5; size++) {
             const generated = projection([...integers.slice(0, size - 1), ['other', type]]);
             assert.match(generated, new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`),
-                'compact pure-scalar records use the valueReads shape guard');
+                'compact pure-scalar and Int-array records use the valueReads shape guard');
             assert.doesNotMatch(generated, /RecordIntFields2/);
         }
     }
-    for (const type of [new Go.TypeNativeArray(Go.TypeInt64.value), new Go.TypePointer(Go.TypeInt64.value)]) {
+    for (const type of [new Go.TypePointer(Go.TypeInt64.value)]) {
         assert.doesNotMatch(projection([...integers, ['other', type]]), /recordProjection_data/);
         for (let size = 1; size <= 5; size++) {
             assert.doesNotMatch(projection([...integers.slice(0, size - 1), ['other', type]]), /orig.Type ==/);

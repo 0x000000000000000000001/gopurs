@@ -481,9 +481,19 @@ writeGoExprWith aliases out goExpr = case goExpr of
       emitMany (writeGoExprWith aliases (emit out "gopurs_runtime.RecordAt2(") obj) [ ", ", show idx, ")" ]
     else
       emitMany (writeGoExprWith aliases (emitMany out [ "((*gopurs_runtime.RecordData", show size, ")(" ]) obj) [ ".UnsafePtr)).V", show idx ]
-  GoConstructor _ structName typeArgs args ->
+  GoConstructor tag structName typeArgs args ->
     if Array.null args then
       emit out "nil"
+    else if tag == "" then
+      let
+        out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{"
+        out2 = foldl
+          (\acc (Tuple i arg) ->
+            let acc' = if i > 0 then emit acc ", " else acc
+            in writeGoExprWith aliases (emitMany acc' [ "V", show i, ": " ]) arg)
+          out1
+          (Array.mapWithIndex Tuple args)
+      in emit out2 "})"
     else
       let out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{1, "
       in emit (writeExprArrayWith aliases out1 args) "})"

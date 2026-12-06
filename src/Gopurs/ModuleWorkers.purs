@@ -114,7 +114,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
           if hasBodyLoop then
             let
               looped = AffineLoops.wrap translate workerContext (AffineLoops.globalTarget modNameStr fn.ident) params resultType fn.body
-                (LinearOrdMapLoops.optimize params (SlabLoops.optimize (Int32Loops.loop fn.ident params resultType guardedStatements)))
+                (SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop fn.ident params resultType guardedStatements)))
             in case if boxed then Nothing else FunctionFusion.iteratorWorkerGuard fn.ident params resultType fn.body of
               Just guardStmt -> GoBlock [ guardStmt, looped ]
               Nothing -> looped
