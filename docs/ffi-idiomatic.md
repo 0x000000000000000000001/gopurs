@@ -18,9 +18,9 @@ identity; see the [quality record](quality-0.1.0.md).
 
 ## Choose the PureScript contract first
 
-Every ordinary Go FFI binding falls into one of three contracts depending on its
-PureScript return type. Write flat Go parameters for curried PureScript
-arguments — no manual currying and no `func()` effect thunk:
+Every ordinary Go FFI binding falls into one of **three contracts** depending on
+its PureScript return type. Write flat Go parameters for curried PureScript
+arguments, with no manual currying and no `func()` effect thunk:
 
 | Contract | PureScript import | Ordinary Go implementation | Bridge behavior |
 | --- | --- | --- | --- |
@@ -35,15 +35,16 @@ arguments — no manual currying and no `func()` effect thunk:
 
 **Coming from JavaScript FFI?** In JS, curried effect bindings are often written
 as nested closures with a trailing empty thunk (`export const format = a => b => () => ...`).
+
 In `gopurs`, do **not** curry parameters or add a `Unit` parameter or another
-function to delay new `Effect` bindings: `gopurs` reads the full PureScript type
-and generates the lazy wrapper automatically. Legacy effect thunks remain
+function to delay new `Effect` bindings. `gopurs` reads the full PureScript type
+and generates the **lazy wrapper automatically**. Legacy effect thunks remain
 supported, and `EffectFnN` uses uncurried arguments.
 
-For ordinary Go functions that return `error`, use `EffectFnAff` (the standard
-`Effect.Aff.Compat` FFI contract for cancelable async operations, exposed to
-callers via `fromEffectFnAff`). A Go `error` return does not automatically give
-a pure import or `Effect` an error policy.
+For ordinary Go functions that return `error`, use **`EffectFnAff`** (the
+standard `Effect.Aff.Compat` FFI contract for cancelable async operations,
+exposed to callers via `fromEffectFnAff`). A Go `error` return does not
+automatically give a pure import or `Effect` an error policy.
 
 ## Deferred operations and errors
 

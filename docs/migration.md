@@ -137,9 +137,9 @@ func Prefix(value string) string {
 Keep `src/Main.js` beside `src/Main.go` if you want to keep targeting JavaScript
 as well: `gopurs` reads `.go`, while upstream `purs` reads `.js`.
 
-When porting other `.js` foreign modules, flatten curried parameters and drop
-the trailing `() =>` effect thunk — `gopurs` generates the lazy and async
-bridges from the PureScript signature:
+When porting other `.js` foreign modules, **flatten curried parameters** and
+**drop the trailing `() =>` effect thunk**. `gopurs` generates the lazy and
+async bridges from the PureScript signature:
 
 | PureScript import | Typical `.js` FFI | Idiomatic `.go` FFI |
 | --- | --- | --- |
