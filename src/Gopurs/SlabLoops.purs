@@ -135,13 +135,13 @@ emitSlabAlloc state structName typeArgs args =
       Nothing ->
         let
           idx = Map.size state.slabs
-          slabVar = "__slab_" <> show idx
-          idxVar = "__slab_idx_" <> show idx
-          capVar = "__slab_cap_" <> show idx
+          initSlabVar = "__slab_" <> show idx
+          initIdxVar = "__slab_idx_" <> show idx
+          initCapVar = "__slab_cap_" <> show idx
           decls =
-            [ rawGo ("var " <> slabVar <> " []" <> typeStr)
-            , rawGo ("var " <> idxVar <> " int")
-            , rawGo (capVar <> " := 1")
+            [ rawGo ("var " <> initSlabVar <> " []" <> typeStr)
+            , rawGo ("var " <> initIdxVar <> " int")
+            , rawGo (initCapVar <> " := 1")
             ]
         in
           Tuple idx (state { slabs = Map.insert typeStr idx state.slabs, decls = state.decls <> decls })

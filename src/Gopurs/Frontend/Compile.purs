@@ -128,8 +128,14 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
       throwError (error ("mu frontend failed with " <> show (Array.length diags) <> " error(s)"))
     Right res -> do
       let
+        isSpagoLibraryWarning :: Maybe String -> Boolean
+        isSpagoLibraryWarning = case _ of
+          Just fp ->
+            String.indexOf (Pattern ".spago/p/") fp == Just 0
+              || isJust (String.indexOf (Pattern "/.spago/p/") fp)
+          Nothing -> false
         filteredWarnings =
-          Array.filter (\w -> not (Set.member w.code censorSet)) res.warnings
+          Array.filter (\w -> not (Set.member w.code censorSet) && not (isSpagoLibraryWarning w.filename)) res.warnings
       liftEffect do
         if config.jsonErrors then
           Host.printLine (Mu.diagnosticsToPursJson filteredWarnings [])
