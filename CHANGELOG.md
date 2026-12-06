@@ -49,19 +49,20 @@ coverage, and an end-to-end unattended release workflow (`npm run release`).
 ### Performance
 
 - **Eliminated exponential `O(2^N)` PBO dead-continuation quoting
-  (`purescript-backend-optimizer@486d974`):**
+  (`purescript-backend-optimizer@d95845d`):**
   - Quote `SemLet` bodies before bindings in `Semantics.quote` and use a 1-node
     `PrimUndefined` placeholder for unreferenced pure `SemLam`/`SemMkFn`/
-    `SemEffect*` bindings during branch distribution, preventing `O(2^N)` AST
-    blowup on nested `Either`/`Maybe` `do`-blocks while preserving contiguous
-    De Bruijn levels.
+    `SemEffect*` bindings during branch distribution (guarded by `mentionsLevel`
+    across pending `ExprRewrite` nodes when optimization fuel stops early),
+    preventing `O(2^N)` AST blowup on nested `Either`/`Maybe` `do`-blocks while
+    preserving contiguous De Bruijn levels.
   - Unwrap `Typed`/`SemTyped` in `isAbs`, `isKnownEffect`,
     `shouldInlineExternAppArg`, and `evalMkFn`.
   - Reduces `Gopurs_Frontend_SpagoSources.go` from `64 MB` to `376 KB`
     (`-99.4%`) and `Mu_Module_Externs.go` from `11 MB` to `586 KB` (`-94.7%`),
     keeping JS-seeded native bootstrap comfortably within the 4 GiB V8 heap.
 - **Monomorphization & TAST preparation
-  (`purescript-backend-optimizer@486d974`, `Gopurs.Monomorphization`):**
+  (`purescript-backend-optimizer@d95845d`, `Gopurs.Monomorphization`):**
   - Erase non-record phantom rows (e.g. `Variant`, `Run`, `HalogenM`) from
     specialization keys and instantiations while preserving `Record` rows, open
     row tails, and immutable static argument references.
@@ -106,7 +107,7 @@ coverage, and an end-to-end unattended release workflow (`npm run release`).
 - Source pins:
   - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
   - `mu`: `0x000000000000000000001/mu@501355c636fcbdde5065417f8fc7f6d10651de00`
-  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@486d974e76c4d79de520e46bf943f693acc45479`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@d95845df8d5750b009de05b071d5540ce0ec838c`
 - Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
   reference toolchain).
 

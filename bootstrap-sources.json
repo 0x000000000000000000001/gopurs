@@ -6,7 +6,7 @@
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "486d974e76c4d79de520e46bf943f693acc45479"
+    "rev": "d95845df8d5750b009de05b071d5540ce0ec838c"
   },
   "libraries": {
     "aff": {
