@@ -57,7 +57,7 @@ unwrapOpaqueTyped metadata modNameStr expr@(TcoExpr _ syntax) = case syntax of
 emitMerge :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitMerge translate context@{ metadata, modNameStr } nextId fn args = do
   Tuple leftArg rightArg <- case args of
-    [ l, r ] | named "Record.Unsafe.Union" "unsafeUnionFn" fn -> Just (Tuple l r)
+    [ l, r ] | named "Record.Unsafe.Union" "unsafeUnionFn" fn || named "Record.Unsafe.Union" "_unsafeUnionFn" fn -> Just (Tuple l r)
     [ _, _, l, r ] | namedPrefix "Record" "merge" fn -> Just (Tuple l r)
     _ -> Nothing
   let

@@ -644,9 +644,17 @@ isPureTotalValue bound localLevels expr =
       Array.elem lvl localLevels || case Map.lookup (localId ident lvl) bound of
         Just { goType } -> goType == TypeInt64 || goType == TypeFloat64 || goType == TypeString || goType == TypeBool
         Nothing -> false
+    Accessor base (GetProp _) -> isPureNativeRecordAccess bound base
     PrimOp (Op2 _ l r) -> isPureTotalValue bound localLevels l && isPureTotalValue bound localLevels r
     PrimOp (Op1 _ v) -> isPureTotalValue bound localLevels v
     _ -> false
+
+isPureNativeRecordAccess :: Map.Map String { name :: String, goType :: GoType } -> TcoExpr -> Boolean
+isPureNativeRecordAccess bound expr = case unwrapTcoExpr expr of
+  Local ident lvl -> case Map.lookup (localId ident lvl) bound of
+    Just { goType: TypeRecord _ } -> true
+    _ -> false
+  _ -> false
 
 unwrapPureEffect :: Map.Map String { name :: String, goType :: GoType } -> Array Level -> TcoExpr -> Maybe TcoExpr
 unwrapPureEffect bound levels expr = case unwrapTcoExpr expr of

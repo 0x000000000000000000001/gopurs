@@ -17,7 +17,7 @@ import Gopurs.AffineLoops as AffineLoops
 import Gopurs.ArrayProducerFold (onlyCurried)
 import Gopurs.BindingExprs as BindingExprs
 import Gopurs.CallAnalysis (extractUncurriedAbs, collectGoSpine, getGoSpineArgs)
-import Gopurs.CodePointFold (compatibleT)
+import Gopurs.CodePointFold (compatibleT, sameExprType)
 import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, ModuleFunctions, TranslateExpr, StmtTree(..), flattenStmts)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, sanitizeName)
@@ -55,7 +55,7 @@ prepare owner functions groups = Map.fromFoldable (Array.mapMaybe describe group
       [ Int, ty@(Record _) ] | proof.counterFirst -> Just ty
       [ ty@(Record _), Int ] | not proof.counterFirst -> Just ty
       _ -> Nothing
-    guard (signature.fRet == recordType && validRecurrence owner name signature.fArgs recordType value)
+    guard (sameExprType signature.fRet recordType && validRecurrence owner name signature.fArgs recordType value)
     guard (not (Array.null proof.keys) && Array.length (Array.nub proof.keys) == Array.length proof.keys)
     pure (Tuple name { keys: proof.keys, deltas: proof.deltas, counterFirst: proof.counterFirst, recordType })
 

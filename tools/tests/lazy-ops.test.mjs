@@ -146,3 +146,32 @@ test("LazyOps.fuseLet handles capture-avoiding shadowing when inner Let or Abs r
   assert.ok(fusedAbs instanceof Just, "shadowed inner Abs at same level must not count as a second use");
   assert.match(printGoExpr(fusedAbs.value0.expr), /\\->p_3/, "shadowed inner Abs param is preserved untouched");
 });
+
+test("LazyOps.emit fuses defer over Let-chained single-force defer into LazyDeferStep and beta-reduces over-applied force", () => {
+  // 1) defer (\_ -> force (let x = defer (\_ -> force prev) in defer (\_ -> force x + 9)))
+  const prevRef = local("prev", 0);
+  const innerDefer = deferThunk(2, forceCall(prevRef));
+  const outerInnerDefer = deferThunk(4, add(forceCall(local("x", 3)), intLit(9)));
+  const letChain = letExpr("x", 3, innerDefer, outerInnerDefer);
+  const deferFn = variable("Data.Lazy", "defer");
+  const thunk = abs([["u", 6]], forceCall(letChain));
+  const whole = app(deferFn, [thunk]);
+  const ctxWithPrev = {
+    ...makeContext(),
+    bound: insert(ordString)("prev_0")({ name: "prev_0", goType: Go.TypeValue.value })(emptyMap),
+  };
+  const res = LazyOps.emit(translate)(ctxWithPrev)(0)(whole)(deferFn)([thunk]);
+  assert.ok(res instanceof Just, "defer over Let-chained single-force defer must emit LazyDeferStep");
+  const rendered = printGoExpr(res.value0.expr);
+  assert.match(rendered, /LazyDeferStep/);
+  assert.match(rendered, /prev_0/);
+
+  // 2) force (let x = defer (\_ -> 40) in defer (\_ -> \p -> force x + p)) 2
+  const letFnDefer = letExpr("x", 3, deferThunk(2, intLit(40)), deferThunk(4, abs([["p", 5]], add(forceCall(local("x", 3)), local("p", 5)))));
+  const forceFn = variable("Data.Lazy", "force");
+  const overApplied = app(forceFn, [letFnDefer, intLit(2)]);
+  const resForce = LazyOps.emit(translate)(makeContext())(0)(overApplied)(forceFn)([letFnDefer, intLit(2)]);
+  assert.ok(resForce instanceof Just, "over-applied force over Let-wrapped defer must beta-reduce");
+  const renderedForce = printGoExpr(resForce.value0.expr);
+  assert.doesNotMatch(renderedForce, /LazyDefer|LazyForce/);
+});

@@ -217,17 +217,24 @@ namedPrefix modName base expr = case qualifiedTarget expr of
 
 -- Extract body from `Data.Lazy.defer (\_ -> body)` (only when the Unit parameter is unused)
 extractInlineDeferBody :: TcoExpr -> Maybe TcoExpr
-extractInlineDeferBody expr = case collectGoSpine expr of
-  Tuple fn spine ->
-    case getGoSpineArgs spine of
-      [ thunk ] | named "Data.Lazy" "defer" fn ->
-        case unwrapTcoExpr thunk of
-          Abs params body
-            | NEA.length params == 1
-            , Tuple _ paramLvl <- NEA.head params
-            , not (mentionsLevel paramLvl body) -> Just body
-          _ -> Nothing
-      _ -> Nothing
+extractInlineDeferBody = extractInlineDeferBodyForArgs []
+
+extractInlineDeferBodyForArgs :: Array TcoExpr -> TcoExpr -> Maybe TcoExpr
+extractInlineDeferBodyForArgs extraArgs expr = case unwrapTcoExpr expr of
+  Let mbIdent lvl rhs inner | not (Foldable.any (mentionsLevel lvl) extraArgs) -> do
+    innerBody <- extractInlineDeferBodyForArgs extraArgs inner
+    pure (TcoExpr (case expr of TcoExpr a _ -> a) (Let mbIdent lvl rhs innerBody))
+  _ -> case collectGoSpine expr of
+    Tuple fn spine ->
+      case getGoSpineArgs spine of
+        [ thunk ] | named "Data.Lazy" "defer" fn ->
+          case unwrapTcoExpr thunk of
+            Abs params body
+              | NEA.length params == 1
+              , Tuple _ paramLvl <- NEA.head params
+              , not (mentionsLevel paramLvl body) -> Just body
+            _ -> Nothing
+        _ -> Nothing
 
 extractInlineBind :: TcoExpr -> Maybe { lArg :: TcoExpr, fParam :: Tuple (Maybe Ident) Level, fBody :: TcoExpr }
 extractInlineBind expr = case collectGoSpine expr of
@@ -275,13 +282,21 @@ translateForced :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 translateForced translate context@{ codegenStateRef, modNameStr } nextId expr = case unwrapTcoExpr expr of
   Let mbIdent lvl rhs inner ->
     let
-      rRhs = translate (childContext context Nothing) nextId rhs
-      varName = localId mbIdent lvl <> "_lf_" <> show rRhs.nextId
-      key = localId mbIdent lvl
-      innerCtx = context { bound = Map.insert key { name: varName, goType: rRhs.exprType } context.bound }
-      rInner = translateForced translate innerCtx (rRhs.nextId + 1) inner
+      canFuse = isPureLazyThunk rhs &&
+        let u = countLazyUsage true Set.empty (freeLevels Set.empty rhs) lvl inner
+        in not u.unsafe && u.safeForces == 1
     in
-      rInner { stmts = rRhs.stmts <> StmtLeaf (GoAssign varName rRhs.expr) <> rInner.stmts }
+      if canFuse then
+        translateForced translate context nextId (substLazyLocal lvl rhs inner)
+      else
+        let
+          rRhs = translate (childContext context Nothing) nextId rhs
+          varName = localId mbIdent lvl <> "_lf_" <> show rRhs.nextId
+          key = localId mbIdent lvl
+          innerCtx = context { bound = Map.insert key { name: varName, goType: rRhs.exprType } context.bound }
+          rInner = translateForced translate innerCtx (rRhs.nextId + 1) inner
+        in
+          rInner { stmts = rRhs.stmts <> StmtLeaf (GoAssign varName rRhs.expr) <> rInner.stmts }
   _ -> case extractInlineDeferBody expr of
     Just body -> translate (childContext context Nothing) nextId body
     Nothing -> case extractInlineBind expr of
@@ -372,7 +387,13 @@ isStrictSingleLazyForce target expr =
   checkForced e = case unwrapTcoExpr e of
     Local _ l | l == target -> { safeForces: 1, unsafe: false }
     Let _ l rhs inner ->
-      combineUsage (checkBody rhs) (if l == target then emptyUsage else checkForced inner)
+      let
+        canFuse = isPureLazyThunk rhs &&
+          let u = countLazyUsage true Set.empty (freeLevels Set.empty rhs) l inner
+          in not u.unsafe && u.safeForces == 1
+      in
+        if canFuse then checkForced (substLazyLocal l rhs inner)
+        else combineUsage (checkBody rhs) (if l == target then emptyUsage else checkForced inner)
     _ -> case extractInlineDeferBody e of
       Just inner -> checkBody inner
       Nothing -> case extractInlineBind e of
@@ -406,7 +427,13 @@ isStrictSingleLazyForce target expr =
     PrimOp op ->
       Foldable.foldl (\acc child -> combineUsage acc (checkBody child)) emptyUsage op
     Let _ l rhs inner ->
-      combineUsage (checkBody rhs) (if l == target then emptyUsage else checkBody inner)
+      let
+        canFuse = isPureLazyThunk rhs &&
+          let u = countLazyUsage true Set.empty (freeLevels Set.empty rhs) l inner
+          in not u.unsafe && u.safeForces == 1
+      in
+        if canFuse then checkBody (substLazyLocal l rhs inner)
+        else combineUsage (checkBody rhs) (if l == target then emptyUsage else checkBody inner)
     _ ->
       if mentionsLevel target e then unsafeUsage else emptyUsage
 
@@ -522,7 +549,7 @@ emitForce translate context@{ codegenStateRef, modNameStr } nextId fn args =
     Just { head: lazyArg, tail: extraArgs } ->
       if Array.null extraArgs then
         Just (translateForced translate context nextId lazyArg)
-      else case extractInlineDeferBody lazyArg of
+      else case extractInlineDeferBodyForArgs extraArgs lazyArg of
         Just body ->
           Just (applyInlineBody translate context nextId body extraArgs)
         Nothing ->
@@ -552,13 +579,22 @@ applyInlineBody translate context@{ codegenStateRef, modNameStr } nextId body ex
   go ctx stmts nid expr remArgs = case unwrapTcoExpr expr of
     Let mbIdent lvl rhs inner ->
       let
-        rRhs = translate (childContext ctx Nothing) nid rhs
-        varName = "lazyLet_" <> show rRhs.nextId
-        key = localId mbIdent lvl
-        ctx' = ctx { bound = Map.insert key { name: varName, goType: rRhs.exprType } ctx.bound }
-        decl = StmtLeaf (GoAssign varName rRhs.expr)
+        canFuse = isPureLazyThunk rhs
+          && not (Foldable.any (mentionsLevel lvl) remArgs)
+          && let u = countLazyUsage true Set.empty (freeLevels Set.empty rhs) lvl inner
+             in not u.unsafe && u.safeForces == 1
       in
-        go ctx' (stmts <> rRhs.stmts <> decl) (rRhs.nextId + 1) inner remArgs
+        if canFuse then
+          go ctx stmts nid (substLazyLocal lvl rhs inner) remArgs
+        else
+          let
+            rRhs = translate (childContext ctx Nothing) nid rhs
+            varName = "lazyLet_" <> show rRhs.nextId
+            key = localId mbIdent lvl
+            ctx' = ctx { bound = Map.insert key { name: varName, goType: rRhs.exprType } ctx.bound }
+            decl = StmtLeaf (GoAssign varName rRhs.expr)
+          in
+            go ctx' (stmts <> rRhs.stmts <> decl) (rRhs.nextId + 1) inner remArgs
     Abs params inner | not (Array.null remArgs) ->
       let
         paramArr = NEA.toArray params

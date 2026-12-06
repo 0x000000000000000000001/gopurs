@@ -39,7 +39,7 @@ import Gopurs.Cache.Wire as Wire
 import Gopurs.GlobalTypes (buildGlobalTypes)
 import Gopurs.Monomorphization.ForeignForwarders as ForeignForwarders
 import Gopurs.NativeRecordArgs (candidateToShare)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binding(..), ExprType(..), Ident(..), Module(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Ident(..), Module(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
 import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations)
 import PureScript.Backend.Optimizer.Monomorphize as PBOMono
@@ -64,6 +64,7 @@ monomorphize = PBOMono.monomorphize
 type SpecializationBarriers =
   { foreignGlobals :: Set String
   , foreignForwarders :: Set String
+  , classMethodAccessors :: Set String
   , sharedRecordWorkers :: Set String
   , decoderReaders :: Set String
   }
@@ -207,8 +208,25 @@ decoderReaderBarriers = Set.fromFoldable
   , "Data.TraversableWithIndex.traverseWithIndex"
   , "Control.Monad.Rec.Class.tailRecM"
   , "Effect.Exception.try"
+  , "Data.Map.Internal.compareInt"
+  , "Data.Map.Internal.lookup"
+  , "Data.Map.Internal.member"
+  , "Data.Map.Internal.insert"
+  , "Data.Map.Internal.insertWith"
+  , "Data.Map.Internal.delete"
+  , "Data.Map.Internal.union"
+  , "Data.Map.Internal.unionWith"
+  , "Data.Map.Internal.intersection"
+  , "Data.Map.Internal.difference"
+  , "Data.Map.Internal.filterWithKey"
   , "Data.Map.Internal.fromFoldableWith"
   , "Data.Map.Internal.alter"
+  , "Data.Set.member"
+  , "Data.Set.insert"
+  , "Data.Set.delete"
+  , "Data.Set.union"
+  , "Data.Set.intersection"
+  , "Data.Set.difference"
   -- Keep Generic and Data.List bulk operations visible to GenericFusion/ListOps.
   , "Data.Eq.Generic.genericEq"
   , "Data.Ord.Generic.genericCompare"
@@ -230,6 +248,14 @@ decoderReaderBarriers = Set.fromFoldable
   , "Control.Semigroupoid.compose"
   , "Control.Semigroupoid.composeFlipped"
   , "Data.Symbol.IsSymbol$Dict"
+  , "Record.Builder.build"
+  , "Record.Builder.insert"
+  , "Record.Builder.modify"
+  , "Record.Builder.delete"
+  , "Record.Builder.rename"
+  , "Record.Builder.merge"
+  , "Record.Builder.union"
+  , "Record.Builder.disjointUnion"
   ]
 
 monomorphizeModulesUsing
@@ -256,6 +282,7 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
     barriers =
       { foreignGlobals: Set.union intrinsicGlobals (collectForeignGlobals modules)
       , foreignForwarders: collectForeignForwarders modules
+      , classMethodAccessors: collectClassMethodAccessors modules
       , sharedRecordWorkers: Map.keys (Map.filter candidateToShare globalAstMap)
       -- These canonical Argonaut wrappers expose the actual decoder dictionary
       -- to PBO, BorrowedObjects and DecoderSchemas. Cloning them embeds closed
@@ -332,16 +359,18 @@ rawSpecHashesForInstantiations ast insts =
 -- Per-module specialization barrier summary for exported bindings: if an
 -- exported binding enters or leaves foreignForwarders/sharedRecordWorkers,
 -- callers in other modules could change eligibility.
-moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, sharedWorkers :: Array String }
+moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, classAccessors :: Array String, sharedWorkers :: Array String }
 moduleExportedBarriers mod@(Module m) =
   let
     exported = Set.fromFoldable (map (\ident -> unwrap m.name <> "." <> unwrap ident) m.exports)
     single = List.singleton mod
     forwarders = Set.intersection exported (collectForeignForwarders single)
+    classAccessors = Set.intersection exported (collectClassMethodAccessors single)
     ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap single)
     sharedWorkers = Set.intersection exported (Map.keys (Map.filter candidateToShare ast))
   in
     { forwarders: Set.toUnfoldable forwarders
+    , classAccessors: Set.toUnfoldable classAccessors
     , sharedWorkers: Set.toUnfoldable sharedWorkers
     }
 
@@ -356,11 +385,13 @@ isEligibleInModule mod name =
     modTypes = buildGlobalTypes [ mod ]
     foreignGlobals = Set.insert "Data.Ring.negate" (collectForeignGlobals single)
     foreignForwarders = collectForeignForwarders single
+    classMethodAccessors = collectClassMethodAccessors single
     sharedRecordWorkers = Map.keys (Map.filter candidateToShare ast)
   in
     not (Set.member name sharedRecordWorkers)
       && not (Set.member name decoderReaderBarriers)
       && not (Set.member name foreignForwarders)
+      && not (Set.member name classMethodAccessors)
       && not (Set.member name foreignGlobals)
       && case Map.lookup name modTypes of
         Just ty -> hasSpecializableVariables ty
@@ -403,10 +434,39 @@ eligible globalTypes barriers name =
   not (Set.member name barriers.sharedRecordWorkers)
     && not (Set.member name barriers.decoderReaders)
     && not (Set.member name barriers.foreignForwarders)
+    && not (Set.member name barriers.classMethodAccessors)
     && not (Set.member name barriers.foreignGlobals)
     && case Map.lookup name globalTypes of
       Just ty -> hasSpecializableVariables ty
       Nothing -> false
+
+-- Pure single-dictionary class-method accessors (`\dict -> dict.m` or
+-- `\dict -> case dict of Dict r -> r.m`) are always inlined by PBO directly to
+-- the concrete dictionary method. Cloning them into specialized wrappers hides
+-- underlying foreign/intrinsic methods (e.g. `concatString`, `intAdd`, `ordInt`)
+-- from downstream PBO foreignSemantics and Go intrinsic recognizers.
+collectClassMethodAccessors :: List (Module Ann) -> Set String
+collectClassMethodAccessors = foldl addAccessorModule Set.empty
+  where
+  addAccessorModule acc (Module mod) =
+    let modName = unwrap mod.name
+    in Array.foldl (addAccessorBind modName) acc mod.decls
+  addAccessorBind modName acc = case _ of
+    NonRec b -> addAccessorBinding modName acc b
+    Rec bs -> Array.foldl (addAccessorBinding modName) acc bs
+  addAccessorBinding modName acc (Binding _ (Ident name) body) =
+    if isClassMethodAccessor body then Set.insert (modName <> "." <> name) acc else acc
+
+isClassMethodAccessor :: Expr Ann -> Boolean
+isClassMethodAccessor = case _ of
+  ExprAbs _ dict body -> case body of
+    ExprAccessor _ (ExprVar _ (Qualified Nothing v)) _ -> v == dict
+    ExprCase _ [ ExprVar _ (Qualified Nothing scrut) ]
+      [ CaseAlternative [ BinderConstructor _ _ _ [ BinderVar _ inner ] ]
+          (Unconditional (ExprAccessor _ (ExprVar _ (Qualified Nothing v)) _))
+      ] -> scrut == dict && v == inner
+    _ -> false
+  _ -> false
 
 -- Retain the public recognition entry point for callers and contract tests.
 collectForeignForwarders :: List (Module Ann) -> Set String

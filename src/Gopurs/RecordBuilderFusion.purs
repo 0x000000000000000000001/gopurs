@@ -45,7 +45,7 @@ containsRecordBuilderOp (NeutralExpr syn) = case syn of
   Var (Qualified (Just (ModuleName m)) (Ident n)) ->
     (m == "Record.Builder" && (n == "copyRecord" || n == "unsafeInsert" || n == "unsafeModify" || n == "unsafeDelete" || n == "unsafeRename"))
     || (m == "Record.Unsafe" && (n == "unsafeSet" || n == "unsafeDelete"))
-    || (m == "Record.Unsafe.Union" && n == "unsafeUnionFn")
+    || (m == "Record.Unsafe.Union" && (n == "unsafeUnionFn" || n == "_unsafeUnionFn"))
   _ -> any containsRecordBuilderOp syn
 
 type TypeEnv = Map.Map Level ExprType
@@ -347,8 +347,9 @@ evalBuilderCall env pending hintType expr = case collectSpine expr of
                 })
             Nothing -> pure Nothing
 
-    -- Record.Unsafe.Union.unsafeUnionFn left right  (left takes precedence over right)
-    Just { mod: "Record.Unsafe.Union", name: "unsafeUnionFn" }, [ leftExpr, rightExpr ] -> do
+    -- Record.Unsafe.Union.unsafeUnionFn / _unsafeUnionFn left right  (left takes precedence over right)
+    Just { mod: "Record.Unsafe.Union", name }, [ leftExpr, rightExpr ]
+      | name == "unsafeUnionFn" || name == "_unsafeUnionFn" -> do
       -- Case A: right is builder state, left is a closed record (Builder.merge / union / disjointUnion)
       if not (anyLevelUsed pending leftExpr) then do
         mbRight <- tryEvalBuilderM env pending Nothing rightExpr
@@ -627,7 +628,8 @@ checkCallConsumer lvl expr = case collectSpine expr of
       | Just _ <- stringLiteral fromExpr
       , Just _ <- stringLiteral toExpr ->
           checkConsumer true lvl recExpr
-    Just { mod: "Record.Unsafe.Union", name: "unsafeUnionFn" }, [ l, r ] ->
+    Just { mod: "Record.Unsafe.Union", name }, [ l, r ]
+      | name == "unsafeUnionFn" || name == "_unsafeUnionFn" ->
       (occurrences lvl l == 0 && checkConsumer true lvl r)
         || (occurrences lvl r == 0 && checkConsumer true lvl l)
     _, _ -> false

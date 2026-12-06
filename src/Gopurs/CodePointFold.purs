@@ -1,4 +1,4 @@
-module Gopurs.CodePointFold (optimize, emit, emitBounded, describe, extractInlineDescriptor, validDescriptor, compatibleT, primitiveCallback) where
+module Gopurs.CodePointFold (optimize, emit, emitBounded, describe, extractInlineDescriptor, validDescriptor, compatibleT, sameExprType, primitiveCallback) where
 
 import Prelude
 
@@ -8,7 +8,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, foldM)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.ArrayIndexedFold (readOnlyScalar, scalarType)
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments as CallArguments
@@ -17,11 +17,12 @@ import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (coerceGoExpr)
-import Gopurs.GoTypes (appliedAdt)
+import Gopurs.GoTypes (appliedAdt, flattenRow)
 import Gopurs.ImmediateApplications.Scope (maximumLevel)
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Array, Func, Int, String, ADT, TypeVar), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Array, Func, Int, String, ADT, Record, Row, TypeVar), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
@@ -268,25 +269,80 @@ compatibleT expected (Tco.TcoExpr _ syntax) = case syntax of
   _ -> true
 
 refine :: ExprType -> ExprType -> Map.Map String ExprType -> Maybe (Map.Map String ExprType)
-refine expected supplied variables = case normalize supplied, expected of
+refine expected supplied variables = case normalize supplied, normalize expected of
   Any, _ -> Just variables
   TypeVar name, _ -> case Map.lookup name variables of
-    Just previous | previous /= expected -> Nothing
+    Just previous | not (sameExprType previous expected) -> Nothing
     _ -> Just (Map.insert name expected variables)
   Array element, Array wanted -> refine wanted element variables
   ADT "Prim.Array" [ "Prim", "Array" ] [ element ], Array wanted -> refine wanted element variables
+  Record actualRow, Record wantedRow -> refine wantedRow actualRow variables
+  actualRow@(Row _ _), wantedRow@(Row _ _) -> do
+    let
+      actualFlat = flattenRow actualRow
+      wantedFlat = flattenRow wantedRow
+    guard (Array.length actualFlat.fields == Array.length wantedFlat.fields)
+    let
+      actualSorted = Array.sortBy (comparing fst) actualFlat.fields
+      wantedSorted = Array.sortBy (comparing fst) wantedFlat.fields
+    vars' <- foldM
+      (\known (Tuple (Tuple wantedKey wantedTy) (Tuple actualKey actualTy)) -> do
+        guard (wantedKey == actualKey)
+        refine wantedTy actualTy known)
+      variables
+      (Array.zip wantedSorted actualSorted)
+    case actualFlat.tail, wantedFlat.tail of
+      Nothing, Nothing -> Just vars'
+      Just actualTail, Just wantedTail -> refine wantedTail actualTail vars'
+      _, _ -> Nothing
   Func arguments result, Func wantedArguments wantedResult -> do
     let actualSignature = arrows arguments result
         wantedSignature = arrows wantedArguments wantedResult
     guard (Array.length actualSignature.args == Array.length wantedSignature.args)
     foldM (\known (Tuple wanted argument) -> refine wanted argument known) variables
       (Array.snoc (Array.zip wantedSignature.args actualSignature.args) (Tuple wantedSignature.result actualSignature.result))
-  actual, _ | actual == expected -> Just variables
+  actual, wanted | sameExprType actual wanted -> Just variables
   _, _ -> Nothing
-  where
-  arrows args result = case normalize result of
-    Func more remaining -> arrows (args <> more) remaining
-    normalized -> { args, result: normalized }
+
+arrows :: Array ExprType -> ExprType -> { args :: Array ExprType, result :: ExprType }
+arrows args result = case normalize result of
+  Func more remaining -> arrows (args <> more) remaining
+  normalized -> { args, result: normalized }
+
+-- | Exact structural equality on ExprType up to unordered Row field permutation
+-- | (and flattened nested Row chains). Unlike `refine`, `Any` and `TypeVar` only
+-- | match themselves so concrete-type guards stay sound.
+sameExprType :: ExprType -> ExprType -> Boolean
+sameExprType left right = case normalize left, normalize right of
+  Array a, Array b -> sameExprType a b
+  Func aArgs aRet, Func bArgs bRet ->
+    let
+      aSig = arrows aArgs aRet
+      bSig = arrows bArgs bRet
+    in
+      Array.length aSig.args == Array.length bSig.args
+        && all (\(Tuple x y) -> sameExprType x y) (Array.zip aSig.args bSig.args)
+        && sameExprType aSig.result bSig.result
+  Record a, Record b -> sameExprType a b
+  a@(Row _ _), b@(Row _ _) ->
+    let
+      fa = flattenRow a
+      fb = flattenRow b
+    in
+      Array.length fa.fields == Array.length fb.fields
+        && all (\(Tuple (Tuple ka ta) (Tuple kb tb)) -> ka == kb && sameExprType ta tb)
+          (Array.zip (Array.sortBy (comparing fst) fa.fields) (Array.sortBy (comparing fst) fb.fields))
+        && case fa.tail, fb.tail of
+          Nothing, Nothing -> true
+          Just ta, Just tb -> sameExprType ta tb
+          _, _ -> false
+  ADT n1 p1 a1, ADT n2 p2 a2 ->
+    n1 == n2 && p1 == p2 && Array.length a1 == Array.length a2
+      && all (\(Tuple x y) -> sameExprType x y) (Array.zip a1 a2)
+  CoreFn.TypeApp c1 a1, CoreFn.TypeApp c2 a2 ->
+    sameExprType c1 c2 && Array.length a1 == Array.length a2
+      && all (\(Tuple x y) -> sameExprType x y) (Array.zip a1 a2)
+  a, b -> a == b
 
 -- The TAST also spells instantiated function/array constructors through
 -- TypeApp. These are the same concrete types, not permission to erase an

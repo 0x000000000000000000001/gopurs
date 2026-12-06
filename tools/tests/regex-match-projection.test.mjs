@@ -42,6 +42,27 @@ test('whole-match projection preserves the call arguments and both failure branc
   }
   const wrapped = expr(new S.Typed(C.Int.value, expr(new S.TypeApp(consumer(), C.Int.value))));
   assert.ok(rewrite(wrapped) instanceof Just);
+
+  // Inlined Data.Array.NonEmpty.head: let idx = Data.Array.indexImpl Just Nothing (Just.V0 m) 0 in let h = fromJust idx in ...
+  const justCtor = expr(new S.CtorDef(C.SumType.value, 'Maybe', 'Just', ['value0']));
+  const nothingVar = global('Data.Maybe', 'Nothing');
+  const indexImplCall = (idx, j = justCtor, n = nothingVar) =>
+    apply(global('Data.Array', 'indexImpl'), j, n, field(2), idx);
+  const inlinedConsumer = (idx = integer(0), j = justCtor, n = nothingVar) =>
+    letIn(2, match(local(0), local(1)),
+      branch(isJust(2),
+        letIn(7, indexImplCall(idx, j, n),
+          letIn(3, branch(isJust(7), field(7), expr(new S.Fail('Failed pattern match'))),
+            branch(isJust(3), field(3), integer(-2)))),
+        integer(-1)));
+  const transformedInlined = rewrite(inlinedConsumer());
+  assert.ok(transformedInlined instanceof Just, 'inlined fromJust (indexImpl Just Nothing arr 0) must project');
+  assert.match(JSON.stringify(transformedInlined.value0), /matchWholeImpl/);
+
+  // Non-zero index or non-canonical constructors must NOT project
+  assert.equal(rewrite(inlinedConsumer(integer(1))), Nothing.value);
+  assert.equal(rewrite(inlinedConsumer(integer(0), nothingVar, justCtor)), Nothing.value);
+  assert.equal(rewrite(inlinedConsumer(integer(0), global('Other', 'Just'), nothingVar)), Nothing.value);
 });
 
 test('other observations and unknown match/head implementations retain the original', () => {

@@ -111,15 +111,12 @@ rewriteWith adapter original = do
   arguments <- NEA.fromArray args
   outer <- justBranch binding.level binding.body
   guard (independent [ binding.level ] outer.failure)
-  first <- case strip outer.success of
-    Let ident level value body -> Just { ident, level, value, body }
-    _ -> Nothing
-  guard (first.level /= binding.level && wholeHead adapter binding.level first.value)
+  first <- extractWholeHead adapter binding.level outer.success
   inner <- justBranch first.level first.body
-  guard (independent [ binding.level, first.level ] inner.failure)
+  guard (independent ([ binding.level, first.level ] <> first.extraLevels) inner.failure)
   -- The only successful payload use is Just.value0. Reject references to the
   -- original array anywhere, including in callbacks and delayed computations.
-  guard (independent [ binding.level ] inner.success)
+  guard (independent ([ binding.level ] <> first.extraLevels) inner.success)
   let result = typed resultType (NeutralExpr (Local binding.ident binding.level))
       text = typed String (NeutralExpr (Accessor result (GetProp "text")))
       matched = typed Boolean (NeutralExpr (Accessor result (GetProp "matched")))
@@ -130,6 +127,67 @@ rewriteWith adapter original = do
       innerBody = replace first.body (NeutralExpr (Branch (NEA.singleton (Pair matched success)) inner.failure))
       body = replace binding.body (NeutralExpr (Branch (NEA.singleton (Pair matched innerBody)) outer.failure))
   pure (replace original (NeutralExpr (Let binding.ident binding.level call body)))
+
+-- Match either `let first = wholeHead (Just.V0 m) in body` or the fully-inlined
+-- `let idx = Data.Array.indexImpl Just Nothing (Just.V0 m) 0 in let first = (if isTag Just idx then Just.V0 idx else Fail _) in body`.
+extractWholeHead
+  :: (NeutralExpr -> Boolean)
+  -> Level
+  -> NeutralExpr
+  -> Maybe { level :: Level, body :: NeutralExpr, extraLevels :: Array Level }
+extractWholeHead adapter matchLvl expr = case strip expr of
+  Let _ level value body
+    | level /= matchLvl && wholeHead adapter matchLvl value ->
+        Just { level, body, extraLevels: [] }
+    | level /= matchLvl && isIndexZero matchLvl value ->
+        case strip body of
+          Let _ headLvl headVal headBody
+            | headLvl /= matchLvl && headLvl /= level && isJustUnwrap level headVal ->
+                Just { level: headLvl, body: headBody, extraLevels: [ level ] }
+          _ -> Nothing
+  _ -> Nothing
+
+isIndexZero :: Level -> NeutralExpr -> Boolean
+isIndexZero matchLvl expr = case strip expr of
+  UncurriedApp fn [ justArg, nothingArg, arrArg, idxArg ] ->
+    check fn justArg nothingArg arrArg idxArg
+  _ -> case application expr of
+    Just (Tuple fn [ justArg, nothingArg, arrArg, idxArg ]) ->
+      check fn justArg nothingArg arrArg idxArg
+    _ -> false
+  where
+  check fn justArg nothingArg arrArg idxArg =
+    named "Data.Array" "indexImpl" fn
+      && isCanonicalJustArg justArg
+      && isCanonicalNothingArg nothingArg
+      && payload matchLvl arrArg
+      && case strip idxArg of
+           Lit (CoreFn.LitInt 0) -> true
+           _ -> false
+
+isCanonicalJustArg :: NeutralExpr -> Boolean
+isCanonicalJustArg expr = case strip expr of
+  Var q -> q == just
+  CtorDef _ (CoreFn.ProperName "Maybe") (Ident "Just") _ -> true
+  Abs params body | NEA.length params == 1 ->
+    let Tuple _ pLvl = NEA.head params
+    in case strip body of
+      CtorSaturated q _ _ (Ident "Just") [ Tuple _ field ] -> q == just && local pLvl field
+      _ -> false
+  _ -> false
+
+isCanonicalNothingArg :: NeutralExpr -> Boolean
+isCanonicalNothingArg expr = case strip expr of
+  Var q -> q == nothing
+  CtorSaturated q _ _ (Ident "Nothing") [] -> q == nothing
+  _ -> false
+
+isJustUnwrap :: Level -> NeutralExpr -> Boolean
+isJustUnwrap level expr = case strip expr of
+  Branch branches fallback -> case NEA.toArray branches, strip fallback of
+    [ Pair cond val ], Fail _ -> justTest level cond && payload level val
+    _, _ -> false
+  _ -> false
 
 justBranch :: Level -> NeutralExpr -> Maybe { success :: NeutralExpr, failure :: NeutralExpr }
 justBranch level expression = case strip expression of

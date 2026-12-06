@@ -9,7 +9,7 @@ import {Just,Nothing} from '../../output/Data.Maybe/index.js';
 import {empty as emptySet} from '../../output/Data.Set/index.js';
 import {Tuple} from '../../output/Data.Tuple/index.js';
 import * as CodeGen from '../../output/Gopurs.CodeGen/index.js';
-import {optimize,emit} from '../../output/Gopurs.CodePointFold/index.js';
+import {optimize,emit,compatibleT,sameExprType} from '../../output/Gopurs.CodePointFold/index.js';
 import {runtimeGoCode} from '../../output/Gopurs.Runtime.Source/index.js';
 import {runtimeSimdFiles} from '../../output/Gopurs.Runtime.Simd/index.js';
 import {TcoExpr} from '../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js';
@@ -89,4 +89,21 @@ check(Call_CodePointFixture_fold(s)==want(s,0,1));check(r.Apply(Get_CodePointFix
 s:=strings.Repeat("a😀é",500);getter:=Get_CodePointFixture_fold();check(testing.AllocsPerRun(10,func(){sink=r.Apply(getter,r.Str(s)).IntVal})==0);fmt.Printf("%d native/public checks: ok\\n",checks)}
 `);
  const result=spawnSync('go',['run','.'],{cwd:dir,encoding:'utf8',timeout:60000,env:{...process.env,GOWORK:'off'}});assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);assert.match(result.stdout,/126 native\/public checks: ok/);
+});
+
+test('sameExprType and compatibleT treat closed Record Rows as unordered up to label permutation',()=>{
+ const rec=(fields,tail=Nothing.value)=>new C.Record(new C.Row(fields.map(([k,t])=>new Tuple(k,t)),tail));
+ const abc=rec([['a',C.Int.value],['b',C.String.value],['c',C.Int.value]]);
+ const cab=rec([['c',C.Int.value],['a',C.Int.value],['b',C.String.value]]);
+ const nested=rec([['c',C.Int.value]],new Just(new C.Row([new Tuple('a',C.Int.value),new Tuple('b',C.String.value)],Nothing.value)));
+ const wrongField=rec([['a',C.Int.value],['b',C.Int.value],['c',C.Int.value]]);
+ const missingField=rec([['a',C.Int.value],['b',C.String.value]]);
+ assert.equal(sameExprType(abc)(cab),true);
+ assert.equal(sameExprType(abc)(nested),true);
+ assert.equal(sameExprType(abc)(wrongField),false);
+ assert.equal(sameExprType(abc)(missingField),false);
+ assert.equal(sameExprType(abc)(C.Any.value),false,'sameExprType must remain strict on Any');
+ assert.equal(compatibleT(abc)(analyze(typed(cab,local(0)))),true);
+ assert.equal(compatibleT(abc)(analyze(typed(nested,local(0)))),true);
+ assert.equal(compatibleT(abc)(analyze(typed(wrongField,local(0)))),false);
 });

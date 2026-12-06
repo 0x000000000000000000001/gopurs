@@ -27,7 +27,7 @@ import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoSymbol (generated)
 import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendOperator(Op1), BackendOperator1(OpIsTag), BackendSyntax(..), Level, Pair(..))
@@ -144,22 +144,89 @@ matchScalarOrdCompareOn expectedKind fieldIdx xLvl yLvl expr =
 isInlineOrdTupleIntStr :: TcoExpr -> Boolean
 isInlineOrdTupleIntStr expr = case extractInlineOrdCompare expr of
   Just { lets, xParam: Tuple _ xLvl, yParam: Tuple _ yLvl, body }
-    | Array.null lets -> case unwrapTcoExpr body of
-        Let _ vLvl cmp0 rest | matchScalarOrdCompareOn OrdInt 0 xLvl yLvl cmp0 ->
-          case unwrapTcoExpr rest of
-            Branch branches fallback -> case NEA.toArray branches of
-              [ Pair c1 t1, Pair c2 t2 ] ->
-                ((isOrderingTagCheck "LT" vLvl c1 && isOrderingCtor "LT" t1 && isOrderingTagCheck "GT" vLvl c2 && isOrderingCtor "GT" t2)
-                  || (isOrderingTagCheck "GT" vLvl c1 && isOrderingCtor "GT" t1 && isOrderingTagCheck "LT" vLvl c2 && isOrderingCtor "LT" t2))
-                  && matchScalarOrdCompareOn OrdString 1 xLvl yLvl fallback
-              [ Pair c1 t1 ] ->
-                isOrderingTagCheck "EQ" vLvl c1
-                  && matchScalarOrdCompareOn OrdString 1 xLvl yLvl t1
-                  && isLocalLevel vLvl fallback
-              _ -> false
-            _ -> false
-        _ -> false
+    | Array.null lets -> matchTupleIntStrBody xLvl yLvl body
   _ -> false
+
+matchTupleIntStrBody :: Level -> Level -> TcoExpr -> Boolean
+matchTupleIntStrBody xLvl yLvl body = case unwrapTcoExpr body of
+  Let _ vLvl cmp0 rest | matchScalarOrdCompareOn OrdInt 0 xLvl yLvl cmp0 ->
+    case unwrapTcoExpr rest of
+      Branch branches fallback -> case NEA.toArray branches of
+        [ Pair c1 t1, Pair c2 t2 ] ->
+          ((isOrderingTagCheck "LT" vLvl c1 && isOrderingCtor "LT" t1 && isOrderingTagCheck "GT" vLvl c2 && isOrderingCtor "GT" t2)
+            || (isOrderingTagCheck "GT" vLvl c1 && isOrderingCtor "GT" t1 && isOrderingTagCheck "LT" vLvl c2 && isOrderingCtor "LT" t2))
+            && matchScalarOrdCompareOn OrdString 1 xLvl yLvl fallback
+        [ Pair c1 t1 ] ->
+          isOrderingTagCheck "EQ" vLvl c1
+            && matchScalarOrdCompareOn OrdString 1 xLvl yLvl t1
+            && isLocalLevel vLvl fallback
+        _ -> false
+      _ -> false
+  _ -> false
+
+matchDirectScalarOrd :: KeyOrd -> Level -> Level -> TcoExpr -> Boolean
+matchDirectScalarOrd expectedKind xLvl yLvl expr =
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+    checkPair a b = isLocalLevel xLvl a && isLocalLevel yLvl b
+    implName = case expectedKind of
+      OrdInt -> "ordIntImpl"
+      OrdString -> "ordStringImpl"
+      _ -> ""
+    dictName = case expectedKind of
+      OrdInt -> "ordInt"
+      OrdString -> "ordString"
+      _ -> ""
+  in case unwrapTcoExpr fn, args of
+    _, [ ltArg, eqArg, gtArg, a, b ]
+      | named "Data.Ord" implName fn && isOrderingCtor "LT" ltArg && isOrderingCtor "EQ" eqArg && isOrderingCtor "GT" gtArg ->
+          checkPair a b
+    Accessor dict (GetProp "compare"), [ a, b ]
+      | named "Data.Ord" dictName dict -> checkPair a b
+    _, [ dict, a, b ]
+      | named "Data.Ord" "compare" fn && named "Data.Ord" dictName dict -> checkPair a b
+    _, _ -> false
+
+-- Recognize inlined `Data.Map.Internal.compareInt ordDict`:
+--   \a b -> let v = <canonical Ord compare a b> in case v of LT -> -1 | EQ -> 0 | GT -> 1
+extractInlineCompareIntKind :: TcoExpr -> Maybe KeyOrd
+extractInlineCompareIntKind expr = case unwrapTcoExpr expr of
+  Abs params body ->
+    let grouped = collectCurriedAbs params body
+    in case NEA.toArray grouped.args of
+      [ Tuple _ xLvl, Tuple _ yLvl ] -> case unwrapTcoExpr grouped.body of
+        Let _ vLvl cmpExpr rest | isCanonicalOrderingToInt vLvl rest ->
+          if matchDirectScalarOrd OrdInt xLvl yLvl cmpExpr then Just OrdInt
+          else if matchDirectScalarOrd OrdString xLvl yLvl cmpExpr then Just OrdString
+          else if matchTupleIntStrBody xLvl yLvl cmpExpr then Just OrdTupleIntStr
+          else Nothing
+        _ -> Nothing
+      _ -> Nothing
+  _ -> Nothing
+  where
+  isIntLit n e = case unwrapTcoExpr e of
+    Lit (LitInt k) -> k == n
+    _ -> false
+  isCanonicalOrderingToInt vLvl rest = case unwrapTcoExpr rest of
+    Branch branches fallback ->
+      let
+        arr = NEA.toArray branches
+        matchTagBranch expectedTag expectedInt (Pair c b) =
+          isOrderingTagCheck expectedTag vLvl c && isIntLit expectedInt b
+      in case arr of
+        [ b1, b2 ] ->
+          (matchTagBranch "LT" (-1) b1 && matchTagBranch "EQ" 0 b2 && isIntLit 1 fallback)
+            || (matchTagBranch "LT" (-1) b1 && matchTagBranch "GT" 1 b2 && isIntLit 0 fallback)
+            || (matchTagBranch "EQ" 0 b1 && matchTagBranch "LT" (-1) b2 && isIntLit 1 fallback)
+            || (matchTagBranch "EQ" 0 b1 && matchTagBranch "GT" 1 b2 && isIntLit (-1) fallback)
+            || (matchTagBranch "GT" 1 b1 && matchTagBranch "LT" (-1) b2 && isIntLit 0 fallback)
+            || (matchTagBranch "GT" 1 b1 && matchTagBranch "EQ" 0 b2 && isIntLit (-1) fallback)
+        [ b1, b2, b3 ] ->
+          let has tag n = Array.any (matchTagBranch tag n) [ b1, b2, b3 ]
+          in has "LT" (-1) && has "EQ" 0 && has "GT" 1
+        _ -> false
+    _ -> false
 
 isCurrentModuleTarget :: String -> Maybe ModuleName -> Boolean
 isCurrentModuleTarget modNameStr = case _ of
@@ -172,6 +239,7 @@ extractOrdKindWith modNameStr localOrdKinds expr
   | named "Data.Ord" "ordString" expr = Just OrdString
   | named "Data.Ord" "ordNumber" expr = Just OrdNumber
   | isInlineOrdTupleIntStr expr = Just OrdTupleIntStr
+  | Just kind <- extractInlineCompareIntKind expr = Just kind
   | Just target <- qualifiedTarget expr
   , isCurrentModuleTarget modNameStr target.mbMod
   , Just kind <- Map.lookup target.name localOrdKinds = Just kind
@@ -1327,9 +1395,33 @@ data MapFoldKind = FoldMapValues | FoldSetKeys | FoldMapWithKey
 extractSetToList :: TcoExpr -> Maybe TcoExpr
 extractSetToList expr =
   let Tuple fn spine = collectGoSpine expr
-  in case getGoSpineArgs spine of
-    [ s ] | namedPrefix "Data.Set" "toList" fn -> Just s
-    _ -> Nothing
+  in case unwrapTcoExpr fn, getGoSpineArgs spine of
+    _, [ s ] | namedPrefix "Data.Set" "toList" fn -> Just s
+    _, [ consArg, nilArg, arrArg ]
+      | named "Data.Foldable" "foldrArray" fn && isCanonicalListCons consArg && isCanonicalListNil nilArg ->
+          extractKeysImpl arrArg
+    Accessor dict (GetProp "foldr"), [ consArg, nilArg, arrArg ]
+      | named "Data.Foldable" "foldableArray" dict && isCanonicalListCons consArg && isCanonicalListNil nilArg ->
+          extractKeysImpl arrArg
+    _, [ dict, consArg, nilArg, arrArg ]
+      | namedPrefix "Data.Foldable" "foldr" fn && named "Data.Foldable" "foldableArray" dict
+          && isCanonicalListCons consArg && isCanonicalListNil nilArg ->
+          extractKeysImpl arrArg
+    _, _ -> Nothing
+  where
+  isCanonicalListCons e = case unwrapTcoExpr e of
+    Var (Qualified (Just (ModuleName "Data.List.Types")) (Ident "Cons")) -> true
+    CtorDef _ (ProperName "List") (Ident "Cons") _ -> true
+    _ -> false
+  isCanonicalListNil e = case unwrapTcoExpr e of
+    Var (Qualified (Just (ModuleName "Data.List.Types")) (Ident "Nil")) -> true
+    CtorSaturated (Qualified (Just (ModuleName "Data.List.Types")) _) _ _ (Ident "Nil") [] -> true
+    _ -> false
+  extractKeysImpl arrExpr =
+    let Tuple kFn kSpine = collectGoSpine arrExpr
+    in case getGoSpineArgs kSpine of
+      [ s ] | named "Data.Map.Internal" "keysImpl" kFn -> Just s
+      _ -> Nothing
 
 emitFoldl :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitFoldl translate context@{ codegenStateRef, modNameStr } nextId fn args = do

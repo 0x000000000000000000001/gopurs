@@ -192,3 +192,85 @@ test("MapOps.emit folds empty Set construction from array into OrdMapFrom*ArrayS
   assert.match(printGoExpr(resNonEmpty.value0.expr), /OrdMapBeginInt/);
   assert.doesNotMatch(printGoExpr(resNonEmpty.value0.expr), /OrdMapFromIntArraySet/);
 });
+
+test("MapOps.emit recognizes inlined compareInt lambdas (and rejects reversed ones) and inlined Set.toList", () => {
+  const translate = () => (nextId) => (node) => {
+    const inner = node.value1;
+    const isInt = inner instanceof S.Lit && inner.value0 instanceof C.LitInt;
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(isInt ? `int64(${inner.value0.value0})` : (inner instanceof S.Var ? inner.value0.value1 : "val")),
+      exprType: isInt ? Go.TypeInt64.value : Go.TypeValue.value,
+      nextId: nextId + 1,
+    };
+  };
+  const localVar = (name, lvl) => new TcoExpr(null, new S.Local(new Just(name), lvl));
+  const intLit = (n) => new TcoExpr(null, new S.Lit(new C.LitInt(n)));
+  const ltTag = new C.Qualified(new Just("Data.Ordering"), "LT");
+  const eqTag = new C.Qualified(new Just("Data.Ordering"), "EQ");
+  const isTag = (tag, lvl) => new TcoExpr(null, new S.PrimOp(new S.Op1(new S.OpIsTag(tag), localVar("v", lvl))));
+  const mkInlinedCmp = (implName, swapArgs = false, ltVal = -1, eqVal = 0, gtVal = 1) => {
+    const a = localVar("a", 10), b = localVar("b", 11);
+    const cmpCall = new TcoExpr(null, new S.App(variable("Data.Ord", implName), [
+      variable("Data.Ordering", "LT"),
+      variable("Data.Ordering", "EQ"),
+      variable("Data.Ordering", "GT"),
+      swapArgs ? b : a,
+      swapArgs ? a : b,
+    ]));
+    const body = new TcoExpr(null, new S.Let(new Just("v"), 12, cmpCall,
+      new TcoExpr(null, new S.Branch([
+        new S.Pair(isTag(ltTag, 12), intLit(ltVal)),
+        new S.Pair(isTag(eqTag, 12), intLit(eqVal)),
+      ], intLit(gtVal)))));
+    return new TcoExpr(null, new S.Abs([
+      { value0: new Just("a"), value1: 10 },
+      { value0: new Just("b"), value1: 11 },
+    ], body));
+  };
+  const lookupFn = variable("Data.Map.Internal", "lookupImpl");
+  const justVar = variable("Data.Maybe", "Just");
+  const nothingVar = variable("Data.Maybe", "Nothing");
+  const keyExpr = intLit(42);
+  const mapExpr = variable("Probe", "m");
+
+  // Canonical inlined ordIntImpl comparator -> OrdMapLookupInt
+  const goodCmp = mkInlinedCmp("ordIntImpl", false, -1, 0, 1);
+  const callGood = new TcoExpr(null, new S.App(lookupFn, [justVar, nothingVar, goodCmp, keyExpr, mapExpr]));
+  const resGood = emit(translate)(makeContext("Probe"))(0)(callGood)(lookupFn)([justVar, nothingVar, goodCmp, keyExpr, mapExpr]);
+  assert.ok(resGood instanceof Just, "inlined canonical ordIntImpl comparator must match");
+  assert.match(printGoExpr(resGood.value0.expr), /OrdMapLookupInt/);
+
+  // Swapped args (descending custom Ord) must fall back to generic LookupCmp, not OrdMapLookupInt
+  const swappedCmp = mkInlinedCmp("ordIntImpl", true, -1, 0, 1);
+  const callSwapped = new TcoExpr(null, new S.App(lookupFn, [justVar, nothingVar, swappedCmp, keyExpr, mapExpr]));
+  const resSwapped = emit(translate)(makeContext("Probe"))(0)(callSwapped)(lookupFn)([justVar, nothingVar, swappedCmp, keyExpr, mapExpr]);
+  assert.ok(resSwapped instanceof Just);
+  assert.match(printGoExpr(resSwapped.value0.expr), /LookupCmp/, "reversed argument order must use custom comparator");
+  assert.doesNotMatch(printGoExpr(resSwapped.value0.expr), /OrdMapLookupInt/);
+
+  // Negated return codes must fall back to generic LookupCmp, not OrdMapLookupInt
+  const flippedCmp = mkInlinedCmp("ordIntImpl", false, 1, 0, -1);
+  const callFlipped = new TcoExpr(null, new S.App(lookupFn, [justVar, nothingVar, flippedCmp, keyExpr, mapExpr]));
+  const resFlipped = emit(translate)(makeContext("Probe"))(0)(callFlipped)(lookupFn)([justVar, nothingVar, flippedCmp, keyExpr, mapExpr]);
+  assert.ok(resFlipped instanceof Just);
+  assert.match(printGoExpr(resFlipped.value0.expr), /LookupCmp/, "flipped LT/GT return codes must use custom comparator");
+  assert.doesNotMatch(printGoExpr(resFlipped.value0.expr), /OrdMapLookupInt/);
+
+  // Inlined Data.Set.toList: foldl foldableList step seed (foldrArray Cons Nil (keysImpl s))
+  const foldlFn = variable("Data.Foldable", "foldl");
+  const inlinedToList = new TcoExpr(null, new S.App(variable("Data.Foldable", "foldrArray"), [
+    variable("Data.List.Types", "Cons"),
+    variable("Data.List.Types", "Nil"),
+    new TcoExpr(null, new S.App(variable("Data.Map.Internal", "keysImpl"), [variable("Probe", "s")])),
+  ]));
+  const stepFn = new TcoExpr(null, new S.Abs([
+    { value0: new Just("acc"), value1: 20 },
+    { value0: new Just("k"), value1: 21 },
+  ], new TcoExpr(null, new S.PrimOp(new S.Op2(new S.OpIntNum(S.OpAdd.value), localVar("acc", 20), localVar("k", 21))))));
+  const foldArgs = [variable("Data.List.Types", "foldableList"), stepFn, intLit(0), inlinedToList];
+  const foldCall = new TcoExpr(null, new S.App(foldlFn, foldArgs));
+  const resFold = emit(translate)(makeContext("Probe"))(0)(foldCall)(foldlFn)(foldArgs);
+  assert.ok(resFold instanceof Just, "foldl over inlined foldrArray Cons Nil (keysImpl s) must fuse");
+  assert.match(printGoExpr(resFold.value0.expr), /OrdMapFoldl/);
+});

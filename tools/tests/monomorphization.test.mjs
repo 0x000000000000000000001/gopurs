@@ -272,3 +272,26 @@ test('preparation dispatches the final rewrite through runPreparationJobs at eve
   assert.deepEqual(array(result),expected,`jobs=${jobs}`);
  }
 });
+
+test('pure class-method dictionary accessors are barrier-protected while non-trivial methods still specialize',()=>{
+ const dictRow=new C.Record(new C.Row([new Tuple('m',new C.Func([variable],variable))],Nothing.value));
+ const accessorType=new C.ForAll(['a'],new C.Func([dictRow],new C.Func([variable],variable)));
+ const dictParam=ref(null,'dict',dictRow);
+ const plainAccessor=nonrec('method',accessorType,lambda('dict',new C.ExprAccessor(ann(new C.Func([variable],variable)),dictParam,'m'),accessorType));
+ const nonTrivial=nonrec('applyTwice',accessorType,lambda('dict',lambda('x',app(new C.ExprAccessor(ann(new C.Func([variable],variable)),dictParam,'m'),ref(null,'x',variable),variable)),accessorType));
+ const concreteDict=new C.ExprLit(ann(new C.Record(new C.Row([new Tuple('m',mono)],Nothing.value))),new C.LitRecord([new C.Prop('m',lambda('y',ref(null,'y',int),mono))]));
+ const modules=[
+  moduleOf('ClassMod',[plainAccessor,nonTrivial]),
+  moduleOf('Caller',[
+   nonrec('useAccessor',int,app(app(ref('ClassMod','method',accessorType),concreteDict,mono),literal(1),int)),
+   nonrec('useNonTrivial',int,app(app(ref('ClassMod','applyTwice',accessorType),concreteDict,mono),literal(2),int)),
+  ]),
+ ];
+ const result=run(modules,buildGlobalTypes(modules),ast=>raw=>{
+  assert.ok(keys(ast).includes('ClassMod.method'),'accessor body stays visible for transitive collection');
+  assert.ok(keys(ast).includes('ClassMod.applyTwice'),'multi-arg / non-accessor helper remains eligible');
+  return PBO.transitiveCollect(ast)(raw);
+ });
+ assert.deepEqual(specialized(result,'ClassMod.method'),[],'pure 1-arg dict accessor must not be monomorphized');
+ assert.ok(specialized(result,'ClassMod.applyTwice').length>0);
+});
