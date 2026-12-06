@@ -10,6 +10,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable as Foldable
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
@@ -45,21 +46,43 @@ fuseLet translate context nextId _mbIdent lvl binding body =
   if not (isPureLazyThunk binding) then Nothing
   else
     let
-      usage = countLazyUsage false lvl body
+      bindingFrees = freeLevels Set.empty binding
+      usage = countLazyUsage false Set.empty bindingFrees lvl body
     in
       if not usage.unsafe && usage.safeForces == 1 then
         Just (translate context nextId (substLazyLocal lvl binding body))
       else
         Nothing
 
+freeLevels :: Set.Set Level -> TcoExpr -> Set.Set Level
+freeLevels bound expr = case unwrapTcoExpr expr of
+  Local _ l -> if Set.member l bound then Set.empty else Set.singleton l
+  Let _ l rhs inner -> Set.union (freeLevels bound rhs) (freeLevels (Set.insert l bound) inner)
+  LetRec l bs inner ->
+    let b' = Set.insert l bound
+    in Foldable.foldl (\acc (Tuple _ rhs) -> Set.union acc (freeLevels b' rhs)) (freeLevels b' inner) bs
+  Abs params inner ->
+    let b' = Foldable.foldl (\acc (Tuple _ l) -> Set.insert l acc) bound params
+    in freeLevels b' inner
+  UncurriedAbs params inner ->
+    let b' = Foldable.foldl (\acc (Tuple _ l) -> Set.insert l acc) bound params
+    in freeLevels b' inner
+  UncurriedEffectAbs params inner ->
+    let b' = Foldable.foldl (\acc (Tuple _ l) -> Set.insert l acc) bound params
+    in freeLevels b' inner
+  EffectBind _ l rhs inner -> Set.union (freeLevels bound rhs) (freeLevels (Set.insert l bound) inner)
+  syntax -> Foldable.foldl (\acc child -> Set.union acc (freeLevels bound child)) Set.empty syntax
+
 isPureLazyThunk :: TcoExpr -> Boolean
-isPureLazyThunk expr = case extractInlineDeferBody expr of
-  Just _ -> true
-  Nothing -> case extractInlineBind expr of
-    Just { lArg, fParam: _, fBody: _ } -> isPureLazyThunk lArg
-    Nothing -> case extractInlineMap expr of
+isPureLazyThunk expr = case unwrapTcoExpr expr of
+  Let _ _ rhs inner -> isPureLazyThunk rhs && isPureLazyThunk inner
+  _ -> case extractInlineDeferBody expr of
+    Just _ -> true
+    Nothing -> case extractInlineBind expr of
       Just { lArg, fParam: _, fBody: _ } -> isPureLazyThunk lArg
-      Nothing -> false
+      Nothing -> case extractInlineMap expr of
+        Just { lArg, fParam: _, fBody: _ } -> isPureLazyThunk lArg
+        Nothing -> false
 
 type LazyUsage = { safeForces :: Int, unsafe :: Boolean }
 
@@ -77,10 +100,24 @@ isLocalLvl target expr = case unwrapTcoExpr expr of
   Local _ l -> l == target
   _ -> false
 
-countLazyUsage :: Boolean -> Level -> TcoExpr -> LazyUsage
-countLazyUsage inDefer target expr = case unwrapTcoExpr expr of
+countLazyUsage :: Boolean -> Set.Set Level -> Set.Set Level -> Level -> TcoExpr -> LazyUsage
+countLazyUsage inDefer shadowed bindingFrees target expr = case unwrapTcoExpr expr of
   Local _ l ->
     if l == target then unsafeUsage else emptyUsage
+  Let _ l rhs inner ->
+    let
+      rUsage = countLazyUsage inDefer shadowed bindingFrees target rhs
+      iUsage =
+        if l == target then emptyUsage
+        else countLazyUsage inDefer (Set.insert l shadowed) bindingFrees target inner
+    in combineUsage rUsage iUsage
+  EffectBind _ l rhs inner ->
+    let
+      rUsage = countLazyUsage inDefer shadowed bindingFrees target rhs
+      iUsage =
+        if l == target then emptyUsage
+        else countLazyUsage inDefer (Set.insert l shadowed) bindingFrees target inner
+    in combineUsage rUsage iUsage
   App _ _ ->
     case collectGoSpine expr of
       Tuple fn spine ->
@@ -91,12 +128,13 @@ countLazyUsage inDefer target expr = case unwrapTcoExpr expr of
             case Array.uncons args of
               Just { head, tail } | isLocalLvl target head ->
                 let
-                  here = if inDefer then { safeForces: 1, unsafe: false } else unsafeUsage
-                  rest = Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer target a)) emptyUsage tail
+                  capturedFree = not (Set.isEmpty (Set.intersection shadowed bindingFrees))
+                  here = if inDefer && not capturedFree then { safeForces: 1, unsafe: false } else unsafeUsage
+                  rest = Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer shadowed bindingFrees target a)) emptyUsage tail
                 in
                   combineUsage here rest
               _ ->
-                Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer target a)) (countLazyUsage inDefer target fn) args
+                Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer shadowed bindingFrees target a)) (countLazyUsage inDefer shadowed bindingFrees target fn) args
           -- `Data.Lazy.defer (\_ -> inner)`: enters memoizing defer!
           else if named "Data.Lazy" "defer" fn then
             case args of
@@ -105,36 +143,63 @@ countLazyUsage inDefer target expr = case unwrapTcoExpr expr of
                   | NEA.length params == 1
                   , Tuple _ paramLvl <- NEA.head params
                   , not (mentionsLevel paramLvl inner) ->
-                      countLazyUsage true target inner
-                _ -> countLazyUsage false target thunk
-              _ -> Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer target a)) emptyUsage args
+                      if paramLvl == target then emptyUsage
+                      else countLazyUsage true (Set.insert paramLvl shadowed) bindingFrees target inner
+                _ -> countLazyUsage false shadowed bindingFrees target thunk
+              _ -> Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer shadowed bindingFrees target a)) emptyUsage args
           else
-            Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer target a)) (countLazyUsage inDefer target fn) args
+            Array.foldl (\acc a -> combineUsage acc (countLazyUsage inDefer shadowed bindingFrees target a)) (countLazyUsage inDefer shadowed bindingFrees target fn) args
   -- Entering a non-defer closure: any use inside could execute 0, 1, or N times!
-  Abs _ inner ->
-    if mentionsLevel target inner then unsafeUsage else emptyUsage
-  UncurriedAbs _ inner ->
-    if mentionsLevel target inner then unsafeUsage else emptyUsage
-  UncurriedEffectAbs _ inner ->
-    if mentionsLevel target inner then unsafeUsage else emptyUsage
-  LetRec _ _ _ ->
-    if mentionsLevel target expr then unsafeUsage else emptyUsage
-  -- Note: `force (defer (\_ -> let a = ... in \b -> ...)) arg` is handled
-  -- when `App` descends into `defer (\_ -> ...)` above; wait — inside
-  -- `defer (\_ -> let a = force x in \b -> ...)` `a` is outside `\b`,
-  -- so `Abs` doesn't contain `x`, only `Let`'s rhs does!
+  Abs params inner ->
+    if Foldable.any (\(Tuple _ l) -> l == target) params then emptyUsage
+    else if mentionsLevel target inner then unsafeUsage else emptyUsage
+  UncurriedAbs params inner ->
+    if Array.any (\(Tuple _ l) -> l == target) params then emptyUsage
+    else if mentionsLevel target inner then unsafeUsage else emptyUsage
+  UncurriedEffectAbs params inner ->
+    if Array.any (\(Tuple _ l) -> l == target) params then emptyUsage
+    else if mentionsLevel target inner then unsafeUsage else emptyUsage
+  LetRec l _ _ ->
+    if l == target then emptyUsage
+    else if mentionsLevel target expr then unsafeUsage else emptyUsage
   syntax ->
-    Foldable.foldl (\acc child -> combineUsage acc (countLazyUsage inDefer target child)) emptyUsage syntax
+    Foldable.foldl (\acc child -> combineUsage acc (countLazyUsage inDefer shadowed bindingFrees target child)) emptyUsage syntax
 
 mentionsLevel :: Level -> TcoExpr -> Boolean
 mentionsLevel target expr = case unwrapTcoExpr expr of
   Local _ l -> l == target
+  Let _ l rhs inner -> mentionsLevel target rhs || (l /= target && mentionsLevel target inner)
+  EffectBind _ l rhs inner -> mentionsLevel target rhs || (l /= target && mentionsLevel target inner)
+  LetRec l bs inner -> l /= target && (Foldable.any (\(Tuple _ rhs) -> mentionsLevel target rhs) bs || mentionsLevel target inner)
+  Abs params inner -> not (Foldable.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
+  UncurriedAbs params inner -> not (Array.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
+  UncurriedEffectAbs params inner -> not (Array.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
   syntax -> Foldable.any (mentionsLevel target) syntax
 
 substLazyLocal :: Level -> TcoExpr -> TcoExpr -> TcoExpr
-substLazyLocal target replacement (TcoExpr ann syntax) = case syntax of
+substLazyLocal target replacement expr@(TcoExpr ann syntax) = case syntax of
   Local _ l | l == target -> replacement
   Typed ty inner -> TcoExpr ann (Typed ty (substLazyLocal target replacement inner))
+  Let mbIdent l rhs inner ->
+    let rhs' = substLazyLocal target replacement rhs
+        inner' = if l == target then inner else substLazyLocal target replacement inner
+    in TcoExpr ann (Let mbIdent l rhs' inner')
+  EffectBind mbIdent l rhs inner ->
+    let rhs' = substLazyLocal target replacement rhs
+        inner' = if l == target then inner else substLazyLocal target replacement inner
+    in TcoExpr ann (EffectBind mbIdent l rhs' inner')
+  LetRec l bs inner ->
+    if l == target then expr
+    else TcoExpr ann (LetRec l (map (\(Tuple n rhs) -> Tuple n (substLazyLocal target replacement rhs)) bs) (substLazyLocal target replacement inner))
+  Abs params inner ->
+    if Foldable.any (\(Tuple _ l) -> l == target) params then expr
+    else TcoExpr ann (Abs params (substLazyLocal target replacement inner))
+  UncurriedAbs params inner ->
+    if Array.any (\(Tuple _ l) -> l == target) params then expr
+    else TcoExpr ann (UncurriedAbs params (substLazyLocal target replacement inner))
+  UncurriedEffectAbs params inner ->
+    if Array.any (\(Tuple _ l) -> l == target) params then expr
+    else TcoExpr ann (UncurriedEffectAbs params (substLazyLocal target replacement inner))
   _ -> TcoExpr ann (map (substLazyLocal target replacement) syntax)
 
 -- ---- Helpers ----
@@ -207,8 +272,17 @@ isTrivialImmediate expr = case unwrapTcoExpr expr of
 --   force (bindLazy l (\x -> fBody)) -> let x = force l in force fBody
 --   force (mapLazy (\x -> fBody) l) -> let x = force l in fBody
 translateForced :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
-translateForced translate context@{ codegenStateRef, modNameStr } nextId expr =
-  case extractInlineDeferBody expr of
+translateForced translate context@{ codegenStateRef, modNameStr } nextId expr = case unwrapTcoExpr expr of
+  Let mbIdent lvl rhs inner ->
+    let
+      rRhs = translate (childContext context Nothing) nextId rhs
+      varName = localId mbIdent lvl <> "_lf_" <> show rRhs.nextId
+      key = localId mbIdent lvl
+      innerCtx = context { bound = Map.insert key { name: varName, goType: rRhs.exprType } context.bound }
+      rInner = translateForced translate innerCtx (rRhs.nextId + 1) inner
+    in
+      rInner { stmts = rRhs.stmts <> StmtLeaf (GoAssign varName rRhs.expr) <> rInner.stmts }
+  _ -> case extractInlineDeferBody expr of
     Just body -> translate (childContext context Nothing) nextId body
     Nothing -> case extractInlineBind expr of
       Just { lArg, fParam: Tuple mbIdent lvl, fBody } ->
@@ -297,6 +371,8 @@ isStrictSingleLazyForce target expr =
   where
   checkForced e = case unwrapTcoExpr e of
     Local _ l | l == target -> { safeForces: 1, unsafe: false }
+    Let _ l rhs inner ->
+      combineUsage (checkBody rhs) (if l == target then emptyUsage else checkForced inner)
     _ -> case extractInlineDeferBody e of
       Just inner -> checkBody inner
       Nothing -> case extractInlineBind e of
@@ -329,8 +405,8 @@ isStrictSingleLazyForce target expr =
       Array.foldl (\acc a -> combineUsage acc (checkBody a)) (checkBody fn) args
     PrimOp op ->
       Foldable.foldl (\acc child -> combineUsage acc (checkBody child)) emptyUsage op
-    Let _ _ rhs inner ->
-      combineUsage (checkBody rhs) (checkBody inner)
+    Let _ l rhs inner ->
+      combineUsage (checkBody rhs) (if l == target then emptyUsage else checkBody inner)
     _ ->
       if mentionsLevel target e then unsafeUsage else emptyUsage
 

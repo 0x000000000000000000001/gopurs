@@ -213,6 +213,9 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
     _ -> Nothing
   { elemParam, accParam, cbBody } <- matchFoldrCallback cbArg
   let
+    cbSig = extractFuncType cbArg
+    elemExprTy = cbSig >>= \s -> Array.index s.fArgs 0
+    accExprTy = cbSig >>= \s -> Array.index s.fArgs 1
     foldInitHint = case unwrapTcoExpr seedArg of
       Lit (LitInt _) -> Just TypeInt64
       Lit (LitNumber _) -> Just TypeFloat64
@@ -220,8 +223,10 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
       Lit (LitString _) -> Just TypeString
       _ -> Nothing
     effectiveSeed = if foldInitHint /= Nothing then unwrapTcoExprExpr seedArg else seedArg
-    rInit = translate (childContext context Nothing) nextId effectiveSeed
-    requestedElement = scalarArrayElement context arrArg
+    rInit = translate (childContext context accExprTy) nextId effectiveSeed
+    requestedElement = case scalarArrayElement context arrArg of
+      Just t -> Just t
+      Nothing -> elemExprTy >>= scalarGoTypeOf context
     rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
@@ -383,6 +388,9 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
           _ -> Nothing
       UncurriedAbs [ a, b ] body -> Just { a, b, body }
       _ -> Nothing
+    cbSig = extractFuncType cbArg
+    accExprTy = cbSig >>= \s -> Array.index s.fArgs 0
+    elemExprTy = cbSig >>= \s -> Array.index s.fArgs 1
     foldInitHint = case unwrapTcoExpr seedArg of
       Lit (LitInt _) -> Just TypeInt64
       Lit (LitNumber _) -> Just TypeFloat64
@@ -390,7 +398,7 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
       Lit (LitString _) -> Just TypeString
       _ -> Nothing
     effectiveSeed = if foldInitHint /= Nothing then unwrapTcoExprExpr seedArg else seedArg
-    rInit = translate (childContext context Nothing) nextId effectiveSeed
+    rInit = translate (childContext context accExprTy) nextId effectiveSeed
     isUnboxedAcc = case _ of
       TypeInt64 -> true
       TypeFloat64 -> true
@@ -623,7 +631,9 @@ emitInlineFoldLambda translate context@{ codegenStateRef, modNameStr } nextId ar
                   }
         Nothing ->
           let
-            requestedElement = scalarArrayElement context arrArg
+            requestedElement = case scalarArrayElement context arrArg of
+              Just t -> Just t
+              Nothing -> elemExprTy >>= scalarGoTypeOf context
             rArrRaw = translate (childContext context Nothing) rInit.nextId arrArg
             rArr = case requestedElement, rArrRaw.expr of
               Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
@@ -940,18 +950,21 @@ unwrapTcoExprExpr expr@(TcoExpr _ syntax) = case syntax of
   Typed _ inner -> unwrapTcoExprExpr inner
   _ -> expr
 
+scalarGoTypeOf :: ExprContext -> ExprType -> Maybe GoType
+scalarGoTypeOf { metadata, modNameStr } element =
+  let scalar = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr element
+  in case scalar of
+    TypeInt64 -> Just scalar
+    TypeFloat64 -> Just scalar
+    TypeString -> Just scalar
+    TypeBool -> Just scalar
+    _ -> Nothing
+
 -- Scalar views are read-only: remove only an explicit Int-array copy and
 -- normalize each selected element when producing the fresh result buffer.
 scalarArrayElement :: ExprContext -> TcoExpr -> Maybe GoType
-scalarArrayElement { metadata, modNameStr } expression = case getExprType expression of
-  Array element ->
-    let scalar = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr element
-    in case scalar of
-      TypeInt64 -> Just scalar
-      TypeFloat64 -> Just scalar
-      TypeString -> Just scalar
-      TypeBool -> Just scalar
-      _ -> Nothing
+scalarArrayElement context expression = case getExprType expression of
+  Array element -> scalarGoTypeOf context element
   _ -> Nothing
 
 -- Require the resolved intrinsic, concrete scalar callback, and a fresh

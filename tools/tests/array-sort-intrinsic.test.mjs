@@ -10,7 +10,7 @@ import { ordString } from '../../output/Data.Ord/index.js';
 import { empty as emptySet, insert as insertSet } from '../../output/Data.Set/index.js';
 import { Tuple } from '../../output/Data.Tuple/index.js';
 import * as Ref from '../../output/Effect.Ref/index.js';
-import { emit } from '../../output/Gopurs.ArraySort/index.js';
+import { emit, isCanonicalOrdImpl } from '../../output/Gopurs.ArraySort/index.js';
 import { StmtLeaf, flattenStmts } from '../../output/Gopurs.ExprContext/index.js';
 import * as Go from '../../output/Gopurs.GoAst/index.js';
 import { printGoExpr } from '../../output/Gopurs.Printer/index.js';
@@ -151,4 +151,36 @@ func main() {
     const run = spawnSync('go', ['run', '.'], { cwd: directory, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
     assert.ifError(run.error); assert.equal(run.status, 0, run.stdout + run.stderr);
     assert.match(run.stdout, /static ordering specialization: ok/);
+});
+
+test('inlined ordIntImpl LT EQ GT is accepted while non-canonical orderings are rejected', () => {
+    const ordCtor = name => new TcoExpr(null, new S.CtorSaturated(
+        new C.Qualified(new Just('Data.Ordering'), name), C.SumType.value, 'Ordering', name, []));
+    const ordImpl = (mod, fnName, a, b, c) =>
+        new TcoExpr(null, new S.App(variable(mod, fnName), [ordCtor(a), ordCtor(b), ordCtor(c)]));
+    const canonicalInt = ordImpl('Data.Ord', 'ordIntImpl', 'LT', 'EQ', 'GT');
+    const reversedInt = ordImpl('Data.Ord', 'ordIntImpl', 'GT', 'EQ', 'LT');
+    const duplicateInt = ordImpl('Data.Ord', 'ordIntImpl', 'LT', 'LT', 'GT');
+    const wrongMod = ordImpl('Custom.Ord', 'ordIntImpl', 'LT', 'EQ', 'GT');
+    const canonicalStr = ordImpl('Data.Ord', 'ordStringImpl', 'LT', 'EQ', 'GT');
+
+    assert.equal(isCanonicalOrdImpl('ordIntImpl')(canonicalInt), true);
+    assert.equal(isCanonicalOrdImpl('ordStringImpl')(canonicalStr), true);
+    assert.equal(isCanonicalOrdImpl('ordIntImpl')(reversedInt), false);
+    assert.equal(isCanonicalOrdImpl('ordIntImpl')(duplicateInt), false);
+    assert.equal(isCanonicalOrdImpl('ordIntImpl')(wrongMod), false);
+    assert.equal(isCanonicalOrdImpl('ordIntImpl')(canonicalStr), false);
+
+    const forbidden = () => { throw Error('unexpected translation'); };
+    for (const bad of [reversedInt, duplicateInt, wrongMod, canonicalStr]) {
+        assert.deepEqual(emit(forbidden)(context())(0)(fn)([bad, args[1], args[2]]), Nothing.value);
+    }
+    const translate = _ctx => nextId => expr => ({
+        stmts: new StmtLeaf(Go.rawGo('')),
+        expr: Go.rawGo(expr === args[2] ? 'arr' : 'v'),
+        exprType: expr === args[2] ? new Go.TypeNativeArray(Go.TypeInt64.value) : Go.TypeValue.value,
+        nextId: nextId + 1,
+    });
+    const ok = emit(translate)(context())(0)(fn)([canonicalInt, args[1], args[2]]);
+    assert.ok(ok instanceof Just);
 });

@@ -14,6 +14,7 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
+import Gopurs.ArraySort as ArraySort
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -535,6 +536,9 @@ detectScalarOrd expr
   | named "Data.Ord" "ordInt" expr = Just SortInt
   | named "Data.Ord" "ordString" expr = Just SortString
   | named "Data.Ord" "ordNumber" expr = Just SortFloat
+  | ArraySort.isCanonicalOrdImpl "ordIntImpl" expr = Just SortInt
+  | ArraySort.isCanonicalOrdImpl "ordStringImpl" expr = Just SortString
+  | ArraySort.isCanonicalOrdImpl "ordNumberImpl" expr = Just SortFloat
   | otherwise = case unwrapTcoExpr expr of
       Accessor dict (GetProp "compare") -> detectScalarOrd dict
       _ ->

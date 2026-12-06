@@ -1,4 +1,4 @@
-module Gopurs.ArraySort (emit, intComparator, staticOrderingConversion) where
+module Gopurs.ArraySort (emit, intComparator, isCanonicalOrdImpl, staticOrderingConversion) where
 
 import Prelude
 
@@ -402,14 +402,30 @@ staticOrderingConversion expression = case unwrapTcoExpr expression of
         Nothing -> Just value })
       _ -> Nothing
 
+isOrderingCtor :: String -> TcoExpr -> Boolean
+isOrderingCtor name expr = case unwrapTcoExpr expr of
+  CtorSaturated (Qualified (Just (ModuleName "Data.Ordering")) (Ident n)) _ _ _ [] -> n == name
+  Var (Qualified (Just (ModuleName "Data.Ordering")) (Ident n)) -> n == name
+  _ -> false
+
+-- Canonical primitive Ord implementation partially applied to (LT, EQ, GT) in
+-- ascending order (e.g. `Data.Ord.ordIntImpl LT EQ GT` after inlining `ordInt.compare`).
+isCanonicalOrdImpl :: String -> TcoExpr -> Boolean
+isCanonicalOrdImpl implName expression =
+  let Tuple fn spine = collectGoSpine expression
+  in named "Data.Ord" implName fn && case getGoSpineArgs spine of
+    [ lt, eq, gt ] -> isOrderingCtor "LT" lt && isOrderingCtor "EQ" eq && isOrderingCtor "GT" gt
+    _ -> false
+
 intComparator :: TcoExpr -> Boolean
 intComparator expression = case unwrapTcoExpr expression of
   Accessor dictionary (GetProp "compare") -> named "Data.Ord" "ordInt" dictionary
   _ ->
     let Tuple fn spine = collectGoSpine expression
-    in named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
-      [ dictionary ] -> named "Data.Ord" "ordInt" dictionary
-      _ -> false
+    in (named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
+          [ dictionary ] -> named "Data.Ord" "ordInt" dictionary
+          _ -> false)
+      || isCanonicalOrdImpl "ordIntImpl" expression
 
 named :: String -> String -> TcoExpr -> Boolean
 named moduleName name expression = case qualifiedTarget expression of

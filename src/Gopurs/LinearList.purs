@@ -31,7 +31,7 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.CodegenState (CodegenMetadata, FunctionInfo)
 import Gopurs.ConstructorLayout as Layout
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), StructPointer, constructorNames, rawGo, sanitizeName)
@@ -418,6 +418,33 @@ matchLocalLoop shape expr = case strip expr of
     pure { level, name: loopName, input, acc, body: lambda.body, initial: entry.args }
   _ -> Nothing
 
+matchHoistedLoop :: ListShape -> Level -> NEA.NonEmptyArray (Tuple Ident NeutralExpr) -> Maybe LocalLoop
+matchHoistedLoop shape level bindings = do
+  Tuple loopName selected <- case NEA.toArray bindings of
+    [ single ] -> Just single
+    _ -> Nothing
+  guard (not (Array.null (abstractions selected).args))
+  sig <- arrow <$> annotation selected
+  guard (sig.args == [ shape.ty, shape.ty ] && sig.result == shape.ty)
+  let lambda = abstractions selected
+  Tuple input acc <- case lambda.args of
+    [ a, b ] -> Just (Tuple a b)
+    _ -> Nothing
+  guard (snd input /= snd acc && snd input /= level && snd acc /= level)
+  pure { level, name: loopName, input, acc, body: lambda.body, initial: [] }
+
+mentionsBareLocal :: ModuleName -> ListShape -> LocalRef -> NeutralExpr -> Boolean
+mentionsBareLocal current shape ref expr
+  | isField current shape ref 0 expr = false
+  | otherwise = case expr of
+      NeutralExpr (Local _ l) -> l == snd ref
+      NeutralExpr syn -> any (mentionsBareLocal current shape ref) syn
+
+replaceHeadAccess :: ModuleName -> ListShape -> LocalRef -> NeutralExpr -> NeutralExpr
+replaceHeadAccess current shape ref expr@(NeutralExpr syn)
+  | isField current shape ref 0 expr = NeutralExpr (Local (fst ref) (snd ref))
+  | otherwise = NeutralExpr (map (replaceHeadAccess current shape ref) syn)
+
 matchLoopSelfCall :: LocalLoop -> NeutralExpr -> Maybe (Tuple NeutralExpr NeutralExpr)
 matchLoopSelfCall loop expr = do
   let call = spine expr
@@ -548,7 +575,13 @@ recognizeCandidate current shapes filters name expr = do
   guard (isEmpty current shape cases.empty)
   -- Peel any leading scalar Let bindings (e.g. `p = cur.V0`) inside the Cons branch.
   peeled <- peelScalarLets current shape input Map.empty [] cases.cons
-  case consFields current shape peeled.body of
+  let
+    Tuple mbHoistedLoop bodyAfterLoop = case strip peeled.body of
+      LetRec level bindings inner -> case matchHoistedLoop shape level bindings of
+        Just loop -> Tuple (Just loop) inner
+        Nothing -> Tuple Nothing peeled.body
+      _ -> Tuple Nothing peeled.body
+  case consFields current shape bodyAfterLoop of
     Just (Tuple headRaw tailCallRaw) -> do
       headVal <- compileScalar current shape input "__curVal" Nothing peeled.env headRaw
       guard (headVal.goType == TypeInt64)
@@ -563,37 +596,83 @@ recognizeCandidate current shapes filters name expr = do
       Tuple tailStep { predExpr, predExpr32, hoistedDivisors, isHeadDivExcl } <-
         if isField current shape input 1 nextArg then
           Just (Tuple TailDirect { predExpr: Nothing, predExpr32: Nothing, hoistedDivisors: [], isHeadDivExcl: false })
-        else do
-          let fCall = spine nextArg
-              isKnownFilter = case localGlobal current fCall.head of
-                Just filterName -> case Map.lookup filterName filters of
-                  Just filterShape -> filterShape.ty == shape.ty
+        else
+          let
+            fromKnownFilter = do
+              let fCall = spine nextArg
+                  isKnownFilter = case localGlobal current fCall.head of
+                    Just filterName -> case Map.lookup filterName filters of
+                      Just filterShape -> filterShape.ty == shape.ty
+                      Nothing -> false
+                    Nothing -> case strip fCall.head of
+                      Var (Qualified (Just (ModuleName "Data.List")) (Ident "filter")) ->
+                        shape.ty == ADT "Data.List.Types.List" [ "Data", "List", "Types", "List" ] [ Int ]
+                      _ -> false
+              guard isKnownFilter
+              Tuple predLambda tailArg <- case fCall.args of
+                [ p, t ] -> Just (Tuple p t)
+                _ -> Nothing
+              guard (isField current shape input 1 tailArg)
+              let pLam = abstractions predLambda
+              predParam <- case pLam.args of
+                [ x ] -> Just x
+                _ -> Nothing
+              pure (Tuple predParam pLam.body)
+            fromInlineFilter = do
+              Tuple loop initialArgs <- case mbHoistedLoop of
+                Just hoisted -> do
+                  Tuple a b <- matchLoopSelfCall hoisted nextArg
+                  pure (Tuple hoisted [ a, b ])
+                Nothing -> do
+                  localLoop <- matchLocalLoop shape nextArg
+                  pure (Tuple localLoop localLoop.initial)
+              Tuple tailArg initAcc <- case initialArgs of
+                [ a, b ] -> Just (Tuple a b)
+                _ -> Nothing
+              guard (isField current shape input 1 tailArg && isEmpty current shape initAcc)
+              lcases <- listCases current shape loop.input loop.body
+              guard (matchReverseLoop current shape loop.acc lcases.empty)
+              { cond, yes, no } <- case strip lcases.cons of
+                Branch choices no -> case NEA.toArray choices of
+                  [ Pair cond yes ] -> Just { cond, yes, no }
+                  _ -> Nothing
+                _ -> Nothing
+              let
+                isKeep e = case matchLoopSelfCall loop e of
+                  Just (Tuple nextTail nextAcc) -> case consFields current shape nextAcc of
+                    Just (Tuple hd tl) ->
+                      isField current shape loop.input 1 nextTail
+                        && isField current shape loop.input 0 hd
+                        && sameLocal loop.acc tl
+                    Nothing -> false
                   Nothing -> false
-                Nothing -> case strip fCall.head of
-                  Var (Qualified (Just (ModuleName "Data.List")) (Ident "filter")) ->
-                    shape.ty == ADT "Data.List.Types.List" [ "Data", "List", "Types", "List" ] [ Int ]
-                  _ -> false
-          guard isKnownFilter
-          Tuple predLambda tailArg <- case fCall.args of
-            [ p, t ] -> Just (Tuple p t)
-            _ -> Nothing
-          guard (isField current shape input 1 tailArg)
-          let pLam = abstractions predLambda
-          predParam <- case pLam.args of
-            [ x ] -> Just x
-            _ -> Nothing
-          guard (snd predParam /= snd input && not (Map.member (snd predParam) peeled.env))
-          let predEnv = Map.insert (snd predParam) { expr: GoVar "__x", goType: TypeInt64 } peeled.env
-          predVal <- compileScalar current shape input "__curVal" Nothing predEnv pLam.body
-          guard (predVal.goType == TypeBool)
-          let pred32Res = compileScalar32 current shape input (snd predParam) peeled.env predEnv pLam.body
-              divExcl = isHeadDivisibilityExclusion current shape input peeled.origHeadLocals (snd predParam) pLam.body
-          pure (Tuple (TailFiltered { predParam, predBody: pLam.body })
-            { predExpr: Just predVal.expr
-            , predExpr32: map _.expr pred32Res
-            , hoistedDivisors: fromMaybe [] (map _.divisors pred32Res)
-            , isHeadDivExcl: divExcl
-            })
+                isDrop e = case matchLoopSelfCall loop e of
+                  Just (Tuple nextTail nextAcc) ->
+                    isField current shape loop.input 1 nextTail && sameLocal loop.acc nextAcc
+                  Nothing -> false
+              rawCond <-
+                if isKeep yes && isDrop no then Just cond
+                else if isDrop yes && isKeep no then Just (NeutralExpr (PrimOp (Op1 OpBooleanNot cond)))
+                else Nothing
+              guard (not (mentionsBareLocal current shape loop.input rawCond))
+              let predBody = replaceHeadAccess current shape loop.input rawCond
+              pure (Tuple loop.input predBody)
+          in do
+            Tuple predParam predBody <- case fromKnownFilter of
+              Just found -> Just found
+              Nothing -> fromInlineFilter
+            guard (snd predParam /= snd input && not (Map.member (snd predParam) peeled.env))
+            let predEnv = Map.insert (snd predParam) { expr: GoVar "__x", goType: TypeInt64 } peeled.env
+            predVal <- compileScalar current shape input "__curVal" Nothing predEnv predBody
+            guard (predVal.goType == TypeBool)
+            let pred32Res = compileScalar32 current shape input (snd predParam) peeled.env predEnv predBody
+                divExcl = isHeadDivisibilityExclusion current shape input peeled.origHeadLocals (snd predParam) predBody
+            pure (Tuple (TailFiltered { predParam, predBody })
+              { predExpr: Just predVal.expr
+              , predExpr32: map _.expr pred32Res
+              , hoistedDivisors: fromMaybe [] (map _.divisors pred32Res)
+              , isHeadDivExcl: divExcl
+              })
       pure
         { original: name
         , worker: name

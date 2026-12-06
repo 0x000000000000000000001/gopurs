@@ -86,6 +86,50 @@ test('fusion rejects staged or foreign producers and callbacks with captures', (
     reject(apply(n(new S.UncurriedApp(ref('Data.Semigroup', 'concatArray'), [])), [local(20, array), local(21, array)], array));
 });
 
+test('curried unfoldrArrayImpl producer is recognized by ArrayProducerFold', () => {
+    const descriptor = Fold.describe(consumer()).value0;
+    const boolType = C.Boolean.value;
+    const maybeTuple = new C.ADT('Data.Maybe.Maybe', ['Data.Maybe', 'Maybe'], [
+        new C.ADT('Data.Tuple.Tuple', ['Data.Tuple', 'Tuple'], [C.Int.value, C.Int.value]),
+    ]);
+    const tupleType = new C.ADT('Data.Tuple.Tuple', ['Data.Tuple', 'Tuple'], [C.Int.value, C.Int.value]);
+    const justCtor = typed(maybeTuple, n(new S.CtorSaturated(
+        new C.Qualified(new Just('Data.Maybe'), 'Just'), C.SumType.value, 'Maybe', 'Just',
+        [new Tuple('value0', typed(tupleType, n(new S.CtorSaturated(
+            new C.Qualified(new Just('Data.Tuple'), 'Tuple'), C.ProductType.value, 'Tuple', 'Tuple',
+            [new Tuple('value0', local(30)), new Tuple('value1', arithmetic(S.OpAdd.value, local(30), integer(1)))]))))])));
+    const nothingCtor = typed(maybeTuple, n(new S.CtorSaturated(
+        new C.Qualified(new Just('Data.Maybe'), 'Nothing'), C.SumType.value, 'Maybe', 'Nothing', [])));
+    const stepFn = lambda([30], [C.Int.value], maybeTuple,
+        typed(maybeTuple, n(new S.Branch([
+            new S.Pair(
+                typed(boolType, n(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpLt.value), local(30), integer(5))))),
+                justCtor),
+        ], nothingCtor))));
+    const isNothing = lambda([31], [maybeTuple], boolType,
+        typed(boolType, n(new S.PrimOp(new S.Op1(new S.OpIsTag(new C.Qualified(new Just('Data.Maybe'), 'Nothing')), local(31, maybeTuple))))));
+    const fromJust = lambda([32], [maybeTuple], C.Int.value,
+        typed(C.Int.value, n(new S.Accessor(local(32, maybeTuple),
+            new S.GetCtorField(new C.Qualified(new Just('Data.Maybe'), 'Just'), C.SumType.value, 'Maybe', 'Just', 'value0', 0)))));
+    const fst = ref('Data.Tuple', 'fst');
+    const snd = ref('Data.Tuple', 'snd');
+    const curriedUnfoldr = apply(ref('Data.Unfoldable', 'unfoldrArrayImpl'), [isNothing, fromJust, fst, snd, stepFn, integer(0)], array);
+    // Verify via CodeGen.translate end-to-end on curried unfoldrArrayImpl inside consume(...)
+    const consume = expression => apply(ref('UnfoldProbe', 'consume'), [expression], C.Int.value);
+    const generated = CodeGen.translate(metadata())({
+        name: 'UnfoldProbe',
+        bindings: [{ recursive: false, bindings: [
+            new Tuple('consume', consumer()),
+            new Tuple('curriedUnfold', lambda([20], [C.Int.value], C.Int.value, consume(curriedUnfoldr))),
+        ]}],
+        comments: [], imports: emptySet, exports: emptySet, reExports: emptySet,
+        dataTypes: emptyMap, dataDecls: [], classDecls: [], foreign: emptyMap, implementations: emptyMap, directives: emptyMap,
+    });
+    assert.match(generated, /arrayProducer_fold_/);
+    assert.doesNotMatch(generated, /unfoldrArrayImpl/);
+    void descriptor;
+});
+
 test('generated map and append consumers use inline loops without intermediate arrays', () => {
     const source = generatedFixture();
     assert.match(source, /arrayProducer_fold_/);

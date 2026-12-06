@@ -87,3 +87,108 @@ test("MapOps.emit optimizes saturated 3-argument Data.Map.Internal.filterWithKey
   assert.ok(specialized instanceof Just);
   assert.match(printGoExpr(specialized.value0.expr), /OrdMapFilterWithKey\(sampleMap,/);
 });
+
+test("MapOps.emit folds Data.Set.toList directly over OrdMap keys", () => {
+  const unwrap = (node) => node.value1 instanceof S.Typed ? unwrap(node.value1.value1) : node.value1;
+  const translate = () => (nextId) => (node) => {
+    const syn = unwrap(node);
+    const name = syn instanceof S.Var ? syn.value0.value1 : syn instanceof S.Local ? "acc" : "arg";
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(name),
+      exprType: name === "seed" || name === "acc" ? Go.TypeInt64.value : Go.TypeValue.value,
+      nextId: nextId + 1,
+    };
+  };
+  const foldlFn = variable("Data.Foldable", "foldl");
+  const listDict = variable("Data.List.Types", "foldableList");
+  const setToList = variable("Data.Set", "toList");
+  const intSetType = new C.ADT("Data.Set.Set", ["Data", "Set", "Set"], [C.Int.value]);
+  const strSetType = new C.ADT("Data.Set.Set", ["Data", "Set", "Set"], [C.String.value]);
+  const intSetArg = new TcoExpr(null, new S.Typed(intSetType, variable("Probe", "intSet")));
+  const strSetArg = new TcoExpr(null, new S.Typed(strSetType, variable("Probe", "strSet")));
+  const stepAbs = (ty) => new TcoExpr(null, new S.Typed(
+    new C.Func([C.Int.value, ty], C.Int.value),
+    new TcoExpr(null, new S.Abs([
+      { value0: new Just("acc"), value1: 0 },
+      { value0: new Just("x"), value1: 1 },
+    ], new TcoExpr(null, new S.Local(new Just("acc"), 0)))),
+  ));
+  const intStep = stepAbs(C.Int.value);
+  const strStep = stepAbs(C.String.value);
+  const seed = variable("Probe", "seed");
+
+  const toListInt = new TcoExpr(null, new S.App(setToList, [intSetArg]));
+  const callInt = new TcoExpr(null, new S.App(foldlFn, [listDict, intStep, seed, toListInt]));
+  const resInt = emit(translate)(makeContext("Probe"))(0)(callInt)(foldlFn)([listDict, intStep, seed, toListInt]);
+  assert.ok(resInt instanceof Just);
+  assert.match(printGoExpr(resInt.value0.expr), /OrdMapFoldlIntKeys/);
+
+  const toListStr = new TcoExpr(null, new S.App(setToList, [strSetArg]));
+  const callStr = new TcoExpr(null, new S.App(foldlFn, [listDict, strStep, seed, toListStr]));
+  const resStr = emit(translate)(makeContext("Probe"))(0)(callStr)(foldlFn)([listDict, strStep, seed, toListStr]);
+  assert.ok(resStr instanceof Just);
+  assert.match(printGoExpr(resStr.value0.expr), /OrdMapFoldlKeysInt/);
+
+  const otherToList = new TcoExpr(null, new S.App(variable("Other.Mod", "toList"), [intSetArg]));
+  const callOther = new TcoExpr(null, new S.App(foldlFn, [listDict, intStep, seed, otherToList]));
+  assert.deepEqual(
+    emit(() => { throw new Error("unexpected"); })(makeContext("Probe"))(0)(callOther)(foldlFn)([listDict, intStep, seed, otherToList]),
+    Nothing.value,
+  );
+});
+
+test("MapOps.emit folds empty Set construction from array into OrdMapFrom*ArraySet and keeps batch tx otherwise", () => {
+  const translate = () => (nextId) => (node) => {
+    const inner = node.value1;
+    const isArr = inner instanceof S.Var && inner.value0.value1 === "arr";
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(inner instanceof S.Var ? inner.value0.value1 : "val"),
+      exprType: isArr ? new Go.TypeNativeArray(Go.TypeInt64.value) : Go.TypeValue.value,
+      nextId: nextId + 1,
+    };
+  };
+  const foldlArray = variable("Data.Foldable", "foldlArray");
+  const emptySetVar = variable("Data.Set", "empty");
+  const existingSetVar = variable("Probe", "existingSet");
+  const arrVar = variable("Probe", "arr");
+  const localVar = (name, lvl) => new TcoExpr(null, new S.Local(new Just(name), lvl));
+  const abs2 = (body) => new TcoExpr(null, new S.Abs([
+    { value0: new Just("m"), value1: 0 },
+    { value0: new Just("x"), value1: 1 },
+  ], body));
+
+  // Inlined Data.Map.Internal.insertImpl (compareInt ordInt) x unit m
+  const cmpIntOrd = new TcoExpr(null, new S.App(variable("Data.Map.Internal", "compareInt"), [
+    variable("Data.Ord", "ordInt"),
+  ]));
+  const insertImplBody = new TcoExpr(null, new S.App(variable("Data.Map.Internal", "insertImpl"), [
+    cmpIntOrd,
+    localVar("x", 1),
+    variable("Data.Unit", "unit"),
+    localVar("m", 0),
+  ]));
+  const directStep = abs2(insertImplBody);
+  const directCall = new TcoExpr(null, new S.App(foldlArray, [directStep, emptySetVar, arrVar]));
+  const resDirect = emit(translate)(makeContext("Data_Set"))(0)(directCall)(foldlArray)([directStep, emptySetVar, arrVar]);
+  assert.ok(resDirect instanceof Just);
+  assert.match(printGoExpr(resDirect.value0.expr), /OrdMapFromIntArraySet\(arr\)/);
+
+  // Direct Data.Set.insert ordInt x m into empty set
+  const setInsertBody = new TcoExpr(null, new S.App(variable("Data.Set", "insert"), [
+    variable("Data.Ord", "ordInt"),
+    localVar("x", 1),
+    localVar("m", 0),
+  ]));
+  const setStep = abs2(setInsertBody);
+  const resSet = emit(translate)(makeContext("Probe"))(0)(directCall)(foldlArray)([setStep, emptySetVar, arrVar]);
+  assert.ok(resSet instanceof Just);
+  assert.match(printGoExpr(resSet.value0.expr), /OrdMapFromIntArraySet\(arr\)/);
+
+  // Non-empty initial set must use OrdMapBeginInt batch transaction, not OrdMapFromIntArraySet
+  const resNonEmpty = emit(translate)(makeContext("Probe"))(0)(directCall)(foldlArray)([setStep, existingSetVar, arrVar]);
+  assert.ok(resNonEmpty instanceof Just);
+  assert.match(printGoExpr(resNonEmpty.value0.expr), /OrdMapBeginInt/);
+  assert.doesNotMatch(printGoExpr(resNonEmpty.value0.expr), /OrdMapFromIntArraySet/);
+});

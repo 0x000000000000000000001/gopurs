@@ -147,16 +147,17 @@ stringComparator expr = case unwrapTcoExpr expr of
     in (named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
           [ dict ] -> named "Data.Ord" "ordString" dict
           _ -> false)
-      || named "Data.Ord" "ordStringImpl" fn
+      || ArraySort.isCanonicalOrdImpl "ordStringImpl" expr
 
 numberComparator :: TcoExpr -> Boolean
 numberComparator expr = case unwrapTcoExpr expr of
   Accessor dict (GetProp "compare") -> named "Data.Ord" "ordNumber" dict
   _ ->
     let Tuple fn spine = collectGoSpine expr
-    in named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
-      [ dict ] -> named "Data.Ord" "ordNumber" dict
-      _ -> false
+    in (named "Data.Ord" "compare" fn && case getGoSpineArgs spine of
+          [ dict ] -> named "Data.Ord" "ordNumber" dict
+          _ -> false)
+      || ArraySort.isCanonicalOrdImpl "ordNumberImpl" expr
 
 data PrimKind = PrimInt | PrimString | PrimNumber
 

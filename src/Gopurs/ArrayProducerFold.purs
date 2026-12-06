@@ -767,14 +767,14 @@ recognizeProducer producer = case unwrapTcoExpr producer of
               && (isNamed "Data.Unfoldable1" "unfoldable1Array" unfoldDict || isNamed "Data.Unfoldable" "unfoldableArray" unfoldDict) ->
                 pure (EnumFromToPlan a b)
             _ -> Nothing
-        else if target.mbMod == Just (ModuleName "Data.Unfoldable") && hasPrefix "unfoldr" target.name then
+        else if target.mbMod == Just (ModuleName "Data.Unfoldable") && (hasPrefix "unfoldr" target.name || target.name == "unfoldrArrayImpl") then
           case arguments of
             [ dict, stepArg, initArg ] | isNamed "Data.Unfoldable" "unfoldableArray" dict ->
               recognizeUnfoldStep false stepArg initArg
             [ _, _, _, _, stepArg, initArg ] | target.name == "unfoldrArrayImpl" ->
               recognizeUnfoldStep false stepArg initArg
             _ -> Nothing
-        else if target.mbMod == Just (ModuleName "Data.Unfoldable1") && hasPrefix "unfoldr1" target.name then
+        else if target.mbMod == Just (ModuleName "Data.Unfoldable1") && (hasPrefix "unfoldr1" target.name || target.name == "unfoldr1ArrayImpl") then
           case arguments of
             [ dict, stepArg, initArg ] | isNamed "Data.Unfoldable1" "unfoldable1Array" dict ->
               recognizeUnfoldStep true stepArg initArg

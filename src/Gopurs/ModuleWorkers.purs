@@ -40,7 +40,7 @@ import Gopurs.CpsDefunc as CpsDefunc
 import Gopurs.StringOps as StringOps
 import Gopurs.MapOps as MapOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (ModuleName(..))
+import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Pair(..))
 
 type Worker =
@@ -540,8 +540,19 @@ comparingOrdTag expr =
     _, [ dict, _, _ ] -> case qualifiedTarget fn of
       Just t | (t.mbMod == Nothing || t.mbMod == Just (ModuleName "Data.Ord")) && t.name == "compare" -> ordDictTag dict
       _ -> Nothing
+    _, [ lt, eq, gt, _, _ ] | isOrdering "LT" lt && isOrdering "EQ" eq && isOrdering "GT" gt -> case qualifiedTarget fn of
+      Just t | t.mbMod == Nothing || t.mbMod == Just (ModuleName "Data.Ord") -> case t.name of
+        "ordIntImpl" -> Just "ComparingKeyInt"
+        "ordStringImpl" -> Just "ComparingKeyString"
+        "ordNumberImpl" -> Just "ComparingKeyFloat"
+        _ -> Nothing
+      _ -> Nothing
     _, _ -> Nothing
   where
+  isOrdering expected e = case unwrapTcoExpr e of
+    CtorSaturated (Qualified (Just (ModuleName "Data.Ordering")) (Ident n)) _ _ _ [] -> n == expected
+    Var (Qualified (Just (ModuleName "Data.Ordering")) (Ident n)) -> n == expected
+    _ -> false
   ordDictTag d = case qualifiedTarget d of
     Just t | t.mbMod == Nothing || t.mbMod == Just (ModuleName "Data.Ord") -> case t.name of
       "ordInt" -> Just "ComparingKeyInt"
