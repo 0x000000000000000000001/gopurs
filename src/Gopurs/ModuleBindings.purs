@@ -19,6 +19,7 @@ import Data.Tuple (Tuple(..), snd)
 import Effect.Ref (Ref)
 import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
+import Gopurs.ArrayTraverseState as ArrayTraverseState
 import Gopurs.ControlExprs as ControlExprs
 import Gopurs.EffectExprs as EffectExprs
 import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
@@ -265,6 +266,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
     countedCombinators = FunctionFusion.analyzeCountedCombinators modNameStr moduleFunctions groups
     moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
+    localStateIdentityDicts = ArrayTraverseState.analyzeLocalStateIdentityDicts modNameStr groups
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) -> case extractModuleAbs val of
@@ -282,7 +284,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, unusedModuleArgs, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, unusedModuleArgs, liftedLocals: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =

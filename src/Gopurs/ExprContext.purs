@@ -117,6 +117,7 @@ type ExprContext =
   , recVars :: Array String
   , moduleFunctions :: ModuleFunctions
   , localOrdKinds :: Map String KeyOrd
+  , localStateIdentityDicts :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
   , bound :: LocalEnv

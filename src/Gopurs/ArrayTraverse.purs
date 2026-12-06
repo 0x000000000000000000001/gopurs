@@ -11,6 +11,7 @@ import Data.Array.NonEmpty as NonEmptyArray
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.AdtExprs as AdtExprs
+import Gopurs.ArrayTraverseState as ArrayTraverseState
 import Gopurs.ArrayTraverseTotal as ArrayTraverseTotal
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed)
@@ -30,13 +31,16 @@ import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyn
 -- Every form must prove the same dictionaries; arbitrary Applicatives stay on
 -- their existing traversal path.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emit translate context nextId fn args = do
-  traversal <- recognize fn args
-  pure case if traversal.plan.moduleName == "Data.Maybe" then
-    ArrayTraverseTotal.emit translate context nextId traversal.indexed traversal.callbackOffset traversal.args
-    else Nothing of
-      Just result -> result
-      Nothing -> emitLoop context traversal (captureArguments translate context nextId traversal)
+emit translate context nextId fn args =
+  case ArrayTraverseState.emit translate context nextId fn args of
+    Just result -> Just result
+    Nothing -> do
+      traversal <- recognize fn args
+      pure case if traversal.plan.moduleName == "Data.Maybe" then
+        ArrayTraverseTotal.emit translate context nextId traversal.indexed traversal.callbackOffset traversal.args
+        else Nothing of
+          Just result -> result
+          Nothing -> emitLoop context traversal (captureArguments translate context nextId traversal)
 
 type ApplicativePlan =
   { moduleName :: String

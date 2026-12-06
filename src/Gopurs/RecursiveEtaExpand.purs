@@ -18,7 +18,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.ImmediateApplications.Scope (freshen, hasRecursion, maximumLevel, substitute)
 import Gopurs.WorkerNames as WorkerNames
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName, Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
@@ -48,14 +48,77 @@ type PromotedWorker =
 optimize :: BackendModule -> BackendModule
 optimize mod =
   let
-    simplified1 = mapBindings simplifyBinding mod
+    stateDicts = collectLocalStateIdentityDicts mod
+    simplified1 = mapBindings (simplifyBinding stateDicts) mod
     promotedTop = promoteTopLevelRec simplified1
     inlinedHelpers = inlineSingleUseDestructuredHelpers promotedTop
     promotedLocal = mapBindings promoteLocalLetRecBinding inlinedHelpers
-    simplified2 = mapBindings (simplifyBindingUpTo 3) promotedLocal
+    simplified2 = mapBindings (simplifyBindingUpTo stateDicts 3) promotedLocal
     prunedLocal = mapBindings pruneAlwaysCtorBinding simplified2
   in
     prunedLocal
+
+collectLocalStateIdentityDicts :: BackendModule -> Set.Set String
+collectLocalStateIdentityDicts mod =
+  let
+    allBinds = Array.concatMap _.bindings mod.bindings
+    isQual m n e = case strip e of
+      Var (Qualified (Just (ModuleName m')) (Ident n')) -> m' == m && n' == n
+      _ -> false
+    isLocalRef e = case strip e of
+      Var (Qualified mbMod (Ident n)) ->
+        if mbMod == Nothing || mbMod == Just mod.name then Just n else Nothing
+      _ -> Nothing
+    isApplyStateT e = case collectApp e of
+      Just { head, args: [ inner ] } ->
+        isQual "Control.Monad.State.Trans" "applyStateT" head && isQual "Data.Identity" "monadIdentity" inner
+      _ -> false
+    isApplicativeStateT e = case collectApp e of
+      Just { head, args: [ inner ] } ->
+        isQual "Control.Monad.State.Trans" "applicativeStateT" head && isQual "Data.Identity" "monadIdentity" inner
+      _ -> false
+    applyDicts = foldl
+      (\acc (Tuple (Ident name) val) -> if isApplyStateT val then Set.insert name acc else acc)
+      Set.empty
+      allBinds
+    isApply0Thunk e = case strip e of
+      Abs params body ->
+        let grouped = peelOuterAbs (NeutralExpr (Abs params body))
+        in Array.length grouped.params == 1
+          && (isApplyStateT grouped.body || case isLocalRef grouped.body of
+                Just n -> Set.member n applyDicts
+                Nothing -> false)
+      _ -> false
+    isStatePureFn e = case strip e of
+      Abs params body ->
+        let grouped = peelOuterAbs (NeutralExpr (Abs params body))
+        in case grouped.params of
+          [ Tuple _ aLvl, Tuple _ sLvl ] -> case strip grouped.body of
+            CtorSaturated _ _ _ (Ident "Tuple") [ Tuple _ e0, Tuple _ e1 ] ->
+              isLvl aLvl e0 && isLvl sLvl e1
+            _ -> false
+          _ -> false
+      _ -> false
+    isLvl l e = case strip e of
+      Local _ l' -> l' == l
+      _ -> false
+    isInlinedStateApp val = case strip val of
+      Lit (LitRecord props) ->
+        let findProp k = Array.findMap (\(Prop p v) -> if p == k then Just v else Nothing) props
+        in case findProp "Apply0", findProp "pure" of
+          Just a0, Just p -> isApply0Thunk a0 && isStatePureFn p
+          _, _ -> false
+      CtorSaturated _ _ _ (Ident "Applicative") fields ->
+        case map snd fields of
+          [ a0, p ] -> isApply0Thunk a0 && isStatePureFn p
+          _ -> false
+      _ -> false
+  in
+    foldl
+      (\acc (Tuple (Ident name) val) ->
+        if isApplicativeStateT val || isInlinedStateApp val then Set.insert name acc else acc)
+      Set.empty
+      allBinds
 
 mapBindings :: (NeutralExpr -> NeutralExpr) -> BackendModule -> BackendModule
 mapBindings f mod = mod
@@ -179,21 +242,21 @@ mentionsAnyLevel targets (NeutralExpr syn) = case syn of
 -- PHASE 1: EffectBind(EffectPure) + Dead Constructor + Case-of-Case Fusion
 -- ============================================================================
 
-simplifyBinding :: NeutralExpr -> NeutralExpr
-simplifyBinding expr = (simplifyBindingStep expr).expr
+simplifyBinding :: Set.Set String -> NeutralExpr -> NeutralExpr
+simplifyBinding stateDicts expr = (simplifyBindingStep stateDicts expr).expr
 
-simplifyBindingUpTo :: Int -> NeutralExpr -> NeutralExpr
-simplifyBindingUpTo n expr
+simplifyBindingUpTo :: Set.Set String -> Int -> NeutralExpr -> NeutralExpr
+simplifyBindingUpTo stateDicts n expr
   | n <= 0 = expr
   | otherwise =
-      let step = simplifyBindingStep expr
-      in if step.changed then simplifyBindingUpTo (n - 1) step.expr else step.expr
+      let step = simplifyBindingStep stateDicts expr
+      in if step.changed then simplifyBindingUpTo stateDicts (n - 1) step.expr else step.expr
 
-simplifyBindingStep :: NeutralExpr -> { expr :: NeutralExpr, changed :: Boolean }
-simplifyBindingStep expr = unsafePerformEffect do
+simplifyBindingStep :: Set.Set String -> NeutralExpr -> { expr :: NeutralExpr, changed :: Boolean }
+simplifyBindingStep stateDicts expr = unsafePerformEffect do
   levelRef <- ERef.new (maximumLevel expr + 1)
   changedRef <- ERef.new false
-  res <- simplifyExprFast levelRef changedRef expr
+  res <- simplifyExprFast stateDicts levelRef changedRef expr
   changed <- ERef.read changedRef
   pure { expr: res, changed }
 
@@ -226,33 +289,33 @@ simplifyExpr expr = do
     Tuple res nextLvl = unsafePerformEffect do
       levelRef <- ERef.new lvl
       changedRef <- ERef.new false
-      out <- simplifyExprFast levelRef changedRef expr
+      out <- simplifyExprFast Set.empty levelRef changedRef expr
       next <- ERef.read levelRef
       pure (Tuple out next)
   put nextLvl
   pure res
 
-simplifyExprFast :: ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Effect NeutralExpr
-simplifyExprFast levelRef changedRef original@(NeutralExpr syn) = case syn of
+simplifyExprFast :: Set.Set String -> ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Effect NeutralExpr
+simplifyExprFast stateDicts levelRef changedRef original@(NeutralExpr syn) = case syn of
   _ | isLeafSyntax syn -> pure original
   EffectBind mbIdent lvl rhs body -> do
-    rhs' <- simplifyExprFast levelRef changedRef rhs
-    body' <- simplifyExprFast levelRef changedRef body
+    rhs' <- simplifyExprFast stateDicts levelRef changedRef rhs
+    body' <- simplifyExprFast stateDicts levelRef changedRef body
     case strip rhs' of
       EffectPure val -> do
         ERef.write true changedRef
-        simplifyLetFast levelRef changedRef original mbIdent lvl val body'
+        simplifyLetFast stateDicts levelRef changedRef original mbIdent lvl val body'
       _ ->
         case tryProjectEffectBindCtor mbIdent lvl rhs' body' of
           Just projected -> runStateWithRef levelRef changedRef projected
           Nothing -> pure (NeutralExpr (EffectBind mbIdent lvl rhs' body'))
   Let mbIdent lvl rhs body -> do
-    rhs' <- simplifyExprFast levelRef changedRef rhs
-    body' <- simplifyExprFast levelRef changedRef body
-    simplifyLetFast levelRef changedRef original mbIdent lvl rhs' body'
+    rhs' <- simplifyExprFast stateDicts levelRef changedRef rhs
+    body' <- simplifyExprFast stateDicts levelRef changedRef body
+    simplifyLetFast stateDicts levelRef changedRef original mbIdent lvl rhs' body'
   Branch cases fb -> do
-    cases' <- traverse (\(Pair c b) -> Pair <$> simplifyExprFast levelRef changedRef c <*> simplifyExprFast levelRef changedRef b) cases
-    fb' <- simplifyExprFast levelRef changedRef fb
+    cases' <- traverse (\(Pair c b) -> Pair <$> simplifyExprFast stateDicts levelRef changedRef c <*> simplifyExprFast stateDicts levelRef changedRef b) cases
+    fb' <- simplifyExprFast stateDicts levelRef changedRef fb
     let
       hasConstCond = any (\(Pair c _) -> case strip c of
         Lit (LitBoolean _) -> true
@@ -262,7 +325,7 @@ simplifyExprFast levelRef changedRef original@(NeutralExpr syn) = case syn of
       pure (simplifyBranch cases' fb')
     else pure (NeutralExpr (Branch cases' fb'))
   _ ->
-    NeutralExpr <$> traverse (simplifyExprFast levelRef changedRef) syn
+    NeutralExpr <$> traverse (simplifyExprFast stateDicts levelRef changedRef) syn
 
 simplifyBranch :: NEA.NonEmptyArray (Pair NeutralExpr) -> NeutralExpr -> NeutralExpr
 simplifyBranch cases fb = go (NEA.toArray cases) []
@@ -298,14 +361,14 @@ simplifyLet original mbIdent lvl rhs body = do
     Tuple res nextLvl = unsafePerformEffect do
       levelRef <- ERef.new current
       changedRef <- ERef.new false
-      out <- simplifyLetFast levelRef changedRef original mbIdent lvl rhs body
+      out <- simplifyLetFast Set.empty levelRef changedRef original mbIdent lvl rhs body
       next <- ERef.read levelRef
       pure (Tuple out next)
   put nextLvl
   pure res
 
-simplifyLetFast :: ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
-simplifyLetFast levelRef changedRef original mbIdent lvl rhs body =
+simplifyLetFast :: Set.Set String -> ERef.Ref Int -> ERef.Ref Boolean -> NeutralExpr -> Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
+simplifyLetFast stateDicts levelRef changedRef original mbIdent lvl rhs body =
   case strip rhs of
     CtorSaturated ctor _ _ _ fields ->
       case tryElimDeadCtor lvl ctor fields body of
@@ -323,16 +386,40 @@ simplifyLetFast levelRef changedRef original mbIdent lvl rhs body =
       let
         fl = Level current
         renamedInner = substitute aLvl (NeutralExpr (Local aId fl)) aInner
-      innerSimplified <- simplifyLetFast levelRef changedRef original mbIdent lvl renamedInner body
+      innerSimplified <- simplifyLetFast stateDicts levelRef changedRef original mbIdent lvl renamedInner body
       pure (NeutralExpr (Let aId fl aVal innerSimplified))
     _ ->
-      case tryInlineSingleUseLambda lvl rhs body of
-        Just inlined -> runStateWithRef levelRef changedRef inlined
-        Nothing -> case tryFuseCaseOfCase mbIdent lvl rhs body of
-          Just fused -> runStateWithRef levelRef changedRef fused
-          Nothing ->
-            let _ = original
-            in pure (NeutralExpr (Let mbIdent lvl rhs body))
+      case tryElimProductIdentityCtor lvl rhs body of
+        Just simplified -> do
+          ERef.write true changedRef
+          pure simplified
+        Nothing -> case tryInlineSingleUseLambda stateDicts lvl rhs body of
+          Just inlined -> runStateWithRef levelRef changedRef inlined
+          Nothing -> case tryFuseCaseOfCase mbIdent lvl rhs body of
+            Just fused -> runStateWithRef levelRef changedRef fused
+            Nothing ->
+              let _ = original
+              in pure (NeutralExpr (Let mbIdent lvl rhs body))
+
+-- Product-type eta law: `let x = e in Ctor x.0 ... x.(k-1)` where `Ctor` is a
+-- ProductType constructor (e.g. `Tuple`, `StateT`, single-ctor record wrapper)
+-- and `x` is only used in those exact field projections in order -> `e`.
+tryElimProductIdentityCtor :: Level -> NeutralExpr -> NeutralExpr -> Maybe NeutralExpr
+tryElimProductIdentityCtor target rhs body = case strip body of
+  CtorSaturated _ ProductType _ ctorIdent fields | not (Array.null fields) ->
+    let
+      matchesAll = Array.all
+        (\(Tuple idx (Tuple _ fieldExpr)) -> case strip fieldExpr of
+          Accessor base (GetCtorField _ _ _ fCtor _ fIdx)
+            | fCtor == ctorIdent && fIdx == idx ->
+                case strip base of
+                  Local _ l -> l == target
+                  _ -> false
+          _ -> false)
+        (Array.mapWithIndex Tuple fields)
+    in
+      if matchesAll then Just (rewrapTyped body rhs) else Nothing
+  _ -> Nothing
 
 canFloatLetRhs :: NeutralExpr -> Boolean
 canFloatLetRhs = go 0
@@ -345,16 +432,64 @@ canFloatLetRhs = go 0
         Let _ _ val inner | isPureRhs val -> go (depth + 1) inner
         _ -> false
 
--- Inline a single-use Let-bound lambda (optionally under <= 3 pure Lets)
--- directly into its sole non-closure application site, beta-reducing its args.
-tryInlineSingleUseLambda :: Level -> NeutralExpr -> NeutralExpr -> Maybe (State Int NeutralExpr)
-tryInlineSingleUseLambda target rhs body = do
-  guard (not (exprSizeExceeds 80 rhs))
-  guard (not (hasRecursion rhs))
-  guard (isPureLetLambda 0 rhs)
-  let stats = analyzeSingleApp target false body
-  guard (stats.count == 1 && stats.safe)
-  pure (replaceSingleApp target rhs body)
+-- Inline a single-use Let-bound lambda (optionally under <= 3 pure Lets, or a
+-- Branch whose non-Fail arms are pure lambdas when immediately applied to
+-- trivial args) directly into its sole non-closure application site,
+-- beta-reducing its args.
+tryInlineSingleUseLambda :: Set.Set String -> Level -> NeutralExpr -> NeutralExpr -> Maybe (State Int NeutralExpr)
+tryInlineSingleUseLambda stateDicts target rhs body =
+  if isPureLetLambda 0 rhs then do
+    guard (not (exprSizeExceeds 80 rhs))
+    guard (not (hasRecursion rhs))
+    let stats = analyzeSingleApp target false body
+    guard (stats.count == 1 && stats.safe)
+    pure (replaceSingleApp target rhs body)
+  else if isPureStateArrayTraverse stateDicts rhs then do
+    guard (not (exprSizeExceeds 120 rhs))
+    guard (not (hasRecursion rhs))
+    let stats = analyzeSingleApp target false body
+    guard (stats.count == 1 && stats.safe)
+    pure (replaceSingleApp target rhs body)
+  else do
+    guard (isPureBranchLambda 0 rhs)
+    guard (not (exprSizeExceeds 400 rhs))
+    guard (not (hasRecursion rhs))
+    guard (isImmediateTrivialAppOf target body)
+    let stats = analyzeSingleApp target false body
+    guard (stats.count == 1 && stats.safe)
+    pure (replaceSingleApp target rhs body)
+
+isPureStateArrayTraverse :: Set.Set String -> NeutralExpr -> Boolean
+isPureStateArrayTraverse stateDicts expr = case collectApp expr of
+  Just { head, args } ->
+    let
+      isTraverseArr = case strip head of
+        Accessor dict (GetProp "traverse") ->
+          isQual "Data.Traversable" "traversableArray" dict && Array.length args == 3
+        _ ->
+          (isQual "Data.Traversable" "traverse" head && Array.length args == 4 && maybe false (isQual "Data.Traversable" "traversableArray") (Array.index args 0))
+            || ((isQual "Data.TraversableWithIndex" "traverseWithIndex" head || isQual "Data.TraversableWithIndex" "traverseWithIndexDefault" head)
+                && Array.length args == 4 && maybe false (isQual "Data.TraversableWithIndex" "traversableWithIndexArray") (Array.index args 0))
+      appDictIdx = Array.length args - 3
+      isStateAppDict = case Array.index args appDictIdx of
+        Just d -> isStateIdentityAppDict d
+        Nothing -> false
+    in
+      isTraverseArr && isStateAppDict && all isPureHoistable args
+  Nothing -> false
+  where
+  maybe def f = case _ of
+    Just x -> f x
+    Nothing -> def
+  isQual modName ident e = case strip e of
+    Var (Qualified (Just (ModuleName m)) (Ident n)) -> m == modName && n == ident
+    _ -> false
+  isStateIdentityAppDict d = case collectApp d of
+    Just { head: h, args: [ inner ] } ->
+      isQual "Control.Monad.State.Trans" "applicativeStateT" h && isQual "Data.Identity" "monadIdentity" inner
+    _ -> case strip d of
+      Var (Qualified _ (Ident n)) -> Set.member n stateDicts
+      _ -> false
 
 isPureLetLambda :: Int -> NeutralExpr -> Boolean
 isPureLetLambda depth expr
@@ -363,6 +498,29 @@ isPureLetLambda depth expr
       Abs _ _ -> true
       Let _ _ val inner | isPureRhs val -> isPureLetLambda (depth + 1) inner
       _ -> false
+
+isPureBranchLambda :: Int -> NeutralExpr -> Boolean
+isPureBranchLambda depth expr
+  | depth > 3 = false
+  | otherwise = case strip expr of
+      Branch cases fb ->
+        let
+          armOk e = case strip e of
+            Fail _ -> true
+            _ -> isPureLetLambda 0 e || isPureBranchLambda (depth + 1) e
+        in
+          all (\(Pair _ b) -> armOk b) cases && armOk fb
+      Let _ _ val inner | isPureRhs val -> isPureBranchLambda (depth + 1) inner
+      _ -> false
+
+isImmediateTrivialAppOf :: Level -> NeutralExpr -> Boolean
+isImmediateTrivialAppOf target expr = case collectApp expr of
+  Just { head, args } -> case strip head of
+    Local _ l | l == target -> not (Array.null args) && all isPureTrivial args
+    _ -> false
+  Nothing -> case strip expr of
+    Let _ l val _ | l /= target -> isImmediateTrivialAppOf target val
+    _ -> false
 
 analyzeSingleApp :: Level -> Boolean -> NeutralExpr -> { count :: Int, safe :: Boolean }
 analyzeSingleApp target = go
@@ -440,6 +598,29 @@ applyIntoLetLambda lam args
       Let mbId l val inner -> do
         applied <- applyIntoLetLambda inner args
         pure (NeutralExpr (Let mbId l val applied))
+      Branch cases fb -> do
+        let
+          bindBranchArg acc argExpr =
+            if isPureTrivial argExpr then
+              pure (acc { refs = Array.snoc acc.refs argExpr })
+            else do
+              al <- freshLevel
+              let refNode = case annotation argExpr of
+                    Just ty -> NeutralExpr (Typed ty (NeutralExpr (Local Nothing al)))
+                    Nothing -> NeutralExpr (Local Nothing al)
+              pure
+                { lets: Array.snoc acc.lets { mbId: Nothing, lvl: al, val: argExpr }
+                , refs: Array.snoc acc.refs refNode
+                }
+        bound <- foldM bindBranchArg { lets: [], refs: [] } args
+        let
+          applyArm arm = case strip arm of
+            Fail _ -> pure arm
+            _ -> applyIntoLetLambda arm bound.refs
+        cases' <- traverse (\(Pair cond arm) -> Pair cond <$> applyArm arm) cases
+        fb' <- applyArm fb
+        let branched = NeutralExpr (Branch cases' fb')
+        pure (Array.foldr (\h acc -> NeutralExpr (Let h.mbId h.lvl h.val acc)) branched bound.lets)
       Abs refs inner -> do
         let
           paramArr = NEA.toArray refs

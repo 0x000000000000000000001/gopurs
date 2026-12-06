@@ -1026,13 +1026,13 @@ canUnboxCurriedFold context args = case args of
       isLambda = case unwrapTcoExpr cb of
         Abs _ _ -> true
         _ -> false
-      scalarSeed = case unwrapTcoExpr seed of
+      scalarSeed = (case unwrapTcoExpr seed of
         Lit (LitInt _) -> true
         Lit (LitNumber _) -> true
         Lit (LitBoolean _) -> true
         Lit (LitString _) -> true
         Lit (LitRecord _) -> true
-        _ -> false
+        _ -> false) || scalarGoTypeOf context (getExprType seed) /= Nothing
       scalarArr = scalarArrayElement context arr /= Nothing
       nativeRecordArr = case getExprType arr of
         Array element -> case exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr element of

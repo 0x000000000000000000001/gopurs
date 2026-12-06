@@ -170,17 +170,18 @@ unboxableADTs = Map.fromFoldable
       , fieldIndex: \ctor index -> if ctor == "Data_Data_Tuple_Tuple" && index >= 0 && index < 2 then Just index else Nothing
       , boxExpr: \boxSlot types expr ->
           let
-            signature = [ nativeSlot (slotType types 0), nativeSlot (slotType types 1) ]
+            t0 = slotType types 0
+            t1 = slotType types 1
             tupleTag = hashString "Data_Data_Tuple_Tuple"
           in
             case expr of
               GoStructValue "Data.Tuple.Tuple" _ [ e0, e1 ] ->
                 GoBoxStructPointer tupleTag
-                  (GoConstructor tupleTag (generated "Data_Tuple" "Constructor_Data_Tuple_Tuple") [ TypeValue, TypeValue ] [ boxSlot e0 (slotType signature 0), boxSlot e1 (slotType signature 1) ])
+                  (GoConstructor tupleTag (generated "Data_Tuple" "Constructor_Data_Tuple_Tuple") [ TypeValue, TypeValue ] [ boxSlot e0 t0, boxSlot e1 t1 ])
               _ ->
                 let
-                  v0 = boxSlot (GoSelector (GoVar "_v") "V0") (slotType signature 0)
-                  v1 = boxSlot (GoSelector (GoVar "_v") "V1") (slotType signature 1)
+                  v0 = boxSlot (GoSelector (GoVar "_v") "V0") t0
+                  v1 = boxSlot (GoSelector (GoVar "_v") "V1") t1
                 in
                   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> tupleTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: " <> printGoExpr v0 <> ", V1: " <> printGoExpr v1 <> "})}\n\t\t\t}()")
       , unboxExpr: \unboxSlot types expr ->
