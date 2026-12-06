@@ -35,19 +35,19 @@ divideState :: Int -> Int -> Int
 divideState 0 seed = seed
 divideState n seed = divideState (n - 1) (seed / (-1))
 
--- PBO may fold these to unsigned literals; they are not signed-range proofs.
+-- PBO may fold bottom / -1 to a wide literal (2147483648); not a signed-range proof.
 literalState :: Int -> Int -> Int
 literalState 0 seed = seed
-literalState n _ = literalState (n - 1) (zshr (-1) 0)
+literalState n _ = literalState (n - 1) ((bottom :: Int) / (-1))
 
 literalStep :: Int -> Int -> Int
 literalStep 0 seed = seed
-literalStep n seed = literalStep (n - 1) (seed + zshr (-1) 0)
+literalStep n seed = literalStep (n - 1) (seed + ((bottom :: Int) / (-1)))
 
 literalCompare :: Int -> Int -> Int
 literalCompare 0 seed = seed
 literalCompare n seed =
-  if seed < zshr (-1) 0 then literalCompare (n - 1) (seed + 1)
+  if seed < ((bottom :: Int) / (-1)) then literalCompare (n - 1) (seed + 1)
   else literalCompare (n - 1) (seed - 1)
 
 localLoop :: Int -> Int -> Int
@@ -74,8 +74,8 @@ main = do
   assertEqual { expected: unsigned, actual: shiftState count negative }
   assertEqual { expected: quotient, actual: divideState 1 low }
   assertEqual { expected: low, actual: divideState 2 low }
-  assertEqual { expected: unsigned, actual: literalState count 0 }
-  assertEqual { expected: high - count, actual: literalStep count high }
+  assertEqual { expected: quotient, actual: literalState count 0 }
+  assertEqual { expected: -1, actual: literalStep count high }
   assertEqual { expected: low + 2, actual: literalCompare count high }
   assertEqual { expected: low + 5, actual: localLoop count high }
   assertEqual { expected: unsigned, actual: localLoop 0 unsigned }

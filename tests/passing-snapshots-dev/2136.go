@@ -124,12 +124,28 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_17_17
 		_dollar___unused_18_18 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(1), int64(1073741824)), gopurs_runtime.Value{})
 		_ = _dollar___unused_18_18
-		_dollar___unused_19_19 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), gopurs_runtime.Zshr(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Int(int64(0))).IntVal), gopurs_runtime.Value{})
+		_dollar___unused_19_19 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 0", Get_Data_Int_Bits_zshr(), int64(-8), int64(0), int64(-8)), gopurs_runtime.Value{})
 		_ = _dollar___unused_19_19
-		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Main_check2("runtime Euclidean division boundary", Get_Data_EuclideanRing_intDiv(), Get_Data_Bounded_bottomInt().IntVal, int64(-1), gopurs_runtime.Zshr(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Int(int64(0))).IntVal), gopurs_runtime.Value{})
+		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
 		_ = _dollar___unused_20_20
-		_dollar___unused_21_21 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
+		_dollar___unused_21_21 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count -32", Get_Data_Int_Bits_zshr(), int64(-8), int64(-32), int64(-8)), gopurs_runtime.Value{})
 		_ = _dollar___unused_21_21
+		divLeftRef_22_22 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal))
+		divRightRef_23_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(-1)))
+		refRd_st_25 := gopurs_runtime.AsEffectRef(divLeftRef_22_22)
+		refRd_st_25.Mu.Lock()
+		refRd_val_25 := refRd_st_25.Val
+		refRd_st_25.Mu.Unlock()
+		divLeft_24_24 := refRd_val_25
+		refRd_st_27 := gopurs_runtime.AsEffectRef(divRightRef_23_23)
+		refRd_st_27.Mu.Lock()
+		refRd_val_27 := refRd_st_27.Val
+		refRd_st_27.Mu.Unlock()
+		divRight_25_26 := refRd_val_27
+		_dollar___unused_26_28 := gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.StrWithCodeUnits("runtime Euclidean division boundary", 35), gopurs_runtime.Bool((Data_Show_ShowIntImpl(gopurs_runtime.IntDiv(divLeft_24_24.IntVal, divRight_25_26.IntVal))) == ("2147483648")), gopurs_runtime.Value{})
+		_ = _dollar___unused_26_28
+		_dollar___unused_27_29 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
+		_ = _dollar___unused_27_29
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

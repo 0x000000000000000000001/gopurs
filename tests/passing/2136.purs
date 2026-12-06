@@ -56,7 +56,13 @@ main = do
   check2 "runtime negative shift count" Bits.shl 1 (-1) bottom
   check2 "runtime arithmetic shift" Bits.shr bottom 32 bottom
   check2 "runtime unsigned shift" Bits.zshr bottom 1 1073741824
-  check2 "runtime unsigned shift with count 32" Bits.zshr bottom 32 (Bits.zshr bottom 0)
-  check2 "runtime Euclidean division boundary" div bottom (-1) (Bits.zshr bottom 0)
+  check2 "runtime unsigned shift with count 0" Bits.zshr (-8) 0 (-8)
+  check2 "runtime unsigned shift with count 32" Bits.zshr bottom 32 bottom
+  check2 "runtime unsigned shift with count -32" Bits.zshr (-8) (-32) (-8)
+  divLeftRef <- Ref.new (bottom :: Int)
+  divRightRef <- Ref.new (-1)
+  divLeft <- Ref.read divLeftRef
+  divRight <- Ref.read divRightRef
+  assert' "runtime Euclidean division boundary" (show (div divLeft divRight) == "2147483648")
   check2 "runtime modulo boundary" mod bottom top 2147483646
   log "Done"

@@ -86,14 +86,15 @@ Runtime helpers follow the reference JS FFI of Prelude and `Data.Int.Bits`:
   convert to 32 bits. For example, `top * top` is `0`. Modulo `2^32` precedes
   Go conversion for products beyond `int64` range.
 - Bitwise operands are 32-bit. Shifts mask the count by `31`, including
-  negative counts; `IntZshr` returns the unsigned result.
+  negative counts; `IntZshr` reinterprets the 32-bit zero-filled result as a
+  signed 32-bit `Int` before widening to `int64` (`(a >>> b) | 0`, matching
+  PureScript 0.15.17 PR #4597 so e.g. `zshr (-8) 0 == -8`).
 - `IntDiv` and `IntMod` implement Prelude's Euclidean behavior and return zero
   for a zero divisor. The reference result of `bottom / -1` is `2147483648`.
 
 Generated primitives and the Go library FFI share these helpers. `Value`'s
-`int64` storage can carry unsigned-shift results and the division boundary;
-normalization occurs at the relevant operation. Operands are evaluated once
-and in order. Admitted [Int32 loops](int32-loops.md) can use signed native
+`int64` storage can carry the division boundary (`bottom / -1`);
+normalization occurs at the relevant operation. Admitted [Int32 loops](int32-loops.md) can use signed native
 slots after proving their writes and checking entry ranges; worker boundaries
 and the general path retain `int64` storage.
 

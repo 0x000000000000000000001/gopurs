@@ -43,10 +43,6 @@ func Get_Main_mul() gopurs_runtime.Value {
 	return Get_Data_Semiring_intMul()
 }
 
-func Get_Main_div() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intDiv()
-}
-
 func Get_Main_mod() gopurs_runtime.Value {
 	return Get_Data_EuclideanRing_intMod()
 }
@@ -162,12 +158,28 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = __local_var_17_17
 		__local_var_18_18 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(1), int64(1073741824)), gopurs_runtime.Value{})
 		_ = __local_var_18_18
-		__local_var_19_19 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), gopurs_runtime.Zshr(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Int(int64(0))).IntVal), gopurs_runtime.Value{})
+		__local_var_19_19 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 0", Get_Data_Int_Bits_zshr(), int64(-8), int64(0), int64(-8)), gopurs_runtime.Value{})
 		_ = __local_var_19_19
-		__local_var_20_20 := gopurs_runtime.Apply(Call_Main_check2("runtime Euclidean division boundary", Get_Data_EuclideanRing_intDiv(), Get_Data_Bounded_bottomInt().IntVal, int64(-1), gopurs_runtime.Zshr(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Int(int64(0))).IntVal), gopurs_runtime.Value{})
+		__local_var_20_20 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
 		_ = __local_var_20_20
-		__local_var_21_21 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
+		__local_var_21_21 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count -32", Get_Data_Int_Bits_zshr(), int64(-8), int64(-32), int64(-8)), gopurs_runtime.Value{})
 		_ = __local_var_21_21
+		divLeftRef_22_22 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal))
+		__local_var_23_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(-1)))
+		refRd_st_25 := gopurs_runtime.AsEffectRef(divLeftRef_22_22)
+		refRd_st_25.Mu.Lock()
+		refRd_val_25 := refRd_st_25.Val
+		refRd_st_25.Mu.Unlock()
+		__local_var_24_24 := refRd_val_25
+		refRd_st_27 := gopurs_runtime.AsEffectRef(__local_var_23_23)
+		refRd_st_27.Mu.Lock()
+		refRd_val_27 := refRd_st_27.Val
+		refRd_st_27.Mu.Unlock()
+		__local_var_25_26 := refRd_val_27
+		__local_var_26_28 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("runtime Euclidean division boundary", 35), gopurs_runtime.Bool((Data_Show_ShowIntImpl(gopurs_runtime.IntDiv(__local_var_24_24.IntVal, __local_var_25_26.IntVal))) == ("2147483648")), gopurs_runtime.Value{})
+		_ = __local_var_26_28
+		__local_var_27_29 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
+		_ = __local_var_27_29
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

@@ -764,7 +764,7 @@ func IntBitOr(a, b int64) int64  { return int64(int32(a) | int32(b)) }
 func IntBitXor(a, b int64) int64 { return int64(int32(a) ^ int32(b)) }
 func IntShl(a, b int64) int64    { return int64(int32(a) << (uint32(b) & 31)) }
 func IntShr(a, b int64) int64    { return int64(int32(a) >> (uint32(b) & 31)) }
-func IntZshr(a, b int64) int64   { return int64(uint32(a) >> (uint32(b) & 31)) }
+func IntZshr(a, b int64) int64   { return int64(int32(uint32(a) >> (uint32(b) & 31))) }
 
 // PureScript uses Euclidean division: a non-negative remainder, and zero
 // for both division and modulo by zero. Go instead truncates toward zero.

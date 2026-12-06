@@ -28,7 +28,7 @@ test('integer primitives and FFI match JavaScript at 32-bit boundaries', t => {
         const result = arity === 1 ? first : first(operand('right', 'b'));
         return printGoExpr(result.exprType === Go.TypeValue.value ? new Go.GoSelector(result.expr, 'IntVal') : result.expr);
     };
-    const values = [-2147483648, -2147483647, -65536, -46341, -32768, -1, 0, 1, 2, 31, 32,
+    const values = [-2147483648, -2147483647, -65536, -46341, -32768, -8, -1, 0, 1, 2, 31, 32,
         46341, 65536, 2147483646, 2147483647, 2147483648, 4294967295];
     const shifts = [-2147483648, -65, -33, -32, -31, -1, 0, 1, 30, 31, 32, 33, 63, 64, 65, 2147483647];
     const pairs = values.flatMap(a => values.map(b => [a, b]));
@@ -52,7 +52,7 @@ test('integer primitives and FFI match JavaScript at 32-bit boundaries', t => {
         ['xor', S.OpIntBitXor.value, 2, Bits.xor, 'int64(purescript.Xor(int(left(a)), int(right(b))))'],
         ['shl', S.OpIntBitShiftLeft.value, 2, Bits.shl, 'int64(purescript.Shl(int(left(a)), int(right(b))))'],
         ['shr', S.OpIntBitShiftRight.value, 2, Bits.shr, 'int64(purescript.Shr(int(left(a)), int(right(b))))'],
-        ['zshr', S.OpIntBitZeroFillShiftRight.value, 2, Bits.zshr, 'int64(purescript.Zshr(int(left(a)), int(right(b))))'],
+        ['zshr', S.OpIntBitZeroFillShiftRight.value, 2, a => b => Bits.zshr(a)(b) | 0, 'int64(purescript.Zshr(int(left(a)), int(right(b))))'],
     ];
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-integer-boundaries-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));

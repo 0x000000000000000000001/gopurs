@@ -2,6 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
+	sync "sync"
 )
 
 type GRec_Main_3451133678 = struct {
@@ -14,6 +15,16 @@ type GRec_Main_3885697700 = struct {
 	P_high     int64
 	P_low      int64
 	P_negative int64
+}
+
+var cache_Main_bottom gopurs_runtime.Value
+var once_Main_bottom sync.Once
+
+func Get_Main_bottom() gopurs_runtime.Value {
+	once_Main_bottom.Do(func() {
+		cache_Main_bottom = gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal)
+	})
+	return cache_Main_bottom
 }
 
 func Get_Main_shiftState() gopurs_runtime.Value {
@@ -112,17 +123,9 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = __local_var_13_14
 		__local_var_14_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_divideState(int64(2), gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal), gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal}), gopurs_runtime.Value{})
 		_ = __local_var_14_15
-		__local_var_15_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalState(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, int64(0)), unsigned_2_3}), gopurs_runtime.Value{})
+		__local_var_15_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalState(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, int64(0)), quotient_3_4}), gopurs_runtime.Value{})
 		_ = __local_var_15_16
-		__local_var_16_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalStep(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), func(recordReadGroup_input gopurs_runtime.Value) int64 {
-			if (recordReadGroup_input.Type == gopurs_runtime.TypeRecord2 || recordReadGroup_input.Type == gopurs_runtime.TypeRecord2Int32) && recordReadGroup_input.UnsafePtr != nil {
-				recordReadGroup_keys, recordReadGroup_value0, recordReadGroup_value1 := gopurs_runtime.RecordIntFields2(recordReadGroup_input)
-				if recordReadGroup_keys != nil && recordReadGroup_keys.K0 == "count" && recordReadGroup_keys.K1 == "high" {
-					return gopurs_runtime.IntSub(recordReadGroup_value1, recordReadGroup_value0)
-				}
-			}
-			return gopurs_runtime.IntSub(gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal)
-		}(__local_var_1_1)}), gopurs_runtime.Value{})
+		__local_var_16_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalStep(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), int64(-1)}), gopurs_runtime.Value{})
 		_ = __local_var_16_17
 		__local_var_17_18 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalCompare(gopurs_runtime.RecordGet(__local_var_1_1, "count").IntVal, gopurs_runtime.RecordGet(__local_var_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(__local_var_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
 		_ = __local_var_17_18
@@ -263,37 +266,6 @@ func Call_Main_localLoop(count_0 int64, initial_1 int64) int64 {
 }
 
 func Call_Main_literalStep(v_0_loop int64, v1_1_loop int64) int64 {
-	if ((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop)))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-			v1_1_loop := int32(v1_1_loop)
-		literalStep:
-			for {
-				if false {
-					continue literalStep
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				v1_1 := v1_1_loop
-				_ = v1_1
-				var __t0 int64
-				{
-					if (v_0) == (int32(0)) {
-						__t0 = int64(v1_1)
-						goto end_branch_0
-					}
-				}
-				{
-					v_0_loop = (v_0) - (int32(1))
-					v1_1_loop = (v1_1) + (int32(gopurs_runtime.IntAdd(4294967295, int64(0))))
-					continue literalStep
-					__t0 = func() int64 { panic("unreachable") }()
-				}
-			end_branch_0:
-				return __t0
-			}
-		}()
-	}
 literalStep:
 	for {
 		if false {
@@ -312,7 +284,7 @@ literalStep:
 		}
 		{
 			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = gopurs_runtime.IntAdd(v1_1, int64(4294967295))
+			v1_1_loop = gopurs_runtime.IntAdd(v1_1, gopurs_runtime.IntDiv(Get_Data_Bounded_bottomInt().IntVal, int64(-1)))
 			continue literalStep
 			__t0 = func() int64 { panic("unreachable") }()
 		}
@@ -322,36 +294,6 @@ literalStep:
 }
 
 func Call_Main_literalState(v_0_loop int64, v1_1_loop int64) int64 {
-	if (v_0_loop) == (int64(int32(v_0_loop))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-		literalState:
-			for {
-				if false {
-					continue literalState
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				var v1_1 int64 = v1_1_loop
-				_ = v1_1
-				var __t0 int64
-				{
-					if (v_0) == (int32(0)) {
-						__t0 = v1_1
-						goto end_branch_0
-					}
-				}
-				{
-					v_0_loop = (v_0) - (int32(1))
-					v1_1_loop = int64(4294967295)
-					continue literalState
-					__t0 = func() int64 { panic("unreachable") }()
-				}
-			end_branch_0:
-				return __t0
-			}
-		}()
-	}
 literalState:
 	for {
 		if false {
@@ -370,7 +312,7 @@ literalState:
 		}
 		{
 			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = int64(4294967295)
+			v1_1_loop = gopurs_runtime.IntDiv(Get_Data_Bounded_bottomInt().IntVal, int64(-1))
 			continue literalState
 			__t0 = func() int64 { panic("unreachable") }()
 		}
@@ -380,51 +322,6 @@ literalState:
 }
 
 func Call_Main_literalCompare(v_0_loop int64, v1_1_loop int64) int64 {
-	if ((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop)))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-			v1_1_loop := int32(v1_1_loop)
-		literalCompare:
-			for {
-				if false {
-					continue literalCompare
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				v1_1 := v1_1_loop
-				_ = v1_1
-				var __t1 int64
-				{
-					if (v_0) == (int32(0)) {
-						__t1 = int64(v1_1)
-						goto end_branch_1
-					}
-				}
-				{
-					var __t0 int64
-					{
-						if (int64(v1_1)) < (int64(4294967295)) {
-							v_0_loop = (v_0) - (int32(1))
-							v1_1_loop = (v1_1) + (int32(1))
-							continue literalCompare
-							__t0 = func() int64 { panic("unreachable") }()
-							goto end_branch_0
-						}
-					}
-					{
-						v_0_loop = (v_0) - (int32(1))
-						v1_1_loop = (v1_1) - (int32(1))
-						continue literalCompare
-						__t0 = func() int64 { panic("unreachable") }()
-					}
-				end_branch_0:
-					__t1 = __t0
-				}
-			end_branch_1:
-				return __t1
-			}
-		}()
-	}
 literalCompare:
 	for {
 		if false {
@@ -444,7 +341,7 @@ literalCompare:
 		{
 			var __t0 int64
 			{
-				if (v1_1) < (int64(4294967295)) {
+				if (v1_1) < (gopurs_runtime.IntDiv(Get_Data_Bounded_bottomInt().IntVal, int64(-1))) {
 					v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
 					v1_1_loop = gopurs_runtime.IntAdd(v1_1, int64(1))
 					continue literalCompare
