@@ -1,8 +1,9 @@
 # Writing Go FFI
 
 Implement a PureScript `foreign import` with an ordinary Go function in a `.go`
-file beside its `.purs` module. Capitalize the foreign name: `hello` becomes
-`Hello`. Imports, packages and local types are allowed; gopurs adapts a copy,
+file beside its `.purs` module. Capitalize each `foreign import` name in Go to
+expose it to PureScript (`hello` becomes `Hello`; leave internal Go helpers
+lowercase). Imports, packages and local types are allowed; gopurs adapts a copy,
 so the original stays usable with Go tooling. No registration is needed.
 
 New project? Start with the [quickstart](quickstart.md) or
