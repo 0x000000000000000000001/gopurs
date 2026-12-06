@@ -17,23 +17,32 @@ identity; see the [quality record](quality-0.1.0.md).
 
 ## Choose the PureScript contract first
 
-| PureScript import | Ordinary Go implementation |
-| --- | --- |
-| `String -> String` | `func Echo(value string) string` |
-| `Effect String` | `func Label() string` |
-| `Effect Unit` | `func Fire()` |
-| `String -> EffectFnAff String` | `func Hello(name string) (string, error)` |
-| `EffectFnAff String` | `func NoError() string` |
-| `EffectFnAff Unit` | `func Notify() error` or `func Fire()` |
-| `EffectFn1 String Unit -> Effect Unit` | `func RunCallback(callback func(string))` |
-| `EffectFnAff String`, with cancellation | `func Pending(ctx context.Context) (string, error)` |
+Every ordinary Go FFI binding falls into one of three contracts depending on its
+PureScript return type. Write flat Go parameters for curried PureScript
+arguments — no manual currying and no `func()` effect thunk:
 
-Pure functions run when called; `Effect` functions run when the effect executes.
-Do not add a `Unit` parameter or another function to delay new effect bindings.
-Legacy effect thunks remain supported. `EffectFnN` uses uncurried arguments.
+| Contract | PureScript import | Ordinary Go implementation | Bridge behavior |
+| --- | --- | --- | --- |
+| **Pure** | `String -> String` | `func Echo(value string) string` | Runs when called; direct unboxed call |
+| **Pure** (multi-arg) | `Int -> Int -> Int` | `func Add(a, b int64) int64` | Curried PureScript arguments flatten to Go parameters |
+| **Sync `Effect`** | `String -> Int -> Effect String` | `func Format(tag string, n int64) string` | Runs lazily when the `Effect` executes (no `func()` thunk) |
+| **Sync `Effect`** (0-arg / `Unit`) | `Effect String` / `Effect Unit` | `func Label() string` / `func Fire()` | Runs lazily on execution; omit return for `Unit` |
+| **Async `EffectFnAff`** | `String -> EffectFnAff String` | `func Hello(name string) (string, error)` | Runs in a goroutine; `error` rejects `Aff` |
+| **Async `EffectFnAff`** (with `ctx`) | `String -> Int -> EffectFnAff String` | `func Fetch(ctx context.Context, url string, ms int64) (string, error)` | Optional leading `context.Context` wired to `Aff` cancellation |
+| **Async `EffectFnAff`** (no `error` / `Unit`) | `EffectFnAff String` / `EffectFnAff Unit` | `func NoError() string` / `func Notify() error` or `func Fire()` | Goroutine without explicit error or value |
+| **Typed callback** | `EffectFn1 String Unit -> Effect Unit` | `func RunCallback(callback func(string))` | Go invokes the PureScript callback directly |
 
-For the ordinary error-returning operations below, use `EffectFnAff`. A Go
-`error` return does not automatically give a pure import or `Effect` an error policy.
+**Coming from JavaScript FFI?** In JS, curried effect bindings are often written
+as nested closures with a trailing empty thunk (`export const format = a => b => () => ...`).
+In `gopurs`, do **not** curry parameters or add a `Unit` parameter or another
+function to delay new `Effect` bindings: `gopurs` reads the full PureScript type
+and generates the lazy wrapper automatically. Legacy effect thunks remain
+supported, and `EffectFnN` uses uncurried arguments.
+
+For ordinary Go functions that return `error`, use `EffectFnAff` (the standard
+`Effect.Aff.Compat` FFI contract for cancelable async operations, exposed to
+callers via `fromEffectFnAff`). A Go `error` return does not automatically give
+a pure import or `Effect` an error policy.
 
 ## Deferred operations and errors
 

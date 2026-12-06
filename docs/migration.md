@@ -135,8 +135,19 @@ func Prefix(value string) string {
 ```
 
 Keep `src/Main.js` beside `src/Main.go` if you want to keep targeting JavaScript
-as well: `gopurs` reads `.go`, while upstream `purs` reads `.js`. See the
-[Go FFI guide](ffi-idiomatic.md) for signatures, `Effect`, `EffectFnAff`,
+as well: `gopurs` reads `.go`, while upstream `purs` reads `.js`.
+
+When porting other `.js` foreign modules, flatten curried parameters and drop
+the trailing `() =>` effect thunk — `gopurs` generates the lazy and async
+bridges from the PureScript signature:
+
+| PureScript import | Typical `.js` FFI | Idiomatic `.go` FFI |
+| --- | --- | --- |
+| `Int -> Int -> Int` | `a => b => a + b` | `func Add(a, b int64) int64` |
+| `String -> Int -> Effect String` | `tag => n => () => ...` | `func Format(tag string, n int64) string` |
+| `String -> EffectFnAff String` | `url => (onErr, onOk) => { ... return canceler; }` | `func Fetch(ctx context.Context, url string) (string, error)` |
+
+See the [Go FFI guide](ffi-idiomatic.md) for signatures, `Effect`, `EffectFnAff`,
 cancellation, structs, callbacks, and error handling.
 
 ### 5. Compile with gopurs and compare
