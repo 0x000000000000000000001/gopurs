@@ -101,7 +101,7 @@ withSession config preload = withSessionUsing acquire closeMeasured preload
       Nothing -> sessionExchange (stringify (encodeJson message))
       Just _ -> sessionExchangeOnMiss (stringify (encodeJson message)) onMiss
     decodeResponse message text
-  closeMeasured session = Metrics.measure "cache close" \_ -> close session
+  closeMeasured session = Metrics.measureVerbose "cache close" \_ -> close session
 
 -- The request bridge is explicit so lifecycle tests can inject a failed begin
 -- after notification, without adding test hooks to the native store.
@@ -130,7 +130,7 @@ withSessionUsing acquire release preload use = bracket
               fiber <- launchAff (fromMaybe Nothing <<< hush <$> attempt (load seed))
               Ref.write (Just fiber) owned.fiber
             _, _ -> pure unit
-    session <- Metrics.measure "cache lookup + freeze" \_ -> liftEffect do
+    session <- Metrics.measureVerbose "cache lookup + freeze" \_ -> liftEffect do
       result <- acquire onMiss
       -- Register in the same Effect, before Aff can observe cancellation.
       Ref.write (Just result) owned.session
@@ -138,7 +138,7 @@ withSessionUsing acquire release preload use = bracket
     pending <- liftEffect (Ref.read owned.fiber)
     projected <- case pending of
       Nothing -> pure Nothing
-      Just fiber -> Metrics.measure "preparation preload join" \_ ->
+      Just fiber -> Metrics.measureVerbose "preparation preload join" \_ ->
         fromMaybe Nothing <<< hush <$> attempt (joinFiber fiber)
     use session projected)
 

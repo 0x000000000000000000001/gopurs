@@ -78,7 +78,8 @@ Inspect what `gopurs init` created:
 
 - `spago.yaml`: minimal workspace manifest so `gopurs` auto-discovers `src/**/*.purs`.
 - `src/Main.purs`: a PureScript ADT (`data Greeting = Hello String`), a
-  tail-recursive `fib` loop compiled to unboxed Go, and two `foreign import`s.
+  tail-recursive `fib` loop compiled to unboxed Go, and three value `foreign import`s
+  (`addInt`, `subInt`, `printReport`).
 - `src/Main.go`: plain Go functions (`AddInt`, `SubInt`, `PrintReport`) with
   zero `gopurs_runtime` imports.
 

@@ -542,7 +542,9 @@ export const runGoBuild = (outputDir) => (outBin) => (devMode) => () => {
     args.push("-o", absOut, "./main");
     const t0 = Date.now();
     execFileSync("go", args, { cwd: outputDir, stdio: ["ignore", "pipe", "pipe"] });
-    process.stderr.write(`[gopurs] go build: ${Date.now() - t0} ms\n`);
+    if (process.env.GOPURS_QUIET !== "1") {
+      process.stderr.write(`[gopurs] go build: ${Date.now() - t0} ms\n`);
+    }
     return { ok: true, error: "" };
   } catch (err) {
     const detail = (err?.stderr ? String(err.stderr) : String(err?.message ?? err)).trim();

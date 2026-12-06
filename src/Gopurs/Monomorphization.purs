@@ -223,6 +223,13 @@ decoderReaderBarriers = Set.fromFoldable
   , "Data.List.filter"
   , "Data.List.reverse"
   , "Data.List.Types.listMap"
+  -- Keep Semigroupoid composition at call sites so CallExprs, RecordBuilderFusion
+  -- and CodePointFold fuse them directly instead of pulling hundreds of downstream
+  -- references into module #1 (Control.Semigroupoid), and avoid cloning the
+  -- always-inlined IsSymbol$Dict constructor for every record field symbol.
+  , "Control.Semigroupoid.compose"
+  , "Control.Semigroupoid.composeFlipped"
+  , "Data.Symbol.IsSymbol$Dict"
   ]
 
 monomorphizeModulesUsing

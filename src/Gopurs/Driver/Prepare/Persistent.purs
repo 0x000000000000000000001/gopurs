@@ -23,7 +23,6 @@ import Data.Traversable (sequence, traverse)
 import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
-import Effect.Console as Console
 import Effect.Ref as Ref
 import Gopurs.BuildCache as BuildCache
 import Gopurs.Cache.Wire as Wire
@@ -220,12 +219,12 @@ preparePersistentWithResidentForProfile = preparePersistentWithMemoryForProfile 
 
 preparePersistentWithMemoryForProfile :: Maybe MemoryTast -> Boolean -> Maybe DeclDceConfig -> Maybe PreparedCache -> Maybe PreloadedProjection -> Session -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
 preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded session jobs mainModule directives = do
-  candidate <- Metrics.measure "compact preparation probe" \_ -> case preloaded of
+  candidate <- Metrics.measureVerbose "compact preparation probe" \_ -> case preloaded of
     Nothing -> probe mbMem devMode session jobs mainModule directives
     Just _ -> probeWithProjection mbMem devMode preloaded session jobs mainModule directives
   case candidate of
     Just prepared -> do
-      liftEffect $ Console.error ("[gopurs] compact preparation: " <> show (Set.size prepared.reusable) <> " modules proven reusable; TAST loaded on demand")
+      liftEffect $ Metrics.logVerbose ("[gopurs] compact preparation: " <> show (Set.size prepared.reusable) <> " modules proven reusable; TAST loaded on demand")
       pure prepared
     Nothing -> do
       frozen <- readFrozenHashes session
@@ -252,7 +251,7 @@ preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded s
                     let updatedMap = Map.fromFoldable pairs
                     let spliced = map (\mod@(Module m) -> fromMaybe mod (Map.lookup (unwrap m.name) updatedMap)) prev.sourceModules
                     let sorted = sortModules spliced
-                    liftEffect $ Console.error ("[gopurs] resident TAST splice: " <> show (Array.length pairs) <> " changed, " <> show (session.count - Array.length pairs) <> " kept in memory")
+                    liftEffect $ Metrics.logVerbose ("[gopurs] resident TAST splice: " <> show (Array.length pairs) <> " changed, " <> show (session.count - Array.length pairs) <> " kept in memory")
                     let usageCleared = case mbMem of
                           Just mem -> mem.sourceUsageCleared
                           Nothing -> false
@@ -264,14 +263,14 @@ preparePersistentWithMemoryForProfile mbMem devMode declDce resident preloaded s
         Just prepared -> pure prepared
         Nothing -> case mbMem of
           Just mem -> do
-            sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
+            sortedModules <- Metrics.measureVerbose "load TAST + sort" \_ -> do
               fullMap <- mem.loadAll
               pure (sortModules (List.fromFoldable (Map.values fullMap)))
             prepareLoadedModulesWithUsageForProfile mem.sourceUsageCleared devMode declDce (Just mem.hashes) session.input jobs mainModule directives sortedModules
           Nothing -> do
             hasDirect <- liftEffect (BuildCache.hasDirectFrozenInputs session.stage)
             loadedDirect <- case frozen of
-              Just sourceHashes | hasDirect -> Metrics.measure "load TAST + sort" \_ -> do
+              Just sourceHashes | hasDirect -> Metrics.measureVerbose "load TAST + sort" \_ -> do
                 let names = Array.fromFoldable (Map.keys sourceHashes)
                 parsed <- mapPreparationJobs jobs (\name -> liftEffect do
                   raw <- BuildCache.readFrozenInput session.stage name
@@ -1043,7 +1042,7 @@ publishPersistentWithOptions :: Boolean -> Session -> Int -> PreparedCache -> Af
 publishPersistentWithOptions eagerProofs session jobs cache = do
   result <- attempt (publishPersistentImpl eagerProofs session jobs cache)
   case result of
-    Left _ -> liftEffect $ Console.error "[gopurs] compact preparation publication skipped: cache write unavailable"
+    Left _ -> liftEffect $ Metrics.logVerbose "[gopurs] compact preparation publication skipped: cache write unavailable"
     Right _ -> pure unit
 
 publishPersistentImpl :: Boolean -> Session -> Int -> PreparedCache -> Aff Unit
@@ -1108,7 +1107,7 @@ publishPersistentImpl eagerProofs session jobs cache = do
               _ -> case cache.metadataProjection of
                 Nothing -> pure { projection: proof.projection, projectionDeltas: proof.projectionDeltas, capsule: proof.capsule, nextProjection: Nothing, rebuiltProjection: false }
                 Just proj -> do
-                  projReady <- Metrics.measure "prepare projection fragments" \_ -> do
+                  projReady <- Metrics.measureVerbose "prepare projection fragments" \_ -> do
                     -- Decode prior full fragments in parallel when globalTypes is
                     -- backed by a lazy capsule base, avoiding a serial decode inside
                     -- Projection.split -> LookupTable.completeOrFail.
@@ -1153,7 +1152,7 @@ publishPersistentImpl eagerProofs session jobs cache = do
           -- Each proof owns its Wire encoder state. Join in source order before
           -- publishing any object, using the same bounded preparation workers.
           let deferMemoryProofs = session.inputLayout == "memory-v1" && not eagerProofs
-          modules <- Metrics.measure "prepare source proofs" \_ ->
+          modules <- Metrics.measureVerbose "prepare source proofs" \_ ->
             mapPreparationJobs jobs (\mod@(Module m) ->
               let
                 name = unwrap m.name
@@ -1183,17 +1182,17 @@ publishPersistentImpl eagerProofs session jobs cache = do
             grouped = foldl
               (\groups (Tuple name values) -> Map.insertWith Map.union (owner name) (Map.singleton name values) groups)
               Map.empty (Map.toUnfoldable cache.mono.instantiations :: Array _)
-          payloads <- Metrics.measure "prepare specialization payloads" \_ -> mapPreparationJobs jobs (\(Tuple name values) -> do
+          payloads <- Metrics.measureVerbose "prepare specialization payloads" \_ -> mapPreparationJobs jobs (\(Tuple name values) -> do
             encoded <- liftEffect (Wire.writeV2 (map (map normalizeInstantiation) values))
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded
             pure { name, hash }) (Map.toUnfoldable grouped :: Array _)
-          interfaces <- Metrics.measure "prepare source interfaces" \_ ->
+          interfaces <- Metrics.measureVerbose "prepare source interfaces" \_ ->
             if not (Map.isEmpty cache.sourceInterfaces) then pure cache.sourceInterfaces
             else do
               pairs <- mapPreparationJobs jobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> moduleInterface mod)) (Array.fromFoldable cache.sourceModules)
               pure (Map.fromFoldable pairs)
-          projection <- Metrics.measure "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
+          projection <- Metrics.measureVerbose "prepare projection fragments" \_ -> mapPreparationJobs jobs (\fragment -> do
             encoded <- liftEffect (Wire.writeV2 fragment)
             let hash = Wire.hash encoded
             writeAtomicIfMissing session.stage (payloadPath session.cacheRoot hash) encoded

@@ -44,18 +44,20 @@ when compiling without `--main` or via a dynamic call inside Go FFI).
   Go. Check transitive dependencies as well as direct ones, and compile with
   `--main <Module>` to catch missing bindings at compile time.
 
-## `gopurs` picked up stale `output/*/corefn.json` from a JS build
+## `gopurs` picked up stale `output/*/corefn.json`
 
-If a directory already contains `output/<Module>/corefn.json` produced by
-upstream `purs` (for example after `spago build` for JavaScript), running plain
-`gopurs` without `--spago` falls back to reading `output/*/corefn.json` and
-reports `requires TAST metadata arrays`.
+When `spago.yaml` is present, `gopurs` automatically ignores upstream non-TAST
+`corefn.json` files (such as those written by `purs ide` or JS `spago build`)
+and compiles with embedded `mu`. However, if `output/` contains stale **TAST**
+`corefn.json` files from an earlier typed `purs` build (with no
+`output/.mu-cache` yet), or if you run `gopurs` without `spago.yaml` or with
+`--from-corefn`, `gopurs` reads `output/*/corefn.json` instead.
 
-Fix: move or remove the old JS `output/` directory (or pass `--spago`
-explicitly):
+Fix: pass `--spago` explicitly (or `--output <dir>` to isolate Go builds), or
+move/remove the old `output/` directory:
 
 ```bash
-mv output output-js-backup
+mv output output-backup
 gopurs --main Main -o app
 ```
 
@@ -164,7 +166,7 @@ run `go test`, or pass custom `go build` flags yourself.
 
 ### Is gopurs production-ready?
 
-It is an experimental `0.x` compiler. The supported surface and known trade-offs
+gopurs is in **public beta (`1.x`)**. The supported surface and known trade-offs
 are documented in [publication-scope.md](publication-scope.md) and
 [limitations.md](limitations.md). Validate generated Go behavior and library
 coverage with your application's test suite.

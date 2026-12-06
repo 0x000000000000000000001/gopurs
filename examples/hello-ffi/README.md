@@ -95,9 +95,11 @@ func PrintLine(message string) {
 | `addInts :: Int -> Int -> Int` | `func AddInts(a, b int64) int64` | Pure arithmetic (`2 + 2`) |
 | `printLine :: String -> Effect Unit` | `func PrintLine(message string)` | Runs when the `Effect` executes |
 
-[src/Main.js](src/Main.js) provides the companion JavaScript foreign module
-expected by the PureScript frontend. [src/Main_test.go](src/Main_test.go) tests
-the Go functions directly with standard `go test`.
+[src/Main.js](src/Main.js) is kept as an optional companion JavaScript foreign
+module (for JS builds or default `purs ide` without
+`"purescript.codegenTargets": ["corefn"]`; `gopurs` itself does not need `.js`
+files). [src/Main_test.go](src/Main_test.go) tests the Go functions directly
+with standard `go test`.
 
 ### Follow the generated Go
 

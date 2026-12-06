@@ -141,12 +141,13 @@ cancellation, structs, callbacks, and error handling.
 
 ### 5. Compile with gopurs and compare
 
-Move aside the old JS `output/` directory (so `gopurs` does not mistake old
-JavaScript-build `corefn.json` files for `--from-corefn` input), then compile
-directly from `.purs` to a native Go executable:
+Compile directly from `.purs` to a native Go executable and compare against the
+JavaScript baseline. `gopurs` ignores upstream non-TAST `output/*/corefn.json`
+files automatically so it coexists cleanly with `spago build` / `purs ide` in
+`output/` (or pass `--output build-go` to keep generated Go and caches in a
+separate directory):
 
 ```bash
-mv output output-js-backup
 gopurs --main Main -o app
 ./app > actual.txt
 diff -u expected.txt actual.txt
@@ -192,17 +193,16 @@ conversion of open records into Go structs.
 
 ## Current baseline
 
-The `0.x` line defines the initial public compatibility contract. See
+The `1.x` public beta defines the public compatibility contract. See
 [publication-scope.md](publication-scope.md) for compatibility commitments and
 supported platforms.
 
 ## Version policy
 
-- Patch releases (`0.y.z`) do not intentionally break documented CLI behavior,
+- Patch releases (`1.y.z`) do not intentionally break documented CLI behavior,
   exit status, error prefix, or documented entry points.
-- Minor releases may change generated layout, internal caches, FFI details,
-  experimental flags, and defaults.
-- `1.0.0` is reserved for a stable public contract across minor releases.
+- Minor releases (`1.y.0`) may refine generated layout, internal caches, FFI
+  internals, experimental flags, and defaults.
 - The version source is `package.json` (also reported by `gopurs --version`);
   [`CHANGELOG.md`](../CHANGELOG.md) records user-visible changes.
 

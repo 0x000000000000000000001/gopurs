@@ -30,13 +30,19 @@ checkout:
 ./bin/modtest -d prelude strings --keep-going
 ```
 
-For a manual run from a library checkout:
+For a manual run from a library checkout using autonomous `gopurs` (once `spago.lock` is populated):
+
+```sh
+../gopurs/bin/gopurs --spago-test --main Test.Main -o .build/test && ./.build/test
+```
+
+Or through the legacy `--from-corefn` path (`spago build` with the typed `purs` fork):
 
 ```sh
 spago ls deps --transitive --json
 spago build
 # Prepare any external Go dependencies before the next command.
-../gopurs/bin/gopurs --main Test.Main
+../gopurs/bin/gopurs --from-corefn --main Test.Main
 (cd output && go mod tidy && go run ./main)
 ```
 
@@ -126,7 +132,6 @@ each compiler host you use:
 ```sh
 npm run build          # JavaScript
 npm run build:native   # Go
-npm run build:rust     # experimental Rust
 ```
 
 Each build embeds the same Go source through generated `Runtime/Source` FFI

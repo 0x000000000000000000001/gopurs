@@ -62,7 +62,7 @@ withEmitter
 withEmitter options emit produce =
   bracket create _.cancel \emitter -> supervise do
     produce emitter.enqueue
-    Metrics.measure "emitter drain" \_ -> emitter.finish
+    Metrics.measureVerbose "emitter drain" \_ -> emitter.finish
   where
   create = liftEffect do
     if options.pipelined then createPipelinedEmitter options.jobs emit
@@ -85,7 +85,7 @@ withDagEmitter options emit produce
   | otherwise =
       bracket create _.cancel \emitter -> supervise do
         produce emitter.enqueue
-        Metrics.measure "emitter drain" \_ -> emitter.finish
+        Metrics.measureVerbose "emitter drain" \_ -> emitter.finish
   where
   makeSem :: Int -> Effect { acquire :: Aff Unit, release :: Aff Unit }
   makeSem initial = do

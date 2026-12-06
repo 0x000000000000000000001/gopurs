@@ -20,7 +20,6 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff, Fiber, attempt, forkAff, joinFiber, killFiber, throwError)
 import Effect.Class (liftEffect)
-import Effect.Console as Console
 import Effect.Exception (error)
 import Effect.Ref as Ref
 import Gopurs.BuildCache as BuildCache
@@ -194,7 +193,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
             " [pruned " <> show totalCount <> "/" <> show allTotalCount <> "]"
           else ""
 
-      liftEffect $ Console.error
+      liftEffect $ Metrics.logSummary
         ("[gopurs] mu: " <> show compiledCount <> " compiled, " <> show cachedCount <> " cached (" <> show totalCount <> " total)"
           <> prunedNote
           <> (if config.emitTcorefn then " [+tcorefn]" else " [in-memory]"))
@@ -285,7 +284,7 @@ runMuFrontend config = Metrics.measure "mu frontend" \_ -> do
           updated <-
             if Array.null missing then pure cur
             else do
-              liftEffect $ Console.error ("[gopurs] mu: materializing " <> show (Array.length missing) <> " cached module(s) on demand")
+              liftEffect $ Metrics.logVerbose ("[gopurs] mu: materializing " <> show (Array.length missing) <> " cached module(s) on demand")
               eSess <- liftEffect getSession
               case eSess of
                 Left err -> throwError (error err)

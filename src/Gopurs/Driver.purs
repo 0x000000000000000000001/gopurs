@@ -21,7 +21,6 @@ import Effect.Exception (Error, error, message)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Module(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (EvalRef(..), InlineAccessor(..), InlineDirective(..), InlineDirectiveMap)
-import Effect.Console as Console
 import Gopurs.Driver.Build (buildWithHeadersAndWriter)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Driver.Cache as BuildCache
@@ -94,13 +93,13 @@ compileWithConfigCache config cacheRef backends ffiDigestsRef = do
         Ref.write Map.empty backends
         Ref.write Map.empty ffiDigestsRef
       if not config.forceBuild && String.contains (Pattern "incremental cache:") (message err) then do
-        liftEffect $ Console.error ("[gopurs] full fallback: " <> message err)
+        liftEffect $ Metrics.logSummary ("[gopurs] full fallback: " <> message err)
         compileWithConfigCache (config { forceBuild = true }) cacheRef backends ffiDigestsRef
       else throwError err
 
 compileCached :: CompilerConfig -> Ref.Ref (Maybe PreparedCache) -> Ref.Ref (Map.Map String BackendModule) -> Ref.Ref (Map.Map String String) -> Aff Unit
 compileCached config cacheRef backends ffiDigestsRef = Metrics.measure "backend total" \_ -> do
-  liftEffect $ Console.error $
+  liftEffect $ Metrics.logSummary $
     "[gopurs] workers: prepare=" <> show config.prepareJobs
       <> ", pbo=" <> show config.optimizerJobs
       <> ", emit=" <> show config.emission.jobs
@@ -196,16 +195,16 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
         Ref.write Nothing cacheRef
         Ref.write Map.empty backends
         Ref.write Map.empty ffiDigestsRef
-      liftEffect $ Console.error "[gopurs] cache hit: inputs and outputs verified; 0 modules optimized/emitted"
+      liftEffect $ Metrics.logSummary "[gopurs] cache hit: inputs and outputs verified; 0 modules optimized/emitted"
     else HeaderPreload.withPreload session (isJust preload && isJust projected) \rawHeaders -> do
       liftEffect (Ref.write Map.empty backends)
-      liftEffect $ Console.error ("[gopurs] cache miss: " <> session.reason)
+      liftEffect $ Metrics.logSummary ("[gopurs] cache miss: " <> session.reason)
       cached <- liftEffect (Ref.read cacheRef)
       let declDce = if config.explicitMain && not config.noPrune then map (\m -> { mainModule: m, planFfi: BuildCache.plan session }) config.mainModule else Nothing
       let
         loadMemoryFull :: MemoryTast -> Aff PreparedCache
         loadMemoryFull mem = do
-          sortedModules <- Metrics.measure "load TAST + sort" \_ -> do
+          sortedModules <- Metrics.measureVerbose "load TAST + sort" \_ -> do
             fullMap <- mem.loadAll
             pure (sortModules (List.fromFoldable (Map.values fullMap)))
           prepareLoadedModulesWithUsageForProfile mem.sourceUsageCleared config.devMode declDce (Just mem.hashes) session.input config.prepareJobs config.mainModule directives sortedModules
@@ -233,14 +232,14 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
             Nothing -> true
             Just _ -> false
       previousManifest <- if useManifest
-        then Metrics.measure "build manifest read" \_ -> Manifest.readManifest session.cacheRoot
+        then Metrics.measureVerbose "build manifest read" \_ -> Manifest.readManifest session.cacheRoot
         else pure Nothing
       -- On cold builds (no previous manifest to diff against), defer encoding
       -- and writing the manifest so it overlaps with FFI validation, Go
       -- package planning and publication instead of stalling optimize + emit.
       let deferColdManifest = useManifest && isNothing previousManifest && config.prepareJobs > 1
       manifest <- if useManifest && not deferColdManifest
-        then Just <$> Metrics.measure "build manifest encode" \_ ->
+        then Just <$> Metrics.measureVerbose "build manifest encode" \_ ->
           liftEffect (Manifest.buildManifestWithInterfaces preparedBase.sourceInterfaces previousManifest session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
         else pure Nothing
       let
@@ -262,18 +261,18 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
         Just current -> do
           let
             interfaceChanged = Array.length (Array.filter (\(Tuple _ reason) -> reason == "interface" || reason == "source+interface") (Map.toUnfoldable manifestChanged :: Array _))
-          liftEffect $ Console.error ("[gopurs] build manifest: " <> show (Map.size manifestChanged) <> " changed, " <> show interfaceChanged <> " interface, " <> show (Set.size withCache.reusable) <> " reusable")
-          Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
+          liftEffect $ Metrics.logVerbose ("[gopurs] build manifest: " <> show (Map.size manifestChanged) <> " changed, " <> show interfaceChanged <> " interface, " <> show (Set.size withCache.reusable) <> " reusable")
+          Metrics.measureVerbose "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
         Nothing -> case withCache.compactSourceDelta of
           Just _ -> do
             let totalModules = Array.length (Array.fromFoldable withCache.prepared.modules)
-            liftEffect $ Console.error ("[gopurs] build manifest: " <> show (totalModules - Set.size withCache.reusable) <> " changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable (committed preparation proof)")
+            liftEffect $ Metrics.logVerbose ("[gopurs] build manifest: " <> show (totalModules - Set.size withCache.reusable) <> " changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable (committed preparation proof)")
           Nothing -> pure unit
       let prepared = withCache.prepared
       HeaderPreload.withDecodedPreload config.prepareJobs rawHeaders \headers -> do
         frozen <- case prepared.frozenFfi of
           Just already -> pure already
-          Nothing -> Metrics.measure "freeze FFI" \_ -> BuildCache.plan session prepared.sources
+          Nothing -> Metrics.measureVerbose "freeze FFI" \_ -> BuildCache.plan session prepared.sources
         let ffi = Map.fromFoldable (map (\source -> Tuple source.name source) frozen)
         let currentFfi = Map.fromFoldable (map (\source -> Tuple source.name source.digest) frozen)
         memoryFfi <- liftEffect (Ref.read ffiDigestsRef)
@@ -298,7 +297,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
                     [ _ ] -> Set.fromFoldable moduleNames
                     _ -> Set.empty
                   _, _ -> Set.empty
-        Metrics.measure "runtime" \_ -> writeRuntime session.output
+        Metrics.measureVerbose "runtime" \_ -> writeRuntime session.output
         let
           writerWorkers = if config.emission.pipelined && config.emission.jobs > 1 then min 4 (max 1 (config.emission.jobs / 2)) else 0
           -- On cold builds, preparation data is immutable before optimize + emit
@@ -310,14 +309,14 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
           overlapColdMeta = config.buildManifest && deferColdManifest && isNothing withCache.proof && isNothing withCache.metadataDemandKeys
           deferColdMetaToGoBuild = overlapColdMeta && isJust config.buildBinary && Array.length (Array.fromFoldable preparedBase.sourceModules) >= 250
           runColdMeta metaJobs eagerProofs = do
-            interfaces <- Metrics.measure "prepare source interfaces" \_ -> do
+            interfaces <- Metrics.measureVerbose "prepare source interfaces" \_ -> do
               pairs <- mapPreparationJobs metaJobs (\mod@(Module value) -> liftEffect (Tuple (unwrap value.name) <$> Manifest.moduleInterface mod)) (Array.fromFoldable preparedBase.sourceModules)
               pure (Map.fromFoldable pairs)
-            current <- Metrics.measure "build manifest encode" \_ ->
+            current <- Metrics.measureVerbose "build manifest encode" \_ ->
               liftEffect (Manifest.buildManifestWithInterfaces interfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
-            liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
-            Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
-            Metrics.measure "prepare proof publish" \_ -> publishPersistentWithOptions eagerProofs session metaJobs (withCache { sourceInterfaces = interfaces })
+            liftEffect $ Metrics.logVerbose ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
+            Metrics.measureVerbose "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
+            Metrics.measureVerbose "prepare proof publish" \_ -> publishPersistentWithOptions eagerProofs session metaJobs (withCache { sourceInterfaces = interfaces })
         withAsyncWriter writerWorkers \scheduleWrite drainWrites -> do
           coldMetaFiber <- if overlapColdMeta && not deferColdMetaToGoBuild
             then Just <$> forkAff (runColdMeta config.prepareJobs false)
@@ -328,14 +327,14 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
           -- FFI validation and Go package planning/publication, then join
           -- before the session closes.
           proofFiber <- if config.buildManifest && not overlapColdMeta
-            then Just <$> forkAff (Metrics.measure "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
+            then Just <$> forkAff (Metrics.measureVerbose "prepare proof publish" \_ -> publishPersistent session config.prepareJobs withCache)
             else pure Nothing
           manifestFiber <- if deferColdManifest && not overlapColdMeta
             then Just <$> forkAff do
-              current <- Metrics.measure "build manifest encode" \_ ->
+              current <- Metrics.measureVerbose "build manifest encode" \_ ->
                 liftEffect (Manifest.buildManifestWithInterfaces preparedBase.sourceInterfaces Nothing session.root session.context directives (Array.fromFoldable preparedBase.sourceModules) preparedBase.sourceHashes)
-              liftEffect $ Console.error ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
-              Metrics.measure "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
+              liftEffect $ Metrics.logVerbose ("[gopurs] build manifest: 1 changed, 0 interface, " <> show (Set.size withCache.reusable) <> " reusable")
+              Metrics.measureVerbose "build manifest write" \_ -> Manifest.writeManifest session.stage session.cacheRoot current
             else pure Nothing
           -- Automatic entry discovery also includes unrelated library and browser
           -- mains. Validate reachability for the explicitly selected application.
@@ -343,17 +342,17 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
             Metrics.measure "FFI validation" \_ -> BuildCache.validateFFI session prepared.mainModules
           for_ mbMemory _.awaitGoDeps
           if config.goPackages then do
-            request <- Metrics.measure "Go exports" \_ -> BuildCache.packages session prepared.mainModules
+            request <- Metrics.measureVerbose "Go exports" \_ -> BuildCache.packages session prepared.mainModules
             res <- attempt $ Metrics.measure "Go packages" \_ -> writePackageFilesWithPprof config.emitPprof session.output session.cacheRoot prepared.mainModules request (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
             case res of
               Right _ -> pure unit
               Left err | String.contains (Pattern "missing Go export data") (message err) -> do
-                requestWithExports <- Metrics.measure "Go exports (fallback)" \_ -> BuildCache.packagesWithExports session prepared.mainModules
+                requestWithExports <- Metrics.measureVerbose "Go exports (fallback)" \_ -> BuildCache.packagesWithExports session prepared.mainModules
                 Metrics.measure "Go packages (fallback)" \_ -> writePackageFilesWithPprof config.emitPprof session.output session.cacheRoot prepared.mainModules requestWithExports (session.stage <> "/package-result.json") (session.stage <> "/package-overlay.json")
               Left err -> throwError err
           else
             Metrics.measure "entry points" \_ -> writeEntryPointsWithPprof config.emitPprof session.output prepared.mainModules
-          Metrics.measure "module cache flush" \_ -> drainWrites
+          Metrics.measureVerbose "module cache flush" \_ -> drainWrites
           diagnostics <- liftEffect Diagnostics.recorded
           Metrics.measure "cache publish" \_ -> BuildCache.publish session prepared.mainModules diagnostics reused
           -- `output/` is now committed on disk; launch `go build` immediately so
@@ -372,7 +371,7 @@ compileWithMemory config directives mbEarlyPreload prewarmTok goBuildFiberRef ca
             case proofFiber of
               Just fiber -> void (joinFiber fiber)
               Nothing -> pure unit
-            Metrics.measure "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
+            Metrics.measureVerbose "ffi digests write" \_ -> Manifest.writeFfiDigests session.stage session.cacheRoot currentFfi
         liftEffect do
           let nextCache = case withCache.materialize, cached of
                 Just _, Just prev | isNothing prev.materialize -> Just prev

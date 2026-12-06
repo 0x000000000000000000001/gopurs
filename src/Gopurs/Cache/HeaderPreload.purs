@@ -50,7 +50,7 @@ withPreload session enabled = withOptional
 
 withDecodedPreload :: forall a. Int -> Maybe (Aff (Maybe Raw)) -> (Maybe (Aff (Maybe Reservoir)) -> Aff a) -> Aff a
 withDecodedPreload jobs pending = withDecodedUsing (decode jobs)
-  (map (\wait -> Metrics.measure "module header read join" (\_ -> wait)) pending)
+  (map (\wait -> Metrics.measureVerbose "module header read join" (\_ -> wait)) pending)
 
 -- Join the raw reader before launching codec workers. The caller nests this
 -- bracket inside the reader's bracket, so both children finish before close.

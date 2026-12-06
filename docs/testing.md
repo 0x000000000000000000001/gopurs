@@ -1,8 +1,9 @@
 # Testing
 
-Run these commands from the gopurs repository root with Node, Go, Spago and
-the typed PureScript frontend available. See [bootstrap](bootstrap.md) for
-the toolchain and library checkouts.
+Run these commands from the gopurs repository root with Node, Go, and Spago
+available (the typed PureScript frontend is additionally needed for legacy
+`--from-corefn` fixture/library suites). See [bootstrap](bootstrap.md) for the
+toolchain and library checkouts.
 
 Choose the scope before running a campaign:
 
@@ -15,8 +16,8 @@ Choose the scope before running a campaign:
 | A release candidate | [Full release procedure](release.md) |
 
 `bin/test` and `bin/modtest` use `bin/gopurs`: the native Go compiler when
-installed, otherwise the JavaScript bundle. Set `GOPURS_JS=1` to select JS or
-`GOPURS_RUST=1` to select the experimental Rust host. `-c` rebuilds the selected
+installed, otherwise the JavaScript bundle. Set `GOPURS_JS=1` to select the JS
+host explicitly. `-c` rebuilds the selected
 host once before the campaign; it does not clear global caches. After compiler
 changes, rebuild the host you intend to exercise. Tests that import generated
 JavaScript modules also require an up-to-date `output/` from `npm run build`.
@@ -76,8 +77,7 @@ execute Go programs, so they require Go even when invoked through Node.
 Rebuild the FFI parser with `npm run build:ffi` when its sources change; keep
 its WASM artifact and JavaScript runtime paired as described in
 [development](development.md). Cache integration and CLI suites require the
-compiler artifacts specified by those tests; `GOPURS_TEST_RUST=1` adds Rust
-coverage where supported.
+compiler artifacts specified by those tests.
 
 </details>
 

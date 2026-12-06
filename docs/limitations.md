@@ -78,8 +78,7 @@ The following are not production compatibility contracts:
 - incremental cache formats (`output/.mu-cache`, `output/.gopurs-cache`) and
   package overlays;
 - allocation profiling (`GOPURS_ALLOC_PROFILE`);
-- `--output` and `--bundle`, which the shared argument parser recognizes but
-  ignores.
+- `--bundle`, which the shared argument parser recognizes but ignores.
 
 ## Performance
 

@@ -56,6 +56,12 @@ type SpagoProject =
   , censorWarnings :: Array String
   }
 
+data DepResolution
+  = DepFound { root :: String, glob :: String }
+  | DepMissingSpago String
+  | DepMissingLocal String String
+  | DepSkipped
+
 -- | Pure PureScript source discovery from `spago.lock` + `spago.yaml` (zero `spago` CLI process).
 -- | Expands all workspace + transitive dependency `.purs` globs directly via `Gopurs.Frontend.MuHost.expandGlobs`.
 discoverSpagoSources :: SpagoOptions -> Effect (Either String (Array String))
@@ -85,13 +91,31 @@ discoverSpagoProject opts = do
       pure (Left ("gopurs: neither spago.lock nor spago.yaml found in " <> (if wsDir == "" then "." else wsDir)))
     else do
       let
-        extraDirs = map prefix (Array.fromFoldable (Map.values yamlExtraPaths))
-        baseGlobs =
-          [ prefix "src/**/*.purs" ]
-            <> (if opts.includeTests then [ prefix "test/**/*.purs" ] else [])
-            <> map (\dir -> joinPath dir "src/**/*.purs") extraDirs
-      files <- Host.expandGlobs baseGlobs
-      pure (Right { files, packageDirs: [ prefix "." ] <> extraDirs, censorWarnings })
+        yamlDeps = parseYamlDependencies opts.includeTests yamlRes.value
+        unresolvedDeps = Array.filter (\d -> not (Map.member d yamlExtraPaths)) yamlDeps
+      if not (Array.null unresolvedDeps) then
+        pure (Left ("gopurs: spago.yaml declares dependencies (" <> formatDepPreview unresolvedDeps <> ") without a spago.lock file. Run 'spago fetch' to download dependencies, or configure local workspace.extraPackages.<pkg>.path overrides."))
+      else do
+        let extraEntries = Map.toUnfoldable yamlExtraPaths :: Array (Tuple String String)
+        missingExtra <- Array.catMaybes <$> traverse
+          (\(Tuple name p) -> do
+            let full = prefix p
+            ex <- Host.fileExists full
+            pure (if ex then Nothing else Just { name, path: full })
+          )
+          extraEntries
+        case Array.head missingExtra of
+          Just m ->
+            pure (Left ("gopurs: workspace.extraPackages." <> m.name <> ".path (" <> m.path <> ") does not exist."))
+          Nothing -> do
+            let
+              extraDirs = map (\(Tuple _ p) -> prefix p) extraEntries
+              baseGlobs =
+                [ prefix "src/**/*.purs" ]
+                  <> (if opts.includeTests then [ prefix "test/**/*.purs" ] else [])
+                  <> map (\dir -> joinPath dir "src/**/*.purs") extraDirs
+            files <- Host.expandGlobs baseGlobs
+            pure (Right { files, packageDirs: [ prefix "." ] <> extraDirs, censorWarnings })
   else
     case decodeLockFile lockRes.value of
       Left err -> pure (Left ("gopurs: failed to parse " <> lockPath <> ": " <> err))
@@ -124,12 +148,32 @@ discoverSpagoProject opts = do
                     <> (if opts.includeTests then [ joinPath base "test/**/*.purs" ] else [])
                 )
                 wsRoots
-          depEntries <- Array.catMaybes <$> traverse (resolveDepEntry wsDir yamlExtraPaths lock.workspacePackages lock.packages) (Array.fromFoldable reachable)
+          resolutions <- traverse (resolveDepEntry wsDir yamlExtraPaths lock.workspacePackages lock.packages) (Array.fromFoldable reachable)
           let
-            depGlobs = map _.glob depEntries
-            depDirs = map _.root depEntries
-          files <- Host.expandGlobs (wsGlobs <> depGlobs)
-          pure (Right { files, packageDirs: wsRoots <> depDirs, censorWarnings })
+            missingSpago = Array.mapMaybe (\r -> case r of
+              DepMissingSpago name -> Just name
+              _ -> Nothing) resolutions
+            missingLocal = Array.mapMaybe (\r -> case r of
+              DepMissingLocal name p -> Just { name, path: p }
+              _ -> Nothing) resolutions
+            depEntries = Array.mapMaybe (\r -> case r of
+              DepFound e -> Just e
+              _ -> Nothing) resolutions
+          if not (Array.null missingSpago) then
+            let
+              sortedMissing = Array.sort missingSpago
+              count = Array.length sortedMissing
+            in
+              pure (Left ("gopurs: .spago/ is missing " <> show count <> " package(s) referenced in " <> lockPath <> " (" <> formatDepPreview sortedMissing <> "). Run 'spago fetch' to download dependencies."))
+          else case Array.head missingLocal of
+            Just m ->
+              pure (Left ("gopurs: local package path for '" <> m.name <> "' (" <> m.path <> ") does not exist."))
+            Nothing -> do
+              let
+                depGlobs = map _.glob depEntries
+                depDirs = map _.root depEntries
+              files <- Host.expandGlobs (wsGlobs <> depGlobs)
+              pure (Right { files, packageDirs: wsRoots <> depDirs, censorWarnings })
 
 resolveDepEntry
   :: String
@@ -137,34 +181,37 @@ resolveDepEntry
   -> Object WsPkg
   -> Object LockPkg
   -> String
-  -> Effect (Maybe { root :: String, glob :: String })
+  -> Effect DepResolution
 resolveDepEntry wsDir yamlExtraPaths wsPkgs lockPkgs depName =
   case Object.lookup depName wsPkgs of
     Just pkg ->
       let root = cleanRelPath wsDir pkg.path
-      in pure (Just { root, glob: joinPath root "src/**/*.purs" })
+      in pure (DepFound { root, glob: joinPath root "src/**/*.purs" })
     Nothing ->
       case Map.lookup depName yamlExtraPaths of
-        Just localPath ->
+        Just localPath -> do
           let root = cleanRelPath wsDir localPath
-          in pure (Just { root, glob: joinPath root "src/**/*.purs" })
+          ex <- Host.fileExists root
+          pure (if ex then DepFound { root, glob: joinPath root "src/**/*.purs" } else DepMissingLocal depName root)
         Nothing ->
           case Object.lookup depName lockPkgs of
-            Nothing -> pure Nothing
+            Nothing -> pure DepSkipped
             Just lp ->
               case lp.pkgType of
                 "local" ->
                   case lp.path of
-                    Just p ->
+                    Just p -> do
                       let root = cleanRelPath wsDir p
-                      in pure (Just { root, glob: joinPath root "src/**/*.purs" })
-                    Nothing -> pure Nothing
+                      ex <- Host.fileExists root
+                      pure (if ex then DepFound { root, glob: joinPath root "src/**/*.purs" } else DepMissingLocal depName root)
+                    Nothing -> pure DepSkipped
                 "registry" ->
                   case lp.version of
-                    Just ver ->
+                    Just ver -> do
                       let root = cleanRelPath wsDir (".spago/p/" <> depName <> "-" <> ver)
-                      in pure (Just { root, glob: joinPath root "src/**/*.purs" })
-                    Nothing -> pure Nothing
+                      ex <- Host.fileExists root
+                      pure (if ex then DepFound { root, glob: joinPath root "src/**/*.purs" } else DepMissingSpago depName)
+                    Nothing -> pure DepSkipped
                 "git" ->
                   case lp.rev of
                     Just rev -> do
@@ -177,13 +224,19 @@ resolveDepEntry wsDir yamlExtraPaths wsPkgs lockPkgs depName =
                         cand1 = joinPath root1 sub
                         cand2 = joinPath root2 sub
                       ex1 <- Host.fileExists cand1
-                      if ex1 then pure (Just { root: root1, glob: cand1 <> "/**/*.purs" })
+                      if ex1 then pure (DepFound { root: root1, glob: cand1 <> "/**/*.purs" })
                       else do
                         ex2 <- Host.fileExists cand2
-                        if ex2 then pure (Just { root: root2, glob: cand2 <> "/**/*.purs" })
-                        else pure (Just { root: root1, glob: cand1 <> "/**/*.purs" })
-                    Nothing -> pure Nothing
-                _ -> pure Nothing
+                        if ex2 then pure (DepFound { root: root2, glob: cand2 <> "/**/*.purs" })
+                        else do
+                          r1 <- Host.fileExists root1
+                          if r1 then pure (DepFound { root: root1, glob: cand1 <> "/**/*.purs" })
+                          else do
+                            r2 <- Host.fileExists root2
+                            if r2 then pure (DepFound { root: root2, glob: cand2 <> "/**/*.purs" })
+                            else pure (DepMissingSpago depName)
+                    Nothing -> pure DepSkipped
+                _ -> pure DepSkipped
 
 collectTransitiveDeps :: Object WsPkg -> Object LockPkg -> Array String -> Set String
 collectTransitiveDeps wsPkgs lockPkgs seeds = go Set.empty seeds
@@ -249,6 +302,69 @@ decodeLockFile text = do
     subdir <- getFieldOptional obj "subdir" :: _ (Maybe String)
     dependencies <- fromMaybe [] <$> (getFieldOptional obj "dependencies" :: _ (Maybe (Array String)))
     pure { pkgType, version, rev, path, subdir, dependencies }
+
+-- | Minimal line-oriented extractor for `package.dependencies` (and `package.test.dependencies`) in `spago.yaml`.
+parseYamlDependencies :: Boolean -> String -> Array String
+parseYamlDependencies includeTests content =
+  let
+    lines = String.split (Pattern "\n") content
+    cleanDep raw =
+      let
+        t = String.trim raw
+        beforeColon = case String.indexOf (Pattern ":") t of
+          Just idx -> SCU.take idx t
+          Nothing -> t
+      in
+        String.trim (unquoteYaml (String.trim beforeColon))
+    parseInlineList raw =
+      let
+        t = String.trim raw
+      in
+        if SCU.take 1 t == "[" && SCU.takeRight 1 t == "]" then
+          let inner = String.trim (SCU.drop 1 (SCU.dropRight 1 t))
+          in
+            if inner == "" then []
+            else Array.filter (_ /= "") (map cleanDep (String.split (Pattern ",") inner))
+        else []
+    step st rawLine =
+      let
+        line = stripCarriage rawLine
+        trimmed = String.trim line
+        indent = leadingSpaces line
+      in
+        if trimmed == "" || SCU.take 1 trimmed == "#" then st
+        else if indent == 0 then
+          st { inPkg = trimmed == "package:", inTest = false, testIndent = 0, inDeps = false, depsIndent = 0 }
+        else if not st.inPkg then st
+        else if st.inDeps && indent > st.depsIndent then
+          if SCU.take 2 trimmed == "- " then
+            let dep = cleanDep (SCU.drop 2 trimmed)
+            in if dep /= "" then st { out = Array.snoc st.out dep } else st
+          else st
+        else
+          let
+            st1 = st { inDeps = false }
+            st2 = if st1.inTest && indent <= st1.testIndent then st1 { inTest = false } else st1
+          in
+            if not st2.inTest && trimmed == "test:" then
+              st2 { inTest = true, testIndent = indent }
+            else if trimmed == "dependencies:" && (not st2.inTest || includeTests) then
+              st2 { inDeps = true, depsIndent = indent }
+            else case String.stripPrefix (Pattern "dependencies:") trimmed of
+              Just rest | not st2.inTest || includeTests ->
+                let items = parseInlineList rest
+                in st2 { out = st2.out <> items }
+              _ -> st2
+  in
+    (foldl step { inPkg: false, inTest: false, testIndent: 0, inDeps: false, depsIndent: 0, out: [] } lines).out
+
+formatDepPreview :: Array String -> String
+formatDepPreview deps =
+  let
+    shown = Array.take 5 deps
+    suffix = if Array.length deps > 5 then ", ..." else ""
+  in
+    String.joinWith ", " shown <> suffix
 
 -- | Minimal line-oriented extractor for `package.build.censorProjectWarnings` in `spago.yaml`.
 parseYamlCensorWarnings :: String -> Array String

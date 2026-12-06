@@ -12,6 +12,7 @@ import Effect (Effect)
 import Effect.Exception (throw)
 import Gopurs.Emission (EmissionOptions)
 import Gopurs.Frontend.MuHost as MuHost
+import Gopurs.Host.Metrics as Metrics
 import Node.Process as Process
 import PureScript.Backend.Optimizer.App (parseCLIArgs)
 
@@ -44,6 +45,8 @@ type CompilerConfig =
   , watchMode :: Boolean
   , buildBinary :: Maybe String
   , outputDir :: String
+  , verbose :: Boolean
+  , quiet :: Boolean
   }
 
 readConfig :: Effect CompilerConfig
@@ -103,6 +106,14 @@ readConfig = do
   buildManifest <- Process.lookupEnv "GOPURS_BUILD_MANIFEST"
   noPrune <- Process.lookupEnv "GOPURS_NO_PRUNE"
   emitPprof <- Process.lookupEnv "GOPURS_EMIT_PPROF"
+  verboseEnv <- Process.lookupEnv "GOPURS_VERBOSE"
+  quietEnv <- Process.lookupEnv "GOPURS_QUIET"
+  let
+    verbose = verboseEnv == Just "1" || Array.elem "--verbose" argv
+    quiet = quietEnv == Just "1" || Array.elem "--quiet" argv || Array.elem "-q" argv
+  when (verbose && quiet) $
+    throw "Choose either --verbose or --quiet, not both."
+  Metrics.setVerbosity quiet verbose
   pure
     { mainModule: args.mbMainModule
     , explicitMain: Array.elem "--main" argv
@@ -131,6 +142,8 @@ readConfig = do
     , watchMode
     , buildBinary
     , outputDir
+    , verbose
+    , quiet
     }
 
 collectOptionValues :: String -> Array String -> Array String

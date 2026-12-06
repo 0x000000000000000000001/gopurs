@@ -1045,7 +1045,9 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 	}
 	request.GoVersion = "go" + goVersion
 	status, plan := inspectPackagePlanInCache(state.Spec.Output, cacheDirectory(state.Spec), &request, previousRequest)
-	fmt.Fprintf(os.Stderr, "[gopurs] Go plan cache: %s\n", status)
+	if os.Getenv("GOPURS_VERBOSE") == "1" && os.Getenv("GOPURS_QUIET") != "1" {
+		fmt.Fprintf(os.Stderr, "[gopurs] Go plan cache: %s\n", status)
+	}
 	encoded, err := json.Marshal(request)
 	if err != nil {
 		return err
@@ -1076,10 +1078,14 @@ func preparePackageSessionWithForce(stage string, state *buildSession, entries [
 		if record != nil {
 			response.PackageResult = filepath.Join(stage, "package-result.json")
 			response.Status = "packages-overlay"
-			fmt.Fprintf(os.Stderr, "[gopurs] Go overlay: module=%s package=%s source=%s\n", record.Module, record.Package, record.OriginalPackage)
+			if os.Getenv("GOPURS_VERBOSE") == "1" && os.Getenv("GOPURS_QUIET") != "1" {
+				fmt.Fprintf(os.Stderr, "[gopurs] Go overlay: module=%s package=%s source=%s\n", record.Module, record.Package, record.OriginalPackage)
+			}
 			return nil
 		}
-		fmt.Fprintf(os.Stderr, "[gopurs] Go overlay fallback: %s\n", reason)
+		if os.Getenv("GOPURS_VERBOSE") == "1" && os.Getenv("GOPURS_QUIET") != "1" {
+			fmt.Fprintf(os.Stderr, "[gopurs] Go overlay fallback: %s\n", reason)
+		}
 	}
 	// Batch-materialize any missing lazy prior sources in parallel before
 	// scanning imports so thousands of files decompress concurrently.

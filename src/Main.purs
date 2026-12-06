@@ -93,6 +93,8 @@ helpText version = String.joinWith "\n"
   , "  --rewrite-limit <n>     Optimizer rewrite budget (default: 10000)"
   , ""
   , "Other options:"
+  , "  --verbose               Print detailed internal phase and cache diagnostics"
+  , "  -q, --quiet             Suppress progress and timing lines (errors/warnings only)"
   , "  -v, -V, --version       Print version and exit"
   , "  -h, --help              Show this help and exit"
   , ""
@@ -114,12 +116,13 @@ runInit initArgs = do
         Console.error "[gopurs] error: gopurs init accepts at most one directory argument"
         exitFailure
       else do
+        cwd <- Process.cwd
         let
           rawDir = fromMaybe "." (Array.head positionals)
           dir = trimTrailingSlashes rawDir
           inCurrent = dir == "" || dir == "."
           joinDir rel = if inCurrent then rel else dir <> "/" <> rel
-          pkgName = sanitizePackageName (if inCurrent then "hello" else baseName dir)
+          pkgName = sanitizePackageName (baseName (if inCurrent then cwd else dir))
           srcDir = joinDir "src"
           files =
             [ { path: joinDir "spago.yaml", content: starterSpagoYaml pkgName }

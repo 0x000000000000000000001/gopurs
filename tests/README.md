@@ -7,7 +7,7 @@ host-level transition tests.
 
 | Path | Contents |
 | --- | --- |
-| `passing/*.purs` | 405 selected PureScript fixtures. Numeric names are upstream issue numbers and are kept as-is. |
+| `passing/*.purs` | 411 selected PureScript fixtures. Numeric names are upstream issue numbers and are kept as-is. |
 | `passing/<Name>/` | multi-module fixtures (`Lib.purs`, `Main.purs`, …). |
 | `passing-snapshots/` | Release golden output, one `.go` file per fixture. |
 | `passing-snapshots-dev/` | Dev-profile golden output. |
@@ -24,7 +24,7 @@ Run from the repository root, with Go, Node, Spago and the TAST `purs` on
 `PATH`:
 
 ```bash
-./bin/test --list                 # 405 fixtures, no build
+./bin/test --list                 # 411 fixtures, no build
 ./bin/test ClassRefSyntax         # one fixture
 ./bin/test                        # all fixtures, Release
 ./bin/test -d                     # all fixtures, Dev profile
@@ -33,8 +33,7 @@ UPDATE_SNAPSHOTS=1 ./bin/test ... # update golden files for the selected fixture
 ```
 
 `bin/test` uses `bin/gopurs` (native by default); `GOPURS_JS=1` selects the
-JavaScript bundle and `GOPURS_RUST=1` the Rust host. A compiler change needs a
-rebuild first:
+JavaScript bundle. A compiler change needs a rebuild first:
 
 ```bash
 npm run build:native -- --keep-workspace
@@ -77,4 +76,4 @@ changes generated Go is a behaviour change and must be reviewed as such.
   `*-dev` directories.
 - Keep fixtures self-contained; do not depend on sibling checkouts.
 - A fixture that needs FFI must include the Go side in the fixture and keep it
-  compatible with the three hosts.
+  compatible with both hosts (native Go and JavaScript).

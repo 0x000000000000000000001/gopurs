@@ -17,11 +17,15 @@ Optimizer (PBO) turns it into the shared backend intermediate representation
 below matters because each phase must use metadata for the program it actually
 receives.
 
-1. The typed PureScript fork emits TAST in `output/<Module>/corefn.json`.
-   The cache inventories and verifies these files, then copies inputs needed
-   for a build into private staging. PBO decodes the copies and orders modules
-   by dependencies. `dataDecls`, `classDecls`, type annotations and `TypeApp`
-   instantiations are available to the backend.
+1. By default, the embedded `mu` frontend (`Frontend.SpagoSources`,
+   `Frontend.Compile`, `Frontend.MuBridge`) compiles `.purs` sources directly
+   into in-memory TAST modules with zero `corefn.json` disk roundtrip (using
+   `output/.mu-cache` for incremental externs). In `--from-corefn` mode, an
+   external TAST producer (`mu`, the typed PureScript fork, or `iris`) writes
+   `output/<Module>/corefn.json`, which the cache inventories, verifies, and
+   copies into private staging before PBO decodes and orders modules by
+   dependencies. In both modes, `dataDecls`, `classDecls`, type annotations,
+   and `TypeApp` instantiations are available to the backend.
 2. `Driver` loads directives, including on a cache hit.
    `Driver.Prepare.prepareModules` collects eliminated constructors,
    constructor types, global types and class fields. It adds synthetic data

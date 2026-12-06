@@ -1,4 +1,14 @@
-module Gopurs.Host.Metrics (measure, accumulate, setMemProfileRate) where
+module Gopurs.Host.Metrics
+  ( measure
+  , measureVerbose
+  , accumulate
+  , setMemProfileRate
+  , setVerbosity
+  , isQuiet
+  , isVerbose
+  , logSummary
+  , logVerbose
+  ) where
 
 import Prelude
 
@@ -18,18 +28,49 @@ foreign import now :: Effect Number
 -- | wastes ~15% of CPU time when no profile is requested.
 foreign import setMemProfileRate :: Int -> Effect Unit
 
+-- | Configure process-wide diagnostic verbosity (`quiet`, `verbose`).
+-- | Also propagates `GOPURS_QUIET` / `GOPURS_VERBOSE` to helper processes.
+foreign import setVerbosity :: Boolean -> Boolean -> Effect Unit
+foreign import isQuiet :: Effect Boolean
+foreign import isVerbose :: Effect Boolean
+
+logSummary :: String -> Effect Unit
+logSummary line = do
+  quiet <- isQuiet
+  unless quiet $ Console.error line
+
+logVerbose :: String -> Effect Unit
+logVerbose line = do
+  quiet <- isQuiet
+  verbose <- isVerbose
+  when (verbose && not quiet) $ Console.error line
+
 -- Delay construction of the action until after the first clock read.
 -- Nested phases are included in the outer total; they are not additive to it.
 measure :: forall a. String -> (Unit -> Aff a) -> Aff a
-measure label action = do
+measure = measureWith false
+
+-- Internal sub-phase timing: omitted in default concise mode unless the phase
+-- fails, and always reported when `--verbose` / `GOPURS_VERBOSE=1` is active.
+measureVerbose :: forall a. String -> (Unit -> Aff a) -> Aff a
+measureVerbose = measureWith true
+
+measureWith :: forall a. Boolean -> String -> (Unit -> Aff a) -> Aff a
+measureWith verboseOnly label action = do
   started <- liftEffect now
   result <- attempt (pure unit >>= action)
   ended <- liftEffect now
-  let status = case result of
-        Left _ -> " (failed)"
-        Right _ -> ""
-  liftEffect $ Console.error $ "[gopurs] " <> label <> ": "
-    <> show (Int.round (ended - started)) <> " ms" <> status
+  let
+    failed = case result of
+      Left _ -> true
+      Right _ -> false
+    status = if failed then " (failed)" else ""
+  liftEffect do
+    quiet <- isQuiet
+    verbose <- isVerbose
+    when (not quiet && (not verboseOnly || verbose || failed)) do
+      Console.error $ "[gopurs] " <> label <> ": "
+        <> show (Int.round (ended - started)) <> " ms" <> status
   either throwError pure result
 
 -- Sum batch wall times without logging from concurrent emission workers.

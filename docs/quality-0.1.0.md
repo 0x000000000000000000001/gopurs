@@ -1,9 +1,36 @@
-# Quality-gate status — 0.1.x / 0.2.x
+# Quality-gate status — 0.1.x / 0.2.x / 1.x
 
 This record retains dated qualification and publication observations for the
 sources and artifacts named in each entry. Historical npm channels and failures
 describe the state observed at that date. For the checks required of a new
 candidate, see the [release procedure](release.md).
+
+## 1.1.0 / 1.1.1 / 1.1.2 autonomous self-hosted releases — December 2026
+
+Public beta `1.x` releases of autonomous, self-hosted `gopurs` (embedding
+`mu@462b6a14210344e310354cb4e5c9e0c745190f26` and
+`purescript-backend-optimizer@d30686d99a91e60c3adafc476d2e43dba1d1ec44`, with
+`purs-tast@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080` retained as the optional
+`--from-corefn` reference):
+
+- **`1.1.0`**: promoted the autonomous single-binary pipeline (`mu` + PBO + Go
+  codegen, `-o`/`--build`, `--watch`, `gopurs init`, `install.sh`, pure-Go
+  2-stage fixed-point bootstrap) from `1.0.0-rc.1`, removed the obsolete Rust
+  host, and shipped inlined-predicate list filter lowering, floated `LetRec`
+  list fusion, constructor monomorphization, and boxed-only sum allocation fixes.
+  Local validation recorded in [CHANGELOG.md](../CHANGELOG.md#110) covered:
+  - 2-stage fixed-point self-hosted bootstrap (`0`-byte diff, zero
+    `corefn.json` files on disk);
+  - all 215+ Node unit/contract/e2e test suites and Go `-race` suites;
+  - all 822 Release + Dev compiler fixtures (411 fixtures × 2 profiles);
+  - all 51 pinned `gopurs-*` Go library suites;
+  - all 3 example projects (including `-race` HTTP cancellation);
+  - Nix build + smoke and strict-`PATH` standalone DX checks.
+- **`1.1.1` and `1.1.2`**: patch releases with identical compiler, runtime, and
+  source pins to `1.1.0`, hardening CI rerun recovery (`release-inputs.mjs`,
+  `release-finalized.mjs`) and disabling flaky Nix installer diagnostic
+  telemetry in GitHub Actions workflows. Tier 1 targets remain `linux/amd64`,
+  `linux/arm64`, and `darwin/arm64` (Go 1.27+ reference toolchain).
 
 ## 0.2.2 pre-tag qualification — 4 December 2026
 

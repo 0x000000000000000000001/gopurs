@@ -1982,7 +1982,9 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 			if json.Unmarshal(raw, &prev) == nil && prev.Key == buildKey && prev.AbsOut == absOut {
 				if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() &&
 					info.Size() == prev.Size && info.ModTime().UnixNano() == prev.MtimeNs {
-					fmt.Fprintf(os.Stderr, "[gopurs] go build: 0 ms (cached binary)\n")
+					if os.Getenv("GOPURS_QUIET") != "1" {
+						fmt.Fprintf(os.Stderr, "[gopurs] go build: 0 ms (cached binary)\n")
+					}
 					return WriteResult{Ok: true, Error: ""}
 				}
 			}
@@ -2000,7 +2002,9 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = outputDir
 	out, runErr := cmd.CombinedOutput()
-	fmt.Fprintf(os.Stderr, "[gopurs] go build: %d ms\n", time.Since(t0).Milliseconds())
+	if os.Getenv("GOPURS_QUIET") != "1" {
+		fmt.Fprintf(os.Stderr, "[gopurs] go build: %d ms\n", time.Since(t0).Milliseconds())
+	}
 	if runErr != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

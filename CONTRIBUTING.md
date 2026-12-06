@@ -1,7 +1,9 @@
 # Contributing
 
-Thanks for helping with gopurs. The project is experimental; small, tested
-changes with clear evidence are preferred over broad refactors.
+Thanks for helping with gopurs. The project is in public beta (`1.x`); small,
+tested changes with clear evidence are preferred over broad refactors.
+AI-assisted contributions are welcome as long as they are reviewed, tested, and
+backed by concrete verification.
 
 By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -64,7 +66,7 @@ corresponding snapshots and explain the intended difference.
   emits and `Driver.Output` writes. Name new code after the phase responsible
   for its work; the module map records how existing modules fit those phases.
 - A move is a separate pull request from a rename or a behaviour change. Move
-  the `.purs` file and its `.go`/`.js`/`.rs` companions together, update every
+  the `.purs` file and its `.go`/`.js` companions together, update every
   import and path, and never update a snapshot to justify a move.
 - Generated Go identifiers are a public contract. Do not rename them during
   cleanup.

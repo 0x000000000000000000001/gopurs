@@ -43,10 +43,13 @@ inventory; see
 | `tools/wasm_exec.js` | Checked in with the FFI parser | Yes |
 | `bin/gopurs-native` | `npm run build:native` | Native self-hosted compiler |
 
-`bin/gopurs.js` is the bootstrap root. It is built from the checked-in
-PureScript sources and the pinned npm/Spago dependencies; no prebuilt compiler
-binary is used to produce it. The native binary is then bootstrapped by the
-JavaScript compiler, the typed `purs` fork and the Go toolchain.
+`bin/gopurs.js` is the legacy initial bootstrap root. It is built from the
+checked-in PureScript sources and the pinned npm/Spago dependencies; no prebuilt
+compiler binary is used to produce it. Once a seed `bin/gopurs-native` binary is
+present (from a release or prior build), the native binary self-hosts purely in
+Go via its embedded `mu` frontend (see [Native bootstrap](#native-bootstrap));
+without a seed binary, it can still be bootstrapped from the JavaScript compiler,
+the typed `purs` fork, and the Go toolchain.
 
 The source install does not require a prebuilt native compiler. If
 `bin/gopurs-native` is absent, the launcher falls back to the JavaScript host
@@ -91,11 +94,13 @@ It downloads the historical `v0.15.16-0x1` macOS ARM64 binary, which is not the
 TAST frontend pinned by this checkout. Gopurs no longer depends on that wrapper.
 
 Use the [Nix toolchain](nix.md#typed-frontend-and-development-shell) or build the
-public PureScript fork at the exact revision in `bootstrap-sources.json`.
+public PureScript fork at the exact revision in `bootstrap-sources.json` if you
+need the optional `--from-corefn` workflow or the legacy JS bootstrap.
 The upstream `purescript` npm package in this repository's development
-dependencies builds the JavaScript backend; applications require the separate
-TAST frontend. When using a published gopurs release, follow the quickstart at
-that release tag so the frontend and library revisions match the backend.
+dependencies builds the JavaScript backend; ordinary application builds use the
+embedded `mu` frontend and do not require an external TAST `purs` fork. When
+using a published gopurs release, follow the quickstart at that release tag so
+the library revisions match the backend.
 
 ## Native bootstrap
 
@@ -185,8 +190,10 @@ includes the native compiler. The flag fails if `bin/gopurs-native` is missing.
 
 Build from a fresh checkout using the committed package, Spago and Nix locks.
 Use `npm ci` to select the pinned compiler for the backend's JavaScript bundle;
-an unpinned global `purs` can produce different output. Applications and the
-native bootstrap require the typed compiler fork.
+an unpinned global `purs` can produce different output. Ordinary applications and
+the recommended self-hosted Go bootstrap use the embedded `mu` frontend; only
+`--from-corefn` workflows and the legacy JS-seeded bootstrap require the external
+typed compiler fork.
 
 The native build uses `-trimpath`. Its typed compiler, library sources and Go
 toolchain must match the recorded release provenance.

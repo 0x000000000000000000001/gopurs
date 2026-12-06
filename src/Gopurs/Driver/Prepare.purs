@@ -19,7 +19,6 @@ import Effect (Effect)
 import Gopurs.Cache.LookupTable as LookupTable
 import Effect.Aff (Aff, attempt, throwError)
 import Effect.Class (liftEffect)
-import Effect.Console as Console
 import Effect.Exception (error)
 import Effect.Ref as Ref
 import Gopurs.AdtMetadata (buildEnumAdtMetadata, buildPointerAdtMetadata)
@@ -110,7 +109,7 @@ prepareModulesWithHashesForProfile devMode = prepareModulesWithOptionsForProfile
 
 prepareModulesWithOptionsForProfile :: Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> Aff PreparedCache
 prepareModulesWithOptionsForProfile devMode declDce knownHashes input expectedCount jobs mainModule directives = do
-  sortedModules <- Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput input
+  sortedModules <- Metrics.measureVerbose "load TAST + sort" \_ -> coreFnModulesFromOutput input
   when (Array.length (Array.fromFoldable sortedModules) /= expectedCount) $
     throwError (error "TAST decoding did not produce every inventoried module")
   prepareLoadedModulesWithOptionsForProfile devMode declDce knownHashes input jobs mainModule directives sortedModules
@@ -125,22 +124,22 @@ prepareLoadedModulesWithOptionsForProfile = prepareLoadedModulesWithUsageForProf
 
 prepareLoadedModulesWithUsageForProfile :: Boolean -> Boolean -> Maybe DeclDceConfig -> Maybe (Map.Map String String) -> String -> Int -> Maybe String -> InlineDirectiveMap -> List (Module Ann) -> Aff PreparedCache
 prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce knownHashes input jobs mainModule directives sortedModules =
-  Metrics.measure "prepare + monomorphize" \_ -> do
+  Metrics.measureVerbose "prepare + monomorphize" \_ -> do
     let
       sourceModules = Array.fromFoldable sortedModules
       sources = map (\(Module m) -> { name: unwrap m.name, path: m.path, hasForeign: not (Map.isEmpty m.foreign) }) sourceModules
       modulesWithClasses = map addClassDataDeclarations sortedModules
-    metadata <- Metrics.measure "source metadata" \_ -> sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
+    metadata <- Metrics.measureVerbose "source metadata" \_ -> sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
 
     { activeModules, frozenFfi, liveDecls, entryRoots } <- case declDce of
       Nothing -> pure { activeModules: modulesWithClasses, frozenFfi: Nothing, liveDecls: Nothing, entryRoots: Nothing }
       Just dce -> do
-        frozen <- Metrics.measure "freeze FFI" \_ -> dce.planFfi sources
+        frozen <- Metrics.measureVerbose "freeze FFI" \_ -> dce.planFfi sources
         ffiTexts <- Array.catMaybes <$> traverse (\entry ->
           if entry.found then hush <$> attempt (FS.readTextFile UTF8 entry.file) else pure Nothing) frozen
-        shaken <- Metrics.measure "tree-shake declarations" \_ ->
+        shaken <- Metrics.measureVerbose "tree-shake declarations" \_ ->
           TreeShake.pruneModulesParallel (runPreparationJobs jobs) dce.mainModule ffiTexts sortedModules
-        liftEffect $ Console.error ("[gopurs] tree-shake: kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls <> " declarations for --main " <> dce.mainModule)
+        liftEffect $ Metrics.logVerbose ("[gopurs] tree-shake: kept " <> show shaken.keptDecls <> "/" <> show shaken.totalDecls <> " declarations for --main " <> dce.mainModule)
         pure
           { activeModules: map addClassDataDeclarations shaken.modules
           , frozenFfi: Just frozen
@@ -165,7 +164,7 @@ prepareLoadedModulesWithUsageForProfile sourceUsageCleared devMode declDce known
       -- transitive rounds, using ordered results over immutable snapshots.
       transitiveReads <- liftEffect (Ref.new Set.empty)
       Tuple monoBase rewritten <- monomorphizeModulesWithCache
-        (\isEligible ast instantiations -> Metrics.measure "transitive specializations" \_ -> do
+        (\isEligible ast instantiations -> Metrics.measureVerbose "transitive specializations" \_ -> do
           collected <- transitiveCollectEligibleWithReads isEligible (runPreparationJobs jobs) ast instantiations
           liftEffect (Ref.write collected.bodyReads transitiveReads)
           pure collected.instantiations)
@@ -272,7 +271,7 @@ prepareModulesDelta = prepareModulesDeltaForProfile false
 
 prepareModulesDeltaForProfile :: Boolean -> String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> PreparedCache -> Aff PreparedCache
 prepareModulesDeltaForProfile devMode input expectedCount jobs mainModule directives cache = do
-  loaded <- Metrics.measure "load TAST + sort" \_ -> coreFnModulesFromOutput input
+  loaded <- Metrics.measureVerbose "load TAST + sort" \_ -> coreFnModulesFromOutput input
   when (Array.length (Array.fromFoldable loaded) /= expectedCount) $
     throwError (error "TAST decoding did not produce every inventoried module")
   hashes <- Map.fromFoldable <$> traverse (sourceFileHash input) (Array.fromFoldable loaded)

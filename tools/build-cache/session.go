@@ -153,7 +153,7 @@ func validateTypedModuleWithDigest(module, path, sha, cacheDir string, data []by
 		return fmt.Errorf("invalid CoreFn JSON in module %s (%s): %w", module, path, err)
 	}
 	if !hdr.ValidTast {
-		return fmt.Errorf("module %s (%s) requires TAST metadata arrays typeTable, dataDecls and classDecls. Use the typed PureScript fork and rebuild from clean frontend output, preserving go.mod/go.sum. Check purs on PATH, including npm's node_modules/.bin", module, path)
+		return fmt.Errorf("module %s (%s) requires TAST metadata arrays typeTable, dataDecls and classDecls. Omit --from-corefn to compile directly with gopurs' embedded mu frontend, or use the typed PureScript fork and rebuild from clean frontend output, preserving go.mod/go.sum (check purs on PATH, including npm's node_modules/.bin)", module, path)
 	}
 	return nil
 }

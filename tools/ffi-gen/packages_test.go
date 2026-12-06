@@ -886,3 +886,87 @@ func Call_Other_leaf(x int) int { return Call_BigLib_heavy(x) + Rebox_Other_earl
 		t.Fatalf("byte cap failed to split >100KB BigLib from Other: bigPkg=%q otherPkg=%q", bigPkg, otherPkg)
 	}
 }
+
+func TestLargeProjectFanoutBucketsPreventFragmentation(t *testing.T) {
+	// Build a synthetic >320-module project where alphabetical module names
+	// alternate between high-fanout (>12 callers), mid-shared (6 callers), and
+	// leaf (0 callers) modules. Fanout-bucket scheduling must keep high-fanout
+	// and leaf modules coalesced instead of fragmenting on every alternation,
+	// while still isolating mid-shared utilities from high-fanout packages.
+	var files []SourceInput
+	var mainCalls []string
+	// 40 interleaved pairs: M_00_a (high-fanout, 20 callers), M_00_b (mid-shared, 6 callers)
+	for i := 0; i < 40; i++ {
+		hiMod := fmt.Sprintf("M_%02d_a", i)
+		midMod := fmt.Sprintf("M_%02d_b", i)
+		files = append(files,
+			SourceInput{
+				Owner:   "generated/" + hiMod,
+				Module:  hiMod,
+				Path:    hiMod + ".go",
+				Content: fmt.Sprintf("package purescript\nfunc Call_%s_fn(x int) int { return x + %d }\n", hiMod, i),
+			},
+			SourceInput{
+				Owner:   "generated/" + midMod,
+				Module:  midMod,
+				Path:    midMod + ".go",
+				Content: fmt.Sprintf("package purescript\nfunc Call_%s_fn(x int) int { return x + %d }\n", midMod, i+100),
+			},
+		)
+	}
+	// 260 leaf modules calling the high-fanout and mid-shared modules
+	for i := 0; i < 260; i++ {
+		leafMod := fmt.Sprintf("M_%03d_z", i)
+		hiIdx := i % 20 // each of first 20 hi mods gets 13 callers (>12); also call i%40
+		hiIdx2 := (i + 20) % 40
+		midIdx := i % 40 // 260/40 = 6..7 callers (mid-shared 4..12)
+		files = append(files, SourceInput{
+			Owner:  "generated/" + leafMod,
+			Module: leafMod,
+			Path:   leafMod + ".go",
+			Content: fmt.Sprintf("package purescript\nfunc Call_%s_fn(x int) int { return Call_M_%02d_a_fn(x) + Call_M_%02d_a_fn(x) + Call_M_%02d_b_fn(x) }\n",
+				leafMod, hiIdx, hiIdx2, midIdx),
+		})
+		mainCalls = append(mainCalls, fmt.Sprintf("Call_%s_fn(1)", leafMod))
+	}
+	files = append(files, SourceInput{
+		Owner:   "generated/Main",
+		Module:  "Main",
+		Path:    "Main.go",
+		Content: "package purescript\nfunc Get_Main_main() int { return " + strings.Join(mainCalls, " + ") + " }\n",
+	})
+	req := PackageRequest{
+		BindRequest: BindRequest{
+			PackagePath: "gopurs/output/purescript",
+			GoVersion:   "go1.22",
+			Arch:        "amd64",
+			Files:       files,
+		},
+		Entries: []SourceSymbol{{Owner: "generated/Main", Name: "Get_Main_main"}},
+	}
+	res, err := PackageSources(req)
+	if err != nil {
+		t.Fatalf("PackageSources failed: %v", err)
+	}
+	// Without fanout-bucket scheduling, 40 alternating high/mid pairs + 260 leaves
+	// shatter into 80+ micro-packages. With buckets, high-fanout coalesces into
+	// ~1 package, leaves into ~1 package, and 40 mid-shared into ~20 packages.
+	if len(res.Packages) > 35 {
+		t.Fatalf("expected compact package count (<= 35), got %d packages for %d modules", len(res.Packages), len(files))
+	}
+	// Verify a mid-shared module is NOT merged into the same package as a high-fanout module.
+	midPkg := ""
+	hiPkg := ""
+	for _, f := range res.Files {
+		pkg := strings.SplitN(f.Path, "/", 2)[0]
+		if strings.Contains(f.Content, "func Call_M_00_b_fn(") {
+			midPkg = pkg
+		}
+		if strings.Contains(f.Content, "func Call_M_00_a_fn(") {
+			hiPkg = pkg
+		}
+	}
+	if midPkg == "" || hiPkg == "" || midPkg == hiPkg {
+		t.Fatalf("expected mid-shared M_00_b isolated from high-fanout M_00_a: midPkg=%q hiPkg=%q", midPkg, hiPkg)
+	}
+}

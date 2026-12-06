@@ -315,7 +315,6 @@ symlinks, wire limits, corrupt artifacts, stale/external outputs, concurrency,
 process death and recovery. Driver tests compare incremental output with fresh
 output on identical TAST and execute the resulting programs. Persistent
 preparation tests enforce proof invalidation and full-preparation fallbacks.
-`GOPURS_TEST_RUST=1` adds Rust where supported;
 `GOPURS_TEST_KEEP_WORKSPACE=1` retains diagnostic workspaces. See
 [testing](../testing.md) for selecting a suitable validation scope.
 

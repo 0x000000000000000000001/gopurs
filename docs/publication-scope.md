@@ -47,11 +47,12 @@ patch release:
 
 - The command name `gopurs` (standalone native binary and `bin/gopurs` launcher).
 - The `gopurs init [dir] [--force]` project scaffolder.
-- The documented compiler options: `--main`, `-o`/`--out`, `--build`, `--dev`,
-  `--release`, `--watch`, `--sources`, `--spago`, `--spago-test`,
-  `--spago-package`, `--ffi`, `--force`, `--from-corefn`, `--emit-tcorefn`,
-  `--json-errors`, `--censor-codes`, `--strict`, `--rewrite-limit`,
-  `-v`/`-V`/`--version`, and `-h`/`--help`.
+- The documented compiler options: `--main`, `--output`, `-o`/`--out`,
+  `--build`, `--dev`, `--release`, `--watch`, `--sources`, `--spago`,
+  `--spago-test`, `--spago-package`, `--ffi`, `--force`, `--from-corefn`,
+  `--emit-tcorefn`, `--json-errors`, `--censor-codes`, `--strict`,
+  `--rewrite-limit`, `--verbose`, `-q`/`--quiet`, `-v`/`-V`/`--version`, and
+  `-h`/`--help`.
 - Exit status `0` for a successful invocation and `1` for a frontend, driver, or
   `go build` error.
 - The error contract on stderr: a single original message prefixed with
@@ -85,8 +86,8 @@ The following are not compatibility commitments:
 - The FFI ABI, the `gopurs_runtime` Go API, closure lifetime rules and other
   interfaces used by generated code.
 - Optimizer behavior, generated-code performance and benchmark results.
-- `--output` and `--bundle`, which the shared argument parser recognizes but
-  which do not currently change gopurs output behavior.
+- `--bundle`, which the shared argument parser recognizes but which does not
+  currently change gopurs output behavior.
 - Environment tuning knobs such as `GOPURS_JOBS`, `GOPURS_EMIT_JOBS`,
   `GOPURS_PBO_JOBS`, `GOPURS_PREPARE_JOBS`, `GOPURS_GO_PACKAGES`,
   `GOPURS_GO_PACKAGE_OVERLAY`, `GOPURS_BUILD_MANIFEST`,
@@ -139,8 +140,9 @@ Third-party components in the compiler distribution:
 
 | Component | License | Distribution |
 | --- | --- | --- |
-| PureScript compiler fork | BSD-3-Clause | Build input and source dependency; not vendored in this repository |
+| `mu` PureScript frontend | MIT | Bundled into the compiler |
 | `purescript-backend-optimizer` fork | MIT | Bundled into the compiler |
+| PureScript compiler fork | BSD-3-Clause | Optional `--from-corefn` / legacy bootstrap input; not vendored in this repository |
 | Go `wasm_exec.js` | BSD-3-Clause | Checked in at `tools/wasm_exec.js` |
 | Go runtime in `tools/ffi_gen.wasm` | BSD-3-Clause | Checked-in WebAssembly parser |
 | PureScript registry packages | MIT, BSD-3-Clause, Apache-2.0 | Bundled into `bin/gopurs.js` |

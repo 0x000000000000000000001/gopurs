@@ -25,7 +25,6 @@ import Effect.Aff (Aff, attempt, forkAff, throwError)
 import Effect.Aff.AVar as AVar
 import Effect (Effect)
 import Effect.Class (liftEffect)
-import Effect.Console as Console
 import Effect.Exception (error, throwException)
 import Effect.Ref as Ref
 import Gopurs.BuildCache as BuildCache
@@ -105,12 +104,12 @@ type CachedBackend = { body :: BackendModule, reads :: Maybe Observation.Reads }
 
 initialize :: Int -> Session -> PreparedModules -> Set String -> Ref.Ref (Map String BackendModule) -> Map String String -> Map String String -> Set String -> Aff ModuleCache
 initialize jobs session prepared reusableModules backends ffiDigests priorFfiDigests headerCandidates = do
-  candidates <- Metrics.measure "module index" \_ -> do
+  candidates <- Metrics.measureVerbose "module index" \_ -> do
     text <- FS.readTextFile UTF8 (session.stage <> "/prior/index.json")
     case hush (jsonParser text) >>= hush <<< decodeJson of
       Just values -> pure (Map.fromFoldable (map (\memo -> Tuple memo.name memo) (values :: Array Memo)))
       Nothing -> throwError (error "Invalid private module cache index")
-  seed <- Metrics.measure "optimizer seed" \_ -> liftEffect (Wire.hashV2 (Tuple session.context prepared.directives))
+  seed <- Metrics.measureVerbose "optimizer seed" \_ -> liftEffect (Wire.hashV2 (Tuple session.context prepared.directives))
   let
     modules = Array.fromFoldable prepared.modules
     sameContext = case Array.head modules of
@@ -118,18 +117,18 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
       Nothing -> false
   -- Source/interface equality does not prove that specializations are equal.
   -- Only identical TAST or an explicit preparation proof can reuse these keys.
-  deltaReusable <- Metrics.measure "module reusable candidates" \_ -> pure $
+  deltaReusable <- Metrics.measureVerbose "module reusable candidates" \_ -> pure $
     if Set.size reusableModules == 0 then Map.empty else Map.filterWithKey (\name _ -> Set.member name reusableModules) candidates
   let reusable = if session.sameTast then candidates else deltaReusable
   let sourceKeys = if prepared.devMode then Just prepared.sourceHashes else Nothing
-  fingerprints <- Metrics.measure "prepared module keys" \_ -> computePreparedFingerprints jobs sourceKeys reusable modules
+  fingerprints <- Metrics.measureVerbose "prepared module keys" \_ -> computePreparedFingerprints jobs sourceKeys reusable modules
   let reused = Array.length (Array.filter (\(Module m) -> Map.member (unwrap m.name) reusable) modules)
-  liftEffect $ Console.error $ "[gopurs] prepared fingerprints: computed=" <> show (Array.length modules - reused) <> ", reused=" <> show reused
+  liftEffect $ Metrics.logSummary $ "[gopurs] prepared fingerprints: computed=" <> show (Array.length modules - reused) <> ", reused=" <> show reused
   metadata <-
     if Map.isEmpty candidates && jobs > 1 then do
       var <- AVar.empty
       void $ forkAff do
-        value <- Metrics.measure "global metadata key" \_ -> liftEffect do
+        value <- Metrics.measureVerbose "global metadata key" \_ -> liftEffect do
           let hashable = case prepared.exportedGlobalTypes of
                 Just exported -> prepared.metadata { globalTypes = LookupTable.fromMap exported }
                 Nothing -> prepared.metadata
@@ -137,7 +136,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
         AVar.put value var
       pure (AVar.read var)
     else do
-      value <- Metrics.measure "global metadata key" \_ -> do
+      value <- Metrics.measureVerbose "global metadata key" \_ -> do
         let previousMetadata = do
               guard (prepared.metadataUnchanged && sameContext)
               Module first <- Array.head modules
@@ -147,7 +146,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
               pure v
         case previousMetadata of
           Just v -> do
-            liftEffect $ Console.error "[gopurs] global metadata fingerprint: reused"
+            liftEffect $ Metrics.logVerbose "[gopurs] global metadata fingerprint: reused"
             pure v
           Nothing -> liftEffect do
             let hashable = case prepared.exportedGlobalTypes of
@@ -155,13 +154,13 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
                   Nothing -> prepared.metadata
             Wire.hashV2 hashable
       pure (pure value)
-  keyed <- Metrics.measure "module prefix keys" \_ -> pure $ foldl add { prefix: seed, keys: Map.empty } fingerprints
-  changedPrepared <- Metrics.measure "module changed keys" \_ -> pure $ Set.fromFoldable (Array.mapMaybe
+  keyed <- Metrics.measureVerbose "module prefix keys" \_ -> pure $ foldl add { prefix: seed, keys: Map.empty } fingerprints
+  changedPrepared <- Metrics.measureVerbose "module changed keys" \_ -> pure $ Set.fromFoldable (Array.mapMaybe
       (\(Tuple name keys) -> case Map.lookup name candidates of
         Just previous | previous.prepared == keys.prepared && previous.callerDemands == keys.callerDemands -> Nothing
         _ -> Just name)
       (Map.toUnfoldable keyed.keys :: Array (Tuple String Keys)))
-  committedInputsMatch <- Metrics.measure "module committed inputs" \_ ->
+  committedInputsMatch <- Metrics.measureVerbose "module committed inputs" \_ ->
     if Map.isEmpty candidates then pure false
     else do
       metaValue <- metadata
@@ -172,7 +171,7 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
     -- prefix independently of the read-owner closure. In particular, a read
     -- of a future module remains absent when only that future body changes.
     -- Global metadata and all FFI still gate direct emitted-source restoration.
-  exactKeySafe <- Metrics.measure "module exact headers" \_ -> pure $
+  exactKeySafe <- Metrics.measureVerbose "module exact headers" \_ -> pure $
     if not sameContext || not committedInputsMatch then Set.empty
       else Set.fromFoldable (Array.mapMaybe
         (\(Tuple name keys) -> case Map.lookup name candidates of
@@ -187,13 +186,13 @@ initialize jobs session prepared reusableModules backends ffiDigests priorFfiDig
     -- mentions a changed future module. They cannot propagate invalidation.
     -- Build the remaining read graph only for owners still requiring proof.
     let names = Array.filter (\name -> not (Set.member name exactKeySafe)) (map (\(Module m) -> unwrap m.name) modules)
-    previousReads <- Metrics.measure "reads load" \_ -> loadReads (session.stage <> "/prior") names
+    previousReads <- Metrics.measureVerbose "reads load" \_ -> loadReads (session.stage <> "/prior") names
     let decoded = Array.length (Array.filter (\(Tuple _ value) -> isJust value) (Map.toUnfoldable previousReads :: Array _))
-    liftEffect $ Console.error ("[gopurs] reads decoded=" <> show decoded <> "/" <> show (Array.length names))
-    safe <- Metrics.measure "module read closure" \_ -> pure $ headerSafeFromReads changedPrepared previousReads (Set.fromFoldable names)
-    selected <- Metrics.measure "module read intersection" \_ -> pure $ Set.intersection headerCandidates safe
+    liftEffect $ Metrics.logVerbose ("[gopurs] reads decoded=" <> show decoded <> "/" <> show (Array.length names))
+    safe <- Metrics.measureVerbose "module read closure" \_ -> pure $ headerSafeFromReads changedPrepared previousReads (Set.fromFoldable names)
+    selected <- Metrics.measureVerbose "module read intersection" \_ -> pure $ Set.intersection headerCandidates safe
     pure { safe: selected, owners: previousReads }
-  headerSafe <- Metrics.measure "module header union" \_ -> pure $ Set.union exactKeySafe readProof.safe
+  headerSafe <- Metrics.measureVerbose "module header union" \_ -> pure $ Set.union exactKeySafe readProof.safe
   -- These committed read owners are scheduling hints, never reuse evidence.
   -- Header hits need no lookup; only uncertain modules benefit from waiting
   -- for their prior dependencies before validating the current canonical snapshot.
@@ -693,7 +692,7 @@ loadBindingCapsule cache reader
         Just value -> pure value
         Nothing -> do
           value <- case Map.lookup reader cache.candidates >>= _.capsule of
-            Just part | part.codec == BindingCapsule.codec -> Metrics.measure "PBO binding capsule" \_ -> do
+            Just part | part.codec == BindingCapsule.codec -> Metrics.measureVerbose "PBO binding capsule" \_ -> do
               text <- Cache.readCapsule cache.session reader
               pure (text >>= BindingCapsule.decode cache.session.context reader cache.implementationAnchors)
             _ -> pure Nothing
@@ -708,7 +707,7 @@ warmImplementationOwners covered jobs cache ranks reader
       let owners = Array.filter (\owner -> not (Set.member owner covered) && case Map.lookup owner previous of
             Just (Just _) -> false
             _ -> true) (implementationOwners cache ranks reader)
-      unless (Array.null owners) $ Metrics.measure "PBO implementation warm" \_ -> do
+      unless (Array.null owners) $ Metrics.measureVerbose "PBO implementation warm" \_ -> do
         Cache.materialize cache.session owners [ "1" ]
         encoded <- attempt $ traverse (\name -> Tuple name <$> FS.readTextFile UTF8 (prior cache name <> "1.json")) owners
         texts <- case encoded of
@@ -720,7 +719,7 @@ warmImplementationOwners covered jobs cache ranks reader
           Just implementations -> pure (Tuple name (Just implementations))) decoded
         let additions = Map.fromFoldable complete
         liftEffect (Ref.modify_ (\current -> Map.union current additions) cache.priorImplementations)
-        liftEffect $ Console.error ("[gopurs] warmed implementation owners: " <> show (Array.length owners))
+        liftEffect $ Metrics.logVerbose ("[gopurs] warmed implementation owners: " <> show (Array.length owners))
 
 -- The builder calls this only for a finalized reused owner. Complete maps win;
 -- a capsule miss never stands for absence. Fresh contributions bypass it.
@@ -1293,7 +1292,7 @@ report cache total optimized = do
   invalidations <- liftEffect (Ref.read cache.invalidations)
   restored <- liftEffect (Ref.read cache.restored)
   let reasons = Map.fromFoldableWith (+) (map (\reason -> Tuple reason 1) (Array.fromFoldable (Map.values invalidations)))
-  liftEffect $ Console.error $
+  liftEffect $ Metrics.logSummary $
     "[gopurs] module cache: optimized=" <> show optimized <> ", reused=" <> show (total - optimized)
       <> ", emitted=" <> show (total - restored) <> ", restored=" <> show restored
       <> "; invalidations=" <> stringify (encodeJson (Map.toUnfoldable reasons :: Array (Tuple String Int)))

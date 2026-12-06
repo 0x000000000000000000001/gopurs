@@ -17,7 +17,6 @@ import Effect.Aff (Aff, attempt, forkAff, throwError)
 import Effect.Exception (error)
 import Effect.Aff.AVar as Avar
 import Effect.Class (liftEffect)
-import Effect.Console as Console
 import Effect.Ref as Ref
 import Gopurs.CodeGen as CodeGen
 import Gopurs.Driver.Config (CompilerConfig)
@@ -48,11 +47,11 @@ buildWithHeaders = buildWithHeadersAndWriter Nothing
 
 buildWithHeadersAndWriter :: Maybe (Aff Unit -> Aff Unit) -> Maybe (Aff (Maybe HeaderPreload.Reservoir)) -> Session -> Map.Map String FrozenFFI -> CompilerConfig -> PreparedModules -> Set.Set String -> Maybe (String -> Aff (Maybe (Module Ann))) -> Set.Set String -> Ref.Ref (Map.Map String BackendModule) -> Map.Map String String -> Aff (Array ReusedMemo)
 buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config preparedInput reusableModules materializePrepared headerSafe backends priorFfi = do
-  initialized <- Metrics.measure "module cache keys" \_ -> ModuleCache.initialize config.prepareJobs session preparedInput reusableModules backends (Map.fromFoldable (map (\(Tuple name value) -> Tuple name value.digest) (Map.toUnfoldable ffi :: Array (Tuple String FrozenFFI)))) priorFfi headerSafe
+  initialized <- Metrics.measureVerbose "module cache keys" \_ -> ModuleCache.initialize config.prepareJobs session preparedInput reusableModules backends (Map.fromFoldable (map (\(Tuple name value) -> Tuple name value.digest) (Map.toUnfoldable ffi :: Array (Tuple String FrozenFFI)))) priorFfi headerSafe
   headerValues <- case pendingHeaders of
     Nothing -> pure Nothing
-    Just pending -> Metrics.measure "module header preload join" \_ -> pending
-  cache <- Metrics.measure "module header bytes" \_ ->
+    Just pending -> Metrics.measureVerbose "module header preload join" \_ -> pending
+  cache <- Metrics.measureVerbose "module header bytes" \_ ->
     ModuleCache.loadHeaderTextsWithPreload headerValues (initialized { lazyContributions = config.optimizerJobs > 1 })
   preparedReaders <- liftEffect (Ref.new Map.empty)
   readerMillis <- liftEffect (Ref.new 0.0)
@@ -95,10 +94,10 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
         Just _, Nothing | Set.member (unwrap m.name) reusableModules && Set.member (unwrap m.name) cache.headerSafe ->
           throwError (error ("incremental cache: unavailable prepared placeholder: " <> unwrap m.name))
         _, _ -> pure value
-  reusable <- Metrics.measure "module cache all-hit lookup" \_ -> ModuleCache.lookupAll config.optimizerJobs cache prepared.modules
+  reusable <- Metrics.measureVerbose "module cache all-hit lookup" \_ -> ModuleCache.lookupAll config.optimizerJobs cache prepared.modules
   restoredHeaders <- if config.optimizerJobs <= 1 then pure Map.empty else case reusable of
     Just _ -> pure Map.empty
-    Nothing -> Metrics.measure "module header decode" \_ -> ModuleCache.lookupHeaders config.optimizerJobs cache prepared.modules
+    Nothing -> Metrics.measureVerbose "module header decode" \_ -> ModuleCache.lookupHeaders config.optimizerJobs cache prepared.modules
   workerOwnersRef <- liftEffect (Ref.new Map.empty)
   attemptsRef <- liftEffect (Ref.new 0)
   codegenRef <- liftEffect (Ref.new 0)
@@ -164,7 +163,7 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
           liftEffect do
             Ref.modify_ (_ + 1) codegenRef
             ModuleCache.recordOptimizedExports cache (unwrap backendMod.name) backendMod
-          when (env.moduleIndex `mod` 100 == 0) $ liftEffect $ Console.error $
+          when (env.moduleIndex `mod` 100 == 0) $ liftEffect $ Metrics.logVerbose $
             "[gopurs] optimize + emit: module " <> show (env.moduleIndex + 1)
               <> "/" <> show env.moduleCount <> " (" <> unwrap backendMod.name <> ")"
           enqueue
@@ -202,10 +201,10 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
             { name: backendMod.name, imports: cachedDeps coreFnModule backendMod, value: { coreFnModule, backendMod, optimizedCached: true } }
     case reusable of
       Just previousBackends -> do
-        liftEffect $ Console.error $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"
-        Metrics.measure "cached module producer" \_ ->
+        liftEffect $ Metrics.logSummary $ "[gopurs] PBO cache: all " <> show (Array.length previousBackends) <> " backends validated; optimizer not started"
+        Metrics.measureVerbose "cached module producer" \_ ->
           for_ (Array.zip (Array.fromFoldable prepared.modules) previousBackends) \(Tuple coreFnModule backendMod) -> enqueueCached coreFnModule backendMod
-      Nothing -> Metrics.measure "PBO producer" \_ ->
+      Nothing -> Metrics.measureVerbose "PBO producer" \_ ->
         runBuilder (if config.devMode then Dev else Release) config.optimizerJobs cache restoredHeaders prepareFresh
           { onSkipModule: \_ mod view -> checkedLookup mod (ModuleCache.lookupBackendWithReads cache mod view)
           , onReads: \_ mod reads -> ModuleCache.captureReads cache mod reads
@@ -216,19 +215,19 @@ buildWithHeadersAndWriter scheduleWrite pendingHeaders session ffi config prepar
   codegen <- liftEffect (Ref.read codegenRef)
   ModuleCache.report cache (List.length prepared.modules) codegen
   emissionMillis <- liftEffect (Ref.read emissionMillisRef)
-  liftEffect $ Console.error $
+  liftEffect $ Metrics.logVerbose $
     "[gopurs] generation + writes (cumulative batches): " <> show (Int.round emissionMillis) <> " ms"
-  liftEffect $ Console.error $
+  liftEffect $ Metrics.logSummary $
     "[gopurs] pbo module attempts: " <> show attempts <> ", codegen: " <> show codegen
   workerOwnerCount <- liftEffect (Map.size <$> Ref.read cache.priorWorkers)
-  liftEffect $ Console.error $ "[gopurs] worker contributions: decoded=" <> show workerOwnerCount <> "/" <> show (List.length prepared.modules)
+  liftEffect $ Metrics.logVerbose $ "[gopurs] worker contributions: decoded=" <> show workerOwnerCount <> "/" <> show (List.length prepared.modules)
   readerCount <- liftEffect (Map.size <$> Ref.read preparedReaders)
   preparedMillis <- liftEffect (Ref.read readerMillis)
-  liftEffect $ Console.error $ "[gopurs] prepare PBO readers: " <> show readerCount <> " modules, " <> show (Int.round preparedMillis) <> " ms"
+  liftEffect $ Metrics.logVerbose $ "[gopurs] prepare PBO readers: " <> show readerCount <> " modules, " <> show (Int.round preparedMillis) <> " ms"
   capsules <- liftEffect (Ref.read cache.priorCapsules)
   capsuleHits <- liftEffect (Ref.read cache.capsuleHits)
   capsuleCreated <- liftEffect (Ref.read cache.capsuleCreated)
-  liftEffect $ Console.error $ "[gopurs] binding capsules: loaded=" <> show (Map.size (Map.mapMaybe identity capsules))
+  liftEffect $ Metrics.logVerbose $ "[gopurs] binding capsules: loaded=" <> show (Map.size (Map.mapMaybe identity capsules))
     <> ", attempted=" <> show (Map.size capsules) <> ", hits=" <> show capsuleHits <> ", created=" <> show capsuleCreated
   liftEffect (Array.fromFoldable <<< Map.values <$> Ref.read cache.reused)
 
@@ -237,8 +236,8 @@ runBuilder profile jobs cache restoredHeaders prepareFresh observer onReuse opti
   | jobs <= 1 = buildModulesWithObservationAndProfile profile (Just observer) onReuse options modules
   | otherwise = do
       let edges = foldl (\count owners -> count + Array.length owners) 0 (Map.values cache.schedulingReads)
-      liftEffect $ Console.error $ "[gopurs] PBO scheduling hints: owners=" <> show (Map.size cache.schedulingReads) <> ", edges=" <> show edges
-      liftEffect $ Console.error $ "[gopurs] PBO restored headers: " <> show (Map.size restoredHeaders)
+      liftEffect $ Metrics.logVerbose $ "[gopurs] PBO scheduling hints: owners=" <> show (Map.size cache.schedulingReads) <> ", edges=" <> show edges
+      liftEffect $ Metrics.logVerbose $ "[gopurs] PBO restored headers: " <> show (Map.size restoredHeaders)
       scheduler <- createJobScheduler
       buildModulesParallelWithBindingLookupAndProfile profile (Just (ModuleCache.readCachedBinding cache)) restoredHeaders cache.schedulingReads prepareFresh (Just (ModuleCache.readImplementationsSync cache)) (Just observer) onReuse { jobs, scheduler, onStats: Just reportParallelStats } options modules
 
@@ -258,7 +257,7 @@ createJobScheduler = do
   pure { fork, await }
 
 reportParallelStats :: ParallelStats -> Aff Unit
-reportParallelStats stats = liftEffect $ Console.error $
+reportParallelStats stats = liftEffect $ Metrics.logVerbose $
   "[gopurs] pbo stats: dispatched=" <> show stats.dispatched
     <> ", fallbackDispatched=" <> show stats.fallbackDispatched
     <> ", maxReady=" <> show stats.maxReady

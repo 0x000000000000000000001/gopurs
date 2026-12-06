@@ -6,9 +6,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const MissingFFIMarker = "//gopurs:missing-ffi-v1:"
@@ -361,15 +365,68 @@ func CheckMissingFFISummaries(summaries []*FileFFISummary, entries []string) err
 	}
 	diagnostics := make([]string, 0, len(required))
 	for _, m := range required {
-		diagnostics = append(diagnostics, fmt.Sprintf(
+		msg := fmt.Sprintf(
 			"FFI error in module %s (%s): missing Go implementation for %s. Add the Go binding in that file or the --ffi directory, or select the Go library port in workspace.extraPackages.",
-			m.Module, m.Path, m.Symbol))
+			m.Module, m.Path, m.Symbol)
+		if exported, ok := findUnexportedGoSymbol(m.Path, m.Symbol); ok {
+			msg += fmt.Sprintf(" Found unexported Go symbol %q in that file; Go FFI bindings must be exported (e.g. %q).", m.Symbol, exported)
+		} else if strings.Contains(filepath.ToSlash(m.Path), ".spago/") {
+			msg += " See docs/migration.md and bootstrap-sources.json for official gopurs-* Go library ports."
+		}
+		diagnostics = append(diagnostics, msg)
 	}
 	if len(diagnostics) == 0 {
 		return nil
 	}
 	sort.Strings(diagnostics)
 	return fmt.Errorf("%s", strings.Join(diagnostics, "\n"))
+}
+
+func findUnexportedGoSymbol(path, symbol string) (string, bool) {
+	if path == "" || symbol == "" || ast.IsExported(symbol) {
+		return "", false
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, src, 0)
+	if err != nil {
+		return "", false
+	}
+	found := false
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil && d.Name != nil && d.Name.Name == symbol {
+				found = true
+			}
+		case *ast.GenDecl:
+			if d.Tok == token.VAR || d.Tok == token.CONST {
+				for _, spec := range d.Specs {
+					if vs, ok := spec.(*ast.ValueSpec); ok {
+						for _, name := range vs.Names {
+							if name != nil && name.Name == symbol {
+								found = true
+							}
+						}
+					}
+				}
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		return "", false
+	}
+	r, size := utf8.DecodeRuneInString(symbol)
+	if r == utf8.RuneError && size <= 1 {
+		return "", false
+	}
+	return string(unicode.ToUpper(r)) + symbol[size:], true
 }
 
 // UnsafeFFISymbols computes a conservative superset of all declaration names

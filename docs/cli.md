@@ -31,9 +31,9 @@ the workspace boundary.
 ### `gopurs init [dir] [--force]`
 
 Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
-(defaults to the current directory): `spago.yaml`, `src/Main.purs`,
-`src/Main.go`, and `.gitignore`. Refuses to overwrite existing files unless
-`--force` is passed.
+(defaults to the current directory, deriving the package name from `dir` or the
+current directory's name): `spago.yaml`, `src/Main.purs`, `src/Main.go`, and
+`.gitignore`. Refuses to overwrite existing files unless `--force` is passed.
 
 ## Options
 
@@ -68,12 +68,16 @@ Scaffolds a minimal, zero-dependency PureScript + Go starter project in `dir`
 | `--censor-codes codes` | Suppress comma-separated warning codes from `mu` (repeatable; merged with `package.build.censorProjectWarnings` in `spago.yaml`). |
 | `--strict` | Fail compilation if any uncensored frontend warnings are emitted. |
 
-### Information options
+### Information and logging options
 
 | Option | Behavior |
 | --- | --- |
+| `--verbose` | Print detailed internal sub-phase, preparation, and cache diagnostics on stderr. Also available as `GOPURS_VERBOSE=1`. |
+| `-q`, `--quiet` | Suppress progress and timing diagnostics on stderr (only compiler errors, warnings, and `--json-errors` output remain). Also available as `GOPURS_QUIET=1`. |
 | `-v`, `-V`, `--version` | Print `gopurs <version>` to stdout and exit `0`. |
 | `-h`, `--help` | Print command-line usage summary to stdout and exit `0`. |
+
+`--verbose` and `--quiet` are mutually exclusive. Passing both is an error.
 
 The shared optimizer parser also recognizes `--bundle`, but it does not change
 gopurs output behavior and is not part of the supported interface.
@@ -270,8 +274,8 @@ skips `go build` altogether (`go build: 0 ms (cached binary)`).
 
 ## Timing and worker diagnostics
 
-Every invocation reports phase durations and `[gopurs] backend total: … ms` on
-stderr, including:
+By default, every invocation reports concise high-level phase summaries and
+`[gopurs] backend total: … ms` on stderr, including:
 
 - `[gopurs] workers: prepare=…, pbo=…, emit=…, pipeline=…` — resolved worker
   concurrency and emission pipeline state.
@@ -282,11 +286,15 @@ stderr, including:
 - `[gopurs] go build: … ms` — final Go compilation & link (when `-o` / `--build`
   is used).
 
+Pass `--verbose` (or `GOPURS_VERBOSE=1`) to include granular internal sub-phase
+and cache telemetry, or `-q` / `--quiet` (or `GOPURS_QUIET=1`) to suppress
+progress and timing lines entirely.
+
 Timings use a monotonic clock and cover the current invocation. Failed phases
-report elapsed time with `(failed)` and rethrow the original error. For
-repeatable benchmark measurements, follow the
-[benchmark protocol](benchmark-protocol.md) and compare against the official
-[altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go)
+report elapsed time with `(failed)` (even for sub-phases omitted in concise
+mode) and rethrow the original error. For repeatable benchmark measurements,
+follow the [benchmark protocol](benchmark-protocol.md) and compare against the
+official [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub#go)
 baselines.
 
 ### Native compiler memory defaults

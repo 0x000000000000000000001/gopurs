@@ -495,6 +495,7 @@ func stronglyConnected(edges [][]int) [][]int {
 }
 
 type anchorQueue struct {
+	buckets []uint8
 	modules []string
 	keys    []string
 	nodes   []int
@@ -502,6 +503,11 @@ type anchorQueue struct {
 
 func (q anchorQueue) Len() int { return len(q.nodes) }
 func (q anchorQueue) Less(i, j int) bool {
+	if q.buckets != nil {
+		if bi, bj := q.buckets[q.nodes[i]], q.buckets[q.nodes[j]]; bi != bj {
+			return bi < bj
+		}
+	}
 	if q.modules != nil {
 		if mi, mj := q.modules[q.nodes[i]], q.modules[q.nodes[j]]; mi != mj {
 			return mi < mj
@@ -701,13 +707,8 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 		}
 	}
 	callers, pending := make([][]int, len(dag)), make([]int, len(dag))
-	ready := &anchorQueue{modules: componentModules, keys: keys}
-	sameModuleReady := &anchorQueue{keys: keys}
 	for caller, providers := range dag {
 		pending[caller] = len(providers)
-		if len(providers) == 0 {
-			heap.Push(ready, caller)
-		}
 		for provider := range providers {
 			callers[provider] = append(callers[provider], caller)
 		}
@@ -722,6 +723,7 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 	for _, mod := range componentModules {
 		uniqueModules[mod] = true
 	}
+	largeProject := density > 1 && len(uniqueModules) > 320
 	// Track distinct external caller modules per module so shared utility
 	// modules do not coalesce with unrelated high-fan-out modules (which would
 	// inflate Go's direct-importer recompilation blast radius on incremental edits).
@@ -743,6 +745,32 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 					s[callerMod] = true
 				}
 			}
+		}
+	}
+	// On large projects, tie-break ready components by fanout bucket
+	// (0: high-fanout >12, 1: mid-shared 4..12, 2: leaf 0..3) before module
+	// name so alphabetical order does not alternate high/mid/leaf modules and
+	// shatter the graph into thousands of tiny packages.
+	var componentBuckets []uint8
+	if largeProject {
+		componentBuckets = make([]uint8, len(dag))
+		for id := range dag {
+			nCallers := len(modExternalCallers[componentModules[id]])
+			switch {
+			case nCallers > 12:
+				componentBuckets[id] = 0
+			case nCallers >= 4:
+				componentBuckets[id] = 1
+			default:
+				componentBuckets[id] = 2
+			}
+		}
+	}
+	ready := &anchorQueue{buckets: componentBuckets, modules: componentModules, keys: keys}
+	sameModuleReady := &anchorQueue{keys: keys}
+	for caller := range dag {
+		if pending[caller] == 0 {
+			heap.Push(ready, caller)
 		}
 	}
 	moduleMod := uint64(3)
@@ -784,7 +812,6 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 		visited++
 		mod := componentModules[id]
 		anchor, _ := hex.DecodeString(keys[id][:16])
-		largeProject := density > 1 && len(uniqueModules) > 320
 		boundary := !largeProject && binary.BigEndian.Uint64(anchor)%effectiveDensity == 0
 		modCallers := modExternalCallers[mod]
 		moduleBoundary := false
@@ -803,8 +830,8 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 				// Only isolate mid-fanout shared utilities (4..12 external callers)
 				// when merging them with the current package would inflate their
 				// direct-importer blast radius beyond 14 callers. Leaf modules (0..3)
-				// and foundational stdlib modules (>12) keep coalescing tightly so
-				// total package count stays compact (~240-290 packages).
+				// and foundational stdlib modules (>12) keep coalescing tightly, and
+				// a non-mid-shared module that adds zero new callers never splits.
 				isMidShared := len(modCallers) >= 4 && len(modCallers) <= 12
 				curHasMidShared := currentPkgMaxModCallers >= 4 && currentPkgMaxModCallers <= 12
 				if isMidShared || curHasMidShared {
@@ -814,7 +841,7 @@ func planPackagesWithLive(graph *declarationGraph, density uint64, live []bool, 
 							combined++
 						}
 					}
-					if combined > 14 {
+					if combined > 14 && (isMidShared || combined > len(currentPkgCallers)) {
 						moduleBoundary = true
 					}
 				}
