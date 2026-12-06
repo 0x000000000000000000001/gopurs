@@ -15,6 +15,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
+import Gopurs.AdtMetadata (PointerAdtPaths)
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
 import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
 import Gopurs.ArrayIntrinsics.Callback as Callback
@@ -23,7 +24,7 @@ import Gopurs.CallArguments (Arguments, applyBoxed)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext, flattenStmts)
-import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr)
+import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), StructPointer, goTypeToStr)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
@@ -228,15 +229,20 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
       Nothing -> case getExprType seedArg of
         Any -> Nothing
         ty -> Just ty
+    expectedAccGoType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) seedExprTy
+    isSafePointerAdt ty = case ty of
+      TypeStructPointer ptr ->
+        isWholePointerAdt metadata.pointerAdtPaths ptr
+          && (expectedAccGoType == Nothing || expectedAccGoType == Just ty)
+      _ -> false
     seedGoHint = case foldInitHint of
       Just _ -> foldInitHint
-      Nothing -> case context.mbExpectedGoType of
-        Just ty@(TypeStructPointer _) -> Just ty
-        _ -> case seedExprTy of
-          Just ty -> case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty of
-            p@(TypeStructPointer _) -> Just p
-            _ -> Nothing
-          Nothing -> Nothing
+      Nothing -> case expectedAccGoType of
+        Just ty | isSafePointerAdt ty -> Just ty
+        Just _ -> Nothing
+        Nothing -> case context.mbExpectedGoType of
+          Just ty | isSafePointerAdt ty -> Just ty
+          _ -> Nothing
     rInit = translate ((childContext context seedExprTy) { mbExpectedGoType = seedGoHint }) nextId effectiveSeed
     requestedElement = case scalarArrayElement context arrArg of
       Just t -> Just t
@@ -266,7 +272,7 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
       TypeBool -> true
       TypeString -> true
       TypeRecord _ -> true
-      TypeStructPointer _ -> true
+      ty@(TypeStructPointer ptr) -> isSafePointerAdt ty && Array.all (_ == TypeValue) ptr.typeArgs
       TypeStructValue _ _ -> true
       _ -> false
     tryAccType accTy initExpr =
@@ -275,9 +281,7 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
           Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
             (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
         bodyCtx = (childContext (context { bound = bodyBound }) seedExprTy)
-          { mbExpectedGoType = case accTy of
-              TypeStructPointer _ -> Just accTy
-              _ -> Nothing
+          { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
           }
         rBody = translate bodyCtx (rArr.nextId + 1) cbBody
         compatible =
@@ -341,10 +345,17 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
               , nextId: rBody.nextId
               }
   let
-    Tuple initTy initExpr = case rInit.exprType, seedGoHint of
-      TypeValue, Just ptrTy@(TypeStructPointer _) ->
-        Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
-      _, _ -> Tuple rInit.exprType rInit.expr
+    Tuple initTy initExpr = case rInit.exprType of
+      TypeStructPointer _ | not (isSafePointerAdt rInit.exprType) ->
+        Tuple TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
+      TypeValue -> case seedGoHint of
+        Just ptrTy@(TypeStructPointer ptr)
+          | isSafePointerAdt ptrTy
+            && (Array.all (_ == TypeValue) ptr.typeArgs
+                || isNullaryPointerAdtSeed metadata.pointerAdtPaths metadata.ctorTypes modNameStr ptr seedArg) ->
+            Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
+        _ -> Tuple rInit.exprType rInit.expr
+      _ -> Tuple rInit.exprType rInit.expr
   case tryAccType initTy initExpr of
     Just r -> Just r
     Nothing -> tryAccType TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
@@ -448,22 +459,40 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
       Nothing -> case getExprType seedArg of
         Any -> Nothing
         ty -> Just ty
+    expectedAccGoType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) seedExprTy
+    isSafePointerAdt ty = case ty of
+      TypeStructPointer ptr ->
+        isWholePointerAdt metadata.pointerAdtPaths ptr
+          && (expectedAccGoType == Nothing || expectedAccGoType == Just ty)
+      _ -> false
     seedGoHint = case foldInitHint of
       Just _ -> foldInitHint
-      Nothing -> case context.mbExpectedGoType of
-        Just ty@(TypeStructPointer _) -> Just ty
-        _ -> case seedExprTy of
-          Just ty -> case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty of
-            p@(TypeStructPointer _) -> Just p
-            _ -> Nothing
-          Nothing -> Nothing
+      Nothing -> case expectedAccGoType of
+        Just ty | isSafePointerAdt ty -> Just ty
+        Just _ -> Nothing
+        Nothing -> case context.mbExpectedGoType of
+          Just ty | isSafePointerAdt ty -> Just ty
+          _ -> Nothing
     rInit = translate ((childContext context seedExprTy) { mbExpectedGoType = seedGoHint }) nextId effectiveSeed
+    Tuple initTy initExpr = case rInit.exprType of
+      TypeStructPointer _ | not (isSafePointerAdt rInit.exprType) ->
+        Tuple TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
+      TypeValue -> case seedGoHint of
+        Just ptrTy@(TypeStructPointer ptr)
+          | isSafePointerAdt ptrTy
+            && (Array.all (_ == TypeValue) ptr.typeArgs
+                || isNullaryPointerAdtSeed metadata.pointerAdtPaths metadata.ctorTypes modNameStr ptr seedArg) ->
+            Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
+        _ -> Tuple rInit.exprType rInit.expr
+      _ -> Tuple rInit.exprType rInit.expr
     isUnboxedAcc = case _ of
       TypeInt64 -> true
       TypeFloat64 -> true
       TypeBool -> true
       TypeString -> true
       TypeRecord _ -> true
+      ty@(TypeStructPointer ptr) -> isSafePointerAdt ty && Array.all (_ == TypeValue) ptr.typeArgs
+      TypeStructValue _ _ -> true
       _ -> false
   case matchToCharArray arrArg of
     Just sArg ->
@@ -478,16 +507,14 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
         c2Name = "c2_fl_" <> suffix
         has2Name = "has2_fl_" <> suffix
         szName = "sz_fl_" <> suffix
-        accTy = rInit.exprType
+        accTy = initTy
         Tuple accIdent accLvl = accParam
         Tuple elemIdent elemLvl = elemParam
         bodyBound =
           Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
             (Map.insert (localId elemIdent elemLvl) { name: vName, goType: TypeString } context.bound)
         bodyCtx = (childContext (context { bound = bodyBound }) seedExprTy)
-          { mbExpectedGoType = case accTy of
-              TypeStructPointer _ -> Just accTy
-              _ -> Nothing
+          { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
           }
         rBody = translate bodyCtx (rS.nextId + 1) cbBody
         compatibleAcc =
@@ -510,7 +537,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             <> [ GoMutate resGoName nextAccExpr ]
           iifeBodyStmts =
             [ GoAssign sVar sStr
-            , GoAssign resGoName rInit.expr
+            , GoAssign resGoName initExpr
             , GoForRange ("_i := 0; _i < len(" <> sVar <> ");")
                 [ rawGo ("var " <> vName <> " string")
                 , rawGo ("var " <> c2Name <> " string")
@@ -559,7 +586,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
           source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
           elemType = source.elementType
           inputType = fromMaybe elemType requestedElement
-          accTy = rInit.exprType
+          accTy = initTy
           needsElemCoerce = elemType /= inputType
           elemBindName = if needsElemCoerce then elemVar else vName
           Tuple accIdent accLvl = accParam
@@ -568,9 +595,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
               (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
           bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
-            { mbExpectedGoType = case accTy of
-                TypeStructPointer _ -> Just accTy
-                _ -> Nothing
+            { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
             }
           rBody = translate bodyCtx (rArr.nextId + 1) cbBody
           compatibleAcc =
@@ -602,7 +627,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
               iifeBodyStmts =
                 [ GoAssign arrValName rArr.expr
                 , GoMutate "_" (GoVar arrValName)
-                , GoAssign resGoName rInit.expr
+                , GoAssign resGoName initExpr
                 , source.assignment
                 , GoForRange (idxName <> " := len(" <> source.target <> ") - 1; " <> idxName <> " >= 0; " <> idxName <> "--") loopStmts
                 ]
@@ -643,13 +668,16 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
               Map.insert (localId idxIdent idxLvl) { name: idxName, goType: TypeInt64 }
                 (Map.insert (localId valIdent valLvl) { name: inBindName, goType: inputType } context.bound)
             rMap = translate (childContext (context { bound = mapBound }) Nothing) (rArr.nextId + 1) mwi.mBody
-            accTy = rInit.exprType
+            accTy = initTy
             Tuple accIdent accLvl = accParam
             Tuple elemIdent elemLvl = elemParam
             bodyBound =
               Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
                 (Map.insert (localId elemIdent elemLvl) { name: mappedVar, goType: rMap.exprType } context.bound)
-            rBody = translate (childContext (context { bound = bodyBound }) Nothing) rMap.nextId cbBody
+            bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
+              { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
+              }
+            rBody = translate bodyCtx rMap.nextId cbBody
             compatibleAcc =
               accTy == rBody.exprType
               || accTy == TypeValue
@@ -684,7 +712,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
                 iifeBodyStmts =
                   [ GoAssign arrValName rArr.expr
                   , GoMutate "_" (GoVar arrValName)
-                  , GoAssign resGoName rInit.expr
+                  , GoAssign resGoName initExpr
                   , source.assignment
                   , GoForRange (irawName <> ", " <> rawVName <> " := range " <> source.target) loopStmts
                   ]
@@ -715,7 +743,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
             elemType = source.elementType
             inputType = fromMaybe elemType requestedElement
-            accTy = rInit.exprType
+            accTy = initTy
             needsElemCoerce = elemType /= inputType
             elemBindName = if needsElemCoerce then elemVar else vName
             Tuple accIdent accLvl = accParam
@@ -726,9 +754,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
               Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
                 (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
             bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
-              { mbExpectedGoType = case accTy of
-                  TypeStructPointer _ -> Just accTy
-                  _ -> Nothing
+              { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
               }
             rBody = translate bodyCtx (rArr.nextId + 1) cbBody
             compatibleAcc =
@@ -757,7 +783,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
                 iifeBodyStmts =
                   [ GoAssign arrValName rArr.expr
                   , GoMutate "_" (GoVar arrValName)
-                  , GoAssign resGoName rInit.expr
+                  , GoAssign resGoName initExpr
                   , source.assignment
                   , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
                   ]
@@ -1082,3 +1108,36 @@ normalizeFreshIntArrayRoundtrip suffix expr = case expr of
     in
       GoIIFE sourceName source body
   _ -> expr
+
+lookupPointerAdtInfo :: PointerAdtPaths -> String -> Maybe { ctorName :: String, arity :: Int, sharedPairs :: Array (Array ExprType) }
+lookupPointerAdtInfo ptrPaths fullName = case Map.lookup fullName ptrPaths of
+  Just info -> Just info
+  Nothing -> Map.lookup (fullName <> "$Dict") ptrPaths
+
+isWholePointerAdt :: PointerAdtPaths -> StructPointer -> Boolean
+isWholePointerAdt ptrPaths ptr = case lookupPointerAdtInfo ptrPaths ptr.fullName of
+  Just info ->
+    String.stripSuffix (Pattern ("_" <> info.ctorName)) ptr.structName /= Nothing
+      || ptr.structName == ("Constructor_" <> info.ctorName)
+  Nothing -> false
+
+isNullaryPointerAdtSeed
+  :: PointerAdtPaths
+  -> Map.Map String { vars :: Array String, fields :: Array ExprType }
+  -> String
+  -> StructPointer
+  -> TcoExpr
+  -> Boolean
+isNullaryPointerAdtSeed ptrPaths ctorTypes modNameStr ptr seedExpr = case lookupPointerAdtInfo ptrPaths ptr.fullName of
+  Just info -> case unwrapTcoExpr seedExpr of
+    CtorSaturated _ _ _ (Ident ctorName) [] -> ctorName /= info.ctorName
+    Var (Qualified mbMod (Ident ctorName)) | ctorName /= info.ctorName ->
+      let
+        modKey = case mbMod of
+          Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
+          Nothing -> modNameStr
+      in case Map.lookup (modKey <> "." <> ctorName) ctorTypes of
+        Just ctorInfo -> Array.null ctorInfo.fields
+        Nothing -> false
+    _ -> false
+  Nothing -> false

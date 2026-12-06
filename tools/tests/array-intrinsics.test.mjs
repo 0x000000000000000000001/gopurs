@@ -12,7 +12,7 @@ import * as Ref from '../../output/Effect.Ref/index.js';
 import { Curried, Uncurried, recognize, emitCurried, emitUncurried } from '../../output/Gopurs.ArrayIntrinsics/index.js';
 import { StmtEmpty, flattenStmts } from '../../output/Gopurs.ExprContext/index.js';
 import * as Go from '../../output/Gopurs.GoAst/index.js';
-import { LocalReference } from '../../output/Gopurs.GoSymbol/index.js';
+import { LocalReference, generated } from '../../output/Gopurs.GoSymbol/index.js';
 import { boxGoExpr } from '../../output/Gopurs.GoConversions/index.js';
 import { printGoExpr } from '../../output/Gopurs.Printer/index.js';
 import { runtimeGoCode } from '../../output/Gopurs.Runtime.Source/index.js';
@@ -175,4 +175,97 @@ func main() {
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /callback order and fresh arrays: ok/);
+});
+
+test('inline foldr/foldl boxes multi-ctor sum seeds instead of coercing to one variant, while unboxing whole pointer ADTs', () => {
+    const parseStateTy = new C.ADT('Probe.ParseState', ['Probe', 'ParseState'], []);
+    const tnilPtr = Go.structPointer({
+        baseStructName: 'Data_Probe_TNil',
+        fullName: 'Probe.TNil',
+        structName: 'Constructor_Probe_TNil',
+        symbol: new LocalReference('Constructor_Probe_TNil'),
+    })([]);
+    const listTy = new C.ADT('Data.List.Types.List', ['Data', 'List', 'Types', 'List'], [C.Int.value]);
+    const consPtr = Go.structPointer({
+        baseStructName: 'Data_Data_List_Types_Cons',
+        fullName: 'Data.List.Types.List',
+        structName: 'Constructor_Data_List_Types_Cons',
+        symbol: generated('Data_List_Types')('Constructor_Data_List_Types_Cons'),
+    })([Go.TypeInt64.value]);
+    const listPtrPaths = insert(ordString)('Data.List.Types.List')({
+        ctorName: 'Cons',
+        arity: 1,
+        sharedPairs: [],
+    })(emptyMap);
+    const listCtorTypes = insert(ordString)('Data_List_Types.Nil')({ vars: ['a'], fields: [] })(emptyMap);
+    const mkLambda = (p1, p2, body) => new TcoExpr(null, new S.UncurriedAbs([
+        { value0: new Just(p1), value1: 1 },
+        { value0: new Just(p2), value1: 2 },
+    ], body));
+
+    for (const [intrinsicName, fnArgs] of [
+        ['foldrArray', [C.String.value, parseStateTy]],
+        ['foldlArray', [parseStateTy, C.String.value]],
+    ]) {
+        const cbBody = new TcoExpr(null, new S.Lit(new C.LitInt(0)));
+        const cb = typed(new C.Func(fnArgs, parseStateTy), mkLambda('p1', 'p2', cbBody));
+        const seed = typed(parseStateTy, new TcoExpr(null, new S.CtorSaturated(
+            new C.Qualified(new Just('Probe'), 'TNil'),
+            C.SumType.value,
+            'TNil',
+            'TNil',
+            [],
+        )));
+        const arr = typed(new C.Array(C.String.value), ref('Probe', 'tokens'));
+        const observedBodyExpected = [];
+        const translate = innerCtx => nextId => expr => {
+            if (expr === seed) {
+                return { stmts: StmtEmpty.value, expr: Go.rawGo('&Constructor_Probe_TNil{1, 0}'), exprType: tnilPtr, nextId };
+            }
+            if (expr === arr) {
+                return { stmts: StmtEmpty.value, expr: Go.rawGo('tokens'), exprType: new Go.TypeNativeArray(Go.TypeString.value), nextId };
+            }
+            if (expr === cbBody) {
+                observedBodyExpected.push(innerCtx.mbExpectedGoType);
+                return { stmts: StmtEmpty.value, expr: Go.rawGo('nextState'), exprType: Go.TypeValue.value, nextId };
+            }
+            throw new Error('unexpected expr in multi-ctor fold test');
+        };
+        const res = emitUncurried(translate)(context())(10)([cb, seed, arr])(select(Uncurried.value, intrinsicName, 3));
+        const rendered = [...flattenStmts(res.stmts), res.expr].map(printGoExpr).join('\n');
+        assert.deepEqual(res.exprType, Go.TypeValue.value, `${intrinsicName} must keep multi-ctor sum accumulator boxed`);
+        assert.deepEqual(observedBodyExpected, [Nothing.value], `${intrinsicName} must not propagate single-variant mbExpectedGoType`);
+        assert.doesNotMatch(rendered, /CoerceToStruct\[Constructor_Probe_TNil\]/);
+    }
+
+    // Whole pointer ADT (List Int) stays unboxed as *Constructor_Data_List_Types_Cons[int64].
+    const listCtx = {
+        ...context(),
+        metadata: withReboxFields({
+            pointerAdtPaths: listPtrPaths, pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap,
+            enumAdts: emptySet, enumCtors: emptySet, elidedCtors: emptySet, ctorTypes: listCtorTypes,
+            classDeclsFields: emptyMap, globalTypes: emptyMap, globalFunctions: emptyMap,
+        }),
+    };
+    const listBody = new TcoExpr(null, new S.Lit(new C.LitInt(0)));
+    const listCb = typed(new C.Func([C.Int.value, listTy], listTy), mkLambda('elem', 'acc', listBody));
+    const nilSeed = typed(listTy, ref('Data.List.Types', 'Nil'));
+    const intArr = typed(new C.Array(C.Int.value), ref('Probe', 'nums'));
+    const listBodyExpected = [];
+    const listTranslate = innerCtx => nextId => expr => {
+        if (expr === nilSeed) {
+            return { stmts: StmtEmpty.value, expr: Go.rawGo('Get_Data_List_Types_Nil()'), exprType: Go.TypeValue.value, nextId };
+        }
+        if (expr === intArr) {
+            return { stmts: StmtEmpty.value, expr: Go.rawGo('nums'), exprType: new Go.TypeNativeArray(Go.TypeInt64.value), nextId };
+        }
+        if (expr === listBody) {
+            listBodyExpected.push(innerCtx.mbExpectedGoType);
+            return { stmts: StmtEmpty.value, expr: Go.rawGo('&Constructor_Data_List_Types_Cons[int64]{1, elem, acc}'), exprType: consPtr, nextId };
+        }
+        throw new Error('unexpected expr in pointer-ADT foldr test');
+    };
+    const listRes = emitUncurried(listTranslate)(listCtx)(20)([listCb, nilSeed, intArr])(select(Uncurried.value, 'foldrArray', 3));
+    assert.deepEqual(listRes.exprType, consPtr);
+    assert.deepEqual(listBodyExpected, [new Just(consPtr)]);
 });
