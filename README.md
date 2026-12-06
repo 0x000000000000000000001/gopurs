@@ -185,12 +185,29 @@ import (
 
 func Greet(name string) string { return "Hello from " + name }
 
-func LogLine(msg string) { fmt.Println(msg) } // runs lazily when Effect executes
+func LogLine(msg string) { fmt.Println(msg) } // gopurs wraps this as a lazy Effect automatically
 
 func FetchImpl(ctx context.Context, url string) (string, error) {
     if url == "" { return "", errors.New("empty url") }
+    // e.g. req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
     return "ok", nil // runs in a goroutine; Aff cancellation cancels ctx
 }
+```
+
+Compare with the JavaScript FFI equivalent:
+
+```js
+// src/Greet.js
+export const greet = name => "Hello from " + name;
+
+export const logLine = msg => () => { console.log(msg); };
+
+export const fetchImpl = url => (onError, onSuccess) => {
+    const ac = new AbortController();
+    if (!url) onError(new Error("empty url"));
+    else onSuccess("ok"); // e.g. fetch(url, { signal: ac.signal }).then(r => r.text()).then(onSuccess, onError)
+    return (_err, _onCancelErr, onCancelOk) => { ac.abort(); onCancelOk(); };
+};
 ```
 
 `gopurs` generates the typed bridge automatically: pure calls stay unboxed, `Effect` runs lazily (no `func()` thunk), `(T, error)` maps to `EffectFnAff` (lifted into `Aff` via `fromEffectFnAff`), and an optional leading `context.Context` wires directly into `Aff` cancellation. Your `.go` file remains standard Go you can test with `go test`. See the [Go FFI guide](docs/ffi-idiomatic.md) and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md).
