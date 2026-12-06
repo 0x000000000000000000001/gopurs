@@ -764,7 +764,7 @@
       },
       "mu": {
         "git": "https://github.com/0x000000000000000000001/mu.git",
-        "ref": "462b6a14210344e310354cb4e5c9e0c745190f26"
+        "ref": "501355c636fcbdde5065417f8fc7f6d10651de00"
       },
       "st": {
         "git": "https://github.com/0x000000000000000000001/gopurs-st.git",
@@ -1381,7 +1381,7 @@
     "mu": {
       "type": "git",
       "url": "https://github.com/0x000000000000000000001/mu.git",
-      "rev": "462b6a14210344e310354cb4e5c9e0c745190f26",
+      "rev": "501355c636fcbdde5065417f8fc7f6d10651de00",
       "dependencies": [
         "arrays",
         "effect",

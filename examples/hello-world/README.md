@@ -3,7 +3,7 @@
 **One PureScript module. Zero custom Go files. Native Go executable.**
 
 This minimal example prints a greeting and computes `2 + 2` in pure PureScript
-using only the standard `prelude`, `effect` and `console` library ports — no
+using only the standard `prelude`, `effect` and `console` library ports, with no
 application `.go` FFI code required.
 
 Want to call your own Go functions from PureScript? See
@@ -28,7 +28,7 @@ Hello from gopurs
 ```
 
 To recompile directly from PureScript with the standalone `gopurs` binary (no
-Node.js, `purs` fork, or Spago needed — assuming `gopurs-prelude`,
+Node.js, `purs` fork, or Spago needed, assuming `gopurs-prelude`,
 `gopurs-effect`, and `gopurs-console` are cloned next to `gopurs`):
 
 ```sh

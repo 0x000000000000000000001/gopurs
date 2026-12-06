@@ -6,11 +6,11 @@ Create a task, tick it off, restart the server: your data is still there.
 This example takes a PureScript application all the way to a native Go
 executable, with a JSON API you can explore from your terminal.
 
-- **PureScript application code** — routing, validation, JSON and database queries.
-- **SQLite persistence** — a local database file, parameterized SQL and no database server to set up.
-- **Typed Go FFI** — request/response records and callbacks connect PureScript to Go's `net/http`.
-- **Argonaut JSON** — decode request bodies into typed records and encode responses.
-- **Graceful shutdown** — finish application callbacks before closing the database, including on Aff cancellation.
+- **PureScript application code**: routing, validation, JSON and database queries.
+- **SQLite persistence**: a local database file, parameterized SQL and no database server to set up.
+- **Typed Go FFI**: request/response records and callbacks connect PureScript to Go's `net/http`.
+- **Argonaut JSON**: decode request bodies into typed records and encode responses.
+- **Graceful shutdown**: finish application callbacks before closing the database, including on Aff cancellation.
 
 [Build and run](#build-and-run) · [Try the API](#try-the-api) ·
 [Read the code](#read-the-code) · [Configuration](#configuration) · [Tests](#verify)
@@ -134,7 +134,7 @@ when the JSON is consumed by JavaScript clients.
 curl -sS "$API/tasks"
 ```
 
-**200 OK** — tasks are ordered by ID.
+**200 OK**: tasks are ordered by ID.
 
 ```json
 [
@@ -178,7 +178,7 @@ It is still there, still completed.
 curl -i -X DELETE "$API/tasks/$TASK_ID"
 ```
 
-**204 No Content** — an empty response body. Fetching the deleted task returns
+**204 No Content**: an empty response body. Fetching the deleted task returns
 **404 Not Found**:
 
 ```json
@@ -189,12 +189,12 @@ curl -i -X DELETE "$API/tasks/$TASK_ID"
 
 | Method | Path | Request body | Success |
 | --- | --- | --- | --- |
-| `GET` | `/health` | — | `200` · `{"status":"ok"}` |
-| `GET` | `/tasks` | — | `200` · array of tasks |
+| `GET` | `/health` | - | `200` · `{"status":"ok"}` |
+| `GET` | `/tasks` | - | `200` · array of tasks |
 | `POST` | `/tasks` | `{"title":"..."}` | `201` · created task |
-| `GET` | `/tasks/:id` | — | `200` · task |
+| `GET` | `/tasks/:id` | - | `200` · task |
 | `PATCH` | `/tasks/:id` | `{"completed":true}` | `200` · updated task |
-| `DELETE` | `/tasks/:id` | — | `204` · no body |
+| `DELETE` | `/tasks/:id` | - | `204` · no body |
 
 ### Validation and errors
 

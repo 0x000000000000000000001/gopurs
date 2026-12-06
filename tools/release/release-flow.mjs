@@ -508,6 +508,17 @@ function dryRunGitSigning(root) {
     execText("git", ["init", "-q"], { cwd: probeDir });
     execText("git", ["config", "user.name", name], { cwd: probeDir });
     execText("git", ["config", "user.email", email], { cwd: probeDir });
+    for (const key of [
+      "user.signingkey",
+      "gpg.format",
+      "gpg.program",
+      "gpg.ssh.program",
+      "gpg.ssh.allowedsignersfile",
+      "gpg.ssh.defaultkeycommand",
+    ]) {
+      const value = execText("git", ["config", "--get", key], { cwd: root, allowFailure: true }).stdout;
+      if (value) execText("git", ["config", key, value], { cwd: probeDir });
+    }
     execText("git", ["commit", "--allow-empty", "--no-gpg-sign", "-q", "-m", "signing probe"], { cwd: probeDir });
     execText("git", ["tag", "-s", "release-sign-probe", "-m", "gopurs signing probe"], { cwd: probeDir });
     const verified = execText("git", ["verify-tag", "release-sign-probe"], { cwd: probeDir, allowFailure: true });

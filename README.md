@@ -23,17 +23,6 @@
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
-## Why gopurs?
-
-Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction — weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
-
-- **Near-C runtime speed**: `11×` faster than `purs` JS and on par with hand-written C (`-O3`).
-- **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
-- **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
-- **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly — no runtime boilerplate.
-- **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
-- **Thoroughly tested (public beta, `v1.1.2`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 215+ Node unit/contract/e2e suites plus Go `-race` suites, 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)).
-
 ## Quick start
 
 Install `gopurs`:
@@ -49,7 +38,7 @@ gopurs init hello && cd hello
 gopurs --main Main -o hello && ./hello
 ```
 
-Or in an existing [Spago](https://github.com/purescript/spago) project (after `spago fetch` populates `.spago/` and `spago.lock`, or using local `path:` overrides — note that libraries using JavaScript FFI such as `prelude`, `console`, or `arrays` need their `gopurs-*` Go port in `workspace.extraPackages`; see the [Migration guide](docs/migration.md#from-a-javascript-project)):
+Or in an existing [Spago](https://github.com/purescript/spago) project (after `spago fetch` populates `.spago/` and `spago.lock`, or using local `path:` overrides; note that libraries using JavaScript FFI such as `prelude`, `console`, or `arrays` need their `gopurs-*` Go port in `workspace.extraPackages`; see the [Migration guide](docs/migration.md#from-a-javascript-project)):
 
 ```bash
 gopurs --main Main -o app && ./app       # Release build (default)
@@ -122,7 +111,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Compilation
 
-**Near-[Iris](https://github.com/purefunctor/purescript-iris) speed — faster end-to-end than `purs → JS` as you know it, in both `--dev` (opt-in) and release. (Even with its additional AOT compilation steps, compared to JIT JS backends.)**
+**Near-[Iris](https://github.com/purefunctor/purescript-iris) speed: faster end-to-end than `purs → JS` as you know it, in both `--dev` (opt-in) and release. (Even with its additional AOT compilation steps, compared to JIT JS backends.)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg">
@@ -154,9 +143,20 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
 
+## Why gopurs?
+
+Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction: weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
+
+- **Near-C runtime speed**: `11×` faster than `purs` JS and on par with hand-written C (`-O3`).
+- **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
+- **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
+- **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
+- **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
+- **Thoroughly tested (public beta, `v1.1.2`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 215+ Node unit/contract/e2e suites plus Go `-race` suites, 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)).
+
 ## Idiomatic Go FFI
 
-Implement a PureScript `foreign import` with an ordinary Go function in a `.go` file beside your `.purs` module — capitalize the foreign name and write plain Go with **zero `gopurs_runtime` imports**:
+Implement a PureScript `foreign import` with an ordinary Go function in a `.go` file beside your `.purs` module. Capitalize the foreign name and write plain Go with **zero `gopurs_runtime` imports**:
 
 ```purescript
 -- src/Greet.purs
@@ -181,7 +181,7 @@ func Fetch(ctx context.Context, url string) (string, error) {
 }
 ```
 
-`gopurs` generates the typed bridge automatically — pure calls stay unboxed, `Effect` runs lazily, `(T, error)` maps to `EffectFnAff`, and an optional leading `context.Context` wires directly into `Aff` cancellation. Your `.go` file remains standard Go you can test with `go test`. See the [Go FFI guide](docs/ffi-idiomatic.md) and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md).
+`gopurs` generates the typed bridge automatically: pure calls stay unboxed, `Effect` runs lazily, `(T, error)` maps to `EffectFnAff`, and an optional leading `context.Context` wires directly into `Aff` cancellation. Your `.go` file remains standard Go you can test with `go test`. See the [Go FFI guide](docs/ffi-idiomatic.md) and [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md).
 
 ## Guides
 

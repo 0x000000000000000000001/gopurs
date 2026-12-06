@@ -1,6 +1,6 @@
 # 🔌 Hello FFI (PureScript + ordinary Go FFI)
 
-**PureScript calls ordinary Go functions — no runtime imports, no `console` port needed.**
+**PureScript calls ordinary Go functions: no runtime imports, no `console` port needed.**
 
 This minimal example prints the same output as [Hello World](../hello-world/README.md)
 (`Hello from gopurs` and `2 + 2 = 4`), but implements string formatting, `2 + 2`
@@ -25,7 +25,7 @@ Hello from gopurs
 ```
 
 To recompile directly from PureScript with the standalone `gopurs` binary (no
-Node.js, `purs` fork, or Spago needed — assuming `gopurs-prelude` and
+Node.js, `purs` fork, or Spago needed, assuming `gopurs-prelude` and
 `gopurs-effect` are cloned next to `gopurs`):
 
 ```sh
