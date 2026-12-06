@@ -181,8 +181,9 @@ package greet
 
 import (
     "context"
-    "errors"
     "fmt"
+    "io"
+    "net/http"
 )
 
 func Greet(name string) string { return "Hello from " + name }
@@ -190,11 +191,15 @@ func Greet(name string) string { return "Hello from " + name }
 func LogLine(msg string) { fmt.Println(msg) } // gopurs wraps this as a lazy Effect automatically
 
 func FetchImpl(ctx context.Context, url string) (string, error) {
-    if url == "" { return "", errors.New("empty url") }
-    // Pass ctx to Go APIs (e.g. http.NewRequestWithContext(ctx, "GET", url, nil), db.QueryContext).
-    // If Aff cancels the fiber (timeout, race, killFiber), ctx is canceled and the
-    // in-flight HTTP request or query aborts automatically, with no manual canceler.
-    return "ok", nil // runs in a goroutine
+    // Runs in a goroutine; if Aff cancels the fiber, ctx is canceled and the
+    // in-flight HTTP request aborts automatically (via its internal <-ctx.Done()).
+    req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+    if err != nil { return "", err }
+    resp, err := http.DefaultClient.Do(req)
+    if err != nil { return "", err }
+    defer resp.Body.Close()
+    body, err := io.ReadAll(resp.Body)
+    return string(body), err
 }
 ```
 
@@ -208,8 +213,9 @@ export const logLine = msg => () => { console.log(msg); };
 
 export const fetchImpl = url => (onError, onSuccess) => {
     const ac = new AbortController();
-    if (!url) onError(new Error("empty url"));
-    else onSuccess("ok"); // e.g. fetch(url, { signal: ac.signal }).then(r => r.text()).then(onSuccess, onError)
+    fetch(url, { signal: ac.signal })
+        .then(res => res.text())
+        .then(onSuccess, onError);
     return (_err, _onCancelErr, onCancelOk) => { ac.abort(); onCancelOk(); };
 };
 ```
