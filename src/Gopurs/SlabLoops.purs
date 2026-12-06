@@ -1,5 +1,6 @@
 module Gopurs.SlabLoops
   ( optimize
+  , optimizeRecursive
   , hasContinue
   ) where
 
@@ -12,19 +13,24 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), snd)
-import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, structTypeName)
+import Data.Traversable (traverse)
+import Data.Tuple (Tuple(..), fst, snd)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, structTypeName)
+import Gopurs.GoSymbol (GoReference(..), GoSymbol, generated)
 
 -- General geometric slab allocation for pointer ADT constructors allocated inside
--- TCO `GoFor` loops (e.g. Cons cells, Tree nodes, AST builders).
+-- TCO `GoFor` loops and non-TCO self-recursive functions (e.g. Cons cells, Tree
+-- nodes, AST builders, Endo workers).
 -- Amortizes Go `runtime.newobject` calls by up to 1024x and lays out nodes
 -- contiguously for linear cache-line traversal while preserving identical
 -- `*Constructor_...` pointer identity, Rc=1, and GC semantics.
 
 type SlabState =
   { slabs :: Map String Int
+  , slabTypes :: Array String
   , decls :: Array GoExpr
   , nextPtr :: Int
+  , pointerMode :: Boolean
   }
 
 optimize :: GoExpr -> GoExpr
@@ -52,13 +58,259 @@ optimizeFor label stmts =
     GoFor label stmts
   else
     let
-      initial = { slabs: Map.empty, decls: [], nextPtr: 0 }
+      initial = { slabs: Map.empty, slabTypes: [], decls: [], nextPtr: 0, pointerMode: false }
       res = rewriteStmts initial stmts
     in
       if Array.null res.state.decls then
         GoFor label stmts
       else
         GoBlock (res.state.decls <> [ GoFor label res.stmts ])
+
+-- | General geometric slab allocation for non-TCO self-recursive functions.
+-- | When a self-recursive `GoFunctionDecl` allocates 1..3 pointer ADT types
+-- | outside escaping closures and never uses its own symbol as a first-class
+-- | value or inside an escaping closure, splits out `<worker>___gopurs_rslab`
+-- | taking a single stack-allocated slab state pointer `__rslab *struct{...}`
+-- | and leaves `<worker>` as a thin wrapper. Small/single-node calls pay only
+-- | `new(T)` (zero slab over-allocation) because every slab starts at cap = 1.
+optimizeRecursive
+  :: String
+  -> String
+  -> String
+  -> Array (Tuple String GoType)
+  -> GoType
+  -> GoExpr
+  -> Maybe (Array GoDecl)
+optimizeRecursive modNameStr workerName rslabName params resultType body
+  | Array.any (\(Tuple p _) -> p == "__rslab") params = Nothing
+  | hasAnyLoop body = Nothing
+  | otherwise = do
+      let arity = Array.length params
+      let rslabSym = generated modNameStr rslabName
+      rewrittenCalls <- rewriteDirectSelfCalls workerName arity rslabSym body
+      if rewrittenCalls.count < 1 then
+        Nothing
+      else
+        let
+          initial = { slabs: Map.empty, slabTypes: [], decls: [], nextPtr: 0, pointerMode: true }
+          bodyStmts = case rewrittenCalls.expr of
+            GoBlock stmts -> stmts
+            other -> [ other ]
+          res = rewriteStmts initial bodyStmts
+          slabCount = Array.length res.state.slabTypes
+        in
+          if slabCount < 1 || slabCount > 3 then
+            Nothing
+          else
+            let
+              structFields = String.joinWith "; "
+                (Array.mapWithIndex
+                  (\i t -> "s" <> show i <> " []" <> t <> "; i" <> show i <> " int; c" <> show i <> " int")
+                  res.state.slabTypes)
+              structInit = String.joinWith ", "
+                (Array.mapWithIndex (\i _ -> "c" <> show i <> ": 1") res.state.slabTypes)
+              structTypeStr = "struct{ " <> structFields <> " }"
+              rslabParamTy = TypeInterface ("*" <> structTypeStr)
+              rslabParams = Array.snoc params (Tuple "__rslab" rslabParamTy)
+              rslabDecl = GoFunctionDecl
+                { name: rslabSym
+                , params: rslabParams
+                , result: resultType
+                , body: GoBlock res.stmts
+                }
+              wrapperParams = Array.mapWithIndex
+                (\i (Tuple p ty) -> Tuple (if p == "_" then "__rslab_arg_" <> show i else p) ty)
+                params
+              wrapperArgs = map (GoVar <<< fst) wrapperParams <> [ rawGo "&__rslab" ]
+              wrapperBody = GoBlock
+                [ rawGo ("__rslab := " <> structTypeStr <> "{" <> structInit <> "}")
+                , GoReturn (GoCall (GoRef (SymbolReference rslabSym)) wrapperArgs)
+                ]
+              wrapperDecl = GoFunctionDecl
+                { name: generated modNameStr workerName
+                , params: wrapperParams
+                , result: resultType
+                , body: wrapperBody
+                }
+            in
+              Just [ rslabDecl, wrapperDecl ]
+
+hasAnyLoop :: GoExpr -> Boolean
+hasAnyLoop = case _ of
+  GoFor _ _ -> true
+  GoBlock stmts -> Array.any hasAnyLoop stmts
+  GoIfElse _ y n -> Array.any hasAnyLoop y || Array.any hasAnyLoop n
+  GoForRange _ inner -> Array.any hasAnyLoop inner
+  _ -> false
+
+-- Rewrite every synchronous direct self-call `workerName(a1..ak)` into
+-- `rslabSym(a1..ak, __rslab)`. Rejects (`Nothing`) if `workerName` escapes
+-- as a value, appears in raw code, or is called inside a non-synchronous closure.
+rewriteDirectSelfCalls :: String -> Int -> GoSymbol -> GoExpr -> Maybe { expr :: GoExpr, count :: Int }
+rewriteDirectSelfCalls workerName arity rslabSym = go false
+  where
+  workerPattern = Pattern workerName
+
+  goMany inClosure exprs = do
+    results <- traverse (go inClosure) exprs
+    Just
+      { exprs: map _.expr results
+      , count: foldl (\c r -> c + r.count) 0 results
+      }
+
+  goProps inClosure props = do
+    results <- traverse (\(Tuple k v) -> (\r -> Tuple (Tuple k r.expr) r.count) <$> go inClosure v) props
+    Just
+      { props: map fst results
+      , count: foldl (\c (Tuple _ n) -> c + n) 0 results
+      }
+
+  go inClosure = case _ of
+    GoVar v ->
+      if v == workerName then Nothing else Just { expr: GoVar v, count: 0 }
+    GoRef ref -> case ref of
+      SymbolReference sym | sym.name == workerName -> Nothing
+      LocalReference v | v == workerName -> Nothing
+      _ -> Just { expr: GoRef ref, count: 0 }
+    GoRaw code ->
+      if String.contains workerPattern code.text then Nothing
+      else Just { expr: GoRaw code, count: 0 }
+    GoCall (GoRef (SymbolReference sym)) args | sym.name == workerName ->
+      if inClosure || Array.length args /= arity then
+        Nothing
+      else do
+        rArgs <- goMany inClosure args
+        Just
+          { expr: GoCall (GoRef (SymbolReference rslabSym)) (Array.snoc rArgs.exprs (GoVar "__rslab"))
+          , count: rArgs.count + 1
+          }
+    GoCall (GoFuncBlock [] body retType) [] -> do
+      rBody <- goMany inClosure body
+      Just { expr: GoCall (GoFuncBlock [] rBody.exprs retType) [], count: rBody.count }
+    GoCall (GoFuncLit [] body retExpr retType) [] -> do
+      rBody <- goMany inClosure body
+      rRet <- go inClosure retExpr
+      Just { expr: GoCall (GoFuncLit [] rBody.exprs rRet.expr retType) [], count: rBody.count + rRet.count }
+    GoFuncBlock ps body retType -> do
+      rBody <- goMany true body
+      Just { expr: GoFuncBlock ps rBody.exprs retType, count: rBody.count }
+    GoFuncLit ps body retExpr retType -> do
+      rBody <- goMany true body
+      rRet <- go true retExpr
+      Just { expr: GoFuncLit ps rBody.exprs rRet.expr retType, count: rBody.count + rRet.count }
+    GoCall fn args -> do
+      rFn <- go inClosure fn
+      rArgs <- goMany inClosure args
+      Just { expr: GoCall rFn.expr rArgs.exprs, count: rFn.count + rArgs.count }
+    GoTypeApply fn tys -> do
+      rFn <- go inClosure fn
+      Just { expr: GoTypeApply rFn.expr tys, count: rFn.count }
+    GoSelector e f -> do
+      r <- go inClosure e
+      Just { expr: GoSelector r.expr f, count: r.count }
+    GoBlock stmts -> do
+      r <- goMany inClosure stmts
+      Just { expr: GoBlock r.exprs, count: r.count }
+    GoReturn e -> do
+      r <- go inClosure e
+      Just { expr: GoReturn r.expr, count: r.count }
+    GoAssign k e -> do
+      r <- go inClosure e
+      Just { expr: GoAssign k r.expr, count: r.count }
+    GoMutate k e -> do
+      r <- go inClosure e
+      Just { expr: GoMutate k r.expr, count: r.count }
+    GoIfElse c y n -> do
+      rc <- go inClosure c
+      ry <- goMany inClosure y
+      rn <- goMany inClosure n
+      Just { expr: GoIfElse rc.expr ry.exprs rn.exprs, count: rc.count + ry.count + rn.count }
+    GoForRange h inner -> do
+      r <- goMany inClosure inner
+      Just { expr: GoForRange h r.exprs, count: r.count }
+    GoConstructor tag sym tys args -> do
+      r <- goMany inClosure args
+      Just { expr: GoConstructor tag sym tys r.exprs, count: r.count }
+    GoConstructorDict tag args -> do
+      r <- goMany inClosure args
+      Just { expr: GoConstructorDict tag r.exprs, count: r.count }
+    GoConstructorAccess e sym tys i b -> do
+      r <- go inClosure e
+      Just { expr: GoConstructorAccess r.expr sym tys i b, count: r.count }
+    GoBoxStructPointer h e -> do
+      r <- go inClosure e
+      Just { expr: GoBoxStructPointer h r.expr, count: r.count }
+    GoBoxIntArray e -> do
+      r <- go inClosure e
+      Just { expr: GoBoxIntArray r.expr, count: r.count }
+    GoUnboxIntArray e -> do
+      r <- go inClosure e
+      Just { expr: GoUnboxIntArray r.expr, count: r.count }
+    GoFreshFilterArray e -> do
+      r <- go inClosure e
+      Just { expr: GoFreshFilterArray r.expr, count: r.count }
+    GoStructValue n tys args -> do
+      r <- goMany inClosure args
+      Just { expr: GoStructValue n tys r.exprs, count: r.count }
+    GoRecordDict ty props -> do
+      r <- goProps inClosure props
+      Just { expr: GoRecordDict ty r.props, count: r.count }
+    GoRecordUpdateNative ty orig props -> do
+      ro <- go inClosure orig
+      rp <- goProps inClosure props
+      Just { expr: GoRecordUpdateNative ty ro.expr rp.props, count: ro.count + rp.count }
+    GoRecordUpdateDict orig props -> do
+      ro <- go inClosure orig
+      rp <- goProps inClosure props
+      Just { expr: GoRecordUpdateDict ro.expr rp.props, count: ro.count + rp.count }
+    GoRecordUpdateStatic orig sz updates fb -> do
+      ro <- go inClosure orig
+      ru <- traverse (\(Tuple idx v) -> (\r -> Tuple (Tuple idx r.expr) r.count) <$> go inClosure v) updates
+      rf <- goProps inClosure fb
+      Just
+        { expr: GoRecordUpdateStatic ro.expr sz (map fst ru) rf.props
+        , count: ro.count + foldl (\c (Tuple _ n) -> c + n) 0 ru + rf.count
+        }
+    GoRecordAccess e f -> do
+      r <- go inClosure e
+      Just { expr: GoRecordAccess r.expr f, count: r.count }
+    GoStructAccess e f -> do
+      r <- go inClosure e
+      Just { expr: GoStructAccess r.expr f, count: r.count }
+    GoRecordFieldAccess e f -> do
+      r <- go inClosure e
+      Just { expr: GoRecordFieldAccess r.expr f, count: r.count }
+    GoRecordAccessStatic e sz idx -> do
+      r <- go inClosure e
+      Just { expr: GoRecordAccessStatic r.expr sz idx, count: r.count }
+    GoBinOp op l r -> do
+      rl <- go inClosure l
+      rr <- go inClosure r
+      Just { expr: GoBinOp op rl.expr rr.expr, count: rl.count + rr.count }
+    GoPrefixOp op e -> do
+      r <- go inClosure e
+      Just { expr: GoPrefixOp op r.expr, count: r.count }
+    GoTypeAssertion e ty -> do
+      r <- go inClosure e
+      Just { expr: GoTypeAssertion r.expr ty, count: r.count }
+    GoIndex e i -> do
+      re <- go inClosure e
+      ri <- go inClosure i
+      Just { expr: GoIndex re.expr ri.expr, count: re.count + ri.count }
+    GoIIFE k b body -> do
+      rb <- go inClosure b
+      rbody <- go inClosure body
+      Just { expr: GoIIFE k rb.expr rbody.expr, count: rb.count + rbody.count }
+    GoLetRec binds body -> do
+      rBinds <- goProps true binds
+      rBody <- go inClosure body
+      Just { expr: GoLetRec rBinds.props rBody.expr, count: rBinds.count + rBody.count }
+    GoBranch bs d -> do
+      rbs <- traverse (\(Tuple c v) -> (\rc rv -> Tuple (Tuple rc.expr rv.expr) (rc.count + rv.count)) <$> go inClosure c <*> go inClosure v) bs
+      rd <- go inClosure d
+      Just { expr: GoBranch (map fst rbs) rd.expr, count: foldl (\c (Tuple _ n) -> c + n) 0 rbs + rd.count }
+    other ->
+      Just { expr: other, count: 0 }
 
 rewriteStmts :: SlabState -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 rewriteStmts state stmts =
@@ -323,16 +575,20 @@ emitSlabAlloc state hasRc structName typeArgs args =
           initSlabVar = "__slab_" <> show idx
           initIdxVar = "__slab_idx_" <> show idx
           initCapVar = "__slab_cap_" <> show idx
-          decls =
+          decls = if state.pointerMode then [] else
             [ rawGo ("var " <> initSlabVar <> " []" <> typeStr)
             , rawGo ("var " <> initIdxVar <> " int")
             , rawGo (initCapVar <> " := 1")
             ]
         in
-          Tuple idx (state { slabs = Map.insert typeStr idx state.slabs, decls = state.decls <> decls })
-    slabVar = "__slab_" <> show slabIdx
-    idxVar = "__slab_idx_" <> show slabIdx
-    capVar = "__slab_cap_" <> show slabIdx
+          Tuple idx (state
+            { slabs = Map.insert typeStr idx state.slabs
+            , slabTypes = Array.snoc state.slabTypes typeStr
+            , decls = state.decls <> decls
+            })
+    slabVar = if state1.pointerMode then "__rslab.s" <> show slabIdx else "__slab_" <> show slabIdx
+    idxVar = if state1.pointerMode then "__rslab.i" <> show slabIdx else "__slab_idx_" <> show slabIdx
+    capVar = if state1.pointerMode then "__rslab.c" <> show slabIdx else "__slab_cap_" <> show slabIdx
     ptrVar = "__slab_ptr_" <> show state1.nextPtr
     state2 = state1 { nextPtr = state1.nextPtr + 1 }
     allocStmt = GoIfElse

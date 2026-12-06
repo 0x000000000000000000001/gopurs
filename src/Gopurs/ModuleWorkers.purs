@@ -175,9 +175,17 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
           original = wrapBody false usesLoopParams guardedFalse
           declare name workerBody = GoFunctionDecl
             { name: generated modNameStr name, params: workerParams, result: resultType, body: workerBody }
+          rslabIdent = fn.ident <> "___gopurs_rslab"
+          rslabName = "Call_" <> modNameStr <> "_" <> rslabIdent
           workers = case hot of
             Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
-            Nothing -> [ declare workerName original ]
+            Nothing ->
+              if isSelfRecursive && not hasBodyLoop && not (isJust tailAdd) && not (isReserved rslabIdent rslabName) then
+                case SlabLoops.optimizeRecursive modNameStr workerName rslabName workerParams resultType original of
+                  Just rslabDecls -> rslabDecls
+                  Nothing -> [ declare workerName original ]
+              else
+                [ declare workerName original ]
         in
           unsafePerformEffect do
             Ref.modify_ (\state -> state { declarations = state.declarations <> workers }) codegenStateRef

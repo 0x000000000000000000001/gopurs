@@ -15,6 +15,7 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Effect (Effect)
 import Effect.Ref as ERef
 import Effect.Unsafe (unsafePerformEffect)
+import Gopurs.EndoWorkers as EndoWorkers
 import Gopurs.ImmediateApplications.Scope (freshen, hasRecursion, maximumLevel, substitute)
 import Gopurs.WorkerNames as WorkerNames
 import PureScript.Backend.Optimizer.Convert (BackendModule)
@@ -51,7 +52,8 @@ optimize mod =
     stateDicts = collectLocalStateIdentityDicts mod
     simplified1 = mapBindings (simplifyBinding stateDicts) mod
     promotedTop = promoteTopLevelRec simplified1
-    inlinedHelpers = inlineSingleUseDestructuredHelpers promotedTop
+    promotedEndo = EndoWorkers.optimize promotedTop
+    inlinedHelpers = inlineSingleUseDestructuredHelpers promotedEndo
     promotedLocal = mapBindings promoteLocalLetRecBinding inlinedHelpers
     simplified2 = mapBindings (simplifyBindingUpTo stateDicts 3) promotedLocal
     prunedLocal = mapBindings pruneAlwaysCtorBinding simplified2

@@ -154,6 +154,13 @@ application translate context nextId expression =
           Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m
           Nothing -> context.modNameStr
       in case Map.lookup (modKey <> "." <> ctorName) context.metadata.ctorTypes of
+        Just ctorInfo | Array.length args == Array.length ctorInfo.fields ->
+          let
+            TcoExpr exprAn _ = expression
+            namedFields = Array.mapWithIndex (\i e -> Tuple ("value" <> show i) e) args
+            ctorExpr = TcoExpr exprAn (CtorSaturated qual SumType (ProperName ctorName) (Ident ctorName) namedFields)
+          in
+            Just (translate context nextId ctorExpr)
         Just ctorInfo | Array.length args + 1 == Array.length ctorInfo.fields ->
           let
             TcoExpr exprAn _ = expression
