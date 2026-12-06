@@ -148,7 +148,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction: weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
 
 - **Near-C runtime speed**: `11×` faster than `purs` JS and on par with hand-written C (`-O3`).
-- **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation. The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([`0.046×` vs JS on the `Parallelism` benchmark](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
+- **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) are synchronized with Go mutexes and atomics so concurrent fibers stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([`0.046×` vs JS on the `Parallelism` benchmark](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
 - **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
@@ -168,11 +168,12 @@ import Effect.Aff (Aff)
 import Effect.Aff.Compat (EffectFnAff, fromEffectFnAff)
 
 foreign import greet :: String -> String
+foreign import firstOr :: forall a. a -> Array a -> a
 foreign import logLine :: String -> Effect Unit
-foreign import fetchImpl :: String -> EffectFnAff String
+foreign import runCmdImpl :: String -> EffectFnAff String
 
-fetch :: String -> Aff String
-fetch url = fromEffectFnAff (fetchImpl url)
+runCmd :: String -> Aff String
+runCmd cmd = fromEffectFnAff (runCmdImpl cmd)
 ```
 
 ```go
@@ -182,24 +183,23 @@ package greet
 import (
     "context"
     "fmt"
-    "io"
-    "net/http"
+    "os/exec"
 )
 
 func Greet(name string) string { return "Hello from " + name }
 
+func FirstOr[T any](fallback T, xs []T) T {
+    if len(xs) == 0 { return fallback }
+    return xs[0]
+}
+
 func LogLine(msg string) { fmt.Println(msg) } // gopurs wraps this as a lazy Effect automatically
 
-func FetchImpl(ctx context.Context, url string) (string, error) {
+func RunCmdImpl(ctx context.Context, cmd string) (string, error) {
     // Runs in a goroutine; if Aff cancels the fiber, ctx is canceled and the
-    // in-flight HTTP request aborts automatically (via its internal <-ctx.Done()).
-    req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-    if err != nil { return "", err }
-    resp, err := http.DefaultClient.Do(req)
-    if err != nil { return "", err }
-    defer resp.Body.Close()
-    body, err := io.ReadAll(resp.Body)
-    return string(body), err
+    // running command is killed automatically (via its internal <-ctx.Done()).
+    out, err := exec.CommandContext(ctx, cmd).Output()
+    return string(out), err
 }
 ```
 
@@ -207,15 +207,18 @@ Compare with the JavaScript FFI equivalent for the **exact same `src/Greet.purs`
 
 ```js
 // src/Greet.js
+import { execFile } from "node:child_process";
+
 export const greet = name => "Hello from " + name;
+
+export const firstOr = fallback => xs => xs.length === 0 ? fallback : xs[0];
 
 export const logLine = msg => () => { console.log(msg); };
 
-export const fetchImpl = url => (onError, onSuccess) => {
+export const runCmdImpl = cmd => (onError, onSuccess) => {
     const ac = new AbortController();
-    fetch(url, { signal: ac.signal })
-        .then(res => res.text())
-        .then(onSuccess, onError);
+    execFile(cmd, { signal: ac.signal }, (err, out) =>
+        err ? onError(err) : onSuccess(out));
     return (_err, _onCancelErr, onCancelOk) => { ac.abort(); onCancelOk(); };
 };
 ```
@@ -223,6 +226,7 @@ export const fetchImpl = url => (onError, onSuccess) => {
 **How `gopurs` bridges the types automatically:**
 
 - **Pure functions** stay unboxed and direct.
+- **Polymorphic functions** (`forall a.`) map straight to **Go generics** (`[T any]`), with no `gopurs_runtime` import.
 - **`Effect`** runs lazily with no `func()` thunk.
 - **`EffectFnAff`** (lifted into `Aff` via `fromEffectFnAff`) runs in a **goroutine**, maps Go's `(T, error)` to `Aff`, and wires an optional leading **`context.Context`** directly into `Aff` cancellation.
 
