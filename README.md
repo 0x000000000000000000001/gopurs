@@ -161,7 +161,7 @@ Compiling PureScript to JavaScript remains essential for the web, but server, CL
 
 Implement a PureScript `foreign import` with an ordinary Go function in a `.go` file beside your `.purs` module, with **zero `gopurs_runtime` imports**.
 
-Capitalize each `foreign import` name in Go to expose it to PureScript, and leave internal Go helpers lowercase:
+Following Go's standard export convention, capitalize each `foreign import` name in Go to expose it to PureScript, and leave internal Go helpers lowercase:
 
 ```purescript
 -- src/Greet.purs
