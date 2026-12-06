@@ -18,6 +18,9 @@
 
 ---
 
+> [!NOTE]
+> **This README is not AI slop. Please read it carefully.**
+
 `gopurs` is a **self-hosted binary** embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
 [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen.
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
