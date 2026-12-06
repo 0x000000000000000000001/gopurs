@@ -19,7 +19,7 @@
 ---
 
 > [!NOTE]
-> **This README is not AI slop. Please read it carefully. 🙂**
+> **This README is handwritten.**
 
 `gopurs` is a **self-hosted binary** embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
 [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen.
