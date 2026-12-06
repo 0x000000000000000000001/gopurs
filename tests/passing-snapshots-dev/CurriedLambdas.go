@@ -276,7 +276,7 @@ end_branch_1:
 func Call_Main_makeUncurriedBoundary(count_0 int64) gopurs_runtime.Value {
 	previous_1_0 := Call_Main_repeatApply(count_0)
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func2(func(b_3 gopurs_runtime.Value, __local_var_4 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Func2(func(b_3 gopurs_runtime.Value, c_4 gopurs_runtime.Value) gopurs_runtime.Value {
 			return func() gopurs_runtime.Value {
 				__fn := previous_1_0
 				__delta := int64(1)
@@ -290,7 +290,7 @@ func Call_Main_makeUncurriedBoundary(count_0 int64) gopurs_runtime.Value {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-				}(int64(100), __local_var_4.IntVal)))
+				}(int64(100), c_4.IntVal)))
 				if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
 					if (__fn.IntVal) == (int64(0)) {
 						return __seed

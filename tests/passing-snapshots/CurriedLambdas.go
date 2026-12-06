@@ -109,8 +109,8 @@ func Get_Main_repeatApply() gopurs_runtime.Value {
 }
 
 func Get_Main_makeUncurriedBoundary() gopurs_runtime.Value {
-	return gopurs_runtime.Func4(func(count_0_box gopurs_runtime.Value, a_2_box gopurs_runtime.Value, b_3_box gopurs_runtime.Value, __local_var_4_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_makeUncurriedBoundary(count_0_box.IntVal, a_2_box.IntVal, b_3_box, __local_var_4_box)
+	return gopurs_runtime.Func4(func(count_0_box gopurs_runtime.Value, a_2_box gopurs_runtime.Value, b_3_box gopurs_runtime.Value, c_4_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_makeUncurriedBoundary(count_0_box.IntVal, a_2_box.IntVal, b_3_box, c_4_box)
 	})
 }
 
@@ -404,7 +404,7 @@ func Call_Main_repeatApply(v_6 int64, __eta_0_7 gopurs_runtime.Value, __eta_1_8 
 	return Call_Main_repeatApply__gopurs_eta_0(v_6, __eta_0_7, __eta_1_8)
 }
 
-func Call_Main_makeUncurriedBoundary(count_0 int64, a_2 int64, b_3 gopurs_runtime.Value, __local_var_4 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_makeUncurriedBoundary(count_0 int64, a_2 int64, b_3 gopurs_runtime.Value, c_4 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
@@ -415,7 +415,7 @@ func Call_Main_makeUncurriedBoundary(count_0 int64, a_2 int64, b_3 gopurs_runtim
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
 		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(100), __local_var_4.IntVal))))
+	}(int64(100), c_4.IntVal))))
 }
 
 func Call_Main_makeTypeAppBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
@@ -512,8 +512,10 @@ func Call_Main_makeEffectBoundary(count_0 int64, state_1 gopurs_runtime.Value, a
 		refWr_st_3.Mu.Lock()
 		refWr_st_3.Val = gopurs_runtime.Int(gopurs_runtime.IntAdd(__local_var_5_0.IntVal, int64(1)))
 		refWr_st_3.Mu.Unlock()
-		return gopurs_runtime.Func(func(b_7 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_7 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_3, __local_var_5_0.IntVal)), b_7.IntVal))
+		}), func(b_7 int64) int64 {
+			return gopurs_runtime.IntAdd(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_3, __local_var_5_0.IntVal)), b_7)
 		})
 	})
 }

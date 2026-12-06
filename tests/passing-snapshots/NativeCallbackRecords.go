@@ -291,6 +291,30 @@ func Get_Main_consume() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_consume__186119419() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return func() gopurs_runtime.Value {
+			_v := Call_Main_consume__186119419(callback_0_box, UnboxRec_Main_1228385150(input_1_box))
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Int(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
+	})
+}
+
+func Get_Main_consume__3591009769() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return func() gopurs_runtime.Value {
+			_v := Call_Main_consume__3591009769(callback_0_box, UnboxRec_Main_1228385150(input_1_box))
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: BoxRec_Main_1228385150(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
+	})
+}
+
 func Get_Main_consume__3961633801() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return func() gopurs_runtime.Value {
@@ -307,36 +331,12 @@ func Get_Main_consume__3961633801() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_consume__186119419() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return func() gopurs_runtime.Value {
-			_v := Call_Main_consume__186119419(callback_0_box, UnboxRec_Main_1228385150(input_1_box))
-			if _v.V1 {
-				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Int(_v.V0)})}
-			}
-			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
-		}()
-	})
-}
-
 func Get_Main_consume__775892937() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return func() gopurs_runtime.Value {
 			_v := Call_Main_consume__775892937(callback_0_box, UnboxRec_Main_1228385150(input_1_box))
 			if _v.V1 {
 				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Int(_v.V0)})}
-			}
-			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
-		}()
-	})
-}
-
-func Get_Main_consume__3591009769() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(callback_0_box gopurs_runtime.Value, input_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return func() gopurs_runtime.Value {
-			_v := Call_Main_consume__3591009769(callback_0_box, UnboxRec_Main_1228385150(input_1_box))
-			if _v.V1 {
-				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: BoxRec_Main_1228385150(_v.V0)})}
 			}
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
 		}()
@@ -572,92 +572,7 @@ func Call_Main_consume(callback_0 gopurs_runtime.Value, input_1 GRec_Main_122838
 	}{V0: gopurs_runtime.Value{}, V1: false} }()
 }
 
-func Call_Main_consume__3961633801(callback_0 gopurs_runtime.Value, input_1 GRec_Main_1228385150) struct {
-	V0 func(int64) int64
-	V1 bool
-} {
-	__callback_fn_0 := callback_0
-	_ = __callback_fn_0
-	__callback_arg_1 := input_1
-	_ = __callback_arg_1
-	return func() struct {
-		V0 func(int64) int64
-		V1 bool
-	} { _v := func(__native_callback func(struct {
-		P_position struct {
-			P_column int64
-			P_line   int64
-		}
-		P_value int64
-	}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-		if __native_callback_ok {
-			return __native_callback(__callback_arg_1)
-		}
-		return gopurs_runtime.Apply(__callback_fn_0, BoxRec_Main_1228385150(__callback_arg_1))
-	}(gopurs_runtime.FunctionData[func(struct {
-		P_position struct {
-			P_column int64
-			P_line   int64
-		}
-		P_value int64
-	}) gopurs_runtime.Value](__callback_fn_0)); if _v.Type == 9 && _v.IntVal == 930809136 && _v.UnsafePtr != nil {
-		return struct {
-			V0 func(int64) int64
-			V1 bool
-		}{V0: func(boxedFn gopurs_runtime.Value) func(int64) int64 {
-			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
-				return _native
-			}
-			return func(fnArg0 int64) int64 {
-				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
-			}
-		}((*(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_v.UnsafePtr)).V0), V1: true}
-	}; return struct {
-		V0 func(int64) int64
-		V1 bool
-	}{V0: nil, V1: false} }()
-}
-
 func Call_Main_consume__186119419(callback_0 gopurs_runtime.Value, input_1 GRec_Main_1228385150) struct {
-	V0 int64
-	V1 bool
-} {
-	__callback_fn_0 := callback_0
-	_ = __callback_fn_0
-	__callback_arg_1 := input_1
-	_ = __callback_arg_1
-	return func() struct {
-		V0 int64
-		V1 bool
-	} { _v := func(__native_callback func(struct {
-		P_position struct {
-			P_column int64
-			P_line   int64
-		}
-		P_value int64
-	}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-		if __native_callback_ok {
-			return __native_callback(__callback_arg_1)
-		}
-		return gopurs_runtime.Apply(__callback_fn_0, BoxRec_Main_1228385150(__callback_arg_1))
-	}(gopurs_runtime.FunctionData[func(struct {
-		P_position struct {
-			P_column int64
-			P_line   int64
-		}
-		P_value int64
-	}) gopurs_runtime.Value](__callback_fn_0)); if _v.Type == 9 && _v.IntVal == 930809136 && _v.UnsafePtr != nil {
-		return struct {
-			V0 int64
-			V1 bool
-		}{V0: (*(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_v.UnsafePtr)).V0.IntVal, V1: true}
-	}; return struct {
-		V0 int64
-		V1 bool
-	}{V0: int64(0), V1: false} }()
-}
-
-func Call_Main_consume__775892937(callback_0 gopurs_runtime.Value, input_1 GRec_Main_1228385150) struct {
 	V0 int64
 	V1 bool
 } {
@@ -761,6 +676,91 @@ func Call_Main_consume__3591009769(callback_0 gopurs_runtime.Value, input_1 GRec
 			P_value int64
 		}{}, V1: false}
 	}()
+}
+
+func Call_Main_consume__3961633801(callback_0 gopurs_runtime.Value, input_1 GRec_Main_1228385150) struct {
+	V0 func(int64) int64
+	V1 bool
+} {
+	__callback_fn_0 := callback_0
+	_ = __callback_fn_0
+	__callback_arg_1 := input_1
+	_ = __callback_arg_1
+	return func() struct {
+		V0 func(int64) int64
+		V1 bool
+	} { _v := func(__native_callback func(struct {
+		P_position struct {
+			P_column int64
+			P_line   int64
+		}
+		P_value int64
+	}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		if __native_callback_ok {
+			return __native_callback(__callback_arg_1)
+		}
+		return gopurs_runtime.Apply(__callback_fn_0, BoxRec_Main_1228385150(__callback_arg_1))
+	}(gopurs_runtime.FunctionData[func(struct {
+		P_position struct {
+			P_column int64
+			P_line   int64
+		}
+		P_value int64
+	}) gopurs_runtime.Value](__callback_fn_0)); if _v.Type == 9 && _v.IntVal == 930809136 && _v.UnsafePtr != nil {
+		return struct {
+			V0 func(int64) int64
+			V1 bool
+		}{V0: func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
+				return _native
+			}
+			return func(fnArg0 int64) int64 {
+				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
+			}
+		}((*(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_v.UnsafePtr)).V0), V1: true}
+	}; return struct {
+		V0 func(int64) int64
+		V1 bool
+	}{V0: nil, V1: false} }()
+}
+
+func Call_Main_consume__775892937(callback_0 gopurs_runtime.Value, input_1 GRec_Main_1228385150) struct {
+	V0 int64
+	V1 bool
+} {
+	__callback_fn_0 := callback_0
+	_ = __callback_fn_0
+	__callback_arg_1 := input_1
+	_ = __callback_arg_1
+	return func() struct {
+		V0 int64
+		V1 bool
+	} { _v := func(__native_callback func(struct {
+		P_position struct {
+			P_column int64
+			P_line   int64
+		}
+		P_value int64
+	}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		if __native_callback_ok {
+			return __native_callback(__callback_arg_1)
+		}
+		return gopurs_runtime.Apply(__callback_fn_0, BoxRec_Main_1228385150(__callback_arg_1))
+	}(gopurs_runtime.FunctionData[func(struct {
+		P_position struct {
+			P_column int64
+			P_line   int64
+		}
+		P_value int64
+	}) gopurs_runtime.Value](__callback_fn_0)); if _v.Type == 9 && _v.IntVal == 930809136 && _v.UnsafePtr != nil {
+		return struct {
+			V0 int64
+			V1 bool
+		}{V0: (*(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_v.UnsafePtr)).V0.IntVal, V1: true}
+	}; return struct {
+		V0 int64
+		V1 bool
+	}{V0: int64(0), V1: false} }()
 }
 
 func Call_Main_choose(flag_0 bool, left_1 GRec_Main_1228385150, right_2 GRec_Main_1228385150) GRec_Main_1228385150 {

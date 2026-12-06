@@ -159,15 +159,15 @@ func Get_Main_Test3() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Test3__3463130812() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_Test3__3463130812(UnboxRec_Main_2904340489(__eta_norm_0_0_box))
-	})
-}
-
 func Get_Main_Test3__2986798300() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_Test3__2986798300(UnboxRec_Main_840511117(__eta_norm_0_0_box))
+	})
+}
+
+func Get_Main_Test3__3463130812() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_Test3__3463130812(UnboxRec_Main_2904340489(__eta_norm_0_0_box))
 	})
 }
 
@@ -664,15 +664,15 @@ func Call_Main_Test2__877929284(__eta_norm_0_0 *Constructor_Data_Tuple_Tuple[[]s
 	return gopurs_runtime.Value{Type: 9, IntVal: 2375191994, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test2[gopurs_runtime.Value]{1, Rebox_Main_839290894_3791647502(__eta_norm_0_0)}))}
 }
 
-func Call_Main_Test3__3463130812(__eta_norm_0_0 GRec_Main_2904340489) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 227416251, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test3[gopurs_runtime.Value]{1, func(record GRec_Main_2904340489) GRec_Main_2735668404 {
-		return GRec_Main_2735668404{Rebox_Main_350262590_791414277(record.P_x), Rebox_Main_138441832_2025483918(record.P_y)}
-	}(__eta_norm_0_0)}))}
-}
-
 func Call_Main_Test3__2986798300(__eta_norm_0_0 GRec_Main_840511117) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 227416251, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test3[gopurs_runtime.Value]{1, func(record GRec_Main_840511117) GRec_Main_2735668404 {
 		return GRec_Main_2735668404{Rebox_Main_2270700122_791414277(record.P_x), Rebox_Main_138441832_2025483918(record.P_y)}
+	}(__eta_norm_0_0)}))}
+}
+
+func Call_Main_Test3__3463130812(__eta_norm_0_0 GRec_Main_2904340489) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 227416251, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test3[gopurs_runtime.Value]{1, func(record GRec_Main_2904340489) GRec_Main_2735668404 {
+		return GRec_Main_2735668404{Rebox_Main_350262590_791414277(record.P_x), Rebox_Main_138441832_2025483918(record.P_y)}
 	}(__eta_norm_0_0)}))}
 }
 

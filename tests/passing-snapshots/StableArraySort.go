@@ -74,8 +74,8 @@ func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		var __t5 string
 		{
-			arrayIntrinsic_arg_1 := func(v_0 gopurs_runtime.Value) string {
-				return gopurs_runtime.RecordGet(v_0, "name").StrVal()
+			arrayIntrinsic_arg_1 := func(v_0 GRec_Main_679682570) string {
+				return v_0.P_name
 			}
 			_ = arrayIntrinsic_arg_1
 			arrayIntrinsic_arg_2 := Call_Data_Array_sortBy__485191994(gopurs_runtime.Apply(Get_Data_Ord_comparing__2664643817(), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -103,7 +103,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				_ = arr_go_arrayMap4
 				res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
 				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_1(BoxRec_Main_679682570(v_arrayMap4))
+					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_1(v_arrayMap4)
 				}
 				return res_go_arrayMap4
 			}()))
@@ -133,8 +133,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = __local_var_1_6
 		var __t12 string
 		{
-			arrayIntrinsic_arg_8 := func(v_2 gopurs_runtime.Value) string {
-				return gopurs_runtime.RecordGet(v_2, "name").StrVal()
+			arrayIntrinsic_arg_8 := func(v_2 GRec_Main_679682570) string {
+				return v_2.P_name
 			}
 			_ = arrayIntrinsic_arg_8
 			arrayIntrinsic_arg_9 := []struct {
@@ -158,7 +158,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				_ = arr_go_arrayMap6
 				res_go_arrayMap6 := make([]string, len(arr_go_arrayMap6))
 				for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
-					res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_8(BoxRec_Main_679682570(v_arrayMap6))
+					res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_8(v_arrayMap6)
 				}
 				return res_go_arrayMap6
 			}()))
@@ -266,13 +266,6 @@ func BoxRec_Main_2573906630(orig GRec_Main_2573906630) gopurs_runtime.Value {
 	}(), gopurs_runtime.Bool(orig.P_tcoIdent))
 }
 
-func BoxRec_Main_679682570(orig GRec_Main_679682570) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_2, gopurs_runtime.Int(orig.P_key), gopurs_runtime.Str(orig.P_name))
-}
-
 var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys4("bound", "depth", "options", "tcoIdent")
 
 var GopursRecordKeys_4d61696e_1 = gopurs_runtime.InternRecordKeys1("isTail")
-
-var GopursRecordKeys_4d61696e_2 = gopurs_runtime.InternRecordKeys2("key", "name")

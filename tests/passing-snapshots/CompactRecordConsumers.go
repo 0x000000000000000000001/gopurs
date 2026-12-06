@@ -55,28 +55,28 @@ func Get_Main_inspectProduced() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_inspectProduced)
 }
 
-func Get_Main_inspectProduced__354691939() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_inspectProduced__354691939)
-}
-
 func Get_Main_inspectProduced__1003637247() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_inspectProduced__1003637247)
 }
 
-func Get_Main_inspectProduced__2901793856() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_inspectProduced__2901793856)
+func Get_Main_inspectProduced__1784222911() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_inspectProduced__1784222911)
 }
 
 func Get_Main_inspectProduced__1824334758() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_inspectProduced__1824334758)
 }
 
-func Get_Main_inspectProduced__3949581232() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_inspectProduced__3949581232)
+func Get_Main_inspectProduced__2901793856() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_inspectProduced__2901793856)
 }
 
-func Get_Main_inspectProduced__1784222911() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(Call_Main_inspectProduced__1784222911)
+func Get_Main_inspectProduced__354691939() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_inspectProduced__354691939)
+}
+
+func Get_Main_inspectProduced__3949581232() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_inspectProduced__3949581232)
 }
 
 //go:noinline
@@ -314,15 +314,6 @@ func Call_Main_inspectProduced(inspect_0 gopurs_runtime.Value, produce_1 gopurs_
 	})
 }
 
-func Call_Main_inspectProduced__354691939(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactPayload(), gopurs_runtime.Value{})
-		__callback_fn_1 := Get_Main_compactKeys()
-		__callback_arg_2 := __local_var_2_0
-		return gopurs_runtime.Apply(__callback_fn_1, __callback_arg_2)
-	})
-}
-
 func Call_Main_inspectProduced__1003637247(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactPayload(), gopurs_runtime.Value{})
@@ -332,10 +323,10 @@ func Call_Main_inspectProduced__1003637247(inspect_unused_0 gopurs_runtime.Value
 	})
 }
 
-func Call_Main_inspectProduced__2901793856(inspect_unused_0 gopurs_runtime.Value, produce_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_inspectProduced__1784222911(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_2_0 := gopurs_runtime.Apply(produce_1, gopurs_runtime.Value{})
-		__callback_fn_1 := Get_Main_compactKeys()
+		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactScalars(), gopurs_runtime.Value{})
+		__callback_fn_1 := Get_Main_describeScalarsMap()
 		__callback_arg_2 := __local_var_2_0
 		return gopurs_runtime.Apply(__callback_fn_1, __callback_arg_2)
 	})
@@ -350,19 +341,28 @@ func Call_Main_inspectProduced__1824334758(inspect_unused_0 gopurs_runtime.Value
 	})
 }
 
-func Call_Main_inspectProduced__3949581232(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_inspectProduced__2901793856(inspect_unused_0 gopurs_runtime.Value, produce_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactScalars(), gopurs_runtime.Value{})
+		__local_var_2_0 := gopurs_runtime.Apply(produce_1, gopurs_runtime.Value{})
 		__callback_fn_1 := Get_Main_compactKeys()
 		__callback_arg_2 := __local_var_2_0
 		return gopurs_runtime.Apply(__callback_fn_1, __callback_arg_2)
 	})
 }
 
-func Call_Main_inspectProduced__1784222911(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_inspectProduced__354691939(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactPayload(), gopurs_runtime.Value{})
+		__callback_fn_1 := Get_Main_compactKeys()
+		__callback_arg_2 := __local_var_2_0
+		return gopurs_runtime.Apply(__callback_fn_1, __callback_arg_2)
+	})
+}
+
+func Call_Main_inspectProduced__3949581232(inspect_unused_0 gopurs_runtime.Value, produce_unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_2_0 := gopurs_runtime.Apply(Get_Main_compactScalars(), gopurs_runtime.Value{})
-		__callback_fn_1 := Get_Main_describeScalarsMap()
+		__callback_fn_1 := Get_Main_compactKeys()
 		__callback_arg_2 := __local_var_2_0
 		return gopurs_runtime.Apply(__callback_fn_1, __callback_arg_2)
 	})

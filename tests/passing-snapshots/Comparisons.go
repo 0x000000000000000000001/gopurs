@@ -20,6 +20,24 @@ func Get_Main_checkOrdering() gopurs_runtime.Value {
 	})
 }
 
+func Get_Main_checkOrdering__156833608() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_checkOrdering__156833608(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
+	})
+}
+
+func Get_Main_checkOrdering__337716003() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_checkOrdering__337716003(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
+	})
+}
+
+func Get_Main_checkOrdering__390735183() gopurs_runtime.Value {
+	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_checkOrdering__390735183(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
+	})
+}
+
 func Get_Main_checkOrdering__311727631() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_checkOrdering__311727631(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
@@ -35,24 +53,6 @@ func Get_Main_checkOrdering__1380916360() gopurs_runtime.Value {
 func Get_Main_checkOrdering__4136366307() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_checkOrdering__4136366307(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
-	})
-}
-
-func Get_Main_checkOrdering__390735183() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_checkOrdering__390735183(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
-	})
-}
-
-func Get_Main_checkOrdering__156833608() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_checkOrdering__156833608(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
-	})
-}
-
-func Get_Main_checkOrdering__337716003() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_unused_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_checkOrdering__337716003(__eta_norm_2_0_box.StrVal(), __eta_norm_1_1_box.StrVal(), uint32(__eta_norm_0_unused_2_box.IntVal))
 	})
 }
 
@@ -231,6 +231,381 @@ func Call_Main_checkOrdering(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.
 			_ = __t_tag_42
 			return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(lessThan_26_37, y_9_6).IntVal) != (0), (uint32(__t_tag_42) == 1527465420)}), gopurs_runtime.Value{})
 		})
+	})
+}
+
+//go:noinline
+func Call_Main_checkOrdering__156833608(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
+		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
+		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
+		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
+		refRd_st_4.Mu.Lock()
+		refRd_val_4 := refRd_st_4.Val
+		refRd_st_4.Mu.Unlock()
+		__local_var_6_3 := refRd_val_4
+		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		__local_var_7_5 := refRd_val_6
+		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
+			if (ordCmp_x_8) < (ordCmp_y_8) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_8) == (ordCmp_y_8) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(380165415)}), gopurs_runtime.Value{})
+		_ = __local_var_8_7
+		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
+			if (ordCmp_x_10) < (ordCmp_y_10) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_10) == (ordCmp_y_10) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_11
+		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), false}), gopurs_runtime.Value{})
+		_ = __local_var_9_9
+		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
+			if (ordCmp_x_13) < (ordCmp_y_13) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_13) == (ordCmp_y_13) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_14
+		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), false}), gopurs_runtime.Value{})
+		_ = __local_var_10_12
+		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), false}), gopurs_runtime.Value{})
+		_ = __local_var_11_15
+		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_12_16
+		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
+			if (ordCmp_x_18) < (ordCmp_y_18) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_18) == (ordCmp_y_18) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_19
+		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_13_17
+		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
+			if (ordCmp_x_21) < (ordCmp_y_21) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_21) == (ordCmp_y_21) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_22
+		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), true}), gopurs_runtime.Value{})
+		_ = __local_var_14_20
+		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
+		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
+		refRd_st_25.Mu.Lock()
+		refRd_val_25 := refRd_st_25.Val
+		refRd_st_25.Mu.Unlock()
+		__local_var_16_24 := refRd_val_25
+		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
+		_ = __local_var_17_26
+		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
+		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
+		refRd_st_29.Mu.Lock()
+		refRd_val_29 := refRd_st_29.Val
+		refRd_st_29.Mu.Unlock()
+		__local_var_19_28 := refRd_val_29
+		_ = __local_var_19_28
+		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
+		_ = __local_var_20_30
+		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_21_31
+		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
+		_ = __local_var_22_32
+		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
+				if (ordCmp_x_34) < (ordCmp_y_34) {
+					return uint32(1527465420)
+				}
+				if (ordCmp_x_34) == (ordCmp_y_34) {
+					return uint32(902936544)
+				}
+				return uint32(380165415)
+			}(__local_var_6_3.StrVal(), a2_23.StrVal())
+			_ = __t_tag_35
+			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
+		}))
+		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
+		refRd_st_37.Mu.Lock()
+		refRd_val_37 := refRd_st_37.Val
+		refRd_st_37.Mu.Unlock()
+		__local_var_24_36 := refRd_val_37
+		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
+		_ = __local_var_25_38
+		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
+		_ = __local_var_26_39
+		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
+	})
+}
+
+//go:noinline
+func Call_Main_checkOrdering__337716003(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
+		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
+		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
+		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
+		refRd_st_4.Mu.Lock()
+		refRd_val_4 := refRd_st_4.Val
+		refRd_st_4.Mu.Unlock()
+		__local_var_6_3 := refRd_val_4
+		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		__local_var_7_5 := refRd_val_6
+		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
+			if (ordCmp_x_8) < (ordCmp_y_8) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_8) == (ordCmp_y_8) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(1527465420)}), gopurs_runtime.Value{})
+		_ = __local_var_8_7
+		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
+			if (ordCmp_x_10) < (ordCmp_y_10) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_10) == (ordCmp_y_10) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_11
+		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), true}), gopurs_runtime.Value{})
+		_ = __local_var_9_9
+		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
+			if (ordCmp_x_13) < (ordCmp_y_13) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_13) == (ordCmp_y_13) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_14
+		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_10_12
+		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), false}), gopurs_runtime.Value{})
+		_ = __local_var_11_15
+		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_12_16
+		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
+			if (ordCmp_x_18) < (ordCmp_y_18) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_18) == (ordCmp_y_18) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_19
+		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), false}), gopurs_runtime.Value{})
+		_ = __local_var_13_17
+		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
+			if (ordCmp_x_21) < (ordCmp_y_21) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_21) == (ordCmp_y_21) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_22
+		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), false}), gopurs_runtime.Value{})
+		_ = __local_var_14_20
+		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
+		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
+		refRd_st_25.Mu.Lock()
+		refRd_val_25 := refRd_st_25.Val
+		refRd_st_25.Mu.Unlock()
+		__local_var_16_24 := refRd_val_25
+		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
+		_ = __local_var_17_26
+		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
+		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
+		refRd_st_29.Mu.Lock()
+		refRd_val_29 := refRd_st_29.Val
+		refRd_st_29.Mu.Unlock()
+		__local_var_19_28 := refRd_val_29
+		_ = __local_var_19_28
+		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
+		_ = __local_var_20_30
+		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_21_31
+		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
+		_ = __local_var_22_32
+		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
+				if (ordCmp_x_34) < (ordCmp_y_34) {
+					return uint32(1527465420)
+				}
+				if (ordCmp_x_34) == (ordCmp_y_34) {
+					return uint32(902936544)
+				}
+				return uint32(380165415)
+			}(__local_var_6_3.StrVal(), a2_23.StrVal())
+			_ = __t_tag_35
+			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
+		}))
+		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
+		refRd_st_37.Mu.Lock()
+		refRd_val_37 := refRd_st_37.Val
+		refRd_st_37.Mu.Unlock()
+		__local_var_24_36 := refRd_val_37
+		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), true}), gopurs_runtime.Value{})
+		_ = __local_var_25_38
+		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
+		_ = __local_var_26_39
+		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), true}), gopurs_runtime.Value{})
+	})
+}
+
+//go:noinline
+func Call_Main_checkOrdering__390735183(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
+		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
+		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
+		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
+		refRd_st_4.Mu.Lock()
+		refRd_val_4 := refRd_st_4.Val
+		refRd_st_4.Mu.Unlock()
+		__local_var_6_3 := refRd_val_4
+		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		__local_var_7_5 := refRd_val_6
+		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
+			if (ordCmp_x_8) < (ordCmp_y_8) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_8) == (ordCmp_y_8) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_8_7
+		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
+			if (ordCmp_x_10) < (ordCmp_y_10) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_10) == (ordCmp_y_10) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_11
+		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), false}), gopurs_runtime.Value{})
+		_ = __local_var_9_9
+		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
+			if (ordCmp_x_13) < (ordCmp_y_13) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_13) == (ordCmp_y_13) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_14
+		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_10_12
+		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), true}), gopurs_runtime.Value{})
+		_ = __local_var_11_15
+		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), false}), gopurs_runtime.Value{})
+		_ = __local_var_12_16
+		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
+			if (ordCmp_x_18) < (ordCmp_y_18) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_18) == (ordCmp_y_18) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_19
+		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), true}), gopurs_runtime.Value{})
+		_ = __local_var_13_17
+		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
+			if (ordCmp_x_21) < (ordCmp_y_21) {
+				return uint32(1527465420)
+			}
+			if (ordCmp_x_21) == (ordCmp_y_21) {
+				return uint32(902936544)
+			}
+			return uint32(380165415)
+		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
+		_ = __t_tag_22
+		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), false}), gopurs_runtime.Value{})
+		_ = __local_var_14_20
+		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
+		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
+		refRd_st_25.Mu.Lock()
+		refRd_val_25 := refRd_st_25.Val
+		refRd_st_25.Mu.Unlock()
+		__local_var_16_24 := refRd_val_25
+		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_17_26
+		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
+		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
+		refRd_st_29.Mu.Lock()
+		refRd_val_29 := refRd_st_29.Val
+		refRd_st_29.Mu.Unlock()
+		__local_var_19_28 := refRd_val_29
+		_ = __local_var_19_28
+		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_20_30
+		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_21_31
+		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
+		_ = __local_var_22_32
+		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
+				if (ordCmp_x_34) < (ordCmp_y_34) {
+					return uint32(1527465420)
+				}
+				if (ordCmp_x_34) == (ordCmp_y_34) {
+					return uint32(902936544)
+				}
+				return uint32(380165415)
+			}(__local_var_6_3.StrVal(), a2_23.StrVal())
+			_ = __t_tag_35
+			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
+		}))
+		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
+		refRd_st_37.Mu.Lock()
+		refRd_val_37 := refRd_st_37.Val
+		refRd_st_37.Mu.Unlock()
+		__local_var_24_36 := refRd_val_37
+		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
+		_ = __local_var_25_38
+		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
+		_ = __local_var_26_39
+		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
 	})
 }
 
@@ -563,381 +938,6 @@ func Call_Main_checkOrdering__4136366307(__eta_norm_2_0 string, __eta_norm_1_1 s
 		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), false}), gopurs_runtime.Value{})
 		_ = __local_var_14_20
 		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordCharImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
-		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
-		refRd_st_25.Mu.Lock()
-		refRd_val_25 := refRd_st_25.Val
-		refRd_st_25.Mu.Unlock()
-		__local_var_16_24 := refRd_val_25
-		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
-		_ = __local_var_17_26
-		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
-		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
-		refRd_st_29.Mu.Lock()
-		refRd_val_29 := refRd_st_29.Val
-		refRd_st_29.Mu.Unlock()
-		__local_var_19_28 := refRd_val_29
-		_ = __local_var_19_28
-		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
-		_ = __local_var_20_30
-		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_21_31
-		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(1527465420)}), gopurs_runtime.Value{})
-		_ = __local_var_22_32
-		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
-				if (ordCmp_x_34) < (ordCmp_y_34) {
-					return uint32(1527465420)
-				}
-				if (ordCmp_x_34) == (ordCmp_y_34) {
-					return uint32(902936544)
-				}
-				return uint32(380165415)
-			}(__local_var_6_3.StrVal(), a2_23.StrVal())
-			_ = __t_tag_35
-			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
-		}))
-		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
-		refRd_st_37.Mu.Lock()
-		refRd_val_37 := refRd_st_37.Val
-		refRd_st_37.Mu.Unlock()
-		__local_var_24_36 := refRd_val_37
-		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), true}), gopurs_runtime.Value{})
-		_ = __local_var_25_38
-		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
-		_ = __local_var_26_39
-		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), true}), gopurs_runtime.Value{})
-	})
-}
-
-//go:noinline
-func Call_Main_checkOrdering__390735183(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
-		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
-		refRd_st_4.Mu.Lock()
-		refRd_val_4 := refRd_st_4.Val
-		refRd_st_4.Mu.Unlock()
-		__local_var_6_3 := refRd_val_4
-		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		__local_var_7_5 := refRd_val_6
-		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
-			if (ordCmp_x_8) < (ordCmp_y_8) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_8) == (ordCmp_y_8) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_8_7
-		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
-			if (ordCmp_x_10) < (ordCmp_y_10) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_10) == (ordCmp_y_10) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_11
-		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), false}), gopurs_runtime.Value{})
-		_ = __local_var_9_9
-		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
-			if (ordCmp_x_13) < (ordCmp_y_13) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_13) == (ordCmp_y_13) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_14
-		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_10_12
-		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), true}), gopurs_runtime.Value{})
-		_ = __local_var_11_15
-		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), false}), gopurs_runtime.Value{})
-		_ = __local_var_12_16
-		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
-			if (ordCmp_x_18) < (ordCmp_y_18) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_18) == (ordCmp_y_18) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_19
-		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_13_17
-		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
-			if (ordCmp_x_21) < (ordCmp_y_21) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_21) == (ordCmp_y_21) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_22
-		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), false}), gopurs_runtime.Value{})
-		_ = __local_var_14_20
-		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
-		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
-		refRd_st_25.Mu.Lock()
-		refRd_val_25 := refRd_st_25.Val
-		refRd_st_25.Mu.Unlock()
-		__local_var_16_24 := refRd_val_25
-		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_17_26
-		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
-		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
-		refRd_st_29.Mu.Lock()
-		refRd_val_29 := refRd_st_29.Val
-		refRd_st_29.Mu.Unlock()
-		__local_var_19_28 := refRd_val_29
-		_ = __local_var_19_28
-		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_20_30
-		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_21_31
-		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_22_32
-		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
-				if (ordCmp_x_34) < (ordCmp_y_34) {
-					return uint32(1527465420)
-				}
-				if (ordCmp_x_34) == (ordCmp_y_34) {
-					return uint32(902936544)
-				}
-				return uint32(380165415)
-			}(__local_var_6_3.StrVal(), a2_23.StrVal())
-			_ = __t_tag_35
-			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
-		}))
-		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
-		refRd_st_37.Mu.Lock()
-		refRd_val_37 := refRd_st_37.Val
-		refRd_st_37.Mu.Unlock()
-		__local_var_24_36 := refRd_val_37
-		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
-		_ = __local_var_25_38
-		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
-		_ = __local_var_26_39
-		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
-	})
-}
-
-//go:noinline
-func Call_Main_checkOrdering__156833608(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
-		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
-		refRd_st_4.Mu.Lock()
-		refRd_val_4 := refRd_st_4.Val
-		refRd_st_4.Mu.Unlock()
-		__local_var_6_3 := refRd_val_4
-		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		__local_var_7_5 := refRd_val_6
-		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
-			if (ordCmp_x_8) < (ordCmp_y_8) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_8) == (ordCmp_y_8) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(380165415)}), gopurs_runtime.Value{})
-		_ = __local_var_8_7
-		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
-			if (ordCmp_x_10) < (ordCmp_y_10) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_10) == (ordCmp_y_10) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_11
-		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), false}), gopurs_runtime.Value{})
-		_ = __local_var_9_9
-		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
-			if (ordCmp_x_13) < (ordCmp_y_13) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_13) == (ordCmp_y_13) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_14
-		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), false}), gopurs_runtime.Value{})
-		_ = __local_var_10_12
-		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), false}), gopurs_runtime.Value{})
-		_ = __local_var_11_15
-		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_12_16
-		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
-			if (ordCmp_x_18) < (ordCmp_y_18) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_18) == (ordCmp_y_18) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_19
-		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_13_17
-		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
-			if (ordCmp_x_21) < (ordCmp_y_21) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_21) == (ordCmp_y_21) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_22
-		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), true}), gopurs_runtime.Value{})
-		_ = __local_var_14_20
-		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
-		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
-		refRd_st_25.Mu.Lock()
-		refRd_val_25 := refRd_st_25.Val
-		refRd_st_25.Mu.Unlock()
-		__local_var_16_24 := refRd_val_25
-		__local_var_17_26 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply2(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3), gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
-		_ = __local_var_17_26
-		__local_var_18_27 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply(__local_var_16_24, gopurs_runtime.NormalizeStringValue(__local_var_6_3)))
-		refRd_st_29 := gopurs_runtime.AsEffectRef(__local_var_18_27)
-		refRd_st_29.Mu.Lock()
-		refRd_val_29 := refRd_st_29.Val
-		refRd_st_29.Mu.Unlock()
-		__local_var_19_28 := refRd_val_29
-		_ = __local_var_19_28
-		__local_var_20_30 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
-		_ = __local_var_20_30
-		__local_var_21_31 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal), uint32(902936544)}), gopurs_runtime.Value{})
-		_ = __local_var_21_31
-		__local_var_22_32 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{uint32(gopurs_runtime.Apply(__local_var_19_28, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal), uint32(380165415)}), gopurs_runtime.Value{})
-		_ = __local_var_22_32
-		__local_var_23_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(a2_23 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t_tag_35 uint32 = func(ordCmp_x_34 string, ordCmp_y_34 string) uint32 {
-				if (ordCmp_x_34) < (ordCmp_y_34) {
-					return uint32(1527465420)
-				}
-				if (ordCmp_x_34) == (ordCmp_y_34) {
-					return uint32(902936544)
-				}
-				return uint32(380165415)
-			}(__local_var_6_3.StrVal(), a2_23.StrVal())
-			_ = __t_tag_35
-			return gopurs_runtime.Bool((uint32(__t_tag_35) == 1527465420))
-		}))
-		refRd_st_37 := gopurs_runtime.AsEffectRef(__local_var_23_33)
-		refRd_st_37.Mu.Lock()
-		refRd_val_37 := refRd_st_37.Val
-		refRd_st_37.Mu.Unlock()
-		__local_var_24_36 := refRd_val_37
-		__local_var_25_38 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
-		_ = __local_var_25_38
-		__local_var_26_39 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_6_3)).IntVal) != (0), false}), gopurs_runtime.Value{})
-		_ = __local_var_26_39
-		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(gopurs_runtime.Apply(__local_var_24_36, gopurs_runtime.NormalizeStringValue(__local_var_7_5)).IntVal) != (0), false}), gopurs_runtime.Value{})
-	})
-}
-
-//go:noinline
-func Call_Main_checkOrdering__337716003(__eta_norm_2_0 string, __eta_norm_1_1 string, __eta_norm_0_unused_2 uint32) gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Str(__eta_norm_2_0))
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		__local_var_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(__eta_norm_1_1))
-		refRd_st_4 := gopurs_runtime.AsEffectRef(__local_var_4_1)
-		refRd_st_4.Mu.Lock()
-		refRd_val_4 := refRd_st_4.Val
-		refRd_st_4.Mu.Unlock()
-		__local_var_6_3 := refRd_val_4
-		refRd_st_6 := gopurs_runtime.AsEffectRef(__local_var_5_2)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		__local_var_7_5 := refRd_val_6
-		__local_var_8_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3301479078("", GRec_Main_268117838{func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
-			if (ordCmp_x_8) < (ordCmp_y_8) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_8) == (ordCmp_y_8) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal()), uint32(1527465420)}), gopurs_runtime.Value{})
-		_ = __local_var_8_7
-		var __t_tag_11 uint32 = func(ordCmp_x_10 string, ordCmp_y_10 string) uint32 {
-			if (ordCmp_x_10) < (ordCmp_y_10) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_10) == (ordCmp_y_10) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_11
-		__local_var_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_11) == 1527465420), true}), gopurs_runtime.Value{})
-		_ = __local_var_9_9
-		var __t_tag_14 uint32 = func(ordCmp_x_13 string, ordCmp_y_13 string) uint32 {
-			if (ordCmp_x_13) < (ordCmp_y_13) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_13) == (ordCmp_y_13) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_14
-		__local_var_10_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_14) == 380165415) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_10_12
-		__local_var_11_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal()), false}), gopurs_runtime.Value{})
-		_ = __local_var_11_15
-		__local_var_12_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{((__local_var_6_3.StrVal()) == (__local_var_7_5.StrVal())) != (true), true}), gopurs_runtime.Value{})
-		_ = __local_var_12_16
-		var __t_tag_19 uint32 = func(ordCmp_x_18 string, ordCmp_y_18 string) uint32 {
-			if (ordCmp_x_18) < (ordCmp_y_18) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_18) == (ordCmp_y_18) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_19
-		__local_var_13_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_19) == 1527465420) != (true), false}), gopurs_runtime.Value{})
-		_ = __local_var_13_17
-		var __t_tag_22 uint32 = func(ordCmp_x_21 string, ordCmp_y_21 string) uint32 {
-			if (ordCmp_x_21) < (ordCmp_y_21) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_21) == (ordCmp_y_21) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}(__local_var_6_3.StrVal(), __local_var_7_5.StrVal())
-		_ = __t_tag_22
-		__local_var_14_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2660340401("", GRec_Main_4106090606{(uint32(__t_tag_22) == 380165415), false}), gopurs_runtime.Value{})
-		_ = __local_var_14_20
-		__local_var_15_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Apply3(Get_Data_Ord_ordStringImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}))
 		refRd_st_25 := gopurs_runtime.AsEffectRef(__local_var_15_23)
 		refRd_st_25.Mu.Lock()
 		refRd_val_25 := refRd_st_25.Val

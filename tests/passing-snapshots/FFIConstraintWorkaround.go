@@ -29,15 +29,15 @@ func Get_Main_showFFI() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_showFFI__1828968440() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_showFFI__1828968440(__eta_norm_0_0_box.IntVal))
-	})
-}
-
 func Get_Main_showFFI__2174916592() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_showFFI__2174916592(UnboxRec_Main_4150657539(__eta_norm_0_0_box)))
+	})
+}
+
+func Get_Main_showFFI__1828968440() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_showFFI__1828968440(__eta_norm_0_0_box.IntVal))
 	})
 }
 
@@ -83,10 +83,6 @@ func Call_Main_showFFI(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Val
 	return gopurs_runtime.Apply(Get_Main_showImpl(), Call_Data_Show_show(dictShow_0))
 }
 
-func Call_Main_showFFI__1828968440(__eta_norm_0_0 int64) string {
-	return gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.Int(__eta_norm_0_0)).StrVal()
-}
-
 func Call_Main_showFFI__2174916592(__eta_norm_0_0 GRec_Main_4150657539) string {
 	__callback_fn_0 := Get_Main_showImpl()
 	__callback_arg_1 := Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -105,6 +101,10 @@ func Call_Main_showFFI__2174916592(__eta_norm_0_0 GRec_Main_4150657539) string {
 		}
 		return gopurs_runtime.Apply2(__callback_fn_0, __callback_arg_1, BoxRec_Main_4150657539(__callback_arg_2))
 	}(gopurs_runtime.FunctionData[func(gopurs_runtime.Value, GRec_Main_4150657539) gopurs_runtime.Value](__callback_fn_0)).StrVal()
+}
+
+func Call_Main_showFFI__1828968440(__eta_norm_0_0 int64) string {
+	return gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.Int(__eta_norm_0_0)).StrVal()
 }
 
 func Call_Main_showFFI__3412550526(__eta_norm_0_0 string) string {

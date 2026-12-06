@@ -22,9 +22,9 @@ func Get_Main_SingleInstanceFundep_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_SingleInstanceFundep_dollar_Dict__3493564679() gopurs_runtime.Value {
+func Get_Main_SingleInstanceFundep_dollar_Dict__223499815() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer(Call_Main_SingleInstanceFundep_dollar_Dict__3493564679(func() struct {
+		return gopurs_runtime.Value{Type: 9, IntVal: 4179949665, UnsafePtr: unsafe.Pointer(Call_Main_SingleInstanceFundep_dollar_Dict__223499815(func() struct {
 			P_unified uint32
 		} {
 			orig := x_0_box
@@ -101,7 +101,7 @@ func Call_Main_SingleInstanceFundep_dollar_Dict(x_0 struct {
 	}())
 }
 
-func Call_Main_SingleInstanceFundep_dollar_Dict__3493564679(x_0 struct {
+func Call_Main_SingleInstanceFundep_dollar_Dict__223499815(x_0 struct {
 	P_unified uint32
 }) *Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_SingleInstanceFundep[gopurs_runtime.Value]](func() gopurs_runtime.Value {
