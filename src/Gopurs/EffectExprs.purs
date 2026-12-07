@@ -80,11 +80,11 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
 pureValue :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 pureValue translate context@{ depth, mbExpectedExprType } nextId binding =
   let
-    expectedInnerInt = case mbExpectedExprType of
-      Just (ADT "Effect.Effect" _ [ ADT "Effect.Effect" _ [ Int ] ]) -> true
+    expectedInnerInt = case mbExpectedExprType >>= effectInnerType >>= effectInnerType of
+      Just Int -> true
       _ -> false
-    expectedScalarInt = case mbExpectedExprType of
-      Just (ADT "Effect.Effect" _ [ Int ]) -> true
+    expectedScalarInt = case mbExpectedExprType >>= effectInnerType of
+      Just Int -> true
       _ -> false
     innerContext = context
       { depth = (depth + 1), tcoIdent = Nothing, loopCtx = []
@@ -161,7 +161,7 @@ wrap :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 wrap translate context nextId tcoExpr =
   let
     expectedEffect = case context.mbExpectedExprType of
-      Just ty@(ADT "Effect.Effect" _ [ ADT "Effect.Effect" _ [ Int ] ]) -> Just ty
+      Just ty | (effectInnerType ty >>= effectInnerType) == Just Int -> Just ty
       _ -> Nothing
     res = translate (context { options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = expectedEffect, mbExpectedGoType = Nothing }) nextId tcoExpr
   in
@@ -172,11 +172,17 @@ wrap translate context nextId tcoExpr =
 -- EffectDefer retain their existing construction/evaluation boundaries.
 wrapCachedInt :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 wrapCachedInt translate context nextId expression = do
-  case getExprType expression of
-    ADT "Effect.Effect" _ [ Int ] -> pure unit
+  case effectInnerType (getExprType expression) of
+    Just Int -> pure unit
     _ -> Nothing
   guard (isEffectNode expression)
   pure (wrapIntAction translate context nextId expression)
+
+effectInnerType :: ExprType -> Maybe ExprType
+effectInnerType = case _ of
+  ADT "Effect.Effect" _ [ inner ] -> Just inner
+  TypeApp (ADT "Effect.Effect" _ []) [ inner ] -> Just inner
+  _ -> Nothing
 
 wrapIntAction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 wrapIntAction translate context nextId expression =

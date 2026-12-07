@@ -47,13 +47,7 @@ deriveProgram proofs expr = do
     Local _ level -> Just level
     _ -> Nothing
   guard (input == input')
-  dictionary <- case strip objectMethod of
-    Accessor dictionary (GetProp "decodeJson") -> Just dictionary
-    _ -> Nothing
-  Tuple head arguments <- proofs.resolveDictionary dictionary
-  guard (standard "decodeForeignObject" head)
-  inner <- one arguments
-  guard (standard "decodeJsonJson" inner)
+  guard (identityObjectMethod proofs objectMethod)
   let env = Map.singleton input Input
   guard (forwards 128 result (Map.insert result (Result false (Failure result)) env) continuation)
   lower 256 (Map.insert result (Result true ObjectInput) env) continuation
@@ -183,6 +177,32 @@ decodedAtom = case _ of
 -- Inlining the standard class method leaves the same dictionary as a property
 -- access. Keep that operand for the existing schema proof; its result type alone
 -- cannot certify a decoder, and the original source expression stays unchanged.
+identityObjectMethod :: DictionaryProofs -> NeutralExpr -> Boolean
+identityObjectMethod proofs objectMethod = case strip objectMethod of
+  Accessor dictionary (GetProp "decodeJson") -> case proofs.resolveDictionary dictionary of
+    Just (Tuple head arguments) ->
+      standard "decodeForeignObject" head && case one arguments of
+        Just inner -> standard "decodeJsonJson" inner
+        Nothing -> false
+    Nothing -> false
+  App fn args | isGlobal "Data.Argonaut.Decode.Internal.Record" "typedObject" fn ->
+    case three (NEA.toArray args) of
+      Just { first: elemMethod, second: fallbackDecode, third: rightCtor } ->
+        isJsonIdentityMethod elemMethod
+          && isGlobal "Data.Either" "Right" rightCtor
+          && case callExpr fallbackDecode of
+            Just { fn: decFn, args: decArgs } | isGlobal "Data.Argonaut.Decode.Decoders" "decodeForeignObject" decFn ->
+              case one decArgs of
+                Just elemMethod' -> isJsonIdentityMethod elemMethod'
+                Nothing -> false
+            _ -> false
+      Nothing -> false
+  _ -> false
+  where
+  isJsonIdentityMethod method = case decoderDictionary method >>= proofs.resolveDictionary of
+    Just (Tuple head arguments) -> Array.null arguments && standard "decodeJsonJson" head
+    Nothing -> false
+
 decoderDictionary :: NeutralExpr -> Maybe NeutralExpr
 decoderDictionary method = case strip method of
   Accessor dictionary (GetProp "decodeJson") -> Just dictionary

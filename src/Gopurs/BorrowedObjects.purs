@@ -63,16 +63,24 @@ rewrite context original@(NeutralExpr syn) = case syn of
   _ -> NeutralExpr (map (rewrite context) syn)
 
 -- Prove the producer and every use of the result before constructing a plan.
--- Keep the exact unary curried shape; do not flatten an application spine or
--- infer identity from the dictionary's type alone.
+-- Recognize both the unary dictionary method application and the post-inlining
+-- `typedObject` application produced when `decodeForeignObject` is inlined;
+-- never infer identity from the dictionary's type alone.
 admitBorrowing :: BorrowContext -> Level -> NeutralExpr -> NeutralExpr -> Maybe Borrowing
 admitBorrowing context result value body = case strip value of
   App fn args -> do
-    guard (identityMethod context fn)
+    borrowing <- matchIdentityObjectCall context fn (NEA.toArray args)
     guard (readOnlyUses { result, objects: Set.empty } body)
-    case NEA.toArray args of
-      [ json ] -> Just { method: fn, json }
-      _ -> Nothing
+    pure borrowing
+  _ -> Nothing
+
+matchIdentityObjectCall :: BorrowContext -> NeutralExpr -> Array NeutralExpr -> Maybe Borrowing
+matchIdentityObjectCall context fn args = case args of
+  [ json ] | identityMethod context fn -> Just { method: fn, json }
+  [ elemMethod, fallbackDecode, rightCtor, json ]
+    | isGlobal "Data.Argonaut.Decode.Internal.Record" "typedObject" fn
+    , identityTypedObjectArgs context elemMethod fallbackDecode rightCtor ->
+        Just { method: NeutralExpr (App fn (NEA.cons' elemMethod [ fallbackDecode, rightCtor ])), json }
   _ -> Nothing
 
 -- An admitted producer keeps its original method and JSON operands verbatim.
@@ -86,7 +94,40 @@ borrowedDecode helperType { method, json } = NeutralExpr (App
 identityMethod :: BorrowContext -> NeutralExpr -> Boolean
 identityMethod context fn = case strip fn of
   Accessor dict (GetProp "decodeJson") -> identityDictionary context Set.empty dict
+  App callee args | isGlobal "Data.Argonaut.Decode.Internal.Record" "typedObject" callee ->
+    case NEA.toArray args of
+      [ elemMethod, fallbackDecode, rightCtor ] ->
+        identityTypedObjectArgs context elemMethod fallbackDecode rightCtor
+      _ -> false
   _ -> false
+
+identityTypedObjectArgs :: BorrowContext -> NeutralExpr -> NeutralExpr -> NeutralExpr -> Boolean
+identityTypedObjectArgs context elemMethod fallbackDecode rightCtor =
+  identityJsonMethod context elemMethod
+    && isGlobal "Data.Either" "Right" rightCtor
+    && case strip fallbackDecode of
+      App decFn decArgs | isGlobal "Data.Argonaut.Decode.Decoders" "decodeForeignObject" decFn ->
+        case NEA.toArray decArgs of
+          [ elemMethod' ] -> identityJsonMethod context elemMethod'
+          _ -> false
+      _ -> false
+
+identityJsonMethod :: BorrowContext -> NeutralExpr -> Boolean
+identityJsonMethod context expr = case strip expr of
+  Accessor dict (GetProp "decodeJson") -> identityJsonDictionary context Set.empty dict
+  App fn args | isGlobal "Data.Argonaut.Decode.Class" "decodeJson" fn ->
+    case NEA.toArray args of
+      [ dict ] -> identityJsonDictionary context Set.empty dict
+      _ -> false
+  _ -> false
+
+identityJsonDictionary :: BorrowContext -> Set.Set Ident -> NeutralExpr -> Boolean
+identityJsonDictionary context visited expr = case strip expr of
+  Var (Qualified (Just owner) name) | owner == context.moduleName && not (Set.member name visited) ->
+    case Map.lookup name context.definitions of
+      Just value -> identityJsonDictionary context (Set.insert name visited) value
+      Nothing -> false
+  _ -> isGlobal "Data.Argonaut.Decode.Class" "decodeJsonJson" expr
 
 -- Only qualified nonrecursive definitions in this module can be followed.
 -- The visited set rejects cycles without introducing initialization dependencies.

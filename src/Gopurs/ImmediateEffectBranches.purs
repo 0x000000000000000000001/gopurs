@@ -25,10 +25,14 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
   Branch branches otherwise -> do
     guard (benefits context.modNameStr expression)
     let
-      isEffectInt = case getExprType expression of
-        ADT "Effect.Effect" _ [ Int ] -> true
-        _ -> case context.mbExpectedExprType of
-          Just (ADT "Effect.Effect" _ [ Int ]) -> true
+      effectInnerType = case _ of
+        ADT "Effect.Effect" _ [ inner ] -> Just inner
+        TypeApp (ADT "Effect.Effect" _ []) [ inner ] -> Just inner
+        _ -> Nothing
+      isEffectInt = case effectInnerType (getExprType expression) of
+        Just Int -> true
+        _ -> case context.mbExpectedExprType >>= effectInnerType of
+          Just Int -> true
           _ -> false
       targetGoType = if isEffectInt then TypeInt64 else TypeValue
       joined = context { mbExpectedExprType = Nothing, mbExpectedGoType = Just targetGoType }

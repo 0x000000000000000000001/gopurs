@@ -221,6 +221,24 @@ test('worker families reserve descendant names in all groups and publish untouch
  assert.deepEqual(result.module.bindings.at(-1).bindings,[1,3].map(n=>new Tuple(`__json_schema_${n}_source`,typed(C.Any.value,source))));
 });
 
+test('derived bodies admit post-inlining typedObject inside borrowObject',()=>{
+ const jsonMethod=new E(new S.Accessor(cls('decodeJsonJson'),new S.GetProp('decodeJson')));
+ const fallback=app(global('Data.Argonaut.Decode.Decoders','decodeForeignObject'),jsonMethod);
+ const right=global('Data.Either','Right');
+ const typedObj=app(global('Data.Argonaut.Decode.Internal.Record','typedObject'),jsonMethod,fallback,right);
+ const inlinedBorrow=app(global('Data.Argonaut.Decode.Internal.Record','borrowObject'),typedObj,local(0));
+ const body=bind(1,inlinedBorrow,bind(2,getField('payload',str),ctor('Right',access('Right',2))));
+ const result=run(app(cls('decodeArray'),global('Probe','custom')),[new Tuple('custom',dictionary(body))],false,textMetadata);
+ assert.ok(hasProgram(result),'inlined typedObject borrow proves derived program');
+ assert.match(result.code,/argonautCompileTextSchema/);
+ const badMethod=new E(new S.Accessor(int,new S.GetProp('decodeJson')));
+ const badTypedObj=app(global('Data.Argonaut.Decode.Internal.Record','typedObject'),badMethod,app(global('Data.Argonaut.Decode.Decoders','decodeForeignObject'),badMethod),right);
+ const badBody=bind(1,app(global('Data.Argonaut.Decode.Internal.Record','borrowObject'),badTypedObj,local(0)),bind(2,getField('payload',str),ctor('Right',access('Right',2))));
+ const badResult=run(app(cls('decodeArray'),global('Probe','custom')),[new Tuple('custom',dictionary(badBody))],false,textMetadata);
+ assert.equal(hasProgram(badResult),false);
+ assert.doesNotMatch(badResult.code,/argonautCompileTextSchema/);
+});
+
 test('derived bodies retain required, optional and nullable reader policies and numeric specializations',()=>{
  for(const reader of ['getField','getField__17','getFieldOptional','getFieldOptional__2',"getFieldOptional'","getFieldOptional'__3"]){
   const result=derived(bind(2,getField('payload',str,reader),ctor('Right',access('Right',2))));

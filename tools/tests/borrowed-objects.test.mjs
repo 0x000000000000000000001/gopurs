@@ -197,6 +197,26 @@ for (const [name, scope] of [
     });
 }
 
+test('post-inlining typedObject identity decoders permit borrowing and preserve negative guards', () => {
+    const jsonMethod = new E(new S.Accessor(global('Data.Argonaut.Decode.Class', 'decodeJsonJson'), new S.GetProp('decodeJson')));
+    const fallback = app(global('Data.Argonaut.Decode.Decoders', 'decodeForeignObject'), jsonMethod);
+    const right = global('Data.Either', 'Right');
+    const typedObject = global('Data.Argonaut.Decode.Internal.Record', 'typedObject');
+    const body = letIn(2, field('Right', local(1)), read);
+    const sat = moduleOf([{ recursive: false, bindings: [new Tuple('probe', letIn(1, app(typedObject, jsonMethod, fallback, right, local(0)), body))] }]);
+    const curried = moduleOf([{ recursive: false, bindings: [new Tuple('probe', letIn(1, app(app(typedObject, jsonMethod, fallback, right), local(0)), body))] }]);
+    assert.ok(borrows(sat), 'saturated post-inlining typedObject admits borrowing');
+    assert.ok(borrows(curried), 'curried post-inlining typedObject admits borrowing');
+    // Negative cases: non-identity element decoder, wrong constructor, or escaping object.
+    const intMethod = new E(new S.Accessor(global('Data.Argonaut.Decode.Class', 'decodeJsonInt'), new S.GetProp('decodeJson')));
+    const badElem = moduleOf([{ recursive: false, bindings: [new Tuple('probe', letIn(1, app(typedObject, intMethod, app(global('Data.Argonaut.Decode.Decoders', 'decodeForeignObject'), intMethod), right, local(0)), body))] }]);
+    const badCtor = moduleOf([{ recursive: false, bindings: [new Tuple('probe', letIn(1, app(typedObject, jsonMethod, fallback, global('Data.Either', 'Left'), local(0)), body))] }]);
+    const escaping = moduleOf([{ recursive: false, bindings: [new Tuple('probe', letIn(1, app(typedObject, jsonMethod, fallback, right, local(0)), letIn(2, field('Right', local(1)), local(2))))] }]);
+    assert.equal(borrows(badElem), false);
+    assert.equal(borrows(badCtor), false);
+    assert.equal(borrows(escaping), false);
+});
+
 test('local recursive regions remain unchanged even when they contain an otherwise admissible decode', () => {
     const nested = letIn(1, app(method, local(0)), payloadBody);
     const recursive = new E(new S.LetRec(5, [new Tuple('rec', nested)], local(5)));

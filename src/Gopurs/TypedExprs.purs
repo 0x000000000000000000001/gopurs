@@ -4,9 +4,9 @@ import Prelude
 
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (foldl)
+import Data.Foldable (any, foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Set as Set
 import Data.String.CodeUnits as CodeUnits
 import Data.Tuple (Tuple(..))
@@ -33,9 +33,9 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           Just result -> coerceResult context expression expectedGoType result
           Nothing -> coerceResult context expression expectedGoType (translateValue expectedGoType expression)
       Let ident level value body, _ ->
-        translateBinding (Let ident level value (annotate type_ body))
+        translateBinding (Let ident level value (annotate effectiveType body))
       LetRec level bindings body, _ ->
-        translateBinding (LetRec level bindings (annotate type_ body))
+        translateBinding (LetRec level bindings (annotate effectiveType body))
       _, _ ->
         let
           result = translateValue expectedGoType expression
@@ -69,6 +69,10 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum || preserveErasedNative then result
           else coerceResult context expression expectedGoType result
   where
+  effectiveType = case mbExpectedExprType of
+    Just existing | containsImpreciseType type_ && not (containsImpreciseType existing) -> existing
+    _ -> type_
+
   -- Translate only the selected branch: translation can register helpers in
   -- codegenStateRef even though the callback has a pure interface.
   translateValue expectedGoType value =
@@ -81,9 +85,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
         CtorSaturated _ _ _ _ _, TypeStructValue _ _ -> Just expectedGoType
         Branch _ _, TypeInt64 -> Just TypeInt64
         _, _ -> mbExpectedGoType
-      nextExpectedExprType = case mbExpectedExprType of
-        Just existing | isErasedType type_ && not (isErasedType existing) -> Just existing
-        _ -> Just type_
+      nextExpectedExprType = Just effectiveType
     in
       translate (context { mbExpectedExprType = nextExpectedExprType, mbExpectedGoType = constructorExpected }) nextId value
 
@@ -102,6 +104,23 @@ isErasedType = case _ of
   TypeVar _ -> true
   TypeApp _ _ -> true
   Record (Row _ (Just _)) -> true
+  _ -> false
+
+-- Detect polymorphic/erased/unnormalized inner type annotations (such as
+-- `Effect b` left behind after inlining `bind`/`pure`) so an inner uninstantiated
+-- annotation never overwrites an already-concrete outer `mbExpectedExprType`.
+containsImpreciseType :: ExprType -> Boolean
+containsImpreciseType = case _ of
+  Any -> true
+  TypeVar _ -> true
+  TypeApp _ _ -> true
+  ForAll _ _ -> true
+  ConstrainedType _ _ -> true
+  ADT _ _ args -> any containsImpreciseType args
+  Array inner -> containsImpreciseType inner
+  Func args ret -> any containsImpreciseType args || containsImpreciseType ret
+  Record row -> containsImpreciseType row
+  Row fields tail -> isJust tail || any (\(Tuple _ ty) -> containsImpreciseType ty) fields
   _ -> false
 
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult

@@ -128,6 +128,31 @@ function moduleSource() {
   });
 }
 
+test('nested Effect (Effect Int) retains native entry across inner polymorphic and TypeApp annotations', () => {
+  const e = syntax => new NeutralExpr(syntax);
+  const ann = (type, value) => e(new S.Typed(type, value));
+  const effectCtor = new C.ADT('Effect.Effect', ['Effect', 'Effect'], []);
+  const effectApp = inner => new C.TypeApp(effectCtor, [inner]);
+  const literal = ann(C.Int.value, e(new S.Lit(new C.LitInt(42))));
+  const innerAction = ann(effectApp(C.Int.value), ann(effect(new C.TypeVar('b')),
+    e(new S.EffectPure(literal))));
+  const prepare = ann(effect(effect(C.Int.value)), ann(effect(new C.TypeVar('b')),
+    e(new S.EffectBind(new Just('x'), 0,
+      e(new S.EffectPure(literal)),
+      ann(effect(effect(C.Int.value)),
+        e(new S.Let(new Just('tmp'), 1, literal,
+          ann(effectApp(effect(C.Int.value)), ann(effect(new C.TypeVar('a')),
+            e(new S.EffectPure(innerAction)))))))))));
+  const source = translateModule(metadata)({
+    name: 'NestedEffects', bindings: [{ recursive: false, bindings: [new Tuple('prepare', prepare)] }],
+    comments: [], imports: emptySet, exports: emptySet, reExports: emptySet,
+    dataTypes: Maps.empty, dataDecls: [], classDecls: [], foreign: Maps.empty,
+    implementations: Maps.empty, directives: Maps.empty,
+  });
+  assert.match(source, /WithFunctionData/, 'inner Effect Int keeps WithFunctionData');
+  assert.match(source, /func\(\) int64/, 'inner Effect Int emits native func() int64 entry');
+});
+
 test('only module cached values receive metadata, preserving local factories and aliases', () => {
   const source = moduleSource();
   assert.equal((source.match(/WithFunctionData/g) ?? []).length, 2);
