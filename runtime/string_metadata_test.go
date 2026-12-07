@@ -172,3 +172,60 @@ func TestStringMetadataRetainsBytes(t *testing.T) {
 		t.Fatal("metadata string lost its backing storage")
 	}
 }
+
+func TestStringIsASCIIAndCharAtCUCache(t *testing.T) {
+	asciiCases := []string{
+		"",
+		"a",
+		"hello",
+		"0123456789abcde",          // 15 bytes (< 16 threshold)
+		"0123456789abcdef",         // 16 bytes (exact threshold)
+		"0123456789abcdefXYZ",      // 19 bytes (2 SWAR words + 3 tail)
+		strings.Repeat("1+2*3-4", 50),
+		"\x00\x01\x7f",
+	}
+	for _, s := range asciiCases {
+		if !StringIsASCII(s) || !StringIsASCIISlow(s) {
+			t.Fatalf("expected ASCII for %q", s)
+		}
+		for i := 0; i < len(s); i++ {
+			ch, ok := StringCharAtCU(int64(i), s)
+			if !ok || ch != s[i:i+1] {
+				t.Fatalf("StringCharAtCU(%d, %q) = (%q,%v)", i, s, ch, ok)
+			}
+		}
+		if _, ok := StringCharAtCU(int64(len(s)), s); ok {
+			t.Fatalf("out-of-bounds StringCharAtCU succeeded for %q", s)
+		}
+		if _, ok := StringCharAtCU(-1, s); ok {
+			t.Fatalf("negative StringCharAtCU succeeded for %q", s)
+		}
+	}
+
+	nonAsciiCases := []string{
+		"\x80",
+		"é",
+		"aé",
+		"01234567é",
+		"0123456789abcdefé",
+		"0123456789abcdef" + strings.Repeat("x", 32) + "\x80",
+		"a😀b",
+		strings.Repeat("ascii_prefix_", 4) + "😀" + "tail",
+	}
+	for _, s := range nonAsciiCases {
+		if StringIsASCII(s) || StringIsASCIISlow(s) {
+			t.Fatalf("expected non-ASCII for %q", s)
+		}
+		units := referenceCodeUnits(s)
+		if ch, ok := StringCharAtCU(int64(units), s); ok || ch != "" {
+			t.Fatalf("out-of-bounds non-ASCII StringCharAtCU = (%q,%v)", ch, ok)
+		}
+	}
+	// Verify surrogate-pair indexing on emoji string
+	if ch, ok := StringCharAtCU(0, "a😀b"); !ok || ch != "a" {
+		t.Fatalf("a😀b[0] = (%q,%v)", ch, ok)
+	}
+	if ch, ok := StringCharAtCU(3, "a😀b"); !ok || ch != "b" {
+		t.Fatalf("a😀b[3] = (%q,%v)", ch, ok)
+	}
+}

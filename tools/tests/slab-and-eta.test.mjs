@@ -6,7 +6,7 @@ import { ordString } from "../../output/Data.Ord/index.js";
 import { empty as emptySet } from "../../output/Data.Set/index.js";
 import { Tuple } from "../../output/Data.Tuple/index.js";
 import * as Go from "../../output/Gopurs.GoAst/index.js";
-import { generated } from "../../output/Gopurs.GoSymbol/index.js";
+import { generated, SymbolReference } from "../../output/Gopurs.GoSymbol/index.js";
 import * as LinearOrdMapLoops from "../../output/Gopurs.LinearOrdMapLoops/index.js";
 import * as ModuleBindings from "../../output/Gopurs.ModuleBindings/index.js";
 import { printGoExpr } from "../../output/Gopurs.Printer/index.js";
@@ -207,5 +207,42 @@ test("SlabLoops extracts constructors inside GoRecordDict, GoRecordUpdateNative,
     new Go.GoContinue("loop3"),
   ]);
   const printed3 = printGoExpr(SlabLoops.optimize(loop3));
-  assert.doesNotMatch(printed3, /__slab_0/, "bare constructor after effectful sibling must not hoist ahead of side effect");
+  assert.match(printed3, /__slab_0/, "constructor after effectful sibling uses in-place IIFE slab allocation");
+  assert.ok(printed3.indexOf("mutateSide(x)") < printed3.indexOf("__slab_ptr_0"), "constructor after effectful sibling must evaluate strictly after side effect");
+});
+
+test("LinearOrdMapLoops emits inline MemberFast, LookupFast, InsertSmallBitsFast, and InsertDenseFast and matches OrdMapLookupIntFast IIFEs", () => {
+  const unitSym = generated("Data_Unit")("Get_Data_Unit_unit");
+  const lookupIife = new Go.GoCall(
+    new Go.GoFuncBlock([new Tuple("_k", Go.TypeInt64.value), new Tuple("_m", Go.TypeValue.value)], [
+      Go.rawGo("_v, _ok, _done := gopurs_runtime.OrdMapLookupIntFast(_k, _m)"),
+      Go.rawGo("if !_done { _v, _ok = gopurs_runtime.OrdMapLookupInt(_k, _m) }"),
+      new Go.GoReturn(new Go.GoStructValue("Data.Maybe.Maybe", [Go.TypeValue.value, Go.TypeBool.value], [new Go.GoVar("_v"), new Go.GoVar("_ok")])),
+    ], new Go.TypeStructValue("Data.Maybe.Maybe", [Go.TypeValue.value, Go.TypeBool.value])),
+    [new Go.GoInt(5), new Go.GoVar("m")],
+  );
+  const params = [new Tuple("vis", Go.TypeValue.value), new Tuple("m", Go.TypeValue.value)];
+  const loop = new Go.GoFor("go0", [
+    Go.rawGo("var vis gopurs_runtime.Value = vis_loop"),
+    Go.rawGo("var m gopurs_runtime.Value = m_loop"),
+    new Go.GoAssign("seen", new Go.GoCall(
+      new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "OrdMapMemberInt"),
+      [new Go.GoInt(1), new Go.GoVar("vis")],
+    )),
+    new Go.GoAssign("lu", lookupIife),
+    new Go.GoMutate("vis_loop", new Go.GoCall(
+      new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "OrdMapInsertInt"),
+      [new Go.GoInt(1), new Go.GoCall(new Go.GoRef(new SymbolReference(unitSym)), []), new Go.GoVar("vis")],
+    )),
+    new Go.GoMutate("m_loop", new Go.GoCall(
+      new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "OrdMapInsertInt"),
+      [new Go.GoInt(2), new Go.GoInt(42), new Go.GoVar("m")],
+    )),
+    new Go.GoContinue("go0"),
+  ]);
+  const promoted = printGoExpr(LinearOrdMapLoops.optimize(params)(loop));
+  assert.match(promoted, /__ordTx_vis\.MemberFast\(/, "linear Int Set member must use MemberFast inline fast path");
+  assert.match(promoted, /__ordTx_vis\.InsertSmallBitsFast\(/, "linear unit-valued Int Set insert must use InsertSmallBitsFast");
+  assert.match(promoted, /__ordTx_m\.LookupFast\(/, "OrdMapLookupIntFast IIFE must promote to LookupFast");
+  assert.match(promoted, /__ordTx_m\.InsertDenseFast\(/, "linear general Int Map insert must use InsertDenseFast");
 });

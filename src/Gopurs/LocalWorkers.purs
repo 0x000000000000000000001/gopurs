@@ -239,7 +239,7 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
     hasBodyLoop = case loopBody of
       Just _ -> SlabLoops.hasContinue name body
       Nothing -> false
-    looped = SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop name params resultType body))
+    looped = LinearOrdMapLoops.optimize params (Int32Loops.loop name params resultType body)
     closedLoop source =
       let
         allowed = Set.fromFoldable (map fst params)
@@ -338,7 +338,7 @@ emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName lo
     hasBodyLoop = case loopBody of
       Just _ -> SlabLoops.hasContinue loopName body
       Nothing -> false
-    looped = SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body))
+    looped = LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body)
     functionBody = case loopBody of
       Just source | hasBodyLoop -> AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
       _ -> GoBlock body
@@ -378,7 +378,7 @@ buildInlineLoop translate context@{ modNameStr, bound } loopName resVar doneLabe
     if not hasBodyLoop then Nothing
     else
       let
-        looped = SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body))
+        looped = LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body)
         functionBody = AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
       in
         if mentionsName nativeName functionBody then Nothing

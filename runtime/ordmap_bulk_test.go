@@ -826,3 +826,188 @@ func TestOrdStrOAMapAoSContracts(t *testing.T) {
 		t.Fatalf("filter size=%d, want 1", AsOrdMap(filt).size)
 	}
 }
+
+func TestOrdMapIntFastPathsAndSingletonZeroAlloc(t *testing.T) {
+	// 1. OrdMapLookupIntFast across empty, dense flat, sparse flat, and multi-level tree.
+	if v, ok, done := OrdMapLookupIntFast(0, OrdMapEmptyVal); done || ok || v != (Value{}) {
+		t.Fatalf("empty OrdMapLookupIntFast = (%v,%v,%v)", v, ok, done)
+	}
+	denseKeys := []int64{10, 11, 12, 13, 14}
+	denseVals := []Value{Int(100), Int(110), Int(120), Int(130), Int(140)}
+	denseMap := OrdMapVal(ordIntFlatFromSorted(denseKeys, denseVals))
+	for i, k := range denseKeys {
+		v, ok, done := OrdMapLookupIntFast(k, denseMap)
+		if !done || !ok || v.IntVal != denseVals[i].IntVal {
+			t.Fatalf("dense fast lookup(%d) = (%v,%v,%v)", k, v, ok, done)
+		}
+	}
+	if _, ok, done := OrdMapLookupIntFast(9, denseMap); !done || ok {
+		t.Fatalf("dense out-of-range low fast lookup = (%v,%v)", ok, done)
+	}
+	if _, ok, done := OrdMapLookupIntFast(15, denseMap); !done || ok {
+		t.Fatalf("dense out-of-range high fast lookup = (%v,%v)", ok, done)
+	}
+
+	// Large B-tree: fast path may return done=false and slow path must still return exact value.
+	bigKeys := make([]int64, 300)
+	bigVals := make([]Value, 300)
+	for i := range bigKeys {
+		bigKeys[i] = int64(i * 5)
+		bigVals[i] = Int(int64(i*7 + 1))
+	}
+	bigMap := OrdMapVal(ordIntBulkLoad(bigKeys, bigVals))
+	for _, k := range []int64{0, 250, 1495, 3, -1, 9999} {
+		v, ok, done := OrdMapLookupIntFast(k, bigMap)
+		if !done {
+			v, ok = OrdMapLookupInt(k, bigMap)
+		}
+		wv, wok := OrdMapLookupInt(k, bigMap)
+		if ok != wok || v != wv {
+			t.Fatalf("bigMap fast+slow lookup(%d) = (%v,%v), want (%v,%v)", k, v, ok, wv, wok)
+		}
+	}
+
+	// 2. OrdMapBeginIntSingleton (smallBits mode, 0 heap allocations) + InsertSmallBitsFast + MemberFast.
+	unitVal := Any(nil)
+	if allocs := testing.AllocsPerRun(100, func() {
+		tx := OrdMapBeginIntSingleton(42, unitVal)
+		if !tx.InsertSmallBitsFast(0, unitVal) || !tx.InsertSmallBitsFast(1023, unitVal) {
+			t.Fatal("InsertSmallBitsFast failed in range")
+		}
+		m, done := tx.MemberFast(42)
+		if !done || !m {
+			t.Fatal("MemberFast(42) miss")
+		}
+	}); allocs != 0 {
+		t.Fatalf("OrdMapBeginIntSingleton + InsertSmallBitsFast allocated %v, want 0", allocs)
+	}
+
+	txSB := OrdMapBeginIntSingleton(7, unitVal)
+	if txSB.mode != ordIntTxSmallBits || txSB.Size() != 1 {
+		t.Fatalf("expected smallBits mode size 1, got mode=%d size=%d", txSB.mode, txSB.Size())
+	}
+	if !txSB.InsertSmallBitsFast(7, unitVal) || txSB.Size() != 1 {
+		t.Fatalf("duplicate InsertSmallBitsFast changed size to %d", txSB.Size())
+	}
+	if !txSB.InsertSmallBitsFast(512, unitVal) || txSB.Size() != 2 {
+		t.Fatalf("new InsertSmallBitsFast failed, size=%d", txSB.Size())
+	}
+	if txSB.InsertSmallBitsFast(1024, unitVal) {
+		t.Fatalf("InsertSmallBitsFast unexpectedly accepted out-of-range key 1024")
+	}
+	// Fallback Insert spills cleanly to tree.
+	txSB.Insert(1024, unitVal)
+	if txSB.mode != ordIntTxTree || txSB.Size() != 3 {
+		t.Fatalf("spill after InsertSmallBitsFast miss: mode=%d size=%d", txSB.mode, txSB.Size())
+	}
+	if _, done := txSB.MemberFast(7); done {
+		t.Fatalf("MemberFast should return done=false in tree mode")
+	}
+	if !txSB.Member(7) || !txSB.Member(512) || !txSB.Member(1024) || txSB.Member(8) {
+		t.Fatalf("post-spill membership mismatch")
+	}
+
+	// Non-unit singleton or negative/large key must still work via OrdMapBeginIntSingleton.
+	txVal := OrdMapBeginIntSingleton(5, Int(55))
+	txVal.Insert(6, Int(66))
+	finVal := txVal.Finish()
+	if v, ok := OrdMapLookupInt(5, finVal); !ok || v.IntVal != 55 {
+		t.Fatalf("non-unit singleton lookup(5) = (%v,%v)", v, ok)
+	}
+	if v, ok := OrdMapLookupInt(6, finVal); !ok || v.IntVal != 66 {
+		t.Fatalf("non-unit singleton lookup(6) = (%v,%v)", v, ok)
+	}
+	txNeg := OrdMapBeginIntSingleton(-3, unitVal)
+	if !txNeg.Member(-3) || txNeg.Size() != 1 {
+		t.Fatalf("negative key singleton failed")
+	}
+
+	// 3. InsertDenseFast + LookupFast on dense tx.
+	txDense := OrdMapBeginInt(denseMap)
+	if !txDense.InsertDenseFast(12, Int(999)) {
+		t.Fatal("InsertDenseFast(12) failed on existing dense key")
+	}
+	if v, ok, done := txDense.LookupFast(12); !done || !ok || v.IntVal != 999 {
+		t.Fatalf("LookupFast(12) = (%v,%v,%v)", v, ok, done)
+	}
+	if _, ok, done := txDense.LookupFast(99); !done || ok {
+		t.Fatalf("LookupFast(99) = (%v,%v)", ok, done)
+	}
+	if txDense.InsertDenseFast(99, Int(1)) {
+		t.Fatal("InsertDenseFast(99) should decline out-of-range key")
+	}
+	// Original denseMap remains unchanged.
+	if v, ok := OrdMapLookupInt(12, denseMap); !ok || v.IntVal != 120 {
+		t.Fatalf("denseMap mutated: (%v,%v)", v, ok)
+	}
+}
+
+func TestOrdStrOAMapTinyCompactAndUnionWithStrIntAdd(t *testing.T) {
+	// 1. Persistent tiny OrdMapInsertStr (size <= 4) keeps compact strOA (slots == nil)
+	// and preserves immutability across updates, lookups, and growth past 4 entries.
+	tiny1 := OrdMapInsertStr("b", Int(2), OrdMapEmptyVal)
+	tiny2 := OrdMapInsertStr("a", Int(1), tiny1)
+	tiny3 := OrdMapInsertStr("c", Int(3), tiny2)
+	tinyVal := OrdMapInsertStr("b", Int(20), tiny3) // update existing key
+	tinyOM := AsOrdMap(tinyVal)
+	if tinyOM.strOA == nil || tinyOM.strOA.slots != nil || tinyOM.size != 3 {
+		t.Fatalf("expected compact tiny strOA with nil slots and size 3, got strOA=%v size=%d", tinyOM.strOA, tinyOM.size)
+	}
+	if v, ok := OrdMapLookupStr("b", tinyVal); !ok || v.IntVal != 20 {
+		t.Fatalf("tiny lookup b = (%v,%v), want 20", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("b", tiny3); !ok || v.IntVal != 2 {
+		t.Fatalf("tiny3 mutated by update: (%v,%v), want 2", v, ok)
+	}
+	if _, ok := OrdMapLookupStr("missing", tinyVal); ok {
+		t.Fatal("tiny lookup found missing key")
+	}
+
+	// Grow past 4 entries via OrdMapBeginStrCap: allocates hash slots cleanly while keeping tinyVal immutable.
+	txGrow := OrdMapBeginStrCap(tinyVal, 4, false)
+	txGrow.Insert("d", Int(4))
+	txGrow.Insert("e", Int(5))
+	txGrow.Insert("f", Int(6))
+	grownVal := txGrow.Finish()
+	if AsOrdMap(grownVal).size != 6 || AsOrdMap(tinyVal).size != 3 {
+		t.Fatalf("grown size=%d tiny size=%d", AsOrdMap(grownVal).size, AsOrdMap(tinyVal).size)
+	}
+	if AsOrdMap(grownVal).strOA == nil || AsOrdMap(grownVal).strOA.slots == nil {
+		t.Fatalf("expected hash slots allocated once size > 4")
+	}
+
+	// 2. UnionWithStrIntAdd combining tiny strOA, larger strOA, valRoot, and empty maps.
+	valRootMap := OrdMapEmptyVal
+	for i := 0; i < 6; i++ {
+		valRootMap = OrdMapInsertStr(fmt.Sprintf("v_%d", i), Int(1), valRootMap)
+	}
+	valRootMap = OrdMapInsertStr("a", Int(100), valRootMap)
+	valRootMap = OrdMapInsertStr("z", Int(7), valRootMap)
+
+	acc := OrdMapBeginStrCap(OrdMapEmptyVal, 512, true)
+	acc.UnionWithStrIntAdd(OrdMapEmptyVal)
+	acc.UnionWithStrIntAdd(tinyVal)    // a:1, b:20, c:3
+	acc.UnionWithStrIntAdd(grownVal)   // a:2, b:40, c:6, d:4, e:5, f:6
+	acc.UnionWithStrIntAdd(valRootMap) // a:102, b:40, c:6, d:4, e:5, f:6, z:7, v_0..v_5:1
+	res := acc.Finish()
+
+	want := map[string]int64{"a": 102, "b": 40, "c": 6, "d": 4, "e": 5, "f": 6, "z": 7}
+	for i := 0; i < 6; i++ {
+		want[fmt.Sprintf("v_%d", i)] = 1
+	}
+	if int(OrdMapSize(res)) != len(want) {
+		t.Fatalf("UnionWithStrIntAdd size=%d, want %d", OrdMapSize(res), len(want))
+	}
+	for k, wv := range want {
+		if v, ok := OrdMapLookupStr(k, res); !ok || v.IntVal != wv {
+			t.Fatalf("UnionWithStrIntAdd[%q] = (%v,%v), want %d", k, v, ok, wv)
+		}
+	}
+	// Verify inputs untouched
+	if v, ok := OrdMapLookupStr("a", tinyVal); !ok || v.IntVal != 1 {
+		t.Fatalf("tinyVal mutated: %v,%v", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("a", valRootMap); !ok || v.IntVal != 100 {
+		t.Fatalf("valRootMap mutated: %v,%v", v, ok)
+	}
+}

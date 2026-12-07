@@ -114,7 +114,7 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
           if hasBodyLoop then
             let
               looped = AffineLoops.wrap translate workerContext (AffineLoops.globalTarget modNameStr fn.ident) params resultType fn.body
-                (SlabLoops.optimize (LinearOrdMapLoops.optimize params (Int32Loops.loop fn.ident params resultType guardedStatements)))
+                (LinearOrdMapLoops.optimize params (Int32Loops.loop fn.ident params resultType guardedStatements))
             in case if boxed then Nothing else FunctionFusion.iteratorWorkerGuard fn.ident params resultType fn.body of
               Just guardStmt -> GoBlock [ guardStmt, looped ]
               Nothing -> looped
@@ -175,17 +175,9 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
           original = wrapBody false usesLoopParams guardedFalse
           declare name workerBody = GoFunctionDecl
             { name: generated modNameStr name, params: workerParams, result: resultType, body: workerBody }
-          rslabIdent = fn.ident <> "___gopurs_rslab"
-          rslabName = "Call_" <> modNameStr <> "_" <> rslabIdent
           workers = case hot of
             Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
-            Nothing ->
-              if isSelfRecursive && not hasBodyLoop && not (isJust tailAdd) && not (isReserved rslabIdent rslabName) then
-                case SlabLoops.optimizeRecursive modNameStr workerName rslabName workerParams resultType original of
-                  Just rslabDecls -> rslabDecls
-                  Nothing -> [ declare workerName original ]
-              else
-                [ declare workerName original ]
+            Nothing -> [ declare workerName original ]
         in
           unsafePerformEffect do
             Ref.modify_ (\state -> state { declarations = state.declarations <> workers }) codegenStateRef

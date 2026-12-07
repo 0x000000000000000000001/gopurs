@@ -15,15 +15,16 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
+import Gopurs.AdtMetadata (PointerAdtPaths)
 import Gopurs.ArrayIntrinsics.Callback as Callback
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.GoTypes (exprTypeToGoType)
+import Gopurs.GoTypes (appliedAdt, exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(Abs, Accessor, CtorSaturated, EffectBind, EffectDefer, EffectPure, Let, Lit, Local, PrimEffect, UncurriedAbs, UncurriedEffectApp), Level)
 
@@ -204,15 +205,66 @@ extractStateType = case _ of
 extractStateOutputElemType :: ExprType -> Maybe ExprType
 extractStateOutputElemType = case _ of
   ForAll _ inner -> extractStateOutputElemType inner
-  TypeApp (ADT "Control.Monad.State.Trans.StateT" _ [ _, ADT "Data.Identity.Identity" _ _ ]) [ b ] -> Just b
-  ADT "Control.Monad.State.Trans.StateT" _ [ _, ADT "Data.Identity.Identity" _ _, b ] -> Just b
-  ADT "Data.Tuple.Tuple" _ [ b, _ ] -> Just b
-  Func [ _ ] ret -> case ret of
-    ADT "Data.Tuple.Tuple" _ [ b, _ ] -> Just b
-    TypeApp (ADT "Data.Identity.Identity" _ _) [ ADT "Data.Tuple.Tuple" _ [ b, _ ] ] -> Just b
-    ADT "Data.Identity.Identity" _ [ ADT "Data.Tuple.Tuple" _ [ b, _ ] ] -> Just b
+  Func [ _ ] ret -> extractTupleElem ret
+  other -> case appliedAdt other of
+    Just { fullName: "Control.Monad.State.Trans.StateT", args: [ _, idTy, b ] }
+      | isIdentityAdt idTy -> Just b
+    Just { fullName: "Data.Tuple.Tuple", args: [ b, _ ] } -> Just b
     _ -> Nothing
-  _ -> Nothing
+  where
+  isIdentityAdt t = case appliedAdt t of
+    Just { fullName: "Data.Identity.Identity" } -> true
+    _ -> false
+  extractTupleElem t = case appliedAdt t of
+    Just { fullName: "Data.Tuple.Tuple", args: [ b, _ ] } -> Just b
+    Just { fullName: "Data.Identity.Identity", args: [ inner ] } -> extractTupleElem inner
+    _ -> Nothing
+
+extractInlineTupleV0GoType :: ExprContext -> (ExprType -> GoType) -> TcoExpr -> GoType
+extractInlineTupleV0GoType context toGo expr = case unwrapTcoExpr expr of
+  Let _ _ _ body -> extractInlineTupleV0GoType context toGo body
+  CtorSaturated _ _ _ (Ident "Tuple") [ Tuple _ v0, _ ] ->
+    case toGo (getExprType v0) of
+      TypeValue -> case unwrapTcoExpr v0 of
+        CtorSaturated (Qualified (Just (ModuleName modName)) _) _ (ProperName tyName) (Ident ctorName) _ ->
+          let fullName = modName <> "." <> tyName
+          in case Map.lookup fullName context.metadata.pointerAdtPaths of
+            Just info | info.ctorName == ctorName ->
+              let path = String.split (Pattern ".") fullName
+              in toGo (ADT fullName path (Array.replicate info.arity Any))
+            _ -> TypeValue
+        _ -> TypeValue
+      ty -> ty
+  _ -> TypeValue
+
+unwrapBoxedPointerElem
+  :: PointerAdtPaths
+  -> ExprResult
+  -> ExprResult
+unwrapBoxedPointerElem pointerAdtPaths res = case res.exprType, res.expr of
+  TypeStructValue "Data.Tuple.Tuple" [ TypeValue, sTy ], GoStructValue "Data.Tuple.Tuple" [ TypeValue, sTy2 ] [ GoBoxStructPointer _ ctor@(GoConstructor _ sym typeArgs _), stExpr ] ->
+    case lookupPtrTypeByStructName pointerAdtPaths sym.name typeArgs of
+      Just ptrTy ->
+        res
+          { expr = GoStructValue "Data.Tuple.Tuple" [ ptrTy, sTy2 ] [ ctor, stExpr ]
+          , exprType = TypeStructValue "Data.Tuple.Tuple" [ ptrTy, sTy ]
+          }
+      Nothing -> res
+  _, _ -> res
+  where
+  lookupPtrTypeByStructName ptrPaths structName typeArgs =
+    Array.findMap
+      (\(Tuple fullName info) ->
+        let
+          parts = String.split (Pattern ".") fullName
+          modPrefix = String.joinWith "_" (Array.dropEnd 1 parts)
+          names = constructorNames modPrefix info.ctorName
+        in
+          if names.structName == structName then
+            Just (structPointer { baseStructName: names.baseStructName, fullName, structName: names.structName, symbol: names.symbol } typeArgs)
+          else
+            Nothing)
+      (Map.toUnfoldable ptrPaths)
 
 isSimpleScalarState :: GoType -> Boolean
 isSimpleScalarState = case _ of
@@ -418,13 +470,16 @@ emitLoop translate context@{ metadata, codegenStateRef, modNameStr } nextId { in
               lam.outerLets
             lambdaOutElemHint = case outElemHint of
               TypeValue -> case extractStateOutputElemType (getExprType lam.body) of
-                Just elemExprTy -> toGo elemExprTy
-                Nothing -> TypeValue
+                Just elemExprTy -> case toGo elemExprTy of
+                  TypeValue -> extractInlineTupleV0GoType context toGo lam.body
+                  ty -> ty
+                Nothing -> extractInlineTupleV0GoType context toGo lam.body
               other -> other
             desiredStepTy = TypeStructValue "Data.Tuple.Tuple" [ lambdaOutElemHint, stateGoTy ]
             bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
               { mbExpectedGoType = Just desiredStepTy }
-            rStep = translate bodyCtx (nextIdAfterState + 1) combinedBody
+            rStepRaw = translate bodyCtx (nextIdAfterState + 1) combinedBody
+            rStep = unwrapBoxedPointerElem metadata.pointerAdtPaths rStepRaw
             extracted = extractTupleFromStep stepResName rStep.exprType
           in
             { preStmts: StmtEmpty

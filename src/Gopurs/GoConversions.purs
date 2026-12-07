@@ -492,8 +492,26 @@ unboxArray _ _ coerceElement expr inner =
               fieldInits = String.joinWith ", " (Array.mapWithIndex
                 (\idx (Tuple _ ft) -> printGoExpr (coerceElement (GoSelector (GoVar "_d") ("V" <> show idx)) TypeValue ft)) fields)
               recType = goTypeToStr inner
+              int32PairFastPath = case fields of
+                [ Tuple _ TypeInt64, Tuple _ TypeInt64 ] ->
+                  "if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord2Int32 && arr[0].UnsafePtr != nil {\n"
+                    <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordKeys2)(arr[0].UnsafePtr)\n"
+                    <> "\t\t\t\t\t\tif _keys0 != nil && " <> keyChecks <> " {\n"
+                    <> "\t\t\t\t\t\t\tfor i, v := range arr {\n"
+                    <> "\t\t\t\t\t\t\t\tif v.Type == gopurs_runtime.TypeRecord2Int32 && (*gopurs_runtime.RecordKeys2)(v.UnsafePtr) == _keys0 {\n"
+                    <> "\t\t\t\t\t\t\t\t\t_u := uint64(v.IntVal)\n"
+                    <> "\t\t\t\t\t\t\t\t\tunboxed[i] = " <> recType <> "{int64(int32(_u)), int64(int32(_u >> 32))}\n"
+                    <> "\t\t\t\t\t\t\t\t\tcontinue\n"
+                    <> "\t\t\t\t\t\t\t\t}\n"
+                    <> "\t\t\t\t\t\t\t\tunboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> "\n"
+                    <> "\t\t\t\t\t\t\t}\n"
+                    <> "\t\t\t\t\t\t\treturn unboxed\n"
+                    <> "\t\t\t\t\t\t}\n"
+                    <> "\t\t\t\t\t}\n"
+                _ -> ""
             in
-              "if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord" <> count <> " && arr[0].UnsafePtr != nil {\n"
+              int32PairFastPath
+                <> "if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord" <> count <> " && arr[0].UnsafePtr != nil {\n"
                 <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordData" <> count <> ")(arr[0].UnsafePtr).RecordKeys" <> count <> "\n"
                 <> "\t\t\t\t\t\tif _keys0 != nil && " <> keyChecks <> " {\n"
                 <> "\t\t\t\t\t\t\tfor i, v := range arr {\n"

@@ -179,8 +179,8 @@ test("SlabLoops.optimizeRecursive emits pointer-slab worker, renames underscore 
   const res = SlabLoops.optimizeRecursive("Fixture")("Call_Fixture_build")("Call_Fixture_build___gopurs_rslab")(params)(consTy)(body);
   assert.ok(res instanceof Just, "expected recursive slab worker split");
   const printed = res.value0.map(printGoDecl).join("\n\n");
-  assert.match(printed, /func Call_Fixture_build___gopurs_rslab\(_ int64, acc gopurs_runtime\.Value, __rslab \*struct\{ s0 \[\]Constructor_Data_List_Types_Cons\[int64\]; i0 int; c0 int \}\)/);
-  assert.match(printed, /__rslab := struct\{ s0 \[\]Constructor_Data_List_Types_Cons\[int64\]; i0 int; c0 int \}\{c0: 1\}/);
+  assert.match(printed, /func Call_Fixture_build___gopurs_rslab\(_ int64, acc gopurs_runtime\.Value, __rslab \*struct\{ S0 \[\]Constructor_Data_List_Types_Cons\[int64\]; I0 int; C0 int \}\)/);
+  assert.match(printed, /__rslab := struct\{ S0 \[\]Constructor_Data_List_Types_Cons\[int64\]; I0 int; C0 int \}\{C0: 1\}/);
   assert.match(printed, /func Call_Fixture_build\(__rslab_arg_0 int64, acc gopurs_runtime\.Value\)/);
   assert.match(printed, /Call_Fixture_build___gopurs_rslab\(n, acc, __rslab\)/);
 

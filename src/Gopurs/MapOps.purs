@@ -578,10 +578,17 @@ emitLookup translate context@{ codegenStateRef, modNameStr } nextId fn args =
         rm = translate (childContext context Nothing) rk.nextId mapArg
         kCoerced = coerceGoExpr codegenStateRef modNameStr rk.expr rk.exprType keyGoTy
         mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-        lookupCall = GoCall (GoFuncBlock [ Tuple "_k" keyGoTy, Tuple "_m" TypeValue ]
-          [ rawGo ("_v, _ok := gopurs_runtime." <> helperName <> "(_k, _m)")
-          , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
-          ] maybeStructTy) [ kCoerced, mBox ]
+        lookupStmts = case kind of
+          OrdInt ->
+            [ rawGo "_v, _ok, _done := gopurs_runtime.OrdMapLookupIntFast(_k, _m)"
+            , rawGo "if !_done { _v, _ok = gopurs_runtime.OrdMapLookupInt(_k, _m) }"
+            , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+            ]
+          _ ->
+            [ rawGo ("_v, _ok := gopurs_runtime." <> helperName <> "(_k, _m)")
+            , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+            ]
+        lookupCall = GoCall (GoFuncBlock [ Tuple "_k" keyGoTy, Tuple "_m" TypeValue ] lookupStmts maybeStructTy) [ kCoerced, mBox ]
       in
         { stmts: rk.stmts <> rm.stmts
         , expr: lookupCall
@@ -2101,11 +2108,17 @@ emitArrayFoldBatch translate context@{ codegenStateRef, modNameStr, localOrdKind
             let
               ro = translate (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just TypeValue }) nid otherExpr
               oBox = boxGoExpr codegenStateRef modNameStr ro.expr ro.exprType
-              rc = emitCombineCallback translate ctx ro.nextId combExpr
             in
-              { stmts: flattenStmts (ro.stmts <> rc.stmts) <> [ GoCall (GoSelector (GoVar txVar) "UnionWithStr") [ oBox, rc.expr ] ]
-              , nextId: rc.nextId
-              }
+              if named "Data.Semiring" "intAdd" combExpr then
+                { stmts: flattenStmts ro.stmts <> [ GoCall (GoSelector (GoVar txVar) "UnionWithStrIntAdd") [ oBox ] ]
+                , nextId: ro.nextId
+                }
+              else
+                let rc = emitCombineCallback translate ctx ro.nextId combExpr
+                in
+                  { stmts: flattenStmts (ro.stmts <> rc.stmts) <> [ GoCall (GoSelector (GoVar txVar) "UnionWithStr") [ oBox, rc.expr ] ]
+                  , nextId: rc.nextId
+                  }
         cmpSetup = case batchOrd of
           BatchInt ->
             { preStmts: StmtEmpty

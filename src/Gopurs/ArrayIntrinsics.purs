@@ -33,7 +33,7 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-data ArrayIntrinsic = MapArray | FoldlArray | FoldrArray | FilterArray
+data ArrayIntrinsic = MapArray | MapWithIndexArray | FoldlArray | FoldrArray | FilterArray
 
 derive instance Eq ArrayIntrinsic
 
@@ -43,6 +43,8 @@ data Convention = Curried | Uncurried
 recognize :: Convention -> String -> Maybe CallTarget -> Int -> Maybe ArrayIntrinsic
 recognize convention modNameStr target count = case target of
   Just { name: "arrayMap" } | count >= 2 -> Just MapArray
+  Just { mbMod, name: "mapWithIndexArray" } | count >= 2 && (mbMod == Just (ModuleName "Data.FunctorWithIndex") || (mbMod == Nothing && modNameStr == "Data.FunctorWithIndex")) ->
+    Just MapWithIndexArray
   Just { name: "foldlArray" } | count >= 3 -> Just FoldlArray
   Just { name: "foldrArray" } | count >= 3 -> Just FoldrArray
   Just { mbMod, name } | count >= 2 && (mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && modNameStr == "Data.Array")) ->
@@ -57,6 +59,7 @@ loopNames intrinsic depth =
   let
     name = case intrinsic of
       MapArray -> "arrayMap"
+      MapWithIndexArray -> "mapWithIndex"
       FoldlArray -> "foldlArray"
       FoldrArray -> "foldrArray"
       FilterArray -> "filterImpl"
@@ -801,11 +804,15 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
   let
     { arrValName, arrGoName, resGoName, iName, vName } = loopNames intrinsic depth
     callbackArity = case intrinsic of
+      MapWithIndexArray -> 2
       FoldlArray -> 2
       FoldrArray -> 2
       _ -> 1
     mbFnArityInfo = Array.head args >>= Callback.worker context callbackArity
-    sourceIndex = if callbackArity == 2 then 2 else 1
+    sourceIndex = case intrinsic of
+      FoldlArray -> 2
+      FoldrArray -> 2
+      _ -> 1
     requestedElement = Array.index args sourceIndex >>= scalarArrayElement context
     foldInitHint = case intrinsic, Array.index args 1 of
       FoldlArray, Just seedExpr -> case unwrapTcoExpr seedExpr of
@@ -817,6 +824,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
       _, _ -> Nothing
     callbackHints = case intrinsic of
       FoldlArray -> [ foldInitHint, requestedElement ]
+      MapWithIndexArray -> [ Just TypeInt64, requestedElement ]
       _ -> []
     worker = case mbFnArityInfo of
       Just info -> GoRef info.reference
@@ -881,6 +889,37 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           inputType = fromMaybe elemType requestedElement
           input = coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType
           call = callCallback [ input ] [ inputType ]
+          loopBody = GoMutate (resGoName <> "[" <> iName <> "]")
+            (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
+
+          iifeBodyStmts = capturedCallback <>
+            [ source.assignment
+            , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
+            , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
+            ]
+        in
+          { stmts: accArgs.stmts, expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) [], exprType: finalRetType, nextId: accArgs.nextId }
+
+      MapWithIndexArray ->
+        let
+          fExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 0)
+          arrExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
+          arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
+
+          source = arraySource arrValName arrGoName arrExprType
+          elemType = source.elementType
+
+          retType = case fExprType of
+            TypeFunc _ ret -> ret
+            _ -> case mbFnArityInfo of
+              Just info -> info.fRet
+              _ -> TypeValue
+
+          finalRetType = TypeNativeArray retType
+
+          inputType = fromMaybe elemType requestedElement
+          input = coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType
+          call = callCallback [ GoCall (GoVar "int64") [ GoVar iName ], input ] [ TypeInt64, inputType ]
           loopBody = GoMutate (resGoName <> "[" <> iName <> "]")
             (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
 

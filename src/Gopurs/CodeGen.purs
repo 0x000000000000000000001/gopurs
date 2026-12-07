@@ -75,6 +75,8 @@ import Gopurs.TypedExprs as TypedExprs
 import Gopurs.RecordConsumer as RecordConsumer
 import Gopurs.ModuleBindings as ModuleBindings
 import Gopurs.ModuleDeclarations as ModuleDeclarations
+import Gopurs.OwnedListLoops as OwnedListLoops
+import Gopurs.SlabLoops as SlabLoops
 import Gopurs.GoImports (collectImports)
 import Gopurs.ExprAnalysis (getExprType, isEffectNode)
 import Gopurs.ExprContext (ModuleFunctions, StmtTree(..), TranslateExpr, childContext)
@@ -241,9 +243,12 @@ translatePreparedWithFunctions sourceMetadata prepared =
         , value: foreignSymbol modNameStr ("_Gopurs_" <> modNameStr <> "_" <> capitalize (sanitizeName name))
         })
       (Map.toUnfoldable mod.foreign)
+    allModuleDecls =
+      SlabLoops.optimizeDecls modNameStr
+        (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))
     declarationGroups = map (map RecordReadGroups.declaration)
-      [ allDeclsAst <> prepared.declarations
-      , helpers.declarations <> unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
+      [ allModuleDecls
+      , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
       , foreignGetters
       ]
     goFile = { packageName: "purescript", imports: collectImports declarationGroups, declarationGroups }

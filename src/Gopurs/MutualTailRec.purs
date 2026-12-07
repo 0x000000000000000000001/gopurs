@@ -20,7 +20,6 @@ import Gopurs.GoConversions (coerceGoExpr)
 import Gopurs.GoFunctions (namedParameters)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.ModuleWorkers (boxedWrapper)
-import Gopurs.SlabLoops as SlabLoops
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 
 type PeerWorker =
@@ -116,8 +115,8 @@ declarations translate context@{ codegenStateRef, modNameStr, moduleFunctions } 
       (\arm -> [ rawGo ("case " <> show arm.stateIdx <> ":") ] <> arm.stmts)
       translatedArms
       <> [ rawGo "default:", rawGo "panic(\"unreachable mutual-rec state\")" ]
-    loopExpr = SlabLoops.optimize (GoFor sccLabel
-      ([ rawGo ("switch " <> stateVar <> " {") ] <> switchBody <> [ rawGo "}" ]))
+    loopExpr = GoFor sccLabel
+      ([ rawGo ("switch " <> stateVar <> " {") ] <> switchBody <> [ rawGo "}" ])
     sccDecl = GoFunctionDecl
       { name: generated modNameStr sccName
       , params: sccParams

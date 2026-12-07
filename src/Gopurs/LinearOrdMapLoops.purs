@@ -15,6 +15,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
 import Gopurs.GoFunctions (Parameters)
+import Gopurs.GoSymbol (GoReference(..))
 import Gopurs.SlabLoops as SlabLoops
 
 -- General linear-ownership promotion for Int-keyed OrdMap/Set accumulators
@@ -286,6 +287,11 @@ matchLookupIife :: Carriers -> GoExpr -> Maybe { args :: Array GoExpr, mapArg ::
 matchLookupIife c = case _ of
   GoCall (GoFuncBlock [ Tuple "_k" TypeInt64, Tuple "_m" TypeValue ] [ GoRaw rawStmt, GoReturn (GoStructValue "Data.Maybe.Maybe" _ _) ] _) [ k, m ]
     | rawStmt.text == "_v, _ok := gopurs_runtime.OrdMapLookupInt(_k, _m)" && isLinExpr c m ->
+        Just { args: [ k ], mapArg: m }
+  GoCall (GoFuncBlock [ Tuple "_k" TypeInt64, Tuple "_m" TypeValue ] [ GoRaw fastStmt, GoRaw slowStmt, GoReturn (GoStructValue "Data.Maybe.Maybe" _ _) ] _) [ k, m ]
+    | fastStmt.text == "_v, _ok, _done := gopurs_runtime.OrdMapLookupIntFast(_k, _m)"
+      && slowStmt.text == "if !_done { _v, _ok = gopurs_runtime.OrdMapLookupInt(_k, _m) }"
+      && isLinExpr c m ->
         Just { args: [ k ], mapArg: m }
   _ -> Nothing
 
@@ -813,15 +819,30 @@ rewriteStmt txVar c isOuter = case _ of
   GoFor l inner -> GoFor l (rewriteStmts txVar c false inner)
   other -> rewriteExpr txVar c other
 
+isUnitValExpr :: GoExpr -> Boolean
+isUnitValExpr = case _ of
+  GoCall (GoRef (SymbolReference sym)) [] -> sym.name == "Get_Data_Unit_unit"
+  GoCall (GoRef (LocalReference name)) [] -> name == "Get_Data_Unit_unit"
+  GoCall (GoVar name) [] -> name == "Get_Data_Unit_unit"
+  GoCall (GoSelector _ name) [] -> name == "Get_Data_Unit_unit"
+  _ -> false
+
 rewriteExpr :: String -> Carriers -> GoExpr -> GoExpr
 rewriteExpr txVar c = go
   where
   go e = case matchMutOp c e of
     Just (MutInsert k v _) ->
-      GoCall (GoFuncBlock []
-        [ GoCall (GoSelector (GoVar txVar) "Insert") [ go k, go v ]
-        , GoReturn (rawGo "gopurs_runtime.Value{}")
-        ] TypeValue) []
+      let
+        fastMethod = if isUnitValExpr v then "InsertSmallBitsFast" else "InsertDenseFast"
+      in
+        GoCall (GoFuncBlock []
+          [ GoAssign "_insK" (go k)
+          , GoAssign "_insV" (go v)
+          , GoIfElse (GoPrefixOp "!" (GoCall (GoSelector (GoVar txVar) fastMethod) [ GoVar "_insK", GoVar "_insV" ]))
+              [ GoCall (GoSelector (GoVar txVar) "Insert") [ GoVar "_insK", GoVar "_insV" ] ]
+              []
+          , GoReturn (rawGo "gopurs_runtime.Value{}")
+          ] TypeValue) []
     Just (MutDelete k _) ->
       GoCall (GoFuncBlock []
         [ GoCall (GoSelector (GoVar txVar) "Delete") [ go k ]
@@ -834,7 +855,10 @@ rewriteExpr txVar c = go
         ] TypeValue) []
     Nothing -> case isRtCall "OrdMapMemberInt" e of
       Just [ k, m ] | isLinExpr c m ->
-        GoCall (GoSelector (GoVar txVar) "Member") [ go k ]
+        GoCall (GoFuncBlock [ Tuple "_mk" TypeInt64 ]
+          [ rawGo ("if _ok, _done := " <> txVar <> ".MemberFast(_mk); _done { return _ok }")
+          , GoReturn (GoCall (GoSelector (GoVar txVar) "Member") [ GoVar "_mk" ])
+          ] TypeBool) [ go k ]
       _ -> case isRtCall "OrdMapSize" e of
         Just [ m ] | isLinExpr c m ->
           GoCall (GoVar "int64") [ GoCall (GoSelector (GoVar txVar) "Size") [] ]
@@ -844,7 +868,8 @@ rewriteExpr txVar c = go
           _ -> case matchLookupIife c e of
             Just { args: [ k ] } ->
               GoCall (GoFuncBlock [ Tuple "_k" TypeInt64 ]
-                [ rawGo ("_v, _ok := " <> txVar <> ".Lookup(_k)")
+                [ rawGo ("_v, _ok, _done := " <> txVar <> ".LookupFast(_k)")
+                , rawGo ("if !_done { _v, _ok = " <> txVar <> ".Lookup(_k) }")
                 , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
                 ] (TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ])) [ go k ]
             _ -> case e of

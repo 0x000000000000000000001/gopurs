@@ -25,7 +25,7 @@ import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, ge
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo)
+import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
@@ -726,25 +726,18 @@ emitCharAt translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     cuId = show rs.nextId
     iVar = "__cu_i_" <> cuId
     sVar = "__cu_s_" <> cuId
-    rVar = "__cu_r_" <> cuId
     cVar = "__cu_c_" <> cuId
     okVar = "__cu_ok_" <> cuId
     maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ]
     cuStmts =
       StmtLeaf (GoAssign iVar iInt)
         <> StmtLeaf (GoAssign sVar sStr)
-        <> StmtLeaf (rawGo ("var " <> rVar <> " " <> goTypeToStr maybeStructTy))
-        <> StmtLeaf (GoIfElse (rawGo ("gopurs_runtime.StringIsCachedASCII(" <> sVar <> ")"))
-            [ GoIfElse (rawGo ("uint64(" <> iVar <> ") < uint64(len(" <> sVar <> "))"))
-                [ GoMutate rVar (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ rawGo (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]"), rawGo "true" ]) ]
-                []
-            ]
-            [ rawGo (cVar <> ", " <> okVar <> " := gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ")")
-            , GoMutate rVar (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cVar, GoVar okVar ])
-            ])
+        <> StmtLeaf (rawGo ("var " <> cVar <> " string"))
+        <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
+        <> StmtLeaf (rawGo ("if uint64(" <> iVar <> ") < uint64(len(" <> sVar <> ")) && gopurs_runtime.StringIsCachedASCII(" <> sVar <> ") { " <> cVar <> " = " <> sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; " <> okVar <> " = true } else { " <> cVar <> ", " <> okVar <> " = gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ") }"))
   pure
     { stmts: ri.stmts <> rs.stmts <> cuStmts
-    , expr: GoVar rVar
+    , expr: GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cVar, GoVar okVar ]
     , exprType: maybeStructTy
     , nextId: rs.nextId + 1
     }
