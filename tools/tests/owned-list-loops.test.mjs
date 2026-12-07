@@ -641,3 +641,86 @@ test('Pass 5: OwnedListLoops hoists StringIsASCII for immutable looped/multi-use
   assert.doesNotMatch(optMutated, /__ascii_src/, 'mutated string parameter must not hoist ASCII check');
   assert.doesNotMatch(optSingle, /__ascii_src/, 'single non-loop use must not hoist ASCII check');
 });
+
+test('Pass 5b/5c: OwnedListLoops propagates __ascii inter-procedurally, fuses ASCII byte comparisons and CharCode, and preserves UTF-16 fallback', t => {
+  const symLeaf = generated('AscMod')('Call_AscMod_peek');
+  const symTop = generated('AscMod')('Call_AscMod_run');
+  const refLeaf = new Go.GoRef(new SymbolReference(symLeaf));
+
+  const charAtStmts = (id, vName, sName, iExpr) => [
+    new Go.GoAssign(`__cu_i_${id}`, iExpr),
+    new Go.GoAssign(`__cu_s_${id}`, new Go.GoVar(sName)),
+    Go.rawGo(`var __cu_c_${id} string`),
+    Go.rawGo(`var __cu_ok_${id} bool`),
+    Go.rawGo(`if uint64(__cu_i_${id}) < uint64(len(__cu_s_${id})) && gopurs_runtime.StringIsCachedASCII(__cu_s_${id}) { __cu_c_${id} = __cu_s_${id}[__cu_i_${id}:__cu_i_${id}+1]; __cu_ok_${id} = true } else { __cu_c_${id}, __cu_ok_${id} = gopurs_runtime.StringCharAtCU(__cu_i_${id}, __cu_s_${id}) }`),
+    new Go.GoAssign(vName, new Go.GoStructValue('Data.Maybe.Maybe', [Go.TypeString.value, Go.TypeBool.value], [new Go.GoVar(`__cu_c_${id}`), new Go.GoVar(`__cu_ok_${id}`)])),
+    new Go.GoMutate('_', new Go.GoVar(vName)),
+  ];
+
+  // Leaf uses charAt + ASCII byte match ('+') and charAt + CharCode
+  const declLeaf = new Go.GoFunctionDecl({
+    name: symLeaf,
+    params: [new Tuple('src', Go.TypeString.value), new Tuple('pos', Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      ...charAtStmts(1, 'c1', 'src', new Go.GoVar('pos')),
+      Go.rawGo('var __t0 int64'),
+      Go.rawGo('{'),
+      new Go.GoIfElse(
+        new Go.GoBinOp('&&', Go.rawGo('c1.V1'), new Go.GoBinOp('==', new Go.GoSelector(new Go.GoVar('c1'), 'V0'), new Go.GoString('+'))),
+        [new Go.GoReturn(new Go.GoInt(1000))],
+        [],
+      ),
+      Go.rawGo('}'),
+      Go.rawGo('_ = __t0'),
+      ...charAtStmts(2, 'c2', 'src', new Go.GoVar('pos')),
+      new Go.GoIfElse(
+        Go.rawGo('c2.V1'),
+        [
+          new Go.GoAssign('code', new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'CharCode'), [new Go.GoSelector(new Go.GoVar('c2'), 'V0')])),
+          new Go.GoReturn(new Go.GoVar('code')),
+        ],
+        [],
+      ),
+      new Go.GoReturn(new Go.GoInt(-1)),
+    ]),
+  });
+
+  // Top-level hoists __ascii_s (loop over s) and forwards to Call_AscMod_peek___gopurs_ascii
+  const declTop = new Go.GoFunctionDecl({
+    name: symTop,
+    params: [new Tuple('s', Go.TypeString.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      Go.rawGo('var sum int64 = 0'),
+      new Go.GoForRange('i := int64(0); i < 3; i++', [
+        new Go.GoAssign('__cu_s_9', new Go.GoVar('s')),
+        Go.rawGo('if uint64(i) < uint64(len(__cu_s_9)) && gopurs_runtime.StringIsCachedASCII(__cu_s_9) { _ = i }'),
+        new Go.GoMutate('sum', new Go.GoBinOp('+', new Go.GoVar('sum'), new Go.GoCall(refLeaf, [new Go.GoVar('s'), new Go.GoVar('i')]))),
+      ]),
+      new Go.GoReturn(new Go.GoVar('sum')),
+    ]),
+  });
+
+  const optDecls = OwnedListLoops.optimizeDecls(baseMeta)([declLeaf, declTop]);
+  const fullGo = optDecls.map(printGoDecl).join('\n\n');
+  assert.match(fullGo, /func Call_AscMod_peek___gopurs_ascii\(src string, pos int64, __ascii_src bool\) int64/, 'must synthesize ___gopurs_ascii worker for callee');
+  assert.match(fullGo, /Call_AscMod_peek___gopurs_ascii\(s, i, __ascii_s\)/, 'caller must forward hoisted __ascii_s bool');
+  assert.match(fullGo, /== \(byte\(43\)\)/, 'ASCII charAt + == "+" must lower to direct byte comparison (43)');
+  assert.match(fullGo, /int64\(\(__cu_s_2\)\[__cu_i_2\]\)/, 'ASCII charAt + CharCode must lower to direct byte int64 load');
+
+  // E2E Go execution checking ASCII ("+a"), EOF ("+"), and non-ASCII UTF-8 ("é+")!
+  const out = runGoProgram(t, `package main
+import (
+	"fmt"
+	"gopurs/output/gopurs_runtime"
+)
+${fullGo}
+func main() {
+	// "+a": pos 0 -> 1000 ('+'), pos 1 -> 97 ('a'), pos 2 -> -1 (EOF) => 1096
+	// "é+": pos 0 -> 233 ('é'), pos 1 -> 1000 ('+'), pos 2 -> -1 (EOF) => 1232
+	fmt.Printf("%d %d\\n", Call_AscMod_run("+a"), Call_AscMod_run("é+"))
+}
+`);
+  assert.equal(out, '1096 1232');
+});

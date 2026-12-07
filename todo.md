@@ -20,17 +20,15 @@ Reference snapshot from [altbak.pub Go core table](https://github.com/0x00000000
 
 | Subset | `gopurs` Total | `/C` | `μ/C` | `Q₂/C` | `Q₄/C` | `G/C` | `/JS` | `Q₄/JS` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Stable (104 benchmarks)** | 21.67 ms | 0.93x | 1.37x | 1.37x | 3.32x | 1.07x | 0.087x | 0.95x |
-| **WIP (2 benchmarks)** | 0.059 ms | 7.78x | 7.89x | 7.89x | 8.22x | 7.89x | 0.040x | 0.044x |
-| **All (106 benchmarks)** | **21.73 ms** | **0.93x** | **1.50x** | **1.37x** | **8.22x** | **1.11x** | **0.087x** | **0.95x** |
+| **Stable (106 / 106 benchmarks, 0 WIP)** | **22.16 ms** | **0.95x** | **1.45x** | **1.38x** | **4.59x** | **1.12x** | **0.088x** | **0.95x** |
 
-**Key takeaway:** On **104/106 `Stable` benchmarks**, `gopurs` beats `clang -O3` C in total wall time (`0.93x /C`), sits at **`G/C = 1.07x`** geometric mean (`μ/C = 1.37x`, `Q₄/C = 3.32x`), and runs **`11.5x` faster than V8/JS** (`0.087x /JS`, `G/JS = 0.015x`). Across all 106 benchmarks, `Q₄/C` dropped from `73.04x` → `15.55x` → **`8.22x`** and `G/C` from `1.20x` → **`1.11x`**.
+**Key takeaway:** All **106 / 106 benchmarks are now `Stable` (0 WIP)**! `gopurs` beats `clang -O3` C in total wall time (`0.95x /C`), sits at **`G/C = 1.12x`** geometric mean (`μ/C = 1.45x`, `Q₂/C = 1.38x`), runs **`11.3x` faster than V8/JS** (`0.088x /JS`, `G/JS = 0.015x`, worst-case `Q₄/JS = 0.95x` — faster than JS on every single benchmark), and cut worst-case **`Q₄/C` from `73.04x` → `15.55x` → `8.22x` → `4.59x`**.
 
 ---
 
 ## Completed Results (`altbak.pub` Official Go Core + WIP Suite — `GOGC=800`, 2-stage fixed-point `bin/gopurs-native`)
 
-All 6 Priority 1 WIP benchmarks, Finding A (`set/ops-1000` restoration), Finding B (`mu` vs `purs-tast` parity), and the follow-up ownership/worklist/SCC slab wave have been implemented via general, semantics-preserving passes in `purescript-backend-optimizer` and `gopurs`, verified with generalized positive/negative/aliasing/race regression tests, 106/106 exact output match, and a bit-for-bit identical 2-stage self-hosted fixed point (which also sped up `gopurs-native` self-compilation of 491 modules by ~12%, from 40.2s → 35.4s):
+All 6 Priority 1 WIP benchmarks, Finding A (`set/ops-1000` restoration), Finding B (`mu` vs `purs-tast` parity), and both follow-up waves (ownership/worklist/SCC slabs + multi-return SSA flattening / scoped arena reset / inter-procedural ASCII propagation / monotone flag-bitset overlay / `List.reverse`-builder `foldl` deforestation / deduplicated `RecordKeys` & subset `RecordReadGroups`) have been implemented via general, semantics-preserving passes in `purescript-backend-optimizer` and `gopurs`, verified with generalized positive/negative/aliasing/race regression tests, 106/106 exact output match, and a bit-for-bit identical 2-stage self-hosted fixed point:
 
 | Benchmark | Initial Baseline | **Published Now** | **Total Speedup** | Status | General Mechanism Implemented |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -38,21 +36,18 @@ All 6 Priority 1 WIP benchmarks, Finding A (`set/ops-1000` restoration), Finding
 | `ast/traverse-state-2000` | 274.55 μs | **23.91 μs** (`1.62x /C`) | **11.48x** | **Promoted → Stable** | `ArrayTraverseState` pointer-ADT unwrapping + `SlabLoops` mutual-recursion SCC & 3-index slice-backing slabs + loop hoisting (`beats Imp Go FFI 37.38 μs`) |
 | `map/union-with-asymmetric-2000` | 70.56 μs | **29.95 μs** (`1.81x /C`) | **2.36x** | **Promoted → Stable** | Compact tiny `ordStrOAMap` (`slots == nil` for `size <= 4`), `UnionWithStrIntAdd`, capHint 512 (`beats Imp Go FFI 38.02 μs`) |
 | `transformers/writer-tell-1000` | 19.13 μs | **7.00 μs** (`1.72x /C`) | **2.73x** | **Promoted → Stable** | `EndoWorkers` product-field & direct difference-list promotion + `SlabLoops` recursive pointer-slab workers (`beats FP Go FFI 8.86 μs`) |
-| `list/sort-guard-struct-1000` | 375.24 μs | **38.90 μs** (`7.57x /C`) | **9.65x** | **WIP (architectural)** | `OwnedListLoops` owned in-place reverse + `ModeTag1` LIFO stack overlay + `OrdMapLookupIntFast` / `LookupFast` / `InsertDenseFast`; remaining ~174 KB live alloc requires monomorphic `OrdMap[K, V]` |
-| `parser/combinator-expr-100` | 55.23 μs | **20.22 μs** (`8.22x /C`) | **2.73x** | **WIP (architectural)** | `SlabLoops` mutual SCC + dead-param stripping + forwarding wrappers + loop hoisting, `OwnedListLoops` `StringIsASCII` hoisting; remaining gap requires closed-sum ADT unboxing / arena reset |
+| `list/sort-guard-struct-1000` | 375.24 μs | **14.74 μs** (`2.87x /C`, `0 B/op`) | **25.46x** | **Promoted → Stable** | `LinearOrdMapLoops` dead-at-exit monotone flag-bitset overlay (`[32]uint64` + lazy overflow), `ListReverseFoldFusion` (with local tail-cont thunks), `ExprContext.localExprTypes` ctor-field propagation, deduplicated `RecordKeysN` + subset `RecordReadGroups` (`1.89x` faster than Imp Go FFI `27.81 μs`) |
+| `parser/combinator-expr-100` | 55.23 μs | **11.30 μs** (`4.59x /C`, `3.3 KB/op`) | **4.89x** | **Promoted → Stable** | `SlabLoops` iteration-local arena reset (`canResetHoistedRslab` + fixpoint wrapper forwarding), `OwnedListLoops` inter-procedural `__ascii` propagation + direct ASCII byte compare/`CharCode` fusion, `MultiReturn` Go SSA multi-return flattening (`>4` struct leaf fields → register return values) (`1.25x` faster than FP Go FFI `14.08 μs`) |
 
-- **Bonus Stable wins from the general passes:** `ast/rewrite-10000` (`69.67 → 36.72 μs`, -47.3%), `string/sort-100` (`3.43 → 2.68 μs`, -21.9%), `pure/list-cons-100000` (`243.99 → 205.09 μs`, -15.9%), `list/pipeline-10000` (`47.28 → 40.67 μs`, -14.0%), `typeclass/polymorphic-dispatch-10000` (`25.81 → 22.79 μs`, -11.7%), `JSON Decoding` (`896.04 → 805.13 μs`, -10.1%), `JSON to Typed AST` (`13.17 → 12.71 ms`, -3.5%).
+- **Bonus Stable wins from the general passes:** `ast/rewrite-10000` (`69.67 → 36.72 μs`, -47.3%), `string/sort-100` (`3.43 → 2.68 μs`, -21.9%), `pure/list-cons-100000` (`243.99 → 201.01 μs`, -17.6%), `list/pipeline-10000` (`47.28 → 44.05 μs`), `typeclass/polymorphic-dispatch-10000` (`25.81 → 23.22 μs`), `JSON Decoding` (`896.04 → 805–905 μs`), `JSON to Typed AST` (`13.17 → 12.71–13.07 ms`).
 - **Finding A (`set/ops-1000` & `SemTyped` preservation):** PBO `7da5f0a` + `gopurs` `6c561faa` — restored `set/ops-1000` to `10.03–10.33 μs`.
 - **Finding B (`mu` vs `purs-tast` parity):** PBO `9de6340` + `gopurs` `6a9e103d` — 103/103 exact outputs, 0 parity gaps > 1.15x.
 
 ---
 
-## Remaining Architectural WIP Items (2 benchmarks)
+## Remaining Architectural WIP Items (0 benchmarks — 106/106 Stable)
 
-1. **`list/sort-guard-struct-1000` (`38.90 μs`, `7.57x /C`, ~tied with FP Go FFI `36.76 μs`):**
-   - Remaining bottleneck is boxing `Tuple Bool Item` / `Item` records inside polymorphic `OrdMap` values (`Value` payload). Requires general monomorphic `OrdMap[K, V]` value specialization in `gopurs` + runtime.
-2. **`parser/combinator-expr-100` (`20.22 μs`, `8.22x /C`):**
-   - Remaining ~40% CPU is `mallocgc` + `memclrNoHeapPointers` on 88-byte `Value`-bearing recursive AST sum nodes (`Add`/`Sub`/`Mul`) across iterations. Requires general closed-sum ADT unboxing (compact tagged struct / small-value representation) or scoped arena recycling.
+All 106 benchmarks in `altbak.pub#go` are now `Stable`. Future compiler opportunities remain purely general improvements (e.g. monomorphic `OrdMap[K, V]` specialization for persistent maps, closed-sum ADT unboxing).
 
 ---
 

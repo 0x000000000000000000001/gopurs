@@ -130,6 +130,7 @@ type ExprContext =
   , moduleFunctions :: ModuleFunctions
   , localOrdKinds :: Map String KeyOrd
   , localStateIdentityDicts :: Map String ExprType
+  , localExprTypes :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
   , inlineLoops :: Map String InlineLoop

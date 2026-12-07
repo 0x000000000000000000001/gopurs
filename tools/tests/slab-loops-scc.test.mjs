@@ -203,3 +203,92 @@ test('SlabLoops.optimizeDecls keeps dead param when a call-site arg is effectful
   assert.doesNotMatch(driverText, /__rslab_h_0/, 'persistent tree function taking its own slabbed pointer type must NOT hoist a cross-iteration slab into loops');
   assert.match(driverText, /Call_P_insTree\(acc, i\)/, 'loop must keep calling per-insertion Call_P_insTree wrapper');
 });
+
+test('SlabLoops.optimizeDecls resets iteration-local hoisted arenas and refuses reset when a slabbed pointer escapes the iteration', t => {
+  const nodeSym = generated('R')('Constructor_R_Box');
+  const nodeTy = new Go.TypeStructPointer({ modulePath: 'R', structName: 'Constructor_R_Box', typeArgs: [], fullPath: 'R.Constructor_R_Box' });
+  const symBuild = generated('R')('Call_R_build');
+  const symSum = generated('R')('Call_R_sum');
+  const symLoopSafe = generated('R')('Call_R_loopSafe');
+  const symLoopEsc = generated('R')('Call_R_loopEscape');
+  const refBuild = new Go.GoRef(new SymbolReference(symBuild));
+  const refSum = new Go.GoRef(new SymbolReference(symSum));
+
+  const declBuild = new Go.GoFunctionDecl({
+    name: symBuild,
+    params: [new Tuple('n', Go.TypeInt64.value)],
+    result: nodeTy,
+    body: new Go.GoBlock([
+      new Go.GoIfElse(
+        new Go.GoBinOp('<=', new Go.GoVar('n'), new Go.GoInt(0)),
+        [new Go.GoReturn(Go.rawGo('(*Constructor_R_Box)(nil)'))],
+        [
+          new Go.GoAssign('sub', new Go.GoCall(refBuild, [new Go.GoBinOp('-', new Go.GoVar('n'), new Go.GoInt(1))])),
+          new Go.GoReturn(new Go.GoConstructor('404', nodeSym, [], [new Go.GoVar('n'), new Go.GoVar('sub')])),
+        ],
+      ),
+    ]),
+  });
+
+  // Read-only pure scalar consumer of the slabbed tree
+  const declSum = new Go.GoFunctionDecl({
+    name: symSum,
+    params: [new Tuple('p', nodeTy)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoIfElse(
+        new Go.GoBinOp('==', new Go.GoVar('p'), Go.rawGo('(*Constructor_R_Box)(nil)')),
+        [new Go.GoReturn(new Go.GoInt(0))],
+        [new Go.GoReturn(new Go.GoBinOp('+', new Go.GoSelector(new Go.GoVar('p'), 'V0'), new Go.GoCall(refSum, [new Go.GoSelector(new Go.GoVar('p'), 'V1')])))],
+      ),
+    ]),
+  });
+
+  // Positive: `tree` is consumed only by pure scalar `Call_R_sum` inside the iteration -> MUST reset `__rslab_h_0.I0 = 0`
+  const declSafe = new Go.GoFunctionDecl({
+    name: symLoopSafe,
+    params: [new Tuple('iters', Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      Go.rawGo('var acc int64 = 0'),
+      new Go.GoForRange('i := int64(1); i <= iters; i++', [
+        new Go.GoAssign('tree', new Go.GoCall(refBuild, [new Go.GoVar('i')])),
+        new Go.GoMutate('acc', new Go.GoBinOp('+', new Go.GoVar('acc'), new Go.GoCall(refSum, [new Go.GoVar('tree')]))),
+      ]),
+      new Go.GoReturn(new Go.GoVar('acc')),
+    ]),
+  });
+
+  // Negative: `tree` escapes across iterations via `last = tree` -> MUST NOT reset `__rslab_h_0.I0 = 0`
+  const declEsc = new Go.GoFunctionDecl({
+    name: symLoopEsc,
+    params: [new Tuple('iters', Go.TypeInt64.value)],
+    result: nodeTy,
+    body: new Go.GoBlock([
+      Go.rawGo('var last *Constructor_R_Box = nil'),
+      new Go.GoForRange('i := int64(1); i <= iters; i++', [
+        new Go.GoAssign('tree', new Go.GoCall(refBuild, [new Go.GoVar('i')])),
+        new Go.GoMutate('last', new Go.GoVar('tree')),
+      ]),
+      new Go.GoReturn(new Go.GoVar('last')),
+    ]),
+  });
+
+  const optDecls = SlabLoops.optimizeDecls('R')([declBuild, declSum, declSafe, declEsc]);
+  const fullGo = optDecls.map(printGoDecl).join('\n\n');
+  const safeText = fullGo.slice(fullGo.indexOf('func Call_R_loopSafe('), fullGo.indexOf('func Call_R_loopEscape('));
+  const escText = fullGo.slice(fullGo.indexOf('func Call_R_loopEscape('));
+  assert.match(safeText, /__rslab_h_0\.I0 = 0/, 'iteration-local arena consumed only by read-only scalar functions must reset each iteration');
+  assert.doesNotMatch(escText, /__rslab_h_0\.I0 = 0/, 'escaping pointer retained in outer loop var must NOT reset hoisted arena');
+
+  const out = runGoProgram(t, `package main
+import "fmt"
+type Constructor_R_Box struct { Rc uint32; V0 int64; V1 *Constructor_R_Box }
+${fullGo}
+func main() {
+	fmt.Printf("%d %d\\n", Call_R_loopSafe(5), Call_R_sum(Call_R_loopEscape(5)))
+}
+`);
+  // sum_{i=1..5} (i*(i+1)/2) = 1+3+6+10+15 = 35; last = sum(1..5) = 15
+  assert.equal(out, '35 15');
+});

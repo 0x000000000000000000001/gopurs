@@ -13,12 +13,13 @@ import Data.Array as Array
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Tuple (Tuple(..))
+import Data.Tuple (Tuple(..), fst)
 import Effect.Ref (Ref)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName, structPointer)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr)
-import Gopurs.GoTypes (exprTypeToGoType, flattenRow, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
+import Gopurs.GoTypes (closedRowFields, exprTypeToGoType, flattenRow, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
+import Gopurs.RecordShapeGuard as RecordShapeGuard
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 type RecordExpr =
@@ -97,13 +98,63 @@ getProp metadata codegenStateRef modNameStr prop sourceExprType obj = case obj.e
                       { expr: GoStructAccess unboxedObj ("V" <> show idx), exprType: TypeValue }
                   Nothing -> genericGetProp codegenStateRef modNameStr prop obj
           _ -> genericGetProp codegenStateRef modNameStr prop obj
-      _ -> genericGetProp codegenStateRef modNameStr prop obj
+      _ -> closedRecordGetProp codegenStateRef modNameStr prop (peelClassType sourceExprType) obj
   _ -> genericGetProp codegenStateRef modNameStr prop obj
   where
   peelClassType = case _ of
     ForAll _ inner -> peelClassType inner
     ConstrainedType _ inner -> peelClassType inner
     ty -> ty
+
+closedRecordGetProp :: Ref CodegenState -> String -> String -> ExprType -> RecordExpr -> RecordExpr
+closedRecordGetProp codegenStateRef modNameStr prop sourceExprType obj = case sourceExprType of
+  Record row ->
+    case closedRowFields row of
+      Just rawFields ->
+        let
+          unique = visibleRecordFields rawFields
+          sorted = Array.sortBy (comparing fst) unique
+          size = Array.length sorted
+          isBareVarInt = case obj.expr of
+            GoVar _ -> Array.all (\(Tuple _ ty) -> ty == Int) sorted
+            _ -> false
+        in
+          if size >= 1 && size <= 5 && Array.length unique == Array.length rawFields && not isBareVarInt then
+            case Array.findIndex (\(Tuple k _) -> k == prop) sorted of
+              Just idx ->
+                let
+                  keys = map fst sorted
+                  keysExpr = RecordShapeGuard.internKeysExpr codegenStateRef modNameStr keys
+                  count = show size
+                  fastStmts =
+                    if size == 2 then
+                      [ GoIfElse
+                          (rawGo "(_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil")
+                          [ rawGo (if idx == 0 then "_k, _v, _ := gopurs_runtime.RecordFields2(_rec)" else "_k, _, _v := gopurs_runtime.RecordFields2(_rec)")
+                          , GoIfElse (GoBinOp "==" (GoVar "_k") keysExpr)
+                              [ GoReturn (GoVar "_v") ]
+                              []
+                          ]
+                          []
+                      , GoReturn (GoRecordAccess (GoVar "_rec") prop)
+                      ]
+                    else
+                      [ GoIfElse
+                          (rawGo ("_rec.Type == gopurs_runtime.TypeRecord" <> count <> " && _rec.UnsafePtr != nil"))
+                          [ rawGo ("_d := (*gopurs_runtime.RecordData" <> count <> ")(_rec.UnsafePtr)")
+                          , GoIfElse (GoBinOp "==" (GoSelector (GoVar "_d") ("RecordKeys" <> count)) keysExpr)
+                              [ GoReturn (GoSelector (GoVar "_d") ("V" <> show idx)) ]
+                              []
+                          ]
+                          []
+                      , GoReturn (GoRecordAccess (GoVar "_rec") prop)
+                      ]
+                in
+                  { expr: GoCall (GoFuncBlock [ Tuple "_rec" TypeValue ] fastStmts TypeValue) [ obj.expr ], exprType: TypeValue }
+              Nothing -> genericGetProp codegenStateRef modNameStr prop obj
+          else genericGetProp codegenStateRef modNameStr prop obj
+      Nothing -> genericGetProp codegenStateRef modNameStr prop obj
+  _ -> genericGetProp codegenStateRef modNameStr prop obj
 
 genericGetProp :: Ref CodegenState -> String -> String -> RecordExpr -> RecordExpr
 genericGetProp codegenStateRef modNameStr prop obj =

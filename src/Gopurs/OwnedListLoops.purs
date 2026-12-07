@@ -6,6 +6,7 @@ module Gopurs.OwnedListLoops
 import Prelude
 
 import Data.Array as Array
+import Data.Char as Char
 import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
@@ -13,9 +14,10 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.CodeUnits as CodeUnits
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.CodegenState (CodegenMetadata)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo, structTypeName)
 import Gopurs.GoSymbol (GoReference(..), GoSymbol)
@@ -50,21 +52,53 @@ optimizeDecls :: CodegenMetadata -> Array GoDecl -> Array GoDecl
 optimizeDecls metadata decls =
   let
     fifoPopHelpers = collectFifoPopHelpers decls
+    analyzed = map (optimizeDeclWithAscii metadata fifoPopHelpers) decls
   in
-    map (optimizeDecl metadata fifoPopHelpers) decls
+    propagateAsciiDecls analyzed
 
-optimizeDecl :: CodegenMetadata -> Map String FifoPopHelper -> GoDecl -> GoDecl
-optimizeDecl metadata fifoPopHelpers = case _ of
+type AsciiHoistResult =
+  { hoistParams :: Array String
+  , knownAscii :: Map String String
+  , preamble :: Array GoExpr
+  , bodyNoPreamble :: GoExpr
+  }
+
+type AnalyzedDecl =
+  { decl :: GoDecl
+  , ascii :: Maybe
+      { name :: GoSymbol
+      , params :: Array (Tuple String GoType)
+      , result :: GoType
+      , hoisted :: AsciiHoistResult
+      }
+  }
+
+optimizeDeclWithAscii :: CodegenMetadata -> Map String FifoPopHelper -> GoDecl -> AnalyzedDecl
+optimizeDeclWithAscii metadata fifoPopHelpers = case _ of
   GoFunctionDecl fn ->
     let
-      nilAccs = Map.empty
-      body1 = optimizeExprWithInits metadata fifoPopHelpers nilAccs fn.body
-      body2 = hoistStringIsASCII fn.params body1
+      body1 = optimizeExprWithInits metadata fifoPopHelpers Map.empty fn.body
+      hoisted = hoistStringIsASCIIWithInfo fn.params body1
+      finalBody =
+        if Array.null hoisted.hoistParams then hoisted.bodyNoPreamble
+        else prependStmts hoisted.preamble hoisted.bodyNoPreamble
     in
-      GoFunctionDecl (fn { body = body2 })
+      { decl: GoFunctionDecl (fn { body = finalBody })
+      , ascii:
+          if Array.null hoisted.hoistParams then Nothing
+          else Just { name: fn.name, params: fn.params, result: fn.result, hoisted }
+      }
   GoCachedValue binding ->
-    GoCachedValue (binding { expression = optimizeExprWithInits metadata fifoPopHelpers Map.empty binding.expression })
-  other -> other
+    { decl: GoCachedValue (binding { expression = optimizeExprWithInits metadata fifoPopHelpers Map.empty binding.expression })
+    , ascii: Nothing
+    }
+  other ->
+    { decl: other, ascii: Nothing }
+
+prependStmts :: Array GoExpr -> GoExpr -> GoExpr
+prependStmts prefix = case _ of
+  GoBlock stmts -> GoBlock (prefix <> stmts)
+  other -> GoBlock (prefix <> [ other ])
 
 optimizeExpr :: CodegenMetadata -> GoExpr -> GoExpr
 optimizeExpr metadata = optimizeExprWithInits metadata Map.empty Map.empty
@@ -2361,9 +2395,10 @@ eliminateDeadFoldlAccs stmts =
 -- Pass 5: Hoist StringIsASCII for Immutable String Parameters
 -- ============================================================================
 
-hoistStringIsASCII :: Array (Tuple String GoType) -> GoExpr -> GoExpr
-hoistStringIsASCII params body =
+hoistStringIsASCIIWithInfo :: Array (Tuple String GoType) -> GoExpr -> AsciiHoistResult
+hoistStringIsASCIIWithInfo params body =
   let
+    emptyRes = { hoistParams: [], knownAscii: Map.empty, preamble: [], bodyNoPreamble: body }
     strParams :: Array String
     strParams = Array.mapMaybe
       (\(Tuple p ty) -> case ty of
@@ -2371,7 +2406,7 @@ hoistStringIsASCII params body =
         _ -> Nothing)
       params
   in
-    if Array.null strParams then body
+    if Array.null strParams then emptyRes
     else
       let
         mutated :: Set String
@@ -2394,7 +2429,7 @@ hoistStringIsASCII params body =
         immutableParams :: Array String
         immutableParams = Array.filter isInvariantParam strParams
       in
-        if Array.null immutableParams then body
+        if Array.null immutableParams then emptyRes
         else
           let
             -- Map each immutable string param (and its invariant loop aliases) to the root param name.
@@ -2421,22 +2456,21 @@ hoistStringIsASCII params body =
                 Nothing -> false)
               immutableParams
           in
-            if Array.null hoistParams then body
+            if Array.null hoistParams then emptyRes
             else
               let
                 hoistSet = Set.fromFoldable hoistParams
                 activeCuMap = Map.filter (\p -> Set.member p hoistSet) cuToParam
-                decls = Array.concatMap
+                knownAscii = Map.mapMaybe (\rootP -> if Set.member rootP hoistSet then Just ("__ascii_" <> rootP) else Nothing) aliasMap
+                preamble = Array.concatMap
                   (\p ->
                     [ rawGo ("__ascii_" <> p <> " := gopurs_runtime.StringIsCachedASCII(" <> p <> ") || gopurs_runtime.StringIsASCIISlow(" <> p <> ")")
                     , rawGo ("_ = __ascii_" <> p)
                     ])
                   hoistParams
-                rewrittenBody = rewriteCachedAsciiExpr activeCuMap body
+                rewrittenBody = optimizeAsciiCharAtConsumers (rewriteCachedAsciiExpr activeCuMap body)
               in
-                case rewrittenBody of
-                  GoBlock stmts -> GoBlock (decls <> stmts)
-                  other -> GoBlock (decls <> [ other ])
+                { hoistParams, knownAscii, preamble, bodyNoPreamble: rewrittenBody }
 
 collectMutatedVars :: GoExpr -> Set String
 collectMutatedVars = go Set.empty
@@ -2625,6 +2659,671 @@ rewriteCachedAsciiExpr cuMap = go
     GoFuncBlock ps inner rt -> GoFuncBlock ps (map go inner) rt
     GoFuncLit ps inner ret rt -> GoFuncLit ps (map go inner) (go ret) rt
     other -> other
+
+-- ============================================================================
+-- Pass 5b: Direct ASCII Byte Compare & CharCode Peephole on Hoisted charAt
+-- ============================================================================
+
+optimizeAsciiCharAtConsumers :: GoExpr -> GoExpr
+optimizeAsciiCharAtConsumers = goExpr
+  where
+  goExpr :: GoExpr -> GoExpr
+  goExpr = case _ of
+    GoBlock stmts -> GoBlock (goStmts stmts)
+    GoFor lbl inner -> GoFor lbl (goStmts inner)
+    GoForRange hdr inner -> GoForRange hdr (goStmts inner)
+    GoIfElse c y n -> GoIfElse (goExpr c) (goStmts y) (goStmts n)
+    GoAssign k e -> GoAssign k (goExpr e)
+    GoMutate k e -> GoMutate k (goExpr e)
+    GoReturn e -> GoReturn (goExpr e)
+    GoCall fn args -> GoCall (goExpr fn) (map goExpr args)
+    GoTypeApply fn tys -> GoTypeApply (goExpr fn) tys
+    GoSelector e f -> GoSelector (goExpr e) f
+    GoFuncBlock ps inner rt -> GoFuncBlock ps (goStmts inner) rt
+    GoFuncLit ps inner ret rt -> GoFuncLit ps (goStmts inner) (goExpr ret) rt
+    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map goExpr args)
+    GoConstructorDict tag args -> GoConstructorDict tag (map goExpr args)
+    GoConstructorAccess e sym tys i b -> GoConstructorAccess (goExpr e) sym tys i b
+    GoBoxStructPointer h e -> GoBoxStructPointer h (goExpr e)
+    GoBoxIntArray e -> GoBoxIntArray (goExpr e)
+    GoUnboxIntArray e -> GoUnboxIntArray (goExpr e)
+    GoFreshFilterArray e -> GoFreshFilterArray (goExpr e)
+    GoStructValue n tys args -> GoStructValue n tys (map goExpr args)
+    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateDict o props -> GoRecordUpdateDict (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateStatic o sz u1 u2 ->
+      GoRecordUpdateStatic (goExpr o) sz (map (\(Tuple k v) -> Tuple k (goExpr v)) u1) (map (\(Tuple k v) -> Tuple k (goExpr v)) u2)
+    GoRecordAccess e f -> GoRecordAccess (goExpr e) f
+    GoStructAccess e f -> GoStructAccess (goExpr e) f
+    GoRecordFieldAccess e f -> GoRecordFieldAccess (goExpr e) f
+    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (goExpr e) sz idx
+    GoBinOp op l r -> GoBinOp op (goExpr l) (goExpr r)
+    GoPrefixOp op e -> GoPrefixOp op (goExpr e)
+    GoTypeAssertion e ty -> GoTypeAssertion (goExpr e) ty
+    GoIndex e i -> GoIndex (goExpr e) (goExpr i)
+    GoIIFE k b body -> GoIIFE k (goExpr b) (goExpr body)
+    GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (goExpr v)) binds) (goExpr body)
+    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (goExpr c) (goExpr v)) bs) (goExpr d)
+    GoRaw rec -> GoRaw (rec { text = rewriteGenericAsciiBounds rec.text })
+    other -> other
+
+  -- Avoid calling StringCharAtCU on out-of-bounds indices when __ascii_P is already true.
+  rewriteGenericAsciiBounds :: String -> String
+  rewriteGenericAsciiBounds text =
+    case parseHoistedCuRaw text of
+      Just { iVar, sVar, cVar, okVar, asciiVar } ->
+        "if " <> asciiVar <> " { if uint64(" <> iVar <> ") < uint64(len(" <> sVar <> ")) { "
+          <> cVar <> " = " <> sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; " <> okVar <> " = true } } else { "
+          <> cVar <> ", " <> okVar <> " = gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ") }"
+      Nothing -> text
+
+  goStmts :: Array GoExpr -> Array GoExpr
+  goStmts rawStmts = step 0 []
+    where
+    stmts = Array.concatMap (\s -> case s of
+      GoBlock inner -> inner
+      other -> [ other ]) rawStmts
+    n = Array.length stmts
+    step i acc
+      | i >= n = acc
+      | otherwise = case tryFuseAt stmts i of
+          Just { emitted, nextIdx } -> step nextIdx (acc <> emitted)
+          Nothing -> case Array.index stmts i of
+            Just s -> step (i + 1) (Array.snoc acc (goExpr s))
+            Nothing -> acc
+
+  tryFuseAt :: Array GoExpr -> Int -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
+  tryFuseAt stmts i = do
+    Tuple iVar iExpr <- case Array.index stmts i of
+      Just (GoAssign v e) -> Just (Tuple v e)
+      _ -> Nothing
+    cuId <- String.stripPrefix (Pattern "__cu_i_") iVar
+    Tuple sVar sExpr <- case Array.index stmts (i + 1) of
+      Just (GoAssign v e) -> Just (Tuple v e)
+      _ -> Nothing
+    let cVar = "__cu_c_" <> cuId
+    let okVar = "__cu_ok_" <> cuId
+    if sVar /= "__cu_s_" <> cuId then Nothing else pure unit
+    cDecl <- case Array.index stmts (i + 2) of
+      Just (GoRaw { text }) -> Just text
+      _ -> Nothing
+    okDecl <- case Array.index stmts (i + 3) of
+      Just (GoRaw { text }) -> Just text
+      _ -> Nothing
+    cuRaw <- case Array.index stmts (i + 4) of
+      Just (GoRaw { text }) -> Just text
+      _ -> Nothing
+    if String.trim cDecl /= "var " <> cVar <> " string" || String.trim okDecl /= "var " <> okVar <> " bool" then
+      Nothing
+    else pure unit
+    parsed <- parseHoistedCuRaw cuRaw
+    if parsed.iVar /= iVar || parsed.sVar /= sVar || parsed.cVar /= cVar || parsed.okVar /= okVar then
+      Nothing
+    else pure unit
+    vVar <- case Array.index stmts (i + 5) of
+      Just (GoAssign v (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cUse, GoVar okUse ]))
+        | cUse == cVar && okUse == okVar -> Just v
+      _ -> Nothing
+    let
+      collectBridge idx acc = case Array.index stmts idx of
+        Just (GoMutate "_" (GoVar v)) | v == vVar -> collectBridge (idx + 1) acc
+        Just (GoRaw { text: t }) | String.trim t == "_ = " <> vVar -> collectBridge (idx + 1) acc
+        Just s@(GoRaw { text: t })
+          | String.stripPrefix (Pattern "var ") (String.trim t) /= Nothing
+          , not (String.contains (Pattern vVar) t) ->
+              collectBridge (idx + 1) (Array.snoc acc s)
+        _ -> { consumerIdx: idx, bridgeStmts: acc }
+      { consumerIdx, bridgeStmts } = collectBridge (i + 6) []
+    case tryMatchAsciiEq stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar of
+      Just res -> Just res
+      Nothing -> tryMatchCharCode stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar
+
+  tryMatchAsciiEq
+    :: Array GoExpr -> Int -> Array GoExpr -> String -> String -> GoExpr -> String -> GoExpr
+    -> String -> String -> String -> String
+    -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
+  tryMatchAsciiEq stmts consumerIdx bridgeStmts _ iVar iExpr sVar sExpr cVar okVar asciiVar vVar = do
+    { cond, yes, afterIdx, braced } <- case Array.index stmts consumerIdx, Array.index stmts (consumerIdx + 1), Array.index stmts (consumerIdx + 2) of
+      Just (GoRaw { text: "{" }), Just (GoIfElse cond yes []), Just (GoRaw { text: "}" }) ->
+        Just { cond, yes, afterIdx: consumerIdx + 3, braced: true }
+      Just (GoIfElse cond yes []), _, _ ->
+        Just { cond, yes, afterIdx: consumerIdx + 1, braced: false }
+      _, _, _ -> Nothing
+    { lit, byteCode } <- matchAsciiEqCond vVar cond
+    if stmtsMentionVar vVar (Array.drop afterIdx stmts) then Nothing else pure unit
+    yesSubst <- substMatchedCharStmts vVar lit yes
+    let
+      ifStmt = GoIfElse (GoVar okVar) (goStmts yesSubst) []
+      wrappedIf = if braced then [ rawGo "{", ifStmt, rawGo "}" ] else [ ifStmt ]
+      emitted =
+        [ GoAssign iVar (goExpr iExpr)
+        , GoAssign sVar (goExpr sExpr)
+        , rawGo ("var " <> okVar <> " bool")
+        , GoIfElse (GoVar asciiVar)
+            [ GoIfElse
+                (GoBinOp "<" (GoCall (GoVar "uint64") [ GoVar iVar ]) (GoCall (GoVar "uint64") [ GoCall (GoVar "len") [ GoVar sVar ] ]))
+                [ GoMutate okVar (GoBinOp "==" (GoIndex (GoVar sVar) (GoVar iVar)) (GoCall (GoVar "byte") [ GoInt byteCode ])) ]
+                []
+            ]
+            [ rawGo ("var " <> cVar <> " string")
+            , rawGo (cVar <> ", " <> okVar <> " = gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ")")
+            , GoMutate okVar (GoBinOp "&&" (GoVar okVar) (GoBinOp "==" (GoVar cVar) (GoString lit)))
+            ]
+        ]
+        <> bridgeStmts
+        <> wrappedIf
+    Just { emitted, nextIdx: afterIdx }
+
+  tryMatchCharCode
+    :: Array GoExpr -> Int -> Array GoExpr -> String -> String -> GoExpr -> String -> GoExpr
+    -> String -> String -> String -> String
+    -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
+  tryMatchCharCode stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar asciiVar vVar = do
+    { cond, yes, no, afterIdx, braced } <- case Array.index stmts consumerIdx, Array.index stmts (consumerIdx + 1), Array.index stmts (consumerIdx + 2) of
+      Just (GoRaw { text: "{" }), Just (GoIfElse cond yes no), Just (GoRaw { text: "}" }) ->
+        Just { cond, yes, no, afterIdx: consumerIdx + 3, braced: true }
+      Just (GoIfElse cond yes no), _, _ ->
+        Just { cond, yes, no, afterIdx: consumerIdx + 1, braced: false }
+      _, _, _ -> Nothing
+    if not (isJustCond vVar cond) then Nothing else pure unit
+    { head: firstYes, tail: restYes } <- Array.uncons yes
+    codeVar <- case firstYes of
+      GoAssign cv (GoCall (GoSelector (GoVar "gopurs_runtime") "CharCode") [ GoSelector (GoVar vUse) "V0" ])
+        | vUse == vVar -> Just cv
+      _ -> Nothing
+    if stmtsMentionVar vVar restYes || stmtsMentionVar vVar no || stmtsMentionVar vVar (Array.drop afterIdx stmts) then
+      Nothing
+    else pure unit
+    let
+      codeTmp = "__cu_code_" <> cuId
+      ifStmt = GoIfElse (GoVar okVar)
+        (Array.cons (GoAssign codeVar (GoVar codeTmp)) (goStmts restYes))
+        (goStmts no)
+      wrappedIf = if braced then [ rawGo "{", ifStmt, rawGo "}" ] else [ ifStmt ]
+      emitted =
+        [ GoAssign iVar (goExpr iExpr)
+        , GoAssign sVar (goExpr sExpr)
+        , rawGo ("var " <> codeTmp <> " int64")
+        , rawGo ("var " <> okVar <> " bool")
+        , GoIfElse (GoVar asciiVar)
+            [ GoIfElse
+                (GoBinOp "<" (GoCall (GoVar "uint64") [ GoVar iVar ]) (GoCall (GoVar "uint64") [ GoCall (GoVar "len") [ GoVar sVar ] ]))
+                [ GoMutate codeTmp (GoCall (GoVar "int64") [ GoIndex (GoVar sVar) (GoVar iVar) ])
+                , GoMutate okVar (rawGo "true")
+                ]
+                []
+            ]
+            [ rawGo ("var " <> cVar <> " string")
+            , rawGo (cVar <> ", " <> okVar <> " = gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ")")
+            , GoIfElse (GoVar okVar)
+                [ GoMutate codeTmp (GoCall (GoSelector (GoVar "gopurs_runtime") "CharCode") [ GoVar cVar ]) ]
+                []
+            ]
+        ]
+        <> bridgeStmts
+        <> wrappedIf
+    Just { emitted, nextIdx: afterIdx }
+
+parseHoistedCuRaw :: String -> Maybe { iVar :: String, sVar :: String, cVar :: String, okVar :: String, asciiVar :: String }
+parseHoistedCuRaw rawText = do
+  rest1 <- String.stripPrefix (Pattern "if uint64(") (String.trim rawText)
+  idx1 <- String.indexOf (Pattern ") < uint64(len(") rest1
+  let iVar = String.take idx1 rest1
+  let rest2 = String.drop (idx1 + String.length ") < uint64(len(") rest1
+  idx2 <- String.indexOf (Pattern ")) && ") rest2
+  let sVar = String.take idx2 rest2
+  let rest3 = String.drop (idx2 + String.length ")) && ") rest2
+  idx3 <- String.indexOf (Pattern " { ") rest3
+  let asciiVar = String.take idx3 rest3
+  if String.stripPrefix (Pattern "__ascii_") asciiVar == Nothing then Nothing else pure unit
+  let rest4 = String.drop (idx3 + String.length " { ") rest3
+  idx4 <- String.indexOf (Pattern " = ") rest4
+  let cVar = String.take idx4 rest4
+  let expectedRest = cVar <> " = " <> sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; "
+  rest5 <- String.stripPrefix (Pattern expectedRest) rest4
+  idx5 <- String.indexOf (Pattern " = true } else { ") rest5
+  let okVar = String.take idx5 rest5
+  let expectedTail = okVar <> " = true } else { " <> cVar <> ", " <> okVar <> " = gopurs_runtime.StringCharAtCU(" <> iVar <> ", " <> sVar <> ") }"
+  if rest5 == expectedTail then Just { iVar, sVar, cVar, okVar, asciiVar } else Nothing
+
+isJustCond :: String -> GoExpr -> Boolean
+isJustCond vVar = case _ of
+  GoSelector (GoVar v) "V1" -> v == vVar
+  GoRaw { text } -> String.trim text == vVar <> ".V1"
+  _ -> false
+
+matchAsciiEqCond :: String -> GoExpr -> Maybe { lit :: String, byteCode :: Int }
+matchAsciiEqCond vVar = case _ of
+  GoBinOp "&&" l r
+    | isJustCond vVar l -> matchEq r
+    | isJustCond vVar r -> matchEq l
+  _ -> Nothing
+  where
+  matchEq = case _ of
+    GoBinOp "==" (GoSelector (GoVar v) "V0") (GoString lit) | v == vVar -> asciiByte lit
+    GoBinOp "==" (GoString lit) (GoSelector (GoVar v) "V0") | v == vVar -> asciiByte lit
+    _ -> Nothing
+  asciiByte lit =
+    if CodeUnits.length lit == 1 then
+      case CodeUnits.charAt 0 lit of
+        Just ch ->
+          let code = Char.toCharCode ch
+          in if code >= 0 && code < 128 then Just { lit, byteCode: code } else Nothing
+        Nothing -> Nothing
+    else Nothing
+
+stmtsMentionVar :: String -> Array GoExpr -> Boolean
+stmtsMentionVar vVar = Array.any (exprMentionsVar vVar)
+
+exprMentionsVar :: String -> GoExpr -> Boolean
+exprMentionsVar vVar = go
+  where
+  pat = Pattern vVar
+  go = case _ of
+    GoVar v -> v == vVar
+    GoRef (LocalReference v) -> v == vVar
+    GoRaw { text } -> String.contains pat text
+    GoBlock inner -> Array.any go inner
+    GoFor _ inner -> Array.any go inner
+    GoForRange h inner -> String.contains pat h || Array.any go inner
+    GoIfElse c y n -> go c || Array.any go y || Array.any go n
+    GoAssign k e -> k == vVar || go e
+    GoMutate k e -> String.contains pat k || go e
+    GoReturn e -> go e
+    GoCall fn args -> go fn || Array.any go args
+    GoTypeApply fn _ -> go fn
+    GoSelector e _ -> go e
+    GoFuncBlock _ inner _ -> Array.any go inner
+    GoFuncLit _ inner ret _ -> Array.any go inner || go ret
+    GoConstructor _ _ _ args -> Array.any go args
+    GoConstructorDict _ args -> Array.any go args
+    GoConstructorAccess e _ _ _ _ -> go e
+    GoBoxStructPointer _ e -> go e
+    GoBoxIntArray e -> go e
+    GoUnboxIntArray e -> go e
+    GoFreshFilterArray e -> go e
+    GoStructValue _ _ args -> Array.any go args
+    GoRecordDict _ props -> Array.any (go <<< snd) props
+    GoRecordUpdateNative _ o props -> go o || Array.any (go <<< snd) props
+    GoRecordUpdateDict o props -> go o || Array.any (go <<< snd) props
+    GoRecordUpdateStatic o _ u1 u2 -> go o || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
+    GoRecordAccess e _ -> go e
+    GoStructAccess e _ -> go e
+    GoRecordFieldAccess e _ -> go e
+    GoRecordAccessStatic e _ _ -> go e
+    GoBinOp _ l r -> go l || go r
+    GoPrefixOp _ e -> go e
+    GoTypeAssertion e _ -> go e
+    GoIndex e i -> go e || go i
+    GoIIFE k b body -> k == vVar || go b || go body
+    GoLetRec binds body -> Array.any (go <<< snd) binds || go body
+    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
+    _ -> false
+
+substMatchedCharStmts :: String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+substMatchedCharStmts vVar lit stmts =
+  Array.concat <$> traverse substStmt stmts
+  where
+  pat = Pattern vVar
+  substStmt = case _ of
+    GoMutate "_" (GoVar v) | v == vVar -> Just []
+    GoRaw { text } | String.trim text == "_ = " <> vVar -> Just []
+    other -> (\e -> [ e ]) <$> go other
+
+  go = case _ of
+    GoSelector (GoVar v) "V0" | v == vVar -> Just (GoString lit)
+    GoSelector (GoVar v) "V1" | v == vVar -> Just (rawGo "true")
+    GoRaw { text } | String.trim text == vVar <> ".V1" -> Just (rawGo "true")
+    GoVar v | v == vVar -> Nothing
+    GoRef (LocalReference v) | v == vVar -> Nothing
+    GoRaw { text } | String.contains pat text -> Nothing
+    GoBlock inner -> GoBlock <$> substMatchedCharStmts vVar lit inner
+    GoFor lbl inner -> GoFor lbl <$> substMatchedCharStmts vVar lit inner
+    GoForRange h inner ->
+      if String.contains pat h then Nothing
+      else GoForRange h <$> substMatchedCharStmts vVar lit inner
+    GoIfElse c y n -> GoIfElse <$> go c <*> substMatchedCharStmts vVar lit y <*> substMatchedCharStmts vVar lit n
+    GoAssign k e ->
+      if k == vVar then Nothing else GoAssign k <$> go e
+    GoMutate k e ->
+      if String.contains pat k then Nothing else GoMutate k <$> go e
+    GoReturn e -> GoReturn <$> go e
+    GoCall fn args -> GoCall <$> go fn <*> traverse go args
+    GoTypeApply fn tys -> (\f -> GoTypeApply f tys) <$> go fn
+    GoSelector e f -> (\e' -> GoSelector e' f) <$> go e
+    GoFuncBlock ps inner rt ->
+      if Array.any (\(Tuple p _) -> p == vVar) ps then Just (GoFuncBlock ps inner rt)
+      else (\inner' -> GoFuncBlock ps inner' rt) <$> substMatchedCharStmts vVar lit inner
+    GoFuncLit ps inner ret rt ->
+      if Array.any (\(Tuple p _) -> p == vVar) ps then Just (GoFuncLit ps inner ret rt)
+      else (\inner' ret' -> GoFuncLit ps inner' ret' rt) <$> substMatchedCharStmts vVar lit inner <*> go ret
+    GoConstructor tag sym tys args -> GoConstructor tag sym tys <$> traverse go args
+    GoConstructorDict tag args -> GoConstructorDict tag <$> traverse go args
+    GoConstructorAccess e sym tys i b -> (\e' -> GoConstructorAccess e' sym tys i b) <$> go e
+    GoBoxStructPointer h e -> GoBoxStructPointer h <$> go e
+    GoBoxIntArray e -> GoBoxIntArray <$> go e
+    GoUnboxIntArray e -> GoUnboxIntArray <$> go e
+    GoFreshFilterArray e -> GoFreshFilterArray <$> go e
+    GoStructValue n tys args -> GoStructValue n tys <$> traverse go args
+    GoRecordDict ty props -> GoRecordDict ty <$> traverse (\(Tuple k v) -> Tuple k <$> go v) props
+    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty <$> go o <*> traverse (\(Tuple k v) -> Tuple k <$> go v) props
+    GoRecordUpdateDict o props -> GoRecordUpdateDict <$> go o <*> traverse (\(Tuple k v) -> Tuple k <$> go v) props
+    GoRecordUpdateStatic o sz u1 u2 ->
+      GoRecordUpdateStatic <$> go o <*> pure sz <*> traverse (\(Tuple k v) -> Tuple k <$> go v) u1 <*> traverse (\(Tuple k v) -> Tuple k <$> go v) u2
+    GoRecordAccess e f -> (\e' -> GoRecordAccess e' f) <$> go e
+    GoStructAccess e f -> (\e' -> GoStructAccess e' f) <$> go e
+    GoRecordFieldAccess e f -> (\e' -> GoRecordFieldAccess e' f) <$> go e
+    GoRecordAccessStatic e sz idx -> (\e' -> GoRecordAccessStatic e' sz idx) <$> go e
+    GoBinOp op l r -> GoBinOp op <$> go l <*> go r
+    GoPrefixOp op e -> GoPrefixOp op <$> go e
+    GoTypeAssertion e ty -> (\e' -> GoTypeAssertion e' ty) <$> go e
+    GoIndex e i -> GoIndex <$> go e <*> go i
+    GoIIFE k b body ->
+      if k == vVar then GoIIFE k <$> go b <*> pure body
+      else GoIIFE k <$> go b <*> go body
+    GoLetRec binds body -> GoLetRec <$> traverse (\(Tuple k v) -> Tuple k <$> go v) binds <*> go body
+    GoBranch bs d -> GoBranch <$> traverse (\(Tuple c v) -> Tuple <$> go c <*> go v) bs <*> go d
+    other -> Just other
+
+-- ============================================================================
+-- Pass 5c: Inter-procedural Same-Module __ascii Propagation
+-- ============================================================================
+
+type AsciiTarget =
+  { asciiSym :: GoSymbol
+  , arity :: Int
+  , hoistParamIndices :: Array Int
+  , hoistParams :: Array String
+  }
+
+propagateAsciiDecls :: Array AnalyzedDecl -> Array GoDecl
+propagateAsciiDecls analyzed =
+  let
+    allFnNames :: Set String
+    allFnNames = Set.fromFoldable $ Array.mapMaybe
+      (\item -> case item.decl of
+        GoFunctionDecl fn -> Just fn.name.name
+        _ -> Nothing)
+      analyzed
+
+    asciiTargets :: Map String AsciiTarget
+    asciiTargets = Map.fromFoldable $ Array.mapMaybe
+      (\item -> do
+        a <- item.ascii
+        if String.stripSuffix (Pattern "___gopurs_ascii") a.name.name /= Nothing
+          || Set.member (a.name.name <> "___gopurs_ascii") allFnNames
+          || Array.any (\(Tuple p _) -> String.stripPrefix (Pattern "__ascii_") p /= Nothing) a.params then
+          Nothing
+        else do
+          indices <- traverse (\p -> Array.findIndex (\(Tuple name _) -> name == p) a.params) a.hoisted.hoistParams
+          Just $ Tuple a.name.name
+            { asciiSym: a.name { name = a.name.name <> "___gopurs_ascii" }
+            , arity: Array.length a.params
+            , hoistParamIndices: indices
+            , hoistParams: a.hoisted.hoistParams
+            }
+      )
+      analyzed
+  in
+    if Map.isEmpty asciiTargets then
+      map _.decl analyzed
+    else
+      let
+        rewritten = map
+          (\item -> case item.ascii of
+            Just a ->
+              let r = rewriteAsciiCalls asciiTargets a.hoisted.knownAscii a.hoisted.bodyNoPreamble
+              in { item, rewrittenBody: Just r.expr, used: r.used }
+            Nothing ->
+              { item, rewrittenBody: Nothing, used: Set.empty })
+          analyzed
+
+        usedTargets :: Set String
+        usedTargets = foldl (\acc r -> Set.union acc r.used) Set.empty rewritten
+      in
+        if Set.isEmpty usedTargets then
+          map _.decl analyzed
+        else
+          Array.concatMap
+            (\r -> case r.item.ascii, r.rewrittenBody of
+              Just a, Just bodyNoPreamble ->
+                case Map.lookup a.name.name asciiTargets of
+                  Just target | Set.member a.name.name usedTargets ->
+                    let
+                      companionParams = a.params <> map (\p -> Tuple ("__ascii_" <> p) TypeBool) a.hoisted.hoistParams
+                      companionDecl = GoFunctionDecl
+                        { name: target.asciiSym
+                        , params: companionParams
+                        , result: a.result
+                        , body: bodyNoPreamble
+                        }
+                      wrapperParams = Array.mapWithIndex
+                        (\i (Tuple p ty) -> Tuple (if p == "_" then "__ascii_arg_" <> show i else p) ty)
+                        a.params
+                      wrapperArgs =
+                        map (GoVar <<< fst) wrapperParams
+                          <> map (\p -> GoVar ("__ascii_" <> p)) a.hoisted.hoistParams
+                      wrapperDecl = GoFunctionDecl
+                        { name: a.name
+                        , params: wrapperParams
+                        , result: a.result
+                        , body: GoBlock (a.hoisted.preamble <> [ GoReturn (GoCall (GoRef (SymbolReference target.asciiSym)) wrapperArgs) ])
+                        }
+                    in
+                      [ companionDecl, wrapperDecl ]
+                  _ ->
+                    [ GoFunctionDecl
+                        { name: a.name
+                        , params: a.params
+                        , result: a.result
+                        , body: prependStmts a.hoisted.preamble bodyNoPreamble
+                        }
+                    ]
+              _, _ -> [ r.item.decl ]
+            )
+            rewritten
+
+rewriteAsciiCalls :: Map String AsciiTarget -> Map String String -> GoExpr -> { expr :: GoExpr, used :: Set String }
+rewriteAsciiCalls targets = go
+  where
+  goStmts known stmts =
+    foldl
+      (\acc stmt ->
+        let
+          r = go acc.known stmt
+          nextKnown = case stmt of
+            GoAssign k (GoVar src) -> case Map.lookup src acc.known of
+              Just asciiVar -> Map.insert k asciiVar acc.known
+              Nothing -> Map.delete k acc.known
+            GoAssign k _ -> Map.delete k acc.known
+            GoMutate k _ | String.indexOf (Pattern "var ") k /= Just 0 -> Map.delete k acc.known
+            _ -> acc.known
+        in
+          { known: nextKnown, stmts: Array.snoc acc.stmts r.expr, used: Set.union acc.used r.used }
+      )
+      { known, stmts: [], used: Set.empty }
+      stmts
+
+  goExprs known exprs =
+    foldl
+      (\acc e ->
+        let r = go known e
+        in { exprs: Array.snoc acc.exprs r.expr, used: Set.union acc.used r.used })
+      { exprs: [], used: Set.empty }
+      exprs
+
+  goProps :: forall k. Map String String -> Array (Tuple k GoExpr) -> { props :: Array (Tuple k GoExpr), used :: Set String }
+  goProps known props =
+    foldl
+      (\acc (Tuple k v) ->
+        let r = go known v
+        in { props: Array.snoc acc.props (Tuple k r.expr), used: Set.union acc.used r.used })
+      { props: [], used: Set.empty }
+      props
+
+  go :: Map String String -> GoExpr -> { expr :: GoExpr, used :: Set String }
+  go known = case _ of
+    GoCall (GoRef (SymbolReference sym)) args ->
+      let ra = goExprs known args
+      in case Map.lookup sym.name targets of
+        Just target | Array.length ra.exprs == target.arity ->
+          let
+            mbExtra = traverse
+              (\idx -> case Array.index ra.exprs idx of
+                Just (GoVar v) -> map GoVar (Map.lookup v known)
+                _ -> Nothing)
+              target.hoistParamIndices
+          in case mbExtra of
+            Just extraArgs ->
+              { expr: GoCall (GoRef (SymbolReference target.asciiSym)) (ra.exprs <> extraArgs)
+              , used: Set.insert sym.name ra.used
+              }
+            Nothing ->
+              { expr: GoCall (GoRef (SymbolReference sym)) ra.exprs, used: ra.used }
+        _ ->
+          { expr: GoCall (GoRef (SymbolReference sym)) ra.exprs, used: ra.used }
+    GoCall fn args ->
+      let
+        rf = go known fn
+        ra = goExprs known args
+      in { expr: GoCall rf.expr ra.exprs, used: Set.union rf.used ra.used }
+    GoBlock inner ->
+      let r = goStmts known inner
+      in { expr: GoBlock r.stmts, used: r.used }
+    GoFor lbl inner ->
+      let r = goStmts known inner
+      in { expr: GoFor lbl r.stmts, used: r.used }
+    GoForRange hdr inner ->
+      let r = goStmts known inner
+      in { expr: GoForRange hdr r.stmts, used: r.used }
+    GoIfElse c y n ->
+      let
+        rc = go known c
+        ry = goStmts known y
+        rn = goStmts known n
+      in { expr: GoIfElse rc.expr ry.stmts rn.stmts, used: Set.union rc.used (Set.union ry.used rn.used) }
+    GoAssign k e ->
+      let r = go known e
+      in { expr: GoAssign k r.expr, used: r.used }
+    GoMutate k e ->
+      let r = go known e
+      in { expr: GoMutate k r.expr, used: r.used }
+    GoReturn e ->
+      let r = go known e
+      in { expr: GoReturn r.expr, used: r.used }
+    GoTypeApply fn tys ->
+      let r = go known fn
+      in { expr: GoTypeApply r.expr tys, used: r.used }
+    GoSelector e f ->
+      let r = go known e
+      in { expr: GoSelector r.expr f, used: r.used }
+    GoFuncBlock ps inner rt ->
+      let
+        known' = foldl (\m (Tuple p _) -> Map.delete p m) known ps
+        r = goStmts known' inner
+      in { expr: GoFuncBlock ps r.stmts rt, used: r.used }
+    GoFuncLit ps inner ret rt ->
+      let
+        known' = foldl (\m (Tuple p _) -> Map.delete p m) known ps
+        rb = goStmts known' inner
+        rr = go rb.known ret
+      in { expr: GoFuncLit ps rb.stmts rr.expr rt, used: Set.union rb.used rr.used }
+    GoConstructor tag sym tys args ->
+      let r = goExprs known args
+      in { expr: GoConstructor tag sym tys r.exprs, used: r.used }
+    GoConstructorDict tag args ->
+      let r = goExprs known args
+      in { expr: GoConstructorDict tag r.exprs, used: r.used }
+    GoConstructorAccess e sym tys i b ->
+      let r = go known e
+      in { expr: GoConstructorAccess r.expr sym tys i b, used: r.used }
+    GoBoxStructPointer h e ->
+      let r = go known e
+      in { expr: GoBoxStructPointer h r.expr, used: r.used }
+    GoBoxIntArray e ->
+      let r = go known e
+      in { expr: GoBoxIntArray r.expr, used: r.used }
+    GoUnboxIntArray e ->
+      let r = go known e
+      in { expr: GoUnboxIntArray r.expr, used: r.used }
+    GoFreshFilterArray e ->
+      let r = go known e
+      in { expr: GoFreshFilterArray r.expr, used: r.used }
+    GoStructValue n tys args ->
+      let r = goExprs known args
+      in { expr: GoStructValue n tys r.exprs, used: r.used }
+    GoRecordDict ty props ->
+      let r = goProps known props
+      in { expr: GoRecordDict ty r.props, used: r.used }
+    GoRecordUpdateNative ty o props ->
+      let
+        ro = go known o
+        rp = goProps known props
+      in { expr: GoRecordUpdateNative ty ro.expr rp.props, used: Set.union ro.used rp.used }
+    GoRecordUpdateDict o props ->
+      let
+        ro = go known o
+        rp = goProps known props
+      in { expr: GoRecordUpdateDict ro.expr rp.props, used: Set.union ro.used rp.used }
+    GoRecordUpdateStatic o sz u1 u2 ->
+      let
+        ro = go known o
+        r1 = goProps known u1
+        r2 = goProps known u2
+      in { expr: GoRecordUpdateStatic ro.expr sz r1.props r2.props, used: Set.union ro.used (Set.union r1.used r2.used) }
+    GoRecordAccess e f ->
+      let r = go known e
+      in { expr: GoRecordAccess r.expr f, used: r.used }
+    GoStructAccess e f ->
+      let r = go known e
+      in { expr: GoStructAccess r.expr f, used: r.used }
+    GoRecordFieldAccess e f ->
+      let r = go known e
+      in { expr: GoRecordFieldAccess r.expr f, used: r.used }
+    GoRecordAccessStatic e sz idx ->
+      let r = go known e
+      in { expr: GoRecordAccessStatic r.expr sz idx, used: r.used }
+    GoBinOp op l r ->
+      let
+        rl = go known l
+        rr = go known r
+      in { expr: GoBinOp op rl.expr rr.expr, used: Set.union rl.used rr.used }
+    GoPrefixOp op e ->
+      let r = go known e
+      in { expr: GoPrefixOp op r.expr, used: r.used }
+    GoTypeAssertion e ty ->
+      let r = go known e
+      in { expr: GoTypeAssertion r.expr ty, used: r.used }
+    GoIndex e i ->
+      let
+        re = go known e
+        ri = go known i
+      in { expr: GoIndex re.expr ri.expr, used: Set.union re.used ri.used }
+    GoIIFE k b body ->
+      let
+        rb = go known b
+        rbody = go (Map.delete k known) body
+      in { expr: GoIIFE k rb.expr rbody.expr, used: Set.union rb.used rbody.used }
+    GoLetRec binds body ->
+      let
+        known' = foldl (\m (Tuple k _) -> Map.delete k m) known binds
+        rb = goProps known' binds
+        rbody = go known' body
+      in { expr: GoLetRec rb.props rbody.expr, used: Set.union rb.used rbody.used }
+    GoBranch bs d ->
+      let
+        rbs = foldl
+          (\acc (Tuple c v) ->
+            let
+              rc = go known c
+              rv = go known v
+            in { items: Array.snoc acc.items (Tuple rc.expr rv.expr), used: Set.union acc.used (Set.union rc.used rv.used) })
+          { items: [], used: Set.empty }
+          bs
+        rd = go known d
+      in { expr: GoBranch rbs.items rd.expr, used: Set.union rbs.used rd.used }
+    other -> { expr: other, used: Set.empty }
 
 -- ============================================================================
 -- Pass 3b: Same-Module 2-List FIFO Pop Helper Recognition

@@ -7168,7 +7168,7 @@ func StringIsASCIISlow(s string) bool {
 	if !isASCIIPrefix(s, len(s)) {
 		return false
 	}
-	if len(s) >= 16 && len(s) <= 1<<20 {
+	if len(s) >= 128 && len(s) <= 1<<20 {
 		cp := s
 		lastASCIIString.Store(&cp)
 	}
@@ -7188,7 +7188,7 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 
 //go:noinline
 func stringCharAtCUCacheMiss(n int, s string) (string, bool) {
-	if len(s) >= 16 && len(s) <= 1<<20 && isASCIIPrefix(s, len(s)) {
+	if len(s) >= 128 && len(s) <= 1<<20 && isASCIIPrefix(s, len(s)) {
 		cp := s
 		lastASCIIString.Store(&cp)
 		return s[n : n+1], true

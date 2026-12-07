@@ -5,8 +5,10 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
+import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), rawGo)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Printer (printGoExpr)
 import Gopurs.RecordShapeGuard as RecordShapeGuard
 
@@ -18,9 +20,14 @@ type Reads = { source :: Maybe String, keys :: Array String, variables :: Array 
 -- Match the whole arithmetic tree before visiting children, so its fallback
 -- remains exactly the original expression and is never optimized recursively.
 optimize :: GoExpr -> GoExpr
-optimize expression = case grouped expression of
-  Just result -> result
-  Nothing -> children optimize expression
+optimize expression = case expression of
+  GoCall (GoFuncBlock [ Tuple p TypeValue ] _ TypeInt64) [ GoVar _ ]
+    | String.indexOf (Pattern "recordReadGroup") p == Just 0 -> expression
+  _ -> case grouped expression of
+    Just result -> result
+    Nothing -> case groupedClosed expression of
+      Just result -> result
+      Nothing -> children optimize expression
 
 declaration :: GoDecl -> GoDecl
 declaration = case _ of
@@ -72,12 +79,150 @@ scalar = case _ of
     Just { source: Just source, keys: [ key ], variables: [ source ] }
   field@(GoRecordFieldAccess _ _) -> nativeField field
   GoCall (GoVar cast) [ value ] | cast == "int64" || cast == "int32" -> scalar value
+  GoCall fn [ left, right ] | isGuardedMulFn fn -> do
+    leftReads <- scalar left
+    rightReads <- scalar right
+    combine leftReads rightReads
   GoCall (GoSelector (GoVar "gopurs_runtime") operation) [ left, right ]
     | Array.elem operation intReadGroupOps -> do
         leftReads <- scalar left
         rightReads <- scalar right
         combine leftReads rightReads
   _ -> Nothing
+
+isGuardedMulFn :: GoExpr -> Boolean
+isGuardedMulFn = case _ of
+  GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ] _ TypeInt64 -> true
+  _ -> false
+
+type ClosedReadKey =
+  { source :: String
+  , count :: String
+  , keysExpr :: GoExpr
+  }
+
+type ClosedReads =
+  { target :: Maybe ClosedReadKey
+  , readCount :: Int
+  , variables :: Array String
+  }
+
+emptyClosed :: ClosedReads
+emptyClosed = { target: Nothing, readCount: 0, variables: [] }
+
+matchClosedIntRead :: GoExpr -> Maybe { target :: ClosedReadKey, valField :: String }
+matchClosedIntRead = case _ of
+  GoSelector
+    (GoCall
+      (GoFuncBlock [ Tuple "_rec" TypeValue ]
+        [ GoIfElse (GoRaw cond)
+            [ GoRaw bodyStmt
+            , GoIfElse (GoBinOp "==" lhs keysExpr)
+                [ GoReturn retExpr ]
+                []
+            ]
+            []
+        , GoReturn (GoRecordAccess (GoVar "_rec") _)
+        ] TypeValue)
+      [ GoVar source ])
+    "IntVal" ->
+      case lhs, retExpr of
+        GoSelector (GoVar "_d") keysField, GoSelector (GoVar "_d") valField
+          | Just count <- String.stripPrefix (Pattern "RecordKeys") keysField
+          , cond.text == ("_rec.Type == gopurs_runtime.TypeRecord" <> count <> " && _rec.UnsafePtr != nil")
+          , bodyStmt.text == ("_d := (*gopurs_runtime.RecordData" <> count <> ")(_rec.UnsafePtr)") ->
+              Just { target: { source, count, keysExpr }, valField }
+        GoVar "_k", GoVar "_v"
+          | cond.text == "(_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil" ->
+              if bodyStmt.text == "_k, _v, _ := gopurs_runtime.RecordFields2(_rec)" then
+                Just { target: { source, count: "2", keysExpr }, valField: "V0" }
+              else if bodyStmt.text == "_k, _, _v := gopurs_runtime.RecordFields2(_rec)" then
+                Just { target: { source, count: "2", keysExpr }, valField: "V1" }
+              else Nothing
+        _, _ -> Nothing
+  _ -> Nothing
+
+closedScalar :: GoExpr -> Maybe ClosedReads
+closedScalar expr = case matchClosedIntRead expr of
+  Just { target } ->
+    Just { target: Just target, readCount: 1, variables: [ target.source ] }
+  Nothing -> case expr of
+    GoInt _ -> Just emptyClosed
+    GoVar name -> Just (emptyClosed { variables = [ name ] })
+    GoSelector (GoVar name) "IntVal" -> Just (emptyClosed { variables = [ name ] })
+    field@(GoRecordFieldAccess _ _) -> (\r -> emptyClosed { variables = r.variables }) <$> nativeField field
+    GoCall (GoVar cast) [ value ] | cast == "int64" || cast == "int32" -> closedScalar value
+    GoCall fn [ left, right ] | isGuardedMulFn fn -> do
+      l <- closedScalar left
+      r <- closedScalar right
+      combineClosed l r
+    GoCall (GoSelector (GoVar "gopurs_runtime") operation) [ left, right ]
+      | Array.elem operation intReadGroupOps -> do
+          l <- closedScalar left
+          r <- closedScalar right
+          combineClosed l r
+    _ -> Nothing
+
+combineClosed :: ClosedReads -> ClosedReads -> Maybe ClosedReads
+combineClosed l r = do
+  target <- case l.target, r.target of
+    Nothing, t -> Just t
+    t, Nothing -> Just t
+    Just a, Just b | a == b -> Just (Just a)
+    _, _ -> Nothing
+  pure { target, readCount: l.readCount + r.readCount, variables: l.variables <> r.variables }
+
+replaceClosed :: ClosedReadKey -> String -> String -> GoExpr -> GoExpr
+replaceClosed target dataName prefix expr = case matchClosedIntRead expr of
+  Just { target: found, valField } | found == target ->
+    if target.count == "2" then
+      GoVar (if valField == "V0" then prefix <> "_value0" else prefix <> "_value1")
+    else
+      GoSelector (GoSelector (GoVar dataName) valField) "IntVal"
+  _ -> children (replaceClosed target dataName prefix) expr
+
+-- Group >= 2 interned closed-record Int projections on the same variable and shape
+-- (including reading a subset of fields from a mixed-type 1..5-field record)
+-- under a single pointer comparison against its interned RecordKeysN.
+groupedClosed :: GoExpr -> Maybe GoExpr
+groupedClosed original = do
+  guard (case original of
+    GoCall (GoVar "int64") [ _ ] -> true
+    GoCall (GoSelector (GoVar "gopurs_runtime") operation) [ _, _ ] ->
+      Array.elem operation intReadGroupOps
+    GoCall fn [ _, _ ] | isGuardedMulFn fn -> true
+    _ -> false)
+  reads <- closedScalar original
+  target <- reads.target
+  guard (reads.readCount >= 2)
+  let
+    prefix = fresh "recordReadGroup" reads.variables
+    input = prefix <> "_input"
+    dataName = prefix <> "_data"
+    keysName = prefix <> "_keys"
+    val0 = prefix <> "_value0"
+    val1 = prefix <> "_value1"
+    fastBody = GoReturn (additions (replaceClosed target dataName prefix original))
+    guardStmt =
+      if target.count == "2" then
+        GoIfElse
+          (rawGo ("(" <> input <> ".Type == gopurs_runtime.TypeRecord2 || " <> input <> ".Type == gopurs_runtime.TypeRecord2Int32) && " <> input <> ".UnsafePtr != nil"))
+          [ rawGo (keysName <> ", " <> val0 <> ", " <> val1 <> " := gopurs_runtime.RecordIntFields2(" <> input <> ")")
+          , GoIfElse (GoBinOp "==" (GoVar keysName) target.keysExpr)
+              [ fastBody ]
+              []
+          ]
+          []
+      else
+        GoIfElse
+          (rawGo (input <> ".Type == gopurs_runtime.TypeRecord" <> target.count <> " && " <> input <> ".UnsafePtr != nil"))
+          [ rawGo (dataName <> " := (*gopurs_runtime.RecordData" <> target.count <> ")(" <> input <> ".UnsafePtr)")
+          , GoIfElse (GoBinOp "==" (GoSelector (GoVar dataName) ("RecordKeys" <> target.count)) target.keysExpr)
+              [ fastBody ]
+              []
+          ]
+          []
+  pure (GoCall (GoFuncBlock [ Tuple input TypeValue ] [ guardStmt, GoReturn original ] TypeInt64) [ GoVar target.source ])
 
 nativeField :: GoExpr -> Maybe Reads
 nativeField = case _ of

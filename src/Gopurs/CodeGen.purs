@@ -39,6 +39,7 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import Gopurs.ThunkFusion (optimizeThunkProducers)
 import Gopurs.FunctionFusion (optimizeFunctionProducers)
 import Gopurs.ListFusion as ListFusion
+import Gopurs.ListReverseFoldFusion as ListReverseFoldFusion
 import Gopurs.ImmediateApplications (optimizeImmediateApplications)
 import Gopurs.RecordBuilderFusion as RecordBuilderFusion
 import Gopurs.GenericFusion as GenericFusion
@@ -77,6 +78,7 @@ import Gopurs.ModuleBindings as ModuleBindings
 import Gopurs.ModuleDeclarations as ModuleDeclarations
 import Gopurs.OwnedListLoops as OwnedListLoops
 import Gopurs.SlabLoops as SlabLoops
+import Gopurs.MultiReturn as MultiReturn
 import Gopurs.GoImports (collectImports)
 import Gopurs.ExprAnalysis (getExprType, isEffectNode)
 import Gopurs.ExprContext (ModuleFunctions, StmtTree(..), TranslateExpr, childContext)
@@ -113,7 +115,7 @@ prepareModuleWithProfile devMode metadata inputMod
         projected = ListFusion.optimizeWith (Just metadata) (RegexMatchProjection.optimize metadata (CodePointFold.optimize (ClosedIndexedFolds.optimize inputMod)))
         constants = ClosedScalar.optimize (RefLoopRegions.optimize projected)
         constructors = ConstructorFold.optimize constants
-        schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors)))))))))
+        schemas = specializeDecoderSchemas metadata (borrowReadOnlyObjects metadata (cacheClosedDictionaries metadata (optimizeImmediateApplications (ListReverseFoldFusion.optimize (RecursiveEtaExpand.optimize (GenericFusion.optimize (RecordBuilderFusion.optimize (optimizeImmediateApplications (optimizeFunctionProducers (optimizeThunkProducers constructors))))))))))
         owned = Ownership.prepare metadata schemas.module
         linear = LinearList.prepare metadata owned.module
       in
@@ -244,8 +246,9 @@ translatePreparedWithFunctions sourceMetadata prepared =
         })
       (Map.toUnfoldable mod.foreign)
     allModuleDecls =
-      SlabLoops.optimizeDecls modNameStr
-        (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))
+      MultiReturn.optimizeDecls modNameStr
+        (SlabLoops.optimizeDecls modNameStr
+          (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))
     declarationGroups = map (map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
@@ -365,7 +368,8 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
             case accessor of
               GetProp prop ->
                 let
-                  result = RecordExprs.getProp metadata codegenStateRef modNameStr prop (getExprType obj) { expr: resObj.expr, exprType: resObj.exprType }
+                  objExprType = resolveAccessorExprType metadata modNameStr context.localExprTypes obj
+                  result = RecordExprs.getProp metadata codegenStateRef modNameStr prop objExprType { expr: resObj.expr, exprType: resObj.exprType }
                 in
                   { stmts: resObj.stmts, expr: result.expr, exprType: result.exprType, nextId: resObj.nextId }
               GetIndex idx -> { stmts: resObj.stmts, expr: GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ (boxGoExpr codegenStateRef modNameStr resObj.expr resObj.exprType), GoInt idx ], exprType: TypeValue, nextId: resObj.nextId }
@@ -483,3 +487,44 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
           EffectExprs.primitive recur context nextId eff
 
         _ -> { stmts: StmtEmpty, expr: GoVar "gopurs_runtime.Value{}", exprType: TypeValue, nextId }
+
+resolveAccessorExprType :: CodegenMetadata -> String -> Map.Map String CoreFn.ExprType -> TcoExpr -> CoreFn.ExprType
+resolveAccessorExprType metadata modNameStr localExprTypes expr@(TcoExpr _ syn) =
+  case getExprType expr of
+    CoreFn.Any -> case syn of
+      Typed _ inner -> resolveAccessorExprType metadata modNameStr localExprTypes inner
+      Syn.TypeApp inner _ -> resolveAccessorExprType metadata modNameStr localExprTypes inner
+      Local mbIdent lvl -> fromMaybe CoreFn.Any (Map.lookup (localId mbIdent lvl) localExprTypes)
+      Accessor inner (GetCtorField (Qualified mbMod _) _ _ (Ident ctorName) _ idx) ->
+        case resolveAccessorExprType metadata modNameStr localExprTypes inner of
+          CoreFn.ADT _ _ typeArgs ->
+            let
+              ctorMod = case mbMod of
+                Just m -> String.replaceAll (Pattern ".") (Replacement "_") (unwrap m)
+                Nothing -> modNameStr
+              key = ctorMod <> "." <> ctorName
+            in
+              case Map.lookup key metadata.ctorTypes of
+                Just ctorInfo | Array.length ctorInfo.vars == Array.length typeArgs ->
+                  case Array.index ctorInfo.fields idx of
+                    Just fieldTy ->
+                      substExprType (Map.fromFoldable (Array.zip ctorInfo.vars typeArgs)) fieldTy
+                    Nothing -> CoreFn.Any
+                _ -> CoreFn.Any
+          _ -> CoreFn.Any
+      _ -> CoreFn.Any
+    ty -> ty
+  where
+  substExprType env = go
+    where
+    go = case _ of
+      CoreFn.TypeVar name -> fromMaybe (CoreFn.TypeVar name) (Map.lookup name env)
+      CoreFn.Array t -> CoreFn.Array (go t)
+      CoreFn.ADT n p args -> CoreFn.ADT n p (map go args)
+      CoreFn.TypeApp f args -> CoreFn.TypeApp (go f) (map go args)
+      CoreFn.Func args r -> CoreFn.Func (map go args) (go r)
+      CoreFn.Record row -> CoreFn.Record (go row)
+      CoreFn.Row fields tail -> CoreFn.Row (map (\(Tuple k v) -> Tuple k (go v)) fields) (map go tail)
+      CoreFn.ForAll vs t -> CoreFn.ForAll vs (substExprType (foldl (flip Map.delete) env vs) t)
+      CoreFn.ConstrainedType cs t -> CoreFn.ConstrainedType (map (\(Tuple q args) -> Tuple q (map go args)) cs) (go t)
+      other -> other

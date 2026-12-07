@@ -398,24 +398,31 @@ unboxRecordField _ value (TypeNativeArray TypeInt64) =
 unboxRecordField coerceField value fieldType =
   coerceField value TypeValue fieldType
 
-unboxRecordBody :: (GoExpr -> GoType -> GoType -> GoExpr) -> Array (Tuple String GoType) -> String
-unboxRecordBody coerceField fields =
+unboxRecordBody :: Boolean -> Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> Array (Tuple String GoType) -> String
+unboxRecordBody allowInternShape stateRef moduleName coerceField fields =
   let
     recordType = goTypeToStr (TypeRecord fields)
     assignments = String.joinWith "\n" (map (\(Tuple key fieldType) -> "\tclone." <> recordFieldName key <> " = " <> printGoExpr (unboxRecordField coerceField (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordGet") [ GoVar "orig", GoString key ]) fieldType)) fields)
     keys = map (\(Tuple key _) -> key) fields
-    uniqueKeys = Array.length fields > 0 && Array.length (Array.nub keys) == Array.length keys
+    size = Array.length fields
+    uniqueKeys = size > 0 && Array.length (Array.nub keys) == size
+    mbShape =
+      if allowInternShape && uniqueKeys && size >= 1 && size <= 5 then
+        Just (RecordShapeGuard.internKeysExpr stateRef moduleName keys)
+      else if allowInternShape && uniqueKeys && size > 5 && Array.all (\(Tuple _ fieldType) -> fieldType == TypeInt64) fields then
+        Just (RecordShapeGuard.internShapeExpr stateRef moduleName keys)
+      else Nothing
     -- TAST gives the target layout, not the layout of an opaque boxed value.
     -- Validate the complete runtime shape before using positions. Exact unique
     -- keys also preserve RecordGet's first-match semantics for duplicate keys.
     guardedProjection =
       if uniqueKeys && Array.all (\(Tuple _ fieldType) -> fieldType == TypeInt64) fields then
-        RecordShapeGuard.integerReads "recordProjection" "orig" keys (\values ->
+        RecordShapeGuard.integerReadsWithShape mbShape "recordProjection" "orig" keys (\values ->
           String.joinWith "\n" (Array.zipWith (\(Tuple key _) value ->
             "clone." <> recordFieldName key <> " = " <> printGoExpr value) fields values)
             <> "\nreturn clone")
-      else if uniqueKeys && Array.length fields <= 5 && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
-        RecordShapeGuard.valueReads "recordProjection" "orig" keys (\values ->
+      else if uniqueKeys && size <= 5 && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
+        RecordShapeGuard.valueReadsWithShape mbShape "recordProjection" "orig" keys (\values ->
           String.joinWith "\n" (Array.zipWith (\(Tuple key fieldType) value ->
             "clone." <> recordFieldName key <> " = " <> printGoExpr (unboxRecordField coerceField value fieldType)) fields values)
             <> "\nreturn clone")
@@ -436,7 +443,7 @@ unboxRecord stateRef moduleName coerceField expr fields
           pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName name))) [ expr ])
   | otherwise =
       let recordType = goTypeToStr (TypeRecord fields)
-      in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody coerceField fields <> "\n\t\t\t\t}()")
+      in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody false stateRef moduleName coerceField fields <> "\n\t\t\t\t}()")
 
 boxArray :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
 boxArray _ _ _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
@@ -535,9 +542,12 @@ unboxArray _ _ coerceElement expr inner =
 -- Run a joint fixpoint over Rebox, UnboxRec, and BoxRec helpers so nested
 -- conversions (e.g. ADT inside Record inside ADT) all converge cleanly.
 generateReboxFunctions :: CodegenMetadata -> Ref CodegenState -> String -> Effect (Array GoDecl)
-generateReboxFunctions metadata stateRef moduleName = loop Map.empty Map.empty []
+generateReboxFunctions metadata stateRef moduleName = do
+  initial <- Ref.read stateRef
+  let beforeDeclCount = Array.length initial.declarations
+  loop beforeDeclCount Map.empty Map.empty []
   where
-  loop unboxedDecls boxedDecls prevRebox = do
+  loop beforeDeclCount unboxedDecls boxedDecls prevRebox = do
     state <- Ref.read stateRef
     let
       newUnboxers = Map.fromFoldable $ Array.mapMaybe
@@ -547,7 +557,7 @@ generateReboxFunctions metadata stateRef moduleName = loop Map.empty Map.empty [
             { name: Symbol.generated moduleName name
             , params: [ Tuple "orig" TypeValue ]
             , result: TypeRecord fields
-            , body: rawGo (unboxRecordBody (coerceGoExpr stateRef moduleName) fields)
+            , body: rawGo (unboxRecordBody true stateRef moduleName (coerceGoExpr stateRef moduleName) fields)
             })
         (Map.toUnfoldable state.recordUnboxers :: Array (Tuple String (Array (Tuple String GoType))))
       newBoxers = Map.fromFoldable $ Array.mapMaybe
@@ -563,11 +573,11 @@ generateReboxFunctions metadata stateRef moduleName = loop Map.empty Map.empty [
       nextUnboxed = Map.union unboxedDecls newUnboxers
       nextBoxed = Map.union boxedDecls newBoxers
     if not (Map.isEmpty newUnboxers) || not (Map.isEmpty newBoxers) then
-      loop nextUnboxed nextBoxed prevRebox
+      loop beforeDeclCount nextUnboxed nextBoxed prevRebox
     else do
       reboxDecls <- Rebox.generate metadata stateRef moduleName (coerceGoExpr stateRef moduleName)
       after <- Ref.read stateRef
       if Map.size after.recordUnboxers > Map.size nextUnboxed || Map.size after.recordBoxers > Map.size nextBoxed then
-        loop nextUnboxed nextBoxed reboxDecls
+        loop beforeDeclCount nextUnboxed nextBoxed reboxDecls
       else
-        pure (reboxDecls <> Array.fromFoldable (Map.values nextUnboxed) <> Array.fromFoldable (Map.values nextBoxed))
+        pure (Array.drop beforeDeclCount after.declarations <> reboxDecls <> Array.fromFoldable (Map.values nextUnboxed) <> Array.fromFoldable (Map.values nextBoxed))

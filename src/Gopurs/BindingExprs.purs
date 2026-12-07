@@ -39,7 +39,7 @@ import Gopurs.MapOps as MapOps
 import Gopurs.ArrayOps as ArrayOps
 import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..), TcoUsage(..))
-import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(Any), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
 
@@ -153,7 +153,10 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             )
             bindingExpected
           newBound = Map.insert originalName { name, goType: actualGoType } bound
-          resBody = translate (context { depth = (depth + 1), bound = newBound, tcoIdent = Nothing }) resBinding.nextId body
+          newLocalExprTypes = case getExprType binding of
+            Any -> context.localExprTypes
+            ty -> Map.insert originalName ty context.localExprTypes
+          resBody = translate (context { depth = (depth + 1), bound = newBound, localExprTypes = newLocalExprTypes, tcoIdent = Nothing }) resBinding.nextId body
           letStmt =
             if actualGoType == resBinding.exprType then
               StmtLeaf (GoAssign name resBinding.expr)

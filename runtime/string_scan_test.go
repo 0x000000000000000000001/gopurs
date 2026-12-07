@@ -175,7 +175,7 @@ func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
 		}
 	}
 
-	// Short ASCII (< 64 bytes) caches on first miss and hits StringIsCachedASCII.
+	// Short ASCII (< 128 bytes) resolves all indices without heap-allocating a cache entry.
 	short := "(12+34)*5-(6*7+8)+(9+10)*3"
 	for i := 0; i < len(short); i++ {
 		c, ok := StringCharAtCU(int64(i), short)
@@ -183,14 +183,13 @@ func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
 			t.Fatalf("short idx=%d: got (%q, %v), want (%q, true)", i, c, ok, short[i:i+1])
 		}
 	}
-	if !StringIsCachedASCII(short) {
-		t.Fatalf("expected short ASCII string to be cached")
+	if StringIsCachedASCII(short) {
+		t.Fatalf("short ASCII string (< 128 bytes) must not allocate a cache entry")
 	}
-	// Prefix slice sharing backing array has different length -> must not falsely match cache.
+	if !StringIsASCII(short) {
+		t.Fatalf("expected short ASCII string to report ASCII")
+	}
 	sub := short[:10]
-	if StringIsCachedASCII(sub) {
-		t.Fatalf("prefix slice must not match cached longer string")
-	}
 	if c, ok := StringCharAtCU(10, sub); ok || c != "" {
 		t.Fatalf("sub OOB idx=10: got (%q, %v)", c, ok)
 	}
@@ -198,13 +197,18 @@ func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
 		t.Fatalf("sub idx=9: got (%q, %v)", c, ok)
 	}
 
-	// Long ASCII (<= 1 MiB) caches and serves all indices.
+	// Medium/Long ASCII (128 bytes .. 1 MiB) caches and serves all indices.
 	longASCII := strings.Repeat("abcd0123", 1024)
 	if c, ok := StringCharAtCU(4095, longASCII); !ok || c != "3" {
 		t.Fatalf("longASCII idx=4095: got (%q, %v)", c, ok)
 	}
 	if !StringIsCachedASCII(longASCII) {
 		t.Fatalf("expected longASCII to be cached")
+	}
+	// Prefix slice sharing backing array has different length -> must not falsely match cache.
+	longSub := longASCII[:128]
+	if StringIsCachedASCII(longSub) {
+		t.Fatalf("prefix slice must not match cached longer string")
 	}
 	if c, ok := StringCharAtCU(-1, longASCII); ok || c != "" {
 		t.Fatalf("longASCII idx=-1: got (%q, %v)", c, ok)

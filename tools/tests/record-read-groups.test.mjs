@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Tuple } from '../../output/Data.Tuple/index.js';
 import * as Go from '../../output/Gopurs.GoAst/index.js';
 import { optimize } from '../../output/Gopurs.RecordReadGroups/index.js';
 import { printGoExpr } from '../../output/Gopurs.Printer/index.js';
@@ -41,6 +42,47 @@ test('integer regions use full unique shape guards and retain their exact fallba
     for (const suffix of ['_keys', '_value0', '_value1']) {
         assert.match(text(optimize(call('IntAdd', variable(`recordReadGroup${suffix}`), sum(['a', 'b'])))), /recordReadGroup__input/);
     }
+    // Subset Int reads from a mixed-type 5-field closed record (including guardedMul) fuse under one RecordKeys5 guard
+    const keys5 = new Go.GoCall(variable('Get_Keys5'), []);
+    const closedRead5 = (src, idx, prop) => new Go.GoSelector(new Go.GoCall(
+        new Go.GoFuncBlock(
+            [new Tuple('_rec', Go.TypeValue.value)],
+            [
+                new Go.GoIfElse(
+                    Go.rawGo('_rec.Type == gopurs_runtime.TypeRecord5 && _rec.UnsafePtr != nil'),
+                    [
+                        Go.rawGo('_d := (*gopurs_runtime.RecordData5)(_rec.UnsafePtr)'),
+                        new Go.GoIfElse(
+                            new Go.GoBinOp('==', new Go.GoSelector(variable('_d'), 'RecordKeys5'), keys5),
+                            [new Go.GoReturn(new Go.GoSelector(variable('_d'), `V${idx}`))],
+                            [],
+                        ),
+                    ],
+                    [],
+                ),
+                new Go.GoReturn(new Go.GoRecordAccess(variable('_rec'), prop)),
+            ],
+            Go.TypeValue.value,
+        ),
+        [variable(src)],
+    ), 'IntVal');
+    const guardedMul = (l, r) => new Go.GoCall(
+        new Go.GoFuncBlock(
+            [new Tuple('guardedLeft', Go.TypeInt64.value), new Tuple('guardedRight', Go.TypeInt64.value)],
+            [new Go.GoReturn(call('IntMul', variable('guardedLeft'), variable('guardedRight')))],
+            Go.TypeInt64.value,
+        ),
+        [l, r],
+    );
+    const mixedExpr = call('IntModPos64', call('IntAdd', call('IntAdd', guardedMul(closedRead5('item', 1, 'id'), integer(7)), closedRead5('item', 4, 'weight')), closedRead5('item', 3, 'tag')), integer(1000003));
+    const optMixed = optimize(mixedExpr);
+    const optMixedText = text(optMixed);
+    assert.match(optMixedText, /func\(recordReadGroup_input gopurs_runtime\.Value\) int64/);
+    assert.match(optMixedText, /recordReadGroup_data\.RecordKeys5\) == \(Get_Keys5\(\)/);
+    assert.match(optMixedText, /recordReadGroup_data\.V1\.IntVal/);
+    assert.match(optMixedText, /recordReadGroup_data\.V3\.IntVal/);
+    assert.match(optMixedText, /recordReadGroup_data\.V4\.IntVal/);
+    assert.deepEqual(optimize(optMixed), optMixed, 'groupedClosed must be idempotent');
 });
 
 test('generated grouped reads preserve arithmetic, strict order, getter failures, shapes and unknown-call boundaries', t => {
