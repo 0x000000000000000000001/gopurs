@@ -1978,9 +1978,10 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
 
 -- Direct lowering for `foldlArray (\acc el x -> body[acc x]) seed arr` where
 -- `acc :: Int -> Int` only appears in a single non-closure `acc x` application
--- and `x :: Int` appears nowhere else. Builds a preallocated `[]func(int64)int64`
--- stage slice (`TypeIntFnChain`) directly in one loop, eliminating nested closure
--- chains and unboxing `el` once per stage.
+-- and `x :: Int` appears nowhere else. Captures the immutable array slice once
+-- and returns a single data-driven loop closure (1 closure allocation instead
+-- of N closures + []func(int64)int64 + N indirect calls per invocation), with
+-- hoisted zero-copy fast paths for scalar records and native int arrays.
 emitIntFnChainFold :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } nextId fn args = do
   guard (named "Data.Foldable" "foldlArray" fn)
@@ -2004,15 +2005,15 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                     _, _ -> false
                   _ -> false
                 rArr = translate (childContext context Nothing) nextId arrArg
-                arrSrc = arraySource ("intFnChain_arrVal_" <> show rArr.nextId) ("intFnChain_arrGo_" <> show rArr.nextId) rArr.exprType
+                arrValVar = "intFnChain_arrVal_" <> show rArr.nextId
+                arrSrc = arraySource arrValVar ("intFnChain_arrGo_" <> show rArr.nextId) rArr.exprType
                 elGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elExprTy
                 suffix = show rArr.nextId
-                fnsVar = "intFnChain_fns_" <> suffix
-                idxVar = "intFnChain_i_" <> suffix
                 rawElVar = "intFnChain_v_" <> suffix
                 elVar = "intFnChain_el_" <> suffix
                 xVar = "intFnChain_x_" <> suffix
-                seedVar = "intFnChain_seed_" <> suffix
+                argVar = "intFnChain_arg_" <> suffix
+                seedFnVar = "intFnChain_seedFn_" <> suffix
                 stepBound = Map.insert (localId elId elLvl) { name: elVar, goType: elGoTy }
                   (Map.insert (localId xId xLvl) { name: xVar, goType: TypeInt64 } context.bound)
                 rSeed = if isIdSeed then { stmts: StmtEmpty, expr: rawGo "nil", exprType: TypeValue, nextId: rArr.nextId + 1 }
@@ -2020,27 +2021,120 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                 rStep = translate ((childContext context (Just Int)) { bound = stepBound, mbExpectedGoType = Just TypeInt64 }) rSeed.nextId rewrittenBody
                 elExpr = coerceGoExpr codegenStateRef modNameStr (GoVar rawElVar) arrSrc.elementType elGoTy
                 stepRet = coerceGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType TypeInt64
-                stageClosure = GoFuncBlock [ Tuple xVar TypeInt64 ] (flattenStmts rStep.stmts <> [ GoReturn stepRet ]) TypeInt64
-                loopStmt = GoForRange (idxVar <> ", " <> rawElVar <> " := range " <> arrSrc.target)
-                  [ GoAssign elVar elExpr
-                  , GoMutate "_" (GoVar elVar)
-                  , GoMutate (fnsVar <> "[" <> idxVar <> "]") stageClosure
-                  ]
-                seedStmts = if isIdSeed then []
-                  else [ GoAssign seedVar (boxGoExpr codegenStateRef modNameStr rSeed.expr rSeed.exprType) ]
-                seedArgGo = if isIdSeed then rawGo "nil" else rawGo ("&" <> seedVar)
-                bodyStmts =
-                  [ GoAssign ("intFnChain_arrVal_" <> suffix) rArr.expr
-                  , arrSrc.assignment
-                  ]
-                  <> seedStmts
-                  <> [ GoAssign fnsVar (GoCall (GoVar "make") [ rawGo "[]func(int64) int64", GoCall (GoVar "len") [ rawGo arrSrc.target ] ])
-                     , loopStmt
-                     , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "MakeIntFnChain") [ seedArgGo, GoVar fnsVar ])
-                     ]
+                stepBodyStmts = flattenStmts rStep.stmts <> [ GoMutate xVar stepRet ]
+                fallbackLoop = GoForRange ("_, " <> rawElVar <> " := range " <> arrSrc.target)
+                  ([ GoAssign elVar elExpr, GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
+                isScalarRecField = case _ of
+                  TypeInt64 -> true
+                  TypeFloat64 -> true
+                  TypeBool -> true
+                  TypeString -> true
+                  _ -> false
+                scalarFieldExtract dVar idx = case _ of
+                  TypeInt64 -> dVar <> ".V" <> show idx <> ".IntVal"
+                  TypeFloat64 -> "math.Float64frombits(uint64(" <> dVar <> ".V" <> show idx <> ".IntVal))"
+                  TypeBool -> "(" <> dVar <> ".V" <> show idx <> ".IntVal != 0)"
+                  TypeString -> dVar <> ".V" <> show idx <> ".StrVal()"
+                  _ -> dVar <> ".V" <> show idx
+                needsMathImport fields = Array.any (\(Tuple _ ft) -> ft == TypeFloat64) fields
+                fastPathStmts =
+                  if arrSrc.elementType == TypeValue then
+                    case elGoTy of
+                      TypeInt64 | rArr.exprType == TypeValue ->
+                        [ GoIfElse (rawGo (arrValVar <> ".Type == gopurs_runtime.TypeInt32Array && " <> arrValVar <> ".UnsafePtr != nil"))
+                            [ GoForRange ("_, _ic_i32 := range *(*[]int32)(" <> arrValVar <> ".UnsafePtr)")
+                                ([ GoAssign elVar (rawGo "int64(_ic_i32)"), GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
+                            , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                            ] []
+                        , GoIfElse (rawGo (arrValVar <> ".Type == gopurs_runtime.TypeIntArray && " <> arrValVar <> ".UnsafePtr != nil"))
+                            [ GoForRange ("_, " <> elVar <> " := range *(*[]int64)(" <> arrValVar <> ".UnsafePtr)")
+                                ([ GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
+                            , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                            ] []
+                        ]
+                      TypeRecord fields | Array.length fields >= 1 && Array.length fields <= 5 ->
+                        let
+                          keys = map (\(Tuple k _) -> k) fields
+                          size = Array.length fields
+                          count = show size
+                          uniqueKeys = Array.length (Array.nub keys) == size
+                        in
+                          if uniqueKeys && Array.all (\(Tuple _ ft) -> isScalarRecField ft) fields && not (needsMathImport fields) then
+                            let
+                              recTypeStr = goTypeToStr elGoTy
+                              keyChecks = String.joinWith " && " (Array.mapWithIndex
+                                (\idx key -> "_ic_keys0.K" <> show idx <> " == " <> show key) keys)
+                              fieldInits = String.joinWith ", " (Array.mapWithIndex
+                                (\idx (Tuple _ ft) -> scalarFieldExtract "_ic_d" idx ft) fields)
+                              pairFastPath = case fields of
+                                [ Tuple _ TypeInt64, Tuple _ TypeInt64 ] ->
+                                  [ GoIfElse (rawGo ("len(" <> arrSrc.target <> ") > 0 && " <> arrSrc.target <> "[0].Type == gopurs_runtime.TypeRecord2Int32 && " <> arrSrc.target <> "[0].UnsafePtr != nil"))
+                                      [ GoAssign "_ic_keys0" (rawGo ("(*gopurs_runtime.RecordKeys2)(" <> arrSrc.target <> "[0].UnsafePtr)"))
+                                      , GoIfElse (rawGo ("_ic_keys0 != nil && " <> keyChecks))
+                                          [ GoForRange ("_, " <> rawElVar <> " := range " <> arrSrc.target)
+                                              ([ GoIfElse (rawGo (rawElVar <> ".Type == gopurs_runtime.TypeRecord2Int32 && (*gopurs_runtime.RecordKeys2)(" <> rawElVar <> ".UnsafePtr) == _ic_keys0"))
+                                                   ([ GoAssign "_ic_u" (rawGo ("uint64(" <> rawElVar <> ".IntVal)"))
+                                                    , GoAssign elVar (rawGo (recTypeStr <> "{int64(int32(_ic_u)), int64(int32(_ic_u >> 32))}"))
+                                                    , GoMutate "_" (GoVar elVar)
+                                                    ] <> stepBodyStmts <> [ rawGo "continue" ])
+                                                   []
+                                               , GoAssign elVar elExpr
+                                               , GoMutate "_" (GoVar elVar)
+                                               ] <> stepBodyStmts)
+                                          , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                                          ] []
+                                      ] []
+                                  ]
+                                _ -> []
+                              rec2LayoutGuard varName = if size == 2 then " && " <> varName <> ".IntVal == 0" else ""
+                              recFastPath =
+                                [ GoIfElse (rawGo ("len(" <> arrSrc.target <> ") > 0 && " <> arrSrc.target <> "[0].Type == gopurs_runtime.TypeRecord" <> count <> rec2LayoutGuard (arrSrc.target <> "[0]") <> " && " <> arrSrc.target <> "[0].UnsafePtr != nil"))
+                                    [ GoAssign "_ic_keys0" (rawGo ("(*gopurs_runtime.RecordData" <> count <> ")(" <> arrSrc.target <> "[0].UnsafePtr).RecordKeys" <> count))
+                                    , GoIfElse (rawGo ("_ic_keys0 != nil && " <> keyChecks))
+                                        [ GoForRange ("_, " <> rawElVar <> " := range " <> arrSrc.target)
+                                            ([ GoIfElse (rawGo (rawElVar <> ".Type == gopurs_runtime.TypeRecord" <> count <> rec2LayoutGuard rawElVar <> " && " <> rawElVar <> ".UnsafePtr != nil"))
+                                                 [ GoAssign "_ic_d" (rawGo ("(*gopurs_runtime.RecordData" <> count <> ")(" <> rawElVar <> ".UnsafePtr)"))
+                                                 , GoIfElse (rawGo ("_ic_d.RecordKeys" <> count <> " == _ic_keys0"))
+                                                     ([ GoAssign elVar (rawGo (recTypeStr <> "{" <> fieldInits <> "}"))
+                                                      , GoMutate "_" (GoVar elVar)
+                                                      ] <> stepBodyStmts <> [ rawGo "continue" ])
+                                                     []
+                                                 ] []
+                                             , GoAssign elVar elExpr
+                                             , GoMutate "_" (GoVar elVar)
+                                             ] <> stepBodyStmts)
+                                        , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                                        ] []
+                                    ] []
+                                ]
+                            in pairFastPath <> recFastPath
+                          else []
+                      _ -> []
+                  else []
+                initXStmt =
+                  if isIdSeed then
+                    GoAssign xVar (GoSelector (GoVar argVar) "IntVal")
+                  else
+                    GoAssign xVar (GoCall (GoVar seedFnVar) [ GoSelector (GoVar argVar) "IntVal" ])
+                closureBody =
+                  [ initXStmt ]
+                    <> fastPathStmts
+                    <> [ fallbackLoop
+                       , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                       ]
+                seedStmts =
+                  if isIdSeed then StmtEmpty
+                  else StmtLeaf (GoAssign seedFnVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ExtractIntFn") [ boxGoExpr codegenStateRef modNameStr rSeed.expr rSeed.exprType ]))
+                setupStmts =
+                  rArr.stmts
+                    <> rSeed.stmts
+                    <> StmtLeaf (GoAssign arrValVar rArr.expr)
+                    <> StmtLeaf arrSrc.assignment
+                    <> seedStmts
               pure
-                { stmts: rArr.stmts <> rSeed.stmts
-                , expr: GoCall (GoFuncBlock [] bodyStmts TypeValue) []
+                { stmts: setupStmts
+                , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                    [ GoFuncBlock [ Tuple argVar TypeValue ] closureBody TypeValue ]
                 , exprType: TypeValue
                 , nextId: rStep.nextId
                 }

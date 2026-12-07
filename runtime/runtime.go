@@ -802,6 +802,9 @@ func IntMod(a, b int64) int64 {
 // non-negative int32 inputs lets Go emit 32-bit UMULL/LSR magic-constant
 // division without a zero-divisor check or signed Euclidean adjustment.
 func IntModPos32(a, b int32) int32 {
+	if uint32(a) < uint32(b) {
+		return a
+	}
 	if a >= 0 {
 		return int32(uint32(a) % uint32(b))
 	}
@@ -813,6 +816,9 @@ func IntModPos32(a, b int32) int32 {
 }
 
 func IntModPos64(a, b int64) int64 {
+	if uint64(a) < uint64(b) {
+		return a
+	}
 	if uint64(a) <= 0x7fffffff {
 		return int64(uint32(a) % uint32(b))
 	}
@@ -3111,6 +3117,10 @@ func FunctionData[T any](function Value) (T, bool) {
 type intFnChainBuf struct {
 	fns   []func(int64) int64
 	owner atomic.Int32
+}
+
+func ExtractIntFn(v Value) func(int64) int64 {
+	return extractIntFn(v)
 }
 
 func extractIntFn(v Value) func(int64) int64 {
@@ -7451,6 +7461,30 @@ func DecodeCodeUnit(s string) (string, string, int, bool) {
 		return FromCharCode(int64(hi)), FromCharCode(int64(lo)), size, true
 	}
 	return s[:size], "", size, false
+}
+
+// DecodeCodeUnitInt decodes the next UTF-8/WTF-8 sequence in s into one (BMP or
+// isolated surrogate) or two (supplementary plane surrogate pair) UTF-16 code
+// unit integers, returning (u1, u2, byteLen, hasSecond) with zero allocations.
+func DecodeCodeUnitInt(s string) (int64, int64, int, bool) {
+	if len(s) >= 2 && s[0] >= 0xc2 && s[0] <= 0xdf && s[1]&0xc0 == 0x80 {
+		return int64(s[0]&0x1f)<<6 | int64(s[1]&0x3f), 0, 2, false
+	}
+	return decodeCodeUnitIntSlow(s)
+}
+
+//go:noinline
+func decodeCodeUnitIntSlow(s string) (int64, int64, int, bool) {
+	if len(s) >= 3 && s[0] == 0xed && s[1] >= 0xa0 && s[1] <= 0xbf && s[2]&0xc0 == 0x80 {
+		r := int64(s[0]&0x0f)<<12 | int64(s[1]&0x3f)<<6 | int64(s[2]&0x3f)
+		return r, 0, 3, false
+	}
+	r, size := utf8.DecodeRuneInString(s)
+	if r > 0xffff {
+		u := r - 0x10000
+		return int64(0xd800 + (u >> 10)), int64(0xdc00 + (u & 0x3ff)), size, true
+	}
+	return int64(r), 0, size, false
 }
 
 // HasIsolatedSurrogateWTF8 reports whether s contains a 3-byte WTF-8 encoded

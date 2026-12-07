@@ -78,7 +78,10 @@ import Gopurs.RecordConsumer as RecordConsumer
 import Gopurs.ModuleBindings as ModuleBindings
 import Gopurs.ModuleDeclarations as ModuleDeclarations
 import Gopurs.OwnedListLoops as OwnedListLoops
+import Gopurs.CharCodeLoops as CharCodeLoops
+import Gopurs.ListProducerFusion as ListProducerFusion
 import Gopurs.SlabLoops as SlabLoops
+import Gopurs.ValueArrayLoops as ValueArrayLoops
 import Gopurs.MultiReturn as MultiReturn
 import Gopurs.GoImports (collectImports)
 import Gopurs.ExprAnalysis (getExprType, isEffectNode)
@@ -248,8 +251,11 @@ translatePreparedWithFunctions sourceMetadata prepared =
       (Map.toUnfoldable mod.foreign)
     allModuleDecls =
       MultiReturn.optimizeDecls modNameStr
-        (SlabLoops.optimizeDecls modNameStr
-          (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))
+        (CharCodeLoops.optimizeDecls modNameStr
+          (ValueArrayLoops.optimizeDecls modNameStr
+            (SlabLoops.optimizeDecls modNameStr
+              (ListProducerFusion.optimizeDecls modNameStr
+                (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))))))
     declarationGroups = map (map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)

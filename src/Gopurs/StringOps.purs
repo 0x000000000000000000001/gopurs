@@ -2,6 +2,7 @@ module Gopurs.StringOps
   ( emit
   , asciiCharPredWorker
   , fuseCountPrefixLet
+  , fuseFromCharArrayMapLet
   , emitSplitLength
   , emitConcatChain
   ) where
@@ -13,9 +14,10 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Char as Char
 import Data.Foldable (foldl)
-import Data.Int.Bits as Bits
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), isJust)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..), Replacement(..))
@@ -31,7 +33,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId _expression fn args =
@@ -542,6 +544,31 @@ directStringToString context fnExpr = do
   guard (info.arity == 1 && info.fArgs == [ TypeString ] && info.fRet == TypeString)
   pure info
 
+extractFromCharArrayMap :: TcoExpr -> Maybe { fArg :: TcoExpr, sArg :: TcoExpr }
+extractFromCharArrayMap expr = do
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+  guard (named "Data.String.CodeUnits" "fromCharArray" fn)
+  mappedArg <- case args of
+    [ m ] -> Just m
+    _ -> Nothing
+  let
+    Tuple mapHead mapSpine = collectGoSpine mappedArg
+    mapArgs = getGoSpineArgs mapSpine
+  Tuple fArg charsArg <- case mapArgs of
+    [ f, xs ] | named "Data.Functor" "arrayMap" mapHead || named "Data.Array" "mapImpl" mapHead ->
+      Just (Tuple f xs)
+    [ dict, f, xs ] | namedPrefix "Data.Functor" "map" mapHead && named "Data.Functor" "functorArray" dict ->
+      Just (Tuple f xs)
+    _ -> Nothing
+  let
+    Tuple toCharHead toCharSpine = collectGoSpine charsArg
+  sArg <- case getGoSpineArgs toCharSpine of
+    [ s ] | named "Data.String.CodeUnits" "toCharArray" toCharHead -> Just s
+    _ -> Nothing
+  pure { fArg, sArg }
+
 emitFromCharArrayMap :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitFromCharArrayMap translate context@{ codegenStateRef, modNameStr } nextId fn args = do
   guard (named "Data.String.CodeUnits" "fromCharArray" fn)
@@ -915,6 +942,284 @@ fuseCountPrefixLet translate context@{ codegenStateRef, modNameStr } nextId mbId
       <> StmtLeaf (GoMutate "_" (GoVar restVar))
   pure (rBody { stmts = prelude <> rBody.stmts })
 
+-- ---- 5c. Deforest `let r = fromCharArray (map f (toCharArray s))` consumed by `foldl ... (toCharArray r)` and/or `length r` ----
+
+type CharFoldCall =
+  { accParam :: Tuple (Maybe Ident) Level
+  , elemParam :: Tuple (Maybe Ident) Level
+  , stepBody :: TcoExpr
+  , initArg :: TcoExpr
+  }
+
+matchFoldlToCharArrayOf :: Level -> TcoExpr -> Maybe CharFoldCall
+matchFoldlToCharArrayOf targetLvl expr = do
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+  { cbArg, initArg, arrArg } <- case unwrapTcoExpr fn, args of
+    _, [ cb, seed, arr ] | named "Data.Foldable" "foldlArray" fn ->
+      Just { cbArg: cb, initArg: seed, arrArg: arr }
+    Accessor dict (GetProp "foldl"), [ cb, seed, arr ]
+      | named "Data.Foldable" "foldableArray" dict ->
+        Just { cbArg: cb, initArg: seed, arrArg: arr }
+    _, [ dict, cb, seed, arr ]
+      | namedPrefix "Data.Foldable" "foldl" fn && named "Data.Foldable" "foldableArray" dict ->
+        Just { cbArg: cb, initArg: seed, arrArg: arr }
+    _, _ -> Nothing
+  let
+    Tuple tcHead tcSpine = collectGoSpine arrArg
+  case getGoSpineArgs tcSpine of
+    [ rArg ] | named "Data.String.CodeUnits" "toCharArray" tcHead ->
+      case unwrapTcoExpr rArg of
+        Local _ l | l == targetLvl -> pure unit
+        _ -> Nothing
+    _ -> Nothing
+  { accParam, elemParam, stepBody } <- case unwrapTcoExpr cbArg of
+    Abs params b ->
+      let grouped = collectCurriedAbs params b
+      in case NEA.toArray grouped.args of
+        [ a, e ] -> Just { accParam: a, elemParam: e, stepBody: grouped.body }
+        _ -> Nothing
+    UncurriedAbs [ a, e ] b -> Just { accParam: a, elemParam: e, stepBody: b }
+    _ -> Nothing
+  pure { accParam, elemParam, stepBody, initArg }
+
+isCuLengthOf :: Level -> TcoExpr -> Boolean
+isCuLengthOf targetLvl expr =
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+  in
+    case args of
+      [ arg ] | named "Data.String.CodeUnits" "length" fn ->
+        case unwrapTcoExpr arg of
+          Local _ l -> l == targetLvl
+          _ -> false
+      _ -> false
+
+tcoUsesAnyLevel :: Set Level -> TcoExpr -> Boolean
+tcoUsesAnyLevel lvls (TcoExpr _ syn) = case syn of
+  Local _ l -> Set.member l lvls
+  _ -> foldl (\acc child -> acc || tcoUsesAnyLevel lvls child) false syn
+
+type CharMapFoldScan =
+  { fold :: Maybe CharFoldCall
+  , usesLength :: Boolean
+  }
+
+scanCharMapConsumers :: Level -> TcoExpr -> Maybe CharMapFoldScan
+scanCharMapConsumers rLvl root = go true Set.empty { fold: Nothing, usesLength: false } root
+  where
+  go strict innerBound st expr@(TcoExpr _ syn) =
+    case matchFoldlToCharArrayOf rLvl expr of
+      Just fc ->
+        if not strict || isJust st.fold then Nothing
+        else
+          let
+            forbidden = Set.insert rLvl innerBound
+            Tuple _ accLvl = fc.accParam
+            Tuple _ elemLvl = fc.elemParam
+            stepForbidden = Set.delete accLvl (Set.delete elemLvl forbidden)
+          in
+            if tcoUsesAnyLevel forbidden fc.initArg || tcoUsesAnyLevel stepForbidden fc.stepBody then Nothing
+            else Just (st { fold = Just fc })
+      Nothing ->
+        if isCuLengthOf rLvl expr then
+          Just (st { usesLength = true })
+        else case syn of
+          Local _ l | l == rLvl -> Nothing
+          Typed _ inner -> go strict innerBound st inner
+          EffectPure inner -> go strict innerBound st inner
+          Let _ lvl rhs body -> do
+            st1 <- go strict innerBound st rhs
+            go strict (Set.insert lvl innerBound) st1 body
+          LetRec lvl bindings body ->
+            let
+              inner' = Set.insert lvl innerBound
+            in do
+              st1 <- foldl (\m (Tuple _ rhs) -> m >>= \s -> go false inner' s rhs) (Just st) (NEA.toArray bindings)
+              go strict inner' st1 body
+          Abs params body ->
+            let inner' = foldl (\s (Tuple _ l) -> Set.insert l s) innerBound (NEA.toArray params)
+            in go false inner' st body
+          UncurriedAbs params body ->
+            let inner' = foldl (\s (Tuple _ l) -> Set.insert l s) innerBound params
+            in go false inner' st body
+          UncurriedEffectAbs params body ->
+            let inner' = foldl (\s (Tuple _ l) -> Set.insert l s) innerBound params
+            in go false inner' st body
+          EffectBind _ lvl rhs body -> do
+            st1 <- go strict innerBound st rhs
+            go false (Set.insert lvl innerBound) st1 body
+          EffectDefer inner -> go false innerBound st inner
+          Branch branches def -> do
+            st1 <- foldl (\m (Pair c b) -> m >>= \s -> go false innerBound s c >>= \s2 -> go false innerBound s2 b) (Just st) (NEA.toArray branches)
+            go false innerBound st1 def
+          PrimOp (Op2 OpBooleanAnd l r) -> do
+            st1 <- go strict innerBound st l
+            go false innerBound st1 r
+          PrimOp (Op2 OpBooleanOr l r) -> do
+            st1 <- go strict innerBound st l
+            go false innerBound st1 r
+          _ -> foldl (\m child -> m >>= \s -> go strict innerBound s child) (Just st) syn
+
+replaceCharMapConsumers :: Level -> Level -> Maybe ExprType -> Level -> TcoExpr -> TcoExpr
+replaceCharMapConsumers rLvl foldResLvl mbFoldExprTy cuLenLvl = go
+  where
+  go expr@(TcoExpr ann syn) =
+    case matchFoldlToCharArrayOf rLvl expr of
+      Just _ ->
+        let base = TcoExpr ann (Local Nothing foldResLvl)
+        in case mbFoldExprTy of
+          Just ty -> TcoExpr ann (Typed ty base)
+          Nothing -> base
+      Nothing ->
+        if isCuLengthOf rLvl expr then
+          TcoExpr ann (Typed Int (TcoExpr ann (Local Nothing cuLenLvl)))
+        else
+          TcoExpr ann (map go syn)
+
+fuseFromCharArrayMapLet :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+fuseFromCharArrayMapLet translate context@{ codegenStateRef, modNameStr } nextId _mbIdent rLvl binding body = do
+  -- Never eagerly execute a loop outside an effect block if `body` is an Effect node.
+  let
+    bodyIsEffect = case unwrapTcoExpr body of
+      EffectPure _ -> true
+      EffectBind _ _ _ _ -> true
+      EffectDefer _ -> true
+      _ -> false
+  guard (not bodyIsEffect || context.options.inEffectBlock)
+  { fArg, sArg } <- extractFromCharArrayMap binding
+  scan <- scanCharMapConsumers rLvl body
+  fc <- scan.fold
+  -- Translate source string and fold seed.
+  let
+    rs = translate (childContext context (Just String)) nextId sArg
+    sStr = coerceGoExpr codegenStateRef modNameStr rs.expr rs.exprType TypeString
+    initHint = case unwrapTcoExpr fc.initArg of
+      Lit (LitInt _) -> Just TypeInt64
+      Lit (LitNumber _) -> Just TypeFloat64
+      Lit (LitBoolean _) -> Just TypeBool
+      Lit (LitString _) -> Just TypeString
+      _ -> Nothing
+    seedExprTy = case initHint of
+      Just TypeInt64 -> Just Int
+      Just TypeFloat64 -> Just Number
+      Just TypeBool -> Just Boolean
+      Just TypeString -> Just String
+      _ -> Nothing
+    rInit = translate ((childContext context seedExprTy) { mbExpectedGoType = initHint }) rs.nextId fc.initArg
+    accTy = case rInit.exprType of
+      TypeInt64 -> TypeInt64
+      TypeFloat64 -> TypeFloat64
+      TypeBool -> TypeBool
+      TypeString -> TypeString
+      _ -> TypeValue
+    initExpr = if accTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
+    accExprTy = case accTy of
+      TypeInt64 -> Just Int
+      TypeFloat64 -> Just Number
+      TypeBool -> Just Boolean
+      TypeString -> Just String
+      _ -> Nothing
+    suffix = show rInit.nextId
+    sVar = "cuMapFold_s_" <> suffix
+    cVar = "cuMapFold_c_" <> suffix
+    c2Var = "cuMapFold_c2_" <> suffix
+    has2Var = "cuMapFold_has2_" <> suffix
+    szVar = "cuMapFold_sz_" <> suffix
+    mcVar = "cuMapFold_mc_" <> suffix
+    accVar = "cuMapFold_acc_" <> suffix
+    snapVar = "cuMapFold_snap_" <> suffix
+    lenVar = "cuMapFold_len_" <> suffix
+    fVar = "cuMapFold_f_" <> suffix
+    { fPreStmts, fStepStmts, mcExpr, nid1 } = case directStringToString context fArg of
+      Just info ->
+        { fPreStmts: StmtEmpty
+        , fStepStmts: []
+        , mcExpr: GoCall (GoRef info.reference) [ GoVar cVar ]
+        , nid1: rInit.nextId + 1
+        }
+      Nothing -> case unwrapTcoExpr fArg of
+        Abs params fBody | NEA.length params == 1 ->
+          let
+            Tuple ident lvl = NEA.head params
+            bound' = Map.insert (localId ident lvl) { name: cVar, goType: TypeString } context.bound
+            rFBody = translate (childContext (context { bound = bound' }) (Just String)) (rInit.nextId + 1) fBody
+          in
+            { fPreStmts: StmtEmpty
+            , fStepStmts: flattenStmts rFBody.stmts
+            , mcExpr: coerceGoExpr codegenStateRef modNameStr rFBody.expr rFBody.exprType TypeString
+            , nid1: rFBody.nextId
+            }
+        _ ->
+          let
+            rF = translate (childContext context Nothing) (rInit.nextId + 1) fArg
+            fBox = boxGoExpr codegenStateRef modNameStr rF.expr rF.exprType
+          in
+            { fPreStmts: rF.stmts <> StmtLeaf (GoAssign fVar fBox)
+            , fStepStmts: []
+            , mcExpr: GoCall (GoSelector (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply")
+                [ GoVar fVar, GoCall (GoSelector (GoVar "gopurs_runtime") "StrWithCodeUnits") [ GoVar cVar, GoInt 1 ] ]) "StrVal") []
+            , nid1: rF.nextId
+            }
+    Tuple accIdent accLvl = fc.accParam
+    Tuple elemIdent elemLvl = fc.elemParam
+    stepBound =
+      Map.insert (localId accIdent accLvl) { name: snapVar, goType: accTy }
+        (Map.insert (localId elemIdent elemLvl) { name: mcVar, goType: TypeString } context.bound)
+    stepCtx = (childContext (context { bound = stepBound }) accExprTy)
+      { mbExpectedGoType = if accTy == TypeValue then Nothing else Just accTy }
+    rStep = translate stepCtx nid1 fc.stepBody
+    nextAccExpr = if accTy == TypeValue then
+      boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
+    else
+      coerceGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType accTy
+    innerBody =
+      fStepStmts
+        <> [ GoAssign mcVar mcExpr
+           , GoAssign snapVar (GoVar accVar)
+           , GoMutate "_" (GoVar snapVar)
+           , GoMutate "_" (GoVar mcVar)
+           ]
+        <> flattenStmts rStep.stmts
+        <> [ GoMutate accVar nextAccExpr ]
+        <> (if scan.usesLength then [ rawGo (lenVar <> "++") ] else [])
+        <> [ GoIfElse (rawGo ("!" <> has2Var)) [ rawGo "break" ] []
+           , GoMutate cVar (GoVar c2Var)
+           , GoMutate has2Var (rawGo "false")
+           ]
+    loopStmt = GoForRange ("_i := 0; _i < len(" <> sVar <> ");")
+      [ rawGo ("var " <> cVar <> " string")
+      , rawGo ("var " <> c2Var <> " string")
+      , rawGo ("var " <> has2Var <> " bool")
+      , GoIfElse (rawGo (sVar <> "[_i] < 0x80"))
+          [ GoMutate cVar (rawGo (sVar <> "[_i : _i+1]"))
+          , rawGo "_i++"
+          ]
+          [ rawGo ("var " <> szVar <> " int")
+          , rawGo (cVar <> ", " <> c2Var <> ", " <> szVar <> ", " <> has2Var <> " = gopurs_runtime.DecodeCodeUnit(" <> sVar <> "[_i:])")
+          , rawGo ("_i += " <> szVar)
+          ]
+      , GoForRange "" innerBody
+      ]
+    foldResLvl = Level (negate (rStep.nextId + 200000))
+    cuLenLvl = Level (negate (rStep.nextId + 300000))
+    body' = replaceCharMapConsumers rLvl foldResLvl accExprTy cuLenLvl body
+    newBound =
+      Map.insert (localId Nothing foldResLvl) { name: accVar, goType: accTy }
+        (if scan.usesLength then Map.insert (localId Nothing cuLenLvl) { name: lenVar, goType: TypeInt64 } context.bound else context.bound)
+    rBody = translate (context { depth = context.depth + 1, bound = newBound }) (rStep.nextId + 1) body'
+    prelude =
+      rs.stmts
+        <> rInit.stmts
+        <> fPreStmts
+        <> StmtLeaf (GoAssign sVar sStr)
+        <> StmtLeaf (GoAssign accVar initExpr)
+        <> (if scan.usesLength then StmtLeaf (GoAssign lenVar (GoCall (GoVar "int64") [ GoInt 0 ])) else StmtEmpty)
+        <> StmtLeaf loopStmt
+  pure (rBody { stmts = prelude <> rBody.stmts })
+
 -- ---- 6. Compile-time 128-bit ASCII bitmask worker for total Char -> Boolean ----
 
 asciiCharPredWorker :: Array (Tuple String GoType) -> GoType -> TcoExpr -> Maybe ExprResult
@@ -931,24 +1236,17 @@ asciiCharPredWorker params resultType val = do
   bit0 <- Array.index bits 0
   nonAscii <- Array.index bits 128
   let
-    hexDigits = [ "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f" ]
-    hexOf startBit =
-      "0x" <> foldl (\acc nib ->
-        let base = startBit + nib * 4
-            val4 = foldl (\v b ->
-              if Array.index bits (base + b) == Just true then Bits.or v (Bits.shl 1 b) else v) 0 [ 0, 1, 2, 3 ]
-            digit = case Array.index hexDigits val4 of
-              Just d -> d
-              Nothing -> "0"
-        in acc <> digit) "" (Array.reverse (Array.range 0 15))
-    loHex = hexOf 0
-    hiHex = hexOf 64
+    lutBytes =
+      foldl (\acc idx ->
+        let
+          isTrue = idx < 128 && Array.index bits idx == Just true
+        in acc <> if isTrue then "\\x01" else "\\x00")
+        ""
+        (Array.range 0 255)
+    lutExpr = "\"" <> lutBytes <> "\""
     stmts =
       StmtLeaf (GoIfElse (rawGo ("len(" <> paramName <> ") == 1 && " <> paramName <> "[0] < 0x80"))
-        [ GoAssign "_b" (rawGo (paramName <> "[0]"))
-        , GoAssign "_m" (rawGo ("uint64(" <> loHex <> ")"))
-        , GoIfElse (rawGo "_b >= 64") [ GoMutate "_m" (rawGo ("uint64(" <> hiHex <> ")")) ] []
-        , GoReturn (rawGo ("(_m & (uint64(1) << (_b & 63))) != 0"))
+        [ GoReturn (rawGo (lutExpr <> "[" <> paramName <> "[0]] != 0"))
         ] [])
       <> StmtLeaf (GoIfElse (rawGo ("len(" <> paramName <> ") == 0"))
         [ GoReturn (rawGo (if bit0 then "true" else "false")) ] [])

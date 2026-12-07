@@ -53,23 +53,25 @@ nonRecursive translate context nextId mbIdent lvl binding body =
         Just result -> result
         Nothing -> case StringOps.fuseCountPrefixLet translate context nextId mbIdent lvl binding body of
           Just result -> result
-          Nothing -> case ListOps.fuseLetZipReverse translate context nextId mbIdent lvl binding body of
+          Nothing -> case StringOps.fuseFromCharArrayMapLet translate context nextId mbIdent lvl binding body of
             Just result -> result
-            Nothing -> case MapOps.emitLetSetFromFoldable translate context nextId mbIdent lvl binding body of
+            Nothing -> case ListOps.fuseLetZipReverse translate context nextId mbIdent lvl binding body of
               Just result -> result
-              Nothing -> case ArrayOps.emitLetBindST translate context nextId mbIdent lvl binding body of
+              Nothing -> case MapOps.emitLetSetFromFoldable translate context nextId mbIdent lvl binding body of
                 Just result -> result
-                Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
+                Nothing -> case ArrayOps.emitLetBindST translate context nextId mbIdent lvl binding body of
                   Just result -> result
-                  Nothing -> case ImmediateEffectCombinators.translateLet (ImmediateEffectBranches.emit translate) translate context nextId mbIdent lvl binding body of
+                  Nothing -> case ImmediateFfiEffects.translate translate context nextId mbIdent lvl binding body of
                     Just result -> result
-                    Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+                    Nothing -> case ImmediateEffectCombinators.translateLet (ImmediateEffectBranches.emit translate) translate context nextId mbIdent lvl binding body of
                       Just result -> result
-                      Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
+                      Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
                         Just result -> result
-                        Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                        Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
                           Just result -> result
-                          Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+                          Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                            Just result -> result
+                            Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
 
 nonRecursiveBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNameStr, moduleFunctions, bound } nextId mbIdent lvl binding body =

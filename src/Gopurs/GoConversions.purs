@@ -484,7 +484,7 @@ unboxArray stateRef moduleName _ expr (TypeStructPointer pointer)
 unboxArray _ _ coerceElement expr inner =
   let
     arrayType = goTypeToStr (TypeNativeArray inner)
-    hoistedRecordFastPath = case inner of
+    mbHoistedRecordFastPath = case inner of
       TypeRecord fields | Array.length fields >= 1 && Array.length fields <= 5 ->
         let
           keys = map (\(Tuple k _) -> k) fields
@@ -501,42 +501,58 @@ unboxArray _ _ coerceElement expr inner =
               recType = goTypeToStr inner
               int32PairFastPath = case fields of
                 [ Tuple _ TypeInt64, Tuple _ TypeInt64 ] ->
-                  "if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord2Int32 && arr[0].UnsafePtr != nil {\n"
-                    <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordKeys2)(arr[0].UnsafePtr)\n"
+                  "if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord2Int32 && _ua_arr[0].UnsafePtr != nil {\n"
+                    <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordKeys2)(_ua_arr[0].UnsafePtr)\n"
                     <> "\t\t\t\t\t\tif _keys0 != nil && " <> keyChecks <> " {\n"
-                    <> "\t\t\t\t\t\t\tfor i, v := range arr {\n"
-                    <> "\t\t\t\t\t\t\t\tif v.Type == gopurs_runtime.TypeRecord2Int32 && (*gopurs_runtime.RecordKeys2)(v.UnsafePtr) == _keys0 {\n"
-                    <> "\t\t\t\t\t\t\t\t\t_u := uint64(v.IntVal)\n"
-                    <> "\t\t\t\t\t\t\t\t\tunboxed[i] = " <> recType <> "{int64(int32(_u)), int64(int32(_u >> 32))}\n"
+                    <> "\t\t\t\t\t\t\tfor _ua_i, _ua_v := range _ua_arr {\n"
+                    <> "\t\t\t\t\t\t\t\tif _ua_v.Type == gopurs_runtime.TypeRecord2Int32 && (*gopurs_runtime.RecordKeys2)(_ua_v.UnsafePtr) == _keys0 {\n"
+                    <> "\t\t\t\t\t\t\t\t\t_u := uint64(_ua_v.IntVal)\n"
+                    <> "\t\t\t\t\t\t\t\t\t_ua_out[_ua_i] = " <> recType <> "{int64(int32(_u)), int64(int32(_u >> 32))}\n"
                     <> "\t\t\t\t\t\t\t\t\tcontinue\n"
                     <> "\t\t\t\t\t\t\t\t}\n"
-                    <> "\t\t\t\t\t\t\t\tunboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> "\n"
+                    <> "\t\t\t\t\t\t\t\t_ua_out[_ua_i] = " <> printGoExpr (coerceElement (GoVar "_ua_v") TypeValue inner) <> "\n"
                     <> "\t\t\t\t\t\t\t}\n"
-                    <> "\t\t\t\t\t\t\treturn unboxed\n"
+                    <> "\t\t\t\t\t\t\treturn _ua_out\n"
                     <> "\t\t\t\t\t\t}\n"
                     <> "\t\t\t\t\t}\n"
                 _ -> ""
+              intValGuard varName = if size == 2 then " && " <> varName <> ".IntVal == 0" else ""
             in
-              int32PairFastPath
-                <> "if len(arr) > 0 && arr[0].Type == gopurs_runtime.TypeRecord" <> count <> " && arr[0].UnsafePtr != nil {\n"
-                <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordData" <> count <> ")(arr[0].UnsafePtr).RecordKeys" <> count <> "\n"
-                <> "\t\t\t\t\t\tif _keys0 != nil && " <> keyChecks <> " {\n"
-                <> "\t\t\t\t\t\t\tfor i, v := range arr {\n"
-                <> "\t\t\t\t\t\t\t\tif v.Type == gopurs_runtime.TypeRecord" <> count <> " && v.UnsafePtr != nil {\n"
-                <> "\t\t\t\t\t\t\t\t\t_d := (*gopurs_runtime.RecordData" <> count <> ")(v.UnsafePtr)\n"
-                <> "\t\t\t\t\t\t\t\t\tif _d.RecordKeys" <> count <> " == _keys0 {\n"
-                <> "\t\t\t\t\t\t\t\t\t\tunboxed[i] = " <> recType <> "{" <> fieldInits <> "}\n"
-                <> "\t\t\t\t\t\t\t\t\t\tcontinue\n"
-                <> "\t\t\t\t\t\t\t\t\t}\n"
-                <> "\t\t\t\t\t\t\t\t}\n"
-                <> "\t\t\t\t\t\t\t\tunboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> "\n"
-                <> "\t\t\t\t\t\t\t}\n"
-                <> "\t\t\t\t\t\t\treturn unboxed\n"
-                <> "\t\t\t\t\t\t}\n"
-                <> "\t\t\t\t\t}\n"
-          else ""
-      _ -> ""
-  in rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\t" <> hoistedRecordFastPath <> "for i, v := range arr { unboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
+              Just $
+                int32PairFastPath
+                  <> "if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord" <> count <> intValGuard "_ua_arr[0]" <> " && _ua_arr[0].UnsafePtr != nil {\n"
+                  <> "\t\t\t\t\t\t_keys0 := (*gopurs_runtime.RecordData" <> count <> ")(_ua_arr[0].UnsafePtr).RecordKeys" <> count <> "\n"
+                  <> "\t\t\t\t\t\tif _keys0 != nil && " <> keyChecks <> " {\n"
+                  <> "\t\t\t\t\t\t\tfor _ua_i, _ua_v := range _ua_arr {\n"
+                  <> "\t\t\t\t\t\t\t\tif _ua_v.Type == gopurs_runtime.TypeRecord" <> count <> intValGuard "_ua_v" <> " && _ua_v.UnsafePtr != nil {\n"
+                  <> "\t\t\t\t\t\t\t\t\t_d := (*gopurs_runtime.RecordData" <> count <> ")(_ua_v.UnsafePtr)\n"
+                  <> "\t\t\t\t\t\t\t\t\tif _d.RecordKeys" <> count <> " == _keys0 {\n"
+                  <> "\t\t\t\t\t\t\t\t\t\t_ua_out[_ua_i] = " <> recType <> "{" <> fieldInits <> "}\n"
+                  <> "\t\t\t\t\t\t\t\t\t\tcontinue\n"
+                  <> "\t\t\t\t\t\t\t\t\t}\n"
+                  <> "\t\t\t\t\t\t\t\t}\n"
+                  <> "\t\t\t\t\t\t\t\t_ua_out[_ua_i] = " <> printGoExpr (coerceElement (GoVar "_ua_v") TypeValue inner) <> "\n"
+                  <> "\t\t\t\t\t\t\t}\n"
+                  <> "\t\t\t\t\t\t\treturn _ua_out\n"
+                  <> "\t\t\t\t\t\t}\n"
+                  <> "\t\t\t\t\t}\n"
+          else Nothing
+      _ -> Nothing
+  in case mbHoistedRecordFastPath of
+    Just hoistedRecordFastPath ->
+      GoCall
+        (GoFuncBlock []
+          [ GoAssign "_ua_src" expr
+          , GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])
+          , rawGo ("_ua_out := make(" <> arrayType <> ", len(_ua_arr))\n" <> hoistedRecordFastPath)
+          , GoForRange "_ua_i, _ua_v := range _ua_arr"
+              [ GoMutate "_ua_out[_ua_i]" (coerceElement (GoVar "_ua_v") TypeValue inner) ]
+          , GoReturn (GoVar "_ua_out")
+          ]
+          (TypeNativeArray inner))
+        []
+    Nothing ->
+      rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
 
 -- Field rendering re-enters this converter with the same module-local state.
 -- Run a joint fixpoint over Rebox, UnboxRec, and BoxRec helpers so nested
