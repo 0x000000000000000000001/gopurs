@@ -206,3 +206,127 @@ test('MultiReturn rejects mutated vars, opaque GoRaw refs, and isolates sibling 
   assert.match(optFuncLit, /_sv__mr_0, _sv__mr_1, _, _ = Call_N_leaf___gopurs_mret\(n\)/);
   assert.doesNotMatch(optFuncLit, /_sv\.V/, 'GoFuncLit return expression must not retain unpacked _sv references');
 });
+
+test('MultiReturn eliminates dead-branch Either rebox IIFEs, unpacks zero-value structs, and prunes unused leaf declarations', t => {
+  const innerTuple = new Go.TypeStructValue('Data.Tuple.Tuple', [Go.TypeInt64.value, Go.TypeInt64.value]);
+  const srcEither = new Go.TypeStructValue('Data.Either.Either', [Go.TypeInt64.value, innerTuple, Go.TypeBool.value]);
+  const dstEither = new Go.TypeStructValue('Data.Either.Either', [Go.TypeInt64.value, Go.TypeValue.value, Go.TypeBool.value]);
+
+  const symSrc = generated('Z')('Call_Z_src');
+  const symRelay = generated('Z')('Call_Z_relay');
+  const symDriver = generated('Z')('Call_Z_driver');
+  const refSrc = new Go.GoRef(new SymbolReference(symSrc));
+  const refRelay = new Go.GoRef(new SymbolReference(symRelay));
+
+  // src(n): returns zero-arg GoStructValue on Left, and concrete Right on n >= 0.
+  const declSrc = new Go.GoFunctionDecl({
+    name: symSrc,
+    params: [new Tuple('n', Go.TypeInt64.value)],
+    result: srcEither,
+    body: new Go.GoBlock([
+      new Go.GoIfElse(
+        new Go.GoBinOp('<', new Go.GoVar('n'), new Go.GoInt(0)),
+        [
+          new Go.GoReturn(new Go.GoStructValue('Data.Either.Either', [Go.TypeInt64.value, innerTuple, Go.TypeBool.value], [
+            new Go.GoPrefixOp('-', new Go.GoVar('n')),
+            new Go.GoStructValue('Data.Tuple.Tuple', [Go.TypeInt64.value, Go.TypeInt64.value], []),
+            Go.rawGo('false'),
+          ])),
+        ],
+        [],
+      ),
+      new Go.GoReturn(new Go.GoStructValue('Data.Either.Either', [Go.TypeInt64.value, innerTuple, Go.TypeBool.value], [
+        new Go.GoInt(0),
+        new Go.GoStructValue('Data.Tuple.Tuple', [Go.TypeInt64.value, Go.TypeInt64.value], [new Go.GoVar('n'), new Go.GoBinOp('*', new Go.GoVar('n'), new Go.GoInt(3))]),
+        Go.rawGo('true'),
+      ])),
+    ]),
+  });
+
+  // relay(n): binds res := src(n); when !res.V2 returns a GoConversions-style Either rebox IIFE of res
+  // (whose V2 branch is statically dead because res.V2 is known false!).
+  const reboxIife = new Go.GoCall(
+    new Go.GoFuncBlock(
+      [],
+      [
+        new Go.GoAssign('_sv', new Go.GoVar('res')),
+        new Go.GoIfElse(
+          new Go.GoSelector(new Go.GoVar('_sv'), 'V2'),
+          [
+            new Go.GoReturn(new Go.GoStructValue('Data.Either.Either', [Go.TypeInt64.value, Go.TypeValue.value, Go.TypeBool.value], [
+              new Go.GoInt(0),
+              new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'Int'), [new Go.GoSelector(new Go.GoSelector(new Go.GoVar('_sv'), 'V1'), 'V1')]),
+              Go.rawGo('true'),
+            ])),
+          ],
+          [],
+        ),
+        new Go.GoReturn(new Go.GoStructValue('Data.Either.Either', [Go.TypeInt64.value, Go.TypeValue.value, Go.TypeBool.value], [
+          new Go.GoSelector(new Go.GoVar('_sv'), 'V0'),
+          Go.rawGo('gopurs_runtime.Value{}'),
+          Go.rawGo('false'),
+        ])),
+      ],
+      dstEither,
+    ),
+    [],
+  );
+
+  const declRelay = new Go.GoFunctionDecl({
+    name: symRelay,
+    params: [new Tuple('n', Go.TypeInt64.value)],
+    result: dstEither,
+    body: new Go.GoBlock([
+      new Go.GoAssign('res', new Go.GoCall(refSrc, [new Go.GoVar('n')])),
+      new Go.GoIfElse(
+        new Go.GoPrefixOp('!', new Go.GoSelector(new Go.GoVar('res'), 'V2')),
+        [new Go.GoReturn(reboxIife)],
+        [
+          new Go.GoReturn(new Go.GoStructValue('Data.Either.Either', [Go.TypeInt64.value, Go.TypeValue.value, Go.TypeBool.value], [
+            new Go.GoInt(0),
+            new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'Int'), [new Go.GoSelector(new Go.GoSelector(new Go.GoVar('res'), 'V1'), 'V1')]),
+            Go.rawGo('true'),
+          ])),
+        ],
+      ),
+    ]),
+  });
+
+  // driver(n): calls relay(n) so relay also gets a ___gopurs_mret companion whose dead-branch rebox collapses.
+  const declDriver = new Go.GoFunctionDecl({
+    name: symDriver,
+    params: [new Tuple('n', Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign('out', new Go.GoCall(refRelay, [new Go.GoVar('n')])),
+      new Go.GoIfElse(
+        new Go.GoSelector(new Go.GoVar('out'), 'V2'),
+        [new Go.GoReturn(new Go.GoSelector(new Go.GoSelector(new Go.GoVar('out'), 'V1'), 'IntVal'))],
+        [new Go.GoReturn(new Go.GoPrefixOp('-', new Go.GoSelector(new Go.GoVar('out'), 'V0')))],
+      ),
+    ]),
+  });
+
+  const optDecls = MultiReturn.optimizeDecls('Z')([declSrc, declRelay, declDriver]);
+  const fullGo = optDecls.map(printGoDecl).join('\n\n');
+
+  // Zero-arg struct must unpack directly to int64(0), int64(0) without __mr_slot_ temporary
+  assert.doesNotMatch(fullGo, /__mr_slot_/, 'zero-arg struct and dead-branch rebox must not emit __mr_slot_');
+  // res__mr_1 (V1.V0) is never read anywhere once rebox IIFE collapses -> pruned to `_`
+  assert.match(fullGo, /res__mr_0, _, res__mr_2, res__mr_3 = Call_Z_src___gopurs_mret\(n\)/);
+  assert.doesNotMatch(fullGo, /var res__mr_1 /, 'unused mret leaf declaration must be pruned');
+
+  const out = runGoProgram(t, `package main
+import (
+	"fmt"
+	"gopurs/output/gopurs_runtime"
+)
+${fullGo}
+func main() {
+	a := Call_Z_relay(4)
+	b := Call_Z_relay(-9)
+	fmt.Printf("%d %v %d %v %d %d\\n", a.V1.IntVal, a.V2, b.V0, b.V2, Call_Z_driver(4), Call_Z_driver(-9))
+}
+`);
+  assert.equal(out, '12 true 9 false 12 -9');
+});

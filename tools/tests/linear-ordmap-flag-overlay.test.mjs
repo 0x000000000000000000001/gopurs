@@ -140,8 +140,10 @@ test('LinearOrdMapLoops lowers dead-at-exit monotone flag-flip map loops to stac
   const promoted = printGoExpr(LinearOrdMapLoops.optimize(params)(makeFlagLoop()));
   assert.doesNotMatch(promoted, /OrdMapBeginInt/, 'dead-at-exit monotone flag loop must avoid OrdMapBeginInt');
   assert.match(promoted, /__flagBase_idx := idx_loop/, 'must preserve read-only base map');
+  assert.match(promoted, /__flagDense_idx, __flagDenseBase_idx := gopurs_runtime\.OrdMapDenseSlice\(__flagBase_idx\)/, 'must hoist dense backing slice outside loop');
   assert.match(promoted, /var __flagBits_idx \[32\]uint64/, 'must declare zero-alloc stack bitset');
   assert.match(promoted, /var __flagOver_idx map\[int64\]struct\{\}/, 'must declare lazy overflow map for out-of-range keys');
+  assert.match(promoted, /if !__flagSkip_\d+ \{/, 'must skip lookup and guarded branch when key is already flagged');
   assert.doesNotMatch(promoted, /OrdMapInsertInt/, 'monotone flag-flip insert must be lowered to bitset mark');
 
   // Flipped Tuple(payload, Bool) must also promote cleanly
@@ -193,8 +195,17 @@ func main() {
 	// Also verify original map m is completely untouched by running twice!
 	r1 := run(m, keys)
 	r2 := run(m, keys)
-	fmt.Printf("%d %d\\n", r1, r2)
+	// Also test a dense flat OrdMap (contiguous 0..63) hitting hoisted OrdMapDenseSlice fast path!
+	dm := gopurs_runtime.OrdMapVal(nil)
+	for k := int64(0); k < 64; k++ {
+		dm = gopurs_runtime.OrdMapInsertInt(k, mkEntry(k == 10, k+1), dm)
+	}
+	denseKeys := []int64{0, 10, 63, 64, -1, 0, 63, 5, 5}
+	// Expected: 1 + 0(pre-marked) + 64 + 0(oob) + 0(neg) + 0(rep) + 0(rep) + 6 + 0(rep) = 71
+	d1 := run(dm, denseKeys)
+	d2 := run(dm, denseKeys)
+	fmt.Printf("%d %d %d %d\\n", r1, r2, d1, d2)
 }
 `);
-  assert.equal(stdout, '200 200');
+  assert.equal(stdout, '200 200 71 71');
 });

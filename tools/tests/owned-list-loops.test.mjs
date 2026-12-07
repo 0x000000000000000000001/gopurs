@@ -704,8 +704,9 @@ test('Pass 5b/5c: OwnedListLoops propagates __ascii inter-procedurally, fuses AS
 
   const optDecls = OwnedListLoops.optimizeDecls(baseMeta)([declLeaf, declTop]);
   const fullGo = optDecls.map(printGoDecl).join('\n\n');
-  assert.match(fullGo, /func Call_AscMod_peek___gopurs_ascii\(src string, pos int64, __ascii_src bool\) int64/, 'must synthesize ___gopurs_ascii worker for callee');
-  assert.match(fullGo, /Call_AscMod_peek___gopurs_ascii\(s, i, __ascii_s\)/, 'caller must forward hoisted __ascii_s bool');
+  assert.match(fullGo, /func Call_AscMod_peek___gopurs_ascii\(src string, pos int64\) int64/, 'must synthesize pure-ASCII ___gopurs_ascii worker without bool flag');
+  assert.match(fullGo, /Call_AscMod_peek___gopurs_ascii\(s, i\)/, 'ASCII fast branch must call pure-ASCII worker directly');
+  assert.match(fullGo, /gopurs_runtime\.StringIsASCIIFast\(s\)/, 'entry wrapper must dispatch via StringIsASCIIFast');
   assert.match(fullGo, /== \(byte\(43\)\)/, 'ASCII charAt + == "+" must lower to direct byte comparison (43)');
   assert.match(fullGo, /int64\(\(__cu_s_2\)\[__cu_i_2\]\)/, 'ASCII charAt + CharCode must lower to direct byte int64 load');
 

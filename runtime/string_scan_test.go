@@ -269,3 +269,60 @@ func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestStringIsASCIIFastAndOrdMapDenseSlice(t *testing.T) {
+	lengths := []int{0, 1, 2, 7, 8, 9, 15, 16, 17, 35, 63, 64, 127, 128, 129, 200}
+	for _, n := range lengths {
+		ascii := strings.Repeat("a", n)
+		if !StringIsASCIIFast(ascii) {
+			t.Fatalf("StringIsASCIIFast failed on pure ASCII len=%d", n)
+		}
+		if !isASCIIPrefix(ascii, n) {
+			t.Fatalf("isASCIIPrefix failed on pure ASCII len=%d", n)
+		}
+		if n == 0 {
+			continue
+		}
+		for _, pos := range []int{0, n / 2, n - 1} {
+			buf := []byte(ascii)
+			buf[pos] = 0x80
+			nonASCII := string(buf)
+			if StringIsASCIIFast(nonASCII) {
+				t.Fatalf("StringIsASCIIFast false positive at len=%d pos=%d", n, pos)
+			}
+			if isASCIIPrefix(nonASCII, n) {
+				t.Fatalf("isASCIIPrefix false positive at len=%d pos=%d", n, pos)
+			}
+			if pos > 0 && !isASCIIPrefix(nonASCII, pos) {
+				t.Fatalf("isASCIIPrefix false negative before non-ASCII byte at len=%d pos=%d", n, pos)
+			}
+		}
+	}
+
+	// Non-map / empty OrdMap must return nil slice
+	if s, _ := OrdMapDenseSlice(Value{}); s != nil {
+		t.Fatalf("expected nil dense slice for zero Value, got len=%d", len(s))
+	}
+	empty := OrdMapVal(nil)
+	if s, _ := OrdMapDenseSlice(empty); s != nil {
+		t.Fatalf("expected nil dense slice for empty OrdMap, got len=%d", len(s))
+	}
+	// Contiguous integer keys 0..63 should expose a dense slice matching OrdMapLookupInt
+	dense := empty
+	for k := int64(0); k < 64; k++ {
+		dense = OrdMapInsertInt(k, Int(k*10+1), dense)
+	}
+	if s, base := OrdMapDenseSlice(dense); s != nil {
+		for k := int64(0); k < 64; k++ {
+			idx := k - base
+			if idx < 0 || idx >= int64(len(s)) || s[idx].IntVal != k*10+1 {
+				t.Fatalf("OrdMapDenseSlice mismatch at key=%d (base=%d)", k, base)
+			}
+		}
+	}
+	// Sparse negative/huge keys must stay safe (either nil or accurate entries)
+	sparse := OrdMapInsertInt(-100000, Int(7), OrdMapInsertInt(100000, Int(9), empty))
+	if s, _ := OrdMapDenseSlice(sparse); s != nil {
+		t.Fatalf("expected nil dense slice for wide sparse OrdMap, got len=%d", len(s))
+	}
+}

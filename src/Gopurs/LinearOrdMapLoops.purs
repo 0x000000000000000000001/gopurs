@@ -932,23 +932,38 @@ type ActiveFlagGuard =
   , payloadAliases :: Set String
   }
 
+type FlagVars =
+  { baseVar :: String
+  , denseVar :: String
+  , denseBaseVar :: String
+  , bitsVar :: String
+  , overVar :: String
+  }
+
 tryFlagOverlayLowering :: String -> String -> Carriers -> Array GoExpr -> Maybe { decls :: Array GoExpr, stmts :: Array GoExpr }
 tryFlagOverlayLowering paramName loopVar c stmts =
   let
-    baseVar = "__flagBase_" <> paramName
-    bitsVar = "__flagBits_" <> paramName
-    overVar = "__flagOver_" <> paramName
+    fv =
+      { baseVar: "__flagBase_" <> paramName
+      , denseVar: "__flagDense_" <> paramName
+      , denseBaseVar: "__flagDenseBase_" <> paramName
+      , bitsVar: "__flagBits_" <> paramName
+      , overVar: "__flagOver_" <> paramName
+      }
   in
-    case rewriteFlagStmts baseVar bitsVar overVar c true Nothing 0 stmts of
+    case rewriteFlagStmts fv c true Nothing 0 stmts of
       Just res | res.mutCount > 0 ->
         Just
           { decls:
-              [ GoAssign baseVar (GoVar loopVar)
-              , GoMutate "_" (GoVar baseVar)
-              , rawGo ("var " <> bitsVar <> " [32]uint64")
-              , GoMutate "_" (GoVar bitsVar)
-              , rawGo ("var " <> overVar <> " map[int64]struct{}")
-              , GoMutate "_" (GoVar overVar)
+              [ GoAssign fv.baseVar (GoVar loopVar)
+              , GoMutate "_" (GoVar fv.baseVar)
+              , rawGo (fv.denseVar <> ", " <> fv.denseBaseVar <> " := gopurs_runtime.OrdMapDenseSlice(" <> fv.baseVar <> ")")
+              , GoMutate "_" (GoVar fv.denseVar)
+              , GoMutate "_" (GoVar fv.denseBaseVar)
+              , rawGo ("var " <> fv.bitsVar <> " [32]uint64")
+              , GoMutate "_" (GoVar fv.bitsVar)
+              , rawGo ("var " <> fv.overVar <> " map[int64]struct{}")
+              , GoMutate "_" (GoVar fv.overVar)
               ]
           , stmts: res.stmts
           }
@@ -961,16 +976,14 @@ type FlagRewriteResult =
   }
 
 rewriteFlagStmts
-  :: String
-  -> String
-  -> String
+  :: FlagVars
   -> Carriers
   -> Boolean
   -> Maybe ActiveFlagGuard
   -> Int
   -> Array GoExpr
   -> Maybe FlagRewriteResult
-rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
+rewriteFlagStmts fv c isOuter = go 0 [] 0
   where
   go idx acc mutCount mbGuard nid arr
     | idx >= Array.length arr =
@@ -992,6 +1005,7 @@ rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
             if stmtsMutateAnyOf keyVars matched.innerThen then Nothing else pure unit
             let
               keyVar = "__flagK_" <> show nid
+              skipVar = "__flagSkip_" <> show nid
               nid1 = nid + 1
               childGuard = Just
                 { luVar
@@ -1001,19 +1015,25 @@ rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
                 , payloadIdx: matched.payloadIdx
                 , payloadAliases: matched.initialPayloadAliases
                 }
-            innerRes <- rewriteFlagStmts baseVar bitsVar overVar c isOuter childGuard nid1 matched.innerThen
-            elseRes <- rewriteFlagStmts baseVar bitsVar overVar c isOuter mbGuard innerRes.nextId guardIf.elseStmts
+            innerRes <- rewriteFlagStmts fv c isOuter childGuard nid1 matched.innerThen
+            elseRes <- rewriteFlagStmts fv c isOuter mbGuard innerRes.nextId guardIf.elseStmts
             let
-              lookupStmts = emitFlagLookup baseVar bitsVar overVar keyVar keyExpr luVar
               rebuiltThen = matched.rebuildThen innerRes.stmts
               rebuiltIf = wrapGuardedIf guardIf rebuiltThen elseRes.stmts
-            go guardIf.afterIdx (acc <> lookupStmts <> bridged.stmts <> rebuiltIf) (mutCount + innerRes.mutCount + elseRes.mutCount) mbGuard elseRes.nextId arr
+              varBridge = Array.filter isVarDeclStmt bridged.stmts
+              otherBridge = Array.filter (not <<< isVarDeclStmt) bridged.stmts
+              fusedStmts =
+                if Array.null elseRes.stmts then
+                  varBridge <> emitFlagGuardedLookup fv keyVar skipVar keyExpr luVar (otherBridge <> rebuiltIf)
+                else
+                  emitFlagLookup fv keyVar skipVar keyExpr luVar <> bridged.stmts <> rebuiltIf
+            go guardIf.afterIdx (acc <> fusedStmts) (mutCount + innerRes.mutCount + elseRes.mutCount) mbGuard elseRes.nextId arr
 
           -- Case 2: monotone flag-flip mutation `dst = OrdMapInsertInt(k, Tuple(true, payload), m)`
           GoMutate dst rhs | Just (MutInsert insK insV _) <- matchMutOp c rhs -> do
             g <- mbGuard
             if insK == g.keyExpr && isMonotoneFlagTrueTuple g.luVar g.flagIdx g.payloadIdx g.payloadAliases insV then
-              let markStmts = emitFlagMark bitsVar overVar g.keyVar <> [ GoMutate dst (rawGo "gopurs_runtime.Value{}") ]
+              let markStmts = emitFlagMark fv.bitsVar fv.overVar g.keyVar <> [ GoMutate dst (rawGo "gopurs_runtime.Value{}") ]
               in go (idx + 1) (acc <> markStmts) (mutCount + 1) mbGuard nid arr
             else Nothing
 
@@ -1021,28 +1041,28 @@ rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
             g <- mbGuard
             if insK == g.keyExpr && isMonotoneFlagTrueTuple g.luVar g.flagIdx g.payloadIdx g.payloadAliases insV then
               let
-                markStmts = emitFlagMark bitsVar overVar g.keyVar
+                markStmts = emitFlagMark fv.bitsVar fv.overVar g.keyVar
                   <> [ GoAssign dst (rawGo "gopurs_runtime.Value{}"), GoMutate "_" (GoVar dst) ]
               in go (idx + 1) (acc <> markStmts) (mutCount + 1) mbGuard nid arr
             else Nothing
 
           -- Case 3: structural recursion & fail-closed rejection of any other map op or return escape
           GoBlock inner -> do
-            r <- rewriteFlagStmts baseVar bitsVar overVar c isOuter mbGuard nid inner
+            r <- rewriteFlagStmts fv c isOuter mbGuard nid inner
             go (idx + 1) (Array.snoc acc (GoBlock r.stmts)) (mutCount + r.mutCount) mbGuard r.nextId arr
 
           GoIfElse cond yes no -> do
             if exprHasMapOp c cond then Nothing else pure unit
-            ry <- rewriteFlagStmts baseVar bitsVar overVar c isOuter mbGuard nid yes
-            rn <- rewriteFlagStmts baseVar bitsVar overVar c isOuter mbGuard ry.nextId no
+            ry <- rewriteFlagStmts fv c isOuter mbGuard nid yes
+            rn <- rewriteFlagStmts fv c isOuter mbGuard ry.nextId no
             go (idx + 1) (Array.snoc acc (GoIfElse cond ry.stmts rn.stmts)) (mutCount + ry.mutCount + rn.mutCount) mbGuard rn.nextId arr
 
           GoForRange hdr inner -> do
-            r <- rewriteFlagStmts baseVar bitsVar overVar c false Nothing nid inner
+            r <- rewriteFlagStmts fv c false Nothing nid inner
             go (idx + 1) (Array.snoc acc (GoForRange hdr r.stmts)) (mutCount + r.mutCount) mbGuard r.nextId arr
 
           GoFor lbl inner -> do
-            r <- rewriteFlagStmts baseVar bitsVar overVar c false Nothing nid inner
+            r <- rewriteFlagStmts fv c false Nothing nid inner
             go (idx + 1) (Array.snoc acc (GoFor lbl r.stmts)) (mutCount + r.mutCount) mbGuard r.nextId arr
 
           GoReturn e ->
@@ -1054,7 +1074,7 @@ rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
             if isMutOpExpr c rhs then Nothing else pure unit
             case rhs of
               GoCall (GoFuncBlock [] inner retTy) [] -> do
-                r <- rewriteFlagStmts baseVar bitsVar overVar c false mbGuard nid inner
+                r <- rewriteFlagStmts fv c false mbGuard nid inner
                 let mbGuard' = updatePayloadAliasesAssign dst rhs mbGuard
                 go (idx + 1) (Array.snoc acc (GoAssign dst (GoCall (GoFuncBlock [] r.stmts retTy) []))) (mutCount + r.mutCount) mbGuard' r.nextId arr
               _ ->
@@ -1067,7 +1087,7 @@ rewriteFlagStmts baseVar bitsVar overVar c isOuter = go 0 [] 0
             if isMutOpExpr c rhs then Nothing else pure unit
             case rhs of
               GoCall (GoFuncBlock [] inner retTy) [] -> do
-                r <- rewriteFlagStmts baseVar bitsVar overVar c false mbGuard nid inner
+                r <- rewriteFlagStmts fv c false mbGuard nid inner
                 let mbGuard' = dropPayloadAlias dst mbGuard
                 go (idx + 1) (Array.snoc acc (GoMutate dst (GoCall (GoFuncBlock [] r.stmts retTy) []))) (mutCount + r.mutCount) mbGuard' r.nextId arr
               _ ->
@@ -1092,27 +1112,52 @@ updatePayloadAliasesAssign dst rhs = case _ of
 dropPayloadAlias :: String -> Maybe ActiveFlagGuard -> Maybe ActiveFlagGuard
 dropPayloadAlias dst = map (\g -> g { payloadAliases = Set.delete dst g.payloadAliases })
 
-emitFlagLookup :: String -> String -> String -> String -> GoExpr -> String -> Array GoExpr
-emitFlagLookup baseVar bitsVar overVar keyVar keyExpr luVar =
-  let
-    doLookup =
-      [ rawGo ("_v, _ok, _done := gopurs_runtime.OrdMapLookupIntFast(" <> keyVar <> ", " <> baseVar <> ")")
-      , rawGo ("if !_done { _v, _ok = gopurs_runtime.OrdMapLookupInt(" <> keyVar <> ", " <> baseVar <> ") }")
+isVarDeclStmt :: GoExpr -> Boolean
+isVarDeclStmt = case _ of
+  GoRaw { text } -> String.indexOf (Pattern "var ") (String.trim text) == Just 0
+  _ -> false
+
+emitFlagSkipCheck :: FlagVars -> String -> String -> GoExpr -> Array GoExpr
+emitFlagSkipCheck fv keyVar skipVar keyExpr =
+  [ GoAssign keyVar keyExpr
+  , rawGo ("var " <> skipVar <> " bool")
+  , GoIfElse (rawGo ("uint64(" <> keyVar <> ") < 2048"))
+      [ rawGo (skipVar <> " = (" <> fv.bitsVar <> "[uint64(" <> keyVar <> ")>>6] & (uint64(1) << (uint64(" <> keyVar <> ") & 63))) != 0") ]
+      [ rawGo ("_, " <> skipVar <> " = " <> fv.overVar <> "[" <> keyVar <> "]") ]
+  ]
+
+emitDenseOrSlowLookup :: FlagVars -> String -> String -> Array GoExpr
+emitDenseOrSlowLookup fv keyVar luVar =
+  [ GoIfElse (rawGo (fv.denseVar <> " != nil"))
+      [ GoIfElse (rawGo ("_di := uint64(" <> keyVar <> " - " <> fv.denseBaseVar <> "); _di < uint64(len(" <> fv.denseVar <> "))"))
+          [ GoMutate luVar (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ rawGo (fv.denseVar <> "[_di]"), rawGo "true" ]) ]
+          []
+      ]
+      [ rawGo ("_v, _ok := gopurs_runtime.OrdMapLookupInt(" <> keyVar <> ", " <> fv.baseVar <> ")")
       , GoMutate luVar (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
       ]
-  in
-    [ GoAssign keyVar keyExpr
-    , rawGo ("var " <> luVar <> " struct{V0 gopurs_runtime.Value; V1 bool}")
-    , GoIfElse (rawGo ("uint64(" <> keyVar <> ") < 2048"))
-        [ GoIfElse (rawGo ("(" <> bitsVar <> "[uint64(" <> keyVar <> ")>>6] & (uint64(1) << (uint64(" <> keyVar <> ") & 63))) == 0"))
-            doLookup
-            []
-        ]
-        [ GoIfElse (rawGo ("_, _marked := " <> overVar <> "[" <> keyVar <> "]; !_marked"))
-            doLookup
-            []
-        ]
-    ]
+  ]
+
+-- Fast path when else branch is empty: already-marked keys skip luVar zero-init,
+-- map lookup, and the outer `if luVar.V1 && ...` test completely.
+emitFlagGuardedLookup :: FlagVars -> String -> String -> GoExpr -> String -> Array GoExpr -> Array GoExpr
+emitFlagGuardedLookup fv keyVar skipVar keyExpr luVar guardedBody =
+  emitFlagSkipCheck fv keyVar skipVar keyExpr
+    <> [ GoIfElse (rawGo ("!" <> skipVar))
+           ([ rawGo ("var " <> luVar <> " struct{V0 gopurs_runtime.Value; V1 bool}") ]
+             <> emitDenseOrSlowLookup fv keyVar luVar
+             <> guardedBody)
+           []
+       ]
+
+emitFlagLookup :: FlagVars -> String -> String -> GoExpr -> String -> Array GoExpr
+emitFlagLookup fv keyVar skipVar keyExpr luVar =
+  emitFlagSkipCheck fv keyVar skipVar keyExpr
+    <> [ rawGo ("var " <> luVar <> " struct{V0 gopurs_runtime.Value; V1 bool}")
+       , GoIfElse (rawGo ("!" <> skipVar))
+           (emitDenseOrSlowLookup fv keyVar luVar)
+           []
+       ]
 
 emitFlagMark :: String -> String -> String -> Array GoExpr
 emitFlagMark bitsVar overVar keyVar =

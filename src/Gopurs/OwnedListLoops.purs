@@ -3091,27 +3091,70 @@ propagateAsciiDecls analyzed =
                 case Map.lookup a.name.name asciiTargets of
                   Just target | Set.member a.name.name usedTargets ->
                     let
-                      companionParams = a.params <> map (\p -> Tuple ("__ascii_" <> p) TypeBool) a.hoisted.hoistParams
+                      asciiVarSet = Set.fromFoldable (map (\p -> "__ascii_" <> p) a.hoisted.hoistParams)
+                      -- Pure ASCII-specialized companion: no bool flag params, no `if __ascii_p`
+                      -- branches, and no UTF-16 `StringCharAtCU` / `CharCode` fallback bloat.
                       companionDecl = GoFunctionDecl
                         { name: target.asciiSym
-                        , params: companionParams
+                        , params: a.params
                         , result: a.result
-                        , body: bodyNoPreamble
+                        , body: simplifyAsciiTrue asciiVarSet bodyNoPreamble
                         }
                       wrapperParams = Array.mapWithIndex
                         (\i (Tuple p ty) -> Tuple (if p == "_" then "__ascii_arg_" <> show i else p) ty)
                         a.params
-                      wrapperArgs =
-                        map (GoVar <<< fst) wrapperParams
-                          <> map (\p -> GoVar ("__ascii_" <> p)) a.hoisted.hoistParams
+                      wrapperArgs = map (GoVar <<< fst) wrapperParams
+                      asciiChecks = map (\p -> rawGo ("gopurs_runtime.StringIsASCIIFast(" <> p <> ")")) a.hoisted.hoistParams
+                      asciiCond = case Array.uncons asciiChecks of
+                        Just { head, tail } -> foldl (GoBinOp "&&") head tail
+                        Nothing -> rawGo "false"
+                      falseDecls = Array.concatMap
+                        (\p ->
+                          [ rawGo ("__ascii_" <> p <> " := false")
+                          , rawGo ("_ = __ascii_" <> p)
+                          ])
+                        a.hoisted.hoistParams
+                      fallbackStmts = case a.hoisted.bodyNoPreamble of
+                        GoBlock stmts -> stmts
+                        other -> [ other ]
                       wrapperDecl = GoFunctionDecl
                         { name: a.name
                         , params: wrapperParams
                         , result: a.result
-                        , body: GoBlock (a.hoisted.preamble <> [ GoReturn (GoCall (GoRef (SymbolReference target.asciiSym)) wrapperArgs) ])
+                        , body: GoBlock
+                            ([ GoIfElse asciiCond [ GoReturn (GoCall (GoRef (SymbolReference target.asciiSym)) wrapperArgs) ] [] ]
+                              <> falseDecls
+                              <> fallbackStmts)
                         }
                     in
                       [ companionDecl, wrapperDecl ]
+                  _ | not (Set.isEmpty r.used) ->
+                    let
+                      asciiVarSet = Set.fromFoldable (map (\p -> "__ascii_" <> p) a.hoisted.hoistParams)
+                      asciiChecks = map (\p -> rawGo ("gopurs_runtime.StringIsASCIIFast(" <> p <> ")")) a.hoisted.hoistParams
+                      asciiCond = case Array.uncons asciiChecks of
+                        Just { head, tail } -> foldl (GoBinOp "&&") head tail
+                        Nothing -> rawGo "false"
+                      falseDecls = Array.concatMap
+                        (\p ->
+                          [ rawGo ("__ascii_" <> p <> " := false")
+                          , rawGo ("_ = __ascii_" <> p)
+                          ])
+                        a.hoisted.hoistParams
+                      fastStmts = case simplifyAsciiTrue asciiVarSet bodyNoPreamble of
+                        GoBlock stmts -> stmts
+                        other -> [ other ]
+                      fallbackStmts = case a.hoisted.bodyNoPreamble of
+                        GoBlock stmts -> stmts
+                        other -> [ other ]
+                    in
+                      [ GoFunctionDecl
+                          { name: a.name
+                          , params: a.params
+                          , result: a.result
+                          , body: GoBlock [ GoIfElse asciiCond fastStmts (falseDecls <> fallbackStmts) ]
+                          }
+                      ]
                   _ ->
                     [ GoFunctionDecl
                         { name: a.name
@@ -3123,6 +3166,67 @@ propagateAsciiDecls analyzed =
               _, _ -> [ r.item.decl ]
             )
             rewritten
+
+simplifyAsciiTrue :: Set String -> GoExpr -> GoExpr
+simplifyAsciiTrue asciiVars = goExpr
+  where
+  orderedVars = Array.sortBy (\a b -> compare (String.length b) (String.length a)) (Array.fromFoldable asciiVars)
+
+  goStmts :: Array GoExpr -> Array GoExpr
+  goStmts xs = Array.concatMap goStmt xs
+
+  goStmt :: GoExpr -> Array GoExpr
+  goStmt = case _ of
+    GoIfElse (GoVar v) yes _ | Set.member v asciiVars -> goStmts yes
+    GoBlock inner -> [ GoBlock (goStmts inner) ]
+    other -> [ goExpr other ]
+
+  goExpr :: GoExpr -> GoExpr
+  goExpr = case _ of
+    GoIfElse (GoVar v) yes _ | Set.member v asciiVars -> GoBlock (goStmts yes)
+    GoIfElse c y n -> GoIfElse (goExpr c) (goStmts y) (goStmts n)
+    GoBlock inner -> GoBlock (goStmts inner)
+    GoFor lbl inner -> GoFor lbl (goStmts inner)
+    GoForRange hdr inner -> GoForRange hdr (goStmts inner)
+    GoAssign k e -> GoAssign k (goExpr e)
+    GoMutate k e -> GoMutate k (goExpr e)
+    GoReturn e -> GoReturn (goExpr e)
+    GoCall fn args -> GoCall (goExpr fn) (map goExpr args)
+    GoTypeApply fn tys -> GoTypeApply (goExpr fn) tys
+    GoSelector e f -> GoSelector (goExpr e) f
+    GoFuncBlock ps inner rt -> GoFuncBlock ps (goStmts inner) rt
+    GoFuncLit ps inner ret rt -> GoFuncLit ps (goStmts inner) (goExpr ret) rt
+    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map goExpr args)
+    GoConstructorDict tag args -> GoConstructorDict tag (map goExpr args)
+    GoConstructorAccess e sym tys i b -> GoConstructorAccess (goExpr e) sym tys i b
+    GoBoxStructPointer h e -> GoBoxStructPointer h (goExpr e)
+    GoBoxIntArray e -> GoBoxIntArray (goExpr e)
+    GoUnboxIntArray e -> GoUnboxIntArray (goExpr e)
+    GoFreshFilterArray e -> GoFreshFilterArray (goExpr e)
+    GoStructValue n tys args -> GoStructValue n tys (map goExpr args)
+    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateDict o props -> GoRecordUpdateDict (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
+    GoRecordUpdateStatic o sz u1 u2 ->
+      GoRecordUpdateStatic (goExpr o) sz
+        (map (\(Tuple k v) -> Tuple k (goExpr v)) u1)
+        (map (\(Tuple k v) -> Tuple k (goExpr v)) u2)
+    GoRecordAccess e f -> GoRecordAccess (goExpr e) f
+    GoStructAccess e f -> GoStructAccess (goExpr e) f
+    GoRecordFieldAccess e f -> GoRecordFieldAccess (goExpr e) f
+    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (goExpr e) sz idx
+    GoBinOp op l r -> GoBinOp op (goExpr l) (goExpr r)
+    GoPrefixOp op e -> GoPrefixOp op (goExpr e)
+    GoTypeAssertion e ty -> GoTypeAssertion (goExpr e) ty
+    GoIndex e i -> GoIndex (goExpr e) (goExpr i)
+    GoIIFE k b body -> GoIIFE k (goExpr b) (goExpr body)
+    GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (goExpr v)) binds) (goExpr body)
+    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (goExpr c) (goExpr v)) bs) (goExpr d)
+    GoRaw rec ->
+      let
+        text' = foldl (\t v -> String.replaceAll (Pattern ("&& " <> v <> " {")) (Replacement "{") t) rec.text orderedVars
+      in GoRaw (rec { text = text' })
+    other -> other
 
 rewriteAsciiCalls :: Map String AsciiTarget -> Map String String -> GoExpr -> { expr :: GoExpr, used :: Set String }
 rewriteAsciiCalls targets = go
@@ -3169,17 +3273,16 @@ rewriteAsciiCalls targets = go
       in case Map.lookup sym.name targets of
         Just target | Array.length ra.exprs == target.arity ->
           let
-            mbExtra = traverse
+            allKnown = Array.all
               (\idx -> case Array.index ra.exprs idx of
-                Just (GoVar v) -> map GoVar (Map.lookup v known)
-                _ -> Nothing)
+                Just (GoVar v) -> Map.member v known
+                _ -> false)
               target.hoistParamIndices
-          in case mbExtra of
-            Just extraArgs ->
-              { expr: GoCall (GoRef (SymbolReference target.asciiSym)) (ra.exprs <> extraArgs)
+          in if allKnown then
+              { expr: GoCall (GoRef (SymbolReference target.asciiSym)) ra.exprs
               , used: Set.insert sym.name ra.used
               }
-            Nothing ->
+            else
               { expr: GoCall (GoRef (SymbolReference sym)) ra.exprs, used: ra.used }
         _ ->
           { expr: GoCall (GoRef (SymbolReference sym)) ra.exprs, used: ra.used }

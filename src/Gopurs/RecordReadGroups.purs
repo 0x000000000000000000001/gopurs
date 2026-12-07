@@ -110,7 +110,7 @@ type ClosedReads =
 emptyClosed :: ClosedReads
 emptyClosed = { target: Nothing, readCount: 0, variables: [] }
 
-matchClosedIntRead :: GoExpr -> Maybe { target :: ClosedReadKey, valField :: String }
+matchClosedIntRead :: GoExpr -> Maybe { target :: ClosedReadKey, valField :: String, fieldName :: String }
 matchClosedIntRead = case _ of
   GoSelector
     (GoCall
@@ -122,7 +122,7 @@ matchClosedIntRead = case _ of
                 []
             ]
             []
-        , GoReturn (GoRecordAccess (GoVar "_rec") _)
+        , GoReturn (GoRecordAccess (GoVar "_rec") fieldName)
         ] TypeValue)
       [ GoVar source ])
     "IntVal" ->
@@ -131,13 +131,13 @@ matchClosedIntRead = case _ of
           | Just count <- String.stripPrefix (Pattern "RecordKeys") keysField
           , cond.text == ("_rec.Type == gopurs_runtime.TypeRecord" <> count <> " && _rec.UnsafePtr != nil")
           , bodyStmt.text == ("_d := (*gopurs_runtime.RecordData" <> count <> ")(_rec.UnsafePtr)") ->
-              Just { target: { source, count, keysExpr }, valField }
+              Just { target: { source, count, keysExpr }, valField, fieldName }
         GoVar "_k", GoVar "_v"
           | cond.text == "(_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil" ->
               if bodyStmt.text == "_k, _v, _ := gopurs_runtime.RecordFields2(_rec)" then
-                Just { target: { source, count: "2", keysExpr }, valField: "V0" }
+                Just { target: { source, count: "2", keysExpr }, valField: "V0", fieldName }
               else if bodyStmt.text == "_k, _, _v := gopurs_runtime.RecordFields2(_rec)" then
-                Just { target: { source, count: "2", keysExpr }, valField: "V1" }
+                Just { target: { source, count: "2", keysExpr }, valField: "V1", fieldName }
               else Nothing
         _, _ -> Nothing
   _ -> Nothing
@@ -181,9 +181,17 @@ replaceClosed target dataName prefix expr = case matchClosedIntRead expr of
       GoSelector (GoSelector (GoVar dataName) valField) "IntVal"
   _ -> children (replaceClosed target dataName prefix) expr
 
+fallbackClosed :: ClosedReadKey -> String -> GoExpr -> GoExpr
+fallbackClosed target input expr = case matchClosedIntRead expr of
+  Just { target: found, fieldName } | found == target ->
+    GoSelector (GoRecordAccess (GoVar input) fieldName) "IntVal"
+  _ -> children (fallbackClosed target input) expr
+
 -- Group >= 2 interned closed-record Int projections on the same variable and shape
 -- (including reading a subset of fields from a mixed-type 1..5-field record)
 -- under a single pointer comparison against its interned RecordKeysN.
+-- On shape mismatch, fall back directly to RecordGet without repeating redundant
+-- inner shape-guard closures (keeping the IIFE well within Go's inlining budget).
 groupedClosed :: GoExpr -> Maybe GoExpr
 groupedClosed original = do
   guard (case original of
@@ -203,6 +211,7 @@ groupedClosed original = do
     val0 = prefix <> "_value0"
     val1 = prefix <> "_value1"
     fastBody = GoReturn (additions (replaceClosed target dataName prefix original))
+    fallbackBody = GoReturn (fallbackClosed target input original)
     guardStmt =
       if target.count == "2" then
         GoIfElse
@@ -222,7 +231,7 @@ groupedClosed original = do
               []
           ]
           []
-  pure (GoCall (GoFuncBlock [ Tuple input TypeValue ] [ guardStmt, GoReturn original ] TypeInt64) [ GoVar target.source ])
+  pure (GoCall (GoFuncBlock [ Tuple input TypeValue ] [ guardStmt, fallbackBody ] TypeInt64) [ GoVar target.source ])
 
 nativeField :: GoExpr -> Maybe Reads
 nativeField = case _ of

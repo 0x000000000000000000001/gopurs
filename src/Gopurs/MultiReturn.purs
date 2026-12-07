@@ -599,133 +599,245 @@ parseSmallInt = case _ of
 
 rewriteReturnsForTarget :: MretTarget -> Map String MretTarget -> GoExpr -> GoExpr
 rewriteReturnsForTarget target allTargets body =
-  (goExpr 0 body).expr
+  pruneUnusedMretLeaves (goExpr Set.empty 0 body).expr
   where
-  goStmts :: Int -> Array GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
-  goStmts nid = foldl
-    (\acc s ->
-      let r = rewriteStmt acc.nextId s
-      in { nextId: r.nextId, stmts: acc.stmts <> r.stmts })
-    { nextId: nid, stmts: [] }
+  pruneUnusedMretLeaves :: GoExpr -> GoExpr
+  pruneUnusedMretLeaves = case _ of
+    GoBlock inner -> GoBlock (pruneStmts inner)
+    GoFor lbl inner -> GoFor lbl (pruneStmts inner)
+    GoForRange hdr inner -> GoForRange hdr (pruneStmts inner)
+    GoIfElse c y n -> GoIfElse c (pruneStmts y) (pruneStmts n)
+    GoFuncBlock ps inner rt -> GoFuncBlock ps (pruneStmts inner) rt
+    GoFuncLit ps inner ret rt -> GoFuncLit ps (pruneStmts inner) ret rt
+    other -> other
 
-  rewriteStmt :: Int -> GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
-  rewriteStmt nid = case _ of
-    GoReturn e -> emitMultiReturn nid e
+  pruneStmts :: Array GoExpr -> Array GoExpr
+  pruneStmts stmts = step 0 []
+    where
+    n = Array.length stmts
+    step i acc
+      | i >= n = acc
+      | otherwise = case Array.index stmts i of
+          Nothing -> acc
+          Just stmt -> case stmt of
+            GoMutate lhs rhs | String.contains (Pattern "__mr_") lhs ->
+              let
+                parts = map String.trim (String.split (Pattern ",") lhs)
+                rest = Array.drop (i + 1) stmts
+                dead = Set.fromFoldable $ Array.filter
+                  (\p -> p /= "_" && String.contains (Pattern "__mr_") p && not (stmtsMentionIdent p rest))
+                  parts
+              in
+                if Set.isEmpty dead then
+                  step (i + 1) (Array.snoc acc stmt)
+                else
+                  let
+                    isDeadVarDecl = case _ of
+                      GoRaw { text } ->
+                        case String.stripPrefix (Pattern "var ") (String.trim text) of
+                          Just afterVar ->
+                            case Array.head (String.split (Pattern " ") afterVar) of
+                              Just v -> Set.member v dead
+                              Nothing -> false
+                          Nothing -> false
+                      _ -> false
+                    acc' = Array.filter (not <<< isDeadVarDecl) acc
+                    lhs' = String.joinWith ", " (map (\p -> if Set.member p dead then "_" else p) parts)
+                  in
+                    step (i + 1) (Array.snoc acc' (GoMutate lhs' rhs))
+            other ->
+              step (i + 1) (Array.snoc acc (pruneUnusedMretLeaves other))
+  goStmts :: Set String -> Int -> Array GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
+  goStmts kf0 nid0 =
+    let
+      step acc s =
+        let
+          r = rewriteStmt acc.kf acc.nextId s
+          kf' = case s of
+            GoAssign dst _ -> Set.delete dst acc.kf
+            GoMutate dst _ -> Set.delete dst acc.kf
+            _ -> acc.kf
+        in { kf: kf', nextId: r.nextId, stmts: acc.stmts <> r.stmts }
+    in \stmts ->
+      let res = foldl step { kf: kf0, nextId: nid0, stmts: [] } stmts
+      in { nextId: res.nextId, stmts: res.stmts }
+
+  branchKnownFalse :: Set String -> GoExpr -> Array GoExpr -> Array GoExpr -> { yesKf :: Set String, noKf :: Set String }
+  branchKnownFalse kf cond yes no = case cond of
+    GoVar v ->
+      { yesKf: kf
+      , noKf: if stmtsMutateVar v no then kf else Set.insert v kf
+      }
+    GoPrefixOp "!" (GoVar v) ->
+      { yesKf: if stmtsMutateVar v yes then kf else Set.insert v kf
+      , noKf: kf
+      }
+    _ -> { yesKf: kf, noKf: kf }
+
+  rewriteStmt :: Set String -> Int -> GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
+  rewriteStmt kf nid = case _ of
+    GoReturn e -> emitMultiReturn kf nid e
     GoBlock inner ->
-      let r = goStmts nid inner
+      let r = goStmts kf nid inner
       in { nextId: r.nextId, stmts: [ GoBlock r.stmts ] }
     GoFor lbl inner ->
-      let r = goStmts nid inner
+      let r = goStmts Set.empty nid inner
       in { nextId: r.nextId, stmts: [ GoFor lbl r.stmts ] }
     GoForRange hdr inner ->
-      let r = goStmts nid inner
+      let r = goStmts Set.empty nid inner
       in { nextId: r.nextId, stmts: [ GoForRange hdr r.stmts ] }
     GoIfElse c y n ->
       let
-        ry = goStmts nid y
-        rn = goStmts ry.nextId n
+        bk = branchKnownFalse kf c y n
+        ry = goStmts bk.yesKf nid y
+        rn = goStmts bk.noKf ry.nextId n
       in { nextId: rn.nextId, stmts: [ GoIfElse c ry.stmts rn.stmts ] }
     other -> { nextId: nid, stmts: [ other ] }
 
-  goExpr :: Int -> GoExpr -> { nextId :: Int, expr :: GoExpr }
-  goExpr nid = case _ of
+  goExpr :: Set String -> Int -> GoExpr -> { nextId :: Int, expr :: GoExpr }
+  goExpr kf nid = case _ of
     GoBlock inner ->
-      let r = goStmts nid inner
+      let r = goStmts kf nid inner
       in { nextId: r.nextId, expr: GoBlock r.stmts }
     GoFor lbl inner ->
-      let r = goStmts nid inner
+      let r = goStmts Set.empty nid inner
       in { nextId: r.nextId, expr: GoFor lbl r.stmts }
     GoForRange hdr inner ->
-      let r = goStmts nid inner
+      let r = goStmts Set.empty nid inner
       in { nextId: r.nextId, expr: GoForRange hdr r.stmts }
     GoIfElse c y n ->
       let
-        ry = goStmts nid y
-        rn = goStmts ry.nextId n
+        bk = branchKnownFalse kf c y n
+        ry = goStmts bk.yesKf nid y
+        rn = goStmts bk.noKf ry.nextId n
       in { nextId: rn.nextId, expr: GoIfElse c ry.stmts rn.stmts }
     GoReturn e ->
-      let r = emitMultiReturn nid e
+      let r = emitMultiReturn kf nid e
       in case r.stmts of
         [ single ] -> { nextId: r.nextId, expr: single }
         many -> { nextId: r.nextId, expr: GoBlock many }
     other -> { nextId: nid, expr: other }
 
-  emitMultiReturn :: Int -> GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
-  emitMultiReturn nid expr = case expr of
-    -- Direct tail call to another mret function with identical flattened signature.
-    GoCall (GoRef (SymbolReference sym)) args
-      | Just t <- Map.lookup sym.name allTargets
-      , Array.length args == t.arity
-      , t.flatResult == target.flatResult ->
-          { nextId: nid, stmts: [ GoReturn (GoCall (GoRef (SymbolReference t.mretSym)) args) ] }
-    _ -> case unpackStructExpr true nid target.origResult expr of
-      Just unpacked ->
-        let
-          bindRes = bindReturnLeaves unpacked.nextId unpacked.leaves
-          retStmts = unpacked.stmts <> bindRes.stmts <> [ GoReturn (rawGo (String.joinWith ", " bindRes.rendered)) ]
-        in
-          { nextId: bindRes.nextId
-          , stmts:
-              if Array.null unpacked.stmts then retStmts
-              else [ rawGo "{" ] <> retStmts <> [ rawGo "}" ]
-          }
-      Nothing ->
-        let
-          tmp = "__mr_ret_" <> show nid
-          leafExprs = map (\slot -> tmp <> "." <> slot.pathStr) target.slots
-        in
-          { nextId: nid + 1
-          , stmts:
-              [ GoAssign tmp expr
-              , GoReturn (rawGo (String.joinWith ", " leafExprs))
-              ]
-          }
+  emitMultiReturn :: Set String -> Int -> GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
+  emitMultiReturn kf nid expr0 =
+    let expr = simplifyDeadTagRebox kf expr0
+    in case expr of
+      -- Direct tail call to another mret function with identical flattened signature.
+      GoCall (GoRef (SymbolReference sym)) args
+        | Just t <- Map.lookup sym.name allTargets
+        , Array.length args == t.arity
+        , t.flatResult == target.flatResult ->
+            { nextId: nid, stmts: [ GoReturn (GoCall (GoRef (SymbolReference t.mretSym)) args) ] }
+      _ -> case unpackStructExpr kf true nid target.origResult expr of
+        Just unpacked ->
+          let
+            bindRes = bindReturnLeaves unpacked.nextId unpacked.leaves
+            retStmts = unpacked.stmts <> bindRes.stmts <> [ GoReturn (rawGo (String.joinWith ", " bindRes.rendered)) ]
+          in
+            { nextId: bindRes.nextId
+            , stmts:
+                if Array.null unpacked.stmts then retStmts
+                else [ rawGo "{" ] <> retStmts <> [ rawGo "}" ]
+            }
+        Nothing ->
+          let
+            tmp = "__mr_ret_" <> show nid
+            leafExprs = map (\slot -> tmp <> "." <> slot.pathStr) target.slots
+          in
+            { nextId: nid + 1
+            , stmts:
+                [ GoAssign tmp expr
+                , GoReturn (rawGo (String.joinWith ", " leafExprs))
+                ]
+            }
 
-  -- Unpack a nested GoStructValue (including single-return synchronous 0-arg IIFEs
-  -- emitted by SlabLoops / GoConversions) into flat leaf expressions + prefix stmts.
-  unpackStructExpr :: Boolean -> Int -> GoType -> GoExpr -> Maybe { nextId :: Int, stmts :: Array GoExpr, leaves :: Array GoExpr }
-  unpackStructExpr allowInlineBlock nid ty expr = case ty, expr of
-    TypeStructValue _ fields, GoStructValue _ _ args | Array.length fields == Array.length args ->
-      foldl
-        (\mbAcc (Tuple f arg) -> do
-          acc <- mbAcc
-          r <- unpackStructExpr (allowInlineBlock && Array.null acc.stmts) acc.nextId f arg
-          Just { nextId: r.nextId, stmts: acc.stmts <> r.stmts, leaves: acc.leaves <> r.leaves })
-        (Just { nextId: nid, stmts: [], leaves: [] })
-        (Array.zip fields args)
-    TypeStructValue _ _, GoCall (GoFuncBlock [] fnBody _) [] ->
-      case Array.unsnoc fnBody of
-        Just { init, last: GoReturn retExpr } | allowInlineBlock && not (Array.any hasAnyReturn init) -> do
-          r <- unpackStructExpr false nid ty retExpr
-          Just { nextId: r.nextId, stmts: init <> r.stmts, leaves: r.leaves }
-        _ ->
-          -- Multi-return IIFE (e.g. cold Either/Maybe coercion): bind once and project leaves.
+  -- Collapse dead-branch Either/Maybe coercion IIFEs emitted by GoConversions when
+  -- the tag leaf variable is statically known false on the current branch.
+  simplifyDeadTagRebox :: Set String -> GoExpr -> GoExpr
+  simplifyDeadTagRebox kf expr = case expr of
+    GoCall (GoFuncBlock []
+      [ GoAssign "_sv" (GoStructValue "Data.Either.Either" _ [ leftVal, _, GoVar tagVar ])
+      , GoIfElse (GoSelector (GoVar "_sv") "V2") _ []
+      , GoReturn (GoStructValue "Data.Either.Either" outFields [ GoSelector (GoVar "_sv") "V0", zeroR, falseExpr ])
+      ] _) []
+      | Set.member tagVar kf ->
+          GoStructValue "Data.Either.Either" outFields [ leftVal, zeroR, falseExpr ]
+    GoCall (GoFuncBlock []
+      [ GoAssign "_sv" (GoStructValue "Data.Maybe.Maybe" _ [ _, GoVar tagVar ])
+      , GoIfElse (GoSelector (GoVar "_sv") "V1") _ []
+      , GoReturn (GoStructValue "Data.Maybe.Maybe" outFields [ zeroV, falseExpr ])
+      ] _) []
+      | Set.member tagVar kf ->
+          GoStructValue "Data.Maybe.Maybe" outFields [ zeroV, falseExpr ]
+    _ -> expr
+
+  zeroLeafExpr :: GoType -> Maybe GoExpr
+  zeroLeafExpr = case _ of
+    TypeInt64 -> Just (rawGo "int64(0)")
+    TypeFloat64 -> Just (rawGo "float64(0)")
+    TypeBool -> Just (rawGo "false")
+    TypeString -> Just (rawGo "\"\"")
+    TypeUint32 -> Just (rawGo "uint32(0)")
+    TypeValue -> Just (rawGo "gopurs_runtime.Value{}")
+    TypeNativeArray _ -> Just (rawGo "nil")
+    _ -> Nothing
+
+  -- Unpack a nested GoStructValue (including zero-valued empty-args struct literals
+  -- and single-return synchronous 0-arg IIFEs emitted by SlabLoops / GoConversions)
+  -- into flat leaf expressions + prefix stmts.
+  unpackStructExpr :: Set String -> Boolean -> Int -> GoType -> GoExpr -> Maybe { nextId :: Int, stmts :: Array GoExpr, leaves :: Array GoExpr }
+  unpackStructExpr kf allowInlineBlock nid ty expr0 =
+    let expr = simplifyDeadTagRebox kf expr0
+    in case ty, expr of
+      TypeStructValue _ fields, GoStructValue _ _ [] -> do
+        leaves <- traverse (\s -> zeroLeafExpr s.goType) (flattenStructSlots [] (TypeStructValue "" fields))
+        Just { nextId: nid, stmts: [], leaves }
+      TypeStructValue _ fields, GoRaw { text }
+        | String.stripSuffix (Pattern "{}") (String.trim text) /= Nothing
+        , String.stripPrefix (Pattern "struct{") (String.trim text) /= Nothing -> do
+            leaves <- traverse (\s -> zeroLeafExpr s.goType) (flattenStructSlots [] (TypeStructValue "" fields))
+            Just { nextId: nid, stmts: [], leaves }
+      TypeStructValue _ fields, GoStructValue _ _ args | Array.length fields == Array.length args ->
+        foldl
+          (\mbAcc (Tuple f arg) -> do
+            acc <- mbAcc
+            r <- unpackStructExpr kf (allowInlineBlock && Array.null acc.stmts) acc.nextId f arg
+            Just { nextId: r.nextId, stmts: acc.stmts <> r.stmts, leaves: acc.leaves <> r.leaves })
+          (Just { nextId: nid, stmts: [], leaves: [] })
+          (Array.zip fields args)
+      TypeStructValue _ _, GoCall (GoFuncBlock [] fnBody _) [] ->
+        case Array.unsnoc fnBody of
+          Just { init, last: GoReturn retExpr } | allowInlineBlock && not (Array.any hasAnyReturn init) -> do
+            r <- unpackStructExpr kf false nid ty retExpr
+            Just { nextId: r.nextId, stmts: init <> r.stmts, leaves: r.leaves }
+          _ ->
+            -- Multi-return IIFE (e.g. cold Either/Maybe coercion): bind once and project leaves.
+            let
+              tmp = "__mr_slot_" <> show nid
+              subSlots = flattenStructSlots [] ty
+              leaves = map (\s -> foldl (\e seg -> GoSelector e seg) (GoVar tmp) s.path) subSlots
+            in
+              Just { nextId: nid + 1, stmts: [ GoAssign tmp expr ], leaves }
+      TypeStructValue _ _, GoCall (GoFuncLit [] fnBody retExpr _) [] ->
+        if not allowInlineBlock || Array.any hasAnyReturn fnBody then
           let
             tmp = "__mr_slot_" <> show nid
             subSlots = flattenStructSlots [] ty
             leaves = map (\s -> foldl (\e seg -> GoSelector e seg) (GoVar tmp) s.path) subSlots
           in
             Just { nextId: nid + 1, stmts: [ GoAssign tmp expr ], leaves }
-    TypeStructValue _ _, GoCall (GoFuncLit [] fnBody retExpr _) [] ->
-      if not allowInlineBlock || Array.any hasAnyReturn fnBody then
+        else do
+          r <- unpackStructExpr kf false nid ty retExpr
+          Just { nextId: r.nextId, stmts: fnBody <> r.stmts, leaves: r.leaves }
+      TypeStructValue _ _, _ ->
         let
           tmp = "__mr_slot_" <> show nid
           subSlots = flattenStructSlots [] ty
           leaves = map (\s -> foldl (\e seg -> GoSelector e seg) (GoVar tmp) s.path) subSlots
         in
           Just { nextId: nid + 1, stmts: [ GoAssign tmp expr ], leaves }
-      else do
-        r <- unpackStructExpr false nid ty retExpr
-        Just { nextId: r.nextId, stmts: fnBody <> r.stmts, leaves: r.leaves }
-    TypeStructValue _ _, _ ->
-      let
-        tmp = "__mr_slot_" <> show nid
-        subSlots = flattenStructSlots [] ty
-        leaves = map (\s -> foldl (\e seg -> GoSelector e seg) (GoVar tmp) s.path) subSlots
-      in
-        Just { nextId: nid + 1, stmts: [ GoAssign tmp expr ], leaves }
-    _, _ ->
-      Just { nextId: nid, stmts: [], leaves: [ expr ] }
+      _, _ ->
+        Just { nextId: nid, stmts: [], leaves: [ expr ] }
 
   -- Keep complex leaf expressions in structured GoAssign statements so GoImports
   -- sees all package/unsafe references and evaluation order stays left-to-right.

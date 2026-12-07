@@ -7126,15 +7126,18 @@ func isASCIIPrefix(s string, limit int) bool {
 	if limit <= 0 {
 		return true
 	}
-	b := unsafe.Slice(unsafe.StringData(s), limit)
-	i := 0
-	for ; i+8 <= limit; i += 8 {
-		if binary.LittleEndian.Uint64(b[i:])&0x8080808080808080 != 0 {
-			return false
+	p := unsafe.Pointer(unsafe.StringData(s))
+	if limit >= 8 {
+		end := limit - 8
+		for i := 0; i < end; i += 8 {
+			if *(*uint64)(unsafe.Add(p, i))&0x8080808080808080 != 0 {
+				return false
+			}
 		}
+		return *(*uint64)(unsafe.Add(p, end))&0x8080808080808080 == 0
 	}
-	for ; i < limit; i++ {
-		if b[i] >= 0x80 {
+	for i := 0; i < limit; i++ {
+		if *(*byte)(unsafe.Add(p, i)) >= 0x80 {
 			return false
 		}
 	}
@@ -7146,6 +7149,18 @@ func isASCIIPrefix(s string, limit int) bool {
 func StringIsCachedASCII(s string) bool {
 	c := lastASCIIString.Load()
 	return c != nil && len(*c) == len(s) && unsafe.StringData(*c) == unsafe.StringData(s)
+}
+
+// StringIsASCIIFast reports whether s is pure ASCII (< 0x80) without taking an
+// atomic cache-miss load on short strings (< 128 bytes) that are never cached.
+func StringIsASCIIFast(s string) bool {
+	if len(s) >= 128 {
+		if c := lastASCIIString.Load(); c != nil && len(*c) == len(s) && unsafe.StringData(*c) == unsafe.StringData(s) {
+			return true
+		}
+		return StringIsASCIISlow(s)
+	}
+	return isASCIIPrefix(s, len(s))
 }
 
 // StringIsASCII reports whether s is pure ASCII (< 0x80).
@@ -9750,6 +9765,17 @@ func OrdMapLookupIntFast(k int64, m Value) (Value, bool, bool) {
 		}
 	}
 	return Value{}, false, false
+}
+
+// OrdMapDenseSlice returns the backing slice and base key when m is a dense
+// flat Int-keyed OrdMap, allowing read-only loops to hoist the slice once.
+func OrdMapDenseSlice(m Value) ([]Value, int64) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		if f := (*OrdMap)(m.UnsafePtr).intFlat; f != nil && f.dense && f.vals != nil {
+			return f.vals, f.base
+		}
+	}
+	return nil, 0
 }
 
 func OrdMapInsertInt(k int64, v Value, m Value) Value {

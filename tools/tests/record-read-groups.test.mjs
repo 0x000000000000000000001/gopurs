@@ -82,6 +82,8 @@ test('integer regions use full unique shape guards and retain their exact fallba
     assert.match(optMixedText, /recordReadGroup_data\.V1\.IntVal/);
     assert.match(optMixedText, /recordReadGroup_data\.V3\.IntVal/);
     assert.match(optMixedText, /recordReadGroup_data\.V4\.IntVal/);
+    assert.doesNotMatch(optMixedText, /func\(_rec gopurs_runtime\.Value\)/, 'fallbackClosed must avoid redundant inner closedRecordGetProp closures');
+    assert.match(optMixedText, /gopurs_runtime\.RecordGet\(recordReadGroup_input, "id"\)\.IntVal/);
     assert.deepEqual(optimize(optMixed), optMixed, 'groupedClosed must be idempotent');
 });
 
