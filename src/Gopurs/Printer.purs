@@ -10,7 +10,7 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), goTypeToStr, isAliasGetterExpr, isPureConstantExpr, isStatelessFuncExpr, recordFieldName, recordLabelUnits, sanitizeName)
+import Gopurs.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), goTypeToStr, isAliasGetterExpr, isPureTopLevelConstantExpr, isStatelessFuncExpr, recordFieldName, recordLabelUnits, sanitizeName)
 import Gopurs.GoCode (BoundGoCode, renderBoundCode)
 import Gopurs.GoSymbol (GoSymbol, RenderContext, referenceName)
 import Gopurs.Printer.Builder (Out, emit, emitMany, withOut)
@@ -606,7 +606,7 @@ writeGoDeclVarWith aliases out { identifier: symbol, expression, goType } =
         out2 = writeGoExprWith aliases out1 expression
       in
         emit out2 "\n}"
-    else if isPureConstantExpr expression then
+    else if isPureTopLevelConstantExpr expression then
       let
         out1 = emit (writeGoType aliases (emitMany out [ "var cache_", identifier, " " ]) goType) " = "
         out2 = writeGoExprWith aliases out1 expression
@@ -946,7 +946,7 @@ declaredSymbols file = Array.concatMap (Array.concatMap symbols) file.declaratio
       let
         prefixes =
           if (goType == TypeValue && isStatelessFuncExpr expression) || isAliasGetterExpr identifier.name expression then [ "Get_" ]
-          else if isPureConstantExpr expression then [ "cache_", "Get_" ]
+          else if isPureTopLevelConstantExpr expression then [ "cache_", "Get_" ]
           else [ "cache_", "once_", "Get_" ]
       in map (\prefix -> identifier { name = prefix <> identifier.name }) prefixes
     GoStructDecl { name } -> [ name ]

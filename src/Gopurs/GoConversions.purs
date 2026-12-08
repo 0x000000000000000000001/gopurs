@@ -268,8 +268,12 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeNativeArray TypeInt64 -> case expr of
     GoBoxIntArray source -> GoCall copyIntArray [ source ]
     _ -> GoUnboxIntArray expr
-  TypeNativeArray TypeFloat64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr ]
-  TypeNativeArray TypeString -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ expr ]
+  TypeNativeArray TypeFloat64 -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ inner ] -> inner
+    _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ expr ]
+  TypeNativeArray TypeString -> case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ inner ] -> inner
+    _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ expr ]
   TypeNativeArray inner -> unboxArray stateRef moduleName (coerceGoExpr stateRef moduleName) expr inner
   TypeGenericParam _ -> expr
   TypeFunc argTypes retType | Array.length argTypes >= 1 && Array.length argTypes <= 3 ->
@@ -385,6 +389,7 @@ boxRecord stateRef moduleName boxField expr fields
 isPureScalarField :: GoType -> Boolean
 isPureScalarField = case _ of
   TypeInt64 -> true
+  TypeUint32 -> true
   TypeFloat64 -> true
   TypeString -> true
   TypeBool -> true
@@ -445,20 +450,56 @@ unboxRecord stateRef moduleName coerceField expr fields
       let recordType = goTypeToStr (TypeRecord fields)
       in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody false stateRef moduleName coerceField fields <> "\n\t\t\t\t}()")
 
+extractUnboxedArraySource :: GoExpr -> Maybe GoExpr
+extractUnboxedArraySource = case _ of
+  GoCall (GoFuncBlock [] stmts _) [] -> case Array.index stmts 0, Array.index stmts 1 of
+    Just (GoAssign "_ua_src" srcVal), Just (GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])) ->
+      Just srcVal
+    _, _ -> Nothing
+  GoCall (GoRaw { text }) [ srcVal ]
+    | String.indexOf (Pattern "gopurs_runtime.UnboxStructPtrSlice[") text == Just 0 ->
+      Just srcVal
+  GoCall (GoSelector (GoVar "gopurs_runtime") "UnboxReboxedStructPtrSlice") [ srcVal, _ ] ->
+    Just srcVal
+  _ -> Nothing
+
+matchUnboxedSnoc :: GoExpr -> Maybe { srcVal :: GoExpr, elemExpr :: GoExpr }
+matchUnboxedSnoc = case _ of
+  GoCall (GoRef (SymbolReference sym)) [ arrArg, elemExpr ]
+    | sym.name == "Call_Data_Array_snoc" || String.indexOf (Pattern "Call_Data_Array_snoc__") sym.name == Just 0
+    , Just srcVal <- extractUnboxedArraySource arrArg ->
+        Just { srcVal, elemExpr }
+  _ -> Nothing
+
 boxArray :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> GoType -> GoExpr
-boxArray _ _ _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
-  GoCall (GoSelector (GoVar "gopurs_runtime") "BoxStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName) ]
+boxArray stateRef moduleName _ expr (TypeStructPointer pointer) | not (hasTypedArguments pointer) =
+  case matchUnboxedSnoc expr of
+    Just { srcVal, elemExpr } ->
+      GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocVal")
+        [ srcVal, boxGoExpr stateRef moduleName elemExpr (TypeStructPointer pointer) ]
+    Nothing ->
+      GoCall (GoSelector (GoVar "gopurs_runtime") "BoxStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName) ]
 boxArray stateRef moduleName _ expr (TypeStructPointer pointer)
   | hasTypedArguments pointer && not (containsGenericParam (TypeStructPointer pointer)) =
-      case boxedPointerType pointer of
-        TypeStructPointer target ->
-          let reboxFn = Rebox.requestRef stateRef moduleName pointer target
-          in GoCall (GoSelector (GoVar "gopurs_runtime") "BoxReboxedStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName), reboxFn ]
-        _ ->
-          rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxGoExpr stateRef moduleName (GoVar "v") (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
+      case matchUnboxedSnoc expr of
+        Just { srcVal, elemExpr } ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocVal")
+            [ srcVal, boxGoExpr stateRef moduleName elemExpr (TypeStructPointer pointer) ]
+        Nothing ->
+          case boxedPointerType pointer of
+            TypeStructPointer target ->
+              let reboxFn = Rebox.requestRef stateRef moduleName pointer target
+              in GoCall (GoSelector (GoVar "gopurs_runtime") "BoxReboxedStructPtrSlice") [ expr, rawGo (hashString pointer.baseStructName), reboxFn ]
+            _ ->
+              rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxGoExpr stateRef moduleName (GoVar "v") (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 boxArray stateRef moduleName _ expr (TypeRecord fields)
   | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
-      GoCall (GoSelector (GoVar "gopurs_runtime") "MapBoxSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
+      case matchUnboxedSnoc expr of
+        Just { srcVal, elemExpr } ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocVal")
+            [ srcVal, GoCall (registerRecordBoxer stateRef moduleName fields) [ elemExpr ] ]
+        Nothing ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "MapBoxSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
 boxArray _ _ boxElement expr inner =
   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxElement (GoVar "v") inner) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 

@@ -130,6 +130,7 @@ test('ModuleWorkers selects the native body before translation and retains its n
         metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
         depth: 0, modNameStr: 'Data_Array', recVars: [], bound: emptyMap,
         moduleFunctions: insert(ordString)('snoc')(signature)(emptyMap),
+        directEffects: emptyMap,
         tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
         mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
     });

@@ -595,17 +595,17 @@ emitListSort translate context@{ codegenStateRef, modNameStr } nextId expression
           , rawGo ("switch uint32(_o.IntVal) { case " <> orderingLtHash <> ": return -1; case " <> orderingEqHash <> ": return 0; default: return 1 }")
           ] (TypeInterface "int")
       in Tuple (rC.stmts <> StmtLeaf (GoAssign cVar cmpVal) <> StmtLeaf (GoMutate "_" (GoVar cVar)))
-        (Tuple (GoCall (GoRaw { text: "slices.SortStableFunc", imports: [ "slices" ] }) [ GoVar bufVar, cmpClosure ]) (rC.nextId + 1))
+        (Tuple (GoCall (GoSelector (GoVar "gopurs_runtime") "StableSortSlice") [ GoVar bufVar, cmpClosure ]) (rC.nextId + 1))
     Tuple preCmp (Tuple sortStmt finalNid) = case ordKind of
       Just SortInt ->
         Tuple StmtEmpty (Tuple (GoRaw { text: "slices.Sort(" <> bufVar <> ")", imports: [ "slices" ] }) (rXs.nextId + 1))
       Just SortString ->
         Tuple StmtEmpty (Tuple (GoRaw { text: "slices.Sort(" <> bufVar <> ")", imports: [ "slices" ] }) (rXs.nextId + 1))
       Just SortFloat ->
-        -- Use SortStableFunc with NaN-safe ordering matching Data.Ord.ordNumber
+        -- Use StableSortSlice with NaN-safe ordering matching Data.Ord.ordNumber
         Tuple StmtEmpty
           (Tuple
-            (GoCall (GoRaw { text: "slices.SortStableFunc", imports: [ "slices" ] })
+            (GoCall (GoSelector (GoVar "gopurs_runtime") "StableSortSlice")
               [ GoVar bufVar
               , GoFuncBlock [ Tuple "_a" TypeFloat64, Tuple "_b" TypeFloat64 ]
                   [ rawGo "if _a < _b { return -1 }; if _a > _b { return 1 }; if _a == _b { return 0 }; if _a != _a && _b != _b { return 0 }; if _a != _a { return -1 }; return 1" ]
@@ -638,7 +638,7 @@ emitListSort translate context@{ codegenStateRef, modNameStr } nextId expression
                          ])
                     (TypeInterface "int")
                 in Tuple StmtEmpty
-                  (Tuple (GoCall (GoRaw { text: "slices.SortStableFunc", imports: [ "slices" ] }) [ GoVar bufVar, cmpClosure ]) rBody.nextId)
+                  (Tuple (GoCall (GoSelector (GoVar "gopurs_runtime") "StableSortSlice") [ GoVar bufVar, cmpClosure ]) rBody.nextId)
               _ -> fallbackCmp cmpArg
           _ -> fallbackCmp cmpArg
         Nothing -> Tuple StmtEmpty (Tuple (rawGo "") (rXs.nextId + 1))

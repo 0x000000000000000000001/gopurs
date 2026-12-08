@@ -20,6 +20,8 @@ import Gopurs.ArrayProducerFold as ArrayProducerFold
 import Gopurs.BindingExprs as BindingExprs
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ControlExprs as ControlExprs
+import Gopurs.DirectEffects as DirectEffects
+import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isPureConstantExpr, rawGo, sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated, referenceName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -40,7 +42,7 @@ import Gopurs.CpsDefunc as CpsDefunc
 import Gopurs.StringOps as StringOps
 import Gopurs.MapOps as MapOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
-import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Pair(..))
 
 type Worker =
@@ -61,12 +63,20 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
       Just signature -> signature.fArgs
       Nothing -> [])
     expectedBodyType = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
+    paramExprTypes = case extractExprFuncType (getExprType fn.val) of
+      Just sig -> Map.fromFoldable $ Array.mapMaybe
+        (\(Tuple argName exprTy) -> case exprTy of
+          Any -> Nothing
+          ty -> Just (Tuple argName ty))
+        (Array.zip fn.args sig.fArgs)
+      Nothing -> Map.empty
     loop = if isSelfRecursive then
       [ { ident: fn.ident, loopLabel: fn.ident, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
       else []
     workerContext = context
       { depth = 0
       , bound = bindParameters params Map.empty
+      , localExprTypes = paramExprTypes
       , tcoIdent = Just fn.ident
       , loopCtx = loop
       , options = { isTail: isSelfRecursive, inEffectBlock: false }
@@ -92,7 +102,11 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
             Just snoc -> Just snoc
             Nothing -> case MapOps.fromFoldableWithWorker workerContext localInsertWithOrd fn.ident params resultType fn.body of
               Just mapBuilt -> Just mapBuilt
-              Nothing -> StringOps.asciiCharPredWorker params resultType fn.val
+              Nothing -> case MapOps.findMinMaxWorker workerContext fn.ident params resultType of
+                Just minMax -> Just minMax
+                Nothing -> case MapOps.toUnfoldableWorker workerContext fn.ident params resultType of
+                  Just unf -> Just unf
+                  Nothing -> StringOps.asciiCharPredWorker params resultType fn.val
         result = case native of
           Just lowered -> lowered
           Nothing -> translate workerContext 0 fn.body
@@ -175,9 +189,75 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
           original = wrapBody false usesLoopParams guardedFalse
           declare name workerBody = GoFunctionDecl
             { name: generated modNameStr name, params: workerParams, result: resultType, body: workerBody }
-          workers = case hot of
-            Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
-            Nothing -> [ declare workerName original ]
+          mbDirectExec = do
+            directInfo <- Map.lookup fn.ident context.directEffects
+            let
+              execLoop = if isSelfRecursive then
+                [ { ident: fn.ident, loopLabel: fn.ident, loopParams: map fst (loopParameters params), goTypes: map snd params, extraMutates: [] } ]
+                else []
+              execCtx = context
+                { depth = 0
+                , bound = bindParameters params Map.empty
+                , localExprTypes = paramExprTypes
+                , tcoIdent = if isSelfRecursive then Just fn.ident else Nothing
+                , loopCtx = execLoop
+                , options = { isTail: isSelfRecursive, inEffectBlock: true }
+                , mbExpectedExprType = Nothing
+                , mbExpectedGoType = Just directInfo.fRet
+                }
+              runDirect ctx id expr =
+                if not ctx.options.inEffectBlock then translate ctx id expr
+                else case unwrapTcoExpr expr of
+                  EffectDefer inner ->
+                    runDirect ctx id inner
+                  Branch cases fb ->
+                    ControlExprs.branchWith translate
+                      (\bCtx bId bExpr -> runDirect (bCtx { options = { isTail: bCtx.options.isTail, inEffectBlock: true } }) bId bExpr)
+                      (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just directInfo.fRet })
+                      id cases fb
+                  Let mbIdent lvl rhs inner -> case unwrapTcoExpr inner of
+                    Local bodyIdent bodyLvl | bodyIdent == mbIdent && bodyLvl == lvl ->
+                      runDirect ctx id rhs
+                    _ -> BindingExprs.nonRecursive runDirect ctx id mbIdent lvl rhs inner
+                  LetRec lvl binds inner ->
+                    BindingExprs.recursive runDirect ctx id expr lvl binds inner
+                  _ ->
+                    ImmediateEffectBranches.executeInnerEffect translate ctx id expr
+              execRes = runDirect execCtx 0 fn.body
+              retExpr = coerceGoExpr codegenStateRef modNameStr execRes.expr execRes.exprType directInfo.fRet
+              rawExecStmts = flattenStmts execRes.stmts <> [ GoReturn retExpr ]
+              hasExecLoop = isSelfRecursive && SlabLoops.hasContinue fn.ident rawExecStmts
+              execBody =
+                if hasExecLoop then
+                  GoBlock [ GoFor fn.ident (iterationBindings params <> rawExecStmts) ]
+                else
+                  GoBlock (flattenTailReturn rawExecStmts)
+              execSym = generated modNameStr ("Exec_" <> modNameStr <> "_" <> fn.ident)
+              execDecl = GoFunctionDecl
+                { name: execSym
+                , params: if hasExecLoop then loopParameters params else params
+                , result: directInfo.fRet
+                , body: execBody
+                }
+              delegatedCall =
+                if DirectEffects.isBareEffectDefer fn.body && resultType == TypeValue && not (isJust hot) then
+                  let
+                    callExec = GoCall (GoRef (SymbolReference execSym)) (map (GoVar <<< fst) params)
+                    boxedExec = boxGoExpr codegenStateRef modNameStr callExec directInfo.fRet
+                    thunk = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                      [ GoFuncBlock [ Tuple "_" TypeValue ] [ GoReturn boxedExec ] TypeValue ]
+                  in Just (GoFunctionDecl { name: generated modNameStr workerName, params, result: resultType, body: GoBlock [ GoReturn thunk ] })
+                else Nothing
+            pure { execDecl, delegatedCall }
+          workers = case mbDirectExec of
+            Just { execDecl, delegatedCall: Just callDecl } -> [ execDecl, callDecl ]
+            Just { execDecl, delegatedCall: Nothing } ->
+              [ execDecl ] <> case hot of
+                Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
+                Nothing -> [ declare workerName original ]
+            Nothing -> case hot of
+              Just split -> split.extra <> [ declare split.coldName original, declare workerName split.fast ]
+              Nothing -> [ declare workerName original ]
         in
           unsafePerformEffect do
             Ref.modify_ (\state -> state { declarations = state.declarations <> workers }) codegenStateRef

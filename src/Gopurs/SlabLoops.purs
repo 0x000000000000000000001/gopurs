@@ -475,7 +475,14 @@ optimizeLoopsInExpr = case _ of
       case opt of
         GoBlock outerStmts -> GoBlock (map optimizeLoopsInEscapingClosures outerStmts)
         other -> optimizeLoopsInEscapingClosures other
-  GoBlock stmts -> GoBlock (map optimizeLoopsInExpr stmts)
+  GoBlock stmts ->
+    let
+      step = case _ of
+        s@(GoFor _ _) -> case optimizeLoopsInExpr s of
+          GoBlock inner -> inner
+          other -> [ other ]
+        other -> [ optimizeLoopsInExpr other ]
+    in GoBlock (Array.concatMap step stmts)
   GoIfElse c y n -> GoIfElse (optimizeLoopsInExpr c) (map optimizeLoopsInExpr y) (map optimizeLoopsInExpr n)
   GoForRange h inner -> GoForRange h (map optimizeLoopsInExpr inner)
   GoReturn e -> GoReturn (optimizeLoopsInExpr e)
@@ -1849,7 +1856,14 @@ pureRuntimeMethods = Set.fromFoldable
   , "RecordShape1", "RecordShape2", "RecordShape3", "RecordShape4", "RecordShape5"
   , "RecordFields2", "RecordIntFields2"
   , "CoerceToStruct", "BorrowIntArray", "BorrowStringArray", "BorrowFloatArray"
-  , "ArrayValues", "Array", "IntArray", "StringArray", "FloatArray"
+  , "ArrayValues", "Array", "IntArray", "StringArray", "FloatArray", "ArraySnocVal"
+  , "OrdMapLookupInt", "OrdMapLookupIntFast", "OrdMapLookupStr", "OrdMapLookupNum", "OrdMapLookupTupleIntInt", "OrdMapLookupTupleIntStr"
+  , "OrdMapMemberInt", "OrdMapMemberStr", "OrdMapMemberTupleIntInt", "OrdMapMemberTupleIntStr"
+  , "OrdMapSize", "OrdMapIsEmpty"
+  , "OrdMapInsertInt", "OrdMapInsertStr", "OrdMapInsertNum", "OrdMapInsertTupleIntInt"
+  , "OrdMapDeleteInt", "OrdMapDeleteStr", "OrdMapDeleteNum", "OrdMapDeleteTupleIntInt"
+  , "OrdMapFindMin", "OrdMapFindMax", "OrdMapFindMinInt", "OrdMapFindMaxInt"
+  , "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "Fail", "Box", "Unbox"
   ]
 
@@ -1859,16 +1873,18 @@ scalarResultPureRuntimeMethods = Set.fromFoldable
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"
   , "CharCode", "StringLengthCU", "StringIsASCII", "StringIsCachedASCII", "StringIsASCIISlow"
+  , "OrdMapMemberInt", "OrdMapMemberStr", "OrdMapMemberTupleIntInt", "OrdMapMemberTupleIntStr"
+  , "OrdMapSize", "OrdMapIsEmpty", "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "EqValue", "OrdCompareValue"
   ]
 
 pureGoBuiltins :: Set String
 pureGoBuiltins = Set.fromFoldable
-  [ "len", "cap", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune", "string", "new", "make" ]
+  [ "len", "cap", "min", "max", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune", "string", "new", "make" ]
 
 scalarResultGoBuiltins :: Set String
 scalarResultGoBuiltins = Set.fromFoldable
-  [ "len", "cap", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune" ]
+  [ "len", "cap", "min", "max", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune" ]
 
 collectLocalDecls :: Array (Tuple String GoType) -> GoExpr -> Set String
 collectLocalDecls params body =
@@ -1959,7 +1975,8 @@ isPureFunction pureFns fn =
       || String.stripPrefix (Pattern "__cu_") target /= Nothing
 
   isPureCallTarget locals = case _ of
-    GoRef (SymbolReference sym) -> Set.member sym.name pureFns
+    GoRef (SymbolReference sym) ->
+      Set.member sym.name pureFns || String.contains (Pattern "___const_adt_") sym.name
     GoVar v -> Set.member v pureGoBuiltins
     GoSelector (GoVar "gopurs_runtime") m -> Set.member m pureRuntimeMethods
     GoSelector obj m | m == "StrVal" || m == "FloatVal" -> go locals obj
@@ -2065,8 +2082,19 @@ isPureRawText locals rawText =
       || String.stripPrefix (Pattern "if __ascii_") t /= Nothing
       || String.stripPrefix (Pattern "__cu_") t /= Nothing then
       String.contains (Pattern "StringCharAtCU") t && not (hasForbiddenCall t)
+    else if (String.contains (Pattern "OrdMapLookup") t || String.contains (Pattern "OrdMapFindMin") t || String.contains (Pattern "OrdMapFindMax") t)
+      && not (hasForbiddenCall t) then
+      true
     else if String.stripPrefix (Pattern "gopurs_runtime.Fail[") t /= Nothing then
       not (String.contains (Pattern ";") t)
+    else if String.stripPrefix (Pattern "panic(\"") t /= Nothing && String.stripSuffix (Pattern "\")") t /= Nothing then
+      not (String.contains (Pattern ";") t)
+    else if String.stripPrefix (Pattern "case ") t /= Nothing && String.stripSuffix (Pattern ":") t /= Nothing then
+      not (String.contains (Pattern "(") t) && not (String.contains (Pattern ";") t)
+    else if case String.stripPrefix (Pattern "switch ") t >>= String.stripSuffix (Pattern " {") of
+      Just v -> isSimpleIdent (String.trim v) && Set.member (String.trim v) locals
+      Nothing -> false then
+      true
     else if String.stripPrefix (Pattern "(!") t /= Nothing && String.stripSuffix (Pattern ")") t /= Nothing then
       not (String.contains (Pattern "(") (String.drop 2 t))
     else if String.stripPrefix (Pattern "(*") t /= Nothing && String.stripSuffix (Pattern ")(nil)") t /= Nothing then

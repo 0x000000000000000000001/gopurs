@@ -11,6 +11,7 @@ import Data.Set as Set
 import Data.String.CodeUnits as CodeUnits
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (isClosureNode)
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (bindFieldFunctionParameters, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.GoAst (GoExpr(..), GoType(..), StructPointer)
@@ -19,10 +20,10 @@ import Gopurs.GoTypes (exprTypeToGenericGoType, exprTypeToGoType, instantiateGen
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Prop(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, Branch, CtorSaturated, Let, LetRec, Lit, Local, Typed, UncurriedApp))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, Branch, CtorSaturated, Let, LetRec, Lit, Local, PrimEffect, Typed, UncurriedApp, UncurriedEffectApp))
 
 annotated :: TranslateExpr -> ExprContext -> Int -> ExprType -> TcoExpr -> ExprResult
-annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId type_ expression =
+annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId rawType expression =
   let
     annotatedGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr type_
     expectedGoType = fromMaybe annotatedGoType mbExpectedGoType
@@ -69,6 +70,19 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           if preserveBoxedRecord || preserveNativeRecord || preserveNativeSum || preserveErasedNative then result
           else coerceResult context expression expectedGoType result
   where
+  -- Inside an immediate effect block, an effect annotation `Effect a` / `ST r a`
+  -- on an atomic primitive effect (`UncurriedEffectApp`/`PrimEffect`, e.g. STArray.peek)
+  -- describes the executed inner value `a`, not a boxed action thunk.
+  isAtomicEffect = case unwrapTcoExpr expression of
+    UncurriedEffectApp _ _ -> true
+    PrimEffect _ -> true
+    _ -> false
+
+  type_ =
+    if context.options.inEffectBlock && isAtomicEffect then
+      fromMaybe rawType (DirectEffects.effectInnerType rawType)
+    else rawType
+
   effectiveType = case mbExpectedExprType of
     Just existing | containsImpreciseType type_ && not (containsImpreciseType existing) -> existing
     _ -> type_

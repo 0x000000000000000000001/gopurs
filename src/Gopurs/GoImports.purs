@@ -6,7 +6,7 @@ import Data.Either (Either)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isAliasGetterExpr, isPureConstantExpr, isStatelessFuncExpr)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), isAliasGetterExpr, isPureTopLevelConstantExpr, isStatelessFuncExpr)
 import Gopurs.GoCode (referencedImports, BoundGoCode)
 import Gopurs.GoCode as GoCode
 import Gopurs.GoSymbol (RenderContext)
@@ -47,7 +47,7 @@ declImports :: GoDecl -> Imports -> Imports
 declImports decl imports = case decl of
   GoCachedValue binding ->
     let
-      needsSync = not (isPureConstantExpr binding.expression || (binding.goType == TypeValue && isStatelessFuncExpr binding.expression) || isAliasGetterExpr binding.identifier.name binding.expression)
+      needsSync = not (isPureTopLevelConstantExpr binding.expression || (binding.goType == TypeValue && isStatelessFuncExpr binding.expression) || isAliasGetterExpr binding.identifier.name binding.expression)
       withSync = if needsSync then add "sync" imports else imports
     in withSync # runtime # typeImports binding.goType # exprImports binding.expression
   GoStructDecl fields -> imports # fieldTypes fields.typeParams # fieldTypes fields.fields

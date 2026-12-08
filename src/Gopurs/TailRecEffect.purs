@@ -4,6 +4,8 @@ import Prelude
 
 import Control.Alternative (guard)
 import Data.Array as Array
+import Data.Foldable (foldl)
+import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.AdtExprs as AdtExprs
@@ -26,33 +28,57 @@ emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe
 emit translate context nextId fn args = do
   supplied <- recognize fn args
   pure case supplied of
-    [ dictionary, callback, seed ] | Just plan <- Step.recognize context callback ->
+    [ dictionary, callback, seed ] | Just plan <- Step.recognizeWithSeed context callback seed ->
       emitInline translate context nextId dictionary seed plan
     _ -> emitOpaque translate context nextId supplied
 
 emitInline :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Step.Plan -> ExprResult
 emitInline translate context@{ codegenStateRef, modNameStr } nextId dictionary seed plan =
   let
+    capFold = foldl
+      (\acc cap ->
+        let
+          r = translate (childContext context Nothing) acc.nextId cap.arg
+          coerced = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType cap.goType
+          capName = "tailRecEffect_cap_" <> show acc.nextId
+          typedExpr = case cap.goType, coerced of
+            TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ coerced ]
+            _, _ -> coerced
+          newLocalTys = case cap.exprType of
+            Any -> acc.localExprTypes
+            ty -> Map.insert cap.key ty acc.localExprTypes
+        in
+          { stmts: acc.stmts <> r.stmts <> StmtLeaf (GoAssign capName typedExpr) <> StmtLeaf (GoMutate "_" (GoVar capName))
+          , bound: Map.insert cap.key { name: capName, goType: cap.goType } acc.bound
+          , localExprTypes: newLocalTys
+          , nextId: r.nextId + 1
+          })
+      { stmts: StmtEmpty, bound: context.bound, localExprTypes: context.localExprTypes, nextId }
+      plan.captures
     captured = CallArguments.capture { prefix: "tailRecEffect_arg_", markUsed: true }
       (\index currentId arg ->
         let
           result = translate (childContext context Nothing) currentId arg
           target = if index == 0 then TypeValue else plan.stateType
         in result { expr = coerceGoExpr codegenStateRef modNameStr result.expr result.exprType target, exprType = target })
-      nextId [ dictionary, seed ]
+      capFold.nextId [ dictionary, seed ]
+    loopContext = context
+      { bound = capFold.bound
+      , localExprTypes = capFold.localExprTypes
+      }
     stateName = "tailRecEffect_state_" <> show captured.nextId
     loopName = "tailRecEffect_loop_" <> show captured.nextId
-    fastST = Step.emitFastSTLoop translate context captured.nextId stateName plan
+    fastST = Step.emitFastSTLoop translate loopContext captured.nextId stateName plan
     bodyStartId = case fastST of
       Just f -> f.nextId
       Nothing -> captured.nextId
     fastStmts = case fastST of
       Just f -> f.statements
       Nothing -> []
-    body = Step.emit translate context bodyStartId stateName loopName plan
+    body = Step.emit translate loopContext bodyStartId stateName loopName plan
     initial = fromMaybe (rawGo "nil") (Array.index captured.exprs 1)
   in
-    { stmts: captured.stmts
+    { stmts: capFold.stmts <> captured.stmts
     , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
         [ GoFuncBlock [ Tuple "_" TypeValue ]
             ([ GoAssign stateName initial ] <> fastStmts <> [ GoFor loopName body.statements ]) TypeValue ]

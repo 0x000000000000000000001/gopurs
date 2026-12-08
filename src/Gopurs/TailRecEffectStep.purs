@@ -1,4 +1,4 @@
-module Gopurs.TailRecEffectStep (Plan, StepPlan, recognize, emit, emitFastSTLoop) where
+module Gopurs.TailRecEffectStep (Capture, Plan, StepPlan, recognize, recognizeWithSeed, emit, emitFastSTLoop) where
 
 import Prelude
 
@@ -7,27 +7,43 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, foldl)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, unwrapTcoExpr)
+import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.DirectEffects as DirectEffects
+import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.FoldableOps as FoldableOps
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoTypes (exprTypeToGoType)
+import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.IndexedAddLanes as IndexedAddLanes
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
 
 -- A syntactic lambda is an inert value. All of its terminal action paths must
 -- expose the canonical Step constructor before any translation is attempted.
 -- Opaque callbacks and opaque action results retain the ordinary runtime path.
-type Plan = { parameter :: String, paramLevel :: Level, stateType :: GoType, body :: StepPlan }
+type Capture =
+  { key :: String
+  , exprType :: ExprType
+  , goType :: GoType
+  , arg :: TcoExpr
+  }
+
+type Plan =
+  { captures :: Array Capture
+  , parameter :: String
+  , paramLevel :: Level
+  , stateExprType :: ExprType
+  , stateType :: GoType
+  , body :: StepPlan
+  }
 
 data StepPlan
   = Loop TcoExpr
@@ -38,32 +54,117 @@ data StepPlan
   | Failure String
 
 recognize :: ExprContext -> TcoExpr -> Maybe Plan
-recognize { metadata, modNameStr } callback = case unwrapTcoExpr callback of
-  Abs args body -> do
-    Tuple ident level <- case NEA.toArray args of
-      [ parameter ] -> Just parameter
-      _ -> Nothing
-    plan <- analyze true body
-    functionType <- extractFuncType callback
-    state <- Array.head functionType.fArgs
-    let stateType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr state
-    pure { parameter: localId ident level, paramLevel: level, stateType, body: plan }
-  _ -> Nothing
+recognize context callback = recognizeImpl context callback Nothing
+
+recognizeWithSeed :: ExprContext -> TcoExpr -> TcoExpr -> Maybe Plan
+recognizeWithSeed context callback seed = recognizeImpl context callback (Just seed)
+
+recognizeImpl :: ExprContext -> TcoExpr -> Maybe TcoExpr -> Maybe Plan
+recognizeImpl context@{ metadata, modNameStr } callback mbSeed =
+  let
+    toGo = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    safeGo ty =
+      let gt = toGo ty
+      in if DirectEffects.isConcreteDirectType gt then gt else TypeValue
+    onlyCurried expr = case unwrapTcoExpr expr of
+      App fn _ -> onlyCurried fn
+      TypeApp fn _ -> onlyCurried fn
+      Abs _ _ -> true
+      _ -> false
+    resolveArgExprType arg = case getExprType arg of
+      Any -> case unwrapTcoExpr arg of
+        Local aId aLvl -> fromMaybe Any (Map.lookup (localId aId aLvl) context.localExprTypes)
+        _ -> Any
+      ty -> ty
+    resolveSeedType = maybe Any resolveArgExprType mbSeed
+  in case unwrapTcoExpr callback of
+    Abs args body -> do
+      Tuple ident level <- case NEA.toArray args of
+        [ parameter ] -> Just parameter
+        _ -> Nothing
+      plan <- analyze true body
+      let
+        state = case extractFuncType callback >>= (\sig -> Array.head sig.fArgs) of
+          Just ty | ty /= Any -> ty
+          _ -> resolveSeedType
+        stateType = safeGo state
+      pure { captures: [], parameter: localId ident level, paramLevel: level, stateExprType: state, stateType, body: plan }
+    App _ _ | onlyCurried callback -> do
+      let Tuple fn spine = collectGoSpine callback
+          suppliedArgs = getGoSpineArgs spine
+      Tuple params body <- case unwrapTcoExpr fn of
+        Abs ps b ->
+          let g = collectCurriedAbs ps b
+          in Just (Tuple (NEA.toArray g.args) g.body)
+        _ -> Nothing
+      guard (Array.length params == Array.length suppliedArgs + 1)
+      plan <- analyze true body
+      let
+        capCount = Array.length suppliedArgs
+        mbFnType = extractFuncType fn
+        mbCbType = extractFuncType callback
+        stateExprType = case mbCbType >>= (\sig -> Array.head sig.fArgs) of
+          Just ty | ty /= Any -> ty
+          _ -> case mbFnType >>= (\sig -> Array.index sig.fArgs capCount) of
+            Just ty | ty /= Any -> ty
+            _ -> resolveSeedType
+      Tuple stateIdent stateLevel <- Array.index params capCount
+      let
+        captures = Array.mapWithIndex
+          (\idx arg ->
+            let
+              Tuple pIdent pLvl = fromMaybe (Tuple Nothing (Level 0)) (Array.index params idx)
+              exprType = case mbFnType >>= (\sig -> Array.index sig.fArgs idx) of
+                Just ty | ty /= Any -> ty
+                _ -> resolveArgExprType arg
+            in { key: localId pIdent pLvl, exprType, goType: safeGo exprType, arg })
+          suppliedArgs
+      pure
+        { captures
+        , parameter: localId stateIdent stateLevel
+        , paramLevel: stateLevel
+        , stateExprType
+        , stateType: safeGo stateExprType
+        , body: plan
+        }
+    _ -> Nothing
 
 analyze :: Boolean -> TcoExpr -> Maybe StepPlan
-analyze action expression = analyzeAt 0 action expression
+analyze action expression = analyzeAt 0 Map.empty action expression
 
-analyzeAt :: Int -> Boolean -> TcoExpr -> Maybe StepPlan
-analyzeAt depth action expression = case unwrapTcoExpr expression of
+analyzeAt :: Int -> Map.Map Level (Tuple String TcoExpr) -> Boolean -> TcoExpr -> Maybe StepPlan
+analyzeAt depth stepEnv isAction expression = case unwrapTcoExpr expression of
   Branch branches fallback -> Branches
-    <$> traverse (\(Pair condition body) -> Tuple condition <$> analyzeAt depth action body) (NEA.toArray branches)
-    <*> analyzeAt depth action fallback
-  Let ident level binding body -> BindValue ident level binding <$> analyzeAt depth action body
-  EffectDefer body | action -> analyzeAt depth true body
-  EffectPure result | action -> analyzeAt depth false result
-  EffectBind ident level binding body | action -> BindAction ident level binding <$> analyzeAt depth true body
-  App _ _ | action -> analyzeMapStep depth expression
-  CtorSaturated (Qualified owner _) _ _ (Ident name) fields | not action -> do
+    <$> traverse (\(Pair condition body) -> Tuple condition <$> analyzeAt depth stepEnv isAction body) (NEA.toArray branches)
+    <*> analyzeAt depth stepEnv isAction fallback
+  Let ident level binding body -> case unwrapTcoExpr body of
+    EffectBind resIdent resLevel effExpr rest
+      | isAction
+      , isLocalRef ident level effExpr
+      , not (DirectEffects.usesLocal ident level rest) ->
+          BindAction resIdent resLevel binding <$> analyzeAt depth stepEnv true rest
+    _ -> case matchStepCtor binding of
+      Just (Tuple ctor val)
+        | isTerminalLocalRef isAction level body ->
+            Just (if ctor == "Loop" then Loop val else Done val)
+        | onlyTerminalStepUses isAction level body ->
+            let
+              synthIdent = Just (Ident "tailRecStepVal")
+              synthLevel = Level (910000 + depth)
+              TcoExpr ann _ = binding
+              synthRef = TcoExpr ann (Local synthIdent synthLevel)
+            in BindValue synthIdent synthLevel val
+              <$> analyzeAt (depth + 1) (Map.insert level (Tuple ctor synthRef) stepEnv) isAction body
+      _ -> BindValue ident level binding <$> analyzeAt depth stepEnv isAction body
+  EffectDefer body | isAction -> analyzeAt depth stepEnv true body
+  EffectPure result | isAction -> analyzeAt depth stepEnv false result
+  EffectBind ident level binding body | isAction -> BindAction ident level binding <$> analyzeAt depth stepEnv true body
+  App _ _ | isAction -> analyzeMapStep depth stepEnv expression
+  Local _ lvl | not isAction -> case Map.lookup lvl stepEnv of
+    Just (Tuple "Loop" val) -> Just (Loop val)
+    Just (Tuple "Done" val) -> Just (Done val)
+    _ -> Nothing
+  CtorSaturated (Qualified owner _) _ _ (Ident name) fields | not isAction -> do
     guard (owner == Just (ModuleName "Control.Monad.Rec.Class"))
     value <- case fields of
       [ Tuple _ value ] -> Just value
@@ -74,11 +175,39 @@ analyzeAt depth action expression = case unwrapTcoExpr expression of
       _ -> Nothing
   Fail message -> Just (Failure message)
   _ -> Nothing
+  where
+  isLocalRef ident lvl e = case unwrapTcoExpr e of
+    Local i l -> i == ident && l == lvl
+    _ -> false
+  matchStepCtor e = case unwrapTcoExpr e of
+    CtorSaturated (Qualified (Just (ModuleName "Control.Monad.Rec.Class")) _) _ _ (Ident name) [ Tuple _ val ]
+      | name == "Loop" || name == "Done" -> Just (Tuple name val)
+    _ -> Nothing
+  isTerminalLocalRef act target e = case unwrapTcoExpr e of
+    EffectDefer inner | act -> isTerminalLocalRef true target inner
+    EffectPure inner | act -> isTerminalLocalRef false target inner
+    Local _ lvl | not act -> lvl == target
+    _ -> false
+  absentLvl target (TcoExpr _ syn) = case syn of
+    Local _ lvl -> lvl /= target
+    _ -> all (absentLvl target) syn
+  onlyTerminalStepUses act target e = case unwrapTcoExpr e of
+    Branch branches fallback ->
+      all (\(Pair c b) -> absentLvl target c && onlyTerminalStepUses act target b) branches
+        && onlyTerminalStepUses act target fallback
+    Let _ lvl bnd rest ->
+      absentLvl target bnd && (lvl == target || onlyTerminalStepUses act target rest)
+    EffectDefer inner | act -> onlyTerminalStepUses true target inner
+    EffectPure inner | act -> onlyTerminalStepUses false target inner
+    EffectBind _ lvl bnd rest | act ->
+      absentLvl target bnd && (lvl == target || onlyTerminalStepUses true target rest)
+    Local _ lvl | not act -> lvl == target
+    _ -> absentLvl target e
 
 -- Recognize `Done <$> eff` / `Loop <$> eff` (lowered by PBO as `liftA1 applicativeEffect Done eff`
 -- or `map functorEffect Done eff` or `mapEffect Done eff`) as `BindAction v eff (Done/Loop v)`.
-analyzeMapStep :: Int -> TcoExpr -> Maybe StepPlan
-analyzeMapStep depth expression = do
+analyzeMapStep :: Int -> Map.Map Level (Tuple String TcoExpr) -> TcoExpr -> Maybe StepPlan
+analyzeMapStep depth stepEnv expression = do
   let Tuple fn spine = collectGoSpine expression
   let args = getGoSpineArgs spine
   Tuple mapper innerAction <- case qualifiedTarget fn, args of
@@ -104,7 +233,7 @@ analyzeMapStep depth expression = do
     Just "Loop" -> Just (BindAction synthIdent synthLevel innerAction (Loop synthRef))
     _ -> case unwrapTcoExpr mapper of
       Abs params body -> case NEA.toArray params of
-        [ Tuple pIdent pLevel ] -> BindAction pIdent pLevel innerAction <$> analyzeAt (depth + 1) false body
+        [ Tuple pIdent pLevel ] -> BindAction pIdent pLevel innerAction <$> analyzeAt (depth + 1) stepEnv false body
         _ -> Nothing
       _ -> Nothing
   where
@@ -175,15 +304,32 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
               , nextId: nextId + 1
               }
             Nothing ->
-              let actionResult = translate ((childContext context Nothing) { options = { isTail: false, inEffectBlock: true } }) (nextId + 1) expr
-              in case unwrapTcoExpr expr of
-                UncurriedEffectApp _ _ -> actionResult
-                PrimEffect _ -> actionResult
-                _ -> actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
+              let
+                actionCtx = (childContext context Nothing) { options = { isTail: false, inEffectBlock: true } }
+              in case ImmediateEffectBranches.emit translate actionCtx (nextId + 1) expr of
+                Just immBranch -> immBranch
+                Nothing ->
+                  let
+                    known = isEffectNode expr
+                    effCtx = if known then actionCtx else actionCtx { options = { isTail: false, inEffectBlock: false } }
+                    actionResult = translate effCtx (nextId + 1) expr
+                  in if known then actionResult
+                     else actionResult { expr = executeIfOpaque expr (boxGoExpr codegenStateRef modNameStr actionResult.expr actionResult.exprType), exprType = TypeValue }
       result = if action then runAction value else translate (childContext context Nothing) (nextId + 1) value
-      name = localId ident level <> "_" <> show nextId
-      bound = Map.insert (localId ident level) { name, goType: result.exprType } context.bound
-      rest = emitPlan translate (context { bound = bound }) result.nextId stateName loopName stateType body
+      origKey = localId ident level
+      name = origKey <> "_" <> show nextId
+      bound = Map.insert origKey { name, goType: result.exprType } context.bound
+      newLocalExprTypes =
+        let
+          mbTy =
+            if action then DirectEffects.effectInnerType (getExprType value)
+            else case getExprType value of
+              Any -> Nothing
+              ty -> Just ty
+        in case mbTy of
+          Just ty -> Map.insert origKey ty context.localExprTypes
+          Nothing -> context.localExprTypes
+      rest = emitPlan translate (context { bound = bound, localExprTypes = newLocalExprTypes }) result.nextId stateName loopName stateType body
     in { statements: flattenStmts result.stmts <> [ GoAssign name result.expr ] <> rest.statements, nextId: rest.nextId }
 
 -- Hoisted counted int32 loops for TailRecEffect over loop-invariant STArray

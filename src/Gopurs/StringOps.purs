@@ -47,23 +47,27 @@ emit translate context nextId _expression fn args =
           Just r -> Just r
           Nothing -> case emitTakeCU translate context nextId fn args of
             Just r -> Just r
-            Nothing -> case emitTakeCP translate context nextId fn args of
+            Nothing -> case emitSliceCU translate context nextId fn args of
               Just r -> Just r
-              Nothing -> case emitCharAt translate context nextId fn args of
+              Nothing -> case emitSingletonCU translate context nextId fn args of
                 Just r -> Just r
-                Nothing -> case emitUncons translate context nextId fn args of
+                Nothing -> case emitTakeCP translate context nextId fn args of
                   Just r -> Just r
-                  Nothing -> case emitCountPrefix translate context nextId fn args of
+                  Nothing -> case emitCharAt translate context nextId fn args of
                     Just r -> Just r
-                    Nothing -> case emitRegexMatchWhole translate context nextId fn args of
+                    Nothing -> case emitUncons translate context nextId fn args of
                       Just r -> Just r
-                      Nothing -> case emitRegexReplace translate context nextId fn args of
+                      Nothing -> case emitCountPrefix translate context nextId fn args of
                         Just r -> Just r
-                        Nothing -> case emitRegexReplaceBy translate context nextId fn args of
+                        Nothing -> case emitRegexMatchWhole translate context nextId fn args of
                           Just r -> Just r
-                          Nothing -> case emitRegexTest translate context nextId fn args of
+                          Nothing -> case emitRegexReplace translate context nextId fn args of
                             Just r -> Just r
-                            Nothing -> emitLength translate context nextId fn args
+                            Nothing -> case emitRegexReplaceBy translate context nextId fn args of
+                              Just r -> Just r
+                              Nothing -> case emitRegexTest translate context nextId fn args of
+                                Just r -> Just r
+                                Nothing -> emitLength translate context nextId fn args
 
 emitSplitLength :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
 emitSplitLength translate context@{ codegenStateRef, modNameStr } nextId expr = do
@@ -733,6 +737,42 @@ emitTakeCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     , expr: call
     , exprType: TypeString
     , nextId: rs.nextId
+    }
+
+emitSliceCU :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSliceCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.CodeUnits" "slice" fn)
+  { startArg, endArg, sArg } <- case args of
+    [ a, b, s ] -> Just { startArg: a, endArg: b, sArg: s }
+    _ -> Nothing
+  let
+    ra = translate (childContext context (Just Int)) nextId startArg
+    rb = translate (childContext context (Just Int)) ra.nextId endArg
+    rs = translate (childContext context (Just String)) rb.nextId sArg
+    aInt = coerceGoExpr codegenStateRef modNameStr ra.expr ra.exprType TypeInt64
+    bInt = coerceGoExpr codegenStateRef modNameStr rb.expr rb.exprType TypeInt64
+    sStr = coerceGoExpr codegenStateRef modNameStr rs.expr rs.exprType TypeString
+  pure
+    { stmts: ra.stmts <> rb.stmts <> rs.stmts
+    , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "StringSliceCU") [ aInt, bInt, sStr ]
+    , exprType: TypeString
+    , nextId: rs.nextId
+    }
+
+emitSingletonCU :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSingletonCU translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  guard (named "Data.String.CodeUnits" "singleton" fn)
+  cArg <- case args of
+    [ c ] -> Just c
+    _ -> Nothing
+  let
+    rc = translate (childContext context (Just String)) nextId cArg
+    cStr = coerceGoExpr codegenStateRef modNameStr rc.expr rc.exprType TypeString
+  pure
+    { stmts: rc.stmts
+    , expr: cStr
+    , exprType: TypeString
+    , nextId: rc.nextId
     }
 
 -- ---- 3. Data.String.CodeUnits.charAt / _charAt ----

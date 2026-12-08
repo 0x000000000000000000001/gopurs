@@ -277,9 +277,9 @@ getStructName modNameStr mbMod ctorName =
   in
     (constructorNames modNamePart ctorName).baseStructName
 
--- Pure constant expressions have no side effects, no cross-module ordering
--- dependencies, and cannot panic. They can initialize a package-level var
--- eagerly instead of guarding every read with sync.Once.
+-- Pure constant expressions have no side effects, no free local variables,
+-- no cross-module ordering dependencies, and cannot panic. Safe to evaluate
+-- or hoist out of any function body.
 isPureConstantExpr :: GoExpr -> Boolean
 isPureConstantExpr = case _ of
   GoInt _ -> true
@@ -300,19 +300,48 @@ isPureConstantExpr = case _ of
     "InternRecordKeys3", xs -> Array.all isPureConstantExpr xs
     "InternRecordKeys4", xs -> Array.all isPureConstantExpr xs
     "InternRecordKeys5", xs -> Array.all isPureConstantExpr xs
+    _, [ GoRef (SymbolReference _) ] | isRuntimeFuncName fn -> true
     _, _ -> false
   GoCall (GoSelector (GoVar "math") fn) args -> case fn, args of
     "NaN", [] -> true
     "Inf", [ a ] -> isPureConstantExpr a
     _, _ -> false
+  GoBoxStructPointer _ inner -> isPureConstantExpr inner
+  GoConstructor "" _ _ args -> Array.all isPureConstantExpr args
   _ -> false
-  where
-  isNumericLiteral text =
-    let len = String.length text
-    in len > 0 && Array.all (\c -> (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 43 || c == 101 || c == 69)
-      (map fromEnum (CodePoints.toCodePointArray text)) && case Array.head (map fromEnum (CodePoints.toCodePointArray text)) of
-        Just first -> (first >= 48 && first <= 57) || first == 45
-        Nothing -> false
+
+-- Top-level GoCachedValue expressions have no enclosing local scope, so
+-- embedded stateless function literals (e.g. from ClosedAdtHoist inlining
+-- same-module stateless `.rodata` getters) can initialize an eager package
+-- `var` without sync.Once.
+isPureTopLevelConstantExpr :: GoExpr -> Boolean
+isPureTopLevelConstantExpr = case _ of
+  e | isStatelessFuncExpr e -> true
+  GoBoxStructPointer _ inner -> isPureTopLevelConstantExpr inner
+  GoConstructor "" _ _ args -> Array.all isPureTopLevelConstantExpr args
+  e -> isPureConstantExpr e
+
+isNumericLiteral :: String -> Boolean
+isNumericLiteral text =
+  let len = String.length text
+  in len > 0 && Array.all (\c -> (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 43 || c == 101 || c == 69)
+    (map fromEnum (CodePoints.toCodePointArray text)) && case Array.head (map fromEnum (CodePoints.toCodePointArray text)) of
+      Just first -> (first >= 48 && first <= 57) || first == 45
+      Nothing -> false
+
+isRuntimeFuncName :: String -> Boolean
+isRuntimeFuncName = case _ of
+  "Func" -> true
+  "Func2" -> true
+  "Func3" -> true
+  "Func4" -> true
+  "Func5" -> true
+  "Func6" -> true
+  "Func7" -> true
+  "Func8" -> true
+  "Func9" -> true
+  "Func10" -> true
+  _ -> false
 
 -- Top-level stateless gopurs_runtime.Func..Func10 expressions wrap a package-level
 -- function or non-capturing function literal stored in static .rodata. They
@@ -324,18 +353,6 @@ isStatelessFuncExpr = case _ of
   GoCall (GoVar name) [ arg ] | isQualifiedRuntimeFuncName name -> isStaticFuncArg arg
   _ -> false
   where
-  isRuntimeFuncName = case _ of
-    "Func" -> true
-    "Func2" -> true
-    "Func3" -> true
-    "Func4" -> true
-    "Func5" -> true
-    "Func6" -> true
-    "Func7" -> true
-    "Func8" -> true
-    "Func9" -> true
-    "Func10" -> true
-    _ -> false
   isQualifiedRuntimeFuncName name = case String.stripPrefix (Pattern "gopurs_runtime.") name of
     Just rest -> isRuntimeFuncName rest
     Nothing -> false

@@ -21,6 +21,7 @@ import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.ArrayTraverseState as ArrayTraverseState
 import Gopurs.ControlExprs as ControlExprs
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.EffectExprs as EffectExprs
 import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
 import Gopurs.ExprContext (ModuleFunctions, TranslateExpr, wrapInStmts)
@@ -278,13 +279,43 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         Nothing -> Nothing
       )
       (Array.concatMap _.bindings groups)
+    moduleDirectEffects = Map.fromFoldable $ Array.concatMap
+      (\group ->
+        if group.recursive && Array.length group.bindings >= 2 then []
+        else Array.mapMaybe
+          (\(Tuple (Ident name) val) ->
+            let
+              ident = sanitizeName name
+              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbs
+            in case extractor val, Map.lookup ident moduleFunctions, extractFuncType val of
+              Just { args, body }, Just info, Just { fArgs, fRet }
+                | Array.length args >= 1
+                , info.arity == Array.length args
+                , Array.length args == Array.length fArgs
+                , Array.all DirectEffects.isConcreteDirectType info.fArgs
+                , group.recursive || (DirectEffects.isSTType fRet && DirectEffects.isDirectSTHelperBody body) ->
+                  case DirectEffects.directEffectReturnType metadata modNameStr fRet of
+                    Just directRet ->
+                      let
+                        execName = "Exec_" <> modNameStr <> "_" <> ident
+                        inlineBody =
+                          if not group.recursive && DirectEffects.isSmallLeafEffectBody body then
+                            Just { params: args, paramTypes: fArgs, body }
+                          else Nothing
+                      in Just (Tuple ident { reference: SymbolReference (generated modNameStr execName), fArgs: info.fArgs, fRet: directRet, arity: info.arity, inlineBody })
+                    Nothing -> Nothing
+              _, _, _ -> Nothing
+          )
+          group.bindings
+      )
+      groups
   in
   Array.concatMap
     ( \group ->
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =

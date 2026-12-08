@@ -24,6 +24,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.CodegenState (FunctionInfo)
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
@@ -125,7 +126,12 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
                     SymbolReference _ ->
                       Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: binding.name } })
                     _ -> Nothing
-                  Nothing -> Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
+                  Nothing -> case Map.lookup binding.name context.directEffects of
+                    Just info -> case info.reference of
+                      SymbolReference _ ->
+                        Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: binding.name } })
+                      _ -> Nothing
+                    Nothing -> Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
     in
       case foldl classify (Just { usedLifted: [], usedHoisted: [], rawCaptureKeys: [] }) free of
         Nothing -> Nothing
@@ -177,6 +183,7 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
                   , moduleFunctions = globalOnlyFunctions
                   , liftedLocals = remappedLifted
                   , inlineLoops = Map.empty
+                  , directEffects = DirectEffects.hoistDirectEffects context.directEffects
                   , tcoIdent = Nothing
                   , loopCtx = []
                   , recVars = []

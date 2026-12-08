@@ -15,6 +15,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.CallArguments (applyBoxed)
 import Gopurs.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -466,7 +467,7 @@ tryEmitStep translate context@{ codegenStateRef, modNameStr } nextId body = do
     stepBound = case mbArgVar of
       Just av -> Map.insert av.key { name: "_lazyArg", goType: TypeInt64 } stepBound0
       Nothing -> stepBound0
-    stepCtx = childContext (context { bound = stepBound, liftedLocals = Map.empty, inlineLoops = Map.empty, recVars = [] }) Nothing
+    stepCtx = childContext (context { bound = stepBound, liftedLocals = Map.empty, inlineLoops = Map.empty, directEffects = DirectEffects.hoistDirectEffects context.directEffects, recVars = [] }) Nothing
     rStep = translate stepCtx nextId substBody
     rBox = boxGoExpr codegenStateRef modNameStr rStep.expr rStep.exprType
     argExpr = case mbArgVar of

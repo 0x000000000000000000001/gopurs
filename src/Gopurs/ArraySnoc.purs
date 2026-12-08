@@ -33,38 +33,67 @@ worker moduleName name params resultType body = do
   let
     sourceExpr = GoVar source
     length = GoCall (GoVar "len") [ sourceExpr ]
-    output = "snoc_output"
+    output = if source == "snoc_output" || element == "snoc_output" then "snoc_output_1" else "snoc_output"
     statements =
-      [ GoAssign output (GoCall (GoVar "make")
-          [ rawGo ("[]" <> goTypeToStr elementType), GoBinOp "+" length (GoInt 1) ])
-      , GoCall (GoVar "copy") [ GoVar output, sourceExpr ]
-      , GoMutate (output <> "[len(" <> source <> ")]") (GoVar element)
-      ]
+      StmtAppend
+        (StmtLeaf (GoAssign output (GoCall (GoVar "make")
+          [ rawGo ("[]" <> goTypeToStr elementType), GoBinOp "+" length (GoInt 1) ])))
+        (StmtAppend
+          (StmtLeaf (GoCall (GoVar "copy") [ GoVar output, sourceExpr ]))
+          (StmtLeaf (GoMutate (output <> "[len(" <> source <> ")]") (GoVar element))))
   -- Always allocate fresh storage, even if the input slice has spare capacity.
   -- copy retains element references; there is no deep boxing or reconstruction.
-  pure { stmts: StmtEmpty, expr: GoCall (GoFuncLit [] statements (GoVar output) resultType) []
-    , exprType: resultType, nextId: 0 }
+  pure { stmts: statements, expr: GoVar output, exprType: resultType, nextId: 0 }
 
 canonicalBody :: String -> String -> TcoExpr -> Boolean
 canonicalBody source element body = case curriedArguments "Control.Monad.ST.Internal" "run" body of
-  Just [ effect ] -> case unwrapTcoExpr effect of
-    Syn.Let pushIdent pushLevel pushValue afterPush ->
-      case curriedArguments "Data.Array.ST" "push" pushValue, unwrapTcoExpr afterPush of
-        Just [ item ], Syn.EffectBind arrayIdent arrayLevel thaw afterThaw
-          | local element item && effectArgument "thawImpl" source thaw ->
-          let
-            pushName = localId pushIdent pushLevel
-            arrayName = localId arrayIdent arrayLevel
-          in case unwrapTcoExpr afterThaw of
-            Syn.EffectBind unusedIdent unusedLevel push freeze ->
-              let names = [ source, element, pushName, arrayName, localId unusedIdent unusedLevel ]
-              in Array.length (Array.nub names) == 5
-                && localApplication pushName arrayName push
-                && effectArgument "unsafeFreezeImpl" arrayName freeze
-            _ -> false
-        _, _ -> false
-    _ -> false
+  Just [ rawEffect ] ->
+    let
+      effect = case unwrapTcoExpr rawEffect of
+        Syn.EffectDefer inner -> inner
+        _ -> rawEffect
+    in case unwrapTcoExpr effect of
+      Syn.Let pushIdent pushLevel pushValue afterPush ->
+        case curriedArguments "Data.Array.ST" "push" pushValue, unwrapTcoExpr afterPush of
+          Just [ item ], Syn.EffectBind arrayIdent arrayLevel thaw afterThaw
+            | local element item && effectArgument "thawImpl" source thaw ->
+            let
+              pushName = localId pushIdent pushLevel
+              arrayName = localId arrayIdent arrayLevel
+            in case unwrapTcoExpr afterThaw of
+              Syn.EffectBind unusedIdent unusedLevel push freeze ->
+                let names = [ source, element, pushName, arrayName, localId unusedIdent unusedLevel ]
+                in Array.length (Array.nub names) == 5
+                  && localApplication pushName arrayName push
+                  && effectArgument "unsafeFreezeImpl" arrayName freeze
+              _ -> false
+          _, _ -> false
+      Syn.EffectBind arrayIdent arrayLevel thaw afterThaw
+        | effectArgument "thawImpl" source thaw ->
+        let
+          arrayName = localId arrayIdent arrayLevel
+        in case unwrapTcoExpr afterThaw of
+          Syn.EffectBind unusedIdent unusedLevel push freeze ->
+            let names = [ source, element, arrayName, localId unusedIdent unusedLevel ]
+            in Array.length (Array.nub names) == 4
+              && directPush element arrayName push
+              && effectArgument "unsafeFreezeImpl" arrayName freeze
+          _ -> false
+      _ -> false
   _ -> false
+
+directPush :: String -> String -> TcoExpr -> Boolean
+directPush element arrayName expr = case unwrapTcoExpr expr of
+  Syn.UncurriedEffectApp target [ valArg, arrArg ] -> case qualifiedTarget target of
+    Just resolved ->
+      resolved.mbMod == Just (ModuleName "Data.Array.ST")
+        && resolved.name == "pushImpl"
+        && local element valArg
+        && local arrayName arrArg
+    _ -> false
+  _ -> case curriedArguments "Data.Array.ST" "push" expr of
+    Just [ valArg, arrArg ] -> local element valArg && local arrayName arrArg
+    _ -> false
 
 curriedArguments :: String -> String -> TcoExpr -> Maybe (Array TcoExpr)
 curriedArguments moduleName name expr = do

@@ -10,7 +10,7 @@ module Gopurs.EffectExprs
 import Prelude
 import Control.Alternative (guard)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), isJust)
 import Data.Tuple (Tuple(..))
 import Gopurs.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), flattenStmts)
@@ -51,13 +51,23 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
     Tuple wasStripped realBinding = stripEffectDefer binding
     originalName = localId mbIdent lvl
     name = originalName <> "_" <> show nextId
-    newBound = Map.insert originalName { name, goType: TypeValue } bound
     bindingContext = context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: true }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }
     executedBinding = if wasStripped then Nothing else ImmediateEffectBranches.emit translate bindingContext (nextId + 1) realBinding
+    isDirectBinding = isJust executedBinding || isEffectNode realBinding || wasStripped
     resBinding = case executedBinding of
       Just result -> result
-      Nothing -> translate bindingContext (nextId + 1) realBinding
-    bodyContext = context { depth = (depth + 1), bound = newBound, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
+      Nothing ->
+        let effBindCtx = if isDirectBinding then bindingContext else bindingContext { options = { isTail: false, inEffectBlock: false } }
+        in translate effBindCtx (nextId + 1) realBinding
+    bindingGoType = if isDirectBinding then resBinding.exprType else TypeValue
+    typedBindingExpr = case bindingGoType, resBinding.expr of
+      TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resBinding.expr ]
+      _, _ -> resBinding.expr
+    newBound = Map.insert originalName { name, goType: bindingGoType } bound
+    newLocalExprTypes = case effectInnerType (getExprType realBinding) of
+      Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+      Nothing -> context.localExprTypes
+    bodyContext = context { depth = (depth + 1), bound = newBound, localExprTypes = newLocalExprTypes, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
     executedBody = ImmediateEffectBranches.emit translate bodyContext resBinding.nextId body
     opaqueBody = case executedBody of
       Just _ -> false
@@ -65,11 +75,11 @@ ordinaryBind translate context@{ codegenStateRef, depth, modNameStr, bound, opti
     resBody = case executedBody of
       Just result -> result
       Nothing ->
-        let effectiveBodyCtx = if opaqueBody then bodyContext { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyContext
+        let effectiveBodyCtx = if opaqueBody then bodyContext { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyContext
         in translate effectiveBodyCtx resBinding.nextId body
-    bindingExpr = case executedBinding of
-      Just _ -> boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType
-      Nothing -> if wasStripped then boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType else executeIfOpaque realBinding (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType)
+    bindingExpr =
+      if isDirectBinding then typedBindingExpr
+      else executeIfOpaque realBinding (boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType)
     bodyExpr = case executedBody of
       Just _ -> resBody.expr
       Nothing -> if opaqueBody then executeIfOpaque body (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) else resBody.expr
@@ -83,14 +93,19 @@ pureValue translate context@{ depth, mbExpectedExprType } nextId binding =
     expectedInnerInt = case mbExpectedExprType >>= effectInnerType >>= effectInnerType of
       Just Int -> true
       _ -> false
-    expectedScalarInt = case mbExpectedExprType >>= effectInnerType of
-      Just Int -> true
-      _ -> false
+    expectedScalar = case mbExpectedExprType >>= effectInnerType of
+      Just Int -> Just (Tuple Int TypeInt64)
+      Just Number -> Just (Tuple Number TypeFloat64)
+      Just Boolean -> Just (Tuple Boolean TypeBool)
+      Just String -> Just (Tuple String TypeString)
+      _ -> Nothing
     innerContext = context
       { depth = (depth + 1), tcoIdent = Nothing, loopCtx = []
       , options = { isTail: false, inEffectBlock: false }
-      , mbExpectedExprType = if expectedScalarInt then Just Int else Nothing
-      , mbExpectedGoType = if expectedScalarInt then Just TypeInt64 else Nothing
+      , mbExpectedExprType = map (\(Tuple et _) -> et) expectedScalar
+      , mbExpectedGoType = case expectedScalar of
+          Just (Tuple _ gt) -> Just gt
+          Nothing -> context.mbExpectedGoType
       }
     wrapped = if expectedInnerInt && isEffectNode binding then
       Just (wrapIntAction translate (innerContext { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }) nextId binding)
@@ -107,7 +122,9 @@ defer translate context@{ codegenStateRef, depth, modNameStr } nextId binding =
     executed = ImmediateEffectBranches.emit translate bindingContext nextId binding
     resBinding = case executed of
       Just result -> result
-      Nothing -> translate bindingContext nextId binding
+      Nothing ->
+        let effCtx = if isEffectNode binding then bindingContext else bindingContext { options = { isTail: false, inEffectBlock: false } }
+        in translate effCtx nextId binding
     boxed = boxGoExpr codegenStateRef modNameStr resBinding.expr resBinding.exprType
     bodyExpr = case executed of
       Just _ -> boxed
@@ -182,6 +199,9 @@ effectInnerType :: ExprType -> Maybe ExprType
 effectInnerType = case _ of
   ADT "Effect.Effect" _ [ inner ] -> Just inner
   TypeApp (ADT "Effect.Effect" _ []) [ inner ] -> Just inner
+  ADT "Control.Monad.ST.Internal.ST" _ [ _, inner ] -> Just inner
+  TypeApp (ADT "Control.Monad.ST.Internal.ST" _ [ _ ]) [ inner ] -> Just inner
+  TypeApp (ADT "Control.Monad.ST.Internal.ST" _ []) [ _, inner ] -> Just inner
   _ -> Nothing
 
 wrapIntAction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult

@@ -19,14 +19,17 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs, qualifiedTarget)
+import Gopurs.ControlExprs as ControlExprs
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext)
-import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
+import Gopurs.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts)
+import Gopurs.GoAst (rawGo, GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoTypes (exprTypeToGoType, isCompositeGoType, structFieldGoType)
-import Gopurs.GoFunctions (loopParameters)
+import Gopurs.GoFunctions (iterationBindings, loopParameters)
 import Gopurs.LocalWorkers as LocalWorkers
+import Gopurs.SlabLoops as SlabLoops
 import Gopurs.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.ImmediateEffectCombinators as ImmediateEffectCombinators
@@ -37,6 +40,7 @@ import Gopurs.LazyOps as LazyOps
 import Gopurs.ListOps as ListOps
 import Gopurs.MapOps as MapOps
 import Gopurs.ArrayOps as ArrayOps
+import Gopurs.FoldableOps as FoldableOps
 import Gopurs.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..), TcoUsage(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(Any), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
@@ -65,13 +69,134 @@ nonRecursive translate context nextId mbIdent lvl binding body =
                     Just result -> result
                     Nothing -> case ImmediateEffectCombinators.translateLet (ImmediateEffectBranches.emit translate) translate context nextId mbIdent lvl binding body of
                       Just result -> result
-                      Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+                      Nothing -> case emitLetBindDirect translate context nextId mbIdent lvl binding body of
                         Just result -> result
-                        Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
+                        Nothing -> case emitLetBindImmediateEffect translate context nextId mbIdent lvl binding body of
                           Just result -> result
-                          Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                          Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
                             Just result -> result
-                            Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+                            Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
+                              Just result -> result
+                              Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                                Just result -> result
+                                Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+
+emitLetBindImmediateEffect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitLetBindImmediateEffect translate context nextId actionIdent actionLevel binding body = case unwrapTcoExpr body of
+  EffectBind resIdent resLvl action cont
+    | context.options.inEffectBlock
+    , case unwrapTcoExpr action of
+        Local i l -> i == actionIdent && l == actionLevel
+        _ -> false
+    , not (DirectEffects.usesLocal actionIdent actionLevel cont) ->
+        case FoldableOps.emitImmediateEffect translate context nextId resIdent resLvl binding cont of
+          Just result -> Just result
+          Nothing ->
+            let
+              bindingCtx = context
+                { depth = context.depth + 1
+                , tcoIdent = Nothing
+                , loopCtx = []
+                , options = { isTail: false, inEffectBlock: true }
+                , mbExpectedExprType = Nothing
+                , mbExpectedGoType = Nothing
+                }
+            in do
+              resRhs <- ImmediateEffectBranches.emit translate bindingCtx (nextId + 1) binding
+              let
+                originalName = localId resIdent resLvl
+                resName = originalName <> "_" <> show nextId
+                typedRhs = case resRhs.exprType, resRhs.expr of
+                  TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
+                  _, _ -> resRhs.expr
+                newBound = Map.insert originalName { name: resName, goType: resRhs.exprType } context.bound
+                newLocalExprTypes = case DirectEffects.effectInnerType (getExprType binding) of
+                  Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+                  Nothing -> context.localExprTypes
+                contCtx = context
+                  { depth = context.depth + 1
+                  , bound = newBound
+                  , localExprTypes = newLocalExprTypes
+                  , tcoIdent = Nothing
+                  , options = { isTail: context.options.isTail, inEffectBlock: true }
+                  }
+                resCont = ImmediateEffectBranches.executeInnerEffect translate contCtx resRhs.nextId cont
+              pure
+                { stmts: resRhs.stmts <> StmtLeaf (GoAssign resName typedRhs) <> resCont.stmts
+                , expr: resCont.expr
+                , exprType: resCont.exprType
+                , nextId: resCont.nextId
+                }
+  _ -> Nothing
+
+emitLetBindDirect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitLetBindDirect translate context nextId actionIdent actionLevel binding body = case unwrapTcoExpr body of
+  EffectBind resIdent resLvl action cont
+    | context.options.inEffectBlock
+    , isLocalRef actionIdent actionLevel action
+    , not (DirectEffects.usesLocal actionIdent actionLevel cont) ->
+        let
+          bindingCtx = context
+            { depth = context.depth + 1
+            , tcoIdent = Nothing
+            , loopCtx = []
+            , options = { isTail: false, inEffectBlock: true }
+            , mbExpectedExprType = Nothing
+            , mbExpectedGoType = Nothing
+            }
+        in do
+          resRhs <- DirectEffects.emitDirectCall translate (ImmediateEffectBranches.executeInnerEffect translate) bindingCtx (nextId + 1) binding
+          let
+            originalName = localId resIdent resLvl
+            resName = originalName <> "_" <> show nextId
+            typedRhs = case resRhs.exprType, resRhs.expr of
+              TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resRhs.expr ]
+              _, _ -> resRhs.expr
+            newBound = Map.insert originalName { name: resName, goType: resRhs.exprType } context.bound
+            newLocalExprTypes = case DirectEffects.effectInnerType (getExprType binding) of
+              Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+              Nothing -> context.localExprTypes
+            contCtx = context
+              { depth = context.depth + 1
+              , bound = newBound
+              , localExprTypes = newLocalExprTypes
+              , tcoIdent = Nothing
+              , options = { isTail: context.options.isTail, inEffectBlock: true }
+              }
+            resCont = ImmediateEffectBranches.executeInnerEffect translate contCtx resRhs.nextId cont
+          pure
+            { stmts: resRhs.stmts <> StmtLeaf (GoAssign resName typedRhs) <> resCont.stmts
+            , expr: resCont.expr
+            , exprType: resCont.exprType
+            , nextId: resCont.nextId
+            }
+  _ -> Nothing
+  where
+  isLocalRef ident lvl e = case unwrapTcoExpr e of
+    Local i l -> i == ident && l == lvl
+    _ -> false
+
+runDirectEffectBody :: TranslateExpr -> GoType -> ExprContext -> Int -> TcoExpr -> ExprResult
+runDirectEffectBody translate directRet = go
+  where
+  go ctx id expr =
+    if not ctx.options.inEffectBlock then translate ctx id expr
+    else case unwrapTcoExpr expr of
+      EffectDefer inner ->
+        go ctx id inner
+      Branch cases fb ->
+        ControlExprs.branchWith translate
+          (\bCtx bId bExpr -> go (bCtx { options = { isTail: bCtx.options.isTail, inEffectBlock: true } }) bId bExpr)
+          (ctx { mbExpectedExprType = Nothing, mbExpectedGoType = Just directRet })
+          id cases fb
+      Let mbIdent lvl rhs inner -> case unwrapTcoExpr inner of
+        Local bodyIdent bodyLvl | bodyIdent == mbIdent && bodyLvl == lvl ->
+          go ctx id rhs
+        _ -> nonRecursive go ctx id mbIdent lvl rhs inner
+      LetRec lvl binds inner ->
+        recursive go ctx id expr lvl binds inner
+      _ ->
+        ImmediateEffectBranches.executeInnerEffect translate ctx id expr
 
 nonRecursiveBinding :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNameStr, moduleFunctions, bound } nextId mbIdent lvl binding body =
@@ -94,46 +219,97 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
               in if retGoTy == TypeValue then Just TypeValue else Just retGoTy
             Nothing -> Nothing
           keepWrapper = LocalWorkers.needsWrapper originalName (Array.length params) body
-          mbLifted = if not keepWrapper then LocalWorkers.liftNonRecursive translate context params annotatedRetExpected abs.body else Nothing
+          mbDirectRet =
+            if not keepWrapper
+              && Array.all (DirectEffects.isConcreteDirectType <<< snd) params
+              && DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock originalName (Array.length params) body then
+              case extractExprFuncType (getExprType binding) of
+                Just sig | Array.length abs.args == Array.length sig.fArgs ->
+                  DirectEffects.directEffectReturnType metadata modNameStr sig.fRet
+                _ -> Nothing
+            else Nothing
         in
-          case mbLifted of
-            Just lifted ->
+          case mbDirectRet of
+            Just directRet ->
               let
+                execName = "Exec_local_" <> modNameStr <> "_" <> name
+                execBound = bindParameters params bound
+                execLocalExprTypes = case extractExprFuncType (getExprType binding) of
+                  Just sig -> foldl
+                    (\acc (Tuple (Tuple pKey _) exprTy) -> case exprTy of
+                      Any -> acc
+                      ty -> Map.insert pKey ty acc)
+                    context.localExprTypes
+                    (Array.zip params sig.fArgs)
+                  Nothing -> context.localExprTypes
+                execCtx = context
+                  { depth = depth + 1
+                  , bound = execBound
+                  , localExprTypes = execLocalExprTypes
+                  , tcoIdent = Nothing
+                  , loopCtx = []
+                  , options = { isTail: false, inEffectBlock: true }
+                  , mbExpectedExprType = Nothing
+                  , mbExpectedGoType = Just directRet
+                  }
+                resExec = runDirectEffectBody translate directRet execCtx (nextId + 1) abs.body
+                retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
+                funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) params) <> ") " <> goTypeToStr directRet
+                funcLit = GoFuncBlock params (flattenStmts resExec.stmts <> [ GoReturn retExpr ]) directRet
+                declStmts =
+                  [ GoMutate ("var " <> execName <> " " <> funcTypeStr) funcLit
+                  , rawGo ("_ = " <> execName)
+                  ]
+                directInfo = { reference: LocalReference execName, fArgs: map snd params, fRet: directRet, arity: Array.length params, inlineBody: Nothing }
+                newDirectEffects = Map.insert name directInfo context.directEffects
                 newBound = Map.insert originalName { name, goType: TypeValue } bound
-                newLiftedLocals = Map.insert name lifted context.liftedLocals
-                localModuleFunctions =
-                  if Array.null lifted.captures then
-                    Map.insert name
-                      { arrayFold: Nothing, codePointFold: Nothing, reference: lifted.ref, fArgs: lifted.fArgs, fRet: lifted.fRet, arity: lifted.arity }
-                      moduleFunctions
-                  else moduleFunctions
-                resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, liftedLocals = newLiftedLocals, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) (nextId + 1) body
+                resBodyOuter = translate (context { depth = depth + 1, directEffects = newDirectEffects, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resExec.nextId body
               in
-                resBodyOuter
+                { stmts: foldMap StmtLeaf declStmts <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
             Nothing ->
               let
-                loopBound = bindParameters params bound
-                resBodyMut = translate (context { depth = (depth + 1), bound = loopBound, tcoIdent = (Just name), loopCtx = [], options = { isTail: true, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = annotatedRetExpected }) (nextId + 1) abs.body
-                -- The binding is non-recursive: infer its native result before
-                -- publishing the signature to callers. Only its curried wrapper
-                -- crosses the Value boundary, which can otherwise copy whole lists.
-                trueFRet = resBodyMut.exprType
-                localModuleFunctions = Map.insert name (LocalWorkers.signature context name params trueFRet) moduleFunctions
-                worker = LocalWorkers.emit translate context name params keepWrapper true Nothing resBodyMut
-
-                newBound = Map.insert originalName { name, goType: TypeValue } bound
-                resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resBodyMut.nextId body
+                mbLifted = if not keepWrapper then LocalWorkers.liftNonRecursive translate context params annotatedRetExpected abs.body else Nothing
               in
-                { stmts: foldMap StmtLeaf (worker.declarations <> worker.assignments) <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
+                case mbLifted of
+                  Just lifted ->
+                    let
+                      newBound = Map.insert originalName { name, goType: TypeValue } bound
+                      newLiftedLocals = Map.insert name lifted context.liftedLocals
+                      localModuleFunctions =
+                        if Array.null lifted.captures then
+                          Map.insert name
+                            { arrayFold: Nothing, codePointFold: Nothing, reference: lifted.ref, fArgs: lifted.fArgs, fRet: lifted.fRet, arity: lifted.arity }
+                            moduleFunctions
+                        else moduleFunctions
+                      resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, liftedLocals = newLiftedLocals, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) (nextId + 1) body
+                    in
+                      resBodyOuter
+                  Nothing ->
+                    let
+                      loopBound = bindParameters params bound
+                      resBodyMut = translate (context { depth = (depth + 1), bound = loopBound, tcoIdent = (Just name), loopCtx = [], options = { isTail: true, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = annotatedRetExpected }) (nextId + 1) abs.body
+                      -- The binding is non-recursive: infer its native result before
+                      -- publishing the signature to callers. Only its curried wrapper
+                      -- crosses the Value boundary, which can otherwise copy whole lists.
+                      trueFRet = resBodyMut.exprType
+                      localModuleFunctions = Map.insert name (LocalWorkers.signature context name params trueFRet) moduleFunctions
+                      worker = LocalWorkers.emit translate context name params keepWrapper true Nothing resBodyMut
+
+                      newBound = Map.insert originalName { name, goType: TypeValue } bound
+                      resBodyOuter = translate (context { depth = (depth + 1), moduleFunctions = localModuleFunctions, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resBodyMut.nextId body
+                    in
+                      { stmts: foldMap StmtLeaf (worker.declarations <> worker.assignments) <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
 
       _ ->
         let
           -- An identity continuation consumes this binding as the enclosing
           -- result. Propagate only that concrete ABI, never an unrelated
           -- parent's expectation into arbitrary let-bound computations.
-          bindingExpected = case unwrapTcoExpr body of
-            Local bodyIdent bodyLevel | bodyIdent == mbIdent && bodyLevel == lvl -> context.mbExpectedGoType
-            _ -> Nothing
+          bindingExpected =
+            if context.options.inEffectBlock then Nothing
+            else case unwrapTcoExpr body of
+              Local bodyIdent bodyLevel | bodyIdent == mbIdent && bodyLevel == lvl -> context.mbExpectedGoType
+              _ -> Nothing
           resBinding = translate (context { depth = (depth + 1), tcoIdent = Nothing, loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = bindingExpected }) (nextId + 1) binding
           -- Keep a composite producer's boxed representation across the let,
           -- EXCEPT for all-Value class dictionaries (Apply, Bind, Functor, Monad, etc.)
@@ -207,6 +383,227 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                   { oldName, newName, params, expectedReturn, resultType, body: fn.body }
             )
             fns
+          directEffectSingle = case workers, fns of
+            [ worker ], [ fn ] | Array.length worker.params >= 1 ->
+              let
+                arity = Array.length worker.params
+                keepW = LocalWorkers.needsWrapper worker.oldName arity body
+                  || LocalWorkers.needsWrapper worker.oldName arity fn.val
+                concreteParams = Array.all (DirectEffects.isConcreteDirectType <<< snd) worker.params
+              in
+                if keepW || not concreteParams then Nothing
+                else case extractExprFuncType (getExprType fn.val) of
+                  Just sig | Array.length worker.params == Array.length sig.fArgs ->
+                    case DirectEffects.directEffectReturnType metadata modNameStr sig.fRet of
+                      Nothing -> Nothing
+                      Just directRet ->
+                        let
+                          immediateOnly =
+                            DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock worker.oldName arity body
+                              && DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity worker.body
+                          allowed = Set.insert worker.oldName (Set.fromFoldable (map fst worker.params))
+                          freeKeys = Array.fromFoldable (LocalWorkers.freeLocalsIn allowed worker.body)
+                          isHoistedFree key = case Map.lookup key context.bound of
+                            Just b ->
+                              ( case Map.lookup b.name moduleFunctions of
+                                  Just info -> case info.reference of
+                                    SymbolReference _ -> true
+                                    _ -> false
+                                  Nothing -> false
+                              ) ||
+                              ( case Map.lookup b.name context.directEffects of
+                                  Just info -> case info.reference of
+                                    SymbolReference _ -> true
+                                    _ -> false
+                                  Nothing -> false
+                              )
+                            Nothing -> false
+                          canHoist = Array.all isHoistedFree freeKeys
+                          hoistedFreeBound = foldl (\acc k -> case Map.lookup k context.bound of
+                            Just b -> Map.insert k b acc
+                            Nothing -> acc) Map.empty freeKeys
+                          execRef =
+                            if canHoist then
+                              let symName = unsafePerformEffect do
+                                    state <- Ref.read codegenStateRef
+                                    Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
+                                    pure ("Exec_" <> modNameStr <> "___gopurs_localrec_" <> show state.globalId)
+                              in SymbolReference (generated modNameStr symName)
+                            else LocalReference ("Exec_local_" <> modNameStr <> "_" <> worker.newName)
+                          directInfo =
+                            { reference: execRef
+                            , fArgs: map snd worker.params
+                            , fRet: directRet
+                            , arity
+                            , inlineBody: Nothing
+                            }
+                          execLoopLabel = "exec_" <> worker.newName
+                          execLoopCtx =
+                            [ { ident: worker.newName
+                              , loopLabel: execLoopLabel
+                              , loopParams: map fst (loopParameters worker.params)
+                              , goTypes: map snd worker.params
+                              , extraMutates: []
+                              }
+                            ]
+                          execDirectEffects =
+                            if canHoist then Map.insert worker.newName directInfo (DirectEffects.hoistDirectEffects context.directEffects)
+                            else Map.insert worker.newName directInfo context.directEffects
+                          execBound =
+                            if canHoist then bindParameters worker.params (Map.insert worker.oldName { name: worker.newName, goType: TypeValue } hoistedFreeBound)
+                            else bindParameters worker.params (Map.insert worker.oldName { name: worker.newName, goType: TypeValue } allocated.newBound)
+                          execParamExprTypes = foldl
+                            (\acc (Tuple (Tuple pKey _) exprTy) -> case exprTy of
+                              Any -> acc
+                              ty -> Map.insert pKey ty acc)
+                            (if canHoist then Map.empty else context.localExprTypes)
+                            (Array.zip worker.params sig.fArgs)
+                          hoistGlobalFns = Map.filter (\info -> case info.reference of
+                            LocalReference _ -> false
+                            _ -> true) moduleFunctions
+                          execCtx =
+                            if canHoist then
+                              context
+                                { depth = 0
+                                , recVars = combinedRecVars
+                                , moduleFunctions = hoistGlobalFns
+                                , directEffects = execDirectEffects
+                                , liftedLocals = Map.empty
+                                , inlineLoops = Map.empty
+                                , bound = execBound
+                                , localExprTypes = execParamExprTypes
+                                , tcoIdent = Just worker.newName
+                                , loopCtx = execLoopCtx
+                                , options = { isTail: true, inEffectBlock: true }
+                                , mbExpectedExprType = Nothing
+                                , mbExpectedGoType = Just directRet
+                                }
+                            else
+                              context
+                                { depth = depth + 1
+                                , recVars = combinedRecVars
+                                , directEffects = execDirectEffects
+                                , bound = execBound
+                                , localExprTypes = execParamExprTypes
+                                , tcoIdent = Just worker.newName
+                                , loopCtx = execLoopCtx
+                                , options = { isTail: true, inEffectBlock: true }
+                                , mbExpectedExprType = Nothing
+                                , mbExpectedGoType = Just directRet
+                                }
+                          resExec = runDirectEffectBody translate directRet execCtx allocated.nextId worker.body
+                          retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
+                          rawExecStmts = flattenStmts resExec.stmts <> [ GoReturn retExpr ]
+                          hasExecLoop = SlabLoops.hasContinue execLoopLabel rawExecStmts
+                          execParams = if hasExecLoop then loopParameters worker.params else worker.params
+                          execGoBody =
+                            if hasExecLoop then GoBlock [ GoFor execLoopLabel (iterationBindings worker.params <> rawExecStmts) ]
+                            else GoBlock rawExecStmts
+                          localExecDecls = case execRef of
+                            SymbolReference sym ->
+                              let decl = GoFunctionDecl { name: sym, params: execParams, result: directRet, body: execGoBody }
+                              in unsafePerformEffect do
+                                Ref.modify_ (\cur -> cur { declarations = cur.declarations <> [ decl ] }) codegenStateRef
+                                pure []
+                            LocalReference execName ->
+                              let funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) worker.params) <> ") " <> goTypeToStr directRet
+                                  funcLit = GoFuncBlock execParams [ execGoBody ] directRet
+                              in
+                                [ rawGo ("var " <> execName <> " " <> funcTypeStr)
+                                , rawGo ("_ = " <> execName)
+                                , GoMutate execName funcLit
+                                ]
+                        in Just
+                          { worker
+                          , directInfo
+                          , immediateOnly
+                          , localExecDecls
+                          , nextId: resExec.nextId
+                          }
+                  _ -> Nothing
+            _, _ -> Nothing
+          directEffectMutual =
+            if Array.length workers < 2 then Nothing
+            else do
+              let
+                checkWorker (Tuple worker fn) = do
+                  let arity = Array.length worker.params
+                  if arity < 1 then Nothing
+                  else if not (Array.all (DirectEffects.isConcreteDirectType <<< snd) worker.params) then Nothing
+                  else if LocalWorkers.needsWrapper worker.oldName arity body
+                    || Array.any (\peer -> LocalWorkers.needsWrapper worker.oldName arity peer.val) fns then Nothing
+                  else if not (DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock worker.oldName arity body
+                    && Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity peer.body) workers) then Nothing
+                  else case extractExprFuncType (getExprType fn.val) of
+                    Just sig | arity == Array.length sig.fArgs -> do
+                      directRet <- DirectEffects.directEffectReturnType metadata modNameStr sig.fRet
+                      let execName = "Exec_local_" <> modNameStr <> "_" <> worker.newName
+                          directInfo =
+                            { reference: LocalReference execName
+                            , fArgs: map snd worker.params
+                            , fRet: directRet
+                            , arity
+                            , inlineBody: Nothing
+                            }
+                      pure { worker, sig, directRet, execName, directInfo }
+                    _ -> Nothing
+              specs <- traverse checkWorker (Array.zip workers fns)
+              let
+                groupDirectEffects = foldl (\acc s -> Map.insert s.worker.newName s.directInfo acc) context.directEffects specs
+                groupBoundBase = foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) allocated.newBound specs
+                varDecls = Array.concatMap
+                  (\s ->
+                    let funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) s.worker.params) <> ") " <> goTypeToStr s.directRet
+                    in [ rawGo ("var " <> s.execName <> " " <> funcTypeStr), rawGo ("_ = " <> s.execName) ])
+                  specs
+                built = foldl
+                  (\acc s ->
+                    let
+                      execLoopLabel = "exec_" <> s.worker.newName
+                      execLoopCtx =
+                        [ { ident: s.worker.newName
+                          , loopLabel: execLoopLabel
+                          , loopParams: map fst (loopParameters s.worker.params)
+                          , goTypes: map snd s.worker.params
+                          , extraMutates: []
+                          }
+                        ]
+                      execParamExprTypes = foldl
+                        (\m (Tuple (Tuple pKey _) exprTy) -> case exprTy of
+                          Any -> m
+                          ty -> Map.insert pKey ty m)
+                        context.localExprTypes
+                        (Array.zip s.worker.params s.sig.fArgs)
+                      execCtx = context
+                        { depth = depth + 1
+                        , recVars = combinedRecVars
+                        , directEffects = groupDirectEffects
+                        , bound = bindParameters s.worker.params groupBoundBase
+                        , localExprTypes = execParamExprTypes
+                        , tcoIdent = Just s.worker.newName
+                        , loopCtx = execLoopCtx
+                        , options = { isTail: true, inEffectBlock: true }
+                        , mbExpectedExprType = Nothing
+                        , mbExpectedGoType = Just s.directRet
+                        }
+                      resExec = runDirectEffectBody translate s.directRet execCtx acc.nextId s.worker.body
+                      retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType s.directRet
+                      rawExecStmts = flattenStmts resExec.stmts <> [ GoReturn retExpr ]
+                      hasExecLoop = SlabLoops.hasContinue execLoopLabel rawExecStmts
+                      execParams = if hasExecLoop then loopParameters s.worker.params else s.worker.params
+                      execGoBody =
+                        if hasExecLoop then GoBlock [ GoFor execLoopLabel (iterationBindings s.worker.params <> rawExecStmts) ]
+                        else GoBlock rawExecStmts
+                      funcLit = GoFuncBlock execParams [ execGoBody ] s.directRet
+                    in { stmts: Array.snoc acc.stmts (GoMutate s.execName funcLit), nextId: resExec.nextId })
+                  { stmts: varDecls, nextId: allocated.nextId }
+                  specs
+              pure
+                { directEffects: groupDirectEffects
+                , boundOuter: groupBoundBase
+                , localExecDecls: built.stmts
+                , nextId: built.nextId
+                }
           inlineLoopCandidate = case workers, fns of
             [ worker ], [ fn ] | standaloneGroup ->
               let
@@ -265,7 +662,58 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
             workers
 
         in
+          case directEffectSingle, directEffectMutual of
+            Just de, _ | de.immediateOnly ->
               let
+                newDirectEffects = Map.insert de.worker.newName de.directInfo context.directEffects
+                newBoundOuter = Map.insert de.worker.oldName { name: de.worker.newName, goType: TypeValue } allocated.newBound
+                resBodyOuter = translate
+                  (context
+                    { depth = depth + 1
+                    , recVars = combinedRecVars
+                    , directEffects = newDirectEffects
+                    , bound = newBoundOuter
+                    , tcoIdent = Nothing
+                    , mbExpectedExprType = Nothing
+                    })
+                  de.nextId
+                  body
+              in
+                { stmts: foldMap StmtLeaf de.localExecDecls <> resBodyOuter.stmts
+                , expr: resBodyOuter.expr
+                , exprType: resBodyOuter.exprType
+                , nextId: resBodyOuter.nextId
+                }
+            _, Just dm ->
+              let
+                resBodyOuter = translate
+                  (context
+                    { depth = depth + 1
+                    , recVars = combinedRecVars
+                    , directEffects = dm.directEffects
+                    , bound = dm.boundOuter
+                    , tcoIdent = Nothing
+                    , mbExpectedExprType = Nothing
+                    })
+                  dm.nextId
+                  body
+              in
+                { stmts: foldMap StmtLeaf dm.localExecDecls <> resBodyOuter.stmts
+                , expr: resBodyOuter.expr
+                , exprType: resBodyOuter.exprType
+                , nextId: resBodyOuter.nextId
+                }
+            _, _ ->
+              let
+                extraDirectEffects = case directEffectSingle of
+                  Just de -> Map.insert de.worker.newName de.directInfo context.directEffects
+                  Nothing -> context.directEffects
+                extraDirectDecls = case directEffectSingle of
+                  Just de -> de.localExecDecls
+                  Nothing -> []
+                startNextId = case directEffectSingle of
+                  Just de -> de.nextId
+                  Nothing -> allocated.nextId
                 translatedWorkers = foldl
                   ( \acc worker ->
                       let
@@ -292,6 +740,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               { depth = 0
                               , recVars = combinedRecVars
                               , moduleFunctions = hoistGlobalFns
+                              , directEffects = DirectEffects.hoistDirectEffects extraDirectEffects
                               , liftedLocals = Map.empty
                               , inlineLoops = Map.empty
                               , bound = workerBound
@@ -306,6 +755,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               { depth = (depth + 1)
                               , recVars = combinedRecVars
                               , moduleFunctions = acc.moduleFunctions
+                              , directEffects = extraDirectEffects
                               , bound = workerBound
                               , tcoIdent = (if isLoop then Just newName else Nothing)
                               , loopCtx = currentLoopCtx
@@ -343,7 +793,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                                     loopId = show resBodyMut.nextId
                                     resVar = "__loop_res_" <> loopId
                                     doneLabel = "__loop_done_" <> loopId
-                                  in LocalWorkers.buildInlineLoop translate (context { bound = published.bound }) newName resVar doneLabel params worker.body resBodyMut
+                                  in LocalWorkers.buildInlineLoop translate (context { bound = published.bound, directEffects = extraDirectEffects }) newName resVar doneLabel params worker.body resBodyMut
                                 else Nothing
                             in case mbInlineLoop of
                               Just il ->
@@ -354,7 +804,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                                   { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId + 1, moduleFunctions: acc.moduleFunctions, inlineLoops: newInlineLoops, newBound: newBound2 }
                               Nothing ->
                                 let
-                                  emitted = LocalWorkers.emit translate (context { bound = published.bound }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
+                                  emitted = LocalWorkers.emit translate (context { bound = published.bound, directEffects = extraDirectEffects }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
                                   baseSig = LocalWorkers.signature context newName params trueFRet
                                   finalSig = case emitted.hoisted of
                                     Just ref -> baseSig { reference = ref }
@@ -364,9 +814,9 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                                 in
                                   { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, inlineLoops: acc.inlineLoops, newBound: newBound2 }
                   )
-                  { declarations: [], stmts: [], nextId: allocated.nextId, moduleFunctions: published.functions, inlineLoops: context.inlineLoops, newBound: published.bound }
+                  { declarations: extraDirectDecls, stmts: [], nextId: startNextId, moduleFunctions: published.functions, inlineLoops: context.inlineLoops, newBound: published.bound }
                   workers
-                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
+                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, directEffects = extraDirectEffects, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
               in
                 -- Every function in the recursive group must be in scope
                 -- before emitting bodies that can refer to its peers.

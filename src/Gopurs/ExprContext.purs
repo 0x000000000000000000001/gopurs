@@ -4,6 +4,8 @@ module Gopurs.ExprContext
   , KeyOrd(..)
   , LiftedLocal
   , InlineLoop
+  , DirectEffectInfo
+  , DirectEffectInline
   , ModuleFunctions
   , LoopTarget
   , LoopContext
@@ -53,6 +55,20 @@ type InlineLoop =
   , arity :: Int
   }
 
+type DirectEffectInline =
+  { params :: Array String
+  , paramTypes :: Array ExprType
+  , body :: TcoExpr
+  }
+
+type DirectEffectInfo =
+  { reference :: GoReference
+  , fArgs :: Array GoType
+  , fRet :: GoType
+  , arity :: Int
+  , inlineBody :: Maybe DirectEffectInline
+  }
+
 type LocalBinding =
   { name :: String
   , goType :: GoType
@@ -64,7 +80,7 @@ type LocalEnv = Map String LocalBinding
 
 type ModuleFunctions = Map String FunctionInfo
 
-data KeyOrd = OrdInt | OrdString | OrdNumber | OrdTupleIntStr
+data KeyOrd = OrdInt | OrdString | OrdNumber | OrdTupleIntStr | OrdTupleIntInt
 
 derive instance Eq KeyOrd
 
@@ -134,6 +150,7 @@ type ExprContext =
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal
   , inlineLoops :: Map String InlineLoop
+  , directEffects :: Map String DirectEffectInfo
   , bound :: LocalEnv
   , tcoIdent :: Maybe String
   , loopCtx :: LoopContext

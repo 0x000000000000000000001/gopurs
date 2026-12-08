@@ -40,13 +40,14 @@ import Gopurs.StateIdentityOps as StateIdentityOps
 import Gopurs.ObjectTraverse as ObjectTraverse
 import Gopurs.TailRecEffect as TailRecEffect
 import Gopurs.TailRecPure as TailRecPure
+import Gopurs.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.PrivateSTRegions as PrivateSTRegions
 import Gopurs.CallAnalysis (CallTarget, collectGoSpine, getGoSpineArgs, curriedTarget, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed, applyBoxedIter)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.CodegenState (FunctionInfo)
-import Gopurs.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (executeIfOpaque, extractExprFuncType, functionResultAfter, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -77,8 +78,41 @@ application translate context nextId expression =
               Just result -> result
               Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
                 Just result -> result
-                Nothing -> regularApplication fn args
+                Nothing -> case emitDirectSTRun fn args of
+                  Just result -> result
+                  Nothing -> regularApplication fn args
   where
+  emitDirectSTRun fn args = case qualifiedTarget fn, args of
+    Just { mbMod: Just modName, name: "run" }, [ action ] | unwrap modName == "Control.Monad.ST.Internal" ->
+      let
+        stripOneDefer expr = case unwrapTcoExpr expr of
+          EffectDefer inner -> Tuple true inner
+          _ -> Tuple false expr
+        Tuple stripped realAction = stripOneDefer action
+        runCtx = (childContext context Nothing)
+          { options = { isTail: false, inEffectBlock: true }
+          , mbExpectedGoType = context.mbExpectedGoType
+          }
+      in
+        if stripped then
+          case ImmediateEffectBranches.emit translate runCtx nextId realAction of
+            Just result -> Just result
+            Nothing ->
+              let
+                known = isEffectNode realAction
+                effCtx = if known then runCtx else runCtx { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing }
+                result = translate effCtx nextId realAction
+              in Just
+                ( if known then result
+                  else result { expr = executeIfOpaque realAction (boxGoExpr context.codegenStateRef context.modNameStr result.expr result.exprType), exprType = TypeValue }
+                )
+        else if isEffectNode action then
+          Just (translate runCtx nextId action)
+        else
+          case ImmediateEffectBranches.emit translate runCtx nextId action of
+            Just result -> Just result
+            Nothing -> Nothing
+    _, _ -> Nothing
   eraseCoerce fn args = case qualifiedTarget fn of
     Just { mbMod: Just modName, name: "coerce" } | unwrap modName == "Safe.Coerce" ->
       case Array.uncons args of
@@ -607,17 +641,19 @@ uncurriedApplication translate context nextId expression fn args =
   -- Uncurried calls recognize intrinsics before considering a tail jump.
   case ArraySort.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> case ArrayOps.emit translate context nextId expression fn args of
+    Nothing -> case MapOps.emitUncurried translate context nextId fn args of
       Just result -> result
-      Nothing -> case ObjectOps.emit translate context nextId expression fn args of
+      Nothing -> case ArrayOps.emit translate context nextId expression fn args of
         Just result -> result
-        Nothing -> case StringOps.emit translate context nextId expression fn args of
+        Nothing -> case ObjectOps.emit translate context nextId expression fn args of
           Just result -> result
-          Nothing -> case RecordOps.emit translate context nextId expression fn args of
+          Nothing -> case StringOps.emit translate context nextId expression fn args of
             Just result -> result
-            Nothing -> case NumericOps.emit translate context nextId expression fn args of
+            Nothing -> case RecordOps.emit translate context nextId expression fn args of
               Just result -> result
-              Nothing -> uncurriedScalarApplication translate context nextId expression fn args
+              Nothing -> case NumericOps.emit translate context nextId expression fn args of
+                Just result -> result
+                Nothing -> uncurriedScalarApplication translate context nextId expression fn args
 
 uncurriedScalarApplication :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> ExprResult
 uncurriedScalarApplication translate context nextId expression fn args =
@@ -713,10 +749,14 @@ tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedEx
         (fromMaybe TypeValue (Array.index target.goTypes index))))
       target.loopParams
     extraAssigns = map (\(Tuple name val) -> GoMutate name val) target.extraMutates
-    expectedGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
-      (case getExprType expression of
-        Any -> fromMaybe Any mbExpectedExprType
-        ty -> ty)
+    expectedGoType =
+      if context.options.inEffectBlock then
+        fromMaybe TypeValue context.mbExpectedGoType
+      else
+        exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+          (case getExprType expression of
+            Any -> fromMaybe Any mbExpectedExprType
+            ty -> ty)
   in
     { stmts: translated.stmts <> foldMap StmtLeaf extraAssigns <> foldMap StmtLeaf assigns <> StmtLeaf (GoContinue target.loopLabel)
     , expr: rawGo ("func() " <> goTypeToStr expectedGoType <> " { panic(\"unreachable\") }()")

@@ -264,7 +264,7 @@ emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } n
               }
             opaqueCtx = (childContext context Nothing)
               { bound = bound1
-              , options = { isTail: false, inEffectBlock: true }
+              , options = { isTail: false, inEffectBlock: false }
               }
             -- Execute the effect body inside the loop!
             runBody expr = case emitRefModifyBody translate loopCtx (resXs.nextId + 1) expr of
@@ -1242,8 +1242,10 @@ emitImmediateEffect translate context@{ depth } nextId mbIdent lvl binding body 
     cont = case ImmediateEffectBranches.emit translate bodyCtx resAction.nextId body of
       Just br -> br
       Nothing ->
-        let r = translate bodyCtx resAction.nextId body
-        in r { expr = executeIfOpaque body r.expr }
+        let opaque = not (isEffectNode body)
+            effCtx = if opaque then bodyCtx { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyCtx
+            r = translate effCtx resAction.nextId body
+        in if opaque then r { expr = executeIfOpaque body (boxGoExpr context.codegenStateRef context.modNameStr r.expr r.exprType), exprType = TypeValue } else r
   pure
     { stmts: resAction.stmts <> bindStmts <> cont.stmts
     , expr: cont.expr
@@ -1468,9 +1470,13 @@ emitForE immediate translate context@{ codegenStateRef, modNameStr } nextId fn a
         loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
         rBody = case emitRefModifyBody translate loopCtx (rHi.nextId + 1) effBody of
           Just r -> r
-          Nothing ->
-            let r = translate loopCtx (rHi.nextId + 1) effBody
-            in r { expr = executeIfOpaque effBody r.expr }
+          Nothing -> case ImmediateEffectBranches.emit translate loopCtx (rHi.nextId + 1) effBody of
+            Just r -> r
+            Nothing ->
+              let opaque = not (isEffectNode effBody)
+                  effCtx = if opaque then loopCtx { options = { isTail: false, inEffectBlock: false } } else loopCtx
+                  r = translate effCtx (rHi.nextId + 1) effBody
+              in if opaque then r { expr = executeIfOpaque effBody (boxGoExpr context.codegenStateRef modNameStr r.expr r.exprType), exprType = TypeValue } else r
         iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
       in finish StmtEmpty (setupStmts <> [ makeFor iterStmts ]) rBody.nextId
 
@@ -1531,9 +1537,13 @@ emitForeachE immediate translate context@{ metadata, modNameStr } nextId fn args
         loopCtx = (childContext context Nothing) { bound = bound1, options = { isTail: false, inEffectBlock: true } }
         rBody = case emitRefModifyBody translate loopCtx (rXs.nextId + 1) effBody of
           Just r -> r
-          Nothing ->
-            let r = translate loopCtx (rXs.nextId + 1) effBody
-            in r { expr = executeIfOpaque effBody r.expr }
+          Nothing -> case ImmediateEffectBranches.emit translate loopCtx (rXs.nextId + 1) effBody of
+            Just r -> r
+            Nothing ->
+              let opaque = not (isEffectNode effBody)
+                  effCtx = if opaque then loopCtx { options = { isTail: false, inEffectBlock: false } } else loopCtx
+                  r = translate effCtx (rXs.nextId + 1) effBody
+              in if opaque then r { expr = executeIfOpaque effBody (boxGoExpr context.codegenStateRef modNameStr r.expr r.exprType), exprType = TypeValue } else r
         iterStmts = flattenStmts rBody.stmts <> [ GoMutate "_" rBody.expr ]
       in finish StmtEmpty [ srcSetup.assign, makeFor iterStmts ] rBody.nextId
 
@@ -1952,8 +1962,14 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
                   { bound = baseBound
                   , options = { isTail: false, inEffectBlock: true }
                   }
-                rStep = translate stepCtx (rXs.nextId + 1) lam.body
-                stepExec = executeIfOpaque lam.body rStep.expr
+                rStep = case ImmediateEffectBranches.emit translate stepCtx (rXs.nextId + 1) lam.body of
+                  Just r -> r
+                  Nothing ->
+                    let opaque = not (isEffectNode lam.body)
+                        effCtx = if opaque then stepCtx { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else stepCtx
+                        r = translate effCtx (rXs.nextId + 1) lam.body
+                    in if opaque then r { expr = executeIfOpaque lam.body (boxGoExpr codegenStateRef modNameStr r.expr r.exprType), exprType = TypeValue } else r
+                stepExec = rStep.expr
                 nxtExpr = coerceGoExpr codegenStateRef modNameStr stepExec rStep.exprType accGoTy
                 loopStmt = GoForRange ("_, " <> valVar <> " := range " <> srcVar)
                   ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar), GoMutate "_" (GoVar valVar) ]

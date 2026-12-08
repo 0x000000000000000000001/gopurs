@@ -70,7 +70,7 @@ translateLet executeNested translate context nextId actionIdent actionLevel bind
         Just r -> r
         Nothing ->
           let opaque = not (isEffectNode continuation)
-              effCtx = if opaque then bodyCtx { mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyCtx
+              effCtx = if opaque then bodyCtx { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyCtx
           in translate effCtx resAction.nextId continuation
       actionBoxed = boxGoExpr context.codegenStateRef context.modNameStr resAction.expr resAction.exprType
       contExpr = case executedCont of
@@ -277,24 +277,13 @@ executeAction executeNested translate context nextId action =
     case executeNested effCtx nextId inner of
       Just res -> res
       Nothing ->
-        if isEffectNode inner || isDeferred action then
-          let
-            res = translate effCtx nextId inner
-            finalExpr =
-              if isEffectNode inner then res.expr
-              else executeIfOpaque inner (boxGoExpr context.codegenStateRef context.modNameStr res.expr res.exprType)
-            finalType = if isEffectNode inner then res.exprType else TypeValue
-          in res { expr = finalExpr, exprType = finalType }
+        if isEffectNode inner then
+          translate effCtx nextId inner
         else
           let
             res = translate (pureContext context) nextId inner
             boxed = boxGoExpr context.codegenStateRef context.modNameStr res.expr res.exprType
           in res { expr = executeIfOpaque inner boxed, exprType = TypeValue }
-
-isDeferred :: TcoExpr -> Boolean
-isDeferred expr = case unwrapTcoExpr expr of
-  EffectDefer _ -> true
-  _ -> false
 
 stripEffectDefer :: TcoExpr -> TcoExpr
 stripEffectDefer expr = case unwrapTcoExpr expr of

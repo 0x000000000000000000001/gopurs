@@ -211,7 +211,7 @@ generate translate context@{ codegenStateRef, modNameStr } locals nextId plan =
         , nextId
         }
       Nothing ->
-        let result = translate (context { options = { isTail: false, inEffectBlock: true } }) nextId expression
+        let result = translate (context { options = { isTail: false, inEffectBlock: false } }) nextId expression
         in result { expr = executeIfOpaque expression (boxed result), exprType = TypeValue }
     Bind ident level value body -> continue ident level (generate translate context locals nextId value) body
     LetValue ident level value body -> continue ident level (pureValue nextId value) body

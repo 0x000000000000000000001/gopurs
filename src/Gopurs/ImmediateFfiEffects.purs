@@ -24,7 +24,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments as Arguments
 import Gopurs.CodegenState (FunctionInfo)
-import Gopurs.ExprAnalysis (executeIfOpaque, unwrapTcoExpr)
+import Gopurs.ExprAnalysis (executeIfOpaque, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.FfiBridge.ImmediateEffects as Workers
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..))
@@ -266,8 +266,14 @@ translateContinuation translateExpr bodyContext nextId continuation =
   case ImmediateEffectBranches.emit translateExpr bodyContext nextId continuation of
     Just branchResult -> branchResult
     Nothing ->
-      let res = translateExpr bodyContext nextId continuation
-      in res { expr = executeIfOpaque continuation res.expr }
+      let
+        opaque = not (isEffectNode continuation)
+        effCtx = if opaque then bodyContext { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyContext
+        res = translateExpr effCtx nextId continuation
+      in
+        if opaque then
+          res { expr = executeIfOpaque continuation (boxGoExpr bodyContext.codegenStateRef bodyContext.modNameStr res.expr res.exprType), exprType = TypeValue }
+        else res
 
 adaptThunkCall :: GoExpr -> GoType -> { expr :: GoExpr, exprType :: GoType }
 adaptThunkCall rawCall = case _ of

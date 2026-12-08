@@ -403,6 +403,9 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
           , moduleFunctions = coldModuleFunctions
           , liftedLocals = Map.empty
           , inlineLoops = Map.empty
+          , directEffects = Map.filter (\info -> case info.reference of
+              LocalReference _ -> false
+              _ -> true) context.directEffects
           , depth = 0
           , tcoIdent = Nothing
           , loopCtx = []

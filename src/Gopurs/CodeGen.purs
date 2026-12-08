@@ -52,6 +52,7 @@ import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, generateReboxFunctions)
 import Gopurs.PrimitiveExprs as PrimitiveExprs
+import Gopurs.NumericOps as NumericOps
 import Gopurs.RecordExprs as RecordExprs
 import Gopurs.RecordReadGroups as RecordReadGroups
 import Gopurs.ClosedIndexedFolds as ClosedIndexedFolds
@@ -83,6 +84,11 @@ import Gopurs.ListProducerFusion as ListProducerFusion
 import Gopurs.SlabLoops as SlabLoops
 import Gopurs.ValueArrayLoops as ValueArrayLoops
 import Gopurs.MultiReturn as MultiReturn
+import Gopurs.LinearOrdMapOwned as LinearOrdMapOwned
+import Gopurs.LinearArraySnoc as LinearArraySnoc
+import Gopurs.LinearStringBuilder as LinearStringBuilder
+import Gopurs.ClosedAdtHoist as ClosedAdtHoist
+import Gopurs.STArrayLoops as STArrayLoops
 import Gopurs.GoImports (collectImports)
 import Gopurs.ExprAnalysis (getExprType, isEffectNode)
 import Gopurs.ExprContext (ModuleFunctions, StmtTree(..), TranslateExpr, childContext)
@@ -250,12 +256,17 @@ translatePreparedWithFunctions sourceMetadata prepared =
         })
       (Map.toUnfoldable mod.foreign)
     allModuleDecls =
-      MultiReturn.optimizeDecls modNameStr
-        (CharCodeLoops.optimizeDecls modNameStr
-          (ValueArrayLoops.optimizeDecls modNameStr
-            (SlabLoops.optimizeDecls modNameStr
-              (ListProducerFusion.optimizeDecls modNameStr
-                (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))))))
+      STArrayLoops.optimizeDecls modNameStr
+        (LinearOrdMapOwned.optimizeDecls modNameStr
+          (LinearStringBuilder.optimizeDecls modNameStr
+            (LinearArraySnoc.optimizeDecls modNameStr
+              (MultiReturn.optimizeDecls modNameStr
+                (CharCodeLoops.optimizeDecls modNameStr
+                  (ValueArrayLoops.optimizeDecls modNameStr
+                    (SlabLoops.optimizeDecls modNameStr
+                      (ClosedAdtHoist.optimizeDecls modNameStr
+                        (ListProducerFusion.optimizeDecls modNameStr
+                          (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))
     declarationGroups = map (map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
@@ -426,20 +437,24 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
                 { stmts: resE.stmts, expr: result.expr, exprType: result.exprType, nextId: resE.nextId }
 
         PrimOp (Op1 (OpIsTag (Qualified mbMod (Ident tag))) e) ->
-          let
-            -- A pointer ADT's tag is independent of its type arguments. Keep
-            -- the operand's representation: coercing a boxed List here would
-            -- copy its entire tail merely to distinguish Nil from Cons.
-            recurOperand expected operand@(TcoExpr _ syntax) =
-              case syntax of
-                Typed type_ inner
-                  | TypeStructPointer _ <- exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr type_ ->
-                      recurOperand (Just type_) inner
-                _ ->
-                  recur (child { mbExpectedExprType = expected }) nextId operand
-            resE = recurOperand Nothing e
-          in
-            AdtExprs.isTag metadata codegenStateRef modNameStr mbMod tag resE
+          case mbMod of
+            Just (CoreFn.ModuleName "Data.Ordering")
+              | Just fastOrd <- NumericOps.emitOrderingTagTest recur context nextId tag e -> fastOrd
+            _ ->
+              let
+                -- A pointer ADT's tag is independent of its type arguments. Keep
+                -- the operand's representation: coercing a boxed List here would
+                -- copy its entire tail merely to distinguish Nil from Cons.
+                recurOperand expected operand@(TcoExpr _ syntax) =
+                  case syntax of
+                    Typed type_ inner
+                      | TypeStructPointer _ <- exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr type_ ->
+                          recurOperand (Just type_) inner
+                    _ ->
+                      recur (child { mbExpectedExprType = expected }) nextId operand
+                resE = recurOperand Nothing e
+              in
+                AdtExprs.isTag metadata codegenStateRef modNameStr mbMod tag resE
 
         PrimOp (Op1 OpArrayLength e)
           | Just result <- StringOps.emitSplitLength recur child nextId e ->

@@ -33,7 +33,7 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
 
-data ArrayIntrinsic = MapArray | MapWithIndexArray | FoldlArray | FoldrArray | FilterArray
+data ArrayIntrinsic = MapArray | MapWithIndexArray | FoldlArray | FoldrArray | FilterArray | BindArray
 
 derive instance Eq ArrayIntrinsic
 
@@ -47,6 +47,8 @@ recognize convention modNameStr target count = case target of
     Just MapWithIndexArray
   Just { name: "foldlArray" } | count >= 3 -> Just FoldlArray
   Just { name: "foldrArray" } | count >= 3 -> Just FoldrArray
+  Just { mbMod, name: "arrayBind" } | count >= 2 && (mbMod == Just (ModuleName "Control.Bind") || (mbMod == Nothing && modNameStr == "Control.Bind")) ->
+    Just BindArray
   Just { mbMod, name } | count >= 2 && (mbMod == Just (ModuleName "Data.Array") || (mbMod == Nothing && modNameStr == "Data.Array")) ->
     case convention, name of
       Curried, "filter" -> Just FilterArray
@@ -63,6 +65,7 @@ loopNames intrinsic depth =
       FoldlArray -> "foldlArray"
       FoldrArray -> "foldrArray"
       FilterArray -> "filterImpl"
+      BindArray -> "arrayBind"
     iifeName = name <> show depth
   in
     { arrValName: "arr_val_" <> iifeName, arrGoName: "arr_go_" <> iifeName
@@ -167,7 +170,156 @@ emitUncurried translate context nextId args intrinsic =
     FoldrArray -> case emitInlineFoldrLambda translate context nextId args of
       Just r -> r
       Nothing -> emitUncurriedDefault translate context nextId args intrinsic
+    BindArray -> case emitInlineBindLambda translate context nextId args of
+      Just r -> r
+      Nothing -> emitBindDefault translate context nextId args
     _ -> emitUncurriedDefault translate context nextId args intrinsic
+
+-- Inline `Control.Bind.arrayBind arr (\x -> body)` natively without boxing
+-- the input array, allocating a closure, or boxing intermediate inner arrays.
+emitInlineBindLambda :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> Maybe ExprResult
+emitInlineBindLambda translate context@{ codegenStateRef, modNameStr } nextId args = do
+  { arrArg, cbArg } <- case args of
+    [ arr, cb ] -> Just { arrArg: arr, cbArg: cb }
+    _ -> Nothing
+  { elemParam, cbBody } <- case unwrapTcoExpr cbArg of
+    Abs params body ->
+      let grouped = collectCurriedAbs params body
+      in case NEA.toArray grouped.args of
+        [ e ] -> Just { elemParam: e, cbBody: grouped.body }
+        _ -> Nothing
+    UncurriedAbs [ e ] body -> Just { elemParam: e, cbBody: body }
+    _ -> Nothing
+  let
+    cbSig = extractFuncType cbArg
+    elemExprTy = cbSig >>= \s -> Array.index s.fArgs 0
+    requestedElement = case scalarArrayElement context arrArg of
+      Just t -> Just t
+      Nothing -> elemExprTy >>= scalarGoTypeOf context
+    rArrRaw = translate (childContext context Nothing) nextId arrArg
+    rArr = case requestedElement, rArrRaw.expr of
+      Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+      _, _ -> rArrRaw
+    suffix = show rArr.nextId
+    arrValName = "arr_val_ab_" <> suffix
+    arrGoName = "arr_go_ab_" <> suffix
+    resGoName = "res_go_ab_" <> suffix
+    vName = "v_ab_" <> suffix
+    elemVar = "elem_ab_" <> suffix
+    innerValName = "inner_val_ab_" <> suffix
+    innerGoName = "inner_go_ab_" <> suffix
+    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+    elemType = source.elementType
+    inputType = fromMaybe elemType requestedElement
+    needsElemCoerce = elemType /= inputType
+    elemBindName = if needsElemCoerce then elemVar else vName
+    Tuple elemIdent elemLvl = elemParam
+    bodyBound = Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound
+    retExprTy = map _.fRet cbSig
+    rBody = translate (childContext (context { bound = bodyBound }) retExprTy) (rArr.nextId + 1) cbBody
+    requestedOutElem = retExprTy >>= case _ of
+      Array el -> scalarGoTypeOf context el
+      _ -> Nothing
+    innerSource = borrowedArraySource requestedOutElem innerValName innerGoName rBody.exprType
+    outElemTy = innerSource.elementType
+    outType = TypeNativeArray outElemTy
+    elemBindStmts = if needsElemCoerce then
+      [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+      , GoMutate "_" (GoVar elemVar)
+      ]
+    else
+      [ GoMutate "_" (GoVar vName) ]
+    innerAppendStmts = case rBody.exprType of
+      TypeNativeArray _ ->
+        [ GoAssign innerValName rBody.expr
+        , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerValName <> "...") ])
+        ]
+      _ ->
+        [ GoAssign innerValName rBody.expr
+        , GoMutate "_" (GoVar innerValName)
+        , innerSource.assignment
+        , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerSource.target <> "...") ])
+        ]
+    loopStmts = elemBindStmts <> flattenStmts rBody.stmts <> innerAppendStmts
+    iifeBodyStmts =
+      [ GoAssign arrValName rArr.expr
+      , GoMutate "_" (GoVar arrValName)
+      , source.assignment
+      , GoAssign resGoName (rawGo ("[]" <> goTypeToStr outElemTy <> "{}"))
+      , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+      ]
+    bindExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) outType) []
+  pure
+    { stmts: rArr.stmts
+    , expr: bindExpr
+    , exprType: outType
+    , nextId: rBody.nextId
+    }
+
+emitBindDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ExprResult
+emitBindDefault translate context@{ codegenStateRef, modNameStr } nextId args = case args of
+  [ arrArg, cbArg ] ->
+    let
+      requestedElement = scalarArrayElement context arrArg
+      rArrRaw = translate (childContext context Nothing) nextId arrArg
+      rArr = case requestedElement, rArrRaw.expr of
+        Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
+        _, _ -> rArrRaw
+      mbWorker = Callback.worker context 1 cbArg
+      rCb = translate (childContext context Nothing) rArr.nextId cbArg
+      suffix = show rCb.nextId
+      arrValName = "arr_val_ab_" <> suffix
+      arrGoName = "arr_go_ab_" <> suffix
+      cbValName = "cb_ab_" <> suffix
+      resGoName = "res_go_ab_" <> suffix
+      vName = "v_ab_" <> suffix
+      innerValName = "inner_val_ab_" <> suffix
+      innerGoName = "inner_go_ab_" <> suffix
+      source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+      elemType = source.elementType
+      inputType = fromMaybe elemType requestedElement
+      inputExpr = coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType
+      Tuple callExpr callType = case mbWorker of
+        Just info ->
+          let argTy = fromMaybe TypeValue (Array.head info.fArgs)
+          in Tuple (GoCall (GoRef info.reference) [ coerceGoExpr codegenStateRef modNameStr inputExpr inputType argTy ]) info.fRet
+        Nothing ->
+          Tuple (applyBoxed (GoVar cbValName) [ boxGoExpr codegenStateRef modNameStr inputExpr inputType ]) TypeValue
+      cbCaptureStmts = case mbWorker of
+        Just _ -> [ GoAssign cbValName rCb.expr, GoMutate "_" (GoVar cbValName) ]
+        Nothing -> [ GoAssign cbValName (boxGoExpr codegenStateRef modNameStr rCb.expr rCb.exprType), GoMutate "_" (GoVar cbValName) ]
+      innerSource = borrowedArraySource Nothing innerValName innerGoName callType
+      outElemTy = innerSource.elementType
+      outType = TypeNativeArray outElemTy
+      innerAppendStmts = case callType of
+        TypeNativeArray _ ->
+          [ GoAssign innerValName callExpr
+          , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerValName <> "...") ])
+          ]
+        _ ->
+          [ GoAssign innerValName callExpr
+          , GoMutate "_" (GoVar innerValName)
+          , innerSource.assignment
+          , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, rawGo (innerSource.target <> "...") ])
+          ]
+      iifeBodyStmts =
+        [ GoAssign arrValName rArr.expr
+        , GoMutate "_" (GoVar arrValName)
+        ]
+        <> cbCaptureStmts
+        <>
+        [ source.assignment
+        , GoAssign resGoName (rawGo ("[]" <> goTypeToStr outElemTy <> "{}"))
+        , GoForRange ("_, " <> vName <> " := range " <> source.target) innerAppendStmts
+        ]
+      bindExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) outType) []
+    in
+      { stmts: rArr.stmts <> rCb.stmts
+      , expr: bindExpr
+      , exprType: outType
+      , nextId: rCb.nextId + 1
+      }
+  _ -> { stmts: StmtEmpty, expr: rawGo "nil", exprType: TypeValue, nextId }
 
 emitCurriedFoldr :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ExprResult
 emitCurriedFoldr translate context@{ codegenStateRef, modNameStr, depth } nextId args =
@@ -275,16 +427,20 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
       TypeBool -> true
       TypeString -> true
       TypeRecord _ -> true
+      TypeNativeArray _ -> true
       ty@(TypeStructPointer ptr) -> isSafePointerAdt ty && Array.all (_ == TypeValue) ptr.typeArgs
       TypeStructValue _ _ -> true
       _ -> false
     tryAccType accTy initExpr =
       let
+        isNativeArr = case accTy of
+          TypeNativeArray _ -> true
+          _ -> false
         bodyBound =
           Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
             (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
         bodyCtx = (childContext (context { bound = bodyBound }) seedExprTy)
-          { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
+          { mbExpectedGoType = if isSafePointerAdt accTy || isNativeArr then Just accTy else Nothing
           }
         rBody = translate bodyCtx (rArr.nextId + 1) cbBody
         compatible =
@@ -468,13 +624,18 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
         isWholePointerAdt metadata.pointerAdtPaths ptr
           && (expectedAccGoType == Nothing || expectedAccGoType == Just ty)
       _ -> false
+    isArrayLitSeed = case unwrapTcoExpr seedArg of
+      Lit (LitArray _) -> true
+      _ -> false
     seedGoHint = case foldInitHint of
       Just _ -> foldInitHint
       Nothing -> case expectedAccGoType of
         Just ty | isSafePointerAdt ty -> Just ty
+        Just ty@(TypeNativeArray _) | isArrayLitSeed -> Just ty
         Just _ -> Nothing
         Nothing -> case context.mbExpectedGoType of
           Just ty | isSafePointerAdt ty -> Just ty
+          Just ty@(TypeNativeArray _) | isArrayLitSeed -> Just ty
           _ -> Nothing
     rInit = translate ((childContext context seedExprTy) { mbExpectedGoType = seedGoHint }) nextId effectiveSeed
     Tuple initTy initExpr = case rInit.exprType of
@@ -488,12 +649,16 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
         _ -> Tuple rInit.exprType rInit.expr
       _ -> Tuple rInit.exprType rInit.expr
+    isNativeArrayTy = case _ of
+      TypeNativeArray _ -> true
+      _ -> false
     isUnboxedAcc = case _ of
       TypeInt64 -> true
       TypeFloat64 -> true
       TypeBool -> true
       TypeString -> true
       TypeRecord _ -> true
+      TypeNativeArray _ -> true
       ty@(TypeStructPointer ptr) -> isSafePointerAdt ty && Array.all (_ == TypeValue) ptr.typeArgs
       TypeStructValue _ _ -> true
       _ -> false
@@ -678,7 +843,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
               Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
                 (Map.insert (localId elemIdent elemLvl) { name: mappedVar, goType: rMap.exprType } context.bound)
             bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
-              { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
+              { mbExpectedGoType = if isSafePointerAdt accTy || isNativeArrayTy accTy then Just accTy else Nothing
               }
             rBody = translate bodyCtx rMap.nextId cbBody
             compatibleAcc =
@@ -757,7 +922,7 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
               Map.insert (localId accIdent accLvl) { name: accSnapName, goType: accTy }
                 (Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound)
             bodyCtx = (childContext (context { bound = bodyBound }) Nothing)
-              { mbExpectedGoType = if isSafePointerAdt accTy then Just accTy else Nothing
+              { mbExpectedGoType = if isSafePointerAdt accTy || isNativeArrayTy accTy then Just accTy else Nothing
               }
             rBody = translate bodyCtx (rArr.nextId + 1) cbBody
             compatibleAcc =
@@ -826,6 +991,14 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
       FoldlArray -> [ foldInitHint, requestedElement ]
       MapWithIndexArray -> [ Just TypeInt64, requestedElement ]
       _ -> []
+    workerAccHint = case intrinsic, mbFnArityInfo of
+      FoldlArray, Just info -> case info.fArgs of
+        [ accParamTy, _ ] | accParamTy == info.fRet && accParamTy /= TypeValue -> Just accParamTy
+        _ -> Nothing
+      FoldrArray, Just info -> case info.fArgs of
+        [ _, accParamTy ] | accParamTy == info.fRet && accParamTy /= TypeValue -> Just accParamTy
+        _ -> Nothing
+      _, _ -> Nothing
     worker = case mbFnArityInfo of
       Just info -> GoRef info.reference
       Nothing -> rawGo "nil"
@@ -837,7 +1010,10 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
         Nothing ->
           let
             effectiveArg = if intrinsic == FoldlArray && index == 1 && foldInitHint /= Nothing then unwrapTcoExprExpr arg else arg
-            result = translate (childContext context Nothing) argumentId effectiveArg
+            argCtx = if index == 1 && (intrinsic == FoldlArray || intrinsic == FoldrArray) && workerAccHint /= Nothing
+              then (childContext context Nothing) { mbExpectedGoType = workerAccHint }
+              else childContext context Nothing
+            result = translate argCtx argumentId effectiveArg
           in case index == sourceIndex, requestedElement, result.expr of
             true, Just TypeInt64, GoUnboxIntArray source -> result { expr = source, exprType = TypeValue }
             _, _, _ -> result)
@@ -954,15 +1130,23 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
             TypeBool -> true
             TypeString -> true
             _ -> false
+          isCoercibleAcc = case _ of
+            TypeInt64 -> true
+            TypeFloat64 -> true
+            TypeBool -> true
+            TypeString -> true
+            TypeRecord _ -> true
+            _ -> false
           -- A seed literal of one constructor of a sum type (e.g. `GoVar root` for `GoExpr`)
           -- must widen to `TypeValue` when the callback returns a different constructor or `TypeValue`.
           accType =
             if initExprType == callbackRetType then initExprType
+            else if workerAccHint == Just callbackRetType && isCoercibleAcc callbackRetType then callbackRetType
             else if isScalarAcc initExprType && callbackRetType == TypeValue then initExprType
             else TypeValue
           initAccExpr =
             if accType == TypeValue then boxGoExpr codegenStateRef modNameStr initExpr initExprType
-            else initExpr
+            else coerceGoExpr codegenStateRef modNameStr initExpr initExprType accType
           call = callCallback [ GoVar resGoName, input ] [ accType, inputType ]
           nextAccExpr =
             if accType == TypeValue then boxGoExpr codegenStateRef modNameStr call.expr call.exprType
@@ -1002,13 +1186,21 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
             TypeBool -> true
             TypeString -> true
             _ -> false
+          isCoercibleAcc = case _ of
+            TypeInt64 -> true
+            TypeFloat64 -> true
+            TypeBool -> true
+            TypeString -> true
+            TypeRecord _ -> true
+            _ -> false
           accType =
             if initExprType == callbackRetType then initExprType
+            else if workerAccHint == Just callbackRetType && isCoercibleAcc callbackRetType then callbackRetType
             else if isScalarAcc initExprType && callbackRetType == TypeValue then initExprType
             else TypeValue
           initAccExpr =
             if accType == TypeValue then boxGoExpr codegenStateRef modNameStr initExpr initExprType
-            else initExpr
+            else coerceGoExpr codegenStateRef modNameStr initExpr initExprType accType
           call = callCallback [ input, GoVar resGoName ] [ inputType, accType ]
           nextAccExpr =
             if accType == TypeValue then boxGoExpr codegenStateRef modNameStr call.expr call.exprType
@@ -1058,6 +1250,9 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
         in
           { stmts: accArgs.stmts, expr: freshFilterExpr, exprType: TypeNativeArray resultElement, nextId: accArgs.nextId }
 
+      BindArray ->
+        emitBindDefault translate context nextId args
+
 canUnboxCurriedFold :: ExprContext -> Array TcoExpr -> Boolean
 canUnboxCurriedFold context args = case args of
   [ cb, seed, arr ] ->
@@ -1065,20 +1260,29 @@ canUnboxCurriedFold context args = case args of
       isLambda = case unwrapTcoExpr cb of
         Abs _ _ -> true
         _ -> false
+      hasDirectWorker = case Callback.worker context 2 cb of
+        Just info -> case info.fArgs of
+          [ accTy, _ ] -> accTy == info.fRet && accTy /= TypeValue
+          _ -> false
+        Nothing -> false
       scalarSeed = (case unwrapTcoExpr seed of
         Lit (LitInt _) -> true
         Lit (LitNumber _) -> true
         Lit (LitBoolean _) -> true
         Lit (LitString _) -> true
         Lit (LitRecord _) -> true
-        _ -> false) || scalarGoTypeOf context (getExprType seed) /= Nothing
+        Lit (LitArray _) -> true
+        _ -> false) || scalarGoTypeOf context (getExprType seed) /= Nothing || case getExprType seed of
+          Array _ -> true
+          _ -> false
       scalarArr = scalarArrayElement context arr /= Nothing
       nativeRecordArr = case getExprType arr of
         Array element -> case exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr element of
           TypeRecord _ -> true
+          TypeStructPointer _ -> true
           _ -> false
         _ -> false
-    in isLambda && (scalarSeed || scalarArr || nativeRecordArr)
+    in hasDirectWorker || (isLambda && (scalarSeed || scalarArr || nativeRecordArr))
   _ -> false
 
 unwrapTcoExprExpr :: TcoExpr -> TcoExpr

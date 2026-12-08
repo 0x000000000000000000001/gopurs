@@ -16,6 +16,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.AffineLoops as AffineLoops
 import Gopurs.ArrayProducerFold (onlyCurried)
 import Gopurs.BindingExprs as BindingExprs
+import Gopurs.DirectEffects as DirectEffects
 import Gopurs.CallAnalysis (extractUncurriedAbs, collectGoSpine, getGoSpineArgs)
 import Gopurs.CodePointFold (compatibleT, sameExprType)
 import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
@@ -28,6 +29,7 @@ import Gopurs.RecordAffineLoops as RecordAffineLoops
 import Gopurs.RecordShapeGuard as RecordShapeGuard
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Literal(..), Prop(..), Ident(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax as Syn
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), BackendAccessor(..), BackendOperator(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), Level, Pair(..))
@@ -100,7 +102,7 @@ emit plans translate context nextId ident level binding body = do
     coldInputName = "recordConsumer_cold_input"
     coldBound = Map.insert countId { name: coldCountName, goType: countBound.goType }
       (Map.singleton inputId { name: coldInputName, goType: inputBound.goType })
-    coldContext = context { bound = coldBound, liftedLocals = Map.empty, inlineLoops = Map.empty, depth = 0, tcoIdent = Nothing, loopCtx = [], recVars = [] }
+    coldContext = context { bound = coldBound, liftedLocals = Map.empty, inlineLoops = Map.empty, directEffects = DirectEffects.hoistDirectEffects context.directEffects, depth = 0, tcoIdent = Nothing, loopCtx = [], recVars = [] }
     fallback = BindingExprs.nonRecursive translate coldContext nextId ident level binding body
     unwrappedFallback = case fallback.exprType, fallback.expr of
       TypeInt64, expr -> Just expr
@@ -219,4 +221,7 @@ effectInt (TcoExpr _ syntax) = case syntax of
     ADT "Effect.Effect" [ "Effect", "Effect" ] [ Int ] -> true
     ADT "Effect.Effect" [ "Effect", "Effect" ] [ Any ] -> true
     ADT "Effect.Effect" [ "Effect", "Effect" ] [ TypeVar _ ] -> true
+    CoreFn.TypeApp (ADT "Effect.Effect" [ "Effect", "Effect" ] []) [ Int ] -> true
+    CoreFn.TypeApp (ADT "Effect.Effect" [ "Effect", "Effect" ] []) [ Any ] -> true
+    CoreFn.TypeApp (ADT "Effect.Effect" [ "Effect", "Effect" ] []) [ TypeVar _ ] -> true
     _ -> false

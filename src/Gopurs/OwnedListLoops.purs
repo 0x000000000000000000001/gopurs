@@ -2415,16 +2415,31 @@ hoistStringIsASCIIWithInfo params body =
         loopAssigns :: Map String (Array GoExpr)
         loopAssigns = collectAllMutateRhs body
 
+        -- Collect all `var x string = src` declarations in the body so both standard
+        -- TCO params (`var s_0 string = s_0_loop`) and mutual-TCO SCC params
+        -- (`var s_0 string = __scc_p0_loop`) are recognized as loop-invariant when
+        -- every copy `x` is immutable and every reassignment of `p` is `p = x` / `p = p`.
+        varCopySources :: Map String (Set String)
+        varCopySources = collectStringVarCopies body
+
+        aliasesOfParam :: String -> Set String
+        aliasesOfParam p =
+          let
+            direct = Set.filter (\v -> not (Set.member v mutated)) (fromMaybe Set.empty (Map.lookup p varCopySources))
+            byName = case String.stripSuffix (Pattern "_loop") p of
+              Just baseName | not (Set.member baseName mutated) -> Set.singleton baseName
+              _ -> Set.empty
+          in Set.union direct byName
+
         isInvariantParam :: String -> Boolean
         isInvariantParam p =
           if not (Set.member p mutated) then true
-          else case String.stripSuffix (Pattern "_loop") p of
-            Just baseName ->
-              not (Set.member baseName mutated) &&
-              Array.all (\rhs -> case rhs of
-                GoVar x -> x == baseName || x == p
-                _ -> false) (fromMaybe [] (Map.lookup p loopAssigns))
-            Nothing -> false
+          else if String.stripSuffix (Pattern "_loop") p /= Nothing then
+            let validAliases = Set.insert p (aliasesOfParam p)
+            in Array.all (\rhs -> case rhs of
+              GoVar x -> Set.member x validAliases
+              _ -> false) (fromMaybe [] (Map.lookup p loopAssigns))
+          else false
 
         immutableParams :: Array String
         immutableParams = Array.filter isInvariantParam strParams
@@ -2435,9 +2450,9 @@ hoistStringIsASCIIWithInfo params body =
             -- Map each immutable string param (and its invariant loop aliases) to the root param name.
             initAliases :: Map String String
             initAliases = Map.fromFoldable $ Array.concatMap
-              (\p -> case String.stripSuffix (Pattern "_loop") p of
-                Just baseName -> [ Tuple p p, Tuple baseName p ]
-                Nothing -> [ Tuple p p ])
+              (\p ->
+                let xs = Array.fromFoldable (aliasesOfParam p)
+                in Array.cons (Tuple p p) (map (\a -> Tuple a p) xs))
               immutableParams
 
             aliasMap :: Map String String
@@ -2493,6 +2508,45 @@ collectMutatedVars = go Set.empty
     GoFuncBlock _ inner _ -> goMany acc inner
     GoFuncLit _ inner ret _ -> go (goMany acc inner) ret
     _ -> acc
+
+-- Map each source var `src` to the set of local string vars `x` declared exclusively
+-- via `var x string = src` (handles both standard TCO `var s string = s_loop` and
+-- mutual-TCO SCC branches `var s string = __scc_p0_loop`).
+collectStringVarCopies :: GoExpr -> Map String (Set String)
+collectStringVarCopies body =
+  let
+    -- Map lhs -> Just src (consistent) | Nothing (conflicting non-var or different src)
+    record lhs mbSrc m = case Map.lookup lhs m of
+      Nothing -> Map.insert lhs mbSrc m
+      Just existing -> if existing == mbSrc then m else Map.insert lhs Nothing m
+    goMany acc xs = foldl go acc xs
+    go acc = case _ of
+      GoMutate lhs rhs ->
+        let
+          acc1 = case String.stripPrefix (Pattern "var ") lhs >>= String.stripSuffix (Pattern " string") of
+            Just name -> case rhs of
+              GoVar src -> record name (Just src) acc
+              _ -> record name Nothing acc
+            Nothing -> acc
+        in go acc1 rhs
+      GoAssign lhs rhs -> go (record lhs Nothing acc) rhs
+      GoBlock inner -> goMany acc inner
+      GoFor _ inner -> goMany acc inner
+      GoForRange _ inner -> goMany acc inner
+      GoIfElse c y n -> goMany (goMany (go acc c) y) n
+      GoReturn e -> go acc e
+      GoCall fn args -> goMany (go acc fn) args
+      GoFuncBlock _ inner _ -> goMany acc inner
+      GoFuncLit _ inner ret _ -> go (goMany acc inner) ret
+      _ -> acc
+    byLhs = go Map.empty body
+  in
+    foldl
+      (\m (Tuple lhs mbSrc) -> case mbSrc of
+        Just src -> Map.alter (\cur -> Just (Set.insert lhs (fromMaybe Set.empty cur))) src m
+        Nothing -> m)
+      Map.empty
+      (Map.toUnfoldable byLhs :: Array (Tuple String (Maybe String)))
 
 discoverStringAliases :: Set String -> Map String (Array GoExpr) -> Map String String -> GoExpr -> Map String String
 discoverStringAliases mutated loopAssigns initAliases body =
@@ -3114,7 +3168,7 @@ propagateAsciiDecls analyzed =
                           , rawGo ("_ = __ascii_" <> p)
                           ])
                         a.hoisted.hoistParams
-                      fallbackStmts = case a.hoisted.bodyNoPreamble of
+                      fallbackStmts = map (suffixLoopLabels "__fb") case a.hoisted.bodyNoPreamble of
                         GoBlock stmts -> stmts
                         other -> [ other ]
                       wrapperDecl = GoFunctionDecl
@@ -3144,7 +3198,7 @@ propagateAsciiDecls analyzed =
                       fastStmts = case simplifyAsciiTrue asciiVarSet bodyNoPreamble of
                         GoBlock stmts -> stmts
                         other -> [ other ]
-                      fallbackStmts = case a.hoisted.bodyNoPreamble of
+                      fallbackStmts = map (suffixLoopLabels "__fb") case a.hoisted.bodyNoPreamble of
                         GoBlock stmts -> stmts
                         other -> [ other ]
                     in
@@ -3166,6 +3220,23 @@ propagateAsciiDecls analyzed =
               _, _ -> [ r.item.decl ]
             )
             rewritten
+
+suffixLoopLabels :: String -> GoExpr -> GoExpr
+suffixLoopLabels suffix = go
+  where
+  go = case _ of
+    GoFor lbl stmts -> GoFor (if lbl == "" then "" else lbl <> suffix) (map go stmts)
+    GoContinue lbl -> GoContinue (if lbl == "" then "" else lbl <> suffix)
+    GoForRange hdr stmts -> GoForRange hdr (map go stmts)
+    GoBlock stmts -> GoBlock (map go stmts)
+    GoIfElse c t f -> GoIfElse (go c) (map go t) (map go f)
+    GoReturn e -> GoReturn (go e)
+    GoAssign n e -> GoAssign n (go e)
+    GoMutate n e -> GoMutate n (go e)
+    GoCall fn args -> GoCall (go fn) (map go args)
+    GoFuncBlock ps stmts ret -> GoFuncBlock ps (map go stmts) ret
+    GoFuncLit ps stmts e ret -> GoFuncLit ps (map go stmts) (go e) ret
+    other -> other
 
 simplifyAsciiTrue :: Set String -> GoExpr -> GoExpr
 simplifyAsciiTrue asciiVars = goExpr

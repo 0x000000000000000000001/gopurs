@@ -1,12 +1,16 @@
 module Gopurs.NumericOps
   ( emit
+  , emitOrderingTagTest
+  , extractScalarOrdArgs
   ) where
 
 import Prelude
 
+import Data.Enum (fromEnum)
 import Data.Maybe (Maybe(..))
+import Data.String.CodeUnits as CU
 import Data.Tuple (Tuple(..))
-import Gopurs.CallAnalysis (qualifiedTarget)
+import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext)
 import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
@@ -29,7 +33,9 @@ emitScalarOrdCompare :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array 
 emitScalarOrdCompare translate context nextId fn args =
   case emitOrdImpl translate context nextId fn args of
     Just r -> Just r
-    Nothing -> emitOrdDictCompare translate context nextId fn args
+    Nothing -> case emitOrdDictCompare translate context nextId fn args of
+      Just r -> Just r
+      Nothing -> emitOrdMinMax translate context nextId fn args
 
 -- Inline `Data.Ord.ord{Int,Number,String,Char,Boolean}Impl lt eq gt x y` when
 -- `lt`/`eq`/`gt` are the canonical `Data.Ordering` enum tags (`LT`/`EQ`/`GT`).
@@ -66,6 +72,160 @@ emitOrdDictCompare translate context nextId fn args = do
     else if named "Data.Ord" "ordBoolean" dict then Just TypeBool
     else Nothing
   emitInlineOrdCmp translate context nextId kind aArg bArg
+
+-- Inline `Data.Ord.min` / `Data.Ord.max` for canonical scalar `Ord` dictionaries
+-- (`ordInt`, `ordNumber`, `ordString`, `ordChar`).
+emitOrdMinMax :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitOrdMinMax translate context@{ codegenStateRef, modNameStr } nextId fn args = do
+  isMin <-
+    if named "Data.Ord" "min" fn then Just true
+    else if named "Data.Ord" "max" fn then Just false
+    else Nothing
+  Tuple dict (Tuple aArg bArg) <- case args of
+    [ d, a, b ] -> Just (Tuple d (Tuple a b))
+    _ -> Nothing
+  kind <-
+    if named "Data.Ord" "ordInt" dict then Just TypeInt64
+    else if named "Data.Ord" "ordNumber" dict then Just TypeFloat64
+    else if named "Data.Ord" "ordString" dict || named "Data.Ord" "ordChar" dict then Just TypeString
+    else Nothing
+  let
+    kCtx = (childContext context Nothing) { mbExpectedGoType = Just kind }
+    rA = translate kCtx nextId aArg
+    rB = translate kCtx rA.nextId bArg
+    aGo = coerceGoExpr codegenStateRef modNameStr rA.expr rA.exprType kind
+    bGo = coerceGoExpr codegenStateRef modNameStr rB.expr rB.exprType kind
+    -- PureScript `min x y` returns `x` on LT/EQ and `y` on GT (`x <= y ? x : y`);
+    -- `max x y` returns `y` on LT and `x` on EQ/GT (`x < y ? y : x`).
+    -- For `int64` and `string` (no NaN), Go's builtin `min`/`max` is 100% exact.
+    -- For `float64`, preserve PureScript's exact NaN tie-breaking inline.
+    expr = case kind of
+      TypeFloat64 ->
+        let
+          cmpOp = if isMin then "<=" else "<"
+          thenVal = if isMin then GoVar "_a" else GoVar "_b"
+          elseVal = if isMin then GoVar "_b" else GoVar "_a"
+        in
+          GoCall
+            (GoFuncBlock [ Tuple "_a" TypeFloat64, Tuple "_b" TypeFloat64 ]
+              [ GoIfElse (GoBinOp cmpOp (GoVar "_a") (GoVar "_b")) [ GoReturn thenVal ] []
+              , GoReturn elseVal
+              ] TypeFloat64)
+            [ aGo, bGo ]
+      _ ->
+        GoCall (GoVar (if isMin then "min" else "max")) [ aGo, bGo ]
+  pure
+    { stmts: rA.stmts <> rB.stmts
+    , expr
+    , exprType: kind
+    , nextId: rB.nextId
+    }
+
+-- Simplify `OpIsTag Data.Ordering.{LT,EQ,GT} (compare a b)` directly to a
+-- native Go comparison (`<`, `==`, `>`) without constructing an Ordering tag.
+emitOrderingTagTest :: TranslateExpr -> ExprContext -> Int -> String -> TcoExpr -> Maybe ExprResult
+emitOrderingTagTest translate context@{ codegenStateRef, modNameStr } nextId tagName expr = do
+  { kind, aArg, bArg } <- extractScalarOrdArgs expr
+  let
+    rA = translate ((childContext context Nothing) { mbExpectedGoType = Just kind }) nextId aArg
+    rB = translate ((childContext context Nothing) { mbExpectedGoType = Just kind }) rA.nextId bArg
+    aGo = coerceGoExpr codegenStateRef modNameStr rA.expr rA.exprType kind
+    bGo = coerceGoExpr codegenStateRef modNameStr rB.expr rB.exprType kind
+  cmpExpr <- case kind, tagName of
+    TypeInt64, "LT" -> Just (GoBinOp "<" aGo bGo)
+    TypeInt64, "EQ" -> Just (GoBinOp "==" aGo bGo)
+    TypeInt64, "GT" -> Just (GoBinOp ">" aGo bGo)
+    TypeString, "LT" -> Just (fastAsciiStringCmp "<" aGo bGo)
+    TypeString, "EQ" -> Just (GoBinOp "==" aGo bGo)
+    TypeString, "GT" -> Just (fastAsciiStringCmp ">" aGo bGo)
+    TypeFloat64, "LT" -> Just (GoBinOp "<" aGo bGo)
+    TypeFloat64, "EQ" -> Just (GoBinOp "==" aGo bGo)
+    TypeBool, "LT" -> Just (GoBinOp "&&" (GoPrefixOp "!" aGo) bGo)
+    TypeBool, "EQ" -> Just (GoBinOp "==" aGo bGo)
+    TypeBool, "GT" -> Just (GoBinOp "&&" aGo (GoPrefixOp "!" bGo))
+    _, _ -> Nothing
+  pure
+    { stmts: rA.stmts <> rB.stmts
+    , expr: cmpExpr
+    , exprType: TypeBool
+    , nextId: rB.nextId
+    }
+
+-- Avoid Go's runtime.cmpstring call when ordering a cheap pure string/char atom
+-- against a 1-byte ASCII literal (e.g. `c >= '0' && c <= '9'`, `c >= 'a' && c <= 'z'`).
+-- Byte-lexicographic semantics match Go `<` / `>` identically for all UTF-8 strings.
+fastAsciiStringCmp :: String -> GoExpr -> GoExpr -> GoExpr
+fastAsciiStringCmp op aGo bGo =
+  case extractAsciiByte bGo, isCheapStringAtom aGo of
+    Just code, true -> cmpVarVsByte op aGo code
+    _, _ -> case extractAsciiByte aGo, isCheapStringAtom bGo of
+      Just code, true -> cmpVarVsByte (if op == "<" then ">" else "<") bGo code
+      _, _ -> GoBinOp op aGo bGo
+  where
+  extractAsciiByte = case _ of
+    GoString s | CU.length s == 1 ->
+      case CU.charAt 0 s of
+        Just ch ->
+          let n = fromEnum ch
+          in if n >= 0 && n < 128 then Just n else Nothing
+        Nothing -> Nothing
+    _ -> Nothing
+
+  isCheapStringAtom = case _ of
+    GoVar _ -> true
+    GoSelector (GoVar _) _ -> true
+    GoRecordFieldAccess (GoVar _) _ -> true
+    _ -> false
+
+  cmpVarVsByte cmpOp sExpr code =
+    let
+      lenExpr = GoCall (GoVar "len") [ sExpr ]
+      b0 = GoIndex sExpr (GoInt 0)
+      byteLit = rawGo ("byte(" <> show code <> ")")
+    in
+      if cmpOp == "<" then
+        -- s < k  <=>  len(s) == 0 || s[0] < byte(k)
+        GoBinOp "||"
+          (GoBinOp "==" lenExpr (GoInt 0))
+          (GoBinOp "<" b0 byteLit)
+      else
+        -- s > k  <=>  len(s) > 0 && (s[0] > byte(k) || (s[0] == byte(k) && len(s) > 1))
+        GoBinOp "&&"
+          (GoBinOp ">" lenExpr (GoInt 0))
+          (GoBinOp "||"
+            (GoBinOp ">" b0 byteLit)
+            (GoBinOp "&&"
+              (GoBinOp "==" b0 byteLit)
+              (GoBinOp ">" lenExpr (GoInt 1))))
+
+extractScalarOrdArgs :: TcoExpr -> Maybe { kind :: GoType, aArg :: TcoExpr, bArg :: TcoExpr }
+extractScalarOrdArgs e =
+  let Tuple fn spine = collectGoSpine e
+      args = getGoSpineArgs spine
+  in case unwrapTcoExpr fn, args of
+    _, [ ltArg, eqArg, gtArg, a, b ]
+      | isOrderingCtor "LT" ltArg && isOrderingCtor "EQ" eqArg && isOrderingCtor "GT" gtArg -> do
+          kind <-
+            if named "Data.Ord" "ordIntImpl" fn then Just TypeInt64
+            else if named "Data.Ord" "ordNumberImpl" fn then Just TypeFloat64
+            else if named "Data.Ord" "ordStringImpl" fn || named "Data.Ord" "ordCharImpl" fn then Just TypeString
+            else if named "Data.Ord" "ordBooleanImpl" fn then Just TypeBool
+            else Nothing
+          pure { kind, aArg: a, bArg: b }
+    Accessor d (GetProp "compare"), [ a, b ] -> do
+      kind <- ordDictKind d
+      pure { kind, aArg: a, bArg: b }
+    _, [ d, a, b ] | named "Data.Ord" "compare" fn -> do
+      kind <- ordDictKind d
+      pure { kind, aArg: a, bArg: b }
+    _, _ -> Nothing
+  where
+  ordDictKind d
+    | named "Data.Ord" "ordInt" d = Just TypeInt64
+    | named "Data.Ord" "ordNumber" d = Just TypeFloat64
+    | named "Data.Ord" "ordString" d || named "Data.Ord" "ordChar" d = Just TypeString
+    | named "Data.Ord" "ordBoolean" d = Just TypeBool
+    | otherwise = Nothing
 
 emitInlineOrdCmp :: TranslateExpr -> ExprContext -> Int -> GoType -> TcoExpr -> TcoExpr -> Maybe ExprResult
 emitInlineOrdCmp translate context@{ codegenStateRef, modNameStr } nextId kind aArg bArg =
