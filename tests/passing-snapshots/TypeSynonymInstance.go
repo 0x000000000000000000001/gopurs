@@ -81,12 +81,6 @@ func Get_Main_convert() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_convert__1356198049() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_convert__1356198049(__eta_norm_0_0_box.IntVal))
-	})
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -129,21 +123,6 @@ func Call_Main_Convert_dollar_Dict__1108481452(x_0 struct {
 
 func Call_Main_convert(dict_0 *Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Call_Main_convert__1356198049(__eta_norm_0_0 int64) string {
-	var __t0 string
-	{
-		if (__eta_norm_0_0) == (int64(0)) {
-			__t0 = "Nope"
-			goto end_branch_0
-		}
-	}
-	{
-		__t0 = "Done"
-	}
-end_branch_0:
-	return __t0
 }
 
 func Rebox_Main_1758696223_1198875995(in *Constructor_Main_Convert[int64, string]) *Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value] {

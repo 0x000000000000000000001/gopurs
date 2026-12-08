@@ -283,7 +283,7 @@ test("four shards preserve every original batch and only their verified union is
   assert.deepEqual(inventory.nodeTests, nodeTests, "the full gate must discover every Node test file");
   assert(inventory.nodeTests.includes("check-docs.test.mjs"));
   assert(inventory.nodeTests.includes("check-output-identity.test.mjs"));
-  assert.equal(inventory.targets.length, 411);
+  assert.equal(inventory.targets.length, 412);
   assert.equal(inventory.modules.length, 51);
   assert.equal(core.full, false);
   assert(fixtures.every(report => report.full === false));
@@ -302,7 +302,7 @@ test("four shards preserve every original batch and only their verified union is
   assert.equal(merged.status, "passed");
   const expectedGates = expectedFullGateNames(inventory);
   assert.deepEqual(merged.gates.map(gate => gate.name), expectedGates);
-  assert.deepEqual(merged.fixtures.passed, { release: 411, dev: 411 });
+  assert.deepEqual(merged.fixtures.passed, { release: 412, dev: 412 });
   assert.deepEqual(merged.modules, { selectedPerProfile: 51, passed: { release: 51, dev: 51 } });
   assert.deepEqual(merged.gates.map(gate => gate.index), Array.from({ length: expectedGates.length }, (_, index) => index + 1));
   for (const profile of ["release", "dev"]) assert.deepEqual(

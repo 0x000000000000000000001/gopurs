@@ -329,24 +329,19 @@ func Call_Main_eqList(dictEq_0 gopurs_runtime.Value) gopurs_runtime.Value {
 		var Call_local_Main_go__go_3_0_0 func(*Constructor_Main_Cons[gopurs_runtime.Value], *Constructor_Main_Cons[gopurs_runtime.Value], bool) bool
 		_ = Call_local_Main_go__go_3_0_0
 		Call_local_Main_go__go_3_0_0 = func(v_4 *Constructor_Main_Cons[gopurs_runtime.Value], v1_5 *Constructor_Main_Cons[gopurs_runtime.Value], v2_6 bool) bool {
-			var __t1 bool
 			{
 				if (v2_6) != (true) {
-					__t1 = false
-					goto end_branch_1
+					return false
 				}
 			}
 			{
 				if v_4 == nil {
-					__t1 = (v1_5 == nil) && (v2_6)
-					goto end_branch_1
+					return (v1_5 == nil) && (v2_6)
 				}
 			}
 			{
-				__t1 = (v_4 != nil) && ((v1_5 != nil) && (Call_local_Main_go__go_3_0_0((v_4).V1, (v1_5).V1, (v2_6) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (v1_5).V0, (v_4).V0).IntVal) != (0)))))
+				return (v_4 != nil) && ((v1_5 != nil) && (Call_local_Main_go__go_3_0_0((v_4).V1, (v1_5).V1, (v2_6) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (v1_5).V0, (v_4).V0).IntVal) != (0)))))
 			}
-		end_branch_1:
-			return __t1
 		}
 		return gopurs_runtime.Bool(Call_local_Main_go__go_3_0_0(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2), true))
 	})}))}

@@ -23,12 +23,12 @@ var once_Main_injectLeft sync.Once
 func Get_Main_injectLeft() gopurs_runtime.Value {
 	once_Main_injectLeft.Do(func() {
 		cache_Main_injectLeft = gopurs_runtime.Value{Type: 9, IntVal: 930202529, UnsafePtr: unsafe.Pointer((&Constructor_Main_Inject[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Func(func(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: x_0})}
+			return gopurs_runtime.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: x_0}))}
 		}), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
 				if v_0.Type == 9 && v_0.IntVal == 3711209382 {
-					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: (*Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v_0.UnsafePtr).V0})}
+					__t0 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, (*Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value])(v_0.UnsafePtr).V0}))}
 					goto end_branch_0
 				}
 			}
@@ -46,6 +46,16 @@ func Get_Main_inj() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_inj(gopurs_runtime.CoerceToStruct[Constructor_Main_Inject[gopurs_runtime.Value, gopurs_runtime.Value]](dict_0_box))
 	})
+}
+
+var cache_Main_inj1 gopurs_runtime.Value
+var once_Main_inj1 sync.Once
+
+func Get_Main_inj1() gopurs_runtime.Value {
+	once_Main_inj1.Do(func() {
+		cache_Main_inj1 = gopurs_runtime.RecordGet(Get_Main_injectLeft(), "inj")
+	})
+	return cache_Main_inj1
 }
 
 var cache_Main_main gopurs_runtime.Value
@@ -77,6 +87,12 @@ func Call_Main_inj(dict_0 *Constructor_Main_Inject[gopurs_runtime.Value, gopurs_
 	return dict_0.V0
 }
 
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("inj", "prj")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
+}
+
 func UnboxRec_Main_2571433723(orig gopurs_runtime.Value) GRec_Main_2571433723 {
 	_ = orig
 	clone := struct {
@@ -85,7 +101,7 @@ func UnboxRec_Main_2571433723(orig gopurs_runtime.Value) GRec_Main_2571433723 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "inj" && recordProjection_keys.K1 == "prj" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "inj" && recordProjection_keys.K1 == "prj") {
 			clone.P_inj = recordProjection_value0
 			clone.P_prj = recordProjection_value1
 			return clone

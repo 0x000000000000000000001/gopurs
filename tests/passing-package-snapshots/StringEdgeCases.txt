@@ -48,8 +48,8 @@ import (
 
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_0_0 := r.Apply(g4c5d8f.Get_Records_main(), r.Value{})
-		_ = __local_var_0_0
+		_dollar___unused_0_0 := r.Apply(g4c5d8f.Get_Records_main(), r.Value{})
+		_ = _dollar___unused_0_0
 		return r.Apply(g4c5d8f.Get_Symbols_main(), r.Value{})
 	})
 }

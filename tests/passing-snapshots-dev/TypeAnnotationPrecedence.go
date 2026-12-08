@@ -26,7 +26,7 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Main_appendAndLog(), gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer(&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.StrWithCodeUnits("Do", 2), V1: gopurs_runtime.StrWithCodeUnits("ne", 2)})})
+		cache_Main_main = gopurs_runtime.Apply(Get_Main_appendAndLog(), gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Do", 2), gopurs_runtime.StrWithCodeUnits("ne", 2)}))})
 	})
 	return cache_Main_main
 }

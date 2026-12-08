@@ -152,32 +152,30 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_check2(label_0 string, op_1 gopurs_runtime.Value, left_2 int64, right_3 int64, expected_4 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_5_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Int(left_2))
-		leftRef_6_1 := gopurs_runtime.Apply(__local_var_5_0, gopurs_runtime.Value{})
-		rightRef_7_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(right_3))
-		refRd_st_4 := gopurs_runtime.AsEffectRef(leftRef_6_1)
-		refRd_st_4.Mu.Lock()
-		refRd_val_4 := refRd_st_4.Val
-		refRd_st_4.Mu.Unlock()
-		a_8_3 := refRd_val_4
-		refRd_st_6 := gopurs_runtime.AsEffectRef(rightRef_7_2)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		b_9_5 := refRd_val_6
-		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(label_0), gopurs_runtime.Bool((gopurs_runtime.Apply2(op_1, gopurs_runtime.Int(a_8_3.IntVal), gopurs_runtime.Int(b_9_5.IntVal)).IntVal) == (expected_4)), gopurs_runtime.Value{})
+		leftRef_6_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(left_2))
+		rightRef_7_1 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(right_3))
+		refRd_st_3 := gopurs_runtime.AsEffectRef(leftRef_6_0)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		a_8_2 := refRd_val_3
+		refRd_st_5 := gopurs_runtime.AsEffectRef(rightRef_7_1)
+		refRd_st_5.Mu.Lock()
+		refRd_val_5 := refRd_st_5.Val
+		refRd_st_5.Mu.Unlock()
+		b_9_4 := refRd_val_5
+		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(label_0), gopurs_runtime.Bool((gopurs_runtime.Apply2(op_1, gopurs_runtime.Int(a_8_2.IntVal), gopurs_runtime.Int(b_9_4.IntVal)).IntVal) == (expected_4)), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_check1(label_0 string, op_1 func(int64) int64, value_2 int64, expected_3 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_4_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Int(value_2))
-		ref_5_1 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(ref_5_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		a_6_2 := refRd_val_3
-		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(label_0), gopurs_runtime.Bool((op_1(a_6_2.IntVal)) == (expected_3)), gopurs_runtime.Value{})
+		ref_5_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(value_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(ref_5_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		a_6_1 := refRd_val_2
+		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(label_0), gopurs_runtime.Bool((op_1(a_6_1.IntVal)) == (expected_3)), gopurs_runtime.Value{})
 	})
 }

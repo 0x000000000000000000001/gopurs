@@ -200,8 +200,9 @@ test('SlabLoops.optimizeDecls keeps dead param when a call-site arg is effectful
   assert.match(fullGo, /func Call_P_withEffArg___gopurs_rslab\(_unused int64, n int64, __rslab/, 'effectful call-site arg must keep _unused parameter in rslab worker');
   assert.match(fullGo, /sideEffect\(n\)/, 'effectful call-site arg must be preserved');
   const driverText = fullGo.slice(fullGo.indexOf('func Call_P_buildTreeLoop('));
-  assert.doesNotMatch(driverText, /__rslab_h_0/, 'persistent tree function taking its own slabbed pointer type must NOT hoist a cross-iteration slab into loops');
-  assert.match(driverText, /Call_P_insTree\(acc, i\)/, 'loop must keep calling per-insertion Call_P_insTree wrapper');
+  assert.match(driverText, /__rslab_h_0/, 'self-slab persistent tree loop hoists a non-resetting slab');
+  assert.match(driverText, /Call_P_insTree___gopurs_rslab\(acc, i, &__rslab_h_0\)/, 'loop calls hoisted rslab worker');
+  assert.doesNotMatch(driverText, /__rslab_h_0\.I0 = 0/, 'persistent tree loop must NEVER reset slab across iterations');
 });
 
 test('SlabLoops.optimizeDecls resets iteration-local hoisted arenas and refuses reset when a slabbed pointer escapes the iteration', t => {

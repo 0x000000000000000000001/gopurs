@@ -72,7 +72,7 @@ const arg = name => ir(new S.Lit(new C.LitString(name)));
 const bind = continuation => ir(new S.EffectBind(new Just('answer'), 1, local('action'), continuation));
 const context = {
   metadata: { ffiFunctions: infos, globalFunctions: Map.empty }, modNameStr: owner,
-  bound: Map.empty, depth: 0, options: { isTail: true, inEffectBlock: true },
+  bound: Map.empty, directEffects: Map.empty, depth: 0, options: { isTail: true, inEffectBlock: true },
   tcoIdent: Nothing.value, loopCtx: [], mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
 };
 const translator = () => id => expr => ({

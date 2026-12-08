@@ -32,31 +32,23 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_g(v_0 string) string {
-	var __t0 string
 	{
 		if (v_0) == ("a") {
-			__t0 = "a"
-			goto end_branch_0
+			return "a"
 		}
 	}
 	{
-		__t0 = "b"
+		return "b"
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_f(v_0 int64) int64 {
-	var __t0 int64
 	{
 		if (v_0) == (int64(1)) {
-			__t0 = int64(1)
-			goto end_branch_0
+			return int64(1)
 		}
 	}
 	{
-		__t0 = int64(0)
+		return int64(0)
 	}
-end_branch_0:
-	return __t0
 }

@@ -132,22 +132,20 @@ func Call_Main_filterEvens(arr_0 []int64) []int64 {
 	_ = arrayIntrinsic_arg_0
 	arrayIntrinsic_arg_1 := arr_0
 	_ = arrayIntrinsic_arg_1
-	return func() []int64 {
-		arr_val_filterImpl0 := arrayIntrinsic_arg_1
-		_ = arr_val_filterImpl0
-		arr_go_filterImpl0 := arr_val_filterImpl0
-		_ = arr_go_filterImpl0
-		res_go_filterImpl0 := make([]int64, 0)
-		for _, v_filterImpl0 := range arr_go_filterImpl0 {
-			if arrayIntrinsic_arg_0(v_filterImpl0) {
-				if (len(res_go_filterImpl0)) == (0) {
-					res_go_filterImpl0 = make([]int64, 0, min(256, len(arr_go_filterImpl0)))
-				}
-				res_go_filterImpl0 = append(res_go_filterImpl0, v_filterImpl0)
+	arr_val_filterImpl0 := arrayIntrinsic_arg_1
+	_ = arr_val_filterImpl0
+	arr_go_filterImpl0 := arr_val_filterImpl0
+	_ = arr_go_filterImpl0
+	res_go_filterImpl0 := make([]int64, 0)
+	for _, v_filterImpl0 := range arr_go_filterImpl0 {
+		if arrayIntrinsic_arg_0(v_filterImpl0) {
+			if (len(res_go_filterImpl0)) == (0) {
+				res_go_filterImpl0 = make([]int64, 0, min(256, len(arr_go_filterImpl0)))
 			}
+			res_go_filterImpl0 = append(res_go_filterImpl0, v_filterImpl0)
 		}
-		return res_go_filterImpl0
-	}()
+	}
+	return res_go_filterImpl0
 }
 
 func Call_Main_sumArrayEvens(values_0 []int64) int64 {
@@ -290,40 +288,37 @@ func Call_Main_check(label_0 string, expected_1 int64, actual_2 int64) gopurs_ru
 
 func Call_Main_checkArray(label_0 string, expected_1 int64, values_2 []int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.IntArray(values_2))
-		inputRef_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(inputRef_4_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		input_5_2 := refRd_val_3
-		nativeArray_arg_4 := input_5_2
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumArrayEvens(gopurs_runtime.BorrowIntArray(nativeArray_arg_4))), gopurs_runtime.Value{})
+		inputRef_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.IntArray(values_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_5_1 := refRd_val_2
+		nativeArray_arg_3 := input_5_1
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumArrayEvens(gopurs_runtime.BorrowIntArray(nativeArray_arg_3))), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkBenchmark(label_0 string, expected_1 int64, n_2 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Int(n_2))
-		inputRef_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(inputRef_4_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		input_5_2 := refRd_val_3
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumEvens(input_5_2.IntVal)), gopurs_runtime.Value{})
+		inputRef_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(n_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_5_1 := refRd_val_2
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumEvens(input_5_1.IntVal)), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkRange(label_0 string, expected_1 int64, start_2 int64, end_3 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_4_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.RecordDict2("end", "start", gopurs_runtime.Int(end_3), gopurs_runtime.Int(start_2)))
-		inputRef_5_1 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(inputRef_5_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		input_6_2 := refRd_val_3
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_6_2, "start").IntVal, gopurs_runtime.RecordGet(input_6_2, "end").IntVal)), gopurs_runtime.Value{})
+		inputRef_5_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.RecordDict2("end", "start", gopurs_runtime.Int(end_3), gopurs_runtime.Int(start_2)))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_5_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_6_1 := refRd_val_2
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_6_1, "start").IntVal, gopurs_runtime.RecordGet(input_6_1, "end").IntVal)), gopurs_runtime.Value{})
 	})
 }

@@ -45,12 +45,6 @@ func Get_Main_id() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_id__3974671055() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_id__3974671055(__eta_norm_0_0_box.StrVal()))
-	})
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -84,8 +78,10 @@ func Call_Main_id(dict_0 *Constructor_Main_Show[gopurs_runtime.Value]) gopurs_ru
 	return dict_0.V1
 }
 
-func Call_Main_id__3974671055(__eta_norm_0_0 string) string {
-	return __eta_norm_0_0
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("Show0", "id")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
 }
 
 func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
@@ -110,7 +106,7 @@ func UnboxRec_Main_4292199072(orig gopurs_runtime.Value) GRec_Main_4292199072 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "Show0" && recordProjection_keys.K1 == "id" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "Show0" && recordProjection_keys.K1 == "id") {
 			clone.P_Show0 = recordProjection_value0
 			clone.P_id = recordProjection_value1
 			return clone

@@ -33,7 +33,7 @@ func Get_Main_test() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(Call_Main_test(0.0, (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(1.0), (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(2.0), (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(3.0), (*Constructor_Main_C[gopurs_runtime.Value])(nil)})})}))))
+		__local_var_0_0 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber())), gopurs_runtime.Float(Call_Main_test(0.0, (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(1.0), (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(2.0), (&Constructor_Main_C[gopurs_runtime.Value]{1, gopurs_runtime.Float(3.0), (*Constructor_Main_C[gopurs_runtime.Value])(nil)})})}))))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
@@ -60,26 +60,12 @@ test:
 		_ = v_0
 		var v1_1 *Constructor_Main_C[gopurs_runtime.Value] = v1_1_loop
 		_ = v1_1
-		var __t0 float64
-		{
-			if v1_1 == nil {
-				__t0 = v_0
-				goto end_branch_0
-			}
+		if v1_1 == nil {
+			return v_0
+		} else {
+			v_0_loop = (v_0) + ((v1_1).V0.FloatVal())
+			v1_1_loop = (v1_1).V1
+			continue test
 		}
-		{
-			if v1_1 != nil {
-				v_0_loop = (v_0) + ((v1_1).V0.FloatVal())
-				v1_1_loop = (v1_1).V1
-				continue test
-				__t0 = func() float64 { panic("unreachable") }()
-				goto end_branch_0
-			}
-		}
-		{
-			__t0 = gopurs_runtime.Fail[float64]("Failed pattern match")
-		}
-	end_branch_0:
-		return __t0
 	}
 }

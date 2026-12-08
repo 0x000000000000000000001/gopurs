@@ -1079,7 +1079,7 @@ func ValueSlice(v Value) []Value {
 	if v.UnsafePtr == nil {
 		return emptyValueSlice
 	}
-	if v.Type != TypeArray {
+	if v.Type == TypeTypedArray {
 		return arrayValuesSlow(v)
 	}
 	return *(*[]Value)(v.UnsafePtr)
@@ -1408,10 +1408,7 @@ func arrayValuesSlow(arr Value) []Value {
 		}
 		return out
 	}
-	if arr.Type == TypeArray {
-		return *(*[]Value)(arr.UnsafePtr)
-	}
-	return nil
+	return *(*[]Value)(arr.UnsafePtr)
 }
 
 func UnboxFloatArray(arr Value) []float64 {

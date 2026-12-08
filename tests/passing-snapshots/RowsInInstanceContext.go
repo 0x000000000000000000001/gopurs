@@ -24,6 +24,16 @@ func Get_Main_identity() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_identity)
 }
 
+var cache_Main_compose gopurs_runtime.Value
+var once_Main_compose sync.Once
+
+func Get_Main_compose() gopurs_runtime.Value {
+	once_Main_compose.Do(func() {
+		cache_Main_compose = gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()).V0
+	})
+	return cache_Main_compose
+}
+
 func Get_Main_TypeEquals_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 2698051417, UnsafePtr: unsafe.Pointer(Call_Main_TypeEquals_dollar_Dict(UnboxRec_Main_2271310997(x_0_box)))}
@@ -180,6 +190,18 @@ func Call_Main_newtypeRecordNewtype(dictTypeEquals_0 gopurs_runtime.Value) gopur
 	}), Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dictTypeEquals_0))})))}
 }
 
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("coerce", "coerceBack")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
+}
+
+var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("unwrap", "wrap")
+
+func Get___gopurs_record_keys_Main_1() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_1
+}
+
 func Rebox_Main_726192520_2559642264(in *Constructor_Main_OldStyleNewtype[GRec_Main_3373686271, gopurs_runtime.Value]) *Constructor_Main_OldStyleNewtype[gopurs_runtime.Value, gopurs_runtime.Value] {
 	if in == nil {
 		return nil
@@ -195,7 +217,7 @@ func UnboxRec_Main_2271310997(orig gopurs_runtime.Value) GRec_Main_2271310997 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "coerce" && recordProjection_keys.K1 == "coerceBack" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "coerce" && recordProjection_keys.K1 == "coerceBack") {
 			clone.P_coerce = recordProjection_value0
 			clone.P_coerceBack = recordProjection_value1
 			return clone
@@ -214,7 +236,7 @@ func UnboxRec_Main_4109856933(orig gopurs_runtime.Value) GRec_Main_4109856933 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "unwrap" && recordProjection_keys.K1 == "wrap" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "unwrap" && recordProjection_keys.K1 == "wrap") {
 			clone.P_unwrap = recordProjection_value0
 			clone.P_wrap = recordProjection_value1
 			return clone

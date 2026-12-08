@@ -34,16 +34,12 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_f(dictPartial_0 gopurs_runtime.Value, x_1 float64, y_2 float64, z_3 float64) float64 {
-	var __t0 float64
 	{
 		if ((x_1) == (1.0)) && (((z_3) == (2.0)) && ((y_2) == (3.0))) {
-			__t0 = 1.0
-			goto end_branch_0
+			return 1.0
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Fail[float64]("Failed pattern match")
+		return gopurs_runtime.Fail[float64]("Failed pattern match")
 	}
-end_branch_0:
-	return __t0
 }

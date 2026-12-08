@@ -77,16 +77,16 @@ func Get_Main_functorMyArray() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()), gopurs_runtime.StrWithCodeUnits("test", 4))
+		__local_var_0_0 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.StrWithCodeUnits("test", 4))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showY()), gopurs_runtime.Apply(gopurs_runtime.RecordGet(Get_Main_singletonY(), "singleton"), gopurs_runtime.StrWithCodeUnits("test", 4))), gopurs_runtime.Value{})
+		_dollar___unused_2_2 := gopurs_runtime.Apply2(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showY())), gopurs_runtime.Apply(gopurs_runtime.RecordGet(Get_Main_singletonY(), "singleton"), gopurs_runtime.StrWithCodeUnits("test", 4)), gopurs_runtime.Value{})
 		_ = _dollar___unused_2_2
 		arrayIntrinsic_arg_4 := Get_Data_Show_showIntImpl()
 		_ = arrayIntrinsic_arg_4
 		arrayIntrinsic_arg_5 := []int64{int64(1), int64(2), int64(3)}
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Main_showMyArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})), gopurs_runtime.StringArray(gopurs_runtime.BorrowStringArray(gopurs_runtime.StringArray(func() []string {
+		_dollar___unused_3_3 := gopurs_runtime.Apply2(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Main_showMyArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}))), gopurs_runtime.StringArray(func() []string {
 			arr_val_arrayMap5 := arrayIntrinsic_arg_5
 			_ = arr_val_arrayMap5
 			arr_go_arrayMap5 := arr_val_arrayMap5
@@ -96,7 +96,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				res_go_arrayMap5[i_arrayMap5] = Data_Show_ShowIntImpl(v_arrayMap5)
 			}
 			return res_go_arrayMap5
-		}())))), gopurs_runtime.Value{})
+		}()), gopurs_runtime.Value{})
 		_ = _dollar___unused_3_3
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})

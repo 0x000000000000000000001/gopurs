@@ -101,19 +101,18 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_checkConcat(left_0 string, right_1 string, expected_2 string) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Str(left_0))
-		leftRef_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		rightRef_5_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(right_1))
-		refRd_st_4 := gopurs_runtime.AsEffectRef(leftRef_4_1)
-		refRd_st_4.Mu.Lock()
-		refRd_val_4 := refRd_st_4.Val
-		refRd_st_4.Mu.Unlock()
-		a_6_3 := refRd_val_4
-		refRd_st_6 := gopurs_runtime.AsEffectRef(rightRef_5_2)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		b_7_5 := refRd_val_6
-		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.StrWithCodeUnits("runtime UTF-16 concatenation", 28), gopurs_runtime.Bool((gopurs_runtime.ConcatString(a_6_3.StrVal(), b_7_5.StrVal())) == (expected_2)), gopurs_runtime.Value{})
+		leftRef_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(left_0))
+		rightRef_5_1 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(right_1))
+		refRd_st_3 := gopurs_runtime.AsEffectRef(leftRef_4_0)
+		refRd_st_3.Mu.Lock()
+		refRd_val_3 := refRd_st_3.Val
+		refRd_st_3.Mu.Unlock()
+		a_6_2 := refRd_val_3
+		refRd_st_5 := gopurs_runtime.AsEffectRef(rightRef_5_1)
+		refRd_st_5.Mu.Lock()
+		refRd_val_5 := refRd_st_5.Val
+		refRd_st_5.Mu.Unlock()
+		b_7_4 := refRd_val_5
+		return gopurs_runtime.Apply3(Get_Test_Assert_assert_prime_(), gopurs_runtime.StrWithCodeUnits("runtime UTF-16 concatenation", 28), gopurs_runtime.Bool((gopurs_runtime.ConcatString(a_6_2.StrVal(), b_7_4.StrVal())) == (expected_2)), gopurs_runtime.Value{})
 	})
 }

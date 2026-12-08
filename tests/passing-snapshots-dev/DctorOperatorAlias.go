@@ -36,7 +36,6 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_get3(v_0 gopurs_runtime.Value, v1_1 *Constructor_List_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var __t2 gopurs_runtime.Value
 	{
 		var __t_and_1 bool = false
 		if v1_1 != nil {
@@ -45,19 +44,15 @@ func Call_Main_get3(v_0 gopurs_runtime.Value, v1_1 *Constructor_List_Cons[gopurs
 			__t_and_1 = (__t_tag_0 != nil)
 		}
 		if __t_and_1 {
-			__t2 = ((v1_1).V1).V0
-			goto end_branch_2
+			return ((v1_1).V1).V0
 		}
 	}
 	{
-		__t2 = v_0
+		return v_0
 	}
-end_branch_2:
-	return __t2
 }
 
 func Call_Main_get2(v_0 gopurs_runtime.Value, v1_1 *Constructor_List_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var __t2 gopurs_runtime.Value
 	{
 		var __t_and_1 bool = false
 		if v1_1 != nil {
@@ -66,19 +61,15 @@ func Call_Main_get2(v_0 gopurs_runtime.Value, v1_1 *Constructor_List_Cons[gopurs
 			__t_and_1 = (__t_tag_0 != nil)
 		}
 		if __t_and_1 {
-			__t2 = ((v1_1).V1).V0
-			goto end_branch_2
+			return ((v1_1).V1).V0
 		}
 	}
 	{
-		__t2 = v_0
+		return v_0
 	}
-end_branch_2:
-	return __t2
 }
 
 func Call_Main_get1(y_0 gopurs_runtime.Value, xs_1 *Constructor_List_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var __t2 gopurs_runtime.Value
 	{
 		var __t_and_1 bool = false
 		if xs_1 != nil {
@@ -87,13 +78,10 @@ func Call_Main_get1(y_0 gopurs_runtime.Value, xs_1 *Constructor_List_Cons[gopurs
 			__t_and_1 = (__t_tag_0 != nil)
 		}
 		if __t_and_1 {
-			__t2 = ((xs_1).V1).V0
-			goto end_branch_2
+			return ((xs_1).V1).V0
 		}
 	}
 	{
-		__t2 = y_0
+		return y_0
 	}
-end_branch_2:
-	return __t2
 }

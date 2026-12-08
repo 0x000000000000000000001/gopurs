@@ -5,6 +5,10 @@ import (
 	sync "sync"
 )
 
+func Get_Main_add1() gopurs_runtime.Value {
+	return Get_Data_Semiring_numAdd()
+}
+
 func Get_Main_zero_prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_zero_prime_)
 }
@@ -63,8 +67,9 @@ func Get_Main_fourNumber() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Get_Main_fourNumber().FloatVal())), gopurs_runtime.Value{})
-		_ = __local_var_0_0
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Get_Main_fourNumber().FloatVal())))
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

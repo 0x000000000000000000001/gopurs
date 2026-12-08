@@ -38,7 +38,8 @@ test('record projection guards cover unique integer and compact scalar fields wh
     assert.doesNotMatch(projection([['alpha'], ['alpha']]), /orig.Type ==/);
     assert.doesNotMatch(projection([...integers, ['field0']]), /recordProjection_data/);
     for (const type of [Go.TypeBool.value, Go.TypeString.value, Go.TypeFloat64.value, Go.TypeValue.value, new Go.TypeNativeArray(Go.TypeInt64.value)]) {
-        assert.doesNotMatch(projection([...integers, ['other', type]]), /recordProjection_data/);
+        assert.match(projection([...integers, ['other', type]]), /recordProjection_data/,
+            'large pure-scalar and Int-array records use the TypeRecordData shape guard');
         for (let size = 1; size <= 5; size++) {
             const generated = projection([...integers.slice(0, size - 1), ['other', type]]);
             assert.match(generated, new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`),

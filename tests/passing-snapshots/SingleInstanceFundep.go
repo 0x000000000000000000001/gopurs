@@ -16,6 +16,13 @@ func Get_Main_SingleInstanceFundep_dollar_Dict() gopurs_runtime.Value {
 			clone := struct {
 				P_unified uint32
 			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "unified" {
+					clone.P_unified = uint32(recordProjection_data.V0.IntVal)
+					return clone
+				}
+			}
 			clone.P_unified = uint32(gopurs_runtime.RecordGet(orig, "unified").IntVal)
 			return clone
 		}()))}
@@ -32,6 +39,13 @@ func Get_Main_SingleInstanceFundep_dollar_Dict__223499815() gopurs_runtime.Value
 			clone := struct {
 				P_unified uint32
 			}{}
+			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
+				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
+				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "unified" {
+					clone.P_unified = uint32(recordProjection_data.V0.IntVal)
+					return clone
+				}
+			}
 			clone.P_unified = uint32(gopurs_runtime.RecordGet(orig, "unified").IntVal)
 			return clone
 		}()))}

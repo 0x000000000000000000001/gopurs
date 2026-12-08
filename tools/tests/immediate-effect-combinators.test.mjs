@@ -42,6 +42,7 @@ const context = () => ({
   metadata: {},
   depth: 0,
   bound: emptyMap,
+  directEffects: emptyMap,
   tcoIdent: Nothing.value,
   loopCtx: [],
   options: { isTail: false, inEffectBlock: true },

@@ -5,6 +5,10 @@ import (
 	sync "sync"
 )
 
+func Get_Main_sub() gopurs_runtime.Value {
+	return Get_Data_Ring_numSub()
+}
+
 var cache_Main_test gopurs_runtime.Value
 var once_Main_test sync.Once
 

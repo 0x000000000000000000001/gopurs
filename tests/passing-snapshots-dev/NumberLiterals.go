@@ -107,20 +107,16 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_check(str_0 string, num_1 float64) gopurs_runtime.Value {
-	var __t0 gopurs_runtime.Value
 	{
 		if (Data_Show_ShowNumberImpl(num_1)) == (str_0) {
-			__t0 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 				return Get_Data_Unit_unit()
 			})
-			goto end_branch_0
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Apply2(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.ConcatString4("Expected ", Data_Show_ShowStringImpl(str_0), ", got ", Data_Show_ShowStringImpl(Data_Show_ShowNumberImpl(num_1))), ".")), gopurs_runtime.Bool(false))
+		return gopurs_runtime.Apply2(Get_Test_Assert_assert_prime_(), gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.ConcatString4("Expected ", Data_Show_ShowStringImpl(str_0), ", got ", Data_Show_ShowStringImpl(Data_Show_ShowNumberImpl(num_1))), ".")), gopurs_runtime.Bool(false))
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_test(str_0 string, num_1 float64) gopurs_runtime.Value {

@@ -38,16 +38,12 @@ type Constructor_Main_Con_2 struct {
 }
 
 func Call_Main_done(v_0 *Constructor_Main_Con_2) string {
-	var __t0 string
 	{
 		if v_0 != nil {
-			__t0 = (v_0).V0
-			goto end_branch_0
+			return (v_0).V0
 		}
 	}
 	{
-		__t0 = "Failed"
+		return "Failed"
 	}
-end_branch_0:
-	return __t0
 }

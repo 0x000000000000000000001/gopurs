@@ -74,16 +74,12 @@ func Get_Main_main() gopurs_runtime.Value {
 func Call_Main_f(v_0 struct {
 	P_type string
 }) string {
-	var __t0 string
 	{
 		if (v_0.P_type) == ("p") {
-			__t0 = "Done"
-			goto end_branch_0
+			return "Done"
 		}
 	}
 	{
-		__t0 = "Fail"
+		return "Fail"
 	}
-end_branch_0:
-	return __t0
 }

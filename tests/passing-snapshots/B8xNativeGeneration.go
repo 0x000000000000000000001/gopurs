@@ -2,12 +2,75 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
+	sync "sync"
 	unsafe "unsafe"
 )
 
 type GRec_Main_3451133678 = struct {
 	P_actual   int64
 	P_expected int64
+}
+
+func Get_Main_add() gopurs_runtime.Value {
+	return Get_Data_Semiring_intAdd()
+}
+
+var cache_Main_compose gopurs_runtime.Value
+var once_Main_compose sync.Once
+
+func Get_Main_compose() gopurs_runtime.Value {
+	once_Main_compose.Do(func() {
+		cache_Main_compose = gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()).V0
+	})
+	return cache_Main_compose
+}
+
+var cache_Main_bind gopurs_runtime.Value
+var once_Main_bind sync.Once
+
+func Get_Main_bind() gopurs_runtime.Value {
+	once_Main_bind.Do(func() {
+		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
+func Get_Main_assertEqual() gopurs_runtime.Value {
+	return Get_Test_Assert_assertEqual__2867988789()
+}
+
+var cache_Main_bind1 gopurs_runtime.Value
+var once_Main_bind1 sync.Once
+
+func Get_Main_bind1() gopurs_runtime.Value {
+	once_Main_bind1.Do(func() {
+		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind1
+}
+
+var cache_Main_bind2 gopurs_runtime.Value
+var once_Main_bind2 sync.Once
+
+func Get_Main_bind2() gopurs_runtime.Value {
+	once_Main_bind2.Do(func() {
+		cache_Main_bind2 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind2
+}
+
+func Get_Main_mul() gopurs_runtime.Value {
+	return Get_Data_Semiring_intMul()
 }
 
 //go:noinline
@@ -104,25 +167,24 @@ func Get_Main_mapErased__4236014793() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Int(int64(1)))
-		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(__local_var_1_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		__local_var_2_2 := refRd_val_3
-		__local_var_3_4 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_sumEleven(__local_var_2_2.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), gopurs_runtime.Value{})
-		_ = __local_var_3_4
-		fnRef_4_5 := gopurs_runtime.NewEffectRef(Get_Main_sumEleven())
-		refRd_st_7 := gopurs_runtime.AsEffectRef(fnRef_4_5)
-		refRd_st_7.Mu.Lock()
-		refRd_val_7 := refRd_st_7.Val
-		refRd_st_7.Mu.Unlock()
-		__local_var_5_6 := refRd_val_7
-		__local_var_6_8 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{gopurs_runtime.Apply(gopurs_runtime.Apply10(__local_var_5_6, gopurs_runtime.Int(__local_var_2_2.IntVal), gopurs_runtime.Int(int64(2)), gopurs_runtime.Int(int64(3)), gopurs_runtime.Int(int64(4)), gopurs_runtime.Int(int64(5)), gopurs_runtime.Int(int64(6)), gopurs_runtime.Int(int64(7)), gopurs_runtime.Int(int64(8)), gopurs_runtime.Int(int64(9)), gopurs_runtime.Int(int64(10))), gopurs_runtime.Int(int64(11))).IntVal, int64(66)}), gopurs_runtime.Value{})
-		_ = __local_var_6_8
-		__local_var_7_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{int64(44), int64(44)}), gopurs_runtime.Value{})
-		_ = __local_var_7_9
+		input_1_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(1)))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(input_1_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		first_2_1 := refRd_val_2
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_sumEleven(first_2_1.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_3
+		fnRef_4_4 := gopurs_runtime.NewEffectRef(Get_Main_sumEleven())
+		refRd_st_6 := gopurs_runtime.AsEffectRef(fnRef_4_4)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		fn_5_5 := refRd_val_6
+		_dollar___unused_6_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{gopurs_runtime.Apply(gopurs_runtime.Apply10(fn_5_5, gopurs_runtime.Int(first_2_1.IntVal), gopurs_runtime.Int(int64(2)), gopurs_runtime.Int(int64(3)), gopurs_runtime.Int(int64(4)), gopurs_runtime.Int(int64(5)), gopurs_runtime.Int(int64(6)), gopurs_runtime.Int(int64(7)), gopurs_runtime.Int(int64(8)), gopurs_runtime.Int(int64(9)), gopurs_runtime.Int(int64(10))), gopurs_runtime.Int(int64(11))).IntVal, int64(66)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_7
+		_dollar___unused_7_8 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{int64(44), int64(44)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_8
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -186,6 +248,13 @@ func Rebox_Main_1106105172_3409422644(in *Constructor_Main_Packed[gopurs_runtime
 	out.V0 = in.V0
 	out.V1 = in.V1.IntVal
 	return out
+}
+
+func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_3409422644_1106105172(in *Constructor_Main_Packed[int64, int64]) *Constructor_Main_Packed[gopurs_runtime.Value, gopurs_runtime.Value] {

@@ -21,6 +21,10 @@ type GRec_Main_962474261 = struct {
 	P_withArgHasEmptySuper gopurs_runtime.Value
 }
 
+func Get_Main_conj() gopurs_runtime.Value {
+	return Get_Data_HeytingAlgebra_boolConj()
+}
+
 func Get_Main_WithArgHasEmptySuper_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Call_Main_WithArgHasEmptySuper_dollar_Dict(UnboxRec_Main_962474261(x_0_box)))}
@@ -91,9 +95,7 @@ var once_Main_whenAccessingSuperDict sync.Once
 
 func Get_Main_whenAccessingSuperDict() gopurs_runtime.Value {
 	once_Main_whenAccessingSuperDict.Do(func() {
-		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(func(_dollar___unused_0 gopurs_runtime.Value, x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_1
-		}(gopurs_runtime.Value{}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}).IntVal)), UnsafePtr: nil}
+		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}.IntVal)), UnsafePtr: nil}
 	})
 	return cache_Main_whenAccessingSuperDict
 }
@@ -102,16 +104,26 @@ func Get_Main_hasNonEmptySuperInst() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_hasNonEmptySuperInst)
 }
 
+func Call_Main_eqCheck___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	return true
+}
+
 var cache_Main_eqCheck gopurs_runtime.Value
 var once_Main_eqCheck sync.Once
 
 func Get_Main_eqCheck() gopurs_runtime.Value {
 	once_Main_eqCheck.Do(func() {
-		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_3768443459_3790796878((&Constructor_Data_Eq_Eq[uint32]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
-		})})))}
+		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqCheck___eq(_eq_x, _eq_y))
+		})}))}
 	})
 	return cache_Main_eqCheck
+}
+
+func Get_Main_eq() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_eq(uint32(x_0_box.IntVal), uint32(y_1_box.IntVal)))
+	})
 }
 
 var cache_Main_hasEmptySuperInst gopurs_runtime.Value
@@ -283,11 +295,20 @@ func Call_Main_hasNonEmptySuperInst(dictHasEmptySuper_0 gopurs_runtime.Value) go
 	})}))}
 }
 
-func Rebox_Main_3768443459_3790796878(in *Constructor_Data_Eq_Eq[uint32]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
+func Call_Main_eq(x_0 uint32, y_1 uint32) bool {
+	return true
+}
+
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
+}
+
+var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("EmptyClass0", "hasEmptySuper")
+
+func Get___gopurs_record_keys_Main_1() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_1
 }
 
 func Rebox_Main_761192255_1292520722(in *Constructor_Main_WithArgHasEmptySuper[uint32]) *Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value] {
@@ -306,6 +327,14 @@ func UnboxRec_Main_141284472(orig gopurs_runtime.Value) GRec_Main_141284472 {
 		P_WithArgEmpty0        gopurs_runtime.Value
 		P_withArgHasEmptySuper uint32
 	}{}
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper") {
+			clone.P_WithArgEmpty0 = recordProjection_value0
+			clone.P_withArgHasEmptySuper = uint32(recordProjection_value1.IntVal)
+			return clone
+		}
+	}
 	clone.P_WithArgEmpty0 = gopurs_runtime.RecordGet(orig, "WithArgEmpty0")
 	clone.P_withArgHasEmptySuper = uint32(gopurs_runtime.RecordGet(orig, "withArgHasEmptySuper").IntVal)
 	return clone
@@ -317,6 +346,14 @@ func UnboxRec_Main_4142378326(orig gopurs_runtime.Value) GRec_Main_4142378326 {
 		P_EmptyClass0   gopurs_runtime.Value
 		P_hasEmptySuper uint32
 	}{}
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "EmptyClass0" && recordProjection_keys.K1 == "hasEmptySuper") {
+			clone.P_EmptyClass0 = recordProjection_value0
+			clone.P_hasEmptySuper = uint32(recordProjection_value1.IntVal)
+			return clone
+		}
+	}
 	clone.P_EmptyClass0 = gopurs_runtime.RecordGet(orig, "EmptyClass0")
 	clone.P_hasEmptySuper = uint32(gopurs_runtime.RecordGet(orig, "hasEmptySuper").IntVal)
 	return clone
@@ -330,7 +367,7 @@ func UnboxRec_Main_962474261(orig gopurs_runtime.Value) GRec_Main_962474261 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper") {
 			clone.P_WithArgEmpty0 = recordProjection_value0
 			clone.P_withArgHasEmptySuper = recordProjection_value1
 			return clone

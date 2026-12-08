@@ -5,8 +5,8 @@ import (
 )
 
 func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(dictShow_0_box gopurs_runtime.Value, x_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_0_box), x_1_box))
+	return gopurs_runtime.Func(func(dictShow_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_0_box))
 	})
 }
 
@@ -18,6 +18,6 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_test(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value], x_1 gopurs_runtime.Value) string {
-	return gopurs_runtime.Apply(Call_Data_Show_show(dictShow_0), x_1).StrVal()
+func Call_Main_test(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
+	return Call_Data_Show_show(dictShow_0)
 }

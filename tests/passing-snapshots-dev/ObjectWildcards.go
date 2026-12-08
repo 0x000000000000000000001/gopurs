@@ -23,7 +23,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
 		}))
 		obj_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.RecordGet(obj_1_1, "value").IntVal) != (0))), gopurs_runtime.Value{})
+		_dollar___unused_2_2 := gopurs_runtime.Apply2(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.Bool((gopurs_runtime.RecordGet(obj_1_1, "value").IntVal) != (0)), gopurs_runtime.Value{})
 		_ = _dollar___unused_2_2
 		point_3_3 := gopurs_runtime.Apply3(Call_Control_Applicative_liftA1(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect())), gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.RecordDict2("x", "y", v_3, gopurs_runtime.Float(1.0))

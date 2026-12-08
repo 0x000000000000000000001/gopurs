@@ -6,6 +6,24 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_go__append() gopurs_runtime.Value {
+	return Get_Data_Semigroup_concatString()
+}
+
+func Get_Main_identity() gopurs_runtime.Value {
+	return gopurs_runtime.Func(Call_Main_identity)
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
 func Get_Main_Const() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Const)
 }
@@ -43,8 +61,8 @@ func Get_Main_example1() gopurs_runtime.Value {
 }
 
 func Get_Main_applySecond() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dictApply_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_applySecond(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](dictApply_0_box))
+	return gopurs_runtime.Func3(func(dictApply_0_box gopurs_runtime.Value, fa_1_box gopurs_runtime.Value, fb_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_applySecond(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](dictApply_0_box), fa_1_box, fb_2_box)
 	})
 }
 
@@ -52,20 +70,8 @@ func Get_Main_applyConst() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_applyConst)
 }
 
-var cache_Main_applyConst1 gopurs_runtime.Value
-var once_Main_applyConst1 sync.Once
-
-func Get_Main_applyConst1() gopurs_runtime.Value {
-	once_Main_applyConst1.Do(func() {
-		cache_Main_applyConst1 = gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_functorConst()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
-			return Get_Main_functorConst()
-		}), gopurs_runtime.Func2(func(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Str(gopurs_runtime.ConcatString(v_0.StrVal(), v1_1.StrVal()))
-		})}))}
-	})
-	return cache_Main_applyConst1
+func Get_Main_applySecond1() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(Call_Main_applySecond1)
 }
 
 var cache_Main_example2 gopurs_runtime.Value
@@ -81,12 +87,16 @@ func Get_Main_example2() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example1()))
-		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = __local_var_1_1
-		__local_var_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example2()), gopurs_runtime.Value{})
-		_ = __local_var_2_2
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example2()), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_2
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
+}
+
+func Call_Main_identity(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return x_0
 }
 
 func Call_Main_Const(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -101,14 +111,10 @@ func Call_Main_runConst(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
 }
 
-func Call_Main_applySecond(dictApply_0 *Constructor_Control_Apply_Apply[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var Functor0_1_0 *Constructor_Data_Functor_Functor[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(dictApply_0.V0, gopurs_runtime.Value{}))
-	_ = Functor0_1_0
-	return gopurs_runtime.Func2(func(fa_2 gopurs_runtime.Value, fb_3 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply2(dictApply_0.V1, gopurs_runtime.Apply2(Functor0_1_0.V0, gopurs_runtime.Func2(func(v_4 gopurs_runtime.Value, x_5 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_5
-		}), fa_2), fb_3)
-	})
+func Call_Main_applySecond(dictApply_0 *Constructor_Control_Apply_Apply[gopurs_runtime.Value], fa_1 gopurs_runtime.Value, fb_2 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply2(dictApply_0.V1, gopurs_runtime.Apply2(gopurs_runtime.RecordGet(gopurs_runtime.Apply(dictApply_0.V0, gopurs_runtime.Value{}), "map"), gopurs_runtime.Func2(func(v_3 gopurs_runtime.Value, x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+		return x_4
+	}), fa_1), fb_2)
 }
 
 func Call_Main_applyConst(dictSemigroup_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -119,4 +125,8 @@ func Call_Main_applyConst(dictSemigroup_0 gopurs_runtime.Value) gopurs_runtime.V
 	}), gopurs_runtime.Func2(func(v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictSemigroup_0, "append"), v_1, v1_2)
 	})}))}
+}
+
+func Call_Main_applySecond1(fa_0 gopurs_runtime.Value, fb_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Str(gopurs_runtime.ConcatString(fa_0.StrVal(), fb_1.StrVal()))
 }

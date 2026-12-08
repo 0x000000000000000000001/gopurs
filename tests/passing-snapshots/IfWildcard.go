@@ -62,46 +62,34 @@ type Constructor_Main_Y struct {
 }
 
 func Call_Main_what(v_0 bool) uint32 {
-	var __t0 uint32
 	{
 		if v_0 {
-			__t0 = uint32(1409933510)
-			goto end_branch_0
+			return uint32(1409933510)
 		}
 	}
 	{
-		__t0 = uint32(1682951303)
+		return uint32(1682951303)
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_cond(v_0 bool, v1_1 gopurs_runtime.Value, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	var __t0 gopurs_runtime.Value
 	{
 		if v_0 {
-			__t0 = v1_1
-			goto end_branch_0
+			return v1_1
 		}
 	}
 	{
-		__t0 = v2_2
+		return v2_2
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_cond__2804882735(v_0 bool, v1_1 int64, v2_2 int64) int64 {
-	var __t0 int64
 	{
 		if v_0 {
-			__t0 = v1_1
-			goto end_branch_0
+			return v1_1
 		}
 	}
 	{
-		__t0 = v2_2
+		return v2_2
 	}
-end_branch_0:
-	return __t0
 }

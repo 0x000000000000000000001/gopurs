@@ -6,6 +6,18 @@ import (
 	unsafe "unsafe"
 )
 
+var cache_Main_Show_dollar_Dict gopurs_runtime.Value
+var once_Main_Show_dollar_Dict sync.Once
+
+func Get_Main_Show_dollar_Dict() gopurs_runtime.Value {
+	once_Main_Show_dollar_Dict.Do(func() {
+		cache_Main_Show_dollar_Dict = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer((&Constructor_Data_Show_Show[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("Done", 4)
+		})}))}
+	})
+	return cache_Main_Show_dollar_Dict
+}
+
 func Get_Main_Id() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Id)
 }
@@ -29,7 +41,5 @@ func Call_Main_Id(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 }
 
 func Call_Main_foo(dictShow_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer((&Constructor_Data_Show_Show[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.StrWithCodeUnits("Done", 4)
-	})}))}
+	return gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_Show_dollar_Dict()))}
 }

@@ -50,33 +50,24 @@ type Constructor_Main_Y struct {
 }
 
 func Call_Main_what(x_0 uint32, v_1 int64, v1_2 bool) uint32 {
-	var __t1 uint32
 	{
 		if ((v_1) == (int64(0))) && (v1_2) {
-			var __t0 uint32
 			{
 				if x_0 == 1409933510 {
-					__t0 = uint32(1409933510)
-					goto end_branch_0
+					return uint32(1409933510)
 				}
 			}
 			{
 				if x_0 == 1682951303 {
-					__t0 = uint32(1409933510)
-					goto end_branch_0
+					return uint32(1409933510)
 				}
 			}
 			{
-				__t0 = uint32(1682951303)
+				return uint32(1682951303)
 			}
-		end_branch_0:
-			__t1 = __t0
-			goto end_branch_1
 		}
 	}
 	{
-		__t1 = uint32(1682951303)
+		return uint32(1682951303)
 	}
-end_branch_1:
-	return __t1
 }

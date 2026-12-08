@@ -50,6 +50,7 @@ test('wrapper admission counts saturated calls but preserves escaping, partial a
     assert.equal(required(arg), false);
     assert.equal(required(e(new S.Local(new Just('renamedHelper'), 8))), false);
     assert.equal(required(e(new S.Local(new Just('anotherHelper'), 7))), false);
+    assert.equal(required(e(new S.UncurriedApp(target, [arg, arg]))), false);
     for (const value of [
         target,
         call(target, arg),
@@ -57,7 +58,6 @@ test('wrapper admission counts saturated calls but preserves escaping, partial a
         call(e(new S.Var(new C.Qualified(new Just('External'), 'consume'))), target),
         e(new S.Abs([new Tuple(new Just('ignored'), 9)], target)),
         e(new S.Let(new Just('alias'), 9, target, call(e(new S.Local(new Just('alias'), 9)), arg, arg))),
-        e(new S.UncurriedApp(target, [arg, arg])),
         call(e(new S.UncurriedApp(target, [arg])), arg),
         call(e(new S.TypeApp(e(new S.UncurriedApp(target, [arg])), C.Int.value)), arg),
     ]) assert.equal(required(value), true);

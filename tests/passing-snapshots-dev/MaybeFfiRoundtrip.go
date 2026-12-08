@@ -2,19 +2,8 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
-
-var cache_Main_showArray gopurs_runtime.Value
-var once_Main_showArray sync.Once
-
-func Get_Main_showArray() gopurs_runtime.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))})
-	})
-	return cache_Main_showArray
-}
 
 func Get_Main_makeMaybe() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(present_0_box gopurs_runtime.Value, value_1_box gopurs_runtime.Value) gopurs_runtime.Value {
@@ -205,9 +194,25 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_22_73 := Call_Data_Array_span(gopurs_runtime.Func(func(v_22 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool(true)
 		}), gopurs_runtime.ArrayValues(input_21_71))
-		_dollar___unused_23_74 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(gopurs_runtime.RecordGet(result_22_73, "init")))), gopurs_runtime.Int(int64(10000))), gopurs_runtime.Value{})
+		_dollar___unused_23_74 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+			if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+				_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
+				if (_k) == (Get___gopurs_record_keys_Main_0()) {
+					return _v
+				}
+			}
+			return gopurs_runtime.RecordGet(_rec, "init")
+		}(result_22_73)))), gopurs_runtime.Int(int64(10000))), gopurs_runtime.Value{})
 		_ = _dollar___unused_23_74
-		_dollar___unused_24_75 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(gopurs_runtime.RecordGet(result_22_73, "rest")))), gopurs_runtime.Int(int64(0))), gopurs_runtime.Value{})
+		_dollar___unused_24_75 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(gopurs_runtime.ArrayLength(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+			if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+				_k, _, _v := gopurs_runtime.RecordFields2(_rec)
+				if (_k) == (Get___gopurs_record_keys_Main_0()) {
+					return _v
+				}
+			}
+			return gopurs_runtime.RecordGet(_rec, "rest")
+		}(result_22_73)))), gopurs_runtime.Int(int64(0))), gopurs_runtime.Value{})
 		_ = _dollar___unused_24_75
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
@@ -217,83 +222,95 @@ func Call_Main_makeMaybe(present_0 bool, value_1 int64) struct {
 	V0 int64
 	V1 bool
 } {
-	var __t0 struct {
-		V0 int64
-		V1 bool
-	}
 	{
 		if present_0 {
-			__t0 = struct {
+			return struct {
 				V0 int64
 				V1 bool
 			}{value_1, true}
-			goto end_branch_0
 		}
 	}
 	{
-		__t0 = struct {
+		return struct {
 			V0 int64
 			V1 bool
 		}{int64(0), false}
 	}
-end_branch_0:
-	return __t0
+}
+
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("init", "rest")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
 }
 
 //go:noinline
 func Call_Main_checkSpan(label_0 string, predicate_1 func(int64) bool, values_2 []int64, expectedInit_3 []int64, expectedRest_4 []int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_5_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.IntArray(values_2))
-		saved_6_1 := gopurs_runtime.Apply(__local_var_5_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(saved_6_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		input_7_2 := refRd_val_3
-		actual_8_4 := Call_Data_Array_span(func(nativeFn func(int64) bool) gopurs_runtime.Value {
+		saved_6_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.IntArray(values_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(saved_6_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_7_1 := refRd_val_2
+		actual_8_3 := Call_Data_Array_span(func(nativeFn func(int64) bool) gopurs_runtime.Value {
 			return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(boxFnArg0 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Bool(nativeFn(boxFnArg0.IntVal))
 			}), nativeFn)
-		}(predicate_1), gopurs_runtime.ArrayValues(input_7_2))
-		_dollar___unused_9_5 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(actual_8_4, "init"), gopurs_runtime.IntArray(expectedInit_3)), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_5
-		_dollar___unused_10_6 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.RecordGet(actual_8_4, "rest"), gopurs_runtime.IntArray(expectedRest_4)), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_6
+		}(predicate_1), gopurs_runtime.ArrayValues(input_7_1))
+		_dollar___unused_9_4 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.RecordDict2("actual", "expected", func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+			if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+				_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
+				if (_k) == (Get___gopurs_record_keys_Main_0()) {
+					return _v
+				}
+			}
+			return gopurs_runtime.RecordGet(_rec, "init")
+		}(actual_8_3), gopurs_runtime.IntArray(expectedInit_3)), gopurs_runtime.Value{})
+		_ = _dollar___unused_9_4
+		_dollar___unused_10_5 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.RecordDict2("actual", "expected", func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+			if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+				_k, _, _v := gopurs_runtime.RecordFields2(_rec)
+				if (_k) == (Get___gopurs_record_keys_Main_0()) {
+					return _v
+				}
+			}
+			return gopurs_runtime.RecordGet(_rec, "rest")
+		}(actual_8_3), gopurs_runtime.IntArray(expectedRest_4)), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_5
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(label_0), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkMaybe(label_0 string, expected_1 string, value_2 *Constructor_Data_Maybe_Just[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(value_2)})
-		saved_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(saved_4_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		actual_5_2 := refRd_val_3
-		_dollar___unused_6_4 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Maybe_showMaybe(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), actual_5_2), gopurs_runtime.Str(expected_1)), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_4
+		saved_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(value_2)})
+		refRd_st_2 := gopurs_runtime.AsEffectRef(saved_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		actual_5_1 := refRd_val_2
+		_dollar___unused_6_3 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Maybe_showMaybe(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), actual_5_1), gopurs_runtime.Str(expected_1)), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_3
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(label_0), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkFindIndex(label_0 string, expected_1 string, predicate_2 func(int64) bool, values_3 []int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_4_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.IntArray(values_3))
-		saved_5_1 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(saved_5_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		input_6_2 := refRd_val_3
-		_ = input_6_2
+		saved_5_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.IntArray(values_3))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(saved_5_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_6_1 := refRd_val_2
+		_ = input_6_1
 		return gopurs_runtime.Apply(Call_Main_checkMaybe(label_0, expected_1, func() *Constructor_Data_Maybe_Just[gopurs_runtime.Value] {
 			_v := Call_Data_Array_findIndex(func(nativeFn func(int64) bool) gopurs_runtime.Value {
 				return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(boxFnArg0 gopurs_runtime.Value) gopurs_runtime.Value {
 					return gopurs_runtime.Bool(nativeFn(boxFnArg0.IntVal))
 				}), nativeFn)
-			}(predicate_2), gopurs_runtime.ArrayValues(input_6_2))
+			}(predicate_2), gopurs_runtime.ArrayValues(input_6_1))
 			if _v.V1 {
 				return &Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Int(_v.V0)}
 			}

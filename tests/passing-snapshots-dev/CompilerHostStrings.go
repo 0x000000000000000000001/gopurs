@@ -41,13 +41,12 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_check(expected_0 string) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_1_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.Str(expected_0))
-		reference_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(reference_2_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		actual_3_2 := refRd_val_3
-		return gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", actual_3_2, gopurs_runtime.Str(expected_0)), gopurs_runtime.Value{})
+		reference_2_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Str(expected_0))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(reference_2_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		actual_3_1 := refRd_val_2
+		return gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", actual_3_1, gopurs_runtime.Str(expected_0)), gopurs_runtime.Value{})
 	})
 }

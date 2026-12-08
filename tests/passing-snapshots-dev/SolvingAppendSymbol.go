@@ -80,73 +80,64 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.StrWithCodeUnits("A", 1)
 		})})), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(Get_Main_egA_prime_().IntVal)), UnsafePtr: nil}).StrVal()) == ("A")
 		_ = gotA_prime__2_2
-		__local_var_3_4 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get AB", 14))
-		_ = __local_var_3_4
+		__local_var_3_3 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get AB", 14))
+		_ = __local_var_3_3
 		var __t5 gopurs_runtime.Value
 		{
 			if (gotAB_1_1) != (true) {
-				__t5 = __local_var_3_4
+				__t5 = gopurs_runtime.Apply(__local_var_3_3, gopurs_runtime.Value{})
 				goto end_branch_5
 			}
 		}
 		{
-			__t5 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				return Get_Data_Unit_unit()
-			})
+			__t5 = Get_Data_Unit_unit()
 		}
 	end_branch_5:
-		__local_var_3_3 := __t5
-		_dollar___unused_4_6 := gopurs_runtime.Apply(__local_var_3_3, gopurs_runtime.Value{})
-		_ = _dollar___unused_4_6
-		__local_var_5_8 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get BA", 14))
-		_ = __local_var_5_8
-		var __t9 gopurs_runtime.Value
+		_dollar___unused_5_4 := __t5
+		_ = _dollar___unused_5_4
+		__local_var_6_6 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get BA", 14))
+		_ = __local_var_6_6
+		var __t8 gopurs_runtime.Value
 		{
 			if (gotBA_0_0) != (true) {
-				__t9 = __local_var_5_8
-				goto end_branch_9
+				__t8 = gopurs_runtime.Apply(__local_var_6_6, gopurs_runtime.Value{})
+				goto end_branch_8
 			}
 		}
 		{
-			__t9 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				return Get_Data_Unit_unit()
-			})
+			__t8 = Get_Data_Unit_unit()
 		}
-	end_branch_9:
-		_dollar___unused_5_7 := gopurs_runtime.Apply(__t9, gopurs_runtime.Value{})
-		_ = _dollar___unused_5_7
-		__local_var_6_11 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get A", 13))
-		_ = __local_var_6_11
-		var __t12 gopurs_runtime.Value
+	end_branch_8:
+		_dollar___unused_7_7 := __t8
+		_ = _dollar___unused_7_7
+		__local_var_8_9 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get A", 13))
+		_ = __local_var_8_9
+		var __t11 gopurs_runtime.Value
 		{
 			if (gotA_prime__2_2) != (true) {
-				__t12 = __local_var_6_11
-				goto end_branch_12
+				__t11 = gopurs_runtime.Apply(__local_var_8_9, gopurs_runtime.Value{})
+				goto end_branch_11
 			}
 		}
 		{
-			__t12 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				return Get_Data_Unit_unit()
-			})
+			__t11 = Get_Data_Unit_unit()
 		}
-	end_branch_12:
-		_dollar___unused_6_10 := gopurs_runtime.Apply(__t12, gopurs_runtime.Value{})
-		_ = _dollar___unused_6_10
-		__local_var_7_13 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-		_ = __local_var_7_13
-		var __t14 gopurs_runtime.Value
+	end_branch_11:
+		_dollar___unused_9_10 := __t11
+		_ = _dollar___unused_9_10
+		__local_var_10_12 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+		_ = __local_var_10_12
+		var __t13 gopurs_runtime.Value
 		{
 			if (gotAB_1_1) && ((gotBA_0_0) && (gotA_prime__2_2)) {
-				__t14 = __local_var_7_13
-				goto end_branch_14
+				__t13 = gopurs_runtime.Apply(__local_var_10_12, gopurs_runtime.Value{})
+				goto end_branch_13
 			}
 		}
 		{
-			__t14 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				return Get_Data_Unit_unit()
-			})
+			__t13 = Get_Data_Unit_unit()
 		}
-	end_branch_14:
-		return gopurs_runtime.Apply(__t14, gopurs_runtime.Value{})
+	end_branch_13:
+		return __t13
 	})
 }

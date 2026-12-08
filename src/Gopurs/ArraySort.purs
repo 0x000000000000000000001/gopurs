@@ -318,7 +318,7 @@ emitIntSortByImpl translate context@{ metadata, codegenStateRef, modNameStr } ne
         , GoIfElse (GoVar "arraySort_monotone")
             [ GoIfElse (GoVar "arraySort_descending") [ GoCall (slices "Reverse") [ GoVar "arraySort_output" ] ] []
             , GoReturn (GoVar "arraySort_output") ] []
-        , GoCall (GoSelector (GoVar "gopurs_runtime") "StableSortSlice")
+        , GoCall (slices "SortStableFunc")
             [ GoVar "arraySort_output"
             , GoFuncLit [ Tuple "a" TypeInt64, Tuple "b" TypeInt64 ] []
                 (GoCall (GoVar "int") [ comparison (GoVar "a") (GoVar "b") ]) (TypeInterface "int")

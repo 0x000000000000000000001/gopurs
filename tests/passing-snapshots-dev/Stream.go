@@ -53,16 +53,16 @@ var once_Main_main sync.Once
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
 		cache_Main_main = func() gopurs_runtime.Value {
-			var dones_0_0_0 *Constructor_Main_Stream[gopurs_runtime.Value]
-			_ = dones_0_0_0
-			var dones_0_0_0_cell **Constructor_Main_Stream[gopurs_runtime.Value]
-			_ = dones_0_0_0_cell
+			var dones_0_0_1 *Constructor_Main_Stream[gopurs_runtime.Value]
+			_ = dones_0_0_1
+			var dones_0_0_1_cell **Constructor_Main_Stream[gopurs_runtime.Value]
+			_ = dones_0_0_1_cell
 			// FALLBACK TCO: isLoop=false len=1
-			dones_0_0_0 = (&Constructor_Main_Stream[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1020906690, UnsafePtr: unsafe.Pointer((*dones_0_0_0_cell))}
+			dones_0_0_1 = (&Constructor_Main_Stream[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 1020906690, UnsafePtr: unsafe.Pointer((*dones_0_0_1_cell))}
 			})})
-			dones_0_0_0_cell = &dones_0_0_0
-			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue((dones_0_0_0).V0))
+			dones_0_0_1_cell = &dones_0_0_1
+			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue((dones_0_0_1).V0))
 		}()
 	})
 	return cache_Main_main
@@ -93,10 +93,32 @@ func Call_Main_cons(dict_0 *Constructor_Main_IsStream[gopurs_runtime.Value, gopu
 	return dict_0.V0
 }
 
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("head", "tail")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
+}
+
 func Call_Main_test(dictIsStream_0 *Constructor_Main_IsStream[gopurs_runtime.Value, gopurs_runtime.Value], s_1 gopurs_runtime.Value) gopurs_runtime.Value {
 	v_2_0 := gopurs_runtime.Apply(dictIsStream_0.V1, s_1)
-	__local_var_3_1 := gopurs_runtime.RecordGet(v_2_0, "tail")
-	return gopurs_runtime.Apply2(dictIsStream_0.V0, gopurs_runtime.RecordGet(v_2_0, "head"), gopurs_runtime.Func(func(v1_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	__local_var_3_1 := func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+			_k, _, _v := gopurs_runtime.RecordFields2(_rec)
+			if (_k) == (Get___gopurs_record_keys_Main_0()) {
+				return _v
+			}
+		}
+		return gopurs_runtime.RecordGet(_rec, "tail")
+	}(v_2_0)
+	return gopurs_runtime.Apply2(dictIsStream_0.V0, func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
+			_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
+			if (_k) == (Get___gopurs_record_keys_Main_0()) {
+				return _v
+			}
+		}
+		return gopurs_runtime.RecordGet(_rec, "head")
+	}(v_2_0), gopurs_runtime.Func(func(v1_4 gopurs_runtime.Value) gopurs_runtime.Value {
 		return __local_var_3_1
 	}))
 }

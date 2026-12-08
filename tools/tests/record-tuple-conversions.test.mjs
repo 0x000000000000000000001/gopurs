@@ -166,7 +166,7 @@ test('record labels survive native layouts, boxing, accesses and every dictionar
         const input = printGoExpr(new Go.GoRecordDict(Go.TypeValue.value, props));
         const unboxed = printGoExpr(unboxGoExpr(ref)('Test')(new Go.GoVar('input'))(Go.TypeValue.value)(type));
         const boxed = printGoExpr(boxGoExpr(ref)('Test')(new Go.GoVar('native'))(type));
-        const nativeUpdate = printGoExpr(update(ref)('Test')(Nothing.value)({ expr: new Go.GoVar('native'), exprType: type })
+        const nativeUpdate = printGoExpr(update(ref)('Test')(Core.Any.value)(Nothing.value)({ expr: new Go.GoVar('native'), exprType: type })
             (names.map(key => ({ key, expr: new Go.GoInt(9), goType: Go.TypeInt64.value }))).expr);
         const updatedProps = names.map(name => new Tuple(name, Go.rawGo('gopurs_runtime.Int(9)')));
         const dictUpdate = printGoExpr(new Go.GoRecordUpdateDict(new Go.GoVar('input'), updatedProps));

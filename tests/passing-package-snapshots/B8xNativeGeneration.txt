@@ -19,6 +19,7 @@ package init_all
 import (
 	_ "gopurs/output/purescript/init_external"
 	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-package-file: purescript/init_external/init.go
@@ -31,6 +32,7 @@ import (
 	_ "os"
 	_ "strconv"
 	_ "strings"
+	_ "sync"
 	_ "sync/atomic"
 	_ "unsafe"
 )
@@ -40,6 +42,8 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	unsafe "unsafe"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -80,10 +84,21 @@ func Call_Main_sumEleven(a_0 int64, b_1 int64, c_2 int64, d_3 int64, e_4 int64, 
 	return r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(r.IntAdd(a_0, b_1), c_2), d_3), e_4), f_5), g_6), h_7), i_8), j_9), k_10)
 }
 
+func Rebox_Main_1386611502_1636311157(in *g7949ad.Constructor_Data_Show_Show[r.Value]) *g7949ad.Constructor_Data_Show_Show[int64] {
+	if in == nil {
+		return nil
+	}
+	return (*g7949ad.Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
+}
+
 // gopurs-source-end-v1
 
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
 package p_2ebadc6dc670c07f42d43139e179a5fd
+
+import (
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+)
 
 // gopurs-package-file: purescript/p_4e7e97e8fdc1dd95fa2ebf24a72517e7/0_gopurs_package.go
 package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
@@ -93,32 +108,31 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	g5df410 "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
 
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_0_0 := r.Apply(g5df410.Get_Effect_Ref__new(), r.Int(int64(1)))
-		__local_var_1_1 := r.Apply(__local_var_0_0, r.Value{})
-		refRd_st_3 := r.AsEffectRef(__local_var_1_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		__local_var_2_2 := refRd_val_3
-		__local_var_3_4 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Call_Main_sumEleven(__local_var_2_2.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), r.Value{})
-		_ = __local_var_3_4
-		fnRef_4_5 := r.NewEffectRef(g286d37.Get_Main_sumEleven())
-		refRd_st_7 := r.AsEffectRef(fnRef_4_5)
-		refRd_st_7.Mu.Lock()
-		refRd_val_7 := refRd_st_7.Val
-		refRd_st_7.Mu.Unlock()
-		__local_var_5_6 := refRd_val_7
-		__local_var_6_8 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(r.Apply10(__local_var_5_6, r.Int(__local_var_2_2.IntVal), r.Int(int64(2)), r.Int(int64(3)), r.Int(int64(4)), r.Int(int64(5)), r.Int(int64(6)), r.Int(int64(7)), r.Int(int64(8)), r.Int(int64(9)), r.Int(int64(10))), r.Int(int64(11))).IntVal, int64(66)}), r.Value{})
-		_ = __local_var_6_8
-		__local_var_7_9 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{int64(44), int64(44)}), r.Value{})
-		_ = __local_var_7_9
+		input_1_0 := r.NewEffectRef(r.Int(int64(1)))
+		refRd_st_2 := r.AsEffectRef(input_1_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		first_2_1 := refRd_val_2
+		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2744262273(g286d37.Rebox_Main_1386611502_1636311157(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), "", g286d37.GRec_Main_3451133678{g286d37.Call_Main_sumEleven(first_2_1.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), r.Value{})
+		_ = _dollar___unused_3_3
+		fnRef_4_4 := r.NewEffectRef(g286d37.Get_Main_sumEleven())
+		refRd_st_6 := r.AsEffectRef(fnRef_4_4)
+		refRd_st_6.Mu.Lock()
+		refRd_val_6 := refRd_st_6.Val
+		refRd_st_6.Mu.Unlock()
+		fn_5_5 := refRd_val_6
+		_dollar___unused_6_7 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2744262273(g286d37.Rebox_Main_1386611502_1636311157(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), "", g286d37.GRec_Main_3451133678{r.Apply(r.Apply10(fn_5_5, r.Int(first_2_1.IntVal), r.Int(int64(2)), r.Int(int64(3)), r.Int(int64(4)), r.Int(int64(5)), r.Int(int64(6)), r.Int(int64(7)), r.Int(int64(8)), r.Int(int64(9)), r.Int(int64(10))), r.Int(int64(11))).IntVal, int64(66)}), r.Value{})
+		_ = _dollar___unused_6_7
+		_dollar___unused_7_8 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2744262273(g286d37.Rebox_Main_1386611502_1636311157(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), "", g286d37.GRec_Main_3451133678{int64(44), int64(44)}), r.Value{})
+		_ = _dollar___unused_7_8
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
 }
@@ -132,6 +146,6 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 

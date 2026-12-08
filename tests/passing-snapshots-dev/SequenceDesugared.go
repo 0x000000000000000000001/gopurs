@@ -56,35 +56,32 @@ func Get_Main_sequence() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_sequenceList_prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dictMonad_0 gopurs_runtime.Value) gopurs_runtime.Value {
-		var Applicative0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}))
-		_ = Applicative0_1_0
-		Bind1_2_1 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{})
-		_ = Bind1_2_1
-		var Apply0_3_2 *Constructor_Control_Apply_Apply[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}))
-		_ = Apply0_3_2
-		var Functor0_4_3 *Constructor_Data_Functor_Functor[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{}))
-		_ = Functor0_4_3
-		return gopurs_runtime.Func(func(val_5 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t4 gopurs_runtime.Value
+		Bind1_1_0 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{})
+		apply_2_1 := Call_Control_Apply_apply(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{})))
+		_ = apply_2_1
+		go__map_3_2 := Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{})))
+		_ = go__map_3_2
+		return gopurs_runtime.Func(func(val_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t3 gopurs_runtime.Value
 			{
-				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr == nil {
-					__t4 = gopurs_runtime.Apply(Applicative0_1_0.V1, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
-					goto end_branch_4
+				if val_4.Type == 9 && val_4.IntVal == 322902991 && val_4.UnsafePtr == nil {
+					__t3 = gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}), "pure"), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
+					goto end_branch_3
 				}
 			}
 			{
-				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr != nil {
-					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_6 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.Apply(Get_Main_sequenceList_prime_(), dictMonad_6)
-					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
-					goto end_branch_4
+				if val_4.Type == 9 && val_4.IntVal == 322902991 && val_4.UnsafePtr != nil {
+					__t3 = gopurs_runtime.Apply2(apply_2_1, gopurs_runtime.Apply2(go__map_3_2, Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_4.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_5 gopurs_runtime.Value) gopurs_runtime.Value {
+						return gopurs_runtime.Apply(Get_Main_sequenceList_prime_(), dictMonad_5)
+					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_4.UnsafePtr).V1)}))
+					goto end_branch_3
 				}
 			}
 			{
-				__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
+				__t3 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
 			}
-		end_branch_4:
-			return __t4
+		end_branch_3:
+			return __t3
 		})
 	})
 }
@@ -92,35 +89,32 @@ func Get_Main_sequenceList_prime_() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_sequenceList_prime__prime__prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dictMonad_0 gopurs_runtime.Value) gopurs_runtime.Value {
-		var Applicative0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}))
-		_ = Applicative0_1_0
-		Bind1_2_1 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{})
-		_ = Bind1_2_1
-		var Apply0_3_2 *Constructor_Control_Apply_Apply[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}))
-		_ = Apply0_3_2
-		var Functor0_4_3 *Constructor_Data_Functor_Functor[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{}))
-		_ = Functor0_4_3
-		return gopurs_runtime.Func(func(val_5 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t4 gopurs_runtime.Value
+		Bind1_1_0 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Bind1"), gopurs_runtime.Value{})
+		apply_2_1 := Call_Control_Apply_apply(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{})))
+		_ = apply_2_1
+		go__map_3_2 := Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{})))
+		_ = go__map_3_2
+		return gopurs_runtime.Func(func(val_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t3 gopurs_runtime.Value
 			{
-				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr == nil {
-					__t4 = gopurs_runtime.Apply(Applicative0_1_0.V1, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
-					goto end_branch_4
+				if val_4.Type == 9 && val_4.IntVal == 322902991 && val_4.UnsafePtr == nil {
+					__t3 = gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonad_0, "Applicative0"), gopurs_runtime.Value{}), "pure"), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
+					goto end_branch_3
 				}
 			}
 			{
-				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr != nil {
-					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_6 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.Apply(Get_Main_sequenceList_prime__prime__prime_(), dictMonad_6)
-					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
-					goto end_branch_4
+				if val_4.Type == 9 && val_4.IntVal == 322902991 && val_4.UnsafePtr != nil {
+					__t3 = gopurs_runtime.Apply2(apply_2_1, gopurs_runtime.Apply2(go__map_3_2, Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_4.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_5 gopurs_runtime.Value) gopurs_runtime.Value {
+						return gopurs_runtime.Apply(Get_Main_sequenceList_prime__prime__prime_(), dictMonad_5)
+					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_4.UnsafePtr).V1)}))
+					goto end_branch_3
 				}
 			}
 			{
-				__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
+				__t3 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
 			}
-		end_branch_4:
-			return __t4
+		end_branch_3:
+			return __t3
 		})
 	})
 }
@@ -157,33 +151,25 @@ type Constructor_Main_Nil[T_a any] struct {
 }
 
 func Call_Main_sequenceListSeq(dictMonad_0 *Constructor_Control_Monad_Monad[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var Applicative0_1_0 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(dictMonad_0.V0, gopurs_runtime.Value{}))
-	_ = Applicative0_1_0
-	Bind1_2_1 := gopurs_runtime.Apply(dictMonad_0.V1, gopurs_runtime.Value{})
-	_ = Bind1_2_1
-	var Apply0_3_2 *Constructor_Control_Apply_Apply[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}))
-	_ = Apply0_3_2
-	var Functor0_4_3 *Constructor_Data_Functor_Functor[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_2_1, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{}))
-	_ = Functor0_4_3
-	return gopurs_runtime.Func(func(v_5 gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t4 gopurs_runtime.Value
+	Bind1_1_0 := gopurs_runtime.Apply(dictMonad_0.V1, gopurs_runtime.Value{})
+	apply_2_1 := Call_Control_Apply_apply(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{})))
+	_ = apply_2_1
+	go__map_3_2 := Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Bind1_1_0, "Apply0"), gopurs_runtime.Value{}), "Functor0"), gopurs_runtime.Value{})))
+	_ = go__map_3_2
+	return gopurs_runtime.Func(func(v_4 gopurs_runtime.Value) gopurs_runtime.Value {
 		{
-			if v_5.Type == 9 && v_5.IntVal == 322902991 && v_5.UnsafePtr == nil {
-				__t4 = gopurs_runtime.Apply(Applicative0_1_0.V1, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
-				goto end_branch_4
+			if v_4.Type == 9 && v_4.IntVal == 322902991 && v_4.UnsafePtr == nil {
+				return gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(dictMonad_0.V0, gopurs_runtime.Value{}), "pure"), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
 			}
 		}
 		{
-			if v_5.Type == 9 && v_5.IntVal == 322902991 && v_5.UnsafePtr != nil {
-				__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V0), gopurs_runtime.Apply(Call_Main_sequenceListSeq(dictMonad_0), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V1)}))
-				goto end_branch_4
+			if v_4.Type == 9 && v_4.IntVal == 322902991 && v_4.UnsafePtr != nil {
+				return gopurs_runtime.Apply2(apply_2_1, gopurs_runtime.Apply2(go__map_3_2, Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_4.UnsafePtr).V0), gopurs_runtime.Apply(Call_Main_sequenceListSeq(dictMonad_0), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_4.UnsafePtr).V1)}))
 			}
 		}
 		{
-			__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
+			return gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
 		}
-	end_branch_4:
-		return __t4
 	})
 }
 

@@ -6,6 +6,24 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_conj() gopurs_runtime.Value {
+	return Get_Data_HeytingAlgebra_boolConj()
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
+func Get_Main_eq() gopurs_runtime.Value {
+	return Get_Data_Eq_eqStringImpl()
+}
+
 //go:noinline
 func Get_Main_Tuple() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -25,49 +43,43 @@ func Get_Main_tupleEq() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_tupleEq)
 }
 
-var cache_Main_tupleEq1 gopurs_runtime.Value
-var once_Main_tupleEq1 sync.Once
-
-func Get_Main_tupleEq1() gopurs_runtime.Value {
-	once_Main_tupleEq1.Do(func() {
-		cache_Main_tupleEq1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_2805378911_3790796878((&Constructor_Data_Eq_Eq[*Constructor_Main_Tuple[string, string]]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool((((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V0.StrVal()) == ((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V0.StrVal())) && (((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V1.StrVal()) == ((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V1.StrVal())))
-		})})))}
+func Get_Main_eq1() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_eq1(Rebox_Main_1152654068_2590881780(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](x_0_box)), Rebox_Main_1152654068_2590881780(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](y_1_box))))
 	})
-	return cache_Main_tupleEq1
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply2(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("empty string", 12), gopurs_runtime.Bool(true))
-		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = __local_var_1_1
-		__local_var_2_2 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("quote", 5), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_2_2
-		__local_var_3_3 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts with quote", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_3_3
-		__local_var_4_4 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("ends with quote", 15), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_4_4
-		__local_var_5_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("two quotes", 10), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_5_5
-		__local_var_6_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts with two quotes", 22), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_6_6
-		__local_var_7_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("ends with two quotes", 20), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_7_7
-		__local_var_8_8 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts and ends with two quotes", 31), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_8_8
-		__local_var_9_9 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("mixture 1", 9), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_9_9
-		__local_var_10_10 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("mixture 2", 9), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_10_10
-		__local_var_11_11 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 1", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_11_11
-		__local_var_12_12 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 2", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_12_12
-		__local_var_13_13 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 3", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_13_13
-		__local_var_14_14 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 4", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = __local_var_14_14
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		_dollar___unused_2_2 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("quote", 5), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_2
+		_dollar___unused_3_3 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts with quote", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_3
+		_dollar___unused_4_4 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("ends with quote", 15), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_4_4
+		_dollar___unused_5_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("two quotes", 10), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_5
+		_dollar___unused_6_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts with two quotes", 22), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_6
+		_dollar___unused_7_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("ends with two quotes", 20), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_7
+		_dollar___unused_8_8 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("starts and ends with two quotes", 31), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_8
+		_dollar___unused_9_9 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("mixture 1", 9), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_9_9
+		_dollar___unused_10_10 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("mixture 2", 9), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_10
+		_dollar___unused_11_11 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 1", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_11_11
+		_dollar___unused_12_12 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 2", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_12_12
+		_dollar___unused_13_13 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 3", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_13_13
+		_dollar___unused_14_14 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("too many quotes 4", 17), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_14_14
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -88,6 +100,20 @@ func Call_Main_tupleEq(dictEq_0 gopurs_runtime.Value, dictEq1_1 gopurs_runtime.V
 	})})))}
 }
 
+func Call_Main_eq1(x_0 *Constructor_Main_Tuple[string, string], y_1 *Constructor_Main_Tuple[string, string]) bool {
+	return (((x_0).V0) == ((y_1).V0)) && (((x_0).V1) == ((y_1).V1))
+}
+
+func Rebox_Main_1152654068_2590881780(in *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[string, string] {
+	if in == nil {
+		return nil
+	}
+	out := &Constructor_Main_Tuple[string, string]{}
+	out.V0 = in.V0.StrVal()
+	out.V1 = in.V1.StrVal()
+	return out
+}
+
 func Rebox_Main_2590881780_1152654068(in *Constructor_Main_Tuple[string, string]) *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
 	if in == nil {
 		return nil
@@ -96,13 +122,6 @@ func Rebox_Main_2590881780_1152654068(in *Constructor_Main_Tuple[string, string]
 	out.V0 = gopurs_runtime.Str(in.V0)
 	out.V1 = gopurs_runtime.Str(in.V1)
 	return out
-}
-
-func Rebox_Main_2805378911_3790796878(in *Constructor_Data_Eq_Eq[*Constructor_Main_Tuple[string, string]]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Eq_Eq[gopurs_runtime.Value])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_802550367_3790796878(in *Constructor_Data_Eq_Eq[*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]]) *Constructor_Data_Eq_Eq[gopurs_runtime.Value] {

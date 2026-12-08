@@ -160,17 +160,7 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_test14(a_0 float64, b_1 float64) bool {
-	var __t_tag_1 uint32 = func(ordCmp_x_0 float64, ordCmp_y_0 float64) uint32 {
-		if (ordCmp_x_0) < (ordCmp_y_0) {
-			return uint32(1527465420)
-		}
-		if (ordCmp_x_0) == (ordCmp_y_0) {
-			return uint32(902936544)
-		}
-		return uint32(380165415)
-	}(a_0, b_1)
-	_ = __t_tag_1
-	return (uint32(__t_tag_1) == 1527465420)
+	return (a_0) < (b_1)
 }
 
 func Call_Main_test15(a_0 float64, b_1 float64) bool {

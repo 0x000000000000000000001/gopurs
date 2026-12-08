@@ -6,6 +6,36 @@ import (
 	unsafe "unsafe"
 )
 
+var cache_Main_go__map gopurs_runtime.Value
+var once_Main_go__map sync.Once
+
+func Get_Main_go__map() gopurs_runtime.Value {
+	once_Main_go__map.Do(func() {
+		cache_Main_go__map = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()).V0
+	})
+	return cache_Main_go__map
+}
+
+var cache_Main_apply gopurs_runtime.Value
+var once_Main_apply sync.Once
+
+func Get_Main_apply() gopurs_runtime.Value {
+	once_Main_apply.Do(func() {
+		cache_Main_apply = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Effect_applyEffect()).V1
+	})
+	return cache_Main_apply
+}
+
+var cache_Main_bind gopurs_runtime.Value
+var once_Main_bind sync.Once
+
+func Get_Main_bind() gopurs_runtime.Value {
+	once_Main_bind.Do(func() {
+		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind
+}
+
 func Get_Main_T() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_T)
 }
@@ -76,6 +106,16 @@ func Get_Main_bindT() gopurs_runtime.Value {
 	return cache_Main_bindT
 }
 
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Main_bindT()).V1
+	})
+	return cache_Main_discard
+}
+
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
@@ -91,12 +131,20 @@ func Call_Main_T(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
+func Exec_Main_T__3985564026(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(x_0, gopurs_runtime.Value{})
+}
+
 func Call_Main_T__3985564026(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
 func Call_Main_runT(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
+}
+
+func Exec_Main_runT__3985564026(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(v_0, gopurs_runtime.Value{})
 }
 
 func Call_Main_runT__3985564026(v_0 gopurs_runtime.Value) gopurs_runtime.Value {

@@ -26,36 +26,36 @@ func Get_Main_Safe() gopurs_runtime.Value {
 	return cache_Main_Safe
 }
 
+func Call_Main_eqPriority___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	{
+		var __t_tag_3 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_3
+		if uint32(__t_tag_3) == 4067170750 {
+			var __t_tag_4 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_4
+			return (uint32(__t_tag_4) == 4067170750)
+		}
+	}
+	{
+		var __t_tag_0 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_0
+		var __t_and_2 bool = false
+		if uint32(__t_tag_0) == 1097047119 {
+			var __t_tag_1 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_1
+			__t_and_2 = (uint32(__t_tag_1) == 1097047119)
+		}
+		return __t_and_2
+	}
+}
+
 var cache_Main_eqPriority gopurs_runtime.Value
 var once_Main_eqPriority sync.Once
 
 func Get_Main_eqPriority() gopurs_runtime.Value {
 	once_Main_eqPriority.Do(func() {
-		cache_Main_eqPriority = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t5 gopurs_runtime.Value
-			{
-				var __t_tag_3 uint32 = uint32(x_0.IntVal)
-				_ = __t_tag_3
-				if uint32(__t_tag_3) == 4067170750 {
-					var __t_tag_4 uint32 = uint32(y_1.IntVal)
-					_ = __t_tag_4
-					__t5 = gopurs_runtime.Bool((uint32(__t_tag_4) == 4067170750))
-					goto end_branch_5
-				}
-			}
-			{
-				var __t_tag_0 uint32 = uint32(x_0.IntVal)
-				_ = __t_tag_0
-				var __t_and_2 bool = false
-				if uint32(__t_tag_0) == 1097047119 {
-					var __t_tag_1 uint32 = uint32(y_1.IntVal)
-					_ = __t_tag_1
-					__t_and_2 = (uint32(__t_tag_1) == 1097047119)
-				}
-				__t5 = gopurs_runtime.Bool(__t_and_2)
-			}
-		end_branch_5:
-			return __t5
+		cache_Main_eqPriority = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqPriority___eq(_eq_x, _eq_y))
 		})}))}
 	})
 	return cache_Main_eqPriority

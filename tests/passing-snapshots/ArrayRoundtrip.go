@@ -2,6 +2,8 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 type GRec_Main_3436753617 = struct {
@@ -9,8 +11,104 @@ type GRec_Main_3436753617 = struct {
 	P_start int64
 }
 
+func Get_Main_eq() gopurs_runtime.Value {
+	return Get_Data_Eq_eqIntImpl()
+}
+
+func Get_Main_mod() gopurs_runtime.Value {
+	return Get_Data_EuclideanRing_intMod()
+}
+
 func Get_Main_add() gopurs_runtime.Value {
 	return Get_Data_Semiring_intAdd()
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
+func Get_Main_assertEqual() gopurs_runtime.Value {
+	return Get_Test_Assert_assertEqual__2867988789()
+}
+
+func Get_Main_go__append() gopurs_runtime.Value {
+	return Get_Data_Semigroup_concatString()
+}
+
+func Get_Main_show() gopurs_runtime.Value {
+	return Get_Data_Show_showIntImpl()
+}
+
+var cache_Main_bind gopurs_runtime.Value
+var once_Main_bind sync.Once
+
+func Get_Main_bind() gopurs_runtime.Value {
+	once_Main_bind.Do(func() {
+		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind
+}
+
+var cache_Main_bind1 gopurs_runtime.Value
+var once_Main_bind1 sync.Once
+
+func Get_Main_bind1() gopurs_runtime.Value {
+	once_Main_bind1.Do(func() {
+		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind1
+}
+
+var cache_Main_bind2 gopurs_runtime.Value
+var once_Main_bind2 sync.Once
+
+func Get_Main_bind2() gopurs_runtime.Value {
+	once_Main_bind2.Do(func() {
+		cache_Main_bind2 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind2
+}
+
+var cache_Main_bind3 gopurs_runtime.Value
+var once_Main_bind3 sync.Once
+
+func Get_Main_bind3() gopurs_runtime.Value {
+	once_Main_bind3.Do(func() {
+		cache_Main_bind3 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind3
+}
+
+var cache_Main_bind4 gopurs_runtime.Value
+var once_Main_bind4 sync.Once
+
+func Get_Main_bind4() gopurs_runtime.Value {
+	once_Main_bind4.Do(func() {
+		cache_Main_bind4 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind4
+}
+
+var cache_Main_bind5 gopurs_runtime.Value
+var once_Main_bind5 sync.Once
+
+func Get_Main_bind5() gopurs_runtime.Value {
+	once_Main_bind5.Do(func() {
+		cache_Main_bind5 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_bind5
+}
+
+func Get_Main_negate() gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_negate(a_0_box.IntVal))
+	})
 }
 
 func Get_Main_go__range() gopurs_runtime.Value {
@@ -70,64 +168,68 @@ func Get_Main_checkRange() gopurs_runtime.Value {
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := Call_Main_checkArray("empty", int64(0), []int64{})
-		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = __local_var_1_1
-		__local_var_2_2 := gopurs_runtime.Apply(Call_Main_checkArray("singleton odd", int64(0), []int64{int64(7)}), gopurs_runtime.Value{})
-		_ = __local_var_2_2
-		__local_var_3_3 := gopurs_runtime.Apply(Call_Main_checkArray("singleton even", int64(8), []int64{int64(8)}), gopurs_runtime.Value{})
-		_ = __local_var_3_3
-		__local_var_4_4 := gopurs_runtime.Apply(Call_Main_checkArray("singleton zero", int64(0), []int64{int64(0)}), gopurs_runtime.Value{})
-		_ = __local_var_4_4
-		__local_var_5_5 := gopurs_runtime.Apply(Call_Main_checkArray("even only", int64(12), []int64{int64(2), int64(4), int64(6)}), gopurs_runtime.Value{})
-		_ = __local_var_5_5
-		__local_var_6_6 := gopurs_runtime.Apply(Call_Main_checkArray("odd only", int64(0), []int64{int64(1), int64(3), int64(5)}), gopurs_runtime.Value{})
-		_ = __local_var_6_6
-		__local_var_7_7 := gopurs_runtime.Apply(Call_Main_checkArray("mixed parity", int64(12), []int64{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}), gopurs_runtime.Value{})
-		_ = __local_var_7_7
-		__local_var_8_8 := gopurs_runtime.Apply(Call_Main_checkArray("negative values", int64(-6), []int64{int64(-5), int64(-4), int64(-3), int64(-2), int64(-1)}), gopurs_runtime.Value{})
-		_ = __local_var_8_8
-		__local_var_9_9 := gopurs_runtime.Apply(Call_Main_checkArray("mixed signs", int64(-2), []int64{int64(-5), int64(-4), int64(-1), int64(0), int64(2), int64(7)}), gopurs_runtime.Value{})
-		_ = __local_var_9_9
-		__local_var_10_10 := gopurs_runtime.Apply(Call_Main_checkArray("duplicates", int64(-4), []int64{int64(2), int64(-4), int64(2), int64(-4)}), gopurs_runtime.Value{})
-		_ = __local_var_10_10
-		__local_var_11_11 := gopurs_runtime.Apply(Call_Main_checkArray("minimum int", int64(-2147483648), []int64{int64(-2147483648)}), gopurs_runtime.Value{})
-		_ = __local_var_11_11
-		__local_var_12_12 := gopurs_runtime.Apply(Call_Main_checkArray("maximum int is odd", int64(0), []int64{int64(2147483647)}), gopurs_runtime.Value{})
-		_ = __local_var_12_12
-		__local_var_13_13 := gopurs_runtime.Apply(Call_Main_checkArray("maximum even int", int64(2147483646), []int64{int64(2147483646)}), gopurs_runtime.Value{})
-		_ = __local_var_13_13
-		__local_var_14_14 := gopurs_runtime.Apply(Call_Main_checkArray("bounds with cancellation", int64(0), []int64{int64(2147483646), int64(-2147483648), int64(2)}), gopurs_runtime.Value{})
-		_ = __local_var_14_14
-		__local_var_15_15 := gopurs_runtime.Apply(Call_Main_checkRange("ascending range", int64(12), int64(1), int64(6)), gopurs_runtime.Value{})
-		_ = __local_var_15_15
-		__local_var_16_16 := gopurs_runtime.Apply(Call_Main_checkRange("descending range", int64(12), int64(6), int64(1)), gopurs_runtime.Value{})
-		_ = __local_var_16_16
-		__local_var_17_17 := gopurs_runtime.Apply(Call_Main_checkRange("negative ascending range", int64(-6), int64(-5), int64(-1)), gopurs_runtime.Value{})
-		_ = __local_var_17_17
-		__local_var_18_18 := gopurs_runtime.Apply(Call_Main_checkRange("negative descending range", int64(-6), int64(-1), int64(-5)), gopurs_runtime.Value{})
-		_ = __local_var_18_18
-		__local_var_19_19 := gopurs_runtime.Apply(Call_Main_checkRange("range crossing zero", int64(0), int64(-3), int64(3)), gopurs_runtime.Value{})
-		_ = __local_var_19_19
-		__local_var_20_20 := gopurs_runtime.Apply(Call_Main_checkRange("minimum boundary range", int64(-2147483648), int64(-2147483648), int64(-2147483647)), gopurs_runtime.Value{})
-		_ = __local_var_20_20
-		__local_var_21_21 := gopurs_runtime.Apply(Call_Main_checkRange("minimum boundary reversed", int64(-2147483648), int64(-2147483647), int64(-2147483648)), gopurs_runtime.Value{})
-		_ = __local_var_21_21
-		__local_var_22_22 := gopurs_runtime.Apply(Call_Main_checkRange("maximum boundary range", int64(2147483646), int64(2147483646), int64(2147483647)), gopurs_runtime.Value{})
-		_ = __local_var_22_22
-		__local_var_23_23 := gopurs_runtime.Apply(Call_Main_checkRange("maximum boundary reversed", int64(2147483646), int64(2147483647), int64(2147483646)), gopurs_runtime.Value{})
-		_ = __local_var_23_23
-		__local_var_24_24 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=0 descends", int64(0), int64(0)), gopurs_runtime.Value{})
-		_ = __local_var_24_24
-		__local_var_25_25 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=1 filters to empty", int64(0), int64(1)), gopurs_runtime.Value{})
-		_ = __local_var_25_25
-		__local_var_26_26 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=2", int64(2), int64(2)), gopurs_runtime.Value{})
-		_ = __local_var_26_26
-		__local_var_27_27 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark negative n", int64(-6), int64(-4)), gopurs_runtime.Value{})
-		_ = __local_var_27_27
-		__local_var_28_28 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=900", int64(202950), int64(900)), gopurs_runtime.Value{})
-		_ = __local_var_28_28
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Main_checkArray("singleton odd", int64(0), []int64{int64(7)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_2
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Main_checkArray("singleton even", int64(8), []int64{int64(8)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_3
+		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Main_checkArray("singleton zero", int64(0), []int64{int64(0)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_4_4
+		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Main_checkArray("even only", int64(12), []int64{int64(2), int64(4), int64(6)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_5
+		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Main_checkArray("odd only", int64(0), []int64{int64(1), int64(3), int64(5)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_6
+		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Main_checkArray("mixed parity", int64(12), []int64{int64(1), int64(2), int64(3), int64(4), int64(5), int64(6)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_7
+		_dollar___unused_8_8 := gopurs_runtime.Apply(Call_Main_checkArray("negative values", int64(-6), []int64{int64(-5), int64(-4), int64(-3), int64(-2), int64(-1)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_8
+		_dollar___unused_9_9 := gopurs_runtime.Apply(Call_Main_checkArray("mixed signs", int64(-2), []int64{int64(-5), int64(-4), int64(-1), int64(0), int64(2), int64(7)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_9_9
+		_dollar___unused_10_10 := gopurs_runtime.Apply(Call_Main_checkArray("duplicates", int64(-4), []int64{int64(2), int64(-4), int64(2), int64(-4)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_10
+		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Main_checkArray("minimum int", int64(-2147483648), []int64{int64(-2147483648)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_11_11
+		_dollar___unused_12_12 := gopurs_runtime.Apply(Call_Main_checkArray("maximum int is odd", int64(0), []int64{int64(2147483647)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_12_12
+		_dollar___unused_13_13 := gopurs_runtime.Apply(Call_Main_checkArray("maximum even int", int64(2147483646), []int64{int64(2147483646)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_13_13
+		_dollar___unused_14_14 := gopurs_runtime.Apply(Call_Main_checkArray("bounds with cancellation", int64(0), []int64{int64(2147483646), int64(-2147483648), int64(2)}), gopurs_runtime.Value{})
+		_ = _dollar___unused_14_14
+		_dollar___unused_15_15 := gopurs_runtime.Apply(Call_Main_checkRange("ascending range", int64(12), int64(1), int64(6)), gopurs_runtime.Value{})
+		_ = _dollar___unused_15_15
+		_dollar___unused_16_16 := gopurs_runtime.Apply(Call_Main_checkRange("descending range", int64(12), int64(6), int64(1)), gopurs_runtime.Value{})
+		_ = _dollar___unused_16_16
+		_dollar___unused_17_17 := gopurs_runtime.Apply(Call_Main_checkRange("negative ascending range", int64(-6), int64(-5), int64(-1)), gopurs_runtime.Value{})
+		_ = _dollar___unused_17_17
+		_dollar___unused_18_18 := gopurs_runtime.Apply(Call_Main_checkRange("negative descending range", int64(-6), int64(-1), int64(-5)), gopurs_runtime.Value{})
+		_ = _dollar___unused_18_18
+		_dollar___unused_19_19 := gopurs_runtime.Apply(Call_Main_checkRange("range crossing zero", int64(0), int64(-3), int64(3)), gopurs_runtime.Value{})
+		_ = _dollar___unused_19_19
+		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Main_checkRange("minimum boundary range", int64(-2147483648), int64(-2147483648), int64(-2147483647)), gopurs_runtime.Value{})
+		_ = _dollar___unused_20_20
+		_dollar___unused_21_21 := gopurs_runtime.Apply(Call_Main_checkRange("minimum boundary reversed", int64(-2147483648), int64(-2147483647), int64(-2147483648)), gopurs_runtime.Value{})
+		_ = _dollar___unused_21_21
+		_dollar___unused_22_22 := gopurs_runtime.Apply(Call_Main_checkRange("maximum boundary range", int64(2147483646), int64(2147483646), int64(2147483647)), gopurs_runtime.Value{})
+		_ = _dollar___unused_22_22
+		_dollar___unused_23_23 := gopurs_runtime.Apply(Call_Main_checkRange("maximum boundary reversed", int64(2147483646), int64(2147483647), int64(2147483646)), gopurs_runtime.Value{})
+		_ = _dollar___unused_23_23
+		_dollar___unused_24_24 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=0 descends", int64(0), int64(0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_24_24
+		_dollar___unused_25_25 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=1 filters to empty", int64(0), int64(1)), gopurs_runtime.Value{})
+		_ = _dollar___unused_25_25
+		_dollar___unused_26_26 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=2", int64(2), int64(2)), gopurs_runtime.Value{})
+		_ = _dollar___unused_26_26
+		_dollar___unused_27_27 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark negative n", int64(-6), int64(-4)), gopurs_runtime.Value{})
+		_ = _dollar___unused_27_27
+		_dollar___unused_28_28 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=900", int64(202950), int64(900)), gopurs_runtime.Value{})
+		_ = _dollar___unused_28_28
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
+}
+
+func Call_Main_negate(a_0 int64) int64 {
+	return gopurs_runtime.IntNegate(a_0)
 }
 
 func Call_Main_go__range(start_0 int64, end_1 int64) []int64 {
@@ -141,22 +243,20 @@ func Call_Main_filterEvens(arr_0 []int64) []int64 {
 	_ = arrayIntrinsic_arg_0
 	arrayIntrinsic_arg_1 := arr_0
 	_ = arrayIntrinsic_arg_1
-	return func() []int64 {
-		arr_val_filterImpl0 := arrayIntrinsic_arg_1
-		_ = arr_val_filterImpl0
-		arr_go_filterImpl0 := arr_val_filterImpl0
-		_ = arr_go_filterImpl0
-		res_go_filterImpl0 := make([]int64, 0)
-		for _, v_filterImpl0 := range arr_go_filterImpl0 {
-			if arrayIntrinsic_arg_0(v_filterImpl0) {
-				if (len(res_go_filterImpl0)) == (0) {
-					res_go_filterImpl0 = make([]int64, 0, min(256, len(arr_go_filterImpl0)))
-				}
-				res_go_filterImpl0 = append(res_go_filterImpl0, v_filterImpl0)
+	arr_val_filterImpl0 := arrayIntrinsic_arg_1
+	_ = arr_val_filterImpl0
+	arr_go_filterImpl0 := arr_val_filterImpl0
+	_ = arr_go_filterImpl0
+	res_go_filterImpl0 := make([]int64, 0)
+	for _, v_filterImpl0 := range arr_go_filterImpl0 {
+		if arrayIntrinsic_arg_0(v_filterImpl0) {
+			if (len(res_go_filterImpl0)) == (0) {
+				res_go_filterImpl0 = make([]int64, 0, min(256, len(arr_go_filterImpl0)))
 			}
+			res_go_filterImpl0 = append(res_go_filterImpl0, v_filterImpl0)
 		}
-		return res_go_filterImpl0
-	}()
+	}
+	return res_go_filterImpl0
 }
 
 func Call_Main_sumArrayEvens(values_0 []int64) int64 {
@@ -342,62 +442,57 @@ func Call_Main_sumRangeEvens(start_0 int64, end_1 int64) int64 {
 
 func Call_Main_check(label_0 string, expected_1 int64, actual_2 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := Call_Test_Assert_assertEqual_prime___2813384465("", struct {
+		_dollar___unused_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", struct {
 			P_actual   int64
 			P_expected int64
-		}{actual_2, expected_1})
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		_ = __local_var_4_1
+		}{actual_2, expected_1}), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_0
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkArray(label_0 string, expected_1 int64, values_2 []int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.IntArray(values_2))
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(__local_var_4_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		__local_var_5_2 := refRd_val_3
-		nativeArray_arg_4 := __local_var_5_2
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumArrayEvens(gopurs_runtime.BorrowIntArray(nativeArray_arg_4))), gopurs_runtime.Value{})
+		inputRef_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.IntArray(values_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_5_1 := refRd_val_2
+		nativeArray_arg_3 := input_5_1
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumArrayEvens(gopurs_runtime.BorrowIntArray(nativeArray_arg_3))), gopurs_runtime.Value{})
 	})
 }
 
 func Call_Main_checkBenchmark(label_0 string, expected_1 int64, n_2 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_3_0 := gopurs_runtime.Apply(Get_Effect_Ref__new(), gopurs_runtime.Int(n_2))
-		__local_var_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
-		refRd_st_3 := gopurs_runtime.AsEffectRef(__local_var_4_1)
-		refRd_st_3.Mu.Lock()
-		refRd_val_3 := refRd_st_3.Val
-		refRd_st_3.Mu.Unlock()
-		__local_var_5_2 := refRd_val_3
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumEvens(__local_var_5_2.IntVal)), gopurs_runtime.Value{})
+		inputRef_4_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(n_2))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_5_1 := refRd_val_2
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumEvens(input_5_1.IntVal)), gopurs_runtime.Value{})
 	})
 }
 
-//go:noinline
 func Call_Main_checkRange(label_0 string, expected_1 int64, start_2 int64, end_3 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__callback_fn_1 := Get_Effect_Ref__new()
-		__callback_arg_2 := GRec_Main_3436753617{end_3, start_2}
-		__local_var_4_0 := func(__native_callback func(GRec_Main_3436753617) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-			if __native_callback_ok {
-				return __native_callback(__callback_arg_2)
-			}
-			return gopurs_runtime.Apply(__callback_fn_1, BoxRec_Main_3436753617(__callback_arg_2))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_3436753617) gopurs_runtime.Value](__callback_fn_1))
-		__local_var_5_3 := gopurs_runtime.Apply(__local_var_4_0, gopurs_runtime.Value{})
-		refRd_st_5 := gopurs_runtime.AsEffectRef(__local_var_5_3)
-		refRd_st_5.Mu.Lock()
-		refRd_val_5 := refRd_st_5.Val
-		refRd_st_5.Mu.Unlock()
-		__local_var_6_4 := refRd_val_5
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(__local_var_6_4, "start").IntVal, gopurs_runtime.RecordGet(__local_var_6_4, "end").IntVal)), gopurs_runtime.Value{})
+		inputRef_4_0 := gopurs_runtime.NewEffectRef(BoxRec_Main_3436753617(GRec_Main_3436753617{end_3, start_2}))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		refRd_st_2.Mu.Lock()
+		refRd_val_2 := refRd_st_2.Val
+		refRd_st_2.Mu.Unlock()
+		input_5_1 := refRd_val_2
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_5_1, "start").IntVal, gopurs_runtime.RecordGet(input_5_1, "end").IntVal)), gopurs_runtime.Value{})
 	})
+}
+
+func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
 func BoxRec_Main_3436753617(orig GRec_Main_3436753617) gopurs_runtime.Value {

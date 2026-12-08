@@ -70,12 +70,6 @@ func Get_Main_foo() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_foo__3182797071() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_foo__3182797071(__eta_norm_0_0_box.StrVal()))
-	})
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 
@@ -118,10 +112,6 @@ func Call_Main_Foo_dollar_Dict__1164380134(x_0 struct {
 
 func Call_Main_foo(dict_0 *Constructor_Main_Foo[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Call_Main_foo__3182797071(__eta_norm_0_0 string) string {
-	return __eta_norm_0_0
 }
 
 func Rebox_Main_752630355_3584142444(in *Constructor_Main_Foo[string]) *Constructor_Main_Foo[gopurs_runtime.Value] {

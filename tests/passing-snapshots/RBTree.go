@@ -6,6 +6,26 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_greaterThan() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_greaterThan(a1_0_box.IntVal, a2_1_box.IntVal))
+	})
+}
+
+func Get_Main_add() gopurs_runtime.Value {
+	return Get_Data_Semiring_intAdd()
+}
+
+func Get_Main_lessThan() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.IntVal, a2_1_box.IntVal))
+	})
+}
+
+func Get_Main_sub() gopurs_runtime.Value {
+	return Get_Data_Ring_intSub()
+}
+
 var cache_Main_R gopurs_runtime.Value
 var once_Main_R sync.Once
 
@@ -101,8 +121,8 @@ func Get_Main_act() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Main_describe(), gopurs_runtime.Value{})
-		_ = __local_var_0_0
+		_dollar___unused_0_0 := gopurs_runtime.Apply(Get_Main_describe(), gopurs_runtime.Value{})
+		_ = _dollar___unused_0_0
 		return gopurs_runtime.Apply(Get_Main_act(), gopurs_runtime.Value{})
 	})
 }
@@ -357,81 +377,67 @@ type Constructor_Main_T struct {
 	V3 *Constructor_Main_T
 }
 
+func Call_Main_greaterThan(a1_0 int64, a2_1 int64) bool {
+	return (a1_0) > (a2_1)
+}
+
+func Call_Main_lessThan(a1_0 int64, a2_1 int64) bool {
+	return (a1_0) < (a2_1)
+}
+
 func Call_Main_max(x_0 int64, y_1 int64) int64 {
-	var __t0 int64
 	{
 		if (x_0) > (y_1) {
-			__t0 = x_0
-			goto end_branch_0
+			return x_0
 		}
 	}
 	{
-		__t0 = y_1
+		return y_1
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_depth(v_0 *Constructor_Main_T) int64 {
-	var __t3 int64
-	{
-		if v_0 == nil {
-			__t3 = int64(0)
-			goto end_branch_3
+	if v_0 == nil {
+		return int64(0)
+	} else {
+		__local_var_1_0 := int64(0)
+		_ = __local_var_1_0
+		if __nc___local_var_1_0 := (v_0).V1; __nc___local_var_1_0 != nil {
+			__local_var_1_0 = Call_Main_depth(__nc___local_var_1_0)
 		}
-	}
-	{
-		if v_0 != nil {
-			__local_var_1_0 := int64(0)
-			_ = __local_var_1_0
-			if __nc___local_var_1_0 := (v_0).V1; __nc___local_var_1_0 != nil {
-				__local_var_1_0 = Call_Main_depth(__nc___local_var_1_0)
-			}
-			__local_var_2_1 := int64(0)
-			_ = __local_var_2_1
-			if __nc___local_var_2_1 := (v_0).V3; __nc___local_var_2_1 != nil {
-				__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
-			}
-			var __t2 int64
-			{
-				if (__local_var_1_0) > (__local_var_2_1) {
-					__t2 = __local_var_1_0
-					goto end_branch_2
-				}
-			}
-			{
-				__t2 = __local_var_2_1
-			}
-		end_branch_2:
-			__t3 = gopurs_runtime.IntAdd(int64(1), __t2)
-			goto end_branch_3
+		__local_var_2_1 := int64(0)
+		_ = __local_var_2_1
+		if __nc___local_var_2_1 := (v_0).V3; __nc___local_var_2_1 != nil {
+			__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
 		}
+		var __t2 int64
+		{
+			if (__local_var_1_0) > (__local_var_2_1) {
+				__t2 = __local_var_1_0
+				goto end_branch_2
+			}
+		}
+		{
+			__t2 = __local_var_2_1
+		}
+	end_branch_2:
+		return gopurs_runtime.IntAdd(int64(1), __t2)
 	}
-	{
-		__t3 = gopurs_runtime.Fail[int64]("Failed pattern match")
-	}
-end_branch_3:
-	return __t3
 }
 
 func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *Constructor_Main_T) *Constructor_Main_T {
-	var __t308 *Constructor_Main_T
 	{
 		if v_0 == 4250879068 {
-			var __t307 *Constructor_Main_T
 			{
 				if v1_1 != nil {
-					var __t265 *Constructor_Main_T
 					{
 						var __t_tag_12 uint32 = (v1_1).V0
 						_ = __t_tag_12
 						if uint32(__t_tag_12) == 3558538316 {
-							var __t223 *Constructor_Main_T
 							{
 								var __t_tag_17 *Constructor_Main_T = (v1_1).V1
 								_ = __t_tag_17
 								if __t_tag_17 != nil {
-									var __t126 *Constructor_Main_T
 									{
 										var __t_tag_22 uint32 = ((v1_1).V1).V0
 										_ = __t_tag_22
@@ -443,15 +449,13 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__local_var_8_27 := ((v1_1).V1).V2
 											__local_var_9_28 := (v1_1).V2
 											__local_var_10_29 := v2_2
-											__t126 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_23, __local_var_8_27, __local_var_5_24}), __local_var_9_28, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_25, __local_var_10_29, __local_var_7_26})})
-											goto end_branch_126
+											return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_23, __local_var_8_27, __local_var_5_24}), __local_var_9_28, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_25, __local_var_10_29, __local_var_7_26})})
 										}
 									}
 									{
 										var __t_tag_30 *Constructor_Main_T = (v1_1).V3
 										_ = __t_tag_30
 										if __t_tag_30 != nil {
-											var __t84 *Constructor_Main_T
 											{
 												var __t_tag_35 uint32 = ((v1_1).V3).V0
 												_ = __t_tag_35
@@ -463,8 +467,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__local_var_8_40 := (v1_1).V2
 													__local_var_9_41 := ((v1_1).V3).V2
 													__local_var_10_42 := v2_2
-													__t84 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_36, __local_var_8_40, __local_var_5_37}), __local_var_9_41, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_38, __local_var_10_42, __local_var_7_39})})
-													goto end_branch_84
+													return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_36, __local_var_8_40, __local_var_5_37}), __local_var_9_41, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_38, __local_var_10_42, __local_var_7_39})})
 												}
 											}
 											{
@@ -475,12 +478,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__t_and_44 = (uint32(__t_tag_43) == 3558538316)
 												}
 												if __t_and_44 {
-													var __t83 *Constructor_Main_T
 													{
 														var __t_tag_49 *Constructor_Main_T = (v3_3).V1
 														_ = __t_tag_49
 														if __t_tag_49 != nil {
-															var __t72 *Constructor_Main_T
 															{
 																var __t_tag_54 uint32 = ((v3_3).V1).V0
 																_ = __t_tag_54
@@ -492,8 +493,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 																	__local_var_8_59 := v2_2
 																	__local_var_9_60 := ((v3_3).V1).V2
 																	__local_var_10_61 := (v3_3).V2
-																	__t72 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_55, __local_var_8_59, __local_var_5_56}), __local_var_9_60, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_57, __local_var_10_61, __local_var_7_58})})
-																	goto end_branch_72
+																	return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_55, __local_var_8_59, __local_var_5_56}), __local_var_9_60, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_57, __local_var_10_61, __local_var_7_58})})
 																}
 															}
 															{
@@ -513,8 +513,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 																	__local_var_8_69 := v2_2
 																	__local_var_9_70 := (v3_3).V2
 																	__local_var_10_71 := ((v3_3).V3).V2
-																	__t72 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_65, __local_var_8_69, __local_var_5_66}), __local_var_9_70, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_67, __local_var_10_71, __local_var_7_68})})
-																	goto end_branch_72
+																	return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_65, __local_var_8_69, __local_var_5_66}), __local_var_9_70, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_67, __local_var_10_71, __local_var_7_68})})
 																}
 															}
 															{
@@ -522,11 +521,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 																__local_var_5_51 := v3_3
 																__local_var_6_52 := v_0
 																__local_var_7_53 := v2_2
-																__t72 = (&Constructor_Main_T{1, __local_var_6_52, __local_var_4_50, __local_var_7_53, __local_var_5_51})
+																return (&Constructor_Main_T{1, __local_var_6_52, __local_var_4_50, __local_var_7_53, __local_var_5_51})
 															}
-														end_branch_72:
-															__t83 = __t72
-															goto end_branch_83
 														}
 													}
 													{
@@ -546,8 +542,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 															__local_var_8_80 := v2_2
 															__local_var_9_81 := (v3_3).V2
 															__local_var_10_82 := ((v3_3).V3).V2
-															__t83 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_76, __local_var_8_80, __local_var_5_77}), __local_var_9_81, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_78, __local_var_10_82, __local_var_7_79})})
-															goto end_branch_83
+															return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_76, __local_var_8_80, __local_var_5_77}), __local_var_9_81, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_78, __local_var_10_82, __local_var_7_79})})
 														}
 													}
 													{
@@ -555,11 +550,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 														__local_var_5_46 := v3_3
 														__local_var_6_47 := v_0
 														__local_var_7_48 := v2_2
-														__t83 = (&Constructor_Main_T{1, __local_var_6_47, __local_var_4_45, __local_var_7_48, __local_var_5_46})
+														return (&Constructor_Main_T{1, __local_var_6_47, __local_var_4_45, __local_var_7_48, __local_var_5_46})
 													}
-												end_branch_83:
-													__t84 = __t83
-													goto end_branch_84
 												}
 											}
 											{
@@ -567,11 +559,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 												__local_var_5_32 := v3_3
 												__local_var_6_33 := v_0
 												__local_var_7_34 := v2_2
-												__t84 = (&Constructor_Main_T{1, __local_var_6_33, __local_var_4_31, __local_var_7_34, __local_var_5_32})
+												return (&Constructor_Main_T{1, __local_var_6_33, __local_var_4_31, __local_var_7_34, __local_var_5_32})
 											}
-										end_branch_84:
-											__t126 = __t84
-											goto end_branch_126
 										}
 									}
 									{
@@ -582,12 +571,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__t_and_86 = (uint32(__t_tag_85) == 3558538316)
 										}
 										if __t_and_86 {
-											var __t125 *Constructor_Main_T
 											{
 												var __t_tag_91 *Constructor_Main_T = (v3_3).V1
 												_ = __t_tag_91
 												if __t_tag_91 != nil {
-													var __t114 *Constructor_Main_T
 													{
 														var __t_tag_96 uint32 = ((v3_3).V1).V0
 														_ = __t_tag_96
@@ -599,8 +586,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 															__local_var_8_101 := v2_2
 															__local_var_9_102 := ((v3_3).V1).V2
 															__local_var_10_103 := (v3_3).V2
-															__t114 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_97, __local_var_8_101, __local_var_5_98}), __local_var_9_102, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_99, __local_var_10_103, __local_var_7_100})})
-															goto end_branch_114
+															return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_97, __local_var_8_101, __local_var_5_98}), __local_var_9_102, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_99, __local_var_10_103, __local_var_7_100})})
 														}
 													}
 													{
@@ -620,8 +606,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 															__local_var_8_111 := v2_2
 															__local_var_9_112 := (v3_3).V2
 															__local_var_10_113 := ((v3_3).V3).V2
-															__t114 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_107, __local_var_8_111, __local_var_5_108}), __local_var_9_112, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_109, __local_var_10_113, __local_var_7_110})})
-															goto end_branch_114
+															return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_107, __local_var_8_111, __local_var_5_108}), __local_var_9_112, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_109, __local_var_10_113, __local_var_7_110})})
 														}
 													}
 													{
@@ -629,11 +614,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 														__local_var_5_93 := v3_3
 														__local_var_6_94 := v_0
 														__local_var_7_95 := v2_2
-														__t114 = (&Constructor_Main_T{1, __local_var_6_94, __local_var_4_92, __local_var_7_95, __local_var_5_93})
+														return (&Constructor_Main_T{1, __local_var_6_94, __local_var_4_92, __local_var_7_95, __local_var_5_93})
 													}
-												end_branch_114:
-													__t125 = __t114
-													goto end_branch_125
 												}
 											}
 											{
@@ -653,8 +635,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__local_var_8_122 := v2_2
 													__local_var_9_123 := (v3_3).V2
 													__local_var_10_124 := ((v3_3).V3).V2
-													__t125 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_118, __local_var_8_122, __local_var_5_119}), __local_var_9_123, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_120, __local_var_10_124, __local_var_7_121})})
-													goto end_branch_125
+													return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_118, __local_var_8_122, __local_var_5_119}), __local_var_9_123, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_120, __local_var_10_124, __local_var_7_121})})
 												}
 											}
 											{
@@ -662,11 +643,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 												__local_var_5_88 := v3_3
 												__local_var_6_89 := v_0
 												__local_var_7_90 := v2_2
-												__t125 = (&Constructor_Main_T{1, __local_var_6_89, __local_var_4_87, __local_var_7_90, __local_var_5_88})
+												return (&Constructor_Main_T{1, __local_var_6_89, __local_var_4_87, __local_var_7_90, __local_var_5_88})
 											}
-										end_branch_125:
-											__t126 = __t125
-											goto end_branch_126
 										}
 									}
 									{
@@ -674,18 +652,14 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 										__local_var_5_19 := v3_3
 										__local_var_6_20 := v_0
 										__local_var_7_21 := v2_2
-										__t126 = (&Constructor_Main_T{1, __local_var_6_20, __local_var_4_18, __local_var_7_21, __local_var_5_19})
+										return (&Constructor_Main_T{1, __local_var_6_20, __local_var_4_18, __local_var_7_21, __local_var_5_19})
 									}
-								end_branch_126:
-									__t223 = __t126
-									goto end_branch_223
 								}
 							}
 							{
 								var __t_tag_127 *Constructor_Main_T = (v1_1).V3
 								_ = __t_tag_127
 								if __t_tag_127 != nil {
-									var __t181 *Constructor_Main_T
 									{
 										var __t_tag_132 uint32 = ((v1_1).V3).V0
 										_ = __t_tag_132
@@ -697,8 +671,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__local_var_8_137 := (v1_1).V2
 											__local_var_9_138 := ((v1_1).V3).V2
 											__local_var_10_139 := v2_2
-											__t181 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_133, __local_var_8_137, __local_var_5_134}), __local_var_9_138, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_135, __local_var_10_139, __local_var_7_136})})
-											goto end_branch_181
+											return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_133, __local_var_8_137, __local_var_5_134}), __local_var_9_138, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_135, __local_var_10_139, __local_var_7_136})})
 										}
 									}
 									{
@@ -709,12 +682,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__t_and_141 = (uint32(__t_tag_140) == 3558538316)
 										}
 										if __t_and_141 {
-											var __t180 *Constructor_Main_T
 											{
 												var __t_tag_146 *Constructor_Main_T = (v3_3).V1
 												_ = __t_tag_146
 												if __t_tag_146 != nil {
-													var __t169 *Constructor_Main_T
 													{
 														var __t_tag_151 uint32 = ((v3_3).V1).V0
 														_ = __t_tag_151
@@ -726,8 +697,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 															__local_var_8_156 := v2_2
 															__local_var_9_157 := ((v3_3).V1).V2
 															__local_var_10_158 := (v3_3).V2
-															__t169 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_152, __local_var_8_156, __local_var_5_153}), __local_var_9_157, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_154, __local_var_10_158, __local_var_7_155})})
-															goto end_branch_169
+															return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_152, __local_var_8_156, __local_var_5_153}), __local_var_9_157, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_154, __local_var_10_158, __local_var_7_155})})
 														}
 													}
 													{
@@ -747,8 +717,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 															__local_var_8_166 := v2_2
 															__local_var_9_167 := (v3_3).V2
 															__local_var_10_168 := ((v3_3).V3).V2
-															__t169 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_162, __local_var_8_166, __local_var_5_163}), __local_var_9_167, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_164, __local_var_10_168, __local_var_7_165})})
-															goto end_branch_169
+															return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_162, __local_var_8_166, __local_var_5_163}), __local_var_9_167, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_164, __local_var_10_168, __local_var_7_165})})
 														}
 													}
 													{
@@ -756,11 +725,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 														__local_var_5_148 := v3_3
 														__local_var_6_149 := v_0
 														__local_var_7_150 := v2_2
-														__t169 = (&Constructor_Main_T{1, __local_var_6_149, __local_var_4_147, __local_var_7_150, __local_var_5_148})
+														return (&Constructor_Main_T{1, __local_var_6_149, __local_var_4_147, __local_var_7_150, __local_var_5_148})
 													}
-												end_branch_169:
-													__t180 = __t169
-													goto end_branch_180
 												}
 											}
 											{
@@ -780,8 +746,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__local_var_8_177 := v2_2
 													__local_var_9_178 := (v3_3).V2
 													__local_var_10_179 := ((v3_3).V3).V2
-													__t180 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_173, __local_var_8_177, __local_var_5_174}), __local_var_9_178, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_175, __local_var_10_179, __local_var_7_176})})
-													goto end_branch_180
+													return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_173, __local_var_8_177, __local_var_5_174}), __local_var_9_178, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_175, __local_var_10_179, __local_var_7_176})})
 												}
 											}
 											{
@@ -789,11 +754,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 												__local_var_5_143 := v3_3
 												__local_var_6_144 := v_0
 												__local_var_7_145 := v2_2
-												__t180 = (&Constructor_Main_T{1, __local_var_6_144, __local_var_4_142, __local_var_7_145, __local_var_5_143})
+												return (&Constructor_Main_T{1, __local_var_6_144, __local_var_4_142, __local_var_7_145, __local_var_5_143})
 											}
-										end_branch_180:
-											__t181 = __t180
-											goto end_branch_181
 										}
 									}
 									{
@@ -801,11 +763,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 										__local_var_5_129 := v3_3
 										__local_var_6_130 := v_0
 										__local_var_7_131 := v2_2
-										__t181 = (&Constructor_Main_T{1, __local_var_6_130, __local_var_4_128, __local_var_7_131, __local_var_5_129})
+										return (&Constructor_Main_T{1, __local_var_6_130, __local_var_4_128, __local_var_7_131, __local_var_5_129})
 									}
-								end_branch_181:
-									__t223 = __t181
-									goto end_branch_223
 								}
 							}
 							{
@@ -816,12 +775,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 									__t_and_183 = (uint32(__t_tag_182) == 3558538316)
 								}
 								if __t_and_183 {
-									var __t222 *Constructor_Main_T
 									{
 										var __t_tag_188 *Constructor_Main_T = (v3_3).V1
 										_ = __t_tag_188
 										if __t_tag_188 != nil {
-											var __t211 *Constructor_Main_T
 											{
 												var __t_tag_193 uint32 = ((v3_3).V1).V0
 												_ = __t_tag_193
@@ -833,8 +790,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__local_var_8_198 := v2_2
 													__local_var_9_199 := ((v3_3).V1).V2
 													__local_var_10_200 := (v3_3).V2
-													__t211 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_194, __local_var_8_198, __local_var_5_195}), __local_var_9_199, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_196, __local_var_10_200, __local_var_7_197})})
-													goto end_branch_211
+													return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_194, __local_var_8_198, __local_var_5_195}), __local_var_9_199, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_196, __local_var_10_200, __local_var_7_197})})
 												}
 											}
 											{
@@ -854,8 +810,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 													__local_var_8_208 := v2_2
 													__local_var_9_209 := (v3_3).V2
 													__local_var_10_210 := ((v3_3).V3).V2
-													__t211 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_204, __local_var_8_208, __local_var_5_205}), __local_var_9_209, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_206, __local_var_10_210, __local_var_7_207})})
-													goto end_branch_211
+													return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_204, __local_var_8_208, __local_var_5_205}), __local_var_9_209, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_206, __local_var_10_210, __local_var_7_207})})
 												}
 											}
 											{
@@ -863,11 +818,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 												__local_var_5_190 := v3_3
 												__local_var_6_191 := v_0
 												__local_var_7_192 := v2_2
-												__t211 = (&Constructor_Main_T{1, __local_var_6_191, __local_var_4_189, __local_var_7_192, __local_var_5_190})
+												return (&Constructor_Main_T{1, __local_var_6_191, __local_var_4_189, __local_var_7_192, __local_var_5_190})
 											}
-										end_branch_211:
-											__t222 = __t211
-											goto end_branch_222
 										}
 									}
 									{
@@ -887,8 +839,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__local_var_8_219 := v2_2
 											__local_var_9_220 := (v3_3).V2
 											__local_var_10_221 := ((v3_3).V3).V2
-											__t222 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_215, __local_var_8_219, __local_var_5_216}), __local_var_9_220, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_217, __local_var_10_221, __local_var_7_218})})
-											goto end_branch_222
+											return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_215, __local_var_8_219, __local_var_5_216}), __local_var_9_220, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_217, __local_var_10_221, __local_var_7_218})})
 										}
 									}
 									{
@@ -896,11 +847,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 										__local_var_5_185 := v3_3
 										__local_var_6_186 := v_0
 										__local_var_7_187 := v2_2
-										__t222 = (&Constructor_Main_T{1, __local_var_6_186, __local_var_4_184, __local_var_7_187, __local_var_5_185})
+										return (&Constructor_Main_T{1, __local_var_6_186, __local_var_4_184, __local_var_7_187, __local_var_5_185})
 									}
-								end_branch_222:
-									__t223 = __t222
-									goto end_branch_223
 								}
 							}
 							{
@@ -908,11 +856,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 								__local_var_5_14 := v3_3
 								__local_var_6_15 := v_0
 								__local_var_7_16 := v2_2
-								__t223 = (&Constructor_Main_T{1, __local_var_6_15, __local_var_4_13, __local_var_7_16, __local_var_5_14})
+								return (&Constructor_Main_T{1, __local_var_6_15, __local_var_4_13, __local_var_7_16, __local_var_5_14})
 							}
-						end_branch_223:
-							__t265 = __t223
-							goto end_branch_265
 						}
 					}
 					{
@@ -923,12 +868,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 							__t_and_225 = (uint32(__t_tag_224) == 3558538316)
 						}
 						if __t_and_225 {
-							var __t264 *Constructor_Main_T
 							{
 								var __t_tag_230 *Constructor_Main_T = (v3_3).V1
 								_ = __t_tag_230
 								if __t_tag_230 != nil {
-									var __t253 *Constructor_Main_T
 									{
 										var __t_tag_235 uint32 = ((v3_3).V1).V0
 										_ = __t_tag_235
@@ -940,8 +883,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__local_var_8_240 := v2_2
 											__local_var_9_241 := ((v3_3).V1).V2
 											__local_var_10_242 := (v3_3).V2
-											__t253 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_236, __local_var_8_240, __local_var_5_237}), __local_var_9_241, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_238, __local_var_10_242, __local_var_7_239})})
-											goto end_branch_253
+											return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_236, __local_var_8_240, __local_var_5_237}), __local_var_9_241, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_238, __local_var_10_242, __local_var_7_239})})
 										}
 									}
 									{
@@ -961,8 +903,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 											__local_var_8_250 := v2_2
 											__local_var_9_251 := (v3_3).V2
 											__local_var_10_252 := ((v3_3).V3).V2
-											__t253 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_246, __local_var_8_250, __local_var_5_247}), __local_var_9_251, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_248, __local_var_10_252, __local_var_7_249})})
-											goto end_branch_253
+											return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_246, __local_var_8_250, __local_var_5_247}), __local_var_9_251, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_248, __local_var_10_252, __local_var_7_249})})
 										}
 									}
 									{
@@ -970,11 +911,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 										__local_var_5_232 := v3_3
 										__local_var_6_233 := v_0
 										__local_var_7_234 := v2_2
-										__t253 = (&Constructor_Main_T{1, __local_var_6_233, __local_var_4_231, __local_var_7_234, __local_var_5_232})
+										return (&Constructor_Main_T{1, __local_var_6_233, __local_var_4_231, __local_var_7_234, __local_var_5_232})
 									}
-								end_branch_253:
-									__t264 = __t253
-									goto end_branch_264
 								}
 							}
 							{
@@ -994,8 +932,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 									__local_var_8_261 := v2_2
 									__local_var_9_262 := (v3_3).V2
 									__local_var_10_263 := ((v3_3).V3).V2
-									__t264 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_257, __local_var_8_261, __local_var_5_258}), __local_var_9_262, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_259, __local_var_10_263, __local_var_7_260})})
-									goto end_branch_264
+									return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_257, __local_var_8_261, __local_var_5_258}), __local_var_9_262, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_259, __local_var_10_263, __local_var_7_260})})
 								}
 							}
 							{
@@ -1003,11 +940,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 								__local_var_5_227 := v3_3
 								__local_var_6_228 := v_0
 								__local_var_7_229 := v2_2
-								__t264 = (&Constructor_Main_T{1, __local_var_6_228, __local_var_4_226, __local_var_7_229, __local_var_5_227})
+								return (&Constructor_Main_T{1, __local_var_6_228, __local_var_4_226, __local_var_7_229, __local_var_5_227})
 							}
-						end_branch_264:
-							__t265 = __t264
-							goto end_branch_265
 						}
 					}
 					{
@@ -1015,11 +949,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 						__local_var_5_9 := v3_3
 						__local_var_6_10 := v_0
 						__local_var_7_11 := v2_2
-						__t265 = (&Constructor_Main_T{1, __local_var_6_10, __local_var_4_8, __local_var_7_11, __local_var_5_9})
+						return (&Constructor_Main_T{1, __local_var_6_10, __local_var_4_8, __local_var_7_11, __local_var_5_9})
 					}
-				end_branch_265:
-					__t307 = __t265
-					goto end_branch_307
 				}
 			}
 			{
@@ -1030,12 +961,10 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 					__t_and_267 = (uint32(__t_tag_266) == 3558538316)
 				}
 				if __t_and_267 {
-					var __t306 *Constructor_Main_T
 					{
 						var __t_tag_272 *Constructor_Main_T = (v3_3).V1
 						_ = __t_tag_272
 						if __t_tag_272 != nil {
-							var __t295 *Constructor_Main_T
 							{
 								var __t_tag_277 uint32 = ((v3_3).V1).V0
 								_ = __t_tag_277
@@ -1047,8 +976,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 									__local_var_8_282 := v2_2
 									__local_var_9_283 := ((v3_3).V1).V2
 									__local_var_10_284 := (v3_3).V2
-									__t295 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_278, __local_var_8_282, __local_var_5_279}), __local_var_9_283, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_280, __local_var_10_284, __local_var_7_281})})
-									goto end_branch_295
+									return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_278, __local_var_8_282, __local_var_5_279}), __local_var_9_283, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_280, __local_var_10_284, __local_var_7_281})})
 								}
 							}
 							{
@@ -1068,8 +996,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 									__local_var_8_292 := v2_2
 									__local_var_9_293 := (v3_3).V2
 									__local_var_10_294 := ((v3_3).V3).V2
-									__t295 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_288, __local_var_8_292, __local_var_5_289}), __local_var_9_293, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_290, __local_var_10_294, __local_var_7_291})})
-									goto end_branch_295
+									return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_288, __local_var_8_292, __local_var_5_289}), __local_var_9_293, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_290, __local_var_10_294, __local_var_7_291})})
 								}
 							}
 							{
@@ -1077,11 +1004,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 								__local_var_5_274 := v3_3
 								__local_var_6_275 := v_0
 								__local_var_7_276 := v2_2
-								__t295 = (&Constructor_Main_T{1, __local_var_6_275, __local_var_4_273, __local_var_7_276, __local_var_5_274})
+								return (&Constructor_Main_T{1, __local_var_6_275, __local_var_4_273, __local_var_7_276, __local_var_5_274})
 							}
-						end_branch_295:
-							__t306 = __t295
-							goto end_branch_306
 						}
 					}
 					{
@@ -1101,8 +1025,7 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 							__local_var_8_303 := v2_2
 							__local_var_9_304 := (v3_3).V2
 							__local_var_10_305 := ((v3_3).V3).V2
-							__t306 = (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_299, __local_var_8_303, __local_var_5_300}), __local_var_9_304, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_301, __local_var_10_305, __local_var_7_302})})
-							goto end_branch_306
+							return (&Constructor_Main_T{1, uint32(3558538316), (&Constructor_Main_T{1, uint32(4250879068), __local_var_4_299, __local_var_8_303, __local_var_5_300}), __local_var_9_304, (&Constructor_Main_T{1, uint32(4250879068), __local_var_6_301, __local_var_10_305, __local_var_7_302})})
 						}
 					}
 					{
@@ -1110,11 +1033,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 						__local_var_5_269 := v3_3
 						__local_var_6_270 := v_0
 						__local_var_7_271 := v2_2
-						__t306 = (&Constructor_Main_T{1, __local_var_6_270, __local_var_4_268, __local_var_7_271, __local_var_5_269})
+						return (&Constructor_Main_T{1, __local_var_6_270, __local_var_4_268, __local_var_7_271, __local_var_5_269})
 					}
-				end_branch_306:
-					__t307 = __t306
-					goto end_branch_307
 				}
 			}
 			{
@@ -1122,11 +1042,8 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 				__local_var_5_5 := v3_3
 				__local_var_6_6 := v_0
 				__local_var_7_7 := v2_2
-				__t307 = (&Constructor_Main_T{1, __local_var_6_6, __local_var_4_4, __local_var_7_7, __local_var_5_5})
+				return (&Constructor_Main_T{1, __local_var_6_6, __local_var_4_4, __local_var_7_7, __local_var_5_5})
 			}
-		end_branch_307:
-			__t308 = __t307
-			goto end_branch_308
 		}
 	}
 	{
@@ -1134,83 +1051,47 @@ func Call_Main_balance(v_0 uint32, v1_1 *Constructor_Main_T, v2_2 int64, v3_3 *C
 		__local_var_5_1 := v3_3
 		__local_var_6_2 := v_0
 		__local_var_7_3 := v2_2
-		__t308 = (&Constructor_Main_T{1, __local_var_6_2, __local_var_4_0, __local_var_7_3, __local_var_5_1})
+		return (&Constructor_Main_T{1, __local_var_6_2, __local_var_4_0, __local_var_7_3, __local_var_5_1})
 	}
-end_branch_308:
-	return __t308
 }
 
 func Call_Main_insert(x_0 int64, s_1 *Constructor_Main_T) *Constructor_Main_T {
 	var Call_local_Main_ins_2_0_0 func(*Constructor_Main_T) *Constructor_Main_T
 	_ = Call_local_Main_ins_2_0_0
 	Call_local_Main_ins_2_0_0 = func(v_3 *Constructor_Main_T) *Constructor_Main_T {
-		var __t3 *Constructor_Main_T
-		{
-			if v_3 == nil {
-				__t3 = (&Constructor_Main_T{1, uint32(3558538316), (*Constructor_Main_T)(nil), x_0, (*Constructor_Main_T)(nil)})
-				goto end_branch_3
+		if v_3 == nil {
+			return (&Constructor_Main_T{1, uint32(3558538316), (*Constructor_Main_T)(nil), x_0, (*Constructor_Main_T)(nil)})
+		} else {
+			{
+				if (x_0) < ((v_3).V2) {
+					return Call_Main_balance((v_3).V0, Call_local_Main_ins_2_0_0((v_3).V1), (v_3).V2, (v_3).V3)
+				}
 			}
-		}
-		{
-			if v_3 != nil {
-				var __t2 *Constructor_Main_T
+			{
 				{
-					if (x_0) < ((v_3).V2) {
-						__t2 = Call_Main_balance((v_3).V0, Call_local_Main_ins_2_0_0((v_3).V1), (v_3).V2, (v_3).V3)
-						goto end_branch_2
+					if (x_0) > ((v_3).V2) {
+						return Call_Main_balance((v_3).V0, (v_3).V1, (v_3).V2, Call_local_Main_ins_2_0_0((v_3).V3))
 					}
 				}
 				{
-					var __t1 *Constructor_Main_T
-					{
-						if (x_0) > ((v_3).V2) {
-							__t1 = Call_Main_balance((v_3).V0, (v_3).V1, (v_3).V2, Call_local_Main_ins_2_0_0((v_3).V3))
-							goto end_branch_1
-						}
-					}
-					{
-						__t1 = (&Constructor_Main_T{1, (v_3).V0, (v_3).V1, (v_3).V2, (v_3).V3})
-					}
-				end_branch_1:
-					__t2 = __t1
+					return (&Constructor_Main_T{1, (v_3).V0, (v_3).V1, (v_3).V2, (v_3).V3})
 				}
-			end_branch_2:
-				__t3 = __t2
-				goto end_branch_3
 			}
 		}
-		{
-			__t3 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
-		}
-	end_branch_3:
-		return __t3
 	}
 	__local_var_3_4 := Call_local_Main_ins_2_0_0(s_1)
 	_ = __local_var_3_4
-	var __t6 *Constructor_Main_T
-	{
-		if __local_var_3_4 != nil {
-			var __reuse_5 *Constructor_Main_T
-			if ((__local_var_3_4) != (nil)) && (((__local_var_3_4).V0) == (uint32(4250879068))) {
-				__reuse_5 = __local_var_3_4
-			} else {
-				__reuse_5 = (&Constructor_Main_T{1, uint32(4250879068), (__local_var_3_4).V1, (__local_var_3_4).V2, (__local_var_3_4).V3})
-			}
-			__t6 = __reuse_5
-			goto end_branch_6
+	if __local_var_3_4 != nil {
+		var __reuse_5 *Constructor_Main_T
+		if ((__local_var_3_4) != (nil)) && (((__local_var_3_4).V0) == (uint32(4250879068))) {
+			__reuse_5 = __local_var_3_4
+		} else {
+			__reuse_5 = (&Constructor_Main_T{1, uint32(4250879068), (__local_var_3_4).V1, (__local_var_3_4).V2, (__local_var_3_4).V3})
 		}
+		return __reuse_5
+	} else {
+		return (*Constructor_Main_T)(nil)
 	}
-	{
-		if __local_var_3_4 == nil {
-			__t6 = (*Constructor_Main_T)(nil)
-			goto end_branch_6
-		}
-	}
-	{
-		__t6 = gopurs_runtime.Fail[*Constructor_Main_T]("Failed pattern match")
-	}
-end_branch_6:
-	return __t6
 }
 
 func Call_Main_buildTree(v_0_loop int64, v1_1_loop *Constructor_Main_T) *Constructor_Main_T {
@@ -1223,21 +1104,16 @@ buildTree:
 		_ = v_0
 		var v1_1 *Constructor_Main_T = v1_1_loop
 		_ = v1_1
-		var __t0 *Constructor_Main_T
 		{
 			if (v_0) == (int64(0)) {
-				__t0 = v1_1
-				goto end_branch_0
+				return v1_1
 			}
 		}
 		{
 			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
 			v1_1_loop = Call_Main_insert(v_0, v1_1)
 			continue buildTree
-			__t0 = func() *Constructor_Main_T { panic("unreachable") }()
 		}
-	end_branch_0:
-		return __t0
 	}
 }
 

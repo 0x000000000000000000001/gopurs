@@ -46,13 +46,17 @@ func Get_Main_hasNonEmptySuperInst() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_hasNonEmptySuperInst)
 }
 
+func Call_Main_eqCheck___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	return true
+}
+
 var cache_Main_eqCheck gopurs_runtime.Value
 var once_Main_eqCheck sync.Once
 
 func Get_Main_eqCheck() gopurs_runtime.Value {
 	once_Main_eqCheck.Do(func() {
-		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(true)
+		cache_Main_eqCheck = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqCheck___eq(_eq_x, _eq_y))
 		})}))}
 	})
 	return cache_Main_eqCheck

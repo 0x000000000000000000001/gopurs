@@ -321,7 +321,7 @@ try {
       };
       const aff = findSymbol(/\btype AffFn\s*=/);
       const setEmpty = findSymbol(/\bfunc (Get_Data_Set_empty)\(/);
-      const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff)\(/);
+      const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff(?:__\d+)?)\(/);
       const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
       const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_withEmitter(?:__\d+)?)\(/);
       const payloadType = findSymbol(/\btype (GRec_Gopurs_Emission_\d+) = struct\{\s*P_backendMod\b/);
@@ -333,13 +333,14 @@ try {
         const upstreamMod = existsSync(join(nativeOutput, "go.mod"))
           ? readFileSync(join(nativeOutput, "go.mod"), "utf8")
           : "";
+        const upstreamGoLine = upstreamMod.match(/^\s*go\s+\S+/m)?.[0]?.trim() ?? "go 1.22";
         const extraRequires = upstreamMod
           .split("\n")
           .filter((line) => /^\s*require\s+/.test(line))
           .join("\n");
         writeFileSync(
           join(probeDir, "go.mod"),
-          `module emissionprobe\n\ngo 1.22\n\nrequire gopurs/output v0.0.0\n${extraRequires}\nreplace gopurs/output => ${JSON.stringify(nativeOutput)}\n`,
+          `module emissionprobe\n\n${upstreamGoLine}\n\nrequire gopurs/output v0.0.0\n${extraRequires}\nreplace gopurs/output => ${JSON.stringify(nativeOutput)}\n`,
         );
         if (existsSync(join(nativeOutput, "go.sum"))) {
           writeFileSync(join(probeDir, "go.sum"), readFileSync(join(nativeOutput, "go.sum")));

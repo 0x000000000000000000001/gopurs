@@ -5,6 +5,32 @@ import (
 	sync "sync"
 )
 
+func Get_Main_eq() gopurs_runtime.Value {
+	return Get_Data_Eq_eqStringImpl()
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
+func Get_Main_when() gopurs_runtime.Value {
+	return Get_Control_Applicative_when__3989841225()
+}
+
+func Get_Main_not() gopurs_runtime.Value {
+	return Get_Data_HeytingAlgebra_boolNot()
+}
+
+func Get_Main_conj() gopurs_runtime.Value {
+	return Get_Data_HeytingAlgebra_boolConj()
+}
+
 var cache_Main_symB gopurs_runtime.Value
 var once_Main_symB sync.Once
 

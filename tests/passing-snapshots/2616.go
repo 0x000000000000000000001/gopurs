@@ -69,6 +69,12 @@ func Call_Main_unF__153731162(v_0 GRec_Main_1516408859) GRec_Main_1516408859 {
 	return v_0
 }
 
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("x", "y")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
+}
+
 func UnboxRec_Main_1516408859(orig gopurs_runtime.Value) GRec_Main_1516408859 {
 	_ = orig
 	clone := struct {
@@ -77,7 +83,7 @@ func UnboxRec_Main_1516408859(orig gopurs_runtime.Value) GRec_Main_1516408859 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "x" && recordProjection_keys.K1 == "y" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "x" && recordProjection_keys.K1 == "y") {
 			clone.P_x = recordProjection_value0.StrVal()
 			clone.P_y = recordProjection_value1.IntVal
 			return clone

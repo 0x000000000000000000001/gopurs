@@ -51,7 +51,6 @@ type Constructor_Main_Nil[T_a any] struct {
 }
 
 func Call_Main_match2(v_0 *Constructor_Main_Cons[gopurs_runtime.Value]) float64 {
-	var __t2 float64
 	{
 		var __t_and_1 bool = false
 		if v_0 != nil {
@@ -60,13 +59,10 @@ func Call_Main_match2(v_0 *Constructor_Main_Cons[gopurs_runtime.Value]) float64 
 			__t_and_1 = (__t_tag_0 != nil)
 		}
 		if __t_and_1 {
-			__t2 = (((v_0).V0.FloatVal()) * (((v_0).V1).V0.FloatVal())) + (Call_Main_match2(((v_0).V1).V1))
-			goto end_branch_2
+			return (((v_0).V0.FloatVal()) * (((v_0).V1).V0.FloatVal())) + (Call_Main_match2(((v_0).V1).V1))
 		}
 	}
 	{
-		__t2 = 0.0
+		return 0.0
 	}
-end_branch_2:
-	return __t2
 }

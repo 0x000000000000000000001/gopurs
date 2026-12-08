@@ -29,6 +29,28 @@ type GRec_Main_492968965 = struct {
 	P_y bool
 }
 
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
+func Get_Main_logShow() gopurs_runtime.Value {
+	return Get_Effect_Console_logShow__2985308633()
+}
+
+func Get_Main_logShow1() gopurs_runtime.Value {
+	return Get_Effect_Console_logShow__2082991662()
+}
+
+func Get_Main_eq() gopurs_runtime.Value {
+	return Get_Data_Eq_eqIntImpl()
+}
+
 func Get_Main_merge() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_merge)
 }
@@ -43,8 +65,26 @@ func Get_Main_merge1() gopurs_runtime.Value {
 	return cache_Main_merge1
 }
 
+func Get_Main_merge3() gopurs_runtime.Value {
+	return Get_Main_mergeImpl()
+}
+
+func Get_Main_merge4() gopurs_runtime.Value {
+	return Get_Main_mergeImpl()
+}
+
 func Get_Main_mergeWithExtras() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_mergeWithExtras)
+}
+
+var cache_Main_mergeWithExtras1 gopurs_runtime.Value
+var once_Main_mergeWithExtras1 sync.Once
+
+func Get_Main_mergeWithExtras1() gopurs_runtime.Value {
+	once_Main_mergeWithExtras1.Do(func() {
+		cache_Main_mergeWithExtras1 = Call_Main_merge(gopurs_runtime.Value{})
+	})
+	return cache_Main_mergeWithExtras1
 }
 
 var cache_Main_test1 gopurs_runtime.Value
@@ -79,152 +119,181 @@ func Get_Main_withDefaults() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_withDefaults)
 }
 
+var cache_Main_withDefaults1 gopurs_runtime.Value
+var once_Main_withDefaults1 sync.Once
+
+func Get_Main_withDefaults1() gopurs_runtime.Value {
+	once_Main_withDefaults1.Do(func() {
+		cache_Main_withDefaults1 = gopurs_runtime.Apply(Get_Main_withDefaults(), gopurs_runtime.Value{})
+	})
+	return cache_Main_withDefaults1
+}
+
+var cache_Main_withDefaults2 gopurs_runtime.Value
+var once_Main_withDefaults2 sync.Once
+
+func Get_Main_withDefaults2() gopurs_runtime.Value {
+	once_Main_withDefaults2.Do(func() {
+		cache_Main_withDefaults2 = gopurs_runtime.Apply(Get_Main_withDefaults(), gopurs_runtime.Value{})
+	})
+	return cache_Main_withDefaults2
+}
+
 func Get_Main_withDefaultsClosed() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(Call_Main_withDefaultsClosed)
+}
+
+var cache_Main_withDefaultsClosed1 gopurs_runtime.Value
+var once_Main_withDefaultsClosed1 sync.Once
+
+func Get_Main_withDefaultsClosed1() gopurs_runtime.Value {
+	once_Main_withDefaultsClosed1.Do(func() {
+		cache_Main_withDefaultsClosed1 = gopurs_runtime.Apply2(Get_Main_withDefaultsClosed(), gopurs_runtime.Value{}, gopurs_runtime.Value{})
+	})
+	return cache_Main_withDefaultsClosed1
 }
 
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal)))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		var __t3 string
+		_dollar___unused_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_0_0
+		var __t2 string
 		{
 			if (gopurs_runtime.RecordGet(Get_Main_test1(), "y").IntVal) != (0) {
-				__t3 = "true"
-				goto end_branch_3
+				__t2 = "true"
+				goto end_branch_2
 			}
 		}
 		{
-			__t3 = "false"
+			__t2 = "false"
 		}
-	end_branch_3:
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t3), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		var __t5 string
+	end_branch_2:
+		_dollar___unused_1_1 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t2), gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		var __t4 string
 		{
 			if (gopurs_runtime.RecordGet(Get_Main_test1(), "x").IntVal) == (int64(1)) {
-				__t5 = "true"
-				goto end_branch_5
+				__t4 = "true"
+				goto end_branch_4
 			}
 		}
 		{
-			__t5 = "false"
+			__t4 = "false"
 		}
-	end_branch_5:
-		__local_var_3_4 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t5), gopurs_runtime.Value{})
-		_ = __local_var_3_4
-		__local_var_4_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Call_Main_merge(gopurs_runtime.Value{}), func() gopurs_runtime.Value {
+	end_branch_4:
+		_dollar___unused_2_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t4), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_3
+		_dollar___unused_3_5 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Call_Main_merge(gopurs_runtime.Value{}), func() gopurs_runtime.Value {
 			orig := struct {
 				P_x int64
 			}{int64(1)}
 			_ = orig
 			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_x))
 		}(), BoxRec_Main_1990794148(GRec_Main_1990794148{int64(0), true, 42.0})), "x").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_4_6
-		__callback_fn_8 := Get_Main_mergeImpl()
-		__callback_arg_9 := GRec_Main_1129169819{int64(1)}
-		__callback_arg_10 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_5_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		_ = _dollar___unused_3_5
+		__callback_fn_7 := Get_Main_mergeImpl()
+		__callback_arg_8 := GRec_Main_1129169819{int64(1)}
+		__callback_arg_9 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_4_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_9, __callback_arg_10)
+				return __native_callback(__callback_arg_8, __callback_arg_9)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_8, func() gopurs_runtime.Value {
-				orig := __callback_arg_9
+			return gopurs_runtime.Apply2(__callback_fn_7, func() gopurs_runtime.Value {
+				orig := __callback_arg_8
 				_ = orig
 				return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_x))
-			}(), BoxRec_Main_4248693533(__callback_arg_10))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_8)), "x").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_5_7
-		__callback_fn_12 := Get_Main_mergeImpl()
-		__callback_arg_13 := GRec_Main_1129169819{int64(1)}
-		__callback_arg_14 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_6_11 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			}(), BoxRec_Main_4248693533(__callback_arg_9))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_7)), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_4_6
+		__callback_fn_11 := Get_Main_mergeImpl()
+		__callback_arg_12 := GRec_Main_1129169819{int64(1)}
+		__callback_arg_13 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_5_10 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_13, __callback_arg_14)
+				return __native_callback(__callback_arg_12, __callback_arg_13)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_12, func() gopurs_runtime.Value {
-				orig := __callback_arg_13
+			return gopurs_runtime.Apply2(__callback_fn_11, func() gopurs_runtime.Value {
+				orig := __callback_arg_12
 				_ = orig
 				return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_x))
-			}(), BoxRec_Main_4248693533(__callback_arg_14))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_12)), "y").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_6_11
-		__callback_fn_16 := Get_Main_mergeImpl()
-		__callback_arg_17 := GRec_Main_1129169819{int64(1)}
-		__callback_arg_18 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_7_15 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			}(), BoxRec_Main_4248693533(__callback_arg_13))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_11)), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_10
+		__callback_fn_15 := Get_Main_mergeImpl()
+		__callback_arg_16 := GRec_Main_1129169819{int64(1)}
+		__callback_arg_17 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_6_14 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_17, __callback_arg_18)
+				return __native_callback(__callback_arg_16, __callback_arg_17)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_16, func() gopurs_runtime.Value {
-				orig := __callback_arg_17
+			return gopurs_runtime.Apply2(__callback_fn_15, func() gopurs_runtime.Value {
+				orig := __callback_arg_16
 				_ = orig
 				return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_x))
-			}(), BoxRec_Main_4248693533(__callback_arg_18))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_16)), "z").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_7_15
-		__callback_fn_20 := Get_Main_mergeImpl()
-		__callback_arg_21 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_22 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_8_19 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			}(), BoxRec_Main_4248693533(__callback_arg_17))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_1129169819, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_15)), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_14
+		__callback_fn_19 := Get_Main_mergeImpl()
+		__callback_arg_20 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_21 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_7_18 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_21, __callback_arg_22)
+				return __native_callback(__callback_arg_20, __callback_arg_21)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_20, BoxRec_Main_2095945983(__callback_arg_21), BoxRec_Main_4248693533(__callback_arg_22))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_20)), "x").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_8_19
-		__callback_fn_24 := Get_Main_mergeImpl()
-		__callback_arg_25 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_26 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_9_23 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(__callback_fn_19, BoxRec_Main_2095945983(__callback_arg_20), BoxRec_Main_4248693533(__callback_arg_21))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_19)), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_18
+		__callback_fn_23 := Get_Main_mergeImpl()
+		__callback_arg_24 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_25 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_8_22 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_25, __callback_arg_26)
+				return __native_callback(__callback_arg_24, __callback_arg_25)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_24, BoxRec_Main_2095945983(__callback_arg_25), BoxRec_Main_4248693533(__callback_arg_26))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_24)), "y").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_9_23
-		__callback_fn_28 := Get_Main_mergeImpl()
-		__callback_arg_29 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_30 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_10_27 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(__callback_fn_23, BoxRec_Main_2095945983(__callback_arg_24), BoxRec_Main_4248693533(__callback_arg_25))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_23)), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_22
+		__callback_fn_27 := Get_Main_mergeImpl()
+		__callback_arg_28 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_29 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_9_26 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_29, __callback_arg_30)
+				return __native_callback(__callback_arg_28, __callback_arg_29)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_28, BoxRec_Main_2095945983(__callback_arg_29), BoxRec_Main_4248693533(__callback_arg_30))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_28)), "z").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_10_27
-		__callback_fn_32 := Get_Main_mergeImpl()
-		__callback_arg_33 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_34 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_11_31 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(__callback_fn_27, BoxRec_Main_2095945983(__callback_arg_28), BoxRec_Main_4248693533(__callback_arg_29))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_27)), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_9_26
+		__callback_fn_31 := Get_Main_mergeImpl()
+		__callback_arg_32 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_33 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_10_30 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_33, __callback_arg_34)
+				return __native_callback(__callback_arg_32, __callback_arg_33)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_32, BoxRec_Main_2095945983(__callback_arg_33), BoxRec_Main_4248693533(__callback_arg_34))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_32)), "x").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_11_31
-		__callback_fn_36 := Get_Main_mergeImpl()
-		__callback_arg_37 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_38 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_12_35 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(__callback_fn_31, BoxRec_Main_2095945983(__callback_arg_32), BoxRec_Main_4248693533(__callback_arg_33))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_31)), "x").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_30
+		__callback_fn_35 := Get_Main_mergeImpl()
+		__callback_arg_36 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_37 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_11_34 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_37, __callback_arg_38)
+				return __native_callback(__callback_arg_36, __callback_arg_37)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_36, BoxRec_Main_2095945983(__callback_arg_37), BoxRec_Main_4248693533(__callback_arg_38))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_36)), "y").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_12_35
-		__callback_fn_40 := Get_Main_mergeImpl()
-		__callback_arg_41 := GRec_Main_2095945983{int64(1), int64(2)}
-		__callback_arg_42 := GRec_Main_4248693533{int64(1), int64(1)}
-		__local_var_13_39 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(__callback_fn_35, BoxRec_Main_2095945983(__callback_arg_36), BoxRec_Main_4248693533(__callback_arg_37))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_35)), "y").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_11_34
+		__callback_fn_39 := Get_Main_mergeImpl()
+		__callback_arg_40 := GRec_Main_2095945983{int64(1), int64(2)}
+		__callback_arg_41 := GRec_Main_4248693533{int64(1), int64(1)}
+		_dollar___unused_12_38 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(func(__native_callback func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_41, __callback_arg_42)
+				return __native_callback(__callback_arg_40, __callback_arg_41)
 			}
-			return gopurs_runtime.Apply2(__callback_fn_40, BoxRec_Main_2095945983(__callback_arg_41), BoxRec_Main_4248693533(__callback_arg_42))
-		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_40)), "z").IntVal)), gopurs_runtime.Value{})
-		_ = __local_var_13_39
+			return gopurs_runtime.Apply2(__callback_fn_39, BoxRec_Main_2095945983(__callback_arg_40), BoxRec_Main_4248693533(__callback_arg_41))
+		}(gopurs_runtime.FunctionData[func(GRec_Main_2095945983, GRec_Main_4248693533) gopurs_runtime.Value](__callback_fn_39)), "z").IntVal)), gopurs_runtime.Value{})
+		_ = _dollar___unused_12_38
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

@@ -73,28 +73,22 @@ type Constructor_Main_C struct {
 }
 
 func Call_Main_f(v_0 string, v1_1 string, v2_2 uint32) string {
-	var __t0 string
 	{
 		if v2_2 == 4219254943 {
-			__t0 = v_0
-			goto end_branch_0
+			return v_0
 		}
 	}
 	{
 		if v2_2 == 4250879068 {
-			__t0 = v1_1
-			goto end_branch_0
+			return v1_1
 		}
 	}
 	{
 		if v2_2 == 2167983901 {
-			__t0 = "Done"
-			goto end_branch_0
+			return "Done"
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Fail[string]("Failed pattern match")
+		return gopurs_runtime.Fail[string]("Failed pattern match")
 	}
-end_branch_0:
-	return __t0
 }

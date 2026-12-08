@@ -50,17 +50,11 @@ func Get_Main_fn() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_fn__911227818() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_fn__911227818((__eta_norm_1_0_box.IntVal) != (0), (__eta_norm_0_unused_1_box.IntVal) != (0)))
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("true", 4))
-		__local_var_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = __local_var_1_1
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -92,8 +86,10 @@ func Call_Main_fn(dict_0 *Constructor_Main_Test[gopurs_runtime.Value]) gopurs_ru
 	return dict_0.V0
 }
 
-func Call_Main_fn__911227818(__eta_norm_1_0 bool, __eta_norm_0_unused_1 bool) bool {
-	return true
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("fn", "val")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
 }
 
 func Rebox_Main_1531651672_2549914428(in *Constructor_Main_Test[bool]) *Constructor_Main_Test[gopurs_runtime.Value] {
@@ -114,7 +110,7 @@ func UnboxRec_Main_1230294989(orig gopurs_runtime.Value) GRec_Main_1230294989 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val") {
 			clone.P_fn = recordProjection_value0
 			clone.P_val = recordProjection_value1
 			return clone
@@ -133,7 +129,7 @@ func UnboxRec_Main_3714484201(orig gopurs_runtime.Value) GRec_Main_3714484201 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val") {
 			clone.P_fn = recordProjection_value0
 			clone.P_val = (recordProjection_value1.IntVal) != (0)
 			return clone

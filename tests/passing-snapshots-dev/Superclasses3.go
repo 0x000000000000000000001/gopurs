@@ -47,7 +47,7 @@ var once_Main_functorMTrace sync.Once
 
 func Get_Main_functorMTrace() gopurs_runtime.Value {
 	once_Main_functorMTrace.Do(func() {
-		cache_Main_functorMTrace = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, Call_Control_Monad_liftM1(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace()))}))}
+		cache_Main_functorMTrace = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Apply(Get_Control_Monad_liftM1(), gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace()))})}))}
 	})
 	return cache_Main_functorMTrace
 }
@@ -143,11 +143,10 @@ func Call_Main_tell(dict_0 *Constructor_Main_MonadWriter[gopurs_runtime.Value, g
 }
 
 func Call_Main_test(dictMonad_0 *Constructor_Control_Monad_Monad[gopurs_runtime.Value]) gopurs_runtime.Value {
-	var Bind1_1_0 *Constructor_Control_Bind_Bind[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](gopurs_runtime.Apply(dictMonad_0.V1, gopurs_runtime.Value{}))
-	_ = Bind1_1_0
+	discard1_1_0 := Call_Control_Bind_bind(gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](gopurs_runtime.Apply(dictMonad_0.V1, gopurs_runtime.Value{})))
 	return gopurs_runtime.Func2(func(dictMonadWriter_2 gopurs_runtime.Value, w_3 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply2(Call_Control_Bind_bind(Bind1_1_0), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonadWriter_2, "tell"), w_3), gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Apply2(Call_Control_Bind_bind(Bind1_1_0), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonadWriter_2, "tell"), w_3), gopurs_runtime.Func(func(_dollar___unused_5 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply2(discard1_1_0, gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonadWriter_2, "tell"), w_3), gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Apply2(discard1_1_0, gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonadWriter_2, "tell"), w_3), gopurs_runtime.Func(func(_dollar___unused_5 gopurs_runtime.Value) gopurs_runtime.Value {
 				return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonadWriter_2, "tell"), w_3)
 			}))
 		}))

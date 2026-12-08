@@ -36,7 +36,7 @@ func Get_Main_main() gopurs_runtime.Value {
 									}
 									{
 										__t0 = gopurs_runtime.Apply2(Get_Effect_Aff__bind(), gopurs_runtime.Apply(Get_Effect_Aff__liftEffect(), gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Fail: Wrong value", 17))), gopurs_runtime.Func(func(_dollar___unused_7 gopurs_runtime.Value) gopurs_runtime.Value {
-											return gopurs_runtime.Apply(Get_Effect_Aff__liftEffect(), Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(finalVal_6.IntVal)))
+											return gopurs_runtime.Apply(Get_Effect_Aff__liftEffect(), gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.Int(finalVal_6.IntVal)))
 										}))
 									}
 								end_branch_0:
@@ -53,20 +53,16 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_loop(v_0 int64, v1_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	var __t0 gopurs_runtime.Value
 	{
 		if (v_0) == (int64(0)) {
-			__t0 = gopurs_runtime.Apply(Get_Effect_Aff__pure(), Get_Data_Unit_unit())
-			goto end_branch_0
+			return gopurs_runtime.Apply(Get_Effect_Aff__pure(), Get_Data_Unit_unit())
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Apply2(Get_Effect_Aff__bind(), v1_1, gopurs_runtime.Func(func(_dollar___unused_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply2(Get_Effect_Aff__bind(), v1_1, gopurs_runtime.Func(func(_dollar___unused_2 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Call_Main_loop(gopurs_runtime.IntSub(v_0, int64(1)), v1_1)
 		}))
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_incrementTask(ref_0 gopurs_runtime.Value) gopurs_runtime.Value {

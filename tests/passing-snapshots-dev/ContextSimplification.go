@@ -2,7 +2,6 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	unsafe "unsafe"
 )
 
 func Get_Main_shout() gopurs_runtime.Value {
@@ -12,8 +11,8 @@ func Get_Main_shout() gopurs_runtime.Value {
 }
 
 func Get_Main_usesShowTwice() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(dictShow_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_usesShowTwice(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_0_box), (v_1_box.IntVal) != (0))
+	return gopurs_runtime.Func(func(dictShow_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_usesShowTwice(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](dictShow_0_box))
 	})
 }
 
@@ -33,17 +32,19 @@ func Call_Main_shout(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value
 	})
 }
 
-func Call_Main_usesShowTwice(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value], v_1 bool) gopurs_runtime.Value {
-	var __t0 gopurs_runtime.Value
-	{
-		if v_1 {
-			__t0 = Call_Main_shout(dictShow_0)
-			goto end_branch_0
+func Call_Main_usesShowTwice(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
+	shout1_1_0 := Call_Main_shout(dictShow_0)
+	_ = shout1_1_0
+	logShow_2_1 := Call_Effect_Console_logShow(dictShow_0)
+	_ = logShow_2_1
+	return gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		{
+			if (v_3.IntVal) != (0) {
+				return shout1_1_0
+			}
 		}
-	}
-	{
-		__t0 = gopurs_runtime.Apply(Get_Effect_Console_logShow(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(dictShow_0)})
-	}
-end_branch_0:
-	return __t0
+		{
+			return logShow_2_1
+		}
+	})
 }

@@ -76,12 +76,6 @@ func Get_Main_defaultI() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_defaultI)
 }
 
-var cache_Main_def__4021259285 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("Done", 4)
-
-func Get_Main_def__4021259285() gopurs_runtime.Value {
-	return cache_Main_def__4021259285
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 

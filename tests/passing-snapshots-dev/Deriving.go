@@ -22,27 +22,81 @@ func Get_Main_Z() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Z)
 }
 
+func Call_Main_eqX___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	{
+		if x_0.Type == 9 && x_0.IntVal == 1409933510 {
+			return (y_1.Type == 9 && y_1.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.UnsafePtr).V0))
+		}
+	}
+	{
+		return (x_0.Type == 9 && x_0.IntVal == 1682951303) && ((y_1.Type == 9 && y_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.UnsafePtr).V0)))
+	}
+}
+
 var cache_Main_eqX gopurs_runtime.Value
 var once_Main_eqX sync.Once
 
 func Get_Main_eqX() gopurs_runtime.Value {
 	once_Main_eqX.Do(func() {
-		cache_Main_eqX = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t0 gopurs_runtime.Value
-			{
-				if x_0.Type == 9 && x_0.IntVal == 1409933510 {
-					__t0 = gopurs_runtime.Bool((y_1.Type == 9 && y_1.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.UnsafePtr).V0)))
-					goto end_branch_0
-				}
-			}
-			{
-				__t0 = gopurs_runtime.Bool((x_0.Type == 9 && x_0.IntVal == 1682951303) && ((y_1.Type == 9 && y_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.UnsafePtr).V0))))
-			}
-		end_branch_0:
-			return __t0
+		cache_Main_eqX = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqX___eq(_eq_x, _eq_y))
 		})}))}
 	})
 	return cache_Main_eqX
+}
+
+func Call_Main_eqZ___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	var __t5 bool
+	{
+		var __t_tag_3 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "left")
+		_ = __t_tag_3
+		if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 1409933510 {
+			var __t_tag_4 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "left")
+			_ = __t_tag_4
+			__t5 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 1409933510) && (((*Constructor_Main_X)(gopurs_runtime.RecordGet(x_0, "left").UnsafePtr).V0) == ((*Constructor_Main_X)(gopurs_runtime.RecordGet(y_1, "left").UnsafePtr).V0))
+			goto end_branch_5
+		}
+	}
+	{
+		var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "left")
+		_ = __t_tag_0
+		var __t_and_2 bool = false
+		if __t_tag_0.Type == 9 && __t_tag_0.IntVal == 1682951303 {
+			var __t_tag_1 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "left")
+			_ = __t_tag_1
+			__t_and_2 = (__t_tag_1.Type == 9 && __t_tag_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(gopurs_runtime.RecordGet(x_0, "left").UnsafePtr).V0) == ((*Constructor_Main_Y)(gopurs_runtime.RecordGet(y_1, "left").UnsafePtr).V0))
+		}
+		__t5 = __t_and_2
+	}
+end_branch_5:
+	var __t_and_12 bool = false
+	if __t5 {
+		var __t11 bool
+		{
+			var __t_tag_9 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "right")
+			_ = __t_tag_9
+			if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1409933510 {
+				var __t_tag_10 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "right")
+				_ = __t_tag_10
+				__t11 = (__t_tag_10.Type == 9 && __t_tag_10.IntVal == 1409933510) && (((*Constructor_Main_X)(gopurs_runtime.RecordGet(x_0, "right").UnsafePtr).V0) == ((*Constructor_Main_X)(gopurs_runtime.RecordGet(y_1, "right").UnsafePtr).V0))
+				goto end_branch_11
+			}
+		}
+		{
+			var __t_tag_6 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "right")
+			_ = __t_tag_6
+			var __t_and_8 bool = false
+			if __t_tag_6.Type == 9 && __t_tag_6.IntVal == 1682951303 {
+				var __t_tag_7 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "right")
+				_ = __t_tag_7
+				__t_and_8 = (__t_tag_7.Type == 9 && __t_tag_7.IntVal == 1682951303) && (((*Constructor_Main_Y)(gopurs_runtime.RecordGet(x_0, "right").UnsafePtr).V0) == ((*Constructor_Main_Y)(gopurs_runtime.RecordGet(y_1, "right").UnsafePtr).V0))
+			}
+			__t11 = __t_and_8
+		}
+	end_branch_11:
+		__t_and_12 = __t11
+	}
+	return __t_and_12
 }
 
 var cache_Main_eqZ gopurs_runtime.Value
@@ -50,58 +104,8 @@ var once_Main_eqZ sync.Once
 
 func Get_Main_eqZ() gopurs_runtime.Value {
 	once_Main_eqZ.Do(func() {
-		cache_Main_eqZ = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t5 bool
-			{
-				var __t_tag_3 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "left")
-				_ = __t_tag_3
-				if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 1409933510 {
-					var __t_tag_4 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "left")
-					_ = __t_tag_4
-					__t5 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 1409933510) && (((*Constructor_Main_X)(gopurs_runtime.RecordGet(x_0, "left").UnsafePtr).V0) == ((*Constructor_Main_X)(gopurs_runtime.RecordGet(y_1, "left").UnsafePtr).V0))
-					goto end_branch_5
-				}
-			}
-			{
-				var __t_tag_0 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "left")
-				_ = __t_tag_0
-				var __t_and_2 bool = false
-				if __t_tag_0.Type == 9 && __t_tag_0.IntVal == 1682951303 {
-					var __t_tag_1 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "left")
-					_ = __t_tag_1
-					__t_and_2 = (__t_tag_1.Type == 9 && __t_tag_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(gopurs_runtime.RecordGet(x_0, "left").UnsafePtr).V0) == ((*Constructor_Main_Y)(gopurs_runtime.RecordGet(y_1, "left").UnsafePtr).V0))
-				}
-				__t5 = __t_and_2
-			}
-		end_branch_5:
-			var __t_and_12 bool = false
-			if __t5 {
-				var __t11 bool
-				{
-					var __t_tag_9 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "right")
-					_ = __t_tag_9
-					if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1409933510 {
-						var __t_tag_10 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "right")
-						_ = __t_tag_10
-						__t11 = (__t_tag_10.Type == 9 && __t_tag_10.IntVal == 1409933510) && (((*Constructor_Main_X)(gopurs_runtime.RecordGet(x_0, "right").UnsafePtr).V0) == ((*Constructor_Main_X)(gopurs_runtime.RecordGet(y_1, "right").UnsafePtr).V0))
-						goto end_branch_11
-					}
-				}
-				{
-					var __t_tag_6 gopurs_runtime.Value = gopurs_runtime.RecordGet(x_0, "right")
-					_ = __t_tag_6
-					var __t_and_8 bool = false
-					if __t_tag_6.Type == 9 && __t_tag_6.IntVal == 1682951303 {
-						var __t_tag_7 gopurs_runtime.Value = gopurs_runtime.RecordGet(y_1, "right")
-						_ = __t_tag_7
-						__t_and_8 = (__t_tag_7.Type == 9 && __t_tag_7.IntVal == 1682951303) && (((*Constructor_Main_Y)(gopurs_runtime.RecordGet(x_0, "right").UnsafePtr).V0) == ((*Constructor_Main_Y)(gopurs_runtime.RecordGet(y_1, "right").UnsafePtr).V0))
-					}
-					__t11 = __t_and_8
-				}
-			end_branch_11:
-				__t_and_12 = __t11
-			}
-			return gopurs_runtime.Bool(__t_and_12)
+		cache_Main_eqZ = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqZ___eq(_eq_x, _eq_y))
 		})}))}
 	})
 	return cache_Main_eqZ
@@ -182,24 +186,20 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_3_3
 		_dollar___unused_4_4 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		var __t_tag_6 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Main_ordX()).V1, gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer((&Constructor_Main_X{1, int64(0)}))}, gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer((&Constructor_Main_X{1, int64(1)}))})
+		_ = __t_tag_6
+		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((uint32(__t_tag_6.IntVal) == 1527465420)), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_6
-		var __t_tag_9 uint32 = func(ordCmp_x_8 string, ordCmp_y_8 string) uint32 {
-			if (ordCmp_x_8) < (ordCmp_y_8) {
-				return uint32(1527465420)
-			}
-			if (ordCmp_x_8) == (ordCmp_y_8) {
-				return uint32(902936544)
-			}
-			return uint32(380165415)
-		}("Bar", "Baz")
-		_ = __t_tag_9
-		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((uint32(__t_tag_9) == 1527465420)), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_7
-		_dollar___unused_8_10 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_10
+		var __t_tag_8 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Main_ordX()).V1, gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer((&Constructor_Main_X{1, int64(0)}))}, gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, "Foo"}))})
+		_ = __t_tag_8
+		_dollar___unused_6_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((uint32(__t_tag_8.IntVal) == 1527465420)), gopurs_runtime.Value{})
+		_ = _dollar___unused_6_7
+		var __t_tag_10 gopurs_runtime.Value = gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Main_ordX()).V1, gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, "Bar"}))}, gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer((&Constructor_Main_Y{1, "Baz"}))})
+		_ = __t_tag_10
+		_dollar___unused_7_9 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((uint32(__t_tag_10.IntVal) == 1527465420)), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_9
+		_dollar___unused_8_11 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_11
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

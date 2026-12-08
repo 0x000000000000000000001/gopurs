@@ -33,52 +33,51 @@ func Get_Main_inspectProduced() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_checkEffects() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Ref_go__new(), gopurs_runtime.StringArray([]string{}))
-		trace_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		consumerRef_2_2 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(entry_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			refMod_ref_3 := trace_1_1
+		trace_1_0 := gopurs_runtime.NewEffectRef(gopurs_runtime.StringArray([]string{}))
+		consumerRef_2_1 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(entry_2 gopurs_runtime.Value) gopurs_runtime.Value {
+			refMod_ref_2 := trace_1_0
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				refMod_st_3 := gopurs_runtime.AsEffectRef(refMod_ref_3)
-				refMod_st_3.Mu.Lock()
-				refMod_cur_3 := refMod_st_3.Val
-				refMod_st_3.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_3, gopurs_runtime.StringArray([]string{gopurs_runtime.ConcatString("consume:", gopurs_runtime.Apply(Get_Main_describeEntryMap(), entry_2).StrVal())}))
-				refMod_val_3 := gopurs_runtime.Value{}
-				refMod_st_3.Mu.Unlock()
-				return refMod_val_3
+				refMod_st_2 := gopurs_runtime.AsEffectRef(refMod_ref_2)
+				refMod_st_2.Mu.Lock()
+				refMod_cur_2 := refMod_st_2.Val
+				refMod_st_2.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_2, gopurs_runtime.StringArray([]string{gopurs_runtime.ConcatString("consume:", gopurs_runtime.Apply(Get_Main_describeEntryMap(), entry_2).StrVal())}))
+				refMod_val_2 := gopurs_runtime.Value{}
+				refMod_st_2.Mu.Unlock()
+				return refMod_val_2
 			})
 		}))
-		refRd_st_5 := gopurs_runtime.AsEffectRef(consumerRef_2_2)
-		refRd_st_5.Mu.Lock()
-		refRd_val_5 := refRd_st_5.Val
-		refRd_st_5.Mu.Unlock()
-		consume_3_4 := refRd_val_5
-		refMod_ref_7 := trace_1_1
-		refMod_st_7 := gopurs_runtime.AsEffectRef(refMod_ref_7)
-		refMod_st_7.Mu.Lock()
-		refMod_cur_7 := refMod_st_7.Val
-		refMod_st_7.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_7, gopurs_runtime.StringArray([]string{"before"}))
-		refMod_val_7 := gopurs_runtime.Value{}
-		_ = refMod_val_7
-		refMod_st_7.Mu.Unlock()
-		entry_5_8 := gopurs_runtime.Apply(Call_Main_produceEntry(trace_1_1), gopurs_runtime.Value{})
-		_dollar___unused_6_9 := gopurs_runtime.Apply2(consume_3_4, entry_5_8, gopurs_runtime.Value{})
-		_ = _dollar___unused_6_9
-		refMod_ref_11 := trace_1_1
-		refMod_st_11 := gopurs_runtime.AsEffectRef(refMod_ref_11)
-		refMod_st_11.Mu.Lock()
-		refMod_cur_11 := refMod_st_11.Val
-		refMod_st_11.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_11, gopurs_runtime.StringArray([]string{"after"}))
-		refMod_val_11 := gopurs_runtime.Value{}
-		_ = refMod_val_11
-		refMod_st_11.Mu.Unlock()
-		refRd_st_13 := gopurs_runtime.AsEffectRef(trace_1_1)
-		refRd_st_13.Mu.Lock()
-		refRd_val_13 := refRd_st_13.Val
-		refRd_st_13.Mu.Unlock()
-		actual_8_12 := refRd_val_13
-		_dollar___unused_9_14 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray())), gopurs_runtime.RecordDict2("actual", "expected", actual_8_12, gopurs_runtime.StringArray([]string{"before", "produce", "consume:9:created", "after"})), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_14
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), "show"), actual_8_12).StrVal())), gopurs_runtime.Value{})
+		refRd_st_4 := gopurs_runtime.AsEffectRef(consumerRef_2_1)
+		refRd_st_4.Mu.Lock()
+		refRd_val_4 := refRd_st_4.Val
+		refRd_st_4.Mu.Unlock()
+		consume_3_3 := refRd_val_4
+		refMod_ref_6 := trace_1_0
+		refMod_st_6 := gopurs_runtime.AsEffectRef(refMod_ref_6)
+		refMod_st_6.Mu.Lock()
+		refMod_cur_6 := refMod_st_6.Val
+		refMod_st_6.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_6, gopurs_runtime.StringArray([]string{"before"}))
+		refMod_val_6 := gopurs_runtime.Value{}
+		_ = refMod_val_6
+		refMod_st_6.Mu.Unlock()
+		entry_5_7 := gopurs_runtime.Apply(Call_Main_produceEntry(trace_1_0), gopurs_runtime.Value{})
+		_dollar___unused_6_8 := gopurs_runtime.Apply2(consume_3_3, entry_5_7, gopurs_runtime.Value{})
+		_ = _dollar___unused_6_8
+		refMod_ref_10 := trace_1_0
+		refMod_st_10 := gopurs_runtime.AsEffectRef(refMod_ref_10)
+		refMod_st_10.Mu.Lock()
+		refMod_cur_10 := refMod_st_10.Val
+		refMod_st_10.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_10, gopurs_runtime.StringArray([]string{"after"}))
+		refMod_val_10 := gopurs_runtime.Value{}
+		_ = refMod_val_10
+		refMod_st_10.Mu.Unlock()
+		refRd_st_12 := gopurs_runtime.AsEffectRef(trace_1_0)
+		refRd_st_12.Mu.Lock()
+		refRd_val_12 := refRd_st_12.Val
+		refRd_st_12.Mu.Unlock()
+		actual_8_11 := refRd_val_12
+		_dollar___unused_9_13 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray())), gopurs_runtime.RecordDict2("actual", "expected", actual_8_11, gopurs_runtime.StringArray([]string{"before", "produce", "consume:9:created", "after"})), gopurs_runtime.Value{})
+		_ = _dollar___unused_9_13
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), "show"), actual_8_11).StrVal())), gopurs_runtime.Value{})
 	})
 }
 
@@ -105,7 +104,7 @@ func Get_Main_checkPayload() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Main_check("nested label access", "nested", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(payload_0_0, "child"), "label").StrVal()), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Main_check("array access", "[-3,0,7]", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), gopurs_runtime.RecordGet(payload_0_0, "values")).StrVal()), gopurs_runtime.Value{})
+		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Main_check("array access", "[-3,0,7]", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.RecordGet(payload_0_0, "values")).StrVal()), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
 		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Main_check("payload FFI map", "2:nested:[-3 0 7]", gopurs_runtime.Apply(Get_Main_describePayloadMap(), payload_0_0).StrVal()), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7

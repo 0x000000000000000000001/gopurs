@@ -135,33 +135,31 @@ func Get_Main_main() gopurs_runtime.Value {
 func Call_Main_f(v_0 struct {
 	P_type string
 }) string {
-	var __t0 string
 	{
 		if (v_0.P_type) == ("p") {
-			__t0 = "Done"
-			goto end_branch_0
+			return "Done"
 		}
 	}
 	{
-		__t0 = "Fail"
+		return "Fail"
 	}
-end_branch_0:
-	return __t0
 }
 
 func Call_Main_f__1963319190(v_0 GRec_Main_3679746592) string {
-	var __t0 string
 	{
 		if (v_0.P_type) == ("p") {
-			__t0 = "Done"
-			goto end_branch_0
+			return "Done"
 		}
 	}
 	{
-		__t0 = "Fail"
+		return "Fail"
 	}
-end_branch_0:
-	return __t0
+}
+
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("foo", "type")
+
+func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_0
 }
 
 func UnboxRec_Main_3679746592(orig gopurs_runtime.Value) GRec_Main_3679746592 {
@@ -172,7 +170,7 @@ func UnboxRec_Main_3679746592(orig gopurs_runtime.Value) GRec_Main_3679746592 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys != nil && recordProjection_keys.K0 == "foo" && recordProjection_keys.K1 == "type" {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "foo" && recordProjection_keys.K1 == "type") {
 			clone.P_foo = recordProjection_value0.StrVal()
 			clone.P_type = recordProjection_value1.StrVal()
 			return clone

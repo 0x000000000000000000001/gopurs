@@ -6,6 +6,20 @@ import (
 	unsafe "unsafe"
 )
 
+func Get_Main_conj() gopurs_runtime.Value {
+	return Get_Data_HeytingAlgebra_boolConj()
+}
+
+func Get_Main_eq() gopurs_runtime.Value {
+	return gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_eq(uint32(v_0_box.IntVal), uint32(v1_1_box.IntVal)))
+	})
+}
+
+func Get_Main_eq1() gopurs_runtime.Value {
+	return Get_Data_Eq_eqBooleanImpl()
+}
+
 var cache_Main_refString gopurs_runtime.Value
 var once_Main_refString sync.Once
 
@@ -151,26 +165,25 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = func() gopurs_runtime.Value {
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-			_ = __local_var_0_0
-			var __t1 gopurs_runtime.Value
-			{
-				if ((Get_Main_refIntPass().IntVal) != (0)) && (((Get_Main_refStringPass().IntVal) != (0)) && (((Get_Main_refBooleanPass().IntVal) != (0)) && ((Get_Main_refOrderingPass().IntVal) != (0)))) {
-					__t1 = __local_var_0_0
-					goto end_branch_1
-				}
-			}
-			{
-				__t1 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-					return Get_Data_Unit_unit()
-				})
-			}
-		end_branch_1:
-			return __t1
-		}()
+		cache_Main_main = Call_Control_Applicative_when__950300041(((Get_Main_refIntPass().IntVal) != (0)) && (((Get_Main_refStringPass().IntVal) != (0)) && (((Get_Main_refBooleanPass().IntVal) != (0)) && ((Get_Main_refOrderingPass().IntVal) != (0)))), gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4)))
 	})
 	return cache_Main_main
+}
+
+func Call_Main_eq(v_0 uint32, v1_1 uint32) bool {
+	{
+		if v_0 == 1527465420 {
+			return (v1_1 == 1527465420)
+		}
+	}
+	{
+		if v_0 == 380165415 {
+			return (v1_1 == 380165415)
+		}
+	}
+	{
+		return (v_0 == 902936544) && (v1_1 == 902936544)
+	}
 }
 
 func Rebox_Main_308661683_465586088(in *Constructor_Data_Reflectable_Reflectable[gopurs_runtime.Value, int64]) *Constructor_Data_Reflectable_Reflectable[gopurs_runtime.Value, gopurs_runtime.Value] {

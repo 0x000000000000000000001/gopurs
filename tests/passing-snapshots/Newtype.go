@@ -10,6 +10,24 @@ type GRec_Main_100553339 = struct {
 	P_show gopurs_runtime.Value
 }
 
+func Get_Main_go__append() gopurs_runtime.Value {
+	return Get_Data_Semigroup_concatString()
+}
+
+func Get_Main_show() gopurs_runtime.Value {
+	return Get_Data_Show_showStringImpl()
+}
+
+var cache_Main_discard gopurs_runtime.Value
+var once_Main_discard sync.Once
+
+func Get_Main_discard() gopurs_runtime.Value {
+	once_Main_discard.Do(func() {
+		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+	})
+	return cache_Main_discard
+}
+
 func Get_Main_Thing() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_Thing(x_0_box.StrVal()))
@@ -79,19 +97,10 @@ func Get_Main_apply() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showThing()), gopurs_runtime.StrWithCodeUnits("hello", 5)), gopurs_runtime.Value{})
-		_ = __local_var_0_0
-		__local_var_1_1 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](func() gopurs_runtime.Value {
-			orig := struct {
-				P_show gopurs_runtime.Value
-			}{gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Str(gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(v_1.FloatVal())))
-			})}
-			_ = orig
-			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_show)
-		}()), gopurs_runtime.Float(42.0)), gopurs_runtime.Value{})
-		_ = __local_var_1_1
-		__local_var_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](func() gopurs_runtime.Value {
+		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showThing()), gopurs_runtime.StrWithCodeUnits("hello", 5))
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](func() gopurs_runtime.Value {
 			orig := struct {
 				P_show gopurs_runtime.Value
 			}{gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -99,8 +108,18 @@ func Get_Main_main() gopurs_runtime.Value {
 			})}
 			_ = orig
 			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_show)
+		}()), gopurs_runtime.Float(42.0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_2
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](func() gopurs_runtime.Value {
+			orig := struct {
+				P_show gopurs_runtime.Value
+			}{gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Str(gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(v_3.FloatVal())))
+			})}
+			_ = orig
+			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_show)
 		}()), gopurs_runtime.Float(Call_Main_apply(Get_Main_Box(), gopurs_runtime.Float(9000.0)).FloatVal())), gopurs_runtime.Value{})
-		_ = __local_var_2_2
+		_ = _dollar___unused_3_3
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

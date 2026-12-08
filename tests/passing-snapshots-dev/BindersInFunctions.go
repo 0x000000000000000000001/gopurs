@@ -23,16 +23,12 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_snd(_dollar___unused_0 gopurs_runtime.Value, v_1 []gopurs_runtime.Value) gopurs_runtime.Value {
-	var __t0 gopurs_runtime.Value
 	{
 		if (int64(len(v_1))) == (int64(2)) {
-			__t0 = gopurs_runtime.ArrayAccess(gopurs_runtime.Array(v_1), 1)
-			goto end_branch_0
+			return gopurs_runtime.ArrayAccess(gopurs_runtime.Array(v_1), 1)
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
+		return gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
 	}
-end_branch_0:
-	return __t0
 }
