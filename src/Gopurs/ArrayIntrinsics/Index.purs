@@ -62,6 +62,10 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
         elementType = selectedType context arrayArg source.elementType
         slotTy = case elementType of
           TypeRecord _ -> elementType
+          TypeInt64 -> TypeInt64
+          TypeFloat64 -> TypeFloat64
+          TypeBool -> TypeBool
+          TypeString -> TypeString
           _ -> TypeValue
         maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
         index = coerceGoExpr codegenStateRef modNameStr (arg 1) (argType 1) TypeInt64
@@ -71,9 +75,11 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
         payload = coerceGoExpr codegenStateRef modNameStr converted elementType slotTy
         arrayLen = if isNative then GoCall (GoVar "len") [ rawGo source.target ]
           else GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar "arrayIndex_value" ]
-        inBounds = GoBinOp "&&"
-          (GoBinOp ">=" index (rawGo "0"))
-          (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
+        inBounds = if isNative then
+          GoBinOp "<" (GoCall (GoVar "uint64") [ index ]) (GoCall (GoVar "uint64") [ arrayLen ])
+          else GoBinOp "&&"
+            (GoBinOp ">=" index (rawGo "0"))
+            (GoBinOp "<" index (GoCall (GoVar "int64") [ arrayLen ]))
         setupStmts = if isNative then [ GoAssign "arrayIndex_value" (arg 0), source.assignment ]
           else [ GoAssign "arrayIndex_value" (arg 0) ]
         justVal = GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ] [ payload, rawGo "true" ]

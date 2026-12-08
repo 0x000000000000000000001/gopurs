@@ -50,6 +50,7 @@ import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (executeIfOpaque, extractExprFuncType, functionResultAfter, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
+import Gopurs.GoSymbol (GoReference(..))
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
@@ -273,7 +274,9 @@ application translate context nextId expression =
                         Just result -> result
                         Nothing -> case emitSemigroupoidFn translate context nextId fn args of
                           Just result -> result
-                          Nothing -> scalarApplication fn args
+                          Nothing -> case emitLocalEqDictCall translate context nextId fn args of
+                            Just result -> result
+                            Nothing -> scalarApplication fn args
 
   scalarApplication fn args = case scalarFold translate context nextId fn args of
     Just result -> result
@@ -334,6 +337,43 @@ application translate context nextId expression =
                         remArgTys = map getExprType (Array.drop info.arity args)
                     in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity remFnTy remArgTys translated
                   Nothing -> curriedCall translate context nextId fn args
+
+emitLocalEqDictCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitLocalEqDictCall translate context@{ codegenStateRef, modNameStr, localEqDicts } nextId fn args =
+  if Map.isEmpty localEqDicts then Nothing
+  else do
+    { workerSym, negate, argA, argB } <- matchEqCall
+    let
+      ra = translate (childContext context Nothing) nextId argA
+      rb = translate (childContext context Nothing) ra.nextId argB
+      boxA = boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType
+      boxB = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
+      call = GoCall (GoRef (SymbolReference workerSym)) [ boxA, boxB ]
+      expr = if negate then GoPrefixOp "!" call else call
+    pure { stmts: ra.stmts <> rb.stmts, expr, exprType: TypeBool, nextId: rb.nextId }
+  where
+  lookupLocalDict dictExpr = do
+    { mbMod, name } <- qualifiedTarget dictExpr
+    let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+    if isLocal then Map.lookup name localEqDicts else Nothing
+
+  matchEqCall = case unwrapTcoExpr fn, args of
+    Accessor dictExpr (GetCtorField (Qualified (Just (ModuleName "Data.Eq")) _) _ _ (Ident "Eq") _ 0), [ a, b ] -> do
+      workerSym <- lookupLocalDict dictExpr
+      pure { workerSym, negate: false, argA: a, argB: b }
+    Accessor dictExpr (GetProp "eq"), [ a, b ] -> do
+      workerSym <- lookupLocalDict dictExpr
+      pure { workerSym, negate: false, argA: a, argB: b }
+    _, [ dictExpr, a, b ] -> do
+      target <- qualifiedTarget fn
+      if target.mbMod == Just (ModuleName "Data.Eq") && target.name == "eq" then do
+        workerSym <- lookupLocalDict dictExpr
+        pure { workerSym, negate: false, argA: a, argB: b }
+      else if target.mbMod == Just (ModuleName "Data.Eq") && target.name == "notEq" then do
+        workerSym <- lookupLocalDict dictExpr
+        pure { workerSym, negate: true, argA: a, argB: b }
+      else Nothing
+    _, _ -> Nothing
 
 emitSemigroupoidFn :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitSemigroupoidFn translate context@{ codegenStateRef, modNameStr } nextId fn args = do
@@ -674,10 +714,49 @@ uncurriedArrayApplication translate context nextId expression fn args =
           let
             Tuple flatFn spine = collectGoSpine expression
             flatArgs = getGoSpineArgs spine
+            localTarget = case unwrapTcoExpr fn of
+              Local _ _ -> curriedTarget context.bound fn
+              _ -> Nothing
           in
             case tailTarget context flatFn of
               Just target -> tailCall translate context nextId expression flatArgs target
-              Nothing -> uncurriedCall translate context 10 nextId fn args
+              Nothing -> case inlineLoopFunction context localTarget (Array.length args) of
+                Just il ->
+                  let
+                    translated = directArguments translate context nextId il.fArgs args
+                    coercedArgs = Array.zipWith
+                      (\(Tuple expr actualTy) expectedTy -> coerceGoExpr context.codegenStateRef context.modNameStr expr actualTy expectedTy)
+                      (Array.zip translated.exprs translated.exprTypes)
+                      il.fArgs
+                    paramInitStmts = Array.concatMap
+                      (\(Tuple (Tuple lpName lpTy) argExpr) ->
+                        [ GoMutate ("var " <> lpName <> " " <> goTypeToStr lpTy) argExpr
+                        , rawGo ("_ = " <> lpName)
+                        ])
+                      (Array.zip il.loopParams coercedArgs)
+                    doneStmt = if il.hasGoto then StmtLeaf (rawGo (il.doneLabel <> ": ;")) else StmtEmpty
+                    loopBlockStmts =
+                      translated.stmts
+                        <> StmtLeaf (rawGo ("var " <> il.resVar <> " " <> goTypeToStr il.fRet))
+                        <> StmtLeaf (rawGo "{")
+                        <> foldMap StmtLeaf (paramInitStmts <> il.loopStmts)
+                        <> StmtLeaf (rawGo "}")
+                        <> doneStmt
+                  in
+                    { stmts: loopBlockStmts
+                    , expr: GoVar il.resVar
+                    , exprType: il.fRet
+                    , nextId: translated.nextId
+                    }
+                Nothing -> case liftedFunction context localTarget (Array.length args) of
+                  Just lifted | Array.length args == lifted.arity ->
+                    let translated = directArguments translate context nextId lifted.fArgs args
+                    in nativeCallWithPrefix context (GoRef lifted.ref) lifted.captures lifted.fArgs lifted.fRet lifted.arity Any [] translated
+                  _ -> case directFunction context localTarget (Array.length args) of
+                    Just info | Array.length args == info.arity ->
+                      let translated = directArguments translate context nextId info.fArgs args
+                      in nativeCall context (GoRef info.reference) info.fArgs info.fRet info.arity Any [] translated
+                    _ -> uncurriedCall translate context 10 nextId fn args
 
 effectApplication :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> ExprResult
 effectApplication translate context nextId fn args =

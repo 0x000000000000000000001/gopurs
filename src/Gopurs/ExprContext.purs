@@ -31,7 +31,7 @@ import Data.Tuple (Tuple(..))
 import Effect.Ref (Ref)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.GoAst (GoExpr(..), GoType)
-import Gopurs.GoSymbol (GoReference)
+import Gopurs.GoSymbol (GoReference, GoSymbol)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType)
 
@@ -67,6 +67,8 @@ type DirectEffectInfo =
   , fRet :: GoType
   , arity :: Int
   , inlineBody :: Maybe DirectEffectInline
+  , captures :: Array GoExpr
+  , captureKeys :: Array String
   }
 
 type LocalBinding =
@@ -146,6 +148,7 @@ type ExprContext =
   , moduleFunctions :: ModuleFunctions
   , localOrdKinds :: Map String KeyOrd
   , localStateIdentityDicts :: Map String ExprType
+  , localEqDicts :: Map String GoSymbol
   , localExprTypes :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal

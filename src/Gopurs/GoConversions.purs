@@ -186,10 +186,30 @@ projectRecord coerceField expr sourceFields targetFields =
 
 -- Normalize generic pointer payloads before emitting the box itself. Keeping
 -- this step outside boxNativeExpr prevents repeated Rebox requests.
+-- When boxing a freshly constructed generic Tuple/Maybe/Either literal directly
+-- into Value, construct the erased Value-instantiated struct once instead of
+-- allocating a typed struct and immediately copying it via Rebox.
 boxGoExpr :: Ref CodegenState -> String -> GoExpr -> GoType -> GoExpr
+boxGoExpr stateRef moduleName (GoConstructor tag sym _ args) (TypeStructPointer pointer)
+  | hasTypedArguments pointer
+  , Just boxedArgs <- directBoxCtorArgs stateRef moduleName pointer args =
+      GoBoxStructPointer (hashString pointer.baseStructName)
+        (GoConstructor tag sym (map (const TypeValue) pointer.typeArgs) boxedArgs)
 boxGoExpr stateRef moduleName expr source@(TypeStructPointer pointer) | hasTypedArguments pointer =
   coerceGoExpr stateRef moduleName expr source TypeValue
 boxGoExpr stateRef moduleName expr source = boxNativeExpr stateRef moduleName expr source
+
+directBoxCtorArgs :: Ref CodegenState -> String -> StructPointer -> Array GoExpr -> Maybe (Array GoExpr)
+directBoxCtorArgs stateRef moduleName pointer args = case pointer.fullName, pointer.typeArgs, args of
+  "Data.Tuple.Tuple", [ t0, t1 ], [ e0, e1 ] ->
+    Just [ boxGoExpr stateRef moduleName e0 t0, boxGoExpr stateRef moduleName e1 t1 ]
+  "Data.Maybe.Maybe", [ t0 ], [ e0 ] ->
+    Just [ boxGoExpr stateRef moduleName e0 t0 ]
+  "Data.Either.Either", [ t0, _ ], [ e0 ] | pointer.baseStructName == "Data_Data_Either_Left" ->
+    Just [ boxGoExpr stateRef moduleName e0 t0 ]
+  "Data.Either.Either", [ _, t1 ], [ e0 ] | pointer.baseStructName == "Data_Data_Either_Right" ->
+    Just [ boxGoExpr stateRef moduleName e0 t1 ]
+  _, _, _ -> Nothing
 
 boxNativeExpr :: Ref CodegenState -> String -> GoExpr -> GoType -> GoExpr
 boxNativeExpr _ _ expr TypeValue = expr

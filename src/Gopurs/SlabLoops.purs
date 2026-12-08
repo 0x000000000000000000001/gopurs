@@ -199,7 +199,77 @@ optimizeDecls modNameStr decls =
 
     sccs = computeSCCs fnOrder adj revAdj
 
-    groupResults :: { replacements :: Map String (Array GoDecl), entries :: Map String RslabEntry }
+    sccOf :: Map String (Array String)
+    sccOf = foldl
+      (\acc scc -> foldl (\m u -> Map.insert u scc m) acc scc)
+      Map.empty
+      sccs
+
+    directAllocMap :: Map String Boolean
+    directAllocMap = Map.fromFoldable $ map
+      (\f -> Tuple f.name (exprHasSlabAlloc f.body))
+      eligibleList
+
+    collectAllocHelpers :: Set String -> Array String -> Array String
+    collectAllocHelpers claimed scc =
+      let
+        isSccCandidate grp =
+          Array.all
+            (\h -> Map.member h eligibleMap
+              && not (Set.member h claimed)
+              && not (Set.member (h <> "___gopurs_rslab") allFnNames))
+            grp
+        bfs visited queue order = case Array.uncons queue of
+          Nothing -> order
+          Just { head: u, tail: rest } ->
+            let
+              callees = case Map.lookup u eligibleMap of
+                Just fn -> collectDirectSyncCalleeFns eligibleMap fn.body
+                Nothing -> []
+              step acc v =
+                if Set.member v acc.visited then acc
+                else
+                  let grp = fromMaybe [ v ] (Map.lookup v sccOf)
+                  in
+                    if isSccCandidate grp && not (Array.any (\m -> Set.member m acc.visited) grp) then
+                      { visited: foldl (flip Set.insert) acc.visited grp
+                      , added: acc.added <> grp
+                      }
+                    else acc
+              res = foldl step { visited, added: [] } callees
+            in bfs res.visited (rest <> res.added) (order <> res.added)
+        reachable = bfs (Set.fromFoldable scc) scc []
+        reachSet = Set.fromFoldable reachable
+        -- Keep only helpers/sub-SCCs that directly allocate a slab-eligible
+        -- constructor/slice or transitively call another kept helper that does.
+        seedAlloc = Set.fromFoldable (Array.filter (\h -> fromMaybe false (Map.lookup h directAllocMap)) reachable)
+        growAlloc cur =
+          let
+            next1 = foldl
+              (\s h ->
+                if Set.member h s then s
+                else
+                  let
+                    callees = case Map.lookup h eligibleMap of
+                      Just fn -> collectDirectSyncCalleeFns eligibleMap fn.body
+                      Nothing -> []
+                  in if Array.any (\c -> Set.member c s) callees then Set.insert h s else s)
+              cur
+              reachable
+            -- Keep mutual-recursion sub-SCCs atomic.
+            next2 = foldl
+              (\s h ->
+                if Set.member h s then
+                  foldl (flip Set.insert) s (fromMaybe [ h ] (Map.lookup h sccOf))
+                else s)
+              next1
+              reachable
+          in if Set.size next2 == Set.size cur then cur else growAlloc next2
+        allocSet = if Set.isEmpty reachSet then Set.empty else growAlloc seedAlloc
+      in
+        Array.filter (\h -> Set.member h allocSet) reachable
+
+    groupResults :: { replacements :: Map String (Array GoDecl), entries :: Map String RslabEntry, claimed :: Set String }
     groupResults = foldl
       (\acc scc ->
         let
@@ -207,20 +277,34 @@ optimizeDecls modNameStr decls =
             [] -> false
             [ u ] -> Array.elem u (fromMaybe [] (Map.lookup u adj))
             _ -> true
+          alreadyClaimed = Array.any (\u -> Set.member u acc.claimed) scc
           validNames = Array.all (\u -> not (Set.member (u <> "___gopurs_rslab") allFnNames)) scc
         in
-          if not isRec || Array.length scc > 8 || not validNames then
+          if not isRec || alreadyClaimed || Array.length scc > 8 || not validNames then
             acc
           else
-            let sccDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) scc
-            in case optimizeRecursiveGroup modNameStr sccDecls of
+            let
+              helpers = collectAllocHelpers acc.claimed scc
+              expandedNames =
+                if Array.null helpers || Array.length scc + Array.length helpers > 12 then scc
+                else scc <> helpers
+              expandedDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) expandedNames
+              bareDecls = Array.mapMaybe (\u -> Map.lookup u eligibleMap) scc
+              attempt = case optimizeRecursiveGroup modNameStr expandedDecls of
+                Just res -> Just res
+                Nothing ->
+                  if Array.length expandedNames > Array.length scc then
+                    optimizeRecursiveGroup modNameStr bareDecls
+                  else Nothing
+            in case attempt of
               Just res ->
                 { replacements: Map.union res.replacements acc.replacements
                 , entries: Map.union res.entries acc.entries
+                , claimed: Set.union (Set.fromFoldable (Map.keys res.replacements)) acc.claimed
                 }
               Nothing -> acc
       )
-      { replacements: Map.empty, entries: Map.empty }
+      { replacements: Map.empty, entries: Map.empty, claimed: Set.empty }
       sccs
 
     emittedDecls = Array.concatMap
@@ -259,6 +343,7 @@ type RslabEntry =
   , liveMask :: Array Boolean
   , numStructSlabs :: Int
   , numSliceSlabs :: Int
+  , allowReset :: Boolean
   }
 
 type GroupFn = { name :: String, params :: Array (Tuple String GoType), result :: GoType, body :: GoExpr }
@@ -374,23 +459,117 @@ optimizeRecursiveGroup modNameStr fns = do
               rslabSym = generated modNameStr (f.name <> "___gopurs_rslab")
               liveMask = fromMaybe (Array.replicate (Array.length f.params) true) (Map.lookup f.name checkedLiveMap)
             in
-              if hasSelfSlabParam f.params then Nothing
-              else
-                Just $ Tuple f.name
-                  { arity: Array.length f.params
-                  , rslabSym
-                  , structTypeStr
-                  , structInit
-                  , hoistInit
-                  , liveMask
-                  , numStructSlabs: slabCount
-                  , numSliceSlabs: sliceCount
-                  }
+              Just $ Tuple f.name
+                { arity: Array.length f.params
+                , rslabSym
+                , structTypeStr
+                , structInit
+                , hoistInit
+                , liveMask
+                , numStructSlabs: slabCount
+                , numSliceSlabs: sliceCount
+                , allowReset: not (hasSelfSlabParam f.params)
+                }
         in
           Just
             { replacements: Map.fromFoldable (map emitPair slabbed.items)
             , entries: Map.fromFoldable (Array.mapMaybe emitEntry slabbed.items)
             }
+
+collectDirectSyncCalleeFns :: forall a. Map String a -> GoExpr -> Array String
+collectDirectSyncCalleeFns fnMap expr = Array.fromFoldable (go Set.empty expr)
+  where
+  goMany acc xs = foldl go acc xs
+  goProps :: forall k. Set String -> Array (Tuple k GoExpr) -> Set String
+  goProps acc ps = foldl (\a (Tuple _ v) -> go a v) acc ps
+  go acc = case _ of
+    GoCall (GoRef (SymbolReference sym)) args ->
+      let acc1 = if Map.member sym.name fnMap then Set.insert sym.name acc else acc
+      in goMany acc1 args
+    GoCall (GoFuncBlock [] body _) [] -> goMany acc body
+    GoCall (GoFuncLit [] body ret _) [] -> go (goMany acc body) ret
+    -- Skip escaping closures.
+    GoFuncBlock _ _ _ -> acc
+    GoFuncLit _ _ _ _ -> acc
+    GoLetRec _ body -> go acc body
+    GoCall fn args -> goMany (go acc fn) args
+    GoTypeApply fn _ -> go acc fn
+    GoSelector e _ -> go acc e
+    GoBlock stmts -> goMany acc stmts
+    GoReturn e -> go acc e
+    GoAssign _ e -> go acc e
+    GoMutate _ e -> go acc e
+    GoIfElse c y n -> goMany (goMany (go acc c) y) n
+    GoFor _ inner -> goMany acc inner
+    GoForRange _ inner -> goMany acc inner
+    GoConstructor _ _ _ args -> goMany acc args
+    GoConstructorDict _ args -> goMany acc args
+    GoConstructorAccess e _ _ _ _ -> go acc e
+    GoBoxStructPointer _ e -> go acc e
+    GoBoxIntArray e -> go acc e
+    GoUnboxIntArray e -> go acc e
+    GoFreshFilterArray e -> go acc e
+    GoStructValue _ _ args -> goMany acc args
+    GoRecordDict _ props -> goProps acc props
+    GoRecordUpdateNative _ orig props -> goProps (go acc orig) props
+    GoRecordUpdateDict orig props -> goProps (go acc orig) props
+    GoRecordUpdateStatic orig _ u1 u2 -> goProps (goProps (go acc orig) u1) u2
+    GoRecordAccess e _ -> go acc e
+    GoStructAccess e _ -> go acc e
+    GoRecordFieldAccess e _ -> go acc e
+    GoRecordAccessStatic e _ _ -> go acc e
+    GoBinOp _ l r -> go (go acc l) r
+    GoPrefixOp _ e -> go acc e
+    GoTypeAssertion e _ -> go acc e
+    GoIndex e i -> go (go acc e) i
+    GoIIFE _ b body -> go (go acc b) body
+    GoBranch bs d -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) d
+    _ -> acc
+
+exprHasSlabAlloc :: GoExpr -> Boolean
+exprHasSlabAlloc = go
+  where
+  go = case _ of
+    GoConstructor _ _ _ _ -> true
+    GoAssign _ (GoCall (GoVar "make") [ GoRaw { text }, _ ]) ->
+      String.stripPrefix (Pattern "[]") text /= Nothing
+    GoCall (GoFuncBlock [] body _) [] -> Array.any go body
+    GoCall (GoFuncLit [] body ret _) [] -> Array.any go body || go ret
+    GoFuncBlock _ _ _ -> false
+    GoFuncLit _ _ _ _ -> false
+    GoLetRec _ body -> go body
+    GoCall fn args -> go fn || Array.any go args
+    GoTypeApply fn _ -> go fn
+    GoSelector e _ -> go e
+    GoBlock stmts -> Array.any go stmts
+    GoReturn e -> go e
+    GoAssign _ e -> go e
+    GoMutate _ e -> go e
+    GoIfElse c y n -> go c || Array.any go y || Array.any go n
+    GoFor _ inner -> Array.any go inner
+    GoForRange _ inner -> Array.any go inner
+    GoConstructorDict _ args -> Array.any go args
+    GoConstructorAccess e _ _ _ _ -> go e
+    GoBoxStructPointer _ e -> go e
+    GoBoxIntArray e -> go e
+    GoUnboxIntArray e -> go e
+    GoFreshFilterArray e -> go e
+    GoStructValue _ _ args -> Array.any go args
+    GoRecordDict _ props -> Array.any (go <<< snd) props
+    GoRecordUpdateNative _ orig props -> go orig || Array.any (go <<< snd) props
+    GoRecordUpdateDict orig props -> go orig || Array.any (go <<< snd) props
+    GoRecordUpdateStatic orig _ u1 u2 -> go orig || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
+    GoRecordAccess e _ -> go e
+    GoStructAccess e _ -> go e
+    GoRecordFieldAccess e _ -> go e
+    GoRecordAccessStatic e _ _ -> go e
+    GoBinOp _ l r -> go l || go r
+    GoPrefixOp _ e -> go e
+    GoTypeAssertion e _ -> go e
+    GoIndex e i -> go e || go i
+    GoIIFE _ b body -> go b || go body
+    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
+    _ -> false
 
 collectReferencedFns :: forall a. Map String a -> GoExpr -> Array String
 collectReferencedFns fnMap expr = Array.fromFoldable (go Set.empty expr)
@@ -1357,7 +1536,7 @@ hoistLoop ctx nextId0 mkLoop body =
         decls = map (\h -> rawGo (h.varName <> " := " <> h.info.structTypeStr <> "{" <> h.info.hoistInit <> "}")) res.st.order
         resetStmts = Array.concatMap
           (\h ->
-            if canResetHoistedRslab ctx.pureFns ctx.readOnlyScalarFns h.varName res.stmts then
+            if h.info.allowReset && canResetHoistedRslab ctx.pureFns ctx.readOnlyScalarFns h.varName res.stmts then
               (if h.info.numStructSlabs > 0 then
                 map (\i -> rawGo (h.varName <> ".I" <> show i <> " = 0")) (Array.range 0 (h.info.numStructSlabs - 1))
               else [])
@@ -1751,6 +1930,7 @@ tryBuildForwardingWrapper modNameStr entries fn =
             , liveMask
             , numStructSlabs: single.info.numStructSlabs
             , numSliceSlabs: single.info.numSliceSlabs
+            , allowReset: single.info.allowReset
             }
         in
           Just { rslabDecl, entry }

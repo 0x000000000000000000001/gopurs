@@ -157,15 +157,15 @@ isSmallLeafEffectBody root =
           then Nothing
           else Just (1 + sum (map (fromMaybe 0) childSizes))
   in case go inner of
-    Just n -> n <= 40
+    Just n -> n <= 100
     Nothing -> false
 
--- Retain only top-level symbol direct-effect entries when hoisting a local
--- function to package scope so it never captures a non-hoisted LocalReference.
+-- Retain only top-level zero-capture symbol direct-effect entries when hoisting
+-- a local function to package scope so it never references a non-remapped capture.
 hoistDirectEffects :: Map String DirectEffectInfo -> Map String DirectEffectInfo
 hoistDirectEffects = Map.filter (\info -> case info.reference of
   LocalReference _ -> false
-  _ -> true)
+  _ -> Array.null info.captures)
 
 lookupDirectEffect :: ExprContext -> Maybe CallTarget -> Int -> Maybe DirectEffectInfo
 lookupDirectEffect { modNameStr, directEffects } target count = do
@@ -263,7 +263,7 @@ emitDirectCall translate executeEffect context nextId expr = do
         retExpr = coerceGoExpr context.codegenStateRef context.modNameStr inlRes.expr inlRes.exprType info.fRet
       in pure { stmts: bindFold.stmts <> inlRes.stmts, expr: retExpr, exprType: info.fRet, nextId: inlRes.nextId }
     _ ->
-      let call = GoCall (GoRef info.reference) callArgs
+      let call = GoCall (GoRef info.reference) (info.captures <> callArgs)
       in pure { stmts: translated.stmts, expr: call, exprType: info.fRet, nextId: translated.nextId }
 
 -- Emit a self-tail jump inside a direct-style effect loop worker when the tail
@@ -355,7 +355,7 @@ usedOnlyInImmediateEffectPositions initialImm target arity = go initialImm
           in
             go false rhs && go contImm cont
     LetRec _ binds cont ->
-      all (\(Tuple _ v) -> go false v) binds && go false cont
+      all (\(Tuple _ v) -> go false v) binds && go inImm cont
     App _ _ ->
       let
         Tuple fn spine = collectGoSpine expr

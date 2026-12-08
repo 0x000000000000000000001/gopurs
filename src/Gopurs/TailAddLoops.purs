@@ -1,7 +1,7 @@
 -- Turn recursion in the right operand of IntAdd into an accumulator loop.
 -- The accumulator is private and IntAdd is total/associative modulo 2^32;
 -- every observable operand and argument retains its original evaluation order.
-module Gopurs.TailAddLoops (worker) where
+module Gopurs.TailAddLoops (worker, boolWorker) where
 
 import Prelude hiding (add)
 
@@ -23,9 +23,9 @@ import Gopurs.GoConversions (coerceGoExpr)
 import Gopurs.GoFunctions (Parameters, iterationBindings)
 import Gopurs.GoSymbol (GoReference)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(Int), Ident(..), Literal(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Boolean, Int), Ident(..), Literal(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(..), Level, Pair(..))
 
 data Plan
   = Finish TcoExpr
@@ -57,6 +57,110 @@ worker translate context name params resultType source = do
     , GoAssign used (GoVar "false")
     , GoFor label (iterationBindings params <> emitted.statements)
     ]
+
+-- Lower self-recursive boolean `&&` / `||` tail-position chains into a flat
+-- iterative loop with exact short-circuit evaluation order (e.g. `safe`, `all`,
+-- `any`, `elem`, list equality/prefix predicates).
+data BoolPlan
+  = BFinish TcoExpr
+  | BStep Boolean TcoExpr BoolPlan -- true = && (short-circuit false), false = || (short-circuit true)
+  | BSelf (Array TcoExpr)
+  | BLet (Maybe Ident) Level TcoExpr BoolPlan
+  | BChoice (Array (Tuple TcoExpr BoolPlan)) BoolPlan
+
+boolWorker :: TranslateExpr -> ExprContext -> String -> Parameters -> GoType -> TcoExpr -> Maybe GoExpr
+boolWorker translate context@{ codegenStateRef, modNameStr } name params resultType source = do
+  guard (resultType == TypeBool && not (Array.null params))
+  let plan = recognizeBool modNameStr name (Array.length params) source
+  guard (hasBoolStep plan)
+  let
+    prefix = freshPrefix (Array.cons name (map fst params) <> bindingNames source)
+    label = prefix <> "bloop"
+    emitted = emitBool label context 0 plan
+  pure $ GoBlock [ GoFor label (iterationBindings params <> emitted.statements) ]
+  where
+  recognizeBool owner fnName arity expr = case unwrapTcoExpr expr of
+    Branch branches fallback -> BChoice
+      (map (\(Pair cond val) -> Tuple cond (recognizeBool owner fnName arity val)) (NEA.toArray branches))
+      (recognizeBool owner fnName arity fallback)
+    Let ident lvl rhs body ->
+      BLet ident lvl rhs (recognizeBool owner fnName arity body)
+    PrimOp (Op2 OpBooleanAnd left right) ->
+      let sub = recognizeBool owner fnName arity right
+      in if hasBoolSelf sub then BStep true left sub else BFinish expr
+    PrimOp (Op2 OpBooleanOr left right) ->
+      let sub = recognizeBool owner fnName arity right
+      in if hasBoolSelf sub then BStep false left sub else BFinish expr
+    _ -> case selfCallArgs owner fnName arity expr of
+      Just args -> BSelf args
+      Nothing -> BFinish expr
+
+  hasBoolSelf = case _ of
+    BSelf _ -> true
+    BStep _ _ sub -> hasBoolSelf sub
+    BLet _ _ _ body -> hasBoolSelf body
+    BChoice bs fb -> Array.any (hasBoolSelf <<< \(Tuple _ b) -> b) bs || hasBoolSelf fb
+    BFinish _ -> false
+
+  hasBoolStep = case _ of
+    BStep _ _ _ -> true
+    BLet _ _ _ body -> hasBoolStep body
+    BChoice bs fb -> Array.any (hasBoolStep <<< \(Tuple _ b) -> b) bs || hasBoolStep fb
+    _ -> false
+
+  emitBool label ctx nextId = case _ of
+    BChoice branches fallback ->
+      let
+        choices = foldl (\cur (Tuple cond body) ->
+          let rc = translate (childContext ctx Nothing) cur.nextId cond
+              rb = emitBool label ctx rc.nextId body
+          in { statements: cur.statements <> flattenStmts rc.stmts <>
+                [ GoIfElse (coerceGoExpr codegenStateRef modNameStr rc.expr rc.exprType TypeBool) rb.statements [] ]
+             , nextId: rb.nextId
+             }) { statements: [], nextId } branches
+        final = emitBool label ctx choices.nextId fallback
+      in { statements: choices.statements <> final.statements, nextId: final.nextId }
+    BLet ident lvl rhs body ->
+      let
+        rr = translate (childContext ctx Nothing) nextId rhs
+        origKey = localId ident lvl
+        varName = origKey <> "_tb_" <> show rr.nextId
+        bound' = Map.insert origKey { name: varName, goType: rr.exprType } ctx.bound
+        rb = emitBool label (ctx { bound = bound' }) (rr.nextId + 1) body
+      in { statements: flattenStmts rr.stmts <> [ GoAssign varName (native rr.exprType rr.expr), GoMutate "_" (GoVar varName) ] <> rb.statements
+         , nextId: rb.nextId
+         }
+    BStep isAnd cond sub ->
+      let
+        rc = translate (childContext ctx (Just Boolean)) nextId cond
+        cBool = coerceGoExpr codegenStateRef modNameStr rc.expr rc.exprType TypeBool
+        shortGuard = if isAnd
+          then GoIfElse (GoPrefixOp "!" cBool) [ GoReturn (rawGo "false") ] []
+          else GoIfElse cBool [ GoReturn (rawGo "true") ] []
+        rSub = emitBool label ctx rc.nextId sub
+      in { statements: flattenStmts rc.stmts <> [ shortGuard ] <> rSub.statements
+         , nextId: rSub.nextId
+         }
+    BSelf args ->
+      let
+        captured = foldl (\cur (Tuple (Tuple _ ty) arg) ->
+          let r = translate (childContext ctx Nothing) cur.nextId arg
+              argName = "__gopurs_tb_arg_" <> show r.nextId
+          in { statements: cur.statements <> flattenStmts r.stmts <>
+                 [ GoAssign argName (native ty (coerceGoExpr codegenStateRef modNameStr r.expr r.exprType ty)) ]
+             , values: Array.snoc cur.values (GoVar argName)
+             , nextId: r.nextId + 1
+             })
+          { statements: [], values: [], nextId } (Array.zip params args)
+        updates = Array.zipWith (\(Tuple param _) val -> GoMutate (param <> "_loop") val) params captured.values
+      in { statements: captured.statements <> updates <> [ GoContinue label ]
+         , nextId: captured.nextId
+         }
+    BFinish expr ->
+      let r = translate (childContext ctx (Just Boolean)) nextId expr
+      in { statements: flattenStmts r.stmts <> [ GoReturn (coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeBool) ]
+         , nextId: r.nextId
+         }
 
 recognize :: String -> String -> Int -> TcoExpr -> Plan
 recognize owner name arity source = case unwrapTcoExpr source of

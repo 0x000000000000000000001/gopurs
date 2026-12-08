@@ -8,10 +8,12 @@ import Prelude
 
 import Data.Enum (fromEnum)
 import Data.Maybe (Maybe(..))
+import Data.String as String
 import Data.String.CodeUnits as CU
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.ExprAnalysis (unwrapTcoExpr)
+import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext)
 import Gopurs.GoAst (GoExpr(..), GoType(..), constructorNames, rawGo)
 import Gopurs.GoConversions (coerceGoExpr)
@@ -74,52 +76,73 @@ emitOrdDictCompare translate context nextId fn args = do
   emitInlineOrdCmp translate context nextId kind aArg bArg
 
 -- Inline `Data.Ord.min` / `Data.Ord.max` for canonical scalar `Ord` dictionaries
--- (`ordInt`, `ordNumber`, `ordString`, `ordChar`).
+-- (`ordInt`, `ordNumber`, `ordString`, `ordChar`) as well as monomorphized
+-- `Data.Ord.min__<hash>` / `max__<hash>` (sound by PureScript typeclass coherence).
 emitOrdMinMax :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitOrdMinMax translate context@{ codegenStateRef, modNameStr } nextId fn args = do
-  isMin <-
-    if named "Data.Ord" "min" fn then Just true
-    else if named "Data.Ord" "max" fn then Just false
-    else Nothing
-  Tuple dict (Tuple aArg bArg) <- case args of
-    [ d, a, b ] -> Just (Tuple d (Tuple a b))
+  target <- qualifiedTarget fn
+  if target.mbMod /= Just (ModuleName "Data.Ord") then Nothing
+  else do
+    Tuple isMin isMono <-
+      if target.name == "min" then Just (Tuple true false)
+      else if target.name == "max" then Just (Tuple false false)
+      else if String.indexOf (Pattern "min__") target.name == Just 0 then Just (Tuple true true)
+      else if String.indexOf (Pattern "max__") target.name == Just 0 then Just (Tuple false true)
+      else Nothing
+    Tuple kind (Tuple aArg bArg) <- case isMono, args of
+      false, [ dict, a, b ] -> do
+        k <-
+          if named "Data.Ord" "ordInt" dict then Just TypeInt64
+          else if named "Data.Ord" "ordNumber" dict then Just TypeFloat64
+          else if named "Data.Ord" "ordString" dict || named "Data.Ord" "ordChar" dict then Just TypeString
+          else Nothing
+        Just (Tuple k (Tuple a b))
+      true, [ a, b ] -> do
+        k <- scalarFromExprType (case extractFuncType fn of
+          Just { fArgs: [ t0, t1 ] } | t0 == t1 -> t0
+          _ -> case getExprType a of
+            Any -> getExprType b
+            t0 -> t0)
+        Just (Tuple k (Tuple a b))
+      _, _ -> Nothing
+    let
+      kCtx = (childContext context Nothing) { mbExpectedGoType = Just kind }
+      rA = translate kCtx nextId aArg
+      rB = translate kCtx rA.nextId bArg
+      aGo = coerceGoExpr codegenStateRef modNameStr rA.expr rA.exprType kind
+      bGo = coerceGoExpr codegenStateRef modNameStr rB.expr rB.exprType kind
+      -- PureScript `min x y` returns `x` on LT/EQ and `y` on GT (`x <= y ? x : y`);
+      -- `max x y` returns `y` on LT and `x` on EQ/GT (`x < y ? y : x`).
+      -- For `int64` and `string` (no NaN), Go's builtin `min`/`max` is 100% exact.
+      -- For `float64`, preserve PureScript's exact NaN tie-breaking inline.
+      expr = case kind of
+        TypeFloat64 ->
+          let
+            cmpOp = if isMin then "<=" else "<"
+            thenVal = if isMin then GoVar "_a" else GoVar "_b"
+            elseVal = if isMin then GoVar "_b" else GoVar "_a"
+          in
+            GoCall
+              (GoFuncBlock [ Tuple "_a" TypeFloat64, Tuple "_b" TypeFloat64 ]
+                [ GoIfElse (GoBinOp cmpOp (GoVar "_a") (GoVar "_b")) [ GoReturn thenVal ] []
+                , GoReturn elseVal
+                ] TypeFloat64)
+              [ aGo, bGo ]
+        _ ->
+          GoCall (GoVar (if isMin then "min" else "max")) [ aGo, bGo ]
+    pure
+      { stmts: rA.stmts <> rB.stmts
+      , expr
+      , exprType: kind
+      , nextId: rB.nextId
+      }
+  where
+  scalarFromExprType = case _ of
+    Int -> Just TypeInt64
+    Number -> Just TypeFloat64
+    String -> Just TypeString
+    Char -> Just TypeString
     _ -> Nothing
-  kind <-
-    if named "Data.Ord" "ordInt" dict then Just TypeInt64
-    else if named "Data.Ord" "ordNumber" dict then Just TypeFloat64
-    else if named "Data.Ord" "ordString" dict || named "Data.Ord" "ordChar" dict then Just TypeString
-    else Nothing
-  let
-    kCtx = (childContext context Nothing) { mbExpectedGoType = Just kind }
-    rA = translate kCtx nextId aArg
-    rB = translate kCtx rA.nextId bArg
-    aGo = coerceGoExpr codegenStateRef modNameStr rA.expr rA.exprType kind
-    bGo = coerceGoExpr codegenStateRef modNameStr rB.expr rB.exprType kind
-    -- PureScript `min x y` returns `x` on LT/EQ and `y` on GT (`x <= y ? x : y`);
-    -- `max x y` returns `y` on LT and `x` on EQ/GT (`x < y ? y : x`).
-    -- For `int64` and `string` (no NaN), Go's builtin `min`/`max` is 100% exact.
-    -- For `float64`, preserve PureScript's exact NaN tie-breaking inline.
-    expr = case kind of
-      TypeFloat64 ->
-        let
-          cmpOp = if isMin then "<=" else "<"
-          thenVal = if isMin then GoVar "_a" else GoVar "_b"
-          elseVal = if isMin then GoVar "_b" else GoVar "_a"
-        in
-          GoCall
-            (GoFuncBlock [ Tuple "_a" TypeFloat64, Tuple "_b" TypeFloat64 ]
-              [ GoIfElse (GoBinOp cmpOp (GoVar "_a") (GoVar "_b")) [ GoReturn thenVal ] []
-              , GoReturn elseVal
-              ] TypeFloat64)
-            [ aGo, bGo ]
-      _ ->
-        GoCall (GoVar (if isMin then "min" else "max")) [ aGo, bGo ]
-  pure
-    { stmts: rA.stmts <> rB.stmts
-    , expr
-    , exprType: kind
-    , nextId: rB.nextId
-    }
 
 -- Simplify `OpIsTag Data.Ordering.{LT,EQ,GT} (compare a b)` directly to a
 -- native Go comparison (`<`, `==`, `>`) without constructing an Ordering tag.

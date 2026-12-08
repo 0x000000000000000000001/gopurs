@@ -939,12 +939,15 @@ emitValueFold translate context nextId descriptor fnRef argExpr = do
     suffix = show foldLambda.nextId
     valName = "valFold_in_" <> suffix
     src32Name = "valFold_i32_" <> suffix
+    src64Name = "valFold_i64_" <> suffix
     resName = "valFold_res_" <> suffix
     foldName = "valFold_cb_" <> suffix
     idxName = "valFold_i_" <> suffix
     vName = "valFold_v_" <> suffix
-    fallbackLoop = GoForRange (idxName <> ", " <> vName <> " := range " <> src32Name)
+    fallbackLoop32 = GoForRange (idxName <> ", " <> vName <> " := range " <> src32Name)
       [ GoMutate resName (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar idxName ], GoVar resName, GoCall (GoVar "int64") [ GoVar vName ] ]) ]
+    fallbackLoop64 = GoForRange (idxName <> ", " <> vName <> " := range " <> src64Name)
+      [ GoMutate resName (GoCall (GoVar foldName) [ GoCall (GoVar "int64") [ GoVar idxName ], GoVar resName, GoVar vName ]) ]
     body =
       [ GoAssign valName resArg.expr
       , GoIfElse (rawGo (valName <> ".Type == gopurs_runtime.TypeInt32Array"))
@@ -952,10 +955,19 @@ emitValueFold translate context nextId descriptor fnRef argExpr = do
           , GoAssign foldName foldLambda.expr
           , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
           , IndexedAddLanes.emitContribution32 { source: src32Name, prefix: "valFold_lane_" <> suffix, result: resName, offset: Nothing }
-              step32 fallbackLoop
+              step32 fallbackLoop32
           , GoReturn (GoVar resName)
           ]
-          [ GoReturn (GoCall fnRef [ GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar valName ] ]) ]
+          [ GoIfElse (rawGo (valName <> ".Type == gopurs_runtime.TypeIntArray"))
+              [ GoAssign src64Name (rawGo ("gopurs_runtime.Int64Slice(" <> valName <> ")"))
+              , GoAssign foldName foldLambda.expr
+              , GoAssign resName (GoCall (GoVar "int64") [ GoInt descriptor.seed ])
+              , IndexedAddLanes.emitContribution32 { source: src64Name, prefix: "valFold_lane64_" <> suffix, result: resName, offset: Nothing }
+                  (\i v -> step32 i (GoCall (GoVar "int32") [ v ])) fallbackLoop64
+              , GoReturn (GoVar resName)
+              ]
+              [ GoReturn (GoCall fnRef [ GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar valName ] ]) ]
+          ]
       ]
   pure
     { stmts: resArg.stmts
@@ -1049,7 +1061,13 @@ emitIndexedFoldLanes translate context nextId fn args = do
           TypeNativeArray inner ->
             let source = arraySource inputName valuesName inputType
                 fallback = loopOver source.target (integer (GoVar valueName) inner)
-            in [ source.assignment, lanes64 source.target "laneN" (\v -> integer v inner) fallback ]
+                nativeLoop = case inner, inline32 of
+                  TypeInt64, Just step32 ->
+                    IndexedAddLanes.emitContribution32
+                      { source: source.target, prefix: "indexedFold_laneN32_" <> suffix, result: resultName, offset: Nothing }
+                      (\i v -> step32 i (GoCall (GoVar "int32") [ v ])) fallback
+                  _, _ -> lanes64 source.target "laneN" (\v -> integer v inner) fallback
+            in [ source.assignment, nativeLoop ]
           _ ->
             let
               i32Slice = valuesName <> "_i32"
@@ -1063,6 +1081,12 @@ emitIndexedFoldLanes translate context nextId fn args = do
                     { source: i32Slice, prefix: "indexedFold_lane32_" <> suffix, result: resultName, offset: Nothing }
                     step32 i32Fallback
                 Nothing -> lanes64 i32Slice "lane32" (\v -> GoCall (GoVar "int64") [ v ]) i32Fallback
+              i64Loop = case inline32 of
+                Just step32 ->
+                  IndexedAddLanes.emitContribution32
+                    { source: i64Slice, prefix: "indexedFold_lane64_" <> suffix, result: resultName, offset: Nothing }
+                    (\i v -> step32 i (GoCall (GoVar "int32") [ v ])) i64Fallback
+                Nothing -> lanes64 i64Slice "lane64" identity i64Fallback
             in
               [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeInt32Array"))
                   [ GoAssign i32Slice (rawGo ("gopurs_runtime.Int32Slice(" <> inputName <> ")"))
@@ -1070,17 +1094,20 @@ emitIndexedFoldLanes translate context nextId fn args = do
                   ]
                   [ GoIfElse (rawGo (inputName <> ".Type == gopurs_runtime.TypeIntArray"))
                       [ GoAssign i64Slice (rawGo ("gopurs_runtime.Int64Slice(" <> inputName <> ")"))
-                      , lanes64 i64Slice "lane64" identity i64Fallback
+                      , i64Loop
                       ]
                       [ GoAssign valuesName (rawGo ("gopurs_runtime.ValueSlice(" <> inputName <> ")"))
                       , lanes64 valuesName "laneV" (\v -> GoSelector v "IntVal") valFallback
                       ]
                   ]
               ]
+        usesContrib = case inputType, inline32 of
+          TypeNativeArray TypeInt64, Just _ -> false
+          _, _ -> true
         body =
           (if complete then [ GoAssign inputName (argument 2) ] else []) <>
-          [ GoAssign contribName contribExpr
-          , GoAssign resultName (integer (argument 1) (argumentType 1))
+          (if usesContrib then [ GoAssign contribName contribExpr ] else []) <>
+          [ GoAssign resultName (integer (argument 1) (argumentType 1))
           ] <> sourceLoop
         resultExpr = GoVar resultName
         expression = if complete then GoCall (GoFuncLit [] body resultExpr TypeInt64) []

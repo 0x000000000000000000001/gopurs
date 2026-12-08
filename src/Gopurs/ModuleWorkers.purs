@@ -90,9 +90,11 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
     tailAdd = if isSelfRecursive then
       case TailAddLoops.worker translate workerContext fn.ident params resultType fn.body of
         Just loopBody -> Just loopBody
-        Nothing -> case CpsDefunc.worker translate workerContext fn.ident params resultType fn.body of
+        Nothing -> case TailAddLoops.boolWorker translate workerContext fn.ident params resultType fn.body of
           Just loopBody -> Just loopBody
-          Nothing -> effectTailLoop translate context fn.ident params resultType fn.body
+          Nothing -> case CpsDefunc.worker translate workerContext fn.ident params resultType fn.body of
+            Just loopBody -> Just loopBody
+            Nothing -> effectTailLoop translate context fn.ident params resultType fn.body
       else Nothing
     buildStatements boxed =
       let

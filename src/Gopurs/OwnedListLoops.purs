@@ -48,11 +48,52 @@ import PureScript.Backend.Optimizer.FfiSupport (hashString)
 -- |    unbox the overlay elements directly into `struct{ tag int64; v0 Value }`,
 -- |    eliminating all ephemeral sum-wrapper heap allocations as well.
 
+type ConsStructCatalog =
+  { mono :: Map String { ctorName :: String, elemTyStr :: String }
+  , poly :: Array { prefix :: String, ctorName :: String }
+  }
+
+defaultConsStructCatalog :: ConsStructCatalog
+defaultConsStructCatalog =
+  { mono: Map.empty
+  , poly: [ { prefix: "*Constructor_Data_List_Types_Cons[", ctorName: "Constructor_Data_List_Types_Cons" } ]
+  }
+
+collectConsStructCatalog :: Array GoDecl -> ConsStructCatalog
+collectConsStructCatalog = foldl step defaultConsStructCatalog
+  where
+  step cat = case _ of
+    GoStructDecl { name, typeParams, fields } ->
+      let
+        payloadFields = case Array.uncons fields of
+          Just { head: Tuple "Rc" _, tail } -> tail
+          _ -> fields
+      in case typeParams, payloadFields of
+        [], [ Tuple "V0" elemTy, Tuple "V1" tailTy ]
+          | goTypeToStr tailTy == "*" <> name.name ->
+              cat { mono = Map.insert ("*" <> name.name) { ctorName: name.name, elemTyStr: goTypeToStr elemTy } cat.mono }
+        [ Tuple tp _ ], [ Tuple "V0" (TypeGenericParam tp'), Tuple "V1" tailTy ]
+          | tp == tp' && goTypeToStr tailTy == "*" <> name.name <> "[" <> tp <> "]" ->
+              cat { poly = Array.snoc cat.poly { prefix: "*" <> name.name <> "[", ctorName: name.name } }
+        _, _ -> cat
+    _ -> cat
+
+matchConsPtrType :: ConsStructCatalog -> String -> Maybe { ctorName :: String, elemTyStr :: String }
+matchConsPtrType cat tyStr = case Map.lookup tyStr cat.mono of
+  Just info -> Just info
+  Nothing -> Array.findMap
+    (\entry -> do
+      inner <- String.stripPrefix (Pattern entry.prefix) tyStr
+      elemTyStr <- String.stripSuffix (Pattern "]") inner
+      Just { ctorName: entry.ctorName, elemTyStr })
+    cat.poly
+
 optimizeDecls :: CodegenMetadata -> Array GoDecl -> Array GoDecl
 optimizeDecls metadata decls =
   let
+    consCatalog = collectConsStructCatalog decls
     fifoPopHelpers = collectFifoPopHelpers decls
-    analyzed = map (optimizeDeclWithAscii metadata fifoPopHelpers) decls
+    analyzed = map (optimizeDeclWithAscii metadata consCatalog fifoPopHelpers) decls
   in
     propagateAsciiDecls analyzed
 
@@ -73,11 +114,11 @@ type AnalyzedDecl =
       }
   }
 
-optimizeDeclWithAscii :: CodegenMetadata -> Map String FifoPopHelper -> GoDecl -> AnalyzedDecl
-optimizeDeclWithAscii metadata fifoPopHelpers = case _ of
+optimizeDeclWithAscii :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> GoDecl -> AnalyzedDecl
+optimizeDeclWithAscii metadata consCatalog fifoPopHelpers = case _ of
   GoFunctionDecl fn ->
     let
-      body1 = optimizeExprWithInits metadata fifoPopHelpers Map.empty fn.body
+      body1 = optimizeExprWithInits metadata consCatalog fifoPopHelpers Map.empty fn.body
       hoisted = hoistStringIsASCIIWithInfo fn.params body1
       finalBody =
         if Array.null hoisted.hoistParams then hoisted.bodyNoPreamble
@@ -89,7 +130,7 @@ optimizeDeclWithAscii metadata fifoPopHelpers = case _ of
           else Just { name: fn.name, params: fn.params, result: fn.result, hoisted }
       }
   GoCachedValue binding ->
-    { decl: GoCachedValue (binding { expression = optimizeExprWithInits metadata fifoPopHelpers Map.empty binding.expression })
+    { decl: GoCachedValue (binding { expression = optimizeExprWithInits metadata consCatalog fifoPopHelpers Map.empty binding.expression })
     , ascii: Nothing
     }
   other ->
@@ -101,30 +142,30 @@ prependStmts prefix = case _ of
   other -> GoBlock (prefix <> [ other ])
 
 optimizeExpr :: CodegenMetadata -> GoExpr -> GoExpr
-optimizeExpr metadata = optimizeExprWithInits metadata Map.empty Map.empty
+optimizeExpr metadata = optimizeExprWithInits metadata defaultConsStructCatalog Map.empty Map.empty
 
 type NilInitInfo = { consPtrTyStr :: String }
 
-optimizeExprWithInits :: CodegenMetadata -> Map String FifoPopHelper -> Map String NilInitInfo -> GoExpr -> GoExpr
-optimizeExprWithInits metadata fifoPopHelpers outerNilInits = go
+optimizeExprWithInits :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> GoExpr -> GoExpr
+optimizeExprWithInits metadata consCatalog fifoPopHelpers outerNilInits = go
   where
   go = case _ of
     GoBlock stmts ->
-      GoBlock (optimizeBlockStmts metadata fifoPopHelpers outerNilInits stmts)
+      GoBlock (optimizeBlockStmts metadata consCatalog fifoPopHelpers outerNilInits stmts)
     GoFor label stmts ->
-      optimizeLoop metadata fifoPopHelpers outerNilInits label stmts
+      optimizeLoop metadata consCatalog fifoPopHelpers outerNilInits label stmts
     GoIfElse c y n ->
-      GoIfElse (go c) (optimizeBlockStmts metadata fifoPopHelpers Map.empty y) (optimizeBlockStmts metadata fifoPopHelpers Map.empty n)
+      GoIfElse (go c) (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty y) (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty n)
     GoForRange h inner ->
-      GoForRange h (optimizeBlockStmts metadata fifoPopHelpers Map.empty inner)
+      GoForRange h (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty inner)
     GoReturn e -> GoReturn (go e)
     GoAssign k e -> GoAssign k (go e)
     GoMutate k e -> GoMutate k (go e)
     GoCall fn args -> GoCall (go fn) (map go args)
     GoTypeApply fn tys -> GoTypeApply (go fn) tys
     GoSelector e f -> GoSelector (go e) f
-    GoFuncBlock ps body rt -> GoFuncBlock ps (optimizeBlockStmts metadata fifoPopHelpers Map.empty body) rt
-    GoFuncLit ps body ret rt -> GoFuncLit ps (optimizeBlockStmts metadata fifoPopHelpers Map.empty body) (go ret) rt
+    GoFuncBlock ps body rt -> GoFuncBlock ps (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty body) rt
+    GoFuncLit ps body ret rt -> GoFuncLit ps (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty body) (go ret) rt
     GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
     GoConstructorDict tag args -> GoConstructorDict tag (map go args)
     GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
@@ -153,14 +194,14 @@ optimizeExprWithInits metadata fifoPopHelpers outerNilInits = go
     GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
     other -> other
 
-optimizeBlockStmts :: CodegenMetadata -> Map String FifoPopHelper -> Map String NilInitInfo -> Array GoExpr -> Array GoExpr
-optimizeBlockStmts metadata fifoPopHelpers initialNilInits stmts =
+optimizeBlockStmts :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> Array GoExpr -> Array GoExpr
+optimizeBlockStmts metadata consCatalog fifoPopHelpers initialNilInits stmts =
   fuseOrdMapSingletonInits ((foldl step { nilInits: initialNilInits, out: [] } stmts).out)
   where
   step acc stmt = case stmt of
     GoMutate lhs rhs ->
       let
-        rhs' = optimizeExprWithInits metadata fifoPopHelpers Map.empty rhs
+        rhs' = optimizeExprWithInits metadata consCatalog fifoPopHelpers Map.empty rhs
         nilInits' = case parseNilLoopInit lhs rhs' of
           Just (Tuple lpName info) -> Map.insert lpName info acc.nilInits
           Nothing -> case parseVarDeclName lhs of
@@ -174,7 +215,7 @@ optimizeBlockStmts metadata fifoPopHelpers initialNilInits stmts =
         afterIdx = Array.length acc.out + 1
         afterStmts = Array.drop afterIdx stmts
         safeInits = Map.filterWithKey (\lpName _ -> not (stmtsMentionIdent lpName afterStmts)) acc.nilInits
-        opt = optimizeLoop metadata fifoPopHelpers safeInits label bodyStmts
+        opt = optimizeLoop metadata consCatalog fifoPopHelpers safeInits label bodyStmts
       in
         { nilInits: Map.empty, out: Array.snoc acc.out opt }
     other ->
@@ -183,7 +224,7 @@ optimizeBlockStmts metadata fifoPopHelpers initialNilInits stmts =
         afterStmts = Array.drop afterIdx stmts
         safeInits = Map.filterWithKey (\lpName _ -> not (stmtsMentionIdent lpName afterStmts)) acc.nilInits
       in
-        { nilInits: acc.nilInits, out: Array.snoc acc.out (optimizeExprWithInits metadata fifoPopHelpers safeInits other) }
+        { nilInits: acc.nilInits, out: Array.snoc acc.out (optimizeExprWithInits metadata consCatalog fifoPopHelpers safeInits other) }
 
 parseVarDeclName :: String -> Maybe String
 parseVarDeclName lhs = do
@@ -223,11 +264,12 @@ type IterVar =
   { varName :: String
   , loopName :: String
   , consPtrTyStr :: String
+  , consCtorName :: String
   , elemTyStr :: String
   }
 
-parseIterBinding :: GoExpr -> Maybe IterVar
-parseIterBinding = case _ of
+parseIterBinding :: ConsStructCatalog -> GoExpr -> Maybe IterVar
+parseIterBinding consCatalog = case _ of
   GoRaw { text } -> do
     rest <- String.stripPrefix (Pattern "var ") text
     spIdx <- String.indexOf (Pattern " ") rest
@@ -235,18 +277,18 @@ parseIterBinding = case _ of
     let afterVar = String.drop (spIdx + 1) rest
     let suffix = " = " <> varName <> "_loop"
     tyStr <- String.stripSuffix (Pattern suffix) afterVar
-    elemTyStr <- extractConsElemType tyStr
-    Just { varName, loopName: varName <> "_loop", consPtrTyStr: tyStr, elemTyStr }
+    { ctorName, elemTyStr } <- matchConsPtrType consCatalog tyStr
+    Just { varName, loopName: varName <> "_loop", consPtrTyStr: tyStr, consCtorName: ctorName, elemTyStr }
   _ -> Nothing
 
-optimizeLoop :: CodegenMetadata -> Map String FifoPopHelper -> Map String NilInitInfo -> String -> Array GoExpr -> GoExpr
-optimizeLoop metadata fifoPopHelpers nilInits label rawStmts =
+optimizeLoop :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> String -> Array GoExpr -> GoExpr
+optimizeLoop metadata consCatalog fifoPopHelpers nilInits label rawStmts =
   let
     -- First recursively optimize any nested loops inside non-loop blocks/closures.
     stmts0 = map (\s -> case s of
-      GoFor _ _ -> optimizeExprWithInits metadata fifoPopHelpers Map.empty s
+      GoFor _ _ -> optimizeExprWithInits metadata consCatalog fifoPopHelpers Map.empty s
       _ -> s) rawStmts
-    iterVars = Array.mapMaybe parseIterBinding (Array.take 24 stmts0)
+    iterVars = Array.mapMaybe (parseIterBinding consCatalog) (Array.take 24 stmts0)
     queueVars = Array.mapMaybe parseQueueIterBinding (Array.take 24 stmts0)
     -- Pass 1: Owned in-place List.reverse on nil-initialized accumulator lists.
     stmts1 = foldl (applyOwnedReverse nilInits label) stmts0 iterVars
@@ -268,7 +310,8 @@ optimizeLoop metadata fifoPopHelpers nilInits label rawStmts =
 
 applyOwnedReverse :: Map String NilInitInfo -> String -> Array GoExpr -> IterVar -> Array GoExpr
 applyOwnedReverse nilInits label stmts iv =
-  case Map.lookup iv.loopName nilInits of
+  if iv.consCtorName /= "Constructor_Data_List_Types_Cons" then stmts
+  else case Map.lookup iv.loopName nilInits of
     Nothing -> stmts
     Just _ ->
       if isOwnedConsAcc label iv stmts && hasReverseCall iv.varName stmts then
@@ -539,8 +582,8 @@ analyzeLifoWorklist metadata iv stmts = do
 
     checkLoopUpdate st = case _ of
       GoVar x | x == v -> st { alwaysPops = false }
-      GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == "Constructor_Data_List_Types_Cons" -> st
-      rhs -> case analyzePushRhs v lp rhs of
+      GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == iv.consCtorName -> st
+      rhs -> case analyzePushRhs iv.consCtorName v lp rhs of
         Nothing -> st { ok = false }
         Just info ->
           let
@@ -557,13 +600,13 @@ analyzeLifoWorklist metadata iv stmts = do
       | otherwise = case expr of
           -- Matched 1-field constructor access on head: (*Ctor)((v).V0.UnsafePtr).V0
           GoConstructorAccess (GoConstructorAccess (GoVar x) consSym _ 0 true) ctorSym ctorTys 0 false
-            | x == v && consSym.name == "Constructor_Data_List_Types_Cons" ->
+            | x == v && consSym.name == iv.consCtorName ->
                 case inferCtorTag ctorSym.name of
                   Just tagStr -> addCtor tagStr ctorSym ctorTys st
                   Nothing -> st { tag1Ok = false }
           -- General head read: (v).V0
           GoConstructorAccess (GoVar x) consSym _ 0 true
-            | x == v && consSym.name == "Constructor_Data_List_Types_Cons" ->
+            | x == v && consSym.name == iv.consCtorName ->
                 st { tag1Ok = false }
           GoVar x | x == v || x == lp ->
             st { ok = false }
@@ -696,29 +739,29 @@ type PushRhsInfo =
   , otherExprs :: Array GoExpr
   }
 
-analyzePushRhs :: String -> String -> GoExpr -> Maybe PushRhsInfo
-analyzePushRhs v lp rhs = case peelConsChain v rhs of
+analyzePushRhs :: String -> String -> String -> GoExpr -> Maybe PushRhsInfo
+analyzePushRhs consCtor v lp rhs = case peelConsChain consCtor v rhs of
   Just chain | not (Array.null chain.elems) ->
     Just { base: chain.base, pushes: Array.length chain.elems, pushedElems: chain.elems, otherExprs: [] }
   _ -> case rhs of
     GoCall (GoFuncLit [] iifeStmts (GoVar resVar) _) [] ->
-      analyzePushIife v lp resVar iifeStmts
+      analyzePushIife consCtor v lp resVar iifeStmts
     _ -> Nothing
 
-peelConsChain :: String -> GoExpr -> Maybe { base :: PushBase, elems :: Array GoExpr }
-peelConsChain v = go []
+peelConsChain :: String -> String -> GoExpr -> Maybe { base :: PushBase, elems :: Array GoExpr }
+peelConsChain consCtor v = go []
   where
   go acc = case _ of
     GoVar x | x == v -> Just { base: PushOnWhole, elems: acc }
-    GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == "Constructor_Data_List_Types_Cons" ->
+    GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == consCtor ->
       Just { base: PushOnTail, elems: acc }
-    GoConstructor _ sym _ [ elemExpr, tailExpr ] | sym.name == "Constructor_Data_List_Types_Cons" ->
+    GoConstructor _ sym _ [ elemExpr, tailExpr ] | sym.name == consCtor ->
       -- Outer Cons is pushed LAST (top of stack), so prepend to push bottom-up.
       go (Array.cons elemExpr acc) tailExpr
     _ -> Nothing
 
-analyzePushIife :: String -> String -> String -> Array GoExpr -> Maybe PushRhsInfo
-analyzePushIife v lp resVar stmts = do
+analyzePushIife :: String -> String -> String -> String -> Array GoExpr -> Maybe PushRhsInfo
+analyzePushIife consCtor v lp resVar stmts = do
   let
     step mbAcc stmt = do
       acc <- mbAcc
@@ -726,7 +769,7 @@ analyzePushIife v lp resVar stmts = do
         GoAssign k e | k == resVar ->
           if isJust acc.base then Nothing
           else do
-            chain <- peelConsChain v e
+            chain <- peelConsChain consCtor v e
             Just (acc { base = Just chain.base, pushes = acc.pushes + Array.length chain.elems, pushedElems = acc.pushedElems <> chain.elems })
         GoAssign k e | k /= v && k /= lp ->
           if exprMentions resVar e then Nothing
@@ -780,7 +823,7 @@ analyzePushIife v lp resVar stmts = do
               else Just (st { acc = st.acc { otherExprs = Array.snoc st.acc.otherExprs e } })
             GoMutate target (GoConstructor _ sym _ [ elemExpr, GoVar tailVar ])
               | target == resVar
-              , sym.name == "Constructor_Data_List_Types_Cons"
+              , sym.name == consCtor
               , tailVar == resVar || Just tailVar == st.snap ->
                   if exprMentions resVar elemExpr || maybeMentions st.snap elemExpr then Nothing
                   else Just (st { acc = st.acc { pushes = st.acc.pushes + 1, pushedElems = Array.snoc st.acc.pushedElems elemExpr } })
@@ -914,9 +957,9 @@ rewriteLifoWorklist iv plan stmts =
     rewritePushUpdate :: GoExpr -> Array GoExpr
     rewritePushUpdate = case _ of
       GoVar x | x == v -> []
-      GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == "Constructor_Data_List_Types_Cons" ->
+      GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == iv.consCtorName ->
         popStmts
-      rhs -> case peelConsChain v rhs of
+      rhs -> case peelConsChain iv.consCtorName v rhs of
         Just chain ->
           (case chain.base of
             PushOnTail -> popStmts
@@ -933,7 +976,7 @@ rewriteLifoWorklist iv plan stmts =
       where
       goS = case _ of
         GoAssign k e | k == resVar ->
-          case peelConsChain v e of
+          case peelConsChain iv.consCtorName v e of
             Just chain ->
               (case chain.base of
                 PushOnTail -> popStmts
@@ -959,7 +1002,7 @@ rewriteLifoWorklist iv plan stmts =
         GoAssign k e ->
           st { out = Array.snoc st.out (GoAssign k (rewriteExpr e)) }
         GoMutate target (GoConstructor _ sym _ [ elemExpr, _ ])
-          | target == resVar && sym.name == "Constructor_Data_List_Types_Cons" ->
+          | target == resVar && sym.name == iv.consCtorName ->
               st { out = Array.snoc st.out (emitPush elemExpr) }
         other ->
           st { out = Array.snoc st.out (rewriteExpr other) }
@@ -1006,12 +1049,12 @@ rewriteLifoWorklist iv plan stmts =
     rewriteExpr = case _ of
       GoRaw { text } -> rewriteRaw text
       GoConstructorAccess (GoConstructorAccess (GoVar x) consSym _ 0 true) ctorSym ctorTys 0 false
-        | x == v && consSym.name == "Constructor_Data_List_Types_Cons" ->
+        | x == v && consSym.name == iv.consCtorName ->
             case plan.mode of
               ModeTag1 _ _ -> GoVar v0Var
               ModePlain -> GoConstructorAccess (GoVar topVar) ctorSym ctorTys 0 false
       GoConstructorAccess (GoVar x) consSym _ 0 true
-        | x == v && consSym.name == "Constructor_Data_List_Types_Cons" ->
+        | x == v && consSym.name == iv.consCtorName ->
             GoVar topVar
       GoCall fn args -> GoCall (rewriteExpr fn) (map rewriteExpr args)
       GoTypeApply fn tys -> GoTypeApply (rewriteExpr fn) tys

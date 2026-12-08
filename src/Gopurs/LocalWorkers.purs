@@ -1,5 +1,6 @@
 module Gopurs.LocalWorkers
   ( parameters
+  , inferCallSiteParams
   , signature
   , needsWrapper
   , liftNonRecursive
@@ -24,6 +25,7 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.CodegenState (FunctionInfo)
+import Gopurs.ConstructorLayout as ConstructorLayout
 import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
@@ -35,10 +37,11 @@ import Gopurs.Int32Loops as Int32Loops
 import Gopurs.LinearOrdMapLoops as LinearOrdMapLoops
 import Gopurs.SlabLoops as SlabLoops
 import Gopurs.AffineLoops as AffineLoops
-import Gopurs.GoTypes (exprTypeToGoType)
+import Gopurs.GoTypes (exprTypeToGoType, instantiateGenericGoType, structFieldGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 
 -- Local workers use annotation slots directly. Module workers have a separate
 -- ABI policy, including read-only record projections and native sum results.
@@ -59,9 +62,10 @@ signature { modNameStr } name params result =
   { arrayFold: Nothing, codePointFold: Nothing, reference: LocalReference (workerName modNameStr name), fArgs: map snd params, fRet: result, arity: Array.length params }
 
 -- Inspect the current TCO expression, not usage annotations from an earlier
--- IR. Saturated curried calls use the published native worker directly.
--- Every other occurrence keeps the wrapper, including partial applications,
--- returned functions, callback arguments and uses in peer closures.
+-- IR. Saturated curried calls and exact-arity uncurried calls use the
+-- published native worker directly. Every other occurrence keeps the wrapper,
+-- including partial applications, returned functions, callback arguments and
+-- uses in peer closures.
 needsWrapper :: String -> Int -> TcoExpr -> Boolean
 needsWrapper target arity expression =
   let
@@ -76,7 +80,124 @@ needsWrapper target arity expression =
       in case unwrapTcoExpr fn of
         Local ident level | localId ident level == target && arity > 0 && Array.length args >= arity && onlyCurriedApplications expression -> any visit args
         _ -> any visit syntax
+    UncurriedApp fn args ->
+      case unwrapTcoExpr fn of
+        Local ident level | localId ident level == target && arity > 0 && Array.length args == arity -> any visit args
+        _ -> any visit syntax
     _ -> any visit syntax
+
+-- When a non-escaping local function (such as a PBO-synthesized uncurried join
+-- point) lacks type annotations on some parameters, infer concrete Go types
+-- from its saturated call sites if every call site agrees on the same safe
+-- native ABI type.
+inferCallSiteParams :: ExprContext -> String -> Parameters -> TcoExpr -> Parameters
+inferCallSiteParams { metadata, modNameStr, bound } target params body =
+  if not (Array.any (\p -> snd p == TypeValue) params) then params
+  else
+    let
+      arity = Array.length params
+      toGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+      initEnv = map _.goType bound
+
+      isSafeInferredGoType = case _ of
+        TypeInt64 -> true
+        TypeFloat64 -> true
+        TypeBool -> true
+        TypeString -> true
+        TypeUint32 -> true
+        TypeStructPointer p -> Array.all isConcreteGoType p.typeArgs
+        TypeRecord fields -> Array.all (isConcreteGoType <<< snd) fields
+        TypeNativeArray inner -> isConcreteGoType inner && inner /= TypeValue
+        _ -> false
+
+      inferArg env expr = case unwrapTcoExpr expr of
+        Local ident level ->
+          case Map.lookup (localId ident level) env of
+            Just gt | gt /= TypeValue -> gt
+            _ -> toGoTy (getExprType expr)
+        Accessor obj (GetCtorField (Qualified mbMod _) _ _ (Ident ctorName) _ idx) ->
+          let
+            objTy = inferArg env obj
+            defMod = case mbMod of
+              Just (ModuleName m) -> m
+              Nothing -> modNameStr
+            ctorLayout = ConstructorLayout.layout metadata defMod ctorName Nothing
+          in
+            if Set.member ctorLayout.identity.structName metadata.elidedCtors then TypeValue
+            else case ctorLayout.constructorFields of
+              Just ctorInfo ->
+                let
+                  typeArgs = case objTy of
+                    TypeStructPointer { baseStructName, typeArgs: tArgs }
+                      | baseStructName == ctorLayout.identity.baseStructName -> tArgs
+                    _ -> map (const TypeValue) ctorInfo.vars
+                  tEnv = Map.fromFoldable (Array.zip ctorInfo.vars typeArgs)
+                  genericTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors ctorInfo.vars modNameStr
+                    (fromMaybe (TypeVar "") (Array.index ctorInfo.fields idx))
+                in instantiateGenericGoType tEnv genericTy
+              Nothing -> toGoTy (getExprType expr)
+        Lit (LitInt _) -> TypeInt64
+        Lit (LitNumber _) -> TypeFloat64
+        Lit (LitBoolean _) -> TypeBool
+        Lit (LitString _) -> TypeString
+        _ -> toGoTy (getExprType expr)
+
+      collect env expr = case unwrapTcoExpr expr of
+        UncurriedApp fn args ->
+          let
+            here = case unwrapTcoExpr fn of
+              Local ident level | localId ident level == target && Array.length args == arity ->
+                [ map (inferArg env) args ]
+              _ -> []
+          in here <> collect env fn <> Array.concatMap (collect env) args
+        App _ _ ->
+          let
+            Tuple fn spine = collectGoSpine expr
+            args = getGoSpineArgs spine
+          in case unwrapTcoExpr fn of
+            Local ident level | localId ident level == target && Array.length args >= arity && onlyCurriedApplications expr ->
+              [ map (inferArg env) (Array.take arity args) ] <> Array.concatMap (collect env) args
+            _ -> foldMap (collect env) (unwrapTcoExpr expr)
+        Let ident level val inner ->
+          let
+            valTy = inferArg env val
+            env' = Map.insert (localId ident level) valTy env
+          in collect env val <> collect env' inner
+        EffectBind ident level val inner ->
+          let
+            env' = Map.insert (localId ident level) TypeValue env
+          in collect env val <> collect env' inner
+        Abs ps inner ->
+          let env' = foldl (\m (Tuple i l) -> Map.insert (localId i l) TypeValue m) env ps
+          in collect env' inner
+        UncurriedAbs ps inner ->
+          let env' = foldl (\m (Tuple i l) -> Map.insert (localId i l) TypeValue m) env ps
+          in collect env' inner
+        UncurriedEffectAbs ps inner ->
+          let env' = foldl (\m (Tuple i l) -> Map.insert (localId i l) TypeValue m) env ps
+          in collect env' inner
+        LetRec level binds inner ->
+          let env' = foldl (\m (Tuple i _) -> Map.insert (localId (Just i) level) TypeValue m) env binds
+          in foldMap (\(Tuple _ v) -> collect env' v) binds <> collect env' inner
+        syn -> foldMap (collect env) syn
+
+      sites = collect initEnv body
+    in
+      if Array.null sites then params
+      else
+        Array.mapWithIndex
+          (\idx (Tuple pName pTy) ->
+            if pTy /= TypeValue then Tuple pName pTy
+            else
+              let
+                argTys = Array.mapMaybe (\site -> Array.index site idx) sites
+              in case Array.head argTys of
+                Just firstTy
+                  | Array.length argTys == Array.length sites
+                  , isSafeInferredGoType firstTy
+                  , Array.all (_ == firstTy) argTys -> Tuple pName firstTy
+                _ -> Tuple pName pTy)
+          params
 
 -- collectGoSpine also flattens uncurried applications. Keep their wrappers,
 -- including when an uncurried application is nested under a curried one.
@@ -128,7 +249,7 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
                     _ -> Nothing
                   Nothing -> case Map.lookup binding.name context.directEffects of
                     Just info -> case info.reference of
-                      SymbolReference _ ->
+                      SymbolReference _ | Array.null info.captures ->
                         Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: binding.name } })
                       _ -> Nothing
                     Nothing -> Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })

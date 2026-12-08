@@ -20,14 +20,15 @@ import Effect.Ref (Ref)
 import Gopurs.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.ArrayTraverseState as ArrayTraverseState
+import Gopurs.ConstructorLayout as ConstructorLayout
 import Gopurs.ControlExprs as ControlExprs
 import Gopurs.DirectEffects as DirectEffects
 import Gopurs.EffectExprs as EffectExprs
-import Gopurs.ExprAnalysis (extractFuncType, unwrapTcoExpr)
-import Gopurs.ExprContext (ModuleFunctions, TranslateExpr, wrapInStmts)
-import Gopurs.GoAst (GoDecl(..), GoType(..), sanitizeName)
+import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
+import Gopurs.ExprContext (ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated)
-import Gopurs.GoConversions (boxGoExpr, workerResultType)
+import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
 import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.MapOps as MapOps
 import Gopurs.ModuleWorkers as ModuleWorkers
@@ -38,7 +39,9 @@ import Gopurs.NativeRecordArgs (workerArguments)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn as CoreFn
+import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(..))
 
@@ -268,6 +271,18 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
     moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localStateIdentityDicts = ArrayTraverseState.analyzeLocalStateIdentityDicts modNameStr groups
+    localEqDicts = Map.fromFoldable $ Array.mapMaybe
+      (\(Tuple (Ident name) val) ->
+        let
+          ident = sanitizeName name
+          hasWorker = case Map.lookup ident moduleFunctions of
+            Just info -> info.arity > 0
+            Nothing -> false
+        in if hasWorker then Nothing
+           else case extractEqDictFn val of
+             Just _ -> Just (Tuple ident (generated modNameStr ("Call_" <> modNameStr <> "_" <> ident <> "___eq")))
+             Nothing -> Nothing)
+      (Array.concatMap _.bindings groups)
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) -> case extractModuleAbs val of
@@ -302,7 +317,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
                           if not group.recursive && DirectEffects.isSmallLeafEffectBody body then
                             Just { params: args, paramTypes: fArgs, body }
                           else Nothing
-                      in Just (Tuple ident { reference: SymbolReference (generated modNameStr execName), fArgs: info.fArgs, fRet: directRet, arity: info.arity, inlineBody })
+                      in Just (Tuple ident { reference: SymbolReference (generated modNameStr execName), fArgs: info.fArgs, fRet: directRet, arity: info.arity, inlineBody, captures: [], captureKeys: [] })
                     Nothing -> Nothing
               _, _, _ -> Nothing
           )
@@ -315,7 +330,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localEqDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =
@@ -332,13 +347,54 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
                 Nothing ->
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->
-                        let
-                          bindingContext = context { depth = 0, bound = Map.empty, tcoIdent = (Just (sanitizeName name)), loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = (Just (annotationType expr)) }
-                          res = case EffectExprs.wrapCachedInt translate bindingContext 0 expr of
-                            Just cached -> cached
-                            Nothing -> translate bindingContext 0 expr
-                        in
-                          [ GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> sanitizeName name), expression: wrapInStmts [] res.stmts TypeValue (boxGoExpr codegenStateRef modNameStr res.expr res.exprType), goType: TypeValue } ]
+                        let ident = sanitizeName name
+                        in case Map.lookup ident localEqDicts, extractEqDictFn expr of
+                          Just workerSym, Just { args: [ p0, p1 ], body } ->
+                            let
+                              eqBound = Map.fromFoldable
+                                [ Tuple p0 { name: p0, goType: TypeValue }
+                                , Tuple p1 { name: p1, goType: TypeValue }
+                                ]
+                              eqCtx = context
+                                { depth = 0
+                                , bound = eqBound
+                                , tcoIdent = Nothing
+                                , loopCtx = []
+                                , options = { isTail: true, inEffectBlock: false }
+                                , mbExpectedExprType = Just Boolean
+                                , mbExpectedGoType = Just TypeBool
+                                }
+                              resEq = translate eqCtx 0 body
+                              retBool = coerceGoExpr codegenStateRef modNameStr resEq.expr resEq.exprType TypeBool
+                              eqWorkerDecl = GoFunctionDecl
+                                { name: workerSym
+                                , params: [ Tuple p0 TypeValue, Tuple p1 TypeValue ]
+                                , result: TypeBool
+                                , body: GoBlock (flattenStmts resEq.stmts <> [ GoReturn retBool ])
+                                }
+                              eqLayout = ConstructorLayout.layout metadata "Data.Eq" "Eq" Nothing
+                              eqHash = hashString eqLayout.identity.baseStructName
+                              dictExpr = GoBoxStructPointer eqHash
+                                (GoConstructor eqHash eqLayout.identity.symbol [ TypeValue ]
+                                  [ GoCall (GoSelector (GoVar "gopurs_runtime") "Func2")
+                                      [ GoFuncLit [ Tuple "_eq_x" TypeValue, Tuple "_eq_y" TypeValue ] []
+                                          (GoCall (GoSelector (GoVar "gopurs_runtime") "Bool")
+                                            [ GoCall (GoRef (SymbolReference workerSym)) [ GoVar "_eq_x", GoVar "_eq_y" ] ])
+                                          TypeValue
+                                      ]
+                                  ])
+                            in
+                              [ eqWorkerDecl
+                              , GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: dictExpr, goType: TypeValue }
+                              ]
+                          _, _ ->
+                            let
+                              bindingContext = context { depth = 0, bound = Map.empty, tcoIdent = (Just ident), loopCtx = [], options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = (Just (annotationType expr)) }
+                              res = case EffectExprs.wrapCachedInt translate bindingContext 0 expr of
+                                Just cached -> cached
+                                Nothing -> translate bindingContext 0 expr
+                            in
+                              [ GoCachedValue { identifier: generated modNameStr (modNameStr <> "_" <> ident), expression: wrapInStmts [] res.stmts TypeValue (boxGoExpr codegenStateRef modNameStr res.expr res.exprType), goType: TypeValue } ]
                     )
                     binds
         in
@@ -348,6 +404,35 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
             Array.concatMap (\b -> processBindingGroup [ b ]) group.bindings
     )
     groups
+
+-- Match a top-level `Data.Eq.Eq` 1-field class dictionary wrapping a 2-argument
+-- equality function so same-module callers (including recursive Eq instances)
+-- can call a direct native `func(Value, Value) bool` worker without sync.Once,
+-- CoerceToStruct, or boxed Apply2 overhead.
+extractEqDictFn :: TcoExpr -> Maybe { args :: Array String, body :: TcoExpr }
+extractEqDictFn expr = case unwrapTcoExpr expr of
+  Lit (LitRecord [ Prop "eq" fnExpr ]) | isEqDictType (getExprType expr) ->
+    case extractUncurriedAbs fnExpr of
+      Just abs | Array.length abs.args == 2 -> Just abs
+      _ -> Nothing
+  CtorSaturated (Qualified (Just (ModuleName "Data.Eq")) _) _ _ (Ident "Eq") [ Tuple _ fnExpr ] ->
+    case extractUncurriedAbs fnExpr of
+      Just abs | Array.length abs.args == 2 -> Just abs
+      _ -> Nothing
+  App fn args -> case unwrapTcoExpr fn, NEA.toArray args of
+    Var (Qualified (Just (ModuleName "Data.Eq")) (Ident "Eq")), [ arg ] ->
+      case extractUncurriedAbs arg of
+        Just abs | Array.length abs.args == 2 -> Just abs
+        _ -> Nothing
+    _, _ -> Nothing
+  _ -> Nothing
+  where
+  isEqDictType = case _ of
+    ADT "Data.Eq.Eq" _ _ -> true
+    CoreFn.TypeApp (ADT "Data.Eq.Eq" _ _) _ -> true
+    ForAll _ inner -> isEqDictType inner
+    ConstrainedType _ inner -> isEqDictType inner
+    _ -> false
 
 -- Cached values use only an outer annotation, not primitive-result inference.
 annotationType :: TcoExpr -> ExprType

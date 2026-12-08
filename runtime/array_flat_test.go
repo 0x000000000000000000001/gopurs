@@ -95,11 +95,21 @@ func TestSTArraySpliceTypeArrayIntoIntSTArray(t *testing.T) {
 				t.Fatalf("empty splice failed: rem=%d len=%d", ArrayLength(rem2), STArrayLength(st2))
 			}
 			frozen2 := STArrayUnsafeFreeze(st2)
-			if tc.name == "int32" && frozen2.Type != TypeInt32Array {
+			if tc.name == "int32" && frozen2.Type != TypeIntArray && frozen2.Type != TypeInt32Array {
 				t.Fatalf("expected int32 array to stay unboxed on empty TypeArray splice, got Type=%d", frozen2.Type)
 			}
 			if tc.name == "int64" && frozen2.Type != TypeIntArray {
 				t.Fatalf("expected int64 array to stay unboxed on empty TypeArray splice, got Type=%d", frozen2.Type)
+			}
+			if tc.name == "int32" {
+				st3 := STArrayUnsafeThaw(Int32Array([]int32{1, 2, 3}))
+				rem3 := STArraySplice(1, 1, Array(nil), st3)
+				if ArrayLength(rem3) != 1 || STArrayLength(st3) != 2 {
+					t.Fatalf("empty unsafeThaw int32 splice failed: rem=%d len=%d", ArrayLength(rem3), STArrayLength(st3))
+				}
+				if gotType := STArrayUnsafeFreeze(st3).Type; gotType != TypeInt32Array {
+					t.Fatalf("expected unsafeThaw int32 array to stay TypeInt32Array on empty TypeArray splice, got Type=%d", gotType)
+				}
 			}
 		})
 	}
@@ -144,5 +154,26 @@ func TestSTArrayUnsafeThawTypeArrayAliasesAndProtectsSpareCap(t *testing.T) {
 	bytesPerOp := (m1.TotalAlloc - m0.TotalAlloc) / 100
 	if bytesPerOp > 512 {
 		t.Fatalf("STArrayUnsafeThaw(TypeArray len=1000) allocated %d B/op, expected O(1) (<=512 B/op)", bytesPerOp)
+	}
+}
+
+func TestSTArraySpliceGeometricGrowth(t *testing.T) {
+	st := STArrayThaw(Int32Array([]int32{1, 2, 3, 4}))
+	ins := IntArray([]int64{10, 20})
+	for i := 0; i < 64; i++ {
+		rem := STArraySplice(1, 1, ins, st)
+		if ArrayLength(rem) != 1 {
+			t.Fatalf("iter %d: removed len=%d, want 1", i, ArrayLength(rem))
+		}
+	}
+	if got := STArrayLength(st); got != 68 {
+		t.Fatalf("final len=%d, want 68", got)
+	}
+	raw := asSTArray(st)
+	if raw.Kind != stArrayInts {
+		t.Fatalf("expected stArrayInts kind, got %d", raw.Kind)
+	}
+	if cap(raw.Ints) <= len(raw.Ints) {
+		t.Fatalf("expected geometric spare capacity > len (%d), got cap=%d", len(raw.Ints), cap(raw.Ints))
 	}
 }

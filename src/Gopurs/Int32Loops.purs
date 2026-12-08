@@ -943,7 +943,7 @@ isPureLoopStmt = go
     , "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod"
     , "IntDivPos32", "IntDivPos64", "IntModPos32", "IntModPos64", "IntModZero"
     , "IntNegate", "IntBitNot", "IntBitAnd", "IntBitOr", "IntBitXor"
-    , "IntShl", "IntShr", "Zshr"
+    , "IntShl", "IntShr", "IntZshr", "Zshr"
     , "ArrayAccess", "ArrayLength"
     ]
   allowedBuiltins = [ "int", "int32", "int64", "uint32", "uint64", "float64", "len" ]

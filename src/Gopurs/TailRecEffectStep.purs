@@ -513,42 +513,48 @@ emitFastSTLoop translate context@{ codegenStateRef, modNameStr } nextId stateNam
         idx32Off off =
           if off == 0 then GoBinOp "+" (GoVar base32Var) (GoCall (GoVar "int32") [ GoVar kVar ])
           else GoBinOp "+" (GoBinOp "+" (GoVar base32Var) (GoCall (GoVar "int32") [ GoVar kVar ])) (rawGo ("int32(" <> show off <> ")"))
-        newVal32 = mkVal32 (idx32Off 0) (GoVar vVar)
         guardCond = rawGo (arrVar <> ".Type == gopurs_runtime.TypeSTArray && " <> arrVar <> ".UnsafePtr != nil")
-        kindAndBounds = rawGo (stVar <> ".Kind == gopurs_runtime.STArrayInt32sKind && "
-          <> stateName <> " >= 0 && " <> stateName <> " <= 2147483647 && " <> toVar <> " >= -2147483648 && " <> toVar <> " < 2147483647")
-        loopSub sliceExpr =
+        boundsCond = stateName <> " >= 0 && " <> stateName <> " <= 2147483647 && " <> toVar <> " >= -2147483648 && " <> toVar <> " < 2147483647"
+        kind32AndBounds = rawGo (stVar <> ".Kind == gopurs_runtime.STArrayInt32sKind && " <> boundsCond)
+        kind64AndBounds = rawGo (stVar <> ".Kind == gopurs_runtime.STArrayIntsKind && " <> boundsCond)
+        loopSub is64 sliceExpr =
+          let
+            e32 e = if is64 then GoCall (GoVar "int32") [ e ] else e
+            w e = if is64 then GoCall (GoVar "int64") [ e ] else e
+          in
           [ GoAssign subVar sliceExpr
           , GoAssign base32Var (GoCall (GoVar "int32") [ GoVar stateName ])
           , GoAssign kVar (GoInt 0)
           , GoForRange ("; " <> kVar <> " <= len(" <> subVar <> ")-4; " <> kVar <> " += 4")
               [ GoAssign cVar (rawGo (subVar <> "[" <> kVar <> " : " <> kVar <> "+4]"))
-              , GoMutate (cVar <> "[0]") (mkVal32 (idx32Off 0) (rawGo (cVar <> "[0]")))
-              , GoMutate (cVar <> "[1]") (mkVal32 (idx32Off 1) (rawGo (cVar <> "[1]")))
-              , GoMutate (cVar <> "[2]") (mkVal32 (idx32Off 2) (rawGo (cVar <> "[2]")))
-              , GoMutate (cVar <> "[3]") (mkVal32 (idx32Off 3) (rawGo (cVar <> "[3]")))
+              , GoMutate (cVar <> "[0]") (w (mkVal32 (idx32Off 0) (e32 (rawGo (cVar <> "[0]")))))
+              , GoMutate (cVar <> "[1]") (w (mkVal32 (idx32Off 1) (e32 (rawGo (cVar <> "[1]")))))
+              , GoMutate (cVar <> "[2]") (w (mkVal32 (idx32Off 2) (e32 (rawGo (cVar <> "[2]")))))
+              , GoMutate (cVar <> "[3]") (w (mkVal32 (idx32Off 3) (e32 (rawGo (cVar <> "[3]")))))
               ]
           , GoForRange ("; " <> kVar <> " < len(" <> subVar <> "); " <> kVar <> "++")
               [ GoAssign vVar (rawGo (subVar <> "[" <> kVar <> "]"))
-              , GoMutate (subVar <> "[" <> kVar <> "]") newVal32
+              , GoMutate (subVar <> "[" <> kVar <> "]") (w (mkVal32 (idx32Off 0) (e32 (GoVar vVar))))
               ]
           ]
+        runFastKind is64 fieldName =
+          [ GoIfElse (GoBinOp "<=" (GoVar stateName) (GoVar toVar))
+              [ GoAssign sVar (rawGo (stVar <> "." <> fieldName))
+              , GoIfElse (rawGo (toVar <> " < int64(len(" <> sVar <> "))"))
+                  (loopSub is64 (rawGo (sVar <> "[" <> stateName <> " : " <> toVar <> "+1]")))
+                  ([ GoIfElse (rawGo (stateName <> " < int64(len(" <> sVar <> "))"))
+                       (loopSub is64 (rawGo (sVar <> "[" <> stateName <> ":]"))) []
+                   ] <> flattenStmts resDoneN.stmts <> [ GoReturn doneNBox ])
+              ] []
+          ] <> flattenStmts resDone.stmts <> [ GoReturn doneBox ]
         stmts = flattenStmts resLim.stmts <> flattenStmts resArr.stmts <>
           [ GoAssign toVar toInit
           , GoAssign arrVar arrBox
           , GoIfElse guardCond
               [ GoAssign stVar (rawGo ("(*gopurs_runtime.STArray)(" <> arrVar <> ".UnsafePtr)"))
-              , GoIfElse kindAndBounds
-                  ([ GoIfElse (GoBinOp "<=" (GoVar stateName) (GoVar toVar))
-                      [ GoAssign sVar (rawGo (stVar <> ".Ints32"))
-                      , GoIfElse (rawGo (toVar <> " < int64(len(" <> sVar <> "))"))
-                          (loopSub (rawGo (sVar <> "[" <> stateName <> " : " <> toVar <> "+1]")))
-                          ([ GoIfElse (rawGo (stateName <> " < int64(len(" <> sVar <> "))"))
-                               (loopSub (rawGo (sVar <> "[" <> stateName <> ":]"))) []
-                           ] <> flattenStmts resDoneN.stmts <> [ GoReturn doneNBox ])
-                      ] []
-                   ] <> flattenStmts resDone.stmts <> [ GoReturn doneBox ])
-                  []
+              , GoIfElse kind64AndBounds
+                  (runFastKind true "Ints")
+                  [ GoIfElse kind32AndBounds (runFastKind false "Ints32") [] ]
               ] []
           ]
       pure { statements: stmts, nextId: resDoneN.nextId + 1 }
