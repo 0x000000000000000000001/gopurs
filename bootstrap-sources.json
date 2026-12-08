@@ -6,7 +6,7 @@
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "a779d19cb308f4b531b1216907710abd96162bd5"
+    "rev": "82e397bb41bd4e6ee8c02c16009fc0ddeadd7471"
   },
   "libraries": {
     "aff": {
@@ -147,7 +147,7 @@
     },
     "ordered-collections": {
       "url": "https://github.com/0x000000000000000000001/gopurs-ordered-collections.git",
-      "rev": "92aba6aa4a2cc4bb336549b9bc8555bdbf637426"
+      "rev": "118c6d975c0f57ca1101efd129e553bf7247f21d"
     },
     "partial": {
       "url": "https://github.com/0x000000000000000000001/gopurs-partial.git",

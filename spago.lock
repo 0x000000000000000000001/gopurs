@@ -760,11 +760,11 @@
     "extra_packages": {
       "backend-optimizer": {
         "git": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-        "ref": "a779d19cb308f4b531b1216907710abd96162bd5"
+        "ref": "82e397bb41bd4e6ee8c02c16009fc0ddeadd7471"
       },
       "mu": {
         "git": "https://github.com/0x000000000000000000001/mu.git",
-        "ref": "501355c636fcbdde5065417f8fc7f6d10651de00"
+        "ref": "b30ef7114fafd6c39be1f984e203472560ad8952"
       },
       "st": {
         "git": "https://github.com/0x000000000000000000001/gopurs-st.git",
@@ -923,7 +923,7 @@
     "backend-optimizer": {
       "type": "git",
       "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-      "rev": "a779d19cb308f4b531b1216907710abd96162bd5",
+      "rev": "82e397bb41bd4e6ee8c02c16009fc0ddeadd7471",
       "dependencies": [
         "argonaut",
         "arrays",
@@ -1381,7 +1381,7 @@
     "mu": {
       "type": "git",
       "url": "https://github.com/0x000000000000000000001/mu.git",
-      "rev": "501355c636fcbdde5065417f8fc7f6d10651de00",
+      "rev": "b30ef7114fafd6c39be1f984e203472560ad8952",
       "dependencies": [
         "arrays",
         "effect",
