@@ -2053,7 +2053,24 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                   TypeString -> dVar <> ".V" <> show idx <> ".StrVal()"
                   _ -> dVar <> ".V" <> show idx
                 needsMathImport fields = Array.any (\(Tuple _ ft) -> ft == TypeFloat64) fields
+                typedSliceRec = case elGoTy of
+                  TypeRecord fields
+                    | rArr.exprType == TypeValue && Array.length fields >= 2 && Array.all (\(Tuple _ ft) -> isScalarRecField ft) fields && not (needsMathImport fields) ->
+                        Just (goTypeToStr elGoTy)
+                  _ -> Nothing
+                typedSliceVar = "intFnChain_typed_" <> suffix
+                typedOkVar = "intFnChain_typedOk_" <> suffix
+                typedFastPath = case typedSliceRec of
+                  Just _ ->
+                    [ GoIfElse (GoVar typedOkVar)
+                        [ GoForRange ("_, " <> elVar <> " := range " <> typedSliceVar)
+                            ([ GoMutate "_" (GoVar elVar) ] <> stepBodyStmts)
+                        , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar xVar ])
+                        ] []
+                    ]
+                  Nothing -> []
                 fastPathStmts =
+                  typedFastPath <>
                   if arrSrc.elementType == TypeValue then
                     case elGoTy of
                       TypeInt64 | rArr.exprType == TypeValue ->
@@ -2141,11 +2158,18 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                 seedStmts =
                   if isIdSeed then StmtEmpty
                   else StmtLeaf (GoAssign seedFnVar (GoCall (GoSelector (GoVar "gopurs_runtime") "ExtractIntFn") [ boxGoExpr codegenStateRef modNameStr rSeed.expr rSeed.exprType ]))
+                arrInitStmts = case typedSliceRec of
+                  Just recTypeStr ->
+                    StmtLeaf (rawGo (typedSliceVar <> ", " <> typedOkVar <> " := gopurs_runtime.TryUnboxTypedSlice[" <> recTypeStr <> "](" <> arrValVar <> ")"))
+                      <> StmtLeaf (rawGo ("var " <> arrSrc.target <> " []gopurs_runtime.Value"))
+                      <> StmtLeaf (GoIfElse (GoPrefixOp "!" (GoVar typedOkVar)) [ GoMutate arrSrc.target (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValVar ]) ] [])
+                      <> StmtLeaf (GoMutate "_" (GoVar arrSrc.target))
+                  Nothing -> StmtLeaf arrSrc.assignment
                 setupStmts =
                   rArr.stmts
                     <> rSeed.stmts
                     <> StmtLeaf (GoAssign arrValVar rArr.expr)
-                    <> StmtLeaf arrSrc.assignment
+                    <> arrInitStmts
                     <> seedStmts
               pure
                 { stmts: setupStmts

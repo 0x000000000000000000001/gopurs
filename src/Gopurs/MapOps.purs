@@ -62,17 +62,21 @@ emit translate context nextId _expression fn args
                       Just r -> Just r
                       Nothing -> case emitFilterWithKey translate context nextId fn args of
                         Just r -> Just r
-                        Nothing -> case emitSize translate context nextId fn args of
+                        Nothing -> case emitMapValues translate context nextId fn args of
                           Just r -> Just r
-                          Nothing -> case emitIsEmpty translate context nextId fn args of
+                          Nothing -> case emitSingleton translate context nextId fn args of
                             Just r -> Just r
-                            Nothing -> case emitEq translate context nextId fn args of
+                            Nothing -> case emitSize translate context nextId fn args of
                               Just r -> Just r
-                              Nothing -> case emitFoldl translate context nextId fn args of
+                              Nothing -> case emitIsEmpty translate context nextId fn args of
                                 Just r -> Just r
-                                Nothing -> case emitFromFoldableCurried translate context nextId fn args of
+                                Nothing -> case emitEq translate context nextId fn args of
                                   Just r -> Just r
-                                  Nothing -> emitArrayFoldBatch translate context nextId fn args
+                                  Nothing -> case emitFoldl translate context nextId fn args of
+                                    Just r -> Just r
+                                    Nothing -> case emitFromFoldableCurried translate context nextId fn args of
+                                      Just r -> Just r
+                                      Nothing -> emitArrayFoldBatch translate context nextId fn args
 
 namedIn :: String -> String -> String -> TcoExpr -> Boolean
 namedIn currentMod modName name expr = case qualifiedTarget expr of
@@ -351,6 +355,20 @@ emitTupleIIExtractFunc =
       , GoAssign "_k1" (GoSelector k1Acc "IntVal")
       , GoReturn (rawGo "_k0, _k1")
       ] (TypeResults [ TypeInt64, TypeInt64 ])
+
+emitTupleIIBoxFunc :: GoExpr
+emitTupleIIBoxFunc =
+  let
+    tupleTag = hashString "Data_Data_Tuple_Tuple"
+    tupleSym = generated "Data_Tuple" "Constructor_Data_Tuple_Tuple"
+    ctor = GoConstructor tupleTag tupleSym [ TypeValue, TypeValue ]
+      [ GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar "_a" ]
+      , GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar "_b" ]
+      ]
+  in
+    GoFuncBlock [ Tuple "_a" TypeInt64, Tuple "_b" TypeInt64 ]
+      [ GoReturn (GoBoxStructPointer tupleTag ctor) ]
+      TypeValue
 
 extractInlineTupleII :: TcoExpr -> Maybe (Tuple TcoExpr TcoExpr)
 extractInlineTupleII expr = case unwrapTcoExpr expr of
@@ -853,24 +871,52 @@ emitInsert translate context@{ codegenStateRef, modNameStr } nextId fn args =
     _ -> Nothing
   where
   emitTypedInsert kind keyArg valArg mapArg = case kind of
-    OrdTupleIntInt ->
-      let
-        rk = translate (childContext context Nothing) nextId keyArg
-        rv = translate (childContext context Nothing) rk.nextId valArg
-        rm = translate (childContext context Nothing) rv.nextId mapArg
-        kVar = "mapInsTII_k_" <> show rm.nextId
-        unpacked = unpackTupleIIKey context (GoVar kVar) rk.exprType
-        vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
-        mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
-        call = GoCall (GoFuncBlock [ Tuple kVar rk.exprType, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
-          [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertTupleIntInt") [ unpacked.k0, unpacked.k1, unpacked.kBox, GoVar "_v", GoVar "_m", emitTupleIIExtractFunc ])
-          ] TypeValue) [ rk.expr, vBox, mBox ]
-      in
-        { stmts: rk.stmts <> rv.stmts <> rm.stmts
-        , expr: call
-        , exprType: TypeValue
-        , nextId: rm.nextId + 1
-        }
+    OrdTupleIntInt -> case extractInlineTupleII keyArg of
+      Just (Tuple aExpr bExpr) ->
+        let
+          ra = translate (childContext context (Just Int)) nextId aExpr
+          rb = translate (childContext context (Just Int)) ra.nextId bExpr
+          rv = translate (childContext context Nothing) rb.nextId valArg
+          rm = translate (childContext context Nothing) rv.nextId mapArg
+          aCoerced = coerceGoExpr codegenStateRef modNameStr ra.expr ra.exprType TypeInt64
+          bCoerced = coerceGoExpr codegenStateRef modNameStr rb.expr rb.exprType TypeInt64
+          vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
+          mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
+        in
+          { stmts: ra.stmts <> rb.stmts <> rv.stmts <> rm.stmts
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertTupleIntIntLazy")
+              [ aCoerced, bCoerced, vBox, mBox, emitTupleIIBoxFunc, emitTupleIIExtractFunc ]
+          , exprType: TypeValue
+          , nextId: rm.nextId
+          }
+      Nothing ->
+        let
+          rk = translate (childContext context Nothing) nextId keyArg
+          rv = translate (childContext context Nothing) rk.nextId valArg
+          rm = translate (childContext context Nothing) rv.nextId mapArg
+          kVar = "mapInsTII_k_" <> show rm.nextId
+          vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
+          mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
+          call = case rk.exprType of
+            TypeStructPointer ptr
+              | ptr.structName == "Constructor_Data_Tuple_Tuple"
+              , [ TypeInt64, TypeInt64 ] <- ptr.typeArgs ->
+                  GoCall (GoFuncBlock [ Tuple kVar rk.exprType, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
+                    [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertTupleIntIntLazy")
+                        [ GoSelector (GoVar kVar) "V0", GoSelector (GoVar kVar) "V1", GoVar "_v", GoVar "_m", emitTupleIIBoxFunc, emitTupleIIExtractFunc ])
+                    ] TypeValue) [ rk.expr, vBox, mBox ]
+            _ ->
+              let unpacked = unpackTupleIIKey context (GoVar kVar) rk.exprType
+              in GoCall (GoFuncBlock [ Tuple kVar rk.exprType, Tuple "_v" TypeValue, Tuple "_m" TypeValue ]
+                  [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertTupleIntInt")
+                      [ unpacked.k0, unpacked.k1, unpacked.kBox, GoVar "_v", GoVar "_m", emitTupleIIExtractFunc ])
+                  ] TypeValue) [ rk.expr, vBox, mBox ]
+        in
+          { stmts: rk.stmts <> rv.stmts <> rm.stmts
+          , expr: call
+          , exprType: TypeValue
+          , nextId: rm.nextId + 1
+          }
     OrdTupleIntStr ->
       let
         rk = translate (childContext context Nothing) nextId keyArg
@@ -936,7 +982,93 @@ emitInsert translate context@{ codegenStateRef, modNameStr } nextId fn args =
       , nextId: rm.nextId
       }
 
--- ---- 2b. Data.Map.Internal.insertWithImpl / insertWith ----
+-- ---- 2b. Data.Map.Internal.mapImpl / Functor map ----
+
+emitMapValues :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitMapValues translate context@{ codegenStateRef, modNameStr } nextId fn args =
+  case args of
+    [ fArg, mArg ] | namedIn modNameStr "Data.Map.Internal" "mapImpl" fn ->
+      Just (emitMap fArg mArg)
+    [ dictArg, fArg, mArg ] | named "Data.Functor" "map" fn && named "Data.Map.Internal" "functorMap" dictArg ->
+      Just (emitMap fArg mArg)
+    [ fArg, mArg ] | isFunctorMapGetProp fn ->
+      Just (emitMap fArg mArg)
+    _ -> Nothing
+  where
+  isFunctorMapGetProp e = case unwrapTcoExpr e of
+    Accessor dict (GetProp "map") -> named "Data.Map.Internal" "functorMap" dict
+    _ -> false
+  emitMap fArg mArg =
+    let
+      mapFn = case unwrapTcoExpr fArg of
+        Abs p b ->
+          let grouped = collectCurriedAbs p b
+          in case NEA.toArray grouped.args of
+            [ Tuple mbV vLvl ] -> translateMapBody mbV vLvl grouped.body
+            _ -> fallbackFn fArg
+        UncurriedAbs [ Tuple mbV vLvl ] body -> translateMapBody mbV vLvl body
+        _ -> fallbackFn fArg
+      rm = translate (childContext context Nothing) mapFn.nextId mArg
+      mBox = boxGoExpr codegenStateRef modNameStr rm.expr rm.exprType
+    in
+      { stmts: mapFn.stmts <> rm.stmts
+      , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValues") [ mapFn.fnExpr, mBox ]
+      , exprType: TypeValue
+      , nextId: rm.nextId
+      }
+  translateMapBody mbV vLvl body =
+    let
+      vVar = localId mbV vLvl <> "_mv_" <> show nextId
+      bodyBound = Map.insert (localId mbV vLvl) { name: vVar, goType: TypeValue } context.bound
+      bodyCtx = (childContext (context { bound = bodyBound }) Nothing) { mbExpectedGoType = Just TypeValue }
+      rb = translate bodyCtx (nextId + 1) body
+      resBox = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
+    in
+      { stmts: StmtEmpty
+      , fnExpr: GoFuncBlock [ Tuple vVar TypeValue ] (flattenStmts rb.stmts <> [ GoReturn resBox ]) TypeValue
+      , nextId: rb.nextId
+      }
+  fallbackFn fArg =
+    let
+      rf = translate (childContext context Nothing) nextId fArg
+      fBox = boxGoExpr codegenStateRef modNameStr rf.expr rf.exprType
+      fVar = "mapVal_fn_" <> show rf.nextId
+    in
+      { stmts: rf.stmts <> StmtLeaf (GoAssign fVar fBox) <> StmtLeaf (GoMutate "_" (GoVar fVar))
+      , fnExpr: GoFuncBlock [ Tuple "_v" TypeValue ]
+          [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar fVar, GoVar "_v" ]) ]
+          TypeValue
+      , nextId: rf.nextId + 1
+      }
+
+-- ---- 2b2. Data.Map.Internal.singleton ----
+
+emitSingleton :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
+emitSingleton translate context@{ codegenStateRef, modNameStr } nextId fn args =
+  case args of
+    [ kArg, vArg ] | namedIn modNameStr "Data.Map.Internal" "singleton" fn ->
+      let
+        rk = translate (childContext context Nothing) nextId kArg
+        rv = translate (childContext context Nothing) rk.nextId vArg
+        vBox = boxGoExpr codegenStateRef modNameStr rv.expr rv.exprType
+        emptyMap = GoSelector (GoVar "gopurs_runtime") "OrdMapEmptyVal"
+      in case rk.exprType of
+        TypeString -> Just
+          { stmts: rk.stmts <> rv.stmts
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertStr") [ rk.expr, vBox, emptyMap ]
+          , exprType: TypeValue
+          , nextId: rv.nextId
+          }
+        TypeInt64 -> Just
+          { stmts: rk.stmts <> rv.stmts
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertInt") [ rk.expr, vBox, emptyMap ]
+          , exprType: TypeValue
+          , nextId: rv.nextId
+          }
+        _ -> Nothing
+    _ -> Nothing
+
+-- ---- 2c. Data.Map.Internal.insertWithImpl / insertWith ----
 
 emitCombineCallback :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> { stmts :: StmtTree, expr :: GoExpr, nextId :: Int }
 emitCombineCallback translate context@{ codegenStateRef, modNameStr } nextId combArg

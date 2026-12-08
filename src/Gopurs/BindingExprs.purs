@@ -71,15 +71,17 @@ nonRecursive translate context nextId mbIdent lvl binding body =
                       Just result -> result
                       Nothing -> case emitLetBindDirect translate context nextId mbIdent lvl binding body of
                         Just result -> result
-                        Nothing -> case emitLetBindImmediateEffect translate context nextId mbIdent lvl binding body of
+                        Nothing -> case emitLetDeferredDirect translate context nextId mbIdent lvl binding body of
                           Just result -> result
-                          Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
+                          Nothing -> case emitLetBindImmediateEffect translate context nextId mbIdent lvl binding body of
                             Just result -> result
-                            Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
+                            Nothing -> case ImmediateFfiEffects.bindThunk translate context nextId mbIdent lvl binding body of
                               Just result -> result
-                              Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                              Nothing -> case ImmediateFfiEffects.sinkPureEffectRef translate context nextId mbIdent lvl binding body of
                                 Just result -> result
-                                Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
+                                Nothing -> case inlineSingleUseBinding translate context nextId mbIdent lvl binding body of
+                                  Just result -> result
+                                  Nothing -> nonRecursiveBinding translate context nextId mbIdent lvl binding body
 
 emitLetBindImmediateEffect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
 emitLetBindImmediateEffect translate context nextId actionIdent actionLevel binding body = case unwrapTcoExpr body of
@@ -175,6 +177,34 @@ emitLetBindDirect translate context nextId actionIdent actionLevel binding body 
   isLocalRef ident lvl e = case unwrapTcoExpr e of
     Local i l -> i == ident && l == lvl
     _ -> false
+
+emitLetDeferredDirect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitLetDeferredDirect translate context nextId actionIdent actionLevel binding body
+  | context.options.inEffectBlock && DirectEffects.usedOnlyAsEffectAction actionIdent actionLevel body = do
+      prepared <- DirectEffects.prepareDeferredDirectCall translate context (nextId + 1) binding
+      let
+        originalName = localId actionIdent actionLevel
+        defName = originalName <> "_def_" <> show nextId
+        newBound = Map.insert originalName { name: defName, goType: TypeValue } context.bound
+        newDirectEffects = Map.insert defName prepared.directInfo context.directEffects
+        newLocalExprTypes = case getExprType binding of
+          Any -> context.localExprTypes
+          ty -> Map.insert originalName ty context.localExprTypes
+        bodyCtx = context
+          { depth = context.depth + 1
+          , bound = newBound
+          , directEffects = newDirectEffects
+          , localExprTypes = newLocalExprTypes
+          , tcoIdent = Nothing
+          }
+        resBody = ImmediateEffectBranches.executeInnerEffect translate bodyCtx prepared.nextId body
+      pure
+        { stmts: prepared.stmts <> resBody.stmts
+        , expr: resBody.expr
+        , exprType: resBody.exprType
+        , nextId: resBody.nextId
+        }
+  | otherwise = Nothing
 
 runDirectEffectBody :: TranslateExpr -> GoType -> ExprContext -> Int -> TcoExpr -> ExprResult
 runDirectEffectBody translate directRet = go
@@ -610,8 +640,6 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                   else if not (Array.all (DirectEffects.isConcreteDirectType <<< snd) worker.params) then Nothing
                   else if LocalWorkers.needsWrapper worker.oldName arity body
                     || Array.any (\peer -> LocalWorkers.needsWrapper worker.oldName arity peer.val) fns then Nothing
-                  else if not (DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock worker.oldName arity body
-                    && Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity peer.body) workers) then Nothing
                   else case extractExprFuncType (getExprType fn.val) of
                     Just sig | arity == Array.length sig.fArgs -> do
                       directRet <- DirectEffects.directEffectReturnType metadata modNameStr sig.fRet
@@ -629,6 +657,11 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                     _ -> Nothing
               specs <- traverse checkWorker (Array.zip workers fns)
               let
+                immediateOnly = Array.all
+                  (\s ->
+                    DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock s.worker.oldName (Array.length s.worker.params) body
+                      && Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true s.worker.oldName (Array.length s.worker.params) peer.body) workers)
+                  specs
                 groupDirectEffects = foldl (\acc s -> Map.insert s.worker.newName s.directInfo acc) context.directEffects specs
                 groupBoundBase = foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) allocated.newBound specs
                 varDecls = Array.concatMap
@@ -681,6 +714,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
               pure
                 { directEffects: groupDirectEffects
                 , boundOuter: groupBoundBase
+                , immediateOnly
                 , localExecDecls: built.stmts
                 , nextId: built.nextId
                 }
@@ -764,7 +798,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                 , exprType: resBodyOuter.exprType
                 , nextId: resBodyOuter.nextId
                 }
-            _, Just dm ->
+            _, Just dm | dm.immediateOnly ->
               let
                 resBodyOuter = translate
                   (context
@@ -785,15 +819,18 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                 }
             _, _ ->
               let
-                extraDirectEffects = case directEffectSingle of
-                  Just de -> Map.insert de.worker.newName de.directInfo context.directEffects
-                  Nothing -> context.directEffects
-                extraDirectDecls = case directEffectSingle of
-                  Just de -> de.localExecDecls
-                  Nothing -> []
-                startNextId = case directEffectSingle of
-                  Just de -> de.nextId
-                  Nothing -> allocated.nextId
+                extraDirectEffects = case directEffectSingle, directEffectMutual of
+                  Just de, _ -> Map.insert de.worker.newName de.directInfo context.directEffects
+                  _, Just dm -> dm.directEffects
+                  _, _ -> context.directEffects
+                extraDirectDecls = case directEffectSingle, directEffectMutual of
+                  Just de, _ -> de.localExecDecls
+                  _, Just dm -> dm.localExecDecls
+                  _, _ -> []
+                startNextId = case directEffectSingle, directEffectMutual of
+                  Just de, _ -> de.nextId
+                  _, Just dm -> dm.nextId
+                  _, _ -> allocated.nextId
                 translatedWorkers = foldl
                   ( \acc worker ->
                       let

@@ -142,7 +142,7 @@ unboxableADTs = Map.fromFoldable
       , fieldIndex: \ctor index -> if ctor == "Data_Data_Maybe_Just" && index == 0 then Just 0 else Nothing
       , boxExpr: \boxSlot types expr ->
           let
-            slot = nativeSlot (slotType types 0)
+            slot = slotType types 0
             justTag = hashString "Data_Data_Maybe_Just"
           in
             case expr of
@@ -156,7 +156,7 @@ unboxableADTs = Map.fromFoldable
                 in rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_v := " <> printGoExpr expr <> "\n\t\t\t\tif _v.V1 {\n\t\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> ", UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: " <> printGoExpr payload <> "})}\n\t\t\t\t}\n\t\t\t\treturn gopurs_runtime.Value{Type: 9, IntVal: " <> justTag <> "}\n\t\t\t}()")
       , unboxExpr: \unboxSlot types expr ->
           let
-            slot = nativeSlot (slotType types 0)
+            slot = slotType types 0
             signature = [ slot, TypeBool ]
             structType = goTypeToStr (TypeStructValue "Data.Maybe.Maybe" signature)
             payload = unboxSlot (rawGo "(*(*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(_v.UnsafePtr)).V0") slot

@@ -270,6 +270,88 @@ func ArraySnocVal(arrVal Value, elem Value) Value {
 	return Array(out)
 }
 
+type typedArrayOps interface {
+	get(i int) Value
+	vals() []Value
+	sliceCap(n int) Value
+	ptr() unsafe.Pointer
+}
+
+type typedArrayBox[T any] struct {
+	ops        typedArrayOps
+	xs         []T
+	boxElem    func(T) Value
+	cachedVals atomic.Pointer[[]Value]
+}
+
+func (b *typedArrayBox[T]) get(i int) Value {
+	return b.boxElem(b.xs[i])
+}
+
+func (b *typedArrayBox[T]) vals() []Value {
+	if p := b.cachedVals.Load(); p != nil {
+		return *p
+	}
+	out := make([]Value, len(b.xs))
+	for i, v := range b.xs {
+		out[i] = b.boxElem(v)
+	}
+	b.cachedVals.Store(&out)
+	return out
+}
+
+func (b *typedArrayBox[T]) sliceCap(n int) Value {
+	if n <= 0 {
+		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+	}
+	if n >= len(b.xs) {
+		return Value{Type: TypeTypedArray, IntVal: int64(len(b.xs)), UnsafePtr: unsafe.Pointer(&b.ops)}
+	}
+	return BoxTypedSlice(b.xs[:n:n], b.boxElem)
+}
+
+func (b *typedArrayBox[T]) ptr() unsafe.Pointer {
+	return unsafe.Pointer(unsafe.SliceData(b.xs))
+}
+
+func BoxTypedSlice[T any](xs []T, boxElem func(T) Value) Value {
+	if len(xs) == 0 {
+		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+	}
+	clipped := xs[:len(xs):len(xs)]
+	b := &typedArrayBox[T]{xs: clipped, boxElem: boxElem}
+	b.ops = b
+	return Value{Type: TypeTypedArray, IntVal: int64(len(clipped)), UnsafePtr: unsafe.Pointer(&b.ops)}
+}
+
+func TryUnboxTypedSlice[T any](v Value) ([]T, bool) {
+	if v.Type == TypeTypedArray && v.UnsafePtr != nil {
+		if b, ok := (*(*typedArrayOps)(v.UnsafePtr)).(*typedArrayBox[T]); ok {
+			return b.xs, true
+		}
+	}
+	if v.Type == TypeArray && (v.UnsafePtr == nil || len(*(*[]Value)(v.UnsafePtr)) == 0) {
+		return make([]T, 0), true
+	}
+	return nil, false
+}
+
+func ArraySnocTyped[T any](arrVal Value, elem T, boxElem func(T) Value) Value {
+	if arrVal.Type == TypeTypedArray && arrVal.UnsafePtr != nil {
+		if b, ok := (*(*typedArrayOps)(arrVal.UnsafePtr)).(*typedArrayBox[T]); ok {
+			n := len(b.xs)
+			out := make([]T, n+1)
+			copy(out, b.xs)
+			out[n] = elem
+			return BoxTypedSlice(out, boxElem)
+		}
+	}
+	if arrVal.Type == TypeArray && (arrVal.UnsafePtr == nil || len(*(*[]Value)(arrVal.UnsafePtr)) == 0) {
+		return BoxTypedSlice([]T{elem}, boxElem)
+	}
+	return ArraySnocVal(arrVal, boxElem(elem))
+}
+
 func RegisterValueDict(tag int64, name string, fields ...string) {
 	StructValueDicts[tag] = valueDictMeta{name: name, fields: fields}
 }
@@ -338,6 +420,7 @@ const (
 	TypeLazyStep       = 43
 	TypeRecord2Int32   = 44
 	TypeIntFnChain     = 45
+	TypeTypedArray     = 46
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.
@@ -996,6 +1079,9 @@ func ValueSlice(v Value) []Value {
 	if v.UnsafePtr == nil {
 		return emptyValueSlice
 	}
+	if v.Type != TypeArray {
+		return arrayValuesSlow(v)
+	}
 	return *(*[]Value)(v.UnsafePtr)
 }
 
@@ -1273,18 +1359,22 @@ func EqualIntArrayValues(left, right Value) bool {
 }
 
 func ArrayValues(arr Value) []Value {
-	if arr.Type != TypeInt32Array && arr.Type != TypeIntArray && arr.Type != TypeStringArray && arr.Type != TypeFloatArray {
+	if arr.Type == TypeArray {
 		if arr.UnsafePtr == nil {
 			return nil
 		}
-		return ValueSlice(arr)
+		return *(*[]Value)(arr.UnsafePtr)
 	}
 	return arrayValuesSlow(arr)
 }
 
+//go:noinline
 func arrayValuesSlow(arr Value) []Value {
 	if arr.UnsafePtr == nil {
 		return nil
+	}
+	if arr.Type == TypeTypedArray {
+		return (*(*typedArrayOps)(arr.UnsafePtr)).vals()
 	}
 	if arr.Type == TypeInt32Array {
 		src := Int32Slice(arr)
@@ -1310,12 +1400,18 @@ func arrayValuesSlow(arr Value) []Value {
 		}
 		return out
 	}
-	src := Int64Slice(arr)
-	out := make([]Value, len(src))
-	for i, v := range src {
-		out[i] = Int(v)
+	if arr.Type == TypeIntArray {
+		src := Int64Slice(arr)
+		out := make([]Value, len(src))
+		for i, v := range src {
+			out[i] = Int(v)
+		}
+		return out
 	}
-	return out
+	if arr.Type == TypeArray {
+		return *(*[]Value)(arr.UnsafePtr)
+	}
+	return nil
 }
 
 func UnboxFloatArray(arr Value) []float64 {
@@ -1412,7 +1508,7 @@ func (v Value) AnyVal() any {
 		return v.IntVal != 0
 	case TypeArray:
 		return ValueSlice(v)
-	case TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray:
+	case TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeTypedArray:
 		return ArrayValues(v)
 	case TypeRecord:
 		return *(*map[string]Value)(v.UnsafePtr)
@@ -2856,6 +2952,83 @@ func RecordUpdate2(orig Value, k1 string, v1 Value, k2 string, v2 Value) Value {
 	return RecordSetDict(orig, []string{k1, k2}, []Value{v1, v2})
 }
 
+func RecordUpdateShape1(orig Value, shape *RecordShape, idx int, k1 string, v1 Value) Value {
+	if orig.Type == TypeRecordData && orig.UnsafePtr != nil {
+		r := (*RecordData)(orig.UnsafePtr)
+		if r.Shape == shape && uint(idx) < uint(len(r.Vals)) {
+			if r.Vals[idx] == v1 {
+				return orig
+			}
+			switch len(r.Vals) {
+			case 6:
+				box := new(recordDataInline6)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx] = v1
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			case 7:
+				box := new(recordDataInline7)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx] = v1
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			case 8:
+				box := new(recordDataInline8)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx] = v1
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			default:
+				newVals := make([]Value, len(r.Vals))
+				copy(newVals, r.Vals)
+				newVals[idx] = v1
+				newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+			}
+		}
+	}
+	return RecordUpdate1(orig, k1, v1)
+}
+
+func RecordUpdateShape2(orig Value, shape *RecordShape, idx1 int, k1 string, v1 Value, idx2 int, k2 string, v2 Value) Value {
+	if orig.Type == TypeRecordData && orig.UnsafePtr != nil {
+		r := (*RecordData)(orig.UnsafePtr)
+		if r.Shape == shape && uint(idx1) < uint(len(r.Vals)) && uint(idx2) < uint(len(r.Vals)) {
+			switch len(r.Vals) {
+			case 6:
+				box := new(recordDataInline6)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx1] = v1
+				box.buf[idx2] = v2
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			case 7:
+				box := new(recordDataInline7)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx1] = v1
+				box.buf[idx2] = v2
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			case 8:
+				box := new(recordDataInline8)
+				copy(box.buf[:], r.Vals)
+				box.buf[idx1] = v1
+				box.buf[idx2] = v2
+				box.d = RecordData{Keys: r.Keys, Vals: box.buf[:], Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&box.d)}
+			default:
+				newVals := make([]Value, len(r.Vals))
+				copy(newVals, r.Vals)
+				newVals[idx1] = v1
+				newVals[idx2] = v2
+				newR := RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}
+				return Value{Type: TypeRecordData, UnsafePtr: unsafe.Pointer(&newR)}
+			}
+		}
+	}
+	return RecordUpdate2(orig, k1, v1, k2, v2)
+}
+
 func RecordUpdate3(orig Value, k1 string, v1 Value, k2 string, v2 Value, k3 string, v3 Value) Value {
 	switch orig.Type {
 	case TypeRecord3:
@@ -3822,6 +3995,9 @@ func ArrayAccess(arr Value, index int) Value {
 	if arr.Type == TypeFloatArray {
 		return Float(Float64Slice(arr)[index])
 	}
+	if arr.Type == TypeTypedArray {
+		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index)
+	}
 	return ValueSlice(arr)[index]
 }
 
@@ -4153,6 +4329,17 @@ func unboxCompositeSlow(val Value, zero any) any {
 			res := make([]any, len(src))
 			for i, v2 := range src {
 				res[i] = Float(v2)
+			}
+			return res
+		}
+		if val.Type == TypeTypedArray {
+			var src []Value
+			if val.UnsafePtr != nil {
+				src = (*(*typedArrayOps)(val.UnsafePtr)).vals()
+			}
+			res := make([]any, len(src))
+			for i, v2 := range src {
+				res[i] = v2
 			}
 			return res
 		}
@@ -4645,6 +4832,12 @@ func foreignDataContainerKey(input any) (foreignDataKey, bool) {
 				floats = Float64Slice(value)
 			}
 			return foreignDataKey{kind: 8, pointer: unsafe.Pointer(unsafe.SliceData(floats)), length: len(floats)}, true
+		case TypeTypedArray:
+			if value.UnsafePtr != nil {
+				ops := *(*typedArrayOps)(value.UnsafePtr)
+				return foreignDataKey{kind: 9, pointer: ops.ptr(), length: int(value.IntVal)}, true
+			}
+			return foreignDataKey{kind: 9}, true
 		case TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			return foreignDataKey{kind: value.Type + 100, pointer: value.UnsafePtr}, true
 		}
@@ -4695,7 +4888,7 @@ func (graph *foreignDataGraph) scan(input any, parent *foreignDataNode) {
 				values = ValueSlice(value)
 			}
 			node.source = values
-		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray {
+		} else if value.Type == TypeIntArray || value.Type == TypeInt32Array || value.Type == TypeStringArray || value.Type == TypeFloatArray || value.Type == TypeTypedArray {
 			node.source = ArrayValues(value)
 		} else if value.Type == TypeObject || value.Type == TypeObjectTable {
 			node.source = AsObjectMap(value)
@@ -4745,7 +4938,7 @@ func (graph *foreignDataGraph) convert(input any) any {
 			return graph.convert(*(*any)(value.UnsafePtr))
 		case TypeRecord0:
 			return map[string]any{}
-		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord2Int32, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
+		case TypeArray, TypeIntArray, TypeInt32Array, TypeStringArray, TypeFloatArray, TypeTypedArray, TypeObject, TypeObjectTable, TypeRecord, TypeRecord1, TypeRecord2, TypeRecord2Int32, TypeRecord3, TypeRecord4, TypeRecord5, TypeRecordData:
 			// Containers use the graph below, including their cycles.
 		default:
 			panic("FFI Foreign: functions and algebraic constructors require an explicit PureScript conversion to native data")
@@ -4947,11 +5140,39 @@ func STArrayReplicateInt(count int64, x int64) Value {
 	}
 	buf := make([]int64, count)
 	if x != 0 {
-		for i := range buf {
-			buf[i] = x
+		buf[0] = x
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
 		}
 	}
 	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+}
+
+func STArrayThawInts(xs []int64) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	buf := make([]int64, len(xs))
+	copy(buf, xs)
+	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+}
+
+func STArrayThawFloats(xs []float64) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	buf := make([]float64, len(xs))
+	copy(buf, xs)
+	return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: buf})
+}
+
+func STArrayThawBools(xs []bool) Value {
+	if len(xs) == 0 {
+		return wrapSTArray(&STArray{})
+	}
+	buf := make([]bool, len(xs))
+	copy(buf, xs)
+	return wrapSTArray(&STArray{Kind: stArrayBools, Bools: buf})
 }
 
 func STArrayRangeInt(start int64, end int64) Value {
@@ -4975,8 +5196,9 @@ func STArrayReplicateBool(count int64, x bool) Value {
 	}
 	buf := make([]bool, count)
 	if x {
-		for i := range buf {
-			buf[i] = true
+		buf[0] = true
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
 		}
 	}
 	return wrapSTArray(&STArray{Kind: stArrayBools, Bools: buf})
@@ -5079,6 +5301,29 @@ func STArrayTyped[T any](arr Value) []T {
 		}
 	}
 	return nil
+}
+
+func STArrayVals(arr Value) []Value {
+	if arr.Type == TypeSTArray {
+		st := (*STArray)(arr.UnsafePtr)
+		if st.Kind == stArrayVals {
+			return st.Vals
+		}
+	}
+	return nil
+}
+
+//go:noinline
+func STArrayPeekValueMaybeSlow(arr Value, i int64) struct {
+	V0 Value
+	V1 bool
+} {
+	return STArrayPeekValueMaybe(arr, i)
+}
+
+//go:noinline
+func STArrayPokeValueSlow(arr Value, i int64, x Value) bool {
+	return STArrayPoke(arr, i, x)
 }
 
 //go:noinline
@@ -5244,8 +5489,9 @@ func STArrayReplicateFloat(count int64, x float64) Value {
 	}
 	buf := make([]float64, count)
 	if math.Float64bits(x) != 0 {
-		for i := range buf {
-			buf[i] = x
+		buf[0] = x
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
 		}
 	}
 	return wrapSTArray(&STArray{Kind: stArrayFloats, Floats: buf})
@@ -6541,6 +6787,17 @@ func ConcatArrays(xss []Value) Value {
 					allFloat = false
 				}
 			}
+		case TypeTypedArray:
+			if v.UnsafePtr != nil {
+				n := int(v.IntVal)
+				if n > 0 {
+					total += n
+					allInt32 = false
+					allInt = false
+					allStr = false
+					allFloat = false
+				}
+			}
 		default:
 			vs := ArrayValues(v)
 			if len(vs) > 0 {
@@ -7007,6 +7264,11 @@ func SliceArrayCap(arr Value, n int) Value {
 			n = len(s)
 		}
 		return FloatArray(s[:n:n])
+	case TypeTypedArray:
+		if arr.UnsafePtr == nil || n <= 0 {
+			return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+		}
+		return (*(*typedArrayOps)(arr.UnsafePtr)).sliceCap(n)
 	default:
 		s := ArrayValues(arr)
 		if n <= 0 {
@@ -7868,9 +8130,88 @@ func stringDropCUSlow(idx int64, s string) string {
 	return string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)}) + s[begin+size:]
 }
 
-// StringBuilder aliases strings.Builder so generated packages can accumulate
-// linear strings in loops without adding a direct "strings" import.
-type StringBuilder = strings.Builder
+var singleByteStrings = func() [256]string {
+	var t [256]string
+	for i := 0; i < 256; i++ {
+		t[i] = string([]byte{byte(i)})
+	}
+	return t
+}()
+
+// StringBuilder accumulates linear strings in loops using a reusable []byte
+// scratch buffer whose WriteString/Reset/String/Finish methods all inline cleanly.
+// Reset keeps allocated capacity for subsequent fields; String returns a safe
+// copy when the buffer may be reused; Finish transfers ownership with zero copy.
+type StringBuilder struct {
+	buf []byte
+}
+
+func AppendStr(b []byte, s string) []byte {
+	return append(b, s...)
+}
+
+func BytesToString(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	if len(b) == 1 {
+		return singleByteStrings[b[0]]
+	}
+	return string(b)
+}
+
+func (b *StringBuilder) Len() int {
+	return len(b.buf)
+}
+
+func (b *StringBuilder) Reset() {
+	b.buf = b.buf[:0]
+}
+
+func (b *StringBuilder) WriteString(s string) (int, error) {
+	b.buf = append(b.buf, s...)
+	return len(s), nil
+}
+
+func (b *StringBuilder) WriteByte(c byte) error {
+	b.buf = append(b.buf, c)
+	return nil
+}
+
+func (b *StringBuilder) Write(p []byte) (int, error) {
+	b.buf = append(b.buf, p...)
+	return len(p), nil
+}
+
+func (b *StringBuilder) Grow(n int) {
+	if n < 0 {
+		panic("gopurs_runtime.StringBuilder.Grow: negative count")
+	}
+	if cap(b.buf)-len(b.buf) < n {
+		buf := make([]byte, len(b.buf), 2*cap(b.buf)+n)
+		copy(buf, b.buf)
+		b.buf = buf
+	}
+}
+
+func (b *StringBuilder) String() string {
+	if len(b.buf) == 0 {
+		return ""
+	}
+	if len(b.buf) == 1 {
+		return singleByteStrings[b.buf[0]]
+	}
+	return string(b.buf)
+}
+
+func (b *StringBuilder) Finish() string {
+	if len(b.buf) == 0 {
+		return ""
+	}
+	s := unsafe.String(unsafe.SliceData(b.buf), len(b.buf))
+	b.buf = nil
+	return s
+}
 
 func StringSliceCU(start, end int64, s string) string {
 	if start >= 0 && end >= 0 {
@@ -9362,16 +9703,410 @@ type ordTupleIINode struct {
 	leaf     bool
 }
 
+type ordIntOASlot struct {
+	key  int64
+	val  Value
+	used uint8 // 0 = empty, 1 = occupied
+}
+
+type ordIntOAMap struct {
+	slots      []ordIntOASlot
+	mask       uint64
+	shift      uint8
+	size       int
+	sortedOnce sync.Once
+	sortedIdx  []uint32
+}
+
+func newOrdIntOAMap(capPow2 int) *ordIntOAMap {
+	n := 16
+	for n < capPow2 {
+		n <<= 1
+	}
+	return &ordIntOAMap{
+		slots: make([]ordIntOASlot, n),
+		mask:  uint64(n - 1),
+		shift: uint8(64 - bits.TrailingZeros(uint(n))),
+	}
+}
+
+func (m *ordIntOAMap) clone() *ordIntOAMap {
+	cp := make([]ordIntOASlot, len(m.slots))
+	copy(cp, m.slots)
+	return &ordIntOAMap{
+		slots: cp,
+		mask:  m.mask,
+		shift: m.shift,
+		size:  m.size,
+	}
+}
+
+func (m *ordIntOAMap) rehash(newCap int) {
+	slots := make([]ordIntOASlot, newCap)
+	mask := uint64(newCap - 1)
+	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
+	for i := range m.slots {
+		s := &m.slots[i]
+		if s.used == 1 {
+			idx := (uint64(s.key) * 0x9e3779b97f4a7c15) >> shift
+			for slots[idx].used == 1 {
+				idx = (idx + 1) & mask
+			}
+			slots[idx] = *s
+		}
+	}
+	m.slots = slots
+	m.mask = mask
+	m.shift = shift
+	if m.sortedIdx != nil {
+		m.sortedIdx = nil
+		m.sortedOnce = sync.Once{}
+	}
+}
+
+func (m *ordIntOAMap) lookup(k int64) (Value, bool) {
+	slots := m.slots
+	mask := m.mask
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			return Value{}, false
+		}
+		if s.key == k {
+			return s.val, true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntOAMap) insert(k int64, v Value) bool {
+	if (m.size+1)*2 >= len(m.slots) {
+		m.rehash(len(m.slots) << 1)
+	}
+	slots := m.slots
+	mask := m.mask
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			s.key = k
+			s.val = v
+			s.used = 1
+			m.size++
+			if m.sortedIdx != nil {
+				m.sortedIdx = nil
+				m.sortedOnce = sync.Once{}
+			}
+			return true
+		}
+		if s.key == k {
+			s.val = v
+			return false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntOAMap) del(k int64) bool {
+	slots := m.slots
+	mask := m.mask
+	shift := m.shift
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			return false
+		}
+		if s.key == k {
+			// Knuth Algorithm R backward-shift deletion: zero tombstones,
+			// preserving linear-probing invariants and keeping steady-state
+			// delete+insert maps from ever rehashing or growing unboundedly.
+			hole := idx
+			next := (hole + 1) & mask
+			for slots[next].used == 1 {
+				home := (uint64(slots[next].key) * 0x9e3779b97f4a7c15) >> shift
+				if ((hole - home) & mask) < ((next - home) & mask) {
+					slots[hole] = slots[next]
+					hole = next
+				}
+				next = (next + 1) & mask
+			}
+			slots[hole] = ordIntOASlot{}
+			m.size--
+			if m.sortedIdx != nil {
+				m.sortedIdx = nil
+				m.sortedOnce = sync.Once{}
+			}
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntOAMap) ensureSorted() []uint32 {
+	m.sortedOnce.Do(func() {
+		idx := make([]uint32, 0, m.size)
+		slots := m.slots
+		for i := range slots {
+			if slots[i].used == 1 {
+				idx = append(idx, uint32(i))
+			}
+		}
+		slices.SortFunc(idx, func(a, b uint32) int {
+			ka, kb := slots[a].key, slots[b].key
+			if ka < kb {
+				return -1
+			}
+			if ka > kb {
+				return 1
+			}
+			return 0
+		})
+		m.sortedIdx = idx
+	})
+	return m.sortedIdx
+}
+
+type ordTupleIIOASlot struct {
+	k0      int64
+	k1      int64
+	origKey Value
+	val     Value
+	used    uint8 // 0 = empty, 1 = occupied
+}
+
+type ordTupleIIOAMap struct {
+	slots      []ordTupleIIOASlot
+	mask       uint64
+	shift      uint8
+	size       int
+	sortedOnce sync.Once
+	sortedIdx  []uint32
+}
+
+func newOrdTupleIIOAMap(capPow2 int) *ordTupleIIOAMap {
+	n := 16
+	for n < capPow2 {
+		n <<= 1
+	}
+	return &ordTupleIIOAMap{
+		slots: make([]ordTupleIIOASlot, n),
+		mask:  uint64(n - 1),
+		shift: uint8(64 - bits.TrailingZeros(uint(n))),
+	}
+}
+
+func (m *ordTupleIIOAMap) clone() *ordTupleIIOAMap {
+	cp := make([]ordTupleIIOASlot, len(m.slots))
+	copy(cp, m.slots)
+	return &ordTupleIIOAMap{
+		slots: cp,
+		mask:  m.mask,
+		shift: m.shift,
+		size:  m.size,
+	}
+}
+
+func ordTupleIIHash(k0, k1 int64) uint64 {
+	return (uint64(k0) * 0x9e3779b97f4a7c15) ^ (uint64(k1) * 0xbf58476d1ce4e5b9)
+}
+
+func (m *ordTupleIIOAMap) rehash(newCap int) {
+	slots := make([]ordTupleIIOASlot, newCap)
+	mask := uint64(newCap - 1)
+	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
+	for i := range m.slots {
+		s := &m.slots[i]
+		if s.used == 1 {
+			idx := ordTupleIIHash(s.k0, s.k1) >> shift
+			for slots[idx].used == 1 {
+				idx = (idx + 1) & mask
+			}
+			slots[idx] = *s
+		}
+	}
+	m.slots = slots
+	m.mask = mask
+	m.shift = shift
+	if m.sortedIdx != nil {
+		m.sortedIdx = nil
+		m.sortedOnce = sync.Once{}
+	}
+}
+
+func (m *ordTupleIIOAMap) lookup(k0, k1 int64) (Value, bool) {
+	slots := m.slots
+	mask := m.mask
+	idx := ordTupleIIHash(k0, k1) >> m.shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			return Value{}, false
+		}
+		if s.k0 == k0 && s.k1 == k1 {
+			return s.val, true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordTupleIIOAMap) insert(k0, k1 int64, origKey, v Value) bool {
+	if (m.size+1)*2 >= len(m.slots) {
+		m.rehash(len(m.slots) << 1)
+	}
+	slots := m.slots
+	mask := m.mask
+	idx := ordTupleIIHash(k0, k1) >> m.shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			s.k0 = k0
+			s.k1 = k1
+			s.origKey = origKey
+			s.val = v
+			s.used = 1
+			m.size++
+			if m.sortedIdx != nil {
+				m.sortedIdx = nil
+				m.sortedOnce = sync.Once{}
+			}
+			return true
+		}
+		if s.k0 == k0 && s.k1 == k1 {
+			if origKey.Type != 0 {
+				s.origKey = origKey
+			}
+			s.val = v
+			return false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordTupleIIOAMap) del(k0, k1 int64) bool {
+	slots := m.slots
+	mask := m.mask
+	shift := m.shift
+	idx := ordTupleIIHash(k0, k1) >> shift
+	for {
+		s := &slots[idx]
+		if s.used == 0 {
+			return false
+		}
+		if s.k0 == k0 && s.k1 == k1 {
+			hole := idx
+			next := (hole + 1) & mask
+			for slots[next].used == 1 {
+				home := ordTupleIIHash(slots[next].k0, slots[next].k1) >> shift
+				if ((hole - home) & mask) < ((next - home) & mask) {
+					slots[hole] = slots[next]
+					hole = next
+				}
+				next = (next + 1) & mask
+			}
+			slots[hole] = ordTupleIIOASlot{}
+			m.size--
+			if m.sortedIdx != nil {
+				m.sortedIdx = nil
+				m.sortedOnce = sync.Once{}
+			}
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordTupleIIOAMap) ensureSorted() []uint32 {
+	m.sortedOnce.Do(func() {
+		idx := make([]uint32, 0, m.size)
+		slots := m.slots
+		for i := range slots {
+			if slots[i].used == 1 {
+				idx = append(idx, uint32(i))
+			}
+		}
+		slices.SortFunc(idx, func(a, b uint32) int {
+			sa, sb := &slots[a], &slots[b]
+			if sa.k0 < sb.k0 {
+				return -1
+			}
+			if sa.k0 > sb.k0 {
+				return 1
+			}
+			if sa.k1 < sb.k1 {
+				return -1
+			}
+			if sa.k1 > sb.k1 {
+				return 1
+			}
+			return 0
+		})
+		m.sortedIdx = idx
+	})
+	return m.sortedIdx
+}
+
 type OrdMap struct {
 	intRoot     *ordIntNode
 	valRoot     *ordValNode
 	tupleIIRoot *ordTupleIINode
 	intFlat     *ordIntFlat
+	intOA       *ordIntOAMap
+	tupleIIOA   *ordTupleIIOAMap
 	strOA       *ordStrOAMap
 	tupleIS     *ordTupleISOAMap
+	boxTupleII  func(int64, int64) Value
 	tx          uint64
 	size        int
 	setOnly     bool
+	orderedUsed bool
+}
+
+func (m *OrdMap) promoteIntOAToBTree() {
+	if m.intOA == nil {
+		return
+	}
+	idx := m.intOA.ensureSorted()
+	slots := m.intOA.slots
+	var root *ordIntNode
+	sz := 0
+	for _, si := range idx {
+		s := &slots[si]
+		root, sz = ordIntRootInsert(root, sz, s.key, s.val, m.tx)
+	}
+	m.intRoot = root
+	m.size = sz
+	m.intOA = nil
+	m.orderedUsed = true
+}
+
+func (m *OrdMap) promoteTupleIIOAToBTree() {
+	if m.tupleIIOA == nil {
+		return
+	}
+	idx := m.tupleIIOA.ensureSorted()
+	slots := m.tupleIIOA.slots
+	var root *ordTupleIINode
+	sz := 0
+	for _, si := range idx {
+		s := &slots[si]
+		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{s.k0, s.k1}, s.origKey, s.val, m.tx)
+	}
+	m.tupleIIRoot = root
+	m.size = sz
+	m.tupleIIOA = nil
+	m.orderedUsed = true
+}
+
+func ordTupleIIKeyVal(orig Value, k ordTupleIIKey, box func(int64, int64) Value) Value {
+	if orig.Type != 0 {
+		return orig
+	}
+	if box != nil {
+		return box(k.k0, k.k1)
+	}
+	return orig
 }
 
 // OrdMapEnterOwned starts a linear owned mutation session on a fresh OrdMap
@@ -9386,6 +10121,12 @@ func OrdMapEnterOwned(m Value) Value {
 	}
 	cp := *om
 	cp.tx = tx
+	if cp.intOA != nil {
+		cp.intOA = cp.intOA.clone()
+	}
+	if cp.tupleIIOA != nil {
+		cp.tupleIIOA = cp.tupleIIOA.clone()
+	}
 	if cp.strOA != nil {
 		cp.strOA = cp.strOA.clone()
 	}
@@ -9958,7 +10699,9 @@ func (n *ordTupleIINode) insert(k ordTupleIIKey, origKey, v Value, tx uint64) (*
 	i, found := n.find(k)
 	nn := n.writable(tx)
 	if found {
-		nn.origKeys[i] = origKey
+		if origKey.Type != 0 {
+			nn.origKeys[i] = origKey
+		}
 		nn.vals[i] = v
 		return nn, ordTupleIIKey{}, Value{}, Value{}, nil, true
 	}
@@ -10227,59 +10970,59 @@ func (n *ordTupleIINode) foldlInt(acc int64, f func(int64, Value) int64) int64 {
 	return n.children[n.n].foldlInt(acc, f)
 }
 
-func (n *ordTupleIINode) foldlKeysInt(acc int64, f func(int64, Value) int64) int64 {
+func (n *ordTupleIINode) foldlKeysInt(acc int64, box func(int64, int64) Value, f func(int64, Value) int64) int64 {
 	if n.leaf {
 		for i := 0; i < int(n.n); i++ {
-			acc = f(acc, n.origKeys[i])
+			acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box))
 		}
 		return acc
 	}
 	for i := 0; i < int(n.n); i++ {
-		acc = n.children[i].foldlKeysInt(acc, f)
-		acc = f(acc, n.origKeys[i])
+		acc = n.children[i].foldlKeysInt(acc, box, f)
+		acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box))
 	}
-	return n.children[n.n].foldlKeysInt(acc, f)
+	return n.children[n.n].foldlKeysInt(acc, box, f)
 }
 
-func (n *ordTupleIINode) foldlWithKeyInt(acc int64, f func(Value, int64, Value) int64) int64 {
+func (n *ordTupleIINode) foldlWithKeyInt(acc int64, box func(int64, int64) Value, f func(Value, int64, Value) int64) int64 {
 	if n.leaf {
 		for i := 0; i < int(n.n); i++ {
-			acc = f(n.origKeys[i], acc, n.vals[i])
+			acc = f(ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), acc, n.vals[i])
 		}
 		return acc
 	}
 	for i := 0; i < int(n.n); i++ {
-		acc = n.children[i].foldlWithKeyInt(acc, f)
-		acc = f(n.origKeys[i], acc, n.vals[i])
+		acc = n.children[i].foldlWithKeyInt(acc, box, f)
+		acc = f(ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), acc, n.vals[i])
 	}
-	return n.children[n.n].foldlWithKeyInt(acc, f)
+	return n.children[n.n].foldlWithKeyInt(acc, box, f)
 }
 
-func (n *ordTupleIINode) foldlWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+func (n *ordTupleIINode) foldlWithKey(acc Value, box func(int64, int64) Value, f func(Value, Value, Value) Value) Value {
 	if n.leaf {
 		for i := 0; i < int(n.n); i++ {
-			acc = f(acc, n.origKeys[i], n.vals[i])
+			acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), n.vals[i])
 		}
 		return acc
 	}
 	for i := 0; i < int(n.n); i++ {
-		acc = n.children[i].foldlWithKey(acc, f)
-		acc = f(acc, n.origKeys[i], n.vals[i])
+		acc = n.children[i].foldlWithKey(acc, box, f)
+		acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), n.vals[i])
 	}
-	return n.children[n.n].foldlWithKey(acc, f)
+	return n.children[n.n].foldlWithKey(acc, box, f)
 }
 
-func (n *ordTupleIINode) foldrWithKey(acc Value, f func(Value, Value, Value) Value) Value {
+func (n *ordTupleIINode) foldrWithKey(acc Value, box func(int64, int64) Value, f func(Value, Value, Value) Value) Value {
 	if n.leaf {
 		for i := int(n.n) - 1; i >= 0; i-- {
-			acc = f(acc, n.origKeys[i], n.vals[i])
+			acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), n.vals[i])
 		}
 		return acc
 	}
-	acc = n.children[n.n].foldrWithKey(acc, f)
+	acc = n.children[n.n].foldrWithKey(acc, box, f)
 	for i := int(n.n) - 1; i >= 0; i-- {
-		acc = f(acc, n.origKeys[i], n.vals[i])
-		acc = n.children[i].foldrWithKey(acc, f)
+		acc = f(acc, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), n.vals[i])
+		acc = n.children[i].foldrWithKey(acc, box, f)
 	}
 	return acc
 }
@@ -10302,22 +11045,22 @@ func (n *ordTupleIINode) mapValues(f func(Value) Value) *ordTupleIINode {
 	return nn
 }
 
-func collectOrdTupleIIItems(n *ordTupleIINode, items *[]OrdMapItem) {
+func collectOrdTupleIIItems(n *ordTupleIINode, box func(int64, int64) Value, items *[]OrdMapItem) {
 	if n == nil {
 		return
 	}
 	cnt := int(n.n)
 	if n.leaf {
 		for i := 0; i < cnt; i++ {
-			*items = append(*items, OrdMapItem{Key: n.origKeys[i], Val: n.vals[i]})
+			*items = append(*items, OrdMapItem{Key: ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), Val: n.vals[i]})
 		}
 		return
 	}
 	for i := 0; i < cnt; i++ {
-		collectOrdTupleIIItems(n.children[i], items)
-		*items = append(*items, OrdMapItem{Key: n.origKeys[i], Val: n.vals[i]})
+		collectOrdTupleIIItems(n.children[i], box, items)
+		*items = append(*items, OrdMapItem{Key: ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box), Val: n.vals[i]})
 	}
-	collectOrdTupleIIItems(n.children[cnt], items)
+	collectOrdTupleIIItems(n.children[cnt], box, items)
 }
 
 func collectOrdTupleIIValues(n *ordTupleIINode, out *[]Value) {
@@ -10336,20 +11079,22 @@ func collectOrdTupleIIValues(n *ordTupleIINode, out *[]Value) {
 	collectOrdTupleIIValues(n.children[cnt], out)
 }
 
-func collectOrdTupleIIKeys(n *ordTupleIINode, out *[]Value) {
+func collectOrdTupleIIKeys(n *ordTupleIINode, box func(int64, int64) Value, out *[]Value) {
 	if n == nil {
 		return
 	}
 	cnt := int(n.n)
 	if n.leaf {
-		*out = append(*out, n.origKeys[:cnt]...)
+		for i := 0; i < cnt; i++ {
+			*out = append(*out, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box))
+		}
 		return
 	}
 	for i := 0; i < cnt; i++ {
-		collectOrdTupleIIKeys(n.children[i], out)
-		*out = append(*out, n.origKeys[i])
+		collectOrdTupleIIKeys(n.children[i], box, out)
+		*out = append(*out, ordTupleIIKeyVal(n.origKeys[i], n.keys[i], box))
 	}
-	collectOrdTupleIIKeys(n.children[cnt], out)
+	collectOrdTupleIIKeys(n.children[cnt], box, out)
 }
 
 // --- ordValNode methods ---
@@ -11097,6 +11842,9 @@ func ordValRootDeleteStr(root *ordValNode, size int, k string, tx uint64) (*ordV
 
 func OrdMapLookupInt(k int64, m Value) (Value, bool) {
 	om := AsOrdMap(m)
+	if om.intOA != nil {
+		return om.intOA.lookup(k)
+	}
 	if om.intFlat != nil {
 		return om.intFlat.lookup(k, om.size)
 	}
@@ -11135,13 +11883,36 @@ func OrdMapDenseSlice(m Value) ([]Value, int64) {
 func OrdMapInsertInt(k int64, v Value, m Value) Value {
 	om := AsOrdMap(m)
 	if om.tx != 0 {
+		if om.intOA != nil {
+			if om.intOA.insert(k, v) {
+				om.size++
+			}
+			om.setOnly = false
+			return m
+		}
 		if om.size == 0 {
+			if !om.orderedUsed {
+				oa := newOrdIntOAMap(16)
+				oa.insert(k, v)
+				om.intOA = oa
+				om.intRoot = nil
+				om.valRoot = nil
+				om.tupleIIRoot = nil
+				om.tupleIIOA = nil
+				om.intFlat = nil
+				om.strOA = nil
+				om.tupleIS = nil
+				om.size = 1
+				om.setOnly = false
+				return m
+			}
 			root := &ordIntNode{n: 1, leaf: true, owner: om.tx}
 			root.keys[0] = k
 			root.vals[0] = v
 			om.intRoot = root
 			om.valRoot = nil
 			om.tupleIIRoot = nil
+			om.tupleIIOA = nil
 			om.intFlat = nil
 			om.strOA = nil
 			om.tupleIS = nil
@@ -11163,6 +11934,16 @@ func OrdMapInsertInt(k int64, v Value, m Value) Value {
 		}
 		if om.valRoot != nil {
 			if om.size == 1 && om.valRoot.leaf {
+				if !om.orderedUsed {
+					oa := newOrdIntOAMap(16)
+					oa.insert(om.valRoot.items[0].Key.IntVal, om.valRoot.items[0].Val)
+					oa.insert(k, v)
+					om.intOA = oa
+					om.valRoot = nil
+					om.size = oa.size
+					om.setOnly = false
+					return m
+				}
 				root := &ordIntNode{n: 1, leaf: true, owner: om.tx}
 				root.keys[0] = om.valRoot.items[0].Key.IntVal
 				root.vals[0] = om.valRoot.items[0].Val
@@ -11184,6 +11965,11 @@ func OrdMapInsertInt(k int64, v Value, m Value) Value {
 		root.keys[0] = k
 		root.vals[0] = v
 		return OrdMapVal(&OrdMap{intRoot: root, size: 1})
+	}
+	if om.intOA != nil {
+		root := om.materializeIntRoot(0)
+		nr, ns := ordIntRootInsert(root, om.size, k, v, 0)
+		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
 	if om.intRoot != nil {
 		nr, ns := ordIntRootInsert(om.intRoot, om.size, k, v, 0)
@@ -11217,6 +12003,12 @@ func OrdMapDeleteInt(k int64, m Value) Value {
 		return m
 	}
 	if om.tx != 0 {
+		if om.intOA != nil {
+			if om.intOA.del(k) {
+				om.size--
+			}
+			return m
+		}
 		if om.intRoot != nil {
 			nr, ns, del := ordIntRootDelete(om.intRoot, om.size, k, om.tx)
 			if del {
@@ -11248,6 +12040,17 @@ func OrdMapDeleteInt(k int64, m Value) Value {
 			return m
 		}
 		return m
+	}
+	if om.intOA != nil {
+		if _, ok := om.intOA.lookup(k); !ok {
+			return m
+		}
+		root := om.materializeIntRoot(0)
+		nr, ns, del := ordIntRootDelete(root, om.size, k, 0)
+		if !del {
+			return m
+		}
+		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
 	if om.intRoot != nil {
 		nr, ns, del := ordIntRootDelete(om.intRoot, om.size, k, 0)
@@ -11348,6 +12151,13 @@ func OrdMapBeginInt(m Value) OrdMapIntTx {
 				}
 				ok = true
 			}
+		} else if om.intOA != nil {
+			for i := range om.intOA.slots {
+				if om.intOA.slots[i].used == 1 {
+					k, v, ok = om.intOA.slots[i].key, om.intOA.slots[i].val, true
+					break
+				}
+			}
 		} else if om.intRoot != nil && om.intRoot.leaf {
 			k, v, ok = om.intRoot.keys[0], om.intRoot.vals[0], true
 		} else if om.valRoot != nil && om.valRoot.leaf && om.valRoot.items[0].Key.Type == TypeInt {
@@ -11397,6 +12207,15 @@ func OrdMapBeginInt(m Value) OrdMapIntTx {
 				size:    om.size,
 			}
 		}
+		tx := nextOrdMapTx()
+		return OrdMapIntTx{
+			mode:    ordIntTxTree,
+			intRoot: om.materializeIntRoot(tx),
+			size:    om.size,
+			tx:      tx,
+		}
+	}
+	if om.intOA != nil {
 		tx := nextOrdMapTx()
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
@@ -11857,6 +12676,8 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 			om.valRoot = nil
 			om.tupleIIRoot = nil
 			om.intFlat = nil
+			om.intOA = nil
+			om.tupleIIOA = nil
 			om.tupleIS = nil
 			om.size = oa.size
 			om.setOnly = false
@@ -12498,6 +13319,9 @@ func OrdMapLookupTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 	if om.size == 0 {
 		return Value{}, false
 	}
+	if om.tupleIIOA != nil {
+		return om.tupleIIOA.lookup(k0, k1)
+	}
 	if om.tupleIIRoot != nil {
 		return om.tupleIIRoot.lookup(ordTupleIIKey{k0, k1})
 	}
@@ -12535,11 +13359,40 @@ func OrdMapMemberTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 	return ok
 }
 
-func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Value) (int64, int64)) Value {
+func ordMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, boxKey func(int64, int64) Value, extract func(Value) (int64, int64)) Value {
 	om := AsOrdMap(m)
 	k := ordTupleIIKey{k0, k1}
+	box := boxKey
+	if box == nil {
+		box = om.boxTupleII
+	}
 	if om.tx != 0 {
+		if box != nil {
+			om.boxTupleII = box
+		}
+		if om.tupleIIOA != nil {
+			if om.tupleIIOA.insert(k0, k1, keyVal, v) {
+				om.size++
+			}
+			om.setOnly = false
+			return m
+		}
 		if om.size == 0 {
+			if !om.orderedUsed {
+				oa := newOrdTupleIIOAMap(16)
+				oa.insert(k0, k1, keyVal, v)
+				om.tupleIIOA = oa
+				om.tupleIIRoot = nil
+				om.intRoot = nil
+				om.valRoot = nil
+				om.intFlat = nil
+				om.intOA = nil
+				om.strOA = nil
+				om.tupleIS = nil
+				om.size = 1
+				om.setOnly = false
+				return m
+			}
 			root := &ordTupleIINode{n: 1, leaf: true, owner: om.tx}
 			root.keys[0] = k
 			root.origKeys[0] = keyVal
@@ -12548,6 +13401,7 @@ func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Valu
 			om.intRoot = nil
 			om.valRoot = nil
 			om.intFlat = nil
+			om.intOA = nil
 			om.strOA = nil
 			om.tupleIS = nil
 			om.size = 1
@@ -12571,6 +13425,8 @@ func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Valu
 		om.intRoot = nil
 		om.valRoot = nil
 		om.intFlat = nil
+		om.intOA = nil
+		om.tupleIIOA = nil
 		om.strOA = nil
 		om.tupleIS = nil
 		om.size = sz
@@ -12582,11 +13438,11 @@ func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Valu
 		root.keys[0] = k
 		root.origKeys[0] = keyVal
 		root.vals[0] = v
-		return OrdMapVal(&OrdMap{tupleIIRoot: root, size: 1})
+		return OrdMapVal(&OrdMap{tupleIIRoot: root, boxTupleII: box, size: 1})
 	}
 	if om.tupleIIRoot != nil {
 		nr, ns := ordTupleIIRootInsert(om.tupleIIRoot, om.size, k, keyVal, v, 0)
-		return OrdMapVal(&OrdMap{tupleIIRoot: nr, size: ns})
+		return OrdMapVal(&OrdMap{tupleIIRoot: nr, boxTupleII: box, size: ns})
 	}
 	items := collectOrdMapItems(om)
 	var root *ordTupleIINode
@@ -12597,7 +13453,15 @@ func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Valu
 		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{a0, a1}, it.Key, it.Val, tx)
 	}
 	root, sz = ordTupleIIRootInsert(root, sz, k, keyVal, v, tx)
-	return OrdMapVal(&OrdMap{tupleIIRoot: root, size: sz})
+	return OrdMapVal(&OrdMap{tupleIIRoot: root, boxTupleII: box, size: sz})
+}
+
+func OrdMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, extract func(Value) (int64, int64)) Value {
+	return ordMapInsertTupleIntInt(k0, k1, keyVal, v, m, nil, extract)
+}
+
+func OrdMapInsertTupleIntIntLazy(k0, k1 int64, v, m Value, boxKey func(int64, int64) Value, extract func(Value) (int64, int64)) Value {
+	return ordMapInsertTupleIntInt(k0, k1, Value{}, v, m, boxKey, extract)
 }
 
 func OrdMapDeleteTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, int64)) Value {
@@ -12607,6 +13471,12 @@ func OrdMapDeleteTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 	}
 	k := ordTupleIIKey{k0, k1}
 	if om.tx != 0 {
+		if om.tupleIIOA != nil {
+			if om.tupleIIOA.del(k0, k1) {
+				om.size--
+			}
+			return m
+		}
 		if om.tupleIIRoot != nil {
 			nr, ns, del := ordTupleIIRootDelete(om.tupleIIRoot, om.size, k, om.tx)
 			if del {
@@ -12632,6 +13502,8 @@ func OrdMapDeleteTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 		om.intRoot = nil
 		om.valRoot = nil
 		om.intFlat = nil
+		om.intOA = nil
+		om.tupleIIOA = nil
 		om.strOA = nil
 		om.tupleIS = nil
 		om.size = sz
@@ -12643,7 +13515,7 @@ func OrdMapDeleteTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 		if !del {
 			return m
 		}
-		return OrdMapVal(&OrdMap{tupleIIRoot: nr, size: ns})
+		return OrdMapVal(&OrdMap{tupleIIRoot: nr, boxTupleII: om.boxTupleII, size: ns})
 	}
 	if _, ok := OrdMapLookupTupleIntInt(k0, k1, m, extract); !ok {
 		return m
@@ -12659,7 +13531,7 @@ func OrdMapDeleteTupleIntInt(k0, k1 int64, m Value, extract func(Value) (int64, 
 		}
 		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{a0, a1}, it.Key, it.Val, tx)
 	}
-	return OrdMapVal(&OrdMap{tupleIIRoot: root, size: sz})
+	return OrdMapVal(&OrdMap{tupleIIRoot: root, boxTupleII: om.boxTupleII, size: sz})
 }
 
 func OrdMapAlterTupleIntInt(k0, k1 int64, keyVal, m Value, extract func(Value) (int64, int64), f func(Value, bool) (Value, bool)) Value {
@@ -12675,9 +13547,10 @@ func OrdMapAlterTupleIntInt(k0, k1 int64, keyVal, m Value, extract func(Value) (
 }
 
 type OrdMapTupleIntIntTx struct {
-	root *ordTupleIINode
-	size int
-	tx   uint64
+	root       *ordTupleIINode
+	boxTupleII func(int64, int64) Value
+	size       int
+	tx         uint64
 }
 
 func OrdMapBeginTupleIntInt(m Value, extract func(Value) (int64, int64)) OrdMapTupleIntIntTx {
@@ -12687,7 +13560,7 @@ func OrdMapBeginTupleIntInt(m Value, extract func(Value) (int64, int64)) OrdMapT
 		return OrdMapTupleIntIntTx{tx: tx}
 	}
 	if om.tupleIIRoot != nil {
-		return OrdMapTupleIntIntTx{root: om.tupleIIRoot, size: om.size, tx: tx}
+		return OrdMapTupleIntIntTx{root: om.tupleIIRoot, boxTupleII: om.boxTupleII, size: om.size, tx: tx}
 	}
 	items := collectOrdMapItems(om)
 	var root *ordTupleIINode
@@ -12696,7 +13569,7 @@ func OrdMapBeginTupleIntInt(m Value, extract func(Value) (int64, int64)) OrdMapT
 		a0, a1 := extract(it.Key)
 		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{a0, a1}, it.Key, it.Val, tx)
 	}
-	return OrdMapTupleIntIntTx{root: root, size: sz, tx: tx}
+	return OrdMapTupleIntIntTx{root: root, boxTupleII: om.boxTupleII, size: sz, tx: tx}
 }
 
 func (b *OrdMapTupleIntIntTx) Lookup(k0, k1 int64) (Value, bool) {
@@ -12751,7 +13624,7 @@ func (b *OrdMapTupleIntIntTx) Finish() Value {
 	if b.size == 0 {
 		return OrdMapEmptyVal
 	}
-	return OrdMapVal(&OrdMap{tupleIIRoot: b.root, size: b.size})
+	return OrdMapVal(&OrdMap{tupleIIRoot: b.root, boxTupleII: b.boxTupleII, size: b.size})
 }
 
 // --- Public Float64-keyed OrdMap API ---
@@ -12771,6 +13644,8 @@ func OrdMapInsertNum(k float64, v Value, m Value) Value {
 		om.intRoot = nil
 		om.tupleIIRoot = nil
 		om.intFlat = nil
+		om.intOA = nil
+		om.tupleIIOA = nil
 		om.strOA = nil
 		om.tupleIS = nil
 		om.setOnly = false
@@ -12809,6 +13684,42 @@ func (m *OrdMap) LookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
 	if m.valRoot != nil {
 		return m.valRoot.lookupCmp(k, cmp)
 	}
+	if m.intOA != nil {
+		idx := m.intOA.ensureSorted()
+		slots := m.intOA.slots
+		lo, hi := 0, len(idx)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			s := &slots[idx[mid]]
+			c := cmp(k, Int(s.key))
+			if c > 0 {
+				lo = mid + 1
+			} else if c < 0 {
+				hi = mid
+			} else {
+				return s.val, true
+			}
+		}
+		return Value{}, false
+	}
+	if m.tupleIIOA != nil {
+		idx := m.tupleIIOA.ensureSorted()
+		slots := m.tupleIIOA.slots
+		lo, hi := 0, len(idx)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			s := &slots[idx[mid]]
+			c := cmp(k, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII))
+			if c > 0 {
+				lo = mid + 1
+			} else if c < 0 {
+				hi = mid
+			} else {
+				return s.val, true
+			}
+		}
+		return Value{}, false
+	}
 	if m.strOA != nil {
 		idx := m.strOA.ensureSorted()
 		entries := m.strOA.entries
@@ -12833,7 +13744,7 @@ func (m *OrdMap) LookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
 			lo, hi := 0, int(cur.n)
 			for lo < hi {
 				mid := int(uint(lo+hi) >> 1)
-				c := cmp(k, cur.origKeys[mid])
+				c := cmp(k, ordTupleIIKeyVal(cur.origKeys[mid], cur.keys[mid], m.boxTupleII))
 				if c > 0 {
 					lo = mid + 1
 				} else if c < 0 {
@@ -12915,6 +13826,8 @@ func (m *OrdMap) InsertCmp(k, v Value, cmp func(Value, Value) int) *OrdMap {
 		m.intRoot = nil
 		m.tupleIIRoot = nil
 		m.intFlat = nil
+		m.intOA = nil
+		m.tupleIIOA = nil
 		m.strOA = nil
 		m.tupleIS = nil
 		m.setOnly = false
@@ -12942,6 +13855,8 @@ func (m *OrdMap) DeleteCmp(k Value, cmp func(Value, Value) int) *OrdMap {
 			m.intRoot = nil
 			m.tupleIIRoot = nil
 			m.intFlat = nil
+			m.intOA = nil
+			m.tupleIIOA = nil
 			m.strOA = nil
 			m.tupleIS = nil
 			m.setOnly = false
@@ -13073,6 +13988,23 @@ func (m *OrdMap) FoldlWithKey(z Value, f func(Value, Value, Value) Value) Value 
 		}
 		return acc
 	}
+	if m.intOA != nil {
+		acc := z
+		slots := m.intOA.slots
+		for _, si := range m.intOA.ensureSorted() {
+			acc = f(acc, Int(slots[si].key), slots[si].val)
+		}
+		return acc
+	}
+	if m.tupleIIOA != nil {
+		acc := z
+		slots := m.tupleIIOA.slots
+		for _, si := range m.tupleIIOA.ensureSorted() {
+			s := &slots[si]
+			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), s.val)
+		}
+		return acc
+	}
 	if m.strOA != nil {
 		acc := z
 		entries := m.strOA.entries
@@ -13089,7 +14021,7 @@ func (m *OrdMap) FoldlWithKey(z Value, f func(Value, Value, Value) Value) Value 
 		return acc
 	}
 	if m.tupleIIRoot != nil {
-		return m.tupleIIRoot.foldlWithKey(z, f)
+		return m.tupleIIRoot.foldlWithKey(z, m.boxTupleII, f)
 	}
 	if m.intRoot != nil {
 		return m.intRoot.foldlWithKey(z, f)
@@ -13126,6 +14058,26 @@ func (m *OrdMap) FoldrWithKey(z Value, f func(Value, Value, Value) Value) Value 
 		}
 		return acc
 	}
+	if m.intOA != nil {
+		idx := m.intOA.ensureSorted()
+		slots := m.intOA.slots
+		acc := z
+		for i := len(idx) - 1; i >= 0; i-- {
+			s := &slots[idx[i]]
+			acc = f(acc, Int(s.key), s.val)
+		}
+		return acc
+	}
+	if m.tupleIIOA != nil {
+		idx := m.tupleIIOA.ensureSorted()
+		slots := m.tupleIIOA.slots
+		acc := z
+		for i := len(idx) - 1; i >= 0; i-- {
+			s := &slots[idx[i]]
+			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), s.val)
+		}
+		return acc
+	}
 	if m.strOA != nil {
 		idx := m.strOA.ensureSorted()
 		entries := m.strOA.entries
@@ -13146,7 +14098,7 @@ func (m *OrdMap) FoldrWithKey(z Value, f func(Value, Value, Value) Value) Value 
 		return acc
 	}
 	if m.tupleIIRoot != nil {
-		return m.tupleIIRoot.foldrWithKey(z, f)
+		return m.tupleIIRoot.foldrWithKey(z, m.boxTupleII, f)
 	}
 	if m.intRoot != nil {
 		return m.intRoot.foldrWithKey(z, f)
@@ -13222,6 +14174,26 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 		if m.size == 0 {
 			return m
 		}
+		if m.intOA != nil {
+			slots := m.intOA.slots
+			for i := range slots {
+				if slots[i].used == 1 {
+					slots[i].val = f(slots[i].val)
+				}
+			}
+			m.setOnly = false
+			return m
+		}
+		if m.tupleIIOA != nil {
+			slots := m.tupleIIOA.slots
+			for i := range slots {
+				if slots[i].used == 1 {
+					slots[i].val = f(slots[i].val)
+				}
+			}
+			m.setOnly = false
+			return m
+		}
 		if m.intRoot != nil {
 			m.intRoot = m.intRoot.mapValuesTx(f, m.tx)
 			m.setOnly = false
@@ -13288,6 +14260,24 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 		}
 		return ordIntFlatFromSorted(ks, nvs)
 	}
+	if m.intOA != nil {
+		oa := m.intOA.clone()
+		for i := range oa.slots {
+			if oa.slots[i].used == 1 {
+				oa.slots[i].val = f(oa.slots[i].val)
+			}
+		}
+		return &OrdMap{intOA: oa, size: m.size}
+	}
+	if m.tupleIIOA != nil {
+		oa := m.tupleIIOA.clone()
+		for i := range oa.slots {
+			if oa.slots[i].used == 1 {
+				oa.slots[i].val = f(oa.slots[i].val)
+			}
+		}
+		return &OrdMap{tupleIIOA: oa, boxTupleII: m.boxTupleII, size: m.size}
+	}
 	if m.strOA != nil {
 		oa := m.strOA.clone()
 		for i := range oa.entries {
@@ -13307,12 +14297,21 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 		return &OrdMap{tupleIS: oa, size: m.size}
 	}
 	if m.tupleIIRoot != nil {
-		return &OrdMap{tupleIIRoot: m.tupleIIRoot.mapValues(f), size: m.size}
+		return &OrdMap{tupleIIRoot: m.tupleIIRoot.mapValues(f), boxTupleII: m.boxTupleII, size: m.size}
 	}
 	if m.intRoot != nil {
 		return &OrdMap{intRoot: m.intRoot.mapValues(f), size: m.size}
 	}
 	return &OrdMap{valRoot: m.valRoot.mapValues(f), size: m.size}
+}
+
+func OrdMapMapValues(f func(Value) Value, m Value) Value {
+	om := AsOrdMap(m)
+	res := om.MapValues(f)
+	if res == om && m.Type == TypeOrdMap {
+		return m
+	}
+	return OrdMapVal(res)
 }
 
 // ---- Linear O(N) OrdMap collectors, bottom-up B-tree bulk loaders, and O(N+M) merges ----
@@ -13385,6 +14384,21 @@ func collectOrdMapItemsInto(m *OrdMap, out []OrdMapItem) []OrdMapItem {
 		}
 		return out
 	}
+	if m.intOA != nil {
+		slots := m.intOA.slots
+		for _, si := range m.intOA.ensureSorted() {
+			out = append(out, OrdMapItem{Key: Int(slots[si].key), Val: slots[si].val})
+		}
+		return out
+	}
+	if m.tupleIIOA != nil {
+		slots := m.tupleIIOA.slots
+		for _, si := range m.tupleIIOA.ensureSorted() {
+			s := &slots[si]
+			out = append(out, OrdMapItem{Key: ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), Val: s.val})
+		}
+		return out
+	}
 	if m.strOA != nil {
 		entries := m.strOA.entries
 		for _, ei := range m.strOA.ensureSorted() {
@@ -13399,7 +14413,7 @@ func collectOrdMapItemsInto(m *OrdMap, out []OrdMapItem) []OrdMapItem {
 		return out
 	}
 	if m.tupleIIRoot != nil {
-		collectOrdTupleIIItems(m.tupleIIRoot, &out)
+		collectOrdTupleIIItems(m.tupleIIRoot, m.boxTupleII, &out)
 		return out
 	}
 	if m.valRoot != nil {
@@ -13541,6 +14555,30 @@ func OrdMapEqInt(eqV, m1Val, m2Val Value) bool {
 	if a.size == 0 {
 		return true
 	}
+	if a.intOA != nil {
+		slots := a.intOA.slots
+		for i := range slots {
+			if slots[i].used == 1 {
+				bv, ok := OrdMapLookupInt(slots[i].key, m2Val)
+				if !ok || !ordMapEqValue(eqV, slots[i].val, bv) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if b.intOA != nil {
+		slots := b.intOA.slots
+		for i := range slots {
+			if slots[i].used == 1 {
+				av, ok := OrdMapLookupInt(slots[i].key, m1Val)
+				if !ok || !ordMapEqValue(eqV, av, slots[i].val) {
+					return false
+				}
+			}
+		}
+		return true
+	}
 	var ia, ib []OrdMapItem
 	if a.size <= 16 {
 		var bufA, bufB [16]OrdMapItem
@@ -13601,6 +14639,13 @@ func collectOrdMapIntKeys(m *OrdMap) []int64 {
 		return ks
 	}
 	ks := make([]int64, 0, m.size)
+	if m.intOA != nil {
+		slots := m.intOA.slots
+		for _, si := range m.intOA.ensureSorted() {
+			ks = append(ks, slots[si].key)
+		}
+		return ks
+	}
 	if m.intRoot != nil {
 		collectOrdIntKeys(m.intRoot, &ks)
 		return ks
@@ -13639,6 +14684,14 @@ func collectOrdMapInts(m *OrdMap) ([]int64, []Value) {
 	}
 	ks := make([]int64, 0, m.size)
 	vs := make([]Value, 0, m.size)
+	if m.intOA != nil {
+		slots := m.intOA.slots
+		for _, si := range m.intOA.ensureSorted() {
+			ks = append(ks, slots[si].key)
+			vs = append(vs, slots[si].val)
+		}
+		return ks, vs
+	}
 	if m.intRoot != nil {
 		collectOrdInt(m.intRoot, &ks, &vs)
 		return ks, vs
@@ -13847,9 +14900,84 @@ func OrdMapMemberInt(k int64, m Value) bool {
 	return ok
 }
 
+func (m *ordStrOAMap) lookupKey(k string) (string, bool) {
+	entries := m.entries
+	if m.slots == nil {
+		for i := range entries {
+			if entries[i].hash != 0 && entries[i].key == k {
+				return entries[i].key, true
+			}
+		}
+		return "", false
+	}
+	h := ordStrHash32(k)
+	htag := uint64(h) << 32
+	slots := m.slots
+	mask := m.mask
+	idx := h & mask
+	for {
+		sl := slots[idx]
+		if sl == 0 {
+			return "", false
+		}
+		if (sl & 0xffffffff00000000) == htag {
+			e := &entries[uint32(sl)-1]
+			if e.key == k {
+				return e.key, true
+			}
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
 func OrdMapMemberStr(k string, m Value) bool {
 	_, ok := OrdMapLookupStr(k, m)
 	return ok
+}
+
+func OrdMapMemberStr2Key(a, b string, m Value) (string, bool) {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return "", false
+	}
+	n := len(a) + len(b)
+	if n <= 64 && om.strOA != nil {
+		var buf [64]byte
+		p := copy(buf[:], a)
+		copy(buf[p:], b)
+		if n == 0 {
+			return om.strOA.lookupKey("")
+		}
+		return om.strOA.lookupKey(unsafe.String(&buf[0], n))
+	}
+	s := ConcatString(a, b)
+	if OrdMapMemberStr(s, m) {
+		return s, true
+	}
+	return "", false
+}
+
+func OrdMapMemberStr3Key(a, b, c string, m Value) (string, bool) {
+	om := AsOrdMap(m)
+	if om.size == 0 {
+		return "", false
+	}
+	n := len(a) + len(b) + len(c)
+	if n <= 64 && om.strOA != nil {
+		var buf [64]byte
+		p := copy(buf[:], a)
+		p += copy(buf[p:], b)
+		copy(buf[p:], c)
+		if n == 0 {
+			return om.strOA.lookupKey("")
+		}
+		return om.strOA.lookupKey(unsafe.String(&buf[0], n))
+	}
+	s := ConcatString3(a, b, c)
+	if OrdMapMemberStr(s, m) {
+		return s, true
+	}
+	return "", false
 }
 
 func OrdMapMemberNum(k float64, m Value) bool {
@@ -14689,7 +15817,7 @@ func OrdMapFilterWithKey(m Value, pred func(Value, Value) bool) Value {
 			size:    len(fh),
 		})
 	}
-	if om.intFlat != nil || om.intRoot != nil {
+	if om.intFlat != nil || om.intRoot != nil || om.intOA != nil {
 		ks, vs := collectOrdMapInts(om)
 		rk := make([]int64, 0, len(ks))
 		rv := make([]Value, 0, len(ks))
@@ -14844,6 +15972,22 @@ func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
 		}
 		return acc
 	}
+	if om.intOA != nil {
+		acc := z
+		slots := om.intOA.slots
+		for _, si := range om.intOA.ensureSorted() {
+			acc = f(acc, slots[si].val)
+		}
+		return acc
+	}
+	if om.tupleIIOA != nil {
+		acc := z
+		slots := om.tupleIIOA.slots
+		for _, si := range om.tupleIIOA.ensureSorted() {
+			acc = f(acc, slots[si].val)
+		}
+		return acc
+	}
 	if om.strOA != nil {
 		acc := z
 		entries := om.strOA.entries
@@ -14903,6 +16047,23 @@ func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
 		}
 		return acc
 	}
+	if om.intOA != nil {
+		acc := z
+		slots := om.intOA.slots
+		for _, si := range om.intOA.ensureSorted() {
+			acc = f(acc, Int(slots[si].key))
+		}
+		return acc
+	}
+	if om.tupleIIOA != nil {
+		acc := z
+		slots := om.tupleIIOA.slots
+		for _, si := range om.tupleIIOA.ensureSorted() {
+			s := &slots[si]
+			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII))
+		}
+		return acc
+	}
 	if om.strOA != nil {
 		acc := z
 		entries := om.strOA.entries
@@ -14919,7 +16080,7 @@ func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
 		return acc
 	}
 	if om.tupleIIRoot != nil {
-		return om.tupleIIRoot.foldlKeysInt(z, f)
+		return om.tupleIIRoot.foldlKeysInt(z, om.boxTupleII, f)
 	}
 	if om.intRoot != nil {
 		return om.intRoot.foldlKeysInt(z, f)
@@ -14947,6 +16108,14 @@ func OrdMapFoldlIntKeys(m Value, z int64, f func(int64, int64) int64) int64 {
 		}
 		for _, k := range om.intFlat.keys {
 			acc = f(acc, k)
+		}
+		return acc
+	}
+	if om.intOA != nil {
+		acc := z
+		slots := om.intOA.slots
+		for _, si := range om.intOA.ensureSorted() {
+			acc = f(acc, slots[si].key)
 		}
 		return acc
 	}
@@ -14993,6 +16162,23 @@ func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) 
 		}
 		return acc
 	}
+	if om.intOA != nil {
+		acc := z
+		slots := om.intOA.slots
+		for _, si := range om.intOA.ensureSorted() {
+			acc = f(Int(slots[si].key), acc, slots[si].val)
+		}
+		return acc
+	}
+	if om.tupleIIOA != nil {
+		acc := z
+		slots := om.tupleIIOA.slots
+		for _, si := range om.tupleIIOA.ensureSorted() {
+			s := &slots[si]
+			acc = f(ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), acc, s.val)
+		}
+		return acc
+	}
 	if om.strOA != nil {
 		acc := z
 		entries := om.strOA.entries
@@ -15009,7 +16195,7 @@ func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) 
 		return acc
 	}
 	if om.tupleIIRoot != nil {
-		return om.tupleIIRoot.foldlWithKeyInt(z, f)
+		return om.tupleIIRoot.foldlWithKeyInt(z, om.boxTupleII, f)
 	}
 	if om.intRoot != nil {
 		return om.intRoot.foldlWithKeyInt(z, f)
@@ -15321,6 +16507,30 @@ func OrdMapFindMin(m Value) (Value, Value, bool) {
 	if om.size == 0 {
 		return Value{}, Value{}, false
 	}
+	if om.intOA != nil {
+		if om.tx != 0 {
+			om.promoteIntOAToBTree()
+		} else {
+			idx := om.intOA.ensureSorted()
+			if len(idx) == 0 {
+				return Value{}, Value{}, false
+			}
+			s := &om.intOA.slots[idx[0]]
+			return Int(s.key), s.val, true
+		}
+	}
+	if om.tupleIIOA != nil {
+		if om.tx != 0 {
+			om.promoteTupleIIOAToBTree()
+		} else {
+			idx := om.tupleIIOA.ensureSorted()
+			if len(idx) == 0 {
+				return Value{}, Value{}, false
+			}
+			s := &om.tupleIIOA.slots[idx[0]]
+			return ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), s.val, true
+		}
+	}
 	if om.intRoot != nil {
 		n := om.intRoot
 		for !n.leaf {
@@ -15333,7 +16543,7 @@ func OrdMapFindMin(m Value) (Value, Value, bool) {
 		for !n.leaf {
 			n = n.children[0]
 		}
-		return n.origKeys[0], n.vals[0], true
+		return ordTupleIIKeyVal(n.origKeys[0], n.keys[0], om.boxTupleII), n.vals[0], true
 	}
 	if om.intFlat != nil {
 		if om.intFlat.bits != nil {
@@ -15384,6 +16594,30 @@ func OrdMapFindMax(m Value) (Value, Value, bool) {
 	if om.size == 0 {
 		return Value{}, Value{}, false
 	}
+	if om.intOA != nil {
+		if om.tx != 0 {
+			om.promoteIntOAToBTree()
+		} else {
+			idx := om.intOA.ensureSorted()
+			if len(idx) == 0 {
+				return Value{}, Value{}, false
+			}
+			s := &om.intOA.slots[idx[len(idx)-1]]
+			return Int(s.key), s.val, true
+		}
+	}
+	if om.tupleIIOA != nil {
+		if om.tx != 0 {
+			om.promoteTupleIIOAToBTree()
+		} else {
+			idx := om.tupleIIOA.ensureSorted()
+			if len(idx) == 0 {
+				return Value{}, Value{}, false
+			}
+			s := &om.tupleIIOA.slots[idx[len(idx)-1]]
+			return ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), s.val, true
+		}
+	}
 	if om.intRoot != nil {
 		n := om.intRoot
 		for !n.leaf {
@@ -15398,7 +16632,7 @@ func OrdMapFindMax(m Value) (Value, Value, bool) {
 			n = n.children[n.n]
 		}
 		last := int(n.n) - 1
-		return n.origKeys[last], n.vals[last], true
+		return ordTupleIIKeyVal(n.origKeys[last], n.keys[last], om.boxTupleII), n.vals[last], true
 	}
 	if om.intFlat != nil {
 		if om.intFlat.bits != nil {
@@ -15452,6 +16686,18 @@ func OrdMapFindMinInt(m Value) (int64, Value, bool) {
 	if om.size == 0 {
 		return 0, Value{}, false
 	}
+	if om.intOA != nil {
+		if om.tx != 0 {
+			om.promoteIntOAToBTree()
+		} else {
+			idx := om.intOA.ensureSorted()
+			if len(idx) == 0 {
+				return 0, Value{}, false
+			}
+			s := &om.intOA.slots[idx[0]]
+			return s.key, s.val, true
+		}
+	}
 	if om.intRoot != nil {
 		n := om.intRoot
 		for !n.leaf {
@@ -15485,6 +16731,18 @@ func OrdMapFindMaxInt(m Value) (int64, Value, bool) {
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return 0, Value{}, false
+	}
+	if om.intOA != nil {
+		if om.tx != 0 {
+			om.promoteIntOAToBTree()
+		} else {
+			idx := om.intOA.ensureSorted()
+			if len(idx) == 0 {
+				return 0, Value{}, false
+			}
+			s := &om.intOA.slots[idx[len(idx)-1]]
+			return s.key, s.val, true
+		}
 	}
 	if om.intRoot != nil {
 		n := om.intRoot
@@ -15563,7 +16821,7 @@ func OrdMapKeys(m Value) []Value {
 	}
 	res := make([]Value, 0, om.size)
 	if om.tupleIIRoot != nil {
-		collectOrdTupleIIKeys(om.tupleIIRoot, &res)
+		collectOrdTupleIIKeys(om.tupleIIRoot, om.boxTupleII, &res)
 		return res
 	}
 	om.FoldlWithKey(Value{}, func(_, k, _ Value) Value {
@@ -15579,6 +16837,20 @@ func OrdMapValues(m Value) []Value {
 		return []Value{}
 	}
 	res := make([]Value, 0, om.size)
+	if om.intOA != nil {
+		slots := om.intOA.slots
+		for _, si := range om.intOA.ensureSorted() {
+			res = append(res, slots[si].val)
+		}
+		return res
+	}
+	if om.tupleIIOA != nil {
+		slots := om.tupleIIOA.slots
+		for _, si := range om.tupleIIOA.ensureSorted() {
+			res = append(res, slots[si].val)
+		}
+		return res
+	}
 	if om.intRoot != nil {
 		collectOrdIntValues(om.intRoot, &res)
 		return res

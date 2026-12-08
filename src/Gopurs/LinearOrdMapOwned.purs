@@ -15,8 +15,9 @@ import Data.String as String
 import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), recordFieldName)
+import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, recordFieldName)
 import Gopurs.GoSymbol (GoReference(..))
+import Gopurs.Printer (printGoExpr)
 import Gopurs.SlabLoops as SlabLoops
 
 -- Module-level fail-closed affine ownership promotion for OrdMap/Set
@@ -329,6 +330,8 @@ isReadOnlyOrdMapFn = case _ of
   "OrdMapLookupNum" -> true
   "OrdMapMemberInt" -> true
   "OrdMapMemberStr" -> true
+  "OrdMapMemberStr2Key" -> true
+  "OrdMapMemberStr3Key" -> true
   "OrdMapMemberTupleIntInt" -> true
   "OrdMapMemberTupleIntStr" -> true
   "OrdMapSize" -> true
@@ -351,7 +354,9 @@ ordMapMutatorMapArgIdx fnName argc = case fnName, argc of
   "OrdMapInsertNum", 3 -> Just 2
   "OrdMapDeleteNum", 2 -> Just 1
   "OrdMapInsertTupleIntInt", 6 -> Just 4
+  "OrdMapInsertTupleIntIntLazy", 6 -> Just 3
   "OrdMapDeleteTupleIntInt", 4 -> Just 2
+  "OrdMapMapValues", 2 -> Just 1
   _, _ -> Nothing
 
 ordMapReadMapArgIdx :: String -> Int -> Maybe Int
@@ -1185,12 +1190,12 @@ rewriteDecl env = case _ of
   GoFunctionDecl fn ->
     let
       body1 = tryPromoteWorkerForLoop env fn.params fn.result fn.body
-      body2 = rewriteExpr env body1
+      body2 = fuseConcatMemberExpr (rewriteExpr env body1)
     in GoFunctionDecl (fn { body = body2 })
   GoCachedValue b ->
-    GoCachedValue (b { expression = rewriteExpr env b.expression })
+    GoCachedValue (b { expression = fuseConcatMemberExpr (rewriteExpr env b.expression) })
   GoInitDecl sym expr ->
-    GoInitDecl sym (rewriteExpr env expr)
+    GoInitDecl sym (fuseConcatMemberExpr (rewriteExpr env expr))
   other -> other
 
 -- Promote top-level tail-recursive `GoFor` loops whose parameter `<p>_loop`
@@ -1263,14 +1268,16 @@ sealReturns slot = map go
           TypeValue)
         []
   go = case _ of
-    GoReturn e -> case slot of
-      BareSlot -> GoReturn (sealExpr e)
-      FieldSlot f ->
-        GoBlock
-          [ GoAssign "__ordSeal" e
-          , GoMutate ("__ordSeal." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar "__ordSeal") f ])
-          , GoReturn (GoVar "__ordSeal")
-          ]
+    GoReturn e
+      | isRuntimeFailExpr e -> GoReturn e
+      | otherwise -> case slot of
+          BareSlot -> GoReturn (sealExpr e)
+          FieldSlot f ->
+            GoBlock
+              [ GoAssign "__ordSeal" e
+              , GoMutate ("__ordSeal." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar "__ordSeal") f ])
+              , GoReturn (GoVar "__ordSeal")
+              ]
     GoBlock ss -> GoBlock (map go ss)
     GoIfElse c y n -> GoIfElse c (map go y) (map go n)
     GoFor l ss -> GoFor l (map go ss)
@@ -1460,3 +1467,104 @@ verifyInlineForSlot env lbl loopVar slot returnsSlot loopBody =
   in case verifyStmtSeq ctx initSt loopBody of
     Just finalSt -> finalSt.mutated && finalSt.terminated
     Nothing -> false
+
+-- ---- Zero-allocation ConcatString{2,3} + OrdMapMemberStr fusion ----
+-- Rewrites:
+--   v := gopurs_runtime.ConcatString3(a, b, c)
+--   if gopurs_runtime.OrdMapMemberStr(v, m) { <thenStmts> }
+-- into:
+--   if v, __omk_ok := gopurs_runtime.OrdMapMemberStr3Key(a, b, c, m); __omk_ok {
+--       _ = v
+--       <thenStmts>
+--   }
+-- when `v` is not referenced in `m` or any statement after the `if`.
+-- Both hits and misses allocate 0 bytes on stack-sized strings (<= 64 bytes)
+-- because `OrdMapMemberStr*Key` returns the already-interned key from `strOA`.
+fuseConcatMemberExpr :: GoExpr -> GoExpr
+fuseConcatMemberExpr = go
+  where
+  go = case _ of
+    GoBlock ss -> GoBlock (fuseStmts ss)
+    GoFor l ss -> GoFor l (fuseStmts ss)
+    GoForRange h ss -> GoForRange h (fuseStmts ss)
+    GoIfElse c y n -> GoIfElse (go c) (fuseStmts y) (fuseStmts n)
+    GoFuncBlock ps ss ty -> GoFuncBlock ps (fuseStmts ss) ty
+    GoFuncLit ps ss e ty -> GoFuncLit ps (fuseStmts ss) (go e) ty
+    GoCall fn args -> GoCall (go fn) (map go args)
+    GoTypeApply fn tys -> GoTypeApply (go fn) tys
+    GoSelector o f -> GoSelector (go o) f
+    GoReturn e -> GoReturn (go e)
+    GoAssign v e -> GoAssign v (go e)
+    GoMutate l r -> GoMutate l (go r)
+    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
+    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
+    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
+    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
+    GoIIFE v e b -> GoIIFE v (go e) (go b)
+    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
+    GoRecordAccess o f -> GoRecordAccess (go o) f
+    GoStructAccess o f -> GoStructAccess (go o) f
+    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
+    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
+    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
+    GoConstructorDict n args -> GoConstructorDict n (map go args)
+    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
+    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
+    GoBinOp op l r -> GoBinOp op (go l) (go r)
+    GoPrefixOp op e -> GoPrefixOp op (go e)
+    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
+    GoIndex e i -> GoIndex (go e) (go i)
+    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
+    GoBoxIntArray e -> GoBoxIntArray (go e)
+    GoUnboxIntArray e -> GoUnboxIntArray (go e)
+    GoFreshFilterArray e -> GoFreshFilterArray (go e)
+    GoStructValue n tys args -> GoStructValue n tys (map go args)
+    other -> other
+
+  fuseStmts :: Array GoExpr -> Array GoExpr
+  fuseStmts stmts = step 0 []
+    where
+    n = Array.length stmts
+    step i acc
+      | i >= n = acc
+      | otherwise = case tryFuse i of
+          Just { fused, nextIdx } -> step nextIdx (Array.snoc acc fused)
+          Nothing -> case Array.index stmts i of
+            Just s -> step (i + 1) (Array.snoc acc (go s))
+            Nothing -> acc
+    tryFuse i = do
+      s0 <- Array.index stmts i
+      s1 <- Array.index stmts (i + 1)
+      Tuple v (Tuple helper concatArgs) <- case s0 of
+        GoAssign v (GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatString") [ a, b ]) ->
+          Just (Tuple v (Tuple "OrdMapMemberStr2Key" [ a, b ]))
+        GoAssign v (GoCall (GoSelector (GoVar "gopurs_runtime") "ConcatString3") [ a, b, c ]) ->
+          Just (Tuple v (Tuple "OrdMapMemberStr3Key" [ a, b, c ]))
+        _ -> Nothing
+      let
+        vSet = Set.singleton v
+        -- Also allow an intervening `_ = v` statement emitted by Go codegen
+        Tuple ifIdx ifStmt = case s1 of
+          GoMutate "_" (GoVar v') | v' == v ->
+            case Array.index stmts (i + 2) of
+              Just s2 -> Tuple (i + 2) s2
+              Nothing -> Tuple (i + 1) s1
+          GoRaw r | String.trim r.text == ("_ = " <> v) ->
+            case Array.index stmts (i + 2) of
+              Just s2 -> Tuple (i + 2) s2
+              Nothing -> Tuple (i + 1) s1
+          _ -> Tuple (i + 1) s1
+      Tuple mExpr thenStmts <- case ifStmt of
+        GoIfElse (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMemberStr") [ GoVar v', mExpr ]) thenStmts []
+          | v' == v -> Just (Tuple mExpr thenStmts)
+        _ -> Nothing
+      let rest = Array.drop (ifIdx + 1) stmts
+      if exprMentionsAny vSet mExpr || Array.any (exprMentionsAny vSet) rest then
+        Nothing
+      else
+        let
+          argStrs = map (printGoExpr <<< go) (Array.snoc concatArgs mExpr)
+          condRaw = rawGo (v <> ", __omk_ok := gopurs_runtime." <> helper <> "(" <> String.joinWith ", " argStrs <> "); __omk_ok")
+          thenBody = Array.cons (GoMutate "_" (GoVar v)) (fuseStmts thenStmts)
+        in
+          Just { fused: GoIfElse condRaw thenBody [], nextIdx: ifIdx + 1 }

@@ -114,6 +114,28 @@ valueReadsWithShape mbShape prefix input keys body =
         <> dataName <> " := (*gopurs_runtime.RecordData" <> count <> ")(" <> input <> ".UnsafePtr)\n"
         <> "if " <> compactKeyCheck <> " {\n"
         <> body compactValues <> "\n}\n}\n"
+    else if size > 5 then
+      let
+        labels = String.joinWith " && " (Array.mapWithIndex
+          (\index key -> dataName <> ".Keys[" <> show index <> "] == " <> quote key) keys)
+        values = Array.mapWithIndex (\index _ ->
+          GoIndex (GoSelector (GoVar dataName) "Vals") (GoInt index)) keys
+      in case mbShape of
+        Just shapeExpr ->
+          let shapeStr = printGoExpr shapeExpr
+          in "if " <> input <> ".Type == gopurs_runtime.TypeRecordData && " <> input <> ".UnsafePtr != nil {\n"
+            <> dataName <> " := (*gopurs_runtime.RecordData)(" <> input <> ".UnsafePtr)\n"
+            <> "if len(" <> dataName <> ".Vals) >= " <> count
+            <> " && (" <> dataName <> ".Shape == " <> shapeStr
+            <> " || (len(" <> dataName <> ".Keys) == " <> count <> " && " <> labels <> ")) {\n"
+            <> "_ = " <> dataName <> ".Vals[" <> show (size - 1) <> "]\n"
+            <> body values <> "\n}\n}\n"
+        Nothing ->
+          "if " <> input <> ".Type == gopurs_runtime.TypeRecordData && " <> input <> ".UnsafePtr != nil {\n"
+            <> dataName <> " := (*gopurs_runtime.RecordData)(" <> input <> ".UnsafePtr)\n"
+            <> "if len(" <> dataName <> ".Keys) == " <> count <> " && len(" <> dataName <> ".Vals) >= " <> count <> " && " <> labels <> " {\n"
+            <> "_ = " <> dataName <> ".Vals[" <> show (size - 1) <> "]\n"
+            <> body values <> "\n}\n}\n"
     else ""
 
 integerReadsWithShape :: Maybe GoExpr -> String -> String -> Array String -> (Array GoExpr -> String) -> String

@@ -11,8 +11,11 @@ module Gopurs.DirectEffects
   , lookupDirectEffect
   , isDirectCall
   , emitDirectCall
+  , emitDeferredDirectCall
+  , prepareDeferredDirectCall
   , emitTailEffectCall
   , usedOnlyInImmediateEffectPositions
+  , usedOnlyAsEffectAction
   , usesLocal
   ) where
 
@@ -20,6 +23,7 @@ import Prelude
 
 import Control.Alternative (guard)
 import Data.Array as Array
+import Data.Array.NonEmpty as NEA
 import Data.Foldable (all, any, foldMap, sum)
 import Data.Map (Map)
 import Data.Map as Map
@@ -27,11 +31,12 @@ import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Newtype (unwrap)
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.CallAnalysis (CallTarget, collectGoSpine, curriedTarget, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments as CallArguments
 import Gopurs.CodegenState (CodegenMetadata)
-import Gopurs.ExprAnalysis (unwrapTcoExpr)
+import Gopurs.ExprAnalysis (extractExprFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (DirectEffectInfo, ExprContext, ExprResult, LoopTarget, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, sanitizeName)
 import Gopurs.GoConversions (coerceGoExpr, workerResultType)
@@ -204,8 +209,12 @@ emitDirectCall translate executeEffect context nextId expr = do
   let
     Tuple fn spine = collectGoSpine expr
     args = getGoSpineArgs spine
-  info <- lookupDirectEffect context (curriedTarget context.bound fn) (Array.length args)
+    target = curriedTarget context.bound fn
+  info <- lookupDirectEffect context target (Array.length args)
   let
+    calleeName = case target of
+      Just t -> Just t.name
+      Nothing -> Nothing
     translated = Array.foldl
       (\acc (Tuple index arg) ->
         let
@@ -226,7 +235,7 @@ emitDirectCall translate executeEffect context nextId expr = do
       (Array.mapWithIndex Tuple args)
     callArgs = CallArguments.coercePrefixBorrow context info.arity info.fArgs translated
   case info.inlineBody of
-    Just inl | context.depth < 14 && Array.length inl.params == Array.length callArgs ->
+    Just inl | Array.length inl.params == Array.length callArgs ->
       let
         bindFold = Array.foldl
           (\acc (Tuple idx origKey) ->
@@ -249,10 +258,14 @@ emitDirectCall translate executeEffect context nextId expr = do
               })
           { stmts: translated.stmts, bound: Map.empty, localExprTypes: Map.empty, nextId: translated.nextId }
           (Array.mapWithIndex Tuple inl.params)
+        nextDirectEffects = case calleeName of
+          Just nm -> Map.update (\d -> Just (d { inlineBody = Nothing })) nm context.directEffects
+          Nothing -> context.directEffects
         inlCtx = context
           { depth = context.depth + 1
           , bound = bindFold.bound
           , localExprTypes = bindFold.localExprTypes
+          , directEffects = nextDirectEffects
           , tcoIdent = Nothing
           , loopCtx = []
           , options = { isTail: false, inEffectBlock: true }
@@ -265,6 +278,120 @@ emitDirectCall translate executeEffect context nextId expr = do
     _ ->
       let call = GoCall (GoRef info.reference) (info.captures <> callArgs)
       in pure { stmts: translated.stmts, expr: call, exprType: info.fRet, nextId: translated.nextId }
+
+-- Prepare a pure effect-action construction `f a1 .. ak` whose body is a bare
+-- `EffectDefer` (so constructing the thunk performs zero work before execution):
+-- evaluate all arguments eagerly at the `Let` site in exact left-to-right order
+-- and return an arity-0 `DirectEffectInfo` that executes `Exec_f(argVars...)`
+-- (or inlines its body) when bound in an immediate effect position.
+prepareDeferredDirectCall
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> TcoExpr
+  -> Maybe { stmts :: StmtTree, directInfo :: DirectEffectInfo, innerExprType :: Maybe CoreFn.ExprType, nextId :: Int }
+prepareDeferredDirectCall translate context nextId expr = do
+  guard (onlyCurriedSpine expr)
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+  info <- lookupDirectEffect context (curriedTarget context.bound fn) (Array.length args)
+  inl <- info.inlineBody
+  guard (isBareEffectDefer inl.body || isEffectNode inl.body)
+  let
+    translated = Array.foldl
+      (\acc (Tuple index arg) ->
+        let
+          argExpectedGo = case Array.index info.fArgs index of
+            Just t@(TypeFunc _ _) -> Just t
+            Just TypeValue | isConstructedComposite arg -> Just TypeValue
+            Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
+            _ -> Nothing
+          argCtx = (childContext context Nothing) { mbExpectedGoType = argExpectedGo }
+          result = translate argCtx acc.nextId arg
+        in
+          { stmts: acc.stmts <> result.stmts
+          , exprs: Array.snoc acc.exprs result.expr
+          , exprTypes: Array.snoc acc.exprTypes result.exprType
+          , nextId: result.nextId
+          })
+      { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId }
+      (Array.mapWithIndex Tuple args)
+    callArgs = CallArguments.coercePrefixBorrow context info.arity info.fArgs translated
+    boundArgs = Array.foldl
+      (\acc (Tuple idx argExpr) ->
+        let
+          goTy = fromMaybe TypeValue (Array.index info.fArgs idx)
+          argVar = "__defEff_arg_" <> show acc.nextId
+          typedArg = case goTy, argExpr of
+            TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ argExpr ]
+            _, _ -> argExpr
+        in
+          { stmts: acc.stmts <> StmtLeaf (GoAssign argVar typedArg)
+          , vars: Array.snoc acc.vars (GoVar argVar)
+          , nextId: acc.nextId + 1
+          })
+      { stmts: translated.stmts, vars: [], nextId: translated.nextId }
+      (Array.mapWithIndex Tuple callArgs)
+    deferredInfo =
+      { reference: info.reference
+      , fArgs: info.fArgs
+      , fRet: info.fRet
+      , arity: 0
+      , inlineBody: Just inl
+      , captures: info.captures <> boundArgs.vars
+      , captureKeys: []
+      }
+  pure
+    { stmts: boundArgs.stmts
+    , directInfo: deferredInfo
+    , innerExprType: effectInnerType (getExprType expr)
+    , nextId: boundArgs.nextId
+    }
+
+emitDeferredDirectCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
+emitDeferredDirectCall executeEffect context nextId expr = do
+  guard context.options.inEffectBlock
+  { name } <- curriedTarget context.bound expr
+  info <- Map.lookup name context.directEffects
+  guard (info.arity == 0)
+  case info.inlineBody of
+    Just inl | Array.length inl.params == Array.length info.captures ->
+      let
+        bindFold = Array.foldl
+          (\acc (Tuple idx origKey) ->
+            let
+              goTy = fromMaybe TypeValue (Array.index info.fArgs idx)
+              argExpr = fromMaybe (rawGo "nil") (Array.index info.captures idx)
+              goName = "__inlEff_" <> origKey <> "_" <> show acc.nextId
+              exprTy = fromMaybe CoreFn.Any (Array.index inl.paramTypes idx)
+              newLocalTys = case exprTy of
+                CoreFn.Any -> acc.localExprTypes
+                ty -> Map.insert origKey ty acc.localExprTypes
+            in
+              { stmts: acc.stmts <> StmtLeaf (GoAssign goName argExpr)
+              , bound: Map.insert origKey { name: goName, goType: goTy } acc.bound
+              , localExprTypes: newLocalTys
+              , nextId: acc.nextId + 1
+              })
+          { stmts: StmtEmpty, bound: Map.empty, localExprTypes: Map.empty, nextId }
+          (Array.mapWithIndex Tuple inl.params)
+        inlCtx = context
+          { depth = context.depth + 1
+          , bound = bindFold.bound
+          , localExprTypes = bindFold.localExprTypes
+          , directEffects = Map.update (\d -> Just (d { inlineBody = Nothing })) name context.directEffects
+          , tcoIdent = Nothing
+          , loopCtx = []
+          , options = { isTail: false, inEffectBlock: true }
+          , mbExpectedExprType = Nothing
+          , mbExpectedGoType = Just info.fRet
+          }
+        inlRes = executeEffect inlCtx bindFold.nextId inl.body
+        retExpr = coerceGoExpr context.codegenStateRef context.modNameStr inlRes.expr inlRes.exprType info.fRet
+      in pure { stmts: bindFold.stmts <> inlRes.stmts, expr: retExpr, exprType: info.fRet, nextId: inlRes.nextId }
+    _ ->
+      pure { stmts: StmtEmpty, expr: GoCall (GoRef info.reference) info.captures, exprType: info.fRet, nextId }
 
 -- Emit a self-tail jump inside a direct-style effect loop worker when the tail
 -- action is a saturated self-call.
@@ -329,12 +456,71 @@ usesLocal ident level (TcoExpr _ syntax) = case syntax of
   Local otherIdent otherLevel -> ident == otherIdent && level == otherLevel
   _ -> any (usesLocal ident level) syntax
 
+-- True iff every reference to `(mbIdent, lvl)` in `expr` occurs directly as
+-- an executed effect action (never returned or passed as a thunk value).
+usedOnlyAsEffectAction :: Maybe Ident -> Level -> TcoExpr -> Boolean
+usedOnlyAsEffectAction mbIdent lvl = go true
+  where
+  go inImm expr = case unwrapTcoExpr expr of
+    Local i l | i == mbIdent && l == lvl -> inImm
+    EffectDefer inner -> go true inner
+    EffectBind _ _ action cont -> go true action && go true cont
+    Branch cases fb ->
+      all (\(Pair c b) -> not (usesLocal mbIdent lvl c) && go inImm b) cases && go inImm fb
+    Let _ _ rhs cont ->
+      not (usesLocal mbIdent lvl rhs) && go (if isLambda rhs then false else inImm) cont
+    App _ _ | inImm ->
+      let
+        Tuple fn spine = collectGoSpine expr
+        args = getGoSpineArgs spine
+      in case qualifiedTarget fn, args of
+        Just { mbMod: Just (ModuleName "Data.Functor"), name: "void" }, [ dict, act ]
+          | isKnownEffectDict dict -> go true act
+        Just { mbMod: Just (ModuleName "Control.Applicative"), name }, [ dict, cond, act ]
+          | (name == "when" || name == "unless") && isKnownEffectDict dict ->
+              not (usesLocal mbIdent lvl cond) && go true act
+        Just { mbMod: Just (ModuleName "Data.Functor"), name: "map" }, [ dict, f, act ]
+          | isKnownEffectDict dict -> not (usesLocal mbIdent lvl f) && go true act
+        _, _ -> not (usesLocal mbIdent lvl expr)
+    _ -> not (usesLocal mbIdent lvl expr)
+  isKnownEffectDict dict = case qualifiedTarget dict of
+    Just { mbMod: Just (ModuleName "Effect"), name } ->
+      name == "functorEffect" || name == "applicativeEffect"
+    Just { mbMod: Just (ModuleName "Control.Monad.ST.Internal"), name } ->
+      name == "functorST" || name == "applicativeST"
+    _ -> false
+  isLambda e = case unwrapTcoExpr e of
+    Abs _ _ -> true
+    UncurriedAbs _ _ -> true
+    UncurriedEffectAbs _ _ -> true
+    _ -> false
+
 -- True iff every reference to `target` in `expr` is a saturated curried call in
 -- a guaranteed immediate effect execution position (so no thunk wrapper is ever
 -- needed for `target`). Fail-closed: any unknown or escaping use returns false.
 usedOnlyInImmediateEffectPositions :: Boolean -> String -> Int -> TcoExpr -> Boolean
-usedOnlyInImmediateEffectPositions initialImm target arity = go initialImm
+usedOnlyInImmediateEffectPositions initialImm target arity = usedOnlyInImmediateEffectPositionsDepth 0 initialImm target arity
+
+usedOnlyInImmediateEffectPositionsDepth :: Int -> Boolean -> String -> Int -> TcoExpr -> Boolean
+usedOnlyInImmediateEffectPositionsDepth depth initialImm target arity = go initialImm
   where
+  extractAbs e = case unwrapTcoExpr e of
+    Abs params inner ->
+      let rest = extractAbs inner
+      in { arity: NEA.length params + rest.arity, body: rest.body }
+    _ -> { arity: 0, body: e }
+
+  extractNestedEffectBind recLvl (Tuple ident v) =
+    let abs = extractAbs v
+    in if abs.arity < 1 then Nothing
+       else case extractExprFuncType (getExprType v) of
+         Just sig | abs.arity == Array.length sig.fArgs ->
+           case effectInnerType sig.fRet of
+             Just inner | not (isJust (effectInnerType inner)) ->
+               Just { key: localId (Just ident) recLvl, arity: abs.arity, body: abs.body }
+             _ -> Nothing
+         _ -> Nothing
+
   go inImm expr = case unwrapTcoExpr expr of
     Local ident level -> localId ident level /= target
     EffectDefer inner -> go true inner
@@ -354,8 +540,20 @@ usedOnlyInImmediateEffectPositions initialImm target arity = go initialImm
             contImm = if isLambda rhs then false else inImm
           in
             go false rhs && go contImm cont
-    LetRec _ binds cont ->
-      all (\(Tuple _ v) -> go false v) binds && go inImm cont
+    LetRec recLvl binds cont ->
+      let
+        contImm = if inImm && not (isEffectNode cont) then false else inImm
+        nestedExec =
+          if depth >= 4 then Nothing
+          else do
+            bs <- traverse (extractNestedEffectBind recLvl) (NEA.toArray binds)
+            guard (all (\b ->
+              usedOnlyInImmediateEffectPositionsDepth (depth + 1) contImm b.key b.arity cont
+                && all (\peer -> usedOnlyInImmediateEffectPositionsDepth (depth + 1) true b.key b.arity peer.body) bs) bs)
+            pure bs
+      in case nestedExec of
+        Just bs -> all (\b -> go true b.body) bs && go inImm cont
+        Nothing -> all (\(Tuple _ v) -> go false v) binds && go inImm cont
     App _ _ ->
       let
         Tuple fn spine = collectGoSpine expr

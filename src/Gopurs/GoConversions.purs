@@ -330,6 +330,8 @@ boxValueArray expression = case expression of
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "Array") [ _ ]) = true
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "StringArray") [ _ ]) = true
   constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "FloatArray") [ _ ]) = true
+  constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ _, _ ]) = true
+  constructedArray (GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocTyped") [ _, _, _ ]) = true
   constructedArray _ = false
 
 -- Cancel direct ArrayValues(Array(slice)) round-trips (including empty Array(nil)).
@@ -434,7 +436,7 @@ unboxRecordBody allowInternShape stateRef moduleName coerceField fields =
     mbShape =
       if allowInternShape && uniqueKeys && size >= 1 && size <= 5 then
         Just (RecordShapeGuard.internKeysExpr stateRef moduleName keys)
-      else if allowInternShape && uniqueKeys && size > 5 && Array.all (\(Tuple _ fieldType) -> fieldType == TypeInt64) fields then
+      else if allowInternShape && uniqueKeys && size > 5 && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
         Just (RecordShapeGuard.internShapeExpr stateRef moduleName keys)
       else Nothing
     -- TAST gives the target layout, not the layout of an opaque boxed value.
@@ -446,7 +448,7 @@ unboxRecordBody allowInternShape stateRef moduleName coerceField fields =
           String.joinWith "\n" (Array.zipWith (\(Tuple key _) value ->
             "clone." <> recordFieldName key <> " = " <> printGoExpr value) fields values)
             <> "\nreturn clone")
-      else if uniqueKeys && size <= 5 && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
+      else if uniqueKeys && Array.all (\(Tuple _ fieldType) -> isPureScalarField fieldType) fields then
         RecordShapeGuard.valueReadsWithShape mbShape "recordProjection" "orig" keys (\values ->
           String.joinWith "\n" (Array.zipWith (\(Tuple key fieldType) value ->
             "clone." <> recordFieldName key <> " = " <> printGoExpr (unboxRecordField coerceField value fieldType)) fields values)
@@ -475,6 +477,9 @@ extractUnboxedArraySource = case _ of
   GoCall (GoFuncBlock [] stmts _) [] -> case Array.index stmts 0, Array.index stmts 1 of
     Just (GoAssign "_ua_src" srcVal), Just (GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])) ->
       Just srcVal
+    Just (GoAssign "_ua_src" srcVal), Just (GoRaw { text })
+      | String.indexOf (Pattern "if _ua_typed, _ua_ok := gopurs_runtime.TryUnboxTypedSlice[") text == Just 0 ->
+        Just srcVal
     _, _ -> Nothing
   GoCall (GoRaw { text }) [ srcVal ]
     | String.indexOf (Pattern "gopurs_runtime.UnboxStructPtrSlice[") text == Just 0 ->
@@ -516,10 +521,10 @@ boxArray stateRef moduleName _ expr (TypeRecord fields)
   | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
       case matchUnboxedSnoc expr of
         Just { srcVal, elemExpr } ->
-          GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocVal")
-            [ srcVal, GoCall (registerRecordBoxer stateRef moduleName fields) [ elemExpr ] ]
+          GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocTyped")
+            [ srcVal, elemExpr, registerRecordBoxer stateRef moduleName fields ]
         Nothing ->
-          GoCall (GoSelector (GoVar "gopurs_runtime") "MapBoxSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
+          GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
 boxArray _ _ boxElement expr inner =
   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxElement (GoVar "v") inner) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 
@@ -542,9 +547,16 @@ unboxArray stateRef moduleName _ expr (TypeStructPointer pointer)
         _ ->
           let arrayType = goTypeToStr (TypeNativeArray (TypeStructPointer pointer))
           in rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr (coerceGoExpr stateRef moduleName (GoVar "v") TypeValue (TypeStructPointer pointer)) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
-unboxArray _ _ coerceElement expr inner =
+unboxArray _ moduleName coerceElement expr inner =
   let
     arrayType = goTypeToStr (TypeNativeArray inner)
+    recTypeStr = goTypeToStr inner
+    canUseTypedSlice = case inner of
+      TypeRecord fields -> Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields)
+      _ -> false
+    expectedBoxerName = "BoxRec_" <> moduleName <> "_" <> hashString recTypeStr
+    typedFastCheck =
+      [ rawGo ("if _ua_typed, _ua_ok := gopurs_runtime.TryUnboxTypedSlice[" <> recTypeStr <> "](_ua_src); _ua_ok {\n\t\t\t\t\treturn _ua_typed\n\t\t\t\t}") ]
     mbHoistedRecordFastPath = case inner of
       TypeRecord fields | Array.length fields >= 1 && Array.length fields <= 5 ->
         let
@@ -599,21 +611,47 @@ unboxArray _ _ coerceElement expr inner =
                   <> "\t\t\t\t\t}\n"
           else Nothing
       _ -> Nothing
-  in case mbHoistedRecordFastPath of
-    Just hoistedRecordFastPath ->
-      GoCall
-        (GoFuncBlock []
-          [ GoAssign "_ua_src" expr
-          , GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])
-          , rawGo ("_ua_out := make(" <> arrayType <> ", len(_ua_arr))\n" <> hoistedRecordFastPath)
-          , GoForRange "_ua_i, _ua_v := range _ua_arr"
-              [ GoMutate "_ua_out[_ua_i]" (coerceElement (GoVar "_ua_v") TypeValue inner) ]
-          , GoReturn (GoVar "_ua_out")
-          ]
-          (TypeNativeArray inner))
-        []
-    Nothing ->
-      rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr (coerceElement (GoVar "v") TypeValue inner) <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
+  in case expr of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ innerExpr, GoRef (SymbolReference sym) ]
+      | canUseTypedSlice && sym.name == expectedBoxerName ->
+          innerExpr
+    _ -> case mbHoistedRecordFastPath of
+      Just hoistedRecordFastPath ->
+        GoCall
+          (GoFuncBlock []
+            ( [ GoAssign "_ua_src" expr ]
+                <> (if canUseTypedSlice then typedFastCheck else [])
+                <> [ GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])
+                   , rawGo ("_ua_out := make(" <> arrayType <> ", len(_ua_arr))\n" <> hoistedRecordFastPath)
+                   , GoForRange "_ua_i, _ua_v := range _ua_arr"
+                       [ GoMutate "_ua_out[_ua_i]" (coerceElement (GoVar "_ua_v") TypeValue inner) ]
+                   , GoReturn (GoVar "_ua_out")
+                   ]
+            )
+            (TypeNativeArray inner))
+          []
+      Nothing
+        | canUseTypedSlice ->
+            GoCall
+              (GoFuncBlock []
+                ( [ GoAssign "_ua_src" expr ]
+                    <> typedFastCheck
+                    <> [ GoAssign "_ua_arr" (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar "_ua_src" ])
+                       , rawGo ("_ua_out := make(" <> arrayType <> ", len(_ua_arr))")
+                       , GoForRange "_ua_i, _ua_v := range _ua_arr"
+                           [ GoMutate "_ua_out[_ua_i]" (coerceElement (GoVar "_ua_v") TypeValue inner) ]
+                       , GoReturn (GoVar "_ua_out")
+                       ]
+                )
+                (TypeNativeArray inner))
+              []
+        | otherwise ->
+            let
+              elemExpr = case inner of
+                TypeNativeArray TypeInt64 -> GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ GoVar "v" ]
+                _ -> coerceElement (GoVar "v") TypeValue inner
+            in
+              rawGo ("func() " <> arrayType <> " {\n\t\t\t\t\tarr := gopurs_runtime.ArrayValues(" <> printGoExpr expr <> ")\n\t\t\t\t\tunboxed := make(" <> arrayType <> ", len(arr))\n\t\t\t\t\tfor i, v := range arr { unboxed[i] = " <> printGoExpr elemExpr <> " }\n\t\t\t\t\treturn unboxed\n\t\t\t\t}()")
 
 -- Field rendering re-enters this converter with the same module-local state.
 -- Run a joint fixpoint over Rebox, UnboxRec, and BoxRec helpers so nested

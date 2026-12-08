@@ -412,7 +412,7 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
               { stmts: StmtEmpty, exprs: [], exprType: TypeValue, nextId: resObj.nextId }
               props
             resultType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) mbExpectedExprType
-            result = RecordExprs.update codegenStateRef modNameStr resultType { expr: resObj.expr, exprType: resObj.exprType } accProps.exprs
+            result = RecordExprs.update codegenStateRef modNameStr (getExprType obj) resultType { expr: resObj.expr, exprType: resObj.exprType } accProps.exprs
           in
             { stmts: resObj.stmts <> accProps.stmts, expr: result.expr, exprType: result.exprType, nextId: accProps.nextId }
 

@@ -152,6 +152,26 @@ closedRecordGetProp codegenStateRef modNameStr prop sourceExprType obj = case so
                 in
                   { expr: GoCall (GoFuncBlock [ Tuple "_rec" TypeValue ] fastStmts TypeValue) [ obj.expr ], exprType: TypeValue }
               Nothing -> genericGetProp codegenStateRef modNameStr prop obj
+          else if size > 5 && Array.length unique == Array.length rawFields && not isBareVarInt then
+            case Array.findIndex (\(Tuple k _) -> k == prop) sorted of
+              Just idx ->
+                let
+                  keys = map fst sorted
+                  shapeExpr = RecordShapeGuard.internShapeExpr codegenStateRef modNameStr keys
+                  fastStmts =
+                    [ GoIfElse
+                        (rawGo "_rec.Type == gopurs_runtime.TypeRecordData && _rec.UnsafePtr != nil")
+                        [ rawGo "_d := (*gopurs_runtime.RecordData)(_rec.UnsafePtr)"
+                        , GoIfElse (GoBinOp "&&" (GoBinOp "==" (GoSelector (GoVar "_d") "Shape") shapeExpr) (rawGo (show idx <> " < len(_d.Vals)")))
+                            [ GoReturn (GoIndex (GoSelector (GoVar "_d") "Vals") (GoInt idx)) ]
+                            []
+                        ]
+                        []
+                    , GoReturn (GoRecordAccess (GoVar "_rec") prop)
+                    ]
+                in
+                  { expr: GoCall (GoFuncBlock [ Tuple "_rec" TypeValue ] fastStmts TypeValue) [ obj.expr ], exprType: TypeValue }
+              Nothing -> genericGetProp codegenStateRef modNameStr prop obj
           else genericGetProp codegenStateRef modNameStr prop obj
       Nothing -> genericGetProp codegenStateRef modNameStr prop obj
   _ -> genericGetProp codegenStateRef modNameStr prop obj
@@ -162,8 +182,8 @@ genericGetProp codegenStateRef modNameStr prop obj =
 
 -- Updates reach this emitter only after CodeGen translates the object and every
 -- new value. Keep the supplied order, including duplicate labels.
-update :: Ref CodegenState -> String -> Maybe GoType -> RecordExpr -> Array { key :: String, expr :: GoExpr, goType :: GoType } -> RecordExpr
-update codegenStateRef modNameStr expectedType obj props = case obj.exprType of
+update :: Ref CodegenState -> String -> ExprType -> Maybe GoType -> RecordExpr -> Array { key :: String, expr :: GoExpr, goType :: GoType } -> RecordExpr
+update codegenStateRef modNameStr sourceExprType expectedType obj props = case obj.exprType of
   TypeRecord fields ->
     let
       resultFields = case expectedType of
@@ -210,5 +230,40 @@ update codegenStateRef modNameStr expectedType obj props = case obj.exprType of
   _ ->
     let
       boxedExprs = map (\p -> Tuple p.key (boxGoExpr codegenStateRef modNameStr p.expr p.goType)) props
-    in
-      { expr: GoRecordUpdateDict (boxGoExpr codegenStateRef modNameStr obj.expr obj.exprType) boxedExprs, exprType: TypeValue }
+      boxedObj = boxGoExpr codegenStateRef modNameStr obj.expr obj.exprType
+      peelType = case _ of
+        ForAll _ inner -> peelType inner
+        ConstrainedType _ inner -> peelType inner
+        ty -> ty
+      mbShapeUpdate = case obj.exprType, peelType sourceExprType of
+        TypeValue, Record row ->
+          case closedRowFields row of
+            Just rawFields ->
+              let
+                unique = visibleRecordFields rawFields
+                sorted = Array.sortBy (comparing fst) unique
+                size = Array.length sorted
+              in
+                if size > 5 && Array.length unique == Array.length rawFields then
+                  case boxedExprs of
+                    [ Tuple k1 v1 ] ->
+                      case Array.findIndex (\(Tuple k _) -> k == k1) sorted of
+                        Just idx1 ->
+                          let shapeExpr = RecordShapeGuard.internShapeExpr codegenStateRef modNameStr (map fst sorted)
+                          in Just (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordUpdateShape1")
+                              [ boxedObj, shapeExpr, GoInt idx1, GoString k1, v1 ])
+                        Nothing -> Nothing
+                    [ Tuple k1 v1, Tuple k2 v2 ] | k1 /= k2 ->
+                      case Array.findIndex (\(Tuple k _) -> k == k1) sorted, Array.findIndex (\(Tuple k _) -> k == k2) sorted of
+                        Just idx1, Just idx2 ->
+                          let shapeExpr = RecordShapeGuard.internShapeExpr codegenStateRef modNameStr (map fst sorted)
+                          in Just (GoCall (GoSelector (GoVar "gopurs_runtime") "RecordUpdateShape2")
+                              [ boxedObj, shapeExpr, GoInt idx1, GoString k1, v1, GoInt idx2, GoString k2, v2 ])
+                        _, _ -> Nothing
+                    _ -> Nothing
+                else Nothing
+            Nothing -> Nothing
+        _, _ -> Nothing
+    in case mbShapeUpdate of
+      Just fastUpdate -> { expr: fastUpdate, exprType: TypeValue }
+      Nothing -> { expr: GoRecordUpdateDict boxedObj boxedExprs, exprType: TypeValue }

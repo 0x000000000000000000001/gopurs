@@ -62,6 +62,7 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
         elementType = selectedType context arrayArg source.elementType
         slotTy = case elementType of
           TypeRecord _ -> elementType
+          TypeNativeArray _ -> elementType
           TypeInt64 -> TypeInt64
           TypeFloat64 -> TypeFloat64
           TypeBool -> TypeBool

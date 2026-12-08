@@ -271,7 +271,10 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
     in { statements: flattenStmts result.stmts <>
           [ GoReturn (boxGoExpr codegenStateRef modNameStr result.expr result.exprType) ], nextId: result.nextId }
   Failure message -> { statements: [ GoCall (GoVar "panic") [ GoString message ] ], nextId }
-  BindValue ident level value body -> bind false ident level value body
+  BindValue ident level value body ->
+    case emitDeferredBindValue translate context nextId stateName loopName stateType ident level value body of
+      Just r -> r
+      Nothing -> bind false ident level value body
   BindAction ident level action body -> bind true ident level action body
   Branches branches fallback ->
     let
@@ -331,6 +334,45 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
           Nothing -> context.localExprTypes
       rest = emitPlan translate (context { bound = bound, localExprTypes = newLocalExprTypes }) result.nextId stateName loopName stateType body
     in { statements: flattenStmts result.stmts <> [ GoAssign name result.expr ] <> rest.statements, nextId: rest.nextId }
+
+stepPlanUsesOnlyAsEffectAction :: Maybe Ident -> Level -> StepPlan -> Boolean
+stepPlanUsesOnlyAsEffectAction mbIdent lvl = go
+  where
+  noUse = not <<< DirectEffects.usesLocal mbIdent lvl
+  go = case _ of
+    Loop e -> noUse e
+    Done e -> noUse e
+    Failure _ -> true
+    Branches bs fb -> all (\(Tuple c b) -> noUse c && go b) bs && go fb
+    BindValue _ _ v rest -> noUse v && go rest
+    BindAction _ _ a rest -> DirectEffects.usedOnlyAsEffectAction mbIdent lvl a && go rest
+
+emitDeferredBindValue
+  :: TranslateExpr
+  -> ExprContext
+  -> Int
+  -> String
+  -> String
+  -> GoType
+  -> Maybe Ident
+  -> Level
+  -> TcoExpr
+  -> StepPlan
+  -> Maybe Emission
+emitDeferredBindValue translate context nextId stateName loopName stateType ident level value body
+  | stepPlanUsesOnlyAsEffectAction ident level body = do
+      prepared <- DirectEffects.prepareDeferredDirectCall translate context (nextId + 1) value
+      let
+        origKey = localId ident level
+        defName = origKey <> "_def_" <> show nextId
+        newBound = Map.insert origKey { name: defName, goType: TypeValue } context.bound
+        newDirectEffects = Map.insert defName prepared.directInfo context.directEffects
+        newLocalExprTypes = case getExprType value of
+          Any -> context.localExprTypes
+          ty -> Map.insert origKey ty context.localExprTypes
+        rest = emitPlan translate (context { bound = newBound, directEffects = newDirectEffects, localExprTypes = newLocalExprTypes }) prepared.nextId stateName loopName stateType body
+      pure { statements: flattenStmts prepared.stmts <> rest.statements, nextId: rest.nextId }
+  | otherwise = Nothing
 
 -- Hoisted counted int32 loops for TailRecEffect over loop-invariant STArray
 -- push and peek+poke patterns. Falls through to the exact general TailRecEffect

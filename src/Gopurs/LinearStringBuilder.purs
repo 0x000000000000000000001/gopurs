@@ -162,6 +162,9 @@ sbLenCall sb = GoCall (GoSelector (GoVar sb) "Len") []
 sbStringCall :: String -> GoExpr
 sbStringCall sb = GoCall (GoSelector (GoVar sb) "String") []
 
+sbFinishCall :: String -> GoExpr
+sbFinishCall sb = GoCall (GoSelector (GoVar sb) "Finish") []
+
 sbWriteStmt :: String -> GoExpr -> GoExpr
 sbWriteStmt sb arg = GoCall (GoSelector (GoVar sb) "WriteString") [ arg ]
 
@@ -647,6 +650,86 @@ handleAssignOrMutate cfg st isAssign lhs rhs
               mkStmt = if isAssign then GoAssign lhs rr.expr else GoMutate lhs rr.expr
             Just { st: st1, stmts: [ mkStmt ] }
 
+containsReset :: String -> GoExpr -> Boolean
+containsReset sb = go
+  where
+  resetCall = sbResetStmt sb
+  go expr
+    | expr == resetCall = true
+    | otherwise = case expr of
+        GoBlock ss -> Array.any go ss
+        GoIfElse _ y n -> Array.any go y || Array.any go n
+        GoFor _ ss -> Array.any go ss
+        GoForRange _ ss -> Array.any go ss
+        _ -> false
+
+promoteReturnToFinish :: String -> GoExpr -> GoExpr
+promoteReturnToFinish sb = go
+  where
+  strCall = sbStringCall sb
+  finCall = sbFinishCall sb
+  go = case _ of
+    GoReturn e | e == strCall -> GoReturn finCall
+    GoBlock ss -> GoBlock (map go ss)
+    GoIfElse c y n -> GoIfElse c (map go y) (map go n)
+    GoFor l ss -> GoFor l (map go ss)
+    GoForRange h ss -> GoForRange h (map go ss)
+    other -> other
+
+-- Rewrite a Reset-using StringBuilder (`sb`) to a plain local `[]byte` backed by
+-- a stack `[64]byte` array. Avoiding a `*StringBuilder` pointer receiver lets Go's
+-- escape analysis prove the `[64]byte` backing array does not escape to the heap
+-- (0 heap allocations for pieces <= 64 bytes; automatic spill & reuse on > 64 bytes).
+promoteResetToStackBuf :: String -> GoExpr -> GoExpr
+promoteResetToStackBuf sb = go
+  where
+  rt fn = GoSelector (GoVar "gopurs_runtime") fn
+  go = case _ of
+    GoCall (GoSelector (GoVar v) "WriteString") [ arg ] | v == sb ->
+      GoMutate sb (GoCall (rt "AppendStr") [ GoVar sb, go arg ])
+    GoCall (GoSelector (GoVar v) "Reset") [] | v == sb ->
+      GoMutate sb (rawGo (sb <> "[:0]"))
+    GoCall (GoSelector (GoVar v) "Len") [] | v == sb ->
+      GoCall (GoVar "len") [ GoVar sb ]
+    GoCall (GoSelector (GoVar v) "String") [] | v == sb ->
+      GoCall (rt "BytesToString") [ GoVar sb ]
+    GoBlock ss -> GoBlock (map go ss)
+    GoCall fn args -> GoCall (go fn) (map go args)
+    GoTypeApply fn tys -> GoTypeApply (go fn) tys
+    GoSelector o f -> GoSelector (go o) f
+    GoReturn e -> GoReturn (go e)
+    GoAssign v e -> GoAssign v (go e)
+    GoMutate lhs rhs -> GoMutate lhs (go rhs)
+    GoRecordDict ty props -> GoRecordDict ty (map (map go) props)
+    GoRecordUpdateDict o props -> GoRecordUpdateDict (go o) (map (map go) props)
+    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
+    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (go o) (map (map go) props)
+    GoIIFE v e b -> GoIIFE v (go e) (go b)
+    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
+    GoRecordAccess o f -> GoRecordAccess (go o) f
+    GoStructAccess o f -> GoStructAccess (go o) f
+    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
+    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
+    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
+    GoConstructorDict n args -> GoConstructorDict n (map go args)
+    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
+    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
+    GoBinOp op l r -> GoBinOp op (go l) (go r)
+    GoPrefixOp op e -> GoPrefixOp op (go e)
+    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
+    GoIndex e i -> GoIndex (go e) (go i)
+    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
+    GoBoxIntArray e -> GoBoxIntArray (go e)
+    GoUnboxIntArray e -> GoUnboxIntArray (go e)
+    GoFreshFilterArray e -> GoFreshFilterArray (go e)
+    GoFor lbl ss -> GoFor lbl (map go ss)
+    GoForRange hdr ss -> GoForRange hdr (map go ss)
+    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+    GoFuncBlock ps ss ty -> GoFuncBlock ps (map go ss) ty
+    GoFuncLit ps ss e ty -> GoFuncLit ps (map go ss) (go e) ty
+    GoStructValue n tys args -> GoStructValue n tys (map go args)
+    other -> other
+
 -- ---- Top-level driver ----
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
@@ -663,7 +746,7 @@ rewriteExpr :: GoExpr -> GoExpr
 rewriteExpr = case _ of
   GoCall (GoFuncLit [] bodyStmts (GoVar resVar) TypeString) [] ->
     case tryPromoteFoldIIFE bodyStmts resVar of
-      Just promoted -> GoCall (GoFuncLit [] promoted (sbStringCall (resVar <> "__sb")) TypeString) []
+      Just promoted -> GoCall (GoFuncLit [] promoted (sbFinishCall (resVar <> "__sb")) TypeString) []
       Nothing -> GoCall (GoFuncLit [] (rewriteStmtList bodyStmts) (GoVar resVar) TypeString) []
   GoBlock ss -> GoBlock (rewriteStmtList ss)
   GoCall fn args -> GoCall (rewriteExpr fn) (map rewriteExpr args)
@@ -724,20 +807,33 @@ rewriteStmtList stmts =
                 }
             in case verifyAndRewriteSeq cfg initSt acc.loopBody of
               Just r | r.st.writeCount > 0 && r.st.terminated ->
-                { loopBody: r.stmts, promoted: Array.snoc acc.promoted (Tuple lpVar sbVar) }
+                let
+                  hasReset = Array.any (containsReset sbVar) r.stmts
+                  finalBody =
+                    if hasReset then map (promoteResetToStackBuf sbVar) r.stmts
+                    else map (promoteReturnToFinish sbVar) r.stmts
+                in { loopBody: finalBody, promoted: Array.snoc acc.promoted { lpVar, sbVar, hasReset } }
               _ -> acc
           res = foldl step { loopBody: info.loopBody, promoted: [] } info.freshVars
         in
           if Array.null res.promoted then stmts
           else
             let
-              promotedMap = Set.fromFoldable (map fst res.promoted)
+              promotedMap = Set.fromFoldable (map _.lpVar res.promoted)
+              resetMap = Set.fromFoldable (map _.lpVar (Array.filter _.hasReset res.promoted))
               replacePrefixStmt s = case s of
                 GoMutate lhs (GoString "")
                   | Just v <- extractVarDeclLhs lhs
                   , Set.member v promotedMap ->
                       let sbVar = v <> "__sb"
-                      in [ rawGo ("var " <> sbVar <> " gopurs_runtime.StringBuilder"), rawGo ("_ = &" <> sbVar) ]
+                      in
+                        if Set.member v resetMap then
+                          [ rawGo ("var " <> sbVar <> "_buf [64]byte")
+                          , rawGo (sbVar <> " := " <> sbVar <> "_buf[:0]")
+                          , rawGo ("_ = " <> sbVar)
+                          ]
+                        else
+                          [ rawGo ("var " <> sbVar <> " gopurs_runtime.StringBuilder"), rawGo ("_ = &" <> sbVar) ]
                 GoMutate "_" (GoVar v) | Set.member v promotedMap -> []
                 GoRaw r | Just v <- String.stripPrefix (Pattern "_ = ") (String.trim r.text), Set.member (String.trim v) promotedMap -> []
                 _ -> [ s ]

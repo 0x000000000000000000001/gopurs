@@ -101,11 +101,12 @@ test('LinearStringBuilder promotes append/reset/len loops, omits unused end_bran
   });
 
   const outPos = printAll(LinearStringBuilder.optimizeDecls('M')([fnPos]));
-  assert.match(outPos, /buf_loop__sb gopurs_runtime\.StringBuilder/);
-  assert.match(outPos, /buf_loop__sb\.WriteString\("x"\)/);
-  assert.match(outPos, /buf_loop__sb\.Reset\(\)/);
-  assert.match(outPos, /buf_loop__sb\.Len\(\)/);
-  assert.match(outPos, /buf_loop__sb\.String\(\)/);
+  assert.match(outPos, /var buf_loop__sb_buf \[64\]byte/);
+  assert.match(outPos, /buf_loop__sb := buf_loop__sb_buf\[:0\]/);
+  assert.match(outPos, /buf_loop__sb = gopurs_runtime\.AppendStr\(buf_loop__sb, "x"\)/);
+  assert.match(outPos, /buf_loop__sb = buf_loop__sb\[:0\]/);
+  assert.match(outPos, /len\(buf_loop__sb\)/);
+  assert.match(outPos, /gopurs_runtime\.BytesToString\(buf_loop__sb\)/);
   assert.doesNotMatch(outPos, /end_branch_8:/, 'unused end_branch label must not be emitted when all arms terminate');
 
   // Negative 1: prepend (`"x" <> buf`) must fail closed.

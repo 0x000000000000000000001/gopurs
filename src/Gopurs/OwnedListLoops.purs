@@ -2606,7 +2606,7 @@ hoistStringIsASCIIWithInfo params body =
             cuToParam = collectCuStringVars aliasMap body
 
             usage :: Map String { count :: Int, inLoop :: Boolean }
-            usage = countCachedAsciiUses false cuToParam body
+            usage = countCachedAsciiUses false cuToParam aliasMap body
 
             hoistParams :: Array String
             hoistParams = Array.filter
@@ -2627,7 +2627,7 @@ hoistStringIsASCIIWithInfo params body =
                     , rawGo ("_ = __ascii_" <> p)
                     ])
                   hoistParams
-                rewrittenBody = optimizeAsciiCharAtConsumers (rewriteCachedAsciiExpr activeCuMap body)
+                rewrittenBody = optimizeAsciiCharAtConsumers (rewriteCachedAsciiExpr activeCuMap knownAscii body)
               in
                 { hoistParams, knownAscii, preamble, bodyNoPreamble: rewrittenBody }
 
@@ -2797,8 +2797,19 @@ parseCuCachedAsciiVar text = do
   closeIdx <- String.indexOf (Pattern ")") rest
   Just (String.take closeIdx rest)
 
-countCachedAsciiUses :: Boolean -> Map String String -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
-countCachedAsciiUses = go Map.empty
+matchTakeOrDropCUCall :: GoExpr -> Maybe { isTake :: Boolean, nExpr :: GoExpr, sVar :: String }
+matchTakeOrDropCUCall = case _ of
+  GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ] stmts TypeString) [ nExpr, GoVar sVar ] ->
+    case Array.last stmts of
+      Just (GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ])) ->
+        Just { isTake: true, nExpr, sVar }
+      Just (GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ])) ->
+        Just { isTake: false, nExpr, sVar }
+      _ -> Nothing
+  _ -> Nothing
+
+countCachedAsciiUses :: Boolean -> Map String String -> Map String String -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
+countCachedAsciiUses inLoop0 cuMap0 aliasMap = go Map.empty inLoop0 cuMap0
   where
   addUse :: Boolean -> String -> Map String { count :: Int, inLoop :: Boolean } -> Map String { count :: Int, inLoop :: Boolean }
   addUse inLoop p m =
@@ -2813,50 +2824,80 @@ countCachedAsciiUses = go Map.empty
   goMany acc inLoop cuMap xs = foldl (\m s -> go m inLoop cuMap s) acc xs
 
   go :: Map String { count :: Int, inLoop :: Boolean } -> Boolean -> Map String String -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
-  go acc inLoop cuMap = case _ of
-    GoRaw { text } ->
-      case parseCuCachedAsciiVar text >>= (\v -> Map.lookup v cuMap) of
-        Just p -> addUse inLoop p acc
-        Nothing -> acc
-    GoBlock inner -> goMany acc inLoop cuMap inner
-    GoFor _ inner -> goMany acc true cuMap inner
-    GoForRange _ inner -> goMany acc true cuMap inner
-    GoIfElse c y n -> goMany (goMany (go acc inLoop cuMap c) inLoop cuMap y) inLoop cuMap n
-    GoAssign _ e -> go acc inLoop cuMap e
-    GoMutate _ e -> go acc inLoop cuMap e
-    GoReturn e -> go acc inLoop cuMap e
-    GoCall fn args -> goMany (go acc inLoop cuMap fn) inLoop cuMap args
-    GoFuncBlock _ inner _ -> goMany acc inLoop cuMap inner
-    GoFuncLit _ inner ret _ -> go (goMany acc inLoop cuMap inner) inLoop cuMap ret
-    _ -> acc
+  go acc inLoop cuMap expr = case matchTakeOrDropCUCall expr of
+    Just { nExpr, sVar } ->
+      let
+        acc1 = case Map.lookup sVar aliasMap of
+          Just p -> addUse inLoop p acc
+          Nothing -> acc
+      in go acc1 inLoop cuMap nExpr
+    Nothing -> case expr of
+      GoRaw { text } ->
+        case parseCuCachedAsciiVar text >>= (\v -> Map.lookup v cuMap) of
+          Just p -> addUse inLoop p acc
+          Nothing -> acc
+      GoBlock inner -> goMany acc inLoop cuMap inner
+      GoFor _ inner -> goMany acc true cuMap inner
+      GoForRange _ inner -> goMany acc true cuMap inner
+      GoIfElse c y n -> goMany (goMany (go acc inLoop cuMap c) inLoop cuMap y) inLoop cuMap n
+      GoAssign _ e -> go acc inLoop cuMap e
+      GoMutate _ e -> go acc inLoop cuMap e
+      GoReturn e -> go acc inLoop cuMap e
+      GoCall fn args -> goMany (go acc inLoop cuMap fn) inLoop cuMap args
+      GoFuncBlock _ inner _ -> goMany acc inLoop cuMap inner
+      GoFuncLit _ inner ret _ -> go (goMany acc inLoop cuMap inner) inLoop cuMap ret
+      _ -> acc
 
-rewriteCachedAsciiExpr :: Map String String -> GoExpr -> GoExpr
-rewriteCachedAsciiExpr cuMap = go
+rewriteCachedAsciiExpr :: Map String String -> Map String String -> GoExpr -> GoExpr
+rewriteCachedAsciiExpr cuMap knownAscii = go
   where
   go :: GoExpr -> GoExpr
-  go = case _ of
-    GoRaw rec ->
-      case parseCuCachedAsciiVar rec.text of
-        Just v -> case Map.lookup v cuMap of
-          Just p ->
-            let
-              oldCall = "gopurs_runtime.StringIsCachedASCII(" <> v <> ")"
-              newVar = "__ascii_" <> p
-            in
-              GoRaw (rec { text = String.replaceAll (Pattern oldCall) (Replacement newVar) rec.text })
+  go expr = case matchTakeOrDropCUCall expr of
+    Just { isTake, nExpr, sVar }
+      | Just asciiVar <- Map.lookup sVar knownAscii ->
+          let
+            fastBody =
+              if isTake then
+                [ GoIfElse (GoVar asciiVar)
+                    [ GoIfElse (rawGo "_n <= 0") [ GoReturn (GoString "") ] []
+                    , GoIfElse (rawGo "_n < int64(len(_s))") [ GoReturn (rawGo "_s[:int(_n)]") ] []
+                    , GoReturn (GoVar "_s")
+                    ] []
+                , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ])
+                ]
+              else
+                [ GoIfElse (GoVar asciiVar)
+                    [ GoIfElse (rawGo "_n <= 0") [ GoReturn (GoVar "_s") ] []
+                    , GoIfElse (rawGo "_n < int64(len(_s))") [ GoReturn (rawGo "_s[int(_n):]") ] []
+                    , GoReturn (GoString "")
+                    ] []
+                , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ])
+                ]
+          in
+            GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ] fastBody TypeString) [ go nExpr, GoVar sVar ]
+    _ -> case expr of
+      GoRaw rec ->
+        case parseCuCachedAsciiVar rec.text of
+          Just v -> case Map.lookup v cuMap of
+            Just p ->
+              let
+                oldCall = "gopurs_runtime.StringIsCachedASCII(" <> v <> ")"
+                newVar = "__ascii_" <> p
+              in
+                GoRaw (rec { text = String.replaceAll (Pattern oldCall) (Replacement newVar) rec.text })
+            Nothing -> GoRaw rec
           Nothing -> GoRaw rec
-        Nothing -> GoRaw rec
-    GoBlock inner -> GoBlock (map go inner)
-    GoFor lbl inner -> GoFor lbl (map go inner)
-    GoForRange hdr inner -> GoForRange hdr (map go inner)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoReturn e -> GoReturn (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoFuncBlock ps inner rt -> GoFuncBlock ps (map go inner) rt
-    GoFuncLit ps inner ret rt -> GoFuncLit ps (map go inner) (go ret) rt
-    other -> other
+      GoBlock inner -> GoBlock (map go inner)
+      GoFor lbl inner -> GoFor lbl (map go inner)
+      GoForRange hdr inner -> GoForRange hdr (map go inner)
+      GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+      GoAssign k e -> GoAssign k (go e)
+      GoMutate k e -> GoMutate k (go e)
+      GoReturn e -> GoReturn (go e)
+      GoCall fn args -> GoCall (go fn) (map go args)
+      GoFuncBlock ps inner rt -> GoFuncBlock ps (map go inner) rt
+      GoFuncLit ps inner ret rt -> GoFuncLit ps (map go inner) (go ret) rt
+      other -> other
 
 -- ============================================================================
 -- Pass 5b: Direct ASCII Byte Compare & CharCode Peephole on Hoisted charAt

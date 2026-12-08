@@ -8,17 +8,20 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Literal(..))
+import Data.Tuple (Tuple(..), snd)
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..))
+import Gopurs.CallAnalysis (collectGoSpine, getGoSpineArgs)
 import Gopurs.ControlExprs as ControlExprs
 import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.GoTypes (exprTypeToGoType)
 import Gopurs.ImmediateEffectCombinators as Combinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level, Pair(..))
 
 -- Called only where the enclosing effect block immediately executes the action.
 -- It does not rewrite values saved for later execution. Known effect nodes,
@@ -65,6 +68,30 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
               , exprType: resCont.exprType
               , nextId: resCont.nextId
               }
+    _ | DirectEffects.usedOnlyAsEffectAction mbIdent lvl body
+      , Just prepared <- DirectEffects.prepareDeferredDirectCall translate context (nextId + 1) rhs ->
+      let
+        originalName = localId mbIdent lvl
+        defName = originalName <> "_def_" <> show nextId
+        newBound = Map.insert originalName { name: defName, goType: TypeValue } context.bound
+        newDirectEffects = Map.insert defName prepared.directInfo context.directEffects
+        newLocalExprTypes = case getExprType rhs of
+          Any -> context.localExprTypes
+          ty -> Map.insert originalName ty context.localExprTypes
+        bodyCtx = context
+          { depth = context.depth + 1
+          , bound = newBound
+          , directEffects = newDirectEffects
+          , localExprTypes = newLocalExprTypes
+          , tcoIdent = Nothing
+          }
+        resBody = executeInnerEffect translate bodyCtx prepared.nextId body
+      in Just
+        { stmts: prepared.stmts <> resBody.stmts
+        , expr: resBody.expr
+        , exprType: resBody.exprType
+        , nextId: resBody.nextId
+        }
     _ | not (isLambda rhs) && not (isEffectNode body) && benefits context body ->
       let
         originalName = localId mbIdent lvl
@@ -92,11 +119,49 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
           , nextId: resBody.nextId
           }
     _ -> Nothing
-  _ -> case DirectEffects.emitTailEffectCall translate context nextId expression of
-    Just result -> Just result
-    Nothing -> case DirectEffects.emitDirectCall translate (executeInnerEffect translate) context nextId expression of
+  _ -> case matchImmediateAppliedAbs expression of
+    Just { params, args, body } ->
+      let
+        boundFold = Array.foldl
+          (\acc (Tuple (Tuple pIdent pLvl) argExpr) ->
+            let
+              resArg = translate (childContext context Nothing) acc.nextId argExpr
+              origKey = localId pIdent pLvl
+              goName = origKey <> "_beta_" <> show resArg.nextId
+              typedArg = case resArg.exprType, resArg.expr of
+                TypeInt64, GoInt _ -> GoCall (GoVar "int64") [ resArg.expr ]
+                _, _ -> resArg.expr
+              newLocalTys = case getExprType argExpr of
+                Any -> acc.localExprTypes
+                ty -> Map.insert origKey ty acc.localExprTypes
+            in
+              { stmts: acc.stmts <> resArg.stmts <> StmtLeaf (GoAssign goName typedArg)
+              , bound: Map.insert origKey { name: goName, goType: resArg.exprType } acc.bound
+              , localExprTypes: newLocalTys
+              , nextId: resArg.nextId + 1
+              })
+          { stmts: StmtEmpty, bound: context.bound, localExprTypes: context.localExprTypes, nextId }
+          (Array.zip params args)
+        bodyCtx = context
+          { depth = context.depth + 1
+          , bound = boundFold.bound
+          , localExprTypes = boundFold.localExprTypes
+          , tcoIdent = Nothing
+          }
+        resBody = executeInnerEffect translate bodyCtx boundFold.nextId body
+      in Just
+        { stmts: boundFold.stmts <> resBody.stmts
+        , expr: resBody.expr
+        , exprType: resBody.exprType
+        , nextId: resBody.nextId
+        }
+    Nothing -> case DirectEffects.emitTailEffectCall translate context nextId expression of
       Just result -> Just result
-      Nothing -> Combinators.emitWith (emit translate) translate context nextId expression
+      Nothing -> case DirectEffects.emitDirectCall translate (executeInnerEffect translate) context nextId expression of
+        Just result -> Just result
+        Nothing -> case DirectEffects.emitDeferredDirectCall (executeInnerEffect translate) context nextId expression of
+          Just result -> Just result
+          Nothing -> Combinators.emitWith (emit translate) translate context nextId expression
   where
   isLocalRef ident lvl e = case unwrapTcoExpr e of
     Local i l -> i == ident && l == lvl
@@ -137,6 +202,17 @@ resolveTargetGoType context expression =
       Number -> Just TypeFloat64
       Boolean -> Just TypeBool
       String -> Just TypeString
+      ADT "Data.Maybe.Maybe" _ [ elem ] ->
+        let
+          toGoTy = exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr
+          slotTy = case toGoTy elem of
+            TypeInt64 -> TypeInt64
+            TypeFloat64 -> TypeFloat64
+            TypeBool -> TypeBool
+            TypeString -> TypeString
+            gt@(TypeRecord fields) | Array.all (DirectEffects.isNoFuncDirectType <<< snd) fields -> gt
+            _ -> TypeValue
+        in Just (TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ])
       _ -> Nothing
     inferFromLeaf e = case DirectEffects.effectInnerType (getExprType e) >>= scalarGoOf of
       Just gt -> Just gt
@@ -193,9 +269,21 @@ benefits context expression = case unwrapTcoExpr expression of
   _ ->
     isEffectNode expression
       || DirectEffects.isDirectCall context expression
+      || isDeferredEffectRef context expression
+      || isImmediateAppliedAbs expression
       || isTailEffectCall context expression
       || Combinators.isCombinator context.modNameStr expression
   where
+  isDeferredEffectRef ctx expr = case unwrapTcoExpr expr of
+    Local i l -> case Map.lookup (localId i l) ctx.bound of
+      Just { name } -> case Map.lookup name ctx.directEffects of
+        Just info -> info.arity == 0
+        Nothing -> false
+      Nothing -> false
+    _ -> false
+  isImmediateAppliedAbs expr = case matchImmediateAppliedAbs expr of
+    Just _ -> true
+    Nothing -> false
   isTailEffectCall ctx expr =
     ctx.options.isTail && ctx.options.inEffectBlock && case unwrapTcoExpr expr of
       App _ _ -> not (null ctx.loopCtx)
@@ -203,6 +291,28 @@ benefits context expression = case unwrapTcoExpr expression of
   null xs = case xs of
     [] -> true
     _ -> false
+
+matchImmediateAppliedAbs :: TcoExpr -> Maybe { params :: Array (Tuple (Maybe Ident) Level), args :: Array TcoExpr, body :: TcoExpr }
+matchImmediateAppliedAbs expr = case unwrapTcoExpr expr of
+  UncurriedApp fn args -> case unwrapTcoExpr fn of
+    UncurriedAbs params body | Array.length params == Array.length args && Array.length args >= 1 ->
+      Just { params, args, body }
+    _ -> Nothing
+  App _ _ ->
+    let
+      Tuple fn spine = collectGoSpine expr
+      args = getGoSpineArgs spine
+      collectAbs e = case unwrapTcoExpr e of
+        Abs ps inner ->
+          let rest = collectAbs inner
+          in { params: NEA.toArray ps <> rest.params, body: rest.body }
+        _ -> { params: [], body: e }
+      abs = collectAbs fn
+    in
+      if Array.length abs.params == Array.length args && Array.length args >= 1 then
+        Just { params: abs.params, args, body: abs.body }
+      else Nothing
+  _ -> Nothing
 
 execute :: GoType -> TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 execute targetGoType translate context nextId expression =
