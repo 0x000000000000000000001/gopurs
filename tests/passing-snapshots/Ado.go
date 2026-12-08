@@ -2,66 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
-
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
-
-func Get_Main_bindFlipped() gopurs_runtime.Value {
-	return Get_Control_Bind_bindFlipped__85096852()
-}
-
-var cache_Main_apply gopurs_runtime.Value
-var once_Main_apply sync.Once
-
-func Get_Main_apply() gopurs_runtime.Value {
-	once_Main_apply.Do(func() {
-		cache_Main_apply = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Effect_applyEffect()).V1
-	})
-	return cache_Main_apply
-}
-
-var cache_Main_apply1 gopurs_runtime.Value
-var once_Main_apply1 sync.Once
-
-func Get_Main_apply1() gopurs_runtime.Value {
-	once_Main_apply1.Do(func() {
-		cache_Main_apply1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Effect_applyEffect()).V1
-	})
-	return cache_Main_apply1
-}
-
-var cache_Main_apply2 gopurs_runtime.Value
-var once_Main_apply2 sync.Once
-
-func Get_Main_apply2() gopurs_runtime.Value {
-	once_Main_apply2.Do(func() {
-		cache_Main_apply2 = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Effect_applyEffect()).V1
-	})
-	return cache_Main_apply2
-}
-
-var cache_Main_go__map gopurs_runtime.Value
-var once_Main_go__map sync.Once
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	once_Main_go__map.Do(func() {
-		cache_Main_go__map = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()).V0
-	})
-	return cache_Main_go__map
-}
-
-var cache_Main_pure gopurs_runtime.Value
-var once_Main_pure sync.Once
-
-func Get_Main_pure() gopurs_runtime.Value {
-	once_Main_pure.Do(func() {
-		cache_Main_pure = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect()).V1
-	})
-	return cache_Main_pure
-}
 
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
@@ -81,7 +22,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		a_prime__3_7 := refRd_val_8
 		f_prime__2_3 := gopurs_runtime.Apply(f_prime__2_4, a_prime__3_7)
 		f_prime__2_2 := gopurs_runtime.Apply(f_prime__2_3, gopurs_runtime.StrWithCodeUnits("o", 1))
-		__local_var_2_1 := gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(f_prime__2_2, gopurs_runtime.StrWithCodeUnits("e", 1)))
+		__local_var_2_1 := gopurs_runtime.Apply(f_prime__2_2, gopurs_runtime.StrWithCodeUnits("e", 1))
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), __local_var_2_1, gopurs_runtime.Value{})
 	})
 }

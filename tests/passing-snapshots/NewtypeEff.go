@@ -6,36 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_go__map gopurs_runtime.Value
-var once_Main_go__map sync.Once
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	once_Main_go__map.Do(func() {
-		cache_Main_go__map = gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()).V0
-	})
-	return cache_Main_go__map
-}
-
-var cache_Main_apply gopurs_runtime.Value
-var once_Main_apply sync.Once
-
-func Get_Main_apply() gopurs_runtime.Value {
-	once_Main_apply.Do(func() {
-		cache_Main_apply = gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Effect_applyEffect()).V1
-	})
-	return cache_Main_apply
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
 func Get_Main_T() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_T)
 }
@@ -104,16 +74,6 @@ func Get_Main_bindT() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_bindT
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Main_bindT()).V1
-	})
-	return cache_Main_discard
 }
 
 func Get_Main_main() gopurs_runtime.Value {

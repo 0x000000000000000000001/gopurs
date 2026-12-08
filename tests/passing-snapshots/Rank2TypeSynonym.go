@@ -2,23 +2,8 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_logShow() gopurs_runtime.Value {
-	return Get_Effect_Console_logShow__1283564841()
-}
 
 func Get_Main_foo() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_foo)

@@ -80,12 +80,12 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.StrWithCodeUnits("A", 1)
 		})})), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(Get_Main_egA_prime_().IntVal)), UnsafePtr: nil}).StrVal()) == ("A")
 		_ = gotA_prime__2_2
-		__local_var_3_3 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get AB", 14))
-		_ = __local_var_3_3
+		__local_var_3_4 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get AB", 14))
+		_ = __local_var_3_4
 		var __t5 gopurs_runtime.Value
 		{
 			if (gotAB_1_1) != (true) {
-				__t5 = gopurs_runtime.Apply(__local_var_3_3, gopurs_runtime.Value{})
+				__t5 = gopurs_runtime.Apply(__local_var_3_4, gopurs_runtime.Value{})
 				goto end_branch_5
 			}
 		}
@@ -93,14 +93,14 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t5 = Get_Data_Unit_unit()
 		}
 	end_branch_5:
-		_dollar___unused_5_4 := __t5
-		_ = _dollar___unused_5_4
-		__local_var_6_6 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get BA", 14))
-		_ = __local_var_6_6
+		_dollar___unused_4_3 := __t5
+		_ = _dollar___unused_4_3
+		__local_var_5_7 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get BA", 14))
+		_ = __local_var_5_7
 		var __t8 gopurs_runtime.Value
 		{
 			if (gotBA_0_0) != (true) {
-				__t8 = gopurs_runtime.Apply(__local_var_6_6, gopurs_runtime.Value{})
+				__t8 = gopurs_runtime.Apply(__local_var_5_7, gopurs_runtime.Value{})
 				goto end_branch_8
 			}
 		}
@@ -108,14 +108,14 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t8 = Get_Data_Unit_unit()
 		}
 	end_branch_8:
-		_dollar___unused_7_7 := __t8
-		_ = _dollar___unused_7_7
-		__local_var_8_9 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get A", 13))
-		_ = __local_var_8_9
+		_dollar___unused_5_6 := __t8
+		_ = _dollar___unused_5_6
+		__local_var_6_10 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Did not get A", 13))
+		_ = __local_var_6_10
 		var __t11 gopurs_runtime.Value
 		{
 			if (gotA_prime__2_2) != (true) {
-				__t11 = gopurs_runtime.Apply(__local_var_8_9, gopurs_runtime.Value{})
+				__t11 = gopurs_runtime.Apply(__local_var_6_10, gopurs_runtime.Value{})
 				goto end_branch_11
 			}
 		}
@@ -123,14 +123,14 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t11 = Get_Data_Unit_unit()
 		}
 	end_branch_11:
-		_dollar___unused_9_10 := __t11
-		_ = _dollar___unused_9_10
-		__local_var_10_12 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-		_ = __local_var_10_12
+		_dollar___unused_6_9 := __t11
+		_ = _dollar___unused_6_9
+		__local_var_7_12 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+		_ = __local_var_7_12
 		var __t13 gopurs_runtime.Value
 		{
 			if (gotAB_1_1) && ((gotBA_0_0) && (gotA_prime__2_2)) {
-				__t13 = gopurs_runtime.Apply(__local_var_10_12, gopurs_runtime.Value{})
+				__t13 = gopurs_runtime.Apply(__local_var_7_12, gopurs_runtime.Value{})
 				goto end_branch_13
 			}
 		}

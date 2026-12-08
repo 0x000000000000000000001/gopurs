@@ -5,10 +5,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
 //go:noinline
 func Get_Main_Pair() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {

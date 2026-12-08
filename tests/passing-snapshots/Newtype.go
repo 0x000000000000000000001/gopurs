@@ -10,24 +10,6 @@ type GRec_Main_100553339 = struct {
 	P_show gopurs_runtime.Value
 }
 
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showStringImpl()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
 func Get_Main_Thing() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_Thing(x_0_box.StrVal()))

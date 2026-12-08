@@ -6,14 +6,14 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_showArray gopurs_runtime.Value
-var once_Main_showArray sync.Once
+var cache_Main_showArray1 gopurs_runtime.Value
+var once_Main_showArray1 sync.Once
 
-func Get_Main_showArray() gopurs_runtime.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})
+func Get_Main_showArray1() gopurs_runtime.Value {
+	once_Main_showArray1.Do(func() {
+		cache_Main_showArray1 = Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})
 	})
-	return cache_Main_showArray
+	return cache_Main_showArray1
 }
 
 func Get_Main_shapeZero() gopurs_runtime.Value {
@@ -206,15 +206,15 @@ func Get_Main_main() gopurs_runtime.Value {
 		var __t61 string
 		{
 			if (gopurs_runtime.RecordGet(three_12_14, "flag").IntVal) != (0) {
-				__t61 = gopurs_runtime.ConcatString3(gopurs_runtime.ConcatString4("true:", Data_Show_ShowNumberImpl(gopurs_runtime.RecordGet(three_12_14, "number").FloatVal()), ":", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(four_13_16, "child"), "label").StrVal()), ":", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.RecordGet(four_13_16, "values")).StrVal())
+				__t61 = "true"
 				goto end_branch_61
 			}
 		}
 		{
-			__t61 = gopurs_runtime.ConcatString3(gopurs_runtime.ConcatString4("false:", Data_Show_ShowNumberImpl(gopurs_runtime.RecordGet(three_12_14, "number").FloatVal()), ":", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(four_13_16, "child"), "label").StrVal()), ":", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}))), gopurs_runtime.RecordGet(four_13_16, "values")).StrVal())
+			__t61 = "false"
 		}
 	end_branch_61:
-		_dollar___unused_48_60 := gopurs_runtime.Apply(Call_Main_check("native field access", "5:true:-1.25:nested:[-3,0,7]", gopurs_runtime.ConcatString3(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(three_12_14, "count").IntVal), ":", __t61)), gopurs_runtime.Value{})
+		_dollar___unused_48_60 := gopurs_runtime.Apply(Call_Main_check("native field access", "5:true:-1.25:nested:[-3,0,7]", gopurs_runtime.ConcatString3(gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(three_12_14, "count").IntVal), ":", __t61, ":"), Data_Show_ShowNumberImpl(gopurs_runtime.RecordGet(three_12_14, "number").FloatVal()), ":", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(four_13_16, "child"), "label").StrVal()), ":", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), gopurs_runtime.RecordGet(four_13_16, "values")).StrVal())), gopurs_runtime.Value{})
 		_ = _dollar___unused_48_60
 		_dollar___unused_49_62 := gopurs_runtime.Apply(Call_Main_check("nested update", "{child={count=i:2,label=s:changed},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(Get_Main_nativeMap(), gopurs_runtime.RecordUpdate1(four_13_16, "child", gopurs_runtime.RecordUpdate1(gopurs_runtime.RecordGet(four_13_16, "child"), "label", gopurs_runtime.StrWithCodeUnits("changed", 7)))).StrVal()), gopurs_runtime.Value{})
 		_ = _dollar___unused_49_62
@@ -252,7 +252,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_73 := refRd_st_73.Val
 		refRd_st_73.Mu.Unlock()
 		actualTrace_56_72 := refRd_val_73
-		_dollar___unused_57_74 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray())), gopurs_runtime.RecordDict2("actual", "expected", actualTrace_56_72, gopurs_runtime.StringArray([]string{"before", "produce", "consume:compact4:child|count|label|values", "after"})), gopurs_runtime.Value{})
+		_dollar___unused_57_74 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showArray1())), gopurs_runtime.RecordDict2("actual", "expected", actualTrace_56_72, gopurs_runtime.StringArray([]string{"before", "produce", "consume:compact4:child|count|label|values", "after"})), gopurs_runtime.Value{})
 		_ = _dollar___unused_57_74
 		_dollar___unused_58_75 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))}), "show"), actualTrace_56_72).StrVal())), gopurs_runtime.Value{})
 		_ = _dollar___unused_58_75

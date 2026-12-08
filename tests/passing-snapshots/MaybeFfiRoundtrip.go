@@ -23,102 +23,53 @@ type GRec_Main_885756974 = struct {
 	P_expected []int64
 }
 
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
+var cache_Main_eqArray gopurs_runtime.Value
+var once_Main_eqArray sync.Once
 
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_eqArray() gopurs_runtime.Value {
+	once_Main_eqArray.Do(func() {
+		cache_Main_eqArray = Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()))})
 	})
-	return cache_Main_bind
+	return cache_Main_eqArray
 }
 
-var cache_Main_bind1 gopurs_runtime.Value
-var once_Main_bind1 sync.Once
+var cache_Main_showArray gopurs_runtime.Value
+var once_Main_showArray sync.Once
 
-func Get_Main_bind1() gopurs_runtime.Value {
-	once_Main_bind1.Do(func() {
-		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_showArray() gopurs_runtime.Value {
+	once_Main_showArray.Do(func() {
+		cache_Main_showArray = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1469227923_1386611502((&Constructor_Data_Show_Show[[]int64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl())})))}
 	})
-	return cache_Main_bind1
+	return cache_Main_showArray
 }
 
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
+var cache_Main_showMaybe gopurs_runtime.Value
+var once_Main_showMaybe sync.Once
 
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_showMaybe() gopurs_runtime.Value {
+	once_Main_showMaybe.Do(func() {
+		cache_Main_showMaybe = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_2818770644_1386611502((&Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]{1, gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t0 gopurs_runtime.Value
+			{
+				if v_0.Type == 9 && v_0.IntVal == 930809136 && v_0.UnsafePtr != nil {
+					__t0 = gopurs_runtime.Str(gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((*Constructor_Data_Maybe_Just[gopurs_runtime.Value])(v_0.UnsafePtr).V0.IntVal), ")"))
+					goto end_branch_0
+				}
+			}
+			{
+				if v_0.Type == 9 && v_0.IntVal == 930809136 && v_0.UnsafePtr == nil {
+					__t0 = gopurs_runtime.StrWithCodeUnits("Nothing", 7)
+					goto end_branch_0
+				}
+			}
+			{
+				__t0 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match")
+			}
+		end_branch_0:
+			return __t0
+		})})))}
 	})
-	return cache_Main_discard
-}
-
-func Get_Main_assertEqual() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__946142709()
-}
-
-var cache_Main_bind2 gopurs_runtime.Value
-var once_Main_bind2 sync.Once
-
-func Get_Main_bind2() gopurs_runtime.Value {
-	once_Main_bind2.Do(func() {
-		cache_Main_bind2 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind2
-}
-
-var cache_Main_bind3 gopurs_runtime.Value
-var once_Main_bind3 sync.Once
-
-func Get_Main_bind3() gopurs_runtime.Value {
-	once_Main_bind3.Do(func() {
-		cache_Main_bind3 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind3
-}
-
-func Get_Main_assertEqual1() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__1066131861()
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_show(Rebox_Main_3094389156_1170268447(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](v_0_box))))
-	})
-}
-
-var cache_Main_bind4 gopurs_runtime.Value
-var once_Main_bind4 sync.Once
-
-func Get_Main_bind4() gopurs_runtime.Value {
-	once_Main_bind4.Do(func() {
-		cache_Main_bind4 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind4
-}
-
-var cache_Main_bind5 gopurs_runtime.Value
-var once_Main_bind5 sync.Once
-
-func Get_Main_bind5() gopurs_runtime.Value {
-	once_Main_bind5.Do(func() {
-		cache_Main_bind5 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind5
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-func Get_Main_assertEqual2() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__2867988789()
+	return cache_Main_showMaybe
 }
 
 func Get_Main_makeMaybe() gopurs_runtime.Value {
@@ -312,24 +263,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		}
 		nativePredicate_arg_75 := input_21_71
 		result_22_73 := Call_Data_Array_span__2676604243(nativePredicate_arg_74, gopurs_runtime.BorrowIntArray(nativePredicate_arg_75))
-		_dollar___unused_23_76 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{int64(len(result_22_73.P_init)), int64(10000)}), gopurs_runtime.Value{})
+		_dollar___unused_23_76 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{int64(len(result_22_73.P_init)), int64(10000)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_23_76
-		_dollar___unused_24_77 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{int64(len(result_22_73.P_rest)), int64(0)}), gopurs_runtime.Value{})
+		_dollar___unused_24_77 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{int64(len(result_22_73.P_rest)), int64(0)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_24_77
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_show(v_0 *Constructor_Data_Maybe_Just[int64]) string {
-	if v_0 != nil {
-		return gopurs_runtime.ConcatString3("(Just ", Data_Show_ShowIntImpl((v_0).V0), ")")
-	} else {
-		return "Nothing"
-	}
-}
-
-func Call_Main_lessThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) < (a2_1)
 }
 
 func Call_Main_makeMaybe(present_0 bool, value_1 int64) struct {
@@ -363,9 +302,9 @@ func Call_Main_checkSpan(label_0 string, predicate_1 func(int64) bool, values_2 
 		nativePredicate_arg_4 := predicate_1
 		nativePredicate_arg_5 := input_7_1
 		actual_8_3 := Call_Data_Array_span__2676604243(nativePredicate_arg_4, gopurs_runtime.BorrowIntArray(nativePredicate_arg_5))
-		_dollar___unused_9_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3119790530((&Constructor_Data_Show_Show[[]int64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl())}), "", GRec_Main_885756974{actual_8_3.P_init, expectedInit_3}), gopurs_runtime.Value{})
+		_dollar___unused_9_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3927875206("", GRec_Main_885756974{actual_8_3.P_init, expectedInit_3}), gopurs_runtime.Value{})
 		_ = _dollar___unused_9_6
-		_dollar___unused_10_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3119790530((&Constructor_Data_Show_Show[[]int64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl())}), "", GRec_Main_885756974{actual_8_3.P_rest, expectedRest_4}), gopurs_runtime.Value{})
+		_dollar___unused_10_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___3927875206("", GRec_Main_885756974{actual_8_3.P_rest, expectedRest_4}), gopurs_runtime.Value{})
 		_ = _dollar___unused_10_7
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(label_0), gopurs_runtime.Value{})
 	})
@@ -397,7 +336,7 @@ func Call_Main_checkMaybe(label_0 string, expected_1 string, value_2 *Constructo
 			__t4 = gopurs_runtime.Fail[string]("Failed pattern match")
 		}
 	end_branch_4:
-		_dollar___unused_6_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___895398247(Rebox_Main_1386611502_1514099793(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), "", struct {
+		_dollar___unused_6_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("", struct {
 			P_actual   string
 			P_expected string
 		}{__t4, expected_1}), gopurs_runtime.Value{})
@@ -432,18 +371,18 @@ func Rebox_Main_1170268447_3094389156(in *Constructor_Data_Maybe_Just[int64]) *C
 	return out
 }
 
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
+func Rebox_Main_1469227923_1386611502(in *Constructor_Data_Show_Show[[]int64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
 	if in == nil {
 		return nil
 	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
+	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }
 
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
+func Rebox_Main_2818770644_1386611502(in *Constructor_Data_Show_Show[*Constructor_Data_Maybe_Just[int64]]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
 	if in == nil {
 		return nil
 	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
+	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_3094389156_1170268447(in *Constructor_Data_Maybe_Just[gopurs_runtime.Value]) *Constructor_Data_Maybe_Just[int64] {
@@ -453,6 +392,13 @@ func Rebox_Main_3094389156_1170268447(in *Constructor_Data_Maybe_Just[gopurs_run
 	out := &Constructor_Data_Maybe_Just[int64]{}
 	out.V0 = in.V0.IntVal
 	return out
+}
+
+func Rebox_Main_3790796878_1053099733(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[int64] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Eq_Eq[int64])(unsafe.Pointer(in))
 }
 
 func BoxRec_Main_1065360854(orig GRec_Main_1065360854) gopurs_runtime.Value {

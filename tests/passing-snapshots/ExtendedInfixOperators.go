@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 func Get_Main_null() gopurs_runtime.Value {
@@ -29,7 +28,7 @@ var once_Main_test sync.Once
 
 func Get_Main_test() gopurs_runtime.Value {
 	once_Main_test.Do(func() {
-		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Data_Function_on__3997465718(Rebox_Main_4177771502_219188042(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordBoolean())).V1, Get_Main_null(), []float64{1.0, 2.0, 3.0}, []float64{4.0, 5.0, 6.0})), UnsafePtr: nil}
+		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Data_Function_on__3997465718(gopurs_runtime.Apply3(Get_Data_Ord_ordBooleanImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}), Get_Main_null(), []float64{1.0, 2.0, 3.0}, []float64{4.0, 5.0, 6.0})), UnsafePtr: nil}
 	})
 	return cache_Main_test
 }
@@ -81,12 +80,5 @@ func Call_Main_comparing(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Valu
 }
 
 func Call_Main_comparing__3462002636(__eta_norm_2_unused_0 gopurs_runtime.Value, __eta_norm_1_1 []float64, __eta_norm_0_2 []float64) uint32 {
-	return Call_Data_Function_on__3997465718(Rebox_Main_4177771502_219188042(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordBoolean())).V1, Get_Main_null(), __eta_norm_1_1, __eta_norm_0_2)
-}
-
-func Rebox_Main_4177771502_219188042(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[bool])(unsafe.Pointer(in))
+	return Call_Data_Function_on__3997465718(gopurs_runtime.Apply3(Get_Data_Ord_ordBooleanImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}), Get_Main_null(), __eta_norm_1_1, __eta_norm_0_2)
 }

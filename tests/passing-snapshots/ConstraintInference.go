@@ -2,32 +2,7 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 )
-
-var cache_Main_compose gopurs_runtime.Value
-var once_Main_compose sync.Once
-
-func Get_Main_compose() gopurs_runtime.Value {
-	once_Main_compose.Do(func() {
-		cache_Main_compose = gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()).V0
-	})
-	return cache_Main_compose
-}
-
-var cache_Main_compose1 gopurs_runtime.Value
-var once_Main_compose1 sync.Once
-
-func Get_Main_compose1() gopurs_runtime.Value {
-	once_Main_compose1.Do(func() {
-		cache_Main_compose1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()).V0
-	})
-	return cache_Main_compose1
-}
-
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
 
 func Get_Main_shout() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dictShow_0_box gopurs_runtime.Value) gopurs_runtime.Value {

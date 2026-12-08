@@ -4,14 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_numSub()
-}
-
-func Get_Main_mul() gopurs_runtime.Value {
-	return Get_Data_Semiring_numMul()
-}
-
 func Get_Main_g() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(y_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Float(Call_Main_g(y_0_box.FloatVal()))

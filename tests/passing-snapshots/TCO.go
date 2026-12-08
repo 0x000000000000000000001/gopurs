@@ -6,65 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_lessThanOrEq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThanOrEq(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-func Get_Main_composeFlipped() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(Call_Main_composeFlipped)
-}
-
-//go:noinline
-func Get_Main_composeFlipped__593040264() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value, x_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_composeFlipped__593040264(func(boxedFn gopurs_runtime.Value) func(int64) int64 {
-			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
-				return _native
-			}
-			return func(fnArg0 int64) int64 {
-				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
-			}
-		}(__eta_norm_1_0_box), func(boxedFn gopurs_runtime.Value) func(int64) int64 {
-			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
-				return _native
-			}
-			return func(fnArg0 int64) int64 {
-				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
-			}
-		}(__eta_norm_0_1_box), x_2_box.IntVal))
-	})
-}
-
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_logShow() gopurs_runtime.Value {
-	return Get_Effect_Console_logShow__2985308633()
-}
-
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
 var cache_Main_applyN gopurs_runtime.Value
 var once_Main_applyN sync.Once
 
@@ -255,22 +196,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_7_19
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_lessThanOrEq(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) <= (a2_1)
-}
-
-func Call_Main_composeFlipped(f_0 gopurs_runtime.Value, g_1 gopurs_runtime.Value, x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(g_1, gopurs_runtime.Apply(f_0, x_2))
-}
-
-func Call_Main_composeFlipped__593040264(__eta_norm_1_0 func(int64) int64, __eta_norm_0_1 func(int64) int64, x_2 int64) int64 {
-	return __eta_norm_0_1(__eta_norm_1_0(x_2))
-}
-
-func Call_Main_lessThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) < (a2_1)
 }
 
 func Call_Main___gopurs_localrec_2(v_4_loop gopurs_runtime.Value, v1_5_loop int64, v2_6_loop gopurs_runtime.Value) gopurs_runtime.Value {

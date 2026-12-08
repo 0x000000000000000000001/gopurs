@@ -2,91 +2,11 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
-	unsafe "unsafe"
 )
 
 type GRec_Main_3554445535 = struct {
 	P_count int64
 	P_label string
-}
-
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showIntImpl()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_assertEqual() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__1066131861()
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
-var cache_Main_bind1 gopurs_runtime.Value
-var once_Main_bind1 sync.Once
-
-func Get_Main_bind1() gopurs_runtime.Value {
-	once_Main_bind1.Do(func() {
-		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind1
-}
-
-var cache_Main_bind2 gopurs_runtime.Value
-var once_Main_bind2 sync.Once
-
-func Get_Main_bind2() gopurs_runtime.Value {
-	once_Main_bind2.Do(func() {
-		cache_Main_bind2 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind2
-}
-
-func Get_Main_negate() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_negate(a_0_box.IntVal))
-	})
-}
-
-var cache_Main_bind3 gopurs_runtime.Value
-var once_Main_bind3 sync.Once
-
-func Get_Main_bind3() gopurs_runtime.Value {
-	once_Main_bind3.Do(func() {
-		cache_Main_bind3 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind3
-}
-
-var cache_Main_bind4 gopurs_runtime.Value
-var once_Main_bind4 sync.Once
-
-func Get_Main_bind4() gopurs_runtime.Value {
-	once_Main_bind4.Do(func() {
-		cache_Main_bind4 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind4
 }
 
 func Get_Main_makeEntry() gopurs_runtime.Value {
@@ -170,10 +90,6 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_negate(a_0 int64) int64 {
-	return gopurs_runtime.IntNegate(a_0)
-}
-
 func Call_Main_makeEntry(count_0 int64, label_1 string) GRec_Main_3554445535 {
 	return GRec_Main_3554445535{count_0, label_1}
 }
@@ -195,11 +111,12 @@ func Call_Main_consumeEntry(consume_0 gopurs_runtime.Value, entry_1 GRec_Main_35
 
 func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___895398247(Rebox_Main_1386611502_1514099793(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), "", struct {
+		__local_var_3_0 := Call_Test_Assert_assertEqual_prime___2399920497("", struct {
 			P_actual   string
 			P_expected string
-		}{actual_2, expected_1}), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_0
+		}{actual_2, expected_1})
+		_dollar___unused_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_4_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", actual_2)), gopurs_runtime.Value{})
 	})
 }
@@ -208,13 +125,6 @@ var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runti
 
 func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
-}
-
-func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
 }
 
 func UnboxRec_Main_3554445535(orig gopurs_runtime.Value) GRec_Main_3554445535 {

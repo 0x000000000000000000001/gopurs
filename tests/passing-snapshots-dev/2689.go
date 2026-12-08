@@ -121,12 +121,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		}), func(x_4 int64) int64 {
 			return x_4
 		}), int64(7)), gopurs_runtime.Int(int64(3))).IntVal
-		__local_var_5_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.Int(x_4_6))
+		__local_var_5_7 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(x_4_6))
 		_dollar___unused_6_8 := gopurs_runtime.Apply(__local_var_5_7, gopurs_runtime.Value{})
 		_ = _dollar___unused_6_8
-		_dollar___unused_7_9 := gopurs_runtime.Apply2(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.Int(y_2_3), gopurs_runtime.Value{})
+		_dollar___unused_7_9 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(y_2_3)), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_9
-		_dollar___unused_8_10 := gopurs_runtime.Apply2(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.Int(z_0_0), gopurs_runtime.Value{})
+		_dollar___unused_8_10 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(z_0_0)), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_10
 		var __t11 gopurs_runtime.Value
 		{

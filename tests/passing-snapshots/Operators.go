@@ -5,34 +5,10 @@ import (
 	sync "sync"
 )
 
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
-func Get_Main_mul() gopurs_runtime.Value {
-	return Get_Data_Semiring_numMul()
-}
-
 func Get_Main_negate() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__local_var_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Float(Call_Main_negate(__local_var_0_box.FloatVal()))
 	})
-}
-
-func Get_Main_negate1() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_negate1(a_0_box.FloatVal()))
-	})
-}
-
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.FloatVal(), a2_1_box.FloatVal()))
-	})
-}
-
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
 }
 
 var cache_Main_test3 gopurs_runtime.Value = gopurs_runtime.Float(7.0)
@@ -90,8 +66,8 @@ func Get_Main_test1() gopurs_runtime.Value {
 }
 
 func Get_Main_test1__3842060573() gopurs_runtime.Value {
-	return gopurs_runtime.Func3(func(__eta_norm_2_0_box gopurs_runtime.Value, __eta_norm_1_1_box gopurs_runtime.Value, __eta_norm_0_2_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_test1__3842060573(__eta_norm_2_0_box.FloatVal(), __eta_norm_1_1_box.FloatVal(), __eta_norm_0_2_box))
+	return gopurs_runtime.Func3(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value, z_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test1__3842060573(x_0_box.FloatVal(), y_1_box.FloatVal(), z_2_box))
 	})
 }
 
@@ -207,14 +183,6 @@ func Call_Main_negate(__local_var_0 float64) float64 {
 	return -(__local_var_0)
 }
 
-func Call_Main_negate1(a_0 float64) float64 {
-	return -(a_0)
-}
-
-func Call_Main_lessThan(a1_0 float64, a2_1 float64) bool {
-	return (a1_0) < (a2_1)
-}
-
 func Call_Main_test14(a_0 float64, b_1 float64) bool {
 	return (a_0) < (b_1)
 }
@@ -227,8 +195,8 @@ func Call_Main_test1(dictSemiring_0 *Constructor_Data_Semiring_Semiring[gopurs_r
 	return gopurs_runtime.Apply2(dictSemiring_0.V0, gopurs_runtime.Apply2(dictSemiring_0.V1, x_1, y_2), gopurs_runtime.Apply2(z_3, x_1, y_2))
 }
 
-func Call_Main_test1__3842060573(__eta_norm_2_0 float64, __eta_norm_1_1 float64, __eta_norm_0_2 gopurs_runtime.Value) float64 {
-	return ((__eta_norm_2_0) * (__eta_norm_1_1)) + (gopurs_runtime.Apply2(__eta_norm_0_2, gopurs_runtime.Float(__eta_norm_2_0), gopurs_runtime.Float(__eta_norm_1_1)).FloatVal())
+func Call_Main_test1__3842060573(x_0 float64, y_1 float64, z_2 gopurs_runtime.Value) float64 {
+	return ((x_0) * (y_1)) + (gopurs_runtime.Apply2(z_2, gopurs_runtime.Float(x_0), gopurs_runtime.Float(y_1)).FloatVal())
 }
 
 func Call_Main_op5(as_0 []gopurs_runtime.Value, bs_1 []gopurs_runtime.Value) []gopurs_runtime.Value {

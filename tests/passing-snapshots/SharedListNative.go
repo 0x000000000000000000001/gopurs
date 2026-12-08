@@ -16,58 +16,6 @@ type GRec_Main_3451133678 = struct {
 	P_expected int64
 }
 
-func Get_Main_negate() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_negate(a_0_box.IntVal))
-	})
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
-func Get_Main_lessThanOrEq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThanOrEq(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-func Get_Main_mod() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intMod()
-}
-
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_assertEqual() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__2867988789()
-}
-
 var cache_Main_Leftward gopurs_runtime.Value
 var once_Main_Leftward sync.Once
 
@@ -124,11 +72,11 @@ func Get_Main_main() gopurs_runtime.Value {
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
 		seed_2_1 := refRd_val_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_sumStack(Call_Main_makeStack(int64(3), seed_2_1.IntVal)), int64(21)}), gopurs_runtime.Value{})
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_sumStack(Call_Main_makeStack(int64(3), seed_2_1.IntVal)), int64(21)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_sumStack(Call_Main_makeStack(int64(0), seed_2_1.IntVal)), int64(0)}), gopurs_runtime.Value{})
+		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_sumStack(Call_Main_makeStack(int64(0), seed_2_1.IntVal)), int64(0)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_run(seed_2_1.IntVal, int64(2)), int64(30)}), gopurs_runtime.Value{})
+		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_run(seed_2_1.IntVal, int64(2)), int64(30)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
@@ -144,14 +92,6 @@ type Constructor_Main_Rightward struct {
 
 type Constructor_Main_Stationary struct {
 	Rc uint32
-}
-
-func Call_Main_negate(a_0 int64) int64 {
-	return gopurs_runtime.IntNegate(a_0)
-}
-
-func Call_Main_lessThanOrEq(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) <= (a2_1)
 }
 
 func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]]) int64 {
@@ -406,13 +346,6 @@ func Rebox_Main_138441832_2984966419(in *Constructor_Data_Tuple_Tuple[gopurs_run
 	out.V0 = UnboxRec_Main_1705206073(in.V0)
 	out.V1 = uint32(in.V1.IntVal)
 	return out
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_2984966419_138441832(in *Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {

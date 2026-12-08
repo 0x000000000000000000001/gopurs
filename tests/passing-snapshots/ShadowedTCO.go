@@ -5,10 +5,6 @@ import (
 	sync "sync"
 )
 
-func Get_Main_add1() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
 func Get_Main_zero_prime_() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_zero_prime_)
 }

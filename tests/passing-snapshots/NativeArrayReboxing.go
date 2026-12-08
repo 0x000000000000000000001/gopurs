@@ -11,44 +11,24 @@ type GRec_Main_539514162 = struct {
 	P_line  int64
 }
 
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
+var cache_Main_eqArray gopurs_runtime.Value
+var once_Main_eqArray sync.Once
 
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showIntImpl()
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_eqArray() gopurs_runtime.Value {
+	once_Main_eqArray.Do(func() {
+		cache_Main_eqArray = Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})
 	})
-	return cache_Main_bind
+	return cache_Main_eqArray
 }
 
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
+var cache_Main_showArray gopurs_runtime.Value
+var once_Main_showArray sync.Once
 
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_showArray() gopurs_runtime.Value {
+	once_Main_showArray.Do(func() {
+		cache_Main_showArray = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())})))}
 	})
-	return cache_Main_discard
-}
-
-func Get_Main_assertEqual() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__2813600053()
-}
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	return Get_Data_Functor_arrayMap()
-}
-
-func Get_Main_assertEqual1() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__2867988789()
+	return cache_Main_showArray
 }
 
 //go:noinline
@@ -115,7 +95,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = arrayIntrinsic_arg_4
 		arrayIntrinsic_arg_5 := Call_Main_flatten(value_2_1)
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___1268761764((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())}), "", struct {
+		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___4294120134("", struct {
 			P_actual   []string
 			P_expected []string
 		}{func() []string {
@@ -130,7 +110,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			return res_go_arrayMap5
 		}(), []string{"x:typed:42"}}), gopurs_runtime.Value{})
 		_ = _dollar___unused_3_3
-		_dollar___unused_4_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", struct {
+		_dollar___unused_4_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", struct {
 			P_actual   int64
 			P_expected int64
 		}{int64(len(Call_Main_flatten(gopurs_runtime.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&Constructor_Main_Rec[gopurs_runtime.Value]{1, gopurs_runtime.UnboxStructPtrSlice[Constructor_Main_Binding[gopurs_runtime.Value]](gopurs_runtime.BoxReboxedStructPtrSlice([]*Constructor_Main_Binding[struct {
@@ -220,11 +200,18 @@ func Rebox_Main_1274856246_4122662347(in *Constructor_Main_Binding[GRec_Main_539
 	return out
 }
 
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
+func Rebox_Main_1953100407_1386611502(in *Constructor_Data_Show_Show[[]string]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
 	if in == nil {
 		return nil
 	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
+	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
+}
+
+func Rebox_Main_3790796878_1140313009(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[string] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Eq_Eq[string])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_4122662347_1274856246(in *Constructor_Main_Binding[gopurs_runtime.Value]) *Constructor_Main_Binding[GRec_Main_539514162] {

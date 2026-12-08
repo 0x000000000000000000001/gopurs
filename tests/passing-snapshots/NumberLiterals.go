@@ -3,74 +3,7 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	math "math"
-	sync "sync"
 )
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showNumberImpl()
-}
-
-var cache_Main_pure gopurs_runtime.Value
-var once_Main_pure sync.Once
-
-func Get_Main_pure() gopurs_runtime.Value {
-	once_Main_pure.Do(func() {
-		cache_Main_pure = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect()).V1
-	})
-	return cache_Main_pure
-}
-
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
-
-func Get_Main_show1() gopurs_runtime.Value {
-	return Get_Data_Show_showStringImpl()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
-var cache_Main_bind1 gopurs_runtime.Value
-var once_Main_bind1 sync.Once
-
-func Get_Main_bind1() gopurs_runtime.Value {
-	once_Main_bind1.Do(func() {
-		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind1
-}
-
-func Get_Main_negate() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_negate(a_0_box.FloatVal()))
-	})
-}
-
-func Get_Main_div() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_numDiv()
-}
 
 func Get_Main_check() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(str_0_box gopurs_runtime.Value, num_1_box gopurs_runtime.Value) gopurs_runtime.Value {
@@ -171,10 +104,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_41_41
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_negate(a_0 float64) float64 {
-	return -(a_0)
 }
 
 func Call_Main_check(str_0 string, num_1 float64) gopurs_runtime.Value {

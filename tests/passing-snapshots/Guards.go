@@ -12,8 +12,8 @@ func Get_Main_min() gopurs_runtime.Value {
 }
 
 func Get_Main_min__1100613830() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_min__1100613830(__eta_norm_1_0_box.StrVal(), __eta_norm_0_1_box.StrVal()))
+	return gopurs_runtime.Func2(func(n_0_box gopurs_runtime.Value, m_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Str(Call_Main_min__1100613830(n_0_box.StrVal(), m_1_box.StrVal()))
 	})
 }
 
@@ -22,7 +22,20 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+		cache_Main_main = func() gopurs_runtime.Value {
+			var __t0 string
+			{
+				if ("Done") < ("ZZZZ") {
+					__t0 = "Done"
+					goto end_branch_0
+				}
+			}
+			{
+				__t0 = "ZZZZ"
+			}
+		end_branch_0:
+			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t0))
+		}()
 	})
 	return cache_Main_main
 }
@@ -40,13 +53,13 @@ func Call_Main_min(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Value], n_
 	}
 }
 
-func Call_Main_min__1100613830(__eta_norm_1_0 string, __eta_norm_0_1 string) string {
+func Call_Main_min__1100613830(n_0 string, m_1 string) string {
 	{
-		if (__eta_norm_1_0) < (__eta_norm_0_1) {
-			return __eta_norm_1_0
+		if (n_0) < (m_1) {
+			return n_0
 		}
 	}
 	{
-		return __eta_norm_0_1
+		return m_1
 	}
 }

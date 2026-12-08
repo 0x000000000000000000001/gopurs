@@ -23,9 +23,9 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((1.0) < (0.0)) != (true)), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((-1.0) < (0.0)), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
 		_dollar___unused_8_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_8

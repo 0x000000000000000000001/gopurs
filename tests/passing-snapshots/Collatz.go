@@ -5,50 +5,8 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_bind() gopurs_runtime.Value {
-	return Get_Control_Monad_ST_Internal_bind_()
-}
-
-func Get_Main_discard() gopurs_runtime.Value {
-	return Get_Control_Monad_ST_Internal_bind_()
-}
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	return Get_Control_Monad_ST_Internal_map_()
-}
-
-func Get_Main_notEq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_notEq(x_0_box.IntVal, y_1_box.IntVal))
-	})
-}
-
-func Get_Main_bind1() gopurs_runtime.Value {
-	return Get_Control_Monad_ST_Internal_bind_()
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
 func Get_Main_void() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_void)
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-func Get_Main_mod() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intMod()
-}
-
-func Get_Main_div() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intDiv()
-}
-
-func Get_Main_mul() gopurs_runtime.Value {
-	return Get_Data_Semiring_intMul()
 }
 
 func Get_Main_collatz() gopurs_runtime.Value {
@@ -64,10 +22,6 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_notEq(x_0 int64, y_1 int64) bool {
-	return ((x_0) == (y_1)) != (true)
 }
 
 func Exec_Main_void(__local_var_0 gopurs_runtime.Value) gopurs_runtime.Value {

@@ -6,46 +6,14 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_disj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolDisj()
-}
+var cache_Main_showArray gopurs_runtime.Value
+var once_Main_showArray sync.Once
 
-func Get_Main_lessThanOrEq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThanOrEq(a1_0_box.FloatVal(), a2_1_box.FloatVal()))
+func Get_Main_showArray() gopurs_runtime.Value {
+	once_Main_showArray.Do(func() {
+		cache_Main_showArray = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_3467499472_1386611502((&Constructor_Data_Show_Show[[]float64]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl())})))}
 	})
-}
-
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_numSub()
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showNumberImpl()
-}
-
-var cache_Main_show1 gopurs_runtime.Value
-var once_Main_show1 sync.Once
-
-func Get_Main_show1() gopurs_runtime.Value {
-	once_Main_show1.Do(func() {
-		cache_Main_show1 = gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showNumberImpl())
-	})
-	return cache_Main_show1
+	return cache_Main_showArray
 }
 
 var cache_Main_logShow gopurs_runtime.Value
@@ -100,10 +68,6 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_lessThanOrEq(a1_0 float64, a2_1 float64) bool {
-	return (a1_0) <= (a2_1)
-}
-
 func Call_Main___scc_g(__scc_state int64, __scc_p0_loop gopurs_runtime.Value, __scc_p1_loop gopurs_runtime.Value) gopurs_runtime.Value {
 __scc_loop_g:
 	for {
@@ -112,39 +76,63 @@ __scc_loop_g:
 		}
 		switch __scc_state {
 		case 0:
-			var a_0 gopurs_runtime.Value = __scc_p0_loop
-			_ = a_0
-			var b_1 gopurs_runtime.Value = __scc_p1_loop
-			_ = b_1
+			var __local_var_0 gopurs_runtime.Value = __scc_p0_loop
+			_ = __local_var_0
+			var __local_var_1 gopurs_runtime.Value = __scc_p1_loop
+			_ = __local_var_1
 			{
-				if ((a_0.FloatVal()) <= (0.0)) || ((b_1.FloatVal()) <= (0.0)) {
-					return b_1
+				var __t_tag_1 uint32 = func(ordCmp_x_0 float64, ordCmp_y_0 float64) uint32 {
+					if (ordCmp_x_0) < (ordCmp_y_0) {
+						return uint32(1527465420)
+					}
+					if (ordCmp_x_0) == (ordCmp_y_0) {
+						return uint32(902936544)
+					}
+					return uint32(380165415)
+				}(__local_var_0.FloatVal(), 0.0)
+				_ = __t_tag_1
+				var __t_or_4 bool = true
+				if !((uint32(__t_tag_1) == 380165415) != (true)) {
+					var __t_tag_3 uint32 = func(ordCmp_x_2 float64, ordCmp_y_2 float64) uint32 {
+						if (ordCmp_x_2) < (ordCmp_y_2) {
+							return uint32(1527465420)
+						}
+						if (ordCmp_x_2) == (ordCmp_y_2) {
+							return uint32(902936544)
+						}
+						return uint32(380165415)
+					}(__local_var_1.FloatVal(), 0.0)
+					_ = __t_tag_3
+					__t_or_4 = (uint32(__t_tag_3) == 380165415) != (true)
+				}
+				if __t_or_4 {
+					return __local_var_1
 				}
 			}
 			{
 				__scc_state = int64(1)
-				__scc_p0_loop = gopurs_runtime.Float((a_0.FloatVal()) - (0.0))
-				__scc_p1_loop = gopurs_runtime.Float((b_1.FloatVal()) - (0.0))
+				__scc_p0_loop = gopurs_runtime.Float((__local_var_0.FloatVal()) - (0.0))
+				__scc_p1_loop = gopurs_runtime.Float((__local_var_1.FloatVal()) - (0.0))
 				continue __scc_loop_g
 			}
 		case 1:
-			var a_0 gopurs_runtime.Value = __scc_p0_loop
-			_ = a_0
-			var b_1 gopurs_runtime.Value = __scc_p1_loop
-			_ = b_1
-			return gopurs_runtime.Float((gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(a_0.FloatVal()), gopurs_runtime.Float(b_1.FloatVal())).FloatVal()) + (gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(b_1.FloatVal()), gopurs_runtime.Float(a_0.FloatVal())).FloatVal()))
+			var __local_var_0 gopurs_runtime.Value = __scc_p0_loop
+			_ = __local_var_0
+			var __local_var_1 gopurs_runtime.Value = __scc_p1_loop
+			_ = __local_var_1
+			return gopurs_runtime.Float((gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(__local_var_0.FloatVal()), gopurs_runtime.Float(__local_var_1.FloatVal())).FloatVal()) + (gopurs_runtime.UncurriedApp2(Get_Main_g(), gopurs_runtime.Float(__local_var_1.FloatVal()), gopurs_runtime.Float(__local_var_0.FloatVal())).FloatVal()))
 		default:
 			panic("unreachable mutual-rec state")
 		}
 	}
 }
 
-func Call_Main_g(a_0 gopurs_runtime.Value, b_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main___scc_g(int64(0), a_0, b_1)
+func Call_Main_g(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return Call_Main___scc_g(int64(0), __local_var_0, __local_var_1)
 }
 
-func Call_Main_f(a_0 gopurs_runtime.Value, b_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return Call_Main___scc_g(int64(1), a_0, b_1)
+func Call_Main_f(__local_var_0 gopurs_runtime.Value, __local_var_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return Call_Main___scc_g(int64(1), __local_var_0, __local_var_1)
 }
 
 func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[float64] {
@@ -152,4 +140,11 @@ func Rebox_Main_1386611502_3263178038(in *Constructor_Data_Show_Show[gopurs_runt
 		return nil
 	}
 	return (*Constructor_Data_Show_Show[float64])(unsafe.Pointer(in))
+}
+
+func Rebox_Main_3467499472_1386611502(in *Constructor_Data_Show_Show[[]float64]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Show_Show[gopurs_runtime.Value])(unsafe.Pointer(in))
 }

@@ -5,58 +5,10 @@ import (
 	sync "sync"
 )
 
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
 func Get_Main_identity() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_identity(x_0_box.IntVal))
 	})
-}
-
-func Get_Main_head() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(xs_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_head(gopurs_runtime.ArrayValues(xs_0_box))
-	})
-}
-
-var cache_Main_tail gopurs_runtime.Value
-var once_Main_tail sync.Once
-
-func Get_Main_tail() gopurs_runtime.Value {
-	once_Main_tail.Do(func() {
-		cache_Main_tail = gopurs_runtime.Apply(Get_Data_Array_Partial_tail(), gopurs_runtime.Value{})
-	})
-	return cache_Main_tail
-}
-
-func Get_Main_greaterThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_greaterThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_logShow() gopurs_runtime.Value {
-	return Get_Effect_Console_logShow__2985308633()
-}
-
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
 }
 
 var cache_Main_sumTCObug_prime_ gopurs_runtime.Value
@@ -217,18 +169,6 @@ func Call_Main_identity(x_0 int64) int64 {
 	return x_0
 }
 
-func Call_Main_head(xs_0 []gopurs_runtime.Value) gopurs_runtime.Value {
-	arrayUnsafe_value_0 := xs_0
-	arrayUnsafe_source_0 := arrayUnsafe_value_0
-	_ = arrayUnsafe_source_0
-	arrayUnsafe_index_1 := int64(0)
-	return (arrayUnsafe_source_0)[arrayUnsafe_index_1]
-}
-
-func Call_Main_greaterThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) > (a2_1)
-}
-
 func Call_Main_count(p_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	var Call_local_Main_count_prime___1086705844_1_0_2 func(int64, []gopurs_runtime.Value) int64 = func(v_2_loop int64, v1_3_loop []gopurs_runtime.Value) int64 {
 	count_prime___1086705844_1_0_2:
@@ -303,7 +243,7 @@ func Call_Main_count__3963975448(p_0 func(int64) bool, __eta_norm_0_1 []int64) i
 					arrayUnsafe_source_1 := arrayUnsafe_value_1
 					_ = arrayUnsafe_source_1
 					arrayUnsafe_index_2 := int64(0)
-					if p_0(gopurs_runtime.Int((arrayUnsafe_source_1)[arrayUnsafe_index_2]).IntVal) {
+					if p_0((arrayUnsafe_source_1)[arrayUnsafe_index_2]) {
 						__t3 = gopurs_runtime.IntAdd(v_3, int64(1))
 						goto end_branch_3
 					}

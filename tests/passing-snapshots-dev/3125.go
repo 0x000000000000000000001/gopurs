@@ -20,10 +20,10 @@ func Get_Main_memptyB() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		v_0_1 := Call_Main_memptyB(Get_Data_Monoid_monoidArray())
-		__local_var_0_0 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.Bool((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqUnit()))}), "eq"), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_1.UnsafePtr).V0, gopurs_runtime.Int(int64(0))), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_1.UnsafePtr).V1, gopurs_runtime.Int(int64(0)))).IntVal) != (0)))
-		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
+		v_0_0 := Call_Main_memptyB(Get_Data_Monoid_monoidArray())
+		__local_var_1_1 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqUnit()))}), "eq"), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_0.UnsafePtr).V0, gopurs_runtime.Int(int64(0))), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_0.UnsafePtr).V1, gopurs_runtime.Int(int64(0)))).IntVal) != (0)))
+		_dollar___unused_2_2 := gopurs_runtime.Apply(__local_var_1_1, gopurs_runtime.Value{})
+		_ = _dollar___unused_2_2
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -35,10 +35,9 @@ type Constructor_Main_B[T_a any] struct {
 }
 
 func Call_Main_memptyB(dictMonoid_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	mempty_1_0 := Call_Data_Monoid_mempty(dictMonoid_0)
-	return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return mempty_1_0
-	}), gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return mempty_1_0
+	return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer((&Constructor_Main_B[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Data_Monoid_mempty(dictMonoid_0)
+	}), gopurs_runtime.Func(func(v_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Data_Monoid_mempty(dictMonoid_0)
 	})}))}
 }

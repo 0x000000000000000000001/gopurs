@@ -11,48 +11,6 @@ type GRec_Main_3087288261 = struct {
 	P_right gopurs_runtime.Value
 }
 
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-func Get_Main_eq1() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
-var cache_Main_compare gopurs_runtime.Value
-var once_Main_compare sync.Once
-
-func Get_Main_compare() gopurs_runtime.Value {
-	once_Main_compare.Do(func() {
-		cache_Main_compare = Rebox_Main_4177771502_3308271157(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordInt())).V1
-	})
-	return cache_Main_compare
-}
-
-var cache_Main_compare1 gopurs_runtime.Value
-var once_Main_compare1 sync.Once
-
-func Get_Main_compare1() gopurs_runtime.Value {
-	once_Main_compare1.Do(func() {
-		cache_Main_compare1 = Rebox_Main_4177771502_2406510097(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordString())).V1
-	})
-	return cache_Main_compare1
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
 func Get_Main_X() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer((&Constructor_Main_X{1, value0.IntVal}))}
@@ -92,18 +50,6 @@ func Get_Main_eqX() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_eqX
-}
-
-func Get_Main_eq2() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_eq2(x_0_box, y_1_box))
-	})
-}
-
-func Get_Main_notEq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_notEq(x_0_box, y_1_box))
-	})
 }
 
 func Call_Main_eqZ___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
@@ -172,12 +118,6 @@ func Get_Main_eqZ() gopurs_runtime.Value {
 	return cache_Main_eqZ
 }
 
-func Get_Main_eq3() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_eq3(UnboxRec_Main_3087288261(x_0_box), UnboxRec_Main_3087288261(y_1_box)))
-	})
-}
-
 var cache_Main_ordX gopurs_runtime.Value
 var once_Main_ordX sync.Once
 
@@ -244,12 +184,6 @@ func Get_Main_ordX() gopurs_runtime.Value {
 	return cache_Main_ordX
 }
 
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box, a2_1_box))
-	})
-}
-
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply(Get_Test_Assert_assert(), gopurs_runtime.Bool(true))
@@ -265,7 +199,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_5_5
 		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(("Bar") < ("Baz")), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
 		_dollar___unused_8_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_8
@@ -287,128 +221,10 @@ func Call_Main_Z(x_0 GRec_Main_3087288261) GRec_Main_3087288261 {
 	return x_0
 }
 
-func Call_Main_eq2(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
-	{
-		if x_0.Type == 9 && x_0.IntVal == 1409933510 {
-			return (y_1.Type == 9 && y_1.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.UnsafePtr).V0))
-		}
-	}
-	{
-		return (x_0.Type == 9 && x_0.IntVal == 1682951303) && ((y_1.Type == 9 && y_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.UnsafePtr).V0)))
-	}
-}
-
-func Call_Main_notEq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
-	{
-		if x_0.Type == 9 && x_0.IntVal == 1409933510 {
-			return ((y_1.Type == 9 && y_1.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.UnsafePtr).V0))) != (true)
-		}
-	}
-	{
-		return ((x_0.Type == 9 && x_0.IntVal == 1682951303) && ((y_1.Type == 9 && y_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.UnsafePtr).V0)))) != (true)
-	}
-}
-
-func Call_Main_eq3(x_0 GRec_Main_3087288261, y_1 GRec_Main_3087288261) bool {
-	var __t5 bool
-	{
-		var __t_tag_3 gopurs_runtime.Value = x_0.P_left
-		_ = __t_tag_3
-		if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 1409933510 {
-			var __t_tag_4 gopurs_runtime.Value = y_1.P_left
-			_ = __t_tag_4
-			__t5 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.P_left.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.P_left.UnsafePtr).V0))
-			goto end_branch_5
-		}
-	}
-	{
-		var __t_tag_0 gopurs_runtime.Value = x_0.P_left
-		_ = __t_tag_0
-		var __t_and_2 bool = false
-		if __t_tag_0.Type == 9 && __t_tag_0.IntVal == 1682951303 {
-			var __t_tag_1 gopurs_runtime.Value = y_1.P_left
-			_ = __t_tag_1
-			__t_and_2 = (__t_tag_1.Type == 9 && __t_tag_1.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.P_left.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.P_left.UnsafePtr).V0))
-		}
-		__t5 = __t_and_2
-	}
-end_branch_5:
-	var __t_and_12 bool = false
-	if __t5 {
-		var __t11 bool
-		{
-			var __t_tag_9 gopurs_runtime.Value = x_0.P_right
-			_ = __t_tag_9
-			if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1409933510 {
-				var __t_tag_10 gopurs_runtime.Value = y_1.P_right
-				_ = __t_tag_10
-				__t11 = (__t_tag_10.Type == 9 && __t_tag_10.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.P_right.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.P_right.UnsafePtr).V0))
-				goto end_branch_11
-			}
-		}
-		{
-			var __t_tag_6 gopurs_runtime.Value = x_0.P_right
-			_ = __t_tag_6
-			var __t_and_8 bool = false
-			if __t_tag_6.Type == 9 && __t_tag_6.IntVal == 1682951303 {
-				var __t_tag_7 gopurs_runtime.Value = y_1.P_right
-				_ = __t_tag_7
-				__t_and_8 = (__t_tag_7.Type == 9 && __t_tag_7.IntVal == 1682951303) && (((*Constructor_Main_Y)(x_0.P_right.UnsafePtr).V0) == ((*Constructor_Main_Y)(y_1.P_right.UnsafePtr).V0))
-			}
-			__t11 = __t_and_8
-		}
-	end_branch_11:
-		__t_and_12 = __t11
-	}
-	return __t_and_12
-}
-
-func Call_Main_lessThan(a1_0 gopurs_runtime.Value, a2_1 gopurs_runtime.Value) bool {
-	{
-		if a1_0.Type == 9 && a1_0.IntVal == 1409933510 {
-			{
-				if a2_1.Type == 9 && a2_1.IntVal == 1409933510 {
-					return ((*Constructor_Main_X)(a1_0.UnsafePtr).V0) < ((*Constructor_Main_X)(a2_1.UnsafePtr).V0)
-				}
-			}
-			{
-				return true
-			}
-		}
-	}
-	{
-		if a2_1.Type == 9 && a2_1.IntVal == 1409933510 {
-			return false
-		}
-	}
-	{
-		if (a1_0.Type == 9 && a1_0.IntVal == 1682951303) && (a2_1.Type == 9 && a2_1.IntVal == 1682951303) {
-			return ((*Constructor_Main_Y)(a1_0.UnsafePtr).V0) < ((*Constructor_Main_Y)(a2_1.UnsafePtr).V0)
-		}
-	}
-	{
-		return gopurs_runtime.Fail[bool]("Failed pattern match")
-	}
-}
-
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("left", "right")
 
 func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
-}
-
-func Rebox_Main_4177771502_2406510097(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_4177771502_3308271157(in *Constructor_Data_Ord_Ord[gopurs_runtime.Value]) *Constructor_Data_Ord_Ord[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Ord_Ord[int64])(unsafe.Pointer(in))
 }
 
 func UnboxRec_Main_3087288261(orig gopurs_runtime.Value) GRec_Main_3087288261 {

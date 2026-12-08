@@ -6,14 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
-func Get_Main_mul() gopurs_runtime.Value {
-	return Get_Data_Semiring_numMul()
-}
-
 //go:noinline
 func Get_Main_Cons() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {

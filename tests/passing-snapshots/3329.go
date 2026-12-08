@@ -48,16 +48,6 @@ func Get_Main_inj() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_inj1 gopurs_runtime.Value
-var once_Main_inj1 sync.Once
-
-func Get_Main_inj1() gopurs_runtime.Value {
-	once_Main_inj1.Do(func() {
-		cache_Main_inj1 = gopurs_runtime.RecordGet(Get_Main_injectLeft(), "inj")
-	})
-	return cache_Main_inj1
-}
-
 var cache_Main_main gopurs_runtime.Value
 var once_Main_main sync.Once
 

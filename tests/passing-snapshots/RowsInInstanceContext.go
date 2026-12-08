@@ -24,16 +24,6 @@ func Get_Main_identity() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_identity)
 }
 
-var cache_Main_compose gopurs_runtime.Value
-var once_Main_compose sync.Once
-
-func Get_Main_compose() gopurs_runtime.Value {
-	once_Main_compose.Do(func() {
-		cache_Main_compose = gopurs_runtime.CoerceToStruct[Constructor_Control_Semigroupoid_Semigroupoid[gopurs_runtime.Value]](Get_Control_Semigroupoid_semigroupoidFn()).V0
-	})
-	return cache_Main_compose
-}
-
 func Get_Main_TypeEquals_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 2698051417, UnsafePtr: unsafe.Pointer(Call_Main_TypeEquals_dollar_Dict(UnboxRec_Main_2271310997(x_0_box)))}

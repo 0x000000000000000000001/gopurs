@@ -6,22 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-func Get_Main_eq1() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
-func Get_Main_not() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolNot()
-}
-
 var cache_Main_pure gopurs_runtime.Value
 var once_Main_pure sync.Once
 
@@ -30,20 +14,6 @@ func Get_Main_pure() gopurs_runtime.Value {
 		cache_Main_pure = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect()).V1
 	})
 	return cache_Main_pure
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_bindFlipped() gopurs_runtime.Value {
-	return Get_Control_Bind_bindFlipped__321919444()
 }
 
 //go:noinline
@@ -206,10 +176,20 @@ func Get_Main_eqList() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_eqList)
 }
 
-func Get_Main_eq2() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(xs_0_box gopurs_runtime.Value, ys_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_eq2(Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_0_box)), Rebox_Main_176455803_2737593216(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_1_box))))
+func Call_Main_eqList1___eq(xs_0 gopurs_runtime.Value, ys_1 gopurs_runtime.Value) bool {
+	return Call_Main___gopurs_localrec_2(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_0), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_1), true)
+}
+
+var cache_Main_eqList1 gopurs_runtime.Value
+var once_Main_eqList1 sync.Once
+
+func Get_Main_eqList1() gopurs_runtime.Value {
+	once_Main_eqList1.Do(func() {
+		cache_Main_eqList1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_eqList1___eq(_eq_x, _eq_y))
+		})}))}
 	})
+	return cache_Main_eqList1
 }
 
 func Get_Main_patternDoWithInfixOp() gopurs_runtime.Value {
@@ -342,10 +322,6 @@ func Call_Main___gopurs_localrec_2(v_3 *Constructor_Main_Cons[gopurs_runtime.Val
 	{
 		return (v_3 != nil) && ((v1_4 != nil) && (Call_Main___gopurs_localrec_2((v_3).V1, (v1_4).V1, (v2_5) && (((v1_4).V0.IntVal) == ((v_3).V0.IntVal)))))
 	}
-}
-
-func Call_Main_eq2(xs_0 *Constructor_Main_Cons[int64], ys_1 *Constructor_Main_Cons[int64]) bool {
-	return Call_Main___gopurs_localrec_2(Rebox_Main_2737593216_176455803(xs_0), Rebox_Main_2737593216_176455803(ys_1), true)
 }
 
 func Call_Main___gopurs_localrec_4(v_1 *Constructor_Main_Cons[gopurs_runtime.Value], v1_2 *Constructor_Main_Cons[gopurs_runtime.Value], v2_3 bool) bool {

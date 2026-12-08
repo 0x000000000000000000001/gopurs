@@ -97,16 +97,6 @@ func Get_Main_ala() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_ala1 gopurs_runtime.Value
-var once_Main_ala1 sync.Once
-
-func Get_Main_ala1() gopurs_runtime.Value {
-	once_Main_ala1.Do(func() {
-		cache_Main_ala1 = gopurs_runtime.Apply2(Get_Main_ala(), Get_Data_Functor_functorFn(), gopurs_runtime.Value{})
-	})
-	return cache_Main_ala1
-}
-
 func Get_Main_test() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dictSemiring_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]](dictSemiring_0_box))
@@ -121,8 +111,9 @@ func Get_Main_test__2116427537() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main_test__2116427537((&Constructor_Main_Pair[int64]{1, int64(2), int64(3)})))), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main_test__2116427537((&Constructor_Main_Pair[int64]{1, int64(2), int64(3)})))))
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

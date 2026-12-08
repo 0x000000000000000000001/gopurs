@@ -5,14 +5,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
-func Get_Main_mul() gopurs_runtime.Value {
-	return Get_Data_Semiring_numMul()
-}
-
 func Get_Main_f() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Float(Call_Main_f(x_0_box.FloatVal(), y_1_box.FloatVal()))

@@ -6,16 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
 func Get_Main_show() gopurs_runtime.Value {
 	return Get_Data_Show_showIntImpl()
 }
@@ -83,16 +73,6 @@ func Get_Main_singleton() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_singleton1 gopurs_runtime.Value
-var once_Main_singleton1 sync.Once
-
-func Get_Main_singleton1() gopurs_runtime.Value {
-	once_Main_singleton1.Do(func() {
-		cache_Main_singleton1 = gopurs_runtime.RecordGet(Get_Main_singletonY(), "singleton")
-	})
-	return cache_Main_singleton1
-}
-
 var cache_Main_showY gopurs_runtime.Value
 var once_Main_showY sync.Once
 
@@ -101,10 +81,6 @@ func Get_Main_showY() gopurs_runtime.Value {
 		cache_Main_showY = gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&Constructor_Data_Show_Show[[]string]{1, gopurs_runtime.Apply(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl())})))}
 	})
 	return cache_Main_showY
-}
-
-func Get_Main_logShow() gopurs_runtime.Value {
-	return Get_Effect_Console_logShow__613520037()
 }
 
 var cache_Main_showX gopurs_runtime.Value
@@ -121,8 +97,14 @@ func Get_Main_showMyArray() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_showMyArray)
 }
 
-func Get_Main_logShow1() gopurs_runtime.Value {
-	return Get_Effect_Console_logShow__1016777406()
+var cache_Main_showMyArray1 gopurs_runtime.Value
+var once_Main_showMyArray1 sync.Once
+
+func Get_Main_showMyArray1() gopurs_runtime.Value {
+	once_Main_showMyArray1.Do(func() {
+		cache_Main_showMyArray1 = Call_Main_showMyArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString()))})
+	})
+	return cache_Main_showMyArray1
 }
 
 var cache_Main_functorMyArray gopurs_runtime.Value
@@ -133,10 +115,6 @@ func Get_Main_functorMyArray() gopurs_runtime.Value {
 		cache_Main_functorMyArray = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Data_Functor_functorArray()))}
 	})
 	return cache_Main_functorMyArray
-}
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	return Get_Data_Functor_arrayMap()
 }
 
 //go:noinline

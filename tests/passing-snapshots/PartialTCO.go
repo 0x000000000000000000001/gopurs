@@ -5,24 +5,10 @@ import (
 	sync "sync"
 )
 
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
 func Get_Main_partialTCO() gopurs_runtime.Value {
 	return gopurs_runtime.Func3(func(_dollar___unused_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value, v1_2_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(Call_Main_partialTCO(_dollar___unused_0_box, (v_1_box.IntVal) != (0), v1_2_box.IntVal))
 	})
-}
-
-var cache_Main_partialTCO1 gopurs_runtime.Value
-var once_Main_partialTCO1 sync.Once
-
-func Get_Main_partialTCO1() gopurs_runtime.Value {
-	once_Main_partialTCO1.Do(func() {
-		cache_Main_partialTCO1 = gopurs_runtime.Apply(Get_Main_partialTCO(), gopurs_runtime.Value{})
-	})
-	return cache_Main_partialTCO1
 }
 
 var cache_Main_main gopurs_runtime.Value

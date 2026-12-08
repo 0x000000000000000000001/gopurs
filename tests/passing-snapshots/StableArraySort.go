@@ -23,40 +23,14 @@ type GRec_Main_855218678 = struct {
 	P_isTail bool
 }
 
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
+var cache_Main_eqArray gopurs_runtime.Value
+var once_Main_eqArray sync.Once
 
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
+func Get_Main_eqArray() gopurs_runtime.Value {
+	once_Main_eqArray.Do(func() {
+		cache_Main_eqArray = Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))})
 	})
-	return cache_Main_discard
-}
-
-var cache_Main_eq gopurs_runtime.Value
-var once_Main_eq sync.Once
-
-func Get_Main_eq() gopurs_runtime.Value {
-	once_Main_eq.Do(func() {
-		cache_Main_eq = gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))}), "eq")
-	})
-	return cache_Main_eq
-}
-
-func Get_Main_go__map() gopurs_runtime.Value {
-	return Get_Data_Functor_arrayMap()
-}
-
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
-func Get_Main_eq1() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
+	return cache_Main_eqArray
 }
 
 var cache_Main_sortEntries gopurs_runtime.Value
@@ -154,15 +128,16 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t5 = "Fail: stable duplicate keys"
 		}
 	end_branch_5:
-		_dollar___unused_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t5), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
-		var __t11 string
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t5))
+		_dollar___unused_1_6 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_6
+		var __t12 string
 		{
-			arrayIntrinsic_arg_7 := func(v_1 GRec_Main_679682570) string {
-				return v_1.P_name
+			arrayIntrinsic_arg_8 := func(v_2 GRec_Main_679682570) string {
+				return v_2.P_name
 			}
-			_ = arrayIntrinsic_arg_7
-			arrayIntrinsic_arg_8 := []struct {
+			_ = arrayIntrinsic_arg_8
+			arrayIntrinsic_arg_9 := []struct {
 				P_key  int64
 				P_name string
 			}{struct {
@@ -175,43 +150,43 @@ func Get_Main_main() gopurs_runtime.Value {
 				P_key  int64
 				P_name string
 			}{int64(1), "first"}}
-			_ = arrayIntrinsic_arg_8
-			arrayEq_arg_9 := func() []string {
-				arr_val_arrayMap5 := arrayIntrinsic_arg_8
-				_ = arr_val_arrayMap5
-				arr_go_arrayMap5 := arr_val_arrayMap5
-				_ = arr_go_arrayMap5
-				res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
-				for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-					res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_7(v_arrayMap5)
+			_ = arrayIntrinsic_arg_9
+			arrayEq_arg_10 := func() []string {
+				arr_val_arrayMap6 := arrayIntrinsic_arg_9
+				_ = arr_val_arrayMap6
+				arr_go_arrayMap6 := arr_val_arrayMap6
+				_ = arr_go_arrayMap6
+				res_go_arrayMap6 := make([]string, len(arr_go_arrayMap6))
+				for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
+					res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_8(v_arrayMap6)
 				}
-				return res_go_arrayMap5
+				return res_go_arrayMap6
 			}()
-			_ = arrayEq_arg_9
-			arrayEq_arg_10 := []string{"new", "old", "first"}
 			_ = arrayEq_arg_10
+			arrayEq_arg_11 := []string{"new", "old", "first"}
+			_ = arrayEq_arg_11
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_9
-				arrayEq_rightValue := arrayEq_arg_10
-				arrayEq_left_11 := arrayEq_leftValue
-				_ = arrayEq_left_11
-				arrayEq_right_11 := arrayEq_rightValue
-				_ = arrayEq_right_11
-				return slices.Equal(arrayEq_left_11, arrayEq_right_11)
+				arrayEq_leftValue := arrayEq_arg_10
+				arrayEq_rightValue := arrayEq_arg_11
+				arrayEq_left_12 := arrayEq_leftValue
+				_ = arrayEq_left_12
+				arrayEq_right_12 := arrayEq_rightValue
+				_ = arrayEq_right_12
+				return slices.Equal(arrayEq_left_12, arrayEq_right_12)
 				return true
 			}() {
-				__t11 = "persistent input"
-				goto end_branch_11
+				__t12 = "persistent input"
+				goto end_branch_12
 			}
 		}
 		{
-			__t11 = "Fail: persistent input"
+			__t12 = "Fail: persistent input"
 		}
-	end_branch_11:
-		_dollar___unused_1_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t11), gopurs_runtime.Value{})
-		_ = _dollar___unused_1_6
-		_dollar___unused_2_12 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("constant record updates", 23), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_12
+	end_branch_12:
+		_dollar___unused_2_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t12), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_7
+		_dollar___unused_3_13 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("constant record updates", 23), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_13
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

@@ -10,14 +10,10 @@ func Get_Main_snd() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_snd__856186108() gopurs_runtime.Value {
+func Get_Main_snd__689548512() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(v_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_snd__856186108(gopurs_runtime.BorrowFloatArray(v_0_box)))
+		return gopurs_runtime.Float(Call_Main_snd__689548512(gopurs_runtime.BorrowFloatArray(v_0_box)))
 	})
-}
-
-func Get_Main_snd1() gopurs_runtime.Value {
-	return Get_Main_snd__856186108()
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -40,7 +36,7 @@ func Call_Main_snd(_dollar___unused_0 gopurs_runtime.Value, v_1 []gopurs_runtime
 	}
 }
 
-func Call_Main_snd__856186108(v_0 []float64) float64 {
+func Call_Main_snd__689548512(v_0 []float64) float64 {
 	{
 		if (int64(len(v_0))) == (int64(2)) {
 			return gopurs_runtime.ArrayAccess(gopurs_runtime.FloatArray(v_0), 1).FloatVal()

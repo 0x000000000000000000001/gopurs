@@ -11,10 +11,6 @@ type GRec_Main_879484937 = struct {
 	P_num gopurs_runtime.Value
 }
 
-func Get_Main_add1() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
 func Get_Main_Id() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
 		return value0

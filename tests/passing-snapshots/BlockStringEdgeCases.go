@@ -6,24 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
 //go:noinline
 func Get_Main_Tuple() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -43,10 +25,20 @@ func Get_Main_tupleEq() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(Call_Main_tupleEq)
 }
 
-func Get_Main_eq1() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_eq1(Rebox_Main_1152654068_2590881780(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](x_0_box)), Rebox_Main_1152654068_2590881780(gopurs_runtime.CoerceToStruct[Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](y_1_box))))
+func Call_Main_tupleEq1___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	return (((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V0.StrVal()) == ((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V0.StrVal())) && (((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V1.StrVal()) == ((*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V1.StrVal()))
+}
+
+var cache_Main_tupleEq1 gopurs_runtime.Value
+var once_Main_tupleEq1 sync.Once
+
+func Get_Main_tupleEq1() gopurs_runtime.Value {
+	once_Main_tupleEq1.Do(func() {
+		cache_Main_tupleEq1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Bool(Call_Main_tupleEq1___eq(_eq_x, _eq_y))
+		})}))}
 	})
+	return cache_Main_tupleEq1
 }
 
 func Get_Main_main() gopurs_runtime.Value {
@@ -98,20 +90,6 @@ func Call_Main_tupleEq(dictEq_0 gopurs_runtime.Value, dictEq1_1 gopurs_runtime.V
 	return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(Rebox_Main_802550367_3790796878((&Constructor_Data_Eq_Eq[*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]]{1, gopurs_runtime.Func2(func(x_2 gopurs_runtime.Value, y_3 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Bool(((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_2.UnsafePtr).V0, (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_3.UnsafePtr).V0).IntVal) != (0)) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq1_1, "eq"), (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(x_2.UnsafePtr).V1, (*Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(y_3.UnsafePtr).V1).IntVal) != (0)))
 	})})))}
-}
-
-func Call_Main_eq1(x_0 *Constructor_Main_Tuple[string, string], y_1 *Constructor_Main_Tuple[string, string]) bool {
-	return (((x_0).V0) == ((y_1).V0)) && (((x_0).V1) == ((y_1).V1))
-}
-
-func Rebox_Main_1152654068_2590881780(in *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Main_Tuple[string, string] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Tuple[string, string]{}
-	out.V0 = in.V0.StrVal()
-	out.V1 = in.V1.StrVal()
-	return out
 }
 
 func Rebox_Main_2590881780_1152654068(in *Constructor_Main_Tuple[string, string]) *Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {

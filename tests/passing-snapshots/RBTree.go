@@ -6,26 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_greaterThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_greaterThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
 var cache_Main_R gopurs_runtime.Value
 var once_Main_R sync.Once
 
@@ -375,14 +355,6 @@ type Constructor_Main_T struct {
 	V1 *Constructor_Main_T
 	V2 int64
 	V3 *Constructor_Main_T
-}
-
-func Call_Main_greaterThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) > (a2_1)
-}
-
-func Call_Main_lessThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) < (a2_1)
 }
 
 func Call_Main_max(x_0 int64, y_1 int64) int64 {

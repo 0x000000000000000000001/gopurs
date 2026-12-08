@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_numSub()
-}
-
 func Get_Main_B_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer(Call_Main_B_dollar_Dict(func() struct {

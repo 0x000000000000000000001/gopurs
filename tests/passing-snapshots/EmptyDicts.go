@@ -21,10 +21,6 @@ type GRec_Main_962474261 = struct {
 	P_withArgHasEmptySuper gopurs_runtime.Value
 }
 
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
 func Get_Main_WithArgHasEmptySuper_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Call_Main_WithArgHasEmptySuper_dollar_Dict(UnboxRec_Main_962474261(x_0_box)))}
@@ -95,7 +91,9 @@ var once_Main_whenAccessingSuperDict sync.Once
 
 func Get_Main_whenAccessingSuperDict() gopurs_runtime.Value {
 	once_Main_whenAccessingSuperDict.Do(func() {
-		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}.IntVal)), UnsafePtr: nil}
+		cache_Main_whenAccessingSuperDict = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(func(_dollar___unused_0 gopurs_runtime.Value, x_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_1
+		}(gopurs_runtime.Value{}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(60647608)), UnsafePtr: nil}).IntVal)), UnsafePtr: nil}
 	})
 	return cache_Main_whenAccessingSuperDict
 }
@@ -118,12 +116,6 @@ func Get_Main_eqCheck() gopurs_runtime.Value {
 		})}))}
 	})
 	return cache_Main_eqCheck
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(x_0_box gopurs_runtime.Value, y_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_eq(uint32(x_0_box.IntVal), uint32(y_1_box.IntVal)))
-	})
 }
 
 var cache_Main_hasEmptySuperInst gopurs_runtime.Value
@@ -293,10 +285,6 @@ func Call_Main_hasNonEmptySuperInst(dictHasEmptySuper_0 gopurs_runtime.Value) go
 	}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
 		return dictHasEmptySuper_0
 	})}))}
-}
-
-func Call_Main_eq(x_0 uint32, y_1 uint32) bool {
-	return true
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")

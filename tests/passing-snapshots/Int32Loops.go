@@ -3,7 +3,6 @@ package purescript
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 	sync "sync"
-	unsafe "unsafe"
 )
 
 type GRec_Main_3451133678 = struct {
@@ -18,18 +17,6 @@ type GRec_Main_3885697700 = struct {
 	P_negative int64
 }
 
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_intAdd()
-}
-
-func Get_Main_div() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intDiv()
-}
-
 var cache_Main_bottom gopurs_runtime.Value
 var once_Main_bottom sync.Once
 
@@ -38,42 +25,6 @@ func Get_Main_bottom() gopurs_runtime.Value {
 		cache_Main_bottom = gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal)
 	})
 	return cache_Main_bottom
-}
-
-func Get_Main_negate() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_negate(a_0_box.IntVal))
-	})
-}
-
-func Get_Main_lessThan() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(a1_0_box gopurs_runtime.Value, a2_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_lessThan(a1_0_box.IntVal, a2_1_box.IntVal))
-	})
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_assertEqual() gopurs_runtime.Value {
-	return Get_Test_Assert_assertEqual__2867988789()
 }
 
 func Get_Main_shiftState() gopurs_runtime.Value {
@@ -143,17 +94,17 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 			return gopurs_runtime.IntDiv(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, gopurs_runtime.RecordGet(v_1_1, "negative").IntVal)
 		}(v_1_1)
-		_dollar___unused_4_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
+		_dollar___unused_4_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_5
-		_dollar___unused_5_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "low").IntVal, gopurs_runtime.RecordGet(v_1_1, "negative").IntVal), gopurs_runtime.IntSub(gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(2))}), gopurs_runtime.Value{})
+		_dollar___unused_5_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "low").IntVal, gopurs_runtime.RecordGet(v_1_1, "negative").IntVal), gopurs_runtime.IntSub(gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(2))}), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_6
-		_dollar___unused_6_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(int64(0), unsigned_2_3, int64(1)), unsigned_2_3}), gopurs_runtime.Value{})
+		_dollar___unused_6_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(int64(0), unsigned_2_3, int64(1)), unsigned_2_3}), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_7
-		_dollar___unused_7_8 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(int64(0), quotient_3_4, int64(1)), quotient_3_4}), gopurs_runtime.Value{})
+		_dollar___unused_7_8 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(int64(0), quotient_3_4, int64(1)), quotient_3_4}), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_8
-		_dollar___unused_8_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, unsigned_2_3, int64(1)), int64(2)}), gopurs_runtime.Value{})
+		_dollar___unused_8_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, unsigned_2_3, int64(1)), int64(2)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_9
-		_dollar___unused_9_10 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, quotient_3_4, int64(1)), func(recordReadGroup_input gopurs_runtime.Value) int64 {
+		_dollar___unused_9_10 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, quotient_3_4, int64(1)), func(recordReadGroup_input gopurs_runtime.Value) int64 {
 			if (recordReadGroup_input.Type == gopurs_runtime.TypeRecord2 || recordReadGroup_input.Type == gopurs_runtime.TypeRecord2Int32) && recordReadGroup_input.UnsafePtr != nil {
 				recordReadGroup_keys, recordReadGroup_value0, recordReadGroup_value1 := gopurs_runtime.RecordIntFields2(recordReadGroup_input)
 				if recordReadGroup_keys != nil && recordReadGroup_keys.K0 == "count" && recordReadGroup_keys.K1 == "low" {
@@ -163,21 +114,21 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, gopurs_runtime.RecordGet(v_1_1, "count").IntVal)
 		}(v_1_1)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_9_10
-		_dollar___unused_10_11 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_accumulate(int64(1), int64(1), unsigned_2_3), int64(0)}), gopurs_runtime.Value{})
+		_dollar___unused_10_11 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_accumulate(int64(1), int64(1), unsigned_2_3), int64(0)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_10_11
-		_dollar___unused_11_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_choose(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(1)), gopurs_runtime.RecordGet(v_1_1, "low").IntVal}), gopurs_runtime.Value{})
+		_dollar___unused_11_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_choose(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal, int64(1)), gopurs_runtime.RecordGet(v_1_1, "low").IntVal}), gopurs_runtime.Value{})
 		_ = _dollar___unused_11_12
-		_dollar___unused_12_13 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_shiftState(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "negative").IntVal), unsigned_2_3}), gopurs_runtime.Value{})
+		_dollar___unused_12_13 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_shiftState(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "negative").IntVal), unsigned_2_3}), gopurs_runtime.Value{})
 		_ = _dollar___unused_12_13
-		_dollar___unused_13_14 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_divideState(int64(1), gopurs_runtime.RecordGet(v_1_1, "low").IntVal), quotient_3_4}), gopurs_runtime.Value{})
+		_dollar___unused_13_14 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_divideState(int64(1), gopurs_runtime.RecordGet(v_1_1, "low").IntVal), quotient_3_4}), gopurs_runtime.Value{})
 		_ = _dollar___unused_13_14
-		_dollar___unused_14_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_divideState(int64(2), gopurs_runtime.RecordGet(v_1_1, "low").IntVal), gopurs_runtime.RecordGet(v_1_1, "low").IntVal}), gopurs_runtime.Value{})
+		_dollar___unused_14_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_divideState(int64(2), gopurs_runtime.RecordGet(v_1_1, "low").IntVal), gopurs_runtime.RecordGet(v_1_1, "low").IntVal}), gopurs_runtime.Value{})
 		_ = _dollar___unused_14_15
-		_dollar___unused_15_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_literalState(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, int64(0)), quotient_3_4}), gopurs_runtime.Value{})
+		_dollar___unused_15_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalState(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, int64(0)), quotient_3_4}), gopurs_runtime.Value{})
 		_ = _dollar___unused_15_16
-		_dollar___unused_16_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_literalStep(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal), int64(-1)}), gopurs_runtime.Value{})
+		_dollar___unused_16_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalStep(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal), int64(-1)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_16_17
-		_dollar___unused_17_18 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{Call_Main_literalCompare(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
+		_dollar___unused_17_18 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_literalCompare(gopurs_runtime.RecordGet(v_1_1, "count").IntVal, gopurs_runtime.RecordGet(v_1_1, "high").IntVal), gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(2))}), gopurs_runtime.Value{})
 		_ = _dollar___unused_17_18
 		var __loop_res_22 int64
 		{
@@ -253,7 +204,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		}
 	__loop_done_22:
 		;
-		_dollar___unused_18_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{__loop_res_22, gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(5))}), gopurs_runtime.Value{})
+		_dollar___unused_18_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{__loop_res_22, gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(v_1_1, "low").IntVal, int64(5))}), gopurs_runtime.Value{})
 		_ = _dollar___unused_18_19
 		var __loop_res_26 int64
 		{
@@ -329,18 +280,10 @@ func Get_Main_main() gopurs_runtime.Value {
 		}
 	__loop_done_26:
 		;
-		_dollar___unused_19_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2744262273(Rebox_Main_1386611502_1636311157(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), "", GRec_Main_3451133678{__loop_res_26, unsigned_2_3}), gopurs_runtime.Value{})
+		_dollar___unused_19_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{__loop_res_26, unsigned_2_3}), gopurs_runtime.Value{})
 		_ = _dollar___unused_19_23
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
-}
-
-func Call_Main_negate(a_0 int64) int64 {
-	return gopurs_runtime.IntNegate(a_0)
-}
-
-func Call_Main_lessThan(a1_0 int64, a2_1 int64) bool {
-	return (a1_0) < (a2_1)
 }
 
 func Call_Main_shiftState(v_0_loop int64, v1_1_loop int64) int64 {
@@ -724,13 +667,6 @@ func Call_Main_accumulate(v_0_loop int64, v1_1_loop int64, v2_2_loop int64) int6
 		return int64(int32((uint64(v1_1_loop)) + ((uint64(v_0_loop)) * (uint64(v2_2_loop)))))
 	}
 	return Call_Main___gopurs_cold_affine_accumulate(v_0_loop, v1_1_loop, v2_2_loop)
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }
 
 func BoxRec_Main_3885697700(orig GRec_Main_3885697700) gopurs_runtime.Value {

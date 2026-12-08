@@ -19,7 +19,6 @@ package init_all
 import (
 	_ "gopurs/output/purescript/init_external"
 	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-package-file: purescript/init_external/init.go
@@ -32,7 +31,6 @@ import (
 	_ "os"
 	_ "strconv"
 	_ "strings"
-	_ "sync"
 	_ "sync/atomic"
 	_ "unsafe"
 )
@@ -45,7 +43,6 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -109,11 +106,12 @@ func Get_Main_main() r.Value {
 
 func Call_Main_check(label_0 string, expected_1 string, actual_2 string) r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		_dollar___unused_3_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___895398247(g286d37.Rebox_Main_1386611502_1514099793(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), "", struct {
+		__local_var_3_0 := gf72fed.Call_Test_Assert_assertEqual_prime___2399920497("", struct {
 			P_actual   string
 			P_expected string
-		}{actual_2, expected_1}), r.Value{})
-		_ = _dollar___unused_3_0
+		}{actual_2, expected_1})
+		_dollar___unused_4_1 := r.Apply(__local_var_3_0, r.Value{})
+		_ = _dollar___unused_4_1
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.Str(r.ConcatString3(label_0, ": ", actual_2)), r.Value{})
 	})
 }
@@ -127,7 +125,6 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/0_gopurs_package.go
@@ -136,7 +133,6 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 import (
 	r "gopurs/output/gopurs_runtime"
 	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-	unsafe "unsafe"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -175,13 +171,6 @@ var cache___gopurs_record_keys_Main_0 *r.RecordKeys2 = r.InternRecordKeys2("coun
 
 func Get___gopurs_record_keys_Main_0() *r.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
-}
-
-func Rebox_Main_1386611502_1514099793(in *g7949ad.Constructor_Data_Show_Show[r.Value]) *g7949ad.Constructor_Data_Show_Show[string] {
-	if in == nil {
-		return nil
-	}
-	return (*g7949ad.Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
 }
 
 func UnboxRec_Main_3554445535(orig r.Value) GRec_Main_3554445535 {

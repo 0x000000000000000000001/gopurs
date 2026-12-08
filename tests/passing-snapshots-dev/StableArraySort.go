@@ -91,52 +91,53 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t5 = "Fail: stable duplicate keys"
 		}
 	end_branch_5:
-		_dollar___unused_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t5), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
-		var __t11 string
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t5))
+		_dollar___unused_1_6 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_6
+		var __t12 string
 		{
-			arrayIntrinsic_arg_7 := func(v_1 gopurs_runtime.Value) string {
-				return gopurs_runtime.RecordGet(v_1, "name").StrVal()
+			arrayIntrinsic_arg_8 := func(v_2 gopurs_runtime.Value) string {
+				return gopurs_runtime.RecordGet(v_2, "name").StrVal()
 			}
-			_ = arrayIntrinsic_arg_7
-			arrayIntrinsic_arg_8 := gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5)))
 			_ = arrayIntrinsic_arg_8
-			arrayEq_arg_9 := func() []string {
-				arr_val_arrayMap5 := arrayIntrinsic_arg_8
-				_ = arr_val_arrayMap5
-				arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
-				_ = arr_go_arrayMap5
-				res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
-				for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-					res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_7(v_arrayMap5)
+			arrayIntrinsic_arg_9 := gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5)))
+			_ = arrayIntrinsic_arg_9
+			arrayEq_arg_10 := func() []string {
+				arr_val_arrayMap6 := arrayIntrinsic_arg_9
+				_ = arr_val_arrayMap6
+				arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
+				_ = arr_go_arrayMap6
+				res_go_arrayMap6 := make([]string, len(arr_go_arrayMap6))
+				for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
+					res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_8(v_arrayMap6)
 				}
-				return res_go_arrayMap5
+				return res_go_arrayMap6
 			}()
-			_ = arrayEq_arg_9
-			arrayEq_arg_10 := []string{"new", "old", "first"}
 			_ = arrayEq_arg_10
+			arrayEq_arg_11 := []string{"new", "old", "first"}
+			_ = arrayEq_arg_11
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_9
-				arrayEq_rightValue := arrayEq_arg_10
-				arrayEq_left_11 := arrayEq_leftValue
-				_ = arrayEq_left_11
-				arrayEq_right_11 := arrayEq_rightValue
-				_ = arrayEq_right_11
-				return slices.Equal(arrayEq_left_11, arrayEq_right_11)
+				arrayEq_leftValue := arrayEq_arg_10
+				arrayEq_rightValue := arrayEq_arg_11
+				arrayEq_left_12 := arrayEq_leftValue
+				_ = arrayEq_left_12
+				arrayEq_right_12 := arrayEq_rightValue
+				_ = arrayEq_right_12
+				return slices.Equal(arrayEq_left_12, arrayEq_right_12)
 				return true
 			}() {
-				__t11 = "persistent input"
-				goto end_branch_11
+				__t12 = "persistent input"
+				goto end_branch_12
 			}
 		}
 		{
-			__t11 = "Fail: persistent input"
+			__t12 = "Fail: persistent input"
 		}
-	end_branch_11:
-		_dollar___unused_1_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t11), gopurs_runtime.Value{})
-		_ = _dollar___unused_1_6
-		_dollar___unused_2_12 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("constant record updates", 23), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_12
+	end_branch_12:
+		_dollar___unused_2_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t12), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_7
+		_dollar___unused_3_13 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("constant record updates", 23), gopurs_runtime.Value{})
+		_ = _dollar___unused_3_13
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

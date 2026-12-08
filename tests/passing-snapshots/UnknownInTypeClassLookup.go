@@ -11,12 +11,6 @@ func Get_Main_test() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_test1() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(v_0_box gopurs_runtime.Value, v1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_test1(v_0_box, v1_1_box))
-	})
-}
-
 func Get_Main_runTest() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Str(Call_Main_runTest(a_0_box))
@@ -43,10 +37,6 @@ func init() {
 }
 
 func Call_Main_test(_dollar___unused_0 gopurs_runtime.Value, v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) string {
-	return "Done"
-}
-
-func Call_Main_test1(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) string {
 	return "Done"
 }
 

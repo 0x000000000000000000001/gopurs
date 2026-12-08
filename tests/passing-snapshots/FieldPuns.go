@@ -4,10 +4,6 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 
-func Get_Main_go__append() gopurs_runtime.Value {
-	return Get_Data_Semigroup_concatString()
-}
-
 func Get_Main_greet() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_greet)
 }

@@ -11,10 +11,6 @@ type GRec_Main_1720119495 = struct {
 	P_cl  gopurs_runtime.Value
 }
 
-func Get_Main_add() gopurs_runtime.Value {
-	return Get_Data_Semiring_numAdd()
-}
-
 func Get_Main_Su_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(Call_Main_Su_dollar_Dict(func() struct {
@@ -114,8 +110,8 @@ func Get_Main_cl() gopurs_runtime.Value {
 }
 
 func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(dictCl_0_box gopurs_runtime.Value, a_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dictCl_0_box), a_1_box)
+	return gopurs_runtime.Func(func(dictCl_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](dictCl_0_box))
 	})
 }
 
@@ -191,8 +187,12 @@ func Call_Main_cl(dict_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runt
 	return dict_0.V1
 }
 
-func Call_Main_test(dictCl_0 *Constructor_Main_Cl[gopurs_runtime.Value], a_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(gopurs_runtime.RecordGet(gopurs_runtime.Apply(dictCl_0.V0, gopurs_runtime.Value{}), "su"), gopurs_runtime.Apply2(dictCl_0.V1, a_1, a_1))
+func Call_Main_test(dictCl_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_runtime.Value {
+	var Su0_1_0 *Constructor_Main_Su[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](gopurs_runtime.Apply(dictCl_0.V0, gopurs_runtime.Value{}))
+	_ = Su0_1_0
+	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply(Su0_1_0.V0, gopurs_runtime.Apply2(dictCl_0.V1, a_2, a_2))
+	})
 }
 
 func Call_Main_test__1154581071(__eta_norm_0_0 float64) float64 {

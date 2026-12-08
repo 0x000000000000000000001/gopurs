@@ -15,10 +15,6 @@ type GRec_Main_612891430 = struct {
 	P_foo int64
 }
 
-func Get_Main_conj() gopurs_runtime.Value {
-	return Get_Data_HeytingAlgebra_boolConj()
-}
-
 func Get_Main_update() gopurs_runtime.Value {
 	return gopurs_runtime.Func4(Call_Main_update)
 }
@@ -60,8 +56,8 @@ func Get_Main_after() gopurs_runtime.Value {
 }
 
 func Get_Main_check__754877583() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_unused_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Bool(Call_Main_check__754877583(UnboxRec_Main_612891430(__eta_norm_1_unused_0_box), UnboxRec_Main_612891430(__eta_norm_0_unused_1_box)))
+	return gopurs_runtime.Func2(func(l_unused_0_box gopurs_runtime.Value, r_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Bool(Call_Main_check__754877583(UnboxRec_Main_612891430(l_unused_0_box), UnboxRec_Main_612891430(r_unused_1_box)))
 	})
 }
 
@@ -112,8 +108,8 @@ func Call_Main_check(dictEq_0 *Constructor_Data_Eq_Eq[gopurs_runtime.Value], dic
 	return ((gopurs_runtime.Apply2(dictEq_0.V0, gopurs_runtime.RecordGet(l_3, "foo"), gopurs_runtime.RecordGet(r_4, "foo")).IntVal) != (0)) && (((gopurs_runtime.Apply2(dictEq1_1.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_3, "bar"), "baz"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_4, "bar"), "baz")).IntVal) != (0)) && ((gopurs_runtime.Apply2(dictEq2_2.V0, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(l_3, "bar"), "qux"), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(r_4, "bar"), "qux")).IntVal) != (0)))
 }
 
-func Call_Main_check__754877583(__eta_norm_1_unused_0 GRec_Main_612891430, __eta_norm_0_unused_1 GRec_Main_612891430) bool {
-	return ((UnboxRec_Main_612891430(Get_Main_after()).P_foo) == (int64(10))) && (((UnboxRec_Main_612891430(Get_Main_after()).P_bar.P_baz) == (UnboxRec_Main_612891430(Get_Main_expected()).P_bar.P_baz)) && ((UnboxRec_Main_612891430(Get_Main_after()).P_bar.P_qux) == (UnboxRec_Main_612891430(Get_Main_expected()).P_bar.P_qux)))
+func Call_Main_check__754877583(l_unused_0 GRec_Main_612891430, r_unused_1 GRec_Main_612891430) bool {
+	return ((UnboxRec_Main_612891430(Get_Main_after()).P_foo) == (int64(10))) && (((UnboxRec_Main_612891430(Get_Main_after()).P_bar.P_baz) == (int64(20))) && ((UnboxRec_Main_612891430(Get_Main_after()).P_bar.P_qux) == (int64(30))))
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("bar", "foo")

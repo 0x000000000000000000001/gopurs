@@ -5,50 +5,6 @@ import (
 	sync "sync"
 )
 
-func Get_Main_sub() gopurs_runtime.Value {
-	return Get_Data_Ring_intSub()
-}
-
-func Get_Main_negate() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(a_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_negate(a_0_box.IntVal))
-	})
-}
-
-var cache_Main_bind gopurs_runtime.Value
-var once_Main_bind sync.Once
-
-func Get_Main_bind() gopurs_runtime.Value {
-	once_Main_bind.Do(func() {
-		cache_Main_bind = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind
-}
-
-var cache_Main_bind1 gopurs_runtime.Value
-var once_Main_bind1 sync.Once
-
-func Get_Main_bind1() gopurs_runtime.Value {
-	once_Main_bind1.Do(func() {
-		cache_Main_bind1 = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_bind1
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqIntImpl()
-}
-
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
 var cache_Main_bottom gopurs_runtime.Value
 var once_Main_bottom sync.Once
 
@@ -69,9 +25,9 @@ func Get_Main_top() gopurs_runtime.Value {
 	return cache_Main_top
 }
 
-func Get_Main_negate1() gopurs_runtime.Value {
+func Get_Main_negate() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__local_var_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_negate1(__local_var_0_box.IntVal))
+		return gopurs_runtime.Int(Call_Main_negate(__local_var_0_box.IntVal))
 	})
 }
 
@@ -79,24 +35,12 @@ func Get_Main_add() gopurs_runtime.Value {
 	return Get_Data_Semiring_intAdd()
 }
 
-func Get_Main_sub1() gopurs_runtime.Value {
+func Get_Main_sub() gopurs_runtime.Value {
 	return Get_Data_Ring_intSub()
 }
 
 func Get_Main_mul() gopurs_runtime.Value {
 	return Get_Data_Semiring_intMul()
-}
-
-func Get_Main_eq1() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showIntImpl()
-}
-
-func Get_Main_div() gopurs_runtime.Value {
-	return Get_Data_EuclideanRing_intDiv()
 }
 
 func Get_Main_mod() gopurs_runtime.Value {
@@ -240,11 +184,7 @@ func Get_Main_main() gopurs_runtime.Value {
 	})
 }
 
-func Call_Main_negate(a_0 int64) int64 {
-	return gopurs_runtime.IntNegate(a_0)
-}
-
-func Call_Main_negate1(__local_var_0 int64) int64 {
+func Call_Main_negate(__local_var_0 int64) int64 {
 	return gopurs_runtime.IntNegate(__local_var_0)
 }
 

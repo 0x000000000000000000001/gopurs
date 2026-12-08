@@ -6,20 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-var cache_Main_discard gopurs_runtime.Value
-var once_Main_discard sync.Once
-
-func Get_Main_discard() gopurs_runtime.Value {
-	once_Main_discard.Do(func() {
-		cache_Main_discard = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](Get_Effect_bindEffect()).V1
-	})
-	return cache_Main_discard
-}
-
-func Get_Main_eq() gopurs_runtime.Value {
-	return Get_Data_Eq_eqStringImpl()
-}
-
 func Get_Main_ShowP_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 1349270669, UnsafePtr: unsafe.Pointer(Call_Main_ShowP_dollar_Dict(func() struct {
@@ -81,16 +67,6 @@ func Get_Main_showP() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(dict_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_showP(gopurs_runtime.CoerceToStruct[Constructor_Main_ShowP[gopurs_runtime.Value]](dict_0_box))
 	})
-}
-
-var cache_Main_showP1 gopurs_runtime.Value
-var once_Main_showP1 sync.Once
-
-func Get_Main_showP1() gopurs_runtime.Value {
-	once_Main_showP1.Do(func() {
-		cache_Main_showP1 = gopurs_runtime.RecordGet(Get_Main_test2(), "showP")
-	})
-	return cache_Main_showP1
 }
 
 func Get_Main_main() gopurs_runtime.Value {

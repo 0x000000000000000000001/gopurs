@@ -18,6 +18,7 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
+	_ "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
 	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
@@ -43,7 +44,9 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
+	gfea759 "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -52,6 +55,28 @@ import (
 type GRec_Main_539514162 = struct {
 	P_label string
 	P_line  int64
+}
+
+var cache_Main_eqArray r.Value
+
+var once_Main_eqArray sync.Once
+
+func Get_Main_eqArray() r.Value {
+	once_Main_eqArray.Do(func() {
+		cache_Main_eqArray = gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})
+	})
+	return cache_Main_eqArray
+}
+
+var cache_Main_showArray r.Value
+
+var once_Main_showArray sync.Once
+
+func Get_Main_showArray() r.Value {
+	once_Main_showArray.Do(func() {
+		cache_Main_showArray = r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&g7949ad.Constructor_Data_Show_Show[[]string]{1, r.Apply(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl())})))}
+	})
+	return cache_Main_showArray
 }
 
 func Get_Main_describe() r.Value {
@@ -126,11 +151,11 @@ func Rebox_Main_1274856246_4122662347(in *Constructor_Main_Binding[GRec_Main_539
 	return out
 }
 
-func Rebox_Main_1386611502_1636311157(in *g7949ad.Constructor_Data_Show_Show[r.Value]) *g7949ad.Constructor_Data_Show_Show[int64] {
+func Rebox_Main_1953100407_1386611502(in *g7949ad.Constructor_Data_Show_Show[[]string]) *g7949ad.Constructor_Data_Show_Show[r.Value] {
 	if in == nil {
 		return nil
 	}
-	return (*g7949ad.Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
+	return (*g7949ad.Constructor_Data_Show_Show[r.Value])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_4122662347_1274856246(in *Constructor_Main_Binding[r.Value]) *Constructor_Main_Binding[GRec_Main_539514162] {
@@ -178,6 +203,7 @@ var GopursRecordKeys_4d61696e_0 = r.InternRecordKeys2("label", "line")
 package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
+	_ "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
@@ -189,7 +215,6 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	unsafe "unsafe"
 )
 
@@ -208,7 +233,7 @@ func Get_Main_main() r.Value {
 		_ = arrayIntrinsic_arg_4
 		arrayIntrinsic_arg_5 := g286d37.Call_Main_flatten(value_2_1)
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___1268761764((&g7949ad.Constructor_Data_Show_Show[[]string]{1, r.Apply(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl())}), "", struct {
+		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___4294120134("", struct {
 			P_actual   []string
 			P_expected []string
 		}{func() []string {
@@ -223,7 +248,7 @@ func Get_Main_main() r.Value {
 			return res_go_arrayMap5
 		}(), []string{"x:typed:42"}}), r.Value{})
 		_ = _dollar___unused_3_3
-		_dollar___unused_4_6 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2744262273(g286d37.Rebox_Main_1386611502_1636311157(r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), "", struct {
+		_dollar___unused_4_6 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", struct {
 			P_actual   int64
 			P_expected int64
 		}{int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.BoxReboxedStructPtrSlice([]*g286d37.Constructor_Main_Binding[struct {
@@ -244,6 +269,5 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 

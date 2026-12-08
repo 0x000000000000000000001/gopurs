@@ -16,7 +16,20 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+		cache_Main_main = func() gopurs_runtime.Value {
+			var __t0 string
+			{
+				if ("Done") < ("ZZZZ") {
+					__t0 = "Done"
+					goto end_branch_0
+				}
+			}
+			{
+				__t0 = "ZZZZ"
+			}
+		end_branch_0:
+			return gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t0))
+		}()
 	})
 	return cache_Main_main
 }
