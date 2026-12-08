@@ -6,6 +6,85 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0]
+
+Minor release on top of `1.2.0` delivering five waves of general,
+semantics-preserving codegen, runtime, and optimizer passes across `gopurs`,
+`purescript-backend-optimizer`, `mu`, and `gopurs-ordered-collections`. Across
+the expanded 146-benchmark suite (`altbak.pub`, `GOGC=800`, PGO disabled),
+`gopurs` reaches **146/146 Stable**, **Total `24.34 ms` (`0.99x C`)**,
+geometric mean **`1.47x C`**, median **`1.47x C`**, and **`13.2x` faster than
+JavaScript**, with `0 bytes diff` across 2-stage self-hosted fixed-point
+bootstraps.
+
+### Performance
+
+- **Direct native effects & zero-closure control flow (`Gopurs.DirectEffects`,
+  `Gopurs.LoopCodegen`, `Gopurs.InlineArrayLoops`, `Gopurs.ValueArrayLoops`):**
+  - Emit direct Go-returning `Exec_*` native workers for `Effect`/`ST`
+    functions and `Exec_local_*` lifted local bindings, eliminating intermediate
+    effect-thunk allocations across nested `do` chains and `whileE`/`forE`
+    loops.
+  - Add multi-return SSA join-point flattening, single-call TCO inlining,
+    tail-return temp elimination, beta-reduction of bare lambdas, top-level
+    loop IIFE flattening, and single-closure `IntFnChain` fusion.
+  - Generalize `STArray` unboxed `int64` / `int32` loop passes (including
+    4x-unrolled `int32` thaw, `STArrayRangeInt`, and in-place record field
+    mutation via `STArray`), `ArrayEq` devirtualization, `ValueArrayLoops`, and
+    `Array.traverse` fusion for `StateT Identity`.
+- **Linear ownership, slabs, and container fusion (`Gopurs.LinearArraySnoc`,
+  `Gopurs.LinearStringBuilder`, `Gopurs.LinearOrdMapOwned`,
+  `Gopurs.OwnedListLoops`, `Gopurs.ListProducerFusion`, `Gopurs.SlabLoops`,
+  `Gopurs.CatamorphismFusion`, `Gopurs.EndoWorkers`):**
+  - Hoist bump-allocated slabs across recursive constructor loops, SCC clusters,
+    and records/structs with scoped arena reset and `ClosedAdtHoist` for
+    constant closed ADT allocations.
+  - Fuse linear `Array.snoc` builders, stack-allocated `strings.Builder`
+    concatenation loops (`LinearStringBuilder`), `Concat` + `Member` folds,
+    `CharCodeLoops` / `StringOps` char-map folds, pure-ASCII companion fast
+    paths with cached-ASCII `charAt`, and `List.reverse`-builder `foldl` /
+    `OwnedListLoops` / `ListProducerFusion` / `CatamorphismFusion`.
+  - Add owned open-addressed `OrdMap` fast paths for `Int`, `String`, and
+    `Tuple Int Int` keys (`gopurs-ordered-collections@118c6d9`,
+    `Gopurs.LinearOrdMapOwned`), dense/flat `OrdMapIntTx`, compact AoS
+    hash-tagged `ordStrOAMap`, unboxed `Map.foldlImpl`, and generic LIFO /
+    flag-bitset overlays with nil-base lazy peek.
+- **Typed runtime & optimizer improvements (`runtime/runtime.go`,
+  `purescript-backend-optimizer@82e397b`, `mu@b30ef71`):**
+  - Introduce `TypeTypedArray` (`[]int64`, `[]float64`, `[]string`, `[]bool`)
+    for zero-copy typed array boxing/unboxing across FFI boundaries while
+    preserving opaque `*[]Value` slices.
+  - Add branchless `<4*b` `IntModPos64` fast path, `EndoWorkers` accumulator
+    promotion, `Eq` direct workers, and post-inlining PBO/TAST IR recognizers
+    maintaining full `mu` vs `purs-tast` optimization parity.
+
+### Fixed
+
+- **32-bit `zshr` semantics (`PureScript PR #4597`):** keep `IntZshr` within
+  signed 32-bit `Int` range (`tests/passing/ZeroFillShiftRight.purs`).
+- **Typed array & sort compatibility (`runtime/runtime.go`,
+  `Gopurs.ArraySort`):**
+  - Handle `TypeTypedArray` in `ValueSlice` while preserving opaque `*[]Value`
+    fallbacks (`unsafeCoerce`).
+  - Align `ArraySort` dynamic sort path with `slices.SortStableFunc` matching
+    `gopurs-arrays` `SortByImpl` comparison ordering.
+- **Outer type preservation & fold seeds:** preserve concrete outer types
+  across inner polymorphic annotations, keep multi-constructor sum seeds boxed
+  in inline array folds, and reset lazy LIFO peek across switch cases.
+- **Split-package emission test probe (`tools/release/release-quality.mjs`):**
+  match monomorphized `Call_Effect_Aff_forkAff__<id>` symbols and inherit the
+  upstream `go` version directive from generated `go.mod`.
+
+### Source Pins & Compatibility
+
+- Source pins:
+  - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+  - `mu`: `0x000000000000000000001/mu@b30ef7114fafd6c39be1f984e203472560ad8952`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@82e397bb41bd4e6ee8c02c16009fc0ddeadd7471`
+  - `gopurs-ordered-collections`: `0x000000000000000000001/gopurs-ordered-collections@118c6d975c0f57ca1101efd129e553bf7247f21d`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain).
+
 ## [1.2.0]
 
 Minor release on top of `1.1.2` delivering major compilation speedups and

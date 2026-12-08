@@ -7,7 +7,7 @@ Spago**.
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.2.0`.
+`gopurs@1.3.0`.
 <!-- gopurs:source-version:end -->
 
 ## Prerequisites
@@ -38,8 +38,8 @@ its `SHA256SUMS`, verifies the SHA-256 checksum, and installs `gopurs` into
 # Latest published release
 curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
 
-# Or pin v1.2.0
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.2.0 sh
+# Or pin v1.3.0
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.3.0 sh
 
 gopurs --version
 ```
