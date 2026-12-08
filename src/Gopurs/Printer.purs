@@ -6,6 +6,7 @@ import Data.Either (Either)
 import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
@@ -639,7 +640,7 @@ writeGoDeclWith aliases out = case _ of
       emit out3 "\n}\n"
   GoFunctionDecl { name, params, result, body } ->
     let
-      optBody = TailReturnPass.optimize body
+      optBody = TailReturnPass.optimizeWithParams (Set.fromFoldable (map fst params)) body
       noinline =
         if String.contains (Pattern "___gopurs_cold_") name.name || returnsLoopClosure optBody then
           "//go:noinline\n"

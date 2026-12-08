@@ -802,9 +802,6 @@ func IntMod(a, b int64) int64 {
 // non-negative int32 inputs lets Go emit 32-bit UMULL/LSR magic-constant
 // division without a zero-divisor check or signed Euclidean adjustment.
 func IntModPos32(a, b int32) int32 {
-	if uint32(a) < uint32(b) {
-		return a
-	}
 	if a >= 0 {
 		return int32(uint32(a) % uint32(b))
 	}
@@ -815,8 +812,19 @@ func IntModPos32(a, b int32) int32 {
 	return r
 }
 
+// IntModPos64 computes Euclidean a mod b for a positive int32 constant b
+// (0 < b <= 0x7fffffff). For non-negative inputs in [0, 4*b) — the common
+// modular accumulation range (acc + x, 2*acc + x, 3*acc + x) — two branchless
+// CSEL subtractions avoid division latency and branch mispredictions.
 func IntModPos64(a, b int64) int64 {
-	if uint64(a) < uint64(b) {
+	if uint64(a) < uint64(b)<<2 {
+		b2 := b << 1
+		if a >= b2 {
+			a -= b2
+		}
+		if a >= b {
+			a -= b
+		}
 		return a
 	}
 	if uint64(a) <= 0x7fffffff {

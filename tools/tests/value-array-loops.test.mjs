@@ -239,6 +239,108 @@ test('ValueArrayLoops: fail-closed when callee mutates, escapes, or uses paramet
   assert.doesNotMatch(printed, /___gopurs_valarr_/, 'mutating or escaping callees must fail closed');
 });
 
+test('TailReturnPass: flattens nested loop IIFEs safely and fails closed on shadowing, outer goto, or early return', () => {
+  // Positive: return IntModPos64(func() { tmp := func() { for ...; return acc }(); return tmp }(), 1000003)
+  const innerLoop = new Go.GoFuncLit(
+    [],
+    [
+      new Go.GoAssign('acc', new Go.GoInt(0)),
+      new Go.GoForRange('_, x := range xs', [
+        new Go.GoMutate('acc', new Go.GoBinOp('+', new Go.GoVar('acc'), new Go.GoVar('x'))),
+      ]),
+    ],
+    new Go.GoVar('acc'),
+    Go.TypeInt64.value,
+  );
+  const outerIIFE = new Go.GoFuncLit(
+    [],
+    [new Go.GoAssign('res', new Go.GoCall(innerLoop, []))],
+    new Go.GoVar('res'),
+    Go.TypeInt64.value,
+  );
+  const posDecl = mkDecl(
+    'Call_TestMod_nestedLoop',
+    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    Go.TypeInt64.value,
+    new Go.GoReturn(
+      new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'IntModPos64'), [
+        new Go.GoCall(outerIIFE, []),
+        new Go.GoCall(new Go.GoVar('int64'), [new Go.GoInt(1000003)]),
+      ]),
+    ),
+  );
+  const posGo = printGoDecl(posDecl);
+  assert.doesNotMatch(posGo, /func\(\) int64/, 'nested loop IIFEs should be flattened out');
+  assert.match(posGo, /for _, x := range xs/, 'loop body should remain at top level');
+  assert.match(posGo, /return gopurs_runtime\.IntModPos64\(res, int64\(1000003\)\)/, 'outer return call preserved');
+
+  // Negative 1: variable inside IIFE shadows function parameter -> must NOT flatten
+  const shadowIIFE = new Go.GoFuncLit(
+    [],
+    [
+      new Go.GoAssign('xs', new Go.GoInt(1)),
+      new Go.GoForRange('_, x := range ys', [
+        new Go.GoMutate('xs', new Go.GoBinOp('+', new Go.GoVar('xs'), new Go.GoVar('x'))),
+      ]),
+    ],
+    new Go.GoVar('xs'),
+    Go.TypeInt64.value,
+  );
+  const shadowDecl = mkDecl(
+    'Call_TestMod_shadowParam',
+    [
+      new Tuple('xs', Go.TypeInt64.value),
+      new Tuple('ys', new Go.TypeNativeArray(Go.TypeInt64.value)),
+    ],
+    Go.TypeInt64.value,
+    new Go.GoBlock([
+      new Go.GoAssign('r', new Go.GoCall(shadowIIFE, [])),
+      new Go.GoReturn(new Go.GoBinOp('+', new Go.GoVar('r'), new Go.GoVar('xs'))),
+    ]),
+  );
+  assert.match(printGoDecl(shadowDecl), /func\(\) int64/, 'parameter-shadowing IIFE must fail closed');
+
+  // Negative 2: early return inside IIFE assigned to a binding -> must NOT flatten
+  const earlyRetIIFE = new Go.GoFuncLit(
+    [],
+    [
+      new Go.GoForRange('_, x := range xs', [
+        new Go.GoIfElse(new Go.GoBinOp('>', new Go.GoVar('x'), new Go.GoInt(0)), [new Go.GoReturn(new Go.GoVar('x'))], []),
+      ]),
+    ],
+    new Go.GoInt(0),
+    Go.TypeInt64.value,
+  );
+  const earlyDecl = mkDecl(
+    'Call_TestMod_earlyRet',
+    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    Go.TypeInt64.value,
+    new Go.GoBlock([
+      new Go.GoAssign('r', new Go.GoCall(earlyRetIIFE, [])),
+      new Go.GoReturn(new Go.GoBinOp('+', new Go.GoVar('r'), new Go.GoInt(1))),
+    ]),
+  );
+  assert.match(printGoDecl(earlyDecl), /func\(\) int64/, 'early-return IIFE must fail closed');
+
+  // Negative 3: outer goto in enclosing function -> must NOT flatten (avoids goto-over-decl)
+  const gotoDecl = mkDecl(
+    'Call_TestMod_outerGoto',
+    [
+      new Tuple('flag', Go.TypeBool.value),
+      new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value)),
+    ],
+    Go.TypeInt64.value,
+    new Go.GoBlock([
+      new Go.GoIfElse(new Go.GoVar('flag'), [Go.rawGo('goto done')], []),
+      new Go.GoAssign('r', new Go.GoCall(innerLoop, [])),
+      new Go.GoReturn(new Go.GoVar('r')),
+      Go.rawGo('done:'),
+      new Go.GoReturn(new Go.GoInt(0)),
+    ]),
+  );
+  assert.match(printGoDecl(gotoDecl), /func\(\) int64/, 'outer goto must fail closed');
+});
+
 test('Runtime: IntModPos64, IntModPos32, and ExtractIntFn preserve exact Euclidean and closure semantics', t => {
   const out = runGoProgram(
     t,
@@ -249,10 +351,14 @@ import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
 )
 func main() {
-	// Test IntModPos64 across negative, zero, <b, ==b, >b, >MaxInt32, MinInt32, MinInt64
-	divs := []int64{1, 2, 3, 7, 1000003, 2147483647}
-	vals := []int64{math.MinInt64, -1<<40, math.MinInt32, -1000004, -1000003, -7, -1, 0, 1, 2, 6, 7, 8, 1000002, 1000003, 1000004, math.MaxInt32, int64(1)<<40}
+	// Test IntModPos64 across negative, zero, <b, [b..4b), >=4b, >MaxInt32, MinInt64, MaxInt64
+	divs := []int64{1, 2, 3, 5, 7, 13, 17, 1000003, 0x3fffffff, 2147483647}
+	baseVals := []int64{math.MinInt64, -1<<40, math.MinInt32, -1000004, -1000003, -7, -1, 0, 1, 2, math.MaxInt32, int64(1)<<40, math.MaxInt64}
 	for _, b := range divs {
+		vals := append([]int64{}, baseVals...)
+		for _, k := range []int64{-4, -3, -2, -1, 1, 2, 3, 4} {
+			vals = append(vals, k*b-1, k*b, k*b+1)
+		}
 		for _, a := range vals {
 			got := gopurs_runtime.IntModPos64(a, b)
 			want := gopurs_runtime.IntMod(a, b)
@@ -262,7 +368,7 @@ func main() {
 		}
 	}
 	// Test IntModPos32 across full int32 edge cases
-	divs32 := []int32{1, 2, 3, 7, 1000003, math.MaxInt32}
+	divs32 := []int32{1, 2, 3, 5, 7, 13, 17, 1000003, math.MaxInt32}
 	vals32 := []int32{math.MinInt32, -1000004, -1000003, -7, -1, 0, 1, 2, 6, 7, 8, 1000002, 1000003, 1000004, math.MaxInt32}
 	for _, b := range divs32 {
 		for _, a := range vals32 {

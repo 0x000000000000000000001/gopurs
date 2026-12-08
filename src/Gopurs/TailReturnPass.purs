@@ -1,13 +1,16 @@
 module Gopurs.TailReturnPass
   ( optimize
+  , optimizeWithParams
   , optimizeExpr
   ) where
 
 import Prelude
 
 import Data.Array as Array
-import Data.Foldable (all, any)
-import Data.Maybe (Maybe(..))
+import Data.Foldable (all, any, foldl)
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String (Pattern(..))
 import Data.String.CodeUnits as SCU
@@ -24,11 +27,31 @@ import Gopurs.GoSymbol (GoReference(..))
 -- | 48-byte `Either Int (Tuple Int Value)`), eliminates cascading struct copies
 -- | across nested branches, removes unused `goto`/`end_branch_N:` labels, and
 -- | shrinks Go inline cost across all functions.
+-- |
+-- | Also flattens top-level zero-arg loop/closure IIFEs when provably safe
+-- | (no early return, no defer, no outer goto, no variable/label collision),
+-- | avoiding Go's cloned-closure inlining bug where inlining an outer IIFE
+-- | leaves calls inside an inner loop IIFE completely uninlined.
 optimize :: GoExpr -> GoExpr
-optimize = case _ of
-  GoBlock stmts -> GoBlock (optimizeStmts true stmts)
+optimize = optimizeWithParams Set.empty
+
+optimizeWithParams :: Set String -> GoExpr -> GoExpr
+optimizeWithParams paramNames = case _ of
+  GoBlock stmts -> GoBlock (optimizeTopStmts paramNames stmts)
+  GoReturn expr -> case optimizeTopStmts paramNames [ GoReturn expr ] of
+    [ single ] -> single
+    many -> GoBlock many
   GoFor lbl stmts -> GoFor lbl (optimizeStmts false stmts)
   other -> optimizeExpr other
+
+optimizeTopStmts :: Set String -> Array GoExpr -> Array GoExpr
+optimizeTopStmts paramNames rawStmts =
+  let
+    firstPass = optimizeStmts true rawStmts
+    flattened = flattenLoopIIFEsLoop 4 paramNames firstPass
+  in
+    if flattened == firstPass then firstPass
+    else optimizeStmts true flattened
 
 optimizeExpr :: GoExpr -> GoExpr
 optimizeExpr = case _ of
@@ -447,3 +470,427 @@ hasBreakInLoop = any go
     GoFor _ sub -> any go sub
     GoForRange _ sub -> any go sub
     _ -> false
+
+-- ============================================================================
+-- Safe top-level loop/closure IIFE flattening
+-- ============================================================================
+
+flattenLoopIIFEsLoop :: Int -> Set String -> Array GoExpr -> Array GoExpr
+flattenLoopIIFEsLoop fuel paramNames stmts
+  | fuel <= 0 = stmts
+  | otherwise = case flattenOneLoopIIFE paramNames (flattenBlocks stmts) of
+      Just nextStmts -> flattenLoopIIFEsLoop (fuel - 1) paramNames (flattenBlocks nextStmts)
+      Nothing -> stmts
+
+flattenOneLoopIIFE :: Set String -> Array GoExpr -> Maybe (Array GoExpr)
+flattenOneLoopIIFE paramNames stmts = scan 0 0
+  where
+  len = Array.length stmts
+  scan idx braceDepth
+    | idx >= len = Nothing
+    | otherwise = case Array.index stmts idx of
+        Nothing -> Nothing
+        Just stmt ->
+          let
+            nextDepth = case stmt of
+              GoRaw { text } -> braceDepth + rawBraceDelta text
+              _ -> braceDepth
+          in
+            if braceDepth == 0 then
+              case tryFlattenStmt paramNames stmts idx stmt of
+                Just replacement ->
+                  Just (Array.slice 0 idx stmts <> replacement <> Array.slice (idx + 1) len stmts)
+                Nothing ->
+                  scan (idx + 1) nextDepth
+            else
+              scan (idx + 1) nextDepth
+
+tryFlattenStmt :: Set String -> Array GoExpr -> Int -> GoExpr -> Maybe (Array GoExpr)
+tryFlattenStmt paramNames stmts idx = case _ of
+  -- Pattern 1: direct `return func() T { ... }()`
+  GoReturn (GoCall fn []) -> do
+    { iStmts, mbRet } <- extractZeroArgIIFE fn
+    let flatStmts = flattenBlocks iStmts
+    if containsLoopOrClosure flatStmts && canFlattenInto paramNames stmts idx Set.empty flatStmts then
+      Just (flatStmts <> case mbRet of
+        Just r -> [ GoReturn r ]
+        Nothing -> [])
+    else
+      Nothing
+
+  -- Pattern 2: `return pureFn(pureArgs..., func() T { ...; return r }(), pureArgs...)`
+  GoReturn (GoCall outerFn args) | isPureCallee outerFn ->
+    findSingleReturnIIFEArg 0 args
+    where
+    argLen = Array.length args
+    findSingleReturnIIFEArg k arr
+      | k >= argLen = Nothing
+      | otherwise = case Array.index arr k of
+          Just (GoCall fn [])
+            | Just { iStmts, ret } <- extractSingleReturnIIFE fn
+            , otherArgs <- Array.slice 0 k arr <> Array.slice (k + 1) argLen arr
+            , all isPureSimpleArg otherArgs ->
+                let
+                  flatStmts = flattenBlocks iStmts
+                  extraOuter = Set.union (collectAllIdents outerFn) (collectAllIdentsStmts otherArgs)
+                in
+                  if containsLoopOrClosure flatStmts && canFlattenInto paramNames stmts idx extraOuter flatStmts then
+                    let
+                      newArgs = fromMaybe arr (Array.updateAt k ret arr)
+                    in
+                      Just (flatStmts <> [ GoReturn (GoCall outerFn newArgs) ])
+                  else
+                    findSingleReturnIIFEArg (k + 1) arr
+          _ ->
+            findSingleReturnIIFEArg (k + 1) arr
+
+  -- Pattern 3: `lhs := func() T { ...; return r }()`
+  GoAssign lhs (GoCall fn []) | lhs /= "_" -> do
+    { iStmts, ret } <- extractSingleReturnIIFE fn
+    let flatStmts = flattenBlocks iStmts
+    if containsLoopOrClosure flatStmts
+      && not (any (mentionsIdentInExpr lhs) flatStmts)
+      && canFlattenInto paramNames stmts idx (Set.singleton lhs) flatStmts then
+      Just (flatStmts <> [ GoAssign lhs ret ])
+    else
+      Nothing
+
+  _ -> Nothing
+
+extractZeroArgIIFE :: GoExpr -> Maybe { iStmts :: Array GoExpr, mbRet :: Maybe GoExpr }
+extractZeroArgIIFE = case _ of
+  GoFuncLit [] body ret _ -> Just { iStmts: body, mbRet: Just ret }
+  GoFuncBlock [] body _ -> Just { iStmts: body, mbRet: Nothing }
+  _ -> Nothing
+
+extractSingleReturnIIFE :: GoExpr -> Maybe { iStmts :: Array GoExpr, ret :: GoExpr }
+extractSingleReturnIIFE = case _ of
+  GoFuncLit [] body ret _ | not (any containsReturnOutsideClosures body) ->
+    Just { iStmts: body, ret }
+  GoFuncBlock [] body _ ->
+    case Array.unsnoc (flattenBlocks body) of
+      Just { init, last: GoReturn ret } | not (any containsReturnOutsideClosures init) ->
+        Just { iStmts: init, ret }
+      _ -> Nothing
+  _ -> Nothing
+
+canFlattenInto :: Set String -> Array GoExpr -> Int -> Set String -> Array GoExpr -> Boolean
+canFlattenInto paramNames stmts idx extraOuter iStmts =
+  let
+    siblings = Array.slice 0 idx stmts <> Array.slice (idx + 1) (Array.length stmts) stmts
+    innerDecls = collectDeclaredVarsStmts iStmts
+    outerIdents = Set.union paramNames (Set.union extraOuter (collectAllIdentsStmts siblings))
+    innerLabels = collectLabelsStmts iStmts
+    outerLabels = collectLabelsStmts siblings
+  in
+    balancedBraces iStmts
+      && not (any hasDefer iStmts)
+      && not (any hasAnyGoto siblings)
+      && Set.isEmpty (Set.intersection innerDecls outerIdents)
+      && Set.isEmpty (Set.intersection innerLabels outerLabels)
+
+isPureCallee :: GoExpr -> Boolean
+isPureCallee = case _ of
+  GoVar _ -> true
+  GoRef _ -> true
+  GoSelector (GoVar _) _ -> true
+  _ -> false
+
+isPureSimpleArg :: GoExpr -> Boolean
+isPureSimpleArg = case _ of
+  GoInt _ -> true
+  GoString _ -> true
+  GoVar _ -> true
+  GoRef _ -> true
+  GoSelector base _ -> isPureSimpleArg base
+  GoCall (GoVar fn) [ inner ]
+    | fn == "int64" || fn == "int32" || fn == "uint64" || fn == "uint32" || fn == "float64" || fn == "bool" || fn == "string" ->
+        isPureSimpleArg inner
+  _ -> false
+
+containsLoopOrClosure :: Array GoExpr -> Boolean
+containsLoopOrClosure = any go
+  where
+  go = case _ of
+    GoFor _ _ -> true
+    GoForRange _ _ -> true
+    GoFuncLit _ _ _ _ -> true
+    GoFuncBlock _ _ _ -> true
+    GoBlock s -> any go s
+    GoReturn e -> go e
+    GoAssign _ e -> go e
+    GoMutate _ e -> go e
+    GoCall f args -> go f || any go args
+    GoTypeApply f _ -> go f
+    GoSelector e _ -> go e
+    GoIfElse c y n -> go c || any go y || any go n
+    GoBinOp _ a b -> go a || go b
+    GoPrefixOp _ a -> go a
+    GoIndex a b -> go a || go b
+    GoTypeAssertion e _ -> go e
+    GoIIFE _ a b -> go a || go b
+    GoLetRec bs b -> any (go <<< snd) bs || go b
+    GoBranch bs d -> any (\(Tuple c v) -> go c || go v) bs || go d
+    GoRecordDict _ fs -> any (go <<< snd) fs
+    GoRecordUpdateDict e fs -> go e || any (go <<< snd) fs
+    GoRecordUpdateNative _ e fs -> go e || any (go <<< snd) fs
+    GoRecordUpdateStatic e _ u f -> go e || any (go <<< snd) u || any (go <<< snd) f
+    GoRecordAccess e _ -> go e
+    GoStructAccess e _ -> go e
+    GoRecordFieldAccess e _ -> go e
+    GoRecordAccessStatic e _ _ -> go e
+    GoConstructor _ _ _ args -> any go args
+    GoConstructorDict _ args -> any go args
+    GoConstructorAccess e _ _ _ _ -> go e
+    GoStructValue _ _ args -> any go args
+    GoBoxStructPointer _ e -> go e
+    GoBoxIntArray e -> go e
+    GoUnboxIntArray e -> go e
+    GoFreshFilterArray e -> go e
+    GoRaw { text } -> containsIdent "for" text || containsIdent "func" text
+    _ -> false
+
+containsReturnOutsideClosures :: GoExpr -> Boolean
+containsReturnOutsideClosures = go
+  where
+  go = case _ of
+    GoReturn _ -> true
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoRaw { text } -> containsIdent "return" text
+    GoBlock s -> any go s
+    GoAssign _ e -> go e
+    GoMutate _ e -> go e
+    GoCall f args -> go f || any go args
+    GoTypeApply f _ -> go f
+    GoSelector e _ -> go e
+    GoIfElse c y n -> go c || any go y || any go n
+    GoFor _ s -> any go s
+    GoForRange _ s -> any go s
+    GoBinOp _ a b -> go a || go b
+    GoPrefixOp _ a -> go a
+    GoIndex a b -> go a || go b
+    GoTypeAssertion e _ -> go e
+    GoIIFE _ a b -> go a || go b
+    GoLetRec bs b -> any (go <<< snd) bs || go b
+    GoBranch bs d -> any (\(Tuple c v) -> go c || go v) bs || go d
+    GoRecordDict _ fs -> any (go <<< snd) fs
+    GoRecordUpdateDict e fs -> go e || any (go <<< snd) fs
+    GoRecordUpdateNative _ e fs -> go e || any (go <<< snd) fs
+    GoRecordUpdateStatic e _ u f -> go e || any (go <<< snd) u || any (go <<< snd) f
+    GoRecordAccess e _ -> go e
+    GoStructAccess e _ -> go e
+    GoRecordFieldAccess e _ -> go e
+    GoRecordAccessStatic e _ _ -> go e
+    GoConstructor _ _ _ args -> any go args
+    GoConstructorDict _ args -> any go args
+    GoConstructorAccess e _ _ _ _ -> go e
+    GoStructValue _ _ args -> any go args
+    GoBoxStructPointer _ e -> go e
+    GoBoxIntArray e -> go e
+    GoUnboxIntArray e -> go e
+    GoFreshFilterArray e -> go e
+    _ -> false
+
+hasDefer :: GoExpr -> Boolean
+hasDefer = go
+  where
+  go = case _ of
+    GoRaw { text } -> containsIdent "defer" text
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoBlock s -> any go s
+    GoIfElse c y n -> go c || any go y || any go n
+    GoFor _ s -> any go s
+    GoForRange _ s -> any go s
+    GoReturn e -> go e
+    GoAssign _ e -> go e
+    GoMutate _ e -> go e
+    GoCall f args -> go f || any go args
+    _ -> false
+
+hasAnyGoto :: GoExpr -> Boolean
+hasAnyGoto = go
+  where
+  go = case _ of
+    GoRaw { text } -> containsIdent "goto" text
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoBlock s -> any go s
+    GoIfElse c y n -> go c || any go y || any go n
+    GoFor _ s -> any go s
+    GoForRange _ s -> any go s
+    _ -> false
+
+balancedBraces :: Array GoExpr -> Boolean
+balancedBraces stmts =
+  let
+    step acc stmt =
+      if acc < 0 then acc
+      else case stmt of
+        GoRaw { text } -> acc + rawBraceDelta text
+        _ -> acc
+  in
+    foldl step 0 stmts == 0
+
+collectDeclaredVarsStmts :: Array GoExpr -> Set String
+collectDeclaredVarsStmts = foldl (\s e -> Set.union s (collectDeclaredVars e)) Set.empty
+
+collectDeclaredVars :: GoExpr -> Set String
+collectDeclaredVars = go
+  where
+  addIdent n s = if n == "_" || String.null n then s else Set.insert n s
+  go = case _ of
+    GoAssign n e -> addIdent n (go e)
+    GoForRange hdr body ->
+      Set.union (extractHeaderDecls hdr) (collectDeclaredVarsStmts body)
+    GoFor _ body -> collectDeclaredVarsStmts body
+    GoBlock s -> collectDeclaredVarsStmts s
+    GoIfElse _ y n -> Set.union (collectDeclaredVarsStmts y) (collectDeclaredVarsStmts n)
+    GoRaw { text } -> extractRawDecls text
+    GoFuncLit _ _ _ _ -> Set.empty
+    GoFuncBlock _ _ _ -> Set.empty
+    _ -> Set.empty
+
+extractHeaderDecls :: String -> Set String
+extractHeaderDecls hdr = case String.indexOf (Pattern ":=") hdr of
+  Nothing -> Set.empty
+  Just idx -> extractIdentsFromText (SCU.take idx hdr)
+
+extractRawDecls :: String -> Set String
+extractRawDecls text =
+  foldl
+    (\acc rawLine ->
+      let
+        line = String.trim rawLine
+        fromVar = case String.stripPrefix (Pattern "var ") line of
+          Just rest -> case Array.head (Array.fromFoldable (extractIdentsFromText (SCU.takeWhile (\c -> c /= ' ' && c /= '\t') rest))) of
+            Just ident -> Set.singleton ident
+            Nothing -> Set.empty
+          Nothing -> Set.empty
+        fromShort = case String.indexOf (Pattern ":=") line of
+          Just idx -> extractIdentsFromText (SCU.take idx line)
+          Nothing -> Set.empty
+      in
+        Set.union acc (Set.union fromVar fromShort)
+    )
+    Set.empty
+    (String.split (Pattern "\n") text)
+
+collectAllIdentsStmts :: Array GoExpr -> Set String
+collectAllIdentsStmts = foldl (\s e -> Set.union s (collectAllIdents e)) Set.empty
+
+collectAllIdents :: GoExpr -> Set String
+collectAllIdents = go
+  where
+  addIdent n s = if n == "_" || String.null n then s else Set.insert n s
+  unions = foldl (\s e -> Set.union s (go e)) Set.empty
+  go = case _ of
+    GoVar v -> addIdent v Set.empty
+    GoRef (LocalReference v) -> addIdent v Set.empty
+    GoRaw { text } -> extractIdentsFromText text
+    GoCall f args -> Set.union (go f) (unions args)
+    GoTypeApply f _ -> go f
+    GoSelector e _ -> go e
+    GoBlock s -> unions s
+    GoReturn e -> go e
+    GoAssign n e -> addIdent n (go e)
+    GoMutate n e -> Set.union (extractIdentsFromText n) (go e)
+    GoRecordDict _ fs -> unions (map snd fs)
+    GoRecordUpdateDict e fs -> Set.union (go e) (unions (map snd fs))
+    GoRecordUpdateStatic e _ u f -> Set.union (go e) (Set.union (unions (map snd u)) (unions (map snd f)))
+    GoRecordUpdateNative _ e fs -> Set.union (go e) (unions (map snd fs))
+    GoIIFE n a b -> addIdent n (Set.union (go a) (go b))
+    GoLetRec bs b -> Set.union (foldl (\s (Tuple n e) -> addIdent n (Set.union s (go e))) Set.empty bs) (go b)
+    GoRecordAccess e _ -> go e
+    GoStructAccess e _ -> go e
+    GoRecordFieldAccess e _ -> go e
+    GoRecordAccessStatic e _ _ -> go e
+    GoConstructor _ _ _ args -> unions args
+    GoConstructorDict _ args -> unions args
+    GoConstructorAccess e _ _ _ _ -> go e
+    GoBranch bs d -> Set.union (foldl (\s (Tuple c v) -> Set.union s (Set.union (go c) (go v))) Set.empty bs) (go d)
+    GoBinOp _ a b -> Set.union (go a) (go b)
+    GoPrefixOp _ a -> go a
+    GoTypeAssertion e _ -> go e
+    GoIndex a b -> Set.union (go a) (go b)
+    GoBoxStructPointer _ e -> go e
+    GoBoxIntArray e -> go e
+    GoUnboxIntArray e -> go e
+    GoFreshFilterArray e -> go e
+    GoFor _ s -> unions s
+    GoForRange hdr s -> Set.union (extractIdentsFromText hdr) (unions s)
+    GoIfElse c y n -> Set.union (go c) (Set.union (unions y) (unions n))
+    GoFuncBlock params s _ ->
+      Set.union (Set.fromFoldable (map (\(Tuple n _) -> n) params)) (unions s)
+    GoFuncLit params s ret _ ->
+      Set.union (Set.fromFoldable (map (\(Tuple n _) -> n) params)) (Set.union (unions s) (go ret))
+    GoStructValue _ _ args -> unions args
+    _ -> Set.empty
+
+collectLabelsStmts :: Array GoExpr -> Set String
+collectLabelsStmts = foldl (\s e -> Set.union s (collectLabels e)) Set.empty
+
+collectLabels :: GoExpr -> Set String
+collectLabels = go
+  where
+  go = case _ of
+    GoFor lbl s ->
+      let rest = collectLabelsStmts s
+      in if String.null lbl then rest else Set.insert lbl rest
+    GoForRange _ s -> collectLabelsStmts s
+    GoBlock s -> collectLabelsStmts s
+    GoIfElse _ y n -> Set.union (collectLabelsStmts y) (collectLabelsStmts n)
+    GoRaw { text } -> extractRawLabels text
+    GoFuncLit _ _ _ _ -> Set.empty
+    GoFuncBlock _ _ _ -> Set.empty
+    _ -> Set.empty
+
+extractRawLabels :: String -> Set String
+extractRawLabels text =
+  foldl
+    (\acc rawLine ->
+      let
+        line = String.trim rawLine
+        stripped = case String.stripSuffix (Pattern ": ;") line of
+          Just p -> Just p
+          Nothing -> String.stripSuffix (Pattern ":") line
+      in
+        case stripped of
+          Just lbl | isSingleIdent lbl && lbl /= "default" -> Set.insert lbl acc
+          _ -> acc
+    )
+    Set.empty
+    (String.split (Pattern "\n") text)
+
+isSingleIdent :: String -> Boolean
+isSingleIdent s =
+  not (String.null s)
+    && all isIdentChar (SCU.toCharArray s)
+  where
+  isIdentChar c =
+    (c >= 'a' && c <= 'z')
+      || (c >= 'A' && c <= 'Z')
+      || (c >= '0' && c <= '9')
+      || c == '_'
+
+extractIdentsFromText :: String -> Set String
+extractIdentsFromText text = go 0 (-1) Set.empty
+  where
+  len = SCU.length text
+  isIdentStart c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+  isIdentCont c = isIdentStart c || (c >= '0' && c <= '9')
+  flush start end acc
+    | start < 0 || end <= start = acc
+    | otherwise =
+        let tok = SCU.slice start end text
+        in if tok == "_" then acc else Set.insert tok acc
+  go i start acc
+    | i >= len = flush start len acc
+    | otherwise = case SCU.charAt i text of
+        Just c
+          | start < 0 && isIdentStart c -> go (i + 1) i acc
+          | start >= 0 && isIdentCont c -> go (i + 1) start acc
+          | start >= 0 -> go (i + 1) (-1) (flush start i acc)
+          | otherwise -> go (i + 1) (-1) acc
+        Nothing -> flush start i acc
