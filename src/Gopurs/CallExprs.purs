@@ -48,7 +48,7 @@ import Gopurs.CallArguments as CallArguments
 import Gopurs.FunctionFusion as FunctionFusion
 import Gopurs.CodegenState (FunctionInfo)
 import Gopurs.ExprAnalysis (executeIfOpaque, extractExprFuncType, functionResultAfter, getExprType, isEffectNode, unwrapTcoExpr)
-import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, LoopTarget, TranslateExpr, StmtTree(..), childContext)
+import Gopurs.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, LocalEqTarget(..), LoopTarget, TranslateExpr, StmtTree(..), childContext)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
 import Gopurs.GoSymbol (GoReference(..))
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
@@ -342,36 +342,71 @@ emitLocalEqDictCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array T
 emitLocalEqDictCall translate context@{ codegenStateRef, modNameStr, localEqDicts } nextId fn args =
   if Map.isEmpty localEqDicts then Nothing
   else do
-    { workerSym, negate, argA, argB } <- matchEqCall
+    { eqTarget, negate, argA, argB } <- matchEqCall
     let
       ra = translate (childContext context Nothing) nextId argA
       rb = translate (childContext context Nothing) ra.nextId argB
-      boxA = boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType
-      boxB = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
-      call = GoCall (GoRef (SymbolReference workerSym)) [ boxA, boxB ]
+      call = case eqTarget of
+        DirectEq workerSym ->
+          let
+            boxA = boxGoExpr codegenStateRef modNameStr ra.expr ra.exprType
+            boxB = boxGoExpr codegenStateRef modNameStr rb.expr rb.exprType
+          in GoCall (GoRef (SymbolReference workerSym)) [ boxA, boxB ]
+        ArrayEq workerSym ->
+          let
+            toValSlice r = case r.exprType of
+              TypeNativeArray TypeValue -> r.expr
+              _ -> GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ boxGoExpr codegenStateRef modNameStr r.expr r.exprType ]
+            sliceTy = TypeNativeArray TypeValue
+            bodyStmts =
+              [ GoIfElse (GoBinOp "!=" (GoCall (GoVar "len") [ GoVar "_eqa" ]) (GoCall (GoVar "len") [ GoVar "_eqb" ]))
+                  [ GoReturn (rawGo "false") ]
+                  []
+              , GoForRange "_eqi := range _eqa"
+                  [ GoIfElse (GoPrefixOp "!" (GoCall (GoRef (SymbolReference workerSym)) [ GoIndex (GoVar "_eqa") (GoVar "_eqi"), GoIndex (GoVar "_eqb") (GoVar "_eqi") ]))
+                      [ GoReturn (rawGo "false") ]
+                      []
+                  ]
+              , GoReturn (rawGo "true")
+              ]
+          in GoCall (GoFuncBlock [ Tuple "_eqa" sliceTy, Tuple "_eqb" sliceTy ] bodyStmts TypeBool) [ toValSlice ra, toValSlice rb ]
       expr = if negate then GoPrefixOp "!" call else call
     pure { stmts: ra.stmts <> rb.stmts, expr, exprType: TypeBool, nextId: rb.nextId }
   where
-  lookupLocalDict dictExpr = do
-    { mbMod, name } <- qualifiedTarget dictExpr
-    let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
-    if isLocal then Map.lookup name localEqDicts else Nothing
+  lookupLocalDict dictExpr = case qualifiedTarget dictExpr of
+    Just { mbMod, name } ->
+      let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+      in if isLocal then Map.lookup name localEqDicts else Nothing
+    Nothing -> case unwrapTcoExpr dictExpr of
+      App eqArrFn eqArrArgs -> case qualifiedTarget eqArrFn, NEA.toArray eqArrArgs of
+        Just { mbMod: Just (ModuleName "Data.Eq"), name: "eqArray" }, [ innerDict ] ->
+          case lookupLocalDict innerDict of
+            Just (DirectEq workerSym) -> Just (ArrayEq workerSym)
+            _ -> Nothing
+        _, _ -> Nothing
+      UncurriedApp eqArrFn [ innerDict ] -> case qualifiedTarget eqArrFn of
+        Just { mbMod: Just (ModuleName "Data.Eq"), name: "eqArray" } ->
+          case lookupLocalDict innerDict of
+            Just (DirectEq workerSym) -> Just (ArrayEq workerSym)
+            _ -> Nothing
+        _ -> Nothing
+      _ -> Nothing
 
   matchEqCall = case unwrapTcoExpr fn, args of
     Accessor dictExpr (GetCtorField (Qualified (Just (ModuleName "Data.Eq")) _) _ _ (Ident "Eq") _ 0), [ a, b ] -> do
-      workerSym <- lookupLocalDict dictExpr
-      pure { workerSym, negate: false, argA: a, argB: b }
+      eqTarget <- lookupLocalDict dictExpr
+      pure { eqTarget, negate: false, argA: a, argB: b }
     Accessor dictExpr (GetProp "eq"), [ a, b ] -> do
-      workerSym <- lookupLocalDict dictExpr
-      pure { workerSym, negate: false, argA: a, argB: b }
+      eqTarget <- lookupLocalDict dictExpr
+      pure { eqTarget, negate: false, argA: a, argB: b }
     _, [ dictExpr, a, b ] -> do
       target <- qualifiedTarget fn
       if target.mbMod == Just (ModuleName "Data.Eq") && target.name == "eq" then do
-        workerSym <- lookupLocalDict dictExpr
-        pure { workerSym, negate: false, argA: a, argB: b }
+        eqTarget <- lookupLocalDict dictExpr
+        pure { eqTarget, negate: false, argA: a, argB: b }
       else if target.mbMod == Just (ModuleName "Data.Eq") && target.name == "notEq" then do
-        workerSym <- lookupLocalDict dictExpr
-        pure { workerSym, negate: true, argA: a, argB: b }
+        eqTarget <- lookupLocalDict dictExpr
+        pure { eqTarget, negate: true, argA: a, argB: b }
       else Nothing
     _, _ -> Nothing
 

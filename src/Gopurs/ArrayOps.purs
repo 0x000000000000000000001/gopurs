@@ -723,6 +723,13 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
         in case getGoSpineArgs rSpine of
           [ countArg, valArg ] | named "Data.Array" "replicate" rFn || named "Data.Array" "replicateImpl" rFn -> Just (Tuple countArg valArg)
           _ -> Nothing
+    rangeArgs xsExpr = case unwrapTcoExpr xsExpr of
+      UncurriedApp rFn [ loArg, hiArg ] | named "Data.Array" "rangeImpl" rFn -> Just (Tuple loArg hiArg)
+      _ ->
+        let Tuple rFn rSpine = collectGoSpine xsExpr
+        in case getGoSpineArgs rSpine of
+          [ loArg, hiArg ] | named "Data.Array" "range" rFn || named "Data.Array" "rangeImpl" rFn -> Just (Tuple loArg hiArg)
+          _ -> Nothing
   case target.name, args of
     "newImpl", [] ->
       Just { stmts: StmtEmpty, expr: GoCall (rt "STArrayNew") [], exprType: TypeValue, nextId }
@@ -740,14 +747,18 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
               GoCall (GoTypeApply (rt "STArrayReplicateTyped") [ elemGo ]) [ asInt rc, rv.expr, boxElemFn elemGo ]
             _ -> GoCall (rt "STArrayReplicate") [ asInt rc, box rv ]
         in Just { stmts: rc.stmts <> rv.stmts, expr: callExpr, exprType: TypeValue, nextId: rv.nextId }
-      Nothing ->
-        let
-          r = tr1 xs
-          callExpr = case r.exprType of
-            TypeNativeArray elemGo | isTypedRecordGo elemGo ->
-              GoCall (GoTypeApply (rt "STArrayThawTyped") [ elemGo ]) [ r.expr, boxElemFn elemGo ]
-            _ -> GoCall (rt "STArrayThaw") [ box r ]
-        in Just { stmts: r.stmts, expr: callExpr, exprType: TypeValue, nextId: r.nextId }
+      Nothing -> case rangeArgs xs of
+        Just (Tuple loArg hiArg) ->
+          let Tuple rl rh = tr2 loArg hiArg
+          in Just { stmts: rl.stmts <> rh.stmts, expr: GoCall (rt "STArrayRangeInt") [ asInt rl, asInt rh ], exprType: TypeValue, nextId: rh.nextId }
+        Nothing ->
+          let
+            r = tr1 xs
+            callExpr = case r.exprType of
+              TypeNativeArray elemGo | isTypedRecordGo elemGo ->
+                GoCall (GoTypeApply (rt "STArrayThawTyped") [ elemGo ]) [ r.expr, boxElemFn elemGo ]
+              _ -> GoCall (rt "STArrayThaw") [ box r ]
+          in Just { stmts: r.stmts, expr: callExpr, exprType: TypeValue, nextId: r.nextId }
     "unsafeThawImpl", [ xs ] ->
       let r = tr1 xs
       in Just { stmts: r.stmts, expr: GoCall (rt "STArrayUnsafeThaw") [ box r ], exprType: TypeValue, nextId: r.nextId }
@@ -798,8 +809,26 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
           in Just { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
       in case rv.exprType of
         TypeInt64 ->
-          emitInlinePoke "gopurs_runtime.STArrayInts"
-            (GoCall (rt "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
+          let
+            sl32Var = "__stPoSl32_" <> suffix
+            pre = ri.stmts <> rv.stmts <> rarr.stmts
+              <> StmtLeaf (GoAssign idxVar (asInt ri))
+              <> StmtLeaf (GoAssign valVar rv.expr)
+              <> StmtLeaf (GoAssign arrVar (box rarr))
+              <> StmtLeaf (rawGo ("var " <> okVar <> " bool"))
+              <> StmtLeaf (GoIfElse
+                    (rawGo (slVar <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
+                    [ GoMutate (slVar <> "[" <> idxVar <> "]") (GoVar valVar)
+                    , GoMutate okVar (rawGo "true")
+                    ]
+                    [ GoIfElse
+                        (rawGo (sl32Var <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl32Var <> ")) && int64(int32(" <> valVar <> ")) == " <> valVar))
+                        [ GoMutate (sl32Var <> "[" <> idxVar <> "]") (rawGo ("int32(" <> valVar <> ")"))
+                        , GoMutate okVar (rawGo "true")
+                        ]
+                        [ GoMutate okVar (GoCall (rt "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ]
+                    ])
+          in Just { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
         TypeFloat64 ->
           emitInlinePoke "gopurs_runtime.STArrayFloats"
             (GoCall (rt "STArrayPokeFloatSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ])
@@ -835,8 +864,23 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
           in Just { stmts: pre, expr: GoVar resVar, exprType: maybeStructTy, nextId: rarr.nextId + 1 }
       in case stArrayElemGo arr justFn of
         Just TypeInt64 ->
-          emitInlinePeek TypeInt64 "gopurs_runtime.STArrayInts"
-            (GoCall (rt "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
+          let
+            maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeInt64, TypeBool ]
+            structStr = goTypeToStr maybeStructTy
+            sl32Var = "__stPkSl32_" <> suffix
+            pre = ri.stmts <> rarr.stmts
+              <> StmtLeaf (GoAssign idxVar (asInt ri))
+              <> StmtLeaf (GoAssign arrVar (box rarr))
+              <> StmtLeaf (rawGo ("var " <> resVar <> " " <> structStr))
+              <> StmtLeaf (GoIfElse
+                    (rawGo (slVar <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
+                    [ GoMutate resVar (rawGo (structStr <> "{" <> slVar <> "[" <> idxVar <> "], true}")) ]
+                    [ GoIfElse
+                        (rawGo (sl32Var <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl32Var <> "))"))
+                        [ GoMutate resVar (rawGo (structStr <> "{int64(" <> sl32Var <> "[" <> idxVar <> "]), true}")) ]
+                        [ GoMutate resVar (GoCall (rt "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    ])
+          in Just { stmts: pre, expr: GoVar resVar, exprType: maybeStructTy, nextId: rarr.nextId + 1 }
         Just TypeFloat64 ->
           emitInlinePeek TypeFloat64 "gopurs_runtime.STArrayFloats"
             (GoCall (rt "STArrayPeekFloatMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
@@ -896,9 +940,13 @@ emitLetBindST translate context nextId actionIdent actionLevel factory body = ca
         , case unwrapTcoExpr arg of
             Local ident level -> ident == actionIdent && level == actionLevel
             _ -> false
-        , not (usesLocalST actionIdent actionLevel continuation) -> do
-            Tuple countArg valArg <- matchReplicate factory
-            emitBindSTReplicate translate context nextId resIdent resLevel (getExprType action) countArg valArg continuation
+        , not (usesLocalST actionIdent actionLevel continuation) ->
+            case matchReplicate factory of
+              Just (Tuple countArg valArg) ->
+                emitBindSTReplicate translate context nextId resIdent resLevel (getExprType action) countArg valArg continuation
+              Nothing -> do
+                Tuple loArg hiArg <- matchRange factory
+                emitBindSTRange translate context nextId resIdent resLevel (getExprType action) loArg hiArg continuation
       _ -> Nothing
   _ -> Nothing
   where
@@ -912,6 +960,51 @@ emitLetBindST translate context nextId actionIdent actionLevel factory body = ca
       in case getGoSpineArgs rSpine of
         [ countArg, valArg ] | named "Data.Array" "replicate" rFn || named "Data.Array" "replicateImpl" rFn -> Just (Tuple countArg valArg)
         _ -> Nothing
+  matchRange expr = case unwrapTcoExpr expr of
+    UncurriedApp rFn [ loArg, hiArg ] | named "Data.Array" "rangeImpl" rFn -> Just (Tuple loArg hiArg)
+    _ ->
+      let Tuple rFn rSpine = collectGoSpine expr
+      in case getGoSpineArgs rSpine of
+        [ loArg, hiArg ] | named "Data.Array" "range" rFn || named "Data.Array" "rangeImpl" rFn -> Just (Tuple loArg hiArg)
+        _ -> Nothing
+
+emitBindSTRange :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> CoreFn.ExprType -> TcoExpr -> TcoExpr -> TcoExpr -> Maybe ExprResult
+emitBindSTRange translate context@{ codegenStateRef, depth, modNameStr, bound, options: { isTail } } nextId mbIdent lvl actionExprTy loArg hiArg continuation =
+  let
+    rt fnName = GoSelector (GoVar "gopurs_runtime") fnName
+    rl = translate (childContext context (Just Int)) (nextId + 1) loArg
+    rh = translate (childContext context (Just Int)) rl.nextId hiArg
+    asInt r = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType TypeInt64
+    callExpr = GoCall (rt "STArrayRangeInt") [ asInt rl, asInt rh ]
+    originalName = localId mbIdent lvl
+    name = originalName <> "_" <> show nextId
+    newBound = Map.insert originalName { name, goType: TypeValue } bound
+    newLocalExprTypes = case DirectEffects.effectInnerType actionExprTy of
+      Just innerTy -> Map.insert originalName innerTy context.localExprTypes
+      Nothing -> context.localExprTypes
+    bodyContext = context { depth = depth + 1, bound = newBound, localExprTypes = newLocalExprTypes, tcoIdent = Nothing, options = { isTail, inEffectBlock: true } }
+    executedBody = ImmediateEffectBranches.emit translate bodyContext rh.nextId continuation
+    opaqueCont = case executedBody of
+      Just _ -> false
+      Nothing -> not (isEffectNode continuation)
+    resBody = case executedBody of
+      Just r -> r
+      Nothing ->
+        let effBodyCtx = if opaqueCont then bodyContext { options = { isTail: false, inEffectBlock: false }, mbExpectedExprType = Nothing, mbExpectedGoType = Nothing } else bodyContext
+        in translate effBodyCtx rh.nextId continuation
+    bodyExpr = case executedBody of
+      Just _ -> resBody.expr
+      Nothing ->
+        if opaqueCont then executeIfOpaque continuation (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType)
+        else resBody.expr
+    bodyType = if opaqueCont then TypeValue else resBody.exprType
+  in
+    Just
+      { stmts: rl.stmts <> rh.stmts <> StmtLeaf (GoAssign name callExpr) <> resBody.stmts
+      , expr: bodyExpr
+      , exprType: bodyType
+      , nextId: resBody.nextId
+      }
 
 emitBindSTReplicate :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> CoreFn.ExprType -> TcoExpr -> TcoExpr -> TcoExpr -> Maybe ExprResult
 emitBindSTReplicate translate context@{ codegenStateRef, depth, modNameStr, bound, options: { isTail } } nextId mbIdent lvl actionExprTy countArg valArg continuation =
@@ -1045,6 +1138,21 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, depth, modNameStr, bo
       TypeBool -> Tuple "gopurs_runtime.STArrayBools" (GoCall (rt "STArrayPeekBoolMaybeSlow") [ GoVar arrVar, GoVar idxVar ])
       _ -> Tuple ("gopurs_runtime.STArrayTyped[" <> tyStr <> "]")
         (GoCall (GoTypeApply (rt "STArrayPeekTypedMaybeSlow") [ elemGo ]) [ GoVar arrVar, GoVar idxVar, unboxElemFn elemGo ])
+    sl32Var = "__stPkSl32_" <> suffix
+    slowBranch =
+      [ GoAssign slowVar slowCall
+      , GoIfElse (GoSelector (GoVar slowVar) "V1")
+          [ GoMutate valVar (GoSelector (GoVar slowVar) "V0") ]
+          (flattenStmts rdef.stmts <> [ GoMutate valVar defGo ])
+      ]
+    elseBranch = case elemGo of
+      TypeInt64 ->
+        [ GoIfElse
+            (rawGo (sl32Var <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl32Var <> "))"))
+            [ GoMutate valVar (rawGo ("int64(" <> sl32Var <> "[" <> idxVar <> "])")) ]
+            slowBranch
+        ]
+      _ -> slowBranch
     prefixStmts = ri.stmts <> rarr.stmts
       <> StmtLeaf (GoAssign idxVar idxGo)
       <> StmtLeaf (GoAssign arrVar arrGo)
@@ -1052,11 +1160,7 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, depth, modNameStr, bo
       <> StmtLeaf (GoIfElse
             (rawGo (slVar <> " := " <> sliceFn <> "(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
             [ GoMutate valVar (rawGo (slVar <> "[" <> idxVar <> "]")) ]
-            [ GoAssign slowVar slowCall
-            , GoIfElse (GoSelector (GoVar slowVar) "V1")
-                [ GoMutate valVar (GoSelector (GoVar slowVar) "V0") ]
-                (flattenStmts rdef.stmts <> [ GoMutate valVar defGo ])
-            ])
+            elseBranch)
   case mbRest of
     Nothing ->
       pure { stmts: prefixStmts, expr: GoVar valVar, exprType: elemGo, nextId: rdef.nextId + 1 }

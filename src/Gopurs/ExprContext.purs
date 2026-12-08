@@ -2,6 +2,7 @@ module Gopurs.ExprContext
   ( LocalBinding
   , LocalEnv
   , KeyOrd(..)
+  , LocalEqTarget(..)
   , LiftedLocal
   , InlineLoop
   , DirectEffectInfo
@@ -34,6 +35,10 @@ import Gopurs.GoAst (GoExpr(..), GoType)
 import Gopurs.GoSymbol (GoReference, GoSymbol)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType)
+
+data LocalEqTarget
+  = DirectEq GoSymbol
+  | ArrayEq GoSymbol
 
 type LiftedLocal =
   { ref :: GoReference
@@ -148,7 +153,7 @@ type ExprContext =
   , moduleFunctions :: ModuleFunctions
   , localOrdKinds :: Map String KeyOrd
   , localStateIdentityDicts :: Map String ExprType
-  , localEqDicts :: Map String GoSymbol
+  , localEqDicts :: Map String LocalEqTarget
   , localExprTypes :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)
   , liftedLocals :: Map String LiftedLocal

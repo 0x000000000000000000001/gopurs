@@ -11,6 +11,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Newtype (unwrap)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
@@ -25,7 +26,7 @@ import Gopurs.ControlExprs as ControlExprs
 import Gopurs.DirectEffects as DirectEffects
 import Gopurs.EffectExprs as EffectExprs
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.ExprContext (ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
+import Gopurs.ExprContext (LocalEqTarget(..), ModuleFunctions, TranslateExpr, flattenStmts, wrapInStmts)
 import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.GoSymbol (GoReference(..), generated)
 import Gopurs.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
@@ -271,7 +272,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
     moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localStateIdentityDicts = ArrayTraverseState.analyzeLocalStateIdentityDicts modNameStr groups
-    localEqDicts = Map.fromFoldable $ Array.mapMaybe
+    baseEqDicts = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) ->
         let
           ident = sanitizeName name
@@ -283,6 +284,16 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
              Just _ -> Just (Tuple ident (generated modNameStr ("Call_" <> modNameStr <> "_" <> ident <> "___eq")))
              Nothing -> Nothing)
       (Array.concatMap _.bindings groups)
+    arrayEqDicts = Map.fromFoldable $ Array.mapMaybe
+      (\(Tuple (Ident name) val) ->
+        let ident = sanitizeName name
+        in if Map.member ident baseEqDicts then Nothing
+           else do
+             innerIdent <- extractEqArrayLocalDict modNameStr val
+             workerSym <- Map.lookup innerIdent baseEqDicts
+             Just (Tuple ident (ArrayEq workerSym)))
+      (Array.concatMap _.bindings groups)
+    localEqDicts = Map.union (map DirectEq baseEqDicts) arrayEqDicts
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) -> case extractModuleAbs val of
@@ -348,7 +359,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
                   Array.concatMap
                     ( \(Tuple (Ident name) expr) ->
                         let ident = sanitizeName name
-                        in case Map.lookup ident localEqDicts, extractEqDictFn expr of
+                        in case Map.lookup ident baseEqDicts, extractEqDictFn expr of
                           Just workerSym, Just { args: [ p0, p1 ], body } ->
                             let
                               eqBound = Map.fromFoldable
@@ -433,6 +444,22 @@ extractEqDictFn expr = case unwrapTcoExpr expr of
     ForAll _ inner -> isEqDictType inner
     ConstrainedType _ inner -> isEqDictType inner
     _ -> false
+
+extractEqArrayLocalDict :: String -> TcoExpr -> Maybe String
+extractEqArrayLocalDict modNameStr expr = case unwrapTcoExpr expr of
+  App fn args -> case unwrapTcoExpr fn, NEA.toArray args of
+    Var (Qualified (Just (ModuleName "Data.Eq")) (Ident "eqArray")), [ inner ] -> localDictName inner
+    _, _ -> Nothing
+  UncurriedApp fn [ inner ] -> case unwrapTcoExpr fn of
+    Var (Qualified (Just (ModuleName "Data.Eq")) (Ident "eqArray")) -> localDictName inner
+    _ -> Nothing
+  _ -> Nothing
+  where
+  localDictName e = case unwrapTcoExpr e of
+    Var (Qualified mbMod (Ident n)) ->
+      let isLocal = map (String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap) mbMod == Just modNameStr || mbMod == Nothing
+      in if isLocal then Just (sanitizeName n) else Nothing
+    _ -> Nothing
 
 -- Cached values use only an outer annotation, not primitive-result inference.
 annotationType :: TcoExpr -> ExprType

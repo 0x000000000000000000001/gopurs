@@ -4954,6 +4954,21 @@ func STArrayReplicateInt(count int64, x int64) Value {
 	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 }
 
+func STArrayRangeInt(start int64, end int64) Value {
+	step := int64(1)
+	if start > end {
+		step = -1
+	}
+	size := (end-start)*step + 1
+	buf := make([]int64, size)
+	i := start
+	for n := range buf {
+		buf[n] = i
+		i += step
+	}
+	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+}
+
 func STArrayReplicateBool(count int64, x bool) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})
@@ -5267,14 +5282,12 @@ func STArrayThaw(xs Value) Value {
 	switch xs.Type {
 	case TypeInt32Array:
 		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInts})
+			return wrapSTArray(&STArray{Kind: stArrayInt32s})
 		}
 		src := Int32Slice(xs)
-		buf := make([]int64, len(src))
-		for i, v := range src {
-			buf[i] = int64(v)
-		}
-		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+		buf := make([]int32, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
