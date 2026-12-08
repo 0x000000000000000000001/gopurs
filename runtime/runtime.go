@@ -5282,12 +5282,24 @@ func STArrayThaw(xs Value) Value {
 	switch xs.Type {
 	case TypeInt32Array:
 		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInt32s})
+			return wrapSTArray(&STArray{Kind: stArrayInts})
 		}
 		src := Int32Slice(xs)
-		buf := make([]int32, len(src))
-		copy(buf, src)
-		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
+		n := len(src)
+		buf := make([]int64, n)
+		i := 0
+		for ; i+4 <= n; i += 4 {
+			s := src[i : i+4]
+			d := buf[i : i+4]
+			d[0] = int64(s[0])
+			d[1] = int64(s[1])
+			d[2] = int64(s[2])
+			d[3] = int64(s[3])
+		}
+		for ; i < n; i++ {
+			buf[i] = int64(src[i])
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})

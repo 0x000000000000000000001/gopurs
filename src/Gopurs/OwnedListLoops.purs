@@ -879,11 +879,24 @@ rewriteLifoWorklist iv baseIsNil plan stmts =
     safeLazyBlock :: Array GoExpr -> Boolean
     safeLazyBlock xs = goBlock false xs
       where
+      isCaseBoundary = case _ of
+        GoRaw { text } ->
+          let t = String.trim text
+          in String.indexOf (Pattern "case ") t == Just 0
+            || String.indexOf (Pattern "default:") t == Just 0
+            || t == "} }"
+            || t == "}"
+        _ -> false
+
       goBlock mutated rest = case Array.uncons rest of
         Nothing -> true
         Just { head: s, tail } ->
-          if mutated && exprMentions v s then false
+          if isCaseBoundary s then
+            goBlock false tail
+          else if mutated && exprMentions v s then false
           else case s of
+            GoContinue _ -> goBlock false tail
+            GoReturn _ -> goBlock false tail
             GoMutate target rhs | target == lp ->
               let
                 rhsOk = case rhs of
@@ -894,22 +907,30 @@ rewriteLifoWorklist iv baseIsNil plan stmts =
                     Nothing -> false
               in rhsOk && goBlock true tail
             GoBlock inner ->
-              safeLazyBlock inner && goBlock (mutated || stmtsMutateLp inner) tail
+              safeLazyBlock inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
             GoIfElse c y n ->
               (not mutated || not (exprMentions v c))
                 && safeLazyBlock y && safeLazyBlock n
-                && goBlock (mutated || stmtsMutateLp y || stmtsMutateLp n) tail
+                && goBlock (mutated || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
             GoForRange _ inner ->
-              safeLazyBlock inner && goBlock (mutated || stmtsMutateLp inner) tail
+              safeLazyBlock inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
             _ -> goBlock mutated tail
 
-      stmtsMutateLp arr = Array.any exprMutatesLp arr
-      exprMutatesLp = case _ of
-        GoMutate target _ | target == lp -> true
-        GoBlock inner -> stmtsMutateLp inner
-        GoIfElse _ y n -> stmtsMutateLp y || stmtsMutateLp n
-        GoForRange _ inner -> stmtsMutateLp inner
-        _ -> false
+      -- True if executing `arr` can fall through having mutated `lp`.
+      stmtsMutateLpOpen arr = goOpen false arr
+        where
+        goOpen m rs = case Array.uncons rs of
+          Nothing -> m
+          Just { head: s, tail } ->
+            if isCaseBoundary s then goOpen false tail
+            else case s of
+              GoContinue _ -> goOpen false tail
+              GoReturn _ -> goOpen false tail
+              GoMutate target _ | target == lp -> goOpen true tail
+              GoBlock inner -> goOpen (m || stmtsMutateLpOpen inner) tail
+              GoIfElse _ y n -> goOpen (m || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
+              GoForRange _ inner -> goOpen (m || stmtsMutateLpOpen inner) tail
+              _ -> goOpen m tail
 
     lazyPeek = baseIsNil && not plan.alwaysPops && Set.isEmpty plan.tagVars && case plan.mode of
       ModePlain -> safeLazyBlock stmts
