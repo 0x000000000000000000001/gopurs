@@ -39,8 +39,8 @@ emission.
 After building the compiler:
 
 ```sh
-node --test tools/tests/monomorphization.test.mjs tools/tests/preparation.test.mjs
-GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/preparation-native.test.mjs
+node --test tools/tests/codegen/monomorphization.test.mjs tools/tests/cache/preparation.test.mjs
+GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/cache/preparation-native.test.mjs
 ```
 
 The native test checks deferred execution, reruns, exactly-once execution,

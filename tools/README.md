@@ -22,6 +22,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `lib/go.mjs` | temporary Go modules, files and commands for tests |
 | `lib/runtime-source.mjs` | canonical deterministic assembly of modular `runtime/*.go` sources |
 | `harness/codegen-metadata.mjs` | TAST metadata fixtures shared by codegen tests |
+| `harness/go-source-inspect.mjs` | Go function slicing and emitted-worker inspection helpers for tests |
 
 ## Test harness
 

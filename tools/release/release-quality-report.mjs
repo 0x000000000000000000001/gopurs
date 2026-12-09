@@ -14,6 +14,7 @@ import {
   validateEnvironmentIdentity,
 } from "../ci/release-inputs.mjs";
 import { moduleGateName, moduleInventory, validateModuleEvidence } from "./release-quality-modules.mjs";
+import { listTestFiles } from "../ci/gates.mjs";
 
 export const fixtureShardCount = 4;
 export const emissionGateName = "Native emission cancellation and concurrency (race)";
@@ -127,9 +128,7 @@ function validateIdentity(identity) {
 }
 
 export function qualityInventory(root) {
-  const nodeTests = readdirSync(join(root, "tools/tests"))
-    .filter((name) => name.endsWith(".test.mjs"))
-    .sort();
+  const nodeTests = listTestFiles(join(root, "tools/tests"));
   const { selected, skipped } = selectFixtures(root, parseOptions(["--all"], { env: { UPDATE_SNAPSHOTS: "0" } }));
   requireValue(!skipped.length, "Release quality requires every fixture, without exclusions");
   const targets = selected.map((target) => relative(root, target));

@@ -45,30 +45,30 @@ execute Go programs, so they require Go even when invoked through Node.
 | Changed area | Targeted checks |
 | --- | --- |
 | Documentation | `npm run check:docs` |
-| Bootstrap and process management | `node --test tools/tests/build-native.test.mjs tools/tests/test-runner.test.mjs` |
+| Bootstrap and process management | `node --test tools/tests/cli/build-native.test.mjs tools/tests/harness/test-runner.test.mjs` |
 | CLI and host selection | `npm run test:cli`; `npm run test:launcher` |
-| Driver and task lifetime | `node --test tools/tests/emission.test.mjs`; native emission tests below |
-| TAST/PBO boundary and specialization | `node --test tools/tests/monomorphization.test.mjs tools/tests/global-types.test.mjs tools/tests/preparation.test.mjs tools/tests/foreign-forwarders.test.mjs` |
-| Layouts and instantiated types | `node --test tools/tests/representation-contract.test.mjs tools/tests/mixed-constructor-tags.test.mjs tools/tests/elided-constructor-payloads.test.mjs tools/tests/record-tuple-conversions.test.mjs` |
-| Native records and sums | `node --test tools/tests/native-record-args.test.mjs tools/tests/native-record-workers.test.mjs tools/tests/boxed-record-arguments.test.mjs tools/tests/native-sum-results.test.mjs` |
-| Native callback arguments and branch results | `node --test tools/tests/native-record-callback.test.mjs tools/tests/native-branch-results.test.mjs`; `./bin/test NativeCallbackRecords`; `./bin/test -d NativeCallbackRecords` |
-| Shared container representations | `node --test tools/tests/shared-container-layout.test.mjs tools/tests/shared-container-usage.test.mjs`; `./bin/test SharedListPayloads SharedListNative`; `./bin/test -d SharedListPayloads SharedListNative` |
-| Shared nested records | `node --test tools/tests/shared-record-layout.test.mjs`; `./bin/test SharedNestedRecords SharedNestedRecordsNative SharedNestedRecordsMixed`; repeat with `-d` for Dev |
-| Rebox conversions | `node --test tools/tests/rebox-generation.test.mjs tools/tests/rebox-metadata.test.mjs tools/tests/struct-pointer-boxing.test.mjs tools/tests/value-array-unboxing.test.mjs` |
-| Composite literals and constructors | `node --test tools/tests/composite-expressions.test.mjs tools/tests/nullary-constructor-bindings.test.mjs`; `./bin/test ConstructorReuse NativeArrayReboxing` |
-| Bindings, closures and recursion | `node --test tools/tests/binding-contracts.test.mjs tools/tests/recursive-initialization.test.mjs tools/tests/local-native-returns.test.mjs tools/tests/zero-arity-functions.test.mjs`; `./bin/test TCO TCOMutRec CurriedLambdas` |
-| Function fusion | `node --test tools/tests/thunk-fusion.test.mjs tools/tests/counted-functions.test.mjs tools/tests/immediate-applications.test.mjs`; `./bin/test ThunkFusion ThunkFusionNewtype CountedFunctions` |
-| Int32 loop fast paths | `node --test tools/tests/int32-loops.test.mjs tools/tests/integer-boundaries.test.mjs`; `./bin/test Int32Loops TCO ThunkFusion 2136` |
-| String length equality | `node --test tools/tests/string-length-comparison.test.mjs tools/tests/string-conversions.test.mjs`; `./bin/test StringCodeUnitsLengthEquality`; `./bin/test -d StringCodeUnitsLengthEquality` |
-| Array intrinsics and evaluation order | `node --test tools/tests/array-intrinsics.test.mjs tools/tests/array-intrinsic-evaluation.test.mjs tools/tests/array-safe-index.test.mjs tools/tests/array-unsafe-index.test.mjs tools/tests/array-snoc.test.mjs`; `./bin/test NativeArraySnoc NativeArrayReboxing CompositeRepresentationFlow` |
-| Either traversals | `node --test tools/tests/array-traverse-either.test.mjs tools/tests/object-traverse-either.test.mjs`; `./bin/test NativeTraverseCallback ArrayTraverseEither ObjectTraverseEither ArrayRoundtrip` |
-| Tree ownership | `node --test tools/tests/owned-trees.test.mjs`; `./bin/test OwnedTrees RBTree ConstructorReuse` |
-| Dictionaries and JSON decoders | `node --test tools/tests/closed-dictionaries.test.mjs tools/tests/borrowed-objects.test.mjs tools/tests/decoder-schemas.test.mjs`; `./bin/test StaticDictionary JsonRecordPlan` |
-| Go FFI bridge | `node --test tools/tests/ffi-bridge.test.mjs tools/tests/ffi-generics.test.mjs`; `./bin/test FFIIntegerReturns` |
-| Go parser and qualified references | `node --test tools/tests/go-source.test.mjs tools/tests/module-codec.test.mjs tools/tests/emitter-worker-keys.test.mjs`; `go -C tools/ffi-gen test -race -count=1 ./...` |
+| Driver and task lifetime | `node --test tools/tests/codegen/emission.test.mjs`; native emission tests below |
+| TAST/PBO boundary and specialization | `node --test tools/tests/codegen/monomorphization.test.mjs tools/tests/codegen/global-types.test.mjs tools/tests/cache/preparation.test.mjs tools/tests/ffi/foreign-forwarders.test.mjs` |
+| Layouts and instantiated types | `node --test tools/tests/codegen/representation-contract.test.mjs tools/tests/codegen/mixed-constructor-tags.test.mjs tools/tests/codegen/elided-constructor-payloads.test.mjs tools/tests/codegen/record-tuple-conversions.test.mjs` |
+| Native records and sums | `node --test tools/tests/codegen/native-record-args.test.mjs tools/tests/codegen/native-record-workers.test.mjs tools/tests/codegen/boxed-record-arguments.test.mjs tools/tests/codegen/native-sum-results.test.mjs` |
+| Native callback arguments and branch results | `node --test tools/tests/codegen/native-record-callback.test.mjs tools/tests/codegen/native-branch-results.test.mjs`; `./bin/test NativeCallbackRecords`; `./bin/test -d NativeCallbackRecords` |
+| Shared container representations | `node --test tools/tests/codegen/shared-container-layout.test.mjs tools/tests/codegen/shared-container-usage.test.mjs`; `./bin/test SharedListPayloads SharedListNative`; `./bin/test -d SharedListPayloads SharedListNative` |
+| Shared nested records | `node --test tools/tests/codegen/shared-record-layout.test.mjs`; `./bin/test SharedNestedRecords SharedNestedRecordsNative SharedNestedRecordsMixed`; repeat with `-d` for Dev |
+| Rebox conversions | `node --test tools/tests/codegen/rebox-generation.test.mjs tools/tests/codegen/rebox-metadata.test.mjs tools/tests/codegen/struct-pointer-boxing.test.mjs tools/tests/codegen/value-array-unboxing.test.mjs` |
+| Composite literals and constructors | `node --test tools/tests/codegen/composite-expressions.test.mjs tools/tests/codegen/nullary-constructor-bindings.test.mjs`; `./bin/test ConstructorReuse NativeArrayReboxing` |
+| Bindings, closures and recursion | `node --test tools/tests/codegen/binding-contracts.test.mjs tools/tests/codegen/recursive-initialization.test.mjs tools/tests/codegen/local-native-returns.test.mjs tools/tests/codegen/zero-arity-functions.test.mjs`; `./bin/test TCO TCOMutRec CurriedLambdas` |
+| Function fusion | `node --test tools/tests/opt/thunk-fusion.test.mjs tools/tests/opt/counted-functions.test.mjs tools/tests/opt/immediate-applications.test.mjs`; `./bin/test ThunkFusion ThunkFusionNewtype CountedFunctions` |
+| Int32 loop fast paths | `node --test tools/tests/opt/int32-loops.test.mjs tools/tests/runtime/integer-boundaries.test.mjs`; `./bin/test Int32Loops TCO ThunkFusion 2136` |
+| String length equality | `node --test tools/tests/runtime/string-length-comparison.test.mjs tools/tests/runtime/string-conversions.test.mjs`; `./bin/test StringCodeUnitsLengthEquality`; `./bin/test -d StringCodeUnitsLengthEquality` |
+| Array intrinsics and evaluation order | `node --test tools/tests/opt/array-intrinsics.test.mjs tools/tests/opt/array-intrinsic-evaluation.test.mjs tools/tests/runtime/array-safe-index.test.mjs tools/tests/runtime/array-unsafe-index.test.mjs tools/tests/runtime/array-snoc.test.mjs`; `./bin/test NativeArraySnoc NativeArrayReboxing CompositeRepresentationFlow` |
+| Either traversals | `node --test tools/tests/opt/array-traverse-either.test.mjs tools/tests/opt/object-traverse-either.test.mjs`; `./bin/test NativeTraverseCallback ArrayTraverseEither ObjectTraverseEither ArrayRoundtrip` |
+| Tree ownership | `node --test tools/tests/opt/owned-trees.test.mjs`; `./bin/test OwnedTrees RBTree ConstructorReuse` |
+| Dictionaries and JSON decoders | `node --test tools/tests/codegen/closed-dictionaries.test.mjs tools/tests/codegen/borrowed-objects.test.mjs tools/tests/codegen/decoder-schemas.test.mjs`; `./bin/test StaticDictionary JsonRecordPlan` |
+| Go FFI bridge | `node --test tools/tests/ffi/ffi-bridge.test.mjs tools/tests/ffi/ffi-generics.test.mjs`; `./bin/test FFIIntegerReturns` |
+| Go parser and qualified references | `node --test tools/tests/codegen/go-source.test.mjs tools/tests/cache/module-codec.test.mjs tools/tests/codegen/emitter-worker-keys.test.mjs`; `go -C tools/ffi-gen test -race -count=1 ./...` |
 | FFI errors and WASM transport | `npm run test:ffi` |
-| Compiler FFI and runtime embedding | `node --test tools/tests/native-ffi.test.mjs tools/tests/embed-runtime.test.mjs tools/tests/go-imports.test.mjs`; native Go scanner tests below |
-| Runtime storage and closure lifetime | `node --test tools/tests/runtime-contracts.test.mjs tools/tests/closure-lifetime.test.mjs tools/tests/apply-arity.test.mjs tools/tests/function-data.test.mjs` |
+| Compiler FFI and runtime embedding | `node --test tools/tests/ffi/native-ffi.test.mjs tools/tests/runtime/embed-runtime.test.mjs tools/tests/codegen/go-imports.test.mjs`; native Go scanner tests below |
+| Runtime storage and closure lifetime | `node --test tools/tests/runtime/runtime-contracts.test.mjs tools/tests/runtime/closure-lifetime.test.mjs tools/tests/runtime/apply-arity.test.mjs tools/tests/runtime/function-data.test.mjs` |
 | Persistent cache and codecs | `npm run test:cache`; `npm run test:cache-codecs`; `go -C tools/build-cache test -race -count=1 ./...` |
 | Cache integration and invalidation | `npm run test:cache-driver`; `npm run test:cache-sources`; `npm run test:cache-context` |
 | Release/Dev behavior | `npm run test:profiles` |
@@ -122,8 +122,8 @@ Retain the generated compiler workspace:
 
 ```bash
 npm run build:native -- --keep-workspace
-GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/preparation-native.test.mjs
-GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/native-go-code.test.mjs
+GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/cache/preparation-native.test.mjs
+GOPURS_NATIVE_OUTPUT=/path/to/bootstrap/output node --test tools/tests/codegen/native-go-code.test.mjs
 ```
 
 The preparation suite exercises the compiled `Preparation` implementation under
@@ -132,7 +132,7 @@ and sequential modes. Its cold Go compilation timeout is separate from the
 30-second test execution timeout. Without `GOPURS_NATIVE_OUTPUT`, the native
 parts of these Node suites are skipped.
 
-For emission task lifetime, copy `tools/tests/emission-native_test.go` into the
+For emission task lifetime, copy `tools/tests/codegen/emission-native_test.go` into the
 retained workspace's `output/purescript/`, then run from its `output/` directory:
 
 ```bash

@@ -4,19 +4,40 @@ import { fileURLToPath } from "node:url";
 
 const testsDirectory = fileURLToPath(new URL("../tests/", import.meta.url));
 
+/**
+ * Recursively list every `*.test.mjs` file under `directory`, returning sorted
+ * POSIX paths relative to `directory` (e.g. `runtime/simd-kernels.test.mjs`).
+ */
+export function listTestFiles(directory, prefix = "") {
+  const found = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      found.push(...listTestFiles(join(directory, entry.name), rel));
+    } else if (entry.isFile() && entry.name.endsWith(".test.mjs")) {
+      found.push(rel);
+    }
+  }
+  return found.sort();
+}
+
 // Heavy multi-workspace campaigns stay in --full.
-// Every other tools/tests/*.test.mjs file (excluding *-e2e.test.mjs) automatically
+// Every other tools/tests/**/*.test.mjs file (excluding *-e2e.test.mjs) automatically
 // runs in quick CI so new fast unit and contract tests stay aligned with --full.
 export const FULL_ONLY_TESTS = Object.freeze([
-  "dev-specialization",
-  "driver-context-cache",
-  "driver-package-consumers",
-  "driver-packages",
-  "driver-source-cache",
-  "list-filter",
+  "cli/dev-specialization",
+  "cache/driver-context-cache",
+  "cache/driver-package-consumers",
+  "cache/driver-packages",
+  "cache/driver-source-cache",
+  "opt/list-filter",
 ]);
 
-export const ARCH_SENSITIVE_TESTS = Object.freeze(["divmod-peephole", "simd-kernels", "runtime-contracts"]);
+export const ARCH_SENSITIVE_TESTS = Object.freeze([
+  "runtime/divmod-peephole",
+  "runtime/simd-kernels",
+  "runtime/runtime-contracts",
+]);
 
 export const ARCH_SENSITIVE_TEST_FILES = Object.freeze(ARCH_SENSITIVE_TESTS.map((name) => `${name}.test.mjs`));
 
@@ -27,10 +48,10 @@ for (const name of [...fullOnlyFiles, ...ARCH_SENSITIVE_TEST_FILES]) {
   }
 }
 
+export const ALL_TEST_FILES = Object.freeze(listTestFiles(testsDirectory));
+
 export const QUICK_TEST_FILES = Object.freeze(
-  readdirSync(testsDirectory)
-    .filter((name) => name.endsWith(".test.mjs") && !name.endsWith("-e2e.test.mjs") && !fullOnlyFiles.has(name))
-    .sort(),
+  ALL_TEST_FILES.filter((name) => !name.endsWith("-e2e.test.mjs") && !fullOnlyFiles.has(name)),
 );
 
 export const QUICK_TESTS = Object.freeze(QUICK_TEST_FILES.map((name) => name.slice(0, -".test.mjs".length)));

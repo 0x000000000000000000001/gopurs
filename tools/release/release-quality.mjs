@@ -41,7 +41,7 @@ import {
   moduleInventory,
   verifyModuleInputs,
 } from "./release-quality-modules.mjs";
-import { QUICK_TEST_FILES } from "../ci/gates.mjs";
+import { listTestFiles, QUICK_TEST_FILES } from "../ci/gates.mjs";
 
 const root = repoRoot(import.meta.url);
 if (process.argv.includes("--help")) {
@@ -233,11 +233,7 @@ async function initializeFixtureDependencies(target) {
 info(`Release quality evidence: ${report}`);
 save();
 try {
-  const tests = full
-    ? readdirSync(join(root, "tools/tests"))
-        .filter((name) => name.endsWith(".test.mjs"))
-        .sort()
-    : QUICK_TEST_FILES;
+  const tests = full ? listTestFiles(join(root, "tools/tests")) : QUICK_TEST_FILES;
   // node --test isolates files in child processes too. Bounded waves bound the
   // shared private Go cache between wave boundaries while reporting every
   // failing Node file in one run instead of stopping on the first failure.
@@ -285,7 +281,9 @@ try {
     const monolithic = existsSync(join(purescriptDir, "Gopurs_Emission.go"));
     if (monolithic) {
       const emissionTest = join(purescriptDir, "emission_native_test.go");
-      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/emission-native_test.go")), { flag: "wx" });
+      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/codegen/emission-native_test.go")), {
+        flag: "wx",
+      });
       try {
         // Match the bounded functional-probe profile; preserve race detection
         // and the runtime deadline. The release bootstrap remains optimized.
@@ -345,7 +343,7 @@ try {
         if (existsSync(join(nativeOutput, "go.sum"))) {
           writeFileSync(join(probeDir, "go.sum"), readFileSync(join(nativeOutput, "go.sum")));
         }
-        const testSource = readFileSync(join(root, "tools/tests/emission-native_test.go"), "utf8").replace(
+        const testSource = readFileSync(join(root, "tools/tests/codegen/emission-native_test.go"), "utf8").replace(
           /^package purescript\b/m,
           "package emissionprobe",
         );
