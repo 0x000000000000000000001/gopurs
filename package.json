@@ -108,6 +108,7 @@
     "test:cache-codecs": "node --test tools/tests/module-codec.test.mjs",
     "test:identity": "node --test tools/tests/check-output-identity.test.mjs",
     "check:identity": "node tools/check-output-identity.mjs",
+    "check:bench-guard": "node tools/ci/benchmark-guard.mjs",
     "prepare": "npm run build",
     "docs:sync": "node tools/sync-docs.mjs --write",
     "docs:check": "node tools/sync-docs.mjs --check",

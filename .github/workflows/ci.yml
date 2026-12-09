@@ -356,6 +356,118 @@ jobs:
             done
           '
 
+  benchmark-guard:
+    name: altbak benchmark guard (linux-amd64)
+    needs: [plan, build]
+    if: needs.plan.outputs.build == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GOPURS_RELEASE_FULL: ${{ startsWith(github.ref, 'refs/tags/') || inputs.full == true }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ startsWith(github.ref, 'refs/tags/') && github.ref || '' }}
+          fetch-depth: 0
+
+      - name: Verify the checked-out source identity
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.8.0
+          cache: npm
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "^1.24.0"
+          cache: true
+
+      - name: Install npm devDependencies (Spago)
+        run: npm ci
+
+      - name: Download freshly built candidate compiler (linux-amd64)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full == true) && format('candidate-linux-amd64-attempt-{0}', github.run_attempt) || 'release-linux-amd64' }}
+          path: ${{ runner.temp }}/candidate
+
+      - name: Verify candidate binary checksum
+        id: candidate
+        run: |
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          prefix="gopurs-$version-linux-amd64"
+          (cd "$RUNNER_TEMP/candidate" && shasum -a 256 -c "$prefix-SHA256SUMS")
+          chmod +x "$RUNNER_TEMP/candidate/$prefix"
+          echo "bin=$RUNNER_TEMP/candidate/$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch latest main compiler artifact for same-runner A/B (best-effort)
+        id: base
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          run_id=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo "No prior successful main CI run found; skipping A/B base compiler."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/base"
+          gh run download "$run_id" --name release-linux-amd64 --dir "$RUNNER_TEMP/base"
+          base_bin=$(find "$RUNNER_TEMP/base" -maxdepth 1 -type f -name 'gopurs-*-linux-amd64' | head -n 1)
+          if [[ -n "$base_bin" ]]; then
+            chmod +x "$base_bin"
+            echo "bin=$base_bin" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache Spago registry packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/spago
+            ~/.cache/spago-nodejs
+          key: spago-altbak-v1-${{ runner.os }}-${{ hashFiles('tools/ci/altbak-baseline.json') }}
+          restore-keys: |
+            spago-altbak-v1-${{ runner.os }}-
+
+      - name: Install pinned Go library checkouts
+        env:
+          GOPURS_LIBRARY_ROOT: ${{ runner.temp }}/gopurs-libs
+        run: ./bin/setup --locked --all
+
+      - name: Run altbak.pub compile-time, allocation, and runtime guardrails
+        run: |
+          extra=()
+          if [[ -n "${{ steps.base.outputs.bin }}" ]]; then
+            extra+=(--base-compiler "${{ steps.base.outputs.bin }}")
+          fi
+          node tools/ci/benchmark-guard.mjs \
+            --compiler "${{ steps.candidate.outputs.bin }}" \
+            "${extra[@]}" \
+            --clone-altbak "$RUNNER_TEMP/altbak.pub" \
+            --lib-root "$RUNNER_TEMP/gopurs-libs" \
+            --runs 2 \
+            --skip-dev-run \
+            --report "$RUNNER_TEMP/benchmark-guard/report.json" \
+            --markdown "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark guardrail report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-guard-linux-amd64
+          path: ${{ runner.temp }}/benchmark-guard/report.json
+          if-no-files-found: warn
+          retention-days: 90
+
   fixtures:
     name: fixtures (${{ matrix.target }}, shard ${{ matrix.shard }})
     if: needs.plan.result == 'success' && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/') || inputs.full == true)

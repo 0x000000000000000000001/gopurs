@@ -1,0 +1,697 @@
+{
+  "schema": 1,
+  "altbak": {
+    "url": "https://github.com/0x000000000000000000001/altbak.pub.git",
+    "rev": "39a0c89a81d7c2576351be8b20beb4e0154298b7"
+  },
+  "compiler_rev": "713ba68b",
+  "compiler_version": "gopurs 1.3.0",
+  "generated_at_utc": "2026-12-09T15:56:32Z",
+  "code_size": {
+    "total_bytes": 2180425,
+    "file_count": 52,
+    "max_file_bytes": 189442,
+    "max_file_name": "p_2765906f0635f33c2ea13c998c6ad6d2/0_gopurs_package.go",
+    "top_files": [
+      {
+        "file": "p_2765906f0635f33c2ea13c998c6ad6d2/0_gopurs_package.go",
+        "bytes": 189442
+      },
+      {
+        "file": "p_b4b7bd94afd551e68120e5611703db7f/0_gopurs_package.go",
+        "bytes": 129900
+      },
+      {
+        "file": "p_daf95bd1a6f63f0cb9c3042cb021f555/0_gopurs_package.go",
+        "bytes": 109523
+      },
+      {
+        "file": "p_9aa18607d61de025f10b545fbcab4619/0_gopurs_package.go",
+        "bytes": 109189
+      },
+      {
+        "file": "p_5acbdc6b7eb333aa4d5c0d7ad195ddf7/0_gopurs_package.go",
+        "bytes": 108185
+      }
+    ]
+  },
+  "allocations": {
+    "AST Evaluation:": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Fibonacci:": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "List Processing (900 elements):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Tail Call Optimization (100k calls):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Deep Record Updates (10k iterations):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Ackermann (3, 4):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Church Numerals (100k Closure Applications):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Prime Sieve (sum primes up to 500):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Red-Black Tree (100k Worst-Case Insertions):": {
+      "bytes_per_op": 3612674,
+      "allocs_per_op": 196
+    },
+    "Polymorphism (10M Type Class Dict Lookups):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "State Monad (1.2k Binds, 60 Stack Depth):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Lazy Evaluation (1M Thunks Forced, 1k Depth):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "Array Processing (900 elements):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "RowToList (Keys Count):": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/map-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/filter-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/foldl-sum-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/sort-descending-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/eq-neq-last-10000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "array/append-1000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "foldable/traverse-maybe-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "foldable/traverse-maybe-fail-first-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "foldable/traverse-maybe-fail-last-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/cu-length-unicode-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/cp-length-unicode-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/indexOf-hit-10000": {
+      "bytes_per_op": 80,
+      "allocs_per_op": 3
+    },
+    "string/indexOf-miss-10000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "string/cp-take-unicode-1500": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/split-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/concat-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "record/set-small-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "record/set-medium-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "record/set-large-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "st/ref-write-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "st/ref-modify-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "effect/ref-write-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "effect/ref-modify-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "pure/pattern-match-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "pure/mutual-rec-1000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "pure/ackermann-cps-3-3": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "pure/list-cons-100000": {
+      "bytes_per_op": 2462392,
+      "allocs_per_op": 35
+    },
+    "array/mapMaybe-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/concat-100x100": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/zip-unzip-10000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "array/st-push-10000": {
+      "bytes_per_op": 41184,
+      "allocs_per_op": 3
+    },
+    "st/array-peek-poke-10000": {
+      "bytes_per_op": 82144,
+      "allocs_per_op": 3
+    },
+    "foreign-object/fromFoldable-1000": {
+      "bytes_per_op": 32768,
+      "allocs_per_op": 4
+    },
+    "foreign-object/lookup-loop-1000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "foreign-object/union-1000": {
+      "bytes_per_op": 65688,
+      "allocs_per_op": 6
+    },
+    "foreign-object/map-filter-1000": {
+      "bytes_per_op": 32896,
+      "allocs_per_op": 5
+    },
+    "string/uncons-countPrefix-1k": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/replace-all-1k": {
+      "bytes_per_op": 1408,
+      "allocs_per_op": 1
+    },
+    "string/toLower-1k": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/show-escapes-1k": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/regex-tokenize-1k": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "foldable/traverse-effect-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "foldable/foldMap-string-100": {
+      "bytes_per_op": 1312,
+      "allocs_per_op": 2
+    },
+    "unfoldable/unfoldr-range-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "exceptions/try-loop-100": {
+      "bytes_per_op": 5704,
+      "allocs_per_op": 203
+    },
+    "exceptions/throw-catch-loop-100": {
+      "bytes_per_op": 25704,
+      "allocs_per_op": 1103
+    },
+    "int/fromString-loop-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "number/math-chain-10000": {
+      "bytes_per_op": 80,
+      "allocs_per_op": 3
+    },
+    "record/merge-show-1000": {
+      "bytes_per_op": 112048,
+      "allocs_per_op": 1002
+    },
+    "map/ordered-ops-1000": {
+      "bytes_per_op": 182560,
+      "allocs_per_op": 1287
+    },
+    "ast/rewrite-10000": {
+      "bytes_per_op": 284496,
+      "allocs_per_op": 55
+    },
+    "enum/enumFromTo-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "functions/curried-5-loop-10000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "functions/uncurried-fn5-loop-10000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "number/fromString-loop-1000": {
+      "bytes_per_op": 80,
+      "allocs_per_op": 3
+    },
+    "number/show-loop-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "foldable/find-last-10000": {
+      "bytes_per_op": 48,
+      "allocs_per_op": 2
+    },
+    "foldable/traverseWithIndex-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "array/nub-1000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/sort-100": {
+      "bytes_per_op": 1792,
+      "allocs_per_op": 1
+    },
+    "string/fromCodePointArray-1k": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "lazy/chain-100": {
+      "bytes_per_op": 48504,
+      "allocs_per_op": 1011
+    },
+    "transformers/state-except-eval-1000": {
+      "bytes_per_op": 8216,
+      "allocs_per_op": 2
+    },
+    "transformers/reader-state-effect-1000": {
+      "bytes_per_op": 96,
+      "allocs_per_op": 4
+    },
+    "transformers/writer-tell-1000": {
+      "bytes_per_op": 53944,
+      "allocs_per_op": 10
+    },
+    "either/traverse-either-1000": {
+      "bytes_per_op": 32848,
+      "allocs_per_op": 7
+    },
+    "tailrec/tailRecM-either-10000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "tailrec/tailRecM-effect-10000": {
+      "bytes_per_op": 96,
+      "allocs_per_op": 3
+    },
+    "map/string-keys-1000": {
+      "bytes_per_op": 191304,
+      "allocs_per_op": 21
+    },
+    "map/composite-key-1000": {
+      "bytes_per_op": 96440,
+      "allocs_per_op": 15
+    },
+    "set/ops-1000": {
+      "bytes_per_op": 26656,
+      "allocs_per_op": 20
+    },
+    "parser/combinator-expr-100": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "graph/bfs-topo-500": {
+      "bytes_per_op": 872,
+      "allocs_per_op": 8
+    },
+    "list/pipeline-10000": {
+      "bytes_per_op": 81920,
+      "allocs_per_op": 1
+    },
+    "list/sort-groupby-2000": {
+      "bytes_per_op": 220288,
+      "allocs_per_op": 19
+    },
+    "array/sortWith-records-2000": {
+      "bytes_per_op": 131224,
+      "allocs_per_op": 7
+    },
+    "array/partition-span-5000": {
+      "bytes_per_op": 191728,
+      "allocs_per_op": 13
+    },
+    "array/st-splice-sort-5000": {
+      "bytes_per_op": 164656,
+      "allocs_per_op": 54
+    },
+    "typeclass/generic-eq-ord-show-2000": {
+      "bytes_per_op": 12824,
+      "allocs_per_op": 991
+    },
+    "typeclass/polymorphic-dispatch-10000": {
+      "bytes_per_op": 200,
+      "allocs_per_op": 7
+    },
+    "record/builder-rowops-1000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "int/bits-hash-10000": {
+      "bytes_per_op": 81944,
+      "allocs_per_op": 2
+    },
+    "string/char-enum-fold-2000": {
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    "string/regex-replace-fn-500": {
+      "bytes_per_op": 354104,
+      "allocs_per_op": 10048
+    },
+    "foldable/foldM-effect-5000": {
+      "bytes_per_op": 61512,
+      "allocs_per_op": 6
+    },
+    "closures/compose-chain-5000": {
+      "bytes_per_op": 64,
+      "allocs_per_op": 1
+    },
+    "map/union-with-asymmetric-2000": {
+      "bytes_per_op": 45912,
+      "allocs_per_op": 7
+    },
+    "ast/traverse-state-2000": {
+      "bytes_per_op": 198144,
+      "allocs_per_op": 63
+    },
+    "list/sort-guard-struct-1000": {
+      "bytes_per_op": 24,
+      "allocs_per_op": 1
+    },
+    "perceus/rbtree-ck-2000": {
+      "bytes_per_op": 1162232,
+      "allocs_per_op": 30
+    },
+    "perceus/deriv-6": {
+      "bytes_per_op": 959136,
+      "allocs_per_op": 41
+    },
+    "perceus/cfold-12": {
+      "bytes_per_op": 2677824,
+      "allocs_per_op": 63
+    },
+    "perceus/nqueens-9": {
+      "bytes_per_op": 599408,
+      "allocs_per_op": 26
+    },
+    "perceus/quicksort-st-4000": {
+      "bytes_per_op": 32992,
+      "allocs_per_op": 3
+    },
+    "vm/stack-machine-5000": {
+      "bytes_per_op": 928,
+      "allocs_per_op": 4
+    },
+    "vm/brainfuck-interp": {
+      "bytes_per_op": 10448,
+      "allocs_per_op": 16
+    },
+    "dsl/expr-eval-500": {
+      "bytes_per_op": 270400,
+      "allocs_per_op": 1007
+    },
+    "dsl/regex-deriv-500": {
+      "bytes_per_op": 1657600,
+      "allocs_per_op": 1750
+    },
+    "dsl/free-run-2000": {
+      "bytes_per_op": 250048,
+      "allocs_per_op": 18
+    },
+    "dp/edit-distance-80": {
+      "bytes_per_op": 8640,
+      "allocs_per_op": 17
+    },
+    "dp/matrix-chain-40": {
+      "bytes_per_op": 14096,
+      "allocs_per_op": 3
+    },
+    "dp/wildcard-match-100": {
+      "bytes_per_op": 16320,
+      "allocs_per_op": 40
+    },
+    "sim/game-of-life-32": {
+      "bytes_per_op": 24776,
+      "allocs_per_op": 5
+    },
+    "game/sudoku-solver": {
+      "bytes_per_op": 8064,
+      "allocs_per_op": 27
+    },
+    "graph/grid-dijkstra-24": {
+      "bytes_per_op": 92176,
+      "allocs_per_op": 7
+    },
+    "graph/kruskal-uf-1000": {
+      "bytes_per_op": 164016,
+      "allocs_per_op": 5
+    },
+    "graph/huffman-tree-1000": {
+      "bytes_per_op": 75408,
+      "allocs_per_op": 28
+    },
+    "graph/word-ladder-bfs": {
+      "bytes_per_op": 66312,
+      "allocs_per_op": 48
+    },
+    "geom/rect-sweep-500": {
+      "bytes_per_op": 69808,
+      "allocs_per_op": 4
+    },
+    "cache/lru-2000": {
+      "bytes_per_op": 18400,
+      "allocs_per_op": 13
+    },
+    "cache/lfu-2000": {
+      "bytes_per_op": 28832,
+      "allocs_per_op": 13
+    },
+    "trie/prefix-scores-1000": {
+      "bytes_per_op": 459104,
+      "allocs_per_op": 5
+    },
+    "bits/bloom-filter-5000": {
+      "bytes_per_op": 8368,
+      "allocs_per_op": 2
+    },
+    "algo/sliding-window-5000": {
+      "bytes_per_op": 164192,
+      "allocs_per_op": 6
+    },
+    "num/dot-product-5000": {
+      "bytes_per_op": 104,
+      "allocs_per_op": 4
+    },
+    "num/n-body-50": {
+      "bytes_per_op": 1944,
+      "allocs_per_op": 14
+    },
+    "num/kmeans-200": {
+      "bytes_per_op": 832,
+      "allocs_per_op": 13
+    },
+    "num/image-blur-32": {
+      "bytes_per_op": 24752,
+      "allocs_per_op": 4
+    },
+    "num/matmul-24": {
+      "bytes_per_op": 4968,
+      "allocs_per_op": 5
+    },
+    "text/json-printer-500": {
+      "bytes_per_op": 61128,
+      "allocs_per_op": 2744
+    },
+    "text/json-diff-200": {
+      "bytes_per_op": 28328,
+      "allocs_per_op": 259
+    },
+    "text/csv-report-500": {
+      "bytes_per_op": 1088,
+      "allocs_per_op": 3
+    },
+    "text/markdown-render-200": {
+      "bytes_per_op": 117792,
+      "allocs_per_op": 2244
+    },
+    "text/lz77-rle-1000": {
+      "bytes_per_op": 52104,
+      "allocs_per_op": 27
+    },
+    "app/inventory-reducer-2000": {
+      "bytes_per_op": 25424,
+      "allocs_per_op": 7
+    },
+    "app/order-book-1000": {
+      "bytes_per_op": 108432,
+      "allocs_per_op": 954
+    },
+    "app/bank-ledger-2000": {
+      "bytes_per_op": 15064,
+      "allocs_per_op": 13
+    },
+    "app/sales-join-1000": {
+      "bytes_per_op": 27320,
+      "allocs_per_op": 13
+    },
+    "app/spreadsheet-eval-200": {
+      "bytes_per_op": 2176,
+      "allocs_per_op": 3
+    }
+  },
+  "macro40_c_ratios": {
+    "count": 40,
+    "G_over_C": 2.5394,
+    "mu_over_C": 2.9268,
+    "Q2_over_C": 2.6391,
+    "Q4_over_C": 10.2449,
+    "Q4_case": "graph/word-ladder-bfs",
+    "per_case": {
+      "algo/sliding-window-5000": 2.3542,
+      "app/bank-ledger-2000": 2.2952,
+      "app/inventory-reducer-2000": 3.3846,
+      "app/order-book-1000": 4.931,
+      "app/sales-join-1000": 4.1,
+      "app/spreadsheet-eval-200": 3.3607,
+      "bits/bloom-filter-5000": 2.7215,
+      "cache/lfu-2000": 2.0455,
+      "cache/lru-2000": 5.0674,
+      "dp/edit-distance-80": 1.4046,
+      "dp/matrix-chain-40": 3.5072,
+      "dp/wildcard-match-100": 1.6354,
+      "dsl/expr-eval-500": 2.7767,
+      "dsl/free-run-2000": 7.656,
+      "dsl/regex-deriv-500": 2.6206,
+      "game/sudoku-solver": 2.5819,
+      "geom/rect-sweep-500": 1.9242,
+      "graph/grid-dijkstra-24": 2.9368,
+      "graph/huffman-tree-1000": 4.5106,
+      "graph/kruskal-uf-1000": 1.038,
+      "graph/word-ladder-bfs": 10.2449,
+      "num/dot-product-5000": 2.0103,
+      "num/image-blur-32": 2.3092,
+      "num/kmeans-200": 2.783,
+      "num/matmul-24": 1.5996,
+      "num/n-body-50": 1.9132,
+      "perceus/cfold-12": 1.3723,
+      "perceus/deriv-6": 1.6443,
+      "perceus/nqueens-9": 1.0465,
+      "perceus/quicksort-st-4000": 1.2402,
+      "perceus/rbtree-ck-2000": 1.5566,
+      "sim/game-of-life-32": 2.6992,
+      "text/csv-report-500": 5.2004,
+      "text/json-diff-200": 2.7073,
+      "text/json-printer-500": 3.0093,
+      "text/lz77-rle-1000": 3.7213,
+      "text/markdown-render-200": 2.6575,
+      "trie/prefix-scores-1000": 3.5902,
+      "vm/brainfuck-interp": 1.0025,
+      "vm/stack-machine-5000": 1.9129
+    }
+  },
+  "thresholds": {
+    "alloc_zero_max_bytes": 64,
+    "alloc_case_warn_ratio": 1.1,
+    "alloc_case_fail_ratio": 1.2,
+    "alloc_case_min_delta_bytes": 1024,
+    "alloc_total_warn_ratio": 1.05,
+    "alloc_total_fail_ratio": 1.12,
+    "code_size_warn_ratio": 1.12,
+    "code_size_fail_ratio": 1.25,
+    "code_size_max_file_fail_ratio": 1.5,
+    "compile_release_backend_max_s": 60.0,
+    "compile_release_total_max_s": 120.0,
+    "compile_warm_backend_max_s": 10.0,
+    "compile_dev_backend_max_s": 30.0,
+    "compile_dev_total_max_s": 90.0,
+    "c_ratio_geomean_warn_factor": 1.15,
+    "c_ratio_geomean_fail_factor": 1.3,
+    "c_ratio_mean_warn_factor": 1.18,
+    "c_ratio_mean_fail_factor": 1.35,
+    "c_ratio_q4_fail_factor": 1.6,
+    "c_ratio_q4_min_floor": 18.0,
+    "c_ratio_case_warn_factor": 1.5,
+    "c_ratio_case_fail_factor": 2.2,
+    "c_ratio_case_min_us": 5.0,
+    "ab_compile_warn_ratio": 1.15,
+    "ab_compile_fail_ratio": 1.3,
+    "ab_compile_min_delta_s": 1.5,
+    "ab_runtime_geomean_warn_ratio": 1.07,
+    "ab_runtime_geomean_fail_ratio": 1.15,
+    "ab_runtime_total_warn_ratio": 1.1,
+    "ab_runtime_total_fail_ratio": 1.2,
+    "ab_runtime_case_warn_ratio": 1.25,
+    "ab_runtime_case_fail_ratio": 1.6,
+    "ab_runtime_case_min_us": 5.0
+  }
+}
