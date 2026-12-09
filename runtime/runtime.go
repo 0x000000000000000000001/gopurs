@@ -1532,6 +1532,26 @@ func BorrowIntArray(arr Value) []int64 {
 	return UnboxIntArray(arr)
 }
 
+func BorrowInt32Slice(arr Value) ([]int32, bool) {
+	if arr.Type == TypeInt32Array {
+		if arr.IntVal <= 0 || arr.UnsafePtr == nil {
+			return nil, true
+		}
+		return unsafe.Slice((*int32)(arr.UnsafePtr), int(arr.IntVal)), true
+	}
+	return nil, false
+}
+
+func BorrowInt64Slice(arr Value) ([]int64, bool) {
+	if arr.Type == TypeIntArray {
+		if arr.IntVal <= 0 || arr.UnsafePtr == nil {
+			return nil, true
+		}
+		return unsafe.Slice((*int64)(arr.UnsafePtr), int(arr.IntVal)), true
+	}
+	return nil, false
+}
+
 func (v Value) PtrVal() any {
 	return *(*any)(v.UnsafePtr)
 }

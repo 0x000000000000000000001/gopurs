@@ -1548,10 +1548,35 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
             (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
 
           iifeBodyStmts = capturedCallback <>
-            [ source.assignment
-            , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
-            , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
-            ]
+            if arrExprType == TypeValue && requestedElement == Just TypeInt64 then
+              let
+                arr32 = arrGoName <> "_i32"
+                ok32 = arrGoName <> "_ok32"
+                v32 = vName <> "_i32"
+                arr64 = arrGoName <> "_i64"
+                ok64 = arrGoName <> "_ok64"
+                arrBox = arrGoName <> "_box"
+                vBox = vName <> "_box"
+                mkMapLoop srcName bindStmts =
+                  [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
+                  , GoForRange (iName <> ", " <> (if Array.null bindStmts then vName else if srcName == arr32 then v32 else vBox) <> " := range " <> srcName)
+                      (bindStmts <> [ loopBody ])
+                  ]
+              in
+                [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr retType)
+                , GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+                    (mkMapLoop arr32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ])
+                    [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+                        (mkMapLoop arr64 [])
+                        ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
+                          <> mkMapLoop arrBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
+                    ]
+                ]
+            else
+              [ source.assignment
+              , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
+              , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
+              ]
         in
           { stmts: accArgs.stmts, expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) [], exprType: finalRetType, nextId: accArgs.nextId }
 
@@ -1579,10 +1604,35 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
             (coerceGoExpr codegenStateRef modNameStr call.expr call.exprType retType)
 
           iifeBodyStmts = capturedCallback <>
-            [ source.assignment
-            , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
-            , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
-            ]
+            if arrExprType == TypeValue && requestedElement == Just TypeInt64 then
+              let
+                arr32 = arrGoName <> "_i32"
+                ok32 = arrGoName <> "_ok32"
+                v32 = vName <> "_i32"
+                arr64 = arrGoName <> "_i64"
+                ok64 = arrGoName <> "_ok64"
+                arrBox = arrGoName <> "_box"
+                vBox = vName <> "_box"
+                mkMapLoop srcName bindStmts =
+                  [ GoMutate resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo srcName ] ])
+                  , GoForRange (iName <> ", " <> (if Array.null bindStmts then vName else if srcName == arr32 then v32 else vBox) <> " := range " <> srcName)
+                      (bindStmts <> [ loopBody ])
+                  ]
+              in
+                [ rawGo ("var " <> resGoName <> " []" <> goTypeToStr retType)
+                , GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+                    (mkMapLoop arr32 [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ]) ])
+                    [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+                        (mkMapLoop arr64 [])
+                        ([ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ]) ]
+                          <> mkMapLoop arrBox [ GoAssign vName (GoSelector (GoVar vBox) "IntVal") ])
+                    ]
+                ]
+            else
+              [ source.assignment
+              , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr retType), GoCall (GoVar "len") [ rawGo source.target ] ])
+              , GoForRange (iName <> ", " <> vName <> " := range " <> source.target) [ loopBody ]
+              ]
         in
           { stmts: accArgs.stmts, expr: GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) finalRetType) [], exprType: finalRetType, nextId: accArgs.nextId }
 
@@ -1711,19 +1761,49 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           isTrueExpr = coerceGoExpr codegenStateRef modNameStr call.expr call.exprType TypeBool
           -- Reserve a bounded buffer only on the first match. Reserving the
           -- entire input regresses sparse/all-false filters in time and memory.
-          loopBody = GoIfElse isTrueExpr
+          mkFilterBody srcName = GoIfElse isTrueExpr
             [ GoIfElse (GoBinOp "==" (GoCall (GoVar "len") [ GoVar resGoName ]) (GoInt 0))
                 [ GoMutate resGoName (GoCall (GoVar "make")
                     [ rawGo ("[]" <> goTypeToStr resultElement), GoInt 0
-                    , GoCall (GoVar "min") [ GoInt 256, GoCall (GoVar "len") [ rawGo source.target ] ] ]) ] []
+                    , GoCall (GoVar "min") [ GoInt 256, GoCall (GoVar "len") [ rawGo srcName ] ] ]) ] []
             , GoMutate resGoName (GoCall (GoVar "append") [ GoVar resGoName, value ])
             ] []
 
           iifeBodyStmts = capturedCallback <>
-            [ source.assignment
-            , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
-            , GoForRange ("_, " <> vName <> " := range " <> source.target) [ loopBody ]
-            ]
+            if arrExprType == TypeValue && requestedElement == Just TypeInt64 then
+              let
+                arr32 = arrGoName <> "_i32"
+                ok32 = arrGoName <> "_ok32"
+                v32 = vName <> "_i32"
+                arr64 = arrGoName <> "_i64"
+                ok64 = arrGoName <> "_ok64"
+                arrBox = arrGoName <> "_box"
+                vBox = vName <> "_box"
+              in
+                [ GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
+                , GoIfElse (rawGo (arr32 <> ", " <> ok32 <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> ok32))
+                    [ GoForRange ("_, " <> v32 <> " := range " <> arr32)
+                        [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32 ])
+                        , mkFilterBody arr32
+                        ]
+                    ]
+                    [ GoIfElse (rawGo (arr64 <> ", " <> ok64 <> " := gopurs_runtime.BorrowInt64Slice(" <> arrValName <> "); " <> ok64))
+                        [ GoForRange ("_, " <> vName <> " := range " <> arr64)
+                            [ mkFilterBody arr64 ]
+                        ]
+                        [ GoAssign arrBox (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar arrValName ])
+                        , GoForRange ("_, " <> vBox <> " := range " <> arrBox)
+                            [ GoAssign vName (GoSelector (GoVar vBox) "IntVal")
+                            , mkFilterBody arrBox
+                            ]
+                        ]
+                    ]
+                ]
+            else
+              [ source.assignment
+              , GoAssign resGoName (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr resultElement), rawGo "0" ])
+              , GoForRange ("_, " <> vName <> " := range " <> source.target) [ mkFilterBody source.target ]
+              ]
           filterExpr = GoCall (GoFuncLit [] (Array.cons (GoAssign arrValName arrExprRaw) (Array.cons (GoMutate "_" (GoVar arrValName)) iifeBodyStmts)) (GoVar resGoName) (TypeNativeArray resultElement)) []
           freshFilterExpr = if resultElement == TypeValue && Array.length args == 2 then GoFreshFilterArray filterExpr else filterExpr
         in

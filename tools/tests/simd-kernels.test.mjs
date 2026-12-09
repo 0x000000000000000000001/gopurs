@@ -452,6 +452,8 @@ test('SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar orac
     existsSync('/Library/Apple/usr/libexec/oah/libRosettaRuntime');
   for (const [label, args, envExtra] of [
     ['go vet', ['vet', './gopurs_runtime'], {}],
+    ['go vet (linux/amd64)', ['vet', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'amd64' }],
+    ['go vet (linux/arm64)', ['vet', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'arm64' }],
     ['go test -race (native)', ['test', '-race', '-count=1', './gopurs_runtime'], {}],
     ...(canRunAmd64Rosetta
       ? [['go test (amd64 via Rosetta)', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }]]

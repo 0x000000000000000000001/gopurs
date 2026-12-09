@@ -831,7 +831,7 @@ s64_done:
 TEXT ·addConstInt64Wrap32Asm(SB), NOSPLIT, $0-24
 	MOVQ	ptr+0(FP), DI
 	MOVQ	n+8(FP), CX
-	MOVL	delta+16(FP), DX
+	MOVQ	delta+16(FP), DX
 
 	MOVD	DX, X0
 	PSHUFD	$0x00, X0, X0		// 4 lanes of int32(delta)

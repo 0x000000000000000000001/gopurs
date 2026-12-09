@@ -83,6 +83,8 @@ func main(){
     }
     negatives:=make([]r.Value,10000);for i:=range negatives{negatives[i]=r.Int(-1)};negativeInput:=r.Array(negatives)
     if allocs:=testing.AllocsPerRun(10,func(){emptySink=Call_NativeArrayFixture_filtered(negativeInput)});allocs!=0{panic(fmt.Sprint("empty filter allocated a buffer: ",allocs))}
+    negInts:=make([]int64,10000);for i:=range negInts{negInts[i]=-1};negPacked:=r.IntArray(negInts)
+    if allocs:=testing.AllocsPerRun(10,func(){emptySink=Call_NativeArrayFixture_filtered(negPacked)});allocs!=0{panic(fmt.Sprint("empty packed filter allocated a buffer: ",allocs))}
     fmt.Println("native callbacks, imported workers, normalization, strict order and fresh arrays: ok")
 }
 `);

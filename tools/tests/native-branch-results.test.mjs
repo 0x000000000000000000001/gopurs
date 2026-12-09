@@ -112,7 +112,7 @@ test('native results survive nested branches and identity lets without changing 
         Failing: generate('Failing', branch(record(55), expr(new S.Fail('selected failure')))),
     };
     for (const name of ['Direct', 'Identity', 'Nested', 'Failing']) {
-        assert.match(codes[name], /var __t\d+ struct\{/,
+        assert.match(codes[name], /(?:var __t\d+ (?:struct\{|GRec_)|return (?:struct\{|GRec_))/,
             `${name} must join in the worker's native record layout`);
         assert.doesNotMatch(codes[name], /var __t\d+ gopurs_runtime\.Value/);
     }
