@@ -71,11 +71,11 @@ In autonomous mode, `gopurs` discovers sources from `spago.lock` + `spago.yaml`
 
 - If you added a registry or `git:` dependency to `spago.yaml`, run
   `spago fetch` (or `spago install`) once so `.spago/` and `spago.lock` are up
-  to date — `gopurs` does not fetch PureScript registry packages over the
+  to date; `gopurs` does not fetch PureScript registry packages over the
   network itself.
 - If you do not want to use Spago at all, clone the needed `gopurs-*` ports
   locally and point `workspace.extraPackages.<name>.path` at them (see
-  [Quickstart Option A](quickstart.md#option-a--pure-standalone-still-zero-nodejs-and-zero-spago)).
+  [Quickstart Option A](quickstart.md#option-a-pure-standalone-still-zero-nodejs-and-zero-spago)).
 - Pass `--spago-test` if your entry point lives under `test/`.
 - Pass `--spago-package <name>` in a multi-package Spago workspace.
 

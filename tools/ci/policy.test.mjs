@@ -42,7 +42,6 @@ test("docs-only accepts the explicit root whitelist and nested Markdown document
     "CONTRIBUTING.md",
     "SECURITY.md",
     "THIRD_PARTY_NOTICES.md",
-    "todo.md",
     "docs/cli.md",
     "docs/reference/compiler/types.md",
   ];

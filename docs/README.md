@@ -25,13 +25,10 @@ For contributors changing the compiler or its library ports:
 | Build a compiler host | [Bootstrap](bootstrap.md) |
 | Develop a library, FFI or runtime change | [Development](development.md) |
 | Choose and run checks | [Testing](testing.md) |
-| Measure a change | [Benchmark protocol](benchmark-protocol.md), [release benchmark runner](release-benchmark.md) |
+| Measure a change or run CI guardrails | [Benchmark protocol](benchmark-protocol.md), [release benchmark runner](release-benchmark.md), [testing guardrails](testing.md#benchmark-and-compile-guardrails) |
 | Publish a version | [Release quickstart](release-quickstart.md) |
 | Check publication requirements or recover a release | [Detailed release reference](release.md) |
 | Review supported interfaces and source pins | [Publication scope](publication-scope.md), [library source review](library-source-audit.md) |
-
-The [quality record](quality-0.1.0.md) contains dated qualification evidence,
-not a guarantee about an untested checkout.
 
 ## Compiler internals
 
@@ -50,8 +47,10 @@ changing that part of the implementation.
 
 ## Historical records
 
-Older designs, FFI migration baselines, checklists and campaign logs remain in
-[Git history](https://github.com/0x000000000000000000001/gopurs/tree/v1.0.0-rc.1/docs).
+- [Quality record (0.1.0 to 1.x)](archive/quality-0.1.0.md): dated qualification
+  evidence and release audit notes (not a guarantee about an untested checkout).
+- Older designs, FFI migration baselines, checklists and campaign logs remain in
+  [Git history](https://github.com/0x000000000000000000001/gopurs/tree/v1.0.0-rc.1/docs).
 
 ## Keeping these guides current
 

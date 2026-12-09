@@ -22,8 +22,8 @@ Options:
   --quiet          Print only failures.
   -h, --help       Show this help.
 
-With no files, checks README.md, CONTRIBUTING.md, cleanup.md and todo.md when
-present, plus every Markdown document under docs/.`);
+With no files, checks README.md and CONTRIBUTING.md when present, plus every
+Markdown document under docs/.`);
 };
 
 const toPosix = (path) => path.split(sep).join("/");
@@ -38,7 +38,7 @@ const walk = (directory, predicate) => {
 };
 
 const defaultDocuments = (root) => {
-  const candidates = ["README.md", "CONTRIBUTING.md", "cleanup.md", "todo.md"]
+  const candidates = ["README.md", "CONTRIBUTING.md"]
     .map((name) => join(root, name))
     .filter(existsSync);
   const docs = join(root, "docs");

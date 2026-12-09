@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **Nix is optional for application developers.** The standalone `gopurs`
-> native binary embeds the `mu` PureScript frontend and PBO optimizer — see the
+> native binary embeds the `mu` PureScript frontend and PBO optimizer; see the
 > [Quickstart](quickstart.md) to install it in one command with only Go
 > required. Use this flake when you want a reproducible Nix development shell
 > for compiler work, CI parity, or legacy `--from-corefn` workflows.

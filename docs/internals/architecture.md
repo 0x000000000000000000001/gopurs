@@ -30,7 +30,7 @@ receives.
    `Driver.Prepare.prepareModules` collects eliminated constructors,
    constructor types, global types and class fields. It adds synthetic data
    declarations for class dictionaries.
-3. `Monomorphization.monomorphizeModulesWith` collects instantiations,
+3. `Codegen.Monomorphization.monomorphizeModulesWith` collects instantiations,
    propagates transitive requirements, filters candidates and specializes
    modules. Pointer metadata comes from the enriched modules before
    specialization; enums and global types come from the original TAST.
@@ -42,18 +42,20 @@ receives.
    Restored and freshly computed contributions become visible at the same
    ordered barriers. **gopurs monomorphization precedes PBO optimization.**
 5. `Cache.Modules.emit` attempts verified emission reuse. Where preparation
-   is needed, `CodeGen.prepareModule` applies `ThunkFusion`, `FunctionFusion`,
-   `ImmediateApplications`, `ClosedDictionaries`, `BorrowedObjects`,
-   `DecoderSchemas` and `Ownership`, in that order. External references in
-   the rewritten module determine the imported worker signatures covered by
-   its emission key, including absent signatures.
+   is needed, `Codegen.CodeGen.prepareModule` applies `Opt.Fusion.ThunkFusion`,
+   `Opt.Fusion.FunctionFusion`, `Opt.Effects.ImmediateApplications`,
+   `Opt.Calls.ClosedDictionaries`, `Opt.Linear.BorrowedObjects`,
+   `DecoderSchemas` and `Opt.Linear.Ownership`, in that order. External
+   references in the rewritten module determine the imported worker signatures
+   covered by its emission key, including absent signatures.
 6. `Driver.Output.emitPreparedModule` adds frozen module-local FFI signatures
-   and calls `CodeGen.translatePreparedWithFunctions`. `ModuleBindings`
-   prepares tail-call analysis and native signatures; the emitters produce
-   `GoDecl` and `GoExpr` values. `GoImports.collectImports` collects
-   dependencies before `Printer.printGoFile` renders the result. Each
-   parallel batch reads an immutable signature snapshot; results are merged
-   in module order before the next batch uses them.
+   and calls `Codegen.CodeGen.translatePreparedWithFunctions`.
+   `Codegen.ModuleBindings` prepares tail-call analysis and native signatures;
+   the emitters produce `GoDecl` and `GoExpr` values.
+   `Ast.GoImports.collectImports` collects dependencies before
+   `Ast.Printer.printGoFile` renders the result. Each parallel batch reads an
+   immutable signature snapshot; results are merged in module order before the
+   next batch uses them.
 7. `Driver.Output` writes module source and FFI bridges into staging.
    The driver supplies the embedded runtime and entry points.
    `Driver.Cache.publish` verifies and publishes changed contents and removes
@@ -111,7 +113,7 @@ forwarded exactly once and in order to a same-module FFI. Captures, extra
 computation, changed arity, reordered arguments and shadowed FFI references
 reject the candidate.
 
-`Preparation.runPreparationJobs` executes one ordered round of deferred `Aff`
+`Driver.Preparation.runPreparationJobs` executes one ordered round of deferred `Aff`
 jobs, in contiguous chunks with concurrency bounded at eight. PBO owns
 snapshots, per-call caches, ordered merging and barriers between fixed-point
 rounds. See [parallel preparation](parallel-preparation.md) and
@@ -254,13 +256,15 @@ Structured references retain ownership through package qualification; raw Go
 fragments carry explicit dependency information. See the
 [AST/printer boundary](go-ast-printer.md).
 
-`runtime/*.go` is the canonical application runtime (assembled into a single source by `tools/build/embed-runtime.mjs`). The build embeds it
-in `Gopurs.Runtime.Source`; a built compiler does not read that Go file at
-startup. `FfiSupport` transports requests to the Go parser, `FfiBridge` adapts
-typed calls, and the driver owns diagnostics and cleanup. JS uses WebAssembly;
-native Go and Rust hosts use native transports. The
-[runtime and FFI contracts](runtime-ffi-contracts.md) describe memory sharing,
-primitive semantics, asynchronous work and companion implementations.
+`runtime/*.go` is the canonical application runtime (21 domain files assembled
+deterministically into a single source by `tools/build/embed-runtime.mjs`). The
+build embeds it in `Gopurs.Runtime.Source`; a built compiler does not read
+`runtime/` at startup. `FfiBridge.FfiSupport` transports requests to the Go
+parser, `FfiBridge` adapts typed calls, and the driver owns diagnostics and
+cleanup. JS uses WebAssembly; native Go hosts invoke the parser directly in
+process. The [runtime and FFI contracts](runtime-ffi-contracts.md) describe
+memory sharing, primitive semantics, asynchronous work and companion
+implementations.
 
 ## Repositories and consumers
 

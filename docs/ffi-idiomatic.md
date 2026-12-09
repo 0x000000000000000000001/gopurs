@@ -15,7 +15,7 @@ before acquiring resources or retaining callbacks.
 These contracts work out of the box with autonomous `gopurs` (embedded `mu`
 preserves `EffectFnAff` and full `tcorefn` types automatically). When using
 `--from-corefn`, ensure your external frontend also preserves `EffectFnAff`
-identity; see the [quality record](quality-0.1.0.md).
+identity; see the [quality record](archive/quality-0.1.0.md).
 
 ## Choose the PureScript contract first
 

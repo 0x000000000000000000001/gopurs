@@ -1,11 +1,11 @@
-# Quality-gate status — 0.1.x / 0.2.x / 1.x
+# Quality-gate status (0.1.x / 0.2.x / 1.x)
 
 This record retains dated qualification and publication observations for the
 sources and artifacts named in each entry. Historical npm channels and failures
 describe the state observed at that date. For the checks required of a new
-candidate, see the [release procedure](release.md).
+candidate, see the [release procedure](../release.md).
 
-## 1.1.0 / 1.1.1 / 1.1.2 autonomous self-hosted releases — December 2026
+## 1.1.0 / 1.1.1 / 1.1.2 autonomous self-hosted releases (December 2026)
 
 Public beta `1.x` releases of autonomous, self-hosted `gopurs` (embedding
 `mu@462b6a14210344e310354cb4e5c9e0c745190f26` and
@@ -18,7 +18,7 @@ Public beta `1.x` releases of autonomous, self-hosted `gopurs` (embedding
   2-stage fixed-point bootstrap) from `1.0.0-rc.1`, removed the obsolete Rust
   host, and shipped inlined-predicate list filter lowering, floated `LetRec`
   list fusion, constructor monomorphization, and boxed-only sum allocation fixes.
-  Local validation recorded in [CHANGELOG.md](../CHANGELOG.md#110) covered:
+  Local validation recorded in [CHANGELOG.md](../../CHANGELOG.md#110) covered:
   - 2-stage fixed-point self-hosted bootstrap (`0`-byte diff, zero
     `corefn.json` files on disk);
   - all 215+ Node unit/contract/e2e test suites and Go `-race` suites;
@@ -32,7 +32,7 @@ Public beta `1.x` releases of autonomous, self-hosted `gopurs` (embedding
   telemetry in GitHub Actions workflows. Tier 1 targets remain `linux/amd64`,
   `linux/arm64`, and `darwin/arm64` (Go 1.27+ reference toolchain).
 
-## 0.2.2 pre-tag qualification — 4 December 2026
+## 0.2.2 pre-tag qualification (4 December 2026)
 
 Following green Linux amd64 quick CI on `main`
 ([run 47278346197](https://github.com/0x000000000000000000001/gopurs/actions/runs/47278346197)),
@@ -64,7 +64,7 @@ Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
 and public npm / GitHub release publication remain pending the signed `v0.2.2`
 tag.
 
-## 0.2.1 pre-tag qualification — 4 December 2026
+## 0.2.1 pre-tag qualification (4 December 2026)
 
 Following green Linux amd64 quick CI on `main`
 ([run 47268016730](https://github.com/0x000000000000000000001/gopurs/actions/runs/47268016730),
@@ -93,7 +93,7 @@ Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
 and public npm / GitHub release publication remain pending the signed `v0.2.1`
 tag.
 
-## 0.2.0 pre-tag qualification — 4 December 2026
+## 0.2.0 pre-tag qualification (4 December 2026)
 
 Pre-tag local and Linux amd64 qualification completed on macOS arm64
 (Apple M4 Pro, Node.js 24.8.0, Go 1.27.0, pinned TAST frontend
@@ -124,7 +124,7 @@ Pre-tag local and Linux amd64 qualification completed on macOS arm64
 - **Backend compilation benchmark**: All **51/51 frozen Oct 25 corpora** passed
   with 100% byte-identical JS/Go Release output and exact warm hits (`57.3 s`
   native Release / `21.3 s` native Dev vs RC20 `315.0 s` / `237.9 s`). See the
-  [0.2.0 benchmark record](release-benchmark.md#completed-020-pre-tag-campaign--4-december-2026-utc).
+  [0.2.0 benchmark record](../release-benchmark.md#completed-020-pre-tag-campaign-4-december-2026-utc).
 - **Preview packaging & offline smoke**: `release-prepare.mjs --preview`,
   `SHA256SUMS` (10/10) and `release-smoke.mjs` (both JS and native hosts) passed.
 - **Linux amd64 CI pre-check**: On `edge` (`d18c76e9`), `plan`, `nix flake check`,
@@ -137,7 +137,7 @@ Full 3-platform signed-tag CI (`linux-amd64`, `linux-arm64`, `darwin-arm64`)
 and public npm / GitHub release publication remain pending the signed `v0.2.0`
 tag.
 
-## 0.1.1 publication — 13 November 2026
+## 0.1.1 publication (13 November 2026)
 
 The [GitHub release for `v0.1.1`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v0.1.1)
 was published on 13 November 2026 at 22:05:36 UTC as a final release.
@@ -156,7 +156,7 @@ The final package reuses the compiler from signed RC20 source
 jobs passed, while its fixture shards stopped on obsolete snapshots. The
 bounded recovery completed the affected or missing fixtures and checked the
 final packages while retaining each original source and artifact identity.
-See the [recovery contract](release.md#bounded-rc20-to-011-qualification).
+See the [recovery contract](../release.md#bounded-rc20-to-011-qualification).
 
 The intervening `v0.1.0` workflow failed during artifact acquisition because
 of a cyclic module import in the recovery command. Version `0.1.1` corrected
@@ -173,7 +173,7 @@ retains the RC15–RC20 failures, targeted checks, recovery receipts and pending
 gates as observed at each dated step. Those earlier observations do not
 override the successful 0.1.1 CI and publication recorded above.
 
-## RC14 qualification and artifact review — 5 November 2026
+## RC14 qualification and artifact review (5 November 2026)
 
 The exact signed tag `v0.1.0-rc.14` was qualified at commit
 `efcbf91bdd120ec1a33e915abd769c1d853b366e`, tree
@@ -211,7 +211,7 @@ scan of the exact assets, all 59 npm archive members and seven decoded signed
 payloads found no configured secret or private-path patterns; this supplements
 source and file-list review, rather than proving absence of arbitrary unknown
 secrets. The explicit verification procedure remains in
-[the release guide](release.md).
+[the release guide](../release.md).
 
 Retained audit identities:
 

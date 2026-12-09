@@ -1,7 +1,7 @@
 # Quickstart
 
 Go from zero to a native Go executable compiled from PureScript in under a
-minute — **without Node.js, without a `purs` fork, without `iris`, and without
+minute, **without Node.js, without a `purs` fork, without `iris`, and without
 Spago**.
 
 <!-- gopurs:source-version:start -->
@@ -14,10 +14,10 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 Only two tools are needed:
 
-- **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)) — used by `gopurs`
+- **Go `1.27+`** on `PATH` ([go.dev/dl](https://go.dev/dl/)): used by `gopurs`
   (`go build`) to compile the generated Go code and FFI into a standalone
   native executable (no Go installation is needed to run the built binary).
-- **`gopurs`** (single standalone native binary — embeds the
+- **`gopurs`** (single standalone native binary embedding the
   [mu](https://github.com/0x000000000000000000001/mu) PureScript frontend,
   [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer),
   and Go codegen).
@@ -96,7 +96,7 @@ Press `Ctrl+C` to stop cleanly. Release is the default profile; omit `--dev`
 when building production binaries.
 
 If you want to inspect the generated Go project or run `go test` / `go build`
-yourself, omit `-o` — `gopurs --main Main` writes the complete Go project
+yourself, omit `-o`: `gopurs --main Main` writes the complete Go project
 (including `go.mod` and `gopurs_runtime`) under `output/`:
 
 ```bash
@@ -112,7 +112,7 @@ PureScript libraries whose modules use JavaScript FFI (such as `prelude`,
 [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
 There are two ways to wire them up:
 
-### Option A — Pure standalone (still zero Node.js and zero Spago)
+### Option A: Pure standalone (still zero Node.js and zero Spago)
 
 Place the pinned Go library ports next to your application directory:
 
@@ -159,7 +159,7 @@ workspace:
       path: ../gopurs-console
 ```
 
-Replace `hello/src/Main.purs` (and remove `src/Main.go` — `Effect.Console.log`
+Replace `hello/src/Main.purs` (and remove `src/Main.go`, since `Effect.Console.log`
 now comes from `gopurs-console`):
 
 ```purescript
@@ -184,7 +184,7 @@ gopurs --main Main -o hello && ./hello
 Hello from gopurs
 ```
 
-### Option B — Standard Spago workspace (PureScript Registry + `gopurs-*` ports)
+### Option B: Standard Spago workspace (PureScript Registry + `gopurs-*` ports)
 
 If your project pulls packages from the PureScript Registry alongside `gopurs-*`
 overrides, declare them in `spago.yaml` as usual:
@@ -213,7 +213,7 @@ workspace:
 ```
 
 Populate `.spago/` and `spago.lock` once with `spago fetch` (or `spago install`).
-You do **not** need a `purs` fork or `spago build` — once `spago.lock` exists,
+You do **not** need a `purs` fork or `spago build`: once `spago.lock` exists,
 `gopurs --main Main -o hello` reads `spago.lock` directly, compiles all modules
 in memory with its embedded `mu` frontend, fetches any pinned Go modules from
 `go-dependencies.json`, emits Go, and builds the executable.

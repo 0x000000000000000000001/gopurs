@@ -22,7 +22,7 @@ The compiler npm archive does not distribute the library repositories as
 standalone packages. A version inherited from an upstream package does not
 establish a published version of its Go port. The current compiler release
 identity and qualification are documented in [publication scope](publication-scope.md)
-and the [quality record](quality-0.1.0.md).
+and the [quality record](archive/quality-0.1.0.md).
 
 ## Source configuration for 0.2.0
 
@@ -44,7 +44,7 @@ pinned Go library ports. Notable pre-release library pin updates verified for
 
 All 51/51 pinned libraries passed both Release and Dev qualification (`102/102`
 library gates) locally against the `0.2.0` Stage 2/3 native compiler; full
-3-platform CI qualification is tracked in the [quality record](quality-0.1.0.md).
+3-platform CI qualification is tracked in the [quality record](archive/quality-0.1.0.md).
 
 ## Source configuration for 0.1.1
 
@@ -54,7 +54,7 @@ particular, `gopurs-foreign` at
 `8c326898e821a9151af35b2a647fc9b2354ba92e` supplies native Go reads that preserve
 shared and cyclic child values. The release's compiler and runtime come from
 RC20; the recovery CLI, packaging and fixture qualification are tracked
-separately in the [quality record](quality-0.1.0.md).
+separately in the [quality record](archive/quality-0.1.0.md).
 
 Use the checkout's manifest for current pins and the
 [latest release](https://github.com/0x000000000000000000001/gopurs/releases/latest)

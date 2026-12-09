@@ -66,7 +66,7 @@ on the default branch even when publication is dispatched from a tag.
 Never create a stable `vX.Y.Z` tag cold. Quick branch CI covers Linux amd64 and
 a targeted Linux arm64 architecture check, but does not run the full fixture
 matrix or macOS arm64. Before tagging any stable `vX.Y.Z`, qualify `main` across
-all three platforms until every job passes green — either by dispatching a full
+all three platforms until every job passes green, either by dispatching a full
 CI run or by qualifying a signed `-rc.N` candidate tag:
 
 ```bash
@@ -109,7 +109,7 @@ the tested npm archive, native executables, checksums and provenance.
 Before publication, review that draft and retain the required b8x validation,
 fresh-consumer checks and [cold/warm benchmark evidence](benchmark-protocol.md),
 including comparison with the official `altbak.pub` README baselines.
-Record results in the [quality record](quality-0.1.0.md) and release notes,
+Record results in the [quality record](archive/quality-0.1.0.md) and release notes,
 preserving the actual candidate and artifact identities. A successful local
 build alone does not qualify a release.
 

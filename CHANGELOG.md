@@ -347,8 +347,8 @@ First release candidate for **autonomous, self-hosted `gopurs` 1.0**: embeds the
 (`462b6a14210344e310354cb4e5c9e0c745190f26`),
 [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer)
 (`4074071ddfd7d786b828f17ed498643427a40040`), and Go codegen into a single
-native binary — **zero Node.js, zero `purs` fork, zero `iris`, only Go
-required**.
+native binary (**zero Node.js, zero `purs` fork, zero `iris`, only Go
+required**).
 
 ### Added
 
@@ -383,7 +383,7 @@ required**.
   official `altbak.pub` README baselines, `b8x` 2,711 modules, `Test.Main`,
   287/287 PASS):**
   - `gopurs --dev` 4-scenario total: **9.39 s** (`Cold 7.22 s`, `Lit 0.84 s`,
-    `Str 0.39 s`, `Shd 0.93 s`) — **0.96×** vs `iris → JS` (`9.80 s`) and
+    `Str 0.39 s`, `Shd 0.93 s`): **0.96×** vs `iris → JS` (`9.80 s`) and
     **0.19×** vs `purs → JS` (`49.0 s`).
   - `gopurs` Release 4-scenario total: **28.17 s** (`Cold 23.56 s`,
     `Lit 1.36 s`, `Str 0.53 s`, `Shd 2.72 s`).
@@ -518,7 +518,7 @@ Linux arm64 and macOS arm64. This is a `0.x` release; the
 [compatibility policy](docs/publication-scope.md) and
 [limitations](docs/limitations.md) define its scope.
 
-## [0.2.1] — not published
+## [0.2.1] (not published)
 
 Signed tag `v0.2.1` (`37c94437c355510993aa8e89f3e725046584fe6a`, commit
 `d815d3d297548f4a5fcafaf5199fea8e14120471`) remains available for traceability.
@@ -534,7 +534,7 @@ Quick Linux CI on `main` (run `47278346197`) passed, but full-gate tag CI (run
 No npm package or GitHub release was published. Version `0.2.2` fixes both
 issues and resumes full 3-platform qualification.
 
-## [0.2.0] — not published
+## [0.2.0] (not published)
 
 Signed tag `v0.2.0` (`e7783ba99c5531b58abcbf863987e79785f5c32a`, commit
 `3a6064fe383eba2d097fcec57f90045a22b10ab1`) remains available for traceability.
@@ -572,7 +572,7 @@ Linux arm64 and macOS arm64. This is a `0.x` release; the
 [RC20 benchmark](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/release-benchmark.md#completed-rc20-campaign--13-november-2026-utc)
 measures backend generation, not application runtime.
 
-## [0.1.0] — not published
+## [0.1.0] (not published)
 
 Signed tag `v0.1.0` remains available for traceability. Its CI stopped before
 fixture execution or packaging because the artifact-acquisition command had

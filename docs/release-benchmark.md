@@ -179,7 +179,7 @@ times; this runner interleaves all three variants, which is another protocol
 difference to report. Do not infer application runtime gains from these backend
 timings or describe unmeasured platforms as validated.
 
-## Completed 0.2.0 pre-tag campaign — 4 December 2026 (UTC)
+## Completed 0.2.0 pre-tag campaign (4 December 2026, UTC)
 
 All **51 frozen 25 October corpora completed** with the locally built `0.2.0`
 release-branch compiler from clean commit
@@ -210,7 +210,7 @@ oracles**. Full disclosures:
 Values below sum per-corpus cold medians in **milliseconds** (warm values have
 no historical baseline):
 
-### Primary comparison — 47 historically identical corpora
+### Primary comparison (47 historically identical corpora)
 
 | Host/profile | Oct 25 2026 | RC20 (`0.1.1`) | Chantier 16 (3 Dec) | `0.2.0` cold | vs RC20 | vs Chantier 16 | `0.2.0` warm |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

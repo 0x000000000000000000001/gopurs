@@ -83,13 +83,11 @@ and the guides at its tag. This guide targets the version in this checkout:
 
 ## Performance
 
-Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md).
-
-> **No benchmark overfitting:** Every performance improvement driven by [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) is built as a general, semantics-preserving pass in `gopurs`, `purescript-backend-optimizer`, or `mu`—never a narrow pattern match tailored to a single test. Benchmarks serve as diagnostic probes to uncover structural compiler bottlenecks (boxing, closures, ownership, monadic overhead, data-structure dispatch) so gains carry over to real-world programs and the self-hosted compiler itself.
+Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). Full results in [altbak.pub](https://github.com/0x000000000000000000001/altbak.pub) · [Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md).
 
 ### Runtime
 
-**11× faster than `purs` JS. On par with hand-written C (`-O3`).**
+**13.7× faster than `purs` JS (`0.073x /JS`). On par with hand-written C (`-O3`, `0.95x` total, `G/C 1.30x`).**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
@@ -109,7 +107,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
   <img alt="Runtime comparison ratio vs purs JS: gopurs vs C, googoo, and JavaScript (lower is better)" src="docs/assets/bench-runtime-ratio-js-light.svg">
 </picture>
 
-<sub>Source table: [N benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
+<sub>Source table: [146 benchmarks](https://github.com/0x000000000000000000001/altbak.pub#go)<br>Related tables: [Parallelism](https://github.com/0x000000000000000000001/altbak.pub#extended-results) · [Applications](https://github.com/0x000000000000000000001/altbak.pub#application-benchmark-results) · [Rewrites](https://github.com/0x000000000000000000001/altbak.pub#rewrite-benchmark-results)</sub>
 
 ### Compilation
 
@@ -149,13 +147,13 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction: weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
 
-- **Near-C runtime speed**: `11×` faster than `purs` JS and on par with hand-written C (`-O3`).
+- **Near-C runtime speed**: `13.7×` faster than `purs` JS across 146 benchmarks (`0.95x` total vs hand-written C `-O3`, `G/C 1.30x`).
 - **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) are synchronized with Go mutexes and atomics so concurrent fibers stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([`0.046×` vs JS on the `Parallelism` benchmark](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
 - **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
-- **Thoroughly tested (public beta, `v1.1.2`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 215+ Node unit/contract/e2e suites plus Go `-race` suites, 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)).
+- **Thoroughly tested (public beta, `v1.3.0`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 234 Node unit/contract/e2e suites plus Go `-race` suites, CI compile/allocation/runtime guardrails (`npm run check:bench-guard`), 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md)).
 
 ## Idiomatic Go FFI
 
@@ -269,6 +267,7 @@ git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
 # git checkout <tag-or-commit>                # Optional: pin a specific version
 bash tools/build/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
 npm ci                                        # Or build the JS host (bin/gopurs.js)
+npm run check:bench-guard                     # Verify compile-time, code-size, alloc & runtime guardrails
 ```
 
 Contributions are very welcome (**AI-assisted contributions accepted**). See [bootstrap](docs/bootstrap.md), [contributing](CONTRIBUTING.md), [testing](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/testing.md#choose-a-targeted-check), [local library dev](docs/development.md#libraries), and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).

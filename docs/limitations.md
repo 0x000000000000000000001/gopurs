@@ -45,6 +45,17 @@ gopurs is currently in public beta (`1.x`). Its compatibility policy is in
 - `--ffi` paths containing spaces are not supported by the shared argument
   parser.
 
+### Planned Go FFI extensions
+
+Two ergonomics improvements are currently outside the supported FFI surface:
+
+- **`//go:embed` in FFI `.go` files:** embedded assets beside `.purs` modules
+  are not yet copied, isolated per module, or tracked as incremental build-cache
+  inputs.
+- **Function fields (`func(...)`) inside Go structs mapped to closed records:**
+  `Gopurs.FfiBridge.Structured` does not yet bridge callback-typed struct fields
+  (such as handler records `{ onOpen, onMessage }`) directly into Go structs.
+
 ## Generated code and representation
 
 - Native representations coexist with a tagged `Value` runtime. General

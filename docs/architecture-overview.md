@@ -29,6 +29,40 @@ A **host** runs the compiler (native Go or JS); the
 The [module map](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/internals/module-map.md)
 lists every module's current name, source path, and direct dependencies.
 
+## Repository layout
+
+```text
+src/
+├── Main.purs                  # CLI entry point (shared by native Go and JS hosts)
+└── Gopurs/
+    ├── Driver.purs, Driver/   # Pipeline orchestration, config, build, output, prepare, tree-shake
+    ├── Frontend/              # Embedded mu frontend, Spago discovery, in-memory TAST bridge, --watch
+    ├── Cache/                 # BuildCache bridge, GW2 wire codec, TypeMemo, header preload
+    ├── Metadata/              # ADT, class, constructor, global-type, rebox and record layouts
+    ├── Codegen/               # Core codegen, expression/binding/worker emitters, monomorphization
+    ├── Ast/                   # Go AST, Go types/symbols/imports/conversions, printer
+    ├── Intrinsics/            # Native array, foldable, list, map, numeric, object, record, string ops
+    ├── Opt/                   # Optimization passes: Loops/, Fusion/, Linear/, Calls/, Effects/, Records/
+    ├── DecoderSchemas/        # Streaming JSON decoder specialization
+    ├── FfiBridge/             # Ordinary Go FFI parser bridge, validation, effect/value adapters
+    ├── Host/                  # Diagnostics, metrics, snapshot isolation, file watcher, resident host
+    └── Runtime/               # Embedded runtime and SIMD assembly sources (generated from runtime/)
+
+runtime/                       # Modular Go runtime package (21 domain files + SIMD kernels + tests)
+tools/
+├── build/                     # Native bootstrap, runtime embedding, FFI WASM build, library setup
+├── build-cache/               # Go persistent cache, overlay, package partitioner, session server
+├── c1c/                       # Go package rewrite and AST runtime pruning
+├── checks/                    # Docs, package surface, output identity, checksum, chart checks
+├── ci/                        # CI policy, gates, benchmark guard, release receipts/inputs
+├── ffi-gen/                   # Go AST parser for ordinary Go FFI (compiled to native & WASM)
+├── harness/                   # Fixture runner, snapshots, Go source inspection helpers
+├── lib/                       # Shared Node ESM helpers (process, fs, go, runtime assembly)
+├── release/                   # Release flow, quality campaigns, smoke tests, provenance, SBOM
+└── tests/                     # 234 unit/contract/e2e tests in 7 folders:
+                               # cli/, cache/, ffi/, runtime/, codegen/, opt/, harness/
+```
+
 ## Hosts and driver
 
 The compiler is written in PureScript (including its embedded `mu` frontend and

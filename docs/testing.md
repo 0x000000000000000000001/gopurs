@@ -10,6 +10,7 @@ Choose the scope before running a campaign:
 | What you need to check | Start here |
 | --- | --- |
 | A change to the compiler or tooling | [Targeted checks](#choose-a-targeted-check) |
+| Compile-time, code-size, allocation and runtime regressions | [Benchmark and compile guardrails](#benchmark-and-compile-guardrails) |
 | A small PureScript regression program (a fixture) | [Selection and snapshots](#selection-and-snapshots) |
 | A library port | [Library tests](#library-tests) |
 | A failed or interrupted campaign | [Reports and resume](#isolation-reports-and-resume) |
@@ -31,9 +32,12 @@ For a small compiler change, select a fixture and run both profiles:
 ./bin/test -d FixtureName
 ```
 
-For docs use `npm run check:docs`; for a port use `./bin/modtest library-name`.
-Rebuild the compiler host after source changes. The detailed table below maps
-compiler areas to their regression suites; many of these also compile Go.
+For docs use `npm run check:docs`; for JS/test formatting use `npm run format`
+and `npm run format:check` (Prettier covers `tools/` including all 234 suites
+under `tools/tests/{cli,cache,ffi,runtime,codegen,opt,harness}/`); for a port
+use `./bin/modtest library-name`. Rebuild the compiler host after source
+changes. The detailed table below maps compiler areas to their regression
+suites; many of these also compile Go.
 
 <details>
 <summary>Regression suites by compiler area</summary>
@@ -174,6 +178,23 @@ After editing PBO's `Json.go`, run `python3 bin/json-text/generate.py`, then the
 same command with `--check`, from that repository.
 
 </details>
+
+## Benchmark and compile guardrails
+
+Run the `altbak.pub` CI guardrail locally to verify compile times (Release cold,
+Release warm cache, `--dev` cold), emitted Go total/max file size, deterministic
+per-benchmark heap allocations (`ALTBAK_MEMSTATS=1`), and 40-macro runtime ratios
+against same-runner C11 `-O3` (`G/C`, `μ/C`, `Q₄/C`, and per-case bounds):
+
+```bash
+npm run check:bench-guard
+# Quick local check (1 runtime pass, skip --dev runtime):
+npm run check:bench-guard -- --runs 1 --skip-dev-run
+```
+
+The guard script (`tools/ci/benchmark-guard.mjs`) compares against the pinned
+baseline in `tools/ci/altbak-baseline.json` (calibrated for both `linux-x86_64`
+and `darwin-arm64`) and runs automatically in GitHub Actions CI.
 
 ## Selection and snapshots
 

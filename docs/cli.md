@@ -154,7 +154,7 @@ use or reproducing a benchmark; use the
 
 On the standalone native Go binary (and via `bin/gopurs`), `GOPURS_GO_PACKAGES`,
 `GOPURS_GO_PACKAGE_OVERLAY`, and `GOPURS_BUILD_MANIFEST` default to `1`. Any
-explicit value — including `0` — is preserved. Keep the chosen package layout
+explicit value (including `0`) is preserved. Keep the chosen package layout
 across builds; switching between `0` and `1` triggers a regeneration.
 
 ### Experimental controls
@@ -277,13 +277,13 @@ skips `go build` altogether (`go build: 0 ms (cached binary)`).
 By default, every invocation reports concise high-level phase summaries and
 `[gopurs] backend total: … ms` on stderr, including:
 
-- `[gopurs] workers: prepare=…, pbo=…, emit=…, pipeline=…` — resolved worker
+- `[gopurs] workers: prepare=…, pbo=…, emit=…, pipeline=…`: resolved worker
   concurrency and emission pipeline state.
-- `[gopurs] mu frontend: … ms` — embedded `mu` parse/typecheck/in-memory IR
+- `[gopurs] mu frontend: … ms`: embedded `mu` parse/typecheck/in-memory IR
   generation (autonomous mode).
 - `prepare delta`, `optimize + emit`, `FFI validation`, `Go packages` /
   `entry points`, `cache publish`.
-- `[gopurs] go build: … ms` — final Go compilation & link (when `-o` / `--build`
+- `[gopurs] go build: … ms`: final Go compilation & link (when `-o` / `--build`
   is used).
 
 Pass `--verbose` (or `GOPURS_VERBOSE=1`) to include granular internal sub-phase

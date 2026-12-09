@@ -18,7 +18,6 @@ const rootDocs = new Set([
   "CONTRIBUTING.md",
   "SECURITY.md",
   "THIRD_PARTY_NOTICES.md",
-  "todo.md",
 ]);
 
 export function docsOnly(changes) {

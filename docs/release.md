@@ -24,7 +24,7 @@ compiler bytes and packages being released.
 The workflows and scripts below implement the procedure. Their presence is not
 evidence that a tag, platform, benchmark or public installation has passed.
 Record actual results in the repository's
-[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
+[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md)
 and the release notes. Apply the gates below to each new candidate.
 
 ## Build and validate a candidate
@@ -257,10 +257,10 @@ starting any tagged build.
 
 `.github/workflows/ci.yml` runs on branch changes, pull requests and version
 tags. Ordinary PRs and branch pushes run the
-[declared quick gates](https://github.com/0x000000000000000000001/gopurs/blob/main/tools/ci/gates.mjs) on Linux amd64 —
+[declared quick gates](https://github.com/0x000000000000000000001/gopurs/blob/main/tools/ci/gates.mjs) on Linux amd64,
 covering all fast `tools/tests/*.test.mjs` unit and contract suites, output-identity
 and documentation checks, embedded-runtime consistency, compiler snapshot tests,
-both compiler hosts, the native race probe and artifact smokes — alongside a
+both compiler hosts, the native race probe and artifact smokes, alongside a
 lightweight `linux-arm64` architecture job (`arch-linux-arm64`) that runs
 architecture-sensitive tests (`divmod-peephole.test.mjs`,
 `simd-kernels.test.mjs`, `runtime-contracts.test.mjs`) and Go `-race` checks
@@ -375,7 +375,7 @@ RC20-to-`0.1.1` recovery machinery (`tools/ci/release-recovery.mjs`,
 `tools/ci/rc20-recovery.json` and the dedicated `repackage` workflow job) was
 retired after `0.1.1` shipped. Its exact historical contract and evidence remain
 preserved at the immutable `v0.1.1` tag and in the
-[quality record](quality-0.1.0.md#011-publication--13-november-2026). Future
+[quality record](archive/quality-0.1.0.md#011-publication-13-november-2026). Future
 releases always run standard full qualification.
 
 The selector recognizes copied successful jobs whose new creation time
@@ -562,7 +562,7 @@ immediately before any future publication or restoration.
 On 5 November 2026, RC14's public rollback exercise moved `next` to RC7,
 verified a fresh `gopurs@next` installation and the documented Hello, then
 restored `next` to RC14 and repeated that check in another empty project.
-`latest` stayed on RC7 throughout. See the [RC14 evidence and scope](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md#actual-public-rollback-and-restoration).
+`latest` stayed on RC7 throughout. See the [RC14 evidence and scope](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md#actual-public-rollback-and-restoration).
 This validates RC7 for that unchanged example only; applications requiring
 post-RC7 library fixes need a separately validated fallback. Immutable Git tags
 and release assets were preserved.

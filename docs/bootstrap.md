@@ -15,7 +15,7 @@ Both generate Go applications. **Bootstrapping** builds a compiler host
 using an already available compiler and toolchain.
 
 These pins describe the current checkout. Consult the live
-[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md)
+[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md)
 for qualification and publication status.
 
 ## Pinned inputs
@@ -107,8 +107,8 @@ the library revisions match the backend.
 ### Autonomous self-hosted Go bootstrap (recommended)
 
 Once a seed `bin/gopurs-native` binary is present (from a GitHub release or a
-prior build), `gopurs` compiles itself purely in Go — **zero Haskell/`purs`,
-zero Node.js, zero `spago`, zero `corefn.json` on disk**:
+prior build), `gopurs` compiles itself purely in Go (**zero Haskell/`purs`,
+zero Node.js, zero `spago`, zero `corefn.json` on disk**):
 
 ```bash
 # 2-stage fixed-point bootstrap (verifies Stage 1 == Stage 2 generated Go, 0 bytes diff)
@@ -213,5 +213,5 @@ These cover pinned installation, refusal to overwrite changed inputs, optimizer
 and codec selection, build failures and cancellation. They do not replace a
 complete compiler build. For a release, repeat the clean build from its tag and
 compare artifact checksums as described in [release.md](release.md). The
-[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/quality-0.1.0.md) states the scope of the published candidate's
+[quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) states the scope of the published candidate's
 checks.
