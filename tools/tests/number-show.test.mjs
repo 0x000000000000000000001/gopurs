@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 import { showNumberImpl } from '../../../gopurs-prelude/src/Data/Show.js';
 
 test('Go Show Number matches the JavaScript Prelude across binary64 boundaries', t => {
@@ -53,7 +54,7 @@ test('Go Show Number matches the JavaScript Prelude across binary64 boundaries',
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(new URL('../../runtime/runtime.go', import.meta.url)));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     writeFileSync(join(directory, 'show.go'), 'package show\n' + readFileSync(new URL('../../../gopurs-prelude/src/Data/Show.go', import.meta.url), 'utf8'));
     writeFileSync(join(directory, 'cases.json'), JSON.stringify(cases));
     writeFileSync(join(directory, 'show_test.go'), `package show

@@ -4,14 +4,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 
 test('boxed closures preserve their captures, partial applications and concurrent callers', async t => {
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-closure-lifetime-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    copyFileSync(new URL('../../runtime/runtime.go', import.meta.url),
-        join(directory, 'gopurs_runtime/runtime.go'));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     copyFileSync(new URL('./closure-lifetime_test.go', import.meta.url),
         join(directory, 'gopurs_runtime/closure_lifetime_test.go'));
 

@@ -24,7 +24,7 @@ the conversions at the language boundary.
 | --- | --- |
 | PureScript types to Go representations | `GoTypes`, `GoConversions` and `FfiBridge`, using TAST. |
 | Compiler operations on JS, Go or Rust hosts | Foreign companions under `src/`, with explicit owners for mutable state. |
-| Boxed values and storage | `runtime/runtime.go`: `Value`, constructors, accessors, applications and conversions. |
+| Boxed values and storage | `runtime/*.go` (`value.go`, `constructor.go`, `function.go`, `ffi.go`): `Value`, constructors, accessors, applications and conversions. |
 | Runtime source embedded in the compiler | `tools/build/embed-runtime.mjs` and `Gopurs.Runtime.Source`. |
 | Compiler to generated application | `Driver.Output.writeRuntime`, writing the embedded bytes to `output/gopurs_runtime/runtime.go`. |
 

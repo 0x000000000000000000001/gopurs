@@ -4,14 +4,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 
 test('function metadata preserves ordinary calls, captures and immutable concurrent access', async t => {
     const directory = mkdtempSync(join(tmpdir(), 'gopurs-function-data-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    copyFileSync(new URL('../../runtime/runtime.go', import.meta.url),
-        join(directory, 'gopurs_runtime/runtime.go'));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     // Reuse the arity/capture builders; run only the new contextual cases.
     for (const name of ['function-data_test.go', 'apply-arity_test.go', 'closure-lifetime_test.go']) {
         copyFileSync(new URL(`./${name}`, import.meta.url), join(directory, 'gopurs_runtime', name));

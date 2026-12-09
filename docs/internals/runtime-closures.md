@@ -1,6 +1,6 @@
 # Closure lifetime and heap escape
 
-`runtime/runtime.go` represents closures through `Value.UnsafePtr`. The captured
+`runtime/function.go` (in `runtime/*.go`) represents closures through `Value.UnsafePtr`. The captured
 environment must remain valid after its creator returns or its goroutine exits,
 including when Go grows or shrinks stacks and collects garbage.
 

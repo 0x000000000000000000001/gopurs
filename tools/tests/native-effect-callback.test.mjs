@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 import * as Maps from '../../output/Data.Map/index.js';
 import { Just, Nothing } from '../../output/Data.Maybe/index.js';
 import { ordString } from '../../output/Data.Ord/index.js';
@@ -165,7 +166,7 @@ test('cached getters retain factory timing and local actions remain ordinary dur
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, 'gopurs_runtime'));
   mkdirSync(join(directory, 'purescript'));
-  copyFileSync(new URL('../../runtime/runtime.go', import.meta.url), join(directory, 'gopurs_runtime/runtime.go'));
+  writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
   writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
   writeFileSync(join(directory, 'purescript/Effects.go'), moduleSource());
   writeFileSync(join(directory, 'purescript/effects_test.go'), `package purescript
@@ -221,7 +222,7 @@ test('native callbacks preserve deferred execution, replay, captures, fallback a
   const directory = mkdtempSync(join(tmpdir(), 'gopurs-native-effect-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, 'gopurs_runtime'));
-  copyFileSync(new URL('../../runtime/runtime.go', import.meta.url), join(directory, 'gopurs_runtime/runtime.go'));
+  writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
   writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
   writeFileSync(join(directory, 'main_test.go'), `package main
 import("fmt";"reflect";"testing";"gopurs/output/gopurs_runtime")

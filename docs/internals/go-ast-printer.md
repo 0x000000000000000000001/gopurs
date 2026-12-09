@@ -40,7 +40,7 @@ local declaration/control fragments, portions of record and ADT conversions,
 class-getter registration bodies and Rebox
 assignments. The owning emitter remains responsible for their semantics.
 FFI bridges are rendered from Go signatures and TAST metadata by `FfiBridge`.
-The runtime is canonical Go source embedded from `runtime/runtime.go`.
+The runtime is canonical Go source assembled and embedded from `runtime/*.go`.
 
 `GoRaw` carries a `GoCode` with `{ text, imports }`. `rawGo` can recognize
 references to `gopurs_runtime`, `math`, `sync` and `unsafe` when a fragment is

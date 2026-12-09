@@ -146,11 +146,7 @@ func main(){a:=captureCall(17);b:=captureValue(21);e:=escape(31);for i:=0;i<100;
 	}
 	directory := t.TempDir()
 	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
-	runtime, err := os.ReadFile("../../runtime/runtime.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	copyRuntimePackage(t, directory)
 	var baseline string
 	for i, text := range []string{source, output} {
 		packagePut(t, directory, "main.go", text)
@@ -197,11 +193,7 @@ func TestNativeLocalFunctionsDepthCap(t *testing.T) {
 	}
 	directory := t.TempDir()
 	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
-	runtime, err := os.ReadFile("../../runtime/runtime.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	copyRuntimePackage(t, directory)
 	packagePut(t, directory, "p/chain.go", output)
 	command := exec.Command("go", "build", "./p")
 	command.Dir = directory

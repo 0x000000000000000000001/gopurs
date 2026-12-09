@@ -126,7 +126,7 @@ occur after some output files have been written. See [testing](testing.md).
 
 ## Embedded runtime
 
-Edit the canonical [runtime/runtime.go](../runtime/runtime.go), then rebuild
+Edit the canonical Go sources under [runtime/](../runtime/), then rebuild
 each compiler host you use:
 
 ```sh

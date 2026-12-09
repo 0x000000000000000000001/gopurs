@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Nothing } from '../../output/Data.Maybe/index.js';
 import { Tuple } from '../../output/Data.Tuple/index.js';
 import { generateFfiBridge } from '../../output/Gopurs.FfiBridge/index.js';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 import { extractFfiDecls, prepareFfi } from '../../output/Gopurs.FfiSupport/index.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -46,7 +47,7 @@ func Concrete(value int64) int64 { return value + 1 }
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(join(root, 'runtime/runtime.go')));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
     writeFileSync(join(directory, 'ord.go'), 'package main\n' + ord.code);
     writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
@@ -179,7 +180,7 @@ func ReturnCallback[A, B any](f func(A) B) func(A) B { return f }
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(join(root, 'runtime/runtime.go')));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
     writeFileSync(join(directory, 'array.go'), 'package main\n' + arrays.code);
     writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
@@ -294,7 +295,7 @@ func Deferred() func(gopurs_runtime.Value) gopurs_runtime.Value {
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     mkdirSync(join(directory, 'gopurs_runtime'));
     writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), readFileSync(join(root, 'runtime/runtime.go')));
+    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
     // These production/fixture sources supply their own runtime import.
     writeFileSync(join(directory, 'traversal.go'), 'package main\n' + traversal.code);
     writeFileSync(join(directory, 'fixture.go'), 'package main\n' + fixture.code);

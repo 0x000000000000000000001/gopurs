@@ -1,7 +1,7 @@
 # Packed string payloads
 
 Boxed strings do not need a separate allocation for their Go string header.
-[`runtime/runtime.go`](../../runtime/runtime.go) stores the byte length and data
+[`runtime/value.go`](../../runtime/value.go) and [`runtime/string.go`](../../runtime/string.go) store the byte length and data
 pointer directly in the tagged `Value` container for `TypeString`. Runtime and
 FFI code must use the shared accessors so they respect this layout:
 

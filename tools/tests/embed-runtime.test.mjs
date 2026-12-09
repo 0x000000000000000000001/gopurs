@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { runtimeGoCode } from "../../src/Gopurs/Runtime/Source.js";
+import { canonicalRuntimeSource } from "../lib/runtime-source.mjs";
 
 test("all embedded runtimes equal the canonical Go source", () => {
-  const source = readFileSync(new URL("../../runtime/runtime.go", import.meta.url), "utf8");
+  const source = canonicalRuntimeSource();
   assert.equal(runtimeGoCode, source);
   const native = readFileSync(new URL("../../src/Gopurs/Runtime/Source.go", import.meta.url), "utf8");
   assert.equal(JSON.parse(native.match(/^var RuntimeGoCode = (.*)$/m)[1]), source);
@@ -17,10 +18,13 @@ test("all embedded runtimes equal the canonical Go source", () => {
 test("embedding resolves from the script, preserves unchanged timestamps and needs no runtime I/O", async t => {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-embed-runtime-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  for (const name of ["tools/build", "runtime", "src/Gopurs/Runtime"]) mkdirSync(join(directory, name), { recursive: true });
+  for (const name of ["tools/build", "tools/lib", "runtime", "src/Gopurs/Runtime"]) {
+    mkdirSync(join(directory, name), { recursive: true });
+  }
   writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
   cpSync(new URL("../build/embed-runtime.mjs", import.meta.url), join(directory, "tools/build/embed-runtime.mjs"));
-  const canonical = readFileSync(new URL("../../runtime/runtime.go", import.meta.url), "utf8");
+  cpSync(new URL("../lib/runtime-source.mjs", import.meta.url), join(directory, "tools/lib/runtime-source.mjs"));
+  const canonical = canonicalRuntimeSource();
   const runtime = join(directory, "runtime/runtime.go");
   writeFileSync(runtime, canonical);
   for (const simd of ["simd_asm.go", "simd_generic.go", "simd_arm64.s", "simd_amd64.s"]) {

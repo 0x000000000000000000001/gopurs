@@ -8,6 +8,7 @@ import { Just, Nothing } from '../../output/Data.Maybe/index.js';
 import { Tuple } from '../../output/Data.Tuple/index.js';
 import { generateFfiBridge } from '../../output/Gopurs.FfiBridge/index.js';
 import { prepareFfi } from '../../output/Gopurs.FfiSupport/index.js';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 import * as C from '../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
 const foreign = new C.ADT('Foreign.Foreign', ['Foreign', 'Foreign'], []);
 const unit = C.Unit.value;
@@ -59,7 +60,7 @@ test('dynamic values, native handles and typed callbacks cross without handwritt
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const parsed = prepareFfi({ moduleName: 'Fixture', path: 'fixture.go' })('Fixture_')(source + '\nfunc Uncurried(cb func(string)) { cb("uncurried") }')();
   mkdirSync(join(directory, 'gopurs_runtime'));
-  copyFileSync(new URL('../../runtime/runtime.go', import.meta.url), join(directory, 'gopurs_runtime/runtime.go'));
+  writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
   writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\ngo 1.27.0\n');
   writeFileSync(join(directory, 'bridge.go'), 'package fixture\nimport "gopurs/output/gopurs_runtime"\n' + parsed.content + '\n' + generateFfiBridge('Fixture')([])(parsed.decls)(foreigns));
   writeFileSync(join(directory, 'bridge_test.go'), `package fixture

@@ -4,9 +4,30 @@ import (
 	"encoding/hex"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func copyRuntimePackage(t *testing.T, directory string) {
+	t.Helper()
+	rtDir := "../../runtime"
+	entries, err := os.ReadDir(rtDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "simd_asm.go" || name == "simd_generic.go" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(rtDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		packagePut(t, directory, filepath.Join("gopurs_runtime", name), string(data))
+	}
+}
 
 func TestShareRecordShapesExecution(t *testing.T) {
 	source := `package main
@@ -41,11 +62,7 @@ func main() {
 	}
 	directory := t.TempDir()
 	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
-	runtime, err := os.ReadFile("../../runtime/runtime.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	copyRuntimePackage(t, directory)
 	packagePut(t, directory, "main.go", output)
 	command := exec.Command("go", "run", ".")
 	command.Dir = directory
@@ -128,11 +145,7 @@ func main() {
 	}
 	directory := t.TempDir()
 	packagePut(t, directory, "go.mod", "module gopurs/output\n\ngo 1.22\n")
-	runtime, err := os.ReadFile("../../runtime/runtime.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	packagePut(t, directory, "gopurs_runtime/runtime.go", string(runtime))
+	copyRuntimePackage(t, directory)
 	packagePut(t, directory, "main.go", output)
 	command := exec.Command("go", "run", ".")
 	command.Dir = directory

@@ -1,0 +1,126 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SIMD_FILES = new Set(["simd_asm.go", "simd_generic.go"]);
+
+// Preferred lead order keeps foundational Value/primitive definitions near the
+// top of the assembled runtime.go while remaining fully deterministic for any
+// additional files added later.
+const LEAD_ORDER = [
+  "value.go",
+  "primitives.go",
+  "aff_eventloop.go",
+  "array.go",
+  "record.go",
+  "constructor.go",
+  "function.go",
+  "ffi.go",
+  "starray.go",
+  "sort_nub.go",
+  "object.go",
+  "string.go",
+  "lazy.go",
+  "ordmap_storage.go",
+  "ordmap_typed.go",
+  "ordmap_core.go",
+  "ordmap_tx_typed.go",
+  "ordmap_tx_int_str.go",
+  "ordmap_tx_tuple_cmp.go",
+  "ordmap_bulk.go",
+  "ordmap_queries.go",
+];
+
+const leadRank = new Map(LEAD_ORDER.map((name, index) => [name, index]));
+
+/**
+ * List the non-test, non-SIMD Go source files that make up the core runtime,
+ * in canonical deterministic order.
+ */
+export function runtimeCoreFiles(runtimeDir) {
+  return readdirSync(runtimeDir)
+    .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go") && !SIMD_FILES.has(name))
+    .sort((a, b) => {
+      const ra = leadRank.get(a) ?? Number.MAX_SAFE_INTEGER;
+      const rb = leadRank.get(b) ?? Number.MAX_SAFE_INTEGER;
+      return ra !== rb ? ra - rb : a.localeCompare(b);
+    });
+}
+
+function parseRuntimeUnit(source, filename) {
+  const lines = source.split("\n");
+  let index = 0;
+
+  while (index < lines.length && (lines[index].trim() === "" || lines[index].trim().startsWith("//"))) {
+    index++;
+  }
+  if (index >= lines.length || !/^package\s+gopurs_runtime\s*$/.test(lines[index].trim())) {
+    throw new Error(`${filename}: expected 'package gopurs_runtime' declaration`);
+  }
+  index++;
+
+  const imports = [];
+  while (index < lines.length) {
+    const trimmed = lines[index].trim();
+    if (trimmed === "") {
+      index++;
+      continue;
+    }
+    const single = trimmed.match(/^import\s+((?:[A-Za-z_][A-Za-z0-9_]*\s+)?".+")\s*$/);
+    if (single) {
+      imports.push(single[1]);
+      index++;
+      continue;
+    }
+    if (/^import\s*\(\s*$/.test(trimmed)) {
+      index++;
+      while (index < lines.length && lines[index].trim() !== ")") {
+        const spec = lines[index].trim();
+        if (spec !== "" && !spec.startsWith("//")) imports.push(spec);
+        index++;
+      }
+      if (index >= lines.length) throw new Error(`${filename}: unterminated import block`);
+      index++;
+      continue;
+    }
+    break;
+  }
+
+  while (index < lines.length && lines[index].trim() === "") index++;
+  const body = lines.slice(index).join("\n").replace(/\n+$/, "");
+  return { imports, body };
+}
+
+/**
+ * Assemble the modular runtime/*.go files into a single canonical Go source
+ * string for embedding in the compiler and single-file runtime pruning.
+ */
+export function assembleRuntimeSource(runtimeDir) {
+  const files = runtimeCoreFiles(runtimeDir);
+  if (files.length === 0) {
+    throw new Error(`No core Go runtime source files found in ${runtimeDir}`);
+  }
+  const imports = new Set();
+  const sections = [];
+  for (const name of files) {
+    const raw = readFileSync(join(runtimeDir, name), "utf8");
+    const { imports: fileImports, body } = parseRuntimeUnit(raw, name);
+    for (const spec of fileImports) imports.add(spec);
+    if (body) sections.push(body);
+  }
+  const sortedImports = [...imports].sort((a, b) => a.localeCompare(b));
+  const importBlock =
+    sortedImports.length === 0
+      ? ""
+      : sortedImports.length === 1
+        ? `import ${sortedImports[0]}\n\n`
+        : `import (\n${sortedImports.map((spec) => `\t${spec}`).join("\n")}\n)\n\n`;
+  return `package gopurs_runtime\n\n${importBlock}${sections.join("\n\n")}\n`;
+}
+
+/**
+ * Assemble the repository's canonical runtime/*.go sources into a single Go file.
+ */
+export function canonicalRuntimeSource() {
+  return assembleRuntimeSource(fileURLToPath(new URL("../../runtime", import.meta.url)));
+}

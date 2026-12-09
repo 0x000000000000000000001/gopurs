@@ -254,7 +254,7 @@ Structured references retain ownership through package qualification; raw Go
 fragments carry explicit dependency information. See the
 [AST/printer boundary](go-ast-printer.md).
 
-`runtime/runtime.go` is the canonical application runtime. The build embeds it
+`runtime/*.go` is the canonical application runtime (assembled into a single source by `tools/build/embed-runtime.mjs`). The build embeds it
 in `Gopurs.Runtime.Source`; a built compiler does not read that Go file at
 startup. `FfiSupport` transports requests to the Go parser, `FfiBridge` adapts
 typed calls, and the driver owns diagnostics and cleanup. JS uses WebAssembly;

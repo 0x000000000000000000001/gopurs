@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -48,12 +49,80 @@ func f() r.Value {
 	}
 }
 
-func TestPruneRealRuntimeCompilesAndDropsUnusedSubsystems(t *testing.T) {
-	rtPath := filepath.Join("..", "..", "runtime", "runtime.go")
-	rtSrc, err := os.ReadFile(rtPath)
+func readAssembledRuntime(t *testing.T) []byte {
+	t.Helper()
+	rtDir := filepath.Join("..", "..", "runtime")
+	entries, err := os.ReadDir(rtDir)
 	if err != nil {
-		t.Fatalf("read runtime.go: %v", err)
+		t.Fatalf("read runtime dir: %v", err)
 	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "simd_asm.go" || name == "simd_generic.go" {
+			continue
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	importSet := map[string]struct{}{}
+	var bodies []string
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join(rtDir, name))
+		if err != nil {
+			t.Fatalf("read runtime/%s: %v", name, err)
+		}
+		lines := strings.Split(string(data), "\n")
+		i := 0
+		for i < len(lines) && (strings.TrimSpace(lines[i]) == "" || strings.HasPrefix(strings.TrimSpace(lines[i]), "//")) {
+			i++
+		}
+		i++ // skip package gopurs_runtime
+		for i < len(lines) {
+			trimmed := strings.TrimSpace(lines[i])
+			if trimmed == "" {
+				i++
+				continue
+			}
+			if strings.HasPrefix(trimmed, "import \"") {
+				importSet[strings.TrimPrefix(trimmed, "import ")] = struct{}{}
+				i++
+				continue
+			}
+			if trimmed == "import (" {
+				i++
+				for i < len(lines) && strings.TrimSpace(lines[i]) != ")" {
+					spec := strings.TrimSpace(lines[i])
+					if spec != "" && !strings.HasPrefix(spec, "//") {
+						importSet[spec] = struct{}{}
+					}
+					i++
+				}
+				i++
+				continue
+			}
+			break
+		}
+		bodies = append(bodies, strings.TrimSpace(strings.Join(lines[i:], "\n")))
+	}
+	var imports []string
+	for spec := range importSet {
+		imports = append(imports, spec)
+	}
+	sort.Strings(imports)
+	var out strings.Builder
+	out.WriteString("package gopurs_runtime\n\nimport (\n")
+	for _, spec := range imports {
+		out.WriteString("\t" + spec + "\n")
+	}
+	out.WriteString(")\n\n")
+	out.WriteString(strings.Join(bodies, "\n\n"))
+	out.WriteByte('\n')
+	return []byte(out.String())
+}
+
+func TestPruneRealRuntimeCompilesAndDropsUnusedSubsystems(t *testing.T) {
+	rtSrc := readAssembledRuntime(t)
 	simdSrc, err := os.ReadFile(filepath.Join("..", "..", "runtime", "simd_generic.go"))
 	if err != nil {
 		t.Fatalf("read simd_generic.go: %v", err)
@@ -203,10 +272,7 @@ func g(x gopurs_runtime.Value) any { return reflect.TypeOf(x.AnyVal()) }
 }
 
 func TestRuntimeIndexDiskCacheParity(t *testing.T) {
-	rtSrc, err := os.ReadFile(filepath.Join("..", "..", "runtime", "runtime.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	rtSrc := readAssembledRuntime(t)
 	simdSrc, err := os.ReadFile(filepath.Join("..", "..", "runtime", "simd_generic.go"))
 	if err != nil {
 		t.Fatal(err)

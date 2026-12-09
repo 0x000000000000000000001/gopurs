@@ -6,6 +6,7 @@ import { toValue } from "../../output/Gopurs.FfiBridge.Values/index.js";
 import { TNamed } from "../../output/Gopurs.FfiTypes/index.js";
 import * as C from "../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { goModule, runGo, writeGoFile } from "../lib/go.mjs";
+import { canonicalRuntimeSource } from "../lib/runtime-source.mjs";
 
 test("polymorphic callbacks preserve runtime values and native curried functions", (t) => {
   // A callback's polymorphic result may itself be a function, as in
@@ -20,7 +21,7 @@ test("polymorphic callbacks preserve runtime values and native curried functions
     )
     .join("\n");
   const directory = goModule(t, "gopurs-ffi-callback-values-", {
-    runtime: readFileSync(new URL("../../runtime/runtime.go", import.meta.url), "utf8"),
+    runtime: canonicalRuntimeSource(),
   });
   writeGoFile(directory, "bridge.go", 'package fixture\nimport "gopurs/output/gopurs_runtime"\n' + bridges);
   writeGoFile(

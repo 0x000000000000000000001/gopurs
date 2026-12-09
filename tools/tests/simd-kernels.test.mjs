@@ -4,9 +4,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { canonicalRuntimeSource } from '../lib/runtime-source.mjs';
 
 const runtimeDir = new URL('../../runtime/', import.meta.url);
-const runtimeFiles = ['runtime.go', 'simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s'];
+const simdFiles = ['simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s'];
 
 const kernelTestSource = `package gopurs_runtime
 
@@ -457,7 +458,8 @@ test('SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar orac
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'gopurs_runtime'));
   writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  for (const name of runtimeFiles) {
+  writeFileSync(join(dir, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
+  for (const name of simdFiles) {
     copyFileSync(new URL(name, runtimeDir), join(dir, 'gopurs_runtime', name));
   }
   writeFileSync(join(dir, 'gopurs_runtime/kernels_test.go'), kernelTestSource);
@@ -493,7 +495,7 @@ test('SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar orac
   t.after(() => rmSync(genericDir, { recursive: true, force: true }));
   mkdirSync(join(genericDir, 'gopurs_runtime'));
   writeFileSync(join(genericDir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  copyFileSync(new URL('runtime.go', runtimeDir), join(genericDir, 'gopurs_runtime/runtime.go'));
+  writeFileSync(join(genericDir, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
   const genericSrc = readFileSync(new URL('simd_generic.go', runtimeDir), 'utf8')
     .replace(/^\/\/go:build .*$/m, '');
   writeFileSync(join(genericDir, 'gopurs_runtime/simd_generic.go'), genericSrc);

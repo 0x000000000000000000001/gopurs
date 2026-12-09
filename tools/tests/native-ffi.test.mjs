@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { escapeGoStringImpl } from "../../src/Gopurs/Printer.js";
 import { newBuilderImpl, pushImpl, toStringImpl } from "../../src/Gopurs/Printer/Builder.js";
 import { memoizeName } from "../../src/Gopurs/GoAst.js";
+import { canonicalRuntimeSource } from "../lib/runtime-source.mjs";
 import { concatStringArrays } from "../../src/Gopurs/GoImports.js";
 import { referencedImportsImpl } from "../../src/Gopurs/GoCode.js";
 import { referencedImports } from "../../output/Gopurs.GoCode/index.js";
@@ -84,9 +85,10 @@ test("native compiler FFI preserves JS contracts and value lifetimes under the r
     writeFileSync(join(directory, `${name.replaceAll("/", "_")}.go`), source.replace(/^package Gopurs_\w+$/m, "package main"));
   }
   cpSync(join(root, "tools/tests/native-ffi/ffi_test.go"), join(directory, "ffi_test.go"));
-  cpSync(join(root, "runtime/runtime.go"), join(directory, "runtime.txt"));
+  const runtimeSource = canonicalRuntimeSource();
+  writeFileSync(join(directory, "runtime.txt"), runtimeSource);
   mkdirSync(join(directory, "gopurs_runtime"));
-  cpSync(join(root, "runtime/runtime.go"), join(directory, "gopurs_runtime/runtime.go"));
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeSource);
   const values = ["", "plain", "quotes\" slash\\", "\0\b\t\n\r\x1f\x7f", "é漢€", "💻𝄞", "\u2028\u2029",
     "\ud800", "\udfff", "a\ud800z", "\ud800\ud800\udc00\udfff"];
   writeFileSync(join(directory, "cases.json"), JSON.stringify(values.map(value => ({

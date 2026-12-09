@@ -178,9 +178,9 @@ func TestStringIsASCIIAndCharAtCUCache(t *testing.T) {
 		"",
 		"a",
 		"hello",
-		"0123456789abcde",          // 15 bytes (< 16 threshold)
-		"0123456789abcdef",         // 16 bytes (exact threshold)
-		"0123456789abcdefXYZ",      // 19 bytes (2 SWAR words + 3 tail)
+		"0123456789abcde",     // 15 bytes (< 16 threshold)
+		"0123456789abcdef",    // 16 bytes (exact threshold)
+		"0123456789abcdefXYZ", // 19 bytes (2 SWAR words + 3 tail)
 		strings.Repeat("1+2*3-4", 50),
 		"\x00\x01\x7f",
 	}
