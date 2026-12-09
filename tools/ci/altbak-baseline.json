@@ -2,7 +2,7 @@
   "schema": 1,
   "altbak": {
     "url": "https://github.com/0x000000000000000000001/altbak.pub.git",
-    "rev": "d7ba8d9de49ff1bbfd29185789fe6bdea8d1bff3"
+    "rev": "9568ff827396adf84e912e2fdcd16d704d35478e"
   },
   "compiler_rev": "02d5ffdc",
   "compiler_version": "gopurs 1.3.0",
