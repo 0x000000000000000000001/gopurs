@@ -8,23 +8,41 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { exchange as jsExchange } from "../../../src/Gopurs/BuildCache.js";
 import { resolveBuildCacheHelper } from "../../build-cache.mjs";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const env = { ...process.env, GOWORK: "off" };
-const run = (command, args, cwd, input, environment = env) => execFileSync(command, args, {
-  cwd, input, encoding: "utf8", env: environment, timeout: 120_000,
-  maxBuffer: 16 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"],
-});
+const run = (command, args, cwd, input, environment = env) =>
+  execFileSync(command, args, {
+    cwd,
+    input,
+    encoding: "utf8",
+    env: environment,
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
 
 test("cache integrity, invalidation, publication and process death under the Go race detector", () => {
-  const result = run("go", ["test", "-race", "-count=1", "-timeout=90s", "-v", "./..."], join(root, "tools/build-cache"));
-  for (const name of ["ContentInvalidation", "IntegrityAndVersionMisses", "WorkspaceIsolation",
-    "OwnershipTidyAndWriteElision", "WireArtifacts", "ConcurrentPublishers", "InterruptedPublicationAndKernelLock"]) {
+  const result = run(
+    "go",
+    ["test", "-race", "-count=1", "-timeout=90s", "-v", "./..."],
+    join(root, "tools/build-cache"),
+  );
+  for (const name of [
+    "ContentInvalidation",
+    "IntegrityAndVersionMisses",
+    "WorkspaceIsolation",
+    "OwnershipTidyAndWriteElision",
+    "WireArtifacts",
+    "ConcurrentPublishers",
+    "InterruptedPublicationAndKernelLock",
+  ]) {
     assert.ok(result.includes(`--- PASS: Test${name} `), result);
   }
 });
 
-test("JS and directly linked Go bridges exchange a content-verified persistent manifest", t => {
+test("JS and directly linked Go bridges exchange a content-verified persistent manifest", (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "gopurs-build-cache-hosts-"));
   const previousPackSetting = process.env.GOPURS_PACK_PUBLICATION;
   process.env.GOPURS_PACK_PUBLICATION = "1";
@@ -40,41 +58,55 @@ test("JS and directly linked Go bridges exchange a content-verified persistent m
   // Compile the actual FFI and the exact same copied package used by bootstrap.
   put("native/go.mod", "module gopurs/output\n\ngo 1.22\n");
   run(process.execPath, [join(root, "tools/build/prepare-native-output.mjs"), join(workspace, "native")], root);
-  put("native/gopurs_runtime/runtime.go", readFileSync(join(root, "runtime/runtime.go"), "utf8"));
-  put("native/bridge/bridge.go", readFileSync(join(root, "src/Gopurs/BuildCache.go"), "utf8")
-    .replace("package Gopurs_BuildCache", "package bridge"));
-  put("native/main.go", `package main
+  put("native/gopurs_runtime/runtime.go", canonicalRuntimeSource());
+  put(
+    "native/bridge/bridge.go",
+    readFileSync(join(root, "src/Gopurs/BuildCache.go"), "utf8").replace("package Gopurs_BuildCache", "package bridge"),
+  );
+  put(
+    "native/main.go",
+    `package main
 import ("fmt"; "io"; "os"; "gopurs/output/bridge")
 func main() { b, err := io.ReadAll(os.Stdin); if err != nil { panic(err) }; fmt.Print(bridge.Exchange(string(b), nil)) }
-`);
+`,
+  );
   const native = join(workspace, "linked-cache");
   run("go", ["build", "-o", native, "."], join(workspace, "native"));
   const packedEnv = { ...env, GOPURS_PACK_PUBLICATION: "1" };
-  const nativeExchange = request => run(native, [], workspace, request, packedEnv);
+  const nativeExchange = (request) => run(native, [], workspace, request, packedEnv);
   put("compiler", "identical artifact for this protocol comparison");
   put("output/Main/corefn.json", '{"moduleName":["Main"],"typeTable":[]}');
   put("stage/Main.go", "package purescript\n// revision one\n");
   put("stage/unit.json", '["unit"]');
   put("stage/module.go", "package purescript\n// module source\n");
-  const key = value => createHash("sha256").update(value).digest("hex");
+  const key = (value) => createHash("sha256").update(value).digest("hex");
   const request = {
-    schema: 1, operation: "snapshot",
+    schema: 1,
+    operation: "snapshot",
     spec: {
-      workspace, output: "output",
+      workspace,
+      output: "output",
       compiler: [{ name: "compiler", kind: "file", path: "compiler" }],
       options: [{ name: "main", value: "Main" }],
       inputs: [{ name: "tast", kind: "tast", path: "output" }],
     },
     outputs: [{ path: "purescript/Main.go", kind: "module", module: "Main", source: "stage/Main.go" }],
-    modules: [{
-      name: "Main", prepared: key("prepared"), optimizerEnvironment: key("optimizer"),
-      emitterEnvironment: key("emitter"), callerDemands: key("callers"),
-      parts: ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"]
-        .map(codec => ({ codec, source: "stage/unit.json" })),
-      sources: [{ kind: "module", source: "stage/module.go" }],
-    }],
+    modules: [
+      {
+        name: "Main",
+        prepared: key("prepared"),
+        optimizerEnvironment: key("optimizer"),
+        emitterEnvironment: key("emitter"),
+        callerDemands: key("callers"),
+        parts: ["pbo/backend-v2", "pbo/implementations-v1", "pbo/directives-v1", "gopurs/workers-v4"].map((codec) => ({
+          codec,
+          source: "stage/unit.json",
+        })),
+        sources: [{ kind: "module", source: "stage/module.go" }],
+      },
+    ],
   };
-  const exchange = req => jsExchange(JSON.stringify(req))();
+  const exchange = (req) => jsExchange(JSON.stringify(req))();
   const js = exchange(request);
   assert.equal(js, nativeExchange(JSON.stringify(request)), "wire responses must be byte-identical");
   request.operation = "publish";

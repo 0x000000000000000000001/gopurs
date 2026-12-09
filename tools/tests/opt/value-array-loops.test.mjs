@@ -1,28 +1,28 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { generated, SymbolReference } from '../../../output/Gopurs.GoSymbol/index.js';
-import { printGoDecl } from '../../../output/Gopurs.Printer/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
-import * as ValueArrayLoops from '../../../output/Gopurs.ValueArrayLoops/index.js';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { generated, SymbolReference } from "../../../output/Gopurs.GoSymbol/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import * as ValueArrayLoops from "../../../output/Gopurs.ValueArrayLoops/index.js";
 
 function runGoProgram(t, mainSource) {
-  const dir = mkdtempSync(join(tmpdir(), 'gopurs-valarr-'));
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-valarr-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, 'gopurs_runtime'), { recursive: true });
-  writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  writeFileSync(join(dir, 'gopurs_runtime/runtime.go'), runtimeGoCode);
-  writeFileSync(join(dir, 'main.go'), mainSource);
-  const res = spawnSync('go', ['run', '.'], {
+  mkdirSync(join(dir, "gopurs_runtime"), { recursive: true });
+  writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(dir, "gopurs_runtime/runtime.go"), runtimeGoCode);
+  writeFileSync(join(dir, "main.go"), mainSource);
+  const res = spawnSync("go", ["run", "."], {
     cwd: dir,
-    encoding: 'utf8',
+    encoding: "utf8",
     timeout: 30_000,
-    env: { ...process.env, GOWORK: 'off' },
+    env: { ...process.env, GOWORK: "off" },
   });
   assert.equal(res.status, 0, `go run failed:\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`);
   return res.stdout.trim();
@@ -30,45 +30,45 @@ function runGoProgram(t, mainSource) {
 
 const mkDecl = (name, params, result, body) =>
   new Go.GoFunctionDecl({
-    name: generated('TestMod')(name),
+    name: generated("TestMod")(name),
     params,
     result,
     body,
   });
 
-test('ValueArrayLoops: Int64 read-only ranged callee rewrites BorrowIntArray callers and handles all array representations', t => {
-  const sumSym = generated('TestMod')('Call_TestMod_sumInts');
+test("ValueArrayLoops: Int64 read-only ranged callee rewrites BorrowIntArray callers and handles all array representations", (t) => {
+  const sumSym = generated("TestMod")("Call_TestMod_sumInts");
   const sumDecl = mkDecl(
-    'Call_TestMod_sumInts',
-    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    "Call_TestMod_sumInts",
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoAssign('acc', new Go.GoCall(new Go.GoVar('int64'), [new Go.GoInt(0)])),
-      new Go.GoForRange('_, v := range xs', [
-        new Go.GoMutate('acc', new Go.GoBinOp('+', new Go.GoVar('acc'), new Go.GoVar('v'))),
+      new Go.GoAssign("acc", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(0)])),
+      new Go.GoForRange("_, v := range xs", [
+        new Go.GoMutate("acc", new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoVar("v"))),
       ]),
-      new Go.GoReturn(new Go.GoVar('acc')),
+      new Go.GoReturn(new Go.GoVar("acc")),
     ]),
   );
 
   const callerDecl = mkDecl(
-    'Call_TestMod_caller',
-    [new Tuple('v', Go.TypeValue.value)],
+    "Call_TestMod_caller",
+    [new Tuple("v", Go.TypeValue.value)],
     Go.TypeInt64.value,
     new Go.GoBlock([
       new Go.GoReturn(
         new Go.GoCall(new Go.GoRef(new SymbolReference(sumSym)), [
-          new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'BorrowIntArray'), [new Go.GoVar('v')]),
+          new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "BorrowIntArray"), [new Go.GoVar("v")]),
         ]),
       ),
     ]),
   );
 
-  const outDecls = ValueArrayLoops.optimizeDecls('TestMod')([sumDecl, callerDecl]);
-  const printed = outDecls.map(printGoDecl).join('\n');
-  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0/, 'must emit entry dispatcher');
-  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0_i32/, 'must emit single-loop int32 helper');
-  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0_val/, 'must emit single-loop Value helper');
+  const outDecls = ValueArrayLoops.optimizeDecls("TestMod")([sumDecl, callerDecl]);
+  const printed = outDecls.map(printGoDecl).join("\n");
+  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0/, "must emit entry dispatcher");
+  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0_i32/, "must emit single-loop int32 helper");
+  assert.match(printed, /Call_TestMod_sumInts___gopurs_valarr_0_val/, "must emit single-loop Value helper");
 
   const out = runGoProgram(
     t,
@@ -94,30 +94,30 @@ func main() {
   assert.equal(out, `14 ${300 + 2 ** 40} 14 0`);
 });
 
-test('ValueArrayLoops: 2-field scalar record callee rewrites unboxArray callers and handles Record2Int32, Record2, and heterogeneous fallback', t => {
-  const recTy = new Go.TypeRecord([new Tuple('a', Go.TypeInt64.value), new Tuple('b', Go.TypeInt64.value)]);
-  const sumRecSym = generated('TestMod')('Call_TestMod_sumPairs');
+test("ValueArrayLoops: 2-field scalar record callee rewrites unboxArray callers and handles Record2Int32, Record2, and heterogeneous fallback", (t) => {
+  const recTy = new Go.TypeRecord([new Tuple("a", Go.TypeInt64.value), new Tuple("b", Go.TypeInt64.value)]);
+  const sumRecSym = generated("TestMod")("Call_TestMod_sumPairs");
   const sumRecDecl = mkDecl(
-    'Call_TestMod_sumPairs',
-    [new Tuple('ps', new Go.TypeNativeArray(recTy))],
+    "Call_TestMod_sumPairs",
+    [new Tuple("ps", new Go.TypeNativeArray(recTy))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoAssign('acc', new Go.GoCall(new Go.GoVar('int64'), [new Go.GoInt(0)])),
-      new Go.GoForRange('_, p := range ps', [
+      new Go.GoAssign("acc", new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(0)])),
+      new Go.GoForRange("_, p := range ps", [
         new Go.GoMutate(
-          'acc',
+          "acc",
           new Go.GoBinOp(
-            '+',
-            new Go.GoVar('acc'),
+            "+",
+            new Go.GoVar("acc"),
             new Go.GoBinOp(
-              '+',
-              new Go.GoBinOp('*', new Go.GoRecordFieldAccess(new Go.GoVar('p'), 'a'), new Go.GoInt(10)),
-              new Go.GoRecordFieldAccess(new Go.GoVar('p'), 'b'),
+              "+",
+              new Go.GoBinOp("*", new Go.GoRecordFieldAccess(new Go.GoVar("p"), "a"), new Go.GoInt(10)),
+              new Go.GoRecordFieldAccess(new Go.GoVar("p"), "b"),
             ),
           ),
         ),
       ]),
-      new Go.GoReturn(new Go.GoVar('acc')),
+      new Go.GoReturn(new Go.GoVar("acc")),
     ]),
   );
 
@@ -126,13 +126,16 @@ test('ValueArrayLoops: 2-field scalar record callee rewrites unboxArray callers 
     new Go.GoFuncBlock(
       [],
       [
-        new Go.GoAssign('_ua_src', new Go.GoVar('v')),
-        new Go.GoAssign('_ua_arr', new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'ArrayValues'), [new Go.GoVar('_ua_src')])),
+        new Go.GoAssign("_ua_src", new Go.GoVar("v")),
+        new Go.GoAssign(
+          "_ua_arr",
+          new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "ArrayValues"), [new Go.GoVar("_ua_src")]),
+        ),
         Go.rawGo(`_ua_out := make([]${Go.goTypeToStr(recTy)}, len(_ua_arr))\n/* hoisted fast path placeholder */`),
-        new Go.GoForRange('_ua_i, _ua_v := range _ua_arr', [
-          new Go.GoMutate('_ua_out[_ua_i]', new Go.GoCall(new Go.GoVar('unboxPair'), [new Go.GoVar('_ua_v')])),
+        new Go.GoForRange("_ua_i, _ua_v := range _ua_arr", [
+          new Go.GoMutate("_ua_out[_ua_i]", new Go.GoCall(new Go.GoVar("unboxPair"), [new Go.GoVar("_ua_v")])),
         ]),
-        new Go.GoReturn(new Go.GoVar('_ua_out')),
+        new Go.GoReturn(new Go.GoVar("_ua_out")),
       ],
       new Go.TypeNativeArray(recTy),
     ),
@@ -140,17 +143,17 @@ test('ValueArrayLoops: 2-field scalar record callee rewrites unboxArray callers 
   );
 
   const callerDecl = mkDecl(
-    'Call_TestMod_callPairs',
-    [new Tuple('v', Go.TypeValue.value)],
+    "Call_TestMod_callPairs",
+    [new Tuple("v", Go.TypeValue.value)],
     Go.TypeInt64.value,
     new Go.GoBlock([new Go.GoReturn(new Go.GoCall(new Go.GoRef(new SymbolReference(sumRecSym)), [unboxRecExpr]))]),
   );
 
-  const outDecls = ValueArrayLoops.optimizeDecls('TestMod')([sumRecDecl, callerDecl]);
-  const printed = outDecls.map(printGoDecl).join('\n');
-  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_r2i32/, 'must emit TypeRecord2Int32 helper');
-  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_rec/, 'must emit TypeRecord2 helper');
-  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_fb/, 'must emit fallback helper');
+  const outDecls = ValueArrayLoops.optimizeDecls("TestMod")([sumRecDecl, callerDecl]);
+  const printed = outDecls.map(printGoDecl).join("\n");
+  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_r2i32/, "must emit TypeRecord2Int32 helper");
+  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_rec/, "must emit TypeRecord2 helper");
+  assert.match(printed, /Call_TestMod_sumPairs___gopurs_valarr_0_fb/, "must emit fallback helper");
 
   const out = runGoProgram(
     t,
@@ -191,157 +194,153 @@ func main() {
   assert.equal(out, `68 ${10 + 2 ** 40} 51`);
 });
 
-test('ValueArrayLoops: fail-closed when callee mutates, escapes, or uses parameter in raw Go', () => {
-  const mutSym = generated('TestMod')('Call_TestMod_mutator');
+test("ValueArrayLoops: fail-closed when callee mutates, escapes, or uses parameter in raw Go", () => {
+  const mutSym = generated("TestMod")("Call_TestMod_mutator");
   const mutDecl = mkDecl(
-    'Call_TestMod_mutator',
-    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    "Call_TestMod_mutator",
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoForRange('i, v := range xs', [
-        new Go.GoMutate('xs[i]', new Go.GoBinOp('+', new Go.GoVar('v'), new Go.GoInt(1))),
+      new Go.GoForRange("i, v := range xs", [
+        new Go.GoMutate("xs[i]", new Go.GoBinOp("+", new Go.GoVar("v"), new Go.GoInt(1))),
       ]),
       new Go.GoReturn(new Go.GoInt(0)),
     ]),
   );
 
-  const escSym = generated('TestMod')('Call_TestMod_escaper');
+  const escSym = generated("TestMod")("Call_TestMod_escaper");
   const escDecl = mkDecl(
-    'Call_TestMod_escaper',
-    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    "Call_TestMod_escaper",
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
-    new Go.GoBlock([
-      new Go.GoReturn(new Go.GoCall(new Go.GoVar('sink'), [new Go.GoVar('xs')])),
-    ]),
+    new Go.GoBlock([new Go.GoReturn(new Go.GoCall(new Go.GoVar("sink"), [new Go.GoVar("xs")]))]),
   );
 
   const caller = mkDecl(
-    'Call_TestMod_callBoth',
-    [new Tuple('v', Go.TypeValue.value)],
+    "Call_TestMod_callBoth",
+    [new Tuple("v", Go.TypeValue.value)],
     Go.TypeInt64.value,
     new Go.GoBlock([
       new Go.GoReturn(
         new Go.GoBinOp(
-          '+',
+          "+",
           new Go.GoCall(new Go.GoRef(new SymbolReference(mutSym)), [
-            new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'BorrowIntArray'), [new Go.GoVar('v')]),
+            new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "BorrowIntArray"), [new Go.GoVar("v")]),
           ]),
           new Go.GoCall(new Go.GoRef(new SymbolReference(escSym)), [
-            new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'BorrowIntArray'), [new Go.GoVar('v')]),
+            new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "BorrowIntArray"), [new Go.GoVar("v")]),
           ]),
         ),
       ),
     ]),
   );
 
-  const outDecls = ValueArrayLoops.optimizeDecls('TestMod')([mutDecl, escDecl, caller]);
-  const printed = outDecls.map(printGoDecl).join('\n');
-  assert.doesNotMatch(printed, /___gopurs_valarr_/, 'mutating or escaping callees must fail closed');
+  const outDecls = ValueArrayLoops.optimizeDecls("TestMod")([mutDecl, escDecl, caller]);
+  const printed = outDecls.map(printGoDecl).join("\n");
+  assert.doesNotMatch(printed, /___gopurs_valarr_/, "mutating or escaping callees must fail closed");
 });
 
-test('TailReturnPass: flattens nested loop IIFEs safely and fails closed on shadowing, outer goto, or early return', () => {
+test("TailReturnPass: flattens nested loop IIFEs safely and fails closed on shadowing, outer goto, or early return", () => {
   // Positive: return IntModPos64(func() { tmp := func() { for ...; return acc }(); return tmp }(), 1000003)
   const innerLoop = new Go.GoFuncLit(
     [],
     [
-      new Go.GoAssign('acc', new Go.GoInt(0)),
-      new Go.GoForRange('_, x := range xs', [
-        new Go.GoMutate('acc', new Go.GoBinOp('+', new Go.GoVar('acc'), new Go.GoVar('x'))),
+      new Go.GoAssign("acc", new Go.GoInt(0)),
+      new Go.GoForRange("_, x := range xs", [
+        new Go.GoMutate("acc", new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoVar("x"))),
       ]),
     ],
-    new Go.GoVar('acc'),
+    new Go.GoVar("acc"),
     Go.TypeInt64.value,
   );
   const outerIIFE = new Go.GoFuncLit(
     [],
-    [new Go.GoAssign('res', new Go.GoCall(innerLoop, []))],
-    new Go.GoVar('res'),
+    [new Go.GoAssign("res", new Go.GoCall(innerLoop, []))],
+    new Go.GoVar("res"),
     Go.TypeInt64.value,
   );
   const posDecl = mkDecl(
-    'Call_TestMod_nestedLoop',
-    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    "Call_TestMod_nestedLoop",
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoReturn(
-      new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'IntModPos64'), [
+      new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "IntModPos64"), [
         new Go.GoCall(outerIIFE, []),
-        new Go.GoCall(new Go.GoVar('int64'), [new Go.GoInt(1000003)]),
+        new Go.GoCall(new Go.GoVar("int64"), [new Go.GoInt(1000003)]),
       ]),
     ),
   );
   const posGo = printGoDecl(posDecl);
-  assert.doesNotMatch(posGo, /func\(\) int64/, 'nested loop IIFEs should be flattened out');
-  assert.match(posGo, /for _, x := range xs/, 'loop body should remain at top level');
-  assert.match(posGo, /return gopurs_runtime\.IntModPos64\(res, int64\(1000003\)\)/, 'outer return call preserved');
+  assert.doesNotMatch(posGo, /func\(\) int64/, "nested loop IIFEs should be flattened out");
+  assert.match(posGo, /for _, x := range xs/, "loop body should remain at top level");
+  assert.match(posGo, /return gopurs_runtime\.IntModPos64\(res, int64\(1000003\)\)/, "outer return call preserved");
 
   // Negative 1: variable inside IIFE shadows function parameter -> must NOT flatten
   const shadowIIFE = new Go.GoFuncLit(
     [],
     [
-      new Go.GoAssign('xs', new Go.GoInt(1)),
-      new Go.GoForRange('_, x := range ys', [
-        new Go.GoMutate('xs', new Go.GoBinOp('+', new Go.GoVar('xs'), new Go.GoVar('x'))),
+      new Go.GoAssign("xs", new Go.GoInt(1)),
+      new Go.GoForRange("_, x := range ys", [
+        new Go.GoMutate("xs", new Go.GoBinOp("+", new Go.GoVar("xs"), new Go.GoVar("x"))),
       ]),
     ],
-    new Go.GoVar('xs'),
+    new Go.GoVar("xs"),
     Go.TypeInt64.value,
   );
   const shadowDecl = mkDecl(
-    'Call_TestMod_shadowParam',
-    [
-      new Tuple('xs', Go.TypeInt64.value),
-      new Tuple('ys', new Go.TypeNativeArray(Go.TypeInt64.value)),
-    ],
+    "Call_TestMod_shadowParam",
+    [new Tuple("xs", Go.TypeInt64.value), new Tuple("ys", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoAssign('r', new Go.GoCall(shadowIIFE, [])),
-      new Go.GoReturn(new Go.GoBinOp('+', new Go.GoVar('r'), new Go.GoVar('xs'))),
+      new Go.GoAssign("r", new Go.GoCall(shadowIIFE, [])),
+      new Go.GoReturn(new Go.GoBinOp("+", new Go.GoVar("r"), new Go.GoVar("xs"))),
     ]),
   );
-  assert.match(printGoDecl(shadowDecl), /func\(\) int64/, 'parameter-shadowing IIFE must fail closed');
+  assert.match(printGoDecl(shadowDecl), /func\(\) int64/, "parameter-shadowing IIFE must fail closed");
 
   // Negative 2: early return inside IIFE assigned to a binding -> must NOT flatten
   const earlyRetIIFE = new Go.GoFuncLit(
     [],
     [
-      new Go.GoForRange('_, x := range xs', [
-        new Go.GoIfElse(new Go.GoBinOp('>', new Go.GoVar('x'), new Go.GoInt(0)), [new Go.GoReturn(new Go.GoVar('x'))], []),
+      new Go.GoForRange("_, x := range xs", [
+        new Go.GoIfElse(
+          new Go.GoBinOp(">", new Go.GoVar("x"), new Go.GoInt(0)),
+          [new Go.GoReturn(new Go.GoVar("x"))],
+          [],
+        ),
       ]),
     ],
     new Go.GoInt(0),
     Go.TypeInt64.value,
   );
   const earlyDecl = mkDecl(
-    'Call_TestMod_earlyRet',
-    [new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value))],
+    "Call_TestMod_earlyRet",
+    [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoAssign('r', new Go.GoCall(earlyRetIIFE, [])),
-      new Go.GoReturn(new Go.GoBinOp('+', new Go.GoVar('r'), new Go.GoInt(1))),
+      new Go.GoAssign("r", new Go.GoCall(earlyRetIIFE, [])),
+      new Go.GoReturn(new Go.GoBinOp("+", new Go.GoVar("r"), new Go.GoInt(1))),
     ]),
   );
-  assert.match(printGoDecl(earlyDecl), /func\(\) int64/, 'early-return IIFE must fail closed');
+  assert.match(printGoDecl(earlyDecl), /func\(\) int64/, "early-return IIFE must fail closed");
 
   // Negative 3: outer goto in enclosing function -> must NOT flatten (avoids goto-over-decl)
   const gotoDecl = mkDecl(
-    'Call_TestMod_outerGoto',
-    [
-      new Tuple('flag', Go.TypeBool.value),
-      new Tuple('xs', new Go.TypeNativeArray(Go.TypeInt64.value)),
-    ],
+    "Call_TestMod_outerGoto",
+    [new Tuple("flag", Go.TypeBool.value), new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
     Go.TypeInt64.value,
     new Go.GoBlock([
-      new Go.GoIfElse(new Go.GoVar('flag'), [Go.rawGo('goto done')], []),
-      new Go.GoAssign('r', new Go.GoCall(innerLoop, [])),
-      new Go.GoReturn(new Go.GoVar('r')),
-      Go.rawGo('done:'),
+      new Go.GoIfElse(new Go.GoVar("flag"), [Go.rawGo("goto done")], []),
+      new Go.GoAssign("r", new Go.GoCall(innerLoop, [])),
+      new Go.GoReturn(new Go.GoVar("r")),
+      Go.rawGo("done:"),
       new Go.GoReturn(new Go.GoInt(0)),
     ]),
   );
-  assert.match(printGoDecl(gotoDecl), /func\(\) int64/, 'outer goto must fail closed');
+  assert.match(printGoDecl(gotoDecl), /func\(\) int64/, "outer goto must fail closed");
 });
 
-test('Runtime: IntModPos64, IntModPos32, and ExtractIntFn preserve exact Euclidean and closure semantics', t => {
+test("Runtime: IntModPos64, IntModPos32, and ExtractIntFn preserve exact Euclidean and closure semantics", (t) => {
   const out = runGoProgram(
     t,
     `package main
@@ -391,5 +390,5 @@ func main() {
 }
 `,
   );
-  assert.equal(out, 'ok 31 30');
+  assert.equal(out, "ok 31 30");
 });

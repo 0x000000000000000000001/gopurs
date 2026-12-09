@@ -9,29 +9,38 @@ import * as Maybe from "../../../output/Data.Maybe/index.js";
 import * as Ord from "../../../output/Data.Ord/index.js";
 import * as Scalars from "../../../src/Gopurs/Cache/Wire.js";
 import * as CoreFn from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
 const ctor = (name, ...args) => ["ctor", name, args];
-const array = values => ["array", values];
-const string = value => ["string", Scalars.stringUnits(value)];
-const int = value => ["int", String(value)];
-const record = fields => ["record", fields.map(([name, value]) => [Scalars.stringUnits(name), value])];
-const ref = index => ctor("TypeRef", int(index));
+const array = (values) => ["array", values];
+const string = (value) => ["string", Scalars.stringUnits(value)];
+const int = (value) => ["int", String(value)];
+const record = (fields) => ["record", fields.map(([name, value]) => [Scalars.stringUnits(name), value])];
+const ref = (index) => ctor("TypeRef", int(index));
 // Independent, tiny encoder for test vectors. Production decoding must accept
 // these portable bytes; production encoding must reproduce their exact order.
 const artifact = (value, types = []) => {
-  const nodes = [], indices = new Map(), table = Array(types.length), active = new Set();
+  const nodes = [],
+    indices = new Map(),
+    table = Array(types.length),
+    active = new Set();
   const graphRef = int;
-  const intern = value => {
+  const intern = (value) => {
     const text = JSON.stringify(value);
-    if (!indices.has(text)) { indices.set(text, nodes.length); nodes.push(value); }
+    if (!indices.has(text)) {
+      indices.set(text, nodes.length);
+      nodes.push(value);
+    }
     return graphRef(indices.get(text));
   };
-  const encode = value => {
+  const encode = (value) => {
     if (value[0] === "ctor") {
       if (value[1] === "TypeRef") {
         const index = Number(value[2][0][1]);
         if (types[index] && !table[index] && !active.has(index)) {
-          active.add(index); table[index] = encode(types[index]); active.delete(index);
+          active.add(index);
+          table[index] = encode(types[index]);
+          active.delete(index);
         }
       }
       return intern(ctor(value[1], ...value[2].map(encode)));
@@ -56,12 +65,35 @@ function reject(codec, value) {
 }
 
 test("portable codec preserves scalar bits and UTF-16 units", () => {
-  for (const value of ["", "abc", "💻", "\ud800x\udfff", "\ud800\udfff", "\ufffd", "\u0000"]) roundTrip(Wire.codecString, string(value));
-  for (const bits of ["0000000000000000", "8000000000000000", "7ff0000000000000", "fff0000000000000", "7ff8000000000042", "3ff0000000000000"]) roundTrip(Wire.codecNumber, ["number", bits]);
+  for (const value of ["", "abc", "💻", "\ud800x\udfff", "\ud800\udfff", "\ufffd", "\u0000"])
+    roundTrip(Wire.codecString, string(value));
+  for (const bits of [
+    "0000000000000000",
+    "8000000000000000",
+    "7ff0000000000000",
+    "fff0000000000000",
+    "7ff8000000000042",
+    "3ff0000000000000",
+  ])
+    roundTrip(Wire.codecNumber, ["number", bits]);
   for (const value of [0, 1, -1, 2147483647, -2147483648]) roundTrip(Wire.codecInt, int(value));
-  for (const invalid of [["int", "01"], ["int", "-0"], ["int", "9223372036854775808"], ["int", 1]]) reject(Wire.codecInt, invalid);
-  for (const invalid of [["number", "x"], ["number", "7FF0000000000000"]]) reject(Wire.codecNumber, invalid);
-  for (const invalid of [["string", "d80"], ["string", "D800"]]) reject(Wire.codecString, invalid);
+  for (const invalid of [
+    ["int", "01"],
+    ["int", "-0"],
+    ["int", "9223372036854775808"],
+    ["int", 1],
+  ])
+    reject(Wire.codecInt, invalid);
+  for (const invalid of [
+    ["number", "x"],
+    ["number", "7FF0000000000000"],
+  ])
+    reject(Wire.codecNumber, invalid);
+  for (const invalid of [
+    ["string", "d80"],
+    ["string", "D800"],
+  ])
+    reject(Wire.codecString, invalid);
 });
 
 test("scalar hex validation agrees on every UTF-16 code unit", () => {
@@ -79,11 +111,20 @@ test("scalar hex validation agrees on every UTF-16 code unit", () => {
 });
 
 test("business codecs validate constructor names, arities and ordered containers", () => {
-  const types = [ctor("Int"), ctor("String"), ctor("Array", ref(1)), ctor("Boolean"),
+  const types = [
+    ctor("Int"),
+    ctor("String"),
+    ctor("Array", ref(1)),
+    ctor("Boolean"),
     ctor("Row", array([ctor("Tuple", string("label"), ref(3))]), ctor("Nothing")),
-    ctor("Record", ref(4)), ctor("Func", array([ref(0), ref(2)]), ref(5))];
+    ctor("Record", ref(4)),
+    ctor("Func", array([ref(0), ref(2)]), ref(5)),
+  ];
   roundTrip(Wire.codecExprType, ref(6), types);
-  roundTrip(Wire.codecGoType, ctor("TypeFunc", array([ctor("TypeInt64")]), ctor("TypeNativeArray", ctor("TypeString"))));
+  roundTrip(
+    Wire.codecGoType,
+    ctor("TypeFunc", array([ctor("TypeInt64")]), ctor("TypeNativeArray", ctor("TypeString"))),
+  );
   const literal = ctor("NeutralExpr", ctor("Lit", ctor("LitInt", int(42))));
   roundTrip(Wire.codecNeutralExpr, ctor("NeutralExpr", ctor("Typed", ref(0), literal)), [ctor("Int")]);
   reject(Wire.codecExprType, ctor("UnknownType"));
@@ -101,26 +142,42 @@ test("business codecs validate constructor names, arities and ordered containers
 });
 
 test("owned Go references and type identities survive portable worker encoding", () => {
-  const symbol = record([["name", string("Constructor_Model_Box")], ["owner", string("generated/Model")]]);
+  const symbol = record([
+    ["name", string("Constructor_Model_Box")],
+    ["owner", string("generated/Model")],
+  ]);
   roundTrip(Wire.codecGoReference, ctor("SymbolReference", symbol));
   roundTrip(Wire.codecGoReference, ctor("LocalReference", string("lexical_worker")));
   roundTrip(Wire.codecGoType, ctor("TypePointer", ctor("TypeNamed", symbol)));
-  roundTrip(Wire.codecGoType, ctor("TypeStructPointer", record([
-    ["baseStructName", string("Data_Model_Box")], ["fullName", string("Model.Box")],
-    ["fullPath", string("Constructor_Model_Box[int64]")], ["structName", string("Constructor_Model_Box")],
-    ["symbol", symbol], ["typeArgs", array([ctor("TypeInt64")])],
-  ])));
+  roundTrip(
+    Wire.codecGoType,
+    ctor(
+      "TypeStructPointer",
+      record([
+        ["baseStructName", string("Data_Model_Box")],
+        ["fullName", string("Model.Box")],
+        ["fullPath", string("Constructor_Model_Box[int64]")],
+        ["structName", string("Constructor_Model_Box")],
+        ["symbol", symbol],
+        ["typeArgs", array([ctor("TypeInt64")])],
+      ]),
+    ),
+  );
   reject(Wire.codecGoReference, ctor("SymbolReference", record([["name", string("Call_f")]])));
   reject(Wire.codecGoReference, ctor("SymbolReference", string("Call_f")));
 });
 
 test("type tables reject missing, forward and cyclic references", () => {
   for (const [nodes, root] of [
-    [[], ref(0)], [[ctor("Array", ref(0))], ref(0)],
+    [[], ref(0)],
+    [[ctor("Array", ref(0))], ref(0)],
     [[ctor("Array", ref(1)), ctor("Int")], ref(0)],
-    [[ctor("Unknown")], ref(0)], [[ctor("Int", int(1))], ref(0)],
-    [[ctor("Int")], ref(-1)], [[ctor("Int")], ref(1)],
-  ]) assert.equal(Wire.read(Wire.codecExprType)(JSON.stringify(artifact(root, nodes))), Maybe.Nothing.value);
+    [[ctor("Unknown")], ref(0)],
+    [[ctor("Int", int(1))], ref(0)],
+    [[ctor("Int")], ref(-1)],
+    [[ctor("Int")], ref(1)],
+  ])
+    assert.equal(Wire.read(Wire.codecExprType)(JSON.stringify(artifact(root, nodes))), Maybe.Nothing.value);
 });
 
 test("type indices depend on structure and encounter order, not object sharing or prior artifacts", () => {
@@ -136,7 +193,9 @@ test("type indices depend on structure and encounter order, not object sharing o
 
 test("nested equal type graphs retain canonical indices across sharing patterns", () => {
   const codec = Wire.codecArray(Wire.codecExprType);
-  const values = [], roots = [], types = [ctor("Int")];
+  const values = [],
+    roots = [],
+    types = [ctor("Int")];
   let child = CoreFn.Int.value;
   for (let depth = 0; depth < 9; depth++) {
     const shared = new CoreFn.Func([child, child], child);
@@ -159,18 +218,38 @@ test("nested equal type graphs retain canonical indices across sharing patterns"
 test("object graphs reject forward, cyclic and missing references before business decoding", () => {
   const gr = int;
   for (const [nodes, root] of [
-    [[], gr(0)], [[ctor("Array", gr(0))], gr(0)],
-    [[ctor("Array", gr(1)), int(1)], gr(0)], [[int(1)], gr(-1)],
-  ]) assert.equal(Wire.read(Wire.codecInt)(JSON.stringify(ctor("WithGraph", array(nodes), ctor("WithTypes", array([]), root)))), Maybe.Nothing.value);
+    [[], gr(0)],
+    [[ctor("Array", gr(0))], gr(0)],
+    [[ctor("Array", gr(1)), int(1)], gr(0)],
+    [[int(1)], gr(-1)],
+  ])
+    assert.equal(
+      Wire.read(Wire.codecInt)(JSON.stringify(ctor("WithGraph", array(nodes), ctor("WithTypes", array([]), root)))),
+      Maybe.Nothing.value,
+    );
 });
 
 test("graph references require canonical nonnegative integer text at roots and unused edges", () => {
-  const read = (root, edge = int(0)) => Wire.read(Wire.codecInt)(JSON.stringify(
-    ctor("WithGraph", array([int(7), array([edge])]), ctor("WithTypes", array([]), root)),
-  ));
+  const read = (root, edge = int(0)) =>
+    Wire.read(Wire.codecInt)(
+      JSON.stringify(ctor("WithGraph", array([int(7), array([edge])]), ctor("WithTypes", array([]), root))),
+    );
   assert.equal(read(int(0)).value0, 7);
-  const invalid = [null, true, 0, "0", [], {}, ["int"], ["int", 0], ["Int", "0"], ["int", "0", "extra"],
-    ...["", "-0", "+0", "00", "01", " 0", "0 ", "-1", "1.0", "1e0", "0x0", "2147483648", "１２", "\u0000"].map(text => ["int", text])];
+  const invalid = [
+    null,
+    true,
+    0,
+    "0",
+    [],
+    {},
+    ["int"],
+    ["int", 0],
+    ["Int", "0"],
+    ["int", "0", "extra"],
+    ...["", "-0", "+0", "00", "01", " 0", "0 ", "-1", "1.0", "1e0", "0x0", "2147483648", "１２", "\u0000"].map(
+      (text) => ["int", text],
+    ),
+  ];
   for (const reference of invalid) {
     assert.equal(read(reference), Maybe.Nothing.value, `root ${JSON.stringify(reference)}`);
     assert.equal(read(int(0), reference), Maybe.Nothing.value, `unused edge ${JSON.stringify(reference)}`);
@@ -182,7 +261,10 @@ test("shared backend expressions are decoded once per graph node", () => {
   // regresses. At depth 24, 100 wire nodes represent over 16 million leaves.
   for (const depth of [1, 24]) {
     const nodes = [int(1), ctor("LitInt", int(0)), ctor("Lit", int(1)), ctor("NeutralExpr", int(2))];
-    const add = value => { nodes.push(value); return nodes.length - 1; };
+    const add = (value) => {
+      nodes.push(value);
+      return nodes.length - 1;
+    };
     let root = 3;
     for (let i = 0; i < depth; i++) {
       const children = add(array([int(root), int(root)]));
@@ -190,7 +272,9 @@ test("shared backend expressions are decoded once per graph node", () => {
       const syntax = add(ctor("Lit", int(literal)));
       root = add(ctor("NeutralExpr", int(syntax)));
     }
-    const decoded = Wire.read(Wire.codecNeutralExpr)(JSON.stringify(ctor("WithGraph", array(nodes), ctor("WithTypes", array([]), int(root)))));
+    const decoded = Wire.read(Wire.codecNeutralExpr)(
+      JSON.stringify(ctor("WithGraph", array(nodes), ctor("WithTypes", array([]), int(root)))),
+    );
     assert.ok(decoded instanceof Maybe.Just);
     let value = decoded.value0;
     for (let i = 0; i < depth; i++) {
@@ -203,14 +287,16 @@ test("shared backend expressions are decoded once per graph node", () => {
   }
 });
 
-test("the actual Go scalar bridge agrees with JS on surrogate and IEEE-754 boundaries", t => {
+test("the actual Go scalar bridge agrees with JS on surrogate and IEEE-754 boundaries", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-wire-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   copyFileSync(new URL("../../../src/Gopurs/Cache/Wire.go", import.meta.url), join(directory, "wire.go"));
   writeFileSync(join(directory, "go.mod"), "module wire.test\n\ngo 1.22\n");
   const units = ["", "0061d8000062dfff", "d83ddcbb", "0000ffff", "d800dfff"];
   const bits = ["8000000000000000", "7ff0000000000000", "fff0000000000000", "7ff8000000000042"];
-  writeFileSync(join(directory, "wire_test.go"), `package Gopurs_Cache_Wire
+  writeFileSync(
+    join(directory, "wire_test.go"),
+    `package Gopurs_Cache_Wire
 import (
   "fmt"
   "strings"
@@ -239,19 +325,27 @@ func TestHex(t *testing.T) {
     if Hex(long + invalid) { t.Fatal("invalid hex suffix") }
   }
 }
-`);
-  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], { cwd: directory, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 120000 });
+`,
+  );
+  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], {
+    cwd: directory,
+    env: { ...process.env, GOWORK: "off" },
+    encoding: "utf8",
+    timeout: 120000,
+  });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("the native type memo retains opaque owners and isolates artifacts", t => {
+test("the native type memo retains opaque owners and isolates artifacts", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-type-memo-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, "gopurs_runtime"));
-  copyFileSync(new URL("../../../runtime/runtime.go", import.meta.url), join(directory, "gopurs_runtime/runtime.go"));
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
   copyFileSync(new URL("../../../src/Gopurs/Cache/TypeMemo.go", import.meta.url), join(directory, "memo.go"));
   writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
-  writeFileSync(join(directory, "memo_test.go"), `package Gopurs_Cache_TypeMemo
+  writeFileSync(
+    join(directory, "memo_test.go"),
+    `package Gopurs_Cache_TypeMemo
 import (
   "gopurs/output/gopurs_runtime"
   "runtime"
@@ -284,13 +378,21 @@ func TestIdentity(t *testing.T) {
   }
   if !retained { t.Fatal("owner not retained") }
 }
-`);
-  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], { cwd: directory, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 120000 });
+`,
+  );
+  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], {
+    cwd: directory,
+    env: { ...process.env, GOWORK: "off" },
+    encoding: "utf8",
+    timeout: 120000,
+  });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("GW2 compact binary-ASCII wire round-trips and matches byte-for-byte between JS and Go", t => {
-  const codec = Wire.codecTuple(Wire.codecArray(Wire.codecString))(Wire.codecTuple(Wire.codecArray(Wire.codecInt))(Wire.codecArray(Wire.codecNumber)));
+test("GW2 compact binary-ASCII wire round-trips and matches byte-for-byte between JS and Go", (t) => {
+  const codec = Wire.codecTuple(Wire.codecArray(Wire.codecString))(
+    Wire.codecTuple(Wire.codecArray(Wire.codecInt))(Wire.codecArray(Wire.codecNumber)),
+  );
   const strings = ["", "abc", "hello world", "💻", "\ud800x\udfff", "\u0000\n\t"];
   const ints = [0, 1, -1, 45, 46, 2115, 2116, 2147483647, -2147483648];
   const nums = [0, -0, 1.5, Infinity, -Infinity, Scalars.bitsNumber("7ff8000000000042")];
@@ -325,7 +427,9 @@ test("GW2 compact binary-ASCII wire round-trips and matches byte-for-byte betwee
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   copyFileSync(new URL("../../../src/Gopurs/Cache/Wire.go", import.meta.url), join(directory, "wire.go"));
   writeFileSync(join(directory, "go.mod"), "module wire.test\n\ngo 1.22\n");
-  writeFileSync(join(directory, "wire_v2_test.go"), `package Gopurs_Cache_Wire
+  writeFileSync(
+    join(directory, "wire_v2_test.go"),
+    `package Gopurs_Cache_Wire
 import (
   "math"
   "testing"
@@ -361,7 +465,13 @@ func TestGW2Parity(t *testing.T) {
   if StringUnits(DecStringVal(d, s1)) != "d83ddcbbd800" { t.Fatal("surrogate mismatch") }
   if DecOk(DecParse("GW2\\n#h#0061#U!!")) { t.Fatal("accepted non-canonical hex") }
 }
-`);
-  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], { cwd: directory, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 120000 });
+`,
+  );
+  const result = spawnSync("go", ["test", "-race", "-count=1", "./..."], {
+    cwd: directory,
+    env: { ...process.env, GOWORK: "off" },
+    encoding: "utf8",
+    timeout: 120000,
+  });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });

@@ -22,7 +22,11 @@ delete environment.GOPURS_ALLOC_PROFILE;
 
 function run(command, args, cwd, env = environment) {
   const result = spawnSync(command, args, {
-    cwd, env, encoding: "utf8", timeout: 30_000, maxBuffer: 4 * 1024 * 1024,
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 30_000,
+    maxBuffer: 4 * 1024 * 1024,
   });
   assert.ifError(result.error);
   assert.equal(result.signal, null, result.stdout + result.stderr);
@@ -40,7 +44,7 @@ function generatedFiles(output, directory = output, files = {}) {
   return files;
 }
 
-test("CLI reports failures and preserves successful output across backends", async t => {
+test("CLI reports failures and preserves successful output across backends", async (t) => {
   assert.ok(existsSync(join(root, "bin/gopurs-native")), "run npm run build:native first");
   const workspace = createWorkspace();
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
@@ -50,15 +54,22 @@ test("CLI reports failures and preserves successful output across backends", asy
   mkdirSync(typedBin);
   symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const fixtureEnvironment = { ...environment, PATH: typedBin + delimiter + environment.PATH };
-  const fixture = prepareFixture(root, workspace,
-    join(root, "tests/passing/FFIIntegerReturns.purs"), 0, corePackages(root));
+  const fixture = prepareFixture(
+    root,
+    workspace,
+    join(root, "tests/passing/FFIIntegerReturns.purs"),
+    0,
+    corePackages(root),
+  );
   const output = join(fixture.directory, "output");
   const ffiPath = join(fixture.directory, "src/Main.go");
   const originalFfi = readFileSync(ffiPath, "utf8");
   const compiled = run("spago", ["build", "-q"], fixture.directory, fixtureEnvironment);
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
-  assert.ok(Array.isArray(JSON.parse(readFileSync(join(output, "Main/corefn.json"), "utf8")).typeTable),
-    "the fixture requires the TAST-capable purs fork");
+  assert.ok(
+    Array.isArray(JSON.parse(readFileSync(join(output, "Main/corefn.json"), "utf8")).typeTable),
+    "the fixture requires the TAST-capable purs fork",
+  );
   const inputs = join(workspace, "tast-output");
   cpSync(output, inputs, { recursive: true });
 
@@ -89,7 +100,12 @@ test("CLI reports failures and preserves successful output across backends", asy
       reset();
       const result = compile();
       assert.equal(result.status, 0, result.stdout + result.stderr);
-      assert.ok(result.stderr.includes(`[gopurs] workers: prepare=${mode.jobs}, pbo=${mode.jobs}, emit=${mode.jobs}, pipeline=${mode.pipeline === "1"}`), result.stderr);
+      assert.ok(
+        result.stderr.includes(
+          `[gopurs] workers: prepare=${mode.jobs}, pbo=${mode.jobs}, emit=${mode.jobs}, pipeline=${mode.pipeline === "1"}`,
+        ),
+        result.stderr,
+      );
       assert.doesNotMatch(result.stderr, /\(failed\)|\[gopurs\] error:/);
       assert.ok(existsSync(join(output, "main/main.go")));
       assert.ok(existsSync(join(output, "purescript/Main_ffi.go")));
@@ -165,7 +181,7 @@ test("CLI reports failures and preserves successful output across backends", asy
         const result = compile(scenario.args);
         assert.equal(result.status, 1, result.stdout + result.stderr);
         assert.equal(result.stdout, "", "diagnostics belong on stderr");
-        const errors = result.stderr.split("\n").filter(line => line.startsWith("[gopurs] error: "));
+        const errors = result.stderr.split("\n").filter((line) => line.startsWith("[gopurs] error: "));
         assert.equal(errors.length, 1, result.stderr);
         assert.match(errors[0], scenario.diagnostic);
         assert.ok(result.stderr.includes(`[gopurs] ${scenario.phase}:`), result.stderr);
@@ -193,10 +209,14 @@ test("CLI reports failures and preserves successful output across backends", asy
     rmSync(output, { recursive: true, force: true });
     rmSync(ffiPath, { force: true });
     rmSync(join(fixture.directory, "src/Main.js"), { force: true });
-    writeFileSync(join(fixture.directory, "src/Main.purs"),
-      "module Main where\nimport Prelude\nimport Effect (Effect)\nmain :: Effect Unit\nmain = pure unit\n");
-    writeFileSync(join(fixture.directory, "spago.yaml"),
-      "package:\n  name: minimal\n  dependencies: [prelude, effect]\nworkspace:\n  packageSet:\n    registry: 77.10.1\n");
+    writeFileSync(
+      join(fixture.directory, "src/Main.purs"),
+      "module Main where\nimport Prelude\nimport Effect (Effect)\nmain :: Effect Unit\nmain = pure unit\n",
+    );
+    writeFileSync(
+      join(fixture.directory, "spago.yaml"),
+      "package:\n  name: minimal\n  dependencies: [prelude, effect]\nworkspace:\n  packageSet:\n    registry: 77.10.1\n",
+    );
     const frontend = run("spago", ["build", "-q"], fixture.directory, fixtureEnvironment);
     assert.equal(frontend.status, 0, frontend.stdout + frontend.stderr);
     const minimalInputs = join(workspace, "minimal-inputs");
@@ -204,8 +224,11 @@ test("CLI reports failures and preserves successful output across backends", asy
     for (const js of ["1", "0"]) {
       rmSync(output, { recursive: true, force: true });
       cpSync(minimalInputs, output, { recursive: true });
-      const result = run(launcher, ["--main", "Main"], fixture.directory,
-        { ...environment, GOPURS_JS: js, GOPURS_RUST: "0" });
+      const result = run(launcher, ["--main", "Main"], fixture.directory, {
+        ...environment,
+        GOPURS_JS: js,
+        GOPURS_RUST: "0",
+      });
       assert.equal(result.status, 0, result.stdout + result.stderr);
       const execute = run("go", ["run", "./main/main.go"], output);
       assert.equal(execute.status, 0, execute.stdout + execute.stderr);
@@ -214,16 +237,16 @@ test("CLI reports failures and preserves successful output across backends", asy
   });
 });
 
-test("batch missing-FFI annotations are canonical across compiler hosts", t => {
+test("batch missing-FFI annotations are canonical across compiler hosts", (t) => {
   const selected = process.env.GOPURS_TEST_MODES?.split(",") ?? ["js", "native-sequential", "native-parallel"];
   const modes = [
     { name: "js", js: "1", jobs: "1", pipeline: "0" },
     { name: "native-sequential", js: "0", jobs: "1", pipeline: "0" },
     { name: "native-parallel", js: "0", jobs: "8", pipeline: "1" },
-  ].filter(mode => selected.includes(mode.name));
+  ].filter((mode) => selected.includes(mode.name));
   assert.ok(selected.length > 0 && new Set(selected).size === selected.length);
   assert.equal(modes.length, selected.length, "unknown host mode");
-  if (modes.some(mode => mode.js === "0")) {
+  if (modes.some((mode) => mode.js === "0")) {
     assert.ok(existsSync(join(root, "bin/gopurs-native")), "run npm run build:native first");
   }
   const workspace = createWorkspace();
@@ -232,30 +255,48 @@ test("batch missing-FFI annotations are canonical across compiler hosts", t => {
   const source = sourceDirectory + "/Missing.purs";
   mkdirSync(join(workspace, sourceDirectory), { recursive: true });
   writeFileSync(join(workspace, source), "module Missing where\nforeign import missing :: String -> String\n");
-  const frontend = run(findTypedCompiler(root, process.env.GOPURS_PURS),
-    ["compile", "--codegen", "corefn", source], workspace);
+  const frontend = run(
+    findTypedCompiler(root, process.env.GOPURS_PURS),
+    ["compile", "--codegen", "corefn", source],
+    workspace,
+  );
   assert.equal(frontend.status, 0, frontend.stdout + frontend.stderr);
-  const output = join(workspace, "output"), inputs = join(workspace, "tast");
+  const output = join(workspace, "output"),
+    inputs = join(workspace, "tast");
   cpSync(output, inputs, { recursive: true });
   const expected = {
-    binding: "_Gopurs_Missing_Missing", module: "Missing",
-    path: sourceDirectory + "/Missing.go", symbol: "missing",
+    binding: "_Gopurs_Missing_Missing",
+    module: "Missing",
+    path: sourceDirectory + "/Missing.go",
+    symbol: "missing",
   };
   const prefix = "//gopurs:missing-ffi-v1:";
-  const expectedLine = prefix + JSON.stringify(expected).replace(/[&<>\u2028\u2029]/gu,
-    char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+  const expectedLine =
+    prefix +
+    JSON.stringify(expected).replace(
+      /[&<>\u2028\u2029]/gu,
+      (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
+    );
   let reference;
   for (const mode of modes) {
     rmSync(output, { recursive: true, force: true });
     cpSync(inputs, output, { recursive: true });
     const result = run(launcher, [], workspace, {
-      ...environment, GOPURS_JS: mode.js, GOPURS_RUST: "0", GOPURS_DAEMON: "0", GOPURS_RESIDENT: "0",
-      GOPURS_JOBS: mode.jobs, GOPURS_PREPARE_JOBS: mode.jobs, GOPURS_PBO_JOBS: mode.jobs,
-      GOPURS_EMIT_JOBS: mode.jobs, GOPURS_PIPELINE: mode.pipeline,
+      ...environment,
+      GOPURS_JS: mode.js,
+      GOPURS_RUST: "0",
+      GOPURS_DAEMON: "0",
+      GOPURS_RESIDENT: "0",
+      GOPURS_JOBS: mode.jobs,
+      GOPURS_PREPARE_JOBS: mode.jobs,
+      GOPURS_PBO_JOBS: mode.jobs,
+      GOPURS_EMIT_JOBS: mode.jobs,
+      GOPURS_PIPELINE: mode.pipeline,
     });
     assert.equal(result.status, 0, `${mode.name}: ${result.stdout}${result.stderr}`);
     const lines = readFileSync(join(output, "purescript/Missing_ffi.go"), "utf8")
-      .split("\n").filter(line => line.startsWith(prefix));
+      .split("\n")
+      .filter((line) => line.startsWith(prefix));
     assert.deepEqual(lines, [expectedLine], mode.name);
     assert.deepEqual(JSON.parse(lines[0].slice(prefix.length)), expected, "metadata strings survive JSON encoding");
     const files = generatedFiles(output);

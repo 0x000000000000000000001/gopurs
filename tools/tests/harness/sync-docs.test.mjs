@@ -38,16 +38,28 @@ function fixture(t) {
   json("package.json", { version: "0.1.0-rc.14" });
   json("bootstrap-sources.json", sources);
   for (const [file, blocks] of Object.entries(names)) {
-    write(file, "# Guide\n\n" + blocks.map((name) => `<!-- gopurs:${name}:start -->\nstale\n<!-- gopurs:${name}:end -->\n`).join("\n") + "\n" + history);
+    write(
+      file,
+      "# Guide\n\n" +
+        blocks.map((name) => `<!-- gopurs:${name}:start -->\nstale\n<!-- gopurs:${name}:end -->\n`).join("\n") +
+        "\n" +
+        history,
+    );
   }
-  return { root, read, write, json, sources,
+  return {
+    root,
+    read,
+    write,
+    json,
+    sources,
     snapshot: () => Object.fromEntries(Object.keys(names).map((file) => [file, read(file)])),
     run: (...args) => spawnSync(process.execPath, [tool, "--root", root, ...args], { encoding: "utf8" }),
   };
 }
 
 test("default check is read-only and writing is idempotent", (t) => {
-  const f = fixture(t), before = f.snapshot();
+  const f = fixture(t),
+    before = f.snapshot();
   const stale = f.run();
   assert.equal(stale.status, 1);
   assert.match(stale.stderr, /out of date: README\.md/);
@@ -55,7 +67,8 @@ test("default check is read-only and writing is idempotent", (t) => {
   const updated = f.run("--write");
   assert.equal(updated.status, 0, updated.stderr);
   assert.equal(f.run("--check").status, 0);
-  const after = f.snapshot(), repeated = f.run("--write");
+  const after = f.snapshot(),
+    repeated = f.run("--write");
   assert.equal(repeated.status, 0, repeated.stderr);
   assert.match(repeated.stdout, /0 changed/);
   assert.deepEqual(f.snapshot(), after);
@@ -100,27 +113,46 @@ for (const [name, change] of [
   ["missing", (source) => source.replace("<!-- gopurs:identity:end -->", "")],
   ["duplicate", (source) => source + "<!-- gopurs:identity:start -->\n"],
   ["unknown", (source) => source + "<!-- gopurs:other:start -->\n<!-- gopurs:other:end -->\n"],
-  ["reversed", (source) => source.replace("identity:start", "identity:swap").replace("identity:end", "identity:start").replace("identity:swap", "identity:end")],
-]) test(`${name} markers fail before any document is written`, (t) => {
-  const f = fixture(t);
-  f.write("docs/publication-scope.md", change(f.read("docs/publication-scope.md")));
-  const before = f.snapshot(), result = f.run("--write");
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /docs\/publication-scope\.md: .*markers/);
-  assert.deepEqual(f.snapshot(), before);
-});
+  [
+    "reversed",
+    (source) =>
+      source
+        .replace("identity:start", "identity:swap")
+        .replace("identity:end", "identity:start")
+        .replace("identity:swap", "identity:end"),
+  ],
+])
+  test(`${name} markers fail before any document is written`, (t) => {
+    const f = fixture(t);
+    f.write("docs/publication-scope.md", change(f.read("docs/publication-scope.md")));
+    const before = f.snapshot(),
+      result = f.run("--write");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /docs\/publication-scope\.md: .*markers/);
+    assert.deepEqual(f.snapshot(), before);
+  });
 
 test("nested markers fail before writing", (t) => {
   const f = fixture(t);
-  f.write("README.md", ["<!-- gopurs:source-version:start -->", "<!-- gopurs:install:start -->", "<!-- gopurs:install:end -->", "<!-- gopurs:source-version:end -->"].join("\n"));
-  const before = f.snapshot(), result = f.run("--write");
+  f.write(
+    "README.md",
+    [
+      "<!-- gopurs:source-version:start -->",
+      "<!-- gopurs:install:start -->",
+      "<!-- gopurs:install:end -->",
+      "<!-- gopurs:source-version:end -->",
+    ].join("\n"),
+  );
+  const before = f.snapshot(),
+    result = f.run("--write");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /nested generated documentation markers/);
   assert.deepEqual(f.snapshot(), before);
 });
 
 test("invalid metadata and conflicting modes cannot modify documentation", (t) => {
-  const f = fixture(t), before = f.snapshot();
+  const f = fixture(t),
+    before = f.snapshot();
   assert.equal(f.run("--check", "--write").status, 1);
   f.json("package.json", { version: "latest" });
   assert.match(f.run("--write").stderr, /unsupported documentation version/);

@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SIMD_FILES = new Set(["simd_asm.go", "simd_generic.go"]);
+const SIMD_ALL_FILES = ["simd_asm.go", "simd_generic.go", "simd_arm64.s", "simd_amd64.s"];
 
 // Preferred lead order keeps foundational Value/primitive definitions near the
 // top of the assembled runtime.go while remaining fully deterministic for any
@@ -123,4 +124,19 @@ export function assembleRuntimeSource(runtimeDir) {
  */
 export function canonicalRuntimeSource() {
   return assembleRuntimeSource(fileURLToPath(new URL("../../runtime", import.meta.url)));
+}
+
+/**
+ * Write the assembled canonical runtime.go (and optionally SIMD companion files)
+ * into `targetDir` (creating it if needed).
+ */
+export function writeCanonicalRuntime(targetDir, { includeSimd = false } = {}) {
+  mkdirSync(targetDir, { recursive: true });
+  writeFileSync(join(targetDir, "runtime.go"), canonicalRuntimeSource());
+  if (includeSimd) {
+    const rtDir = fileURLToPath(new URL("../../runtime", import.meta.url));
+    for (const name of SIMD_ALL_FILES) {
+      copyFileSync(join(rtDir, name), join(targetDir, name));
+    }
+  }
 }

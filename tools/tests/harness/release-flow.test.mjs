@@ -125,7 +125,11 @@ test("Nix hang guard triggers only on Nix steps exceeding threshold and draft re
           name: "build and test (linux-amd64)",
           status: "in_progress",
           steps: [
-            { name: "Check the Nix packages and TAST application", status: "in_progress", started_at: "2026-12-05T11:25:00Z" },
+            {
+              name: "Check the Nix packages and TAST application",
+              status: "in_progress",
+              started_at: "2026-12-05T11:25:00Z",
+            },
           ],
         },
         {
@@ -133,7 +137,11 @@ test("Nix hang guard triggers only on Nix steps exceeding threshold and draft re
           name: "build and test (darwin-arm64)",
           status: "in_progress",
           steps: [
-            { name: "Run compiler, race, cache and fixture gates", status: "in_progress", started_at: "2026-12-05T10:00:00Z" },
+            {
+              name: "Run compiler, race, cache and fixture gates",
+              status: "in_progress",
+              started_at: "2026-12-05T10:00:00Z",
+            },
           ],
         },
       ],
@@ -150,7 +158,11 @@ test("Nix hang guard triggers only on Nix steps exceeding threshold and draft re
         name: "build and test (linux-amd64)",
         status: "in_progress",
         steps: [
-          { name: "Check the Nix packages and TAST application", status: "in_progress", started_at: "2026-12-05T11:15:00Z" },
+          {
+            name: "Check the Nix packages and TAST application",
+            status: "in_progress",
+            started_at: "2026-12-05T11:15:00Z",
+          },
         ],
       },
     ],

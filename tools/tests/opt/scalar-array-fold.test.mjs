@@ -1,72 +1,107 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { empty as emptyMap } from '../../../output/Data.Map/index.js';
-import { Just, Nothing } from '../../../output/Data.Maybe/index.js';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import * as Ref from '../../../output/Effect.Ref/index.js';
-import { emit } from '../../../output/Gopurs.ScalarArrayFold/index.js';
-import { StmtEmpty, flattenStmts } from '../../../output/Gopurs.ExprContext/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { printGoExpr } from '../../../output/Gopurs.Printer/index.js';
-import { TcoExpr } from '../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js';
-import * as C from '../../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
-import * as S from '../../../output/PureScript.Backend.Optimizer.Syntax/index.js';
-import { withReboxFields } from '../../harness/codegen-metadata.mjs';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { empty as emptyMap } from "../../../output/Data.Map/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import * as Ref from "../../../output/Effect.Ref/index.js";
+import { emit } from "../../../output/Gopurs.ScalarArrayFold/index.js";
+import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
+import { withReboxFields } from "../../harness/codegen-metadata.mjs";
+import { writeCanonicalRuntime } from "../../lib/runtime-source.mjs";
 const context = () => ({
-    metadata: withReboxFields({ pointerAdtPaths: emptyMap, pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap,
-        enumAdts: emptySet, enumCtors: emptySet, elidedCtors: emptySet, ctorTypes: emptyMap,
-        classDeclsFields: emptyMap, globalTypes: emptyMap, globalFunctions: emptyMap }),
-    codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
-    depth: 0, modNameStr: 'Probe', recVars: [], moduleFunctions: emptyMap, bound: emptyMap,
-    tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
-    mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
+  metadata: withReboxFields({
+    pointerAdtPaths: emptyMap,
+    pointerAdtNodes: emptySet,
+    pointerAdtLeaves: emptyMap,
+    enumAdts: emptySet,
+    enumCtors: emptySet,
+    elidedCtors: emptySet,
+    ctorTypes: emptyMap,
+    classDeclsFields: emptyMap,
+    globalTypes: emptyMap,
+    globalFunctions: emptyMap,
+  }),
+  codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+  depth: 0,
+  modNameStr: "Probe",
+  recVars: [],
+  moduleFunctions: emptyMap,
+  bound: emptyMap,
+  tcoIdent: Nothing.value,
+  loopCtx: [],
+  options: { isTail: false, inEffectBlock: false },
+  mbExpectedExprType: Nothing.value,
+  mbExpectedGoType: Nothing.value,
 });
 const ref = (module, name) => new TcoExpr(null, new S.Var(new C.Qualified(new Just(module), name)));
-const fold = ref('Data.Foldable', 'foldlArray');
-const add = ref('Data.Semiring', 'intAdd');
-const seed = ref('Probe', 'seed'), source = ref('Probe', 'source');
-test('scalar fold admits only saturated canonical callbacks and foldlArray', () => {
-    for (const [fn, args] of [
-        [ref('Other', 'foldlArray'), [add, seed, source]],
-        [fold, [ref('Other', 'intAdd'), seed, source]],
-        [fold, [ref('Probe', 'callback'), seed, source]],
-        [fold, [add, seed]], [fold, [add, seed, source, source]],
-    ]) assert.deepEqual(emit(() => assert.fail('translated rejected argument'))(context())(0)(fn)(args), Nothing.value);
+const fold = ref("Data.Foldable", "foldlArray");
+const add = ref("Data.Semiring", "intAdd");
+const seed = ref("Probe", "seed"),
+  source = ref("Probe", "source");
+test("scalar fold admits only saturated canonical callbacks and foldlArray", () => {
+  for (const [fn, args] of [
+    [ref("Other", "foldlArray"), [add, seed, source]],
+    [fold, [ref("Other", "intAdd"), seed, source]],
+    [fold, [ref("Probe", "callback"), seed, source]],
+    [fold, [add, seed]],
+    [fold, [add, seed, source, source]],
+  ])
+    assert.deepEqual(emit(() => assert.fail("translated rejected argument"))(context())(0)(fn)(args), Nothing.value);
 });
-test('scalar fold retains argument order, empty seeds, Int wrap and string append semantics', t => {
-    const functions = [];
-    for (const strings of [false, true]) for (const boxed of [false, true]) {
-        const scalar = strings ? Go.TypeString.value : Go.TypeInt64.value;
-        const callback = strings ? ref('Data.Semigroup', 'concatString') : add;
-        const args = [callback, seed, source];
-        const types = [Go.TypeValue.value, Go.TypeValue.value, boxed ? Go.TypeValue.value : new Go.TypeNativeArray(scalar)];
-        const translation = _ctx => nextId => arg => {
-            const i = args.indexOf(arg);
-            if (i === 2) assert.deepEqual(_ctx.mbExpectedGoType, new Just(Go.TypeValue.value));
-            return { stmts: StmtEmpty.value, expr: Go.rawGo(['callback()', 'initial()', 'input()'][i]), exprType: types[i], nextId };
+test("scalar fold retains argument order, empty seeds, Int wrap and string append semantics", (t) => {
+  const functions = [];
+  for (const strings of [false, true])
+    for (const boxed of [false, true]) {
+      const scalar = strings ? Go.TypeString.value : Go.TypeInt64.value;
+      const callback = strings ? ref("Data.Semigroup", "concatString") : add;
+      const args = [callback, seed, source];
+      const types = [
+        Go.TypeValue.value,
+        Go.TypeValue.value,
+        boxed ? Go.TypeValue.value : new Go.TypeNativeArray(scalar),
+      ];
+      const translation = (_ctx) => (nextId) => (arg) => {
+        const i = args.indexOf(arg);
+        if (i === 2) assert.deepEqual(_ctx.mbExpectedGoType, new Just(Go.TypeValue.value));
+        return {
+          stmts: StmtEmpty.value,
+          expr: Go.rawGo(["callback()", "initial()", "input()"][i]),
+          exprType: types[i],
+          nextId,
         };
-        const result = emit(translation)(context())(0)(fold)(args).value0;
-        const body = [...flattenStmts(result.stmts), new Go.GoReturn(result.expr)].map(printGoExpr).join('\n');
-        assert.doesNotMatch(body, /Apply2|make\(\[\]int64/);
-        functions.push(`func ${strings ? 'concat' : 'sum'}${boxed ? 'Boxed' : 'Native'}(initial func() r.Value, input func() ${Go.goTypeToStr(types[2])}) ${Go.goTypeToStr(scalar)} {\n${body}\n}`);
+      };
+      const result = emit(translation)(context())(0)(fold)(args).value0;
+      const body = [...flattenStmts(result.stmts), new Go.GoReturn(result.expr)].map(printGoExpr).join("\n");
+      assert.doesNotMatch(body, /Apply2|make\(\[\]int64/);
+      functions.push(
+        `func ${strings ? "concat" : "sum"}${boxed ? "Boxed" : "Native"}(initial func() r.Value, input func() ${Go.goTypeToStr(types[2])}) ${Go.goTypeToStr(scalar)} {\n${body}\n}`,
+      );
     }
-    const dir = mkdtempSync(join(tmpdir(), 'gopurs-scalar-fold-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    mkdirSync(join(dir, 'gopurs_runtime'));
-    writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    for (const file of ['runtime.go', 'simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s']) {
-        writeFileSync(join(dir, 'gopurs_runtime', file), readFileSync(new URL(`../../runtime/${file}`, import.meta.url)));
-    }
-    writeFileSync(join(dir, 'fold.go'), `package fold
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-scalar-fold-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "gopurs_runtime"));
+  writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeCanonicalRuntime(join(dir, "gopurs_runtime"), { includeSimd: true });
+  writeFileSync(
+    join(dir, "fold.go"),
+    `package fold
 import (r "gopurs/output/gopurs_runtime"; "gopurs/output/gopurs_runtime")
 var trace []int
 func callback() r.Value { trace=append(trace,0);return r.Value{} }
-${functions.join('\n')}`);
-    writeFileSync(join(dir, 'fold_test.go'), `package fold
+${functions.join("\n")}`,
+  );
+  writeFileSync(
+    join(dir, "fold_test.go"),
+    `package fold
 import ("testing"; "reflect"; "math/big"; "math/rand"; r "gopurs/output/gopurs_runtime")
 func TestFold(t *testing.T) {
  for _,xs:=range [][]int64{nil,{1,2,3},{2147483647,1},{-2147483648,-1}} {
@@ -108,8 +143,13 @@ func TestAssociativeIntegerSum(t *testing.T) {
  }
  t.Logf("%d generated Go / independent BigInt comparisons",count)
 }
-`);
-    const run = spawnSync('go', ['test', '-v', '-count=1', './...'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GOWORK: 'off' } });
-    assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.match(run.stdout, /1840 generated Go \/ independent BigInt comparisons/);
+`,
+  );
+  const run = spawnSync("go", ["test", "-v", "-count=1", "./..."], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, GOWORK: "off" },
+  });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /1840 generated Go \/ independent BigInt comparisons/);
 });

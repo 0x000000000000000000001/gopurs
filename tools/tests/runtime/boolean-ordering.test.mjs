@@ -10,17 +10,23 @@ import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { goModule, runGo, writeGoFile } from "../../lib/go.mjs";
 
-test("boolean ordering handles native and boxed operands with eager single evaluation", t => {
+test("boolean ordering handles native and boxed operands with eager single evaluation", (t) => {
   const state = Ref.new({ reboxPairs: emptySet })();
   const operators = [
-    [S.OpEq.value, "=="], [S.OpNotEq.value, "!="],
-    [S.OpLt.value, "<"], [S.OpLte.value, "<="],
-    [S.OpGt.value, ">"], [S.OpGte.value, ">="],
+    [S.OpEq.value, "=="],
+    [S.OpNotEq.value, "!="],
+    [S.OpLt.value, "<"],
+    [S.OpLte.value, "<="],
+    [S.OpGt.value, ">"],
+    [S.OpGte.value, ">="],
   ];
   const operand = (name, value, boxed) => {
     const call = new Go.GoCall(new Go.GoVar(name), [new Go.GoVar(value)]);
     return boxed
-      ? { expr: new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Bool"), [call]), exprType: Go.TypeValue.value }
+      ? {
+          expr: new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Bool"), [call]),
+          exprType: Go.TypeValue.value,
+        }
       : { expr: call, exprType: Go.TypeBool.value };
   };
   const declarations = [];
@@ -42,7 +48,10 @@ test("boolean ordering handles native and boxed operands with eager single evalu
     }
   }
   const directory = goModule(t, "gopurs-boolean-ordering-", { runtime: runtimeGoCode });
-  writeGoFile(directory, "main.go", `package main
+  writeGoFile(
+    directory,
+    "main.go",
+    `package main
 import (
   "fmt"
   "gopurs/output/gopurs_runtime"
@@ -59,6 +68,7 @@ func main() {
   }
   fmt.Print("96 cases passed")
 }
-`);
+`,
+  );
   assert.equal(runGo(directory, ["run", "."]).stdout, "96 cases passed");
 });

@@ -1,35 +1,38 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import * as Ref from '../../../output/Effect.Ref/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { unboxGoExpr } from '../../../output/Gopurs.GoConversions/index.js';
-import { printGoExpr } from '../../../output/Gopurs.Printer/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import * as Ref from "../../../output/Effect.Ref/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { unboxGoExpr } from "../../../output/Gopurs.GoConversions/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 
-test('Value arrays reuse immutable storage while other element representations are converted', t => {
-    const state = Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
-    const unbox = expression => from => to => printGoExpr(unboxGoExpr(state)('Probe')(expression)(from)(to));
-    const values = new Go.TypeNativeArray(Go.TypeValue.value);
-    const ints = new Go.TypeNativeArray(Go.TypeInt64.value);
-    const strings = new Go.TypeNativeArray(Go.TypeString.value);
-    const sharedNode = unboxGoExpr(state)('Probe')
-        (new Go.GoCall(new Go.GoVar('readSource'), [new Go.GoVar('source')]))(Go.TypeValue.value)(values);
-    const shared = printGoExpr(sharedNode);
-    const indexed = printGoExpr(new Go.GoIndex(sharedNode, new Go.GoInt(0)));
-    const intConversion = unbox(new Go.GoVar('source'))(Go.TypeValue.value)(ints);
-    const stringConversion = unbox(new Go.GoVar('source'))(Go.TypeValue.value)(strings);
-    const nativeConversion = unbox(new Go.GoVar('source'))(ints)(values);
-    const directory = mkdtempSync(join(tmpdir(), 'gopurs-value-array-unboxing-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    mkdirSync(join(directory, 'gopurs_runtime'));
-    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
-    writeFileSync(join(directory, 'main.go'), `package main
+test("Value arrays reuse immutable storage while other element representations are converted", (t) => {
+  const state = Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })();
+  const unbox = (expression) => (from) => (to) => printGoExpr(unboxGoExpr(state)("Probe")(expression)(from)(to));
+  const values = new Go.TypeNativeArray(Go.TypeValue.value);
+  const ints = new Go.TypeNativeArray(Go.TypeInt64.value);
+  const strings = new Go.TypeNativeArray(Go.TypeString.value);
+  const sharedNode = unboxGoExpr(state)("Probe")(new Go.GoCall(new Go.GoVar("readSource"), [new Go.GoVar("source")]))(
+    Go.TypeValue.value,
+  )(values);
+  const shared = printGoExpr(sharedNode);
+  const indexed = printGoExpr(new Go.GoIndex(sharedNode, new Go.GoInt(0)));
+  const intConversion = unbox(new Go.GoVar("source"))(Go.TypeValue.value)(ints);
+  const stringConversion = unbox(new Go.GoVar("source"))(Go.TypeValue.value)(strings);
+  const nativeConversion = unbox(new Go.GoVar("source"))(ints)(values);
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-value-array-unboxing-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
+  writeFileSync(
+    join(directory, "main.go"),
+    `package main
 import ("fmt"; "testing"; "gopurs/output/gopurs_runtime")
 var reads int
 var sink []gopurs_runtime.Value
@@ -77,13 +80,16 @@ func main() {
     }
     fmt.Println("source evaluated once; immutable storage shared; typed conversions preserved")
 }
-`);
-    const result = spawnSync('go', ['run', '.'], {
-        cwd: directory, encoding: 'utf8', timeout: 30_000,
-        env: { ...process.env, GOWORK: 'off' },
-    });
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /size=16 allocations=0\nsize=32768 allocations=0/);
-    assert.match(result.stdout, /typed conversions preserved/);
+`,
+  );
+  const result = spawnSync("go", ["run", "."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, GOWORK: "off" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /size=16 allocations=0\nsize=32768 allocations=0/);
+  assert.match(result.stdout, /typed conversions preserved/);
 });

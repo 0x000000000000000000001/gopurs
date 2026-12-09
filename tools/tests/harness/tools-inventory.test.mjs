@@ -8,8 +8,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 function scriptsIn(directory) {
   return readdirSync(join(root, directory), { withFileTypes: true })
-    .filter(entry => entry.isFile() && entry.name.endsWith(".mjs") && !entry.name.endsWith(".test.mjs"))
-    .map(entry => join(directory, entry.name));
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs") && !entry.name.endsWith(".test.mjs"))
+    .map((entry) => join(directory, entry.name));
 }
 
 test("every managed non-test tool is named in tools/README.md", () => {
@@ -22,6 +22,6 @@ test("every managed non-test tool is named in tools/README.md", () => {
     ...scriptsIn("ci"),
   ].sort();
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  const missing = scripts.filter(script => !readme.includes(script));
+  const missing = scripts.filter((script) => !readme.includes(script));
   assert.deepEqual(missing, [], `Missing tools/README.md entries:\n${missing.join("\n")}`);
 });

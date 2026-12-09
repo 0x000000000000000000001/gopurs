@@ -1,13 +1,13 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { canonicalRuntimeSource } from '../../lib/runtime-source.mjs';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
-const runtimeDir = new URL('../../../runtime/', import.meta.url);
-const simdFiles = ['simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s'];
+const runtimeDir = new URL("../../../runtime/", import.meta.url);
+const simdFiles = ["simd_asm.go", "simd_generic.go", "simd_arm64.s", "simd_amd64.s"];
 
 const kernelTestSource = `package gopurs_runtime
 
@@ -453,59 +453,58 @@ func TestWave6NumericSimdKernels(t *testing.T) {
 }
 `;
 
-test('SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar oracles, pass vet/race and cross-compile everywhere', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'gopurs-simd-kernels-'));
+test("SIMD (arm64/amd64 Go 1.27+) and generic fallback kernels match scalar oracles, pass vet/race and cross-compile everywhere", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-simd-kernels-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, 'gopurs_runtime'));
-  writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  writeFileSync(join(dir, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
+  mkdirSync(join(dir, "gopurs_runtime"));
+  writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(dir, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
   for (const name of simdFiles) {
-    copyFileSync(new URL(name, runtimeDir), join(dir, 'gopurs_runtime', name));
+    copyFileSync(new URL(name, runtimeDir), join(dir, "gopurs_runtime", name));
   }
-  writeFileSync(join(dir, 'gopurs_runtime/kernels_test.go'), kernelTestSource);
+  writeFileSync(join(dir, "gopurs_runtime/kernels_test.go"), kernelTestSource);
 
   const canRunAmd64Rosetta =
-    process.platform === 'darwin' &&
-    process.arch === 'arm64' &&
-    existsSync('/Library/Apple/usr/libexec/oah/libRosettaRuntime');
+    process.platform === "darwin" &&
+    process.arch === "arm64" &&
+    existsSync("/Library/Apple/usr/libexec/oah/libRosettaRuntime");
   for (const [label, args, envExtra] of [
-    ['go vet', ['vet', './gopurs_runtime'], {}],
-    ['go vet (linux/amd64)', ['vet', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'amd64' }],
-    ['go vet (linux/arm64)', ['vet', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'arm64' }],
-    ['go test -race (native)', ['test', '-race', '-count=1', './gopurs_runtime'], {}],
+    ["go vet", ["vet", "./gopurs_runtime"], {}],
+    ["go vet (linux/amd64)", ["vet", "./gopurs_runtime"], { GOOS: "linux", GOARCH: "amd64" }],
+    ["go vet (linux/arm64)", ["vet", "./gopurs_runtime"], { GOOS: "linux", GOARCH: "arm64" }],
+    ["go test -race (native)", ["test", "-race", "-count=1", "./gopurs_runtime"], {}],
     ...(canRunAmd64Rosetta
-      ? [['go test (amd64 via Rosetta)', ['test', '-count=1', './gopurs_runtime'], { GOARCH: 'amd64' }]]
+      ? [["go test (amd64 via Rosetta)", ["test", "-count=1", "./gopurs_runtime"], { GOARCH: "amd64" }]]
       : []),
-    ['cross linux/arm64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'arm64' }],
-    ['cross linux/amd64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'amd64' }],
-    ['cross linux/riscv64', ['build', './gopurs_runtime'], { GOOS: 'linux', GOARCH: 'riscv64' }],
-    ['cross js/wasm', ['build', './gopurs_runtime'], { GOOS: 'js', GOARCH: 'wasm' }],
+    ["cross linux/arm64", ["build", "./gopurs_runtime"], { GOOS: "linux", GOARCH: "arm64" }],
+    ["cross linux/amd64", ["build", "./gopurs_runtime"], { GOOS: "linux", GOARCH: "amd64" }],
+    ["cross linux/riscv64", ["build", "./gopurs_runtime"], { GOOS: "linux", GOARCH: "riscv64" }],
+    ["cross js/wasm", ["build", "./gopurs_runtime"], { GOOS: "js", GOARCH: "wasm" }],
   ]) {
-    const res = spawnSync('go', args, {
+    const res = spawnSync("go", args, {
       cwd: dir,
-      encoding: 'utf8',
+      encoding: "utf8",
       timeout: 60000,
-      env: { ...process.env, GOWORK: 'off', ...envExtra },
+      env: { ...process.env, GOWORK: "off", ...envExtra },
     });
     assert.equal(res.status, 0, `${label}:\n${res.stdout}\n${res.stderr}`);
   }
 
   // Also test the pure-Go fallback (simd_generic.go) directly as Go <= 1.26 / non-SIMD targets do.
-  const genericDir = mkdtempSync(join(tmpdir(), 'gopurs-simd-generic-'));
+  const genericDir = mkdtempSync(join(tmpdir(), "gopurs-simd-generic-"));
   t.after(() => rmSync(genericDir, { recursive: true, force: true }));
-  mkdirSync(join(genericDir, 'gopurs_runtime'));
-  writeFileSync(join(genericDir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  writeFileSync(join(genericDir, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
-  const genericSrc = readFileSync(new URL('simd_generic.go', runtimeDir), 'utf8')
-    .replace(/^\/\/go:build .*$/m, '');
-  writeFileSync(join(genericDir, 'gopurs_runtime/simd_generic.go'), genericSrc);
-  writeFileSync(join(genericDir, 'gopurs_runtime/kernels_test.go'), kernelTestSource);
+  mkdirSync(join(genericDir, "gopurs_runtime"));
+  writeFileSync(join(genericDir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(genericDir, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  const genericSrc = readFileSync(new URL("simd_generic.go", runtimeDir), "utf8").replace(/^\/\/go:build .*$/m, "");
+  writeFileSync(join(genericDir, "gopurs_runtime/simd_generic.go"), genericSrc);
+  writeFileSync(join(genericDir, "gopurs_runtime/kernels_test.go"), kernelTestSource);
 
-  const genericRes = spawnSync('go', ['test', '-race', '-count=1', './gopurs_runtime'], {
+  const genericRes = spawnSync("go", ["test", "-race", "-count=1", "./gopurs_runtime"], {
     cwd: genericDir,
-    encoding: 'utf8',
+    encoding: "utf8",
     timeout: 60000,
-    env: { ...process.env, GOWORK: 'off' },
+    env: { ...process.env, GOWORK: "off" },
   });
   assert.equal(genericRes.status, 0, `pure-Go fallback:\n${genericRes.stdout}\n${genericRes.stderr}`);
 });

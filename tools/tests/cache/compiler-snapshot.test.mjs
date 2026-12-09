@@ -8,13 +8,19 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const env = { ...process.env, GOWORK: "off" };
 delete env.GOPURS_COMPILER_SNAPSHOT;
-const run = (command, args, cwd, extra = {}) => execFileSync(command, args, { cwd, env: { ...env, ...extra },
-  encoding: "utf8", timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
+const run = (command, args, cwd, extra = {}) =>
+  execFileSync(command, args, {
+    cwd,
+    env: { ...env, ...extra },
+    encoding: "utf8",
+    timeout: 120000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
 
-test("JS cache helper identity changes with each multi-package overlay source", t => {
+test("JS cache helper identity changes with each multi-package overlay source", (t) => {
   const workspace = realpathSync(mkdtempSync(join(tmpdir(), "gopurs-snapshot-overlay-")));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   mkdirSync(join(workspace, "tools"));
@@ -23,7 +29,15 @@ test("JS cache helper identity changes with each multi-package overlay source", 
   const helper = () => run(process.execPath, [join(workspace, "tools/build-cache.mjs"), "--helper"], workspace).trim();
   let previous = helper();
   assert.equal(helper(), previous, "unchanged helper should be reused");
-  for (const file of ["build-cache/profiles.go", "build-cache/inputpack.go", "build-cache/overlay_sections.go", "build-cache/capsules.go", "c1c/partition.go", "c1c/literals.go", "c1c/missing_ffi.go"]) {
+  for (const file of [
+    "build-cache/profiles.go",
+    "build-cache/inputpack.go",
+    "build-cache/overlay_sections.go",
+    "build-cache/capsules.go",
+    "c1c/partition.go",
+    "c1c/literals.go",
+    "c1c/missing_ffi.go",
+  ]) {
     const path = join(workspace, "tools", file);
     writeFileSync(path, readFileSync(path, "utf8") + "\n// changed source for compiler snapshot regression\n");
     const current = helper();
@@ -33,7 +47,7 @@ test("JS cache helper identity changes with each multi-package overlay source", 
   }
 });
 
-test("JS executes and identifies the captured bundle even if installation changes after load", t => {
+test("JS executes and identifies the captured bundle even if installation changes after load", (t) => {
   const workspace = realpathSync(mkdtempSync(join(tmpdir(), "gopurs-snapshot-js-")));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   mkdirSync(join(workspace, "bin"));
@@ -56,22 +70,30 @@ withSnapshot(() => {
   release();
 })();
 `;
-  const old = snapshot + harness, next = old.replace("const marker = 'old'", "const marker = 'new'");
+  const old = snapshot + harness,
+    next = old.replace("const marker = 'old'", "const marker = 'new'");
   writeFileSync(join(workspace, "bin/gopurs.js"), old);
   writeFileSync(join(workspace, "bin/next.js"), next);
-  const result = JSON.parse(run(process.execPath, [join(workspace, "bin/gopurs.js")], workspace, { REPLACEMENT: join(workspace, "bin/next.js") }));
+  const result = JSON.parse(
+    run(process.execPath, [join(workspace, "bin/gopurs.js")], workspace, {
+      REPLACEMENT: join(workspace, "bin/next.js"),
+    }),
+  );
   assert.equal(result.marker, "new", "must re-execute the captured code, not use its old in-memory closure");
   assert.equal(result.resources.compiler, hash(next));
-  for (const name of ["ffi-runner.mjs", "ffi_gen.wasm", "wasm_exec.js"]) assert.equal(result.resources[name], hash(readFileSync(join(root, "tools", name))));
+  for (const name of ["ffi-runner.mjs", "ffi_gen.wasm", "wasm_exec.js"])
+    assert.equal(result.resources[name], hash(readFileSync(join(root, "tools", name))));
   assert.ok(!existsSync(result.root), "snapshot lifecycle releases its resources");
 });
 
-test("native re-exec identifies the binary actually executed after installation replacement", t => {
+test("native re-exec identifies the binary actually executed after installation replacement", (t) => {
   const workspace = realpathSync(mkdtempSync(join(tmpdir(), "gopurs-snapshot-go-")));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   writeFileSync(join(workspace, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   run(process.execPath, [join(root, "tools/build/prepare-native-output.mjs"), workspace], root);
-  writeFileSync(join(workspace, "main.go"), `package main
+  writeFileSync(
+    join(workspace, "main.go"),
+    `package main
 import ("crypto/sha256"; "encoding/hex"; "encoding/json"; "fmt"; "os"; "runtime/pprof"; "gopurs/output/gopurs_build_cache")
 var marker = "old"
 func main() {
@@ -92,8 +114,10 @@ func main() {
   gopurs_build_cache.ReleaseCompilerSnapshot()
   fmt.Println(string(result))
 }
-`);
-  const binary = join(workspace, "compiler"), next = join(workspace, "next");
+`,
+  );
+  const binary = join(workspace, "compiler"),
+    next = join(workspace, "next");
   run("go", ["build", "-o", binary, "."], workspace);
   run("go", ["build", "-ldflags=-X main.marker=new", "-o", next, "."], workspace);
   const expected = hash(readFileSync(next));
@@ -103,7 +127,8 @@ func main() {
   assert.ok(!existsSync(result.root));
   const image = readFileSync(binary);
   for (let i = 0; i < 12; i++) {
-    const profiled = join(workspace, "profiled-" + i), replacement = profiled + "-next";
+    const profiled = join(workspace, "profiled-" + i),
+      replacement = profiled + "-next";
     writeFileSync(profiled, image, { mode: 0o755 });
     writeFileSync(replacement, image, { mode: 0o755 });
     const result = JSON.parse(run(profiled, [], workspace, { REPLACEMENT: replacement, PPROF: "1" }));

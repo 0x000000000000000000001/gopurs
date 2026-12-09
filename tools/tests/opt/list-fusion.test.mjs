@@ -43,32 +43,53 @@ const sum = (values, seed) => values.reduce((acc, value) => int32(acc + value), 
 const fingerprint = (values, seed) => values.reduce((acc, value) => int32(acc * 31n + value), BigInt(seed));
 const range = (lower, upper) =>
   Array.from({ length: Math.max(0, upper - lower + 1) }, (_, index) => BigInt(lower + index));
-const expected = cases.map(([lower, upper, seed]) => {
-  const source = range(lower, upper);
-  const even = source.filter((value) => value % 2n === 0n).reverse();
-  const fromOne = range(1, upper).filter((value) => value % 2n === 0n).reverse();
-  const odd = range(-8, upper).filter((value) => value % 2n !== 0n).reverse();
-  const third = range(-5, upper).filter((value) => value % 3n === 0n).reverse();
-  const residue = range(1, upper).filter((value) => value % 5n === 3n).reverse();
-  const mapped = even.map((value) => int32(int32(value * value) - int32(3n * value) + 2n));
-  return [
-    sum(fromOne, seed),
-    sum(odd, seed),
-    sum(third, seed),
-    sum(mapped, seed),
-    fingerprint(fromOne, seed),
-    sum(even, seed),
-    fingerprint(source, 0),
-    fingerprint(even, 0),
-    sum(source, 0),
-    int32(sum(fromOne, seed) + sum(odd, -17)),
-    sum(residue, seed),
-    sum(residue, seed),
-  ].map(Number);
-}).concat(nearMaxCases.map(([upper, seed]) => [
-  Number(sum(range(2147483631, upper).filter((value) => value % 5n === 3n), seed)),
-]));
-const parseResults = (stdout) => stdout.trim().split("\n").map((line) => JSON.parse(line));
+const expected = cases
+  .map(([lower, upper, seed]) => {
+    const source = range(lower, upper);
+    const even = source.filter((value) => value % 2n === 0n).reverse();
+    const fromOne = range(1, upper)
+      .filter((value) => value % 2n === 0n)
+      .reverse();
+    const odd = range(-8, upper)
+      .filter((value) => value % 2n !== 0n)
+      .reverse();
+    const third = range(-5, upper)
+      .filter((value) => value % 3n === 0n)
+      .reverse();
+    const residue = range(1, upper)
+      .filter((value) => value % 5n === 3n)
+      .reverse();
+    const mapped = even.map((value) => int32(int32(value * value) - int32(3n * value) + 2n));
+    return [
+      sum(fromOne, seed),
+      sum(odd, seed),
+      sum(third, seed),
+      sum(mapped, seed),
+      fingerprint(fromOne, seed),
+      sum(even, seed),
+      fingerprint(source, 0),
+      fingerprint(even, 0),
+      sum(source, 0),
+      int32(sum(fromOne, seed) + sum(odd, -17)),
+      sum(residue, seed),
+      sum(residue, seed),
+    ].map(Number);
+  })
+  .concat(
+    nearMaxCases.map(([upper, seed]) => [
+      Number(
+        sum(
+          range(2147483631, upper).filter((value) => value % 5n === 3n),
+          seed,
+        ),
+      ),
+    ]),
+  );
+const parseResults = (stdout) =>
+  stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
 
 const allocationProbe = (mainPkg) => `package listfusionprobe
 
@@ -162,7 +183,13 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
   const packages = corePackages(root);
   for (const [index, mode] of modes.entries()) {
     await t.test(mode.name, () => {
-      const { directory } = prepareFixture(root, workspace, join(root, "tools/fixtures/list-fusion.purs"), index, packages);
+      const { directory } = prepareFixture(
+        root,
+        workspace,
+        join(root, "tools/fixtures/list-fusion.purs"),
+        index,
+        packages,
+      );
       let sequence = 0;
       const run = (label, command, args, cwd = directory) => {
         console.log(`${mode.name}: ${label}`);
@@ -173,7 +200,10 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
           timeout: 120000,
           maxBuffer: 16 * 1024 * 1024,
         });
-        writeFileSync(join(directory, "logs", `${sequence++}-${label}.log`), (result.stdout ?? "") + (result.stderr ?? ""));
+        writeFileSync(
+          join(directory, "logs", `${sequence++}-${label}.log`),
+          (result.stdout ?? "") + (result.stderr ?? ""),
+        );
         assert.ifError(result.error);
         assert.equal(result.status, 0, `${label}\n${result.stdout}\n${result.stderr}`);
         return result.stdout;
@@ -214,8 +244,11 @@ test("list producer/filter/fold fusion preserves order, Int32 sums and shared va
           writeFileSync(join(directory, "logs/release-congruence.go"), admitted.join("\n"));
         }
         const generated = run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output"));
-        assert.deepEqual(parseResults(generated), expected,
-          `${profile}: ${cases.length} ranges with twelve observations and ${nearMaxCases.length} ranges near MaxInt32`);
+        assert.deepEqual(
+          parseResults(generated),
+          expected,
+          `${profile}: ${cases.length} ranges with twelve observations and ${nearMaxCases.length} ranges near MaxInt32`,
+        );
         if (profile === "release") {
           const output = join(directory, "output");
           mkdirSync(join(output, "list-fusion-probe"));

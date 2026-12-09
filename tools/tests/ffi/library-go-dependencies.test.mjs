@@ -18,18 +18,27 @@ function fixture(t) {
   };
   const seed = () => {
     mkdirSync(output);
-    writeFileSync(join(output, "go.mod"), "// Application settings\nmodule example.test/application\n\ngo 1.22\n\nrequire example.test/kept v1.2.3\nreplace example.test/kept => ../local\nexclude example.test/excluded v1.0.0\n");
+    writeFileSync(
+      join(output, "go.mod"),
+      "// Application settings\nmodule example.test/application\n\ngo 1.22\n\nrequire example.test/kept v1.2.3\nreplace example.test/kept => ../local\nexclude example.test/excluded v1.0.0\n",
+    );
     writeFileSync(join(output, "go.sum"), "existing checksums\n");
   };
-  const manifests = () => ["go.mod", "go.sum"].map(name => existsSync(join(output, name)) ? readFileSync(join(output, name), "utf8") : null);
+  const manifests = () =>
+    ["go.mod", "go.sum"].map((name) =>
+      existsSync(join(output, name)) ? readFileSync(join(output, name), "utf8") : null,
+    );
   const calls = [];
   // Use the real Go parser/editor offline, but simulate registry resolution
   // and downloads. This verifies merge/preservation without a network oracle.
   const runGo = (args, options) => {
     calls.push(args);
-    const execute = args => execFileSync("go", args, {
-      ...options, encoding: "utf8", env: { ...options.env, GOPROXY: "off", GOSUMDB: "off" },
-    });
+    const execute = (args) =>
+      execFileSync("go", args, {
+        ...options,
+        encoding: "utf8",
+        env: { ...options.env, GOPROXY: "off", GOSUMDB: "off" },
+      });
     if (args[0] === "get") {
       for (const dependency of args.slice(1)) execute(["mod", "edit", `-require=${dependency}`]);
       return "";
@@ -43,28 +52,46 @@ function fixture(t) {
   return { output, root, port, seed, manifests, calls, runGo };
 }
 
-test("no declared dependencies performs no writes or Go calls", t => {
+test("no declared dependencies performs no writes or Go calls", (t) => {
   const f = fixture(t);
-  assert.deepEqual(prepareLibraryGoDependencies(f.output, [f.root], { runGo: () => assert.fail("unexpected Go invocation") }), []);
+  assert.deepEqual(
+    prepareLibraryGoDependencies(f.output, [f.root], { runGo: () => assert.fail("unexpected Go invocation") }),
+    [],
+  );
   assert.equal(existsSync(f.output), false);
 });
 
-test("exact manifests merge while preserving application settings and checksums", t => {
+test("exact manifests merge while preserving application settings and checksums", (t) => {
   const f = fixture(t);
   f.seed();
   const a = f.port("a", { "example.test/shared": "v1.0.0" });
   const b = f.port("b", { "example.test/shared": "v1.0.0", "example.test/extra": "v2.0.0+incompatible" });
-  assert.deepEqual(prepareLibraryGoDependencies(f.output, [a, b], { runGo: f.runGo }), ["example.test/extra@v2.0.0+incompatible", "example.test/shared@v1.0.0"]);
+  assert.deepEqual(prepareLibraryGoDependencies(f.output, [a, b], { runGo: f.runGo }), [
+    "example.test/extra@v2.0.0+incompatible",
+    "example.test/shared@v1.0.0",
+  ]);
   const [mod, sum] = f.manifests();
-  for (const text of ["// Application settings", "module example.test/application", "go 1.22", "example.test/kept v1.2.3", "replace example.test/kept => ../local", "exclude example.test/excluded v1.0.0"]) assert.ok(mod.includes(text), text);
+  for (const text of [
+    "// Application settings",
+    "module example.test/application",
+    "go 1.22",
+    "example.test/kept v1.2.3",
+    "replace example.test/kept => ../local",
+    "exclude example.test/excluded v1.0.0",
+  ])
+    assert.ok(mod.includes(text), text);
   assert.equal(sum, "existing checksums\ndownloaded checksums\n");
-  const gets = f.calls.filter(args => args[0] === "get");
+  const gets = f.calls.filter((args) => args[0] === "get");
   assert.deepEqual(gets, [["get", "example.test/extra@v2.0.0+incompatible", "example.test/shared@v1.0.0"]]);
   prepareLibraryGoDependencies(f.output, [a, b], { runGo: f.runGo });
-  assert.equal(f.calls.filter(args => args[0] === "get").length, 1, "matching versions do not trigger another resolution");
+  assert.equal(
+    f.calls.filter((args) => args[0] === "get").length,
+    1,
+    "matching versions do not trigger another resolution",
+  );
 });
 
-test("conflicting ports and application pins fail before resolution", t => {
+test("conflicting ports and application pins fail before resolution", (t) => {
   const f = fixture(t);
   f.seed();
   const original = f.manifests();
@@ -74,10 +101,10 @@ test("conflicting ports and application pins fail before resolution", t => {
   assert.equal(f.calls.length, 0);
   assert.throws(() => prepareLibraryGoDependencies(f.output, [a], { runGo: f.runGo }), /application pins v1.2.3/);
   assert.deepEqual(f.manifests(), original);
-  assert.ok(f.calls.every(args => args[0] !== "get"));
+  assert.ok(f.calls.every((args) => args[0] !== "get"));
 });
 
-test("transitive upgrades roll back both manifests", t => {
+test("transitive upgrades roll back both manifests", (t) => {
   const f = fixture(t);
   f.seed();
   const original = f.manifests();
@@ -94,7 +121,7 @@ test("transitive upgrades roll back both manifests", t => {
   assert.deepEqual(f.manifests(), original);
 });
 
-test("download failure restores existing files and removes newly created files", t => {
+test("download failure restores existing files and removes newly created files", (t) => {
   const f = fixture(t);
   const a = f.port("a", { "example.test/added": "v1.0.0" });
   const runGo = (args, options) => {
@@ -110,7 +137,7 @@ test("download failure restores existing files and removes newly created files",
   assert.deepEqual(f.manifests(), original);
 });
 
-test("unversioned, latest and malformed manifests are rejected", t => {
+test("unversioned, latest and malformed manifests are rejected", (t) => {
   const f = fixture(t);
   for (const [index, version] of ["latest", "main", "v1", "v1.2.3 && command"].entries()) {
     const port = f.port(`invalid-${index}`, { "example.test/module": version });

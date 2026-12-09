@@ -15,21 +15,31 @@ const modes = [
   { name: "native-parallel", GOPURS_JS: "0" },
 ].filter((mode) => !process.env.GOPURS_TEST_MODES || process.env.GOPURS_TEST_MODES.split(",").includes(mode.name));
 const cases = [
-  [1, 9, 0, 2], [9, 1, 17, 2], [-4, 4, 0, 3], [4, -4, -17, -3],
-  [3, 3, 2147483647, 2], [4, 4, 2147483647, 2], [0, 0, -7, 0],
-  [-2147483648, -2147483646, -1, 2], [-2147483646, -2147483648, -2147483648, -3],
-  [2147483645, 2147483647, 2147483647, 2], [2147483647, 2147483645, -2147483648, 3],
-  [1, 7, 13, 20], [1, 8, -2147483648, 0], [-8, -1, 2147483647, 2], [2, 2, 0, -2147483648],
+  [1, 9, 0, 2],
+  [9, 1, 17, 2],
+  [-4, 4, 0, 3],
+  [4, -4, -17, -3],
+  [3, 3, 2147483647, 2],
+  [4, 4, 2147483647, 2],
+  [0, 0, -7, 0],
+  [-2147483648, -2147483646, -1, 2],
+  [-2147483646, -2147483648, -2147483648, -3],
+  [2147483645, 2147483647, 2147483647, 2],
+  [2147483647, 2147483645, -2147483648, 3],
+  [1, 7, 13, 20],
+  [1, 8, -2147483648, 0],
+  [-8, -1, 2147483647, 2],
+  [2, 2, 0, -2147483648],
 ];
 const int32 = (value) => BigInt.asIntN(32, value);
-const range = (first, last) => Array.from({ length: Math.abs(last - first) + 1 },
-  (_, index) => first + index * (first <= last ? 1 : -1));
-const selectedValues = (first, last, divisor) => range(first, last)
-  .filter((value) => divisor === 0 || value % divisor === 0);
-const selectedResidueValues = (first, last) => range(first, last)
-  .filter((value) => ((BigInt(value) % 5n) + 5n) % 5n === 3n);
-const fold = (values, seed, multiplier = 1n) => Number(values
-  .reduce((acc, value) => int32(acc * multiplier + BigInt(value)), BigInt(seed)));
+const range = (first, last) =>
+  Array.from({ length: Math.abs(last - first) + 1 }, (_, index) => first + index * (first <= last ? 1 : -1));
+const selectedValues = (first, last, divisor) =>
+  range(first, last).filter((value) => divisor === 0 || value % divisor === 0);
+const selectedResidueValues = (first, last) =>
+  range(first, last).filter((value) => ((BigInt(value) % 5n) + 5n) % 5n === 3n);
+const fold = (values, seed, multiplier = 1n) =>
+  Number(values.reduce((acc, value) => int32(acc * multiplier + BigInt(value)), BigInt(seed)));
 const expected = cases.flatMap(([first, last, seed, divisor]) => {
   const source = range(first, last);
   const selected = selectedValues(first, last, divisor);
@@ -39,26 +49,46 @@ const expected = cases.flatMap(([first, last, seed, divisor]) => {
   const trace = [[0, seed], [1, divisor], [2, first], [3, last], ...source.map((value) => [4, value])];
   return [
     [source, selected, selected.filter((value) => value > 0), source, selected, [sum, sum, ordered]],
-    sum, trace,
-    ordered, [...trace, ...selected.map((value) => [5, value])],
+    sum,
+    trace,
+    ordered,
+    [...trace, ...selected.map((value) => [5, value])],
     [fold(selectedValues(first, last, 2), seed), residueSum],
-    residueSum, [[0, seed], [2, first], [3, last]],
+    residueSum,
+    [
+      [0, seed],
+      [2, first],
+      [3, last],
+    ],
   ];
 });
-const parseResults = (stdout) => stdout.trim().split("\n").map((line) => JSON.parse(line));
+const parseResults = (stdout) =>
+  stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
 const allocationCases = [...cases, [1, 900, 0, 2], [900, 1, -17, 3]]
-  .map(([first, last, seed, divisor]) =>
-    `{${first}, ${last}, ${seed}, ${divisor}, ${fold(selectedValues(first, last, divisor), seed)}}`).join(",\n");
+  .map(
+    ([first, last, seed, divisor]) =>
+      `{${first}, ${last}, ${seed}, ${divisor}, ${fold(selectedValues(first, last, divisor), seed)}}`,
+  )
+  .join(",\n");
 const congruenceAllocationCases = [...cases, [1, 900, 0, 2], [900, 1, -17, 3]]
-  .map(([first, last, seed]) => `{${first}, ${last}, ${seed}, ` +
-    `${fold(selectedValues(first, last, 2), seed)}, ${fold(selectedResidueValues(first, last), seed)}}`).join(",\n");
+  .map(
+    ([first, last, seed]) =>
+      `{${first}, ${last}, ${seed}, ` +
+      `${fold(selectedValues(first, last, 2), seed)}, ${fold(selectedResidueValues(first, last), seed)}}`,
+  )
+  .join(",\n");
 
 // Sum the indices k of k*modulus+residue using exact BigInt triangular sums.
 // This oracle does not materialize enormous arrays or repeat the emitted
 // first/count/last arithmetic in Number precision.
 const largeSum = (first, last, seed, modulus, residue) => {
-  const lower = BigInt(Math.min(first, last)), upper = BigInt(Math.max(first, last));
-  const m = BigInt(modulus), r = BigInt(residue);
+  const lower = BigInt(Math.min(first, last)),
+    upper = BigInt(Math.max(first, last));
+  const m = BigInt(modulus),
+    r = BigInt(residue);
   const begin = lower > r ? (lower - r + m - 1n) / m : 0n;
   const end = upper >= r ? (upper - r) / m : -1n;
   if (end < begin) return BigInt(seed);
@@ -67,10 +97,21 @@ const largeSum = (first, last, seed, modulus, residue) => {
   return int32(BigInt(seed) + m * indices + r * count);
 };
 const largeCases = [
-  [1, 2147483647], [2147483647, 1], [1, 65536], [65536, 1],
-  [1073741823, 2147483647], [2147483647, 2147483645], [2147483647, 2147483647],
-].flatMap(([first, last]) => [0, -2147483648, 2147483647].map((seed) =>
-  `{${first}, ${last}, ${seed}, ${largeSum(first, last, seed, 2, 0)}, ${largeSum(first, last, seed, 5, 3)}}`)).join(",\n");
+  [1, 2147483647],
+  [2147483647, 1],
+  [1, 65536],
+  [65536, 1],
+  [1073741823, 2147483647],
+  [2147483647, 2147483645],
+  [2147483647, 2147483647],
+]
+  .flatMap(([first, last]) =>
+    [0, -2147483648, 2147483647].map(
+      (seed) =>
+        `{${first}, ${last}, ${seed}, ${largeSum(first, last, seed, 2, 0)}, ${largeSum(first, last, seed, 5, 3)}}`,
+    ),
+  )
+  .join(",\n");
 const allocationProbe = (mainPkg, rangePkg) => `package arrayrangeprobe
 
 import (
@@ -181,32 +222,56 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
   mkdirSync(typedBin);
   symlinkSync(findTypedCompiler(root, process.env.GOPURS_PURS), join(typedBin, "purs"));
   const env = {
-    ...process.env, PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
-    GOWORK: "off", GOPURS_DAEMON: "0", GOPURS_RESIDENT: "0", GOPURS_RUST: "0",
-    GOPURS_GO_PACKAGES: "1", GOPURS_GO_PACKAGE_OVERLAY: "1", GOPURS_BUILD_MANIFEST: "1",
-    GOPURS_PREPARE_JOBS: "2", GOPURS_PBO_JOBS: "2", GOPURS_EMIT_JOBS: "2", GOPURS_PIPELINE: "1",
+    ...process.env,
+    PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
+    GOWORK: "off",
+    GOPURS_DAEMON: "0",
+    GOPURS_RESIDENT: "0",
+    GOPURS_RUST: "0",
+    GOPURS_GO_PACKAGES: "1",
+    GOPURS_GO_PACKAGE_OVERLAY: "1",
+    GOPURS_BUILD_MANIFEST: "1",
+    GOPURS_PREPARE_JOBS: "2",
+    GOPURS_PBO_JOBS: "2",
+    GOPURS_EMIT_JOBS: "2",
+    GOPURS_PIPELINE: "1",
     GOPURS_FORCE_BUILD: "1",
   };
   for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_COMPILER_SNAPSHOT", "PPROF"]) delete env[key];
   const packages = corePackages(root);
   for (const [index, mode] of modes.entries()) {
     await t.test(mode.name, () => {
-      const { directory } = prepareFixture(root, workspace, join(root, "tools/fixtures/array-range-fold.purs"), index, packages);
+      const { directory } = prepareFixture(
+        root,
+        workspace,
+        join(root, "tools/fixtures/array-range-fold.purs"),
+        index,
+        packages,
+      );
       let sequence = 0;
       const run = (label, command, args, cwd = directory) => {
         console.log(`${mode.name}: ${label}`);
         const result = spawnSync(command, args, {
-          cwd, env: { ...env, GOPURS_JS: mode.GOPURS_JS }, encoding: "utf8",
-          timeout: 120000, maxBuffer: 16 * 1024 * 1024,
+          cwd,
+          env: { ...env, GOPURS_JS: mode.GOPURS_JS },
+          encoding: "utf8",
+          timeout: 120000,
+          maxBuffer: 16 * 1024 * 1024,
         });
-        writeFileSync(join(directory, "logs", `${sequence++}-${label}.log`), (result.stdout ?? "") + (result.stderr ?? ""));
+        writeFileSync(
+          join(directory, "logs", `${sequence++}-${label}.log`),
+          (result.stdout ?? "") + (result.stderr ?? ""),
+        );
         assert.ifError(result.error);
         assert.equal(result.status, 0, `${label}\n${result.stdout}\n${result.stderr}`);
         return result.stdout;
       };
       run("frontend", "spago", ["build", "-q", "--offline"]);
-      const reference = run("javascript", "node", ["--input-type=module", "-e",
-        'import { main } from "./output/Main/index.js"; main();']);
+      const reference = run("javascript", "node", [
+        "--input-type=module",
+        "-e",
+        'import { main } from "./output/Main/index.js"; main();',
+      ]);
       assert.deepEqual(parseResults(reference), expected, "reference evaluation order and inclusive ranges");
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
@@ -235,12 +300,19 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
             return body + "\n" + hotBody;
           });
           for (const name of ["sumRange", "observedSum"]) {
-            assert.doesNotMatch(worker(`Call_Main_${name}`), /___gopurs_hot_range_|scev_cnt :=/, `${name}: dynamic or effectful predicate keeps its invocations`);
+            assert.doesNotMatch(
+              worker(`Call_Main_${name}`),
+              /___gopurs_hot_range_|scev_cnt :=/,
+              `${name}: dynamic or effectful predicate keeps its invocations`,
+            );
           }
           writeFileSync(join(directory, "logs/release-congruence.go"), admitted.join("\n"));
         }
-        assert.deepEqual(parseResults(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output"))),
-          expected, `${profile}: values, shared arrays and callback phases`);
+        assert.deepEqual(
+          parseResults(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output"))),
+          expected,
+          `${profile}: values, shared arrays and callback phases`,
+        );
         if (profile === "release") {
           const output = join(directory, "output");
           const rangePkg = readdirSync(join(output, "purescript")).find((entry) => {
@@ -251,7 +323,12 @@ test("array range/filter/sum fusion preserves range direction, effects and fallb
           assert.ok(rangePkg, "Data_Array_RangeImpl package found");
           mkdirSync(join(output, "array-range-probe"));
           writeFileSync(join(output, "array-range-probe", "range_test.go"), allocationProbe(mainPkg, rangePkg));
-          run("release-allocations-and-fallback", "go", ["test", "-count=1", "-timeout=30s", "-v", "./array-range-probe"], output);
+          run(
+            "release-allocations-and-fallback",
+            "go",
+            ["test", "-count=1", "-timeout=30s", "-v", "./array-range-probe"],
+            output,
+          );
         }
       }
       completed++;

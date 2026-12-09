@@ -1,23 +1,23 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { Just, Nothing } from '../../../output/Data.Maybe/index.js';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import { generateFfiBridge } from '../../../output/Gopurs.FfiBridge/index.js';
-import { prepareFfi } from '../../../output/Gopurs.FfiSupport/index.js';
-import { canonicalRuntimeSource } from '../../lib/runtime-source.mjs';
-import * as C from '../../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
-const foreign = new C.ADT('Foreign.Foreign', ['Foreign', 'Foreign'], []);
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+const foreign = new C.ADT("Foreign.Foreign", ["Foreign", "Foreign"], []);
 const unit = C.Unit.value;
 const str = C.String.value;
-const effect = new C.ADT('Effect.Effect', ['Effect', 'Effect'], [unit]);
-const eff1 = new C.ADT('Effect.Uncurried.EffectFn1', ['Effect', 'Uncurried', 'EffectFn1'], [str, unit]);
+const effect = new C.ADT("Effect.Effect", ["Effect", "Effect"], [unit]);
+const eff1 = new C.ADT("Effect.Uncurried.EffectFn1", ["Effect", "Uncurried", "EffectFn1"], [str, unit]);
 const fn = (args, ret) => new C.Func(args, ret);
-const countRecord = new C.Record(new C.Row([new Tuple('count', C.Int.value)], Nothing.value));
-const handle = new C.ADT('Fixture.Handle', ['Fixture', 'Handle'], []);
+const countRecord = new C.Record(new C.Row([new Tuple("count", C.Int.value)], Nothing.value));
+const handle = new C.ADT("Fixture.Handle", ["Fixture", "Handle"], []);
 const source = `package fixture
 func Dynamic(v any) any { return v }
 func Dynamics(v []any) []any { return v }
@@ -39,31 +39,83 @@ func ForeignArrayCallback(cb func() []any) bool { _, ok := cb()[0].(string); ret
 func LegacyArrayCallback(cb func() []any) []any { return cb() }
 `;
 const foreigns = [
-  ['dynamic', fn([foreign], foreign)], ['dynamics', fn([new C.Array(foreign)], new C.Array(foreign))],
-  ['echoForeignCallback', fn([fn([foreign], foreign), foreign], foreign)],
-  ['callback', fn([fn([str], effect)], effect)], ['uncurried', fn([eff1], effect)],
-  ['tick', fn([effect], effect)], ['handle', fn([handle], handle)],
-  ['legacyBind', fn([effect, fn([unit], effect)], effect)],
-  ['foreignCallback', fn([fn([C.Int.value], foreign)], C.Boolean.value)],
-  ['foreignEffectCallback', fn([new C.ADT('Effect.Effect', ['Effect', 'Effect'], [foreign])], new C.ADT('Effect.Effect', ['Effect', 'Effect'], [C.Boolean.value]))],
-  ['matrix', fn([new C.Array(new C.Array(C.Int.value))], new C.Array(new C.Array(C.Int.value)))],
-  ['structCallback', fn([fn([C.Int.value], countRecord)], C.Int.value)],
-  ['structArrayCallback', fn([new C.ADT('Effect.Effect', ['Effect', 'Effect'], [new C.Array(countRecord)])], new C.ADT('Effect.Effect', ['Effect', 'Effect'], [C.Int.value]))],
-  ['foreignArrayCallback', fn([new C.ADT('Effect.Effect', ['Effect', 'Effect'], [new C.Array(foreign)])], new C.ADT('Effect.Effect', ['Effect', 'Effect'], [C.Boolean.value]))],
-  ['legacyArrayCallback', fn([new C.ADT('Effect.Effect', ['Effect', 'Effect'], [new C.Array(new C.TypeVar('a'))])], new C.ADT('Effect.Effect', ['Effect', 'Effect'], [new C.Array(new C.TypeVar('a'))]))],
-  ['legacyEffect', new C.ADT('Effect.Effect', ['Effect', 'Effect'], [C.Int.value])],
-  ['genericFn', new C.ForAll(['a'], fn([new C.ADT('Data.Function.Uncurried.Fn2', ['Data', 'Function', 'Uncurried', 'Fn2'], [str, str, new C.TypeVar('a')])], new C.TypeVar('a')))],
+  ["dynamic", fn([foreign], foreign)],
+  ["dynamics", fn([new C.Array(foreign)], new C.Array(foreign))],
+  ["echoForeignCallback", fn([fn([foreign], foreign), foreign], foreign)],
+  ["callback", fn([fn([str], effect)], effect)],
+  ["uncurried", fn([eff1], effect)],
+  ["tick", fn([effect], effect)],
+  ["handle", fn([handle], handle)],
+  ["legacyBind", fn([effect, fn([unit], effect)], effect)],
+  ["foreignCallback", fn([fn([C.Int.value], foreign)], C.Boolean.value)],
+  [
+    "foreignEffectCallback",
+    fn(
+      [new C.ADT("Effect.Effect", ["Effect", "Effect"], [foreign])],
+      new C.ADT("Effect.Effect", ["Effect", "Effect"], [C.Boolean.value]),
+    ),
+  ],
+  ["matrix", fn([new C.Array(new C.Array(C.Int.value))], new C.Array(new C.Array(C.Int.value)))],
+  ["structCallback", fn([fn([C.Int.value], countRecord)], C.Int.value)],
+  [
+    "structArrayCallback",
+    fn(
+      [new C.ADT("Effect.Effect", ["Effect", "Effect"], [new C.Array(countRecord)])],
+      new C.ADT("Effect.Effect", ["Effect", "Effect"], [C.Int.value]),
+    ),
+  ],
+  [
+    "foreignArrayCallback",
+    fn(
+      [new C.ADT("Effect.Effect", ["Effect", "Effect"], [new C.Array(foreign)])],
+      new C.ADT("Effect.Effect", ["Effect", "Effect"], [C.Boolean.value]),
+    ),
+  ],
+  [
+    "legacyArrayCallback",
+    fn(
+      [new C.ADT("Effect.Effect", ["Effect", "Effect"], [new C.Array(new C.TypeVar("a"))])],
+      new C.ADT("Effect.Effect", ["Effect", "Effect"], [new C.Array(new C.TypeVar("a"))]),
+    ),
+  ],
+  ["legacyEffect", new C.ADT("Effect.Effect", ["Effect", "Effect"], [C.Int.value])],
+  [
+    "genericFn",
+    new C.ForAll(
+      ["a"],
+      fn(
+        [
+          new C.ADT(
+            "Data.Function.Uncurried.Fn2",
+            ["Data", "Function", "Uncurried", "Fn2"],
+            [str, str, new C.TypeVar("a")],
+          ),
+        ],
+        new C.TypeVar("a"),
+      ),
+    ),
+  ],
 ].map(([name, type]) => new Tuple(name, new Just(type)));
 
-test('dynamic values, native handles and typed callbacks cross without handwritten runtime access', t => {
-  const directory = mkdtempSync(join(tmpdir(), 'gopurs-ffi-values-'));
+test("dynamic values, native handles and typed callbacks cross without handwritten runtime access", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-values-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const parsed = prepareFfi({ moduleName: 'Fixture', path: 'fixture.go' })('Fixture_')(source + '\nfunc Uncurried(cb func(string)) { cb("uncurried") }')();
-  mkdirSync(join(directory, 'gopurs_runtime'));
-  writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
-  writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\ngo 1.27.0\n');
-  writeFileSync(join(directory, 'bridge.go'), 'package fixture\nimport "gopurs/output/gopurs_runtime"\n' + parsed.content + '\n' + generateFfiBridge('Fixture')([])(parsed.decls)(foreigns));
-  writeFileSync(join(directory, 'bridge_test.go'), `package fixture
+  const parsed = prepareFfi({ moduleName: "Fixture", path: "fixture.go" })("Fixture_")(
+    source + '\nfunc Uncurried(cb func(string)) { cb("uncurried") }',
+  )();
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\ngo 1.27.0\n");
+  writeFileSync(
+    join(directory, "bridge.go"),
+    'package fixture\nimport "gopurs/output/gopurs_runtime"\n' +
+      parsed.content +
+      "\n" +
+      generateFfiBridge("Fixture")([])(parsed.decls)(foreigns),
+  );
+  writeFileSync(
+    join(directory, "bridge_test.go"),
+    `package fixture
 import (
  "testing"
  "reflect"
@@ -146,8 +198,14 @@ func TestGenericUncurriedCallbackIsNotAnOpaqueHandle(t *testing.T) {
  callback := rt.Func2(func(left, right rt.Value) rt.Value { return rt.Str(rt.Unbox[string](left) + rt.Unbox[string](right)) })
  if result := rt.Apply(_Gopurs_Fixture_GenericFn, callback); rt.Unbox[string](result) != "leftright" { t.Fatal("generic Fn2 callback", result) }
 }
-`);
-  const result = spawnSync('go', ['test', '-race', './...'], { cwd: directory, encoding: 'utf8', timeout: 60000, env: { ...process.env, GOWORK: 'off' } });
+`,
+  );
+  const result = spawnSync("go", ["test", "-race", "./..."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60000,
+    env: { ...process.env, GOWORK: "off" },
+  });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });

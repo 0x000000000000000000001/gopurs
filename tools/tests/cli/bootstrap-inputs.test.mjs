@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,7 +22,8 @@ function fixture(t) {
   const upstream = join(directory, "upstream");
   const destination = join(directory, "libraries");
   for (const path of [root, upstream, destination]) mkdirSync(path);
-  const git = (args, cwd = upstream) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (args, cwd = upstream) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   git(["init", "-q"]);
   git(["config", "user.name", "Bootstrap test"]);
   git(["config", "user.email", "bootstrap@example.invalid"]);
@@ -24,19 +34,26 @@ function fixture(t) {
   writeFileSync(join(upstream, "later.txt"), "Must not appear in the pinned checkout\n");
   git(["add", "."]);
   git(["commit", "-qm", "Later source"]);
-  writeFileSync(join(root, "bootstrap-sources.json"), JSON.stringify({
-    schema: 1, libraries: {
-      console: { url: upstream, rev: pinned },
-      effect: { url: upstream, rev: pinned },
-    },
-  }));
-  const run = (locked, names = ["console"]) => spawnSync(process.execPath,
-    [new URL("../../setup-libraries.mjs", import.meta.url).pathname, root, destination, locked ? "1" : "0", ...names],
-    { encoding: "utf8", timeout: 30000 });
+  writeFileSync(
+    join(root, "bootstrap-sources.json"),
+    JSON.stringify({
+      schema: 1,
+      libraries: {
+        console: { url: upstream, rev: pinned },
+        effect: { url: upstream, rev: pinned },
+      },
+    }),
+  );
+  const run = (locked, names = ["console"]) =>
+    spawnSync(
+      process.execPath,
+      [new URL("../../setup-libraries.mjs", import.meta.url).pathname, root, destination, locked ? "1" : "0", ...names],
+      { encoding: "utf8", timeout: 30000 },
+    );
   return { root, directory, upstream, destination, git, pinned, run };
 }
 
-test("setup installs the pinned commit, not the repository's current branch", t => {
+test("setup installs the pinned commit, not the repository's current branch", (t) => {
   const f = fixture(t);
   const result = f.run(true);
   assert.equal(result.status, 0, result.stderr);
@@ -46,7 +63,7 @@ test("setup installs the pinned commit, not the repository's current branch", t 
   assert.equal(f.run(true).status, 0, "locked setup is idempotent");
 });
 
-test("locked setup rejects local changes before cloning another library", t => {
+test("locked setup rejects local changes before cloning another library", (t) => {
   const f = fixture(t);
   assert.equal(f.run(true).status, 0);
   const source = join(f.destination, "gopurs-console/spago.yaml");
@@ -59,7 +76,7 @@ test("locked setup rejects local changes before cloning another library", t => {
   assert.equal(f.run(false).status, 0, "development setup preserves the checkout");
 });
 
-test("locked setup rejects a different source revision without resetting it", t => {
+test("locked setup rejects a different source revision without resetting it", (t) => {
   const f = fixture(t);
   assert.equal(f.run(true).status, 0);
   const checkout = join(f.destination, "gopurs-console");
@@ -71,7 +88,7 @@ test("locked setup rejects a different source revision without resetting it", t 
   assert.equal(f.git(["rev-parse", "HEAD"], checkout), before);
 });
 
-test("setup installs a pinned support checkout", t => {
+test("setup installs a pinned support checkout", (t) => {
   const f = fixture(t);
   const manifestFile = join(f.root, "bootstrap-sources.json");
   const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
@@ -84,7 +101,7 @@ test("setup installs a pinned support checkout", t => {
   assert.equal(existsSync(join(checkout, "later.txt")), false);
 });
 
-test("native bootstrap archives manifest revisions and preserves newer working libraries", t => {
+test("native bootstrap archives manifest revisions and preserves newer working libraries", (t) => {
   const f = fixture(t);
   const manifestFile = join(f.root, "bootstrap-sources.json");
   const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
@@ -109,27 +126,39 @@ test("native bootstrap archives manifest revisions and preserves newer working l
   assert.equal(readFileSync(source, "utf8"), "local uncommitted source\n");
 });
 
-test("native bootstrap honors an explicit development root and reports unavailable pins", t => {
+test("native bootstrap honors an explicit development root and reports unavailable pins", (t) => {
   const f = fixture(t);
   const workspace = join(f.directory, "bootstrap");
   assert.equal(prepareNativeGoLibraries(f.root, workspace, { libraryRoot: f.destination }), f.destination);
   assert.equal(existsSync(workspace), false);
-  assert.throws(() => prepareNativeGoLibraries(f.root, workspace, { libraryRoot: "" }),
-    /Cannot read pinned gopurs-console .*GOPURS_LIBRARY_ROOT/);
+  assert.throws(
+    () => prepareNativeGoLibraries(f.root, workspace, { libraryRoot: "" }),
+    /Cannot read pinned gopurs-console .*GOPURS_LIBRARY_ROOT/,
+  );
 });
 
-test("native workspace selects the lockfile optimizer and pinned support codecs", t => {
+test("native workspace selects the lockfile optimizer and pinned support codecs", (t) => {
   const f = fixture(t);
   const previous = { pbo: process.env.GOPURS_PBO_DIR, libraries: process.env.GOPURS_LIBRARY_ROOT };
   delete process.env.GOPURS_PBO_DIR;
   process.env.GOPURS_LIBRARY_ROOT = f.destination;
   t.after(() => {
-    for (const [key, value] of [["GOPURS_PBO_DIR", previous.pbo], ["GOPURS_LIBRARY_ROOT", previous.libraries]]) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    for (const [key, value] of [
+      ["GOPURS_PBO_DIR", previous.pbo],
+      ["GOPURS_LIBRARY_ROOT", previous.libraries],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
     }
   });
-  writeFileSync(join(f.root, "spago.yaml"), "package:\n  name: gopurs\n  dependencies:\n    - backend-optimizer\nworkspace:\n");
-  writeFileSync(join(f.root, "spago.lock"), JSON.stringify({ packages: { "backend-optimizer": { type: "git", rev: f.pinned } } }));
+  writeFileSync(
+    join(f.root, "spago.yaml"),
+    "package:\n  name: gopurs\n  dependencies:\n    - backend-optimizer\nworkspace:\n",
+  );
+  writeFileSync(
+    join(f.root, "spago.lock"),
+    JSON.stringify({ packages: { "backend-optimizer": { type: "git", rev: f.pinned } } }),
+  );
   const optimizer = join(f.root, ".spago/p/backend-optimizer", f.pinned);
   const codecs = join(f.destination, "gopurs-argonaut-codecs");
   for (const path of [optimizer, codecs]) {
@@ -145,7 +174,7 @@ test("native workspace selects the lockfile optimizer and pinned support codecs"
   assert.ok(nativeWorkspaceConfig(f.root).includes(`    backend-optimizer:\n      path: ${JSON.stringify(codecs)}`));
 });
 
-test("typed compiler discovery honors GOPURS_PURS without a sibling compiler checkout", t => {
+test("typed compiler discovery honors GOPURS_PURS without a sibling compiler checkout", (t) => {
   const f = fixture(t);
   const configured = join(f.directory, "nix-purs");
   const explicit = join(f.directory, "explicit-purs");
@@ -163,7 +192,11 @@ test("typed compiler discovery honors GOPURS_PURS without a sibling compiler che
     else process.env.PURS_IRIS_SHIM = previousIrisShim;
   });
   assert.equal(findTypedCompiler(f.root), realpathSync(configured));
-  assert.equal(findTypedCompiler(f.root, explicit), realpathSync(explicit), "an explicit argument still overrides the environment");
+  assert.equal(
+    findTypedCompiler(f.root, explicit),
+    realpathSync(explicit),
+    "an explicit argument still overrides the environment",
+  );
   delete process.env.GOPURS_PURS;
   delete process.env.PURS_IRIS_SHIM;
   process.env.PURS_IRIS = "1";
@@ -172,10 +205,22 @@ test("typed compiler discovery honors GOPURS_PURS without a sibling compiler che
   const irisShim = join(f.directory, "purescript-iris/tools/iris-purs-shim");
   mkdirSync(join(f.directory, "purescript-iris/tools"), { recursive: true });
   writeFileSync(irisShim, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  assert.equal(findTypedCompiler(nestedRoot), realpathSync(irisShim), "PURS_IRIS=1 resolves the sibling iris-purs-shim");
-  assert.equal(findTypedCompiler(nestedRoot, explicit), realpathSync(explicit), "an explicit compiler overrides PURS_IRIS=1");
+  assert.equal(
+    findTypedCompiler(nestedRoot),
+    realpathSync(irisShim),
+    "PURS_IRIS=1 resolves the sibling iris-purs-shim",
+  );
+  assert.equal(
+    findTypedCompiler(nestedRoot, explicit),
+    realpathSync(explicit),
+    "an explicit compiler overrides PURS_IRIS=1",
+  );
   process.env.PURS_IRIS_SHIM = configured;
-  assert.equal(findTypedCompiler(nestedRoot), realpathSync(configured), "PURS_IRIS_SHIM overrides the sibling shim path");
+  assert.equal(
+    findTypedCompiler(nestedRoot),
+    realpathSync(configured),
+    "PURS_IRIS_SHIM overrides the sibling shim path",
+  );
   delete process.env.PURS_IRIS_SHIM;
   delete process.env.PURS_IRIS;
   assert.throws(() => findTypedCompiler(f.root), /No local TAST compiler found/);

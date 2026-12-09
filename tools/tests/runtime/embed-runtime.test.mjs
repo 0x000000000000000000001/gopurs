@@ -15,7 +15,7 @@ test("all embedded runtimes equal the canonical Go source", () => {
   assert.equal(JSON.parse(native.match(/^var RuntimeGoCode = (.*)$/m)[1]), source);
 });
 
-test("embedding resolves from the script, preserves unchanged timestamps and needs no runtime I/O", async t => {
+test("embedding resolves from the script, preserves unchanged timestamps and needs no runtime I/O", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-embed-runtime-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   for (const name of ["tools/build", "tools/lib", "runtime", "src/Gopurs/Runtime"]) {
@@ -28,17 +28,19 @@ test("embedding resolves from the script, preserves unchanged timestamps and nee
   const runtime = join(directory, "runtime/runtime.go");
   writeFileSync(runtime, canonical);
   for (const simd of ["simd_asm.go", "simd_generic.go", "simd_arm64.s", "simd_amd64.s"]) {
-    cpSync(new URL(`../../runtime/${simd}`, import.meta.url), join(directory, `runtime/${simd}`));
+    cpSync(new URL(`../../../runtime/${simd}`, import.meta.url), join(directory, `runtime/${simd}`));
   }
-  const run = () => execFileSync(process.execPath, [join(directory, "tools/build/embed-runtime.mjs")], {
-    cwd: join(directory, "src"), stdio: "pipe",
-  });
+  const run = () =>
+    execFileSync(process.execPath, [join(directory, "tools/build/embed-runtime.mjs")], {
+      cwd: join(directory, "src"),
+      stdio: "pipe",
+    });
   run();
-  const generated = ["js", "go"].map(extension => join(directory, `src/Gopurs/Runtime/Source.${extension}`));
+  const generated = ["js", "go"].map((extension) => join(directory, `src/Gopurs/Runtime/Source.${extension}`));
   for (const path of generated) utimesSync(path, 1, 1);
   run();
   for (const path of generated) assert.equal(statSync(path).mtimeMs, 1000);
-  const changed = canonical + "\n// embedded quote: \" ; slash: \\\n";
+  const changed = canonical + '\n// embedded quote: " ; slash: \\\n';
   writeFileSync(runtime, changed);
   run();
   for (const path of generated) assert.notEqual(statSync(path).mtimeMs, 1000);

@@ -40,7 +40,7 @@ See [bindings and tail calls](architecture.md#bindings-captures-and-tail-calls).
 After building:
 
 ```sh
-node --test tools/tests/int32-loops.test.mjs
+node --test tools/tests/opt/int32-loops.test.mjs
 bin/test Int32Loops
 ```
 

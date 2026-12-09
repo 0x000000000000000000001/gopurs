@@ -1,71 +1,98 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { empty as emptyMap } from '../../../output/Data.Map/index.js';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import * as Ref from '../../../output/Effect.Ref/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { generateReboxFunctions, unboxGoExpr } from '../../../output/Gopurs.GoConversions/index.js';
-import { printGoDecl, printGoExpr } from '../../../output/Gopurs.Printer/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
-import { withReboxFields } from '../../harness/codegen-metadata.mjs';
-import { goModule, runGo, writeGoFile } from '../../lib/go.mjs';
+import assert from "node:assert/strict";
+import test from "node:test";
+import { empty as emptyMap } from "../../../output/Data.Map/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import * as Ref from "../../../output/Effect.Ref/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { generateReboxFunctions, unboxGoExpr } from "../../../output/Gopurs.GoConversions/index.js";
+import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import { withReboxFields } from "../../harness/codegen-metadata.mjs";
+import { goModule, runGo, writeGoFile } from "../../lib/go.mjs";
 
 const emptyMetadata = withReboxFields({
-    pointerAdtPaths: emptyMap, pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap,
-    enumAdts: emptySet, enumCtors: emptySet, elidedCtors: emptySet,
-    ctorTypes: emptyMap, classDeclsFields: emptyMap, globalTypes: emptyMap, globalFunctions: emptyMap,
+  pointerAdtPaths: emptyMap,
+  pointerAdtNodes: emptySet,
+  pointerAdtLeaves: emptyMap,
+  enumAdts: emptySet,
+  enumCtors: emptySet,
+  elidedCtors: emptySet,
+  ctorTypes: emptyMap,
+  classDeclsFields: emptyMap,
+  globalTypes: emptyMap,
+  globalFunctions: emptyMap,
 });
-const state = () => Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
-const record = fields => new Go.TypeRecord(fields.map(([key, type = Go.TypeInt64.value]) => new Tuple(key, type)));
-const projection = fields => {
-    const ref = state();
-    const call = printGoExpr(unboxGoExpr(ref)('Probe')(Go.rawGo('once(value)'))(Go.TypeValue.value)(record(fields)));
-    const helpers = generateReboxFunctions(emptyMetadata)(ref)('Probe')().map(printGoDecl).join('\n');
-    return helpers ? `${call}\n${helpers}` : call;
+const state = () =>
+  Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet, recordUnboxers: emptyMap, recordBoxers: emptyMap })();
+const record = (fields) => new Go.TypeRecord(fields.map(([key, type = Go.TypeInt64.value]) => new Tuple(key, type)));
+const projection = (fields) => {
+  const ref = state();
+  const call = printGoExpr(unboxGoExpr(ref)("Probe")(Go.rawGo("once(value)"))(Go.TypeValue.value)(record(fields)));
+  const helpers = generateReboxFunctions(emptyMetadata)(ref)("Probe")().map(printGoDecl).join("\n");
+  return helpers ? `${call}\n${helpers}` : call;
 };
-const quote = value => printGoExpr(new Go.GoString(value));
+const quote = (value) => printGoExpr(new Go.GoString(value));
 
-test('record projection guards cover unique integer and compact scalar fields while rejecting duplicates and composites', () => {
-    const integers = Array.from({ length: 8 }, (_, index) => [`field${index}`]);
-    assert.match(projection(integers), /recordProjection_data/);
-    assert.match(projection([['alpha'], ['omega']]), /RecordIntFields2\(orig\)/);
+test("record projection guards cover unique integer and compact scalar fields while rejecting duplicates and composites", () => {
+  const integers = Array.from({ length: 8 }, (_, index) => [`field${index}`]);
+  assert.match(projection(integers), /recordProjection_data/);
+  assert.match(projection([["alpha"], ["omega"]]), /RecordIntFields2\(orig\)/);
+  for (let size = 1; size <= 5; size++) {
+    assert.match(projection(integers.slice(0, size)), new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`));
+  }
+  assert.doesNotMatch(projection([]), /recordProjection_data/);
+  assert.doesNotMatch(projection([]), /orig.Type ==/);
+  assert.doesNotMatch(projection([["alpha"], ["alpha"]]), /orig.Type ==/);
+  assert.doesNotMatch(projection([...integers, ["field0"]]), /recordProjection_data/);
+  for (const type of [
+    Go.TypeBool.value,
+    Go.TypeString.value,
+    Go.TypeFloat64.value,
+    Go.TypeValue.value,
+    new Go.TypeNativeArray(Go.TypeInt64.value),
+  ]) {
+    assert.match(
+      projection([...integers, ["other", type]]),
+      /recordProjection_data/,
+      "large pure-scalar and Int-array records use the TypeRecordData shape guard",
+    );
     for (let size = 1; size <= 5; size++) {
-        assert.match(projection(integers.slice(0, size)), new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`));
+      const generated = projection([...integers.slice(0, size - 1), ["other", type]]);
+      assert.match(
+        generated,
+        new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`),
+        "compact pure-scalar and Int-array records use the valueReads shape guard",
+      );
+      assert.doesNotMatch(generated, /RecordIntFields2/);
     }
-    assert.doesNotMatch(projection([]), /recordProjection_data/);
-    assert.doesNotMatch(projection([]), /orig.Type ==/);
-    assert.doesNotMatch(projection([['alpha'], ['alpha']]), /orig.Type ==/);
-    assert.doesNotMatch(projection([...integers, ['field0']]), /recordProjection_data/);
-    for (const type of [Go.TypeBool.value, Go.TypeString.value, Go.TypeFloat64.value, Go.TypeValue.value, new Go.TypeNativeArray(Go.TypeInt64.value)]) {
-        assert.match(projection([...integers, ['other', type]]), /recordProjection_data/,
-            'large pure-scalar and Int-array records use the TypeRecordData shape guard');
-        for (let size = 1; size <= 5; size++) {
-            const generated = projection([...integers.slice(0, size - 1), ['other', type]]);
-            assert.match(generated, new RegExp(`orig.Type == gopurs_runtime.TypeRecord${size}`),
-                'compact pure-scalar and Int-array records use the valueReads shape guard');
-            assert.doesNotMatch(generated, /RecordIntFields2/);
-        }
+  }
+  for (const type of [new Go.TypePointer(Go.TypeInt64.value)]) {
+    assert.doesNotMatch(projection([...integers, ["other", type]]), /recordProjection_data/);
+    for (let size = 1; size <= 5; size++) {
+      assert.doesNotMatch(projection([...integers.slice(0, size - 1), ["other", type]]), /orig.Type ==/);
     }
-    for (const type of [new Go.TypePointer(Go.TypeInt64.value)]) {
-        assert.doesNotMatch(projection([...integers, ['other', type]]), /recordProjection_data/);
-        for (let size = 1; size <= 5; size++) {
-            assert.doesNotMatch(projection([...integers.slice(0, size - 1), ['other', type]]), /orig.Type ==/);
-        }
-    }
+  }
 });
 
-test('generated guarded projections preserve lookup order, duplicate keys, failures, representations and aliases', t => {
-    const ref = state();
-    const shapes = [0, 1, 2, 3, 4, 5, 8, 16].map(size => Array.from({ length: size }, (_, i) => `field ${i}`));
-    const functions = shapes.map((keys, index) => {
-        const expr = printGoExpr(unboxGoExpr(ref)('Probe')(Go.rawGo('once(value)'))(Go.TypeValue.value)(record(keys.map(key => [key]))));
-        const fields = keys.map(key => printGoExpr(new Go.GoRecordFieldAccess(new Go.GoVar('native'), key)));
-        return `func project${index}(value gopurs_runtime.Value) []int64 { native := ${expr}; _ = native; return []int64{${fields.join(',')}} }`;
-    }).join('\n');
-    const helpers = generateReboxFunctions(emptyMetadata)(ref)('Probe')().map(printGoDecl).join('\n');
-    const directory = goModule(t, 'gopurs-record-projection-guard-', { runtime: runtimeGoCode });
-    writeGoFile(directory, 'projection_test.go', `package main
+test("generated guarded projections preserve lookup order, duplicate keys, failures, representations and aliases", (t) => {
+  const ref = state();
+  const shapes = [0, 1, 2, 3, 4, 5, 8, 16].map((size) => Array.from({ length: size }, (_, i) => `field ${i}`));
+  const functions = shapes
+    .map((keys, index) => {
+      const expr = printGoExpr(
+        unboxGoExpr(ref)("Probe")(Go.rawGo("once(value)"))(Go.TypeValue.value)(record(keys.map((key) => [key]))),
+      );
+      const fields = keys.map((key) => printGoExpr(new Go.GoRecordFieldAccess(new Go.GoVar("native"), key)));
+      return `func project${index}(value gopurs_runtime.Value) []int64 { native := ${expr}; _ = native; return []int64{${fields.join(",")}} }`;
+    })
+    .join("\n");
+  const helpers = generateReboxFunctions(emptyMetadata)(ref)("Probe")().map(printGoDecl).join("\n");
+  const directory = goModule(t, "gopurs-record-projection-guard-", { runtime: runtimeGoCode });
+  writeGoFile(
+    directory,
+    "projection_test.go",
+    `package main
 import("fmt";"reflect";"testing";"unsafe";"gopurs/output/gopurs_runtime")
 var reads int
 var trace []string
@@ -83,7 +110,7 @@ case 4:return gopurs_runtime.RecordDict4(keys[0],keys[1],keys[2],keys[3],values[
 case 5:return gopurs_runtime.RecordDict5(keys[0],keys[1],keys[2],keys[3],keys[4],values[0],values[1],values[2],values[3],values[4])
 };return gopurs_runtime.RecordDict(keys,values)}
 func TestProjectionMatrix(t *testing.T){cases:=[]struct{keys []string;project func(gopurs_runtime.Value)[]int64}{
-${shapes.map((keys, i) => `{[]string{${keys.map(quote).join(',')}},project${i}}`).join(',\n')},
+${shapes.map((keys, i) => `{[]string{${keys.map(quote).join(",")}},project${i}}`).join(",\n")},
 };checks:=0
 for caseIdx,c:=range cases{tagBase:=int64(7770+caseIdx*10);values:=make([]gopurs_runtime.Value,len(c.keys));boxed:=map[string]gopurs_runtime.Value{};foreign:=map[string]any{};for i,k:=range c.keys{values[i]=gopurs_runtime.Int(int64(2147483647-i*99));if i==1{values[i]=gopurs_runtime.Int(1<<52+1)};boxed[k]=values[i];foreign[k]=int64(values[i].IntVal)}
 reverseKeys:=append([]string{},c.keys...);reverseValues:=append([]gopurs_runtime.Value{},values...);for i,j:=0,len(c.keys)-1;i<j;i,j=i+1,j-1{reverseKeys[i],reverseKeys[j]=reverseKeys[j],reverseKeys[i];reverseValues[i],reverseValues[j]=reverseValues[j],reverseValues[i]}
@@ -112,8 +139,9 @@ for mode,input:=range inputs{reset();expected:=observe(func()[]int64{result:=mak
 // A previous successful shape check is not cached across later key changes.
 mutableKeys:=append([]string{},c.keys...);mutableValues:=append([]gopurs_runtime.Value{},values...);input:=gopurs_runtime.RecordDict(mutableKeys,mutableValues);first:=c.project(input);if len(c.keys)>1{last:=len(c.keys)-1;mutableKeys[0],mutableKeys[last]=mutableKeys[last],mutableKeys[0];mutableValues[0],mutableValues[last]=mutableValues[last],mutableValues[0]};if !reflect.DeepEqual(first,c.project(input)){t.Fatal("shape result was cached")};if len(c.keys)>0{first[0]=0;if gopurs_runtime.RecordGet(input,c.keys[0]).IntVal!=values[0].IntVal{t.Fatal("projection mutated source")}}
 };t.Logf("%d representation/shape checks passed",checks)}
-`);
-    const result = runGo(directory, ['test', '-count=1', '-v', '.']);
-    assert.match(result.stdout, /239 representation\/shape checks passed/);
-    console.log(result.stdout.trim());
+`,
+  );
+  const result = runGo(directory, ["test", "-count=1", "-v", "."]);
+  assert.match(result.stdout, /239 representation\/shape checks passed/);
+  console.log(result.stdout.trim());
 });

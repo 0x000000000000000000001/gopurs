@@ -22,7 +22,8 @@ import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 
 const expr = (syntax) => new TcoExpr(null, syntax);
-const global = (owner, name) => expr(new S.Var(new C.Qualified(owner === null ? Nothing.value : new Just(owner), name)));
+const global = (owner, name) =>
+  expr(new S.Var(new C.Qualified(owner === null ? Nothing.value : new Just(owner), name)));
 const local = (level, name = "local") => expr(new S.Local(new Just(name), level));
 const app = (fn, ...args) => expr(new S.App(fn, args));
 const effectApp = (owner, name, ...args) => expr(new S.UncurriedEffectApp(global(owner, name), args));
@@ -40,27 +41,38 @@ const run = (body, owner = "Control.Monad.ST.Internal") => app(global(owner, "ru
 const while_ = (condition, body) => app(global("Control.Monad.ST.Internal", "while"), condition, body);
 const push = (value, target = local(0)) => effectApp("Data.Array.ST", "pushImpl", value, target);
 const freeze = (target = local(0)) => effectApp("Data.Array.ST", "unsafeFreezeImpl", target);
-const scoped = (body, initializer = int(7), newCell = refNew) => run(bind(0, global("Data.Array.ST", "new"),
-  bind(1, newCell(initializer), bind(2, newCell(bool(true)), body))));
+const scoped = (body, initializer = int(7), newCell = refNew) =>
+  run(bind(0, global("Data.Array.ST", "new"), bind(1, newCell(initializer), bind(2, newCell(bool(true)), body))));
 
 function canonical(newCell = refNew) {
   const stop = bind(5, freeze(), bind(6, refWrite(local(3), local(5)), refWrite(local(2), bool(false))));
   const step = bind(7, push(local(4)), refWrite(local(1), app(global("Probe", "next"), local(4))));
-  const body = bind(4, refRead(local(1)), expr(new S.Branch([
-    new S.Pair(app(global("Probe", "finished"), local(4)), stop),
-  ], step)));
-  return scoped(bind(3, newCell(array()), bind(8, while_(refRead(local(2)), body), refRead(local(3)))), int(7), newCell);
+  const body = bind(
+    4,
+    refRead(local(1)),
+    expr(new S.Branch([new S.Pair(app(global("Probe", "finished"), local(4)), stop)], step)),
+  );
+  return scoped(
+    bind(3, newCell(array()), bind(8, while_(refRead(local(2)), body), refRead(local(3)))),
+    int(7),
+    newCell,
+  );
 }
 
 test("private ST loops admit synchronous branches and callbacks receiving only values", () => {
   assert.equal(admit(canonical()), true);
-  assert.equal(admit(canonical((value) => app(global("Control.Monad.ST.Internal", "newImpl"), value))), true,
-    "foreign newImpl calls in the observed lexer IR");
+  assert.equal(
+    admit(canonical((value) => app(global("Control.Monad.ST.Internal", "newImpl"), value))),
+    true,
+    "foreign newImpl calls in the observed lexer IR",
+  );
   assert.equal(admit(scoped(bind(3, refRead(local(1)), refWrite(local(1), local(3))))), true);
   assert.equal(admit(scoped(bind(3, push(int(9)), freeze()))), true);
   assert.equal(admit(scoped(bind(3, while_(pure(bool(false)), push(int(9))), freeze()))), true);
-  assert.equal(admit(run(bind(1, app(global("Control.Monad.ST.Internal", "newImpl"), int(1)),
-    refRead(local(1))))), true);
+  assert.equal(
+    admit(run(bind(1, app(global("Control.Monad.ST.Internal", "newImpl"), int(1)), refRead(local(1))))),
+    true,
+  );
   // Copying the frozen slice also makes a later push safe for the published value.
   assert.equal(admit(scoped(bind(3, freeze(), bind(4, push(int(9)), pure(local(3)))))), true);
 });
@@ -79,21 +91,42 @@ test("while never moves strict argument preparation into the repeated computatio
   const preparedBody = while_(pure(bool(false)), prepare(deferred(push(local(10)))));
   const preparedCondition = while_(prepare(deferred(pure(bool(false)))), deferred(push(int(1))));
   const repeatedPreparation = while_(pure(bool(false)), deferred(prepare(push(local(10)))));
-  assert.equal(admit(scoped(preparedBody)), false,
-    "body preparation executes once even when the condition starts false");
-  assert.equal(admit(scoped(preparedCondition)), false,
-    "condition preparation executes once, outside the repeated condition");
-  assert.equal(admit(scoped(repeatedPreparation)), true,
-    "preparation inside EffectDefer belongs to each executed iteration");
+  assert.equal(
+    admit(scoped(preparedBody)),
+    false,
+    "body preparation executes once even when the condition starts false",
+  );
+  assert.equal(
+    admit(scoped(preparedCondition)),
+    false,
+    "condition preparation executes once, outside the repeated condition",
+  );
+  assert.equal(
+    admit(scoped(repeatedPreparation)),
+    true,
+    "preparation inside EffectDefer belongs to each executed iteration",
+  );
   const opaqueAction = app(global("Probe", "makeAction"), int(1));
-  assert.equal(admit(scoped(while_(pure(bool(false)), opaqueAction))), false,
-    "an opaque body action is constructed once, before the loop");
-  assert.equal(admit(scoped(while_(opaqueAction, deferred(push(int(1)))))), false,
-    "an opaque condition action is constructed once, before the loop");
-  assert.equal(admit(scoped(deferred(opaqueAction))), false,
-    "EffectDefer must not turn a returned opaque action into an executed action");
-  assert.equal(admit(scoped(deferred(local(99)))), false,
-    "EffectDefer must not execute a returned independent local action");
+  assert.equal(
+    admit(scoped(while_(pure(bool(false)), opaqueAction))),
+    false,
+    "an opaque body action is constructed once, before the loop",
+  );
+  assert.equal(
+    admit(scoped(while_(opaqueAction, deferred(push(int(1)))))),
+    false,
+    "an opaque condition action is constructed once, before the loop",
+  );
+  assert.equal(
+    admit(scoped(deferred(opaqueAction))),
+    false,
+    "EffectDefer must not turn a returned opaque action into an executed action",
+  );
+  assert.equal(
+    admit(scoped(deferred(local(99)))),
+    false,
+    "EffectDefer must not execute a returned independent local action",
+  );
 });
 
 test("references and arrays cannot escape through values, aliases, callbacks or containers", () => {
@@ -103,7 +136,10 @@ test("references and arrays cannot escape through values, aliases, callbacks or 
     ["reference alias", letIn(10, local(1), refRead(local(10)))],
     ["array alias", letIn(10, local(0), freeze(local(10)))],
     ["returned closure", pure(lambda(refRead(local(1))))],
-    ["returned uncurried effect closure", pure(expr(new S.UncurriedEffectAbs([new Tuple(new Just("argument"), 30)], refRead(local(1)))))],
+    [
+      "returned uncurried effect closure",
+      pure(expr(new S.UncurriedEffectAbs([new Tuple(new Just("argument"), 30)], refRead(local(1))))),
+    ],
     ["callback capture", pure(app(global("Probe", "callback"), lambda(refRead(local(1)))))],
     ["unknown reference consumer", app(global("Probe", "read"), local(1))],
     ["unknown array consumer", effectApp("Probe", "consume", local(0))],
@@ -135,7 +171,8 @@ test("only exact primitive owners, arities and local operand kinds are admitted"
     ["push into a reference", push(int(1), local(1))],
     ["freeze a reference", freeze(local(1))],
     ["unknown while implementation", app(global("Other", "while"), refRead(local(2)), push(int(1)))],
-  ]) assert.equal(admit(scoped(body)), false, name);
+  ])
+    assert.equal(admit(scoped(body)), false, name);
   for (const owner of ["Other", null]) {
     assert.equal(admit(run(bind(1, refNew(int(0)), refRead(local(1))), owner)), false);
   }
@@ -145,15 +182,30 @@ test("only exact primitive owners, arities and local operand kinds are admitted"
 
 test("emitted regions execute native loops and preserve operation results and published snapshots", (t) => {
   const metadata = withReboxFields({
-    pointerAdtPaths: Map.empty, pointerAdtNodes: emptySet, pointerAdtLeaves: Map.empty,
-    enumAdts: emptySet, enumCtors: emptySet, elidedCtors: emptySet, ctorTypes: Map.empty,
-    classDeclsFields: Map.empty, globalTypes: Map.empty, globalFunctions: Map.empty,
+    pointerAdtPaths: Map.empty,
+    pointerAdtNodes: emptySet,
+    pointerAdtLeaves: Map.empty,
+    enumAdts: emptySet,
+    enumCtors: emptySet,
+    elidedCtors: emptySet,
+    ctorTypes: Map.empty,
+    classDeclsFields: Map.empty,
+    globalTypes: Map.empty,
+    globalFunctions: Map.empty,
   });
   const context = () => ({
-    metadata, codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
-    depth: 0, modNameStr: "Probe", recVars: [], moduleFunctions: Map.empty, bound: Map.empty,
-    tcoIdent: Nothing.value, loopCtx: [], options: { isTail: false, inEffectBlock: false },
-    mbExpectedExprType: Nothing.value, mbExpectedGoType: Nothing.value,
+    metadata,
+    codegenStateRef: Ref.new({ declarations: [], globalId: 0, reboxPairs: emptySet })(),
+    depth: 0,
+    modNameStr: "Probe",
+    recVars: [],
+    moduleFunctions: Map.empty,
+    bound: Map.empty,
+    tcoIdent: Nothing.value,
+    loopCtx: [],
+    options: { isTail: false, inEffectBlock: false },
+    mbExpectedExprType: Nothing.value,
+    mbExpectedGoType: Nothing.value,
   });
   // Deliberately supports only ordinary scalar values and bound snapshots.
   // Every ST operation must therefore be translated by the native region emitter.
@@ -171,8 +223,12 @@ test("emitted regions execute native loops and preserve operation results and pu
       assert.ok(binding instanceof Just, "missing local binding");
       expression = new Go.GoVar(binding.value0.name);
       type = binding.value0.goType;
-    } else if (node instanceof S.Var && node.value0.value0 instanceof Just
-      && node.value0.value0.value0 === "Probe" && ["condition", "body"].includes(node.value0.value1)) {
+    } else if (
+      node instanceof S.Var &&
+      node.value0.value0 instanceof Just &&
+      node.value0.value0.value0 === "Probe" &&
+      ["condition", "body"].includes(node.value0.value1)
+    ) {
       expression = Go.rawGo(node.value0.value1 === "condition" ? "prepareCondition()" : "prepareBody()");
       type = Go.TypeValue.value;
     } else {
@@ -182,29 +238,57 @@ test("emitted regions execute native loops and preserve operation results and pu
   };
   const withArray = (body) => bind(0, global("Data.Array.ST", "new"), body);
   const programs = [
-    ["results", withArray(bind(1, refNew(int(7)),
-      bind(2, refWrite(local(1), int(12)), bind(3, push(local(2)),
-        bind(4, push(local(3)), freeze())))))],
-    ["snapshot", withArray(bind(1, push(int(9)), bind(2, freeze(),
-      bind(3, push(int(17)), pure(local(2))))))],
-    ["readSnapshot", withArray(bind(1, refNew(int(7)), bind(2, refRead(local(1)),
-      bind(3, refWrite(local(1), int(99)), bind(4, push(local(2)), freeze())))))],
-    ["hygiene", withArray(bind(1, refNew(local(99)), bind(2, refRead(local(1)),
-      bind(3, push(local(2)), freeze())))), true],
-    ["loop", withArray(bind(1, refNew(bool(true)),
-      bind(3, while_(refRead(local(1)), bind(2, push(int(21)), refWrite(local(1), bool(false)))), freeze())))],
+    [
+      "results",
+      withArray(
+        bind(
+          1,
+          refNew(int(7)),
+          bind(2, refWrite(local(1), int(12)), bind(3, push(local(2)), bind(4, push(local(3)), freeze()))),
+        ),
+      ),
+    ],
+    ["snapshot", withArray(bind(1, push(int(9)), bind(2, freeze(), bind(3, push(int(17)), pure(local(2))))))],
+    [
+      "readSnapshot",
+      withArray(
+        bind(
+          1,
+          refNew(int(7)),
+          bind(2, refRead(local(1)), bind(3, refWrite(local(1), int(99)), bind(4, push(local(2)), freeze()))),
+        ),
+      ),
+    ],
+    [
+      "hygiene",
+      withArray(bind(1, refNew(local(99)), bind(2, refRead(local(1)), bind(3, push(local(2)), freeze())))),
+      true,
+    ],
+    [
+      "loop",
+      withArray(
+        bind(
+          1,
+          refNew(bool(true)),
+          bind(3, while_(refRead(local(1)), bind(2, push(int(21)), refWrite(local(1), bool(false)))), freeze()),
+        ),
+      ),
+    ],
     ["skipped", withArray(bind(1, while_(pure(bool(false)), push(int(99))), freeze()))],
     ["externalActions", withArray(bind(1, while_(global("Probe", "condition"), global("Probe", "body")), freeze()))],
   ];
   const declarations = programs.map(([name, body, hygiene]) => {
     const ctx = context();
-    if (hygiene) ctx.bound = Map.insert(ordString)(localId(new Just("local"))(99))({
-      name: "__st_ref_1", goType: Go.TypeInt64.value,
-    })(ctx.bound);
+    if (hygiene)
+      ctx.bound = Map.insert(ordString)(localId(new Just("local"))(99))({
+        name: "__st_ref_1",
+        goType: Go.TypeInt64.value,
+      })(ctx.bound);
     const result = emit(translate)(ctx)(0)(global("Control.Monad.ST.Internal", "run"))([body]);
     assert.ok(result instanceof Just, name);
     const generated = [...flattenStmts(result.value0.stmts), new Go.GoReturn(result.value0.expr)]
-      .map(printGoExpr).join("\n");
+      .map(printGoExpr)
+      .join("\n");
     assert.doesNotMatch(generated, /NewSTRef|ReadSTRef|WriteSTRef|\.Func\(/);
     if (name !== "externalActions") assert.doesNotMatch(generated, /\.Apply\(/);
     if (name === "loop" || name === "skipped") assert.match(generated, /for\s*\{/);
@@ -215,7 +299,9 @@ test("emitted regions execute native loops and preserve operation results and pu
   mkdirSync(join(directory, "gopurs_runtime"));
   writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
-  writeFileSync(join(directory, "main.go"), `package main
+  writeFileSync(
+    join(directory, "main.go"),
+    `package main
 import ("fmt"; "runtime"; "strings"; "gopurs/output/gopurs_runtime")
 ${declarations.join("\n")}
 var trace []string
@@ -261,9 +347,12 @@ func main() {
   check(kept, 9)
   fmt.Println("private ST semantics passed")
 }
-`);
+`,
+  );
   const result = spawnSync("go", ["run", "."], {
-    cwd: directory, encoding: "utf8", timeout: 60_000,
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60_000,
     env: { ...process.env, GOWORK: "off", GOTOOLCHAIN: "local" },
   });
   assert.ifError(result.error);

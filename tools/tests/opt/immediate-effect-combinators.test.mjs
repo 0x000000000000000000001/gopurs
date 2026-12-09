@@ -1,24 +1,24 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { empty as emptyMap } from '../../../output/Data.Map/index.js';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import { Just, Nothing } from '../../../output/Data.Maybe/index.js';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import { applyBoxed } from '../../../output/Gopurs.CallArguments/index.js';
-import { executeIfOpaque } from '../../../output/Gopurs.ExprAnalysis/index.js';
-import { StmtEmpty, StmtLeaf, flattenStmts } from '../../../output/Gopurs.ExprContext/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { emit } from '../../../output/Gopurs.ImmediateEffectBranches/index.js';
-import { translateLet } from '../../../output/Gopurs.ImmediateEffectCombinators/index.js';
-import { printGoExpr } from '../../../output/Gopurs.Printer/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
-import { TcoExpr } from '../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js';
-import * as C from '../../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
-import * as S from '../../../output/PureScript.Backend.Optimizer.Syntax/index.js';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { empty as emptyMap } from "../../../output/Data.Map/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import { applyBoxed } from "../../../output/Gopurs.CallArguments/index.js";
+import { executeIfOpaque } from "../../../output/Gopurs.ExprAnalysis/index.js";
+import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { emit } from "../../../output/Gopurs.ImmediateEffectBranches/index.js";
+import { translateLet } from "../../../output/Gopurs.ImmediateEffectCombinators/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 
 const e = (s) => new TcoExpr(null, s);
 const qvar = (mod, name) => e(new S.Var(new C.Qualified(new Just(mod), name)));
@@ -31,14 +31,14 @@ const pushEff = (k) => e(new S.UncurriedEffectApp(str(`push:${k}`), []));
 const defer = (inner) => e(new S.EffectDefer(inner));
 const local = (name, lvl) => e(new S.Local(new Just(name), lvl));
 
-const dictFunctorST = qvar('Control.Monad.ST.Internal', 'functorST');
-const dictFunctorEff = qvar('Effect', 'functorEffect');
-const dictApplyEff = qvar('Effect', 'applyEffect');
-const dictApplicativeEff = qvar('Effect', 'applicativeEffect');
-const dictForeign = qvar('Data.Maybe', 'functorMaybe');
+const dictFunctorST = qvar("Control.Monad.ST.Internal", "functorST");
+const dictFunctorEff = qvar("Effect", "functorEffect");
+const dictApplyEff = qvar("Effect", "applyEffect");
+const dictApplicativeEff = qvar("Effect", "applicativeEffect");
+const dictForeign = qvar("Data.Maybe", "functorMaybe");
 
 const context = () => ({
-  modNameStr: 'CombinatorTest',
+  modNameStr: "CombinatorTest",
   metadata: {},
   depth: 0,
   bound: emptyMap,
@@ -77,7 +77,7 @@ const translate = (ctx) => (id) => (expression) => {
   if (node instanceof S.Lit && node.value0 instanceof C.LitBoolean) {
     return {
       stmts: StmtEmpty.value,
-      expr: Go.rawGo(node.value0.value0 ? 'true' : 'false'),
+      expr: Go.rawGo(node.value0.value0 ? "true" : "false"),
       exprType: Go.TypeBool.value,
       nextId: id + 1,
     };
@@ -93,7 +93,7 @@ const translate = (ctx) => (id) => (expression) => {
   }
   if (node instanceof S.Lit && node.value0 instanceof C.LitString) {
     const label = node.value0.value0;
-    if (label.startsWith('cond:')) {
+    if (label.startsWith("cond:")) {
       const k = label.slice(5);
       return {
         stmts: StmtEmpty.value,
@@ -102,16 +102,18 @@ const translate = (ctx) => (id) => (expression) => {
         nextId: id + 1,
       };
     }
-    if (label.startsWith('fn:')) {
+    if (label.startsWith("fn:")) {
       const k = label.slice(3);
       return {
         stmts: new StmtLeaf(Go.rawGo(`trace = append(trace, "evalfn:${k}")`)),
-        expr: Go.rawGo(`gopurs_runtime.Func(func(v gopurs_runtime.Value) gopurs_runtime.Value { trace = append(trace, "callfn:${k}"); return gopurs_runtime.Int(v.IntVal + 100) })`),
+        expr: Go.rawGo(
+          `gopurs_runtime.Func(func(v gopurs_runtime.Value) gopurs_runtime.Value { trace = append(trace, "callfn:${k}"); return gopurs_runtime.Int(v.IntVal + 100) })`,
+        ),
         exprType: Go.TypeValue.value,
         nextId: id + 1,
       };
     }
-    if (label.startsWith('val:')) {
+    if (label.startsWith("val:")) {
       const k = label.slice(4);
       return {
         stmts: new StmtLeaf(Go.rawGo(`trace = append(trace, "evalval:${k}")`)),
@@ -132,112 +134,122 @@ const translate = (ctx) => (id) => (expression) => {
 
 const renderImmediate = (expression) => {
   const result = emit(translate)(context())(0)(expression);
-  assert.ok(result instanceof Just, 'expected ImmediateEffectCombinators to lower expression');
-  return (
-    flattenStmts(result.value0.stmts).map(printGoExpr).join('\n') +
-    '\nreturn ' +
-    printGoExpr(result.value0.expr)
-  );
+  assert.ok(result instanceof Just, "expected ImmediateEffectCombinators to lower expression");
+  return flattenStmts(result.value0.stmts).map(printGoExpr).join("\n") + "\nreturn " + printGoExpr(result.value0.expr);
 };
 
-test('applyBoxed and executeIfOpaque eliminate exact-arity immediate Func wrappers', () => {
-  const fn1 = new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'Func'), [
+test("applyBoxed and executeIfOpaque eliminate exact-arity immediate Func wrappers", () => {
+  const fn1 = new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Func"), [
     new Go.GoFuncBlock(
-      [new Tuple('x', Go.TypeValue.value)],
-      [new Go.GoReturn(Go.rawGo('gopurs_runtime.Int(x.IntVal + 1)'))],
+      [new Tuple("x", Go.TypeValue.value)],
+      [new Go.GoReturn(Go.rawGo("gopurs_runtime.Int(x.IntVal + 1)"))],
       Go.TypeValue.value,
     ),
   ]);
-  const fn2 = new Go.GoCall(new Go.GoSelector(new Go.GoVar('gopurs_runtime'), 'Func2'), [
+  const fn2 = new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Func2"), [
     new Go.GoFuncBlock(
-      [new Tuple('a', Go.TypeValue.value), new Tuple('b', Go.TypeValue.value)],
-      [new Go.GoReturn(Go.rawGo('gopurs_runtime.Int(a.IntVal + b.IntVal)'))],
+      [new Tuple("a", Go.TypeValue.value), new Tuple("b", Go.TypeValue.value)],
+      [new Go.GoReturn(Go.rawGo("gopurs_runtime.Int(a.IntVal + b.IntVal)"))],
       Go.TypeValue.value,
     ),
   ]);
 
-  const direct1 = printGoExpr(applyBoxed(fn1)([Go.rawGo('gopurs_runtime.Int(41)')]));
+  const direct1 = printGoExpr(applyBoxed(fn1)([Go.rawGo("gopurs_runtime.Int(41)")]));
   assert.doesNotMatch(direct1, /gopurs_runtime\.Apply\(/);
   assert.doesNotMatch(direct1, /gopurs_runtime\.Func\(/);
-  assert.match(direct1, /^func\(x gopurs_runtime\.Value\) gopurs_runtime\.Value \{[\s\S]*\}\(gopurs_runtime\.Int\(41\)\)$/);
+  assert.match(
+    direct1,
+    /^func\(x gopurs_runtime\.Value\) gopurs_runtime\.Value \{[\s\S]*\}\(gopurs_runtime\.Int\(41\)\)$/,
+  );
 
-  const direct2 = printGoExpr(applyBoxed(fn2)([Go.rawGo('gopurs_runtime.Int(20)'), Go.rawGo('gopurs_runtime.Int(22)')]));
+  const direct2 = printGoExpr(
+    applyBoxed(fn2)([Go.rawGo("gopurs_runtime.Int(20)"), Go.rawGo("gopurs_runtime.Int(22)")]),
+  );
   assert.doesNotMatch(direct2, /gopurs_runtime\.Apply2\(/);
   assert.doesNotMatch(direct2, /gopurs_runtime\.Func2\(/);
 
   // Under-application and over-application must keep runtime Apply to preserve semantics.
-  const partial = printGoExpr(applyBoxed(fn2)([Go.rawGo('gopurs_runtime.Int(1)')]));
+  const partial = printGoExpr(applyBoxed(fn2)([Go.rawGo("gopurs_runtime.Int(1)")]));
   assert.match(partial, /gopurs_runtime\.Apply\(gopurs_runtime\.Func2\(/);
-  const over = printGoExpr(applyBoxed(fn1)([Go.rawGo('gopurs_runtime.Int(1)'), Go.rawGo('gopurs_runtime.Int(2)')]));
+  const over = printGoExpr(applyBoxed(fn1)([Go.rawGo("gopurs_runtime.Int(1)"), Go.rawGo("gopurs_runtime.Int(2)")]));
   assert.match(over, /gopurs_runtime\.Apply2\(gopurs_runtime\.Func\(/);
 
   // executeIfOpaque on a direct Func(func(_) { ... }) unwraps it to an immediate call.
-  const directOpaque = printGoExpr(executeIfOpaque(str('opaque'))(fn1));
+  const directOpaque = printGoExpr(executeIfOpaque(str("opaque"))(fn1));
   assert.doesNotMatch(directOpaque, /gopurs_runtime\.Apply\(/);
   assert.doesNotMatch(directOpaque, /gopurs_runtime\.Func\(/);
 });
 
-test('non-Effect/ST dictionaries and non-inert when actions are rejected safely', () => {
+test("non-Effect/ST dictionaries and non-inert when actions are rejected safely", () => {
   assert.equal(
-    emit(translate)(context())(0)(app(qvar('Data.Functor', 'void'), [dictForeign, defer(pushEff('x'))])),
+    emit(translate)(context())(0)(app(qvar("Data.Functor", "void"), [dictForeign, defer(pushEff("x"))])),
     Nothing.value,
   );
   // Strict PureScript: `when false (mkAction "boom")` must evaluate `mkAction "boom"`, so non-inert action is not elided.
   assert.equal(
-    emit(translate)(context())(0)(app(qvar('Control.Applicative', 'when'), [dictApplicativeEff, boolLit(false), str('boom')])),
+    emit(translate)(context())(0)(
+      app(qvar("Control.Applicative", "when"), [dictApplicativeEff, boolLit(false), str("boom")]),
+    ),
     Nothing.value,
   );
 });
 
-test('generated direct-style Effect/ST combinators run with exact order and zero closure allocs', (t) => {
-  const voidST = renderImmediate(app(qvar('Data.Functor', 'void'), [dictFunctorST, defer(pushEff('a'))]));
+test("generated direct-style Effect/ST combinators run with exact order and zero closure allocs", (t) => {
+  const voidST = renderImmediate(app(qvar("Data.Functor", "void"), [dictFunctorST, defer(pushEff("a"))]));
   assert.doesNotMatch(voidST, /gopurs_runtime\.Func\(/);
   assert.doesNotMatch(voidST, /Call_Data_Functor_void/);
 
-  const voidDeferredOpaque = renderImmediate(app(qvar('Data.Functor', 'void'), [dictFunctorEff, defer(str('actD'))]));
+  const voidDeferredOpaque = renderImmediate(app(qvar("Data.Functor", "void"), [dictFunctorEff, defer(str("actD"))]));
   assert.doesNotMatch(voidDeferredOpaque, /gopurs_runtime\.Func\(/);
 
   const mapEff = renderImmediate(
-    app(e(new S.Accessor(dictFunctorEff, new S.GetProp('map'))), [str('fn:inc'), pureInt(7)]),
+    app(e(new S.Accessor(dictFunctorEff, new S.GetProp("map"))), [str("fn:inc"), pureInt(7)]),
   );
   assert.doesNotMatch(mapEff, /functorEffect/);
 
   const applyFirstInert = renderImmediate(
-    app(qvar('Control.Apply', 'applyFirst'), [dictApplyEff, pureInt(11), defer(pushEff('b'))]),
+    app(qvar("Control.Apply", "applyFirst"), [dictApplyEff, pureInt(11), defer(pushEff("b"))]),
   );
   const applySecondOpaqueB = renderImmediate(
-    app(qvar('Control.Apply', 'applySecond'), [dictApplyEff, defer(pushEff('a')), str('actB')]),
+    app(qvar("Control.Apply", "applySecond"), [dictApplyEff, defer(pushEff("a")), str("actB")]),
   );
   const whenTrue = renderImmediate(
-    app(qvar('Control.Applicative', 'when'), [dictApplicativeEff, str('cond:t'), defer(pushEff('wt'))]),
+    app(qvar("Control.Applicative", "when"), [dictApplicativeEff, str("cond:t"), defer(pushEff("wt"))]),
   );
   const unlessTrue = renderImmediate(
-    app(qvar('Control.Applicative', 'unless'), [dictApplicativeEff, str('cond:t'), defer(pushEff('ut'))]),
+    app(qvar("Control.Applicative", "unless"), [dictApplicativeEff, str("cond:t"), defer(pushEff("ut"))]),
   );
   const voidLeftOpaque = renderImmediate(
-    app(qvar('Data.Functor', 'voidLeft'), [dictFunctorEff, str('actL'), str('val:keep')]),
+    app(qvar("Data.Functor", "voidLeft"), [dictFunctorEff, str("actL"), str("val:keep")]),
   );
 
   // Also test Let-bound void functorST consumed immediately by EffectBind (the Data.Array.unzip shape).
-  const letBindVoid = translateLet(emit(translate))(translate)(context())(0)(new Just('tmp'))(1)(
-    app(qvar('Data.Functor', 'void'), [dictFunctorST, defer(pushEff('let1'))]),
+  const letBindVoid = translateLet(emit(translate))(translate)(context())(0)(new Just("tmp"))(1)(
+    app(qvar("Data.Functor", "void"), [dictFunctorST, defer(pushEff("let1"))]),
   )(
-    e(new S.EffectBind(new Just('_unused'), 2, local('tmp', 1), app(qvar('Data.Functor', 'void'), [dictFunctorST, defer(pushEff('let2'))]))),
+    e(
+      new S.EffectBind(
+        new Just("_unused"),
+        2,
+        local("tmp", 1),
+        app(qvar("Data.Functor", "void"), [dictFunctorST, defer(pushEff("let2"))]),
+      ),
+    ),
   );
   assert.ok(letBindVoid instanceof Just);
   const letBindCode =
-    flattenStmts(letBindVoid.value0.stmts).map(printGoExpr).join('\n') +
-    '\nreturn ' +
+    flattenStmts(letBindVoid.value0.stmts).map(printGoExpr).join("\n") +
+    "\nreturn " +
     printGoExpr(letBindVoid.value0.expr);
   assert.doesNotMatch(letBindCode, /gopurs_runtime\.Func\(/);
 
-  const directory = mkdtempSync(join(tmpdir(), 'gopurs-effect-combinators-'));
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-effect-combinators-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  mkdirSync(join(directory, 'gopurs_runtime'));
-  writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.24\n');
-  writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.24\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
   writeFileSync(
-    join(directory, 'combinators_test.go'),
+    join(directory, "combinators_test.go"),
     `package combinators
 import (
 	"reflect"
@@ -307,10 +319,10 @@ func TestEffectCombinatorsDirect(t *testing.T) {
 `,
   );
 
-  const result = spawnSync('go', ['test', '-race', '-v', '.'], {
+  const result = spawnSync("go", ["test", "-race", "-v", "."], {
     cwd: directory,
-    encoding: 'utf8',
-    env: { ...process.env, GOWORK: 'off' },
+    encoding: "utf8",
+    env: { ...process.env, GOWORK: "off" },
     timeout: 120000,
   });
   assert.ifError(result.error);

@@ -1,65 +1,118 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { empty as emptyMap, insert } from '../../../output/Data.Map/index.js';
-import { Just, Nothing } from '../../../output/Data.Maybe/index.js';
-import { ordString } from '../../../output/Data.Ord/index.js';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import { NeutralExpr } from '../../../output/PureScript.Backend.Optimizer.Semantics/index.js';
-import * as S from '../../../output/PureScript.Backend.Optimizer.Syntax/index.js';
-import * as C from '../../../output/PureScript.Backend.Optimizer.CoreFn/index.js';
-import * as CodeGen from '../../../output/Gopurs.CodeGen/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { SymbolReference, generated } from '../../../output/Gopurs.GoSymbol/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
-import { withReboxFields } from '../../harness/codegen-metadata.mjs';
+import assert from "node:assert/strict";
+import test from "node:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { empty as emptyMap, insert } from "../../../output/Data.Map/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import { ordString } from "../../../output/Data.Ord/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
+import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { SymbolReference, generated } from "../../../output/Gopurs.GoSymbol/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 
-const metadata = withReboxFields({ elidedCtors: emptySet, ctorTypes: emptyMap,
-    pointerAdtPaths: emptyMap, pointerAdtNodes: emptySet, pointerAdtLeaves: emptyMap,
-    enumAdts: emptySet, enumCtors: emptySet, globalTypes: emptyMap, classDeclsFields: emptyMap,
-    globalFunctions: insert(ordString)('Imported.increment')({reference:new SymbolReference(generated('Imported')('Call_Imported_increment')),
-        arity:1,fArgs:[Go.TypeInt64.value],fRet:Go.TypeInt64.value})(emptyMap) });
-const ir = syntax => new NeutralExpr(syntax);
-const typed = (type, value) => ir(new S.Typed(type,value));
+const metadata = withReboxFields({
+  elidedCtors: emptySet,
+  ctorTypes: emptyMap,
+  pointerAdtPaths: emptyMap,
+  pointerAdtNodes: emptySet,
+  pointerAdtLeaves: emptyMap,
+  enumAdts: emptySet,
+  enumCtors: emptySet,
+  globalTypes: emptyMap,
+  classDeclsFields: emptyMap,
+  globalFunctions: insert(ordString)("Imported.increment")({
+    reference: new SymbolReference(generated("Imported")("Call_Imported_increment")),
+    arity: 1,
+    fArgs: [Go.TypeInt64.value],
+    fRet: Go.TypeInt64.value,
+  })(emptyMap),
+});
+const ir = (syntax) => new NeutralExpr(syntax);
+const typed = (type, value) => ir(new S.Typed(type, value));
 const arrayType = new C.Array(C.Int.value);
-const ref = (module,name) => ir(new S.Var(new C.Qualified(new Just(module),name)));
-const local = (name,level,type) => typed(type,ir(new S.Local(new Just(name),level)));
-const literal = value => typed(C.Int.value,ir(new S.Lit(new C.LitInt(value))));
-const value = local('value',1,C.Int.value);
-const lambda = (type,body) => typed(new C.Func([C.Int.value],type),ir(new S.Abs([new Tuple(new Just('value'),1)],body)));
-const increment = lambda(C.Int.value,typed(C.Int.value,ir(new S.PrimOp(new S.Op2(new S.OpIntNum(S.OpAdd.value),value,literal(1))))));
-const positive = lambda(C.Boolean.value,typed(C.Boolean.value,ir(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpGte.value),value,literal(0))))));
+const ref = (module, name) => ir(new S.Var(new C.Qualified(new Just(module), name)));
+const local = (name, level, type) => typed(type, ir(new S.Local(new Just(name), level)));
+const literal = (value) => typed(C.Int.value, ir(new S.Lit(new C.LitInt(value))));
+const value = local("value", 1, C.Int.value);
+const lambda = (type, body) =>
+  typed(new C.Func([C.Int.value], type), ir(new S.Abs([new Tuple(new Just("value"), 1)], body)));
+const increment = lambda(
+  C.Int.value,
+  typed(C.Int.value, ir(new S.PrimOp(new S.Op2(new S.OpIntNum(S.OpAdd.value), value, literal(1))))),
+);
+const positive = lambda(
+  C.Boolean.value,
+  typed(C.Boolean.value, ir(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpGte.value), value, literal(0))))),
+);
 function fixture() {
-    const bindings=[['mapped','Data.Functor','arrayMap',increment],['filtered','Data.Array','filterImpl',positive],
-        ['imported','Data.Functor','arrayMap',ref('Imported','increment')],
-        ['dynamic','Data.Array','filterImpl',ref('Imported','predicate')]].map(([name,module,fn,callback])=>{
-        // The source is boxed, with a concrete Array Int view at this call site.
-        const input=typed(arrayType,local('input',0,C.Any.value));
-        const call=typed(arrayType,ir(name==='mapped'||name==='imported'
-            ?new S.App(ref(module,fn),[callback,input]):new S.UncurriedApp(ref(module,fn),[callback,input])));
-        return {recursive:false,bindings:[new Tuple(name,typed(new C.Func([C.Any.value],arrayType),ir(new S.Abs([new Tuple(new Just('input'),0)],call))))]};
-    });
-    return CodeGen.translate(metadata)({name:'NativeArrayFixture',bindings,comments:[],imports:emptySet,exports:emptySet,reExports:emptySet,
-        dataTypes:emptyMap,dataDecls:[],classDecls:[],foreign:emptyMap,implementations:emptyMap,directives:emptyMap});
+  const bindings = [
+    ["mapped", "Data.Functor", "arrayMap", increment],
+    ["filtered", "Data.Array", "filterImpl", positive],
+    ["imported", "Data.Functor", "arrayMap", ref("Imported", "increment")],
+    ["dynamic", "Data.Array", "filterImpl", ref("Imported", "predicate")],
+  ].map(([name, module, fn, callback]) => {
+    // The source is boxed, with a concrete Array Int view at this call site.
+    const input = typed(arrayType, local("input", 0, C.Any.value));
+    const call = typed(
+      arrayType,
+      ir(
+        name === "mapped" || name === "imported"
+          ? new S.App(ref(module, fn), [callback, input])
+          : new S.UncurriedApp(ref(module, fn), [callback, input]),
+      ),
+    );
+    return {
+      recursive: false,
+      bindings: [
+        new Tuple(
+          name,
+          typed(new C.Func([C.Any.value], arrayType), ir(new S.Abs([new Tuple(new Just("input"), 0)], call))),
+        ),
+      ],
+    };
+  });
+  return CodeGen.translate(metadata)({
+    name: "NativeArrayFixture",
+    bindings,
+    comments: [],
+    imports: emptySet,
+    exports: emptySet,
+    reExports: emptySet,
+    dataTypes: emptyMap,
+    dataDecls: [],
+    classDecls: [],
+    foreign: emptyMap,
+    implementations: emptyMap,
+    directives: emptyMap,
+  });
 }
 
-test('typed native callbacks and imported workers avoid temporary source copies while normalizing scalar views', t => {
-    const code=fixture();
-    assert.doesNotMatch(code,/unboxed := make\(\[\]int64/,'read-only scalar inputs must not be materialized');
-    for(const name of ['mapped','filtered']){
-        const worker=code.slice(code.indexOf(`func Call_NativeArrayFixture_${name}(`)).split('\nfunc ')[0];
-        assert.doesNotMatch(worker,/gopurs_runtime.Apply\(/,'local lambda has a native ABI');
-        assert.match(worker,/func\(value_1 int64\)/);
-    }
-    assert.match(code,/Call_Imported_increment\(/,'globalFunctions supplies imported native workers');
-    const directory=mkdtempSync(join(tmpdir(),'gopurs-native-arrays-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
-    mkdirSync(join(directory,'gopurs_runtime'));writeFileSync(join(directory,'go.mod'),'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory,'gopurs_runtime/runtime.go'),runtimeGoCode);writeFileSync(join(directory,'fixture.go'),code.replace('package purescript','package main'));
-    writeFileSync(join(directory,'main.go'),`package main
+test("typed native callbacks and imported workers avoid temporary source copies while normalizing scalar views", (t) => {
+  const code = fixture();
+  assert.doesNotMatch(code, /unboxed := make\(\[\]int64/, "read-only scalar inputs must not be materialized");
+  for (const name of ["mapped", "filtered"]) {
+    const worker = code.slice(code.indexOf(`func Call_NativeArrayFixture_${name}(`)).split("\nfunc ")[0];
+    assert.doesNotMatch(worker, /gopurs_runtime.Apply\(/, "local lambda has a native ABI");
+    assert.match(worker, /func\(value_1 int64\)/);
+  }
+  assert.match(code, /Call_Imported_increment\(/, "globalFunctions supplies imported native workers");
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-native-arrays-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
+  writeFileSync(join(directory, "fixture.go"), code.replace("package purescript", "package main"));
+  writeFileSync(
+    join(directory, "main.go"),
+    `package main
 import("fmt";"reflect";"unsafe";"testing";r "gopurs/output/gopurs_runtime")
 var emptySink []int64
 var captures int
@@ -87,7 +140,15 @@ func main(){
     if allocs:=testing.AllocsPerRun(10,func(){emptySink=Call_NativeArrayFixture_filtered(negPacked)});allocs!=0{panic(fmt.Sprint("empty packed filter allocated a buffer: ",allocs))}
     fmt.Println("native callbacks, imported workers, normalization, strict order and fresh arrays: ok")
 }
-`);
-    const run=spawnSync('go',['run','.'],{cwd:directory,encoding:'utf8',timeout:60000,env:{...process.env,GOWORK:'off'}});
-    assert.ifError(run.error);assert.equal(run.status,0,run.stdout+run.stderr);assert.match(run.stdout,/native callbacks, imported workers/);
+`,
+  );
+  const run = spawnSync("go", ["run", "."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60000,
+    env: { ...process.env, GOWORK: "off" },
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /native callbacks, imported workers/);
 });

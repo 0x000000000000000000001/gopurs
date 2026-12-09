@@ -1,9 +1,10 @@
 # Tools
 
 The scripts in this directory build, test, measure and release gopurs. They are
-plain Node ESM unless noted. Unit, contract and end-to-end tests live in
-`tools/tests/`, so `node --test tools/tests/*.test.mjs` is the canonical test
-entry point.
+plain Node ESM unless noted. Unit, contract and end-to-end tests live under
+`tools/tests/` grouped by domain (`cli/`, `cache/`, `ffi/`, `runtime/`,
+`codegen/`, `opt/`, `harness/`), so `node --test tools/tests/**/*.test.mjs` is
+the canonical test entry point.
 
 For commands to run, start with the [testing guide](../docs/testing.md),
 [compiler bootstrap](../docs/bootstrap.md) or
@@ -35,7 +36,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `harness/test-campaign.mjs` | long multi-fixture campaigns |
 | `harness/test-workspace.mjs` | fixture workspaces and module copies |
 | `harness/modtest-runner.mjs` | library-module runner behind `bin/modtest` |
-| `tests/*.test.mjs` | unit, contract and e2e tests (`node --test tools/tests/*.test.mjs`) |
+| `tests/**/*.test.mjs` | unit, contract and e2e tests grouped by domain (`cli/`, `cache/`, `ffi/`, `runtime/`, `codegen/`, `opt/`, `harness/`) |
 
 ## CI helpers
 
@@ -151,5 +152,5 @@ PureScript.
   `t.after(...)`.
 - A script that changes compiler behaviour needs a matching fixture or contract
   test; a script that only moves files needs the identity check.
-- Run `npm run format` after editing a non-test tool; `npm run format:check`
-  verifies the result. Tests stay outside the formatter scope.
+- Run `npm run format` after editing any tool or test script; `npm run format:check`
+  verifies the result across `tools/` including `tools/tests/**/*.test.mjs`.

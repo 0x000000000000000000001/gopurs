@@ -35,11 +35,11 @@ func StrValue(v Value) string {
 
 Runtime changes must also regenerate `src/Gopurs/Runtime/Source.go` and
 `Source.js` using `npm run build:runtime`. The generated sources are checked by
-[embed-runtime.test.mjs](../../tools/tests/embed-runtime.test.mjs).
+[embed-runtime.test.mjs](../../tools/tests/runtime/embed-runtime.test.mjs).
 
 ## Validation
 
-[ffi-generics.test.mjs](../../tools/tests/ffi-generics.test.mjs) checks the generic bridge,
+[ffi-generics.test.mjs](../../tools/tests/ffi/ffi-generics.test.mjs) checks the generic bridge,
 including its allocation contract. Library regression runs should include
 `argonaut-core`, `foreign`, `foreign-object`, `node-buffer` and `strings-extra`.
 Performance comparisons use the [benchmark protocol](../benchmark-protocol.md)

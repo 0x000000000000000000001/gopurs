@@ -185,12 +185,12 @@ you changed:
 To run these suites together:
 
 ```sh
-node --test tools/tests/native-ffi.test.mjs tools/tests/embed-runtime.test.mjs \
-  tools/tests/runtime-contracts.test.mjs tools/tests/string-concat.test.mjs \
-  tools/tests/closure-lifetime.test.mjs tools/tests/integer-boundaries.test.mjs \
-  tools/tests/integer-division.test.mjs tools/tests/number-show.test.mjs \
-  tools/tests/apply-arity.test.mjs tools/tests/function-data.test.mjs \
-  tools/tests/value-array-unboxing.test.mjs tools/tests/go-imports.test.mjs
+node --test tools/tests/ffi/native-ffi.test.mjs tools/tests/runtime/embed-runtime.test.mjs \
+  tools/tests/runtime/runtime-contracts.test.mjs tools/tests/runtime/string-concat.test.mjs \
+  tools/tests/runtime/closure-lifetime.test.mjs tools/tests/runtime/integer-boundaries.test.mjs \
+  tools/tests/runtime/integer-division.test.mjs tools/tests/runtime/number-show.test.mjs \
+  tools/tests/runtime/apply-arity.test.mjs tools/tests/runtime/function-data.test.mjs \
+  tools/tests/codegen/value-array-unboxing.test.mjs tools/tests/codegen/go-imports.test.mjs
 ```
 
 `native-go-code.test.mjs` additionally checks the compiled scanner with a

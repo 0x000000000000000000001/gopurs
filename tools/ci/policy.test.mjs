@@ -7,7 +7,9 @@ import { ARCH_SENSITIVE_TEST_FILES, FULL_ONLY_TESTS, QUICK_TEST_FILES } from "./
 const change = (path, oldMode = "100644", newMode = "100644") => ({ path, oldMode, newMode });
 const docs = [change("README.md"), change("docs/reference/ffi.md")];
 const code = [change("src/Main.purs")];
-const oldSha = "1".repeat(40), newSha = "2".repeat(40), zeroSha = "0".repeat(40);
+const oldSha = "1".repeat(40),
+  newSha = "2".repeat(40),
+  zeroSha = "0".repeat(40);
 const raw = (path, status = "M", oldMode = "100644", newMode = "100644") =>
   `:${oldMode} ${newMode} ${status === "A" ? zeroSha : oldSha} ${status === "D" ? zeroSha : newSha} ${status}\0${path}\0`;
 
@@ -28,15 +30,24 @@ function policy(input) {
 function expectTargets(input, targets) {
   const result = policy(input);
   assert.equal(result.build, true);
-  assert.deepEqual(result.matrix.include.map(row => row.target).sort(), [...targets].sort());
+  assert.deepEqual(result.matrix.include.map((row) => row.target).sort(), [...targets].sort());
   return result;
 }
 
 test("docs-only accepts the explicit root whitelist and nested Markdown documents", () => {
-  const paths = ["README.md", "CHANGELOG.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md",
-    "THIRD_PARTY_NOTICES.md", "todo.md", "docs/cli.md", "docs/reference/compiler/types.md"];
+  const paths = [
+    "README.md",
+    "CHANGELOG.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md",
+    "todo.md",
+    "docs/cli.md",
+    "docs/reference/compiler/types.md",
+  ];
   for (const path of paths) assert.equal(docsOnly([change(path)]), true, path);
-  assert.equal(docsOnly(paths.map(path => change(path))), true);
+  assert.equal(docsOnly(paths.map((path) => change(path))), true);
   assert.equal(docsOnly([]), false);
 });
 
@@ -44,21 +55,48 @@ test("docs-only includes regular-file additions and deletions, never mode or typ
   assert.equal(docsOnly([change("docs/added.md", "000000", "100644")]), true);
   assert.equal(docsOnly([change("docs/deleted.md", "100644", "000000")]), true);
   for (const [oldMode, newMode] of [
-    ["100755", "100755"], ["100644", "100755"], ["100755", "100644"],
-    ["120000", "120000"], ["100644", "120000"], ["120000", "100644"],
-    ["000000", "120000"], ["120000", "000000"], ["000000", "100755"],
-    ["160000", "160000"], ["040000", "040000"], ["999999", "100644"],
-    ["100644", undefined], [undefined, "100644"], ["10064", "100644"],
-  ]) assert.equal(docsOnly([{ path: "README.md", oldMode, newMode }]), false, `${oldMode} -> ${newMode}`);
+    ["100755", "100755"],
+    ["100644", "100755"],
+    ["100755", "100644"],
+    ["120000", "120000"],
+    ["100644", "120000"],
+    ["120000", "100644"],
+    ["000000", "120000"],
+    ["120000", "000000"],
+    ["000000", "100755"],
+    ["160000", "160000"],
+    ["040000", "040000"],
+    ["999999", "100644"],
+    ["100644", undefined],
+    [undefined, "100644"],
+    ["10064", "100644"],
+  ])
+    assert.equal(docsOnly([{ path: "README.md", oldMode, newMode }]), false, `${oldMode} -> ${newMode}`);
 });
 
 test("unlisted paths, deceptive document names and mixed source changes require a build", () => {
   for (const path of [
-    "src/README.md", "LICENSE", "package.json", "docs/config.json", ".github/workflows/ci.yml",
-    "readme.md", "README.md.backup", "README.md/src/Main.purs", "documentation/cli.md",
-    "docs.md", "docs/guide.MD", "docs/new guide.md", "docs/../src/Main.md", "docs//guide.md", "./README.md",
-    "/README.md", "docs\\guide.md", "README.md\nsrc/Main.purs", "docs/guide.md\npackage.json",
-  ]) assert.equal(docsOnly([change(path)]), false, JSON.stringify(path));
+    "src/README.md",
+    "LICENSE",
+    "package.json",
+    "docs/config.json",
+    ".github/workflows/ci.yml",
+    "readme.md",
+    "README.md.backup",
+    "README.md/src/Main.purs",
+    "documentation/cli.md",
+    "docs.md",
+    "docs/guide.MD",
+    "docs/new guide.md",
+    "docs/../src/Main.md",
+    "docs//guide.md",
+    "./README.md",
+    "/README.md",
+    "docs\\guide.md",
+    "README.md\nsrc/Main.purs",
+    "docs/guide.md\npackage.json",
+  ])
+    assert.equal(docsOnly([change(path)]), false, JSON.stringify(path));
   assert.equal(docsOnly([...docs, ...code]), false);
 });
 
@@ -68,7 +106,7 @@ test("tag and explicit full runs always build all three supported targets", () =
     { target: "linux-arm64", os: "ubuntu-24.04-arm" },
     { target: "darwin-arm64", os: "macos-15" },
   ];
-  const all = supported.map(row => row.target);
+  const all = supported.map((row) => row.target);
   for (const changes of [docs, code, []]) {
     for (const event of [
       { eventName: "push", ref: "refs/tags/v0.1.0-rc.3", full: false },
@@ -80,7 +118,11 @@ test("tag and explicit full runs always build all three supported targets", () =
     }
   }
   const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  assert.deepEqual(fullFixtureMatrix.include, supported.flatMap(platform => [0, 1, 2, 3].map(shard => ({ ...platform, shard }))), "complete fixture matrix keeps twelve jobs on the supported runners");
+  assert.deepEqual(
+    fullFixtureMatrix.include,
+    supported.flatMap((platform) => [0, 1, 2, 3].map((shard) => ({ ...platform, shard }))),
+    "complete fixture matrix keeps twelve jobs on the supported runners",
+  );
   assert.match(workflow, /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.fixture_matrix\) \}\}/);
   assert.doesNotMatch(workflow, /GOPURS_RECOVERY|\brepackage:/);
   assert.match(workflow, /\barch-linux-arm64:/);
@@ -88,14 +130,18 @@ test("tag and explicit full runs always build all three supported targets", () =
     assert.ok(QUICK_TEST_FILES.includes(file), `quick CI must include ${file}`);
     assert.ok(workflow.includes(`tools/tests/${file}`), `arch-linux-arm64 must run tools/tests/${file}`);
   }
-  assert.ok(!QUICK_TEST_FILES.some(file => file.endsWith("-e2e.test.mjs")), "quick CI excludes heavy *-e2e suites");
+  assert.ok(!QUICK_TEST_FILES.some((file) => file.endsWith("-e2e.test.mjs")), "quick CI excludes heavy *-e2e suites");
   for (const name of FULL_ONLY_TESTS) {
     assert.ok(!QUICK_TEST_FILES.includes(`${name}.test.mjs`), `quick CI excludes full-only ${name}`);
   }
 });
 
 test("ordinary PRs and branch pushes skip only known document-only changes", () => {
-  for (const [eventName, ref] of [["pull_request", "refs/pull/4/merge"], ["push", "refs/heads/main"], ["push", "refs/heads/edge"]]) {
+  for (const [eventName, ref] of [
+    ["pull_request", "refs/pull/4/merge"],
+    ["push", "refs/heads/main"],
+    ["push", "refs/heads/edge"],
+  ]) {
     assert.equal(policy({ eventName, ref, full: false, changes: docs }).build, false);
     for (const changes of [code, [], [...docs, ...code], [change("README.md", "100644", "120000")]]) {
       expectTargets({ eventName, ref, full: false, changes }, ["linux-amd64"]);
@@ -111,21 +157,26 @@ test("manual non-full runs still build Linux for docs and full intent is strictl
 });
 
 test("raw NUL diff parsing preserves modes and the exact path for A, D and M records", () => {
-  const records = raw("README.md") + raw("docs/new guide.md", "A", "000000", "100644")
-    + raw("docs/removed.md", "D", "100644", "000000");
-  assert.deepEqual(parseChanges(records), [change("README.md"), change("docs/new guide.md", "000000", "100644"),
-    change("docs/removed.md", "100644", "000000")]);
+  const records =
+    raw("README.md") +
+    raw("docs/new guide.md", "A", "000000", "100644") +
+    raw("docs/removed.md", "D", "100644", "000000");
+  assert.deepEqual(parseChanges(records), [
+    change("README.md"),
+    change("docs/new guide.md", "000000", "100644"),
+    change("docs/removed.md", "100644", "000000"),
+  ]);
   assert.deepEqual(parseChanges(""), []);
 });
 
 test("--no-renames represents a document rename as delete plus add without hiding source deletion", () => {
-  const renamed = raw("docs/old-name.md", "D", "100644", "000000")
-    + raw("docs/new-name.md", "A", "000000", "100644");
-  assert.deepEqual(parseChanges(renamed), [change("docs/old-name.md", "100644", "000000"),
-    change("docs/new-name.md", "000000", "100644")]);
+  const renamed = raw("docs/old-name.md", "D", "100644", "000000") + raw("docs/new-name.md", "A", "000000", "100644");
+  assert.deepEqual(parseChanges(renamed), [
+    change("docs/old-name.md", "100644", "000000"),
+    change("docs/new-name.md", "000000", "100644"),
+  ]);
   assert.equal(docsOnly(parseChanges(renamed)), true);
-  const movedSource = raw("src/Main.purs", "D", "100644", "000000")
-    + raw("docs/Main.md", "A", "000000", "100644");
+  const movedSource = raw("src/Main.purs", "D", "100644", "000000") + raw("docs/Main.md", "A", "000000", "100644");
   assert.equal(docsOnly(parseChanges(movedSource)), false);
 });
 
@@ -147,32 +198,81 @@ test("raw parsing rejects rename/copy/type-change/unmerged and unknown statuses"
 
 test("raw parsing rejects truncated or malformed records instead of treating them as docs-only", () => {
   const header = `:100644 100644 ${oldSha} ${newSha} M`;
-  for (const input of [header, header + "\0", header + "\0README.md", header + "\0\0", "README.md\0",
+  for (const input of [
+    header,
+    header + "\0",
+    header + "\0README.md",
+    header + "\0\0",
+    "README.md\0",
     `100644 100644 ${oldSha} ${newSha} M\0README.md\0`,
     `:10064 100644 ${oldSha} ${newSha} M\0README.md\0`,
     raw("README.md") + "unparsed trailing data",
-  ]) assert.throws(() => parseChanges(input), JSON.stringify(input));
+  ])
+    assert.throws(() => parseChanges(input), JSON.stringify(input));
 });
 
 test("early tag validation accepts matching RC and stable release metadata", () => {
   for (const version of ["0.1.0-rc.3", "0.1.1"]) {
-    validateTagVersion(`refs/tags/v${version}`, { version }, { version, packages: { "": { version } } },
-      `# Changelog\n\n## [Unreleased]\n\n## [${version}] - 2026-10-28\nRelease notes.\n`);
+    validateTagVersion(
+      `refs/tags/v${version}`,
+      { version },
+      { version, packages: { "": { version } } },
+      `# Changelog\n\n## [Unreleased]\n\n## [${version}] - 2026-10-28\nRelease notes.\n`,
+    );
   }
 });
 
 test("early tag validation rejects version, tag, lockfile and changelog mismatches", () => {
   const version = "0.1.0-rc.3";
-  const valid = () => [`refs/tags/v${version}`, { version }, { version, packages: { "": { version } } }, `## [${version}]\nNotes\n`];
+  const valid = () => [
+    `refs/tags/v${version}`,
+    { version },
+    { version, packages: { "": { version } } },
+    `## [${version}]\nNotes\n`,
+  ];
   for (const mutate of [
-    a => { a[0] = "refs/tags/v0.1.0-rc.2"; }, a => { a[0] = "refs/heads/main"; },
-    a => { a[1].version = "0.1.0-beta.1"; }, a => { a[1].version = "0.1"; },
-    a => { a[1].version = "0.1.0+build"; }, a => { delete a[1].version; },
-    a => { a[2].version = "0.1.0-rc.2"; }, a => { delete a[2].version; },
-    a => { a[2].packages[""].version = "0.1.0-rc.2"; }, a => { a[2].packages = {}; },
-    a => { a[3] = "## [Unreleased]\n"; }, a => { a[3] = `Mention ## [${version}] in prose\n`; },
-    a => { a[3] = `### [${version}]\n`; },
+    (a) => {
+      a[0] = "refs/tags/v0.1.0-rc.2";
+    },
+    (a) => {
+      a[0] = "refs/heads/main";
+    },
+    (a) => {
+      a[1].version = "0.1.0-beta.1";
+    },
+    (a) => {
+      a[1].version = "0.1";
+    },
+    (a) => {
+      a[1].version = "0.1.0+build";
+    },
+    (a) => {
+      delete a[1].version;
+    },
+    (a) => {
+      a[2].version = "0.1.0-rc.2";
+    },
+    (a) => {
+      delete a[2].version;
+    },
+    (a) => {
+      a[2].packages[""].version = "0.1.0-rc.2";
+    },
+    (a) => {
+      a[2].packages = {};
+    },
+    (a) => {
+      a[3] = "## [Unreleased]\n";
+    },
+    (a) => {
+      a[3] = `Mention ## [${version}] in prose\n`;
+    },
+    (a) => {
+      a[3] = `### [${version}]\n`;
+    },
   ]) {
-    const args = valid(); mutate(args); assert.throws(() => validateTagVersion(...args));
+    const args = valid();
+    mutate(args);
+    assert.throws(() => validateTagVersion(...args));
   }
 });

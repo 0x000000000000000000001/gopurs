@@ -165,7 +165,13 @@ test("GenericFusion preserves live peeled Let bindings referenced by fused gener
       Nothing.value,
       sharedLvl,
       itemCtor(42),
-      app(qvar("Data.Eq.Generic", "genericEq"), qvar("Main", "genericItem"), dictGEq, itemCtor(42), local(Nothing.value, sharedLvl)),
+      app(
+        qvar("Data.Eq.Generic", "genericEq"),
+        qvar("Main", "genericItem"),
+        dictGEq,
+        itemCtor(42),
+        local(Nothing.value, sharedLvl),
+      ),
     ),
   );
 
@@ -206,7 +212,10 @@ test("GenericFusion still drops dead pure generic dictionary Let bindings and ex
   );
 
   const names = optimized.bindings.flatMap((g) => g.bindings.map((b) => b.value0));
-  assert.ok(names.includes("__gopurs_generic_eq_eqItem"), `expected direct worker extraction, got: ${names.join(", ")}`);
+  assert.ok(
+    names.includes("__gopurs_generic_eq_eqItem"),
+    `expected direct worker extraction, got: ${names.join(", ")}`,
+  );
   const worker = optimized.bindings.flatMap((g) => g.bindings).find((b) => b.value0 === "__gopurs_generic_eq_eqItem");
   assert.deepEqual([...collectFreeLevels(worker.value1)], []);
 });

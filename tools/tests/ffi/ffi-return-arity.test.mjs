@@ -9,6 +9,7 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { generateFfiBridge, ffiProblems, ffiValueWorkers } from "../../../output/Gopurs.FfiBridge/index.js";
 import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
 test("FFI adapts arguments and residual results at the actual native Go arity", (t) => {
   const int = C.Int.value;
@@ -82,7 +83,7 @@ func FnZeroReturning() func(int64) int64 {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-return-arity-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, "gopurs_runtime"));
-  copyFileSync(new URL("../../../runtime/runtime.go", import.meta.url), join(directory, "gopurs_runtime/runtime.go"));
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
   writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeFileSync(
     join(directory, "bridge.go"),

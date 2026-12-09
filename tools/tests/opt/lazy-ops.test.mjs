@@ -39,7 +39,8 @@ const makeContext = (bound = emptyMap) => ({
   localOrdKinds: emptyMap,
   localExprTypes: emptyMap,
   unusedModuleArgs: emptyMap,
-  liftedLocals: emptyMap, inlineLoops: emptyMap,
+  liftedLocals: emptyMap,
+  inlineLoops: emptyMap,
   directEffects: emptyMap,
   tcoIdent: Nothing.value,
   loopCtx: [],
@@ -54,7 +55,13 @@ const local = (name, lvl) => tco(new S.Local(new Just(name), lvl));
 const intLit = (n) => tco(new S.Lit(new C.LitInt(n)));
 const add = (a, b) => tco(new S.PrimOp(new S.Op2(new S.OpIntNum(S.OpAdd.value), a, b)));
 const app = (fn, args) => tco(new S.App(fn, args));
-const abs = (params, body) => tco(new S.Abs(params.map(([n, l]) => new Tuple(new Just(n), l)), body));
+const abs = (params, body) =>
+  tco(
+    new S.Abs(
+      params.map(([n, l]) => new Tuple(new Just(n), l)),
+      body,
+    ),
+  );
 const letExpr = (name, lvl, val, body) => tco(new S.Let(new Just(name), lvl, val, body));
 const deferThunk = (unitLvl, body) => app(variable("Data.Lazy", "defer"), [abs([["_", unitLvl]], body)]);
 const forceCall = (arg) => app(variable("Data.Lazy", "force"), [arg]);
@@ -63,7 +70,12 @@ const forceCall = (arg) => app(variable("Data.Lazy", "force"), [arg]);
 const translate = (ctx) => (nextId) => (node) => {
   const syn = node.value1;
   if (syn instanceof S.Lit && syn.value0 instanceof C.LitInt) {
-    return { stmts: StmtEmpty.value, expr: Go.rawGo(`int64(${syn.value0.value0})`), exprType: Go.TypeInt64.value, nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(`int64(${syn.value0.value0})`),
+      exprType: Go.TypeInt64.value,
+      nextId,
+    };
   }
   if (syn instanceof S.Local) {
     const id = `${syn.value0 instanceof Just ? syn.value0.value0 : "v"}_${syn.value1}`;
@@ -91,9 +103,10 @@ const translate = (ctx) => (nextId) => (node) => {
     };
   }
   if (syn instanceof S.App) {
-    const fnRes = syn.value0.value1 instanceof S.Var
-      ? { expr: Go.rawGo(syn.value0.value1.value0.value1), nextId }
-      : translate(ctx)(nextId)(syn.value0);
+    const fnRes =
+      syn.value0.value1 instanceof S.Var
+        ? { expr: Go.rawGo(syn.value0.value1.value0.value1), nextId }
+        : translate(ctx)(nextId)(syn.value0);
     const fnStr = printGoExpr(fnRes.expr);
     const argStrs = [];
     let nid = fnRes.nextId;
@@ -102,11 +115,21 @@ const translate = (ctx) => (nextId) => (node) => {
       argStrs.push(printGoExpr(ra.expr));
       nid = ra.nextId;
     }
-    return { stmts: StmtEmpty.value, expr: Go.rawGo(`${fnStr}(${argStrs.join(",")})`), exprType: Go.TypeValue.value, nextId: nid };
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(`${fnStr}(${argStrs.join(",")})`),
+      exprType: Go.TypeValue.value,
+      nextId: nid,
+    };
   }
   if (syn instanceof S.Abs) {
     const rBody = translate(ctx)(nextId)(syn.value1);
-    return { stmts: StmtEmpty.value, expr: Go.rawGo(`(\\->${printGoExpr(rBody.expr)})`), exprType: Go.TypeValue.value, nextId: rBody.nextId };
+    return {
+      stmts: StmtEmpty.value,
+      expr: Go.rawGo(`(\\->${printGoExpr(rBody.expr)})`),
+      exprType: Go.TypeValue.value,
+      nextId: rBody.nextId,
+    };
   }
   return { stmts: StmtEmpty.value, expr: Go.rawGo("other"), exprType: Go.TypeValue.value, nextId: nextId + 1 };
 };
@@ -129,21 +152,25 @@ test("LazyOps.fuseLet handles capture-avoiding shadowing when inner Let or Abs r
   // Body: defer (\_ -> (force lz_3) + (let shadow_3 = 99 in shadow_3))
   // Level 3 is forced once on the left inside defer and shadowed on the right; must fuse cleanly
   // and must NOT substitute the lazy body into the shadowed reference!
-  const body = deferThunk(5, add(
-    forceCall(local("lz", outerLevel)),
-    letExpr("shadow", outerLevel, intLit(99), local("shadow", outerLevel)),
-  ));
+  const body = deferThunk(
+    5,
+    add(forceCall(local("lz", outerLevel)), letExpr("shadow", outerLevel, intLit(99), local("shadow", outerLevel))),
+  );
   const fused = LazyOps.fuseLet(translate)(makeContext())(0)(new Just("lz"))(outerLevel)(lzBinding)(body);
   assert.ok(fused instanceof Just, "shadowed inner Let at same level must not count as a second use");
   const rendered = printGoExpr(fused.value0.expr);
-  assert.match(rendered, /force\(defer\(\(\\->\(int64\(40\) \+ int64\(2\)\)\)\)\)/, "outer force is replaced with deferred binding");
+  assert.match(
+    rendered,
+    /force\(defer\(\(\\->\(int64\(40\) \+ int64\(2\)\)\)\)\)/,
+    "outer force is replaced with deferred binding",
+  );
   assert.match(rendered, /\(let shadow_3=int64\(99\) in shadow_3\)/, "shadowed inner local is preserved untouched");
 
   // Also test inner Abs shadowing the same level
-  const absBody = deferThunk(5, add(
-    forceCall(local("lz", outerLevel)),
-    app(abs([["p", outerLevel]], local("p", outerLevel)), [intLit(7)]),
-  ));
+  const absBody = deferThunk(
+    5,
+    add(forceCall(local("lz", outerLevel)), app(abs([["p", outerLevel]], local("p", outerLevel)), [intLit(7)])),
+  );
   const fusedAbs = LazyOps.fuseLet(translate)(makeContext())(0)(new Just("lz"))(outerLevel)(lzBinding)(absBody);
   assert.ok(fusedAbs instanceof Just, "shadowed inner Abs at same level must not count as a second use");
   assert.match(printGoExpr(fusedAbs.value0.expr), /\\->p_3/, "shadowed inner Abs param is preserved untouched");
@@ -169,7 +196,12 @@ test("LazyOps.emit fuses defer over Let-chained single-force defer into LazyDefe
   assert.match(rendered, /prev_0/);
 
   // 2) force (let x = defer (\_ -> 40) in defer (\_ -> \p -> force x + p)) 2
-  const letFnDefer = letExpr("x", 3, deferThunk(2, intLit(40)), deferThunk(4, abs([["p", 5]], add(forceCall(local("x", 3)), local("p", 5)))));
+  const letFnDefer = letExpr(
+    "x",
+    3,
+    deferThunk(2, intLit(40)),
+    deferThunk(4, abs([["p", 5]], add(forceCall(local("x", 3)), local("p", 5)))),
+  );
   const forceFn = variable("Data.Lazy", "force");
   const overApplied = app(forceFn, [letFnDefer, intLit(2)]);
   const resForce = LazyOps.emit(translate)(makeContext())(0)(overApplied)(forceFn)([letFnDefer, intLit(2)]);

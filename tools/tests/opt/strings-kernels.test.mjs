@@ -1,30 +1,29 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { writeCanonicalRuntime } from "../../lib/runtime-source.mjs";
 
-const runtimeDir = new URL('../../../runtime/', import.meta.url);
-const stringsDir = new URL('../../../../gopurs-strings/src/Data/String/', import.meta.url);
+const runtimeDir = new URL("../../../runtime/", import.meta.url);
+const stringsDir = new URL("../../../../gopurs-strings/src/Data/String/", import.meta.url);
 
-test('SWAR CodePoints.Length and adaptive CodeUnits.indexOf match exact scalar references across UTF-8, WTF-8, surrogates and malformed bytes', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'gopurs-strings-oracle-'));
+test("SWAR CodePoints.Length and adaptive CodeUnits.indexOf match exact scalar references across UTF-8, WTF-8, surrogates and malformed bytes", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-strings-oracle-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, 'gopurs_runtime'));
-  mkdirSync(join(dir, 'codepoints'));
-  mkdirSync(join(dir, 'codeunits'));
-  writeFileSync(join(dir, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-  for (const name of ['runtime.go', 'simd_asm.go', 'simd_generic.go', 'simd_arm64.s', 'simd_amd64.s']) {
-    copyFileSync(new URL(name, runtimeDir), join(dir, 'gopurs_runtime', name));
-  }
-  copyFileSync(new URL('CodePoints.go', stringsDir), join(dir, 'codepoints/CodePoints.go'));
+  mkdirSync(join(dir, "gopurs_runtime"));
+  mkdirSync(join(dir, "codepoints"));
+  mkdirSync(join(dir, "codeunits"));
+  writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeCanonicalRuntime(join(dir, "gopurs_runtime"), { includeSimd: true });
+  copyFileSync(new URL("CodePoints.go", stringsDir), join(dir, "codepoints/CodePoints.go"));
   writeFileSync(
-    join(dir, 'codeunits/CodeUnits.go'),
-    'package codeunits\n' + readFileSync(new URL('CodeUnits.go', stringsDir), 'utf8'),
+    join(dir, "codeunits/CodeUnits.go"),
+    "package codeunits\n" + readFileSync(new URL("CodeUnits.go", stringsDir), "utf8"),
   );
   writeFileSync(
-    join(dir, 'codepoints/oracle_test.go'),
+    join(dir, "codepoints/oracle_test.go"),
     `package CodePoints
 
 import (
@@ -108,7 +107,7 @@ func TestSWARLengthOracle(t *testing.T) {
 `,
   );
   writeFileSync(
-    join(dir, 'codeunits/oracle_test.go'),
+    join(dir, "codeunits/oracle_test.go"),
     `package codeunits
 
 import (
@@ -178,11 +177,11 @@ func TestAdaptiveIndexOfOracle(t *testing.T) {
 `,
   );
 
-  const res = spawnSync('go', ['test', '-race', '-count=1', './codepoints', './codeunits'], {
+  const res = spawnSync("go", ["test", "-race", "-count=1", "./codepoints", "./codeunits"], {
     cwd: dir,
-    encoding: 'utf8',
+    encoding: "utf8",
     timeout: 60_000,
-    env: { ...process.env, GOWORK: 'off' },
+    env: { ...process.env, GOWORK: "off" },
   });
   assert.ifError(res.error);
   assert.equal(res.status, 0, res.stdout + res.stderr);

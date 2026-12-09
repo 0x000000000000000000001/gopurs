@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 const tool = fileURLToPath(new URL("../../check-docs.mjs", import.meta.url));
 
-const fixture = t => {
+const fixture = (t) => {
   const root = mkdtempSync(join(tmpdir(), "gopurs-check-docs-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const write = (path, content) => {
@@ -23,7 +23,7 @@ const fixture = t => {
 const moduleRow = (name, path = `src/${name}.purs`, phase = "Entry") =>
   `| \`${name}\`<br>\`${path}\` | ${phase} | Test module. | — |\n`;
 
-test("accepts relative links and GitHub anchors", t => {
+test("accepts relative links and GitHub anchors", (t) => {
   const { write, run } = fixture(t);
   write("README.md", "# Root\n\nSee [the section](docs/page.md#second-title).\n");
   write("docs/page.md", "# First title\n\n## Second title\n");
@@ -32,7 +32,7 @@ test("accepts relative links and GitHub anchors", t => {
   assert.match(result.stdout, /2 document\(s\) checked/);
 });
 
-test("reports a missing relative target", t => {
+test("reports a missing relative target", (t) => {
   const { write, run } = fixture(t);
   write("README.md", "# Root\n\nSee [missing](docs/nope.md).\n");
   const result = run("--links-only", "README.md");
@@ -40,7 +40,7 @@ test("reports a missing relative target", t => {
   assert.match(result.stderr, /missing target docs\/nope\.md/);
 });
 
-test("checks build-cache and testing guides by default", t => {
+test("checks build-cache and testing guides by default", (t) => {
   const { write, run } = fixture(t);
   write("docs/build-cache.md", "# Cache\n\n[old report](build-baseline.md)\n");
   write("docs/testing.md", "# Testing\n\n[old log](history/tests.md)\n");
@@ -50,7 +50,7 @@ test("checks build-cache and testing guides by default", t => {
   assert.match(result.stderr, /docs\/testing\.md: missing target/);
 });
 
-test("preserves consecutive spaces in anchors after punctuation removal", t => {
+test("preserves consecutive spaces in anchors after punctuation removal", (t) => {
   const { write, run } = fixture(t);
   write("README.md", "# Root\n\n[results](docs/page.md#local-clean-command-checks--1-november-2026)\n");
   write("docs/page.md", "## Local clean-command checks — 1 November 2026\n");
@@ -58,7 +58,7 @@ test("preserves consecutive spaces in anchors after punctuation removal", t => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("reports a missing anchor and accepts duplicate-heading suffixes", t => {
+test("reports a missing anchor and accepts duplicate-heading suffixes", (t) => {
   const { write, run } = fixture(t);
   write("README.md", "# Root\n\n[ok](docs/page.md#title-1) [bad](docs/page.md#title-2)\n");
   write("docs/page.md", "## Title\n\n## Title\n");
@@ -68,25 +68,28 @@ test("reports a missing anchor and accepts duplicate-heading suffixes", t => {
   assert.doesNotMatch(result.stderr, /#title-1/);
 });
 
-test("ignores external links and examples in code blocks", t => {
+test("ignores external links and examples in code blocks", (t) => {
   const { write, run } = fixture(t);
   write("README.md", "# Root\n\n[web](https://example.com/a#b)\n\n```md\n[x](missing.md)\n```\n");
   const result = run("--links-only", "README.md");
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("checks every package.json files entry", t => {
+test("checks every package.json files entry", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md", "missing.md"] }));
   write("README.md", "# Root\n");
   write("src/Test.purs", "module Test where\n");
-  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("Test"));
+  write(
+    "docs/internals/module-map.md",
+    "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("Test"),
+  );
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /files entry does not exist: missing\.md/);
 });
 
-test("source-only accepts an unbuilt checkout while the default requires the bundle", t => {
+test("source-only accepts an unbuilt checkout while the default requires the bundle", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md", "bin/gopurs.js"] }));
   write("README.md", "# Root\n");
@@ -109,7 +112,7 @@ test("source-only accepts an unbuilt checkout while the default requires the bun
   assert.doesNotMatch(built.stdout, /deferred/);
 });
 
-test("source-only still requires packaged sources and checked-in generated files", t => {
+test("source-only still requires packaged sources and checked-in generated files", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md", "bin/gopurs.js", "bin/gopurs", "tools/ffi_gen.wasm"] }));
   write("README.md", "# Root\n");
@@ -122,7 +125,7 @@ test("source-only still requires packaged sources and checked-in generated files
   assert.doesNotMatch(result.stderr, /files entry does not exist: bin\/gopurs\.js/);
 });
 
-test("source-only still checks links and complete module-map coverage", t => {
+test("source-only still checks links and complete module-map coverage", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md", "bin/gopurs.js"] }));
   write("README.md", "# Root\n\n[missing](docs/missing.md)\n");
@@ -135,24 +138,31 @@ test("source-only still checks links and complete module-map coverage", t => {
   assert.match(result.stderr, /missing row for B \(src\/B\.purs\)/);
 });
 
-test("requires one module-map row per source module", t => {
+test("requires one module-map row per source module", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md"] }));
   write("README.md", "# Root\n");
   write("src/A.purs", "module A where\n");
   write("src/B.purs", "module B where\n");
-  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A"));
+  write(
+    "docs/internals/module-map.md",
+    "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A"),
+  );
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /missing row for B \(src\/B\.purs\)/);
 });
 
-test("rejects a module-map path that does not match the source file", t => {
+test("rejects a module-map path that does not match the source file", (t) => {
   const { write, run } = fixture(t);
   write("package.json", JSON.stringify({ files: ["README.md"] }));
   write("README.md", "# Root\n");
   write("src/A.purs", "module A where\n");
-  write("docs/internals/module-map.md", "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" + moduleRow("A", "src/Wrong.purs"));
+  write(
+    "docs/internals/module-map.md",
+    "# Map\n\n| Module | Phase | Responsibility | Depends on |\n| --- | --- | --- | --- |\n" +
+      moduleRow("A", "src/Wrong.purs"),
+  );
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /declares src\/Wrong\.purs, actual file is src\/A\.purs/);

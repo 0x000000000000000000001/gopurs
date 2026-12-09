@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { withSbomSerialNumber } from "../../release/release-sbom.mjs";
 
-const inventory = { bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
-  components: [{ type: "library", name: "example", version: "1.0.0" }] };
+const inventory = {
+  bomFormat: "CycloneDX",
+  specVersion: "1.6",
+  version: 1,
+  components: [{ type: "library", name: "example", version: "1.0.0" }],
+};
 
 test("CycloneDX inventory has the serial required by actions/attest", () => {
   // Exact format discriminator from actions/attest src/sbom.ts at
   // 1e69f48acb82d1966a394da916b4c1698aa569d6 (the failed RC5 action).
-  const accepted = value => Boolean(value.bomFormat && value.serialNumber && value.specVersion);
+  const accepted = (value) => Boolean(value.bomFormat && value.serialNumber && value.specVersion);
   assert.equal(accepted(inventory), false);
   const result = withSbomSerialNumber(inventory);
   assert.equal(accepted(result), true);

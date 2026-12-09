@@ -1,39 +1,41 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { Just } from '../../../output/Data.Maybe/index.js';
-import { empty as emptySet } from '../../../output/Data.Set/index.js';
-import * as Ref from '../../../output/Effect.Ref/index.js';
-import * as Go from '../../../output/Gopurs.GoAst/index.js';
-import { binary } from '../../../output/Gopurs.PrimitiveExprs/index.js';
-import { printGoExpr } from '../../../output/Gopurs.Printer/index.js';
-import { runtimeGoCode } from '../../../output/Gopurs.Runtime.Source/index.js';
-import * as S from '../../../output/PureScript.Backend.Optimizer.Syntax/index.js';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { Just } from "../../../output/Data.Maybe/index.js";
+import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import * as Ref from "../../../output/Effect.Ref/index.js";
+import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { binary } from "../../../output/Gopurs.PrimitiveExprs/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
+import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 
-test('integer division and modulo obey Euclidean laws and evaluate operands once', t => {
-    const state = Ref.new({ reboxPairs: emptySet })();
-    const operand = (name, value) => ({
-        expr: new Go.GoCall(new Go.GoVar(name), [new Go.GoVar(value)]),
-        exprType: Go.TypeInt64.value,
-    });
-    const emit = operator => {
-        const emitter = binary(state)('Test')(new S.OpIntNum(operator));
-        assert.ok(emitter instanceof Just);
-        const result = emitter.value0(operand('left', 'a'))(operand('right', 'b'));
-        assert.deepEqual(result.exprType, Go.TypeInt64.value);
-        return printGoExpr(result.expr);
-    };
-    const division = emit(S.OpDivide.value);
-    const modulo = emit(S.OpMod.value);
-    const directory = mkdtempSync(join(tmpdir(), 'gopurs-integer-division-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    mkdirSync(join(directory, 'gopurs_runtime'));
-    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), runtimeGoCode);
-    writeFileSync(join(directory, 'main.go'), `package main
+test("integer division and modulo obey Euclidean laws and evaluate operands once", (t) => {
+  const state = Ref.new({ reboxPairs: emptySet })();
+  const operand = (name, value) => ({
+    expr: new Go.GoCall(new Go.GoVar(name), [new Go.GoVar(value)]),
+    exprType: Go.TypeInt64.value,
+  });
+  const emit = (operator) => {
+    const emitter = binary(state)("Test")(new S.OpIntNum(operator));
+    assert.ok(emitter instanceof Just);
+    const result = emitter.value0(operand("left", "a"))(operand("right", "b"));
+    assert.deepEqual(result.exprType, Go.TypeInt64.value);
+    return printGoExpr(result.expr);
+  };
+  const division = emit(S.OpDivide.value);
+  const modulo = emit(S.OpMod.value);
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-integer-division-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
+  writeFileSync(
+    join(directory, "main.go"),
+    `package main
 import (
     "fmt"
     "os"
@@ -94,12 +96,15 @@ func main() {
     if failures != 0 { os.Exit(1) }
     fmt.Printf("%d cases passed", len(cases))
 }
-`);
-    const result = spawnSync('go', ['run', '.'], {
-        cwd: directory, encoding: 'utf8', timeout: 30_000,
-        env: { ...process.env, GOWORK: 'off' },
-    });
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(result.stdout, '24 cases passed');
+`,
+  );
+  const result = spawnSync("go", ["run", "."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, GOWORK: "off" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, "24 cases passed");
 });

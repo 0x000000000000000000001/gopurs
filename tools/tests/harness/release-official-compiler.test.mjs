@@ -16,12 +16,21 @@ function fixture(t) {
   writeFileSync(typed, `#!/bin/sh\ntouch '${invoked}'\necho typed\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: dirname(typed) + delimiter + process.env.PATH };
   delete env.GOPURS_OFFICIAL_PURS;
-  const run = () => spawnSync(process.execPath, ["--input-type=module", "-e", `
+  const run = () =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
     import { execFileSync } from "node:child_process";
     import { findOfficialCompiler } from ${JSON.stringify(new URL("../../release/official-compiler.mjs", import.meta.url).href)};
     const compiler = findOfficialCompiler(${JSON.stringify(root)});
     process.stdout.write(execFileSync(compiler, ["--version"], { encoding: "utf8" }));
-  `], { env, encoding: "utf8", timeout: 10000 });
+  `,
+      ],
+      { env, encoding: "utf8", timeout: 10000 },
+    );
   return { root, official, invoked, env, run };
 }
 
@@ -52,6 +61,9 @@ test("the stock frontend supports explicit and environment paths without requiri
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "configured stock");
   assert.equal(findOfficialCompiler(f.root, configured), realpathSync(configured));
-  assert.throws(() => findOfficialCompiler(f.root, join(f.root, "missing-purs")), /No executable standard PureScript compiler/);
+  assert.throws(
+    () => findOfficialCompiler(f.root, join(f.root, "missing-purs")),
+    /No executable standard PureScript compiler/,
+  );
   assert.equal(existsSync(f.invoked), false);
 });

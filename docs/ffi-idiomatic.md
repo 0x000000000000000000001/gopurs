@@ -240,7 +240,7 @@ A PureScript type variable does not establish Go arithmetic, ordering or SDK
 constraints: use a concrete function or pass the operation as a typed callback.
 
 Examples are `OrdCharImpl`/`OrdStringImpl` in `gopurs-prelude` and `AnyImpl` in
-`gopurs-arrays`; see [generic FFI tests](../tools/tests/ffi-generics.test.mjs).
+`gopurs-arrays`; see [generic FFI tests](../tools/tests/ffi/ffi-generics.test.mjs).
 
 ## Foreign values and records
 
@@ -312,7 +312,7 @@ deep-clone guarantee. Nullable struct records still have value semantics.
 For intentional resource mutation, define creation, observable aliases,
 concurrency and closure. Use explicit stop operations for retained callbacks,
 acquisition cleanup on failure/cancellation and caller release on success.
-See [structured-value tests](../tools/tests/ffi-structured.test.mjs) and
+See [structured-value tests](../tools/tests/ffi/ffi-structured.test.mjs) and
 [Foreign transport tests](../runtime/ffi_foreign_test.go).
 
 ## Diagnostics and verification
@@ -326,10 +326,10 @@ data require an explicitly supported boundary.
 
 ```sh
 GO111MODULE=off go test -race ./runtime
-node --test tools/tests/ffi-aff.test.mjs tools/tests/ffi-values.test.mjs tools/tests/ffi-structured.test.mjs
-node --test tools/tests/ffi-docs.test.mjs
-GOPURS_TEST_MODES=js node --test tools/tests/ffi-aff-e2e.test.mjs
-GOPURS_TEST_MODES=native-parallel node --test tools/tests/ffi-aff-e2e.test.mjs
+node --test tools/tests/ffi/ffi-aff.test.mjs tools/tests/ffi/ffi-values.test.mjs tools/tests/ffi/ffi-structured.test.mjs
+node --test tools/tests/ffi/ffi-docs.test.mjs
+GOPURS_TEST_MODES=js node --test tools/tests/ffi/ffi-aff-e2e.test.mjs
+GOPURS_TEST_MODES=native-parallel node --test tools/tests/ffi/ffi-aff-e2e.test.mjs
 ```
 
 The Aff fixture compares official JavaScript with generated Go in Release/Dev
@@ -349,8 +349,8 @@ rebuild frontend output cleanly when switching external frontends.
 ### Test the packaged compiler
 
 ```sh
-GOPURS_TEST_MODES=js node --test tools/tests/ffi-package.test.mjs
-GOPURS_TEST_MODES=js,native-parallel node --test tools/tests/ffi-package.test.mjs
+GOPURS_TEST_MODES=js node --test tools/tests/ffi/ffi-package.test.mjs
+GOPURS_TEST_MODES=js,native-parallel node --test tools/tests/ffi/ffi-package.test.mjs
 ```
 
 These checks install a real tarball with an empty npm cache and test migration,

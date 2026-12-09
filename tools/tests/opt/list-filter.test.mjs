@@ -15,8 +15,17 @@ const modes = [
   { name: "native-parallel", GOPURS_JS: "0" },
 ].filter((mode) => !process.env.GOPURS_TEST_MODES || process.env.GOPURS_TEST_MODES.split(",").includes(mode.name));
 const cases = [
-  [4, 3, 2], [0, 0, 0], [-4, 4, 2], [-4, 4, -3], [-4, 4, 0],
-  [-4, 4, 1], [-4, 4, -1], [1, 9, 2], [1, 9, 20], [1, 12, 3], [8, 8, 3],
+  [4, 3, 2],
+  [0, 0, 0],
+  [-4, 4, 2],
+  [-4, 4, -3],
+  [-4, 4, 0],
+  [-4, 4, 1],
+  [-4, 4, -1],
+  [1, 9, 2],
+  [1, 9, 20],
+  [1, 12, 3],
+  [8, 8, 3],
 ];
 const expected = cases.flatMap(([lower, upper, divisor]) => {
   const source = Array.from({ length: Math.max(0, upper - lower + 1) }, (_, index) => lower + index);
@@ -28,8 +37,16 @@ const expected = cases.flatMap(([lower, upper, divisor]) => {
   const visits = source.map((value) => [value, fingerprint]);
   const factoryVisit = [-1001, divisor];
   return [
-    [selected, source.filter((value) => !keep(value)), selected.filter((value) => value > 0),
-      source, selected, selected, selected.map(checksum), source.map(checksum)],
+    [
+      selected,
+      source.filter((value) => !keep(value)),
+      selected.filter((value) => value > 0),
+      source,
+      selected,
+      selected,
+      selected.map(checksum),
+      source.map(checksum),
+    ],
     selected,
     visits,
     selected,
@@ -44,7 +61,11 @@ const expected = cases.flatMap(([lower, upper, divisor]) => {
     [factoryVisit, ...visits, ...visits],
   ];
 });
-const parseResults = (stdout) => stdout.trim().split("\n").map((line) => JSON.parse(line));
+const parseResults = (stdout) =>
+  stdout
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
 
 const allocationProbe = (mainPkg, filterPkg) => {
   const filterAlias = filterPkg === mainPkg ? "p" : "f";
@@ -225,36 +246,67 @@ test("stable list filtering preserves callbacks and shares only an unchanged imm
   const env = {
     ...process.env,
     PATH: [typedBin, join(root, "node_modules/.bin"), process.env.PATH].join(delimiter),
-    GOWORK: "off", GOPURS_DAEMON: "0", GOPURS_RESIDENT: "0", GOPURS_RUST: "0",
-    GOPURS_GO_PACKAGES: "1", GOPURS_GO_PACKAGE_OVERLAY: "1", GOPURS_BUILD_MANIFEST: "1",
-    GOPURS_PREPARE_JOBS: "2", GOPURS_PBO_JOBS: "2", GOPURS_EMIT_JOBS: "2", GOPURS_PIPELINE: "1",
-    GOPURS_FORCE_BUILD: "1", GOPURS_NO_PRUNE: "1",
+    GOWORK: "off",
+    GOPURS_DAEMON: "0",
+    GOPURS_RESIDENT: "0",
+    GOPURS_RUST: "0",
+    GOPURS_GO_PACKAGES: "1",
+    GOPURS_GO_PACKAGE_OVERLAY: "1",
+    GOPURS_BUILD_MANIFEST: "1",
+    GOPURS_PREPARE_JOBS: "2",
+    GOPURS_PBO_JOBS: "2",
+    GOPURS_EMIT_JOBS: "2",
+    GOPURS_PIPELINE: "1",
+    GOPURS_FORCE_BUILD: "1",
+    GOPURS_NO_PRUNE: "1",
   };
   for (const key of ["GOPURS_ALLOC_PROFILE", "GOPURS_COMPILER_SNAPSHOT", "PPROF"]) delete env[key];
   const packages = corePackages(root);
   for (const [index, mode] of modes.entries()) {
     await t.test(mode.name, () => {
-      const { directory } = prepareFixture(root, workspace, join(root, "tools/fixtures/list-filter.purs"), index, packages);
+      const { directory } = prepareFixture(
+        root,
+        workspace,
+        join(root, "tools/fixtures/list-filter.purs"),
+        index,
+        packages,
+      );
       let sequence = 0;
       const run = (label, command, args, cwd = directory) => {
         console.log(`${mode.name}: ${label}`);
         const result = spawnSync(command, args, {
-          cwd, env: { ...env, GOPURS_JS: mode.GOPURS_JS }, encoding: "utf8",
-          timeout: 120000, maxBuffer: 16 * 1024 * 1024,
+          cwd,
+          env: { ...env, GOPURS_JS: mode.GOPURS_JS },
+          encoding: "utf8",
+          timeout: 120000,
+          maxBuffer: 16 * 1024 * 1024,
         });
-        writeFileSync(join(directory, "logs", `${sequence++}-${label}.log`), (result.stdout ?? "") + (result.stderr ?? ""));
+        writeFileSync(
+          join(directory, "logs", `${sequence++}-${label}.log`),
+          (result.stdout ?? "") + (result.stderr ?? ""),
+        );
         assert.ifError(result.error);
         assert.equal(result.status, 0, `${label}\n${result.stdout}\n${result.stderr}`);
         return result.stdout;
       };
       run("frontend", "spago", ["build", "-q", "--offline"]);
-      const reference = run("javascript", "node", ["--input-type=module", "-e",
-        'import { main } from "./output/Main/index.js"; main();']);
-      assert.deepEqual(parseResults(reference), expected, "reference factories run once, then callbacks run in input order");
+      const reference = run("javascript", "node", [
+        "--input-type=module",
+        "-e",
+        'import { main } from "./output/Main/index.js"; main();',
+      ]);
+      assert.deepEqual(
+        parseResults(reference),
+        expected,
+        "reference factories run once, then callbacks run in input order",
+      );
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
-        assert.deepEqual(parseResults(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output"))),
-          expected, `${profile}: ${cases.length} inputs preserve aliases, factory order, native and opaque callbacks, imported workers and reusable partials`);
+        assert.deepEqual(
+          parseResults(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output"))),
+          expected,
+          `${profile}: ${cases.length} inputs preserve aliases, factory order, native and opaque callbacks, imported workers and reusable partials`,
+        );
         if (profile === "release") {
           const output = join(directory, "output");
           const pkgFor = (marker) => {

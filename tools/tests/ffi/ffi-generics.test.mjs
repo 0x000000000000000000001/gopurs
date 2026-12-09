@@ -1,57 +1,64 @@
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { Nothing } from '../../../output/Data.Maybe/index.js';
-import { Tuple } from '../../../output/Data.Tuple/index.js';
-import { generateFfiBridge } from '../../../output/Gopurs.FfiBridge/index.js';
-import { canonicalRuntimeSource } from '../../lib/runtime-source.mjs';
-import { extractFfiDecls, prepareFfi } from '../../../output/Gopurs.FfiSupport/index.js';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { Nothing } from "../../../output/Data.Maybe/index.js";
+import { Tuple } from "../../../output/Data.Tuple/index.js";
+import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
+import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
+import { extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
 
-const root = fileURLToPath(new URL('../../../', import.meta.url));
-const ordPath = fileURLToPath(new URL('../../../../gopurs-prelude/src/Data/Ord.go', import.meta.url));
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const ordPath = fileURLToPath(new URL("../../../../gopurs-prelude/src/Data/Ord.go", import.meta.url));
 
 function prepare(moduleName, path, content, names) {
-    const source = { moduleName, path };
-    const prefix = moduleName.replaceAll('.', '_');
-    const prepared = prepareFfi(source)(prefix + '_')(content)();
-    const foreigns = names.map(name => new Tuple(name, Nothing.value));
-    return {
-        declarations: extractFfiDecls(source)(content)(),
-        code: prepared.content + '\n' + generateFfiBridge(prefix)([])(prepared.decls)(foreigns),
-    };
+  const source = { moduleName, path };
+  const prefix = moduleName.replaceAll(".", "_");
+  const prepared = prepareFfi(source)(prefix + "_")(content)();
+  const foreigns = names.map((name) => new Tuple(name, Nothing.value));
+  return {
+    declarations: extractFfiDecls(source)(content)(),
+    code: prepared.content + "\n" + generateFfiBridge(prefix)([])(prepared.decls)(foreigns),
+  };
 }
 
-test('generic scalar FFI preserves native ordering and avoids boxing Ordering into interfaces', t => {
-    // Read the production FFI rather than duplicating the optimized signatures.
-    const ord = prepare('Data.Ord', ordPath, readFileSync(ordPath, 'utf8'), ['ordCharImpl', 'ordStringImpl']);
-    for (const name of ['OrdCharImpl', 'OrdStringImpl']) {
-        const declaration = ord.declarations.find(decl => decl.name === name);
-        assert.deepEqual(declaration.typeParams, ['T']);
-        assert.match(ord.code, new RegExp(`Data_Ord_${name}\\[gopurs_runtime\\.Value\\]\\(`));
-    }
+test("generic scalar FFI preserves native ordering and avoids boxing Ordering into interfaces", (t) => {
+  // Read the production FFI rather than duplicating the optimized signatures.
+  const ord = prepare("Data.Ord", ordPath, readFileSync(ordPath, "utf8"), ["ordCharImpl", "ordStringImpl"]);
+  for (const name of ["OrdCharImpl", "OrdStringImpl"]) {
+    const declaration = ord.declarations.find((decl) => decl.name === name);
+    assert.deepEqual(declaration.typeParams, ["T"]);
+    assert.match(ord.code, new RegExp(`Data_Ord_${name}\\[gopurs_runtime\\.Value\\]\\(`));
+  }
 
-    const fixture = prepare('Fixture', 'Fixture.go', `
+  const fixture = prepare(
+    "Fixture",
+    "Fixture.go",
+    `
 func ReturnSecond[A, B any](first A, second B) B { return second }
 func Concrete(value int64) int64 { return value + 1 }
-`, ['returnSecond', 'concrete']);
-    assert.deepEqual(fixture.declarations.find(decl => decl.name === 'ReturnSecond').typeParams, ['A', 'B']);
-    assert.match(fixture.code, /Fixture_ReturnSecond\[gopurs_runtime\.Value, gopurs_runtime\.Value\]\(/);
-    assert.match(fixture.code, /gopurs_runtime\.Unbox\[int64\]\(arg0\)/);
-    assert.doesNotMatch(ord.code + fixture.code, /gopurs_runtime\.Unbox\[(?:T|A|B)\]/);
+`,
+    ["returnSecond", "concrete"],
+  );
+  assert.deepEqual(fixture.declarations.find((decl) => decl.name === "ReturnSecond").typeParams, ["A", "B"]);
+  assert.match(fixture.code, /Fixture_ReturnSecond\[gopurs_runtime\.Value, gopurs_runtime\.Value\]\(/);
+  assert.match(fixture.code, /gopurs_runtime\.Unbox\[int64\]\(arg0\)/);
+  assert.doesNotMatch(ord.code + fixture.code, /gopurs_runtime\.Unbox\[(?:T|A|B)\]/);
 
-    const directory = mkdtempSync(join(tmpdir(), 'gopurs-ffi-generics-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    mkdirSync(join(directory, 'gopurs_runtime'));
-    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
-    const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
-    writeFileSync(join(directory, 'ord.go'), 'package main\n' + ord.code);
-    writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
-    writeFileSync(join(directory, 'ffi_test.go'), `package main
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-generics-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
+  writeFileSync(join(directory, "ord.go"), "package main\n" + ord.code);
+  writeFileSync(join(directory, "fixture.go"), header + fixture.code);
+  writeFileSync(
+    join(directory, "ffi_test.go"),
+    `package main
 
 import (
     "strings"
@@ -145,46 +152,57 @@ func TestMultipleTypeParametersAndConcreteArgument(t *testing.T) {
         t.Fatalf("concrete int64 argument: got %+v, want %+v", got, second)
     }
 }
-`);
-    const result = spawnSync('go', ['test', '-count=1', '-v', './...'], {
-        cwd: directory, encoding: 'utf8', timeout: 60_000,
-        env: { ...process.env, GOWORK: 'off' }, maxBuffer: 1024 * 1024,
-    });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /--- PASS: TestOrderingAllocations/);
-    assert.match(result.stdout, /--- PASS: TestNativeOrderingAndPartialApplication/);
-    assert.match(result.stdout, /--- PASS: TestMultipleTypeParametersAndConcreteArgument/);
+`,
+  );
+  const result = spawnSync("go", ["test", "-count=1", "-v", "./..."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, GOWORK: "off" },
+    maxBuffer: 1024 * 1024,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /--- PASS: TestOrderingAllocations/);
+  assert.match(result.stdout, /--- PASS: TestNativeOrderingAndPartialApplication/);
+  assert.match(result.stdout, /--- PASS: TestMultipleTypeParametersAndConcreteArgument/);
 });
 
-test('generic array callbacks preserve short circuiting, values and input arrays', t => {
-    const arrayPath = fileURLToPath(new URL('../../../../gopurs-arrays/src/Data/Array.go', import.meta.url));
-    const arrays = prepare('Data.Array', arrayPath, readFileSync(arrayPath, 'utf8'), ['anyImpl']);
-    const anyDeclaration = arrays.declarations.find(decl => decl.name === 'AnyImpl');
-    assert.equal(anyDeclaration.typeParams.length, 0);
-    assert.match(arrays.code, /Data_Array_AnyImpl\(/);
+test("generic array callbacks preserve short circuiting, values and input arrays", (t) => {
+  const arrayPath = fileURLToPath(new URL("../../../../gopurs-arrays/src/Data/Array.go", import.meta.url));
+  const arrays = prepare("Data.Array", arrayPath, readFileSync(arrayPath, "utf8"), ["anyImpl"]);
+  const anyDeclaration = arrays.declarations.find((decl) => decl.name === "AnyImpl");
+  assert.equal(anyDeclaration.typeParams.length, 0);
+  assert.match(arrays.code, /Data_Array_AnyImpl\(/);
 
-    const fixture = prepare('ArrayFixture', 'ArrayFixture.go', `
+  const fixture = prepare(
+    "ArrayFixture",
+    "ArrayFixture.go",
+    `
 func Transform[A, B any](f func(A) B, xs []A) []B {
     result := make([]B, len(xs))
     for i, x := range xs { result[i] = f(x) }
     return result
 }
 func ReturnCallback[A, B any](f func(A) B) func(A) B { return f }
-`, ['transform', 'returnCallback']);
-    assert.match(fixture.code, /ArrayFixture_Transform\[gopurs_runtime\.Value, gopurs_runtime\.Value\]\(/);
-    assert.doesNotMatch(fixture.code, /gopurs_runtime\.Unbox\[(?:A|B)\]/);
+`,
+    ["transform", "returnCallback"],
+  );
+  assert.match(fixture.code, /ArrayFixture_Transform\[gopurs_runtime\.Value, gopurs_runtime\.Value\]\(/);
+  assert.doesNotMatch(fixture.code, /gopurs_runtime\.Unbox\[(?:A|B)\]/);
 
-    const directory = mkdtempSync(join(tmpdir(), 'gopurs-ffi-array-generics-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    mkdirSync(join(directory, 'gopurs_runtime'));
-    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
-    const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
-    writeFileSync(join(directory, 'array.go'), 'package main\n' + arrays.code);
-    writeFileSync(join(directory, 'fixture.go'), header + fixture.code);
-    writeFileSync(join(directory, 'ffi_test.go'), `package main
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-array-generics-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  const header = 'package main\nimport "gopurs/output/gopurs_runtime"\n';
+  writeFileSync(join(directory, "array.go"), "package main\n" + arrays.code);
+  writeFileSync(join(directory, "fixture.go"), header + fixture.code);
+  writeFileSync(
+    join(directory, "ffi_test.go"),
+    `package main
 
 import (
     "reflect"
@@ -255,23 +273,34 @@ func TestGenericCallbackAndArrayResults(t *testing.T) {
     returned := rt.Apply(_Gopurs_ArrayFixture_ReturnCallback, callback)
     if got := rt.Apply(returned, input[1]); got != second { t.Fatalf("returned generic callback: %v", got) }
 }
-`);
-    const result = spawnSync('go', ['test', '-count=1', '-v', './...'], {
-        cwd: directory, encoding: 'utf8', timeout: 60_000,
-        env: { ...process.env, GOWORK: 'off' }, maxBuffer: 1024 * 1024,
-    });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /--- PASS: TestAnyOrderShortCircuitAndImmutability/);
-    assert.match(result.stdout, /--- PASS: TestAnyAllocationsDoNotGrowWithArrayLength/);
-    assert.match(result.stdout, /--- PASS: TestGenericCallbackAndArrayResults/);
+`,
+  );
+  const result = spawnSync("go", ["test", "-count=1", "-v", "./..."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, GOWORK: "off" },
+    maxBuffer: 1024 * 1024,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /--- PASS: TestAnyOrderShortCircuitAndImmutability/);
+  assert.match(result.stdout, /--- PASS: TestAnyAllocationsDoNotGrowWithArrayLength/);
+  assert.match(result.stdout, /--- PASS: TestGenericCallbackAndArrayResults/);
 });
 
-test('Value FFI callbacks and traversal preserve Applicative values and evaluation order', t => {
-    const traversePath = fileURLToPath(new URL('../../../../gopurs-foldable-traversable/src/Data/Traversable.go', import.meta.url));
-    const traversal = prepare('Data.Traversable', traversePath, readFileSync(traversePath, 'utf8'), ['traverseArrayImpl']);
-    const fixture = prepare('ValueFixture', 'ValueFixture.go', `
+test("Value FFI callbacks and traversal preserve Applicative values and evaluation order", (t) => {
+  const traversePath = fileURLToPath(
+    new URL("../../../../gopurs-foldable-traversable/src/Data/Traversable.go", import.meta.url),
+  );
+  const traversal = prepare("Data.Traversable", traversePath, readFileSync(traversePath, "utf8"), [
+    "traverseArrayImpl",
+  ]);
+  const fixture = prepare(
+    "ValueFixture",
+    "ValueFixture.go",
+    `
 import "gopurs/output/gopurs_runtime"
 var Calls int64
 func HigherOrder(f func(func(gopurs_runtime.Value) gopurs_runtime.Value, gopurs_runtime.Value) gopurs_runtime.Value, value gopurs_runtime.Value) gopurs_runtime.Value {
@@ -286,20 +315,24 @@ func Deferred() func(gopurs_runtime.Value) gopurs_runtime.Value {
         return x
     }
 }
-`, ['higherOrder', 'deferred']);
-    assert.match(fixture.code, /gopurs_runtime\.Func\(p0_0\)/);
-    assert.match(fixture.code, /return gopurs_runtime\.Func\(go_res\)/);
-    assert.doesNotMatch(fixture.code + traversal.code, /gopurs_runtime\.Box\(|make\(\[\](?:any|interface\{\})/);
+`,
+    ["higherOrder", "deferred"],
+  );
+  assert.match(fixture.code, /gopurs_runtime\.Func\(p0_0\)/);
+  assert.match(fixture.code, /return gopurs_runtime\.Func\(go_res\)/);
+  assert.doesNotMatch(fixture.code + traversal.code, /gopurs_runtime\.Box\(|make\(\[\](?:any|interface\{\})/);
 
-    const directory = mkdtempSync(join(tmpdir(), 'gopurs-ffi-value-traverse-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    mkdirSync(join(directory, 'gopurs_runtime'));
-    writeFileSync(join(directory, 'go.mod'), 'module gopurs/output\n\ngo 1.22\n');
-    writeFileSync(join(directory, 'gopurs_runtime/runtime.go'), canonicalRuntimeSource());
-    // These production/fixture sources supply their own runtime import.
-    writeFileSync(join(directory, 'traversal.go'), 'package main\n' + traversal.code);
-    writeFileSync(join(directory, 'fixture.go'), 'package main\n' + fixture.code);
-    writeFileSync(join(directory, 'ffi_test.go'), `package main
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-value-traverse-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "gopurs_runtime"));
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
+  // These production/fixture sources supply their own runtime import.
+  writeFileSync(join(directory, "traversal.go"), "package main\n" + traversal.code);
+  writeFileSync(join(directory, "fixture.go"), "package main\n" + fixture.code);
+  writeFileSync(
+    join(directory, "ffi_test.go"),
+    `package main
 import (
     "reflect"
     "testing"
@@ -426,15 +459,24 @@ func TestTraversalStateEffectOrder(t *testing.T) {
         }
     }
 }
-`);
-    const result = spawnSync('go', ['test', '-count=1', '-v', './...'], {
-        cwd: directory, encoding: 'utf8', timeout: 60_000,
-        env: { ...process.env, GOWORK: 'off' }, maxBuffer: 1024 * 1024,
-    });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    for (const name of ['HigherOrderValueCallbacks', 'TraversalEitherAndStrictCallbackOrder', 'TraversalArrayCartesianOrder', 'TraversalStateEffectOrder']) {
-        assert.match(result.stdout, new RegExp(`--- PASS: Test${name}`));
-    }
+`,
+  );
+  const result = spawnSync("go", ["test", "-count=1", "-v", "./..."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, GOWORK: "off" },
+    maxBuffer: 1024 * 1024,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const name of [
+    "HigherOrderValueCallbacks",
+    "TraversalEitherAndStrictCallbackOrder",
+    "TraversalArrayCartesianOrder",
+    "TraversalStateEffectOrder",
+  ]) {
+    assert.match(result.stdout, new RegExp(`--- PASS: Test${name}`));
+  }
 });

@@ -1,7 +1,5 @@
-tools/tests/*.test.mjs
-tools/ci/*.test.mjs
-tools/fixtures/
-tests/
-output/
-.spago/
+/tools/fixtures/
+/tests/
+/output/
+/.spago/
 node_modules/

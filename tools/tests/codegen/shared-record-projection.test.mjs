@@ -21,8 +21,10 @@ import * as Proof from "../../../output/Gopurs.Driver.Prepare.Proof/index.js";
 import { findTypedCompiler } from "../../build/native-workspace.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const runAff = (action) => new Promise((resolve, reject) =>
-  Aff.runAff((result) => () => result instanceof Left ? reject(result.value0) : resolve(result.value0))(action)());
+const runAff = (action) =>
+  new Promise((resolve, reject) =>
+    Aff.runAff((result) => () => (result instanceof Left ? reject(result.value0) : resolve(result.value0)))(action)(),
+  );
 const array = (list) => {
   const values = [];
   for (; list instanceof Cons; list = list.value1) values.push(list.value0);
@@ -33,21 +35,28 @@ const comparableMetadata = (cache) => {
   const { sharedRecords, ...metadata } = cache.prepared.metadata;
   return { ...metadata, globalTypes: LookupTable.completeOrFail(metadata.globalTypes) };
 };
-const moduleProof = (cache, name) => Proof.moduleProof(array(cache.sourceModules).find((module) => module.name === name))();
+const moduleProof = (cache, name) =>
+  Proof.moduleProof(array(cache.sourceModules).find((module) => module.name === name))();
 
 test("actual preparation and cache keys track the last callback and protected recursion", async (t) => {
   const workspace = mkdtempSync(join(tmpdir(), "gopurs-shared-record-proof-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
-  const source = join(workspace, "src"), output = join(workspace, "output");
+  const source = join(workspace, "src"),
+    output = join(workspace, "output");
   mkdirSync(source);
   const compiler = findTypedCompiler(root, process.env.GOPURS_PURS);
   const names = ["Generic", "Shape", "Caller"];
-  writeFileSync(join(source, "Generic.purs"), `module Generic (retain) where
+  writeFileSync(
+    join(source, "Generic.purs"),
+    `module Generic (retain) where
 retain :: forall a. a -> a
 retain value = value
-`);
+`,
+  );
   function compile(callback, recursion) {
-    writeFileSync(join(source, "Shape.purs"), `module Shape (Payload(..), Packet, handler, loop) where
+    writeFileSync(
+      join(source, "Shape.purs"),
+      `module Shape (Payload(..), Packet, handler, loop) where
 data Payload a = Value a | Text String
 type Packet =
   { enabled :: Boolean
@@ -57,38 +66,58 @@ handler :: Packet -> Packet
 handler packet = packet
 loop :: Int -> Packet -> Packet
 loop count packet = ${recursion ? "loop count packet" : "packet"}
-`);
-    writeFileSync(join(source, "Caller.purs"), `module Caller (saved) where
+`,
+    );
+    writeFileSync(
+      join(source, "Caller.purs"),
+      `module Caller (saved) where
 import Generic (retain)
 import Shape (Packet, handler)
 saved :: Packet -> Packet
 ${callback ? "saved = retain handler" : "saved packet = retain (handler packet)"}
-`);
-    const result = spawnSync(compiler, ["compile", "--codegen", "corefn", "--output", output,
-      ...names.map((name) => join(source, name + ".purs"))],
-    { cwd: workspace, encoding: "utf8", timeout: 30000 });
+`,
+    );
+    const result = spawnSync(
+      compiler,
+      ["compile", "--codegen", "corefn", "--output", output, ...names.map((name) => join(source, name + ".purs"))],
+      { cwd: workspace, encoding: "utf8", timeout: 30000 },
+    );
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stdout + result.stderr);
   }
   const full = () => runAff(Prepare.prepareModulesWithCache(output)(names.length)(1)(Nothing.value)(Map.empty));
-  const delta = (previous) => runAff(Prepare.prepareModulesDelta(output)(names.length)(1)(Nothing.value)(Map.empty)(previous));
+  const delta = (previous) =>
+    runAff(Prepare.prepareModulesDelta(output)(names.length)(1)(Nothing.value)(Map.empty)(previous));
   async function metadataKey(label, cache) {
     const stage = join(workspace, label);
     mkdirSync(join(stage, "prior"), { recursive: true });
     writeFileSync(join(stage, "prior/index.json"), "[]");
-    const session = { root: workspace, cacheRoot: join(workspace, ".gopurs-cache"), stage,
-      context: "shared-record-proof", sameTast: false };
-    const initialized = await runAff(Cache.initialize(1)(session)(cache.prepared)(Set.empty)
-      (Ref.new(Map.empty)())(Map.empty)(Map.empty)(Set.empty));
+    const session = {
+      root: workspace,
+      cacheRoot: join(workspace, ".gopurs-cache"),
+      stage,
+      context: "shared-record-proof",
+      sameTast: false,
+    };
+    const initialized = await runAff(
+      Cache.initialize(1)(session)(cache.prepared)(Set.empty)(Ref.new(Map.empty)())(Map.empty)(Map.empty)(Set.empty),
+    );
     return await runAff(initialized.metadata);
   }
   async function edited(previous, callback, recursion) {
     compile(callback, recursion);
-    const current = await delta(previous), expected = await full();
-    assert.deepEqual(current.prepared.metadata, expected.prepared.metadata,
-      "resident preparation agrees with a full preparation after the body edit");
-    assert.deepEqual(comparableMetadata(current), comparableMetadata(previous),
-      "declarations and published types are unchanged; only representation evidence changes");
+    const current = await delta(previous),
+      expected = await full();
+    assert.deepEqual(
+      current.prepared.metadata,
+      expected.prepared.metadata,
+      "resident preparation agrees with a full preparation after the body edit",
+    );
+    assert.deepEqual(
+      comparableMetadata(current),
+      comparableMetadata(previous),
+      "declarations and published types are unchanged; only representation evidence changes",
+    );
     return current;
   }
 
@@ -101,24 +130,40 @@ ${callback ? "saved = retain handler" : "saved packet = retain (handler packet)"
   assert.equal(selected(callback).length, 1);
   const callbackKey = await metadataKey("callback", callback);
   assert.notEqual(callbackKey, nativeKey, "the actual global metadata fingerprint includes selection");
-  assert.equal(Proof.permitsLiteralEdit(Set.empty)(moduleProof(native, "Caller"))(moduleProof(callback, "Caller")), false,
-    "a callback edit cannot reuse the literal-only preparation proof");
+  assert.equal(
+    Proof.permitsLiteralEdit(Set.empty)(moduleProof(native, "Caller"))(moduleProof(callback, "Caller")),
+    false,
+    "a callback edit cannot reuse the literal-only preparation proof",
+  );
 
-  const projection = { modules: callback.prepared.modules, metadata: callback.prepared.metadata,
-    interfaces: callback.sourceInterfaces, mainModules: ["Caller"] };
+  const projection = {
+    modules: callback.prepared.modules,
+    metadata: callback.prepared.metadata,
+    interfaces: callback.sourceInterfaces,
+    mainModules: ["Caller"],
+  };
   const fragments = Projection.split(projection);
   assert.equal(fragments.filter((fragment) => !Set.isEmpty(fragment.value.metadata.sharedRecords)).length, 1);
   const merged = Projection.merge(fragments);
   assert.ok(merged instanceof Just);
-  assert.deepEqual(merged.value0.metadata.sharedRecords, callback.prepared.metadata.sharedRecords,
-    "an effectively selected family survives the projection transport");
+  assert.deepEqual(
+    merged.value0.metadata.sharedRecords,
+    callback.prepared.metadata.sharedRecords,
+    "an effectively selected family survives the projection transport",
+  );
 
   const protectedLoop = await edited(callback, true, true);
   assert.deepEqual(selected(protectedLoop), []);
-  assert.equal(await metadataKey("protected", protectedLoop), nativeKey,
-    "a protected recursive accumulator restores the native representation fingerprint");
-  assert.equal(Proof.permitsLiteralEdit(Set.empty)(moduleProof(callback, "Shape"))(moduleProof(protectedLoop, "Shape")), false,
-    "a new Rec group cannot reuse the literal-only preparation proof");
+  assert.equal(
+    await metadataKey("protected", protectedLoop),
+    nativeKey,
+    "a protected recursive accumulator restores the native representation fingerprint",
+  );
+  assert.equal(
+    Proof.permitsLiteralEdit(Set.empty)(moduleProof(callback, "Shape"))(moduleProof(protectedLoop, "Shape")),
+    false,
+    "a new Rec group cannot reuse the literal-only preparation proof",
+  );
 
   const loopRemoved = await edited(protectedLoop, true, false);
   assert.deepEqual(selected(loopRemoved), selected(callback));

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-test("the exact documented Go snippets compile and preserve their observable contracts", t => {
+test("the exact documented Go snippets compile and preserve their observable contracts", (t) => {
   const documentation = readFileSync(new URL("../../../docs/ffi-idiomatic.md", import.meta.url), "utf8");
-  const snippets = [...documentation.matchAll(/```go\n([\s\S]*?)\n```/g)].map(match => match[1]);
+  const snippets = [...documentation.matchAll(/```go\n([\s\S]*?)\n```/g)].map((match) => match[1]);
   assert.ok(snippets.length >= 5, "the guide must include its five executable Go examples");
   assert.doesNotMatch(snippets.join("\n"), /gopurs_runtime/);
   const work = mkdtempSync(join(tmpdir(), "gopurs-ffi-docs-"));
@@ -21,15 +21,17 @@ test("the exact documented Go snippets compile and preserve their observable con
   // Only supply package/import clauses abbreviated by the documentation.
   for (const [index, snippet] of snippets.entries()) {
     const missing = ["context", "errors", "os"].filter(
-      name => new RegExp("\\b" + name + "\\.").test(snippet) && !snippet.includes('"' + name + '"'),
+      (name) => new RegExp("\\b" + name + "\\.").test(snippet) && !snippet.includes('"' + name + '"'),
     );
-    const imports = missing.map(name => 'import "' + name + '"\n').join("");
+    const imports = missing.map((name) => 'import "' + name + '"\n').join("");
     const source = /^package fixture\n/.test(snippet)
       ? snippet.replace(/^package fixture\n/, "package fixture\n" + imports)
       : "package fixture\n" + imports + snippet;
     writeFileSync(join(work, `example_${index}.go`), source + "\n");
   }
-  writeFileSync(join(work, "examples_test.go"), `package fixture
+  writeFileSync(
+    join(work, "examples_test.go"),
+    `package fixture
 import ("context"; "errors"; "os"; "path/filepath"; "reflect"; "testing")
 
 func TestHello(t *testing.T) {
@@ -91,9 +93,13 @@ func TestTransform(t *testing.T) {
   empty := Transform(func(value int) string { t.Fatal("callback on empty input"); return "" }, []int{})
   if empty == nil || len(empty) != 0 { t.Fatal("empty result changed") }
 }
-`);
+`,
+  );
   const result = spawnSync("go", ["test", "-race", "-count=1", "-timeout=20s", "-v", "./..."], {
-    cwd: work, env: { ...process.env, GOWORK: "off" }, encoding: "utf8", timeout: 60000,
+    cwd: work,
+    env: { ...process.env, GOWORK: "off" },
+    encoding: "utf8",
+    timeout: 60000,
   });
   writeFileSync(join(work, "test.log"), (result.stdout ?? "") + (result.stderr ?? ""));
   assert.ifError(result.error);
