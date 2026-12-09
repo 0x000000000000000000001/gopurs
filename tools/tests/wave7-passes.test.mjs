@@ -10,6 +10,7 @@ import * as LinearRecordState from '../../output/Gopurs.LinearRecordState/index.
 import * as OwnedListLoops from '../../output/Gopurs.OwnedListLoops/index.js';
 import { printGoDecl } from '../../output/Gopurs.Printer/index.js';
 import * as SlabLoops from '../../output/Gopurs.SlabLoops/index.js';
+import * as SliceProducerFusion from '../../output/Gopurs.SliceProducerFusion/index.js';
 import * as STArrayLoops from '../../output/Gopurs.STArrayLoops/index.js';
 
 const rt = m => new Go.GoSelector(new Go.GoVar('gopurs_runtime'), m);
@@ -450,4 +451,37 @@ test('STArrayLoops eliminates masked-shift bounds checks, dead local BoxMaybe al
   });
   const outUnboxNeg = printAll(STArrayLoops.optimizeDecls('M')([maybeEscapingFn]));
   assert.match(outUnboxNeg, /Constructor_Data_Maybe_Just/);
+});
+
+test('SliceProducerFusion fails closed on variadic append(res, xs...) spread', () => {
+  const prodSym = generated('M')('Call_M_flatten');
+  const sliceTy = new Go.TypeNativeArray(Go.TypeInt64.value);
+  const prodFn = new Go.GoFunctionDecl({
+    name: prodSym,
+    params: [new Tuple('xss', new Go.TypeNativeArray(sliceTy))],
+    result: sliceTy,
+    body: new Go.GoBlock([
+      new Go.GoAssign('res', Go.rawGo('[]int64{}')),
+      new Go.GoForRange('_, xs := range xss', [
+        new Go.GoMutate('res', new Go.GoCall(new Go.GoVar('append'), [new Go.GoVar('res'), Go.rawGo('xs...')])),
+      ]),
+      new Go.GoReturn(new Go.GoVar('res')),
+    ]),
+  });
+  const consFn = new Go.GoFunctionDecl({
+    name: generated('M')('Call_M_sumFlat'),
+    params: [new Tuple('xss', new Go.TypeNativeArray(sliceTy))],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign('sum', new Go.GoInt(0)),
+      new Go.GoAssign('arr', new Go.GoCall(new Go.GoRef(new SymbolReference(prodSym)), [new Go.GoVar('xss')])),
+      new Go.GoForRange('_, v := range arr', [
+        new Go.GoMutate('sum', new Go.GoBinOp('+', new Go.GoVar('sum'), new Go.GoVar('v'))),
+      ]),
+      new Go.GoReturn(new Go.GoVar('sum')),
+    ]),
+  });
+  const out = printAll(SliceProducerFusion.optimizeDecls('M')([prodFn, consFn]));
+  assert.doesNotMatch(out, /v := xs\.\.\./);
+  assert.match(out, /append\(res, xs\.\.\.\)/);
 });

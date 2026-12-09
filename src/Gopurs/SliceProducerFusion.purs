@@ -156,9 +156,12 @@ isDiscardOf v = case _ of
 isAppendMutateOf :: String -> GoExpr -> Maybe GoExpr
 isAppendMutateOf resVar = case _ of
   GoMutate lhs (GoCall fn [ GoVar sliceV, elemExpr ])
-    | lhs == resVar && sliceV == resVar && isAppendFn fn -> Just elemExpr
+    | lhs == resVar && sliceV == resVar && isAppendFn fn && not (isVariadicSpread elemExpr) -> Just elemExpr
   _ -> Nothing
   where
+  isVariadicSpread = case _ of
+    GoRaw { text } -> String.stripSuffix (Pattern "...") (String.trim text) /= Nothing
+    _ -> false
   isAppendFn = case _ of
     GoVar "append" -> true
     GoSelector (GoVar "gopurs_runtime") "AppendGrow" -> true
