@@ -162,18 +162,29 @@ tryEliminateOne atFuncEnd stmts = findCandidate 0
 type TailTempInfo =
   { labelName :: String
   , labelDecl :: String
+  , labelColon :: String
   }
 
 parseTailTemp :: String -> Maybe TailTempInfo
 parseTailTemp name =
   case String.stripPrefix (Pattern "__t") name of
     Just digits | isAllDigits digits ->
-      Just { labelName: "end_branch_" <> digits, labelDecl: "end_branch_" <> digits <> ":" }
+      Just { labelName: "end_branch_" <> digits, labelDecl: "end_branch_" <> digits <> ":", labelColon: ":" }
     _ ->
       case String.stripPrefix (Pattern "__loop_res_") name of
         Just digits | isAllDigits digits ->
-          Just { labelName: "__loop_done_" <> digits, labelDecl: "__loop_done_" <> digits <> ": ;" }
+          Just { labelName: "__loop_done_" <> digits, labelDecl: "__loop_done_" <> digits <> ": ;", labelColon: ": ;" }
         _ -> Nothing
+
+matchSuffixedLabel :: String -> String -> String -> Maybe String
+matchSuffixedLabel baseName colonSuffix text
+  | text == baseName <> colonSuffix = Just baseName
+  | otherwise = do
+      afterBase <- String.stripPrefix (Pattern (baseName <> "_f")) text
+      tag <- String.stripSuffix (Pattern colonSuffix) afterBase
+      if not (String.null tag) && all (\c -> (c >= '0' && c <= '9') || c == '_' || c == 'f') (SCU.toCharArray tag) then
+        Just (baseName <> "_f" <> tag)
+      else Nothing
 
 isAllDigits :: String -> Boolean
 isAllDigits s =
@@ -184,11 +195,14 @@ tryEliminateAt :: Boolean -> Array GoExpr -> Int -> String -> TailTempInfo -> Ma
 tryEliminateAt atFuncEnd stmts retIdx tmp tempInfo = do
   declIdx <- findMatchingDecl stmts (retIdx - 1) tmp 0
   let
-    hasLabel =
-      retIdx - 1 > declIdx && case Array.index stmts (retIdx - 1) of
-        Just (GoRaw { text }) -> text == tempInfo.labelDecl
-        _ -> false
-    mbLabel = if hasLabel then Just tempInfo.labelName else Nothing
+    mbLabel =
+      if retIdx - 1 <= declIdx then Nothing
+      else case Array.index stmts (retIdx - 1) of
+        Just (GoRaw { text }) -> matchSuffixedLabel tempInfo.labelName tempInfo.labelColon text
+        _ -> Nothing
+    hasLabel = case mbLabel of
+      Just _ -> true
+      Nothing -> false
     bodyEnd = if hasLabel then retIdx - 2 else retIdx - 1
     rawInner = Array.slice (declIdx + 1) (bodyEnd + 1) stmts
     inner = case Array.uncons rawInner of
@@ -231,8 +245,24 @@ findMatchingDecl stmts idx tmp braceDepth
 
 isVarDeclOf :: String -> String -> Boolean
 isVarDeclOf tmp text = case String.stripPrefix (Pattern ("var " <> tmp <> " ")) text of
-  Just rest -> not (String.contains (Pattern "=") rest) && not (String.contains (Pattern "\n") rest)
+  Just rest -> not (String.contains (Pattern "=") rest) && isSingleTypeExpr rest
   Nothing -> false
+
+-- | Accept single-line types (`int64`, `*Foo`) and multi-line Go anonymous
+-- | record struct types (`struct{\n\tP_a int64\n}`), while rejecting multi-statement
+-- | raw fragments containing `\n` or `;` at brace depth 0.
+isSingleTypeExpr :: String -> Boolean
+isSingleTypeExpr rest = go 0 0
+  where
+  len = SCU.length rest
+  go i depth
+    | i >= len = depth == 0
+    | otherwise = case SCU.charAt i rest of
+        Just '{' -> go (i + 1) (depth + 1)
+        Just '}' -> if depth == 0 then false else go (i + 1) (depth - 1)
+        Just '\n' -> if depth == 0 then false else go (i + 1) depth
+        Just ';' -> if depth == 0 then false else go (i + 1) depth
+        _ -> go (i + 1) depth
 
 rawBraceDelta :: String -> Int
 rawBraceDelta text = go 0 0

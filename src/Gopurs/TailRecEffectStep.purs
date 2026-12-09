@@ -559,26 +559,46 @@ emitFastSTLoop translate context@{ codegenStateRef, modNameStr } nextId stateNam
         boundsCond = stateName <> " >= 0 && " <> stateName <> " <= 2147483647 && " <> toVar <> " >= -2147483648 && " <> toVar <> " < 2147483647"
         kind32AndBounds = rawGo (stVar <> ".Kind == gopurs_runtime.STArrayInt32sKind && " <> boundsCond)
         kind64AndBounds = rawGo (stVar <> ".Kind == gopurs_runtime.STArrayIntsKind && " <> boundsCond)
+        constDelta = case unwrapTcoExpr rewrittenVal of
+          PrimOp (Op2 (OpIntNum OpAdd) a b) -> case unwrapTcoExpr a, unwrapTcoExpr b of
+            Local _ l, Lit (LitInt c) | l == vLvl -> Just c
+            Lit (LitInt c), Local _ l | l == vLvl -> Just c
+            _, _ -> Nothing
+          PrimOp (Op2 (OpIntNum OpSubtract) a b) -> case unwrapTcoExpr a, unwrapTcoExpr b of
+            Local _ l, Lit (LitInt c) | l == vLvl && c /= (-2147483648) -> Just (-c)
+            _, _ -> Nothing
+          _ -> Nothing
         loopSub is64 sliceExpr =
-          let
-            e32 e = if is64 then GoCall (GoVar "int32") [ e ] else e
-            w e = if is64 then GoCall (GoVar "int64") [ e ] else e
-          in
-          [ GoAssign subVar sliceExpr
-          , GoAssign base32Var (GoCall (GoVar "int32") [ GoVar stateName ])
-          , GoAssign kVar (GoInt 0)
-          , GoForRange ("; " <> kVar <> " <= len(" <> subVar <> ")-4; " <> kVar <> " += 4")
-              [ GoAssign cVar (rawGo (subVar <> "[" <> kVar <> " : " <> kVar <> "+4]"))
-              , GoMutate (cVar <> "[0]") (w (mkVal32 (idx32Off 0) (e32 (rawGo (cVar <> "[0]")))))
-              , GoMutate (cVar <> "[1]") (w (mkVal32 (idx32Off 1) (e32 (rawGo (cVar <> "[1]")))))
-              , GoMutate (cVar <> "[2]") (w (mkVal32 (idx32Off 2) (e32 (rawGo (cVar <> "[2]")))))
-              , GoMutate (cVar <> "[3]") (w (mkVal32 (idx32Off 3) (e32 (rawGo (cVar <> "[3]")))))
+          case constDelta of
+            Just delta ->
+              if is64 then
+                [ GoCall (GoSelector (GoVar "gopurs_runtime") "AddConstInt64Wrap32InPlace")
+                    [ sliceExpr, GoCall (GoVar "int64") [ GoInt delta ] ]
+                ]
+              else
+                [ GoCall (GoSelector (GoVar "gopurs_runtime") "AddConstInt32InPlace")
+                    [ sliceExpr, GoCall (GoVar "int32") [ GoInt delta ] ]
+                ]
+            Nothing ->
+              let
+                e32 e = if is64 then GoCall (GoVar "int32") [ e ] else e
+                w e = if is64 then GoCall (GoVar "int64") [ e ] else e
+              in
+              [ GoAssign subVar sliceExpr
+              , GoAssign base32Var (GoCall (GoVar "int32") [ GoVar stateName ])
+              , GoAssign kVar (GoInt 0)
+              , GoForRange ("; " <> kVar <> " <= len(" <> subVar <> ")-4; " <> kVar <> " += 4")
+                  [ GoAssign cVar (rawGo (subVar <> "[" <> kVar <> " : " <> kVar <> "+4]"))
+                  , GoMutate (cVar <> "[0]") (w (mkVal32 (idx32Off 0) (e32 (rawGo (cVar <> "[0]")))))
+                  , GoMutate (cVar <> "[1]") (w (mkVal32 (idx32Off 1) (e32 (rawGo (cVar <> "[1]")))))
+                  , GoMutate (cVar <> "[2]") (w (mkVal32 (idx32Off 2) (e32 (rawGo (cVar <> "[2]")))))
+                  , GoMutate (cVar <> "[3]") (w (mkVal32 (idx32Off 3) (e32 (rawGo (cVar <> "[3]")))))
+                  ]
+              , GoForRange ("; " <> kVar <> " < len(" <> subVar <> "); " <> kVar <> "++")
+                  [ GoAssign vVar (rawGo (subVar <> "[" <> kVar <> "]"))
+                  , GoMutate (subVar <> "[" <> kVar <> "]") (w (mkVal32 (idx32Off 0) (e32 (GoVar vVar))))
+                  ]
               ]
-          , GoForRange ("; " <> kVar <> " < len(" <> subVar <> "); " <> kVar <> "++")
-              [ GoAssign vVar (rawGo (subVar <> "[" <> kVar <> "]"))
-              , GoMutate (subVar <> "[" <> kVar <> "]") (w (mkVal32 (idx32Off 0) (e32 (GoVar vVar))))
-              ]
-          ]
         runFastKind is64 fieldName =
           [ GoIfElse (GoBinOp "<=" (GoVar stateName) (GoVar toVar))
               [ GoAssign sVar (rawGo (stVar <> "." <> fieldName))

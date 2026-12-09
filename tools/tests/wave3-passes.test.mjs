@@ -37,7 +37,7 @@ test('LinearArraySnoc promotes fresh ([]T)(nil) loop accumulator and rejects ali
   });
 
   const outPos = printAll(LinearArraySnoc.optimizeDecls('M')([fnPos]));
-  assert.match(outPos, /append\(acc, i\)/, 'expected linear snoc promoted to append');
+  assert.match(outPos, /gopurs_runtime\.AppendGrow\(acc, i\)/, 'expected linear snoc promoted to AppendGrow');
   assert.doesNotMatch(outPos, /Call_Data_Array_snoc__123/, 'snoc call should be replaced');
 
   // Negative: read-after-snoc of old alias `acc` must fail closed.

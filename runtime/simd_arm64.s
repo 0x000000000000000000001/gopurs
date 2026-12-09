@@ -1049,3 +1049,497 @@ su_non_ascii:
 	MOVD	R2, sum+16(FP)
 	MOVB	ZR, ok+24(FP)
 	RET
+
+// func axpyFloat64Asm(dst *float64, src *float64, n int, a float64)
+// dst[i] += a * src[i] using 128-bit NEON VFMLA (8 float64s / 64 B per iter).
+TEXT ·axpyFloat64Asm(SB), NOSPLIT, $0-32
+	MOVD	dst+0(FP), R0
+	MOVD	src+8(FP), R1
+	MOVD	n+16(FP), R2
+	MOVD	a+24(FP), R3
+	FMOVD	a+24(FP), F0
+
+	VDUP	R3, V0.D2
+
+	CMP	$8, R2
+	BLT	axpy_check2
+
+axpy_loop8:
+	VLD1	(R0), [V1.D2, V2.D2, V3.D2, V4.D2]
+	VLD1.P	64(R1), [V16.D2, V17.D2, V18.D2, V19.D2]
+	VFMLA	V16.D2, V0.D2, V1.D2
+	VFMLA	V17.D2, V0.D2, V2.D2
+	VFMLA	V18.D2, V0.D2, V3.D2
+	VFMLA	V19.D2, V0.D2, V4.D2
+	VST1.P	[V1.D2, V2.D2, V3.D2, V4.D2], 64(R0)
+	SUB	$8, R2
+	CMP	$8, R2
+	BGE	axpy_loop8
+
+axpy_check2:
+	CMP	$2, R2
+	BLT	axpy_tail1
+
+axpy_loop2:
+	VLD1	(R0), [V1.D2]
+	VLD1.P	16(R1), [V5.D2]
+	VFMLA	V5.D2, V0.D2, V1.D2
+	VST1.P	[V1.D2], 16(R0)
+	SUB	$2, R2
+	CMP	$2, R2
+	BGE	axpy_loop2
+
+axpy_tail1:
+	CBZ	R2, axpy_done
+	FMOVD	(R0), F1
+	FMOVD	(R1), F2
+	FMADDD	F2, F1, F0, F1
+	FMOVD	F1, (R0)
+
+axpy_done:
+	RET
+
+// func sumInt64Wrap32Asm(ptr *int64, n int) int64
+// Exact wrapping int32 sum of []int64 using 64-bit NEON VADD (16 int64s / 128 B per iter).
+TEXT ·sumInt64Wrap32Asm(SB), NOSPLIT, $0-24
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+
+	VEOR	V0.B16, V0.B16, V0.B16
+	CMP	$16, R1
+	BLT	s64_check4
+
+	VEOR	V1.B16, V1.B16, V1.B16
+	VEOR	V2.B16, V2.B16, V2.B16
+	VEOR	V3.B16, V3.B16, V3.B16
+	VEOR	V16.B16, V16.B16, V16.B16
+	VEOR	V17.B16, V17.B16, V17.B16
+	VEOR	V18.B16, V18.B16, V18.B16
+	VEOR	V19.B16, V19.B16, V19.B16
+
+s64_loop16:
+	VLD1.P	64(R0), [V4.D2, V5.D2, V6.D2, V7.D2]
+	VLD1.P	64(R0), [V20.D2, V21.D2, V22.D2, V23.D2]
+	VADD	V4.D2, V0.D2, V0.D2
+	VADD	V5.D2, V1.D2, V1.D2
+	VADD	V6.D2, V2.D2, V2.D2
+	VADD	V7.D2, V3.D2, V3.D2
+	VADD	V20.D2, V16.D2, V16.D2
+	VADD	V21.D2, V17.D2, V17.D2
+	VADD	V22.D2, V18.D2, V18.D2
+	VADD	V23.D2, V19.D2, V19.D2
+	SUB	$16, R1
+	CMP	$16, R1
+	BGE	s64_loop16
+
+	VADD	V16.D2, V0.D2, V0.D2
+	VADD	V17.D2, V1.D2, V1.D2
+	VADD	V18.D2, V2.D2, V2.D2
+	VADD	V19.D2, V3.D2, V3.D2
+	VADD	V1.D2, V0.D2, V0.D2
+	VADD	V3.D2, V2.D2, V2.D2
+	VADD	V2.D2, V0.D2, V0.D2
+
+s64_check4:
+	CMP	$4, R1
+	BLT	s64_check2
+
+s64_loop4:
+	VLD1.P	32(R0), [V4.D2, V5.D2]
+	VADD	V4.D2, V0.D2, V0.D2
+	VADD	V5.D2, V0.D2, V0.D2
+	SUB	$4, R1
+	CMP	$4, R1
+	BGE	s64_loop4
+
+s64_check2:
+	CMP	$2, R1
+	BLT	s64_reduce
+	VLD1.P	16(R0), [V4.D2]
+	VADD	V4.D2, V0.D2, V0.D2
+	SUB	$2, R1
+
+s64_reduce:
+	VMOV	V0.D[0], R2
+	VMOV	V0.D[1], R3
+	ADD	R3, R2, R2
+
+s64_tail1:
+	CBZ	R1, s64_done
+	MOVD	(R0), R4
+	ADD	R4, R2, R2
+
+s64_done:
+	MOVW	R2, R2
+	MOVD	R2, ret+16(FP)
+	RET
+
+// func addConstInt64Wrap32Asm(ptr *int64, n int, delta int64)
+// xs[i] = int64(int32(xs[i] + delta)) using 128-bit NEON (8 int64s / iter).
+TEXT ·addConstInt64Wrap32Asm(SB), NOSPLIT, $0-24
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+	MOVD	delta+16(FP), R2
+
+	VDUP	R2, V0.D2
+
+	CMP	$8, R1
+	BLT	ac64_check2
+
+ac64_loop8:
+	VLD1	(R0), [V1.D2, V2.D2, V3.D2, V4.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VADD	V0.D2, V2.D2, V2.D2
+	VADD	V0.D2, V3.D2, V3.D2
+	VADD	V0.D2, V4.D2, V4.D2
+	VSHL	$32, V1.D2, V1.D2
+	VSHL	$32, V2.D2, V2.D2
+	VSHL	$32, V3.D2, V3.D2
+	VSHL	$32, V4.D2, V4.D2
+	VSSHR	$32, V1.D2, V1.D2
+	VSSHR	$32, V2.D2, V2.D2
+	VSSHR	$32, V3.D2, V3.D2
+	VSSHR	$32, V4.D2, V4.D2
+	VST1.P	[V1.D2, V2.D2, V3.D2, V4.D2], 64(R0)
+	SUB	$8, R1
+	CMP	$8, R1
+	BGE	ac64_loop8
+
+ac64_check2:
+	CMP	$2, R1
+	BLT	ac64_tail1
+
+ac64_loop2:
+	VLD1	(R0), [V1.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VSHL	$32, V1.D2, V1.D2
+	VSSHR	$32, V1.D2, V1.D2
+	VST1.P	[V1.D2], 16(R0)
+	SUB	$2, R1
+	CMP	$2, R1
+	BGE	ac64_loop2
+
+ac64_tail1:
+	CBZ	R1, ac64_done
+	MOVD	(R0), R3
+	ADD	R2, R3, R3
+	MOVW	R3, R3
+	MOVD	R3, (R0)
+
+ac64_done:
+	RET
+
+// func addConstInt32Asm(ptr *int32, n int, delta int32)
+// xs[i] += delta using 128-bit NEON (16 int32s / iter).
+TEXT ·addConstInt32Asm(SB), NOSPLIT, $0-20
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+	MOVW	delta+16(FP), R2
+
+	VDUP	R2, V0.S4
+
+	CMP	$16, R1
+	BLT	ac32_check4
+
+ac32_loop16:
+	VLD1	(R0), [V1.S4, V2.S4, V3.S4, V4.S4]
+	VADD	V0.S4, V1.S4, V1.S4
+	VADD	V0.S4, V2.S4, V2.S4
+	VADD	V0.S4, V3.S4, V3.S4
+	VADD	V0.S4, V4.S4, V4.S4
+	VST1.P	[V1.S4, V2.S4, V3.S4, V4.S4], 64(R0)
+	SUB	$16, R1
+	CMP	$16, R1
+	BGE	ac32_loop16
+
+ac32_check4:
+	CMP	$4, R1
+	BLT	ac32_tail1
+
+ac32_loop4:
+	VLD1	(R0), [V1.S4]
+	VADD	V0.S4, V1.S4, V1.S4
+	VST1.P	[V1.S4], 16(R0)
+	SUB	$4, R1
+	CMP	$4, R1
+	BGE	ac32_loop4
+
+ac32_tail1:
+	CBZ	R1, ac32_done
+	MOVW	(R0), R3
+	ADDW	R2, R3, R3
+	MOVW.P	R3, 4(R0)
+	SUB	$1, R1
+	B	ac32_tail1
+
+ac32_done:
+	RET
+
+// func widenInt32ToInt64Asm(dst *int64, src *int32, n int)
+// dst[i] = int64(src[i]) using NEON VSSHLL/VSSHLL2 (8 elements / iter).
+TEXT ·widenInt32ToInt64Asm(SB), NOSPLIT, $0-24
+	MOVD	dst+0(FP), R0
+	MOVD	src+8(FP), R1
+	MOVD	n+16(FP), R2
+
+	CMP	$8, R2
+	BLT	w32_check4
+
+w32_loop8:
+	VLD1.P	32(R1), [V0.S4, V1.S4]
+	VSSHLL	$0, V0.S2, V2.D2
+	VSSHLL2	$0, V0.S4, V3.D2
+	VSSHLL	$0, V1.S2, V4.D2
+	VSSHLL2	$0, V1.S4, V5.D2
+	VST1.P	[V2.D2, V3.D2, V4.D2, V5.D2], 64(R0)
+	SUB	$8, R2
+	CMP	$8, R2
+	BGE	w32_loop8
+
+w32_check4:
+	CMP	$4, R2
+	BLT	w32_tail1
+	VLD1.P	16(R1), [V0.S4]
+	VSSHLL	$0, V0.S2, V2.D2
+	VSSHLL2	$0, V0.S4, V3.D2
+	VST1.P	[V2.D2, V3.D2], 32(R0)
+	SUB	$4, R2
+
+w32_tail1:
+	CBZ	R2, w32_done
+	MOVW.P	4(R1), R3
+	MOVD.P	R3, 8(R0)
+	SUB	$1, R2
+	B	w32_tail1
+
+w32_done:
+	RET
+
+// func allInt32Asm(ptr *int64, n int) bool
+// Returns true iff every x satisfies uint64(x + (1<<31)) >> 32 == 0.
+TEXT ·allInt32Asm(SB), NOSPLIT, $0-17
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+
+	MOVD	$0x80000000, R2
+	VDUP	R2, V0.D2
+	VEOR	V16.B16, V16.B16, V16.B16
+
+	CMP	$8, R1
+	BLT	ai32_check2
+
+ai32_loop8:
+	VLD1.P	64(R0), [V1.D2, V2.D2, V3.D2, V4.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VADD	V0.D2, V2.D2, V2.D2
+	VADD	V0.D2, V3.D2, V3.D2
+	VADD	V0.D2, V4.D2, V4.D2
+	VUSHR	$32, V1.D2, V1.D2
+	VUSHR	$32, V2.D2, V2.D2
+	VUSHR	$32, V3.D2, V3.D2
+	VUSHR	$32, V4.D2, V4.D2
+	VORR	V2.B16, V1.B16, V1.B16
+	VORR	V4.B16, V3.B16, V3.B16
+	VORR	V3.B16, V1.B16, V1.B16
+	VORR	V1.B16, V16.B16, V16.B16
+	SUB	$8, R1
+	CMP	$8, R1
+	BGE	ai32_loop8
+
+ai32_check2:
+	CMP	$2, R1
+	BLT	ai32_reduce
+
+ai32_loop2:
+	VLD1.P	16(R0), [V1.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VUSHR	$32, V1.D2, V1.D2
+	VORR	V1.B16, V16.B16, V16.B16
+	SUB	$2, R1
+	CMP	$2, R1
+	BGE	ai32_loop2
+
+ai32_reduce:
+	VMOV	V16.D[0], R3
+	VMOV	V16.D[1], R4
+	ORR	R4, R3, R3
+	CBNZ	R3, ai32_false
+
+ai32_tail1:
+	CBZ	R1, ai32_true
+	MOVD	(R0), R3
+	ADD	R2, R3, R3
+	LSR	$32, R3, R3
+	CBNZ	R3, ai32_false
+
+ai32_true:
+	MOVD	$1, R3
+	MOVB	R3, ret+16(FP)
+	RET
+
+ai32_false:
+	MOVB	ZR, ret+16(FP)
+	RET
+
+// func allInt21Asm(ptr *int64, n int) bool
+// Returns true iff every x satisfies uint64(x + (1<<21)) >> 22 == 0.
+TEXT ·allInt21Asm(SB), NOSPLIT, $0-17
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+
+	MOVD	$0x200000, R2
+	VDUP	R2, V0.D2
+	VEOR	V16.B16, V16.B16, V16.B16
+
+	CMP	$8, R1
+	BLT	ai21_check2
+
+ai21_loop8:
+	VLD1.P	64(R0), [V1.D2, V2.D2, V3.D2, V4.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VADD	V0.D2, V2.D2, V2.D2
+	VADD	V0.D2, V3.D2, V3.D2
+	VADD	V0.D2, V4.D2, V4.D2
+	VUSHR	$22, V1.D2, V1.D2
+	VUSHR	$22, V2.D2, V2.D2
+	VUSHR	$22, V3.D2, V3.D2
+	VUSHR	$22, V4.D2, V4.D2
+	VORR	V2.B16, V1.B16, V1.B16
+	VORR	V4.B16, V3.B16, V3.B16
+	VORR	V3.B16, V1.B16, V1.B16
+	VORR	V1.B16, V16.B16, V16.B16
+	SUB	$8, R1
+	CMP	$8, R1
+	BGE	ai21_loop8
+
+ai21_check2:
+	CMP	$2, R1
+	BLT	ai21_reduce
+
+ai21_loop2:
+	VLD1.P	16(R0), [V1.D2]
+	VADD	V0.D2, V1.D2, V1.D2
+	VUSHR	$22, V1.D2, V1.D2
+	VORR	V1.B16, V16.B16, V16.B16
+	SUB	$2, R1
+	CMP	$2, R1
+	BGE	ai21_loop2
+
+ai21_reduce:
+	VMOV	V16.D[0], R3
+	VMOV	V16.D[1], R4
+	ORR	R4, R3, R3
+	CBNZ	R3, ai21_false
+
+ai21_tail1:
+	CBZ	R1, ai21_true
+	MOVD	(R0), R3
+	ADD	R2, R3, R3
+	LSR	$22, R3, R3
+	CBNZ	R3, ai21_false
+
+ai21_true:
+	MOVD	$1, R3
+	MOVB	R3, ret+16(FP)
+	RET
+
+ai21_false:
+	MOVB	ZR, ret+16(FP)
+	RET
+
+// func argMinDistSq2DFloat64Asm(px, py float64, cx, cy *float64, n int, bestC int64, bestD float64) int64
+// Exact per-lane (px-cx[i])^2 + (py-cy[i])^2 argmin using NEON VFSUB/VFMUL/VFMLA (4 points/iter).
+TEXT ·argMinDistSq2DFloat64Asm(SB), NOSPLIT, $0-64
+	MOVD	px+0(FP), R6
+	MOVD	py+8(FP), R7
+	FMOVD	px+0(FP), F0
+	FMOVD	py+8(FP), F1
+	MOVD	cx+16(FP), R0
+	MOVD	cy+24(FP), R1
+	MOVD	n+32(FP), R2
+	MOVD	bestC+40(FP), R3
+	MOVD	bestD+48(FP), R8
+	FMOVD	bestD+48(FP), F2
+
+	MOVD	$0, R4		// index i
+	VDUP	R6, V16.D2	// V16 = [px, px]
+	VDUP	R7, V17.D2	// V17 = [py, py]
+	VDUP	R8, V18.D2	// V18 = [bestD, bestD]
+
+	CMP	$4, R2
+	BLT	am2d_tail1
+
+am2d_loop4:
+	VLD1.P	32(R0), [V3.D2, V4.D2]
+	VLD1.P	32(R1), [V5.D2, V6.D2]
+	// dx = px - cx, dy = py - cy; d = dy*dy + dx*dx (matches Go's FMULD dy + FMADDD dx)
+	VFSUB	V3.D2, V16.D2, V3.D2
+	VFSUB	V4.D2, V16.D2, V4.D2
+	VFSUB	V5.D2, V17.D2, V5.D2
+	VFSUB	V6.D2, V17.D2, V6.D2
+	VFMUL	V5.D2, V5.D2, V5.D2
+	VFMUL	V6.D2, V6.D2, V6.D2
+	VFMLA	V3.D2, V3.D2, V5.D2
+	VFMLA	V4.D2, V4.D2, V6.D2
+	// Check if any of the 4 lanes is strictly < bestD (VFCMGT Vd, VbestD -> VbestD > Vd)
+	VFCMGT	V5.D2, V18.D2, V7.D2
+	VFCMGT	V6.D2, V18.D2, V19.D2
+	VORR	V19.B16, V7.B16, V7.B16
+	VMOV	V7.D[0], R9
+	VMOV	V7.D[1], R10
+	ORR	R10, R9, R9
+	CBZ	R9, am2d_next4
+
+	// At least one lane in [i, i+4) improved bestD: check lanes in exact ascending order.
+	// Note: V5.D[0] == F5, V6.D[0] == F6; VEXT $8 extracts lane 1 into V3.D[0] == F3.
+	FCMPD	F2, F5
+	BPL	am2d_lane1
+	FMOVD	F5, F2
+	MOVD	R4, R3
+am2d_lane1:
+	VEXT	$8, V5.B16, V5.B16, V3.B16
+	FCMPD	F2, F3
+	BPL	am2d_lane2
+	FMOVD	F3, F2
+	ADD	$1, R4, R3
+am2d_lane2:
+	FCMPD	F2, F6
+	BPL	am2d_lane3
+	FMOVD	F6, F2
+	ADD	$2, R4, R3
+am2d_lane3:
+	VEXT	$8, V6.B16, V6.B16, V3.B16
+	FCMPD	F2, F3
+	BPL	am2d_recast
+	FMOVD	F3, F2
+	ADD	$3, R4, R3
+am2d_recast:
+	FMOVD	F2, R8
+	VDUP	R8, V18.D2
+
+am2d_next4:
+	ADD	$4, R4
+	SUB	$4, R2
+	CMP	$4, R2
+	BGE	am2d_loop4
+
+am2d_tail1:
+	CBZ	R2, am2d_done
+	FMOVD.P	8(R0), F3
+	FMOVD.P	8(R1), F4
+	FSUBD	F3, F0, F3
+	FSUBD	F4, F1, F4
+	FMULD	F4, F4, F4
+	FMADDD	F3, F4, F3, F3
+	FCMPD	F2, F3
+	BPL	am2d_tail_next
+	FMOVD	F3, F2
+	MOVD	R4, R3
+am2d_tail_next:
+	ADD	$1, R4
+	SUB	$1, R2
+	B	am2d_tail1
+
+am2d_done:
+	MOVD	R3, ret+56(FP)
+	RET

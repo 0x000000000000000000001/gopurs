@@ -17,7 +17,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.AdtMetadata (PointerAdtPaths)
 import Gopurs.ArrayIntrinsics.Index (safeIndex, unsafeIndex) as Index
-import Gopurs.ArrayIntrinsics.Source (arraySource, borrowedArraySource)
+import Gopurs.ArrayIntrinsics.Source (borrowedArraySource, borrowedArraySourceWith)
 import Gopurs.ArrayIntrinsics.Callback as Callback
 import Gopurs.CallAnalysis (CallTarget, collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.CallArguments (Arguments, applyBoxed)
@@ -25,7 +25,7 @@ import Gopurs.CallArguments as CallArguments
 import Gopurs.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext, flattenStmts)
 import Gopurs.GoAst (rawGo, GoExpr(..), GoType(..), StructPointer, goTypeToStr)
-import Gopurs.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.GoConversions (boxGoExpr, canBoxTypedRecord, coerceGoExpr, registerRecordUnboxer)
 import Gopurs.GoTypes (exprTypeToGoType)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
@@ -200,6 +200,12 @@ emitInlineBindLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
       _, _ -> rArrRaw
+    effectiveRequestedElement = case requestedElement of
+      Just t -> Just t
+      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+        Just t -> Just t
+        Nothing -> elemExprTy >>= typedRecordGoTypeOf context
+      Nothing -> Nothing
     suffix = show rArr.nextId
     arrValName = "arr_val_ab_" <> suffix
     arrGoName = "arr_go_ab_" <> suffix
@@ -208,9 +214,9 @@ emitInlineBindLambda translate context@{ codegenStateRef, modNameStr } nextId ar
     elemVar = "elem_ab_" <> suffix
     innerValName = "inner_val_ab_" <> suffix
     innerGoName = "inner_go_ab_" <> suffix
-    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+    source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
     elemType = source.elementType
-    inputType = fromMaybe elemType requestedElement
+    inputType = fromMaybe elemType effectiveRequestedElement
     needsElemCoerce = elemType /= inputType
     elemBindName = if needsElemCoerce then elemVar else vName
     Tuple elemIdent elemLvl = elemParam
@@ -493,6 +499,12 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
     rArr = case requestedElement, rArrRaw.expr of
       Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
       _, _ -> rArrRaw
+    effectiveRequestedElement = case requestedElement of
+      Just t -> Just t
+      Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+        Just t -> Just t
+        Nothing -> elemExprTy >>= typedRecordGoTypeOf context
+      Nothing -> Nothing
     suffix = show rArr.nextId
     arrValName = "arr_val_fr_" <> suffix
     arrGoName = "arr_go_fr_" <> suffix
@@ -501,9 +513,9 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
     iName = "i_fr_" <> suffix
     vName = "v_fr_" <> suffix
     elemVar = "elem_fr_" <> suffix
-    source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+    source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
     elemType = source.elementType
-    inputType = fromMaybe elemType requestedElement
+    inputType = fromMaybe elemType effectiveRequestedElement
     needsElemCoerce = elemType /= inputType
     elemBindName = if needsElemCoerce then elemVar else vName
     Tuple accIdent accLvl = accParam
@@ -988,6 +1000,12 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             rArr = case requestedElement, rArrRaw.expr of
               Just TypeInt64, GoUnboxIntArray src -> rArrRaw { expr = src, exprType = TypeValue }
               _, _ -> rArrRaw
+            effectiveRequestedElement = case requestedElement of
+              Just t -> Just t
+              Nothing | rArr.exprType == TypeValue -> case typedRecordArrayElement context arrArg of
+                Just t -> Just t
+                Nothing -> elemExprTy >>= typedRecordGoTypeOf context
+              Nothing -> Nothing
             suffix = show rArr.nextId
             arrValName = "arr_val_fl_" <> suffix
             arrGoName = "arr_go_fl_" <> suffix
@@ -995,9 +1013,9 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
             accSnapName = "acc_fl_" <> suffix
             vName = "v_fl_" <> suffix
             elemVar = "elem_fl_" <> suffix
-            source = borrowedArraySource requestedElement arrValName arrGoName rArr.exprType
+            source = borrowedArraySourceWith (recordUnboxerFor context) effectiveRequestedElement arrValName arrGoName rArr.exprType
             elemType = source.elementType
-            inputType = fromMaybe elemType requestedElement
+            inputType = fromMaybe elemType effectiveRequestedElement
             accTy = initTy
             needsElemCoerce = elemType /= inputType
             elemBindName = if needsElemCoerce then elemVar else vName
@@ -1065,7 +1083,16 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
       FoldlArray -> 2
       FoldrArray -> 2
       _ -> 1
-    requestedElement = Array.index args sourceIndex >>= scalarArrayElement context
+    elemParamIdx = case intrinsic of
+      FoldlArray -> 1
+      MapWithIndexArray -> 1
+      _ -> 0
+    workerRecordElement = case mbFnArityInfo >>= \info -> Array.index info.fArgs elemParamIdx of
+      Just ty@(TypeRecord fields) | canBoxTypedRecord fields -> Just ty
+      _ -> Nothing
+    requestedElement = case Array.index args sourceIndex >>= scalarArrayElement context of
+      Just t -> Just t
+      Nothing -> workerRecordElement
     foldInitHint = case intrinsic, Array.index args 1 of
       FoldlArray, Just seedExpr -> case unwrapTcoExpr seedExpr of
         Lit (LitInt _) -> Just TypeInt64
@@ -1138,7 +1165,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           arrExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
 
-          source = arraySource arrValName arrGoName arrExprType
+          source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
 
           retType = case fExprType of
@@ -1169,7 +1196,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           arrExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
 
-          source = arraySource arrValName arrGoName arrExprType
+          source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
 
           retType = case fExprType of
@@ -1201,7 +1228,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           arrExpr = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 2)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 2)
 
-          source = borrowedArraySource requestedElement arrValName arrGoName arrExprType
+          source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
 
           inputType = fromMaybe elemType requestedElement
@@ -1258,7 +1285,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           arrExpr = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 2)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 2)
 
-          source = borrowedArraySource requestedElement arrValName arrGoName arrExprType
+          source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
           inputType = fromMaybe elemType requestedElement
           input = coerceGoExpr codegenStateRef modNameStr (rawGo (source.target <> "[" <> iName <> "]")) elemType inputType
@@ -1310,7 +1337,7 @@ emitUncurriedDefault translate context@{ codegenStateRef, modNameStr, depth } ne
           arrExprRaw = fromMaybe (rawGo "nil") (Array.index accArgs.exprs 1)
           arrExprType = fromMaybe TypeValue (Array.index accArgs.exprTypes 1)
 
-          source = arraySource arrValName arrGoName arrExprType
+          source = borrowedArraySourceWith (recordUnboxerFor context) requestedElement arrValName arrGoName arrExprType
           elemType = source.elementType
 
           resultElement = fromMaybe elemType requestedElement
@@ -1392,6 +1419,22 @@ scalarGoTypeOf { metadata, modNameStr } element =
 scalarArrayElement :: ExprContext -> TcoExpr -> Maybe GoType
 scalarArrayElement context expression = case getExprType expression of
   Array element -> scalarGoTypeOf context element
+  _ -> Nothing
+
+recordUnboxerFor :: ExprContext -> Array (Tuple String GoType) -> Maybe GoExpr
+recordUnboxerFor { codegenStateRef, modNameStr } fields =
+  if canBoxTypedRecord fields then Just (registerRecordUnboxer codegenStateRef modNameStr fields)
+  else Nothing
+
+typedRecordGoTypeOf :: ExprContext -> ExprType -> Maybe GoType
+typedRecordGoTypeOf { metadata, modNameStr } element =
+  case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr element of
+    ty@(TypeRecord fields) | canBoxTypedRecord fields -> Just ty
+    _ -> Nothing
+
+typedRecordArrayElement :: ExprContext -> TcoExpr -> Maybe GoType
+typedRecordArrayElement context expression = case getExprType expression of
+  Array element -> typedRecordGoTypeOf context element
   _ -> Nothing
 
 -- Require the resolved intrinsic, concrete scalar callback, and a fresh

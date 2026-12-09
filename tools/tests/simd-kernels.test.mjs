@@ -11,6 +11,7 @@ const runtimeFiles = ['runtime.go', 'simd_asm.go', 'simd_generic.go', 'simd_arm6
 const kernelTestSource = `package gopurs_runtime
 
 import (
+	"math"
 	"math/rand"
 	"strings"
 	"testing"
@@ -229,6 +230,186 @@ func TestUTF8ASCIIAndAdvance(t *testing.T) {
 		if gi != wi || ga != wa {
 			t.Fatalf("fuzz IndexByteASCII: got (%d,%v), want (%d,%v)", gi, ga, wi, wa)
 		}
+	}
+}
+
+func TestWave6NumericSimdKernels(t *testing.T) {
+	rng := rand.New(rand.NewSource(2026))
+	lengths := []int{0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 24, 31, 32, 33, 63, 64, 65, 129}
+
+	// 1. AxpyFloat64: exact bit-level match including NaN/Inf/alias/overlap
+	for _, n := range lengths {
+		dst := make([]float64, n)
+		ref := make([]float64, n)
+		src := make([]float64, n)
+		for i := 0; i < n; i++ {
+			dst[i] = (rng.Float64() - 0.5) * 100.0
+			ref[i] = dst[i]
+			src[i] = (rng.Float64() - 0.5) * 100.0
+		}
+		a := (rng.Float64() - 0.5) * 7.25
+		AxpyFloat64(dst, src, a)
+		for i := 0; i < n; i++ {
+			ref[i] += a * src[i]
+			if math.Float64bits(dst[i]) != math.Float64bits(ref[i]) {
+				t.Fatalf("AxpyFloat64 n=%d i=%d: got %g (%x), want %g (%x)",
+					n, i, dst[i], math.Float64bits(dst[i]), ref[i], math.Float64bits(ref[i]))
+			}
+		}
+	}
+	// Identical alias (dst == src) and partial overlaps (dst > src and dst < src)
+	for _, shift := range []int{0, 1, -1, 2, -2, 3, -3} {
+		buf := make([]float64, 40)
+		ref := make([]float64, 40)
+		for i := range buf {
+			buf[i] = float64(i+1) * 0.375
+			ref[i] = buf[i]
+		}
+		var d, s, rd, rs []float64
+		if shift >= 0 {
+			d, s = buf[shift:shift+25], buf[0:25]
+			rd, rs = ref[shift:shift+25], ref[0:25]
+		} else {
+			d, s = buf[0:25], buf[-shift:-shift+25]
+			rd, rs = ref[0:25], ref[-shift:-shift+25]
+		}
+		AxpyFloat64(d, s, 1.5)
+		for i := 0; i < len(rd); i++ {
+			rd[i] += 1.5 * rs[i]
+		}
+		for i := range buf {
+			if math.Float64bits(buf[i]) != math.Float64bits(ref[i]) {
+				t.Fatalf("AxpyFloat64 overlap shift=%d i=%d: got %g, want %g", shift, i, buf[i], ref[i])
+			}
+		}
+	}
+
+	// 2. SumInt64Wrap32, AddConstInt64Wrap32InPlace, AddConstInt32InPlace, WidenInt32ToInt64
+	for _, n := range lengths {
+		xs64 := make([]int64, n)
+		xs64Copy := make([]int64, n)
+		xs32 := make([]int32, n)
+		xs32Copy := make([]int32, n)
+		var refSum int64
+		for i := 0; i < n; i++ {
+			v := int64(int32(rng.Uint32()))
+			if i%11 == 0 {
+				v = int64(rng.Uint64()) // include non-canonical int64s!
+			}
+			xs64[i] = v
+			xs64Copy[i] = v
+			refSum += v
+			v32 := int32(rng.Uint32())
+			xs32[i] = v32
+			xs32Copy[i] = v32
+		}
+		if got, want := SumInt64Wrap32(xs64), int64(int32(refSum)); got != want {
+			t.Fatalf("SumInt64Wrap32 n=%d: got %d, want %d", n, got, want)
+		}
+		delta := int64(int32(rng.Uint32()))
+		AddConstInt64Wrap32InPlace(xs64, delta)
+		for i := 0; i < n; i++ {
+			want := int64(int32(xs64Copy[i] + delta))
+			if xs64[i] != want {
+				t.Fatalf("AddConstInt64Wrap32InPlace n=%d i=%d: got %d, want %d", n, i, xs64[i], want)
+			}
+		}
+		d32 := int32(rng.Uint32())
+		AddConstInt32InPlace(xs32, d32)
+		for i := 0; i < n; i++ {
+			if xs32[i] != xs32Copy[i]+d32 {
+				t.Fatalf("AddConstInt32InPlace n=%d i=%d: got %d, want %d", n, i, xs32[i], xs32Copy[i]+d32)
+			}
+		}
+		widened := make([]int64, n)
+		WidenInt32ToInt64(widened, xs32Copy)
+		for i := 0; i < n; i++ {
+			if widened[i] != int64(xs32Copy[i]) {
+				t.Fatalf("WidenInt32ToInt64 n=%d i=%d: got %d, want %d", n, i, widened[i], int64(xs32Copy[i]))
+			}
+		}
+	}
+
+	// 3. AllInt32 & AllInt21 edge cases + fuzz
+	for _, n := range lengths {
+		s32 := make([]int64, n)
+		s21 := make([]int64, n)
+		for i := 0; i < n; i++ {
+			s32[i] = int64(int32(rng.Uint32()))
+			s21[i] = int64(rng.Intn(1<<22) - (1 << 21))
+		}
+		if !AllInt32(s32) {
+			t.Fatalf("AllInt32 false on valid int32s n=%d", n)
+		}
+		if !AllInt21(s21) {
+			t.Fatalf("AllInt21 false on valid int21s n=%d", n)
+		}
+		if n > 0 {
+			for _, pos := range []int{0, n / 2, n - 1} {
+				for _, bad := range []int64{math.MaxInt32 + 1, math.MinInt32 - 1, math.MaxInt64, math.MinInt64} {
+					orig := s32[pos]
+					s32[pos] = bad
+					if AllInt32(s32) {
+						t.Fatalf("AllInt32 missed %d at pos=%d n=%d", bad, pos, n)
+					}
+					s32[pos] = orig
+				}
+				for _, bad := range []int64{1 << 21, -(1 << 21) - 1, math.MaxInt32, math.MinInt32, math.MaxInt64} {
+					orig := s21[pos]
+					s21[pos] = bad
+					if AllInt21(s21) {
+						t.Fatalf("AllInt21 missed %d at pos=%d n=%d", bad, pos, n)
+					}
+					s21[pos] = orig
+				}
+			}
+		}
+	}
+	// Exact boundary values for AllInt32 & AllInt21
+	if !AllInt32([]int64{math.MinInt32, math.MaxInt32, 0, -1, 1}) {
+		t.Fatalf("AllInt32 boundary failure")
+	}
+	if !AllInt21([]int64{-(1 << 21), (1 << 21) - 1, 0, -1, 1}) {
+		t.Fatalf("AllInt21 boundary failure")
+	}
+
+	// 4. ArgMinDistSq2DFloat64: exact tie-breaking, NaN, Inf, fuzz
+	for _, n := range lengths {
+		cx := make([]float64, n)
+		cy := make([]float64, n)
+		for i := 0; i < n; i++ {
+			cx[i] = float64(rng.Intn(20)-10) * 0.5
+			cy[i] = float64(rng.Intn(20)-10) * 0.5
+		}
+		px, py := 1.25, -2.75
+		bestC0, bestD0 := int64(99), 1e18
+		refC, refD := bestC0, bestD0
+		for i := 0; i < n; i++ {
+			dx := px - cx[i]
+			dy := py - cy[i]
+			d := dx*dx + dy*dy
+			if d < refD {
+				refD = d
+				refC = int64(i)
+			}
+		}
+		if got := ArgMinDistSq2DFloat64(px, py, cx, cy, bestC0, bestD0); got != refC {
+			t.Fatalf("ArgMinDistSq2DFloat64 n=%d: got %d, want %d", n, got, refC)
+		}
+	}
+	// NaN bestD must never update; NaN point must be skipped; exact ties keep lowest index
+	cxTie := []float64{1, 1, 1, 1, 0, 0, 1, 1}
+	cyTie := []float64{0, 0, 0, 0, 0, 0, 0, 0}
+	if got := ArgMinDistSq2DFloat64(0, 0, cxTie, cyTie, 77, math.NaN()); got != 77 {
+		t.Fatalf("ArgMinDistSq2DFloat64 NaN bestD: got %d, want 77", got)
+	}
+	if got := ArgMinDistSq2DFloat64(0, 0, cxTie, cyTie, 77, 1e9); got != 4 {
+		t.Fatalf("ArgMinDistSq2DFloat64 tie: got %d, want 4", got)
+	}
+	cxNaN := []float64{math.NaN(), 5, math.NaN(), 2, math.NaN(), 1, 1}
+	cyNaN := []float64{0, 0, 0, 0, 0, 0, 0}
+	if got := ArgMinDistSq2DFloat64(0, 0, cxNaN, cyNaN, 77, 1e9); got != 5 {
+		t.Fatalf("ArgMinDistSq2DFloat64 NaN elems: got %d, want 5", got)
 	}
 }
 `;

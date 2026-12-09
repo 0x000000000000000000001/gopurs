@@ -37,7 +37,7 @@ test('guarded multiplication uses proved small factors without assuming opaque I
   const expression = printGoExpr(guarded(weight, local(1)).value0.expr);
   assert.match(expression, /guardedRight/); assert.match(expression, /<< \(52\)/);
   assert.match(expression, /int64\(int32\(\(guardedLeft\) \* \(guardedRight\)\)\)/);
-  assert.match(expression, /gopurs_runtime.IntMul\(guardedLeft, guardedRight\)/);
+  assert.match(expression, /gopurs_runtime\.IntMulSlow\(guardedLeft, guardedRight\)/);
   const normalized = operation(S.OpIntBitOr.value, local(1), int(0));
   assert.ok(bounded(weight, normalized) instanceof Just, 'a fully proved product needs no dynamic guard');
   assert.equal(bounded(weight, local(1)), Nothing.value);

@@ -175,7 +175,7 @@ guardedIntProduct translate context nextId operator lhs rhs = do
     b = GoVar "guardedRight"
     function = GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
       [ GoIfElse within [ GoReturn (cast "int64" (cast "int32" (GoBinOp "*" a b))) ] []
-      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ a, b ])
+      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulSlow") [ a, b ])
       ] TypeInt64
   pure { stmts: StmtEmpty, expr: GoCall function [ operand left, operand right ]
     , exprType: TypeInt64, nextId: right.nextId }

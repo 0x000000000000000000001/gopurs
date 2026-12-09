@@ -186,3 +186,113 @@ func AdvanceUTF8CodePoints(s string, n int64) (int, bool) {
 	}
 	return off, malformed
 }
+
+func AxpyFloat64(dst, src []float64, a float64) {
+	n := len(dst)
+	if len(src) < n {
+		n = len(src)
+	}
+	for i := 0; i < n; i++ {
+		dst[i] += a * src[i]
+	}
+}
+
+func SumInt64Wrap32(xs []int64) int64 {
+	var s0, s1, s2, s3 int64
+	i := 0
+	for ; i <= len(xs)-4; i += 4 {
+		c := xs[i : i+4]
+		s0 += c[0]
+		s1 += c[1]
+		s2 += c[2]
+		s3 += c[3]
+	}
+	sum := (s0 + s1) + (s2 + s3)
+	for ; i < len(xs); i++ {
+		sum += xs[i]
+	}
+	return int64(int32(sum))
+}
+
+func AddConstInt64Wrap32InPlace(xs []int64, delta int64) {
+	d := int32(delta)
+	i := 0
+	for ; i <= len(xs)-4; i += 4 {
+		c := xs[i : i+4]
+		c[0] = int64(int32(c[0]) + d)
+		c[1] = int64(int32(c[1]) + d)
+		c[2] = int64(int32(c[2]) + d)
+		c[3] = int64(int32(c[3]) + d)
+	}
+	for ; i < len(xs); i++ {
+		xs[i] = int64(int32(xs[i]) + d)
+	}
+}
+
+func AddConstInt32InPlace(xs []int32, delta int32) {
+	i := 0
+	for ; i <= len(xs)-4; i += 4 {
+		c := xs[i : i+4]
+		c[0] += delta
+		c[1] += delta
+		c[2] += delta
+		c[3] += delta
+	}
+	for ; i < len(xs); i++ {
+		xs[i] += delta
+	}
+}
+
+func WidenInt32ToInt64(dst []int64, src []int32) {
+	n := len(dst)
+	if len(src) < n {
+		n = len(src)
+	}
+	i := 0
+	for ; i <= n-4; i += 4 {
+		s := src[i : i+4]
+		d := dst[i : i+4]
+		d[0] = int64(s[0])
+		d[1] = int64(s[1])
+		d[2] = int64(s[2])
+		d[3] = int64(s[3])
+	}
+	for ; i < n; i++ {
+		dst[i] = int64(src[i])
+	}
+}
+
+func AllInt32(xs []int64) bool {
+	for _, x := range xs {
+		if uint64(x+(1<<31))>>32 != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func AllInt21(xs []int64) bool {
+	for _, x := range xs {
+		if uint64(x+(1<<21))>>22 != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func ArgMinDistSq2DFloat64(px, py float64, cx, cy []float64, bestC int64, bestD float64) int64 {
+	n := len(cx)
+	if len(cy) < n {
+		n = len(cy)
+	}
+	for i := 0; i < n; i++ {
+		dx := px - cx[i]
+		dy := py - cy[i]
+		d := dx*dx + dy*dy
+		if d < bestD {
+			bestD = d
+			bestC = int64(i)
+		}
+	}
+	return bestC
+}

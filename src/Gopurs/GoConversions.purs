@@ -3,6 +3,9 @@ module Gopurs.GoConversions
   , coerceGoExpr
   , boxGoExpr
   , unboxGoExpr
+  , canBoxTypedRecord
+  , registerRecordBoxer
+  , registerRecordUnboxer
   , generateReboxFunctions
   ) where
 
@@ -457,17 +460,25 @@ unboxRecordBody allowInternShape stateRef moduleName coerceField fields =
   in
     "\t_ = orig\n\tclone := " <> recordType <> "{}\n" <> guardedProjection <> assignments <> "\n\treturn clone"
 
+canBoxTypedRecord :: Array (Tuple String GoType) -> Boolean
+canBoxTypedRecord fields =
+  Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields)
+
+registerRecordUnboxer :: Ref CodegenState -> String -> Array (Tuple String GoType) -> GoExpr
+registerRecordUnboxer stateRef moduleName fields =
+  let
+    name = "UnboxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
+  in
+    unsafePerformEffect do
+      state <- Ref.read stateRef
+      unless (Map.member name state.recordUnboxers) $
+        Ref.modify_ (\s -> s { recordUnboxers = Map.insert name fields s.recordUnboxers }) stateRef
+      pure (GoRef (SymbolReference (Symbol.generated moduleName name)))
+
 unboxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
 unboxRecord stateRef moduleName coerceField expr fields
-  | Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields) =
-      let
-        name = "UnboxRec_" <> moduleName <> "_" <> hashString (goTypeToStr (TypeRecord fields))
-      in
-        unsafePerformEffect do
-          state <- Ref.read stateRef
-          unless (Map.member name state.recordUnboxers) $
-            Ref.modify_ (\s -> s { recordUnboxers = Map.insert name fields s.recordUnboxers }) stateRef
-          pure (GoCall (GoRef (SymbolReference (Symbol.generated moduleName name))) [ expr ])
+  | canBoxTypedRecord fields =
+      GoCall (registerRecordUnboxer stateRef moduleName fields) [ expr ]
   | otherwise =
       let recordType = goTypeToStr (TypeRecord fields)
       in rawGo ("func() " <> recordType <> " {\n\t\t\t\t\torig := " <> printGoExpr expr <> "\n" <> unboxRecordBody false stateRef moduleName coerceField fields <> "\n\t\t\t\t}()")

@@ -944,7 +944,7 @@ rewriteStmt state = case _ of
   GoReturn rhs ->
     let r = rewriteRhs state rhs
     in { state: r.state, stmts: r.stmts <> [ GoReturn r.expr ] }
-  GoCall fn args | isPureCallee fn && Array.any hasExtractableConstructor args ->
+  GoCall fn args | isPureCallee fn && Array.any (hasExtractableConstructor (not state.pointerMode)) args ->
     case extractCallArgs state fn args of
       Just r -> { state: r.state, stmts: r.stmts <> [ r.expr ] }
       Nothing -> { state, stmts: [ GoCall fn args ] }
@@ -996,11 +996,11 @@ rewriteRhs state rhs = case rhs of
       , stmts: []
       , expr: GoCall fn [ GoCall (GoFuncLit [] (rb.stmts <> rr.stmts) rr.expr retType) [] ]
       }
-  GoCall fn args | isPureCallee fn && Array.any hasExtractableConstructor args ->
+  GoCall fn args | isPureCallee fn && Array.any (hasExtractableConstructor (not state.pointerMode)) args ->
     case extractCallArgs state fn args of
       Just r -> r
       Nothing -> { state, stmts: [], expr: rhs }
-  _ | hasExtractableConstructor rhs ->
+  _ | hasExtractableConstructor (not state.pointerMode) rhs ->
     case extractExpr state rhs of
       Just r -> r
       Nothing -> { state, stmts: [], expr: rhs }
@@ -1058,37 +1058,44 @@ extractInPlace state = case _ of
         _ -> { state: rb.state, stmts: [], expr: retExpr }
     in
       Just { state: rr.state, expr: GoCall (GoFuncLit [] (rb.stmts <> rr.stmts) rr.expr retType) [] }
-  expr@(GoRecordUpdateNative ty _ _) | hasExtractableConstructor expr -> do
+  expr@(GoRecordUpdateNative ty _ _) | hasExtractableConstructor (not state.pointerMode) expr -> do
     r <- extractExpr state expr
     if Array.null r.stmts then
       Just { state: r.state, expr: r.expr }
     else
       Just { state: r.state, expr: GoCall (GoFuncLit [] r.stmts r.expr ty) [] }
-  expr@(GoRecordDict ty@(TypeRecord _) _) | hasExtractableConstructor expr -> do
+  expr@(GoRecordDict ty@(TypeRecord _) _) | hasExtractableConstructor (not state.pointerMode) expr -> do
     r <- extractExpr state expr
     if Array.null r.stmts then
       Just { state: r.state, expr: r.expr }
     else
       Just { state: r.state, expr: GoCall (GoFuncLit [] r.stmts r.expr ty) [] }
-  expr@(GoBoxStructPointer _ _) | hasExtractableConstructor expr -> do
+  expr@(GoBoxStructPointer _ _) | hasExtractableConstructor (not state.pointerMode) expr -> do
     r <- extractExpr state expr
     if Array.null r.stmts then
       Just { state: r.state, expr: r.expr }
     else
       Just { state: r.state, expr: GoCall (GoFuncLit [] r.stmts r.expr TypeValue) [] }
-  expr@(GoConstructor _ structName typeArgs _) | hasExtractableConstructor expr -> do
+  expr@(GoConstructor _ structName typeArgs _) | hasExtractableConstructor (not state.pointerMode) expr -> do
     r <- extractExpr state expr
     if Array.null r.stmts then
       Just { state: r.state, expr: r.expr }
     else
       let ptrTy = TypeInterface ("*" <> structTypeName structName.name typeArgs)
       in Just { state: r.state, expr: GoCall (GoFuncLit [] r.stmts r.expr ptrTy) [] }
-  expr@(GoStructValue name fields _) | hasExtractableConstructor expr -> do
+  expr@(GoStructValue name fields _) | hasExtractableConstructor (not state.pointerMode) expr -> do
     r <- extractExpr state expr
     if Array.null r.stmts then
       Just { state: r.state, expr: r.expr }
     else
       Just { state: r.state, expr: GoCall (GoFuncLit [] r.stmts r.expr (TypeStructValue name fields)) [] }
+  GoCall fn args | not state.pointerMode && isPureCallee fn && Array.any (hasExtractableConstructor true) args ->
+    let
+      step acc arg = case extractInPlace acc.state arg of
+        Just r -> { state: r.state, args: Array.snoc acc.args r.expr, changed: true }
+        Nothing -> { state: acc.state, args: Array.snoc acc.args arg, changed: acc.changed }
+      res = foldl step { state, args: [], changed: false } args
+    in if res.changed then Just { state: res.state, expr: GoCall fn res.args } else Nothing
   _ -> Nothing
 
 -- Extract nested constructor trees (including GoBoxStructPointer, records,
@@ -1096,20 +1103,23 @@ extractInPlace state = case _ of
 -- into geometric slab allocations while preserving exact evaluation order.
 -- Bail out (Nothing) if any sub-expression hides a constructor inside an
 -- unsupported control/closure wrapper.
-hasExtractableConstructor :: GoExpr -> Boolean
-hasExtractableConstructor = case _ of
-  GoConstructor _ _ _ args -> not (Array.null args)
-  GoBoxStructPointer _ inner -> hasExtractableConstructor inner
-  GoStructValue _ _ args -> Array.any hasExtractableConstructor args
-  GoRecordDict _ props -> Array.any (hasExtractableConstructor <<< snd) props
-  GoRecordUpdateNative _ orig updates ->
-    hasExtractableConstructor orig || Array.any (hasExtractableConstructor <<< snd) updates
-  GoRecordUpdateDict orig props ->
-    hasExtractableConstructor orig || Array.any (hasExtractableConstructor <<< snd) props
-  GoConstructorDict _ args -> Array.any hasExtractableConstructor args
-  GoCall (GoFuncBlock [] body _) [] -> Array.any containsConstructor body
-  GoCall (GoFuncLit [] body retExpr _) [] -> Array.any containsConstructor body || containsConstructor retExpr
-  _ -> false
+hasExtractableConstructor :: Boolean -> GoExpr -> Boolean
+hasExtractableConstructor allowCall = go
+  where
+  go = case _ of
+    GoConstructor _ _ _ args -> not (Array.null args)
+    GoBoxStructPointer _ inner -> go inner
+    GoStructValue _ _ args -> Array.any go args
+    GoRecordDict _ props -> Array.any (go <<< snd) props
+    GoRecordUpdateNative _ orig updates ->
+      go orig || Array.any (go <<< snd) updates
+    GoRecordUpdateDict orig props ->
+      go orig || Array.any (go <<< snd) props
+    GoConstructorDict _ args -> Array.any go args
+    GoCall (GoFuncBlock [] body _) [] -> Array.any containsConstructor body
+    GoCall (GoFuncLit [] body retExpr _) [] -> Array.any containsConstructor body || containsConstructor retExpr
+    GoCall fn args | allowCall && isPureCallee fn -> Array.any go args
+    _ -> false
 
 extractExpr :: SlabState -> GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
 extractExpr state = case _ of
@@ -1121,33 +1131,35 @@ extractExpr state = case _ of
       , stmts: extracted.stmts <> allocated.stmts
       , expr: GoVar allocated.ptrVar
       }
-  GoBoxStructPointer hash inner | hasExtractableConstructor inner -> do
+  GoBoxStructPointer hash inner | hasExtractableConstructor (not state.pointerMode) inner -> do
     r <- extractExpr state inner
     Just { state: r.state, stmts: r.stmts, expr: GoBoxStructPointer hash r.expr }
-  GoStructValue name typeArgs args | Array.any hasExtractableConstructor args -> do
+  GoStructValue name typeArgs args | Array.any (hasExtractableConstructor (not state.pointerMode)) args -> do
     extracted <- extractSeq state args
     Just { state: extracted.state, stmts: extracted.stmts, expr: GoStructValue name typeArgs extracted.exprs }
-  GoRecordDict ty props | Array.any (hasExtractableConstructor <<< snd) props -> do
+  GoRecordDict ty props | Array.any (hasExtractableConstructor (not state.pointerMode) <<< snd) props -> do
     extracted <- extractSeq state (map snd props)
     let newProps = Array.zipWith (\(Tuple k _) e -> Tuple k e) props extracted.exprs
     Just { state: extracted.state, stmts: extracted.stmts, expr: GoRecordDict ty newProps }
-  GoRecordUpdateNative ty orig updates | hasExtractableConstructor orig || Array.any (hasExtractableConstructor <<< snd) updates -> do
+  GoRecordUpdateNative ty orig updates | hasExtractableConstructor (not state.pointerMode) orig || Array.any (hasExtractableConstructor (not state.pointerMode) <<< snd) updates -> do
     extracted <- extractSeq state (Array.cons orig (map snd updates))
     case Array.uncons extracted.exprs of
       Just { head: newOrig, tail: newVals } ->
         let newUpdates = Array.zipWith (\(Tuple k _) e -> Tuple k e) updates newVals
         in Just { state: extracted.state, stmts: extracted.stmts, expr: GoRecordUpdateNative ty newOrig newUpdates }
       Nothing -> Nothing
-  GoRecordUpdateDict orig props | hasExtractableConstructor orig || Array.any (hasExtractableConstructor <<< snd) props -> do
+  GoRecordUpdateDict orig props | hasExtractableConstructor (not state.pointerMode) orig || Array.any (hasExtractableConstructor (not state.pointerMode) <<< snd) props -> do
     extracted <- extractSeq state (Array.cons orig (map snd props))
     case Array.uncons extracted.exprs of
       Just { head: newOrig, tail: newVals } ->
         let newProps = Array.zipWith (\(Tuple k _) e -> Tuple k e) props newVals
         in Just { state: extracted.state, stmts: extracted.stmts, expr: GoRecordUpdateDict newOrig newProps }
       Nothing -> Nothing
-  GoConstructorDict tag args | Array.any hasExtractableConstructor args -> do
+  GoConstructorDict tag args | Array.any (hasExtractableConstructor (not state.pointerMode)) args -> do
     extracted <- extractSeq state args
     Just { state: extracted.state, stmts: extracted.stmts, expr: GoConstructorDict tag extracted.exprs }
+  GoCall fn args | not state.pointerMode && isPureCallee fn && Array.any (hasExtractableConstructor true) args ->
+    extractCallArgs state fn args
   GoCall (GoFuncBlock [] body retType) [] ->
     let rb = rewriteStmts state body
     in Just { state: rb.state, stmts: [], expr: GoCall (GoFuncBlock [] rb.stmts retType) [] }

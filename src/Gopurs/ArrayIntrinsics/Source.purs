@@ -1,9 +1,11 @@
 module Gopurs.ArrayIntrinsics.Source
   ( arraySource
   , borrowedArraySource
+  , borrowedArraySourceWith
   ) where
 
 import Data.Maybe (Maybe(..))
+import Data.Tuple (Tuple)
 import Gopurs.GoAst (GoExpr(..), GoType(..))
 
 -- Bind an already evaluated array without copying its elements. Native slices
@@ -18,10 +20,20 @@ arraySource valueName arrayName = case _ of
     , target: arrayName, elementType: TypeValue
     }
 
--- Read-only scalar view for fold consumers: borrows packed []int64, []string,
--- or []float64 directly without allocating a []Value copy.
+-- Read-only view for array consumers: borrows packed []int64, []string,
+-- []float64, or TypeTypedArray record slices directly without allocating
+-- a boxed []Value copy.
 borrowedArraySource :: Maybe GoType -> String -> String -> GoType -> { assignment :: GoExpr, target :: String, elementType :: GoType }
-borrowedArraySource requestedElement valueName arrayName = case _ of
+borrowedArraySource = borrowedArraySourceWith (\_ -> Nothing)
+
+borrowedArraySourceWith
+  :: (Array (Tuple String GoType) -> Maybe GoExpr)
+  -> Maybe GoType
+  -> String
+  -> String
+  -> GoType
+  -> { assignment :: GoExpr, target :: String, elementType :: GoType }
+borrowedArraySourceWith recordUnboxer requestedElement valueName arrayName = case _ of
   TypeNativeArray inner ->
     { assignment: GoAssign arrayName (GoVar valueName), target: arrayName, elementType: inner }
   _ -> case requestedElement of
@@ -37,6 +49,11 @@ borrowedArraySource requestedElement valueName arrayName = case _ of
       { assignment: GoAssign arrayName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowFloatArray") [ GoVar valueName ])
       , target: arrayName, elementType: TypeFloat64
       }
+    Just (TypeRecord fields)
+      | Just unboxFn <- recordUnboxer fields ->
+          { assignment: GoAssign arrayName (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowTypedSlice") [ GoVar valueName, unboxFn ])
+          , target: arrayName, elementType: TypeRecord fields
+          }
     _ ->
       { assignment: GoAssign arrayName (GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayValues") [ GoVar valueName ])
       , target: arrayName, elementType: TypeValue

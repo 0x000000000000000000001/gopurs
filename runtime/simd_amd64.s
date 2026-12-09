@@ -699,3 +699,542 @@ su_non_ascii:
 	MOVQ	$0, sum+16(FP)
 	MOVB	$0, ok+24(FP)
 	RET
+
+// func axpyFloat64Asm(dst *float64, src *float64, n int, a float64)
+// dst[i] += a * src[i] using baseline SSE2 MULPD/ADDPD (8 float64s / iter).
+TEXT ·axpyFloat64Asm(SB), NOSPLIT, $0-32
+	MOVQ	dst+0(FP), DI
+	MOVQ	src+8(FP), SI
+	MOVQ	n+16(FP), CX
+	MOVSD	a+24(FP), X0
+	UNPCKLPD X0, X0
+
+	CMPQ	CX, $8
+	JL	axpy_check2
+
+axpy_loop8:
+	MOVOU	0(SI), X1
+	MOVOU	16(SI), X2
+	MOVOU	32(SI), X3
+	MOVOU	48(SI), X4
+	MULPD	X0, X1
+	MULPD	X0, X2
+	MULPD	X0, X3
+	MULPD	X0, X4
+	MOVOU	0(DI), X5
+	MOVOU	16(DI), X6
+	MOVOU	32(DI), X7
+	MOVOU	48(DI), X8
+	ADDPD	X1, X5
+	ADDPD	X2, X6
+	ADDPD	X3, X7
+	ADDPD	X4, X8
+	MOVOU	X5, 0(DI)
+	MOVOU	X6, 16(DI)
+	MOVOU	X7, 32(DI)
+	MOVOU	X8, 48(DI)
+	ADDQ	$64, SI
+	ADDQ	$64, DI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	axpy_loop8
+
+axpy_check2:
+	CMPQ	CX, $2
+	JL	axpy_tail1
+
+axpy_loop2:
+	MOVOU	0(SI), X1
+	MULPD	X0, X1
+	MOVOU	0(DI), X5
+	ADDPD	X1, X5
+	MOVOU	X5, 0(DI)
+	ADDQ	$16, SI
+	ADDQ	$16, DI
+	SUBQ	$2, CX
+	CMPQ	CX, $2
+	JGE	axpy_loop2
+
+axpy_tail1:
+	TESTQ	CX, CX
+	JLE	axpy_done
+	MOVSD	0(SI), X1
+	MULSD	X0, X1
+	ADDSD	0(DI), X1
+	MOVSD	X1, 0(DI)
+
+axpy_done:
+	RET
+
+// func sumInt64Wrap32Asm(ptr *int64, n int) int64
+// Exact wrapping int32 sum of []int64 using baseline SSE2 PADDQ (8 int64s / iter).
+TEXT ·sumInt64Wrap32Asm(SB), NOSPLIT, $0-24
+	MOVQ	ptr+0(FP), SI
+	MOVQ	n+8(FP), CX
+
+	PXOR	X0, X0
+	PXOR	X1, X1
+	PXOR	X2, X2
+	PXOR	X3, X3
+
+	CMPQ	CX, $8
+	JL	s64_check2
+
+s64_loop8:
+	MOVOU	0(SI), X4
+	MOVOU	16(SI), X5
+	MOVOU	32(SI), X6
+	MOVOU	48(SI), X7
+	PADDQ	X4, X0
+	PADDQ	X5, X1
+	PADDQ	X6, X2
+	PADDQ	X7, X3
+	ADDQ	$64, SI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	s64_loop8
+
+	PADDQ	X1, X0
+	PADDQ	X3, X2
+	PADDQ	X2, X0
+
+s64_check2:
+	CMPQ	CX, $2
+	JL	s64_reduce
+
+s64_loop2:
+	MOVOU	0(SI), X4
+	PADDQ	X4, X0
+	ADDQ	$16, SI
+	SUBQ	$2, CX
+	CMPQ	CX, $2
+	JGE	s64_loop2
+
+s64_reduce:
+	MOVQ	X0, AX
+	PSRLDQ	$8, X0
+	MOVQ	X0, DX
+	ADDQ	DX, AX
+
+s64_tail1:
+	TESTQ	CX, CX
+	JLE	s64_done
+	ADDQ	0(SI), AX
+
+s64_done:
+	MOVLQSX	AX, AX
+	MOVQ	AX, ret+16(FP)
+	RET
+
+// func addConstInt64Wrap32Asm(ptr *int64, n int, delta int64)
+// xs[i] = int64(int32(xs[i] + delta)) using baseline SSE2 (4 int64s / iter).
+TEXT ·addConstInt64Wrap32Asm(SB), NOSPLIT, $0-24
+	MOVQ	ptr+0(FP), DI
+	MOVQ	n+8(FP), CX
+	MOVL	delta+16(FP), DX
+
+	MOVD	DX, X0
+	PSHUFD	$0x00, X0, X0		// 4 lanes of int32(delta)
+
+	CMPQ	CX, $4
+	JL	ac64_tail1
+
+ac64_loop4:
+	// Pack low 32-bit halves of 4 int64s into X1 = [a0, a1, a2, a3] via PSHUFD+PUNPCK
+	MOVOU	0(DI), X1		// [a0_lo, a0_hi, a1_lo, a1_hi]
+	MOVOU	16(DI), X2		// [a2_lo, a2_hi, a3_lo, a3_hi]
+	PSHUFD	$0x88, X1, X1		// [a0_lo, a1_lo, a0_lo, a1_lo]
+	PSHUFD	$0x88, X2, X2		// [a2_lo, a3_lo, a2_lo, a3_lo]
+	PUNPCKLQDQ X2, X1		// [a0_lo, a1_lo, a2_lo, a3_lo]
+	PADDD	X0, X1			// 4 wrapping int32 sums
+	MOVO	X1, X3
+	PSRAL	$31, X3			// sign bits
+	MOVO	X1, X4
+	PUNPCKLLQ X3, X4		// [int64(s0), int64(s1)]
+	PUNPCKHLQ X3, X1		// [int64(s2), int64(s3)]
+	MOVOU	X4, 0(DI)
+	MOVOU	X1, 16(DI)
+	ADDQ	$32, DI
+	SUBQ	$4, CX
+	CMPQ	CX, $4
+	JGE	ac64_loop4
+
+ac64_tail1:
+	TESTQ	CX, CX
+	JLE	ac64_done
+	MOVL	0(DI), AX
+	ADDL	DX, AX
+	MOVLQSX	AX, AX
+	MOVQ	AX, 0(DI)
+	ADDQ	$8, DI
+	DECQ	CX
+	JMP	ac64_tail1
+
+ac64_done:
+	RET
+
+// func addConstInt32Asm(ptr *int32, n int, delta int32)
+// xs[i] += delta using baseline SSE2 PADDD (16 int32s / iter).
+TEXT ·addConstInt32Asm(SB), NOSPLIT, $0-20
+	MOVQ	ptr+0(FP), DI
+	MOVQ	n+8(FP), CX
+	MOVL	delta+16(FP), DX
+
+	MOVD	DX, X0
+	PSHUFD	$0x00, X0, X0
+
+	CMPQ	CX, $16
+	JL	ac32_check4
+
+ac32_loop16:
+	MOVOU	0(DI), X1
+	MOVOU	16(DI), X2
+	MOVOU	32(DI), X3
+	MOVOU	48(DI), X4
+	PADDD	X0, X1
+	PADDD	X0, X2
+	PADDD	X0, X3
+	PADDD	X0, X4
+	MOVOU	X1, 0(DI)
+	MOVOU	X2, 16(DI)
+	MOVOU	X3, 32(DI)
+	MOVOU	X4, 48(DI)
+	ADDQ	$64, DI
+	SUBQ	$16, CX
+	CMPQ	CX, $16
+	JGE	ac32_loop16
+
+ac32_check4:
+	CMPQ	CX, $4
+	JL	ac32_tail1
+
+ac32_loop4:
+	MOVOU	0(DI), X1
+	PADDD	X0, X1
+	MOVOU	X1, 0(DI)
+	ADDQ	$16, DI
+	SUBQ	$4, CX
+	CMPQ	CX, $4
+	JGE	ac32_loop4
+
+ac32_tail1:
+	TESTQ	CX, CX
+	JLE	ac32_done
+	ADDL	DX, 0(DI)
+	ADDQ	$4, DI
+	DECQ	CX
+	JMP	ac32_tail1
+
+ac32_done:
+	RET
+
+// func widenInt32ToInt64Asm(dst *int64, src *int32, n int)
+// dst[i] = int64(src[i]) using baseline SSE2 PSRAL + PUNPCK (8 elements / iter).
+TEXT ·widenInt32ToInt64Asm(SB), NOSPLIT, $0-24
+	MOVQ	dst+0(FP), DI
+	MOVQ	src+8(FP), SI
+	MOVQ	n+16(FP), CX
+
+	CMPQ	CX, $8
+	JL	w32_check4
+
+w32_loop8:
+	MOVOU	0(SI), X0
+	MOVOU	16(SI), X3
+	MOVO	X0, X1
+	PSRAL	$31, X1
+	MOVO	X0, X2
+	PUNPCKLLQ X1, X0
+	PUNPCKHLQ X1, X2
+	MOVO	X3, X4
+	PSRAL	$31, X4
+	MOVO	X3, X5
+	PUNPCKLLQ X4, X3
+	PUNPCKHLQ X4, X5
+	MOVOU	X0, 0(DI)
+	MOVOU	X2, 16(DI)
+	MOVOU	X3, 32(DI)
+	MOVOU	X5, 48(DI)
+	ADDQ	$32, SI
+	ADDQ	$64, DI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	w32_loop8
+
+w32_check4:
+	CMPQ	CX, $4
+	JL	w32_tail1
+	MOVOU	0(SI), X0
+	MOVO	X0, X1
+	PSRAL	$31, X1
+	MOVO	X0, X2
+	PUNPCKLLQ X1, X0
+	PUNPCKHLQ X1, X2
+	MOVOU	X0, 0(DI)
+	MOVOU	X2, 16(DI)
+	ADDQ	$16, SI
+	ADDQ	$32, DI
+	SUBQ	$4, CX
+
+w32_tail1:
+	TESTQ	CX, CX
+	JLE	w32_done
+	MOVLQSX	0(SI), AX
+	MOVQ	AX, 0(DI)
+	ADDQ	$4, SI
+	ADDQ	$8, DI
+	DECQ	CX
+	JMP	w32_tail1
+
+w32_done:
+	RET
+
+// func allInt32Asm(ptr *int64, n int) bool
+TEXT ·allInt32Asm(SB), NOSPLIT, $0-17
+	MOVQ	ptr+0(FP), SI
+	MOVQ	n+8(FP), CX
+
+	MOVQ	$0x80000000, R8
+	MOVQ	R8, X0
+	PUNPCKLQDQ X0, X0
+	PXOR	X15, X15
+
+	CMPQ	CX, $8
+	JL	ai32_check2
+
+ai32_loop8:
+	MOVOU	0(SI), X1
+	MOVOU	16(SI), X2
+	MOVOU	32(SI), X3
+	MOVOU	48(SI), X4
+	PADDQ	X0, X1
+	PADDQ	X0, X2
+	PADDQ	X0, X3
+	PADDQ	X0, X4
+	PSRLQ	$32, X1
+	PSRLQ	$32, X2
+	PSRLQ	$32, X3
+	PSRLQ	$32, X4
+	POR	X2, X1
+	POR	X4, X3
+	POR	X3, X1
+	POR	X1, X15
+	ADDQ	$64, SI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	ai32_loop8
+
+ai32_check2:
+	CMPQ	CX, $2
+	JL	ai32_reduce
+
+ai32_loop2:
+	MOVOU	0(SI), X1
+	PADDQ	X0, X1
+	PSRLQ	$32, X1
+	POR	X1, X15
+	ADDQ	$16, SI
+	SUBQ	$2, CX
+	CMPQ	CX, $2
+	JGE	ai32_loop2
+
+ai32_reduce:
+	MOVQ	X15, AX
+	PSRLDQ	$8, X15
+	MOVQ	X15, DX
+	ORQ	DX, AX
+	JNZ	ai32_false
+
+ai32_tail1:
+	TESTQ	CX, CX
+	JLE	ai32_true
+	MOVQ	0(SI), AX
+	ADDQ	R8, AX
+	SHRQ	$32, AX
+	JNZ	ai32_false
+
+ai32_true:
+	MOVB	$1, ret+16(FP)
+	RET
+
+ai32_false:
+	MOVB	$0, ret+16(FP)
+	RET
+
+// func allInt21Asm(ptr *int64, n int) bool
+TEXT ·allInt21Asm(SB), NOSPLIT, $0-17
+	MOVQ	ptr+0(FP), SI
+	MOVQ	n+8(FP), CX
+
+	MOVQ	$0x200000, R8
+	MOVQ	R8, X0
+	PUNPCKLQDQ X0, X0
+	PXOR	X15, X15
+
+	CMPQ	CX, $8
+	JL	ai21_check2
+
+ai21_loop8:
+	MOVOU	0(SI), X1
+	MOVOU	16(SI), X2
+	MOVOU	32(SI), X3
+	MOVOU	48(SI), X4
+	PADDQ	X0, X1
+	PADDQ	X0, X2
+	PADDQ	X0, X3
+	PADDQ	X0, X4
+	PSRLQ	$22, X1
+	PSRLQ	$22, X2
+	PSRLQ	$22, X3
+	PSRLQ	$22, X4
+	POR	X2, X1
+	POR	X4, X3
+	POR	X3, X1
+	POR	X1, X15
+	ADDQ	$64, SI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	ai21_loop8
+
+ai21_check2:
+	CMPQ	CX, $2
+	JL	ai21_reduce
+
+ai21_loop2:
+	MOVOU	0(SI), X1
+	PADDQ	X0, X1
+	PSRLQ	$22, X1
+	POR	X1, X15
+	ADDQ	$16, SI
+	SUBQ	$2, CX
+	CMPQ	CX, $2
+	JGE	ai21_loop2
+
+ai21_reduce:
+	MOVQ	X15, AX
+	PSRLDQ	$8, X15
+	MOVQ	X15, DX
+	ORQ	DX, AX
+	JNZ	ai21_false
+
+ai21_tail1:
+	TESTQ	CX, CX
+	JLE	ai21_true
+	MOVQ	0(SI), AX
+	ADDQ	R8, AX
+	SHRQ	$22, AX
+	JNZ	ai21_false
+
+ai21_true:
+	MOVB	$1, ret+16(FP)
+	RET
+
+ai21_false:
+	MOVB	$0, ret+16(FP)
+	RET
+
+// func argMinDistSq2DFloat64Asm(px, py float64, cx, cy *float64, n int, bestC int64, bestD float64) int64
+// Exact per-lane (px-cx[i])^2 + (py-cy[i])^2 argmin using baseline SSE2 (4 points/iter).
+TEXT ·argMinDistSq2DFloat64Asm(SB), NOSPLIT, $0-64
+	MOVSD	px+0(FP), X0
+	MOVSD	py+8(FP), X1
+	MOVQ	cx+16(FP), SI
+	MOVQ	cy+24(FP), DI
+	MOVQ	n+32(FP), CX
+	MOVQ	bestC+40(FP), R8
+	MOVSD	bestD+48(FP), X2
+
+	XORQ	R9, R9			// index i
+	UNPCKLPD X0, X0			// X0 = [px, px]
+	UNPCKLPD X1, X1			// X1 = [py, py]
+	MOVO	X2, X15
+	UNPCKLPD X15, X15		// X15 = [bestD, bestD]
+
+	CMPQ	CX, $4
+	JL	am2d_tail1
+
+am2d_loop4:
+	MOVO	X0, X3
+	MOVO	X0, X4
+	SUBPD	0(SI), X3		// dx01 = px - cx[i..i+1]
+	SUBPD	16(SI), X4		// dx23 = px - cx[i+2..i+3]
+	MOVO	X1, X5
+	MOVO	X1, X6
+	SUBPD	0(DI), X5		// dy01 = py - cy[i..i+1]
+	SUBPD	16(DI), X6		// dy23 = py - cy[i+2..i+3]
+	MULPD	X3, X3
+	MULPD	X4, X4
+	MULPD	X5, X5
+	MULPD	X6, X6
+	ADDPD	X5, X3			// d01 = dx01^2 + dy01^2
+	ADDPD	X6, X4			// d23 = dx23^2 + dy23^2
+
+	MOVO	X3, X7
+	MOVO	X4, X8
+	CMPPD	X15, X7, $1		// X7 = (d01 < bestD)
+	CMPPD	X15, X8, $1		// X8 = (d23 < bestD)
+	POR	X8, X7
+	MOVMSKPD X7, AX
+	TESTL	AX, AX
+	JZ	am2d_next4
+
+	// Lane 0
+	MOVO	X3, X9
+	UCOMISD	X9, X2			// bestD > d0 ?
+	JNA	am2d_lane1
+	MOVSD	X9, X2
+	MOVQ	R9, R8
+am2d_lane1:
+	PSRLDQ	$8, X3
+	UCOMISD	X3, X2
+	JNA	am2d_lane2
+	MOVSD	X3, X2
+	LEAQ	1(R9), R8
+am2d_lane2:
+	MOVO	X4, X9
+	UCOMISD	X9, X2
+	JNA	am2d_lane3
+	MOVSD	X9, X2
+	LEAQ	2(R9), R8
+am2d_lane3:
+	PSRLDQ	$8, X4
+	UCOMISD	X4, X2
+	JNA	am2d_recast
+	MOVSD	X4, X2
+	LEAQ	3(R9), R8
+am2d_recast:
+	MOVO	X2, X15
+	UNPCKLPD X15, X15
+
+am2d_next4:
+	ADDQ	$32, SI
+	ADDQ	$32, DI
+	ADDQ	$4, R9
+	SUBQ	$4, CX
+	CMPQ	CX, $4
+	JGE	am2d_loop4
+
+am2d_tail1:
+	TESTQ	CX, CX
+	JLE	am2d_done
+	MOVSD	X0, X3
+	SUBSD	0(SI), X3
+	MOVSD	X1, X5
+	SUBSD	0(DI), X5
+	MULSD	X3, X3
+	MULSD	X5, X5
+	ADDSD	X5, X3
+	UCOMISD	X3, X2			// bestD > d ?
+	JNA	am2d_tail_next
+	MOVSD	X3, X2
+	MOVQ	R9, R8
+am2d_tail_next:
+	ADDQ	$8, SI
+	ADDQ	$8, DI
+	INCQ	R9
+	DECQ	CX
+	JMP	am2d_tail1
+
+am2d_done:
+	MOVQ	R8, ret+56(FP)
+	RET

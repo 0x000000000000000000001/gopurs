@@ -6,6 +6,8 @@ import Prelude
 
 import Data.Array as Array
 import Data.Foldable (foldl)
+import Data.Map (Map)
+import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
@@ -809,10 +811,16 @@ rewriteStmtList stmts =
               Just r | r.st.writeCount > 0 && r.st.terminated ->
                 let
                   hasReset = Array.any (containsReset sbVar) r.stmts
-                  finalBody =
-                    if hasReset then map (promoteResetToStackBuf sbVar) r.stmts
-                    else map (promoteReturnToFinish sbVar) r.stmts
-                in { loopBody: finalBody, promoted: Array.snoc acc.promoted { lpVar, sbVar, hasReset } }
+                  mbSpanPlan = if hasReset then findZeroCopySpanPlan sbVar r.stmts else Nothing
+                  finalBody = case mbSpanPlan of
+                    Just plan -> map (promoteResetToZeroCopySpan sbVar plan) r.stmts
+                    Nothing ->
+                      if hasReset then map (promoteResetToStackBuf sbVar) r.stmts
+                      else map (promoteReturnToFinish sbVar) r.stmts
+                  hasSpan = case mbSpanPlan of
+                    Just _ -> true
+                    Nothing -> false
+                in { loopBody: finalBody, promoted: Array.snoc acc.promoted { lpVar, sbVar, hasReset, hasSpan } }
               _ -> acc
           res = foldl step { loopBody: info.loopBody, promoted: [] } info.freshVars
         in
@@ -821,13 +829,23 @@ rewriteStmtList stmts =
             let
               promotedMap = Set.fromFoldable (map _.lpVar res.promoted)
               resetMap = Set.fromFoldable (map _.lpVar (Array.filter _.hasReset res.promoted))
+              spanMap = Set.fromFoldable (map _.lpVar (Array.filter _.hasSpan res.promoted))
               replacePrefixStmt s = case s of
                 GoMutate lhs (GoString "")
                   | Just v <- extractVarDeclLhs lhs
                   , Set.member v promotedMap ->
                       let sbVar = v <> "__sb"
                       in
-                        if Set.member v resetMap then
+                        if Set.member v spanMap then
+                          [ rawGo ("var " <> sbVar <> "_buf [64]byte")
+                          , rawGo (sbVar <> " := " <> sbVar <> "_buf[:0]")
+                          , rawGo ("_ = " <> sbVar)
+                          , rawGo (sbVar <> "_lo := -1")
+                          , rawGo (sbVar <> "_hi := 0")
+                          , rawGo ("_ = " <> sbVar <> "_lo")
+                          , rawGo ("_ = " <> sbVar <> "_hi")
+                          ]
+                        else if Set.member v resetMap then
                           [ rawGo ("var " <> sbVar <> "_buf [64]byte")
                           , rawGo (sbVar <> " := " <> sbVar <> "_buf[:0]")
                           , rawGo ("_ = " <> sbVar)
@@ -911,3 +929,217 @@ tryPromoteFoldIIFE bodyStmts resVar = do
           sbInit = [ rawGo ("var " <> sbVar <> " gopurs_runtime.StringBuilder"), rawGo ("_ = &" <> sbVar) ]
         in Just (before <> sbInit <> between <> [ GoForRange hdr r.stmts ] <> after)
       _ -> Nothing
+
+-- ---- Pass 3A: Zero-copy contiguous ASCII substring span for resetting builders ----
+-- When a resetting string-builder loop appends single-code-unit ASCII slices
+-- (`s[i:i+1]`) from a loop-invariant source string `src`, tracks `(lo, hi)`
+-- indices into `src` so contiguous ASCII fields emit `src[lo:hi]` with 0 copies
+-- and 0 heap allocations, spilling lazily to the stack `[64]byte` buffer only
+-- on non-ASCII, non-contiguous, or literal appends (e.g. escaped quotes).
+
+type ZeroCopySpanPlan =
+  { srcVar :: String
+  , asciiVar :: String
+  , maybeIdxMap :: Map String String
+  , aliasIdxMap :: Map String String
+  }
+
+isSimpleSpanIdent :: String -> Boolean
+isSimpleSpanIdent s =
+  let len = CU.length s
+      okChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+  in len > 0 && Array.all okChar (CU.toCharArray s)
+
+parseAsciiCuRaw :: String -> Maybe { asciiVar :: String, iVar :: String, sVar :: String, cVar :: String, okVar :: String }
+parseAsciiCuRaw raw = do
+  let t = String.trim raw
+  r1 <- String.stripPrefix (Pattern "if ") t
+  idx1 <- String.indexOf (Pattern " { if uint64(") r1
+  let asciiVar = String.take idx1 r1
+  let r2 = String.drop (idx1 + 13) r1
+  idx2 <- String.indexOf (Pattern ") < uint64(len(") r2
+  let iVar = String.take idx2 r2
+  let r3 = String.drop (idx2 + 15) r2
+  idx3 <- String.indexOf (Pattern ")) { ") r3
+  let sVar = String.take idx3 r3
+  let r4 = String.drop (idx3 + 5) r3
+  idx4 <- String.indexOf (Pattern " = ") r4
+  let cVar = String.take idx4 r4
+  let r5 = String.drop (idx4 + 3) r4
+  r6 <- String.stripPrefix (Pattern (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; ")) r5
+  idx5 <- String.indexOf (Pattern " = true } } else") r6
+  let okVar = String.take idx5 r6
+  if isSimpleSpanIdent asciiVar && isSimpleSpanIdent iVar && isSimpleSpanIdent sVar && isSimpleSpanIdent cVar && isSimpleSpanIdent okVar then
+    Just { asciiVar, iVar, sVar, cVar, okVar }
+  else Nothing
+
+findZeroCopySpanPlan :: String -> Array GoExpr -> Maybe ZeroCopySpanPlan
+findZeroCopySpanPlan sbVar stmts =
+  let
+    initScan =
+      { declared: Set.empty
+      , mutated: Set.empty
+      , cuSrc: Map.empty :: Map String String
+      , cuSites: Map.empty :: Map String { asciiVar :: String, iVar :: String, sVar :: String, cVar :: String, okVar :: String }
+      , maybeSites: Map.empty :: Map String { cVar :: String, okVar :: String }
+      , v0Aliases: Map.empty :: Map String String
+      , writeArgs: [] :: Array GoExpr
+      }
+
+    scanMany st xs = foldl scanStmt st xs
+
+    scanStmt st = case _ of
+      GoAssign v rhs ->
+        let
+          st1 =
+            if Set.member v st.declared then st { mutated = Set.insert v st.mutated }
+            else st { declared = Set.insert v st.declared }
+          st2 = case rhs of
+            GoVar src -> st1 { cuSrc = Map.insert v src st1.cuSrc }
+            GoStructValue "Data.Maybe.Maybe" _ [ GoVar cVar, GoVar okVar ] ->
+              st1 { maybeSites = Map.insert v { cVar, okVar } st1.maybeSites }
+            GoSelector (GoVar mv) "V0" -> st1 { v0Aliases = Map.insert v mv st1.v0Aliases }
+            GoStructAccess (GoVar mv) "V0" -> st1 { v0Aliases = Map.insert v mv st1.v0Aliases }
+            _ -> st1
+        in st2
+      GoMutate lhs _ ->
+        case extractVarDeclLhs lhs of
+          Just v -> st { declared = Set.insert v st.declared }
+          Nothing ->
+            let t = String.trim lhs
+            in if isSimpleSpanIdent t then st { mutated = Set.insert t st.mutated } else st
+      GoRaw { text } ->
+        case parseAsciiCuRaw text of
+          Just site -> st { cuSites = Map.insert site.cVar site st.cuSites }
+          Nothing ->
+            let t = String.trim text
+            in case extractVarDeclLhs t of
+              Just v -> st { declared = Set.insert v st.declared }
+              Nothing -> st
+      GoCall (GoSelector (GoVar v) "WriteString") [ arg ] | v == sbVar ->
+        st { writeArgs = Array.snoc st.writeArgs arg }
+      GoBlock ss -> scanMany st ss
+      GoIfElse _ y n -> scanMany (scanMany st y) n
+      GoFor _ ss -> scanMany st ss
+      GoForRange _ ss -> scanMany st ss
+      _ -> st
+
+    sc = scanMany initScan stmts
+
+    resolveMaybe mv = do
+      if Set.member mv sc.mutated then Nothing else pure unit
+      { cVar, okVar } <- Map.lookup mv sc.maybeSites
+      site <- Map.lookup cVar sc.cuSites
+      if site.okVar /= okVar || Set.member site.iVar sc.mutated || Set.member site.sVar sc.mutated then Nothing else pure unit
+      srcVar <- Map.lookup site.sVar sc.cuSrc
+      -- `srcVar` and `asciiVar` must be loop-invariant (neither declared nor mutated in the loop).
+      if Set.member srcVar sc.declared || Set.member srcVar sc.mutated
+        || Set.member site.asciiVar sc.declared || Set.member site.asciiVar sc.mutated
+      then Nothing
+      else Just { srcVar, asciiVar: site.asciiVar, iVar: site.iVar }
+
+    resolveArg = case _ of
+      GoSelector (GoVar mv) "V0" -> resolveMaybe mv
+      GoStructAccess (GoVar mv) "V0" -> resolveMaybe mv
+      GoVar a | not (Set.member a sc.mutated) -> Map.lookup a sc.v0Aliases >>= resolveMaybe
+      _ -> Nothing
+
+    chosenPair = Array.findMap resolveArg sc.writeArgs
+  in do
+    { srcVar, asciiVar } <- chosenPair
+    let
+      maybeIdxMap = Map.fromFoldable $ Array.mapMaybe
+        (\mv -> case resolveMaybe mv of
+          Just info | info.srcVar == srcVar && info.asciiVar == asciiVar -> Just (Tuple mv info.iVar)
+          _ -> Nothing)
+        (Array.fromFoldable (Map.keys sc.maybeSites))
+      aliasIdxMap = Map.fromFoldable $ Array.mapMaybe
+        (\(Tuple a mv) ->
+          if Set.member a sc.mutated then Nothing
+          else map (Tuple a) (Map.lookup mv maybeIdxMap))
+        (Map.toUnfoldable sc.v0Aliases :: Array (Tuple String String))
+    if Map.isEmpty maybeIdxMap then Nothing
+    else Just { srcVar, asciiVar, maybeIdxMap, aliasIdxMap }
+
+promoteResetToZeroCopySpan :: String -> ZeroCopySpanPlan -> GoExpr -> GoExpr
+promoteResetToZeroCopySpan sb plan = go
+  where
+  rt fn = GoSelector (GoVar "gopurs_runtime") fn
+  loVar = sb <> "_lo"
+  hiVar = sb <> "_hi"
+
+  matchSpanIdx = case _ of
+    GoSelector (GoVar mv) "V0" -> Map.lookup mv plan.maybeIdxMap
+    GoStructAccess (GoVar mv) "V0" -> Map.lookup mv plan.maybeIdxMap
+    GoVar a -> Map.lookup a plan.aliasIdxMap
+    _ -> Nothing
+
+  spillAndAppend argExpr =
+    [ GoIfElse (rawGo (loVar <> " >= 0"))
+        [ GoMutate sb (rawGo ("append(" <> sb <> "[:0], " <> plan.srcVar <> "[" <> loVar <> ":" <> hiVar <> "]...)")) ]
+        []
+    , GoMutate loVar (rawGo "-2")
+    , GoMutate sb (GoCall (rt "AppendStr") [ GoVar sb, argExpr ])
+    ]
+
+  go = case _ of
+    GoCall (GoSelector (GoVar v) "WriteString") [ arg ] | v == sb ->
+      let arg' = go arg
+      in case matchSpanIdx arg of
+        Just iVar ->
+          GoIfElse
+            (rawGo (loVar <> " == -1 && " <> plan.asciiVar <> " && uint64(" <> iVar <> ") < uint64(len(" <> plan.srcVar <> "))"))
+            [ GoMutate loVar (rawGo ("int(" <> iVar <> ")"))
+            , GoMutate hiVar (rawGo ("int(" <> iVar <> ") + 1"))
+            ]
+            [ GoIfElse
+                (rawGo (loVar <> " >= 0 && " <> plan.asciiVar <> " && int(" <> iVar <> ") == " <> hiVar <> " && " <> hiVar <> " < len(" <> plan.srcVar <> ")"))
+                [ rawGo (hiVar <> "++") ]
+                (spillAndAppend arg')
+            ]
+        Nothing -> GoBlock (spillAndAppend arg')
+    GoCall (GoSelector (GoVar v) "Reset") [] | v == sb ->
+      GoBlock
+        [ GoMutate sb (rawGo (sb <> "[:0]"))
+        , GoMutate loVar (rawGo "-1")
+        ]
+    GoCall (GoSelector (GoVar v) "Len") [] | v == sb ->
+      GoCall (rt "SpanOrBytesLen") [ GoVar loVar, GoVar hiVar, GoVar sb ]
+    GoCall (GoSelector (GoVar v) "String") [] | v == sb ->
+      GoCall (rt "SpanOrBytesToString") [ GoVar plan.srcVar, GoVar loVar, GoVar hiVar, GoVar sb ]
+    GoBlock ss -> GoBlock (map go ss)
+    GoCall fn args -> GoCall (go fn) (map go args)
+    GoTypeApply fn tys -> GoTypeApply (go fn) tys
+    GoSelector o f -> GoSelector (go o) f
+    GoReturn e -> GoReturn (go e)
+    GoAssign v e -> GoAssign v (go e)
+    GoMutate lhs rhs -> GoMutate lhs (go rhs)
+    GoRecordDict ty props -> GoRecordDict ty (map (map go) props)
+    GoRecordUpdateDict o props -> GoRecordUpdateDict (go o) (map (map go) props)
+    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
+    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (go o) (map (map go) props)
+    GoIIFE v e b -> GoIIFE v (go e) (go b)
+    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
+    GoRecordAccess o f -> GoRecordAccess (go o) f
+    GoStructAccess o f -> GoStructAccess (go o) f
+    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
+    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
+    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
+    GoConstructorDict n args -> GoConstructorDict n (map go args)
+    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
+    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
+    GoBinOp op l r -> GoBinOp op (go l) (go r)
+    GoPrefixOp op e -> GoPrefixOp op (go e)
+    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
+    GoIndex e i -> GoIndex (go e) (go i)
+    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
+    GoBoxIntArray e -> GoBoxIntArray (go e)
+    GoUnboxIntArray e -> GoUnboxIntArray (go e)
+    GoFreshFilterArray e -> GoFreshFilterArray (go e)
+    GoFor lbl ss -> GoFor lbl (map go ss)
+    GoForRange hdr ss -> GoForRange hdr (map go ss)
+    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+    GoFuncBlock ps ss ty -> GoFuncBlock ps (map go ss) ty
+    GoFuncLit ps ss e ty -> GoFuncLit ps (map go ss) (go e) ty
+    GoStructValue n tys args -> GoStructValue n tys (map go args)
+    other -> other

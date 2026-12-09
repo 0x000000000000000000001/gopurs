@@ -324,8 +324,11 @@ isReadOnlyOrdMapFn :: String -> Boolean
 isReadOnlyOrdMapFn = case _ of
   "OrdMapLookupInt" -> true
   "OrdMapLookupIntFast" -> true
+  "OrdMapLookupIntTyped" -> true
   "OrdMapLookupStr" -> true
+  "OrdMapLookupStrTyped" -> true
   "OrdMapLookupTupleIntInt" -> true
+  "OrdMapLookupTupleIntIntTyped" -> true
   "OrdMapLookupTupleIntStr" -> true
   "OrdMapLookupNum" -> true
   "OrdMapMemberInt" -> true
@@ -340,32 +343,44 @@ isReadOnlyOrdMapFn = case _ of
   "OrdMapFindMax" -> true
   "OrdMapFindMinInt" -> true
   "OrdMapFindMaxInt" -> true
+  "OrdMapFindMinIntTyped" -> true
+  "OrdMapFindMaxIntTyped" -> true
   "OrdMapValues" -> true
+  "OrdMapValuesTyped" -> true
   "OrdMapKeys" -> true
   "OrdMapItems" -> true
+  "OrdMapItemsIntTyped" -> true
+  "OrdMapItemsStrTyped" -> true
   _ -> false
 
 ordMapMutatorMapArgIdx :: String -> Int -> Maybe Int
 ordMapMutatorMapArgIdx fnName argc = case fnName, argc of
   "OrdMapInsertInt", 3 -> Just 2
+  "OrdMapInsertIntTyped", 4 -> Just 2
   "OrdMapDeleteInt", 2 -> Just 1
   "OrdMapInsertStr", 3 -> Just 2
+  "OrdMapInsertStrTyped", 4 -> Just 2
   "OrdMapDeleteStr", 2 -> Just 1
   "OrdMapInsertNum", 3 -> Just 2
   "OrdMapDeleteNum", 2 -> Just 1
   "OrdMapInsertTupleIntInt", 6 -> Just 4
   "OrdMapInsertTupleIntIntLazy", 6 -> Just 3
+  "OrdMapInsertTupleIntIntTyped", 7 -> Just 3
   "OrdMapDeleteTupleIntInt", 4 -> Just 2
   "OrdMapMapValues", 2 -> Just 1
+  "OrdMapMapValuesTyped", 4 -> Just 1
   _, _ -> Nothing
 
 ordMapReadMapArgIdx :: String -> Int -> Maybe Int
 ordMapReadMapArgIdx fnName argc = case fnName, argc of
   "OrdMapLookupInt", 2 -> Just 1
   "OrdMapLookupIntFast", 2 -> Just 1
+  "OrdMapLookupIntTyped", 3 -> Just 1
   "OrdMapLookupStr", 2 -> Just 1
+  "OrdMapLookupStrTyped", 3 -> Just 1
   "OrdMapLookupNum", 2 -> Just 1
   "OrdMapLookupTupleIntInt", 4 -> Just 2
+  "OrdMapLookupTupleIntIntTyped", 5 -> Just 2
   "OrdMapLookupTupleIntStr", 4 -> Just 2
   "OrdMapMemberInt", 2 -> Just 1
   "OrdMapMemberStr", 2 -> Just 1
@@ -377,9 +392,14 @@ ordMapReadMapArgIdx fnName argc = case fnName, argc of
   "OrdMapFindMax", 1 -> Just 0
   "OrdMapFindMinInt", 1 -> Just 0
   "OrdMapFindMaxInt", 1 -> Just 0
+  "OrdMapFindMinIntTyped", 2 -> Just 0
+  "OrdMapFindMaxIntTyped", 2 -> Just 0
   "OrdMapValues", 1 -> Just 0
+  "OrdMapValuesTyped", 2 -> Just 0
   "OrdMapKeys", 1 -> Just 0
   "OrdMapItems", 1 -> Just 0
+  "OrdMapItemsIntTyped", 2 -> Just 0
+  "OrdMapItemsStrTyped", 2 -> Just 0
   _, _ -> Nothing
 
 isReadOnlyDataMapWorker :: String -> Int -> Boolean
@@ -519,6 +539,26 @@ matchReadOnlyMapIIFE outerVars fnParams fnBody mbRet =
 --   }(kArg, ..., mapArg)
 matchMutatorMapIIFE :: Set String -> Array (Tuple String GoType) -> Array GoExpr -> Maybe Int
 matchMutatorMapIIFE outerVars fnParams fnBody = case fnBody of
+  [ GoIfElse (GoRaw { text: cond }) [ GoForRange "_i := range _slots" fastBody, GoReturn (GoVar "_m") ] []
+  , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValuesTyped") innerArgs)
+  ]
+    | fnParams == [ Tuple "_m" TypeValue ]
+    , Array.length innerArgs == 4
+    , Array.index innerArgs 1 == Just (GoVar "_m")
+    , (String.indexOf (Pattern "_slots, _ok := gopurs_runtime.OrdMapOwnedIntTypedSlots[") cond == Just 0
+        || String.indexOf (Pattern "_slots, _ok := gopurs_runtime.OrdMapOwnedStrTypedSlots[") cond == Just 0)
+    , String.stripSuffix (Pattern "](_m); _ok") cond /= Nothing ->
+        let
+          outerNonShadowed = Set.delete "_m" outerVars
+          mentionsOuterFast = Array.any (exprMentionsAny outerNonShadowed) fastBody
+          mentionsMFast = Array.any (exprMentionsAny (Set.singleton "_m")) fastBody
+          mentionsOuterFallback = Array.any (exprMentionsAny outerNonShadowed) innerArgs
+          mentionsMOther = Array.any (\(Tuple i a) -> i /= 1 && exprMentionsAny (Set.singleton "_m") a) (Array.mapWithIndex Tuple innerArgs)
+        in
+          if not mentionsOuterFast && not mentionsMFast && not mentionsOuterFallback && not mentionsMOther then
+            Just 0
+          else
+            Nothing
   [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") fnName) innerArgs) ]
     | Just innerMapIdx <- ordMapMutatorMapArgIdx fnName (Array.length innerArgs)
     , Array.index innerArgs innerMapIdx == Just (GoVar "_m") ->
@@ -931,10 +971,14 @@ verifyStmt ctx st = case _ of
         in case ctx.loopCfg of
           Just cfg | cfg.doneLabel == Just target ->
             case cfg.resVar of
-              Just rv | cfg.returnsSlot ->
-                if Set.member (slotAtom rv cfg.slot) st.live then Just (st { terminated = true })
-                else Nothing
-              _ -> Just (st { terminated = true })
+              Just rv ->
+                if cfg.returnsSlot then
+                  if Set.member (slotAtom rv cfg.slot) st.live then Just (st { terminated = true })
+                  else Nothing
+                else
+                  if not (isVarTracked rv st) then Just (st { terminated = true })
+                  else Nothing
+              Nothing -> Just (st { terminated = true })
           _ -> Just (st { terminated = true })
       else if String.indexOf (Pattern "var ") t == Just 0 && not (String.contains (Pattern "=") t) then
         -- Uninitialized local declaration (`var __t13 struct{ ... }`)
@@ -1398,12 +1442,14 @@ verifyFoldSlot env resVar loopBody slot =
     Nothing -> false
 
 -- Promote an inline local `GoFor` loop block (like `GraphWordLadderBfs.bfs`):
+--   var __loop_res_2 gopurs_runtime.Value
 --   {
 --       var dists_4_loop gopurs_runtime.Value = ...
 --       _ = dists_4_loop
 --       go__go_2_0_0:
 --       for { ... }
 --   }
+--   __loop_done_2: ;
 tryPromoteInlineForBlock :: RewriteEnv -> Array GoExpr -> Maybe (Array GoExpr)
 tryPromoteInlineForBlock env stmts = do
   forIdx <- Array.findIndex (\s -> case s of
@@ -1428,20 +1474,38 @@ tryPromoteInlineForBlock env stmts = do
             Nothing -> Nothing
         _ -> Nothing)
       prefix
-    -- Also detect if loop exits via `GoReturn` (direct return) vs `goto __loop_done_N`
-    hasDoneGoto = Array.any (\s -> case s of
-      GoRaw r -> String.indexOf (Pattern "__loop_done_") r.text == Just 0
-      _ -> false) suffix
-  if Array.null loopDecls || hasDoneGoto then Nothing
+    -- Detect optional `__loop_done_<N>: ;` label emitted by CallExprs before TailReturnPass runs
+    mbDoneInfo = Array.findMap
+      (\(Tuple idx s) -> case s of
+        GoRaw r ->
+          let t = String.trim r.text
+          in case String.stripPrefix (Pattern "__loop_done_") t >>= String.stripSuffix (Pattern ": ;") of
+            Just digits | not (String.null digits) ->
+              let
+                doneLabel = "__loop_done_" <> digits
+                resVar = "__loop_res_" <> digits
+                resDeclPrefix = "var " <> resVar <> " "
+                resTyStr = Array.findMap (\ps -> case ps of
+                  GoRaw pr -> String.stripPrefix (Pattern resDeclPrefix) (String.trim pr.text)
+                  _ -> Nothing) prefix
+                resIsBareSlot = resTyStr == Just "gopurs_runtime.Value"
+              in Just { doneIdx: idx, doneLabel, resVar, resIsBareSlot }
+            _ -> Nothing
+        _ -> Nothing)
+      (Array.mapWithIndex Tuple suffix)
+    mbDoneLabel = map _.doneLabel mbDoneInfo
+    mbResVar = map _.resVar mbDoneInfo
+    canReturnBare = case mbDoneInfo of
+      Just info -> info.resIsBareSlot
+      Nothing -> true
+  if Array.null loopDecls then Nothing
   else
     let
-      -- Direct-return inline GoFor loop (like `GraphWordLadderBfs.bfs`):
-      -- try both returnsSlot = true and returnsSlot = false (returnsSlot = true seals returns)
       promoted = Array.mapMaybe
         (\(Tuple lpName slot) ->
-          if verifyInlineForSlot env lbl lpName slot true loopBody then
+          if canReturnBare && verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar true loopBody then
             Just { lpName, slot, returnsSlot: true }
-          else if verifyInlineForSlot env lbl lpName slot false loopBody then
+          else if verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar false loopBody then
             Just { lpName, slot, returnsSlot: false }
           else Nothing)
         loopDecls
@@ -1451,12 +1515,24 @@ tryPromoteInlineForBlock env stmts = do
         let
           enterStmts = map (\p -> enterOwnedStmt p.lpName p.slot) promoted
           sealedBody = foldl (\b p -> if p.returnsSlot then sealReturns p.slot b else b) loopBody promoted
-        in Just (prefix <> enterStmts <> [ GoFor lbl sealedBody ] <> suffix)
+          rewrittenPrefix = map (rewriteExpr env) prefix
+          rewrittenSuffix = case mbDoneInfo of
+            Just info ->
+              let
+                suffixBefore = Array.take (info.doneIdx + 1) suffix
+                suffixAfter = Array.drop (info.doneIdx + 1) suffix
+                sealAfter = Array.mapMaybe
+                  (\p -> if p.returnsSlot then Just (sealOwnedStmt info.resVar p.slot) else Nothing)
+                  promoted
+              in suffixBefore <> sealAfter <> rewriteStmtList env suffixAfter
+            Nothing ->
+              rewriteStmtList env suffix
+        in Just (rewrittenPrefix <> enterStmts <> [ GoFor lbl sealedBody ] <> rewrittenSuffix)
 
-verifyInlineForSlot :: RewriteEnv -> String -> String -> Slot -> Boolean -> Array GoExpr -> Boolean
-verifyInlineForSlot env lbl loopVar slot returnsSlot loopBody =
+verifyInlineForSlot :: RewriteEnv -> String -> String -> Slot -> Maybe String -> Maybe String -> Boolean -> Array GoExpr -> Boolean
+verifyInlineForSlot env lbl loopVar slot doneLabel resVar returnsSlot loopBody =
   let
-    cfg = { label: lbl, loopVar, slot, doneLabel: Nothing, resVar: Nothing, returnsSlot }
+    cfg = { label: lbl, loopVar, slot, doneLabel, resVar, returnsSlot }
     ctx = { allowed: env.allowed, mutatesMap: env.mutatesMap, slot, loopCfg: Just cfg }
     initSt =
       { live: Set.singleton (slotAtom loopVar slot)

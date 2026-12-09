@@ -319,7 +319,7 @@ evalSliceExpr st expr = case extractAtom expr of
         -- Still, `checkPureExpr st elemArg` already rejects passing the slice itself as elemArg.
         Just
           { st: killLiveSnoc rSlice.st
-          , expr: GoCall (GoVar "append") [ rSlice.expr, elemArg ]
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ rSlice.expr, elemArg ]
           , owned: true
           }
     other ->
