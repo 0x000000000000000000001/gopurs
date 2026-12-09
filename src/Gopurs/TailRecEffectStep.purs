@@ -11,6 +11,7 @@ import Data.Maybe (Maybe(..), fromMaybe, maybe)
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.ControlExprs as ControlExprs
 import Gopurs.DirectEffects as DirectEffects
 import Gopurs.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.ExprContext (ExprContext, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -284,12 +285,15 @@ emitPlan translate context@{ codegenStateRef, modNameStr } nextId stateName loop
             test = translate (childContext context Nothing) acc.nextId condition
             branch = emitPlan translate context test.nextId stateName loopName stateType body
           in
-            { statements: acc.statements <> [ GoBlock (flattenStmts test.stmts <>
-                [ GoIfElse (coerceGoExpr codegenStateRef modNameStr test.expr test.exprType TypeBool) branch.statements [] ]) ]
+            { arms: Array.snoc acc.arms { cond: test, body: branch.statements }
             , nextId: branch.nextId
-            }) { statements: [], nextId } branches
+            }) { arms: [], nextId } branches
+      emitSingle { cond, body } =
+        [ GoBlock (flattenStmts cond.stmts <>
+            [ GoIfElse (coerceGoExpr codegenStateRef modNameStr cond.expr cond.exprType TypeBool) body [] ]) ]
+      branchStmts = ControlExprs.emitStmtBranchRuns emitSingle parts.nextId parts.arms
       final = emitPlan translate context parts.nextId stateName loopName stateType fallback
-    in { statements: parts.statements <> [ GoBlock final.statements ], nextId: final.nextId }
+    in { statements: branchStmts <> [ GoBlock final.statements ], nextId: final.nextId }
   where
   bind action ident level value body =
     let

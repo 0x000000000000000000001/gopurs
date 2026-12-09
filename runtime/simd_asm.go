@@ -58,8 +58,12 @@ func allInt21Asm(ptr *int64, n int) bool
 //go:noescape
 func argMinDistSq2DFloat64Asm(px, py float64, cx, cy *float64, n int, bestC int64, bestD float64) int64
 
+//go:noescape
+func fillInt64Asm(ptr *int64, n int, val int64)
+
 func init() {
 	widenInt32ToInt64Hook = WidenInt32ToInt64
+	fillInt64Hook = FillInt64
 }
 
 func SumInt32(xs []int32) int32 {
@@ -302,4 +306,12 @@ func ArgMinDistSq2DFloat64(px, py float64, cx, cy []float64, bestC int64, bestD 
 		return bestC
 	}
 	return argMinDistSq2DFloat64Asm(px, py, unsafe.SliceData(cx), unsafe.SliceData(cy), n, bestC, bestD)
+}
+
+// FillInt64 fills every element of dst with val using SIMD vector stores.
+func FillInt64(dst []int64, val int64) {
+	if len(dst) == 0 {
+		return
+	}
+	fillInt64Asm(unsafe.SliceData(dst), len(dst), val)
 }

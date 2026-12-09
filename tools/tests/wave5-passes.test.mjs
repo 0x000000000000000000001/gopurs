@@ -306,7 +306,7 @@ test('OwnedListLoops Pass 5b hoists ASCII guard for invariant StringTakeCU/Strin
     });
 
   const outPos = printAll(OwnedListLoops.optimizeDecls(emptyMeta)([makeFn('Call_M_sliceAscii', false)]));
-  assert.match(outPos, /__ascii_word := gopurs_runtime\.StringIsCachedASCII\(word\)/, 'invariant string param must hoist ASCII guard');
+  assert.match(outPos, /__ascii_word := gopurs_runtime\.StringIsASCIIFast\(word\)/, 'invariant string param must hoist ASCII guard');
   assert.match(outPos, /if __ascii_word \{/, 'StringTakeCU/StringDropCU must emit ASCII fast-slice branch');
 
   const outNeg = printAll(OwnedListLoops.optimizeDecls(emptyMeta)([makeFn('Call_M_sliceMutated', true)]));

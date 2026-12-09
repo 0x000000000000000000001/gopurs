@@ -635,9 +635,9 @@ test('Pass 5: OwnedListLoops hoists StringIsASCII for immutable looped/multi-use
   ]));
 
   const [optLooped, optMulti, optMutated, optSingle] = OwnedListLoops.optimizeDecls(baseMeta)([loopedFn, multiFn, mutatedFn, singleFn]).map(printGoDecl);
-  assert.match(optLooped, /__ascii_src := gopurs_runtime\.StringIsCachedASCII\(src\) \|\| gopurs_runtime\.StringIsASCIISlow\(src\)/);
+  assert.match(optLooped, /__ascii_src := gopurs_runtime\.StringIsASCIIFast\(src\)/);
   assert.match(optLooped, /&& __ascii_src \{/);
-  assert.match(optMulti, /__ascii_src := gopurs_runtime\.StringIsCachedASCII\(src\) \|\| gopurs_runtime\.StringIsASCIISlow\(src\)/);
+  assert.match(optMulti, /__ascii_src := gopurs_runtime\.StringIsASCIIFast\(src\)/);
   assert.doesNotMatch(optMutated, /__ascii_src/, 'mutated string parameter must not hoist ASCII check');
   assert.doesNotMatch(optSingle, /__ascii_src/, 'single non-loop use must not hoist ASCII check');
 });

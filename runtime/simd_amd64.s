@@ -1238,3 +1238,42 @@ am2d_tail_next:
 am2d_done:
 	MOVQ	R8, ret+56(FP)
 	RET
+
+// func fillInt64Asm(ptr *int64, n int, val int64)
+// Broadcast val into X0 and store 8 int64s (64 bytes) per iteration via SSE2 MOVOU.
+TEXT ·fillInt64Asm(SB), NOSPLIT, $0-24
+	MOVQ	ptr+0(FP), DI
+	MOVQ	n+8(FP), CX
+	MOVQ	val+16(FP), AX
+
+	MOVQ	AX, X0
+	PUNPCKLQDQ X0, X0
+
+	CMPQ	CX, $8
+	JL	fill64_tail2
+
+fill64_loop8:
+	MOVOU	X0, 0(DI)
+	MOVOU	X0, 16(DI)
+	MOVOU	X0, 32(DI)
+	MOVOU	X0, 48(DI)
+	ADDQ	$64, DI
+	SUBQ	$8, CX
+	CMPQ	CX, $8
+	JGE	fill64_loop8
+
+fill64_tail2:
+	CMPQ	CX, $2
+	JL	fill64_tail1
+	MOVOU	X0, 0(DI)
+	ADDQ	$16, DI
+	SUBQ	$2, CX
+	JMP	fill64_tail2
+
+fill64_tail1:
+	TESTQ	CX, CX
+	JLE	fill64_done
+	MOVQ	AX, 0(DI)
+
+fill64_done:
+	RET

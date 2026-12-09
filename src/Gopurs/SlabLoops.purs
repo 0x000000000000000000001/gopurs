@@ -2037,34 +2037,39 @@ computePureFns modNameStr decls =
 pureRuntimeMethods :: Set String
 pureRuntimeMethods = Set.fromFoldable
   [ "Int", "Float", "Bool", "Str", "StrWithCodeUnits", "NormalizeStringValue"
-  , "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntModPos64", "IntNeg"
+  , "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
+  , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitShl", "IntBitShr", "IntBitZshr"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"
-  , "CharCode", "StringIsCachedASCII", "StringIsASCIISlow", "StringIsASCII"
+  , "CharCode", "StringIsCachedASCII", "StringIsASCIISlow", "StringIsASCII", "StringIsASCIIFast"
   , "StringCharAtCU", "StringLengthCU", "StringTakeCU", "StringDropCU", "StringSliceCU"
   , "ConcatString", "ConcatString3", "ConcatString4"
   , "EqValue", "OrdCompareValue"
   , "RecordGet", "RecordDict0", "RecordDict1", "RecordDict2", "RecordDict3", "RecordDict4", "RecordDict5"
   , "RecordShape1", "RecordShape2", "RecordShape3", "RecordShape4", "RecordShape5"
   , "RecordFields2", "RecordIntFields2"
-  , "CoerceToStruct", "BorrowIntArray", "BorrowStringArray", "BorrowFloatArray"
+  , "CoerceToStruct", "BorrowIntArray", "BorrowStringArray", "BorrowFloatArray", "BorrowTypedSlice", "TryUnboxTypedSlice", "BoxTypedSlice"
   , "ArrayValues", "Array", "IntArray", "StringArray", "FloatArray", "ArraySnocVal"
   , "OrdMapLookupInt", "OrdMapLookupIntFast", "OrdMapLookupStr", "OrdMapLookupNum", "OrdMapLookupTupleIntInt", "OrdMapLookupTupleIntStr"
+  , "OrdMapLookupIntTyped", "OrdMapLookupStrTyped", "OrdMapLookupTupleIntIntTyped"
+  , "OrdMapLookupSlotIntTyped", "OrdMapLookupSlotStrTyped", "OrdMapLookupSlotTupleIntIntTyped"
   , "OrdMapMemberInt", "OrdMapMemberStr", "OrdMapMemberTupleIntInt", "OrdMapMemberTupleIntStr"
   , "OrdMapSize", "OrdMapIsEmpty"
   , "OrdMapInsertInt", "OrdMapInsertStr", "OrdMapInsertNum", "OrdMapInsertTupleIntInt"
+  , "OrdMapInsertIntTyped", "OrdMapInsertStrTyped", "OrdMapInsertTupleIntIntTyped"
   , "OrdMapDeleteInt", "OrdMapDeleteStr", "OrdMapDeleteNum", "OrdMapDeleteTupleIntInt"
-  , "OrdMapFindMin", "OrdMapFindMax", "OrdMapFindMinInt", "OrdMapFindMaxInt"
+  , "OrdMapFindMin", "OrdMapFindMax", "OrdMapFindMinInt", "OrdMapFindMaxInt", "OrdMapFindMinIntTyped", "OrdMapFindMaxIntTyped"
   , "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "Fail", "Box", "Unbox"
   ]
 
 scalarResultPureRuntimeMethods :: Set String
 scalarResultPureRuntimeMethods = Set.fromFoldable
-  [ "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntModPos64", "IntNeg"
+  [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
+  , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitShl", "IntBitShr", "IntBitZshr"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"
-  , "CharCode", "StringLengthCU", "StringIsASCII", "StringIsCachedASCII", "StringIsASCIISlow"
+  , "CharCode", "StringLengthCU", "StringIsASCII", "StringIsCachedASCII", "StringIsASCIISlow", "StringIsASCIIFast"
   , "OrdMapMemberInt", "OrdMapMemberStr", "OrdMapMemberTupleIntInt", "OrdMapMemberTupleIntStr"
   , "OrdMapSize", "OrdMapIsEmpty", "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "EqValue", "OrdCompareValue"
@@ -2168,7 +2173,10 @@ isPureFunction pureFns fn =
 
   isPureCallTarget locals = case _ of
     GoRef (SymbolReference sym) ->
-      Set.member sym.name pureFns || String.contains (Pattern "___const_adt_") sym.name
+      Set.member sym.name pureFns
+        || String.contains (Pattern "___const_adt_") sym.name
+        || sym.name == "Get_Data_Map_Internal_empty"
+        || sym.name == "Get_Data_Unit_unit"
     GoVar v -> Set.member v pureGoBuiltins
     GoSelector (GoVar "gopurs_runtime") m -> Set.member m pureRuntimeMethods
     GoSelector obj m | m == "StrVal" || m == "FloatVal" -> go locals obj
@@ -2247,7 +2255,13 @@ isPureRawText locals rawText =
   in
     if t == "" || t == "true" || t == "false" || t == "nil" || t == "{" || t == "}" || t == "} }"
       || t == "&__rslab" || t == "gopurs_runtime.Value{}" || t == "int64(0)" || t == "float64(0)"
-      || t == "\"\"" || t == "uint32(0)" then
+      || t == "\"\"" || t == "uint32(0)"
+      || t == "_a >= 0 && _b >= _a && _b <= int64(len(_s))" || t == "_s[_a:_b]"
+      || t == "_n <= 0" || t == "_n < int64(len(_s))" || t == "_s[:int(_n)]" || t == "_s[int(_n):]"
+      || t == "int64(len(_s))" then
+      true
+    else if (String.stripPrefix (Pattern "byte(") t /= Nothing || String.stripPrefix (Pattern "gopurs_runtime.StringIsASCIIFast(") t /= Nothing)
+      && String.stripSuffix (Pattern ")") t /= Nothing && not (hasForbiddenCall t) && not (String.contains (Pattern ";") t) then
       true
     else if String.stripPrefix (Pattern "if false { continue ") t /= Nothing then
       true
@@ -2269,11 +2283,16 @@ isPureRawText locals rawText =
       || String.stripPrefix (Pattern "__slab_ptr_") t /= Nothing then
       not (hasForbiddenCall t)
     else if String.stripPrefix (Pattern "__ascii_") t /= Nothing then
-      String.contains (Pattern "StringIsCachedASCII") t && not (hasForbiddenCall t)
+      (String.contains (Pattern "StringIsCachedASCII") t
+        || String.contains (Pattern "StringIsASCIIFast") t
+        || String.contains (Pattern " := false") t
+        || String.contains (Pattern " := true") t)
+        && not (hasForbiddenCall t)
     else if String.stripPrefix (Pattern "if uint64(") t /= Nothing
       || String.stripPrefix (Pattern "if __ascii_") t /= Nothing
       || String.stripPrefix (Pattern "__cu_") t /= Nothing then
-      String.contains (Pattern "StringCharAtCU") t && not (hasForbiddenCall t)
+      (String.contains (Pattern "StringCharAtCU") t || String.contains (Pattern "= true }") t)
+        && not (hasForbiddenCall t)
     else if (String.contains (Pattern "OrdMapLookup") t || String.contains (Pattern "OrdMapFindMin") t || String.contains (Pattern "OrdMapFindMax") t)
       && not (hasForbiddenCall t) then
       true

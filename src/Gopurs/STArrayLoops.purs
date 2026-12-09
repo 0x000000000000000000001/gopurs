@@ -6,6 +6,7 @@ import Prelude
 
 import Data.Array as Array
 import Data.Foldable (foldl)
+import Data.Int as Int
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -96,7 +97,8 @@ optimizeDecl rfFns ksFns = case _ of
       paramNames = Set.fromFoldable (map fst fn.params)
       body0 = TailReturnPass.optimizeWithParams paramNames fn.body
       body1 = simplifyProvenInt32Muls paramNames body0
-    in GoFunctionDecl (fn { body = rewriteExpr rfFns ksFns body1 })
+      body2 = rewriteExpr rfFns ksFns body1
+    in GoFunctionDecl (fn { body = unboxDeadLocalMaybe body2 })
   GoCachedValue b ->
     GoCachedValue (b { expression = rewriteExpr rfFns ksFns (simplifyProvenInt32Muls Set.empty b.expression) })
   GoInitDecl sym e ->
@@ -1162,7 +1164,8 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
             counted = case mbForLabel of
               Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot hoistedKinds hoistedVars fastFinalBody0
               Nothing -> { beforeGuard: [], extraGuards: [], preLoopStmts: [], optBody: fastFinalBody0 }
-            fastLoop0 = wrapLoop counted.optBody
+            masked = eliminateMaskedBounds hoistedVars info counted.optBody
+            fastLoop0 = wrapLoop masked.stmts
             definedLabels = collectDefinedLabels fastLoop0
             suffix = pickFreshLabelSuffix definedLabels 0
           in
@@ -1171,9 +1174,221 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
               Just fastLoop ->
                 let
                   baseGuards = map (\h -> "len(" <> h <> ") > 0") hoistedVarList
-                  guardCond = rawGo (String.joinWith " && " (baseGuards <> counted.extraGuards))
+                  guardCond = rawGo (String.joinWith " && " (baseGuards <> counted.extraGuards <> masked.guards))
                 in
                   counted.beforeGuard <> [ GoIfElse guardCond (counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ]
+
+-- | Static masked-shift bounds elimination inside non-empty fast STArray loops:
+-- | When an index variable `idx` is provably in `[0, maxIdx]` via bitmask `& M`
+-- | and optional logical right shift `IntZshr(_, S)` / `>> S` (with `M >= 0`),
+-- | strengthen the loop entry guard to `len(sl) > maxIdx` and eliminate the
+-- | per-access `if uint64(idx) < uint64(len(sl))` bounds check inside the loop.
+eliminateMaskedBounds
+  :: Set String
+  -> LoopInfo
+  -> Array GoExpr
+  -> { stmts :: Array GoExpr, guards :: Array String }
+eliminateMaskedBounds hoistedVars info stmts =
+  let
+    mutated = Map.keys info.mutates
+    bounds = collectBounds mutated Map.empty stmts
+    rw = rewriteStmts bounds stmts
+    guards = map (\(Tuple hVar maxIdx) -> "len(" <> hVar <> ") > " <> show maxIdx)
+      (Map.toUnfoldable rw.reqLen :: Array (Tuple String Int))
+  in { stmts: rw.stmts, guards }
+  where
+  shiftRightNonNeg :: Int -> Int -> Int
+  shiftRightNonNeg m s
+    | s <= 0 || m <= 0 = m
+    | otherwise = shiftRightNonNeg (m / 2) (s - 1)
+
+  parseNonNegIntLit :: GoExpr -> Maybe Int
+  parseNonNegIntLit = case _ of
+    GoInt m | m >= 0 -> Just m
+    GoCall (GoVar "int64") [ GoInt m ] | m >= 0 -> Just m
+    GoRaw { text } -> case Int.fromString (String.trim text) of
+      Just m | m >= 0 -> Just m
+      _ -> Nothing
+    _ -> Nothing
+
+  evalBound :: Map String Int -> GoExpr -> Maybe Int
+  evalBound env = case _ of
+    GoVar v -> Map.lookup v env
+    GoBinOp "&" _ rhs | Just m <- parseNonNegIntLit rhs -> Just m
+    GoBinOp "&" lhs _ | Just m <- parseNonNegIntLit lhs -> Just m
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ _, rhs ] | Just m <- parseNonNegIntLit rhs -> Just m
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntBitAnd") [ lhs, _ ] | Just m <- parseNonNegIntLit lhs -> Just m
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntZshr") [ e, sExpr ]
+      | Just s <- parseNonNegIntLit sExpr, s < 31 ->
+          map (\m -> shiftRightNonNeg m s) (evalBound env e)
+    GoBinOp ">>" e sExpr
+      | Just s <- parseNonNegIntLit sExpr, s < 31 ->
+          map (\m -> shiftRightNonNeg m s) (evalBound env e)
+    _ -> Nothing
+
+  collectBounds :: Set String -> Map String Int -> Array GoExpr -> Map String Int
+  collectBounds mutated = foldl step
+    where
+    step env = case _ of
+      GoAssign v rhs | not (Set.member v mutated) ->
+        case evalBound env rhs of
+          Just b -> Map.insert v b env
+          Nothing -> env
+      GoBlock ss -> collectBounds mutated env ss
+      GoIfElse _ y n -> collectBounds mutated (collectBounds mutated env y) n
+      _ -> env
+
+  rewriteStmts :: Map String Int -> Array GoExpr -> { stmts :: Array GoExpr, reqLen :: Map String Int }
+  rewriteStmts bounds = foldl step { stmts: [], reqLen: Map.empty }
+    where
+    recordReq hVar maxIdx m =
+      Map.alter (\cur -> Just (max maxIdx (fromMaybe 0 cur))) hVar m
+
+    step acc s = case s of
+      GoIfElse (GoRaw { text }) yes _
+        | Just (Tuple idxV hVar) <- matchHoistedBoundsTop text
+        , Set.member hVar hoistedVars
+        , Just maxIdx <- Map.lookup idxV bounds ->
+            let ry = rewriteStmts bounds yes
+            in
+              { stmts: Array.snoc acc.stmts (GoBlock ry.stmts)
+              , reqLen: Map.unionWith max (recordReq hVar maxIdx acc.reqLen) ry.reqLen
+              }
+      GoBlock ss ->
+        let r = rewriteStmts bounds ss
+        in { stmts: Array.snoc acc.stmts (GoBlock r.stmts), reqLen: Map.unionWith max acc.reqLen r.reqLen }
+      GoIfElse c y n ->
+        let
+          ry = rewriteStmts bounds y
+          rn = rewriteStmts bounds n
+        in
+          { stmts: Array.snoc acc.stmts (GoIfElse c ry.stmts rn.stmts)
+          , reqLen: Map.unionWith max acc.reqLen (Map.unionWith max ry.reqLen rn.reqLen)
+          }
+      other -> acc { stmts = Array.snoc acc.stmts other }
+
+-- | Eliminate dead local `BoxMaybe` IIFEs (`mb := func() Value { _v := src; if _v.V1 { return Just{_v.V0} }; return Nothing }()`)
+-- | when `mb` is only consumed by `Just`/`Nothing` tag checks and `.V0` field extractions
+-- | within the same lexical block (and `src` is never mutated afterward).
+unboxDeadLocalMaybe :: GoExpr -> GoExpr
+unboxDeadLocalMaybe = goExpr
+  where
+  parseBoxMaybeRaw :: String -> Maybe { srcVar :: String, elemTy :: String }
+  parseBoxMaybeRaw raw = do
+    let lines = map String.trim (String.split (Pattern "\n") (String.trim raw))
+    case lines of
+      [ "func() gopurs_runtime.Value {", bindLine, "if _v.V1 {", retJustLine, "}", "return gopurs_runtime.Value{Type: 9, IntVal: 930809136}", "}()" ] -> do
+        srcVar <- String.stripPrefix (Pattern "_v := ") bindLine
+        if not (isSimpleIdent srcVar) then Nothing else pure unit
+        r1 <- String.stripPrefix (Pattern "return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[") retJustLine
+        elemTy <- String.stripSuffix (Pattern "]{Rc: 1, V0: _v.V0})}") r1
+        Just { srcVar, elemTy }
+      _ -> Nothing
+
+  goExpr = case _ of
+    GoBlock ss -> GoBlock (goStmts ss)
+    GoFor lbl ss -> GoFor lbl (goStmts ss)
+    GoForRange hdr ss -> GoForRange hdr (goStmts ss)
+    GoIfElse c y n -> GoIfElse (goExpr c) (goStmts y) (goStmts n)
+    GoFuncBlock ps ss rt -> GoFuncBlock ps (goStmts ss) rt
+    GoFuncLit ps ss ret rt -> GoFuncLit ps (goStmts ss) (goExpr ret) rt
+    GoAssign k e -> GoAssign k (goExpr e)
+    GoMutate k e -> GoMutate k (goExpr e)
+    GoReturn e -> GoReturn (goExpr e)
+    GoCall fn args -> GoCall (goExpr fn) (map goExpr args)
+    other -> other
+
+  goStmts :: Array GoExpr -> Array GoExpr
+  goStmts stmts = step 0 []
+    where
+    n = Array.length stmts
+    step i acc
+      | i >= n = acc
+      | otherwise = case Array.index stmts i of
+          Nothing -> acc
+          Just s@(GoAssign mbVar (GoRaw { text }))
+            | Just info <- parseBoxMaybeRaw text ->
+                let rest = Array.drop (i + 1) stmts
+                in if not (srcIsMutated info.srcVar rest) then
+                     let rewrittenRest = map (replaceMaybeUses mbVar info.srcVar info.elemTy) rest
+                     in if not (Array.any (mentionsVar mbVar) rewrittenRest) then
+                          -- Recursively process remaining statements with mbVar eliminated
+                          acc <> goStmts rewrittenRest
+                        else
+                          step (i + 1) (Array.snoc acc s)
+                   else
+                     step (i + 1) (Array.snoc acc s)
+          Just s -> step (i + 1) (Array.snoc acc (goExpr s))
+
+  srcIsMutated :: String -> Array GoExpr -> Boolean
+  srcIsMutated src = Array.any check
+    where
+    check = case _ of
+      GoAssign v _ | v == src -> true
+      GoMutate lhs _ | lhs == src -> true
+      GoBlock ss -> Array.any check ss
+      GoFor _ ss -> Array.any check ss
+      GoForRange _ ss -> Array.any check ss
+      GoIfElse _ y n -> Array.any check y || Array.any check n
+      _ -> false
+
+  replaceMaybeUses :: String -> String -> String -> GoExpr -> GoExpr
+  replaceMaybeUses mbVar srcVar elemTy = rw
+    where
+    justCheck = "(" <> mbVar <> ".Type == 9 && " <> mbVar <> ".IntVal == 930809136 && " <> mbVar <> ".UnsafePtr != nil)"
+    justCheckBare = mbVar <> ".Type == 9 && " <> mbVar <> ".IntVal == 930809136 && " <> mbVar <> ".UnsafePtr != nil"
+    nothingCheck = "(" <> mbVar <> ".Type == 9 && " <> mbVar <> ".IntVal == 930809136 && " <> mbVar <> ".UnsafePtr == nil)"
+    nothingCheckBare = mbVar <> ".Type == 9 && " <> mbVar <> ".IntVal == 930809136 && " <> mbVar <> ".UnsafePtr == nil"
+    unwrapPat = "(*Constructor_Data_Maybe_Just[" <> elemTy <> "])(" <> mbVar <> ".UnsafePtr).V0"
+    unwrapPat2 = "(*Constructor_Data_Maybe_Just[" <> elemTy <> "])((" <> mbVar <> ").UnsafePtr).V0"
+
+    rwRaw t =
+      let trimmed = String.trim t
+      in if trimmed == ("_ = " <> mbVar) then "_ = " <> srcVar
+         else
+           String.replaceAll (Pattern unwrapPat2) (Replacement (srcVar <> ".V0"))
+             (String.replaceAll (Pattern unwrapPat) (Replacement (srcVar <> ".V0"))
+               (String.replaceAll (Pattern justCheck) (Replacement ("(" <> srcVar <> ".V1)"))
+                 (String.replaceAll (Pattern justCheckBare) (Replacement (srcVar <> ".V1"))
+                   (String.replaceAll (Pattern nothingCheck) (Replacement ("(!" <> srcVar <> ".V1)"))
+                     (String.replaceAll (Pattern nothingCheckBare) (Replacement ("!" <> srcVar <> ".V1")) t)))))
+
+    rw = case _ of
+      GoMutate "_" (GoVar v) | v == mbVar -> GoMutate "_" (GoVar srcVar)
+      GoConstructorAccess (GoVar v) sym _ 0 _
+        | v == mbVar && sym.name == "Constructor_Data_Maybe_Just" ->
+            GoStructAccess (GoVar srcVar) "V0"
+      GoRaw r -> GoRaw (r { text = rwRaw r.text })
+      GoBlock ss -> GoBlock (map rw ss)
+      GoFor lbl ss -> GoFor lbl (map rw ss)
+      GoForRange hdr ss -> GoForRange hdr (map rw ss)
+      GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
+      GoAssign k e -> GoAssign k (rw e)
+      GoMutate k e -> GoMutate k (rw e)
+      GoReturn e -> GoReturn (rw e)
+      GoCall fn args -> GoCall (rw fn) (map rw args)
+      GoTypeApply fn tys -> GoTypeApply (rw fn) tys
+      GoSelector o f -> GoSelector (rw o) f
+      GoStructAccess o f -> GoStructAccess (rw o) f
+      GoRecordAccess o f -> GoRecordAccess (rw o) f
+      GoRecordFieldAccess o f -> GoRecordFieldAccess (rw o) f
+      GoConstructorAccess o sym tys i b -> GoConstructorAccess (rw o) sym tys i b
+      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
+      GoConstructorDict tag args -> GoConstructorDict tag (map rw args)
+      GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
+      GoStructValue n tys args -> GoStructValue n tys (map rw args)
+      GoRecordDict ty ps -> GoRecordDict ty (map (\(Tuple k e) -> Tuple k (rw e)) ps)
+      GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rw o) (map (\(Tuple k e) -> Tuple k (rw e)) ps)
+      GoBinOp op l r -> GoBinOp op (rw l) (rw r)
+      GoPrefixOp op e -> GoPrefixOp op (rw e)
+      GoIndex e i -> GoIndex (rw e) (rw i)
+      GoFuncBlock ps ss rt ->
+        if Array.any (\(Tuple p _) -> p == mbVar) ps then GoFuncBlock ps ss rt
+        else GoFuncBlock ps (map rw ss) rt
+      GoFuncLit ps ss ret rt ->
+        if Array.any (\(Tuple p _) -> p == mbVar) ps then GoFuncLit ps ss ret rt
+        else GoFuncLit ps (map rw ss) (rw ret) rt
+      other -> other
 
 matchHoistedBoundsTop :: String -> Maybe (Tuple String String)
 matchHoistedBoundsTop cond = do
@@ -2082,15 +2297,13 @@ optimizeCountedFastLoop label info resolveRoot isInvariantRoot hoistedKinds hois
           -- Step 4: SIMD-guarded Int32/Int21 range hoisting for guardedMul & r.IntMul
           rangeOpt = optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries withStridedStep
           invBeforeDecls = Array.concatMap
-            (\e -> if Set.member e.varName rangeOpt.invBeforeGuard then [ e.decl, rawGo ("_ = " <> e.varName) ] else [])
+            (\e -> [ e.decl, rawGo ("_ = " <> e.varName) ])
             invIdxEntries
-          invPreDecls = Array.concatMap
-            (\e -> if Set.member e.varName rangeOpt.invBeforeGuard then [] else [ e.decl, rawGo ("_ = " <> e.varName) ])
-            invIdxEntries
+          invOkGuards = map (\e -> e.varName <> ".V1") invIdxEntries
         in
           { beforeGuard: mulHoist.decls <> invBeforeDecls
-          , extraGuards: [ ivGuard ] <> planGuards <> stridedGuards <> rangeOpt.rangeGuards
-          , preLoopStmts: ivStartStmts <> subSliceStmts <> stridedInitStmts <> invPreDecls
+          , extraGuards: [ ivGuard ] <> planGuards <> stridedGuards <> invOkGuards <> rangeOpt.rangeGuards
+          , preLoopStmts: ivStartStmts <> subSliceStmts <> stridedInitStmts
           , optBody: rangeOpt.stmts
           }
 
@@ -2753,7 +2966,7 @@ rewriteCountedBody civ resolveRoot isInv hoistedVars localExprs planMap stridedM
                  Nothing -> { stmt: GoAssign resVar rhs, knownJust: Set.empty }
              Nothing -> case analyzeInvariantIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
                Just invIdx -> case Array.find (\p -> fst p == Tuple arrRoot invIdx) invIdxPairs of
-                 Just (Tuple _ invVar) -> { stmt: GoAssign resVar (GoVar invVar), knownJust: Set.empty }
+                 Just (Tuple _ invVar) -> { stmt: GoAssign resVar (GoVar invVar), knownJust: Set.singleton resVar }
                  Nothing -> { stmt: GoAssign resVar rhs, knownJust: Set.empty }
                Nothing -> { stmt: GoAssign resVar rhs, knownJust: Set.empty }
       Nothing -> { stmt: GoAssign resVar rhs, knownJust: Set.empty }

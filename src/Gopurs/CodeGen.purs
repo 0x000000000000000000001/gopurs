@@ -87,6 +87,8 @@ import Gopurs.ClosureCoalesce as ClosureCoalesce
 import Gopurs.ValueArrayLoops as ValueArrayLoops
 import Gopurs.MultiReturn as MultiReturn
 import Gopurs.LinearOrdMapOwned as LinearOrdMapOwned
+import Gopurs.LinearRecordState as LinearRecordState
+import Gopurs.InterpreterArena as InterpreterArena
 import Gopurs.LinearArraySnoc as LinearArraySnoc
 import Gopurs.LinearStringBuilder as LinearStringBuilder
 import Gopurs.ClosedAdtHoist as ClosedAdtHoist
@@ -261,18 +263,21 @@ translatePreparedWithFunctions sourceMetadata prepared =
     allModuleDecls =
       SimdLoops.optimizeDecls modNameStr
         (STArrayLoops.optimizeDecls modNameStr
-          (SliceProducerFusion.optimizeDecls modNameStr
-            (LinearOrdMapOwned.optimizeDecls modNameStr
-              (LinearStringBuilder.optimizeDecls modNameStr
-                (LinearArraySnoc.optimizeDecls modNameStr
-                  (MultiReturn.optimizeDecls modNameStr
-                    (CharCodeLoops.optimizeDecls modNameStr
-                      (ValueArrayLoops.optimizeDecls modNameStr
-                        (ClosureCoalesce.optimizeDecls modNameStr
-                          (SlabLoops.optimizeDecls modNameStr
-                            (ClosedAdtHoist.optimizeDecls modNameStr
-                              (ListProducerFusion.optimizeDecls modNameStr
-                                (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))))))))))))))
+          (OwnedListLoops.versionAsciiLoops
+            (SliceProducerFusion.optimizeDecls modNameStr
+              (InterpreterArena.optimizeDecls modNameStr
+                (LinearRecordState.optimizeDecls modNameStr
+                  (LinearOrdMapOwned.optimizeDecls modNameStr
+                    (LinearStringBuilder.optimizeDecls modNameStr
+                      (LinearArraySnoc.optimizeDecls modNameStr
+                        (MultiReturn.optimizeDecls modNameStr
+                          (CharCodeLoops.optimizeDecls modNameStr
+                            (ValueArrayLoops.optimizeDecls modNameStr
+                            (ClosureCoalesce.optimizeDecls modNameStr
+                              (SlabLoops.optimizeDecls modNameStr
+                                (ClosedAdtHoist.optimizeDecls modNameStr
+                                  (ListProducerFusion.optimizeDecls modNameStr
+                                    (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))))))))
     declarationGroups = map (map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)

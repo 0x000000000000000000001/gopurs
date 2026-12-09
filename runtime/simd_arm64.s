@@ -1543,3 +1543,41 @@ am2d_tail_next:
 am2d_done:
 	MOVD	R3, ret+56(FP)
 	RET
+
+// func fillInt64Asm(ptr *int64, n int, val int64)
+// Broadcast val into V0.D2 and store 8 int64s (64 bytes) per iteration via NEON VST1.P.
+TEXT ·fillInt64Asm(SB), NOSPLIT, $0-24
+	MOVD	ptr+0(FP), R0
+	MOVD	n+8(FP), R1
+	MOVD	val+16(FP), R2
+
+	VDUP	R2, V0.D2
+	VMOV	V0.B16, V1.B16
+	VMOV	V0.B16, V2.B16
+	VMOV	V0.B16, V3.B16
+
+	SUBS	$8, R1, R1
+	BLT	fill64_restore8
+
+fill64_loop8:
+	VST1.P	[V0.D2, V1.D2, V2.D2, V3.D2], 64(R0)
+	SUBS	$8, R1, R1
+	BGE	fill64_loop8
+
+fill64_restore8:
+	ADD	$8, R1, R1
+	CMP	$2, R1
+	BLT	fill64_tail1
+
+fill64_loop2:
+	VST1.P	[V0.D2], 16(R0)
+	SUB	$2, R1, R1
+	CMP	$2, R1
+	BGE	fill64_loop2
+
+fill64_tail1:
+	CBZ	R1, fill64_done
+	MOVD	R2, (R0)
+
+fill64_done:
+	RET

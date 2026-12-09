@@ -951,27 +951,48 @@ isSimpleSpanIdent s =
   in len > 0 && Array.all okChar (CU.toCharArray s)
 
 parseAsciiCuRaw :: String -> Maybe { asciiVar :: String, iVar :: String, sVar :: String, cVar :: String, okVar :: String }
-parseAsciiCuRaw raw = do
-  let t = String.trim raw
-  r1 <- String.stripPrefix (Pattern "if ") t
-  idx1 <- String.indexOf (Pattern " { if uint64(") r1
-  let asciiVar = String.take idx1 r1
-  let r2 = String.drop (idx1 + 13) r1
-  idx2 <- String.indexOf (Pattern ") < uint64(len(") r2
-  let iVar = String.take idx2 r2
-  let r3 = String.drop (idx2 + 15) r2
-  idx3 <- String.indexOf (Pattern ")) { ") r3
-  let sVar = String.take idx3 r3
-  let r4 = String.drop (idx3 + 5) r3
-  idx4 <- String.indexOf (Pattern " = ") r4
-  let cVar = String.take idx4 r4
-  let r5 = String.drop (idx4 + 3) r4
-  r6 <- String.stripPrefix (Pattern (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; ")) r5
-  idx5 <- String.indexOf (Pattern " = true } } else") r6
-  let okVar = String.take idx5 r6
-  if isSimpleSpanIdent asciiVar && isSimpleSpanIdent iVar && isSimpleSpanIdent sVar && isSimpleSpanIdent cVar && isSimpleSpanIdent okVar then
-    Just { asciiVar, iVar, sVar, cVar, okVar }
-  else Nothing
+parseAsciiCuRaw raw =
+  let
+    t = String.trim raw
+    parseGuarded = do
+      r1 <- String.stripPrefix (Pattern "if ") t
+      idx1 <- String.indexOf (Pattern " { if uint64(") r1
+      let asciiVar = String.take idx1 r1
+      let r2 = String.drop (idx1 + 13) r1
+      idx2 <- String.indexOf (Pattern ") < uint64(len(") r2
+      let iVar = String.take idx2 r2
+      let r3 = String.drop (idx2 + 15) r2
+      idx3 <- String.indexOf (Pattern ")) { ") r3
+      let sVar = String.take idx3 r3
+      let r4 = String.drop (idx3 + 5) r3
+      idx4 <- String.indexOf (Pattern " = ") r4
+      let cVar = String.take idx4 r4
+      let r5 = String.drop (idx4 + 3) r4
+      r6 <- String.stripPrefix (Pattern (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; ")) r5
+      idx5 <- String.indexOf (Pattern " = true } } else") r6
+      let okVar = String.take idx5 r6
+      if isSimpleSpanIdent asciiVar && isSimpleSpanIdent iVar && isSimpleSpanIdent sVar && isSimpleSpanIdent cVar && isSimpleSpanIdent okVar then
+        Just { asciiVar, iVar, sVar, cVar, okVar }
+      else Nothing
+    parsePureAscii = do
+      r2 <- String.stripPrefix (Pattern "if uint64(") t
+      idx2 <- String.indexOf (Pattern ") < uint64(len(") r2
+      let iVar = String.take idx2 r2
+      let r3 = String.drop (idx2 + 15) r2
+      idx3 <- String.indexOf (Pattern ")) { ") r3
+      let sVar = String.take idx3 r3
+      let r4 = String.drop (idx3 + 5) r3
+      idx4 <- String.indexOf (Pattern " = ") r4
+      let cVar = String.take idx4 r4
+      let r5 = String.drop (idx4 + 3) r4
+      r6 <- String.stripPrefix (Pattern (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; ")) r5
+      okVar <- String.stripSuffix (Pattern " = true }") r6
+      if isSimpleSpanIdent iVar && isSimpleSpanIdent sVar && isSimpleSpanIdent cVar && isSimpleSpanIdent okVar then
+        Just { asciiVar: "true", iVar, sVar, cVar, okVar }
+      else Nothing
+  in case parseGuarded of
+    Just r -> Just r
+    Nothing -> parsePureAscii
 
 findZeroCopySpanPlan :: String -> Array GoExpr -> Maybe ZeroCopySpanPlan
 findZeroCopySpanPlan sbVar stmts =

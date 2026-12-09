@@ -2,6 +2,7 @@ module Gopurs.ControlExprs
   ( failure
   , branch
   , branchWith
+  , emitStmtBranchRuns
   , booleanAnd
   , booleanOr
   , freeLocals
@@ -16,8 +17,7 @@ import Data.Maybe (Maybe(..), fromMaybe, isNothing)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
-import Data.String.Pattern (Pattern(..))
-import Data.Traversable (traverse)
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
@@ -112,15 +112,13 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
           <> [ GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType) ]
           <> if withGoto then [ rawGo ("goto " <> labelName) ] else []
 
-    buildIfs = foldl
-      ( \acc r ->
-          let
-            goIf = GoIfElse (unboxGoExpr codegenStateRef modNameStr r.cond.expr r.cond.exprType TypeBool) (armStmts true r.body) []
-          in
-            acc <> StmtLeaf (rawGo "{") <> r.cond.stmts <> StmtLeaf goIf <> StmtLeaf (rawGo "}")
-      )
-      StmtEmpty
-      computedBranches.results
+    emitSingleArm r =
+      let
+        goIf = GoIfElse (unboxGoExpr codegenStateRef modNameStr r.cond.expr r.cond.exprType TypeBool) (armStmts true r.body) []
+      in
+        StmtLeaf (rawGo "{") <> r.cond.stmts <> StmtLeaf goIf <> StmtLeaf (rawGo "}")
+
+    buildIfs = emitBranchRuns emitSingleArm armStmts tmpVar labelName computedBranches.nextId computedBranches.results
 
     usedGoto = Array.any (\r -> not (endsWithContinue (flattenStmts r.body.stmts))) computedBranches.results
     endLabelStmt = if usedGoto then StmtLeaf (rawGo (labelName <> ":")) else StmtEmpty
@@ -175,38 +173,12 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
   in
     case complementaryPair of
       Just res -> res
-      Nothing -> case matchAdtSwitch computedBranches.results of
-        Just { scrutinee, arms } ->
-          let
-            caseStmts = foldl
-              (\acc { hash, body } ->
-                let
-                  flat = flattenStmts body.stmts
-                  bodyPart =
-                    if endsWithContinue flat then body.stmts
-                    else body.stmts
-                      <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr body.expr body.exprType expectedGoType))
-                      <> StmtLeaf (rawGo ("goto " <> labelName))
-                in
-                  acc <> StmtLeaf (rawGo ("case " <> hash <> ":")) <> bodyPart
-              )
-              StmtEmpty
-              arms
-            switchBlock =
-              StmtLeaf (rawGo ("if " <> scrutinee <> ".Type == 9 {"))
-                <> StmtLeaf (rawGo ("switch " <> scrutinee <> ".IntVal {"))
-                <> caseStmts
-                <> StmtLeaf (rawGo "} }")
-            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
-            keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
-          in
-            { stmts: declTmp <> keepTmp <> switchBlock <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
-        Nothing ->
-          let
-            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
-            keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
-          in
-            { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+      Nothing ->
+        let
+          allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
+          keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+        in
+          { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
 
 areComplementaryConds :: GoExpr -> GoExpr -> Boolean
 areComplementaryConds c1 c2 = case c1, c2 of
@@ -278,35 +250,212 @@ reuseIdentityCtor condExpr bodyExpr = case unwrapTcoExpr condExpr of
           _ -> false
     _ -> false
 
--- Detect 3+ pure ADT tag checks `(v.Type == 9 && v.IntVal == H)` on the same scrutinee
--- with distinct tag hashes so Go can emit a jump table / binary search switch.
-matchAdtSwitch
-  :: Array { cond :: ExprResult, body :: ExprResult }
-  -> Maybe { scrutinee :: String, arms :: Array { hash :: String, body :: ExprResult } }
-matchAdtSwitch results =
-  if Array.length results < 3 then Nothing
-  else do
-    parsed <- traverse parseArm results
-    first <- Array.head parsed
-    let scrut = first.scrutinee
-    if not (Array.all (\a -> a.scrutinee == scrut) parsed) then Nothing
-    else
-      let hashes = map _.hash parsed
-      in if Array.length (Array.nub hashes) /= Array.length hashes then Nothing
-      else Just { scrutinee: scrut, arms: map (\a -> { hash: a.hash, body: a.body }) parsed }
+-- Detect contiguous runs of 3+ pure ADT tag checks on the same scrutinee (with
+-- distinct tag hashes) — including direct `v`, nested temp-bound `__t_tag_k`
+-- expressions (e.g. `Impure (GetState | PutState | EmitVal)`), and guarded-and
+-- matches (e.g. `Just (Halt | Push | Add | ...)` inside a `Maybe` branch) — so
+-- Go emits a jump table / binary search `switch` instead of a linear `if` chain.
+data SwitchKey
+  = DirectSwitch String
+  | BoundSwitch String String -- typeStr, rhsStr
+  | GuardedDirectSwitch GoExpr String
+  | GuardedBoundSwitch GoExpr String String -- guard, typeStr, rhsStr
+
+derive instance eqSwitchKey :: Eq SwitchKey
+
+type ParsedSwitchArm a =
+  { key :: SwitchKey
+  , isEnum :: Boolean
+  , hash :: String
+  , body :: a
+  }
+
+emitBranchRuns
+  :: ({ cond :: ExprResult, body :: ExprResult } -> StmtTree)
+  -> (Boolean -> ExprResult -> Array GoExpr)
+  -> String
+  -> String
+  -> Int
+  -> Array { cond :: ExprResult, body :: ExprResult }
+  -> StmtTree
+emitBranchRuns emitSingle armStmts _tmpVar _labelName baseId results =
+  foldl (\s e -> s <> e) StmtEmpty
+    (emitGenericBranchRuns emitSingle (\b -> armStmts true b) (\stmts -> foldl (\s e -> s <> StmtLeaf e) StmtEmpty stmts) baseId results)
+
+emitStmtBranchRuns
+  :: ({ cond :: ExprResult, body :: Array GoExpr } -> Array GoExpr)
+  -> Int
+  -> Array { cond :: ExprResult, body :: Array GoExpr }
+  -> Array GoExpr
+emitStmtBranchRuns emitSingle baseId results =
+  Array.concat (emitGenericBranchRuns emitSingle identity identity baseId results)
+
+emitGenericBranchRuns
+  :: forall a out
+   . ({ cond :: ExprResult, body :: a } -> out)
+  -> (a -> Array GoExpr)
+  -> (Array GoExpr -> out)
+  -> Int
+  -> Array { cond :: ExprResult, body :: a }
+  -> Array out
+emitGenericBranchRuns emitSingle toArmStmts wrapSwitch baseId results =
+  go 0 []
   where
-  parseArm { cond, body } = case cond.stmts, cond.expr of
-    StmtEmpty, GoRaw { text } -> do
-      inner <- String.stripPrefix (Pattern "(") text >>= String.stripSuffix (Pattern ")")
-      let parts = String.split (Pattern ".Type == 9 && ") inner
-      case parts of
-        [ varLeft, rhs ] -> do
-          hash <- String.stripPrefix (Pattern (varLeft <> ".IntVal == ")) rhs
-          if not (String.contains (Pattern " ") varLeft) && not (String.contains (Pattern " ") hash) then
-            Just { scrutinee: varLeft, hash, body }
+  total = Array.length results
+
+  go idx acc
+    | idx >= total = acc
+    | otherwise = case Array.index results idx of
+        Nothing -> acc
+        Just arm -> case parseSwitchArm arm of
+          Nothing -> go (idx + 1) (Array.snoc acc (emitSingle arm))
+          Just first ->
+            let
+              run = collectRun (idx + 1) first.key first.isEnum (Set.singleton first.hash) [ { hash: first.hash, body: first.body } ]
+            in
+              if Array.length run.arms >= 3 then
+                go run.nextIdx (Array.snoc acc (wrapSwitch (emitSwitchGroup idx first.key first.isEnum run.arms)))
+              else
+                go (idx + 1) (Array.snoc acc (emitSingle arm))
+
+  collectRun i key isEnum seen acc = case Array.index results i of
+    Just nextArm -> case parseSwitchArm nextArm of
+      Just p | p.key == key && p.isEnum == isEnum && not (Set.member p.hash seen) ->
+        collectRun (i + 1) key isEnum (Set.insert p.hash seen) (Array.snoc acc { hash: p.hash, body: p.body })
+      _ -> { arms: acc, nextIdx: i }
+    Nothing -> { arms: acc, nextIdx: i }
+
+  emitSwitchGroup runIdx key isEnum arms =
+    let
+      caseStmtsArr = Array.concatMap
+        (\{ hash, body } ->
+          Array.cons (rawGo ("case " <> hash <> ":")) (toArmStmts body)
+        )
+        arms
+      swVar = "__t_sw_" <> show baseId <> "_" <> show runIdx
+      mkSwitchStmts scrut =
+        if isEnum then
+          [ rawGo ("switch uint32(" <> scrut <> ") {") ] <> caseStmtsArr <> [ rawGo "}" ]
+        else
+          [ rawGo ("if " <> scrut <> ".Type == 9 {")
+          , rawGo ("switch " <> scrut <> ".IntVal {")
+          ] <> caseStmtsArr <>
+          [ rawGo "} }" ]
+    in
+      case key of
+        DirectSwitch scrut ->
+          mkSwitchStmts scrut
+        BoundSwitch tyStr rhs ->
+          Array.cons (rawGo ("var " <> swVar <> " " <> tyStr <> " = " <> rhs)) (mkSwitchStmts swVar)
+        GuardedDirectSwitch guard scrut ->
+          [ GoIfElse guard (mkSwitchStmts scrut) [] ]
+        GuardedBoundSwitch guard tyStr rhs ->
+          [ GoIfElse guard (Array.cons (rawGo ("var " <> swVar <> " " <> tyStr <> " = " <> rhs)) (mkSwitchStmts swVar)) [] ]
+
+parseSwitchArm :: forall a. { cond :: ExprResult, body :: a } -> Maybe (ParsedSwitchArm a)
+parseSwitchArm { cond, body } =
+  let
+    stmts = flattenStmts cond.stmts
+  in
+    case stmts, cond.expr of
+      -- Case 1: direct tag check on a local variable (`(v.Type == 9 && v.IntVal == H)` or `(uint32(v) == H)`)
+      [], GoRaw { text } -> do
+        parsed <- parseTagTestText text
+        Just { key: DirectSwitch parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
+
+      -- Case 1b: direct guarded `guard && (v.Type == 9 && v.IntVal == H)`
+      [], GoBinOp "&&" guard (GoRaw { text }) | isPureGuardExpr guard -> do
+        parsed <- parseTagTestText text
+        Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
+
+      -- Case 2: bound temp tag check (`var __t_tag_k T = rhs; _ = __t_tag_k` + tag test on `__t_tag_k`)
+      _, GoRaw { text } -> do
+        parsed <- parseTagTestText text
+        bound <- matchTempTagDecl parsed.var stmts
+        Just { key: BoundSwitch bound.tyStr bound.rhs, isEnum: parsed.isEnum, hash: parsed.hash, body }
+
+      -- Case 3: guarded-and via booleanAnd (`var __t_and_k bool = false; if guard { var __t_tag_k T = rhs; _ = __t_tag_k; __t_and_k = <tagTest> }` + `__t_and_k`)
+      [ GoRaw declAnd, GoIfElse guard inner [] ], GoVar andVar
+        | isPureGuardExpr guard
+        , String.trim declAnd.text == ("var " <> andVar <> " bool = false") ->
+            case Array.unsnoc inner of
+              Just { init: innerPrefix, last: GoMutate lhs (GoRaw { text }) } | lhs == andVar -> do
+                parsed <- parseTagTestText text
+                if Array.null innerPrefix then
+                  Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
+                else do
+                  bound <- matchTempTagDecl parsed.var innerPrefix
+                  Just { key: GuardedBoundSwitch guard bound.tyStr bound.rhs, isEnum: parsed.isEnum, hash: parsed.hash, body }
+              _ -> Nothing
+
+      _, _ -> Nothing
+
+parseTagTestText :: String -> Maybe { var :: String, hash :: String, isEnum :: Boolean }
+parseTagTestText text = do
+  inner <- String.stripPrefix (Pattern "(") text >>= String.stripSuffix (Pattern ")")
+  case String.split (Pattern ".Type == 9 && ") inner of
+    [ varLeft, rhs ] -> do
+      hash <- String.stripPrefix (Pattern (varLeft <> ".IntVal == ")) rhs
+      if not (String.contains (Pattern " ") varLeft) && not (String.contains (Pattern " ") hash) then
+        Just { var: varLeft, hash, isEnum: false }
+      else Nothing
+    _ ->
+      case String.stripPrefix (Pattern "uint32(") inner of
+        Just rest -> case String.split (Pattern ") == ") rest of
+          [ varLeft, hash ]
+            | not (String.contains (Pattern " ") varLeft) && not (String.contains (Pattern " ") hash) ->
+                Just { var: varLeft, hash, isEnum: true }
+          _ -> Nothing
+        Nothing -> Nothing
+
+matchTempTagDecl :: String -> Array GoExpr -> Maybe { tyStr :: String, rhs :: String }
+matchTempTagDecl tmpVar stmts = case stmts of
+  [ GoRaw declRaw ] -> parseDecl declRaw.text
+  [ GoRaw declRaw, GoRaw blankRaw ]
+    | String.trim blankRaw.text == ("_ = " <> tmpVar) -> parseDecl declRaw.text
+  _ -> Nothing
+  where
+  parseDecl t = do
+    rest <- String.stripPrefix (Pattern ("var " <> tmpVar <> " ")) (String.trim t)
+    case String.indexOf (Pattern " = ") rest of
+      Just eqIdx ->
+        let
+          tyStr = String.take eqIdx rest
+          rhs = String.drop (eqIdx + 3) rest
+        in
+          if (tyStr == "gopurs_runtime.Value" || tyStr == "uint32") && isPureTagRhs rhs then
+            Just { tyStr, rhs }
           else Nothing
-        _ -> Nothing
-    _, _ -> Nothing
+      Nothing -> Nothing
+
+isPureTagRhs :: String -> Boolean
+isPureTagRhs rhs =
+  let
+    -- Allow `gopurs_runtime.Value` inside generic type parameters like `(*Constructor_Foo[gopurs_runtime.Value])(...)`,
+    -- while rejecting any runtime function call (`gopurs_runtime.Apply(...)`, etc.).
+    withoutValTy = String.replaceAll (Pattern "gopurs_runtime.Value") (Replacement "") rhs
+  in
+    not (String.null rhs)
+      && not (String.contains (Pattern "Call_") rhs)
+      && not (String.contains (Pattern "Get_") rhs)
+      && not (String.contains (Pattern "Exec_") rhs)
+      && not (String.contains (Pattern "func(") rhs)
+      && not (String.contains (Pattern "gopurs_runtime.") withoutValTy)
+
+isPureGuardExpr :: GoExpr -> Boolean
+isPureGuardExpr = case _ of
+  GoVar _ -> true
+  GoSelector e _ -> isPureGuardExpr e
+  GoStructAccess e _ -> isPureGuardExpr e
+  GoRecordAccess e _ -> isPureGuardExpr e
+  GoRecordFieldAccess e _ -> isPureGuardExpr e
+  GoPrefixOp "!" e -> isPureGuardExpr e
+  GoRaw r ->
+    let t = String.trim r.text
+    in not (String.null t)
+      && not (String.contains (Pattern " ") t)
+      && not (String.contains (Pattern "(") t)
+  _ -> false
 
 isConcreteGoType :: GoType -> Boolean
 isConcreteGoType = case _ of

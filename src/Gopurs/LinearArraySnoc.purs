@@ -322,8 +322,18 @@ evalSliceExpr st expr = case extractAtom expr of
           , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ rSlice.expr, elemArg ]
           , owned: true
           }
+    GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ sliceArg, elemArg ] -> do
+      if not (checkPureExpr st elemArg) then Nothing else pure unit
+      rSlice <- evalSliceExpr st sliceArg
+      if not rSlice.owned then Nothing
+      else
+        Just
+          { st: rSlice.st { live = Set.empty, dead = Set.union rSlice.st.dead rSlice.st.live }
+          , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ rSlice.expr, elemArg ]
+          , owned: true
+          }
     other ->
-      if isFreshEmptySlice other then
+      if isFreshOwnedSlice other then
         Just { st: st { live = Set.empty, dead = Set.union st.dead st.live }, expr: other, owned: true }
       else Nothing
 
@@ -464,13 +474,17 @@ verifyAndRewriteSeq slot mbCfg = go 0 []
     | otherwise = case Array.index arr idx of
         Nothing -> Just { st, stmts: out }
         Just stmt ->
-          case extractBranchGroup idx arr of
-            Just { arms, endLabel, nextIdx } -> do
-              rArms <- verifyAndRewriteBranchArms slot mbCfg st arms endLabel
-              go nextIdx (out <> rArms.stmts) rArms.st arr
-            Nothing -> do
-              r <- verifyAndRewriteStmt slot mbCfg st stmt
-              go (idx + 1) (Array.snoc out r.stmt) r.st arr
+          case extractSwitchGroup idx arr of
+            Just sw -> do
+              rSw <- verifyAndRewriteSwitch slot mbCfg st sw
+              go sw.nextIdx (out <> rSw.stmts) rSw.st arr
+            Nothing -> case extractBranchGroup idx arr of
+              Just { arms, endLabel, nextIdx } -> do
+                rArms <- verifyAndRewriteBranchArms slot mbCfg st arms endLabel
+                go nextIdx (out <> rArms.stmts) rArms.st arr
+              Nothing -> do
+                r <- verifyAndRewriteStmt slot mbCfg st stmt
+                go (idx + 1) (Array.snoc out r.stmt) r.st arr
 
 verifyAndRewriteStmt :: Slot -> Maybe LoopCfg -> LinState -> GoExpr -> Maybe { st :: LinState, stmt :: GoExpr }
 verifyAndRewriteStmt slot mbCfg st = case _ of
@@ -677,6 +691,165 @@ verifyAndRewriteBranchArms slot mbCfg st0 arms endLabel = do
     , stmts: results.stmts <> [ rawGo (endLabel <> ":") ]
     }
 
+-- ---- ControlExprs switch group extraction + reconstruction ----
+
+type SwitchArm =
+  { caseLabel :: GoExpr
+  , body :: Array GoExpr
+  , hadGoto :: Boolean
+  }
+
+type SwitchGroup =
+  { scrutinee :: String
+  , headerStmts :: Array GoExpr
+  , closeStmt :: GoExpr
+  , arms :: Array SwitchArm
+  , defBody :: Array GoExpr
+  , mbEndLabel :: Maybe String
+  , nextIdx :: Int
+  }
+
+extractSwitchGroup :: Int -> Array GoExpr -> Maybe SwitchGroup
+extractSwitchGroup startIdx arr = do
+  hdr <- case Array.index arr startIdx, Array.index arr (startIdx + 1) of
+    Just s1@(GoRaw r1), Just s2@(GoRaw r2)
+      | Just rest <- String.stripPrefix (Pattern "if ") r1.text
+      , Just sc <- String.stripSuffix (Pattern ".Type == 9 {") rest
+      , r2.text == "switch " <> sc <> ".IntVal {" ->
+          Just { scrutinee: sc, headerStmts: [ s1, s2 ], closeStmt: rawGo "} }", bodyStart: startIdx + 2, isEnum: false }
+    Just s1@(GoRaw r1), _
+      | Just rest <- String.stripPrefix (Pattern "switch uint32(") r1.text
+      , Just sc <- String.stripSuffix (Pattern ") {") rest ->
+          Just { scrutinee: sc, headerStmts: [ s1 ], closeStmt: rawGo "}", bodyStart: startIdx + 1, isEnum: true }
+    _, _ -> Nothing
+  let
+    isEnumSwitch = hdr.isEnum
+    findClose i vDepth eDepth bDepth = case Array.index arr i of
+      Nothing -> Nothing
+      Just (GoRaw r)
+        | String.contains (Pattern ".Type == 9 {") r.text -> findClose (i + 1) (vDepth + 1) eDepth bDepth
+        | String.indexOf (Pattern "switch uint32(") r.text == Just 0 -> findClose (i + 1) vDepth (eDepth + 1) bDepth
+        | r.text == "{" -> findClose (i + 1) vDepth eDepth (bDepth + 1)
+        | r.text == "} }" ->
+            if not isEnumSwitch && vDepth == 0 && eDepth == 0 && bDepth == 0 then Just i
+            else if vDepth > 0 then findClose (i + 1) (vDepth - 1) eDepth bDepth
+            else Nothing
+        | r.text == "}" ->
+            if bDepth > 0 then findClose (i + 1) vDepth eDepth (bDepth - 1)
+            else if isEnumSwitch && vDepth == 0 && eDepth == 0 then Just i
+            else if eDepth > 0 then findClose (i + 1) vDepth (eDepth - 1) bDepth
+            else Nothing
+      Just _ -> findClose (i + 1) vDepth eDepth bDepth
+  closeIdx <- findClose hdr.bodyStart 0 0 0
+  let
+    switchInner = Array.slice hdr.bodyStart closeIdx arr
+    goSplit i vDepth eDepth bDepth curArm acc
+      | i >= Array.length switchInner =
+          case curArm of
+            Just a -> Just (Array.snoc acc a)
+            Nothing -> Just acc
+      | otherwise = case Array.index switchInner i of
+          Nothing -> Nothing
+          Just stmt@(GoRaw r)
+            | String.contains (Pattern ".Type == 9 {") r.text ->
+                goSplit (i + 1) (vDepth + 1) eDepth bDepth (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+            | String.indexOf (Pattern "switch uint32(") r.text == Just 0 ->
+                goSplit (i + 1) vDepth (eDepth + 1) bDepth (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+            | r.text == "{" ->
+                goSplit (i + 1) vDepth eDepth (bDepth + 1) (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+            | r.text == "} }" ->
+                goSplit (i + 1) (vDepth - 1) eDepth bDepth (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+            | r.text == "}" ->
+                if bDepth > 0 then
+                  goSplit (i + 1) vDepth eDepth (bDepth - 1) (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+                else
+                  goSplit (i + 1) vDepth (eDepth - 1) bDepth (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+            | vDepth == 0 && eDepth == 0 && bDepth == 0
+                && String.indexOf (Pattern "case ") r.text == Just 0
+                && String.stripSuffix (Pattern ":") r.text /= Nothing ->
+                let acc' = case curArm of
+                      Just a -> Array.snoc acc a
+                      Nothing -> acc
+                in goSplit (i + 1) 0 0 0 (Just { caseLabel: stmt, stmts: [] }) acc'
+          Just stmt ->
+            goSplit (i + 1) vDepth eDepth bDepth (map (\a -> a { stmts = Array.snoc a.stmts stmt }) curArm) acc
+  rawArms <- goSplit 0 0 0 0 Nothing []
+  let
+    findGotoLabel a = case Array.last a.stmts of
+      Just (GoRaw r) | Just lbl <- String.stripPrefix (Pattern "goto end_branch_") r.text ->
+        Just ("end_branch_" <> lbl)
+      _ -> Nothing
+    mbEndLabel = Array.findMap findGotoLabel rawArms
+  case mbEndLabel of
+    Just endLabel -> do
+      let
+        findEnd i = case Array.index arr i of
+          Nothing -> Nothing
+          Just (GoRaw r) | r.text == endLabel <> ":" -> Just i
+          Just _ -> findEnd (i + 1)
+      endIdx <- findEnd (closeIdx + 1)
+      let
+        mkArm a = case Array.uncons (Array.reverse a.stmts) of
+          Just { head: GoRaw r, tail } | r.text == "goto " <> endLabel ->
+            { caseLabel: a.caseLabel, body: Array.reverse tail, hadGoto: true }
+          _ ->
+            { caseLabel: a.caseLabel, body: a.stmts, hadGoto: false }
+        arms = map mkArm rawArms
+        defBody = Array.slice (closeIdx + 1) endIdx arr
+      Just
+        { scrutinee: hdr.scrutinee
+        , headerStmts: hdr.headerStmts
+        , closeStmt: hdr.closeStmt
+        , arms
+        , defBody
+        , mbEndLabel: Just endLabel
+        , nextIdx: endIdx + 1
+        }
+    Nothing ->
+      let
+        arms = map (\a -> { caseLabel: a.caseLabel, body: a.stmts, hadGoto: false }) rawArms
+      in Just
+        { scrutinee: hdr.scrutinee
+        , headerStmts: hdr.headerStmts
+        , closeStmt: hdr.closeStmt
+        , arms
+        , defBody: []
+        , mbEndLabel: Nothing
+        , nextIdx: closeIdx + 1
+        }
+
+verifyAndRewriteSwitch :: Slot -> Maybe LoopCfg -> LinState -> SwitchGroup -> Maybe SeqResult
+verifyAndRewriteSwitch slot mbCfg st0 sw = do
+  if not (checkPureExpr st0 (GoVar sw.scrutinee)) then Nothing else pure unit
+  armRes <- Array.foldM
+    (\acc arm -> do
+      r <- verifyAndRewriteSeq slot mbCfg (st0 { snocCount = 0, terminated = false }) arm.body
+      let
+        tailGoto = case arm.hadGoto, sw.mbEndLabel of
+          true, Just lbl -> [ rawGo ("goto " <> lbl) ]
+          _, _ -> []
+      Just
+        { states: Array.snoc acc.states r.st
+        , stmts: acc.stmts <> [ arm.caseLabel ] <> r.stmts <> tailGoto
+        })
+    { states: [], stmts: [] }
+    sw.arms
+  case sw.mbEndLabel of
+    Just endLabel -> do
+      rDef <- verifyAndRewriteSeq slot mbCfg (st0 { snocCount = 0, terminated = false }) sw.defBody
+      joined <- joinStates (Array.snoc armRes.states rDef.st)
+      Just
+        { st: joined { snocCount = st0.snocCount + joined.snocCount }
+        , stmts: sw.headerStmts <> armRes.stmts <> [ sw.closeStmt ] <> rDef.stmts <> [ rawGo (endLabel <> ":") ]
+        }
+    Nothing -> do
+      -- Fallthrough after switch (no endLabel) keeps st0 if not all cases terminate
+      joined <- joinStates (Array.snoc armRes.states (st0 { snocCount = 0 }))
+      Just
+        { st: joined { snocCount = st0.snocCount + joined.snocCount }
+        , stmts: sw.headerStmts <> armRes.stmts <> [ sw.closeStmt ]
+        }
+
 -- ---- Module-level driver ----
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
@@ -684,7 +857,13 @@ optimizeDecls _modNameStr = map rewriteDecl
 
 rewriteDecl :: GoDecl -> GoDecl
 rewriteDecl = case _ of
-  GoFunctionDecl fn -> GoFunctionDecl (fn { body = rewriteExpr fn.body })
+  GoFunctionDecl fn ->
+    let
+      body1 = rewriteExpr fn.body
+      body2 = case body1 of
+        GoBlock ss -> GoBlock (tryPromoteReturnFoldBlock fn.result ss)
+        other -> other
+    in GoFunctionDecl (fn { body = body2 })
   GoCachedValue b -> GoCachedValue (b { expression = rewriteExpr b.expression })
   GoInitDecl sym expr -> GoInitDecl sym (rewriteExpr expr)
   other -> other
@@ -695,8 +874,9 @@ rewriteExpr = go
   go = case _ of
     GoCall (GoFuncLit [] bodyStmts (GoVar resVar) resTy) [] ->
       let
-        promoted = tryPromoteFoldIIFE bodyStmts resVar resTy
-      in GoCall (GoFuncLit [] (rewriteStmtList promoted) (GoVar resVar) resTy) []
+        innerRewritten = rewriteStmtList bodyStmts
+        promoted = tryPromoteFoldIIFE innerRewritten resVar resTy
+      in GoCall (GoFuncLit [] promoted (GoVar resVar) resTy) []
     GoCall fn args -> GoCall (go fn) (map go args)
     GoTypeApply fn tys -> GoTypeApply (go fn) tys
     GoSelector obj f -> GoSelector (go obj) f
@@ -801,8 +981,35 @@ findForWithLoopDecls stmts = do
   if Array.null freshVars then Nothing
   else Just { forIdx, lbl, loopBody, freshVars, mbResVar, mbDoneLabel }
 
--- Promote fresh empty slice accumulators in `FoldlArray` / `FoldrArray` IIFEs
--- (both bare `[]T{}` and record field `{ ..., P_next: []T{} }` like `GraphWordLadderBfs.bfs`).
+-- Recognize freshly owned slice expressions: empty slice literals OR
+-- `FoldlArray`/`FoldrArray` IIFEs whose accumulator starts from a freshly
+-- owned slice and stays strictly linear (never aliased or escaped).
+isFreshOwnedSlice :: GoExpr -> Boolean
+isFreshOwnedSlice expr
+  | isFreshEmptySlice expr = true
+  | otherwise = case expr of
+      GoCall (GoFuncLit [] bodyStmts (GoVar resVar) (TypeNativeArray _)) [] ->
+        case findFoldLoop bodyStmts resVar of
+          Just { initExpr, loopBody }
+            | isFreshOwnedSlice initExpr ->
+                let initSt = { live: Set.singleton (LinVar resVar), dead: Set.empty, snocCount: 0, terminated: false }
+                in case verifyAndRewriteSeq BareSlot Nothing initSt loopBody of
+                  Just r -> not r.st.terminated && Set.member (LinVar resVar) r.st.live
+                  Nothing -> false
+          _ -> false
+      _ -> false
+
+-- Promote fresh owned slice accumulators in unwrapped top-level fold function
+-- bodies (`resVar := init; ... for ... { ... }; return resVar`).
+tryPromoteReturnFoldBlock :: GoType -> Array GoExpr -> Array GoExpr
+tryPromoteReturnFoldBlock resTy stmts = case Array.uncons (Array.reverse stmts) of
+  Just { head: GoReturn (GoVar resVar), tail } ->
+    let bodyStmts = Array.reverse tail
+    in Array.snoc (tryPromoteFoldIIFE bodyStmts resVar resTy) (GoReturn (GoVar resVar))
+  _ -> stmts
+
+-- Promote fresh empty/owned slice accumulators in `FoldlArray` / `FoldrArray` IIFEs
+-- (both bare `[]T{}` / chained fold IIFEs and record fields `{ ..., P_next: []T{} }` like `GraphWordLadderBfs.bfs`).
 tryPromoteFoldIIFE :: Array GoExpr -> String -> GoType -> Array GoExpr
 tryPromoteFoldIIFE bodyStmts resVar resTy =
   case findFoldLoop bodyStmts resVar of
@@ -810,9 +1017,9 @@ tryPromoteFoldIIFE bodyStmts resVar resTy =
     Just { initExpr, loopIdx, hdr, loopBody } ->
       let
         freshSlots = case resTy, initExpr of
-          TypeNativeArray _, e | isFreshEmptySlice e -> [ BareSlot ]
+          TypeNativeArray _, e | isFreshOwnedSlice e -> [ BareSlot ]
           TypeRecord _, GoRecordDict _ props ->
-            Array.mapMaybe (\(Tuple k v) -> if isFreshEmptySlice v then Just (FieldSlot (normField k)) else Nothing) props
+            Array.mapMaybe (\(Tuple k v) -> if isFreshOwnedSlice v then Just (FieldSlot (normField k)) else Nothing) props
           _, _ -> []
         step body slot =
           let

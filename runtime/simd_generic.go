@@ -296,3 +296,17 @@ func ArgMinDistSq2DFloat64(px, py float64, cx, cy []float64, bestC int64, bestD 
 	}
 	return bestC
 }
+
+func FillInt64(dst []int64, val int64) {
+	i := 0
+	for ; i <= len(dst)-4; i += 4 {
+		c := dst[i : i+4]
+		c[0] = val
+		c[1] = val
+		c[2] = val
+		c[3] = val
+	}
+	for ; i < len(dst); i++ {
+		dst[i] = val
+	}
+}

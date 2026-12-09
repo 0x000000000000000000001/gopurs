@@ -206,7 +206,8 @@ writeGoType aliases out ty = case ty of
     let out1 = writeJoined ", " (writeGoType aliases) (emit out "func(") args
     in writeGoType aliases (emit out1 ") ") ret
   TypeResults results ->
-    emit (writeJoined ", " (writeGoType aliases) (emit out "(") results) ")"
+    if Array.null results then out
+    else emit (writeJoined ", " (writeGoType aliases) (emit out "(") results) ")"
   TypeStructValue _ fields ->
     let
       n = Array.length fields
