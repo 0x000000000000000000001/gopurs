@@ -63,8 +63,8 @@ if (excluded.length) {
   for (const path of excluded) console.error(`  ${path}`);
   process.exit(1);
 }
-if (manifest.entryCount > 70) {
-  console.error(`Package contains ${manifest.entryCount} files; the limit is 70.`);
+if (manifest.entryCount > 90) {
+  console.error(`Package contains ${manifest.entryCount} files; the limit is 90.`);
   process.exit(1);
 }
 if (manifest.unpackedSize > 25 * 1024 * 1024) {

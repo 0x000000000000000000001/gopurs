@@ -33,18 +33,18 @@ type StructField struct {
 }
 
 type FFIDecl struct {
-	SchemaVersion int         `json:"schemaVersion"`
-	Name          string      `json:"name"`
-	IsVar         bool        `json:"isVar"`
-	TypeParams    []string    `json:"typeParams"`
-	Args          []*TypeNode `json:"args"`
-	ArgNames      []string    `json:"argNames"`
-	Ret           *TypeNode   `json:"ret"`
-	Results       []*TypeNode `json:"results"`
-	ResultNames   []string    `json:"resultNames"`
-	ValueType     *TypeNode   `json:"valueType,omitempty"`
-	Receiver      *TypeNode   `json:"receiver,omitempty"`
-	Signature     string      `json:"signature,omitempty"`
+	SchemaVersion          int         `json:"schemaVersion"`
+	Name                   string      `json:"name"`
+	IsVar                  bool        `json:"isVar"`
+	TypeParams             []string    `json:"typeParams"`
+	Args                   []*TypeNode `json:"args"`
+	ArgNames               []string    `json:"argNames"`
+	Ret                    *TypeNode   `json:"ret"`
+	Results                []*TypeNode `json:"results"`
+	ResultNames            []string    `json:"resultNames"`
+	ValueType              *TypeNode   `json:"valueType,omitempty"`
+	Receiver               *TypeNode   `json:"receiver,omitempty"`
+	Signature              string      `json:"signature,omitempty"`
 	Line                   int         `json:"line"`
 	Column                 int         `json:"column"`
 	StatelessEffectFactory bool        `json:"statelessEffectFactory,omitempty"`

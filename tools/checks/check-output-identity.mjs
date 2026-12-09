@@ -20,9 +20,9 @@ const MAX_REPORT = 50;
 
 const usage = () => {
   console.error(`Usage:
-  node tools/check-output-identity.mjs snapshot <root> <manifest>
-  node tools/check-output-identity.mjs compare  <root> <manifest>
-  node tools/check-output-identity.mjs diff     <baseline-root> <current-root>
+  node tools/checks/check-output-identity.mjs snapshot <root> <manifest>
+  node tools/checks/check-output-identity.mjs compare  <root> <manifest>
+  node tools/checks/check-output-identity.mjs diff     <baseline-root> <current-root>
 
 Options:
   --ignore <glob>     Skip matching relative paths (repeatable).

@@ -267,7 +267,7 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 ```bash
 git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
 # git checkout <tag-or-commit>                # Optional: pin a specific version
-bash tools/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
+bash tools/build/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
 npm ci                                        # Or build the JS host (bin/gopurs.js)
 ```
 

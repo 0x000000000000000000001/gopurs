@@ -112,10 +112,10 @@ zero Node.js, zero `spago`, zero `corefn.json` on disk**:
 
 ```bash
 # 2-stage fixed-point bootstrap (verifies Stage 1 == Stage 2 generated Go, 0 bytes diff)
-bash tools/bootstrap-selfhosted.sh --install
+bash tools/build/bootstrap-selfhosted.sh --install
 
 # Faster 1-stage rebuild during iteration (also used by `npm run build:native`)
-bash tools/bootstrap-selfhosted.sh --once --install
+bash tools/build/bootstrap-selfhosted.sh --once --install
 ```
 
 `npm run build:native` automatically refreshes embedded runtime sources and
@@ -183,7 +183,7 @@ checksums together with:
 - the JavaScript bundle and FFI parser artifacts;
 - the native compiler for each release-blocking platform, when built.
 
-Use `node tools/bootstrap-checksums.mjs --require-all` for a release that
+Use `node tools/checks/bootstrap-checksums.mjs --require-all` for a release that
 includes the native compiler. The flag fails if `bin/gopurs-native` is missing.
 
 ## Reproducibility and input checks

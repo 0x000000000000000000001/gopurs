@@ -47,7 +47,13 @@ function fixture(t) {
   const run = (locked, names = ["console"]) =>
     spawnSync(
       process.execPath,
-      [new URL("../../setup-libraries.mjs", import.meta.url).pathname, root, destination, locked ? "1" : "0", ...names],
+      [
+        new URL("../../build/setup-libraries.mjs", import.meta.url).pathname,
+        root,
+        destination,
+        locked ? "1" : "0",
+        ...names,
+      ],
       { encoding: "utf8", timeout: 30000 },
     );
   return { root, directory, upstream, destination, git, pinned, run };

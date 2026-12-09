@@ -6,11 +6,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
 const usage = () => {
-  console.error(`Usage: node tools/check-docs.mjs [options] [files...]
+  console.error(`Usage: node tools/checks/check-docs.mjs [options] [files...]
 
 Checks relative links and heading anchors, every package.json "files" entry,
 and that docs/internals/module-map.md has exactly one row per src/**/*.purs module.

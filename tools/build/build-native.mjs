@@ -55,7 +55,7 @@ function publishNativeBinary(binary, destination) {
 async function buildNative({ keepWorkspace, selfHost, fixedPoint, legacy }) {
   const commands = new CommandRunner();
   const existingNative = join(root, "bin/gopurs-native");
-  const selfHostedScript = join(root, "tools/bootstrap-selfhosted.sh");
+  const selfHostedScript = join(root, "tools/build/bootstrap-selfhosted.sh");
   const useAutonomousSelfHost =
     !legacy && !process.env.GOPURS_PURS && existsSync(existingNative) && existsSync(selfHostedScript);
 

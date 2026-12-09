@@ -281,9 +281,7 @@ try {
     const monolithic = existsSync(join(purescriptDir, "Gopurs_Emission.go"));
     if (monolithic) {
       const emissionTest = join(purescriptDir, "emission_native_test.go");
-      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/codegen/emission-native_test.go")), {
-        flag: "wx",
-      });
+      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/codegen/emission-native_test.go")), { flag: "wx" });
       try {
         // Match the bounded functional-probe profile; preserve race detection
         // and the runtime deadline. The release bootstrap remains optimized.

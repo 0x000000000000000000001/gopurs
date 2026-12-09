@@ -381,9 +381,9 @@ func TestWireArtifacts(t *testing.T) {
 	for _, invalidV2 := range []string{
 		"GW2\n",
 		"GW2\n!#U!!extra",
-		"GW2\n#h#0061#U!!",  // non-canonical hex for printable ASCII 'a'
-		"GW2\n#a!#C!!!#!#",  // empty ctor tag
-		"GW2\n!$A#!#!#",     // self-referencing node 0
+		"GW2\n#h#0061#U!!",    // non-canonical hex for printable ASCII 'a'
+		"GW2\n#a!#C!!!#!#",    // empty ctor tag
+		"GW2\n!$A#!#!#",       // self-referencing node 0
 		"GW2\n#a#a#U!R$!!#!#", // duplicate record field
 	} {
 		if validateWire([]byte(invalidV2)) == nil {

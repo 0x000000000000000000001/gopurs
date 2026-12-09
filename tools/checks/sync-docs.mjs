@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = "https://github.com/0x000000000000000000001/gopurs";
-const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
+const defaultRoot = fileURLToPath(new URL("../../", import.meta.url));
 const fence = (language, lines) => "```" + language + "\n" + lines.join("\n") + "\n```";
 
 function metadata(root) {
@@ -138,7 +138,7 @@ function main(args) {
     const arg = args[index];
     if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node tools/sync-docs.mjs [--check | --write] [--root DIR]\nChecks generated installation examples against package.json and bootstrap-sources.json.\nThe default --check is read-only. --write updates only marked blocks; historical prose is preserved.",
+        "Usage: node tools/checks/sync-docs.mjs [--check | --write] [--root DIR]\nChecks generated installation examples against package.json and bootstrap-sources.json.\nThe default --check is read-only. --write updates only marked blocks; historical prose is preserved.",
       );
       return;
     }

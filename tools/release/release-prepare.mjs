@@ -119,7 +119,7 @@ function main() {
   if (!/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(version)) throw new Error(`Unsupported release version: ${version}`);
   if (json("package-lock.json").packages[""].version !== version)
     throw new Error("package.json and package-lock.json release versions differ");
-  command(process.execPath, [join(root, "tools/sync-docs.mjs"), "--check"]);
+  command(process.execPath, [join(root, "tools/checks/sync-docs.mjs"), "--check"]);
   const target = `${platform()}-${{ x64: "amd64", arm64: "arm64" }[arch()] ?? arch()}`;
   if (!["linux-amd64", "linux-arm64", "darwin-arm64"].includes(target))
     throw new Error(`Unsupported release target: ${target}`);

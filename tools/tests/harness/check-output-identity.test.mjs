@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-const script = fileURLToPath(new URL("../../check-output-identity.mjs", import.meta.url));
+const script = fileURLToPath(new URL("../../checks/check-output-identity.mjs", import.meta.url));
 
 const run = (args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 

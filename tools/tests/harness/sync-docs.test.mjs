@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const tool = fileURLToPath(new URL("../../sync-docs.mjs", import.meta.url));
+const tool = fileURLToPath(new URL("../../checks/sync-docs.mjs", import.meta.url));
 const names = {
   "README.md": ["source-version", "install"],
   "docs/quickstart.md": ["source-version", "install", "libraries"],

@@ -18,6 +18,7 @@ test("every managed non-test tool is named in tools/README.md", () => {
     ...scriptsIn("lib"),
     ...scriptsIn("harness"),
     ...scriptsIn("build"),
+    ...scriptsIn("checks"),
     ...scriptsIn("release"),
     ...scriptsIn("ci"),
   ].sort();

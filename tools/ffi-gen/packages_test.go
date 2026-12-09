@@ -836,9 +836,9 @@ func Get_Main_main() int { return Call_BigLib_heavy(Rebox_Main_early(1)) + Call_
 `,
 				},
 				{
-					Owner:  "generated/BigLib",
-					Module: "BigLib",
-					Path:   "BigLib.go",
+					Owner:   "generated/BigLib",
+					Module:  "BigLib",
+					Path:    "BigLib.go",
 					Content: "package purescript\nfunc Rebox_BigLib_early(x int) int { return x }\nfunc Call_BigLib_heavy(x int) int {\n" + bigBody + "return x + Rebox_BigLib_early(1)\n}\n",
 				},
 				{

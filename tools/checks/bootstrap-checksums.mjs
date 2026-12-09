@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const defaultArtifacts = [
   "bin/gopurs.js",
   "bin/gopurs-native",
@@ -23,7 +23,7 @@ const requiredArtifacts = [
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
-  console.log("Usage: node tools/bootstrap-checksums.mjs [--require-all] [FILE...]");
+  console.log("Usage: node tools/checks/bootstrap-checksums.mjs [--require-all] [FILE...]");
   console.log("");
   console.log("Print SHA-256 checksums for the bootstrap artifacts.");
   console.log("With no FILE arguments, existing default artifacts are included.");

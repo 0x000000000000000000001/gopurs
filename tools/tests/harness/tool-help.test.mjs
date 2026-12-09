@@ -9,10 +9,10 @@ const tools = [
   "release/release-quality-report.mjs",
   "release/release-quality.mjs",
   "release/release-smoke.mjs",
-  "bootstrap-checksums.mjs",
-  "check-docs.mjs",
-  "sync-docs.mjs",
-  "check-output-identity.mjs",
+  "checks/bootstrap-checksums.mjs",
+  "checks/check-docs.mjs",
+  "checks/sync-docs.mjs",
+  "checks/check-output-identity.mjs",
 ];
 
 test("manual tools provide a usable --help entry point", () => {

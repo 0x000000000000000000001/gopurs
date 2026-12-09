@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
-const tool = fileURLToPath(new URL("../../check-docs.mjs", import.meta.url));
+const tool = fileURLToPath(new URL("../../checks/check-docs.mjs", import.meta.url));
 
 const fixture = (t) => {
   const root = mkdtempSync(join(tmpdir(), "gopurs-check-docs-"));

@@ -59,7 +59,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `build/build-ffi.mjs` | rebuild the FFI parser WASM |
 | `build/embed-runtime.mjs` | assemble and embed `runtime/*.go` into the Go and JS hosts |
 | `build/prepare-native-output.mjs`, `build/native-workspace.mjs` | prepare a native test workspace |
-| `setup-libraries.mjs` | fetch and pin the sibling Go library checkouts |
+| `build/setup-libraries.mjs` | fetch and pin the sibling Go library checkouts |
 | `library-go-dependencies.mjs` | collect and link Go dependencies declared by pinned libraries |
 | `go-packages.mjs` | package-layout experiments and transport |
 
@@ -99,31 +99,31 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | `release/release-quality-resources.mjs` | fixture batches, waves and Go cache |
 | `release/release-npm-provenance.mjs` | npm provenance generation and verification |
 | `release/release-sbom.mjs` | deterministic SBOM serial numbers |
-| `check-package.mjs`, `bootstrap-checksums.mjs` | package contents and artefact checks |
-| `gen-readme-charts.mjs` | generate README performance SVG charts from `altbak.pub` tables |
+| `checks/check-package.mjs`, `checks/bootstrap-checksums.mjs` | package contents and artefact checks |
+| `checks/gen-readme-charts.mjs` | generate README performance SVG charts from `altbak.pub` tables |
 
 ## Guardrails
 
-`check-docs.mjs` verifies relative links, packaged files and module-map coverage.
-Before building a fresh checkout, use `node tools/check-docs.mjs --source-only`:
+`checks/check-docs.mjs` verifies relative links, packaged files and module-map coverage.
+Before building a fresh checkout, use `node tools/checks/check-docs.mjs --source-only`:
 it defers only the generated `bin/gopurs.js` package check. Links, module coverage
 and all packaged source files remain checked. Run the default command after the
 build to check the complete package surface.
 
-`sync-docs.mjs` generates the marked version and dependency blocks in the user
+`checks/sync-docs.mjs` generates the marked version and dependency blocks in the user
 guides from `package.json` and `bootstrap-sources.json`. `npm run docs:sync`
 updates them; `npm run docs:check` checks them without writing. The `npm version`
 hook updates and stages these documents before npm creates its version commit.
 CI checks the real documentation before choosing its build scope, and release
 packaging rejects stale blocks. Historical results remain outside generation.
 
-`check-output-identity.mjs` compares two output trees, or a tree against a
+`checks/check-output-identity.mjs` compares two output trees, or a tree against a
 manifest, without parsing the generated Go:
 
 ```bash
-node tools/check-output-identity.mjs diff <baseline-output> <current-output>
-node tools/check-output-identity.mjs snapshot <output> <manifest.json>
-node tools/check-output-identity.mjs compare <output> <manifest.json>
+node tools/checks/check-output-identity.mjs diff <baseline-output> <current-output>
+node tools/checks/check-output-identity.mjs snapshot <output> <manifest.json>
+node tools/checks/check-output-identity.mjs compare <output> <manifest.json>
 ```
 
 Use it to check that a rename or move preserves generated files.
