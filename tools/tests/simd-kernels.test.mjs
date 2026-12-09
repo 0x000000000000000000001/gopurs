@@ -406,29 +406,45 @@ func TestWave6NumericSimdKernels(t *testing.T) {
 	if got := ArgMinDistSq2DFloat64(0, 0, cxTie, cyTie, 77, 1e9); got != 4 {
 		t.Fatalf("ArgMinDistSq2DFloat64 tie: got %d, want 4", got)
 	}
+	// Explicitly exercise 8-byte (non-16-byte) aligned float64 sub-slices for SSE2 MOVUPD safety
+	if got := ArgMinDistSq2DFloat64(0, 0, cxTie[1:], cyTie[1:], 77, 1e9); got != 3 {
+		t.Fatalf("ArgMinDistSq2DFloat64 unaligned sub-slice tie: got %d, want 3", got)
+	}
 	cxNaN := []float64{math.NaN(), 5, math.NaN(), 2, math.NaN(), 1, 1}
 	cyNaN := []float64{0, 0, 0, 0, 0, 0, 0}
 	if got := ArgMinDistSq2DFloat64(0, 0, cxNaN, cyNaN, 77, 1e9); got != 5 {
 		t.Fatalf("ArgMinDistSq2DFloat64 NaN elems: got %d, want 5", got)
 	}
+	if got := ArgMinDistSq2DFloat64(0, 0, cxNaN[1:], cyNaN[1:], 77, 1e9); got != 4 {
+		t.Fatalf("ArgMinDistSq2DFloat64 unaligned NaN elems: got %d, want 4", got)
+	}
 
 	// 5. FillInt64: lengths around NEON/SSE2 boundaries, negative & full 64-bit values, sentinel preservation
 	fillVals := []int64{0, -1, 1, 42, math.MinInt64, math.MaxInt64, 0x123456789abcdef}
 	for _, n := range []int{0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 1000} {
-		for _, v := range fillVals {
-			backing := make([]int64, n+4)
-			const sentinel = int64(0x5a5a5a5a5a5a5a5a)
-			for i := range backing {
-				backing[i] = sentinel
-			}
-			dst := backing[2 : 2+n]
-			FillInt64(dst, v)
-			if backing[0] != sentinel || backing[1] != sentinel || backing[2+n] != sentinel || backing[3+n] != sentinel {
-				t.Fatalf("FillInt64 clobbered sentinel at n=%d v=%d", n, v)
-			}
-			for i := 0; i < n; i++ {
-				if dst[i] != v {
-					t.Fatalf("FillInt64 n=%d v=%d at i=%d: got %d", n, v, i, dst[i])
+		for _, off := range []int{1, 2} {
+			for _, v := range fillVals {
+				backing := make([]int64, n+4)
+				const sentinel = int64(0x5a5a5a5a5a5a5a5a)
+				for i := range backing {
+					backing[i] = sentinel
+				}
+				dst := backing[off : off+n]
+				FillInt64(dst, v)
+				for i := 0; i < off; i++ {
+					if backing[i] != sentinel {
+						t.Fatalf("FillInt64 clobbered leading sentinel at n=%d off=%d v=%d", n, off, v)
+					}
+				}
+				for i := off + n; i < len(backing); i++ {
+					if backing[i] != sentinel {
+						t.Fatalf("FillInt64 clobbered trailing sentinel at n=%d off=%d v=%d", n, off, v)
+					}
+				}
+				for i := 0; i < n; i++ {
+					if dst[i] != v {
+						t.Fatalf("FillInt64 n=%d off=%d v=%d at i=%d: got %d", n, off, v, i, dst[i])
+					}
 				}
 			}
 		}

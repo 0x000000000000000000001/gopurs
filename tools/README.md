@@ -39,6 +39,7 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 
 | Script | Purpose |
 | --- | --- |
+| `ci/benchmark-guard.mjs` | run the `altbak.pub` compile-time, code-size, allocation and runtime CI guardrail |
 | `ci/fixture-environment.mjs` | export and import the CI fixture environment |
 | `ci/gates.mjs` | single source for the quick release-quality test list |
 | `ci/policy.mjs` | select the CI scope |

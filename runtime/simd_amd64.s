@@ -1154,14 +1154,18 @@ TEXT ·argMinDistSq2DFloat64Asm(SB), NOSPLIT, $0-64
 	JL	am2d_tail1
 
 am2d_loop4:
+	MOVUPD	0(SI), X10
+	MOVUPD	16(SI), X11
+	MOVUPD	0(DI), X12
+	MOVUPD	16(DI), X13
 	MOVO	X0, X3
 	MOVO	X0, X4
-	SUBPD	0(SI), X3		// dx01 = px - cx[i..i+1]
-	SUBPD	16(SI), X4		// dx23 = px - cx[i+2..i+3]
+	SUBPD	X10, X3			// dx01 = px - cx[i..i+1]
+	SUBPD	X11, X4			// dx23 = px - cx[i+2..i+3]
 	MOVO	X1, X5
 	MOVO	X1, X6
-	SUBPD	0(DI), X5		// dy01 = py - cy[i..i+1]
-	SUBPD	16(DI), X6		// dy23 = py - cy[i+2..i+3]
+	SUBPD	X12, X5			// dy01 = py - cy[i..i+1]
+	SUBPD	X13, X6			// dy23 = py - cy[i+2..i+3]
 	MULPD	X3, X3
 	MULPD	X4, X4
 	MULPD	X5, X5
