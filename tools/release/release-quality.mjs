@@ -278,10 +278,12 @@ try {
   if (full && phase !== "fixtures") {
     const nativeOutput = process.env.GOPURS_NATIVE_OUTPUT;
     const purescriptDir = join(nativeOutput, "purescript");
-    const monolithic = existsSync(join(purescriptDir, "Gopurs_Emission.go"));
+    const monolithic = existsSync(join(purescriptDir, "Gopurs_Codegen_Emission.go"));
     if (monolithic) {
       const emissionTest = join(purescriptDir, "emission_native_test.go");
-      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/codegen/emission-native_test.go")), { flag: "wx" });
+      writeFileSync(emissionTest, readFileSync(join(root, "tools/tests/codegen/emission-native_test.go")), {
+        flag: "wx",
+      });
       try {
         // Match the bounded functional-probe profile; preserve race detection
         // and the runtime deadline. The release bootstrap remains optimized.
@@ -320,9 +322,9 @@ try {
       const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff(?:__\d+)?)\(/);
       const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
       const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_withEmitter(?:__\d+)?)\(/);
-      const payloadType = findSymbol(/\btype (GRec_Gopurs_Emission_\d+) = struct\{\s*P_backendMod\b/);
+      const payloadType = findSymbol(/\btype (GRec_Gopurs_Codegen_Emission_\d+) = struct\{\s*P_backendMod\b/);
       if (!aff || !setEmpty || !forkAff || !createEmit || !withEmit) {
-        throw new Error("Bootstrap split packages are missing required Gopurs.Emission / Effect.Aff symbols");
+        throw new Error("Bootstrap split packages are missing required Gopurs.Codegen.Emission / Effect.Aff symbols");
       }
       const probeDir = mkdtempSync(join(workspaces, "emission-native-probe-"));
       try {
@@ -414,8 +416,8 @@ type AffFn = affpkg.AffFn
 ${wrapEntry}
 func Get_Data_Set_empty() rt.Value { return setpkg.Get_Data_Set_empty() }
 func Get_Effect_Aff_forkAff() rt.Value { ${forkBody} }
-func Get_Gopurs_Emission_createPipelinedEmitter() rt.Value { ${createBody} }
-func Get_Gopurs_Emission_withEmitter() rt.Value { ${withBody} }
+func Get_Gopurs_Codegen_Emission_createPipelinedEmitter() rt.Value { ${createBody} }
+func Get_Gopurs_Codegen_Emission_withEmitter() rt.Value { ${withBody} }
 func runAffSync(aff AffFn, ctx context.Context) (result any, failure error) {
 \tdefer func() {
 \t\tif recovered := recover(); recovered != nil {

@@ -13,12 +13,12 @@ import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import { localId } from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Printer/index.js";
-import { emit } from "../../../output/Gopurs.ArrayRangeFold/index.js";
-import * as ArrayIntrinsics from "../../../output/Gopurs.ArrayIntrinsics/index.js";
-import { annotated } from "../../../output/Gopurs.TypedExprs/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { emit } from "../../../output/Gopurs.Opt.Fusion.ArrayRangeFold/index.js";
+import * as ArrayIntrinsics from "../../../output/Gopurs.Intrinsics.ArrayIntrinsics/index.js";
+import { annotated } from "../../../output/Gopurs.Codegen.TypedExprs/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { goModule, runGo, writeGoFile } from "../../lib/go.mjs";
 

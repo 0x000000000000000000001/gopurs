@@ -10,7 +10,7 @@ import * as Set from "../../../output/Data.Set/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as Mono from "../../../output/PureScript.Backend.Optimizer.Monomorphize/index.js";
-import { buildGlobalAstMap } from "../../../output/Gopurs.Monomorphization/index.js";
+import { buildGlobalAstMap } from "../../../output/Gopurs.Codegen.Monomorphization/index.js";
 
 const ann = (type) => ({ span: C.emptySpan, meta: Nothing.value, sourceUsage: Nothing.value, type: new Just(type) });
 const variable = new C.TypeVar("a"),

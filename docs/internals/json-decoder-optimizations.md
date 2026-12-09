@@ -10,7 +10,7 @@ validation retain their existing semantics.
 
 ## Array/Either traversal
 
-[ArrayTraverse](../../src/Gopurs/ArrayTraverse.purs) recognizes qualified indexed
+[ArrayTraverse](../../src/Gopurs/Intrinsics/ArrayTraverse.purs) recognizes qualified indexed
 traversals with the standard Array and Either dictionaries. It replaces the
 intermediate mapped-result array and repeated reconstruction with one private
 output buffer. Two supplied arguments create a reusable binary worker, three
@@ -30,7 +30,7 @@ itself returns a native result.
 
 ## Immediate applications
 
-[ImmediateApplications](../../src/Gopurs/ImmediateApplications.purs) reduces a
+[ImmediateApplications](../../src/Gopurs/Opt/Effects/ImmediateApplications.purs) reduces a
 known unary lambda application after function/thunk fusion and before ownership
 analysis and tail-call optimization. It can move an application into a `Let`
 or branches only when every result permits eliminating that application.
@@ -53,7 +53,7 @@ Callback effects and divergence stay deferred until invocation.
 
 ## Native Maybe, Either and Tuple results
 
-[TypedExprs](../../src/Gopurs/TypedExprs.purs) can preserve a `TypeStructValue`
+[TypedExprs](../../src/Gopurs/Codegen/TypedExprs.purs) can preserve a `TypeStructValue`
 when the expected representation is boxed but its ADT identity matches the
 recognized native result. An annotation alone then does not force an
 intermediate `Value` wrapper.

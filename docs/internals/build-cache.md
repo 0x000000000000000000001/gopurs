@@ -124,7 +124,7 @@ through their reasons and reuse counters.
 
 | Component | Responsibility |
 | --- | --- |
-| [BuildCache.purs](../../src/Gopurs/BuildCache.purs) | String-based storage and session FFI |
+| [BuildCache.purs](../../src/Gopurs/Cache/BuildCache.purs) | String-based storage and session FFI |
 | [Driver.Cache](../../src/Gopurs/Driver/Cache.purs) | Driver adapter, semantic options and session lifetime |
 | [tools/build-cache](../../tools/build-cache/) | Keys, validation, frozen inputs, locking, objects, packages and publication |
 | [Cache.Modules](../../src/Gopurs/Cache/Modules.purs) | Typed module reuse decisions and canonical restoration |

@@ -12,10 +12,10 @@ import Data.Maybe (Maybe(..), isJust)
 import Data.String as String
 import Data.Tuple (Tuple(..))
 import Gopurs.FfiBridge.TypeSupport (printTypeNode)
-import Gopurs.FfiTypes (StructField, TypeNode(..))
-import Gopurs.GoAst (capitalize)
-import Gopurs.GoTypes (closedRowFields, flattenRow, visibleRecordFields)
-import Gopurs.Printer (quoteGoString)
+import Gopurs.FfiBridge.FfiTypes (StructField, TypeNode(..))
+import Gopurs.Ast.GoAst (capitalize)
+import Gopurs.Ast.GoTypes (closedRowFields, flattenRow, visibleRecordFields)
+import Gopurs.Ast.Printer (quoteGoString)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 type Convert = TypeNode -> ExprType -> String -> String

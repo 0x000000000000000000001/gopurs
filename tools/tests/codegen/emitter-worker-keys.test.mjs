@@ -15,10 +15,10 @@ import { empty as emptySet, singleton as singletonSet, member as memberSet } fro
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
 import * as Cache from "../../../output/Gopurs.Cache.Modules/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import * as Wire from "../../../output/Gopurs.Cache.Wire/index.js";
-import * as G from "../../../output/Gopurs.GoAst/index.js";
-import { SymbolReference, generated } from "../../../output/Gopurs.GoSymbol/index.js";
+import * as G from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { SymbolReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";

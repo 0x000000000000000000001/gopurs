@@ -10,8 +10,8 @@ const output = process.argv[2] ?? fileURLToPath(new URL("../../../output/", impo
 const load = (name) => import(pathToFileURL(resolve(output, name, "index.js")));
 const [Go, A, C, S, T, Maybe, M, Ord, Tuples, Free, Printer, Context] = await Promise.all(
   [
-    "Gopurs.GoAst",
-    "Gopurs.AffineLoops",
+    "Gopurs.Ast.GoAst",
+    "Gopurs.Opt.Loops.AffineLoops",
     "PureScript.Backend.Optimizer.CoreFn",
     "PureScript.Backend.Optimizer.Syntax",
     "PureScript.Backend.Optimizer.Codegen.Tco",
@@ -20,8 +20,8 @@ const [Go, A, C, S, T, Maybe, M, Ord, Tuples, Free, Printer, Context] = await Pr
     "Data.Ord",
     "Data.Tuple",
     "PureScript.Backend.Optimizer.FreeVars",
-    "Gopurs.Printer",
-    "Gopurs.ExprContext",
+    "Gopurs.Ast.Printer",
+    "Gopurs.Codegen.ExprContext",
   ].map(load),
 );
 const { Just, Nothing } = Maybe,

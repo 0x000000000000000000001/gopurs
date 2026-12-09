@@ -34,8 +34,8 @@ import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Tuple (Tuple(..), fst)
 import Effect (Effect, forE)
 import Gopurs.Cache.TypeMemo as TypeMemo
-import Gopurs.GoAst (GoType(..))
-import Gopurs.GoSymbol (GoReference(..))
+import Gopurs.Ast.GoAst (GoType(..))
+import Gopurs.Ast.GoSymbol (GoReference(..))
 import Prim.Row as Row
 import Prim.RowList (class RowToList, Cons, Nil, RowList)
 import PureScript.Backend.Optimizer.Analysis as A

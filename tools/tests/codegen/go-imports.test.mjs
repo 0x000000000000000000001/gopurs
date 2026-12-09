@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { opaqueCode, referencedImports } from "../../../output/Gopurs.GoCode/index.js";
-import { collectImports } from "../../../output/Gopurs.GoImports/index.js";
-import { GoFunctionDecl, GoRaw, GoReturn, TypeFloat64, TypeString } from "../../../output/Gopurs.GoAst/index.js";
-import { printGoFile } from "../../../output/Gopurs.Printer/index.js";
+import { opaqueCode, referencedImports } from "../../../output/Gopurs.Ast.GoCode/index.js";
+import { collectImports } from "../../../output/Gopurs.Ast.GoImports/index.js";
+import { GoFunctionDecl, GoRaw, GoReturn, TypeFloat64, TypeString } from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { printGoFile } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runGo, temporaryDirectory, writeGoFile } from "../../lib/go.mjs";
 
 test("opaque Go imports ignore string, rune, raw-string and comment contents", () => {

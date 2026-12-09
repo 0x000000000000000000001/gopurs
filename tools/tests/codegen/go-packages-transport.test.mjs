@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { packageGoFilesImpl } from "../../../src/Gopurs/FfiSupport.js";
+import { packageGoFilesImpl } from "../../../src/Gopurs/FfiBridge/FfiSupport.js";
 
 // Exercise the production source without rebuilding the compiler or Go helper.
 // A real child process checks the transport, bytes, EOF and error propagation.

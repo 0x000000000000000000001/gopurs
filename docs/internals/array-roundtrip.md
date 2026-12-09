@@ -8,9 +8,9 @@ filtering, fold iteration and callback dispatch retain their normal behavior.
 
 ## Recognition
 
-[GoConversions](../../src/Gopurs/GoConversions.purs) preserves integer-array
+[GoConversions](../../src/Gopurs/Ast/GoConversions.purs) preserves integer-array
 conversions as `GoUnboxIntArray` and `GoBoxIntArray` until printing.
-[ArrayIntrinsics](../../src/Gopurs/ArrayIntrinsics.purs) marks its own two-argument
+[ArrayIntrinsics](../../src/Gopurs/Intrinsics/ArrayIntrinsics.purs) marks its own two-argument
 `Data.Array.filterImpl` result with `GoFreshFilterArray` only when it creates a
 fresh `[]Value` through `make` and `append`. The marker itself prints transparently.
 

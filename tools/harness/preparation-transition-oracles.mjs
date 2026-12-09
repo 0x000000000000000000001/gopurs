@@ -8,9 +8,9 @@ import { unfoldableArray } from "../../output/Data.Unfoldable/index.js";
 import * as Aff from "../../output/Effect.Aff/index.js";
 import { coreFnModulesFromOutput } from "../../output/PureScript.Backend.Optimizer.App/index.js";
 import { transitiveCollect } from "../../output/PureScript.Backend.Optimizer.Monomorphize/index.js";
-import { addClassDataDeclarations } from "../../output/Gopurs.ClassMetadata/index.js";
-import { buildGlobalTypes } from "../../output/Gopurs.GlobalTypes/index.js";
-import { monomorphizeModulesWith } from "../../output/Gopurs.Monomorphization/index.js";
+import { addClassDataDeclarations } from "../../output/Gopurs.Metadata.ClassMetadata/index.js";
+import { buildGlobalTypes } from "../../output/Gopurs.Metadata.GlobalTypes/index.js";
+import { monomorphizeModulesWith } from "../../output/Gopurs.Codegen.Monomorphization/index.js";
 
 const entries = (map) => Map.toUnfoldable(unfoldableArray)(map).map((pair) => [pair.value0, pair.value1]);
 const list = (values) => values.reduceRight((tail, value) => new Cons(value, tail), Nil.value);

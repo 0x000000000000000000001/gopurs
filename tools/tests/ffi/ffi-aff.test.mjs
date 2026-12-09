@@ -7,7 +7,7 @@ import test from "node:test";
 import { Just } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { ffiProblems, generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 

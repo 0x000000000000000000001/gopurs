@@ -13,7 +13,7 @@ import Data.String as String
 import Gopurs.FfiBridge.Structured as Structured
 import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType)
 import Gopurs.FfiBridge.Values as Values
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 type Contract = { kind :: String, args :: Array ExprType, result :: ExprType }

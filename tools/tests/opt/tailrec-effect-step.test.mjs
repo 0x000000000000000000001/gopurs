@@ -13,8 +13,8 @@ import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semant
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
-import { recognize } from "../../../output/Gopurs.TailRecEffectStep/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
+import { recognize } from "../../../output/Gopurs.Opt.Effects.TailRecEffectStep/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 

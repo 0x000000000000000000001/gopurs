@@ -19,7 +19,7 @@ next round. When contributions overlap, the first payload keeps priority and
 caller sets are combined. Parallel execution therefore preserves both the
 merge rules and the condition for stopping collection.
 
-[`Gopurs.Preparation`](../../src/Gopurs/Preparation.purs) uses a bounded worker pool.
+[`Gopurs.Driver.Preparation`](../../src/Gopurs/Driver/Preparation.purs) uses a bounded worker pool.
 Workers claim small contiguous slices from a per-run counter; results are sorted
 by their starting index before publication. `runPreparationJobs` defers pure
 jobs inside Aff, with slices of at most 16 jobs. `mapPreparationJobs` schedules

@@ -10,7 +10,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Effect (Effect)
 import Effect.Exception (throw)
-import Gopurs.Emission (EmissionOptions)
+import Gopurs.Codegen.Emission (EmissionOptions)
 import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Host.Metrics as Metrics
 import Node.Process as Process

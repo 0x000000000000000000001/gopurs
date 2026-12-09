@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { optimize } from "../../../output/Gopurs.RecordReadGroups/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { optimize } from "../../../output/Gopurs.Opt.Records.RecordReadGroups/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { goModule, runGo, writeGoFile } from "../../lib/go.mjs";
 

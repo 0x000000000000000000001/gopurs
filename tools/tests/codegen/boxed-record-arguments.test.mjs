@@ -9,7 +9,7 @@ import { empty as emptyMap } from "../../../output/Data.Map/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";

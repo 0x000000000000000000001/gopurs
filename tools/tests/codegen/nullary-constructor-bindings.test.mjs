@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { collectImports } from "../../../output/Gopurs.GoImports/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { collectImports } from "../../../output/Gopurs.Ast.GoImports/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 const symbol = (name) => ({ owner: "generated/Probe", name });
 
 test("nullary constructor values infer their type in local bindings, including generic imports", (t) => {

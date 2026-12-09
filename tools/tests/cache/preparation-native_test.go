@@ -21,7 +21,7 @@ type preparationNativeResult struct {
 }
 
 func preparationNativeAff(jobs int64, thunks []rt.Value) rt.Value {
-	return rt.Apply2(Get_Gopurs_Preparation_runPreparationJobs(), rt.Int(jobs), rt.Array(thunks))
+	return rt.Apply2(Get_Gopurs_Driver_Preparation_runPreparationJobs(), rt.Int(jobs), rt.Array(thunks))
 }
 
 func preparationNativeStart(aff rt.Value) <-chan preparationNativeResult {

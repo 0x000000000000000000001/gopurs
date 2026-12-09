@@ -3,12 +3,12 @@ import test from "node:test";
 import * as DataMap from "../../../output/Data.Map.Internal/index.js";
 import * as DataSet from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated, SymbolReference } from "../../../output/Gopurs.GoSymbol/index.js";
-import * as OwnedListLoops from "../../../output/Gopurs.OwnedListLoops/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import * as STArrayLoops from "../../../output/Gopurs.STArrayLoops/index.js";
-import * as SlabLoops from "../../../output/Gopurs.SlabLoops/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated, SymbolReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import * as OwnedListLoops from "../../../output/Gopurs.Opt.Linear.OwnedListLoops/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as STArrayLoops from "../../../output/Gopurs.Opt.Linear.STArrayLoops/index.js";
+import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
 
 const rt = (m) => new Go.GoSelector(new Go.GoVar("gopurs_runtime"), m);
 const printAll = (decls) => decls.map(printGoDecl).join("\n");

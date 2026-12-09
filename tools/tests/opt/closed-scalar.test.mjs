@@ -8,7 +8,7 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
-import { optimize } from "../../../output/Gopurs.ClosedScalar/index.js";
+import { optimize } from "../../../output/Gopurs.Opt.Loops.ClosedScalar/index.js";
 
 const expr = (syntax) => new NeutralExpr(syntax);
 const typed = (type, value) => expr(new S.Typed(type, value));

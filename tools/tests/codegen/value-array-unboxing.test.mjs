@@ -6,9 +6,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { unboxGoExpr } from "../../../output/Gopurs.GoConversions/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { unboxGoExpr } from "../../../output/Gopurs.Ast.GoConversions/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 
 test("Value arrays reuse immutable storage while other element representations are converted", (t) => {

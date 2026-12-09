@@ -11,13 +11,13 @@ import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as Aff from "../../../output/Effect.Aff/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as PBO from "../../../output/PureScript.Backend.Optimizer.Monomorphize/index.js";
-import { buildGlobalTypes } from "../../../output/Gopurs.GlobalTypes/index.js";
+import { buildGlobalTypes } from "../../../output/Gopurs.Metadata.GlobalTypes/index.js";
 import {
   monomorphizeModules,
   monomorphizeModulesWith,
   monomorphizeModulesWithDispatch,
-} from "../../../output/Gopurs.Monomorphization/index.js";
-import { runPreparationJobs } from "../../../output/Gopurs.Preparation/index.js";
+} from "../../../output/Gopurs.Codegen.Monomorphization/index.js";
+import { runPreparationJobs } from "../../../output/Gopurs.Driver.Preparation/index.js";
 
 const mapOf = (entries) => entries.reduce((map, [key, value]) => Map.insert(ordString)(key)(value)(map), Map.empty);
 const keys = (map) => Map.toUnfoldable(unfoldableArray)(map).map((pair) => pair.value0);

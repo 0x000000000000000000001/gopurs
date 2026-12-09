@@ -12,8 +12,8 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
-import { cacheClosedDictionaries } from "../../../output/Gopurs.ClosedDictionaries/index.js";
-import { translate } from "../../../output/Gopurs.CodeGen/index.js";
+import { cacheClosedDictionaries } from "../../../output/Gopurs.Opt.Calls.ClosedDictionaries/index.js";
+import { translate } from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 

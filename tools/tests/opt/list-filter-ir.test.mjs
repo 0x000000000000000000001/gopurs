@@ -10,12 +10,12 @@ import * as Ref from "../../../output/Effect.Ref/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated, SymbolReference } from "../../../output/Gopurs.GoSymbol/index.js";
-import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
-import { application } from "../../../output/Gopurs.CallExprs/index.js";
-import { worker, workerWith, workerArguments } from "../../../output/Gopurs.ListFilter/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated, SymbolReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { application } from "../../../output/Gopurs.Codegen.CallExprs/index.js";
+import { worker, workerWith, workerArguments } from "../../../output/Gopurs.Opt.Fusion.ListFilter/index.js";
 
 const map = (entries) => entries.reduce((result, [key, value]) => insert(ordString)(key)(value)(result), emptyMap);
 const expr = (syntax) => new TcoExpr(null, syntax);

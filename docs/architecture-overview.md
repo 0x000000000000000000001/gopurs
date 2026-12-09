@@ -35,7 +35,7 @@ The compiler is written in PureScript (including its embedded `mu` frontend and
 PBO optimizer) and can run on two hosts:
 
 - **Standalone native Go binary (`gopurs` / `bin/gopurs-native`):** self-hosted
-  Go executable — the primary autonomous distribution (zero Node.js, zero
+  Go executable, the primary autonomous distribution (zero Node.js, zero
   `purs` fork, zero wrapper script).
 - **`bin/gopurs.js`:** optional JavaScript/Node bundle shipped on npm and Nix.
 

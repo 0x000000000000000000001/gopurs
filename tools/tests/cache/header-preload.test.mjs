@@ -19,7 +19,7 @@ import * as Sem from "../../../output/PureScript.Backend.Optimizer.Semantics/ind
 import * as Wire from "../../../output/Gopurs.Cache.Wire/index.js";
 import * as Header from "../../../output/Gopurs.Cache.HeaderPreload/index.js";
 import * as Cache from "../../../output/Gopurs.Cache.Modules/index.js";
-import { mapPreparationJobs } from "../../../output/Gopurs.Preparation/index.js";
+import { mapPreparationJobs } from "../../../output/Gopurs.Driver.Preparation/index.js";
 
 const run = (action) =>
   new Promise((resolve, reject) =>

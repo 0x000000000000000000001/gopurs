@@ -6,10 +6,10 @@ import { ordString } from "../../../output/Data.Ord/index.js";
 import { empty as emptySet, toUnfoldable } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
-import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.AdtMetadata/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { collectSharedRecordShapes, isSharedRecord } from "../../../output/Gopurs.SharedRecordLayout/index.js";
+import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import { collectSharedRecordShapes, isSharedRecord } from "../../../output/Gopurs.Metadata.SharedRecordLayout/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 
 const variable = (name) => new C.TypeVar(name);

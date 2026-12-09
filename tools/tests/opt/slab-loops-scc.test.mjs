@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated, SymbolReference } from "../../../output/Gopurs.GoSymbol/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import * as SlabLoops from "../../../output/Gopurs.SlabLoops/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated, SymbolReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
 
 function runGoProgram(t, mainSource) {
   const dir = mkdtempSync(join(tmpdir(), "gopurs-slab-scc-"));

@@ -9,10 +9,10 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated } from "../../../output/Gopurs.GoSymbol/index.js";
-import { plan } from "../../../output/Gopurs.Int32Recursion/index.js";
-import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { plan } from "../../../output/Gopurs.Opt.Loops.Int32Recursion/index.js";
+import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 
 const expr = (syntax) => new TcoExpr({}, syntax);
 const lit = (n) => expr(new S.Lit(new C.LitInt(n)));

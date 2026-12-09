@@ -9,7 +9,7 @@ import { Nothing } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
-import { extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const ordPath = fileURLToPath(new URL("../../../../gopurs-prelude/src/Data/Ord.go", import.meta.url));

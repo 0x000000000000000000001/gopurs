@@ -19,7 +19,7 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.Tuple (Tuple(..))
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 import PureScript.Backend.Optimizer.TypeSubstitution (substitute)
 

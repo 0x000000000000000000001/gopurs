@@ -5,7 +5,7 @@ import { map } from "../../output/Data.Functor/index.js";
 import { functorMap } from "../../output/Data.Map.Internal/index.js";
 import { Nothing } from "../../output/Data.Maybe/index.js";
 import { empty as emptySet } from "../../output/Data.Set/index.js";
-import { buildReboxFieldIndex } from "../../output/Gopurs.ReboxMetadata/index.js";
+import { buildReboxFieldIndex } from "../../output/Gopurs.Metadata.ReboxMetadata/index.js";
 
 export const withGlobalTypes = (metadata) => ({
   ...metadata,

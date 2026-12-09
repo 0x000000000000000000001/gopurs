@@ -18,7 +18,7 @@ import * as Ord from "../../../output/Data.Ord/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as B from "../../../output/PureScript.Backend.Optimizer.Builder/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import { monadEffectEffect } from "../../../output/Effect.Class/index.js";
 import * as Cache from "../../../output/Gopurs.Cache.Modules/index.js";
 

@@ -13,7 +13,7 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { NeutralExpr as E } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
-import { borrowReadOnlyObjects } from "../../../output/Gopurs.BorrowedObjects/index.js";
+import { borrowReadOnlyObjects } from "../../../output/Gopurs.Opt.Linear.BorrowedObjects/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
 const q = (m, n) => new C.Qualified(m === null ? Nothing.value : new Just(m), n);

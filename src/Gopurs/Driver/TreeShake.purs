@@ -26,7 +26,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff)
 import Gopurs.Cache.Wire as Wire
-import Gopurs.GoAst (sanitizeName)
+import Gopurs.Ast.GoAst (sanitizeName)
 import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), Guard(..), Literal(..), Module(..), Prop(..), Qualified(..), ReExport(..))
 
 type DeclKey = Tuple String String

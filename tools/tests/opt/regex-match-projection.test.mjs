@@ -8,8 +8,13 @@ import { fromMap } from "../../../output/Gopurs.Cache.LookupTable/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
-import { rewrite, optimize, helperName, helperType } from "../../../output/Gopurs.RegexMatchProjection/index.js";
-import { buildGlobalTypes } from "../../../output/Gopurs.GlobalTypes/index.js";
+import {
+  rewrite,
+  optimize,
+  helperName,
+  helperType,
+} from "../../../output/Gopurs.Intrinsics.RegexMatchProjection/index.js";
+import { buildGlobalTypes } from "../../../output/Gopurs.Metadata.GlobalTypes/index.js";
 
 const expr = (syntax) => new NeutralExpr(syntax);
 const global = (owner, name) =>

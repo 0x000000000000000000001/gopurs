@@ -13,12 +13,12 @@ import {
   emitContributionReverse,
   emitContributionReverse32,
   inlineInt32Expr,
-} from "../../../output/Gopurs.IndexedAddLanes/index.js";
+} from "../../../output/Gopurs.Opt.Loops.IndexedAddLanes/index.js";
 import { empty as emptyMap, insert as insertMap } from "../../../output/Data.Map/index.js";
 import { ordInt } from "../../../output/Data.Ord/index.js";
 import { Nothing } from "../../../output/Data.Maybe/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
-import * as G from "../../../output/Gopurs.GoAst/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as G from "../../../output/Gopurs.Ast.GoAst/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";

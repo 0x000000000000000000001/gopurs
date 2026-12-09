@@ -6,13 +6,16 @@ import { empty as emptySet, toUnfoldable } from "../../../output/Data.Set/index.
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.AdtMetadata/index.js";
-import * as ConstructorLayout from "../../../output/Gopurs.ConstructorLayout/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.ConstructorMetadata/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { coerceGoExpr, unboxGoExpr } from "../../../output/Gopurs.GoConversions/index.js";
-import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
+import * as ConstructorLayout from "../../../output/Gopurs.Metadata.ConstructorLayout/index.js";
+import {
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { coerceGoExpr, unboxGoExpr } from "../../../output/Gopurs.Ast.GoConversions/index.js";
+import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { hashString } from "../../../output/PureScript.Backend.Optimizer.FfiSupport/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";

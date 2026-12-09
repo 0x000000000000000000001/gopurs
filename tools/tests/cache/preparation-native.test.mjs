@@ -16,7 +16,7 @@ test(
   (t) => {
     const output = resolve(nativeOutput);
     const purescriptDir = join(output, "purescript");
-    const monolithic = existsSync(join(purescriptDir, "Gopurs_Preparation.go"));
+    const monolithic = existsSync(join(purescriptDir, "Gopurs_Driver_Preparation.go"));
     const directory = mkdtempSync(join(tmpdir(), "gopurs-preparation-native-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const executable = join(directory, "preparation.test");
@@ -39,9 +39,9 @@ test(
         }
         return null;
       };
-      const prepPkg = findPkg(/\bfunc Get_Gopurs_Preparation_runPreparationJobs\(/);
+      const prepPkg = findPkg(/\bfunc Get_Gopurs_Driver_Preparation_runPreparationJobs\(/);
       const affPkg = findPkg(/\btype AffFn\s*=/);
-      assert.ok(prepPkg, "bootstrap must include Gopurs.Preparation");
+      assert.ok(prepPkg, "bootstrap must include Gopurs.Driver.Preparation");
       assert.ok(affPkg, "bootstrap must include Effect.Aff");
       const upstreamMod = existsSync(join(output, "go.mod")) ? readFileSync(join(output, "go.mod"), "utf8") : "";
       const extraRequires = upstreamMod
@@ -71,7 +71,7 @@ import (
 \trt "gopurs/output/gopurs_runtime"
 )
 type AffFn = affpkg.AffFn
-func Get_Gopurs_Preparation_runPreparationJobs() rt.Value { return preppkg.Get_Gopurs_Preparation_runPreparationJobs() }
+func Get_Gopurs_Driver_Preparation_runPreparationJobs() rt.Value { return preppkg.Get_Gopurs_Driver_Preparation_runPreparationJobs() }
 func runAffSync(aff AffFn, ctx context.Context) (result any, failure error) {
 \tdefer func() {
 \t\tif recovered := recover(); recovered != nil {

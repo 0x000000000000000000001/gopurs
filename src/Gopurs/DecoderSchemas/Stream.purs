@@ -17,12 +17,12 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.CodegenState (CodegenMetadata)
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.DecoderSchemas.Types (Program(..), Schema(..), complete)
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName)
-import Gopurs.GoSymbol as Symbol
-import Gopurs.GoTypes (exprTypeToGoType)
-import Gopurs.Printer (printGoExpr)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName)
+import Gopurs.Ast.GoSymbol as Symbol
+import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))

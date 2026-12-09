@@ -10,8 +10,8 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { ffiFunctionInfos, ffiValueWorkers, generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
@@ -31,7 +31,7 @@ const foreigns = [
 ].map(([name, type]) => new Tuple(name, new Just(type)));
 
 test("pointer FFI keeps direct workers, native scalar results and existing handle envelopes", (t) => {
-  const path = join(root, "src/Gopurs/Printer/Builder.go");
+  const path = join(root, "src/Gopurs/Ast/Printer/Builder.go");
   const source =
     readFileSync(path, "utf8") +
     `

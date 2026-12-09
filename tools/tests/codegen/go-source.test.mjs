@@ -7,20 +7,20 @@ import { join } from "node:path";
 import test from "node:test";
 import * as Map from "../../../output/Data.Map/index.js";
 import { Left, Right } from "../../../output/Data.Either/index.js";
-import * as Symbols from "../../../output/Gopurs.GoSymbol/index.js";
-import { bindSources, packageSources } from "../../../output/Gopurs.GoSource/index.js";
+import * as Symbols from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { bindSources, packageSources } from "../../../output/Gopurs.Ast.GoSource/index.js";
 import {
   bindGoSourceImpl,
   packageGoSourceImpl,
   packageGoFilesImpl,
   shareRecordShapesImpl,
   optimizeGeneratedSourceImpl,
-} from "../../../output/Gopurs.FfiSupport/index.js";
+} from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 import { resolveGoPackagesHelper } from "../../go-packages.mjs";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { printBoundGoCode } from "../../../output/Gopurs.Printer/index.js";
-import { boundImports } from "../../../output/Gopurs.GoImports/index.js";
+import { printBoundGoCode } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { boundImports } from "../../../output/Gopurs.Ast.GoImports/index.js";
 
 const provider = `package purescript
 type Box[T any] struct { Key T }

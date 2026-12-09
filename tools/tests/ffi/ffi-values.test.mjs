@@ -7,7 +7,7 @@ import test from "node:test";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 const foreign = new C.ADT("Foreign.Foreign", ["Foreign", "Foreign"], []);

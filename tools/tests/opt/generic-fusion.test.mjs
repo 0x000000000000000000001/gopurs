@@ -4,7 +4,7 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
-import { optimize } from "../../../output/Gopurs.GenericFusion/index.js";
+import { optimize } from "../../../output/Gopurs.Opt.Fusion.GenericFusion/index.js";
 
 const ne = (syn) => syn;
 const typed = (ty, inner) => ne(new S.Typed(ty, inner));

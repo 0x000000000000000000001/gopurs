@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { SymbolReference, generated } from "../../../output/Gopurs.GoSymbol/index.js";
-import * as InterpreterArena from "../../../output/Gopurs.InterpreterArena/index.js";
-import * as LinearArraySnoc from "../../../output/Gopurs.LinearArraySnoc/index.js";
-import * as LinearOrdMapOwned from "../../../output/Gopurs.LinearOrdMapOwned/index.js";
-import * as LinearRecordState from "../../../output/Gopurs.LinearRecordState/index.js";
-import * as OwnedListLoops from "../../../output/Gopurs.OwnedListLoops/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import * as SlabLoops from "../../../output/Gopurs.SlabLoops/index.js";
-import * as SliceProducerFusion from "../../../output/Gopurs.SliceProducerFusion/index.js";
-import * as STArrayLoops from "../../../output/Gopurs.STArrayLoops/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { SymbolReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import * as InterpreterArena from "../../../output/Gopurs.Opt.Linear.InterpreterArena/index.js";
+import * as LinearArraySnoc from "../../../output/Gopurs.Opt.Linear.LinearArraySnoc/index.js";
+import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
+import * as LinearRecordState from "../../../output/Gopurs.Opt.Linear.LinearRecordState/index.js";
+import * as OwnedListLoops from "../../../output/Gopurs.Opt.Linear.OwnedListLoops/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
+import * as SliceProducerFusion from "../../../output/Gopurs.Opt.Fusion.SliceProducerFusion/index.js";
+import * as STArrayLoops from "../../../output/Gopurs.Opt.Linear.STArrayLoops/index.js";
 
 const rt = (m) => new Go.GoSelector(new Go.GoVar("gopurs_runtime"), m);
 const printAll = (decls) => decls.map(printGoDecl).join("\n");

@@ -14,11 +14,11 @@ import { NeutralExpr as E } from "../../../output/PureScript.Backend.Optimizer.S
 import * as T from "../../../output/Gopurs.DecoderSchemas.Types/index.js";
 import { supported } from "../../../output/Gopurs.DecoderSchemas.Stream/index.js";
 import { specializeDecoderSchemas } from "../../../output/Gopurs.DecoderSchemas/index.js";
-import * as G from "../../../output/Gopurs.GoAst/index.js";
-import { collectImports } from "../../../output/Gopurs.GoImports/index.js";
-import { instantiateGenericGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import { translate } from "../../../output/Gopurs.CodeGen/index.js";
+import * as G from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { collectImports } from "../../../output/Gopurs.Ast.GoImports/index.js";
+import { instantiateGenericGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { translate } from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import * as Set from "../../../output/Data.Set/index.js";
 import { withGlobalTypes, withReboxFields } from "../../harness/codegen-metadata.mjs";
 import { writeCanonicalRuntime } from "../../lib/runtime-source.mjs";

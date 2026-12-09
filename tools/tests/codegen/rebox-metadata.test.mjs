@@ -4,8 +4,8 @@ import { empty, insert, lookup, toUnfoldable } from "../../../output/Data.Map/in
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
-import { sanitizeName } from "../../../output/Gopurs.GoAst/index.js";
-import { buildReboxFieldIndex } from "../../../output/Gopurs.ReboxMetadata/index.js";
+import { sanitizeName } from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { buildReboxFieldIndex } from "../../../output/Gopurs.Metadata.ReboxMetadata/index.js";
 import * as Core from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 

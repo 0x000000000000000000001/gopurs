@@ -15,8 +15,8 @@ import Gopurs.FfiBridge.Signatures (NativeCandidate, workerReturnsNative)
 import Gopurs.FfiBridge.Structured as Structured
 import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, instantiateDeclaration, isPointerNode, printTypeNode, tastForArity)
 import Gopurs.FfiBridge.Values as Values
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
-import Gopurs.GoTypes (printExprType)
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.Ast.GoTypes (printExprType)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType)
 
 wrapper :: Array DataDecl -> FfiDecl -> Maybe ExprType -> String

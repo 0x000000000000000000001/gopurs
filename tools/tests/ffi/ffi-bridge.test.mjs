@@ -14,8 +14,8 @@ import {
   generateFfiBridge,
   missingImplementations,
 } from "../../../output/Gopurs.FfiBridge/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 

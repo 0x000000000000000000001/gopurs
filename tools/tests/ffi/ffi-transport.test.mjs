@@ -11,12 +11,12 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 async function runTransport(t, body, failingRunner = false) {
   const directory = mkdtempSync(join(tmpdir(), "gopurs-ffi-transport-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const support = join(directory, "src/Gopurs");
+  const support = join(directory, "src/Gopurs/FfiBridge");
   const temporary = join(directory, "temporary");
   mkdirSync(support, { recursive: true });
   mkdirSync(temporary);
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
-  copyFileSync(join(root, "src/Gopurs/FfiSupport.js"), join(support, "FfiSupport.js"));
+  copyFileSync(join(root, "src/Gopurs/FfiBridge/FfiSupport.js"), join(support, "FfiSupport.js"));
   if (failingRunner) {
     mkdirSync(join(directory, "tools"));
     writeFileSync(
@@ -32,7 +32,7 @@ async function runTransport(t, body, failingRunner = false) {
         import assert from 'node:assert/strict';
         import { readdirSync } from 'node:fs';
         import { tmpdir } from 'node:os';
-        import * as api from './src/Gopurs/FfiSupport.js';
+        import * as api from './src/Gopurs/FfiBridge/FfiSupport.js';
         ${body}
         assert.deepEqual(readdirSync(tmpdir()), [], 'temporary request/response files leaked');
         process.stdout.write('ok');

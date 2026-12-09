@@ -6,7 +6,7 @@ trees are exclusively owned and do not share nodes. It then creates consuming
 workers: generated functions allowed to reuse those nodes. Ordinary functions
 retain persistent semantics, so previously retained versions stay unchanged.
 
-[`Gopurs.Ownership`](../../src/Gopurs/Ownership.purs) establishes this proof on the
+[`Gopurs.Opt.Linear.Ownership`](../../src/Gopurs/Opt/Linear/Ownership.purs) establishes this proof on the
 transformed `BackendModule`, after PBO and specialized CodeGen passes and before
 tail-call analysis and ordinary function generation.
 

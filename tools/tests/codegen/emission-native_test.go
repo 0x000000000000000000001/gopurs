@@ -36,7 +36,7 @@ func pipelineNativeEmitter(emit func([]int64) AffFn) rt.Value {
 		}
 		return rt.Box(emit(ids))
 	})
-	effect := rt.Apply2(Get_Gopurs_Emission_createPipelinedEmitter(), rt.Int(2), callback)
+	effect := rt.Apply2(Get_Gopurs_Codegen_Emission_createPipelinedEmitter(), rt.Int(2), callback)
 	return rt.Apply(effect, rt.Value{})
 }
 
@@ -276,7 +276,7 @@ func TestPipelineNativeManagedFailureJoinsProducerWorkers(t *testing.T) {
 					}))
 				})
 				options := rt.RecordDict2("jobs", "pipelined", rt.Int(mode.jobs), rt.Bool(mode.pipelined))
-				build := rt.Apply3(Get_Gopurs_Emission_withEmitter(), options, emit, produce)
+				build := rt.Apply3(Get_Gopurs_Codegen_Emission_withEmitter(), options, emit, produce)
 				err := pipelineNativeAwait(t, "managed build", pipelineNativeStart(build))
 				if err == nil || !strings.Contains(err.Error(), failure.Error()) {
 					t.Fatalf("got %v, want original build error", err)

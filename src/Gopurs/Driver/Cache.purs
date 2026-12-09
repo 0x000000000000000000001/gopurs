@@ -18,7 +18,7 @@ import Effect.Exception (error, throwException)
 import Effect.Exception as Exception
 import Effect.Ref as Ref
 import Gopurs.Host.Metrics as Metrics
-import Gopurs.BuildCache (sessionExchange, sessionExchangeOnMiss)
+import Gopurs.Cache.BuildCache (sessionExchange, sessionExchangeOnMiss)
 import Gopurs.Driver.Config (CompilerConfig)
 
 type SourceModule = { name :: String, path :: String, hasForeign :: Boolean }

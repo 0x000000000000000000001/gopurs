@@ -17,16 +17,16 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.Tuple (Tuple(..))
-import Gopurs.CodegenState (FunctionInfo)
+import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.FfiBridge.Effects as Effects
 import Gopurs.FfiBridge.ImmediateEffects as ImmediateEffects
 import Gopurs.FfiBridge.Render as Render
 import Gopurs.FfiBridge.Signatures (NativeCandidate)
 import Gopurs.FfiBridge.Signatures as Signatures
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
-import Gopurs.GoTypes (printExprType)
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.Ast.GoTypes (printExprType)
 import Gopurs.FfiBridge.TypeSupport (getTastArgType, getTastReturnType, instantiateDeclaration, isUncurriedFunction, printTypeNode, resolveNewtype, tastForArity)
-import Gopurs.GoAst (capitalize, sanitizeName)
+import Gopurs.Ast.GoAst (capitalize, sanitizeName)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..), Ident(..))
 
 -- Every foreign binding keeps a boxed entry, including first-class uses and

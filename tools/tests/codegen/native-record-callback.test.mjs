@@ -10,13 +10,13 @@ import * as Ord from "../../../output/Data.Ord/index.js";
 import * as Sets from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import * as Conversions from "../../../output/Gopurs.GoConversions/index.js";
-import * as Functions from "../../../output/Gopurs.FunctionExprs/index.js";
-import * as Calls from "../../../output/Gopurs.CallExprs/index.js";
-import * as Records from "../../../output/Gopurs.RecordExprs/index.js";
-import * as Statements from "../../../output/Gopurs.ExprContext/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import * as Conversions from "../../../output/Gopurs.Ast.GoConversions/index.js";
+import * as Functions from "../../../output/Gopurs.Codegen.FunctionExprs/index.js";
+import * as Calls from "../../../output/Gopurs.Codegen.CallExprs/index.js";
+import * as Records from "../../../output/Gopurs.Codegen.RecordExprs/index.js";
+import * as Statements from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as Tco from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as Core from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
@@ -247,7 +247,7 @@ func main() {
 test("a callback with a local recursive worker retains each factory capture in both entry points", async (t) => {
   const [{ NeutralExpr }, CodeGen] = await Promise.all([
     import("../../../output/PureScript.Backend.Optimizer.Semantics/index.js"),
-    import("../../../output/Gopurs.CodeGen/index.js"),
+    import("../../../output/Gopurs.Codegen.CodeGen/index.js"),
   ]);
   const expr = (syntax) => new NeutralExpr(syntax);
   const ann = (type, value) => expr(new Syntax.Typed(type, value));

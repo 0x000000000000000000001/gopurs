@@ -13,7 +13,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.Tuple (Tuple)
 import Data.Traversable (traverse)
-import Gopurs.CodegenState (CodegenMetadataWith)
+import Gopurs.Codegen.CodegenState (CodegenMetadataWith)
 import Gopurs.Cache.LookupTable as LookupTable
 import Data.Either (hush)
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Module(..))

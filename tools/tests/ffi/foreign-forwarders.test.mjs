@@ -6,7 +6,7 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { member } from "../../../output/Data.Set/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
-import { collectForeignForwarders } from "../../../output/Gopurs.Monomorphization/index.js";
+import { collectForeignForwarders } from "../../../output/Gopurs.Codegen.Monomorphization/index.js";
 
 const ann = {
   span: { path: "Forwarders.purs", start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },

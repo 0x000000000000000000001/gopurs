@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { exchange as jsExchange } from "../../../src/Gopurs/BuildCache.js";
+import { exchange as jsExchange } from "../../../src/Gopurs/Cache/BuildCache.js";
 import { resolveBuildCacheHelper } from "../../build-cache.mjs";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
@@ -61,7 +61,10 @@ test("JS and directly linked Go bridges exchange a content-verified persistent m
   put("native/gopurs_runtime/runtime.go", canonicalRuntimeSource());
   put(
     "native/bridge/bridge.go",
-    readFileSync(join(root, "src/Gopurs/BuildCache.go"), "utf8").replace("package Gopurs_BuildCache", "package bridge"),
+    readFileSync(join(root, "src/Gopurs/Cache/BuildCache.go"), "utf8").replace(
+      "package Gopurs_Cache_BuildCache",
+      "package bridge",
+    ),
   );
   put(
     "native/main.go",

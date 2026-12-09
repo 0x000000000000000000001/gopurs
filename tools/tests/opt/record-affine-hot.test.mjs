@@ -9,9 +9,9 @@ import { empty as emptyMap, singleton } from "../../../output/Data.Map/index.js"
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { LocalReference } from "../../../output/Gopurs.GoSymbol/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { LocalReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";

@@ -18,7 +18,7 @@ import Effect (Effect)
 import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
 import Gopurs.Cache.Wire as Wire
-import Gopurs.ExprContext (ModuleFunctions)
+import Gopurs.Codegen.ExprContext (ModuleFunctions)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), ClassDecl, DataDecl, ExprType, Ident, Import(..), Module(..), ReExport)

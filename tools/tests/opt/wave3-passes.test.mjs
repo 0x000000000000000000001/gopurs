@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as ClosedAdtHoist from "../../../output/Gopurs.ClosedAdtHoist/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated, SymbolReference } from "../../../output/Gopurs.GoSymbol/index.js";
-import * as LinearArraySnoc from "../../../output/Gopurs.LinearArraySnoc/index.js";
-import * as LinearOrdMapOwned from "../../../output/Gopurs.LinearOrdMapOwned/index.js";
-import * as LinearStringBuilder from "../../../output/Gopurs.LinearStringBuilder/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import * as STArrayLoops from "../../../output/Gopurs.STArrayLoops/index.js";
-import * as SlabLoops from "../../../output/Gopurs.SlabLoops/index.js";
+import * as ClosedAdtHoist from "../../../output/Gopurs.Opt.Calls.ClosedAdtHoist/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated, SymbolReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import * as LinearArraySnoc from "../../../output/Gopurs.Opt.Linear.LinearArraySnoc/index.js";
+import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
+import * as LinearStringBuilder from "../../../output/Gopurs.Opt.Linear.LinearStringBuilder/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as STArrayLoops from "../../../output/Gopurs.Opt.Linear.STArrayLoops/index.js";
+import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
 
 const rt = (m) => new Go.GoSelector(new Go.GoVar("gopurs_runtime"), m);
 const printAll = (decls) => decls.map(printGoDecl).join("\n");

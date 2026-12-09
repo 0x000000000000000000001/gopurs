@@ -23,7 +23,7 @@ import Effect.Exception as Exception
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Driver.Cache (PartText, Session)
 import Gopurs.Driver.Cache as Cache
-import Gopurs.Preparation (mapPreparationJobs)
+import Gopurs.Driver.Preparation (mapPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS

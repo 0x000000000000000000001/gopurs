@@ -18,14 +18,14 @@ import Effect.Exception (error)
 import Effect.Aff.AVar as Avar
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
-import Gopurs.CodeGen as CodeGen
+import Gopurs.Codegen.CodeGen as CodeGen
 import Gopurs.Driver.Config (CompilerConfig)
 import Gopurs.Driver.Cache (FrozenFFI, Session, ReusedMemo)
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Cache.Modules as ModuleCache
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Driver.Prepare (PreparedModules)
-import Gopurs.Emission (EmissionEntry, withDagEmitter)
+import Gopurs.Codegen.Emission (EmissionEntry, withDagEmitter)
 import Gopurs.Host.Metrics as Metrics
 import PureScript.Backend.Optimizer.Builder (BuildEnv, BuildOptions, BuildObservation, JobScheduler, ParallelStats, buildModulesWithObservationAndProfile, buildModulesParallelWithBindingLookupAndProfile)
 import PureScript.Backend.Optimizer.Convert (BackendModule)

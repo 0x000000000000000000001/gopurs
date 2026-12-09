@@ -22,7 +22,7 @@ import Effect.Aff (Aff, Fiber, attempt, forkAff, joinFiber, killFiber, throwErro
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
-import Gopurs.BuildCache as BuildCache
+import Gopurs.Cache.BuildCache as BuildCache
 import Gopurs.Driver.Config (CompilerConfig)
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuBridge (muModuleToCoreFn)

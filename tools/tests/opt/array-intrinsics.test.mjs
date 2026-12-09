@@ -15,12 +15,12 @@ import {
   recognize,
   emitCurried,
   emitUncurried,
-} from "../../../output/Gopurs.ArrayIntrinsics/index.js";
-import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { LocalReference, generated } from "../../../output/Gopurs.GoSymbol/index.js";
-import { boxGoExpr } from "../../../output/Gopurs.GoConversions/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+} from "../../../output/Gopurs.Intrinsics.ArrayIntrinsics/index.js";
+import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { LocalReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { boxGoExpr } from "../../../output/Gopurs.Ast.GoConversions/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";

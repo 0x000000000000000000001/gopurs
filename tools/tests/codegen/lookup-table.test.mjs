@@ -15,8 +15,8 @@ import * as Aff from "../../../output/Effect.Aff/index.js";
 import { bind } from "../../../output/Control.Bind/index.js";
 import { pure } from "../../../output/Control.Applicative/index.js";
 import { liftEffect } from "../../../output/Effect.Class/index.js";
-import * as Preparation from "../../../output/Gopurs.Preparation/index.js";
-import * as Emission from "../../../output/Gopurs.Emission/index.js";
+import * as Preparation from "../../../output/Gopurs.Driver.Preparation/index.js";
+import * as Emission from "../../../output/Gopurs.Codegen.Emission/index.js";
 
 const codec = Wire.codecExprType;
 const mapCodec = Wire.codecMap(ordString)(Wire.keyOrderString)(Wire.codecString)(codec);

@@ -5,12 +5,15 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { empty as emptySet, singleton } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.AdtMetadata/index.js";
-import { buildConstructorTypes, collectElidedConstructors } from "../../../output/Gopurs.ConstructorMetadata/index.js";
-import * as Layout from "../../../output/Gopurs.ConstructorLayout/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { canonicalContainerArguments } from "../../../output/Gopurs.SharedContainerLayout/index.js";
+import { buildPointerAdtMetadata, buildEnumAdtMetadata } from "../../../output/Gopurs.Metadata.AdtMetadata/index.js";
+import {
+  buildConstructorTypes,
+  collectElidedConstructors,
+} from "../../../output/Gopurs.Metadata.ConstructorMetadata/index.js";
+import * as Layout from "../../../output/Gopurs.Metadata.ConstructorLayout/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import { canonicalContainerArguments } from "../../../output/Gopurs.Metadata.SharedContainerLayout/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 

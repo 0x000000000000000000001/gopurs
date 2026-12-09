@@ -12,17 +12,22 @@ import { empty as emptySet, toUnfoldable } from "../../../output/Data.Set/index.
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
 import {
   boxGoExpr,
   coerceGoExpr,
   generateReboxFunctions,
   unboxGoExpr,
-} from "../../../output/Gopurs.GoConversions/index.js";
-import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { printGoDecl, printGoExpr, printGoFile } from "../../../output/Gopurs.Printer/index.js";
-import { collectImports } from "../../../output/Gopurs.GoImports/index.js";
-import { coerceLiteralField, getProp, prepareLiteral, update } from "../../../output/Gopurs.RecordExprs/index.js";
+} from "../../../output/Gopurs.Ast.GoConversions/index.js";
+import { exprTypeToGoType, exprTypeToGenericGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import { printGoDecl, printGoExpr, printGoFile } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { collectImports } from "../../../output/Gopurs.Ast.GoImports/index.js";
+import {
+  coerceLiteralField,
+  getProp,
+  prepareLiteral,
+  update,
+} from "../../../output/Gopurs.Codegen.RecordExprs/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import * as Core from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { hashString } from "../../../output/PureScript.Backend.Optimizer.FfiSupport/index.js";

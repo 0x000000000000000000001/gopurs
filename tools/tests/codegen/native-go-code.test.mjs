@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { referencedImports } from "../../../output/Gopurs.GoCode/index.js";
+import { referencedImports } from "../../../output/Gopurs.Ast.GoCode/index.js";
 
 const nativeOutput = process.env.GOPURS_NATIVE_OUTPUT;
 const boundaryCases = [
@@ -62,21 +62,21 @@ test(
     const outputRoot = resolve(nativeOutput);
     const purescriptDir = join(outputRoot, "purescript");
     let pkgImport = "gopurs/output/purescript";
-    let fnName = "Call_Gopurs_GoCode_referencedImports";
+    let fnName = "Call_Gopurs_Ast_GoCode_referencedImports";
     let hasFfi = false;
     const findSymbol = (dir, importPath) => {
       for (const name of readdirSync(dir)) {
         if (!name.endsWith(".go")) continue;
         const text = readFileSync(join(dir, name), "utf8");
-        if (text.includes("func Call_Gopurs_GoCode_referencedImportsPS(")) {
+        if (text.includes("func Call_Gopurs_Ast_GoCode_referencedImportsPS(")) {
           pkgImport = importPath;
-          fnName = "Call_Gopurs_GoCode_referencedImportsPS";
-          hasFfi = text.includes("func Gopurs_GoCode_ReferencedImportsImpl_nativeWorker(");
+          fnName = "Call_Gopurs_Ast_GoCode_referencedImportsPS";
+          hasFfi = text.includes("func Gopurs_Ast_GoCode_ReferencedImportsImpl_nativeWorker(");
           return true;
         }
-        if (text.includes("func Call_Gopurs_GoCode_referencedImports(")) {
+        if (text.includes("func Call_Gopurs_Ast_GoCode_referencedImports(")) {
           pkgImport = importPath;
-          fnName = "Call_Gopurs_GoCode_referencedImports";
+          fnName = "Call_Gopurs_Ast_GoCode_referencedImports";
           return true;
         }
       }
@@ -93,7 +93,7 @@ test(
           break;
         }
       }
-      assert.ok(found, "bootstrap must include Gopurs.GoCode referencedImports");
+      assert.ok(found, "bootstrap must include Gopurs.Ast.GoCode referencedImports");
     }
     const directory = mkdtempSync(join(tmpdir(), "gopurs-native-go-code-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -137,7 +137,7 @@ func main() {
         if imports == nil { imports = []string{} }
         ${
           hasFfi
-            ? `ffi := rt.UnboxStringArray(gocode.Gopurs_GoCode_ReferencedImportsImpl_nativeWorker(gocode.Get_Gopurs_GoCode_referencedImportsPS(), source))
+            ? `ffi := rt.UnboxStringArray(gocode.Gopurs_Ast_GoCode_ReferencedImportsImpl_nativeWorker(gocode.Get_Gopurs_Ast_GoCode_referencedImportsPS(), source))
         if ffi == nil { ffi = []string{} }
         if !reflect.DeepEqual(ffi, imports) { panic("FFI scanner mismatch: " + source) }
         `

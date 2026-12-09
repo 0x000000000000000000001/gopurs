@@ -24,10 +24,10 @@ import Data.Tuple (Tuple(..))
 import Effect.Aff (Aff, attempt)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
-import Gopurs.BuildCache as BuildCache
+import Gopurs.Cache.BuildCache as BuildCache
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Cache.LookupTable as LookupTable
-import Gopurs.ClassMetadata (addClassDataDeclarations)
+import Gopurs.Metadata.ClassMetadata (addClassDataDeclarations)
 import Gopurs.Driver.Cache (Session)
 import Gopurs.Driver.Cache as Cache
 import Gopurs.Driver.Prepare (DeclDceConfig, PreparedCache, prepareModulesWithOptionsForProfile, prepareLoadedModulesWithOptionsForProfile, prepareLoadedModulesWithUsageForProfile, selectMainModules)
@@ -39,10 +39,10 @@ import Gopurs.Driver.Prepare.ProjectionCapsule as ProjectionCapsule
 import Gopurs.Driver.TreeShake as TreeShake
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuHost as Host
-import Gopurs.GlobalTypes (buildGlobalTypes)
-import Gopurs.Preparation (mapPreparationJobs, runPreparationJobs)
+import Gopurs.Metadata.GlobalTypes (buildGlobalTypes)
+import Gopurs.Driver.Preparation (mapPreparationJobs, runPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
-import Gopurs.Monomorphization (buildGlobalAstMap, hasUninstantiatedTypeVars, isEligibleInModule, rawSpecHashesForInstantiations, trackMissedLookup)
+import Gopurs.Codegen.Monomorphization (buildGlobalAstMap, hasUninstantiatedTypeVars, isEligibleInModule, rawSpecHashesForInstantiations, trackMissedLookup)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import PureScript.Backend.Optimizer.CoreFn.Json.Text (parseModule)

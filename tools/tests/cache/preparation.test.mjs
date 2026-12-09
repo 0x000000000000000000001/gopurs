@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Left } from "../../../output/Data.Either/index.js";
 import * as Aff from "../../../output/Effect.Aff/index.js";
-import { mapPreparationJobs, runPreparationJobs } from "../../../output/Gopurs.Preparation/index.js";
+import { mapPreparationJobs, runPreparationJobs } from "../../../output/Gopurs.Driver.Preparation/index.js";
 
 const runAff = (aff) =>
   new Promise((resolve, reject) =>

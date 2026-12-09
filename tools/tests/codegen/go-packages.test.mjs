@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { printGoFile } from "../../../output/Gopurs.Printer/index.js";
-import { generated } from "../../../output/Gopurs.GoSymbol/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { printGoFile } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import { writeEntryPoints, writePackageOutput } from "../../../output/Gopurs.Driver.Output/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";

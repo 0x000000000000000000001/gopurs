@@ -5,7 +5,7 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
-import { buildGlobalTypes } from "../../../output/Gopurs.GlobalTypes/index.js";
+import { buildGlobalTypes } from "../../../output/Gopurs.Metadata.GlobalTypes/index.js";
 
 const ann = (type) => ({ span: C.emptySpan, meta: Nothing.value, sourceUsage: Nothing.value, type });
 const none = ann(Nothing.value),

@@ -11,13 +11,13 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
-import Gopurs.CodegenState (CodegenMetadata)
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.DecoderSchemas.Stream as Stream
 import Gopurs.DecoderSchemas.Types (Program(..), Schema(..), textComplete)
-import Gopurs.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, sanitizeName)
-import Gopurs.GoSymbol as Symbol
-import Gopurs.GoSymbol (GoReference(..))
-import Gopurs.Printer (printGoExpr)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, sanitizeName)
+import Gopurs.Ast.GoSymbol as Symbol
+import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..))
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))

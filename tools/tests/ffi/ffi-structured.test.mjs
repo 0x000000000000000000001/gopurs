@@ -18,7 +18,7 @@ import {
   ffiValueWorkers,
 } from "../../../output/Gopurs.FfiBridge/index.js";
 import * as Map from "../../../output/Data.Map/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
 const record = (entries) =>

@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Left, Right } from "../../../output/Data.Either/index.js";
-import { decodeFfiDecls, extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
-import { TFunc } from "../../../output/Gopurs.FfiTypes/index.js";
+import { decodeFfiDecls, extractFfiDecls, prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
+import { TFunc } from "../../../output/Gopurs.FfiBridge.FfiTypes/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const runner = join(root, "tools/ffi-runner.mjs");
@@ -34,9 +34,9 @@ function sandbox(t) {
 }
 
 function isolatedApi(directory) {
-  const original = join(root, "output/Gopurs.FfiSupport");
+  const original = join(root, "output/Gopurs.FfiBridge.FfiSupport");
   const output = join(directory, "output");
-  const target = join(output, "Gopurs.FfiSupport");
+  const target = join(output, "Gopurs.FfiBridge.FfiSupport");
   mkdirSync(target, { recursive: true });
   for (const file of ["index.js", "foreign.js"]) {
     copyFileSync(join(original, file), join(target, file));
@@ -192,9 +192,9 @@ for (const failure of ["missing", "corrupt"]) {
 
 test("raw transport propagates a child diagnostic without writing it to stderr itself", (t) => {
   const directory = sandbox(t);
-  const support = join(directory, "src/Gopurs");
+  const support = join(directory, "src/Gopurs/FfiBridge");
   mkdirSync(support, { recursive: true });
-  copyFileSync(join(root, "src/Gopurs/FfiSupport.js"), join(support, "FfiSupport.js"));
+  copyFileSync(join(root, "src/Gopurs/FfiBridge/FfiSupport.js"), join(support, "FfiSupport.js"));
   writeFileSync(
     join(directory, "tools/ffi-runner.mjs"),
     'process.stderr.write("parser failed once"); process.exitCode = 1;',

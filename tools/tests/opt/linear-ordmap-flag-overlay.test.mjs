@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { generated } from "../../../output/Gopurs.GoSymbol/index.js";
-import * as LinearOrdMapLoops from "../../../output/Gopurs.LinearOrdMapLoops/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import * as LinearOrdMapLoops from "../../../output/Gopurs.Opt.Linear.LinearOrdMapLoops/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 
 const tupleSym = generated("Data_Tuple")("Constructor_Data_Tuple_Tuple");

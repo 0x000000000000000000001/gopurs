@@ -3,10 +3,14 @@ import test from "node:test";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { StmtEmpty, StmtLeaf } from "../../../output/Gopurs.ExprContext/index.js";
-import { boundedIntProduct, guardedIntProduct, powerOfTwoModulo } from "../../../output/Gopurs.PrimitiveExprs/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { StmtEmpty, StmtLeaf } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import {
+  boundedIntProduct,
+  guardedIntProduct,
+  powerOfTwoModulo,
+} from "../../../output/Gopurs.Codegen.PrimitiveExprs/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";

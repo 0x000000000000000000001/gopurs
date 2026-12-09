@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
-const { LocalReference } = await import("../../../output/Gopurs.GoSymbol/index.js");
+const { LocalReference } = await import("../../../output/Gopurs.Ast.GoSymbol/index.js");
 const project = fileURLToPath(new URL("../../../", import.meta.url));
 const load = (module) => import(pathToFileURL(join(project, "output", module, "index.js")).href);
 const [Maps, Maybe, Ord, Sets, Ref, Go, Conversions, Printer, Runtime, Tco, Core, Syntax, Statements, Calls] =
@@ -17,15 +17,15 @@ const [Maps, Maybe, Ord, Sets, Ref, Go, Conversions, Printer, Runtime, Tco, Core
       "Data.Ord",
       "Data.Set",
       "Effect.Ref",
-      "Gopurs.GoAst",
-      "Gopurs.GoConversions",
-      "Gopurs.Printer",
+      "Gopurs.Ast.GoAst",
+      "Gopurs.Ast.GoConversions",
+      "Gopurs.Ast.Printer",
       "Gopurs.Runtime.Source",
       "PureScript.Backend.Optimizer.Codegen.Tco",
       "PureScript.Backend.Optimizer.CoreFn",
       "PureScript.Backend.Optimizer.Syntax",
-      "Gopurs.ExprContext",
-      "Gopurs.CallExprs",
+      "Gopurs.Codegen.ExprContext",
+      "Gopurs.Codegen.CallExprs",
     ].map(load),
   );
 const { withReboxFields } = await import(pathToFileURL(join(project, "tools/harness/codegen-metadata.mjs")).href);

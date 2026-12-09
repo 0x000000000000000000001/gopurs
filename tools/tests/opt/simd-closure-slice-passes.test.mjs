@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { SymbolReference, generated } from "../../../output/Gopurs.GoSymbol/index.js";
-import * as ClosureCoalesce from "../../../output/Gopurs.ClosureCoalesce/index.js";
-import * as LinearOrdMapOwned from "../../../output/Gopurs.LinearOrdMapOwned/index.js";
-import * as LinearStringBuilder from "../../../output/Gopurs.LinearStringBuilder/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
-import * as SimdLoops from "../../../output/Gopurs.SimdLoops/index.js";
-import * as SliceProducerFusion from "../../../output/Gopurs.SliceProducerFusion/index.js";
-import * as STArrayLoops from "../../../output/Gopurs.STArrayLoops/index.js";
-import * as TailReturnPass from "../../../output/Gopurs.TailReturnPass/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { SymbolReference, generated } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import * as ClosureCoalesce from "../../../output/Gopurs.Opt.Calls.ClosureCoalesce/index.js";
+import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
+import * as LinearStringBuilder from "../../../output/Gopurs.Opt.Linear.LinearStringBuilder/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
+import * as SimdLoops from "../../../output/Gopurs.Opt.Loops.SimdLoops/index.js";
+import * as SliceProducerFusion from "../../../output/Gopurs.Opt.Fusion.SliceProducerFusion/index.js";
+import * as STArrayLoops from "../../../output/Gopurs.Opt.Linear.STArrayLoops/index.js";
+import * as TailReturnPass from "../../../output/Gopurs.Opt.Calls.TailReturnPass/index.js";
 
 const rt = (m) => new Go.GoSelector(new Go.GoVar("gopurs_runtime"), m);
 const printAll = (decls) => decls.map(printGoDecl).join("\n");

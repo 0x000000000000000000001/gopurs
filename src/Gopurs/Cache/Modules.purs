@@ -27,24 +27,24 @@ import Effect (Effect)
 import Effect.Class (liftEffect)
 import Effect.Exception (error, throwException)
 import Effect.Ref as Ref
-import Gopurs.BuildCache as BuildCache
+import Gopurs.Cache.BuildCache as BuildCache
 import Gopurs.Cache.HeaderPreload as HeaderPreload
 import Gopurs.Cache.LookupTable as LookupTable
 import Gopurs.Cache.Wire as Wire
 import Gopurs.Cache.BindingCapsule as BindingCapsule
-import Gopurs.ClosedIndexedFolds as ClosedIndexedFolds
-import Gopurs.CodePointFold as CodePointFold
-import Gopurs.GoAst (GoType(..))
-import Gopurs.CodeGen as CodeGen
-import Gopurs.CodegenState (CodegenMetadata)
+import Gopurs.Opt.Fusion.ClosedIndexedFolds as ClosedIndexedFolds
+import Gopurs.Opt.Fusion.CodePointFold as CodePointFold
+import Gopurs.Ast.GoAst (GoType(..))
+import Gopurs.Codegen.CodeGen as CodeGen
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Driver.Cache (FrozenFFI, Session)
 import Gopurs.Driver.Cache as Cache
 import Gopurs.Driver.Output as Output
 import Gopurs.Driver.Prepare (PreparedModules)
-import Gopurs.ExprContext (ModuleFunctions)
-import Gopurs.GoSymbol (GoReference(..))
+import Gopurs.Codegen.ExprContext (ModuleFunctions)
+import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Host.Metrics as Metrics
-import Gopurs.Preparation (mapPreparationJobs, runPreparationJobs)
+import Gopurs.Driver.Preparation (mapPreparationJobs, runPreparationJobs)
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import Node.FS.Sync as Sync

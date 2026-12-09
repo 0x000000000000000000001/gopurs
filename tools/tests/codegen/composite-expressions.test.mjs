@@ -7,11 +7,11 @@ import { empty as emptySet, toUnfoldable } from "../../../output/Data.Set/index.
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as Ref from "../../../output/Effect.Ref/index.js";
-import * as Constructors from "../../../output/Gopurs.ConstructorExprs/index.js";
-import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import * as Literals from "../../../output/Gopurs.LiteralExprs/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Constructors from "../../../output/Gopurs.Codegen.ConstructorExprs/index.js";
+import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import * as Literals from "../../../output/Gopurs.Codegen.LiteralExprs/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { localId } from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";

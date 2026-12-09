@@ -32,7 +32,7 @@ import Gopurs.Frontend.Compile as FrontendCompile
 import Gopurs.Frontend.MemoryTast (MemoryTast)
 import Gopurs.Frontend.MuHost as MuHost
 import Gopurs.Driver.Manifest as Manifest
-import Gopurs.Preparation (mapPreparationJobs)
+import Gopurs.Driver.Preparation (mapPreparationJobs)
 import Gopurs.Host.Metrics as Metrics
 import Data.Array as Array
 import Gopurs.Host.Diagnostics as Diagnostics

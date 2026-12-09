@@ -8,8 +8,8 @@ import { empty as emptyMap } from "../../../output/Data.Map/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
-import { optimize, describe, validDescriptor } from "../../../output/Gopurs.CodePointFold/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
+import { optimize, describe, validDescriptor } from "../../../output/Gopurs.Opt.Fusion.CodePointFold/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { runtimeSimdFiles } from "../../../output/Gopurs.Runtime.Simd/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
@@ -77,11 +77,11 @@ const metadata = withReboxFields({
   classDeclsFields: emptyMap,
 });
 
-import { emit } from "../../../output/Gopurs.StringConcatFold/index.js";
+import { emit } from "../../../output/Gopurs.Opt.Fusion.StringConcatFold/index.js";
 import { analyze as analyzeTco } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { StmtEmpty, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 const analyze = (x) => analyzeTco([])(x),
   strings = new C.Array(C.String.value),
   append = ref("Data.Semigroup", "concatString");

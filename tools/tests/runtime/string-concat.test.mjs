@@ -6,9 +6,9 @@ import { join } from "node:path";
 import test from "node:test";
 import * as Ref from "../../../output/Effect.Ref/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { binary } from "../../../output/Gopurs.PrimitiveExprs/index.js";
-import { printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { binary } from "../../../output/Gopurs.Codegen.PrimitiveExprs/index.js";
+import { printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { runtimeGoCode } from "../../../output/Gopurs.Runtime.Source/index.js";
 import { OpStringAppend } from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 

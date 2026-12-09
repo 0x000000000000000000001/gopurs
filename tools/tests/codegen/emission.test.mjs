@@ -1,7 +1,7 @@
 // After npm run build: node --test tools/emission.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createEmitter, createPipelinedEmitter, withEmitter } from "../../../output/Gopurs.Emission/index.js";
+import { createEmitter, createPipelinedEmitter, withEmitter } from "../../../output/Gopurs.Codegen.Emission/index.js";
 import * as Aff from "../../../output/Effect.Aff/index.js";
 import * as AVar from "../../../output/Effect.Aff.AVar/index.js";
 import * as Either from "../../../output/Data.Either/index.js";

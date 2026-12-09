@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { optimize } from "../../../output/Gopurs.RefLoopRegions/index.js";
+import { optimize } from "../../../output/Gopurs.Opt.Linear.RefLoopRegions/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr as E } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";

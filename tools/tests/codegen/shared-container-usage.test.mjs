@@ -6,7 +6,7 @@ import { ordString } from "../../../output/Data.Ord/index.js";
 import { toUnfoldable } from "../../../output/Data.Set/index.js";
 import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { collectSharedContainerPairs } from "../../../output/Gopurs.SharedContainerUsage/index.js";
+import { collectSharedContainerPairs } from "../../../output/Gopurs.Metadata.SharedContainerUsage/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 
 const adt = (name, args = []) => new C.ADT(name, name.split("."), args);

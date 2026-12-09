@@ -13,9 +13,9 @@ import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { NeutralExpr as E } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";
 import { specializeDecoderSchemas } from "../../../output/Gopurs.DecoderSchemas/index.js";
-import { printGoDecl } from "../../../output/Gopurs.Printer/index.js";
+import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
-import { translate } from "../../../output/Gopurs.CodeGen/index.js";
+import { translate } from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 

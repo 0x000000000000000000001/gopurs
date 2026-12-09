@@ -14,11 +14,11 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.CodegenState (FunctionInfo)
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.Codegen.CodegenState (FunctionInfo)
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
 import Gopurs.FfiBridge.TypeSupport (isPointerNode)
-import Gopurs.GoAst (GoType(..), capitalize)
-import Gopurs.GoSymbol (GoReference(..), foreignSymbol)
+import Gopurs.Ast.GoAst (GoType(..), capitalize)
+import Gopurs.Ast.GoSymbol (GoReference(..), foreignSymbol)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
 -- Worker generation and direct-call publication share this candidate. A

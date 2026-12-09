@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Just } from "../../../output/Data.Maybe/index.js";
 import { toValue } from "../../../output/Gopurs.FfiBridge.Values/index.js";
-import { TNamed } from "../../../output/Gopurs.FfiTypes/index.js";
+import { TNamed } from "../../../output/Gopurs.FfiBridge.FfiTypes/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { goModule, runGo, writeGoFile } from "../../lib/go.mjs";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";

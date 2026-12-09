@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { escapeGoStringImpl } from "../../../src/Gopurs/Printer.js";
-import { newBuilderImpl, pushImpl, toStringImpl } from "../../../src/Gopurs/Printer/Builder.js";
-import { memoizeName } from "../../../src/Gopurs/GoAst.js";
+import { escapeGoStringImpl } from "../../../src/Gopurs/Ast/Printer.js";
+import { newBuilderImpl, pushImpl, toStringImpl } from "../../../src/Gopurs/Ast/Printer/Builder.js";
+import { memoizeName } from "../../../src/Gopurs/Ast/GoAst.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
-import { concatStringArrays } from "../../../src/Gopurs/GoImports.js";
-import { referencedImportsImpl } from "../../../src/Gopurs/GoCode.js";
-import { referencedImports } from "../../../output/Gopurs.GoCode/index.js";
+import { concatStringArrays } from "../../../src/Gopurs/Ast/GoImports.js";
+import { referencedImportsImpl } from "../../../src/Gopurs/Ast/GoCode.js";
+import { referencedImports } from "../../../output/Gopurs.Ast.GoCode/index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const run = (command, args, cwd) =>
@@ -93,13 +93,13 @@ test("native compiler FFI preserves JS contracts and value lifetimes under the r
   run(process.execPath, [join(root, "tools/build/embed-runtime.mjs")], root);
   run(process.execPath, [join(root, "tools/build/prepare-native-output.mjs"), directory], root);
   for (const name of [
-    "GoAst",
-    "Printer",
-    "Printer/Builder",
+    "Ast/GoAst",
+    "Ast/Printer",
+    "Ast/Printer/Builder",
     "Runtime/Source",
-    "FfiSupport",
-    "GoCode",
-    "GoImports",
+    "FfiBridge/FfiSupport",
+    "Ast/GoCode",
+    "Ast/GoImports",
     "Host/Metrics",
   ]) {
     const source = readFileSync(join(root, `src/Gopurs/${name}.go`), "utf8");

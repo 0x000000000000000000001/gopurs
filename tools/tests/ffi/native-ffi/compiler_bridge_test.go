@@ -100,19 +100,19 @@ func TestCompilerImportArrays(t *testing.T) {
 			want = append(want, values...)
 		}
 		boxed := rt.Array(outer)
-		first := rt.Apply(_Gopurs_Gopurs_GoImports_ConcatStringArrays, boxed)
+		first := rt.Apply(_Gopurs_Gopurs_Ast_GoImports_ConcatStringArrays, boxed)
 		if got := stringArray(first); !reflect.DeepEqual(got, want) {
 			t.Fatalf("nested array: got %v, want %v", got, want)
 		}
 		for i := range rt.Unbox[[]rt.Value](first) {
 			rt.Unbox[[]rt.Value](first)[i] = rt.Str("changed")
 		}
-		if got := stringArray(rt.Apply(_Gopurs_Gopurs_GoImports_ConcatStringArrays, boxed)); !reflect.DeepEqual(got, want) {
+		if got := stringArray(rt.Apply(_Gopurs_Gopurs_Ast_GoImports_ConcatStringArrays, boxed)); !reflect.DeepEqual(got, want) {
 			t.Fatal("result mutation reached the borrowed input")
 		}
 	}
 	fallback := rt.Func(func(rt.Value) rt.Value { panic("native scanner called PureScript fallback") })
-	result := rt.Apply2(_Gopurs_Gopurs_GoCode_ReferencedImportsImpl, fallback, rt.Str("sync.Once{}; math.Abs(1)"))
+	result := rt.Apply2(_Gopurs_Gopurs_Ast_GoCode_ReferencedImportsImpl, fallback, rt.Str("sync.Once{}; math.Abs(1)"))
 	if got := stringArray(result); !reflect.DeepEqual(got, []string{"math", "sync"}) {
 		t.Fatalf("native scanner result: %v", got)
 	}
@@ -126,7 +126,7 @@ func TestCompilerHostEffects(t *testing.T) {
 			return rt.Value{}
 		})
 	})
-	miss := rt.Apply2(_Gopurs_Gopurs_BuildCache_SessionExchangeOnMiss, rt.Str("request"), onMiss)
+	miss := rt.Apply2(_Gopurs_Gopurs_Cache_BuildCache_SessionExchangeOnMiss, rt.Str("request"), onMiss)
 	if len(cache.Events) != 0 {
 		t.Fatal("cache request ran while constructing its effect")
 	}

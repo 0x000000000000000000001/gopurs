@@ -16,13 +16,13 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.CodegenState (FunctionInfo)
+import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.FfiBridge.Effects as Effects
 import Gopurs.FfiBridge.TypeSupport (getTastArgType, tastForArity)
 import Gopurs.FfiBridge.Values as Values
-import Gopurs.FfiTypes (FfiDecl, TypeNode(..))
-import Gopurs.GoAst (GoType(..), goTypeToStr)
-import Gopurs.GoSymbol (GoReference(..), foreignSymbol)
+import Gopurs.FfiBridge.FfiTypes (FfiDecl, TypeNode(..))
+import Gopurs.Ast.GoAst (GoType(..), goTypeToStr)
+import Gopurs.Ast.GoSymbol (GoReference(..), foreignSymbol)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 -- '$' cannot occur in a PureScript value identifier. Keep these signatures in

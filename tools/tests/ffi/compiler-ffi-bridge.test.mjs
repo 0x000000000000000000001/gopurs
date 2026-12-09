@@ -8,7 +8,7 @@ import test from "node:test";
 import { Just } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { canonicalRuntimeSource } from "../../lib/runtime-source.mjs";
 
@@ -29,10 +29,10 @@ const modules = [
       ["insert", fn([typeMemo, exprType, C.Int.value], unitEffect)],
     ],
   ],
-  ["GoCode", [["referencedImportsImpl", fn([fn([C.String.value], strings), C.String.value], strings)]]],
-  ["GoImports", [["concatStringArrays", fn([new C.Array(strings)], strings)]]],
+  ["Ast/GoCode", [["referencedImportsImpl", fn([fn([C.String.value], strings), C.String.value], strings)]]],
+  ["Ast/GoImports", [["concatStringArrays", fn([new C.Array(strings)], strings)]]],
   [
-    "BuildCache",
+    "Cache/BuildCache",
     [
       ["exchange", fn([C.String.value], effect(C.String.value))],
       ["sessionExchange", fn([C.String.value], effect(C.String.value))],

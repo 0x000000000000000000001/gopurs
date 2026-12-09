@@ -1,6 +1,6 @@
 # Native signed-32-bit loops
 
-[`Gopurs.Int32Loops`](../../src/Gopurs/Int32Loops.purs) keeps eligible loop variables
+[`Gopurs.Opt.Loops.Int32Loops`](../../src/Gopurs/Opt/Loops/Int32Loops.purs) keeps eligible loop variables
 and their iteration operations in Go `int32`, avoiding repeated sign extension
 inside the loop. These variables, called slots in the implementation, carry
 values from one iteration to the next. Public function, wrapper and FFI

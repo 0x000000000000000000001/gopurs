@@ -10,15 +10,20 @@ import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { ordString } from "../../../output/Data.Ord/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { workerInputs, translateWithFunctions } from "../../../output/Gopurs.CodeGen/index.js";
+import { workerInputs, translateWithFunctions } from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import { ffiFunctionInfos, ffiValueWorkers, generateFfiBridge } from "../../../output/Gopurs.FfiBridge/index.js";
 import { key, factoryKey, statelessFactoryKey } from "../../../output/Gopurs.FfiBridge.ImmediateEffects/index.js";
-import { prepareFfi } from "../../../output/Gopurs.FfiSupport/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.ExprContext/index.js";
-import { translate, direct, bindThunk, invokeBoundThunk } from "../../../output/Gopurs.ImmediateFfiEffects/index.js";
-import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Printer/index.js";
-import { literal as primitiveLiteral } from "../../../output/Gopurs.PrimitiveExprs/index.js";
+import { prepareFfi } from "../../../output/Gopurs.FfiBridge.FfiSupport/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { StmtEmpty, StmtLeaf, flattenStmts } from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import {
+  translate,
+  direct,
+  bindThunk,
+  invokeBoundThunk,
+} from "../../../output/Gopurs.Opt.Effects.ImmediateFfiEffects/index.js";
+import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
+import { literal as primitiveLiteral } from "../../../output/Gopurs.Codegen.PrimitiveExprs/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";

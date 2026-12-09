@@ -78,8 +78,8 @@ func Echo(value string) string { return rt.Str(value).StrVal() }
       fn([C.String.value], C.String.value),
     ],
     [
-      "Gopurs.GoCode",
-      readFileSync(join(root, "src/Gopurs/GoCode.go"), "utf8"),
+      "Gopurs.Ast.GoCode",
+      readFileSync(join(root, "src/Gopurs/Ast/GoCode.go"), "utf8"),
       "referencedImportsImpl",
       fn([fn([C.String.value], strings), C.String.value], strings),
     ],
@@ -118,7 +118,7 @@ func TestEmittedForeignFunctions(t *testing.T) {
         if got := rt.Apply(fn, rt.Str("kept")).StrVal(); got != "kept" { t.Fatalf("echo: %q", got) }
     }
     fallback := rt.Func(func(rt.Value) rt.Value { panic("native scanner used fallback") })
-    values := rt.Unbox[[]rt.Value](rt.Apply2(_Gopurs_Gopurs_GoCode_ReferencedImportsImpl, fallback, rt.Str("math.Abs(1)")))
+    values := rt.Unbox[[]rt.Value](rt.Apply2(_Gopurs_Gopurs_Ast_GoCode_ReferencedImportsImpl, fallback, rt.Str("math.Abs(1)")))
     if len(values) != 1 || values[0].StrVal() != "math" { t.Fatal("native scanner imports") }
 }
 `,

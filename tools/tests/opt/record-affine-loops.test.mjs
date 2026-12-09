@@ -4,16 +4,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import * as RecordLoops from "../../../output/Gopurs.RecordAffineLoops/index.js";
-import * as Affine from "../../../output/Gopurs.AffineLoops/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import * as RecordLoops from "../../../output/Gopurs.Opt.Records.RecordAffineLoops/index.js";
+import * as Affine from "../../../output/Gopurs.Opt.Loops.AffineLoops/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import { localId } from "../../../output/PureScript.Backend.Optimizer.FreeVars/index.js";
 import { Just } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Printer/index.js";
+import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 
 const int = C.Int.value,
   i64 = Go.TypeInt64.value;

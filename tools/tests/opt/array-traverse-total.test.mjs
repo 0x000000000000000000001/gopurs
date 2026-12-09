@@ -5,7 +5,7 @@ import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { TcoExpr } from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
-import { emit, totalIntegerMaybe } from "../../../output/Gopurs.ArrayTraverseTotal/index.js";
+import { emit, totalIntegerMaybe } from "../../../output/Gopurs.Opt.Fusion.ArrayTraverseTotal/index.js";
 
 const e = (syntax) => new TcoExpr(null, syntax);
 const typed = (type, value) => e(new S.Typed(type, value));

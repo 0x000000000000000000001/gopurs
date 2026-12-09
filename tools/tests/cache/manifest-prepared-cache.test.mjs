@@ -19,12 +19,12 @@ import { unfoldableArray } from "../../../output/Data.Unfoldable/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as Builder from "../../../output/PureScript.Backend.Optimizer.Builder/index.js";
 import * as Cache from "../../../output/Gopurs.Cache.Modules/index.js";
-import * as CodeGen from "../../../output/Gopurs.CodeGen/index.js";
+import * as CodeGen from "../../../output/Gopurs.Codegen.CodeGen/index.js";
 import * as Manifest from "../../../output/Gopurs.Driver.Manifest/index.js";
-import { TypeInt64 } from "../../../output/Gopurs.GoAst/index.js";
-import { LocalReference } from "../../../output/Gopurs.GoSymbol/index.js";
-import { buildGlobalTypes } from "../../../output/Gopurs.GlobalTypes/index.js";
-import { monomorphizeModules } from "../../../output/Gopurs.Monomorphization/index.js";
+import { TypeInt64 } from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { LocalReference } from "../../../output/Gopurs.Ast.GoSymbol/index.js";
+import { buildGlobalTypes } from "../../../output/Gopurs.Metadata.GlobalTypes/index.js";
+import { monomorphizeModules } from "../../../output/Gopurs.Codegen.Monomorphization/index.js";
 import { withReboxFields } from "../../harness/codegen-metadata.mjs";
 
 const nothing = Nothing.value;

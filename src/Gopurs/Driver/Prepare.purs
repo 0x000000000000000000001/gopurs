@@ -21,24 +21,24 @@ import Effect.Aff (Aff, attempt, throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
-import Gopurs.AdtMetadata (buildEnumAdtMetadata, buildPointerAdtMetadata)
-import Gopurs.ClassMetadata (addClassDataDeclarations, buildClassFields)
-import Gopurs.CodegenState (CodegenMetadata)
-import Gopurs.ConstructorMetadata (buildConstructorTypes, collectElidedConstructors)
+import Gopurs.Metadata.AdtMetadata (buildEnumAdtMetadata, buildPointerAdtMetadata)
+import Gopurs.Metadata.ClassMetadata (addClassDataDeclarations, buildClassFields)
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
+import Gopurs.Metadata.ConstructorMetadata (buildConstructorTypes, collectElidedConstructors)
 import Gopurs.Driver.Cache (FrozenFFI, SourceModule)
 import Gopurs.Driver.Prepare.Proof as Proof
 import Gopurs.Driver.Prepare.Projection (Projection, ProjectionDelta)
 import Gopurs.Driver.TreeShake as TreeShake
-import Gopurs.GlobalTypes (buildGlobalTypes, buildExportedGlobalTypes)
+import Gopurs.Metadata.GlobalTypes (buildGlobalTypes, buildExportedGlobalTypes)
 import Gopurs.Host.Metrics as Metrics
 import Gopurs.Cache.Wire as Wire
 import Node.Encoding (Encoding(..))
 import Node.FS.Aff as FS
 import Node.Process as Process
-import Gopurs.Monomorphization (MonoCache, monomorphizeModulesWithCache)
-import Gopurs.Preparation (runPreparationJobs)
-import Gopurs.ReboxMetadata (buildReboxFieldIndex)
-import Gopurs.SharedRecordLayout (buildRecordShapeDeclarations, collectSharedUsageChunk)
+import Gopurs.Codegen.Monomorphization (MonoCache, monomorphizeModulesWithCache)
+import Gopurs.Driver.Preparation (runPreparationJobs)
+import Gopurs.Metadata.ReboxMetadata (buildReboxFieldIndex)
+import Gopurs.Metadata.SharedRecordLayout (buildRecordShapeDeclarations, collectSharedUsageChunk)
 import PureScript.Backend.Optimizer.App (coreFnModulesFromOutput)
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Ident(..), Module(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)

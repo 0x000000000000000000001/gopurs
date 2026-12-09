@@ -15,11 +15,11 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.CodegenState (CodegenMetadata)
+import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.DecoderSchemas.Admission (admitSchema)
 import Gopurs.DecoderSchemas.Source (DictionaryContext, replace)
 import Gopurs.DecoderSchemas.Workers as Workers
-import Gopurs.GoAst (GoDecl)
+import Gopurs.Ast.GoAst (GoDecl)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn as CoreFn

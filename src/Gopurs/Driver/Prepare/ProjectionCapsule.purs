@@ -12,7 +12,7 @@ import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Gopurs.Cache.LookupTable as LookupTable
-import Gopurs.CodegenState (SharedMetadataRow)
+import Gopurs.Codegen.CodegenState (SharedMetadataRow)
 import Gopurs.Driver.Prepare.Projection (Projection)
 import Gopurs.Driver.Prepare.Projection as Projection
 import PureScript.Backend.Optimizer.CoreFn (Ann, ExprType, Module)

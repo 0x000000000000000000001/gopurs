@@ -4,9 +4,13 @@ import { empty as emptyMap } from "../../../output/Data.Map/index.js";
 import { empty as emptySet } from "../../../output/Data.Set/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
-import * as Go from "../../../output/Gopurs.GoAst/index.js";
-import { exprTypeToGoType } from "../../../output/Gopurs.GoTypes/index.js";
-import { candidateToShare, projectedArgument, workerArguments } from "../../../output/Gopurs.NativeRecordArgs/index.js";
+import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
+import { exprTypeToGoType } from "../../../output/Gopurs.Ast.GoTypes/index.js";
+import {
+  candidateToShare,
+  projectedArgument,
+  workerArguments,
+} from "../../../output/Gopurs.Metadata.NativeRecordArgs/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
 import * as S from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
 import { NeutralExpr } from "../../../output/PureScript.Backend.Optimizer.Semantics/index.js";

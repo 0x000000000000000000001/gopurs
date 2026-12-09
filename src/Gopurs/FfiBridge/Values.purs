@@ -14,8 +14,8 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.FfiBridge.Structured as Structured
 import Gopurs.FfiBridge.TypeSupport (flattenFuncArgs, getTastArgType, getTastReturnType, isPointerNode, isRuntimeValueNode, isStandardPursFunc, isUncurriedFunction, printTypeNode, resolveNewtype)
-import Gopurs.FfiTypes (TypeNode(..))
-import Gopurs.GoTypes (closedRowFields)
+import Gopurs.FfiBridge.FfiTypes (TypeNode(..))
+import Gopurs.Ast.GoTypes (closedRowFields)
 import PureScript.Backend.Optimizer.CoreFn (DataDecl, ExprType(..))
 
 boxedArgument :: Array DataDecl -> Maybe ExprType -> Int -> TypeNode -> Array String
