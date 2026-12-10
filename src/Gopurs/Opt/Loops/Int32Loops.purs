@@ -1,4 +1,4 @@
-module Gopurs.Opt.Loops.Int32Loops (loop) where
+module Gopurs.Opt.Loops.Int32Loops (loop, collapseDecls) where
 
 import Prelude
 import Data.Array as Array
@@ -14,7 +14,7 @@ import Data.String (Pattern(..), contains)
 import Data.String.CodePoints as CodePoints
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoFunctions (Parameters, iterationBindings)
 
 -- Int's public representation remains int64: zshr and bottom / -1 can produce
@@ -86,6 +86,9 @@ arithmetic = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") name) [ left, right ]
     | name == "IntAdd" -> Just { operator: "+", left, right }
     | name == "IntSub" -> Just { operator: "-", left, right }
+    | name == "IntBitAnd" -> Just { operator: "&", left, right }
+    | name == "IntBitOr" -> Just { operator: "|", left, right }
+    | name == "IntBitXor" -> Just { operator: "^", left, right }
   _ -> Nothing
 
 constPosMod :: GoExpr -> Maybe { left :: GoExpr, divisor :: Int }
@@ -115,6 +118,8 @@ normalized :: GoExpr -> Boolean
 normalized expr = case expr of
   GoInt value -> signedLiteral value
   GoCall (GoVar "int64") [ GoInt value ] -> signedLiteral value
+  GoCall (GoSelector (GoVar "gopurs_runtime") name) [ _, _ ]
+    | name == "IntMul" || name == "IntMulExact32" -> true
   _ -> case arithmetic expr of
     Just _ -> true
     Nothing -> case constPosMod expr of
@@ -802,11 +807,15 @@ rewrite names nonNeg normTemps = wide
     GoVar name | Array.elem name names -> cast "int64" expr
     GoCall fn args -> case arithmetic expr of
       Just _ | readsNative names expr -> cast "int64" (narrow expr)
-      _ -> case constPosMod expr of
-        Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
-        _ -> case constPosDiv expr of
+      _ -> case expr of
+        GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ left, right ]
+          | known32 names normTemps left && known32 names normTemps right ->
+              GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulExact32") [ wide left, wide right ]
+        _ -> case constPosMod expr of
           Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
-          _ -> GoCall (wide fn) (map wide args)
+          _ -> case constPosDiv expr of
+            Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
+            _ -> GoCall (wide fn) (map wide args)
     GoBinOp op left right
       | comparison op && known32 names normTemps left && known32 names normTemps right -> GoBinOp op (narrow left) (narrow right)
       | otherwise -> case powerOfTwoMask expr of
@@ -1085,4 +1094,123 @@ rewriteArrayAccess kind targets sliceVar = go
     GoReturn v -> GoReturn (go v)
     GoBlock inner -> GoBlock (map go inner)
     GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+    other -> other
+
+-- ---------------------------------------------------------------------------
+-- Nested 32-bit Modular Arithmetic Tree Collapsing
+-- ---------------------------------------------------------------------------
+-- PureScript's IntAdd, IntSub, IntBitAnd, IntBitOr, IntBitXor, IntNegate,
+-- IntBitNot, and IntShl depend solely on the low 32 bits of their operands and
+-- return int64(int32(res)). When two or more such operations are nested, Go
+-- emits an SXTW (sign-extend 32->64) after every intermediate helper call,
+-- lengthening serial dependency chains. Collapsing nested trees into a single
+-- int64(<int32 expression>) eliminates every intermediate sign extension and
+-- enables native 32-bit ADDW/SUBW/ANDW/ORRW/EORW instructions with exact
+-- semantics across all 64-bit inputs.
+
+collapseDecls :: Array GoDecl -> Array GoDecl
+collapseDecls = map collapseDecl
+
+collapseDecl :: GoDecl -> GoDecl
+collapseDecl = case _ of
+  GoFunctionDecl fn -> GoFunctionDecl (fn { body = collapseExpr fn.body })
+  GoCachedValue cv -> GoCachedValue (cv { expression = collapseExpr cv.expression })
+  other -> other
+
+collapseExpr :: GoExpr -> GoExpr
+collapseExpr expr =
+  if isMod32Op expr && hasNestedMod32 expr && hasRuntimeLeaf expr then
+    cast "int64" (toInt32 expr)
+  else
+    descend collapseExpr expr
+  where
+  isMod32Bin = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _ ] ->
+      fn == "IntAdd" || fn == "IntSub" || fn == "IntBitAnd" || fn == "IntBitOr" || fn == "IntBitXor"
+    _ -> false
+
+  isMod32Un = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _ ] ->
+      fn == "IntNegate" || fn == "IntBitNot"
+    _ -> false
+
+  isMod32Op e = isMod32Bin e || isMod32Un e
+
+  hasNestedMod32 = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ a, b ] -> isMod32Op a || isMod32Op b
+    GoCall (GoSelector (GoVar "gopurs_runtime") _) [ a ] -> isMod32Op a
+    _ -> false
+
+  -- Go rejects constant int32 overflow at compile time (e.g. int32(2147483647) + int32(1)).
+  -- Require at least one runtime leaf so every emitted int32 operator evaluates at runtime.
+  hasRuntimeLeaf = case _ of
+    GoVar _ -> true
+    GoRef _ -> true
+    GoIndex _ _ -> true
+    GoSelector (GoVar "gopurs_runtime") _ -> false
+    GoSelector e _ -> hasRuntimeLeaf e
+    GoStructAccess e _ -> hasRuntimeLeaf e
+    GoRecordFieldAccess e _ -> hasRuntimeLeaf e
+    GoRecordAccess e _ -> hasRuntimeLeaf e
+    GoRecordAccessStatic e _ _ -> hasRuntimeLeaf e
+    GoConstructorAccess e _ _ _ _ -> hasRuntimeLeaf e
+    GoCall (GoVar fn) [ a ] | fn == "int64" || fn == "int32" || fn == "int" || fn == "uint64" || fn == "uint32" ->
+      hasRuntimeLeaf a
+    GoCall fn args -> hasRuntimeLeaf fn || any hasRuntimeLeaf args
+    GoBinOp _ l r -> hasRuntimeLeaf l || hasRuntimeLeaf r
+    GoPrefixOp _ e -> hasRuntimeLeaf e
+    GoTypeAssertion e _ -> hasRuntimeLeaf e
+    _ -> false
+
+  toInt32 e = case e of
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a, b ]
+      | fn == "IntAdd" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "+" (toInt32 a) (toInt32 b)
+      | fn == "IntSub" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "-" (toInt32 a) (toInt32 b)
+      | fn == "IntBitAnd" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "&" (toInt32 a) (toInt32 b)
+      | fn == "IntBitOr" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "|" (toInt32 a) (toInt32 b)
+      | fn == "IntBitXor" && (hasRuntimeLeaf a || hasRuntimeLeaf b) -> GoBinOp "^" (toInt32 a) (toInt32 b)
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ a ]
+      | fn == "IntNegate" && hasRuntimeLeaf a -> GoPrefixOp "-" (toInt32 a)
+      | fn == "IntBitNot" && hasRuntimeLeaf a -> GoPrefixOp "^" (toInt32 a)
+    GoInt n | signedLiteral n -> cast "int32" (GoInt n)
+    GoCall (GoVar "int64") [ GoInt n ] | signedLiteral n -> cast "int32" (GoInt n)
+    GoCall (GoVar "int64") [ inner ] ->
+      case inner of
+        GoCall (GoVar "int32") [ _ ] -> collapseExpr inner
+        _ -> cast "int32" (collapseExpr e)
+    _ ->
+      let lowered = collapseExpr e
+      in
+        if hasRuntimeLeaf lowered then cast "int32" lowered
+        else
+          cast "int32" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ lowered, cast "int64" (GoInt 0) ])
+
+  descend f = case _ of
+    GoCall fn args -> GoCall (f fn) (map f args)
+    GoSelector obj field -> GoSelector (f obj) field
+    GoStructAccess obj field -> GoStructAccess (f obj) field
+    GoRecordFieldAccess obj field -> GoRecordFieldAccess (f obj) field
+    GoRecordAccess obj field -> GoRecordAccess (f obj) field
+    GoRecordAccessStatic obj i s -> GoRecordAccessStatic (f obj) i s
+    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (f v)) props)
+    GoRecordUpdateNative ty obj updates -> GoRecordUpdateNative ty (f obj) (map (\(Tuple k v) -> Tuple k (f v)) updates)
+    GoBinOp op l r -> GoBinOp op (f l) (f r)
+    GoPrefixOp op v -> GoPrefixOp op (f v)
+    GoTypeAssertion v ty -> GoTypeAssertion (f v) ty
+    GoBoxStructPointer h v -> GoBoxStructPointer h (f v)
+    GoIndex obj idx -> GoIndex (f obj) (f idx)
+    GoAssign target v -> GoAssign target (f v)
+    GoMutate target v -> GoMutate target (f v)
+    GoReturn v -> GoReturn (f v)
+    GoBlock inner -> GoBlock (map f inner)
+    GoFor lbl inner -> GoFor lbl (map f inner)
+    GoForRange hdr inner -> GoForRange hdr (map f inner)
+    GoIfElse c y n -> GoIfElse (f c) (map f y) (map f n)
+    GoFuncBlock ps inner rt -> GoFuncBlock ps (map f inner) rt
+    GoFuncLit ps inner ret rt -> GoFuncLit ps (map f inner) (f ret) rt
+    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (f c) (f v)) bs) (f d)
+    GoIIFE nm v b -> GoIIFE nm (f v) (f b)
+    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map f args)
+    GoStructValue n tys args -> GoStructValue n tys (map f args)
+    GoConstructorAccess e sym tys i b -> GoConstructorAccess (f e) sym tys i b
     other -> other

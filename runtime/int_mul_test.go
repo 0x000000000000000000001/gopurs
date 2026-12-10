@@ -49,5 +49,29 @@ func TestIntMulSlowBitExtraction(t *testing.T) {
 		if got := intMulSlow(a, b); got != want {
 			t.Fatalf("intMulSlow(%d, %d) = %d, want %d", a, b, got, want)
 		}
+		if a >= math.MinInt32 && a <= (1<<31) && b >= math.MinInt32 && b <= (1<<31) {
+			if got := IntMulExact32(a, b); got != want {
+				t.Fatalf("IntMulExact32(%d, %d) = %d, want %d", a, b, got, want)
+			}
+		}
+	}
+}
+
+func TestIntMulExact32Edges(t *testing.T) {
+	edges32 := []int64{
+		0, 1, -1, 2, -2, 16777619, -16777619, 1103515245, -1103515245,
+		1048575, -1048575, (1 << 26) - 1, -(1 << 26), 1 << 26,
+		math.MaxInt32, math.MinInt32, 1 << 31,
+	}
+	for _, a := range edges32 {
+		for _, b := range edges32 {
+			want := intMulRef(a, b)
+			if got := IntMulExact32(a, b); got != want {
+				t.Fatalf("IntMulExact32(%d, %d) = %d, want %d", a, b, got, want)
+			}
+			if got := IntMul(a, b); got != want {
+				t.Fatalf("IntMul(%d, %d) = %d, want %d", a, b, got, want)
+			}
+		}
 	}
 }

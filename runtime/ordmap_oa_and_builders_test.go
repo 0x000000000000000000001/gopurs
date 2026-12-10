@@ -345,9 +345,14 @@ func TestWave5STArrayThawReplicateAndVals(t *testing.T) {
 	// ThawInts / ThawFloats / ThawBools must not alias input slices
 	ints := []int64{10, 20, 30}
 	stI := STArrayThawInts(ints)
-	STArrayInts(stI)[1] = 999
+	STArrayInt32s(stI)[1] = 999
 	if ints[1] != 20 {
 		t.Fatal("STArrayThawInts aliased input slice")
+	}
+	wideInts := []int64{10, 1 << 31, 30}
+	stWide := STArrayThawInts(wideInts)
+	if got := STArrayInts(stWide); len(got) != 3 || got[1] != 1<<31 {
+		t.Fatalf("STArrayThawInts(wide) mismatch: %v", got)
 	}
 
 	floats := []float64{1.25, 2.5}
@@ -366,7 +371,7 @@ func TestWave5STArrayThawReplicateAndVals(t *testing.T) {
 
 	// Doubling-copy Replicate across sizes 0, 1, 7, 1000
 	for _, n := range []int64{0, 1, 7, 1000} {
-		ri := STArrayInts(STArrayReplicateInt(n, 42))
+		ri := STArrayInt32s(STArrayReplicateInt(n, 42))
 		rf := STArrayFloats(STArrayReplicateFloat(n, 3.25))
 		rb := STArrayBools(STArrayReplicateBool(n, true))
 		if int64(len(ri)) != n || int64(len(rf)) != n || int64(len(rb)) != n {

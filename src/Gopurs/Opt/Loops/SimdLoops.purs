@@ -614,7 +614,7 @@ trySumInt64Wrap32 label ls origStmts = do
       if not (otherLoopVarsInvariant ls.header allowed lb.tailMutates) then Nothing
       else do
         let resolved = resolveExpr lb.bindings 0 accInfo.rhs
-        sl <- matchWrapAddSlice accInfo.iterV ls.iv resolved
+        { sl, is32 } <- matchWrapAddSlice accInfo.iterV ls.iv resolved
         -- Verify element type read from slice is int64
         let isIntSlice = Array.any (\ty -> ty == "int64") (Array.fromFoldable (Map.values lb.varTypes))
         if not isIntSlice then Nothing
@@ -625,8 +625,15 @@ trySumInt64Wrap32 label ls origStmts = do
             hiText = hiExprText ls.limitExpr
             guardText = ls.ivLoop <> " >= 0 && " <> ls.ivLoop <> " <= " <> hiText
               <> " && " <> hiText <> " <= int64(len(" <> sl <> "))"
-            sumCall = GoCall (GoSelector (GoVar "gopurs_runtime") "SumInt64Wrap32")
-              [ sliceRangeExpr sl ls.ivLoop ls.limitExpr ]
+            sumCall =
+              if is32 then
+                GoCall (GoVar "int64")
+                  [ GoCall (GoSelector (GoVar "gopurs_runtime") "SumInt32")
+                      [ sliceRangeExpr sl ls.ivLoop ls.limitExpr ]
+                  ]
+              else
+                GoCall (GoSelector (GoVar "gopurs_runtime") "SumInt64Wrap32")
+                  [ sliceRangeExpr sl ls.ivLoop ls.limitExpr ]
             updStmt = GoMutate accInfo.loopV
               (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar accInfo.loopV, sumCall ])
             fastStmts =
@@ -635,19 +642,27 @@ trySumInt64Wrap32 label ls origStmts = do
           in
             Just [ GoIfElse (rawGo guardText) fastStmts [ GoFor label origStmts ] ]
 
-matchWrapAddSlice :: String -> String -> GoExpr -> Maybe String
+matchWrapAddSlice :: String -> String -> GoExpr -> Maybe { sl :: String, is32 :: Boolean }
 matchWrapAddSlice accVar iv = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ a, b ] -> checkPair a b
   GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" a b ] ] -> checkPair a b
   _ -> Nothing
   where
-  checkPair a b = case a, parseSliceIndex b of
-    GoVar v, Just si | v == accVar && si.idx == iv -> Just si.slice
-    _, _ -> case parseSliceIndex a, b of
-      Just si, GoVar v | v == accVar && si.idx == iv -> Just si.slice
+  parseMaybeInt32Read = case _ of
+    GoCall (GoVar "int64") [ inner ] -> map (\si -> { sl: si.slice, idx: si.idx, is32: true }) (parseSliceIndex inner)
+    GoRaw { text } ->
+      case String.stripPrefix (Pattern "int64(") (String.trim text) >>= String.stripSuffix (Pattern ")") of
+        Just inner -> map (\si -> { sl: si.slice, idx: si.idx, is32: true }) (parseSliceIndex (rawGo inner))
+        Nothing -> map (\si -> { sl: si.slice, idx: si.idx, is32: false }) (parseSliceIndex (rawGo text))
+    e -> map (\si -> { sl: si.slice, idx: si.idx, is32: false }) (parseSliceIndex e)
+
+  checkPair a b = case a, parseMaybeInt32Read b of
+    GoVar v, Just si | v == accVar && si.idx == iv -> Just { sl: si.sl, is32: si.is32 }
+    _, _ -> case parseMaybeInt32Read a, b of
+      Just si, GoVar v | v == accVar && si.idx == iv -> Just { sl: si.sl, is32: si.is32 }
       _, _ -> Nothing
 
--- ---- Pattern 4: Elementwise Wrapping Add-Const (`AddConstInt64Wrap32InPlace`) ----
+-- ---- Pattern 4: Elementwise Wrapping Add-Const (`AddConstInt64Wrap32InPlace` / `AddConstInt32InPlace`) ----
 tryAddConstInt64Wrap32 :: String -> LoopStructure -> Array GoExpr -> Maybe (Array GoExpr)
 tryAddConstInt64Wrap32 label ls origStmts = do
   lb <- analyzeLinearBody label ls.header ls.bodyStmts
@@ -656,8 +671,11 @@ tryAddConstInt64Wrap32 label ls origStmts = do
     Nothing
   else case lb.sliceWrites of
     [ sw ] | sw.idx == ls.iv -> do
-      let resolved = resolveExpr lb.bindings 0 sw.rhs
-      deltaExpr <- matchWrapAddConst sw.slice ls.iv resolved
+      let
+        Tuple is32 rhsUnwrapped = case sw.rhs of
+          GoCall (GoVar "int32") [ inner ] -> Tuple true (resolveExpr lb.bindings 0 inner)
+          other -> Tuple false (resolveExpr lb.bindings 0 other)
+      deltaExpr <- matchWrapAddConst is32 sw.slice ls.iv rhsUnwrapped
       let forbidden = Set.union (Set.singleton ls.iv) (Set.fromFoldable (Map.keys lb.bindings))
       if not (exprFreeOf forbidden deltaExpr) then Nothing
       else if not (exitUsesOnly (Set.delete ls.iv (Set.fromFoldable (Map.keys ls.header.iterToLoop))) ls.exitStmts) then Nothing
@@ -668,10 +686,17 @@ tryAddConstInt64Wrap32 label ls origStmts = do
           hiText = hiExprText ls.limitExpr
           guardText = ls.ivLoop <> " >= 0 && " <> ls.ivLoop <> " <= " <> hiText
             <> " && " <> hiText <> " <= int64(len(" <> sw.slice <> "))"
-          callStmt = GoCall (GoSelector (GoVar "gopurs_runtime") "AddConstInt64Wrap32InPlace")
-            [ sliceRangeExpr sw.slice ls.ivLoop ls.limitExpr
-            , dInit
-            ]
+          callStmt =
+            if is32 then
+              GoCall (GoSelector (GoVar "gopurs_runtime") "AddConstInt32InPlace")
+                [ sliceRangeExpr sw.slice ls.ivLoop ls.limitExpr
+                , GoCall (GoVar "int32") [ dInit ]
+                ]
+            else
+              GoCall (GoSelector (GoVar "gopurs_runtime") "AddConstInt64Wrap32InPlace")
+                [ sliceRangeExpr sw.slice ls.ivLoop ls.limitExpr
+                , dInit
+                ]
           fastStmts =
             [ GoIfElse (rawGo (ls.ivLoop <> " < " <> hiText)) [ callStmt ] [] ]
               <> map (substVars env) ls.exitStmts
@@ -679,15 +704,27 @@ tryAddConstInt64Wrap32 label ls origStmts = do
           Just [ GoIfElse (rawGo guardText) fastStmts [ GoFor label origStmts ] ]
     _ -> Nothing
 
-matchWrapAddConst :: String -> String -> GoExpr -> Maybe GoExpr
-matchWrapAddConst sl iv = case _ of
+matchWrapAddConst :: Boolean -> String -> String -> GoExpr -> Maybe GoExpr
+matchWrapAddConst is32 sl iv = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ a, b ] -> checkPair a b
   GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" a b ] ] -> checkPair a b
   _ -> Nothing
   where
-  isSl e = case parseSliceIndex e of
-    Just si -> si.slice == sl && si.idx == iv
-    Nothing -> false
+  isSl e =
+    if is32 then case e of
+      GoCall (GoVar "int64") [ inner ] -> case parseSliceIndex inner of
+        Just si -> si.slice == sl && si.idx == iv
+        Nothing -> false
+      GoRaw { text } ->
+        case String.stripPrefix (Pattern "int64(") (String.trim text) >>= String.stripSuffix (Pattern ")") of
+          Just inner -> case parseSliceIndex (rawGo inner) of
+            Just si -> si.slice == sl && si.idx == iv
+            Nothing -> false
+          Nothing -> false
+      _ -> false
+    else case parseSliceIndex e of
+      Just si -> si.slice == sl && si.idx == iv
+      Nothing -> false
   checkPair a b
     | isSl a = Just b
     | isSl b = Just a

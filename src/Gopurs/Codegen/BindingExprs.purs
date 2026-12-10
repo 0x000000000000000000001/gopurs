@@ -21,6 +21,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ControlExprs as ControlExprs
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
+import Gopurs.Opt.Effects.EffectRefHoist as EffectRefHoist
 import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (rawGo, GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, sanitizeName)
@@ -263,38 +264,99 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
           case mbDirectRet of
             Just directRet ->
               let
-                execName = "Exec_local_" <> modNameStr <> "_" <> name
-                execBound = bindParameters params bound
+                allowed = Set.fromFoldable (map fst params)
+                hoistPlan = LocalWorkers.planLocalHoist context allowed [ abs.body ]
+                execLocalExprTypesBase = case hoistPlan of
+                  Just _ -> Map.empty
+                  Nothing -> context.localExprTypes
                 execLocalExprTypes = case extractExprFuncType (getExprType binding) of
                   Just sig -> foldl
                     (\acc (Tuple (Tuple pKey _) exprTy) -> case exprTy of
                       Any -> acc
                       ty -> Map.insert pKey ty acc)
-                    context.localExprTypes
+                    execLocalExprTypesBase
                     (Array.zip params sig.fArgs)
-                  Nothing -> context.localExprTypes
-                execCtx = context
-                  { depth = depth + 1
-                  , bound = execBound
-                  , localExprTypes = execLocalExprTypes
-                  , tcoIdent = Nothing
-                  , loopCtx = []
-                  , options = { isTail: false, inEffectBlock: true }
-                  , mbExpectedExprType = Nothing
-                  , mbExpectedGoType = Just directRet
-                  }
-                resExec = runDirectEffectBody translate directRet execCtx (nextId + 1) abs.body
-                retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
-                funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) params) <> ") " <> goTypeToStr directRet
-                funcLit = GoFuncBlock params (flattenStmts resExec.stmts <> [ GoReturn retExpr ]) directRet
-                declStmts =
-                  [ GoMutate ("var " <> execName <> " " <> funcTypeStr) funcLit
-                  , rawGo ("_ = " <> execName)
-                  ]
-                directInfo = { reference: LocalReference execName, fArgs: map snd params, fRet: directRet, arity: Array.length params, inlineBody: Nothing, captures: [], captureKeys: [] }
+                  Nothing -> execLocalExprTypesBase
+                { directInfo, declStmts, nextId: afterExecId } = case hoistPlan of
+                  Just hp ->
+                    let
+                      symName = unsafePerformEffect do
+                        state <- Ref.read codegenStateRef
+                        Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
+                        pure ("Exec_" <> modNameStr <> "___gopurs_local_" <> show state.globalId)
+                      sym = generated modNameStr symName
+                      execCtx = context
+                        { depth = 0
+                        , moduleFunctions = hp.hoistGlobalFns
+                        , directEffects = hp.remappedDirect
+                        , liftedLocals = hp.remappedLifted
+                        , inlineLoops = Map.empty
+                        , bound = bindParameters params hp.baseBound
+                        , localExprTypes = execLocalExprTypes
+                        , tcoIdent = Nothing
+                        , loopCtx = []
+                        , options = { isTail: false, inEffectBlock: true }
+                        , mbExpectedExprType = Nothing
+                        , mbExpectedGoType = Just directRet
+                        }
+                      resExec = runDirectEffectBody translate directRet execCtx (nextId + 1) abs.body
+                      retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
+                      decl = GoFunctionDecl
+                        { name: sym
+                        , params: hp.capParams <> params
+                        , result: directRet
+                        , body: GoBlock (flattenStmts resExec.stmts <> [ GoReturn retExpr ])
+                        }
+                      _ = unsafePerformEffect (Ref.modify_ (\cur -> cur { declarations = cur.declarations <> [ decl ] }) codegenStateRef)
+                    in
+                      { directInfo:
+                          { reference: SymbolReference sym
+                          , fArgs: map snd params
+                          , fRet: directRet
+                          , arity: Array.length params
+                          , inlineBody: Nothing
+                          , captures: hp.outerCaptures
+                          , captureKeys: hp.outerCaptureKeys
+                          }
+                      , declStmts: []
+                      , nextId: resExec.nextId
+                      }
+                  Nothing ->
+                    let
+                      execName = "Exec_local_" <> modNameStr <> "_" <> name
+                      execCtx = context
+                        { depth = depth + 1
+                        , bound = bindParameters params bound
+                        , localExprTypes = execLocalExprTypes
+                        , tcoIdent = Nothing
+                        , loopCtx = []
+                        , options = { isTail: false, inEffectBlock: true }
+                        , mbExpectedExprType = Nothing
+                        , mbExpectedGoType = Just directRet
+                        }
+                      resExec = runDirectEffectBody translate directRet execCtx (nextId + 1) abs.body
+                      retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
+                      funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) params) <> ") " <> goTypeToStr directRet
+                      funcLit = GoFuncBlock params (flattenStmts resExec.stmts <> [ GoReturn retExpr ]) directRet
+                    in
+                      { directInfo:
+                          { reference: LocalReference execName
+                          , fArgs: map snd params
+                          , fRet: directRet
+                          , arity: Array.length params
+                          , inlineBody: Nothing
+                          , captures: []
+                          , captureKeys: []
+                          }
+                      , declStmts:
+                          [ GoMutate ("var " <> execName <> " " <> funcTypeStr) funcLit
+                          , rawGo ("_ = " <> execName)
+                          ]
+                      , nextId: resExec.nextId
+                      }
                 newDirectEffects = Map.insert name directInfo context.directEffects
                 newBound = Map.insert originalName { name, goType: TypeValue } bound
-                resBodyOuter = translate (context { depth = depth + 1, directEffects = newDirectEffects, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) resExec.nextId body
+                resBodyOuter = translate (context { depth = depth + 1, directEffects = newDirectEffects, bound = newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) afterExecId body
               in
                 { stmts: foldMap StmtLeaf declStmts <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
             Nothing ->
@@ -433,74 +495,25 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                             DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock worker.oldName arity body
                               && DirectEffects.usedOnlyInImmediateEffectPositions true worker.oldName arity worker.body
                           allowed = Set.insert worker.oldName (Set.fromFoldable (map fst worker.params))
-                          freeKeys = Array.fromFoldable (LocalWorkers.freeLocalsIn allowed worker.body)
-                          hasThunkBinding key =
-                            Map.member ("$gopursBoundThunk$" <> key) context.bound
-                              || Map.member ("$gopursStatelessThunk$" <> key) context.bound
-                          classifyFree acc key = case acc of
-                            Nothing -> Nothing
-                            Just st ->
-                              if hasThunkBinding key || Map.member key moduleFunctions || Map.member key context.inlineLoops then Nothing
-                              else case Map.lookup key context.bound of
-                                Nothing -> Nothing
-                                Just b ->
-                                  if Map.member b.name context.inlineLoops then Nothing
-                                  else case Map.lookup b.name context.liftedLocals of
-                                    Just liftedInfo ->
-                                      Just (st
-                                        { usedLifted = Array.snoc st.usedLifted { key, name: b.name, info: liftedInfo }
-                                        , rawCaptureKeys = st.rawCaptureKeys <> liftedInfo.captureKeys
-                                        })
-                                    Nothing -> case Map.lookup b.name context.directEffects of
-                                      Just info -> case info.reference of
-                                        SymbolReference _ ->
-                                          Just (st
-                                            { usedDirect = Array.snoc st.usedDirect { key, name: b.name, info }
-                                            , rawCaptureKeys = st.rawCaptureKeys <> info.captureKeys
-                                            })
-                                        _ -> Nothing
-                                      Nothing -> case Map.lookup b.name moduleFunctions of
-                                        Just info -> case info.reference of
-                                          SymbolReference _ ->
-                                            Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: b.name } })
-                                          _ -> Nothing
-                                        Nothing ->
-                                          Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
-                          hoistPlan = case foldl classifyFree (Just { usedLifted: [], usedDirect: [], usedHoisted: [], rawCaptureKeys: [] }) freeKeys of
-                            Nothing -> Nothing
-                            Just st ->
-                              let
-                                uniqueCapKeys = Array.nub st.rawCaptureKeys
-                                resolveCap key =
-                                  if hasThunkBinding key || Map.member key moduleFunctions then Nothing
-                                  else case Map.lookup key context.bound of
-                                    Just b
-                                      | LocalWorkers.isConcreteGoType b.goType
-                                      , not (Map.member b.name moduleFunctions)
-                                      , not (Map.member b.name context.liftedLocals)
-                                      , not (Map.member b.name context.directEffects) ->
-                                          Just { key, binding: b }
-                                    _ -> Nothing
-                                resolved = Array.mapMaybe resolveCap uniqueCapKeys
-                              in
-                                if Array.length uniqueCapKeys > 8 || Array.length resolved /= Array.length uniqueCapKeys then Nothing
-                                else Just { st, resolved }
+                          hoistPlan = LocalWorkers.planLocalHoist context allowed [ worker.body ]
                           canHoist = case hoistPlan of
                             Just _ -> true
                             Nothing -> false
                           capParams = case hoistPlan of
-                            Just hp -> Array.mapWithIndex (\i entry -> Tuple ("__cap_" <> show i) entry.binding.goType) hp.resolved
+                            Just hp -> hp.capParams
                             Nothing -> []
-                          capNameByKey = case hoistPlan of
-                            Just hp -> Map.fromFoldable (Array.mapWithIndex (\i entry -> Tuple entry.key ("__cap_" <> show i)) hp.resolved)
-                            Nothing -> Map.empty
                           outerCaptures = case hoistPlan of
-                            Just hp -> map (\entry -> GoVar entry.binding.name) hp.resolved
+                            Just hp -> hp.outerCaptures
                             Nothing -> []
                           outerCaptureKeys = case hoistPlan of
-                            Just hp -> map _.key hp.resolved
+                            Just hp -> hp.outerCaptureKeys
                             Nothing -> []
-                          innerCaptures = map (GoVar <<< fst) capParams
+                          innerCaptures = case hoistPlan of
+                            Just hp -> hp.innerCaptures
+                            Nothing -> []
+                          innerCaptureKeys = case hoistPlan of
+                            Just hp -> hp.innerCaptureKeys
+                            Nothing -> []
                           execRef =
                             if canHoist then
                               let symName = unsafePerformEffect do
@@ -518,7 +531,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                             , captures: outerCaptures
                             , captureKeys: outerCaptureKeys
                             }
-                          selfDirectInfo = directInfo { captures = innerCaptures, captureKeys = map fst capParams }
+                          selfDirectInfo = directInfo { captures = innerCaptures, captureKeys = innerCaptureKeys }
                           execLoopLabel = "exec_" <> worker.newName
                           execLoopCtx =
                             [ { ident: worker.newName
@@ -529,36 +542,14 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               }
                             ]
                           execDirectEffects = case hoistPlan of
-                            Just hp ->
-                              let
-                                baseDE = DirectEffects.hoistDirectEffects context.directEffects
-                                remappedDE = foldl
-                                  (\acc u ->
-                                    let caps' = map (\ck -> GoVar (fromMaybe "" (Map.lookup ck capNameByKey))) u.info.captureKeys
-                                    in Map.insert u.name (u.info { captures = caps' }) acc)
-                                  baseDE
-                                  hp.st.usedDirect
-                              in Map.insert worker.newName selfDirectInfo remappedDE
+                            Just hp -> Map.insert worker.newName selfDirectInfo hp.remappedDirect
                             Nothing -> Map.insert worker.newName directInfo context.directEffects
                           remappedLifted = case hoistPlan of
-                            Just hp -> foldl
-                              (\acc u ->
-                                let caps' = map (\ck -> GoVar (fromMaybe "" (Map.lookup ck capNameByKey))) u.info.captureKeys
-                                in Map.insert u.name (u.info { captures = caps' }) acc)
-                              Map.empty
-                              hp.st.usedLifted
+                            Just hp -> hp.remappedLifted
                             Nothing -> context.liftedLocals
                           execBound = case hoistPlan of
                             Just hp ->
-                              let
-                                b0 = foldl
-                                  (\acc (Tuple i entry) -> Map.insert entry.key { name: "__cap_" <> show i, goType: entry.binding.goType } acc)
-                                  Map.empty
-                                  (Array.mapWithIndex Tuple hp.resolved)
-                                b1 = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b0 hp.st.usedLifted
-                                b2 = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b1 hp.st.usedDirect
-                                b3 = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b2 hp.st.usedHoisted
-                              in bindParameters worker.params (Map.insert worker.oldName { name: worker.newName, goType: TypeValue } b3)
+                              bindParameters worker.params (Map.insert worker.oldName { name: worker.newName, goType: TypeValue } hp.baseBound)
                             Nothing -> bindParameters worker.params (Map.insert worker.oldName { name: worker.newName, goType: TypeValue } allocated.newBound)
                           execParamExprTypes = foldl
                             (\acc (Tuple (Tuple pKey _) exprTy) -> case exprTy of
@@ -566,46 +557,56 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                               ty -> Map.insert pKey ty acc)
                             (if canHoist then Map.empty else context.localExprTypes)
                             (Array.zip worker.params sig.fArgs)
-                          hoistGlobalFns = Map.filter (\info -> case info.reference of
-                            LocalReference _ -> false
-                            _ -> true) moduleFunctions
                           execCtx =
-                            if canHoist then
-                              context
-                                { depth = 0
-                                , recVars = combinedRecVars
-                                , moduleFunctions = hoistGlobalFns
-                                , directEffects = execDirectEffects
-                                , liftedLocals = remappedLifted
-                                , inlineLoops = Map.empty
-                                , bound = execBound
-                                , localExprTypes = execParamExprTypes
-                                , tcoIdent = Just worker.newName
-                                , loopCtx = execLoopCtx
-                                , options = { isTail: true, inEffectBlock: true }
-                                , mbExpectedExprType = Nothing
-                                , mbExpectedGoType = Just directRet
-                                }
-                            else
-                              context
-                                { depth = depth + 1
-                                , recVars = combinedRecVars
-                                , directEffects = execDirectEffects
-                                , bound = execBound
-                                , localExprTypes = execParamExprTypes
-                                , tcoIdent = Just worker.newName
-                                , loopCtx = execLoopCtx
-                                , options = { isTail: true, inEffectBlock: true }
-                                , mbExpectedExprType = Nothing
-                                , mbExpectedGoType = Just directRet
-                                }
+                            case hoistPlan of
+                              Just hp ->
+                                context
+                                  { depth = 0
+                                  , recVars = combinedRecVars
+                                  , moduleFunctions = hp.hoistGlobalFns
+                                  , directEffects = execDirectEffects
+                                  , liftedLocals = remappedLifted
+                                  , inlineLoops = Map.empty
+                                  , bound = execBound
+                                  , localExprTypes = execParamExprTypes
+                                  , tcoIdent = Just worker.newName
+                                  , loopCtx = execLoopCtx
+                                  , options = { isTail: true, inEffectBlock: true }
+                                  , mbExpectedExprType = Nothing
+                                  , mbExpectedGoType = Just directRet
+                                  }
+                              Nothing ->
+                                context
+                                  { depth = depth + 1
+                                  , recVars = combinedRecVars
+                                  , directEffects = execDirectEffects
+                                  , bound = execBound
+                                  , localExprTypes = execParamExprTypes
+                                  , tcoIdent = Just worker.newName
+                                  , loopCtx = execLoopCtx
+                                  , options = { isTail: true, inEffectBlock: true }
+                                  , mbExpectedExprType = Nothing
+                                  , mbExpectedGoType = Just directRet
+                                  }
                           resExec = runDirectEffectBody translate directRet execCtx allocated.nextId worker.body
                           retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType directRet
                           rawExecStmts = flattenStmts resExec.stmts <> [ GoReturn retExpr ]
                           hasExecLoop = SlabLoops.hasContinue execLoopLabel rawExecStmts
-                          execParams = if hasExecLoop then loopParameters worker.params else worker.params
+                          execLoopParams = loopParameters worker.params
+                          execParams = if hasExecLoop then execLoopParams else worker.params
                           execGoBody =
-                            if hasExecLoop then GoBlock [ GoFor execLoopLabel (iterationBindings worker.params <> rawExecStmts) ]
+                            if hasExecLoop then
+                              let
+                                execLoopNames = map fst execLoopParams
+                                invHoisted = EffectRefHoist.hoistInvariantParams worker.params execLoopParams execLoopNames rawExecStmts
+                                capInvariants = Set.fromFoldable (map fst capParams)
+                              in
+                                case EffectRefHoist.hoistWithInvariants capInvariants worker.params execLoopNames invHoisted.preLoop invHoisted.loopStmts of
+                                  Just hoisted ->
+                                    let afterMul = EffectRefHoist.guardLoopIntMuls capInvariants worker.params execLoopNames hoisted.preLoop hoisted.loopStmts
+                                    in GoBlock (afterMul.preLoop <> [ GoFor execLoopLabel afterMul.loopStmts ])
+                                  Nothing ->
+                                    GoBlock [ GoFor execLoopLabel (iterationBindings worker.params <> rawExecStmts) ]
                             else GoBlock rawExecStmts
                           localExecDecls = case execRef of
                             SymbolReference sym ->
@@ -643,32 +644,81 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                   else case extractExprFuncType (getExprType fn.val) of
                     Just sig | arity == Array.length sig.fArgs -> do
                       directRet <- DirectEffects.directEffectReturnType metadata modNameStr sig.fRet
-                      let execName = "Exec_local_" <> modNameStr <> "_" <> worker.newName
-                          directInfo =
-                            { reference: LocalReference execName
-                            , fArgs: map snd worker.params
-                            , fRet: directRet
-                            , arity
-                            , inlineBody: Nothing
-                            , captures: []
-                            , captureKeys: []
-                            }
-                      pure { worker, sig, directRet, execName, directInfo }
+                      pure { worker, sig, directRet, arity }
                     _ -> Nothing
-              specs <- traverse checkWorker (Array.zip workers fns)
+              rawSpecs <- traverse checkWorker (Array.zip workers fns)
               let
                 immediateOnly = Array.all
                   (\s ->
                     DirectEffects.usedOnlyInImmediateEffectPositions context.options.inEffectBlock s.worker.oldName (Array.length s.worker.params) body
                       && Array.all (\peer -> DirectEffects.usedOnlyInImmediateEffectPositions true s.worker.oldName (Array.length s.worker.params) peer.body) workers)
-                  specs
-                groupDirectEffects = foldl (\acc s -> Map.insert s.worker.newName s.directInfo acc) context.directEffects specs
-                groupBoundBase = foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) allocated.newBound specs
+                  rawSpecs
+                -- Collect free vars across the entire mutual group (excluding all peers and each peer's own params).
+                peerOldNames = Set.fromFoldable (map (\s -> s.worker.oldName) rawSpecs)
+                allAllowed = foldl (\acc s -> Set.union acc (Set.fromFoldable (map fst s.worker.params))) peerOldNames rawSpecs
+                -- Check free vars per body with its own param scope + all peer names, then union.
+                mutualFreeBodies = map (\s -> s.worker.body) rawSpecs
+                hoistPlan =
+                  if Array.all (\s ->
+                    let perBodyAllowed = Set.union peerOldNames (Set.fromFoldable (map fst s.worker.params))
+                        perFree = LocalWorkers.freeLocalsIn perBodyAllowed s.worker.body
+                        allFree = LocalWorkers.freeLocalsIn allAllowed s.worker.body
+                    in perFree == allFree) rawSpecs then
+                    LocalWorkers.planLocalHoist context allAllowed mutualFreeBodies
+                  else Nothing
+                specs = map
+                  (\s -> case hoistPlan of
+                    Just hp ->
+                      let
+                        symName = unsafePerformEffect do
+                          state <- Ref.read codegenStateRef
+                          Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
+                          pure ("Exec_" <> modNameStr <> "___gopurs_localmut_" <> show state.globalId)
+                        sym = generated modNameStr symName
+                        outerInfo =
+                          { reference: SymbolReference sym
+                          , fArgs: map snd s.worker.params
+                          , fRet: s.directRet
+                          , arity: s.arity
+                          , inlineBody: Nothing
+                          , captures: hp.outerCaptures
+                          , captureKeys: hp.outerCaptureKeys
+                          }
+                        innerInfo = outerInfo { captures = hp.innerCaptures, captureKeys = hp.innerCaptureKeys }
+                      in { worker: s.worker, sig: s.sig, directRet: s.directRet, execRef: SymbolReference sym, outerInfo, innerInfo }
+                    Nothing ->
+                      let
+                        execName = "Exec_local_" <> modNameStr <> "_" <> s.worker.newName
+                        info =
+                          { reference: LocalReference execName
+                          , fArgs: map snd s.worker.params
+                          , fRet: s.directRet
+                          , arity: s.arity
+                          , inlineBody: Nothing
+                          , captures: []
+                          , captureKeys: []
+                          }
+                      in { worker: s.worker, sig: s.sig, directRet: s.directRet, execRef: LocalReference execName, outerInfo: info, innerInfo: info })
+                  rawSpecs
+                groupDirectEffectsOuter = foldl (\acc s -> Map.insert s.worker.newName s.outerInfo acc) context.directEffects specs
+                groupDirectEffectsInner = case hoistPlan of
+                  Just hp -> foldl (\acc s -> Map.insert s.worker.newName s.innerInfo acc) hp.remappedDirect specs
+                  Nothing -> groupDirectEffectsOuter
+                groupBoundOuter = foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) allocated.newBound specs
+                groupBoundInner = case hoistPlan of
+                  Just hp -> foldl (\acc s -> Map.insert s.worker.oldName { name: s.worker.newName, goType: TypeValue } acc) hp.baseBound specs
+                  Nothing -> groupBoundOuter
                 varDecls = Array.concatMap
-                  (\s ->
-                    let funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) s.worker.params) <> ") " <> goTypeToStr s.directRet
-                    in [ rawGo ("var " <> s.execName <> " " <> funcTypeStr), rawGo ("_ = " <> s.execName) ])
+                  (\s -> case s.execRef of
+                    SymbolReference _ -> []
+                    LocalReference execName ->
+                      let funcTypeStr = "func(" <> String.joinWith ", " (map (goTypeToStr <<< snd) s.worker.params) <> ") " <> goTypeToStr s.directRet
+                      in [ rawGo ("var " <> execName <> " " <> funcTypeStr), rawGo ("_ = " <> execName) ])
                   specs
+                capParams = case hoistPlan of
+                  Just hp -> hp.capParams
+                  Nothing -> []
+                capInvariants = Set.fromFoldable (map fst capParams)
                 built = foldl
                   (\acc s ->
                     let
@@ -685,35 +735,71 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                         (\m (Tuple (Tuple pKey _) exprTy) -> case exprTy of
                           Any -> m
                           ty -> Map.insert pKey ty m)
-                        context.localExprTypes
+                        (case hoistPlan of
+                          Just _ -> Map.empty
+                          Nothing -> context.localExprTypes)
                         (Array.zip s.worker.params s.sig.fArgs)
-                      execCtx = context
-                        { depth = depth + 1
-                        , recVars = combinedRecVars
-                        , directEffects = groupDirectEffects
-                        , bound = bindParameters s.worker.params groupBoundBase
-                        , localExprTypes = execParamExprTypes
-                        , tcoIdent = Just s.worker.newName
-                        , loopCtx = execLoopCtx
-                        , options = { isTail: true, inEffectBlock: true }
-                        , mbExpectedExprType = Nothing
-                        , mbExpectedGoType = Just s.directRet
-                        }
+                      execCtx = case hoistPlan of
+                        Just hp -> context
+                          { depth = 0
+                          , recVars = combinedRecVars
+                          , moduleFunctions = hp.hoistGlobalFns
+                          , directEffects = groupDirectEffectsInner
+                          , liftedLocals = hp.remappedLifted
+                          , inlineLoops = Map.empty
+                          , bound = bindParameters s.worker.params groupBoundInner
+                          , localExprTypes = execParamExprTypes
+                          , tcoIdent = Just s.worker.newName
+                          , loopCtx = execLoopCtx
+                          , options = { isTail: true, inEffectBlock: true }
+                          , mbExpectedExprType = Nothing
+                          , mbExpectedGoType = Just s.directRet
+                          }
+                        Nothing -> context
+                          { depth = depth + 1
+                          , recVars = combinedRecVars
+                          , directEffects = groupDirectEffectsInner
+                          , bound = bindParameters s.worker.params groupBoundInner
+                          , localExprTypes = execParamExprTypes
+                          , tcoIdent = Just s.worker.newName
+                          , loopCtx = execLoopCtx
+                          , options = { isTail: true, inEffectBlock: true }
+                          , mbExpectedExprType = Nothing
+                          , mbExpectedGoType = Just s.directRet
+                          }
                       resExec = runDirectEffectBody translate s.directRet execCtx acc.nextId s.worker.body
                       retExpr = coerceGoExpr codegenStateRef modNameStr resExec.expr resExec.exprType s.directRet
                       rawExecStmts = flattenStmts resExec.stmts <> [ GoReturn retExpr ]
                       hasExecLoop = SlabLoops.hasContinue execLoopLabel rawExecStmts
-                      execParams = if hasExecLoop then loopParameters s.worker.params else s.worker.params
+                      execLoopParams = loopParameters s.worker.params
+                      execParams = if hasExecLoop then execLoopParams else s.worker.params
                       execGoBody =
-                        if hasExecLoop then GoBlock [ GoFor execLoopLabel (iterationBindings s.worker.params <> rawExecStmts) ]
+                        if hasExecLoop then
+                          let
+                            execLoopNames = map fst execLoopParams
+                            invHoisted = EffectRefHoist.hoistInvariantParams s.worker.params execLoopParams execLoopNames rawExecStmts
+                          in
+                            case EffectRefHoist.hoistWithInvariants capInvariants s.worker.params execLoopNames invHoisted.preLoop invHoisted.loopStmts of
+                              Just hoisted ->
+                                let afterMul = EffectRefHoist.guardLoopIntMuls capInvariants s.worker.params execLoopNames hoisted.preLoop hoisted.loopStmts
+                                in GoBlock (afterMul.preLoop <> [ GoFor execLoopLabel afterMul.loopStmts ])
+                              Nothing ->
+                                GoBlock [ GoFor execLoopLabel (iterationBindings s.worker.params <> rawExecStmts) ]
                         else GoBlock rawExecStmts
-                      funcLit = GoFuncBlock execParams [ execGoBody ] s.directRet
-                    in { stmts: Array.snoc acc.stmts (GoMutate s.execName funcLit), nextId: resExec.nextId })
+                    in case s.execRef of
+                      SymbolReference sym ->
+                        let
+                          decl = GoFunctionDecl { name: sym, params: capParams <> execParams, result: s.directRet, body: execGoBody }
+                          _ = unsafePerformEffect (Ref.modify_ (\cur -> cur { declarations = cur.declarations <> [ decl ] }) codegenStateRef)
+                        in { stmts: acc.stmts, nextId: resExec.nextId }
+                      LocalReference execName ->
+                        let funcLit = GoFuncBlock execParams [ execGoBody ] s.directRet
+                        in { stmts: Array.snoc acc.stmts (GoMutate execName funcLit), nextId: resExec.nextId })
                   { stmts: varDecls, nextId: allocated.nextId }
                   specs
               pure
-                { directEffects: groupDirectEffects
-                , boundOuter: groupBoundBase
+                { directEffects: groupDirectEffectsOuter
+                , boundOuter: groupBoundOuter
                 , immediateOnly
                 , localExecDecls: built.stmts
                 , nextId: built.nextId
@@ -735,27 +821,19 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                 keepW = LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) body
                   || Array.any (\peer -> LocalWorkers.needsWrapper worker.oldName (Array.length worker.params) peer.val) fns
                 allowed = Set.insert worker.oldName (Set.fromFoldable (map fst worker.params))
-                freeKeys = Array.fromFoldable (LocalWorkers.freeLocalsIn allowed worker.body)
-                isHoistedFree key = case Map.lookup key context.bound of
-                  Just b -> case Map.lookup b.name moduleFunctions of
-                    Just info -> case info.reference of
-                      SymbolReference _ -> true
-                      _ -> false
-                    Nothing -> false
-                  Nothing -> false
                 concreteSig = Array.all (LocalWorkers.isConcreteGoType <<< snd) worker.params
                   && LocalWorkers.isConcreteGoType worker.resultType
               in
-                if not keepW && concreteSig && Array.all isHoistedFree freeKeys then
-                  let
-                    hoistSymName = unsafePerformEffect do
-                      state <- Ref.read codegenStateRef
-                      Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
-                      pure ("Call_" <> modNameStr <> "___gopurs_localrec_" <> show state.globalId)
-                    hoistedFreeBound = foldl (\acc k -> case Map.lookup k context.bound of
-                      Just b -> Map.insert k b acc
-                      Nothing -> acc) Map.empty freeKeys
-                  in Just { worker, symName: hoistSymName, ref: SymbolReference (generated modNameStr hoistSymName), freeBound: hoistedFreeBound }
+                if not keepW && concreteSig then
+                  case LocalWorkers.planLocalHoist context allowed [ worker.body ] of
+                    Just hp ->
+                      let
+                        hoistSymName = unsafePerformEffect do
+                          state <- Ref.read codegenStateRef
+                          Ref.modify_ (\cur -> cur { globalId = cur.globalId + 1 }) codegenStateRef
+                          pure ("Call_" <> modNameStr <> "___gopurs_localrec_" <> show state.globalId)
+                      in Just { worker, symName: hoistSymName, ref: SymbolReference (generated modNameStr hoistSymName), hoistPlan: hp }
+                    Nothing -> Nothing
                 else Nothing
             _ -> Nothing
 
@@ -763,11 +841,17 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
             (\acc worker ->
               let
                 baseSig = LocalWorkers.signature context worker.newName worker.params worker.resultType
+                useLiftedCaps = case hoistTarget of
+                  Just ht | ht.worker.newName == worker.newName && not (Array.null ht.hoistPlan.capParams) -> true
+                  _ -> false
                 sig = case hoistTarget of
                   Just ht | ht.worker.newName == worker.newName -> baseSig { reference = ht.ref }
                   _ -> baseSig
+                newFunctions =
+                  if useLiftedCaps then acc.functions
+                  else Map.insert worker.newName sig acc.functions
               in
-              { functions: Map.insert worker.newName sig acc.functions
+              { functions: newFunctions
               -- The local value is the boxed curried wrapper. Saturated calls
               -- obtain the native ABI from the separate function table.
               , bound: Map.insert worker.oldName { name: worker.newName, goType: TypeValue } acc.bound
@@ -842,44 +926,60 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                         isHoistedWorker = case hoistTarget of
                           Just ht -> ht.worker.newName == newName
                           Nothing -> false
-                        hoistGlobalFns = Map.filter (\info -> case info.reference of
-                          LocalReference _ -> false
-                          _ -> true) acc.moduleFunctions
                         -- Peer bindings keep the provisional view; only the function
                         -- table sees results inferred for earlier bodies in the group.
                         workerBound = case hoistTarget of
                           Just ht | ht.worker.newName == newName ->
-                            bindParameters params (Map.insert oldName { name: newName, goType: TypeValue } ht.freeBound)
+                            bindParameters params (Map.insert oldName { name: newName, goType: TypeValue } ht.hoistPlan.baseBound)
                           _ -> bindParameters params published.bound
                         workerCtx =
-                          if isHoistedWorker then
-                            context
-                              { depth = 0
-                              , recVars = combinedRecVars
-                              , moduleFunctions = hoistGlobalFns
-                              , directEffects = DirectEffects.hoistDirectEffects extraDirectEffects
-                              , liftedLocals = Map.empty
-                              , inlineLoops = Map.empty
-                              , bound = workerBound
-                              , tcoIdent = (if isLoop then Just newName else Nothing)
-                              , loopCtx = currentLoopCtx
-                              , options = { isTail: isLoop, inEffectBlock: false }
-                              , mbExpectedExprType = worker.expectedReturn
-                              , mbExpectedGoType = Just worker.resultType
-                              }
-                          else
-                            context
-                              { depth = (depth + 1)
-                              , recVars = combinedRecVars
-                              , moduleFunctions = acc.moduleFunctions
-                              , directEffects = extraDirectEffects
-                              , bound = workerBound
-                              , tcoIdent = (if isLoop then Just newName else Nothing)
-                              , loopCtx = currentLoopCtx
-                              , options = { isTail: isLoop, inEffectBlock: false }
-                              , mbExpectedExprType = worker.expectedReturn
-                              , mbExpectedGoType = Just worker.resultType
-                              }
+                          case hoistTarget of
+                            Just ht | ht.worker.newName == newName ->
+                              let
+                                hp = ht.hoistPlan
+                                innerLifted =
+                                  if Array.null hp.capParams then hp.remappedLifted
+                                  else
+                                    Map.insert newName
+                                      { ref: ht.ref
+                                      , fArgs: map snd params
+                                      , fRet: worker.resultType
+                                      , arity: Array.length params
+                                      , captures: hp.innerCaptures
+                                      , captureKeys: hp.innerCaptureKeys
+                                      }
+                                      hp.remappedLifted
+                                innerGlobalFns = Map.filter (\info -> case info.reference of
+                                  LocalReference _ -> false
+                                  _ -> true) acc.moduleFunctions
+                              in
+                                context
+                                  { depth = 0
+                                  , recVars = combinedRecVars
+                                  , moduleFunctions = innerGlobalFns
+                                  , directEffects = hp.remappedDirect
+                                  , liftedLocals = innerLifted
+                                  , inlineLoops = Map.empty
+                                  , bound = workerBound
+                                  , tcoIdent = (if isLoop then Just newName else Nothing)
+                                  , loopCtx = currentLoopCtx
+                                  , options = { isTail: isLoop, inEffectBlock: false }
+                                  , mbExpectedExprType = worker.expectedReturn
+                                  , mbExpectedGoType = Just worker.resultType
+                                  }
+                            _ ->
+                              context
+                                { depth = (depth + 1)
+                                , recVars = combinedRecVars
+                                , moduleFunctions = acc.moduleFunctions
+                                , directEffects = extraDirectEffects
+                                , bound = workerBound
+                                , tcoIdent = (if isLoop then Just newName else Nothing)
+                                , loopCtx = currentLoopCtx
+                                , options = { isTail: isLoop, inEffectBlock: false }
+                                , mbExpectedExprType = worker.expectedReturn
+                                , mbExpectedGoType = Just worker.resultType
+                                }
                         resBodyMut0 = translate workerCtx acc.nextId worker.body
                         -- Hoisted and non-loop recursive workers call themselves via the published
                         -- native signature (`worker.resultType`), so match that exact return ABI.
@@ -896,12 +996,28 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                         case hoistTarget of
                           Just ht | ht.worker.newName == newName ->
                             let
-                              emittedRef = LocalWorkers.emitTopLevel translate (workerCtx { bound = Map.insert oldName { name: newName, goType: TypeValue } ht.freeBound }) ht.symName newName params (if isLoop then Just worker.body else Nothing) resBodyMut
-                              finalSig = (LocalWorkers.signature context newName params trueFRet) { reference = emittedRef }
-                              newFunctions = Map.insert newName finalSig acc.moduleFunctions
+                              hp = ht.hoistPlan
+                              emittedRef = LocalWorkers.emitTopLevelWithCaps translate (workerCtx { bound = Map.insert oldName { name: newName, goType: TypeValue } hp.baseBound }) ht.symName newName hp.capParams params (if isLoop then Just worker.body else Nothing) resBodyMut
+                              newFunctions =
+                                if Array.null hp.capParams then
+                                  let finalSig = (LocalWorkers.signature context newName params trueFRet) { reference = emittedRef }
+                                  in Map.insert newName finalSig acc.moduleFunctions
+                                else acc.moduleFunctions
+                              newLifted =
+                                if Array.null hp.capParams then acc.liftedLocals
+                                else
+                                  Map.insert newName
+                                    { ref: emittedRef
+                                    , fArgs: map snd params
+                                    , fRet: trueFRet
+                                    , arity: Array.length params
+                                    , captures: hp.outerCaptures
+                                    , captureKeys: hp.outerCaptureKeys
+                                    }
+                                    acc.liftedLocals
                               newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
                             in
-                              { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, inlineLoops: acc.inlineLoops, newBound: newBound2 }
+                              { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, liftedLocals: newLifted, inlineLoops: acc.inlineLoops, newBound: newBound2 }
                           _ ->
                             let
                               mbInlineLoop =
@@ -918,7 +1034,7 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                                   newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
                                   newInlineLoops = Map.insert newName il acc.inlineLoops
                                 in
-                                  { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId + 1, moduleFunctions: acc.moduleFunctions, inlineLoops: newInlineLoops, newBound: newBound2 }
+                                  { declarations: acc.declarations, stmts: acc.stmts, nextId: resBodyMut.nextId + 1, moduleFunctions: acc.moduleFunctions, liftedLocals: acc.liftedLocals, inlineLoops: newInlineLoops, newBound: newBound2 }
                               Nothing ->
                                 let
                                   emitted = LocalWorkers.emit translate (context { bound = published.bound, directEffects = extraDirectEffects }) newName params keepWrapper standaloneGroup (if isLoop then Just worker.body else Nothing) resBodyMut
@@ -929,11 +1045,11 @@ recursive translate context@{ metadata, codegenStateRef, depth, modNameStr, recV
                                   newFunctions = Map.insert newName finalSig acc.moduleFunctions
                                   newBound2 = Map.insert oldName { name: newName, goType: TypeValue } acc.newBound
                                 in
-                                  { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, inlineLoops: acc.inlineLoops, newBound: newBound2 }
+                                  { declarations: acc.declarations <> emitted.declarations, stmts: acc.stmts <> emitted.assignments, nextId: resBodyMut.nextId, moduleFunctions: newFunctions, liftedLocals: acc.liftedLocals, inlineLoops: acc.inlineLoops, newBound: newBound2 }
                   )
-                  { declarations: extraDirectDecls, stmts: [], nextId: startNextId, moduleFunctions: published.functions, inlineLoops: context.inlineLoops, newBound: published.bound }
+                  { declarations: extraDirectDecls, stmts: [], nextId: startNextId, moduleFunctions: published.functions, liftedLocals: context.liftedLocals, inlineLoops: context.inlineLoops, newBound: published.bound }
                   workers
-                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, directEffects = extraDirectEffects, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
+                resBodyOuter = translate (context { depth = (depth + 1), recVars = combinedRecVars, moduleFunctions = translatedWorkers.moduleFunctions, directEffects = extraDirectEffects, liftedLocals = translatedWorkers.liftedLocals, inlineLoops = translatedWorkers.inlineLoops, bound = translatedWorkers.newBound, tcoIdent = Nothing, mbExpectedExprType = Nothing }) translatedWorkers.nextId body
               in
                 -- Every function in the recursive group must be in scope
                 -- before emitting bodies that can refer to its peers.

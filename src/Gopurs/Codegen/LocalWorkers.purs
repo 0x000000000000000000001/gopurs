@@ -1,11 +1,14 @@
 module Gopurs.Codegen.LocalWorkers
-  ( parameters
+  ( LocalHoistPlan
+  , parameters
   , inferCallSiteParams
   , signature
   , needsWrapper
   , liftNonRecursive
+  , planLocalHoist
   , emit
   , emitTopLevel
+  , emitTopLevelWithCaps
   , buildInlineLoop
   , freeLocalsIn
   , isConcreteGoType
@@ -14,6 +17,7 @@ module Gopurs.Codegen.LocalWorkers
 import Prelude
 import Data.Array as Array
 import Data.Foldable (any, foldMap, foldl)
+import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
@@ -28,7 +32,7 @@ import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Metadata.ConstructorLayout as ConstructorLayout
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, InlineLoop, LiftedLocal, TranslateExpr, bindParameters, flattenStmts)
+import Gopurs.Codegen.ExprContext (DirectEffectInfo, ExprContext, ExprResult, InlineLoop, LiftedLocal, LocalBinding, LocalEnv, TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
@@ -455,11 +459,15 @@ emit translate context@{ codegenStateRef, modNameStr, bound } name params keepWr
   in
     { declarations, assignments, hoisted: hoistedHot }
 
--- Emit a closed recursive local worker directly as a top-level Go function
--- declaration (eliminating per-call Go closure allocation and allowing local
--- helpers inside it to lambda-lift without capturing a LocalReference).
+-- Emit a recursive local worker directly as a top-level Go function
+-- declaration (with optional concrete captured parameters), eliminating per-call
+-- Go closure allocations and unlocking Go inlining and loop optimizations.
 emitTopLevel :: TranslateExpr -> ExprContext -> String -> String -> Parameters -> Maybe TcoExpr -> ExprResult -> GoReference
-emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName loopName params loopBody result =
+emitTopLevel translate context symName loopName params loopBody result =
+  emitTopLevelWithCaps translate context symName loopName [] params loopBody result
+
+emitTopLevelWithCaps :: TranslateExpr -> ExprContext -> String -> String -> Parameters -> Parameters -> Maybe TcoExpr -> ExprResult -> GoReference
+emitTopLevelWithCaps translate context@{ codegenStateRef, modNameStr, bound } symName loopName capParams params loopBody result =
   let
     resultType = result.exprType
     body = flattenStmts result.stmts <> [ GoReturn result.expr ]
@@ -468,12 +476,14 @@ emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName lo
       Nothing -> false
     looped = LinearOrdMapLoops.optimize params (Int32Loops.loop loopName params resultType body)
     functionBody = case loopBody of
-      Just source | hasBodyLoop -> AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
+      Just source | hasBodyLoop && Array.null capParams ->
+        AffineLoops.wrap translate context (AffineLoops.localTarget bound loopName) params resultType source looped
+      Just _ | hasBodyLoop -> looped
       _ -> GoBlock body
     sym = generated modNameStr symName
     decl = GoFunctionDecl
       { name: sym
-      , params: if hasBodyLoop then loopParameters params else params
+      , params: capParams <> (if hasBodyLoop then loopParameters params else params)
       , result: resultType
       , body: functionBody
       }
@@ -481,6 +491,124 @@ emitTopLevel translate context@{ codegenStateRef, modNameStr, bound } symName lo
     unsafePerformEffect do
       Ref.modify_ (\current -> current { declarations = current.declarations <> [ decl ] }) codegenStateRef
       pure (SymbolReference sym)
+
+type LocalHoistPlan =
+  { capParams :: Parameters
+  , capNameByKey :: Map String String
+  , outerCaptures :: Array GoExpr
+  , outerCaptureKeys :: Array String
+  , innerCaptures :: Array GoExpr
+  , innerCaptureKeys :: Array String
+  , remappedLifted :: Map String LiftedLocal
+  , remappedDirect :: Map String DirectEffectInfo
+  , baseBound :: LocalEnv
+  , hoistGlobalFns :: Map String FunctionInfo
+  }
+
+-- Plan lambda-lifting of one or more local functions (pure, direct-effect, or
+-- mutually recursive) by resolving every free local variable outside `allowed`
+-- into either a transitive call to an already-lifted/hoisted helper or up to 10
+-- concrete Go capture parameters (`__cap_0`..`__cap_9`).
+planLocalHoist :: ExprContext -> Set String -> Array TcoExpr -> Maybe LocalHoistPlan
+planLocalHoist context allowed bodies =
+  let
+    freeKeys = Array.nub (Array.concatMap (Array.fromFoldable <<< freeLocalsIn allowed) bodies)
+    hasThunkBinding key =
+      Map.member ("$gopursBoundThunk$" <> key) context.bound
+        || Map.member ("$gopursStatelessThunk$" <> key) context.bound
+    classifyFree acc key = case acc of
+      Nothing -> Nothing
+      Just st ->
+        if hasThunkBinding key || Map.member key context.moduleFunctions || Map.member key context.inlineLoops then Nothing
+        else case Map.lookup key context.bound of
+          Nothing -> Nothing
+          Just b ->
+            if Map.member b.name context.inlineLoops then Nothing
+            else case Map.lookup b.name context.liftedLocals of
+              Just liftedInfo ->
+                Just (st
+                  { usedLifted = Array.snoc st.usedLifted { key, name: b.name, info: liftedInfo }
+                  , rawCaptureKeys = st.rawCaptureKeys <> liftedInfo.captureKeys
+                  })
+              Nothing -> case Map.lookup b.name context.directEffects of
+                Just info -> case info.reference of
+                  SymbolReference _ ->
+                    Just (st
+                      { usedDirect = Array.snoc st.usedDirect { key, name: b.name, info }
+                      , rawCaptureKeys = st.rawCaptureKeys <> info.captureKeys
+                      })
+                  _ -> Nothing
+                Nothing -> case Map.lookup b.name context.moduleFunctions of
+                  Just info -> case info.reference of
+                    SymbolReference _ ->
+                      Just (st { usedHoisted = Array.snoc st.usedHoisted { key, name: b.name } })
+                    _ -> Nothing
+                  Nothing ->
+                    Just (st { rawCaptureKeys = Array.snoc st.rawCaptureKeys key })
+  in
+    case foldl classifyFree (Just { usedLifted: [], usedDirect: [], usedHoisted: [], rawCaptureKeys: [] }) freeKeys of
+      Nothing -> Nothing
+      Just st ->
+        let
+          uniqueCapKeys = Array.nub st.rawCaptureKeys
+          resolveCap :: String -> Maybe { key :: String, binding :: LocalBinding }
+          resolveCap key =
+            if hasThunkBinding key || Map.member key context.moduleFunctions then Nothing
+            else case Map.lookup key context.bound of
+              Just b
+                | isConcreteGoType b.goType
+                , not (Map.member b.name context.moduleFunctions)
+                , not (Map.member b.name context.liftedLocals)
+                , not (Map.member b.name context.directEffects) ->
+                    Just { key, binding: b }
+              _ -> Nothing
+          resolved = Array.mapMaybe resolveCap uniqueCapKeys
+        in
+          if Array.length uniqueCapKeys > 10 || Array.length resolved /= Array.length uniqueCapKeys then Nothing
+          else
+            let
+              capParams = Array.mapWithIndex (\i entry -> Tuple ("__cap_" <> show i) entry.binding.goType) resolved
+              capNameByKey = Map.fromFoldable (Array.mapWithIndex (\i entry -> Tuple entry.key ("__cap_" <> show i)) resolved)
+              outerCaptures = map (\entry -> GoVar entry.binding.name) resolved
+              outerCaptureKeys = map _.key resolved
+              innerCaptureKeys = map fst capParams
+              innerCaptures = map GoVar innerCaptureKeys
+              baseDE = DirectEffects.hoistDirectEffects context.directEffects
+              remappedDirect = foldl
+                (\acc u ->
+                  let capKeys' = map (\ck -> fromMaybe "" (Map.lookup ck capNameByKey)) u.info.captureKeys
+                  in Map.insert u.name (u.info { captures = map GoVar capKeys', captureKeys = capKeys' }) acc)
+                baseDE
+                st.usedDirect
+              remappedLifted = foldl
+                (\acc u ->
+                  let capKeys' = map (\ck -> fromMaybe "" (Map.lookup ck capNameByKey)) u.info.captureKeys
+                  in Map.insert u.name (u.info { captures = map GoVar capKeys', captureKeys = capKeys' }) acc)
+                Map.empty
+                st.usedLifted
+              b0 = foldl
+                (\acc (Tuple i entry) -> Map.insert entry.key { name: "__cap_" <> show i, goType: entry.binding.goType } acc)
+                Map.empty
+                (Array.mapWithIndex Tuple resolved)
+              b1 = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b0 st.usedLifted
+              b2 = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b1 st.usedDirect
+              baseBound = foldl (\acc u -> Map.insert u.key { name: u.name, goType: TypeValue } acc) b2 st.usedHoisted
+              hoistGlobalFns = Map.filter (\info -> case info.reference of
+                LocalReference _ -> false
+                _ -> true) context.moduleFunctions
+            in
+              Just
+                { capParams
+                , capNameByKey
+                , outerCaptures
+                , outerCaptureKeys
+                , innerCaptures
+                , innerCaptureKeys
+                , remappedLifted
+                , remappedDirect
+                , baseBound
+                , hoistGlobalFns
+                }
 
 -- Build an inlineable Go loop block for a single-call, strictly tail-recursive
 -- local LetRec worker. Rewrites top-level GoReturn statements into

@@ -20,8 +20,9 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), rawGo, recordFieldName)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, isSimpleIdent, loopIsResizeFree, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods)
-import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, matchHoistedBoundsTop, mentionsVar, optimizeCountedFastLoop, rawMentionsWord)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, isSimpleIdent, loopIsResizeFree, matchHoistedBoundsTop, matchHoistedInt32BoundsTop, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods, slowPeekMaybeArrVar, slowPokeArrVar)
+import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, mentionsVar, optimizeCountedFastLoop, rawMentionsWord)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range (analyzeFastInt32Pokes)
 
 rewriteExpr :: Set String -> Set String -> GoExpr -> GoExpr
 rewriteExpr rfFns ksFns = go
@@ -252,13 +253,18 @@ rewriteSliceChecks resolveRoot hoistMap = go
     GoIfElse cond@(GoRaw { text }) yes no ->
       case matchSliceCond text of
         Just site ->
-          let key = Tuple (resolveRoot site.arrVar) site.sliceFn
+          let root = resolveRoot site.arrVar
+              key = Tuple root site.sliceFn
           in case Map.lookup key hoistMap of
             Just hVar ->
               let
-                newCond = rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> "))")
+                newCond = case site.int32ValVar of
+                  Nothing -> rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> "))")
+                  Just valV -> rawGo ("uint64(" <> site.idxVar <> ") < uint64(len(" <> hVar <> ")) && int64(int32(" <> valV <> ")) == " <> valV)
                 yes' = map (replaceSliceVar site.slVar hVar <<< go) yes
-                no' = map go no
+                no' = case site.int32ValVar of
+                  Nothing -> map go no
+                  Just _ -> map go no <> [ rawGo (hVar <> " = gopurs_runtime.STArrayInt32s(" <> root <> ")") ]
               in GoIfElse newCond yes' no'
             Nothing -> GoIfElse cond (map go yes) (map go no)
         Nothing -> GoIfElse cond (map go yes) (map go no)
@@ -716,13 +722,17 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
     hoistedVars = Set.fromFoldable hoistedVarList
     hoistedKinds = Map.fromFoldable
       (Array.mapMaybe (\pair@(Tuple _ sliceFn) -> map (\hVar -> Tuple hVar sliceFn) (Map.lookup pair hoistMap)) pairs)
+    int32HoistedVars = Set.fromFoldable
+      (Array.mapMaybe (\(Tuple h k) -> if k == "gopurs_runtime.STArrayInt32s" then Just h else Nothing)
+        (Map.toUnfoldable hoistedKinds :: Array (Tuple String String)))
     rootToVar = Map.fromFoldable
       (Array.mapMaybe (\pair@(Tuple root _) -> map (Tuple root) (Map.lookup pair hoistMap)) pairs)
   in
     if not uniqueRoots || Array.null hoistedVarList then [ slowLoop ]
     else
       let
-        stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars rewrittenBody
+        int32Proven = analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot rewrittenBody
+        stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven rewrittenBody
       in
         if stripped.count == 0 || not (bodyIsKindStable ksFns stripped.stmts) then [ slowLoop ]
         else
@@ -742,7 +752,9 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
               Just fastLoop ->
                 let
                   baseGuards = map (\h -> "len(" <> h <> ") > 0") hoistedVarList
-                  guardCond = rawGo (String.joinWith " && " (baseGuards <> counted.extraGuards <> masked.guards))
+                  pokeGuards = map (\v -> "int64(int32(" <> v <> ")) == " <> v)
+                    (Set.toUnfoldable stripped.int32Checks :: Array String)
+                  guardCond = rawGo (String.joinWith " && " (baseGuards <> pokeGuards <> counted.extraGuards <> masked.guards))
                 in
                   counted.beforeGuard <> [ GoIfElse guardCond (counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ]
 -- | Static masked-shift bounds elimination inside non-empty fast STArray loops:
@@ -955,43 +967,14 @@ unboxDeadLocalMaybe = goExpr
         if Array.any (\(Tuple p _) -> p == mbVar) ps then GoFuncLit ps ss ret rt
         else GoFuncLit ps (map rw ss) (rw ret) rt
       other -> other
-slowPokeArrVar :: GoExpr -> Maybe String
-slowPokeArrVar = case _ of
-  GoCall (GoSelector (GoVar "gopurs_runtime") m) args
-    | m == "STArrayPokeIntSlow"
-        || m == "STArrayPokeFloatSlow"
-        || m == "STArrayPokeBoolSlow"
-        || m == "STArrayPokeValueSlow" ->
-        case Array.index args 0 of
-          Just (GoVar arrV) -> Just arrV
-          _ -> Nothing
-  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "STArrayPokeTypedSlow") _) args ->
-    case Array.index args 0 of
-      Just (GoVar arrV) -> Just arrV
-      _ -> Nothing
-  _ -> Nothing
-slowPeekMaybeArrVar :: GoExpr -> Maybe String
-slowPeekMaybeArrVar = case _ of
-  GoCall (GoSelector (GoVar "gopurs_runtime") m) args
-    | m == "STArrayPeekIntMaybeSlow"
-        || m == "STArrayPeekFloatMaybeSlow"
-        || m == "STArrayPeekBoolMaybeSlow"
-        || m == "STArrayPeekValueMaybeSlow" ->
-        case Array.index args 0 of
-          Just (GoVar arrV) -> Just arrV
-          _ -> Nothing
-  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "STArrayPeekTypedMaybeSlow") _) args ->
-    case Array.index args 0 of
-      Just (GoVar arrV) -> Just arrV
-      _ -> Nothing
-  _ -> Nothing
 stripSlowFallbacks
   :: (String -> String)
   -> Map String String
   -> Set String
+  -> Map String (Set String)
   -> Array GoExpr
-  -> { stmts :: Array GoExpr, count :: Int }
-stripSlowFallbacks resolveRoot rootToVar hoistedVars = goArray
+  -> { stmts :: Array GoExpr, count :: Int, int32Checks :: Set String }
+stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven = goArray
   where
   arrMatchesHoisted arrV hVar =
     Set.member hVar hoistedVars && Map.lookup (resolveRoot arrV) rootToVar == Just hVar
@@ -999,131 +982,150 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars = goArray
   goArray ss = foldl
     (\acc s ->
       let r = goExpr s
-      in { stmts: Array.snoc acc.stmts r.expr, count: acc.count + r.count })
-    { stmts: [], count: 0 }
+      in { stmts: Array.snoc acc.stmts r.expr, count: acc.count + r.count, int32Checks: Set.union acc.int32Checks r.int32Checks })
+    { stmts: [], count: 0, int32Checks: Set.empty }
     ss
 
   goExpr = case _ of
     GoIfElse cond@(GoRaw { text }) yes no ->
-      case matchHoistedBoundsTop text of
-        Just (Tuple _ hVar) | Set.member hVar hoistedVars ->
-          case no of
-            -- Inline Poke or Inline Peek Maybe: `else { ok/res = STArray*Slow(arr, ...) }`
-            [ GoMutate _ slowCall ] ->
-              let
-                mbArr = case slowPokeArrVar slowCall of
-                  Just a -> Just a
-                  Nothing -> slowPeekMaybeArrVar slowCall
-              in case mbArr of
-                Just arrV | arrMatchesHoisted arrV hVar ->
-                  let ry = goArray yes
-                  in { expr: GoIfElse cond ry.stmts [], count: ry.count + 1 }
+      case matchHoistedInt32BoundsTop text of
+        Just { idxV, hV, valV } | Set.member hV hoistedVars ->
+          case no, Map.lookup valV int32Proven of
+            [ GoMutate _ slowCall, GoRaw _ ], Just reqChecks ->
+              case slowPokeArrVar slowCall of
+                Just arrV | arrMatchesHoisted arrV hV ->
+                  let
+                    ry = goArray yes
+                    cleanCond = rawGo ("uint64(" <> idxV <> ") < uint64(len(" <> hV <> "))")
+                  in { expr: GoIfElse cleanCond ry.stmts [], count: ry.count + 1, int32Checks: Set.union reqChecks ry.int32Checks }
                 _ ->
                   let ry = goArray yes
                       rn = goArray no
-                  in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count }
-            -- Inline Peek Default: `else { slow := STArrayPeek*MaybeSlow(...); if slow.V1 { v = slow.V0 } else { defStmts } }`
-            [ GoAssign slowVar slowCall
-            , GoIfElse (GoSelector (GoVar slowVar1) "V1")
-                [ GoMutate _ (GoSelector (GoVar slowVar2) "V0") ]
-                defStmts
-            ] | slowVar == slowVar1 && slowVar == slowVar2 ->
-              case slowPeekMaybeArrVar slowCall of
-                Just arrV | arrMatchesHoisted arrV hVar ->
-                  let ry = goArray yes
-                      rd = goArray defStmts
-                  in { expr: GoIfElse cond ry.stmts rd.stmts, count: ry.count + rd.count + 1 }
+                  in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
+            _, _ ->
+              let ry = goArray yes
+                  rn = goArray no
+              in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
+        _ ->
+          case matchHoistedBoundsTop text of
+            Just (Tuple _ hVar) | Set.member hVar hoistedVars ->
+              case no of
+                -- Inline Poke or Inline Peek Maybe: `else { ok/res = STArray*Slow(arr, ...) }`
+                [ GoMutate _ slowCall ] ->
+                  let
+                    mbArr = case slowPokeArrVar slowCall of
+                      Just a -> Just a
+                      Nothing -> slowPeekMaybeArrVar slowCall
+                  in case mbArr of
+                    Just arrV | arrMatchesHoisted arrV hVar ->
+                      let ry = goArray yes
+                      in { expr: GoIfElse cond ry.stmts [], count: ry.count + 1, int32Checks: ry.int32Checks }
+                    _ ->
+                      let ry = goArray yes
+                          rn = goArray no
+                      in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
+                -- Inline Peek Default: `else { slow := STArrayPeek*MaybeSlow(...); if slow.V1 { v = slow.V0 } else { defStmts } }`
+                [ GoAssign slowVar slowCall
+                , GoIfElse (GoSelector (GoVar slowVar1) "V1")
+                    [ GoMutate _ (GoSelector (GoVar slowVar2) "V0") ]
+                    defStmts
+                ] | slowVar == slowVar1 && slowVar == slowVar2 ->
+                  case slowPeekMaybeArrVar slowCall of
+                    Just arrV | arrMatchesHoisted arrV hVar ->
+                      let ry = goArray yes
+                          rd = goArray defStmts
+                      in { expr: GoIfElse cond ry.stmts rd.stmts, count: ry.count + rd.count + 1, int32Checks: Set.union ry.int32Checks rd.int32Checks }
+                    _ ->
+                      let ry = goArray yes
+                          rn = goArray no
+                      in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
                 _ ->
                   let ry = goArray yes
                       rn = goArray no
-                  in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count }
+                  in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
             _ ->
               let ry = goArray yes
                   rn = goArray no
-              in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count }
-        _ ->
-          let ry = goArray yes
-              rn = goArray no
-          in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count }
+              in { expr: GoIfElse cond ry.stmts rn.stmts, count: ry.count + rn.count, int32Checks: Set.union ry.int32Checks rn.int32Checks }
     GoIfElse c y n ->
       let rc = goExpr c
           ry = goArray y
           rn = goArray n
-      in { expr: GoIfElse rc.expr ry.stmts rn.stmts, count: rc.count + ry.count + rn.count }
+      in { expr: GoIfElse rc.expr ry.stmts rn.stmts, count: rc.count + ry.count + rn.count, int32Checks: Set.union rc.int32Checks (Set.union ry.int32Checks rn.int32Checks) }
     GoBlock ss ->
       let rs = goArray ss
-      in { expr: GoBlock rs.stmts, count: rs.count }
+      in { expr: GoBlock rs.stmts, count: rs.count, int32Checks: rs.int32Checks }
     GoFor lbl ss ->
       let rs = goArray ss
-      in { expr: GoFor lbl rs.stmts, count: rs.count }
+      in { expr: GoFor lbl rs.stmts, count: rs.count, int32Checks: rs.int32Checks }
     GoForRange hdr ss ->
       let rs = goArray ss
-      in { expr: GoForRange hdr rs.stmts, count: rs.count }
+      in { expr: GoForRange hdr rs.stmts, count: rs.count, int32Checks: rs.int32Checks }
     GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar arrV ] ->
       case Map.lookup (resolveRoot arrV) rootToVar of
         Just hVar ->
-          { expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar hVar ] ], count: 1 }
+          { expr: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar hVar ] ], count: 1, int32Checks: Set.empty }
         Nothing ->
-          { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar arrV ], count: 0 }
+          { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar arrV ], count: 0, int32Checks: Set.empty }
     GoCall fn args ->
       let rf = goExpr fn
           ra = goArray args
-      in { expr: GoCall rf.expr ra.stmts, count: rf.count + ra.count }
+      in { expr: GoCall rf.expr ra.stmts, count: rf.count + ra.count, int32Checks: Set.union rf.int32Checks ra.int32Checks }
     GoAssign k e ->
       let re = goExpr e
-      in { expr: GoAssign k re.expr, count: re.count }
+      in { expr: GoAssign k re.expr, count: re.count, int32Checks: re.int32Checks }
     GoMutate k e ->
       let re = goExpr e
-      in { expr: GoMutate k re.expr, count: re.count }
+      in { expr: GoMutate k re.expr, count: re.count, int32Checks: re.int32Checks }
     GoReturn e ->
       let re = goExpr e
-      in { expr: GoReturn re.expr, count: re.count }
+      in { expr: GoReturn re.expr, count: re.count, int32Checks: re.int32Checks }
     GoBinOp op l r ->
       let rl = goExpr l
           rr = goExpr r
-      in { expr: GoBinOp op rl.expr rr.expr, count: rl.count + rr.count }
+      in { expr: GoBinOp op rl.expr rr.expr, count: rl.count + rr.count, int32Checks: Set.union rl.int32Checks rr.int32Checks }
     GoPrefixOp op e ->
       let re = goExpr e
-      in { expr: GoPrefixOp op re.expr, count: re.count }
+      in { expr: GoPrefixOp op re.expr, count: re.count, int32Checks: re.int32Checks }
     GoIndex e i ->
       let re = goExpr e
           ri = goExpr i
-      in { expr: GoIndex re.expr ri.expr, count: re.count + ri.count }
+      in { expr: GoIndex re.expr ri.expr, count: re.count + ri.count, int32Checks: Set.union re.int32Checks ri.int32Checks }
     GoSelector e f ->
       let re = goExpr e
-      in { expr: GoSelector re.expr f, count: re.count }
+      in { expr: GoSelector re.expr f, count: re.count, int32Checks: re.int32Checks }
     GoTypeAssertion e ty ->
       let re = goExpr e
-      in { expr: GoTypeAssertion re.expr ty, count: re.count }
+      in { expr: GoTypeAssertion re.expr ty, count: re.count, int32Checks: re.int32Checks }
     GoRecordDict ty ps ->
       let
         step acc (Tuple k v) =
           let rv = goExpr v
-          in { ps: Array.snoc acc.ps (Tuple k rv.expr), count: acc.count + rv.count }
-        r = foldl step { ps: [], count: 0 } ps
-      in { expr: GoRecordDict ty r.ps, count: r.count }
+          in { ps: Array.snoc acc.ps (Tuple k rv.expr), count: acc.count + rv.count, int32Checks: Set.union acc.int32Checks rv.int32Checks }
+        r = foldl step { ps: [], count: 0, int32Checks: Set.empty } ps
+      in { expr: GoRecordDict ty r.ps, count: r.count, int32Checks: r.int32Checks }
     GoRecordUpdateNative ty o ps ->
       let
         ro = goExpr o
         step acc (Tuple k v) =
           let rv = goExpr v
-          in { ps: Array.snoc acc.ps (Tuple k rv.expr), count: acc.count + rv.count }
-        r = foldl step { ps: [], count: ro.count } ps
-      in { expr: GoRecordUpdateNative ty ro.expr r.ps, count: r.count }
+          in { ps: Array.snoc acc.ps (Tuple k rv.expr), count: acc.count + rv.count, int32Checks: Set.union acc.int32Checks rv.int32Checks }
+        r = foldl step { ps: [], count: ro.count, int32Checks: ro.int32Checks } ps
+      in { expr: GoRecordUpdateNative ty ro.expr r.ps, count: r.count, int32Checks: r.int32Checks }
     GoFuncBlock ps ss rt ->
       let rs = goArray ss
-      in { expr: GoFuncBlock ps rs.stmts rt, count: rs.count }
+      in { expr: GoFuncBlock ps rs.stmts rt, count: rs.count, int32Checks: rs.int32Checks }
     GoFuncLit ps ss ret rt ->
       let rs = goArray ss
           rr = goExpr ret
-      in { expr: GoFuncLit ps rs.stmts rr.expr rt, count: rs.count + rr.count }
+      in { expr: GoFuncLit ps rs.stmts rr.expr rt, count: rs.count + rr.count, int32Checks: Set.union rs.int32Checks rr.int32Checks }
     GoStructValue n tys args ->
       let ra = goArray args
-      in { expr: GoStructValue n tys ra.stmts, count: ra.count }
+      in { expr: GoStructValue n tys ra.stmts, count: ra.count, int32Checks: ra.int32Checks }
     GoConstructor t s tys args ->
       let ra = goArray args
-      in { expr: GoConstructor t s tys ra.stmts, count: ra.count }
-    other -> { expr: other, count: 0 }
+      in { expr: GoConstructor t s tys ra.stmts, count: ra.count, int32Checks: ra.int32Checks }
+    other -> { expr: other, count: 0, int32Checks: Set.empty }
 -- Ensure no remaining operation in the stripped body can call `promoteToVals`
 -- or mutate/resize any STArray's backing representation.
 bodyIsKindStable :: Set String -> Array GoExpr -> Boolean

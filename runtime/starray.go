@@ -150,20 +150,33 @@ func STArrayReplicateInt(count int64, x int64) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})
 	}
-	buf := make([]int64, count)
-	if x != 0 {
-		fillInt64Runtime(buf, x)
+	if int64(int32(x)) == x {
+		buf := make([]int32, count)
+		if x != 0 {
+			fillInt32Runtime(buf, int32(x))
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	}
+	buf := make([]int64, count)
+	fillInt64Runtime(buf, x)
 	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 }
 
 func STArrayThawInts(xs []int64) Value {
-	if len(xs) == 0 {
+	n := len(xs)
+	if n == 0 {
 		return wrapSTArray(&STArray{})
 	}
-	buf := make([]int64, len(xs))
-	copy(buf, xs)
-	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+	buf32 := make([]int32, n)
+	for i, v := range xs {
+		if int64(int32(v)) != v {
+			buf := make([]int64, n)
+			copy(buf, xs)
+			return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+		}
+		buf32[i] = int32(v)
+	}
+	return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf32})
 }
 
 func STArrayThawFloats(xs []float64) Value {
@@ -190,6 +203,16 @@ func STArrayRangeInt(start int64, end int64) Value {
 		step = -1
 	}
 	size := (end-start)*step + 1
+	if int64(int32(start)) == start && int64(int32(end)) == end {
+		buf := make([]int32, size)
+		i := int32(start)
+		s := int32(step)
+		for n := range buf {
+			buf[n] = i
+			i += s
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
+	}
 	buf := make([]int64, size)
 	i := start
 	for n := range buf {
@@ -537,12 +560,12 @@ func STArrayThaw(xs Value) Value {
 	switch xs.Type {
 	case TypeInt32Array:
 		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInts})
+			return wrapSTArray(&STArray{Kind: stArrayInt32s})
 		}
 		src := Int32Slice(xs)
-		buf := make([]int64, len(src))
-		widenInt32ToInt64Runtime(buf, src)
-		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+		buf := make([]int32, len(src))
+		copy(buf, src)
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayInts})
@@ -876,13 +899,13 @@ func STArrayPeekValueMaybe(arr Value, i int64) struct {
 func STArrayPushInt(arr Value, x int64) int64 {
 	if arr.Type == TypeSTArray && arr.UnsafePtr != nil {
 		st := (*STArray)(arr.UnsafePtr)
-		if st.Kind == stArrayInts {
-			st.Ints = append(st.Ints, x)
-			return int64(len(st.Ints))
-		}
 		if st.Kind == stArrayInt32s && int64(int32(x)) == x {
 			st.Ints32 = append(st.Ints32, int32(x))
 			return int64(len(st.Ints32))
+		}
+		if st.Kind == stArrayInts {
+			st.Ints = append(st.Ints, x)
+			return int64(len(st.Ints))
 		}
 	}
 	return stArrayPushIntSlow(arr, x)
@@ -891,10 +914,6 @@ func STArrayPushInt(arr Value, x int64) int64 {
 //go:noinline
 func stArrayPushIntSlow(arr Value, x int64) int64 {
 	st := asSTArray(arr)
-	if st.Kind == stArrayInts {
-		st.Ints = append(st.Ints, x)
-		return int64(len(st.Ints))
-	}
 	if st.Kind == stArrayInt32s {
 		if int64(int32(x)) == x {
 			st.Ints32 = append(st.Ints32, int32(x))
@@ -904,7 +923,17 @@ func stArrayPushIntSlow(arr Value, x int64) int64 {
 		st.Ints = append(st.Ints, x)
 		return int64(len(st.Ints))
 	}
+	if st.Kind == stArrayInts {
+		st.Ints = append(st.Ints, x)
+		return int64(len(st.Ints))
+	}
 	if st.Kind == stArrayEmpty {
+		if int64(int32(x)) == x {
+			st.Kind = stArrayInt32s
+			st.Ints32 = make([]int32, 1, 64)
+			st.Ints32[0] = int32(x)
+			return 1
+		}
 		st.Kind = stArrayInts
 		st.Ints = make([]int64, 1, 64)
 		st.Ints[0] = x
@@ -921,6 +950,12 @@ func STArrayPush(arr Value, x Value) int64 {
 	case stArrayEmpty:
 		switch x.Type {
 		case TypeInt:
+			if int64(int32(x.IntVal)) == x.IntVal {
+				st.Kind = stArrayInt32s
+				st.Ints32 = make([]int32, 1, 16)
+				st.Ints32[0] = int32(x.IntVal)
+				return 1
+			}
 			st.Kind = stArrayInts
 			st.Ints = make([]int64, 1, 16)
 			st.Ints[0] = x.IntVal
@@ -982,7 +1017,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 				return int64(st.Len())
 			}
 			if st.Kind == stArrayEmpty {
-				st.Kind = stArrayInts
+				st.Kind = stArrayInt32s
 			}
 			if st.Kind == stArrayInt32s {
 				st.Ints32 = append(st.Ints32, src...)
@@ -1004,7 +1039,7 @@ func STArrayPushAll(xs Value, arr Value) int64 {
 				return int64(st.Len())
 			}
 			if st.Kind == stArrayEmpty {
-				st.Kind = stArrayInts
+				st.Kind = stArrayInt32s
 			} else if st.Kind == stArrayInt32s {
 				st.promoteInt32ToInt64()
 			}

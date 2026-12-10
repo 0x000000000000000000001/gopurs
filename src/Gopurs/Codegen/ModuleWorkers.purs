@@ -229,15 +229,25 @@ declaration translate context@{ codegenStateRef, modNameStr, moduleFunctions } m
               retExpr = coerceGoExpr codegenStateRef modNameStr execRes.expr execRes.exprType directInfo.fRet
               rawExecStmts = flattenStmts execRes.stmts <> [ GoReturn retExpr ]
               hasExecLoop = isSelfRecursive && SlabLoops.hasContinue fn.ident rawExecStmts
+              execLoopParams = loopParameters params
+              execLoopNames = map fst execLoopParams
               execBody =
                 if hasExecLoop then
-                  GoBlock [ GoFor fn.ident (iterationBindings params <> rawExecStmts) ]
+                  let
+                    invHoisted = EffectRefHoist.hoistInvariantParams params execLoopParams execLoopNames rawExecStmts
+                  in
+                    case EffectRefHoist.hoist params execLoopNames invHoisted.preLoop invHoisted.loopStmts of
+                      Just hoisted ->
+                        let afterMul = EffectRefHoist.guardLoopIntMuls Set.empty params execLoopNames hoisted.preLoop hoisted.loopStmts
+                        in GoBlock (afterMul.preLoop <> [ GoFor fn.ident afterMul.loopStmts ])
+                      Nothing ->
+                        GoBlock [ GoFor fn.ident (iterationBindings params <> rawExecStmts) ]
                 else
                   GoBlock (flattenTailReturn rawExecStmts)
               execSym = generated modNameStr ("Exec_" <> modNameStr <> "_" <> fn.ident)
               execDecl = GoFunctionDecl
                 { name: execSym
-                , params: if hasExecLoop then loopParameters params else params
+                , params: if hasExecLoop then execLoopParams else params
                 , result: directInfo.fRet
                 , body: execBody
                 }

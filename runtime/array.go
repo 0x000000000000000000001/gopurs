@@ -359,6 +359,27 @@ func fillInt64Runtime(dst []int64, val int64) {
 	}
 }
 
+func fillInt32Runtime(dst []int32, val int32) {
+	n := len(dst)
+	if n == 0 {
+		return
+	}
+	if fillInt64Hook != nil && n >= 32 {
+		u := uint64(uint32(val))
+		pair := int64(u | (u << 32))
+		pairs := unsafe.Slice((*int64)(unsafe.Pointer(unsafe.SliceData(dst))), n>>1)
+		fillInt64Hook(pairs, pair)
+		if n&1 != 0 {
+			dst[n-1] = val
+		}
+		return
+	}
+	dst[0] = val
+	for bp := 1; bp < n; bp *= 2 {
+		copy(dst[bp:], dst[:bp])
+	}
+}
+
 func widenInt32ToInt64Runtime(dst []int64, src []int32) {
 	if widenInt32ToInt64Hook != nil && len(src) >= 16 {
 		widenInt32ToInt64Hook(dst, src)

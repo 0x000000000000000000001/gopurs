@@ -1,6 +1,7 @@
 module Gopurs.Opt.Linear.STArrayLoops.Int32Range
   ( CountedIV
   , SubSlicePlan
+  , analyzeFastInt32Pokes
   , buildSubSliceExpr
   , formatOffset
   , intLitOf
@@ -12,6 +13,7 @@ module Gopurs.Opt.Linear.STArrayLoops.Int32Range
 import Prelude
 import Data.Array as Array
 import Data.Foldable (foldl)
+import Data.Int as Int
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -22,7 +24,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
-import Gopurs.Opt.Linear.STArrayLoops.Common (isSimpleIdent)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, isSimpleIdent, matchHoistedBoundsTop, slowPeekMaybeArrVar)
 
 data Int32Key
   = ScalarKey String
@@ -494,8 +496,15 @@ optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries stmts =
     int64Hoisted = Set.fromFoldable
       (Array.mapMaybe (\(Tuple h k) -> if k == "gopurs_runtime.STArrayInts" then Just h else Nothing)
         (Map.toUnfoldable hoistedKinds :: Array (Tuple String String)))
+    int32Hoisted :: Set String
+    int32Hoisted = Set.fromFoldable
+      (Array.mapMaybe (\(Tuple h k) -> if k == "gopurs_runtime.STArrayInt32s" then Just h else Nothing)
+        (Map.toUnfoldable hoistedKinds :: Array (Tuple String String)))
+    int32Slices :: Set String
+    int32Slices = Set.union int32Hoisted
+      (Set.fromFoldable (Array.mapMaybe (\p -> if Set.member p.sliceVar int32Hoisted then Just p.subVar else Nothing) plans))
   in
-    if (Map.isEmpty int64Subs && Set.isEmpty int64Invs) || not (Array.any hasLoopRangeMul stmts) then
+    if (Map.isEmpty int64Subs && Set.isEmpty int64Invs && Set.isEmpty int32Slices) || not (Array.any hasLoopRangeMul stmts) then
       noOp
     else
       let
@@ -511,8 +520,8 @@ optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries stmts =
           let
             maybeSubMap = collectMaybeSubLocals int64Subs stmts
             invAliasMap = collectInvAliasLocals int64Invs stmts
-            solved = solveLoopIntRanges civ.iv canInt32 canInt21 int64Subs invAliasMap maybeSubMap uncondWrites
-            rewritten = rewriteLoopRangeMuls canInt32 canInt21 int64Subs invAliasMap maybeSubMap solved.v32 solved.v21 stmts
+            solved = solveLoopIntRanges civ.iv canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap uncondWrites
+            rewritten = rewriteLoopRangeMuls canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap solved.v32 solved.v21 stmts
             used21Subs = rewritten.used21Subs
             used32Subs = Set.difference rewritten.used32Subs used21Subs
             used21Invs = rewritten.used21Invs
@@ -708,18 +717,28 @@ matchV0Access = case _ of
   _ -> Nothing
 exprInt32Deps
   :: Boolean
+  -> Set String
   -> Map String SubSlicePlan
   -> Map String String
   -> Map String String
   -> Map String (Set String)
   -> GoExpr
   -> Maybe (Set String)
-exprInt32Deps canInt32 int64Subs invAliasMap maybeSubMap v32 = go
+exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 = go
   where
+  isInt32SliceReadRaw t =
+    case String.stripPrefix (Pattern "int64(") (String.trim t) >>= String.stripSuffix (Pattern ")") of
+      Just inner -> case String.indexOf (Pattern "[") inner of
+        Just idx -> Set.member (String.trim (String.take idx inner)) int32Slices
+        Nothing -> false
+      Nothing -> false
+
   go = case _ of
     GoInt n | isSignedInt32 n -> Just Set.empty
     GoCall (GoVar "int64") [ GoInt n ] | isSignedInt32 n -> Just Set.empty
     GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> Just Set.empty
+    GoCall (GoVar "int64") [ GoIndex (GoVar sl) _ ] | Set.member sl int32Slices -> Just Set.empty
+    GoRaw { text } | isInt32SliceReadRaw text -> Just Set.empty
     GoVar v -> Map.lookup v v32
     e | canInt32 && matchInt64SubRead int64Subs e /= Nothing ->
       map Set.singleton (matchInt64SubRead int64Subs e)
@@ -784,12 +803,13 @@ solveLoopIntRanges
   :: String
   -> Boolean
   -> Boolean
+  -> Set String
   -> Map String SubSlicePlan
   -> Map String String
   -> Map String String
   -> { writes :: Map String (Array GoExpr), tainted :: Set String }
   -> { v32 :: Map String (Set String), v21 :: Map String Int21Deps }
-solveLoopIntRanges iv canInt32 canInt21 int64Subs invAliasMap maybeSubMap { writes, tainted } =
+solveLoopIntRanges iv canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap { writes, tainted } =
   let
     keys = Array.filter (\v -> not (Set.member v tainted)) (Set.toUnfoldable (Map.keys writes) :: Array String)
     merge21 a b = { subs: Set.union a.subs b.subs, invs: Set.union a.invs b.invs }
@@ -815,7 +835,7 @@ solveLoopIntRanges iv canInt32 canInt21 int64Subs invAliasMap maybeSubMap { writ
                 Nothing ->
                   let ws = fromMaybe [] (Map.lookup v writes)
                   in if Array.null ws then acc
-                     else case traverse (exprInt32Deps canInt32 int64Subs invAliasMap maybeSubMap acc) ws of
+                     else case traverse (exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap acc) ws of
                        Just ds -> Map.insert v (foldl Set.union Set.empty ds) acc
                        Nothing -> acc)
           st.v32
@@ -828,6 +848,7 @@ solveLoopIntRanges iv canInt32 canInt21 int64Subs invAliasMap maybeSubMap { writ
 rewriteLoopRangeMuls
   :: Boolean
   -> Boolean
+  -> Set String
   -> Map String SubSlicePlan
   -> Map String String
   -> Map String String
@@ -835,7 +856,7 @@ rewriteLoopRangeMuls
   -> Map String Int21Deps
   -> Array GoExpr
   -> { stmts :: Array GoExpr, used32Subs :: Set String, used21Subs :: Set String, used21Invs :: Set String, count :: Int }
-rewriteLoopRangeMuls canInt32 canInt21 int64Subs invAliasMap maybeSubMap v32 v21 stmts =
+rewriteLoopRangeMuls canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap v32 v21 stmts =
   let
     emptyAcc = { used32Subs: Set.empty, used21Subs: Set.empty, used21Invs: Set.empty, count: 0 }
     mergeAcc a b =
@@ -853,7 +874,7 @@ rewriteLoopRangeMuls canInt32 canInt21 int64Subs invAliasMap maybeSubMap v32 v21
       ss
 
     asInt32 e =
-      case exprInt32Deps canInt32 int64Subs invAliasMap maybeSubMap v32 e of
+      case exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 e of
         Just s -> Just { subs32: s, subs21: Set.empty, invs21: Set.empty }
         Nothing -> map (\d -> { subs32: Set.empty, subs21: d.subs, invs21: d.invs })
           (exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21 e)
@@ -875,7 +896,7 @@ rewriteLoopRangeMuls canInt32 canInt21 int64Subs invAliasMap maybeSubMap v32 v21
         in case matchGuardedMul rebuilt of
           Just g | g.shift >= 32 ->
             let checked = if g.checkedSide == "guardedLeft" then g.lhs else g.rhs
-            in case exprInt32Deps canInt32 int64Subs invAliasMap maybeSubMap v32 checked of
+            in case exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 checked of
               Just deps ->
                 { expr: wrap32Mul g.lhs g.rhs
                 , acc: mergeAcc ra.acc { used32Subs: deps, used21Subs: Set.empty, used21Invs: Set.empty, count: 1 }
@@ -972,3 +993,177 @@ rewriteLoopRangeMuls canInt32 canInt21 int64Subs invAliasMap maybeSubMap v32 v21
     , used21Invs: res.acc.used21Invs
     , count: res.acc.count
     }
+
+-- Analyze which local variables inside a hoisted loop body are guaranteed to
+-- hold signed int32 values, returning for each proven variable the set of
+-- pre-loop int64 root variables whose initial values must satisfy
+-- `int64(int32(v)) == v` at loop entry.
+analyzeFastInt32Pokes
+  :: Set String
+  -> LoopInfo
+  -> (String -> String)
+  -> (String -> Boolean)
+  -> Array GoExpr
+  -> Map String (Set String)
+analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
+  if Set.isEmpty int32HoistedVars then Map.empty
+  else
+    let
+      headerInt64 = Map.fromFoldable (Array.mapMaybe parseInt64Header stmts)
+      writes = collectWrites stmts
+      invSeed = foldl
+        (\acc v ->
+          let r = resolveRoot v
+          in if isInvariantRoot r && not (Map.member r writes) then Map.insert r (Set.singleton r) acc else acc)
+        Map.empty
+        (Array.fromFoldable (Set.union (Map.keys info.aliases) (collectReferencedVars stmts)))
+      loopVarSet = Set.fromFoldable (Map.values headerInt64)
+      initLoopMap = foldl
+        (\acc (Tuple iterV loopV) ->
+          Map.insert iterV (Set.singleton loopV) (Map.insert loopV (Set.singleton loopV) acc))
+        invSeed
+        (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
+      initLocals = foldl (\acc k -> Map.insert k Set.empty acc) initLoopMap
+        (Array.filter (\k -> not (Set.member k loopVarSet) && not (Map.member k headerInt64))
+          (Set.toUnfoldable (Map.keys writes) :: Array String))
+      fixStep m =
+        let
+          m1 = foldl
+            (\acc (Tuple k ws) ->
+              if Set.member k loopVarSet then acc
+              else case evalAllWrites acc ws of
+                Just deps -> Map.insert k deps acc
+                Nothing -> Map.delete k acc)
+            m
+            (Map.toUnfoldable writes :: Array (Tuple String (Array GoExpr)))
+          m2 = foldl
+            (\acc (Tuple iterV loopV) ->
+              case Map.lookup loopV writes of
+                Nothing -> acc
+                Just ws -> case evalAllWrites acc ws of
+                  Just deps ->
+                    let d' = Set.insert loopV deps
+                    in Map.insert iterV d' (Map.insert loopV d' acc)
+                  Nothing -> Map.delete iterV (Map.delete loopV acc))
+            m1
+            (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
+        in
+          if m2 == m then m2 else fixStep m2
+    in
+      fixStep initLocals
+  where
+  parseInt64Header = case _ of
+    GoRaw { text } -> do
+      rest <- String.stripPrefix (Pattern "var ") (String.trim text)
+      case String.split (Pattern " int64 = ") rest of
+        [ iv, lp ] | isSimpleIdent iv && isSimpleIdent (String.trim lp) ->
+          Just (Tuple iv (String.trim lp))
+        _ -> Nothing
+    _ -> Nothing
+
+  isInt32HoistedReadRaw t =
+    case String.stripPrefix (Pattern "int64(") (String.trim t) >>= String.stripSuffix (Pattern ")") of
+      Just inner -> case String.indexOf (Pattern "[") inner of
+        Just idx -> Set.member (String.trim (String.take idx inner)) int32HoistedVars
+        Nothing -> false
+      Nothing -> false
+
+  isInt32MaybeStructRaw t =
+    case String.indexOf (Pattern "{int64(") t of
+      Just idx ->
+        let rest = String.drop (idx + 7) t
+        in case String.indexOf (Pattern "[") rest of
+          Just bIdx -> Set.member (String.trim (String.take bIdx rest)) int32HoistedVars
+          Nothing -> false
+      Nothing -> false
+
+  evalAllWrites m ws =
+    if Array.null ws then Nothing
+    else foldl
+      (\acc e -> do
+        d0 <- acc
+        d1 <- evalExpr m e
+        pure (Set.union d0 d1))
+      (Just Set.empty)
+      ws
+
+  evalExpr m = case _ of
+    GoInt n | n >= bottom && n <= top -> Just Set.empty
+    GoCall (GoVar "int64") [ GoInt n ] | n >= bottom && n <= top -> Just Set.empty
+    GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> Just Set.empty
+    GoCall (GoVar "int64") [ GoIndex (GoVar hV) _ ] | Set.member hV int32HoistedVars -> Just Set.empty
+    GoRaw { text }
+      | isInt32HoistedReadRaw text || isInt32MaybeStructRaw text -> Just Set.empty
+      | otherwise -> case Int.fromString (String.trim text) of
+          Just n | n >= bottom && n <= top -> Just Set.empty
+          _ -> Nothing
+    GoVar v -> Map.lookup v m
+    GoSelector (GoVar v) "V0" -> case Map.lookup v m of
+      Just deps | Set.isEmpty deps -> Just Set.empty
+      _ -> Nothing
+    GoStructAccess (GoVar v) "V0" -> case Map.lookup v m of
+      Just deps | Set.isEmpty deps -> Just Set.empty
+      _ -> Nothing
+    GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> do
+      da <- evalExpr m a
+      db <- evalExpr m b
+      pure (Set.union da db)
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
+      | Array.elem fn
+          [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntNegate"
+          , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
+          , "IntShl", "IntShr", "IntZshr"
+          ] -> Just Set.empty
+      | fn == "IntModPos64" -> case args of
+          [ _, GoInt d ] | d > 0 && d <= top -> Just Set.empty
+          [ _, GoCall (GoVar "int64") [ GoInt d ] ] | d > 0 && d <= top -> Just Set.empty
+          _ -> Nothing
+      | otherwise -> Nothing
+    GoBinOp "&" a b -> case a, b of
+      GoInt n, _ | n >= 0 && n <= top -> Just Set.empty
+      _, GoInt n | n >= 0 && n <= top -> Just Set.empty
+      GoCall (GoVar "int64") [ GoInt n ], _ | n >= 0 && n <= top -> Just Set.empty
+      _, GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= top -> Just Set.empty
+      _, _ -> Nothing
+    _ -> Nothing
+
+  collectWrites = foldl go Map.empty
+    where
+    addW k e acc = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) e)) k acc
+    go acc = case _ of
+      GoAssign k e | isSimpleIdent k -> addW k e acc
+      GoMutate k e | k /= "_" && isSimpleIdent k -> addW k e acc
+      GoBlock ss -> foldl go acc ss
+      GoIfElse (GoRaw { text }) yes no ->
+        case matchHoistedBoundsTop text of
+          Just (Tuple _ hV) | Set.member hV int32HoistedVars ->
+            case no of
+              [ GoAssign slowV slowCall
+              , GoIfElse (GoSelector (GoVar slowV1) "V1") [ GoMutate _ (GoSelector (GoVar slowV2) "V0") ] defStmts
+              ] | slowV == slowV1 && slowV == slowV2 && slowPeekMaybeArrVar slowCall /= Nothing ->
+                foldl go (foldl go acc yes) defStmts
+              [ GoMutate _ slowCall ] | slowPeekMaybeArrVar slowCall /= Nothing ->
+                foldl go acc yes
+              _ -> foldl go (foldl go acc yes) no
+          _ -> foldl go (foldl go acc yes) no
+      GoIfElse _ y n -> foldl go (foldl go acc y) n
+      GoFor _ ss -> foldl go acc ss
+      GoForRange _ ss -> foldl go acc ss
+      _ -> acc
+
+  collectReferencedVars = foldl go Set.empty
+    where
+    go acc = case _ of
+      GoVar v -> Set.insert v acc
+      GoAssign _ e -> go acc e
+      GoMutate _ e -> go acc e
+      GoCall f args -> foldl go (go acc f) args
+      GoBinOp _ l r -> go (go acc l) r
+      GoPrefixOp _ e -> go acc e
+      GoSelector e _ -> go acc e
+      GoBlock ss -> foldl go acc ss
+      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+      GoFor _ ss -> foldl go acc ss
+      GoForRange _ ss -> foldl go acc ss
+      GoReturn e -> go acc e
+      _ -> acc

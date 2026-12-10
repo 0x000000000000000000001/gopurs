@@ -81,6 +81,7 @@ import Gopurs.Codegen.ModuleDeclarations as ModuleDeclarations
 import Gopurs.Opt.Linear.OwnedListLoops as OwnedListLoops
 import Gopurs.Opt.Loops.CharCodeLoops as CharCodeLoops
 import Gopurs.Opt.Fusion.ListProducerFusion as ListProducerFusion
+import Gopurs.Opt.Loops.Int32Loops as Int32Loops
 import Gopurs.Opt.Loops.SimdLoops as SimdLoops
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 import Gopurs.Opt.Calls.ClosureCoalesce as ClosureCoalesce
@@ -278,7 +279,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
                                 (ClosedAdtHoist.optimizeDecls modNameStr
                                   (ListProducerFusion.optimizeDecls modNameStr
                                     (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))))))))
-    declarationGroups = map (map RecordReadGroups.declaration)
+    declarationGroups = map (Int32Loops.collapseDecls <<< map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
       , foreignGetters

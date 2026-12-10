@@ -1,6 +1,8 @@
 module Gopurs.Opt.Effects.EffectRefHoist
   ( hoist
+  , hoistWithInvariants
   , hoistInvariantParams
+  , guardLoopIntMuls
   ) where
 
 import Prelude
@@ -14,10 +16,10 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), fst)
-import Gopurs.Ast.GoAst (GoExpr(..), goTypeToStr, rawGo)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoFunctions (Parameters)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Data.Tuple (Tuple(..), fst)
 
 -- Hoist loop-invariant parameters of an effectTailLoop out of the GoFor body
 -- so large invariant structs/values are bound once before the loop instead of
@@ -41,6 +43,8 @@ hoistInvariantParams params lParams effLoopNames bodyStmts =
           [ rawGo ("var " <> pName <> " " <> goTypeToStr ty <> " = " <> origLoopName)
           , GoMutate "_" (GoVar pName)
           ]
+        else if lpName == origLoopName then
+          []
         else
           [ GoAssign lpName (GoVar origLoopName) ])
       (Array.zip params (Array.zip lParams effLoopNames))
@@ -58,6 +62,8 @@ hoistInvariantParams params lParams effLoopNames bodyStmts =
         GoMutate target _ | Set.member target invLpNames -> []
         GoBlock inner -> [ GoBlock (Array.concatMap go inner) ]
         GoIfElse c y n -> [ GoIfElse c (Array.concatMap go y) (Array.concatMap go n) ]
+        GoFor lbl inner -> [ GoFor lbl (Array.concatMap go inner) ]
+        GoForRange hdr inner -> [ GoForRange hdr (Array.concatMap go inner) ]
         other -> [ other ]
   in
     { preLoop
@@ -75,9 +81,18 @@ hoist
   -> Array GoExpr
   -> Array GoExpr
   -> Maybe { preLoop :: Array GoExpr, loopStmts :: Array GoExpr }
-hoist params effLoopNames initLoopVars loopStmts = do
+hoist = hoistWithInvariants Set.empty
+
+hoistWithInvariants
+  :: Set String
+  -> Parameters
+  -> Array String
+  -> Array GoExpr
+  -> Array GoExpr
+  -> Maybe { preLoop :: Array GoExpr, loopStmts :: Array GoExpr }
+hoistWithInvariants extraInvariants params effLoopNames initLoopVars loopStmts = do
   let
-    invariantParams = findInvariantParams params effLoopNames loopStmts
+    invariantParams = Set.union extraInvariants (findInvariantParams params effLoopNames loopStmts)
   if Set.isEmpty invariantParams then Nothing
   else do
     let aliases = collectAliases invariantParams loopStmts
@@ -98,11 +113,11 @@ hoist params effLoopNames initLoopVars loopStmts = do
         else do
           let
             curVars = collectValReadVars stVars loopStmts
+            hasWrites = hasAtLeastOneWrite stVars loopStmts
             allInt64 =
               not (Set.isEmpty curVars)
               && all (onlyIntValReads curVars) loopStmts
               && all (onlyIntWrites stVars) loopStmts
-              && hasAtLeastOneWrite stVars loopStmts
             preRefExpr = toPreLoopExpr resolved
             stName = "__gopurs_hoist_ref_st"
             valName = "__gopurs_hoist_ref_val"
@@ -115,8 +130,9 @@ hoist params effLoopNames initLoopVars loopStmts = do
                        GoSelector (GoSelector (GoVar stName) "Val") "IntVal"
                       else
                        GoSelector (GoVar stName) "Val")
+                 , GoMutate "_" (GoVar valName)
                  ]
-            rewritten = Array.concatMap (rewriteStmt stVars curVars allInt64 stName valName) loopStmts
+            rewritten = Array.concatMap (rewriteStmt stVars curVars allInt64 hasWrites stName valName) loopStmts
           Just { preLoop, loopStmts: rewritten }
 
 data FieldAccessKind
@@ -254,8 +270,9 @@ isSafeCall = case _ of
     Array.elem name
       [ "AsEffectRef"
       , "Int", "Bool", "Float", "Str", "StrWithCodeUnits"
-      , "IntAdd", "IntSub", "IntMul", "IntDiv", "IntMod", "IntModPos64"
-      , "IntBitAnd", "IntBitOr", "IntBitXor", "IntShl", "IntShr", "IntZshr"
+      , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntDiv", "IntMod"
+      , "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32"
+      , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot", "IntShl", "IntShr", "IntZshr"
       , "IntComplement", "IntNegate"
       ]
   GoSelector (GoSelector (GoVar _) "Mu") name -> name == "Lock" || name == "Unlock"
@@ -308,13 +325,37 @@ validStVarUsage stVars = goStmt
   isStValTarget target = any (\st -> target == st <> ".Val") (Array.fromFoldable stVars)
 
 collectValReadVars :: Set String -> Array GoExpr -> Set String
-collectValReadVars stVars = Set.fromFoldable <<< Array.concatMap go
+collectValReadVars stVars stmts =
+  let
+    mutated = collectMutatedVars stmts
+    direct = Set.fromFoldable (Array.concatMap goDirect stmts)
+    expand s =
+      let s' = foldl stepAlias s stmts
+      in if s' == s then s else expand s'
+    stepAlias s = case _ of
+      GoAssign alias (GoVar src)
+        | Set.member src s && not (Set.member alias mutated) -> Set.insert alias s
+      GoBlock inner -> foldl stepAlias s inner
+      GoIfElse _ y n -> foldl stepAlias (foldl stepAlias s y) n
+      _ -> s
+  in
+    expand direct
   where
-  go = case _ of
+  goDirect = case _ of
     GoAssign curVar (GoSelector (GoVar stVar) "Val") | Set.member stVar stVars -> [ curVar ]
-    GoBlock inner -> Array.concatMap go inner
-    GoIfElse _ y n -> Array.concatMap go y <> Array.concatMap go n
+    GoBlock inner -> Array.concatMap goDirect inner
+    GoIfElse _ y n -> Array.concatMap goDirect y <> Array.concatMap goDirect n
     _ -> []
+
+  collectMutatedVars = Set.fromFoldable <<< Array.concatMap goMut
+    where
+    goMut = case _ of
+      GoMutate target _ | target /= "_" -> [ target ]
+      GoBlock inner -> Array.concatMap goMut inner
+      GoIfElse _ y n -> Array.concatMap goMut y <> Array.concatMap goMut n
+      GoFor _ inner -> Array.concatMap goMut inner
+      GoForRange _ inner -> Array.concatMap goMut inner
+      _ -> []
 
 onlyIntValReads :: Set String -> GoExpr -> Boolean
 onlyIntValReads curVars = goStmt
@@ -340,6 +381,7 @@ onlyIntValReads curVars = goStmt
 
   goStmt = case _ of
     GoAssign curVar (GoSelector (GoVar _) "Val") | Set.member curVar curVars -> true
+    GoAssign alias (GoVar src) | Set.member alias curVars && Set.member src curVars -> true
     GoMutate "_" (GoVar curVar) | Set.member curVar curVars -> true
     GoBlock inner -> all goStmt inner
     GoIfElse c y n -> goExpr c && all goStmt y && all goStmt n
@@ -374,13 +416,13 @@ hasAtLeastOneWrite stVars = any go
     GoIfElse _ y n -> any go y || any go n
     _ -> false
 
-rewriteStmt :: Set String -> Set String -> Boolean -> String -> String -> GoExpr -> Array GoExpr
-rewriteStmt stVars curVars allInt64 stName valName = goStmt
+rewriteStmt :: Set String -> Set String -> Boolean -> Boolean -> String -> String -> GoExpr -> Array GoExpr
+rewriteStmt stVars curVars allInt64 hasWrites stName valName = goStmt
   where
   isStVal target = any (\st -> target == st <> ".Val") (Array.fromFoldable stVars)
 
   goExpr = case _ of
-    GoSelector (GoVar v) "IntVal" | allInt64 && Set.member v curVars -> GoVar valName
+    GoSelector (GoVar v) "IntVal" | allInt64 && Set.member v curVars -> GoVar v
     GoCall f args -> GoCall (goExpr f) (map goExpr args)
     GoSelector e f -> GoSelector (goExpr e) f
     GoStructAccess e f -> GoStructAccess (goExpr e) f
@@ -398,13 +440,15 @@ rewriteStmt stVars curVars allInt64 stName valName = goStmt
     other -> other
 
   flushAndUnlock =
-    [ GoMutate (stName <> ".Val")
-        (if allInt64 then
-          GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar valName ]
-         else
-          GoVar valName)
-    , GoCall (GoSelector (GoSelector (GoVar stName) "Mu") "Unlock") []
-    ]
+    (if hasWrites then
+      [ GoMutate (stName <> ".Val")
+          (if allInt64 then
+            GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar valName ]
+           else
+            GoVar valName)
+      ]
+     else [])
+    <> [ GoCall (GoSelector (GoSelector (GoVar stName) "Mu") "Unlock") [] ]
 
   goStmt = case _ of
     GoAssign stVar (GoCall (GoSelector (GoVar "gopurs_runtime") "AsEffectRef") [ _ ]) | Set.member stVar stVars ->
@@ -414,8 +458,13 @@ rewriteStmt stVars curVars allInt64 stName valName = goStmt
     GoMutate "_" (GoVar stVar) | Set.member stVar stVars ->
       []
     GoAssign curVar (GoSelector (GoVar stVar) "Val") | Set.member stVar stVars ->
-      if allInt64 then []
-      else [ GoAssign curVar (GoVar valName) ]
+      [ GoAssign curVar (GoVar valName)
+      , GoMutate "_" (GoVar curVar)
+      ]
+    GoAssign alias (GoVar src) | allInt64 && Set.member alias curVars && Set.member src curVars ->
+      [ GoAssign alias (GoVar src)
+      , GoMutate "_" (GoVar alias)
+      ]
     GoMutate "_" (GoVar curVar) | allInt64 && Set.member curVar curVars ->
       []
     GoMutate target rhs | isStVal target ->
@@ -436,3 +485,219 @@ rewriteStmt stVars curVars allInt64 stName valName = goStmt
       [ GoMutate t (goExpr e) ]
     other ->
       [ goExpr other ]
+
+-- Hoist pre-loop int32 range checks for pure IntMul operands inside self-tail
+-- loops so IntMul can use the inlined IntMulExact32 fast path (handling LCG
+-- and hash multipliers > 2^26 when |a*b| <= 2^53) without duplicating the loop.
+guardLoopIntMuls
+  :: Set String
+  -> Parameters
+  -> Array String
+  -> Array GoExpr
+  -> Array GoExpr
+  -> { preLoop :: Array GoExpr, loopStmts :: Array GoExpr }
+guardLoopIntMuls extraInvariants params effLoopNames preLoop loopStmts =
+  let
+    invariantParams = Set.union extraInvariants (findInvariantParams params effLoopNames loopStmts)
+    int64Params = Set.fromFoldable (Array.mapMaybe (\(Tuple n ty) -> if ty == TypeInt64 then Just n else Nothing) params)
+    loopNameByParam = Map.fromFoldable (Array.zipWith (\p lp -> Tuple (fst p) lp) params effLoopNames)
+    -- Collect writes to every non-invariant int64 loop param and local temp.
+    paramBackWrites = collectMutWrites loopStmts
+    localAssigns = collectLocalAssigns loopStmts
+    isNarrowingOp = case _ of
+      GoInt n -> n >= bottom && n <= top
+      GoCall (GoVar "int64") [ GoInt n ] -> n >= bottom && n <= top
+      GoCall (GoSelector (GoVar "gopurs_runtime") fn) _ ->
+        Array.elem fn
+          [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntNegate"
+          , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
+          , "IntShl", "IntShr", "IntZshr"
+          , "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32"
+          ]
+      GoBinOp "&" _ (GoInt m) -> m >= 0 && m <= top
+      _ -> false
+    -- Fixed-point of local variables (assigned or mutated) whose values are
+    -- guaranteed int32 once initial int32 params pass the pre-loop check.
+    mutatedTargets = Set.fromFoldable (Map.keys paramBackWrites)
+    initNormParams = Set.filter (\p -> not (Set.member p invariantParams)) int64Params
+    initNormTemps = Set.union (Set.fromFoldable (Map.keys localAssigns)) mutatedTargets
+    exprIsNorm pSet tSet = case _ of
+      GoVar v -> Set.member v pSet || Set.member v tSet
+      e -> isNarrowingOp e
+    fixNorm pSet tSet =
+      let
+        tSet' = Set.filter (\t ->
+          let
+            aWrites = fromMaybe [] (Map.lookup t localAssigns)
+            mWrites = fromMaybe [] (Map.lookup t paramBackWrites)
+            allW = aWrites <> mWrites
+          in not (Array.null allW) && all (exprIsNorm pSet tSet) allW
+        ) tSet
+        pSet' = Set.filter (\p ->
+          case Map.lookup p loopNameByParam of
+            Nothing -> false
+            Just lp ->
+              let ws = fromMaybe [] (Map.lookup lp paramBackWrites)
+              in not (Array.null ws) && all (exprIsNorm pSet tSet') ws
+        ) pSet
+      in
+        if pSet' == pSet && tSet' == tSet then { pSet, tSet }
+        else fixNorm pSet' tSet'
+    { pSet: normParams, tSet: normTemps } = fixNorm initNormParams initNormTemps
+    -- Given an IntMul operand, return Just (array of pre-loop check exprs) if
+    -- it is pure and provably int32 once those pre-loop exprs fit in int32.
+    operandChecks :: GoExpr -> Maybe (Array GoExpr)
+    operandChecks expr
+      | isNarrowingOp expr && isPureExpr expr = Just []
+      | otherwise = case expr of
+          GoVar v
+            | Set.member v normParams ->
+                map (\lp -> [ GoVar lp ]) (Map.lookup v loopNameByParam)
+            | Set.member v normTemps ->
+                -- Depends on all normParams being int32 on entry (conservative)
+                Just (Array.mapMaybe (\p -> map GoVar (Map.lookup p loopNameByParam)) (Array.fromFoldable normParams))
+            | Set.member v invariantParams ->
+                Just [ GoVar v ]
+            | otherwise -> Nothing
+          GoSelector (GoVar v) f | Set.member v invariantParams ->
+            Just [ GoSelector (GoVar v) f ]
+          GoStructAccess (GoVar v) f | Set.member v invariantParams ->
+            Just [ GoStructAccess (GoVar v) f ]
+          GoRecordFieldAccess (GoVar v) f | Set.member v invariantParams ->
+            Just [ GoRecordFieldAccess (GoVar v) f ]
+          _ -> Nothing
+    -- Rewrite statements, lifting qualifying IntMul calls out of pure arithmetic
+    -- expressions when operands are pure.
+    rew = rewriteStmts operandChecks 0 [] loopStmts
+    uniqueChecks = Array.nubEq rew.checks
+  in
+    if rew.nextId == 0 || Array.length uniqueChecks > 6 then
+      { preLoop, loopStmts }
+    else
+      let
+        fits32 e = GoBinOp "==" (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ e ] ]) e
+        guardExpr = case Array.uncons uniqueChecks of
+          Nothing -> rawGo "true"
+          Just { head, tail } -> foldl (GoBinOp "&&") (fits32 head) (map fits32 tail)
+        okVar = "__gopurs_mul32_ok"
+      in
+        { preLoop: preLoop <> [ GoAssign okVar guardExpr, GoMutate "_" (GoVar okVar) ]
+        , loopStmts: rew.stmts
+        }
+  where
+  fromMaybe d = case _ of
+    Just x -> x
+    Nothing -> d
+
+  isPureExpr = case _ of
+    GoVar _ -> true
+    GoInt _ -> true
+    GoSelector e _ -> isPureExpr e
+    GoStructAccess e _ -> isPureExpr e
+    GoRecordFieldAccess e _ -> isPureExpr e
+    GoBinOp op l r -> op /= "/" && op /= "%" && isPureExpr l && isPureExpr r
+    GoPrefixOp _ e -> isPureExpr e
+    GoCall (GoVar fn) [ a ] | fn == "int64" || fn == "int32" || fn == "uint64" -> isPureExpr a
+    GoCall (GoSelector (GoVar "gopurs_runtime") fn) args ->
+      Array.elem fn
+        [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntNegate"
+        , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
+        , "IntShl", "IntShr", "IntZshr"
+        , "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32"
+        ] && all isPureExpr args
+    _ -> false
+
+  collectMutWrites = foldl step Map.empty
+    where
+    addWrite m k v = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) v)) k m
+    step m = case _ of
+      GoMutate target rhs | target /= "_" -> addWrite m target rhs
+      GoBlock inner -> foldl step m inner
+      GoIfElse _ y n -> foldl step (foldl step m y) n
+      GoFor _ inner -> foldl step m inner
+      GoForRange _ inner -> foldl step m inner
+      _ -> m
+
+  collectLocalAssigns = foldl step Map.empty
+    where
+    addWrite m k v = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) v)) k m
+    step m = case _ of
+      GoAssign target rhs -> addWrite m target rhs
+      GoBlock inner -> foldl step m inner
+      GoIfElse _ y n -> foldl step (foldl step m y) n
+      GoFor _ inner -> foldl step m inner
+      GoForRange _ inner -> foldl step m inner
+      _ -> m
+
+  rewriteExpr operandChecks st = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ a, b ] ->
+      let
+        ra = rewriteExpr operandChecks st a
+        rb = rewriteExpr operandChecks ra.st b
+      in case operandChecks a, operandChecks b of
+        Just ca, Just cb | isPureExpr ra.expr && isPureExpr rb.expr ->
+          let
+            tmp = "__gopurs_mul32_" <> show rb.st.nextId
+            mulStmts =
+              [ rawGo ("var " <> tmp <> " int64")
+              , GoIfElse (GoVar "__gopurs_mul32_ok")
+                  [ GoMutate tmp (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulExact32") [ ra.expr, rb.expr ]) ]
+                  [ GoMutate tmp (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ ra.expr, rb.expr ]) ]
+              ]
+          in
+            { expr: GoVar tmp
+            , st: { nextId: rb.st.nextId + 1, checks: rb.st.checks <> ca <> cb, lifted: rb.st.lifted <> mulStmts }
+            }
+        _, _ ->
+          { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ ra.expr, rb.expr ], st: rb.st }
+    GoCall fn args | isSafeOuterCall fn ->
+      let
+        step acc arg =
+          let r = rewriteExpr operandChecks acc.st arg
+          in { args: Array.snoc acc.args r.expr, st: r.st }
+        res = foldl step { args: [], st } args
+      in { expr: GoCall fn res.args, st: res.st }
+    GoBinOp op l r | op /= "&&" && op /= "||" ->
+      let
+        rl = rewriteExpr operandChecks st l
+        rr = rewriteExpr operandChecks rl.st r
+      in { expr: GoBinOp op rl.expr rr.expr, st: rr.st }
+    GoPrefixOp op e ->
+      let re = rewriteExpr operandChecks st e
+      in { expr: GoPrefixOp op re.expr, st: re.st }
+    other -> { expr: other, st }
+
+  isSafeOuterCall = case _ of
+    GoVar fn -> fn == "int64" || fn == "int32" || fn == "max" || fn == "min"
+    GoSelector (GoVar "gopurs_runtime") fn ->
+      Array.elem fn
+        [ "Int", "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntNegate"
+        , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
+        , "IntShl", "IntShr", "IntZshr"
+        , "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32"
+        ]
+    _ -> false
+
+  rewriteStmts operandChecks nextId0 checks0 = foldl step { nextId: nextId0, checks: checks0, stmts: [] }
+    where
+    step acc = case _ of
+      GoAssign t e ->
+        let r = rewriteExpr operandChecks { nextId: acc.nextId, checks: acc.checks, lifted: [] } e
+        in { nextId: r.st.nextId, checks: r.st.checks, stmts: acc.stmts <> r.st.lifted <> [ GoAssign t r.expr ] }
+      GoMutate t e ->
+        let r = rewriteExpr operandChecks { nextId: acc.nextId, checks: acc.checks, lifted: [] } e
+        in { nextId: r.st.nextId, checks: r.st.checks, stmts: acc.stmts <> r.st.lifted <> [ GoMutate t r.expr ] }
+      GoReturn e ->
+        let r = rewriteExpr operandChecks { nextId: acc.nextId, checks: acc.checks, lifted: [] } e
+        in { nextId: r.st.nextId, checks: r.st.checks, stmts: acc.stmts <> r.st.lifted <> [ GoReturn r.expr ] }
+      GoBlock inner ->
+        let r = rewriteStmts operandChecks acc.nextId acc.checks inner
+        in { nextId: r.nextId, checks: r.checks, stmts: Array.snoc acc.stmts (GoBlock r.stmts) }
+      GoIfElse c y n ->
+        let
+          rc = rewriteExpr operandChecks { nextId: acc.nextId, checks: acc.checks, lifted: [] } c
+          ry = rewriteStmts operandChecks rc.st.nextId rc.st.checks y
+          rn = rewriteStmts operandChecks ry.nextId ry.checks n
+        in { nextId: rn.nextId, checks: rn.checks, stmts: acc.stmts <> rc.st.lifted <> [ GoIfElse rc.expr ry.stmts rn.stmts ] }
+      other ->
+        acc { stmts = Array.snoc acc.stmts other }

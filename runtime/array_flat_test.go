@@ -194,15 +194,19 @@ func TestSTArraySpliceGeometricGrowth(t *testing.T) {
 	}
 
 	rAsc := STArrayRangeInt(2, 5)
-	if got := STArrayInts(rAsc); len(got) != 4 || got[0] != 2 || got[3] != 5 {
+	if got := STArrayInt32s(rAsc); len(got) != 4 || got[0] != 2 || got[3] != 5 {
 		t.Fatalf("STArrayRangeInt(2, 5) got %v", got)
 	}
 	rDesc := STArrayRangeInt(5, 2)
-	if got := STArrayInts(rDesc); len(got) != 4 || got[0] != 5 || got[3] != 2 {
+	if got := STArrayInt32s(rDesc); len(got) != 4 || got[0] != 5 || got[3] != 2 {
 		t.Fatalf("STArrayRangeInt(5, 2) got %v", got)
 	}
 	rEq := STArrayRangeInt(-3, -3)
-	if got := STArrayInts(rEq); len(got) != 1 || got[0] != -3 {
+	if got := STArrayInt32s(rEq); len(got) != 1 || got[0] != -3 {
 		t.Fatalf("STArrayRangeInt(-3, -3) got %v", got)
+	}
+	rWide := STArrayRangeInt(1<<31, (1<<31)+2)
+	if got := STArrayInts(rWide); len(got) != 3 || got[0] != 1<<31 || got[2] != (1<<31)+2 {
+		t.Fatalf("STArrayRangeInt(wide) got %v", got)
 	}
 }

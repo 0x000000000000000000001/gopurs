@@ -17,7 +17,17 @@ func IntAdd(a, b int64) int64 { return int64(int32(a + b)) }
 func IntSub(a, b int64) int64 { return int64(int32(a - b)) }
 
 func IntMul(a, b int64) int64 {
-	if uint64(a|b) < 1<<26 {
+	if uint64((a+(1<<26))|(b+(1<<26))) < 1<<27 {
+		return int64(int32(a * b))
+	}
+	return IntMulSlow(a, b)
+}
+
+// IntMulExact32 computes PureScript Int.mul when callers have already proved
+// both operands lie in [-2^31, 2^31]. Then a*b never overflows int64 and is
+// exact in IEEE-754 float64 whenever |a*b| <= 2^53.
+func IntMulExact32(a, b int64) int64 {
+	if uint64(a*b+(1<<53)) <= 2<<53 {
 		return int64(int32(a * b))
 	}
 	return IntMulSlow(a, b)

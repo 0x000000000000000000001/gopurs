@@ -5,10 +5,14 @@ module Gopurs.Opt.Linear.STArrayLoops.Common
   , collectSliceSites
   , isSimpleIdent
   , loopIsResizeFree
+  , matchHoistedBoundsTop
+  , matchHoistedInt32BoundsTop
   , matchSliceCond
   , rawHasRiskyCall
   , resizeFreeBuiltins
   , resizeFreeRuntimeMethods
+  , slowPeekMaybeArrVar
+  , slowPokeArrVar
   ) where
 
 import Prelude
@@ -30,8 +34,10 @@ type SliceSite =
   , sliceFn :: String
   , arrVar :: String
   , idxVar :: String
+  , int32ValVar :: Maybe String
   }
 -- Match `<slVar> := <sliceFn>(<arrVar>); uint64(<idxVar>) < uint64(len(<slVar>))`
+-- optionally followed by ` && int64(int32(<valVar>)) == <valVar>` for STArrayInt32s pokes.
 matchSliceCond :: String -> Maybe SliceSite
 matchSliceCond rawText = do
   let parts = String.split (Pattern "; ") (String.trim rawText)
@@ -42,6 +48,7 @@ matchSliceCond rawText = do
         _ -> Nothing
       let isSupportedFn fn =
             fn == "gopurs_runtime.STArrayInts"
+              || fn == "gopurs_runtime.STArrayInt32s"
               || fn == "gopurs_runtime.STArrayFloats"
               || fn == "gopurs_runtime.STArrayBools"
               || fn == "gopurs_runtime.STArrayVals"
@@ -53,12 +60,25 @@ matchSliceCond rawText = do
       let sliceFn = String.take openIdx rhs
       let arrVar = String.drop (openIdx + 1) (String.take (String.length rhs - 1) rhs)
       if not (isSupportedFn sliceFn) || not (isSimpleIdent arrVar) || not (isSimpleIdent slVar) then Nothing else pure unit
-      -- Match `uint64(<idxVar>) < uint64(len(<slVar>))`
       let expectedSuffix = ") < uint64(len(" <> slVar <> "))"
-      idxVar <- String.stripPrefix (Pattern "uint64(") checkPart >>= String.stripSuffix (Pattern expectedSuffix)
-      if not (isSimpleIdent idxVar) then Nothing else pure unit
-      Just { slVar, sliceFn, arrVar, idxVar }
+      case String.split (Pattern " && ") checkPart of
+        [ boundsPart ] -> do
+          idxVar <- String.stripPrefix (Pattern "uint64(") boundsPart >>= String.stripSuffix (Pattern expectedSuffix)
+          if not (isSimpleIdent idxVar) then Nothing else pure unit
+          Just { slVar, sliceFn, arrVar, idxVar, int32ValVar: Nothing }
+        [ boundsPart, rangePart ] | sliceFn == "gopurs_runtime.STArrayInt32s" -> do
+          idxVar <- String.stripPrefix (Pattern "uint64(") boundsPart >>= String.stripSuffix (Pattern expectedSuffix)
+          valVar <- matchInt32RangePart rangePart
+          if not (isSimpleIdent idxVar) || not (isSimpleIdent valVar) then Nothing else pure unit
+          Just { slVar, sliceFn, arrVar, idxVar, int32ValVar: Just valVar }
+        _ -> Nothing
     _ -> Nothing
+  where
+  matchInt32RangePart s = do
+    rest <- String.stripPrefix (Pattern "int64(int32(") (String.trim s)
+    case String.split (Pattern ")) == ") rest of
+      [ v1, v2 ] | String.trim v1 == String.trim v2 -> Just (String.trim v1)
+      _ -> Nothing
 isSimpleIdent :: String -> Boolean
 isSimpleIdent s =
   s /= ""
@@ -75,7 +95,7 @@ resizeFreeRuntimeMethods = Set.fromFoldable
   , "STArrayPeekIntMaybeSlow", "STArrayPeekFloatMaybeSlow", "STArrayPeekBoolMaybeSlow", "STArrayPeekValueMaybeSlow", "STArrayPeekTypedMaybeSlow"
   , "STArrayPokeIntSlow", "STArrayPokeFloatSlow", "STArrayPokeBoolSlow", "STArrayPokeValueSlow", "STArrayPokeTypedSlow"
   , "STArrayLength"
-  , "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntNeg", "IntNegate", "IntAbs"
+  , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntDivPos64", "IntDivPos32", "IntNeg", "IntNegate", "IntAbs"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntBitAnd", "IntBitOr", "IntBitXor", "IntComplement", "IntBitNot"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod", "FloatNegate", "FloatAbs"
   , "IntEq", "IntLt", "IntGt", "IntLe", "IntGe", "FloatEq", "FloatLt", "FloatGt", "FloatLe", "FloatGe"
@@ -261,3 +281,58 @@ collectSliceSites = Array.concatMap go
     GoFuncBlock _ ss _ -> Array.concatMap go ss
     GoFuncLit _ ss _ _ -> Array.concatMap go ss
     _ -> []
+
+matchHoistedBoundsTop :: String -> Maybe (Tuple String String)
+matchHoistedBoundsTop cond = do
+  let t = String.trim cond
+  rest <- String.stripPrefix (Pattern "uint64(") t
+  mid <- String.indexOf (Pattern ") < uint64(len(") rest
+  let idxV = String.take mid rest
+  let after = String.drop (mid + 15) rest
+  hV <- String.stripSuffix (Pattern "))") after
+  if isSimpleIdent idxV && isSimpleIdent hV then Just (Tuple idxV hV) else Nothing
+
+matchHoistedInt32BoundsTop :: String -> Maybe { idxV :: String, hV :: String, valV :: String }
+matchHoistedInt32BoundsTop cond = do
+  let parts = String.split (Pattern " && ") (String.trim cond)
+  case parts of
+    [ boundsPart, rangePart ] -> do
+      Tuple idxV hV <- matchHoistedBoundsTop boundsPart
+      rest <- String.stripPrefix (Pattern "int64(int32(") (String.trim rangePart)
+      case String.split (Pattern ")) == ") rest of
+        [ v1, v2 ] | String.trim v1 == String.trim v2 && isSimpleIdent (String.trim v1) ->
+          Just { idxV, hV, valV: String.trim v1 }
+        _ -> Nothing
+    _ -> Nothing
+
+slowPokeArrVar :: GoExpr -> Maybe String
+slowPokeArrVar = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") m) args
+    | m == "STArrayPokeIntSlow"
+        || m == "STArrayPokeFloatSlow"
+        || m == "STArrayPokeBoolSlow"
+        || m == "STArrayPokeValueSlow" ->
+        case Array.index args 0 of
+          Just (GoVar arrV) -> Just arrV
+          _ -> Nothing
+  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "STArrayPokeTypedSlow") _) args ->
+    case Array.index args 0 of
+      Just (GoVar arrV) -> Just arrV
+      _ -> Nothing
+  _ -> Nothing
+
+slowPeekMaybeArrVar :: GoExpr -> Maybe String
+slowPeekMaybeArrVar = case _ of
+  GoCall (GoSelector (GoVar "gopurs_runtime") m) args
+    | m == "STArrayPeekIntMaybeSlow"
+        || m == "STArrayPeekFloatMaybeSlow"
+        || m == "STArrayPeekBoolMaybeSlow"
+        || m == "STArrayPeekValueMaybeSlow" ->
+        case Array.index args 0 of
+          Just (GoVar arrV) -> Just arrV
+          _ -> Nothing
+  GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "STArrayPeekTypedMaybeSlow") _) args ->
+    case Array.index args 0 of
+      Just (GoVar arrV) -> Just arrV
+      _ -> Nothing
+  _ -> Nothing
