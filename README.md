@@ -23,9 +23,37 @@
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
+## Try it and delete it (no global install)
+
+Install in a temporary folder without touching `~/.local/bin` or your `PATH`:
+
+```bash
+mkdir -p /tmp/gopurs-try && cd /tmp/gopurs-try
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_INSTALL_DIR="$PWD" sh
+./gopurs init hello && cd hello
+```
+
+Compile:
+
+```bash
+../gopurs --main Main -o hello
+```
+
+Run:
+
+```bash
+./hello
+```
+
+Clean up everything afterwards:
+
+```bash
+cd ~ && rm -rf /tmp/gopurs-try
+```
+
 ## Quick start
 
-Install `gopurs`:
+Install `gopurs` globally:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
