@@ -4,34 +4,34 @@
     "url": "https://github.com/0x000000000000000000001/altbak.pub.git",
     "rev": "43d6075bcbfc82d67421f65d73489786dbe54a20"
   },
-  "compiler_rev": "8a2a3a84",
+  "compiler_rev": "bd168004",
   "compiler_version": "gopurs 1.3.0",
-  "generated_at_utc": "2026-12-10T05:39:05Z",
+  "generated_at_utc": "2026-12-10T14:24:55Z",
   "code_size": {
-    "total_bytes": 2541659,
-    "file_count": 54,
-    "max_file_bytes": 208583,
+    "total_bytes": 2381523,
+    "file_count": 56,
+    "max_file_bytes": 208654,
     "max_file_name": "p_c6e09036f220f748120dd9aa9e3769e0/0_gopurs_package.go",
     "top_files": [
       {
         "file": "p_c6e09036f220f748120dd9aa9e3769e0/0_gopurs_package.go",
-        "bytes": 208583
-      },
-      {
-        "file": "p_2765906f0635f33c2ea13c998c6ad6d2/0_gopurs_package.go",
-        "bytes": 194112
+        "bytes": 208654
       },
       {
         "file": "p_b4b7bd94afd551e68120e5611703db7f/0_gopurs_package.go",
-        "bytes": 133338
+        "bytes": 131008
       },
       {
-        "file": "p_e1d294a484397bf10b73e446b8c81656/0_gopurs_package.go",
-        "bytes": 122597
+        "file": "p_3f36114240d8f89770a43b9176534b10/0_gopurs_package.go",
+        "bytes": 110453
       },
       {
-        "file": "p_5303d45c6b22226cbc1c51e81b8109d2/0_gopurs_package.go",
-        "bytes": 113842
+        "file": "p_35bc631b4e77a4ddcfee6cf391e9a9fa/0_gopurs_package.go",
+        "bytes": 105813
+      },
+      {
+        "file": "p_24f29d52ab27cd487217d24e38f1e4e2/0_gopurs_package.go",
+        "bytes": 104427
       }
     ]
   },
@@ -289,7 +289,7 @@
       "allocs_per_op": 1002
     },
     "map/ordered-ops-1000": {
-      "bytes_per_op": 182608,
+      "bytes_per_op": 182656,
       "allocs_per_op": 1287
     },
     "ast/rewrite-10000": {
@@ -365,15 +365,15 @@
       "allocs_per_op": 3
     },
     "map/string-keys-1000": {
-      "bytes_per_op": 191368,
+      "bytes_per_op": 191432,
       "allocs_per_op": 21
     },
     "map/composite-key-1000": {
-      "bytes_per_op": 96472,
+      "bytes_per_op": 104696,
       "allocs_per_op": 15
     },
     "set/ops-1000": {
-      "bytes_per_op": 26736,
+      "bytes_per_op": 26816,
       "allocs_per_op": 20
     },
     "parser/combinator-expr-100": {
@@ -381,7 +381,7 @@
       "allocs_per_op": 0
     },
     "graph/bfs-topo-500": {
-      "bytes_per_op": 888,
+      "bytes_per_op": 904,
       "allocs_per_op": 8
     },
     "list/pipeline-10000": {
@@ -437,7 +437,7 @@
       "allocs_per_op": 1
     },
     "map/union-with-asymmetric-2000": {
-      "bytes_per_op": 49944,
+      "bytes_per_op": 49960,
       "allocs_per_op": 510
     },
     "ast/traverse-state-2000": {
@@ -449,8 +449,8 @@
       "allocs_per_op": 1
     },
     "perceus/rbtree-ck-2000": {
-      "bytes_per_op": 1162232,
-      "allocs_per_op": 30
+      "bytes_per_op": 1162688,
+      "allocs_per_op": 23
     },
     "perceus/deriv-6": {
       "bytes_per_op": 844512,
@@ -469,12 +469,12 @@
       "allocs_per_op": 4
     },
     "vm/stack-machine-5000": {
-      "bytes_per_op": 928,
-      "allocs_per_op": 4
+      "bytes_per_op": 576,
+      "allocs_per_op": 2
     },
     "vm/brainfuck-interp": {
-      "bytes_per_op": 9832,
-      "allocs_per_op": 12
+      "bytes_per_op": 11544,
+      "allocs_per_op": 9
     },
     "dsl/expr-eval-500": {
       "bytes_per_op": 30400,
@@ -485,68 +485,68 @@
       "allocs_per_op": 18
     },
     "dsl/free-run-2000": {
-      "bytes_per_op": 250048,
-      "allocs_per_op": 18
+      "bytes_per_op": 115168,
+      "allocs_per_op": 3
     },
     "dp/edit-distance-80": {
-      "bytes_per_op": 9168,
-      "allocs_per_op": 20
+      "bytes_per_op": 8112,
+      "allocs_per_op": 14
     },
     "dp/matrix-chain-40": {
-      "bytes_per_op": 7056,
-      "allocs_per_op": 3
+      "bytes_per_op": 6880,
+      "allocs_per_op": 2
     },
     "dp/wildcard-match-100": {
       "bytes_per_op": 16320,
       "allocs_per_op": 40
     },
     "sim/game-of-life-32": {
-      "bytes_per_op": 16760,
-      "allocs_per_op": 6
-    },
-    "game/sudoku-solver": {
-      "bytes_per_op": 7824,
-      "allocs_per_op": 30
-    },
-    "graph/grid-dijkstra-24": {
-      "bytes_per_op": 44560,
-      "allocs_per_op": 7
-    },
-    "graph/kruskal-uf-1000": {
-      "bytes_per_op": 156000,
-      "allocs_per_op": 6
-    },
-    "graph/huffman-tree-1000": {
-      "bytes_per_op": 75048,
-      "allocs_per_op": 24
-    },
-    "graph/word-ladder-bfs": {
-      "bytes_per_op": 44344,
-      "allocs_per_op": 40
-    },
-    "geom/rect-sweep-500": {
-      "bytes_per_op": 69808,
+      "bytes_per_op": 24600,
       "allocs_per_op": 4
     },
+    "game/sudoku-solver": {
+      "bytes_per_op": 5424,
+      "allocs_per_op": 18
+    },
+    "graph/grid-dijkstra-24": {
+      "bytes_per_op": 69120,
+      "allocs_per_op": 4
+    },
+    "graph/kruskal-uf-1000": {
+      "bytes_per_op": 159744,
+      "allocs_per_op": 4
+    },
+    "graph/huffman-tree-1000": {
+      "bytes_per_op": 48128,
+      "allocs_per_op": 9
+    },
+    "graph/word-ladder-bfs": {
+      "bytes_per_op": 33944,
+      "allocs_per_op": 39
+    },
+    "geom/rect-sweep-500": {
+      "bytes_per_op": 67584,
+      "allocs_per_op": 3
+    },
     "cache/lru-2000": {
-      "bytes_per_op": 12096,
-      "allocs_per_op": 13
+      "bytes_per_op": 9392,
+      "allocs_per_op": 15
     },
     "cache/lfu-2000": {
-      "bytes_per_op": 28864,
-      "allocs_per_op": 13
+      "bytes_per_op": 19112,
+      "allocs_per_op": 15
     },
     "trie/prefix-scores-1000": {
-      "bytes_per_op": 246112,
-      "allocs_per_op": 5
+      "bytes_per_op": 245760,
+      "allocs_per_op": 3
     },
     "bits/bloom-filter-5000": {
-      "bytes_per_op": 4272,
-      "allocs_per_op": 2
+      "bytes_per_op": 4096,
+      "allocs_per_op": 1
     },
     "algo/sliding-window-5000": {
-      "bytes_per_op": 123232,
-      "allocs_per_op": 6
+      "bytes_per_op": 163840,
+      "allocs_per_op": 4
     },
     "num/dot-product-5000": {
       "bytes_per_op": 104,
@@ -557,12 +557,12 @@
       "allocs_per_op": 14
     },
     "num/kmeans-200": {
-      "bytes_per_op": 832,
-      "allocs_per_op": 13
+      "bytes_per_op": 624,
+      "allocs_per_op": 12
     },
     "num/image-blur-32": {
-      "bytes_per_op": 16736,
-      "allocs_per_op": 5
+      "bytes_per_op": 12288,
+      "allocs_per_op": 2
     },
     "num/matmul-24": {
       "bytes_per_op": 4968,
@@ -573,90 +573,90 @@
       "allocs_per_op": 15
     },
     "text/json-diff-200": {
-      "bytes_per_op": 28328,
-      "allocs_per_op": 259
+      "bytes_per_op": 38360,
+      "allocs_per_op": 196
     },
     "text/csv-report-500": {
-      "bytes_per_op": 1104,
-      "allocs_per_op": 3
+      "bytes_per_op": 1040,
+      "allocs_per_op": 5
     },
     "text/markdown-render-200": {
-      "bytes_per_op": 110784,
-      "allocs_per_op": 1297
+      "bytes_per_op": 105984,
+      "allocs_per_op": 1017
     },
     "text/lz77-rle-1000": {
       "bytes_per_op": 39712,
       "allocs_per_op": 23
     },
     "app/inventory-reducer-2000": {
-      "bytes_per_op": 25440,
-      "allocs_per_op": 7
+      "bytes_per_op": 5112,
+      "allocs_per_op": 4
     },
     "app/order-book-1000": {
-      "bytes_per_op": 90704,
-      "allocs_per_op": 837
+      "bytes_per_op": 104264,
+      "allocs_per_op": 813
     },
     "app/bank-ledger-2000": {
-      "bytes_per_op": 16248,
-      "allocs_per_op": 79
+      "bytes_per_op": 17848,
+      "allocs_per_op": 78
     },
     "app/sales-join-1000": {
-      "bytes_per_op": 16728,
-      "allocs_per_op": 13
+      "bytes_per_op": 20344,
+      "allocs_per_op": 12
     },
     "app/spreadsheet-eval-200": {
-      "bytes_per_op": 2176,
-      "allocs_per_op": 3
+      "bytes_per_op": 2000,
+      "allocs_per_op": 2
     }
   },
   "macro40_c_ratios": {
     "count": 40,
-    "G_over_C": 2.1352,
-    "mu_over_C": 2.3522,
-    "Q2_over_C": 2.0459,
-    "Q4_over_C": 5.8493,
+    "G_over_C": 1.9386,
+    "mu_over_C": 2.0941,
+    "Q2_over_C": 1.9258,
+    "Q4_over_C": 5.0067,
     "Q4_case": "graph/word-ladder-bfs",
     "per_case": {
-      "algo/sliding-window-5000": 2.144,
-      "app/bank-ledger-2000": 1.5725,
-      "app/inventory-reducer-2000": 3.1344,
-      "app/order-book-1000": 4.5379,
-      "app/sales-join-1000": 3.3057,
-      "app/spreadsheet-eval-200": 3.2815,
-      "bits/bloom-filter-5000": 2.8342,
-      "cache/lfu-2000": 1.8356,
-      "cache/lru-2000": 3.8856,
-      "dp/edit-distance-80": 1.3532,
-      "dp/matrix-chain-40": 3.3039,
-      "dp/wildcard-match-100": 1.5349,
-      "dsl/expr-eval-500": 2.377,
-      "dsl/free-run-2000": 3.1274,
-      "dsl/regex-deriv-500": 1.748,
-      "game/sudoku-solver": 2.4977,
-      "geom/rect-sweep-500": 1.9477,
-      "graph/grid-dijkstra-24": 2.8082,
-      "graph/huffman-tree-1000": 4.1096,
-      "graph/kruskal-uf-1000": 0.9794,
-      "graph/word-ladder-bfs": 5.8493,
-      "num/dot-product-5000": 1.7982,
-      "num/image-blur-32": 1.5249,
-      "num/kmeans-200": 2.5838,
-      "num/matmul-24": 1.534,
-      "num/n-body-50": 1.8605,
-      "perceus/cfold-12": 1.2635,
-      "perceus/deriv-6": 1.5182,
-      "perceus/nqueens-9": 1.0068,
-      "perceus/quicksort-st-4000": 1.1944,
-      "perceus/rbtree-ck-2000": 1.4681,
-      "sim/game-of-life-32": 2.5217,
-      "text/csv-report-500": 3.4787,
-      "text/json-diff-200": 2.6205,
-      "text/json-printer-500": 1.3238,
-      "text/lz77-rle-1000": 2.8097,
-      "text/markdown-render-200": 1.8926,
-      "trie/prefix-scores-1000": 2.854,
-      "vm/brainfuck-interp": 0.8844,
-      "vm/stack-machine-5000": 1.7834
+      "algo/sliding-window-5000": 1.936,
+      "app/bank-ledger-2000": 1.5347,
+      "app/inventory-reducer-2000": 0.9108,
+      "app/order-book-1000": 3.2168,
+      "app/sales-join-1000": 2.9421,
+      "app/spreadsheet-eval-200": 2.6672,
+      "bits/bloom-filter-5000": 2.3752,
+      "cache/lfu-2000": 2.6238,
+      "cache/lru-2000": 2.9913,
+      "dp/edit-distance-80": 1.3304,
+      "dp/matrix-chain-40": 2.514,
+      "dp/wildcard-match-100": 1.5146,
+      "dsl/expr-eval-500": 2.4386,
+      "dsl/free-run-2000": 2.0572,
+      "dsl/regex-deriv-500": 1.6934,
+      "game/sudoku-solver": 1.8724,
+      "geom/rect-sweep-500": 1.9254,
+      "graph/grid-dijkstra-24": 2.3174,
+      "graph/huffman-tree-1000": 3.7612,
+      "graph/kruskal-uf-1000": 0.9164,
+      "graph/word-ladder-bfs": 5.0067,
+      "num/dot-product-5000": 1.8997,
+      "num/image-blur-32": 1.4936,
+      "num/kmeans-200": 2.5166,
+      "num/matmul-24": 1.5284,
+      "num/n-body-50": 1.8376,
+      "perceus/cfold-12": 1.3481,
+      "perceus/deriv-6": 1.49,
+      "perceus/nqueens-9": 0.9509,
+      "perceus/quicksort-st-4000": 1.209,
+      "perceus/rbtree-ck-2000": 1.4523,
+      "sim/game-of-life-32": 2.3559,
+      "text/csv-report-500": 3.1883,
+      "text/json-diff-200": 2.7395,
+      "text/json-printer-500": 1.2721,
+      "text/lz77-rle-1000": 2.6347,
+      "text/markdown-render-200": 1.9261,
+      "trie/prefix-scores-1000": 2.6861,
+      "vm/brainfuck-interp": 0.9683,
+      "vm/stack-machine-5000": 1.7187
     }
   },
   "macro40_c_ratios_by_host": {
@@ -712,52 +712,52 @@
     },
     "darwin-arm64": {
       "count": 40,
-      "G_over_C": 2.1352,
-      "mu_over_C": 2.3522,
-      "Q2_over_C": 2.0459,
-      "Q4_over_C": 5.8493,
+      "G_over_C": 1.9386,
+      "mu_over_C": 2.0941,
+      "Q2_over_C": 1.9258,
+      "Q4_over_C": 5.0067,
       "Q4_case": "graph/word-ladder-bfs",
       "per_case": {
-        "algo/sliding-window-5000": 2.144,
-        "app/bank-ledger-2000": 1.5725,
-        "app/inventory-reducer-2000": 3.1344,
-        "app/order-book-1000": 4.5379,
-        "app/sales-join-1000": 3.3057,
-        "app/spreadsheet-eval-200": 3.2815,
-        "bits/bloom-filter-5000": 2.8342,
-        "cache/lfu-2000": 1.8356,
-        "cache/lru-2000": 3.8856,
-        "dp/edit-distance-80": 1.3532,
-        "dp/matrix-chain-40": 3.3039,
-        "dp/wildcard-match-100": 1.5349,
-        "dsl/expr-eval-500": 2.377,
-        "dsl/free-run-2000": 3.1274,
-        "dsl/regex-deriv-500": 1.748,
-        "game/sudoku-solver": 2.4977,
-        "geom/rect-sweep-500": 1.9477,
-        "graph/grid-dijkstra-24": 2.8082,
-        "graph/huffman-tree-1000": 4.1096,
-        "graph/kruskal-uf-1000": 0.9794,
-        "graph/word-ladder-bfs": 5.8493,
-        "num/dot-product-5000": 1.7982,
-        "num/image-blur-32": 1.5249,
-        "num/kmeans-200": 2.5838,
-        "num/matmul-24": 1.534,
-        "num/n-body-50": 1.8605,
-        "perceus/cfold-12": 1.2635,
-        "perceus/deriv-6": 1.5182,
-        "perceus/nqueens-9": 1.0068,
-        "perceus/quicksort-st-4000": 1.1944,
-        "perceus/rbtree-ck-2000": 1.4681,
-        "sim/game-of-life-32": 2.5217,
-        "text/csv-report-500": 3.4787,
-        "text/json-diff-200": 2.6205,
-        "text/json-printer-500": 1.3238,
-        "text/lz77-rle-1000": 2.8097,
-        "text/markdown-render-200": 1.8926,
-        "trie/prefix-scores-1000": 2.854,
-        "vm/brainfuck-interp": 0.8844,
-        "vm/stack-machine-5000": 1.7834
+        "algo/sliding-window-5000": 1.936,
+        "app/bank-ledger-2000": 1.5347,
+        "app/inventory-reducer-2000": 0.9108,
+        "app/order-book-1000": 3.2168,
+        "app/sales-join-1000": 2.9421,
+        "app/spreadsheet-eval-200": 2.6672,
+        "bits/bloom-filter-5000": 2.3752,
+        "cache/lfu-2000": 2.6238,
+        "cache/lru-2000": 2.9913,
+        "dp/edit-distance-80": 1.3304,
+        "dp/matrix-chain-40": 2.514,
+        "dp/wildcard-match-100": 1.5146,
+        "dsl/expr-eval-500": 2.4386,
+        "dsl/free-run-2000": 2.0572,
+        "dsl/regex-deriv-500": 1.6934,
+        "game/sudoku-solver": 1.8724,
+        "geom/rect-sweep-500": 1.9254,
+        "graph/grid-dijkstra-24": 2.3174,
+        "graph/huffman-tree-1000": 3.7612,
+        "graph/kruskal-uf-1000": 0.9164,
+        "graph/word-ladder-bfs": 5.0067,
+        "num/dot-product-5000": 1.8997,
+        "num/image-blur-32": 1.4936,
+        "num/kmeans-200": 2.5166,
+        "num/matmul-24": 1.5284,
+        "num/n-body-50": 1.8376,
+        "perceus/cfold-12": 1.3481,
+        "perceus/deriv-6": 1.49,
+        "perceus/nqueens-9": 0.9509,
+        "perceus/quicksort-st-4000": 1.209,
+        "perceus/rbtree-ck-2000": 1.4523,
+        "sim/game-of-life-32": 2.3559,
+        "text/csv-report-500": 3.1883,
+        "text/json-diff-200": 2.7395,
+        "text/json-printer-500": 1.2721,
+        "text/lz77-rle-1000": 2.6347,
+        "text/markdown-render-200": 1.9261,
+        "trie/prefix-scores-1000": 2.6861,
+        "vm/brainfuck-interp": 0.9683,
+        "vm/stack-machine-5000": 1.7187
       }
     }
   },
