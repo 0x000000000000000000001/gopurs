@@ -14,7 +14,7 @@ import Data.String as String
 import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), rawGo)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (containsIdent)
 
@@ -31,6 +31,26 @@ type Member3Site =
   , suf :: String
   , dict :: String
   }
+
+type DenseIntLookupSite =
+  { mapVar :: String
+  , valTy :: GoType
+  }
+
+matchIntLookupIIFE :: GoExpr -> Maybe { keyTy :: GoType, keyExpr :: GoExpr, mapVar :: String, unboxFn :: GoExpr, adtName :: String, valTy :: GoType, rawCall :: GoExpr }
+matchIntLookupIIFE = case _ of
+  GoCall
+    (GoFuncBlock [ Tuple "_k" keyTy, Tuple "_m" TypeValue ]
+      [ GoAssign "_unbox" unboxFn
+      , rawStmt@(GoRaw rawCall)
+      , GoReturn (GoStructValue adtName [ valTy, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+      ]
+      (TypeStructValue _ [ _, TypeBool ]))
+    [ keyExpr, GoVar mapVar ]
+    | isSimpleIdent mapVar
+    , String.trim rawCall.text == "_v, _ok := gopurs_runtime.OrdMapLookupIntTyped(_k, _m, _unbox)" ->
+        Just { keyTy, keyExpr, mapVar, unboxFn, adtName, valTy, rawCall: rawStmt }
+  _ -> Nothing
 
 isSimpleIdent :: String -> Boolean
 isSimpleIdent s =
@@ -71,37 +91,39 @@ hoistShortStrMemberDecls = map hoistDecl
   where
   hoistDecl = case _ of
     GoFunctionDecl fn ->
-      if not (hasMember3Site fn.body) then GoFunctionDecl fn
+      if not (hasHoistableSite fn.body) then GoFunctionDecl fn
       else
         let
           aliases = collectSingleCopyAliases fn.body
           initScope = Set.fromFoldable (map fst fn.params)
-          r = rwExpr aliases { inScope: initScope, borrowed: Map.empty, prepped: Map.empty } 0 fn.body
+          r = rwExpr aliases { inScope: initScope, borrowed: Map.empty, prepped: Map.empty, denseBorrowed: Map.empty } 0 fn.body
         in GoFunctionDecl (fn { body = r.expr })
     other -> other
 
-  hasMember3Site :: GoExpr -> Boolean
-  hasMember3Site = case _ of
-    GoIfElse (GoRaw { text }) y n ->
-      (case parseMember3KeyRaw text of
-        Just _ -> true
-        Nothing -> false) || Array.any hasMember3Site y || Array.any hasMember3Site n
-    GoBlock ss -> Array.any hasMember3Site ss
-    GoFor _ ss -> Array.any hasMember3Site ss
-    GoForRange _ ss -> Array.any hasMember3Site ss
-    GoIfElse c y n -> hasMember3Site c || Array.any hasMember3Site y || Array.any hasMember3Site n
-    GoFuncBlock _ ss _ -> Array.any hasMember3Site ss
-    GoFuncLit _ ss e _ -> Array.any hasMember3Site ss || hasMember3Site e
-    GoCall f as -> hasMember3Site f || Array.any hasMember3Site as
-    GoAssign _ e -> hasMember3Site e
-    GoMutate _ e -> hasMember3Site e
-    GoReturn e -> hasMember3Site e
-    GoRecordDict _ ps -> Array.any (hasMember3Site <<< snd) ps
-    GoRecordUpdateNative _ o ps -> hasMember3Site o || Array.any (hasMember3Site <<< snd) ps
-    GoStructValue _ _ as -> Array.any hasMember3Site as
-    GoConstructor _ _ _ as -> Array.any hasMember3Site as
-    GoIIFE _ e b -> hasMember3Site e || hasMember3Site b
-    _ -> false
+  hasHoistableSite :: GoExpr -> Boolean
+  hasHoistableSite expr = case matchIntLookupIIFE expr of
+    Just _ -> true
+    Nothing -> case expr of
+      GoIfElse (GoRaw { text }) y n ->
+        (case parseMember3KeyRaw text of
+          Just _ -> true
+          Nothing -> false) || Array.any hasHoistableSite y || Array.any hasHoistableSite n
+      GoBlock ss -> Array.any hasHoistableSite ss
+      GoFor _ ss -> Array.any hasHoistableSite ss
+      GoForRange _ ss -> Array.any hasHoistableSite ss
+      GoIfElse c y n -> hasHoistableSite c || Array.any hasHoistableSite y || Array.any hasHoistableSite n
+      GoFuncBlock _ ss _ -> Array.any hasHoistableSite ss
+      GoFuncLit _ ss e _ -> Array.any hasHoistableSite ss || hasHoistableSite e
+      GoCall f as -> hasHoistableSite f || Array.any hasHoistableSite as
+      GoAssign _ e -> hasHoistableSite e
+      GoMutate _ e -> hasHoistableSite e
+      GoReturn e -> hasHoistableSite e
+      GoRecordDict _ ps -> Array.any (hasHoistableSite <<< snd) ps
+      GoRecordUpdateNative _ o ps -> hasHoistableSite o || Array.any (hasHoistableSite <<< snd) ps
+      GoStructValue _ _ as -> Array.any hasHoistableSite as
+      GoConstructor _ _ _ as -> Array.any hasHoistableSite as
+      GoIIFE _ e b -> hasHoistableSite e || hasHoistableSite b
+      _ -> false
 
   collectSingleCopyAliases :: GoExpr -> Map String String
   collectSingleCopyAliases root =
@@ -236,6 +258,29 @@ hoistShortStrMemberDecls = map hoistDecl
       GoIIFE _ e b -> go (go acc e) b
       _ -> acc
 
+  collectDenseIntLookupSites :: GoExpr -> Array DenseIntLookupSite
+  collectDenseIntLookupSites = go []
+    where
+    go acc expr = case matchIntLookupIIFE expr of
+      Just site -> go (Array.snoc acc { mapVar: site.mapVar, valTy: site.valTy }) site.keyExpr
+      Nothing -> case expr of
+        GoBlock ss -> foldl go acc ss
+        GoFor _ ss -> foldl go acc ss
+        GoForRange _ ss -> foldl go acc ss
+        GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+        GoFuncBlock _ ss _ -> foldl go acc ss
+        GoFuncLit _ ss e _ -> go (foldl go acc ss) e
+        GoCall f as -> foldl go (go acc f) as
+        GoAssign _ e -> go acc e
+        GoMutate _ e -> go acc e
+        GoReturn e -> go acc e
+        GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
+        GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
+        GoStructValue _ _ as -> foldl go acc as
+        GoConstructor _ _ _ as -> foldl go acc as
+        GoIIFE _ e b -> go (go acc e) b
+        _ -> acc
+
   isReadOnlyDictInLoop :: Set String -> GoExpr -> Boolean
   isReadOnlyDictInLoop group = check
     where
@@ -243,59 +288,66 @@ hoistShortStrMemberDecls = map hoistDecl
       [ "OrdMapMemberStr", "OrdMapMemberStr2Key", "OrdMapMemberStr3Key"
       , "OrdMapLookupStr", "OrdMapLookupStrTyped", "OrdMapSize", "OrdMapIsEmpty"
       , "OrdMapBorrowStrShort", "OrdMapToArray", "OrdMapKeys"
+      , "OrdMapLookupInt", "OrdMapLookupIntTyped", "OrdMapMemberInt", "OrdMapBorrowIntDense"
       ]
     mentionsGroup e = exprMentionsAny group e
-    check = case _ of
-      GoAssign v (GoVar b) | Set.member b group -> Set.member v group
-      GoAssign v e@(GoCall (GoFuncBlock [] _ _) []) -> not (Set.member v group) && check e
-      GoAssign v e@(GoCall (GoFuncLit [] _ _ _) []) -> not (Set.member v group) && check e
-      GoAssign v e -> not (Set.member v group) && not (mentionsGroup e) && check e
-      GoMutate "_" (GoVar b) | Set.member b group -> true
-      GoMutate lhs rhs@(GoCall (GoFuncBlock [] _ _) []) ->
-        not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group)) && check rhs
-      GoMutate lhs rhs@(GoCall (GoFuncLit [] _ _ _) []) ->
-        not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group)) && check rhs
-      GoMutate lhs rhs ->
-        not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group))
-          && not (mentionsGroup rhs) && check rhs
-      GoCall (GoSelector (GoVar "gopurs_runtime") fn) args ->
-        if Array.elem fn readOnlyRt then Array.all check args
-        else not (Array.any mentionsGroup args) && Array.all check args
-      GoCall (GoFuncBlock ps ss ty) args ->
-        not (Array.any mentionsGroup args) && Array.all check args && check (GoFuncBlock ps ss ty)
-      GoCall (GoFuncLit ps ss e ty) args ->
-        not (Array.any mentionsGroup args) && Array.all check args && check (GoFuncLit ps ss e ty)
-      GoCall fn args ->
-        not (mentionsGroup fn) && not (Array.any mentionsGroup args) && check fn && Array.all check args
-      GoForRange hdr ss ->
-        not (Array.any (\v -> Set.member v group) (extractRangeBinders hdr))
-          && not (Array.any (\v -> containsIdent v hdr) (Array.fromFoldable group))
-          && Array.all check ss
-      GoFuncBlock ps ss _ ->
-        not (Array.any (\(Tuple p _) -> Set.member p group) ps) && Array.all check ss
-      GoFuncLit ps ss e _ ->
-        not (Array.any (\(Tuple p _) -> Set.member p group) ps) && Array.all check ss && check e
-      GoIIFE v e b -> not (Set.member v group) && check e && check b
-      GoLetRec bs b ->
-        not (Array.any (\(Tuple v _) -> Set.member v group) bs)
-          && Array.all (check <<< snd) bs && check b
-      GoRaw { text } ->
-        if Array.any (\v -> containsIdent v text) (Array.fromFoldable group) then
-          case parseMember3KeyRaw text of
-            Just _ -> true
-            Nothing -> Array.any (\v -> String.trim text == ("_ = " <> v)) (Array.fromFoldable group)
-        else true
-      GoBlock ss -> Array.all check ss
-      GoFor _ ss -> Array.all check ss
-      GoIfElse c y n -> check c && Array.all check y && Array.all check n
-      GoReturn e -> not (mentionsGroup e) && check e
-      GoRecordDict _ ps -> Array.all (\p -> not (mentionsGroup (snd p)) && check (snd p)) ps
-      GoRecordUpdateNative _ o ps -> not (mentionsGroup o) && check o && Array.all (\p -> not (mentionsGroup (snd p)) && check (snd p)) ps
-      GoStructValue _ _ as -> not (Array.any mentionsGroup as) && Array.all check as
-      GoConstructor _ _ _ as -> not (Array.any mentionsGroup as) && Array.all check as
-      GoBinOp _ l r -> check l && check r
-      GoPrefixOp _ e -> check e
-      _ -> true
+    check expr = case matchIntLookupIIFE expr of
+      Just site | Set.member site.mapVar group ->
+        not (mentionsGroup site.keyExpr) && check site.keyExpr && not (mentionsGroup site.unboxFn)
+      _ -> case expr of
+        GoAssign v (GoVar b) | Set.member b group -> Set.member v group
+        GoAssign v e | matchIntLookupIIFE e /= Nothing -> not (Set.member v group) && check e
+        GoAssign v e@(GoCall (GoFuncBlock [] _ _) []) -> not (Set.member v group) && check e
+        GoAssign v e@(GoCall (GoFuncLit [] _ _ _) []) -> not (Set.member v group) && check e
+        GoAssign v e -> not (Set.member v group) && not (mentionsGroup e) && check e
+        GoMutate "_" (GoVar b) | Set.member b group -> true
+        GoMutate lhs rhs | matchIntLookupIIFE rhs /= Nothing ->
+          not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group)) && check rhs
+        GoMutate lhs rhs@(GoCall (GoFuncBlock [] _ _) []) ->
+          not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group)) && check rhs
+        GoMutate lhs rhs@(GoCall (GoFuncLit [] _ _ _) []) ->
+          not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group)) && check rhs
+        GoMutate lhs rhs ->
+          not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable group))
+            && not (mentionsGroup rhs) && check rhs
+        GoCall (GoSelector (GoVar "gopurs_runtime") fn) args ->
+          if Array.elem fn readOnlyRt then Array.all check args
+          else not (Array.any mentionsGroup args) && Array.all check args
+        GoCall (GoFuncBlock ps ss ty) args ->
+          not (Array.any mentionsGroup args) && Array.all check args && check (GoFuncBlock ps ss ty)
+        GoCall (GoFuncLit ps ss e ty) args ->
+          not (Array.any mentionsGroup args) && Array.all check args && check (GoFuncLit ps ss e ty)
+        GoCall fn args ->
+          not (mentionsGroup fn) && not (Array.any mentionsGroup args) && check fn && Array.all check args
+        GoForRange hdr ss ->
+          not (Array.any (\v -> Set.member v group) (extractRangeBinders hdr))
+            && not (Array.any (\v -> containsIdent v hdr) (Array.fromFoldable group))
+            && Array.all check ss
+        GoFuncBlock ps ss _ ->
+          not (Array.any (\(Tuple p _) -> Set.member p group) ps) && Array.all check ss
+        GoFuncLit ps ss e _ ->
+          not (Array.any (\(Tuple p _) -> Set.member p group) ps) && Array.all check ss && check e
+        GoIIFE v e b -> not (Set.member v group) && check e && check b
+        GoLetRec bs b ->
+          not (Array.any (\(Tuple v _) -> Set.member v group) bs)
+            && Array.all (check <<< snd) bs && check b
+        GoRaw { text } ->
+          if Array.any (\v -> containsIdent v text) (Array.fromFoldable group) then
+            case parseMember3KeyRaw text of
+              Just _ -> true
+              Nothing -> Array.any (\v -> String.trim text == ("_ = " <> v)) (Array.fromFoldable group)
+          else true
+        GoBlock ss -> Array.all check ss
+        GoFor _ ss -> Array.all check ss
+        GoIfElse c y n -> check c && Array.all check y && Array.all check n
+        GoReturn e -> not (mentionsGroup e) && check e
+        GoRecordDict _ ps -> Array.all (\p -> not (mentionsGroup (snd p)) && check (snd p)) ps
+        GoRecordUpdateNative _ o ps -> not (mentionsGroup o) && check o && Array.all (\p -> not (mentionsGroup (snd p)) && check (snd p)) ps
+        GoStructValue _ _ as -> not (Array.any mentionsGroup as) && Array.all check as
+        GoConstructor _ _ _ as -> not (Array.any mentionsGroup as) && Array.all check as
+        GoBinOp _ l r -> check l && check r
+        GoPrefixOp _ e -> check e
+        _ -> true
 
   varWrittenInExpr :: String -> GoExpr -> Boolean
   varWrittenInExpr v = check
@@ -331,6 +383,7 @@ hoistShortStrMemberDecls = map hoistDecl
     -> { inScope :: Set String
        , borrowed :: Map String { viewVar :: String, okVar :: String }
        , prepped :: Map (Tuple String String) { pkVar :: String, shVar :: String, okVar :: String }
+       , denseBorrowed :: Map String { viewVar :: String, valTy :: GoType }
        }
     -> Int
     -> Array GoExpr
@@ -376,17 +429,25 @@ hoistShortStrMemberDecls = map hoistDecl
       GoAssign v _ ->
         ctx
           { inScope = Set.insert v ctx.inScope
+          , borrowed = Map.delete v ctx.borrowed
+          , denseBorrowed = Map.delete v ctx.denseBorrowed
           , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) ctx.prepped
           }
       GoMutate lhs _ -> case extractDeclVar lhs of
         Just v ->
           ctx
             { inScope = Set.insert v ctx.inScope
+            , borrowed = Map.delete v ctx.borrowed
+            , denseBorrowed = Map.delete v ctx.denseBorrowed
             , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) ctx.prepped
             }
         Nothing ->
           if lhs == "_" then ctx
-          else ctx { prepped = Map.filterKeys (\(Tuple a b) -> a /= lhs && b /= lhs) ctx.prepped }
+          else ctx
+            { borrowed = Map.delete lhs ctx.borrowed
+            , denseBorrowed = Map.delete lhs ctx.denseBorrowed
+            , prepped = Map.filterKeys (\(Tuple a b) -> a /= lhs && b /= lhs) ctx.prepped
+            }
       GoRaw { text } -> case extractDeclVar text of
         Just v -> ctx { inScope = Set.insert v ctx.inScope }
         Nothing -> ctx
@@ -447,85 +508,151 @@ hoistShortStrMemberDecls = map hoistDecl
             else st)
           { prepped: acc.ctx.prepped, nextId: bRes.nextId, decls: [] }
           sites
-        innerCtx = acc.ctx { borrowed = bRes.borrowed, prepped = pRes.prepped }
-        rLoop = rwExpr aliases innerCtx pRes.nextId loopExpr
-      in { ctx: acc.ctx, nextId: rLoop.nextId, out: acc.out <> bRes.decls <> pRes.decls <> [ rLoop.expr ] }
+        denseSites = collectDenseIntLookupSites loopExpr
+        dRes = foldl
+          (\st site ->
+            let canon = resolveAlias aliases site.mapVar
+            in if Set.member canon acc.ctx.inScope
+              && not (Map.member canon st.denseBorrowed)
+              && isSimpleIdent canon
+              && isReadOnlyDictInLoop (aliasGroup aliases canon) loopExpr
+            then
+              let
+                vVar = "__om_dense_" <> show st.nextId
+                decls =
+                  [ GoAssign vVar
+                      (GoCall
+                        (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapBorrowIntDense") [ site.valTy ])
+                        [ GoVar canon ])
+                  , GoMutate "_" (GoVar vVar)
+                  ]
+              in { denseBorrowed: Map.insert canon { viewVar: vVar, valTy: site.valTy } st.denseBorrowed
+                 , nextId: st.nextId + 1
+                 , decls: st.decls <> decls
+                 }
+            else st)
+          { denseBorrowed: acc.ctx.denseBorrowed, nextId: pRes.nextId, decls: [] }
+          denseSites
+        innerCtx = acc.ctx { borrowed = bRes.borrowed, prepped = pRes.prepped, denseBorrowed = dRes.denseBorrowed }
+        rLoop = rwExpr aliases innerCtx dRes.nextId loopExpr
+      in { ctx: acc.ctx, nextId: rLoop.nextId, out: acc.out <> bRes.decls <> pRes.decls <> dRes.decls <> [ rLoop.expr ] }
 
-  rwExpr aliases ctx id0 = case _ of
-    GoBlock ss ->
-      let r = rwStmts aliases ctx id0 ss
-      in { expr: GoBlock r.stmts, nextId: r.nextId }
-    GoFor lbl ss ->
-      let r = rwStmts aliases ctx id0 ss
-      in { expr: GoFor lbl r.stmts, nextId: r.nextId }
-    GoForRange hdr ss ->
-      let
-        binders = extractRangeBinders hdr
-        ctx' = foldl (\c v -> c { inScope = Set.insert v c.inScope, prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) c.prepped }) ctx binders
-        r = rwStmts aliases ctx' id0 ss
-      in { expr: GoForRange hdr r.stmts, nextId: r.nextId }
-    GoIfElse c y n ->
-      let
-        rc = rwExpr aliases ctx id0 c
-        ry = rwStmts aliases ctx rc.nextId y
-        rn = rwStmts aliases ctx ry.nextId n
-      in { expr: GoIfElse rc.expr ry.stmts rn.stmts, nextId: rn.nextId }
-    GoFuncBlock ps ss ty ->
-      let
-        pSet = Set.fromFoldable (map fst ps)
-        ctx' =
-          { inScope: Set.union ctx.inScope pSet
-          , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
-          , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
-          }
-        r = rwStmts aliases ctx' id0 ss
-      in { expr: GoFuncBlock ps r.stmts ty, nextId: r.nextId }
-    GoFuncLit ps ss e ty ->
-      let
-        pSet = Set.fromFoldable (map fst ps)
-        ctx' =
-          { inScope: Set.union ctx.inScope pSet
-          , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
-          , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
-          }
-        rs = rwStmts aliases ctx' id0 ss
-        re = rwExpr aliases ctx' rs.nextId e
-      in { expr: GoFuncLit ps rs.stmts re.expr ty, nextId: re.nextId }
-    GoCall f as ->
-      let
-        rf = rwExpr aliases ctx id0 f
-        ra = rwExprs aliases ctx rf.nextId as
-      in { expr: GoCall rf.expr ra.exprs, nextId: ra.nextId }
-    GoAssign v e ->
-      let r = rwExpr aliases ctx id0 e
-      in { expr: GoAssign v r.expr, nextId: r.nextId }
-    GoMutate l e ->
-      let r = rwExpr aliases ctx id0 e
-      in { expr: GoMutate l r.expr, nextId: r.nextId }
-    GoReturn e ->
-      let r = rwExpr aliases ctx id0 e
-      in { expr: GoReturn r.expr, nextId: r.nextId }
-    GoRecordDict ty ps ->
-      let rp = rwPairs aliases ctx id0 ps
-      in { expr: GoRecordDict ty rp.pairs, nextId: rp.nextId }
-    GoRecordUpdateNative ty o ps ->
-      let
-        ro = rwExpr aliases ctx id0 o
-        rp = rwPairs aliases ctx ro.nextId ps
-      in { expr: GoRecordUpdateNative ty ro.expr rp.pairs, nextId: rp.nextId }
-    GoStructValue n tys as ->
-      let ra = rwExprs aliases ctx id0 as
-      in { expr: GoStructValue n tys ra.exprs, nextId: ra.nextId }
-    GoConstructor n sym tys as ->
-      let ra = rwExprs aliases ctx id0 as
-      in { expr: GoConstructor n sym tys ra.exprs, nextId: ra.nextId }
-    GoIIFE v e b ->
-      let
-        re = rwExpr aliases ctx id0 e
-        ctx' = ctx { inScope = Set.insert v ctx.inScope, prepped = Map.filterKeys (\(Tuple x y) -> x /= v && y /= v) ctx.prepped }
-        rb = rwExpr aliases ctx' re.nextId b
-      in { expr: GoIIFE v re.expr rb.expr, nextId: rb.nextId }
-    other -> { expr: other, nextId: id0 }
+  rwExpr aliases ctx id0 expr = case matchIntLookupIIFE expr of
+    Just site
+      | Just db <- Map.lookup (resolveAlias aliases site.mapVar) ctx.denseBorrowed
+      , db.valTy == site.valTy ->
+          let
+            rk = rwExpr aliases ctx id0 site.keyExpr
+            idxVar = "__omd_i_" <> show rk.nextId
+            fastBody =
+              [ GoIfElse
+                  (GoSelector (GoVar db.viewVar) "Ok")
+                  [ GoAssign idxVar
+                      (GoCall (GoVar "uint64") [ GoBinOp "-" (GoVar "_k") (GoSelector (GoVar db.viewVar) "Base") ])
+                  , GoIfElse
+                      (GoBinOp "<" (GoVar idxVar) (GoCall (GoVar "uint64") [ GoCall (GoVar "len") [ GoSelector (GoVar db.viewVar) "Vals" ] ]))
+                      [ GoReturn (GoStructValue site.adtName [ site.valTy, TypeBool ] [ GoIndex (GoSelector (GoVar db.viewVar) "Vals") (GoVar idxVar), rawGo "true" ]) ]
+                      []
+                  , GoReturn (GoStructValue site.adtName [ site.valTy, TypeBool ] [])
+                  ]
+                  []
+              , GoAssign "_unbox" site.unboxFn
+              , site.rawCall
+              , GoReturn (GoStructValue site.adtName [ site.valTy, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
+              ]
+          in
+            { expr: GoCall
+                (GoFuncBlock [ Tuple "_k" site.keyTy, Tuple "_m" TypeValue ] fastBody (TypeStructValue site.adtName [ site.valTy, TypeBool ]))
+                [ rk.expr, GoVar site.mapVar ]
+            , nextId: rk.nextId + 1
+            }
+    _ -> case expr of
+      GoBlock ss ->
+        let r = rwStmts aliases ctx id0 ss
+        in { expr: GoBlock r.stmts, nextId: r.nextId }
+      GoFor lbl ss ->
+        let r = rwStmts aliases ctx id0 ss
+        in { expr: GoFor lbl r.stmts, nextId: r.nextId }
+      GoForRange hdr ss ->
+        let
+          binders = extractRangeBinders hdr
+          ctx' = foldl (\c v -> c
+            { inScope = Set.insert v c.inScope
+            , borrowed = Map.delete v c.borrowed
+            , denseBorrowed = Map.delete v c.denseBorrowed
+            , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) c.prepped
+            }) ctx binders
+          r = rwStmts aliases ctx' id0 ss
+        in { expr: GoForRange hdr r.stmts, nextId: r.nextId }
+      GoIfElse c y n ->
+        let
+          rc = rwExpr aliases ctx id0 c
+          ry = rwStmts aliases ctx rc.nextId y
+          rn = rwStmts aliases ctx ry.nextId n
+        in { expr: GoIfElse rc.expr ry.stmts rn.stmts, nextId: rn.nextId }
+      GoFuncBlock ps ss ty ->
+        let
+          pSet = Set.fromFoldable (map fst ps)
+          ctx' =
+            { inScope: Set.union ctx.inScope pSet
+            , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
+            , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
+            , denseBorrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.denseBorrowed
+            }
+          r = rwStmts aliases ctx' id0 ss
+        in { expr: GoFuncBlock ps r.stmts ty, nextId: r.nextId }
+      GoFuncLit ps ss e ty ->
+        let
+          pSet = Set.fromFoldable (map fst ps)
+          ctx' =
+            { inScope: Set.union ctx.inScope pSet
+            , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
+            , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
+            , denseBorrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.denseBorrowed
+            }
+          rs = rwStmts aliases ctx' id0 ss
+          re = rwExpr aliases ctx' rs.nextId e
+        in { expr: GoFuncLit ps rs.stmts re.expr ty, nextId: re.nextId }
+      GoCall f as ->
+        let
+          rf = rwExpr aliases ctx id0 f
+          ra = rwExprs aliases ctx rf.nextId as
+        in { expr: GoCall rf.expr ra.exprs, nextId: ra.nextId }
+      GoAssign v e ->
+        let r = rwExpr aliases ctx id0 e
+        in { expr: GoAssign v r.expr, nextId: r.nextId }
+      GoMutate l e ->
+        let r = rwExpr aliases ctx id0 e
+        in { expr: GoMutate l r.expr, nextId: r.nextId }
+      GoReturn e ->
+        let r = rwExpr aliases ctx id0 e
+        in { expr: GoReturn r.expr, nextId: r.nextId }
+      GoRecordDict ty ps ->
+        let rp = rwPairs aliases ctx id0 ps
+        in { expr: GoRecordDict ty rp.pairs, nextId: rp.nextId }
+      GoRecordUpdateNative ty o ps ->
+        let
+          ro = rwExpr aliases ctx id0 o
+          rp = rwPairs aliases ctx ro.nextId ps
+        in { expr: GoRecordUpdateNative ty ro.expr rp.pairs, nextId: rp.nextId }
+      GoStructValue n tys as ->
+        let ra = rwExprs aliases ctx id0 as
+        in { expr: GoStructValue n tys ra.exprs, nextId: ra.nextId }
+      GoConstructor n sym tys as ->
+        let ra = rwExprs aliases ctx id0 as
+        in { expr: GoConstructor n sym tys ra.exprs, nextId: ra.nextId }
+      GoIIFE v e b ->
+        let
+          re = rwExpr aliases ctx id0 e
+          ctx' = ctx
+            { inScope = Set.insert v ctx.inScope
+            , borrowed = Map.delete v ctx.borrowed
+            , denseBorrowed = Map.delete v ctx.denseBorrowed
+            , prepped = Map.filterKeys (\(Tuple x y) -> x /= v && y /= v) ctx.prepped
+            }
+          rb = rwExpr aliases ctx' re.nextId b
+        in { expr: GoIIFE v re.expr rb.expr, nextId: rb.nextId }
+      other -> { expr: other, nextId: id0 }
 
   rwExprs aliases ctx id0 xs =
     foldl (\acc e -> let r = rwExpr aliases ctx acc.nextId e in { exprs: Array.snoc acc.exprs r.expr, nextId: r.nextId })

@@ -315,6 +315,7 @@ isPureSimpleCond = case _ of
   GoStructAccess e _ -> isPureSimpleCond e
   GoRecordAccess e _ -> isPureSimpleCond e
   GoRecordFieldAccess e _ -> isPureSimpleCond e
+  GoConstructorAccess e _ _ _ _ -> isPureSimpleCond e
   GoRaw r -> not (String.contains (Pattern " ") r.text) && not (String.contains (Pattern "(") r.text)
   _ -> false
 

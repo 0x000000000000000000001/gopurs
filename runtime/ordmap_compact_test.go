@@ -427,3 +427,56 @@ func TestOrdIntTypedKindAndAdaptiveBTreePromotion(t *testing.T) {
 		t.Fatalf("post-promotion findMin = (%d, %v), want 49", minK, ok)
 	}
 }
+
+func TestPackStr7AndOrdMapBorrowIntDense(t *testing.T) {
+	// 1. Branchless packStr7 roundtrips and preserves injectivity across all lengths 0..7.
+	samples := []string{
+		"",
+		"a", "\x00", "\xff",
+		"ab", "\x00\x01",
+		"abc", "a\x00c",
+		"abcd", "1234",
+		"abcde", "a\x00c\x00e",
+		"abcdef", "123456",
+		"abcdefg", "\x01\x02\x03\x04\x05\x06\x07",
+	}
+	seen := make(map[uint64]string, len(samples))
+	for _, s := range samples {
+		pk := packStr7(s)
+		if pk == 0 {
+			t.Fatalf("packStr7(%q) returned reserved 0", s)
+		}
+		if prev, dup := seen[pk]; dup {
+			t.Fatalf("packStr7 collision: %q and %q both packed to %x", prev, s, pk)
+		}
+		seen[pk] = s
+		if got := unpackStr7(pk); got != s {
+			t.Fatalf("unpackStr7(packStr7(%q)) = %q", s, got)
+		}
+	}
+
+	// 2. OrdMapBorrowIntDense succeeds on immutable dense maps and fails closed on owned or sparse maps.
+	box := func(v int64) Value { return Int(v) }
+	tx := OrdMapBeginIntTyped(OrdMapEmptyVal, 8, box)
+	for i := int64(5); i < 13; i++ {
+		tx.Insert(i, i*10)
+	}
+	dense := tx.Finish()
+	view := OrdMapBorrowIntDense[int64](dense)
+	if !view.Ok || view.Base != 5 || len(view.Vals) != 8 || view.Vals[3] != 80 {
+		t.Fatalf("OrdMapBorrowIntDense(dense) = %+v", view)
+	}
+	// Fail closed on owned map (om.tx != 0)
+	owned := OrdMapEnterOwned(dense)
+	if vOwned := OrdMapBorrowIntDense[int64](owned); vOwned.Ok {
+		t.Fatalf("expected OrdMapBorrowIntDense to fail closed on owned map, got %+v", vOwned)
+	}
+	// Fail closed on sparse OA map
+	sparseTx := OrdMapBeginIntTyped(OrdMapEmptyVal, 4, box)
+	sparseTx.Insert(1, 10)
+	sparseTx.Insert(1000, 20)
+	sparse := sparseTx.Finish()
+	if vSparse := OrdMapBorrowIntDense[int64](sparse); vSparse.Ok {
+		t.Fatalf("expected OrdMapBorrowIntDense to fail closed on sparse map, got %+v", vSparse)
+	}
+}

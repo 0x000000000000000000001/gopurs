@@ -9,7 +9,7 @@ import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
@@ -858,19 +858,30 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
     -> Array GoExpr
     -> Maybe { stmts :: Array GoExpr, changed :: Boolean }
   rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars stmts =
-    let
-      r = step 0 false false []
-    in Just { stmts: r.acc, changed: r.changed }
+    let r = rwSeq stmts
+    in Just { stmts: r.stmts, changed: r.changed }
     where
-    step idx inv ch acc
-      | idx >= Array.length stmts = { acc, changed: ch }
-      | otherwise = case Array.index stmts idx of
-          Nothing -> { acc, changed: ch }
+    endsWithExit ss = case Array.last ss of
+      Just (GoReturn _) -> true
+      Just (GoRaw { text }) ->
+        let t = String.trim text
+        in t == "return" || String.stripPrefix (Pattern "goto end_branch_") t /= Nothing
+      Just (GoBlock inner) -> endsWithExit inner
+      _ -> false
+
+    rwSeq ss =
+      let r = step ss 0 false false []
+      in { stmts: r.acc, changed: r.changed, inv: r.inv }
+
+    step ss idx inv ch acc
+      | idx >= Array.length ss = { acc, changed: ch, inv }
+      | otherwise = case Array.index ss idx of
+          Nothing -> { acc, changed: ch, inv }
           Just s ->
-            if inv then step (idx + 1) true ch (Array.snoc acc s)
+            if inv then step ss (idx + 1) true ch (Array.snoc acc s)
             else
               let r = rwStmt s
-              in step (idx + 1) r.inv (ch || r.ch) (Array.snoc acc r.stmt)
+              in step ss (idx + 1) r.inv (ch || r.ch) (Array.snoc acc r.stmt)
 
     rwStmt :: GoExpr -> { stmt :: GoExpr, inv :: Boolean, ch :: Boolean }
     rwStmt = case _ of
@@ -880,27 +891,36 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
       GoAssign lhs e ->
         let
           r = rwExpr e
-          inv' = r.inv || Set.member lhs kmVars
+          inv' = r.inv || r.ch || Set.member lhs kmVars
         in { stmt: GoAssign lhs r.expr, inv: inv', ch: r.ch }
       GoMutate lhs e ->
         let
           r = rwExpr e
-          inv' = r.inv || Array.any (\v -> containsIdent v lhs) (Array.fromFoldable kmVars)
+          inv' = r.inv || r.ch || Array.any (\v -> containsIdent v lhs) (Array.fromFoldable kmVars)
         in { stmt: GoMutate lhs r.expr, inv: inv', ch: r.ch }
       GoBlock ss ->
-        case rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars ss of
-          Just r -> { stmt: GoBlock r.stmts, inv: true, ch: r.changed }
-          Nothing -> { stmt: GoBlock ss, inv: true, ch: false }
+        let
+          r = rwSeq ss
+          inv' = if endsWithExit ss then true else (r.inv || r.changed)
+        in { stmt: GoBlock r.stmts, inv: inv', ch: r.changed }
       GoIfElse c y n ->
         let
           rc = rwExpr c
         in
-          if rc.inv then { stmt: GoIfElse rc.expr y n, inv: true, ch: rc.ch }
+          if rc.inv || rc.ch then { stmt: GoIfElse rc.expr y n, inv: true, ch: rc.ch }
           else
             let
-              ry = fromMaybe { stmts: y, changed: false } (rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars y)
-              rn = fromMaybe { stmts: n, changed: false } (rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars n)
-            in { stmt: GoIfElse rc.expr ry.stmts rn.stmts, inv: true, ch: rc.ch || ry.changed || rn.changed }
+              ry = rwSeq y
+              rn = rwSeq n
+              yInvAfter = not (endsWithExit y) && (ry.inv || ry.changed)
+              nInvAfter = not (endsWithExit n) && (rn.inv || rn.changed)
+            in { stmt: GoIfElse rc.expr ry.stmts rn.stmts, inv: yInvAfter || nInvAfter, ch: rc.ch || ry.changed || rn.changed }
+      other@(GoRaw { text }) ->
+        let
+          t = String.trim text
+          isControlRaw = String.contains (Pattern "goto ") t
+            || String.stripSuffix (Pattern ":") t /= Nothing
+        in { stmt: other, inv: isControlRaw || exprMayMutateMap mStr kmVars other, ch: false }
       other ->
         { stmt: other, inv: exprMayMutateMap mStr kmVars other, ch: false }
 

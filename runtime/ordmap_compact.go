@@ -24,22 +24,25 @@ func packStr7Raw(s string) uint64 {
 
 // packStr7 losslessly and injectively encodes any string of length 0..7 into a
 // non-zero uint64: byte 7 stores (len+1) in 1..8, and bytes 0..len-1 store the
-// string bytes. 0 is strictly reserved for empty hash slots.
+// string bytes. 0 is strictly reserved for empty hash slots. Uses branchless
+// overlapping 32-bit loads for all lengths 0..7 without any byte loop.
 func packStr7(s string) uint64 {
 	n := len(s)
-	switch n {
-	case 1:
-		return uint64(s[0]) | (uint64(2) << 56)
-	case 2:
-		return uint64(s[0]) | uint64(s[1])<<8 | (uint64(3) << 56)
-	case 4:
-		return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 | (uint64(5) << 56)
+	if n == 0 {
+		return uint64(1) << 56
 	}
-	var v uint64
-	for i := 0; i < n; i++ {
-		v |= uint64(s[i]) << (uint(i) * 8)
+	if n >= 4 {
+		v := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24
+		if n > 4 {
+			off := uint(n - 4)
+			hi := uint64(s[off]) | uint64(s[off+1])<<8 | uint64(s[off+2])<<16 | uint64(s[off+3])<<24
+			v |= hi << (off * 8)
+		}
+		return v | (uint64(n+1) << 56)
 	}
-	return v | (uint64(n+1) << 56)
+	mid := uint(n >> 1)
+	last := uint(n - 1)
+	return uint64(s[0]) | (uint64(s[mid]) << (mid * 8)) | (uint64(s[last]) << (last * 8)) | (uint64(n+1) << 56)
 }
 
 // unpackStr7Buf writes the packed7 key bytes into caller stack storage buf and
@@ -1064,7 +1067,6 @@ func ordStrShortFromTinyInt(v Value) *ordStrShortMap {
 type OrdStrShortView struct {
 	pkeys []uint64
 	skeys []string
-	mask  uint64
 	shift uint8
 }
 
@@ -1076,7 +1078,7 @@ func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
 		if om.tx == 0 && om.strShort != nil {
 			ss := om.strShort
 			if len(ss.pkeys) > 0 && len(ss.skeys) == len(ss.pkeys) {
-				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, mask: ss.mask, shift: ss.shift}, true
+				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, shift: ss.shift}, true
 			}
 		}
 	}

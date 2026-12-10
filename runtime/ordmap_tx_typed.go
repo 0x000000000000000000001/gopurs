@@ -388,6 +388,28 @@ func OrdMapFindMaxIntTyped[V any](m Value, unboxV func(Value) V) (int64, V, bool
 	return k, unboxV(v), true
 }
 
+// OrdIntDenseView is a read-only hoisted view of an immutable dense-keyed
+// typed Int OrdMap (`base .. base+len(Vals)-1`).
+type OrdIntDenseView[V any] struct {
+	Vals []V
+	Base int64
+	Ok   bool
+}
+
+// OrdMapBorrowIntDense extracts a direct read-only slice view of a non-owned
+// dense-keyed typed Int OrdMap for hoisting outside read-only lookup loops.
+func OrdMapBorrowIntDense[V any](m Value) OrdIntDenseView[V] {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx == 0 && om.typedKind == ordTypedIntDense {
+			if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
+				return OrdIntDenseView[V]{Vals: d.vals, Base: d.base, Ok: true}
+			}
+		}
+	}
+	return OrdIntDenseView[V]{}
+}
+
 func OrdMapLookupStrTyped[V any](k string, m Value, unboxV func(Value) V) (V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
