@@ -515,6 +515,9 @@ func OrdMapAlterInt(k int64, m Value, f func(Value, bool) (Value, bool)) Value {
 // --- Public String-keyed OrdMap API ---
 
 func OrdMapLookupStr(k string, m Value) (Value, bool) {
+	if m.Type == TypeOrdMapTinyStrInt {
+		return ordStrTinyIntLookup(m, k)
+	}
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.strShort != nil {
@@ -726,6 +729,9 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 }
 
 func OrdMapInsertStr(k string, v Value, m Value) Value {
+	if m.Type == TypeOrdMapTinyStrInt {
+		return ordStrTinyIntInsert(m, k, v)
+	}
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 && om.strShort != nil && len(k) <= 7 {
@@ -734,6 +740,9 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 			}
 			om.setOnly = om.strShort.valKind == ordStrShortValUnit
 			return m
+		}
+		if om.tx == 0 && om.size == 0 && len(k) <= 7 && v.Type == TypeInt {
+			return Value{Type: TypeOrdMapTinyStrInt, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: packStr7(k), val: v.IntVal})}
 		}
 	}
 	return ordMapInsertStrSlow(k, v, m)
@@ -1075,10 +1084,20 @@ func (m *ordStrOAMap) putValNodeCombine(n *ordValNode, combine func(Value, Value
 }
 
 func (b *OrdMapStrTx) UnionStr(otherVal Value) {
-	if otherVal.Type != TypeOrdMap || otherVal.UnsafePtr == nil {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
 		return
 	}
-	other := (*OrdMap)(otherVal.UnsafePtr)
+	if otherVal.Type == TypeOrdMapTinyStrInt {
+		if oa := b.oa; oa != nil && oa.slots != nil {
+			for p := (*ordStrTinyInt)(otherVal.UnsafePtr); p != nil; p = p.parent {
+				k := unpackStr7(p.pk)
+				oa.putCombine(k, Int(p.val), ordStrHash32(k), nil, false)
+			}
+			b.size = oa.size
+			return
+		}
+	}
+	other := AsOrdMap(otherVal)
 	if other.size == 0 {
 		return
 	}
@@ -1110,10 +1129,20 @@ func (b *OrdMapStrTx) UnionStr(otherVal Value) {
 }
 
 func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Value) {
-	if otherVal.Type != TypeOrdMap || otherVal.UnsafePtr == nil {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
 		return
 	}
-	other := (*OrdMap)(otherVal.UnsafePtr)
+	if otherVal.Type == TypeOrdMapTinyStrInt {
+		if oa := b.oa; oa != nil && oa.slots != nil {
+			for p := (*ordStrTinyInt)(otherVal.UnsafePtr); p != nil; p = p.parent {
+				k := unpackStr7(p.pk)
+				oa.putCombine(k, Int(p.val), ordStrHash32(k), combine, false)
+			}
+			b.size = oa.size
+			return
+		}
+	}
+	other := AsOrdMap(otherVal)
 	if other.size == 0 {
 		return
 	}
@@ -1145,10 +1174,80 @@ func (b *OrdMapStrTx) UnionWithStr(otherVal Value, combine func(Value, Value) Va
 }
 
 func (b *OrdMapStrTx) UnionWithStrIntAdd(otherVal Value) {
-	if otherVal.Type != TypeOrdMap || otherVal.UnsafePtr == nil {
+	if otherVal.UnsafePtr == nil || (otherVal.Type != TypeOrdMap && otherVal.Type != TypeOrdMapTinyStrInt) {
 		return
 	}
-	other := (*OrdMap)(otherVal.UnsafePtr)
+	if otherVal.Type == TypeOrdMapTinyStrInt {
+		if oa := b.oa; oa != nil && oa.slots != nil {
+			slots := oa.slots
+			mask := oa.mask
+			entries := oa.entries
+			var buf [8]byte
+			for p := (*ordStrTinyInt)(otherVal.UnsafePtr); p != nil; p = p.parent {
+				kn := unpackStr7Buf(p.pk, &buf)
+				var h uint32
+				if kn >= 4 {
+					h = ordStrHash32_4to8(buf[:kn])
+				} else {
+					h = ordStrHash32(unsafe.String(&buf[0], kn))
+				}
+				htag := uint64(h) << 32
+				kp := &buf[0]
+				idx := h & mask
+				for {
+					sl := slots[idx]
+					if sl == 0 {
+						if len(entries)*2 >= len(slots) {
+							oa.grow()
+							slots = oa.slots
+							mask = oa.mask
+							entries = oa.entries
+							idx = h & mask
+							for slots[idx] != 0 {
+								idx = (idx + 1) & mask
+							}
+						}
+						k := string(buf[:kn])
+						entries = append(entries, ordStrEntry{hash: h, key: k, val: Int(p.val)})
+						oa.entries = entries
+						slots[idx] = htag | uint64(len(entries))
+						oa.size++
+						break
+					}
+					if (sl & 0xffffffff00000000) == htag {
+						e := &entries[uint32(sl)-1]
+						ek := e.key
+						eq := len(ek) == kn
+						if eq && kn > 0 {
+							ep := unsafe.StringData(ek)
+							if kn >= 4 {
+								p1, p2 := unsafe.Pointer(ep), unsafe.Pointer(kp)
+								off := uintptr(kn - 4)
+								eq = *(*uint32)(p1) == *(*uint32)(p2) &&
+									*(*uint32)(unsafe.Add(p1, off)) == *(*uint32)(unsafe.Add(p2, off))
+							} else {
+								ba := unsafe.Slice(ep, kn)
+								for j := 0; j < kn; j++ {
+									if ba[j] != buf[j] {
+										eq = false
+										break
+									}
+								}
+							}
+						}
+						if eq {
+							e.val = Int(IntAdd(e.val.IntVal, p.val))
+							break
+						}
+					}
+					idx = (idx + 1) & mask
+				}
+			}
+			b.size = oa.size
+			return
+		}
+	}
+	other := AsOrdMap(otherVal)
 	if other.size == 0 {
 		return
 	}

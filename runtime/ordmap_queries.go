@@ -753,6 +753,10 @@ func (m *ordStrOAMap) has(k string) bool {
 }
 
 func OrdMapMemberStr(k string, m Value) bool {
+	if m.Type == TypeOrdMapTinyStrInt {
+		_, ok := ordStrTinyIntLookup(m, k)
+		return ok
+	}
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.strShort != nil {

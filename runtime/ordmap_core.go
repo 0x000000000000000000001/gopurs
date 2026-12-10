@@ -272,6 +272,9 @@ func rawOrdMap(v Value) *OrdMap {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return (*OrdMap)(v.UnsafePtr)
 	}
+	if v.Type == TypeOrdMapTinyStrInt && v.UnsafePtr != nil {
+		return materializeTinyStrInt(v)
+	}
 	if v.Type == TypeAny {
 		if m, ok := v.PtrVal().(*OrdMap); ok && m != nil {
 			return m
@@ -313,12 +316,18 @@ func OrdMapSize(v Value) int64 {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return int64((*OrdMap)(v.UnsafePtr).size)
 	}
+	if v.Type == TypeOrdMapTinyStrInt {
+		return v.IntVal
+	}
 	return int64(rawOrdMap(v).size)
 }
 
 func OrdMapIsEmpty(v Value) bool {
 	if v.Type == TypeOrdMap && v.UnsafePtr != nil {
 		return (*OrdMap)(v.UnsafePtr).size == 0
+	}
+	if v.Type == TypeOrdMapTinyStrInt {
+		return v.IntVal == 0
 	}
 	return rawOrdMap(v).size == 0
 }

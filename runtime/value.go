@@ -248,8 +248,9 @@ const (
 	TypeLazyStep       = 43
 	TypeRecord2Int32   = 44
 	TypeIntFnChain     = 45
-	TypeTypedArray     = 46
-	TypeFuncCapInt     = 47
+	TypeTypedArray       = 46
+	TypeFuncCapInt       = 47
+	TypeOrdMapTinyStrInt = 48
 )
 
 // We do not add FloatVal or BoolVal fields to keep the struct size minimal.

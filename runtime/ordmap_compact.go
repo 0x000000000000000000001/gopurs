@@ -5,6 +5,7 @@ import (
 	"math/bits"
 	"slices"
 	"sync"
+	"unsafe"
 )
 
 // ============================================================================
@@ -26,7 +27,12 @@ func packStr7Raw(s string) uint64 {
 // string bytes. 0 is strictly reserved for empty hash slots.
 func packStr7(s string) uint64 {
 	n := len(s)
-	if n == 4 {
+	switch n {
+	case 1:
+		return uint64(s[0]) | (uint64(2) << 56)
+	case 2:
+		return uint64(s[0]) | uint64(s[1])<<8 | (uint64(3) << 56)
+	case 4:
 		return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 | (uint64(5) << 56)
 	}
 	var v uint64
@@ -34,6 +40,16 @@ func packStr7(s string) uint64 {
 		v |= uint64(s[i]) << (uint(i) * 8)
 	}
 	return v | (uint64(n+1) << 56)
+}
+
+// unpackStr7Buf writes the packed7 key bytes into caller stack storage buf and
+// returns the key length (0..7) without allocating a Go string.
+func unpackStr7Buf(pk uint64, buf *[8]byte) int {
+	n := int((pk >> 56) - 1)
+	if n > 0 {
+		binary.LittleEndian.PutUint64(buf[:], pk)
+	}
+	return n
 }
 
 // unpackStr7 reconstructs the Go string from a non-zero packed7 key.
@@ -924,4 +940,91 @@ func (m *ordIntIntOAMap) boxedOrdMap() *OrdMap {
 		m.boxedMap = &OrdMap{intOA: m.toBoxedIntOA(), size: m.size}
 	})
 	return m.boxedMap
+}
+
+// ============================================================================
+// Tiny Persistent Short-String (<= 7B) -> Int Map Tier (1..8 entries, 24 B/node)
+// ============================================================================
+
+// ordStrTinyInt stores a persistent immutable String(<=7B) -> Int map of depth
+// 1..8 with strictly distinct packed keys along the chain. Stored directly in
+// Value{Type: TypeOrdMapTinyStrInt, IntVal: depth, UnsafePtr: unsafe.Pointer(head)}.
+type ordStrTinyInt struct {
+	pk     uint64
+	val    int64
+	parent *ordStrTinyInt
+}
+
+func ordStrTinyIntLookup(m Value, k string) (Value, bool) {
+	if len(k) > 7 {
+		return Value{}, false
+	}
+	pk := packStr7(k)
+	for p := (*ordStrTinyInt)(m.UnsafePtr); p != nil; p = p.parent {
+		if p.pk == pk {
+			return Int(p.val), true
+		}
+	}
+	return Value{}, false
+}
+
+func ordStrTinyIntInsert(m Value, k string, v Value) Value {
+	head := (*ordStrTinyInt)(m.UnsafePtr)
+	if len(k) <= 7 && v.Type == TypeInt {
+		pk := packStr7(k)
+		if head == nil {
+			return Value{Type: TypeOrdMapTinyStrInt, IntVal: 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: pk, val: v.IntVal})}
+		}
+		if head.pk == pk {
+			return Value{Type: TypeOrdMapTinyStrInt, IntVal: m.IntVal, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: pk, val: v.IntVal, parent: head.parent})}
+		}
+		var prefix [8]*ordStrTinyInt
+		np := 0
+		for p := head; p != nil; p = p.parent {
+			if p.pk == pk {
+				cur := &ordStrTinyInt{pk: pk, val: v.IntVal, parent: p.parent}
+				for i := np - 1; i >= 0; i-- {
+					cur = &ordStrTinyInt{pk: prefix[i].pk, val: prefix[i].val, parent: cur}
+				}
+				return Value{Type: TypeOrdMapTinyStrInt, IntVal: m.IntVal, UnsafePtr: unsafe.Pointer(cur)}
+			}
+			if np < len(prefix) {
+				prefix[np] = p
+				np++
+			}
+		}
+		if m.IntVal < 8 {
+			return Value{Type: TypeOrdMapTinyStrInt, IntVal: m.IntVal + 1, UnsafePtr: unsafe.Pointer(&ordStrTinyInt{pk: pk, val: v.IntVal, parent: head})}
+		}
+	}
+	return ordMapInsertStrSlow(k, v, OrdMapVal(materializeTinyStrInt(m)))
+}
+
+//go:noinline
+func materializeTinyStrInt(v Value) *OrdMap {
+	head := (*ordStrTinyInt)(v.UnsafePtr)
+	if head == nil || v.IntVal <= 0 {
+		return &ordMapEmptyInstance
+	}
+	var entries [8]ordStrEntry
+	n := 0
+	for p := head; p != nil && n < len(entries); p = p.parent {
+		k := unpackStr7(p.pk)
+		entries[n] = ordStrEntry{hash: ordStrHash32(k), key: k, val: Int(p.val)}
+		n++
+	}
+	if n <= 4 {
+		box := new(ordMapSmallStr4)
+		copy(box.entries[:n], entries[:n])
+		box.oa.entries = box.entries[:n]
+		box.oa.size = n
+		box.m.strOA = &box.oa
+		box.m.size = n
+		return &box.m
+	}
+	oa := newOrdStrOAMap(16)
+	for i := 0; i < n; i++ {
+		oa.putRaw(entries[i].key, entries[i].val, entries[i].hash)
+	}
+	return &OrdMap{strOA: oa, size: oa.size}
 }

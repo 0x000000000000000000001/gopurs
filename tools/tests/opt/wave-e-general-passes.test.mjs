@@ -12,6 +12,7 @@ import * as AdtMicroOpts from "../../../output/Gopurs.Opt.Calls.AdtMicroOpts/ind
 import * as OwnedListLoops from "../../../output/Gopurs.Opt.Linear.OwnedListLoops/index.js";
 import * as AsciiVersion from "../../../output/Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion/index.js";
 import * as STArrayLoops from "../../../output/Gopurs.Opt.Linear.STArrayLoops/index.js";
+import * as SlabLoops from "../../../output/Gopurs.Opt.Linear.SlabLoops/index.js";
 import * as Int32Loops from "../../../output/Gopurs.Opt.Loops.Int32Loops/index.js";
 import * as SimdLoops from "../../../output/Gopurs.Opt.Loops.SimdLoops/index.js";
 import * as CoreFn from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
@@ -698,4 +699,124 @@ test("Int32Loops leaves native-slice GoIndex loops single-loop so CountedOpt and
   ];
   const text = printGoExpr(Int32Loops.loop("lp")(params)(Go.TypeFloat64.value)(stmts));
   assert.doesNotMatch(text, /int32\(i_loop\)/, "must not shadow native GoIndex loop behind Int32Loops closure");
+});
+
+test("SlabLoops forwards and resets hoisted rslab across outer loops for scalar-returning loop wrappers and fails closed on escaping wrappers", () => {
+  const nodeSym = sym("Constructor_TestMod_Node");
+  const stepSym = sym("Call_TestMod_step");
+  const checkSym = sym("Call_TestMod_checkLoop");
+  const leakSym = sym("Call_TestMod_leakLoop");
+  const driverSym = sym("Call_TestMod_driver");
+
+  // Self-recursive allocating worker taking Value (self-slab-like) and returning Value.
+  const stepDecl = makeDecl(
+    "Call_TestMod_step",
+    [new Tuple("n", Go.TypeInt64.value), new Tuple("cur", Go.TypeValue.value)],
+    Go.TypeValue.value,
+    new Go.GoBlock([
+      new Go.GoIfElse(
+        new Go.GoBinOp("<=", new Go.GoVar("n"), new Go.GoInt(0)),
+        [new Go.GoReturn(new Go.GoVar("cur"))],
+        [],
+      ),
+      new Go.GoReturn(
+        new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(stepSym)), [
+          new Go.GoBinOp("-", new Go.GoVar("n"), new Go.GoInt(1)),
+          new Go.GoConstructor("777", nodeSym, [], [new Go.GoVar("cur")]),
+        ]),
+      ),
+    ]),
+  );
+
+  // Scalar-returning function with an internal GoFor loop calling step.
+  const checkDecl = makeDecl(
+    "Call_TestMod_checkLoop",
+    [new Tuple("seed", Go.TypeValue.value), new Tuple("k", Go.TypeInt64.value)],
+    Go.TypeBool.value,
+    new Go.GoBlock([
+      Go.rawGo("var r_loop gopurs_runtime.Value = seed"),
+      Go.rawGo("var i_loop int64 = k"),
+      new Go.GoFor("inner", [
+        Go.rawGo("var r gopurs_runtime.Value = r_loop"),
+        Go.rawGo("var i int64 = i_loop"),
+        new Go.GoIfElse(
+          new Go.GoBinOp("<=", new Go.GoVar("i"), new Go.GoInt(0)),
+          [new Go.GoReturn(new Go.GoBinOp("==", new Go.GoSelector(new Go.GoVar("r"), "IntVal"), new Go.GoInt(777)))],
+          [],
+        ),
+        new Go.GoMutate(
+          "r_loop",
+          new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(stepSym)), [new Go.GoInt(2), new Go.GoVar("r")]),
+        ),
+        new Go.GoMutate("i_loop", new Go.GoBinOp("-", new Go.GoVar("i"), new Go.GoInt(1))),
+        new Go.GoContinue("inner"),
+      ]),
+    ]),
+  );
+
+  // Non-scalar returning function with a GoFor loop calling step: must NOT get a forwarding wrapper.
+  const leakDecl = makeDecl(
+    "Call_TestMod_leakLoop",
+    [new Tuple("seed", Go.TypeValue.value), new Tuple("k", Go.TypeInt64.value)],
+    Go.TypeValue.value,
+    new Go.GoBlock([
+      Go.rawGo("var r_loop gopurs_runtime.Value = seed"),
+      Go.rawGo("var i_loop int64 = k"),
+      new Go.GoFor("innerLeak", [
+        Go.rawGo("var r gopurs_runtime.Value = r_loop"),
+        Go.rawGo("var i int64 = i_loop"),
+        new Go.GoIfElse(
+          new Go.GoBinOp("<=", new Go.GoVar("i"), new Go.GoInt(0)),
+          [new Go.GoReturn(new Go.GoVar("r"))],
+          [],
+        ),
+        new Go.GoMutate(
+          "r_loop",
+          new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(stepSym)), [new Go.GoInt(2), new Go.GoVar("r")]),
+        ),
+        new Go.GoMutate("i_loop", new Go.GoBinOp("-", new Go.GoVar("i"), new Go.GoInt(1))),
+        new Go.GoContinue("innerLeak"),
+      ]),
+    ]),
+  );
+
+  const driverDecl = makeDecl(
+    "Call_TestMod_driver",
+    [new Tuple("seed", Go.TypeValue.value), new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value))],
+    Go.TypeInt64.value,
+    new Go.GoBlock([
+      Go.rawGo("var acc int64 = 0"),
+      new Go.GoForRange("_, v := range xs", [
+        new Go.GoIfElse(
+          new Go.GoCall(new Go.GoRef(new GoSymbol.SymbolReference(checkSym)), [
+            new Go.GoVar("seed"),
+            new Go.GoVar("v"),
+          ]),
+          [new Go.GoMutate("acc", new Go.GoBinOp("+", new Go.GoVar("acc"), new Go.GoInt(1)))],
+          [],
+        ),
+      ]),
+      new Go.GoReturn(new Go.GoVar("acc")),
+    ]),
+  );
+
+  const out = SlabLoops.optimizeDecls("TestMod")([stepDecl, checkDecl, leakDecl, driverDecl]);
+  const text = out.map(printGoDecl).join("\n");
+  assert.match(
+    text,
+    /func Call_TestMod_checkLoop___gopurs_rslab\(/,
+    "scalar loop wrapper must synthesize ___gopurs_rslab",
+  );
+  assert.doesNotMatch(
+    text,
+    /func Call_TestMod_leakLoop___gopurs_rslab\(/,
+    "Value-returning loop wrapper must fail closed",
+  );
+  const driverText = printGoDecl(out.find((d) => d.value0?.name?.name === driverSym.name));
+  assert.match(
+    driverText,
+    /Call_TestMod_checkLoop___gopurs_rslab\(seed, v, &__rslab_h_0\)/,
+    "outer loop must hoist slab into checkLoop",
+  );
+  assert.match(driverText, /__rslab_h_0\.I0 = 0/, "outer loop must reset slab index between iterations");
 });

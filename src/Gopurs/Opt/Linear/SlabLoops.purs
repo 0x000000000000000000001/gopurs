@@ -271,6 +271,7 @@ optimizeDecls modNameStr decls =
       { entries: forwarded.entries
       , pureFns: purity.pureFns
       , readOnlyScalarFns: purity.readOnlyScalarFns
+      , scalarPureFns: purity.scalarPureFns
       }
   in
     if Map.isEmpty forwarded.entries then

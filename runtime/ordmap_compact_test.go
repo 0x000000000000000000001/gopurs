@@ -229,3 +229,89 @@ func TestOrdMapDenseIntTypedAndTupleIIZeroKey(t *testing.T) {
 		t.Fatal("deleted tupleII (0,0) still present")
 	}
 }
+
+func TestOrdStrTinyIntPersistentTier(t *testing.T) {
+	// Persistent 1..8 entries with <= 7B keys and Int values stay in TypeOrdMapTinyStrInt.
+	m1 := OrdMapInsertStr("x", Int(10), OrdMapEmptyVal)
+	if m1.Type != TypeOrdMapTinyStrInt || OrdMapSize(m1) != 1 || OrdMapIsEmpty(m1) {
+		t.Fatalf("m1 type=%d size=%d empty=%v", m1.Type, OrdMapSize(m1), OrdMapIsEmpty(m1))
+	}
+	m2 := OrdMapInsertStr("y", Int(20), m1)
+	m3 := OrdMapInsertStr("z", Int(30), m2)
+	// Head overwrite and deep shadowing must preserve older persistent snapshots.
+	m3Head := OrdMapInsertStr("z", Int(300), m3)
+	m3Deep := OrdMapInsertStr("x", Int(100), m3)
+	if m3Head.Type != TypeOrdMapTinyStrInt || OrdMapSize(m3Head) != 3 {
+		t.Fatalf("m3Head type=%d size=%d", m3Head.Type, OrdMapSize(m3Head))
+	}
+	if m3Deep.Type != TypeOrdMapTinyStrInt || OrdMapSize(m3Deep) != 3 {
+		t.Fatalf("m3Deep type=%d size=%d", m3Deep.Type, OrdMapSize(m3Deep))
+	}
+	if v, ok := OrdMapLookupStr("x", m3); !ok || v.IntVal != 10 {
+		t.Fatalf("m3 snapshot mutated: x=(%v, %v)", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("x", m3Deep); !ok || v.IntVal != 100 {
+		t.Fatalf("m3Deep shadowed x=(%v, %v)", v, ok)
+	}
+	if v, ok := OrdMapLookupStr("z", m3Head); !ok || v.IntVal != 300 {
+		t.Fatalf("m3Head updated z=(%v, %v)", v, ok)
+	}
+	if !OrdMapMemberStr("y", m3Deep) || OrdMapMemberStr("missing", m3Deep) || OrdMapMemberStr("toolongkey", m3Deep) {
+		t.Fatalf("OrdMapMemberStr mismatch on tiny map")
+	}
+
+	// Verify canonical sorted ordering on materialization (OrdMapItems / OrdMapFoldlInt).
+	items := OrdMapItems(m3Deep)
+	if len(items) != 3 || items[0].Key.StrVal() != "x" || items[0].Val.IntVal != 100 || items[1].Key.StrVal() != "y" || items[2].Key.StrVal() != "z" {
+		t.Fatalf("materialized items = %+v", items)
+	}
+	sum := OrdMapFoldlInt(m3Deep, 0, func(acc int64, v Value) int64 { return acc + v.IntVal })
+	if sum != 150 {
+		t.Fatalf("OrdMapFoldlInt = %d, want 150", sum)
+	}
+
+	// Growing past 8 entries promotes seamlessly to TypeOrdMap.
+	m := OrdMapEmptyVal
+	keys := []string{"k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9"}
+	for i, k := range keys {
+		m = OrdMapInsertStr(k, Int(int64(i+1)), m)
+		if i < 8 && m.Type != TypeOrdMapTinyStrInt {
+			t.Fatalf("entry %d promoted early: type=%d", i+1, m.Type)
+		}
+	}
+	if m.Type != TypeOrdMap || OrdMapSize(m) != 9 {
+		t.Fatalf("9th entry type=%d size=%d", m.Type, OrdMapSize(m))
+	}
+	for i, k := range keys {
+		if v, ok := OrdMapLookupStr(k, m); !ok || v.IntVal != int64(i+1) {
+			t.Fatalf("promoted lookup(%q) = (%v, %v)", k, v, ok)
+		}
+	}
+
+	// Non-Int value, >7B key, Delete, EnterOwned, and OrdMapStrTx.UnionStr all promote cleanly.
+	mStrVal := OrdMapInsertStr("a", Str("hello"), m2)
+	if mStrVal.Type != TypeOrdMap || OrdMapSize(mStrVal) != 3 {
+		t.Fatalf("non-Int promotion failed: type=%d size=%d", mStrVal.Type, OrdMapSize(mStrVal))
+	}
+	mLongKey := OrdMapInsertStr("abcdefgh", Int(99), m2)
+	if mLongKey.Type != TypeOrdMap || OrdMapSize(mLongKey) != 3 {
+		t.Fatalf("long-key promotion failed: type=%d size=%d", mLongKey.Type, OrdMapSize(mLongKey))
+	}
+	mDel := OrdMapDeleteStr("x", m3)
+	if OrdMapSize(mDel) != 2 || OrdMapMemberStr("x", mDel) || !OrdMapMemberStr("y", mDel) {
+		t.Fatalf("delete on tiny map failed: size=%d", OrdMapSize(mDel))
+	}
+	owned := OrdMapEnterOwned(m2)
+	owned = OrdMapInsertStr("w", Int(40), owned)
+	sealed := OrdMapSealOwned(owned)
+	if OrdMapSize(sealed) != 3 || OrdMapSize(m2) != 2 {
+		t.Fatalf("enterOwned on tiny map failed: sealed=%d orig=%d", OrdMapSize(sealed), OrdMapSize(m2))
+	}
+	tx := OrdMapBeginStr(OrdMapEmptyVal)
+	tx.UnionStr(m3)
+	tx.UnionWithStrIntAdd(m2)
+	uRes := tx.Finish()
+	if v, ok := OrdMapLookupStr("x", uRes); !ok || v.IntVal != 20 {
+		t.Fatalf("UnionWithStrIntAdd(tiny) x=(%v, %v), want 20", v, ok)
+	}
+}

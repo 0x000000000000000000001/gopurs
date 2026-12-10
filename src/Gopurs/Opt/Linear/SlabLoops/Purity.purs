@@ -134,7 +134,7 @@ exprMentionsIdent name = go
 -- | side-effect-free (no global/caller-heap mutations, no foreign/unknown
 -- | calls, no escaping closures) and the subset returning pointer-free Go
 -- | scalar types (`int64`, `float64`, `bool`).
-computePureFns :: String -> Array GoDecl -> { pureFns :: Set String, readOnlyScalarFns :: Set String }
+computePureFns :: String -> Array GoDecl -> { pureFns :: Set String, readOnlyScalarFns :: Set String, scalarPureFns :: Set String }
 computePureFns modNameStr decls =
   let
     ownerTag = "generated/" <> modNameStr
@@ -159,6 +159,11 @@ computePureFns modNameStr decls =
       TypeFloat64 -> true
       TypeBool -> true
       _ -> false
+    scalarPureFns = Set.filter
+      (\name -> case Map.lookup name fnMap of
+        Just fn -> isScalarResult fn.result
+        Nothing -> false)
+      pureFns
     readOnlyScalarFns = Set.filter
       (\name -> case Map.lookup name fnMap of
         Just fn ->
@@ -167,7 +172,7 @@ computePureFns modNameStr decls =
         Nothing -> false)
       pureFns
   in
-    { pureFns, readOnlyScalarFns }
+    { pureFns, readOnlyScalarFns, scalarPureFns }
 pureRuntimeMethods :: Set String
 pureRuntimeMethods = Set.fromFoldable
   [ "Int", "Float", "Bool", "Str", "StrWithCodeUnits", "NormalizeStringValue"
@@ -515,8 +520,8 @@ isNativeAdtBoxRaw t =
 -- | - No value tainted by such a call is returned, stored via `GoMutate`,
 -- |   passed to any function outside `readOnlyScalarFns` / pure scalar runtime
 -- |   helpers, or captured by any closure.
-canResetHoistedRslab :: Set String -> Set String -> String -> Array GoExpr -> Boolean
-canResetHoistedRslab pureFns readOnlyScalarFns rslabVar loopBody =
+canResetHoistedRslab :: Set String -> Set String -> Set String -> String -> Array GoExpr -> Boolean
+canResetHoistedRslab pureFns readOnlyScalarFns scalarPureFns rslabVar loopBody =
   case analyzeStmts Set.empty loopBody of
     Just _ -> true
     Nothing -> false
@@ -642,7 +647,7 @@ canResetHoistedRslab pureFns readOnlyScalarFns rslabVar loopBody =
             Nothing
           else do
             _ <- traverse (analyzeExpr tainted) (fromMaybe [] (Array.init args))
-            Just true
+            Just (not (Set.member sym.name scalarPureFns))
     GoCall (GoRef (SymbolReference sym)) args
       | Set.member sym.name readOnlyScalarFns -> do
           _ <- traverse (analyzeExpr tainted) args

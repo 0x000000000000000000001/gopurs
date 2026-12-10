@@ -481,7 +481,7 @@ func (v Value) AnyVal() any {
 		return *(*map[string]Value)(v.UnsafePtr)
 	case TypeObjectTable:
 		return AsObjectMap(v)
-	case TypeOrdMap:
+	case TypeOrdMap, TypeOrdMapTinyStrInt:
 		return AsOrdMap(v)
 	case TypeLazy:
 		return (*LazyCell)(v.UnsafePtr)

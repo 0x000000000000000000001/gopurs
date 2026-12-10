@@ -36,6 +36,7 @@ type HoistCtx =
   { entries :: Map String RslabEntry
   , pureFns :: Set String
   , readOnlyScalarFns :: Set String
+  , scalarPureFns :: Set String
   }
 -- | Hoist stack-allocated `__rslab` buffers outside synchronous `GoFor` and
 -- | `GoForRange` loops that directly call module-level `rslab` entry wrappers.
@@ -226,7 +227,7 @@ hoistLoop ctx nextId0 mkLoop body =
         decls = map (\h -> rawGo (h.varName <> " := " <> h.info.structTypeStr <> "{" <> h.info.hoistInit <> "}")) res.st.order
         resetStmts = Array.concatMap
           (\h ->
-            if h.info.allowReset && canResetHoistedRslab ctx.pureFns ctx.readOnlyScalarFns h.varName res.stmts then
+            if h.info.allowReset && canResetHoistedRslab ctx.pureFns ctx.readOnlyScalarFns ctx.scalarPureFns h.varName res.stmts then
               (if h.info.numStructSlabs > 0 then
                 map (\i -> rawGo (h.varName <> ".I" <> show i <> " = 0")) (Array.range 0 (h.info.numStructSlabs - 1))
               else [])
@@ -257,7 +258,12 @@ rewriteSyncPropsInt ctx st0 = foldl
   { st: st0, props: [] }
 allocHoistedVar :: HoistLoopState -> RslabEntry -> { st :: HoistLoopState, varName :: String }
 allocHoistedVar st info = case Map.lookup info.structTypeStr st.byType of
-  Just varName -> { st, varName }
+  Just varName ->
+    let
+      order' = map
+        (\h -> if h.varName == varName then h { info = h.info { allowReset = h.info.allowReset && info.allowReset } } else h)
+        st.order
+    in { st: st { order = order' }, varName }
   Nothing ->
     let
       varName = "__rslab_h_" <> show st.nextId
@@ -460,7 +466,8 @@ addForwardingWrappers modNameStr allFnNames entries0 decls0 =
       , String.stripSuffix (Pattern "___gopurs_rslab") fn.name.name == Nothing
       , not (Set.member (fn.name.name <> "___gopurs_rslab") allFnNames)
       , not (Array.any (\(Tuple p _) -> p == "__rslab") fn.params)
-      , not (hasAnyLoop fn.body) ->
+      , not (exprMentionsIdent fn.name.name fn.body)
+      , not (hasAnyLoop fn.body) || isScalarResultType fn.result ->
           case tryBuildForwardingWrapper modNameStr acc.entries fn of
             Nothing -> acc { decls = Array.snoc acc.decls decl }
             Just fw ->
@@ -476,7 +483,7 @@ tryBuildForwardingWrapper
 tryBuildForwardingWrapper modNameStr entries fn =
   let
     st0 = { nextId: 0, byType: Map.empty, order: [] }
-    res = rewriteSyncExpr { entries, pureFns: Set.empty, readOnlyScalarFns: Set.empty } st0 fn.body
+    res = rewriteSyncExpr { entries, pureFns: Set.empty, readOnlyScalarFns: Set.empty, scalarPureFns: Set.empty } st0 fn.body
   in
     case res.st.order of
       [ single ] ->
@@ -502,11 +509,18 @@ tryBuildForwardingWrapper modNameStr entries fn =
             , liveMask
             , numStructSlabs: single.info.numStructSlabs
             , numSliceSlabs: single.info.numSliceSlabs
-            , allowReset: single.info.allowReset
+            , allowReset: single.info.allowReset || isScalarResultType fn.result
             }
         in
           Just { rslabDecl, entry }
       _ -> Nothing
+
+isScalarResultType :: GoType -> Boolean
+isScalarResultType = case _ of
+  TypeInt64 -> true
+  TypeFloat64 -> true
+  TypeBool -> true
+  _ -> false
 replaceHoistedAddrWithRslab :: String -> GoExpr -> GoExpr
 replaceHoistedAddrWithRslab varName = go
   where
