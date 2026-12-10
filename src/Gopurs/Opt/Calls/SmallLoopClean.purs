@@ -486,12 +486,15 @@ elimTrivialAliases = go 0 []
             | tmp /= src && isSimpleIdent tmp && isSimpleIdent src ->
                 let rest = Array.drop (i + 1) ss
                 in if not (varWritten tmp rest) && not (varWritten src rest) && not (anyRawMentions tmp rest) then
+                    -- `GoAssign` synthesizes `_ = tmp` in Printer when `tmp` is unused, so there
+                    -- may be no explicit discard statement in `rest`. If `src` has no remaining
+                    -- read in `rest1`, emit `_ = src` so Go does not fail with "declared and not used".
                     let
                       rest1 = map (renameVars (Map.singleton tmp src)) rest
-                      rest2 = Array.filter (\s -> case s of
-                        GoMutate "_" (GoVar x) | x == src -> false
-                        _ -> true) rest1
-                    in go 0 acc rest2
+                      acc1 =
+                        if Array.any (varReadInExpr src) rest1 then acc
+                        else Array.snoc acc (GoMutate "_" (GoVar src))
+                    in go 0 acc1 rest1
                   else
                     go (i + 1) (Array.snoc acc stmt) ss
           GoIfElse c y n ->

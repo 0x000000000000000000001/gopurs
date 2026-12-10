@@ -199,6 +199,38 @@ test("Wave G3: SmallLoopClean eliminates invariant loop params, trivial copies, 
   // All 3 vars update -> MUST keep header copies `var a int64 = a_loop` and `var b int64 = b_loop`.
   assert.match(swapOut, /var a int64 = a_loop/);
   assert.match(swapOut, /var b int64 = b_loop/);
+
+  // Discarded alias of write-only local (`var ok bool; if ... { ok = true }; tmp := ok; _ = tmp`):
+  // MUST keep `_ = ok` so Go does not fail with "declared and not used: ok" (e.g. --dev void poke).
+  const voidAliasDecl = makeDecl(
+    "Exec_Test_voidPokeLoop",
+    [new Tuple("i_loop", Go.TypeInt64.value), new Tuple("n_loop", Go.TypeInt64.value)],
+    Go.TypeInt64.value,
+    new Go.GoFor("vp_lbl", [
+      Go.rawGo("var i int64 = i_loop"),
+      new Go.GoMutate("_", new Go.GoVar("i")),
+      Go.rawGo("var n int64 = n_loop"),
+      new Go.GoMutate("_", new Go.GoVar("n")),
+      new Go.GoIfElse(
+        new Go.GoBinOp(">=", new Go.GoVar("i"), new Go.GoVar("n")),
+        [new Go.GoReturn(new Go.GoVar("i"))],
+        [],
+      ),
+      Go.rawGo("var __stPoOk_1 bool"),
+      new Go.GoIfElse(
+        new Go.GoBinOp("<", new Go.GoVar("i"), new Go.GoInt(10)),
+        [new Go.GoMutate("__stPoOk_1", Go.rawGo("true"))],
+        [new Go.GoMutate("__stPoOk_1", Go.rawGo("false"))],
+      ),
+      new Go.GoAssign("__local_1", new Go.GoVar("__stPoOk_1")),
+      new Go.GoMutate("i_loop", rtCall("IntAdd", [new Go.GoVar("i"), new Go.GoInt(1)])),
+      new Go.GoMutate("n_loop", new Go.GoVar("n")),
+      new Go.GoContinue("vp_lbl"),
+    ]),
+  );
+  const voidAliasOut = printGoDecl(AdtMicroOpts.optimizeDecls("TestMod")([voidAliasDecl])[0]);
+  assert.match(voidAliasOut, /var __stPoOk_1 bool/);
+  assert.match(voidAliasOut, /_ = __stPoOk_1/);
 });
 
 test("Wave G2 soundness: STArrayLoops unwraps inline STArrayInts fallback for int32 provenance and blocks caller hoisting across STArrayEnsureInt64s callees", () => {
