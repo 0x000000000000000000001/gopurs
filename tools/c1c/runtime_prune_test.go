@@ -128,7 +128,7 @@ func TestPruneRealRuntimeCompilesAndDropsUnusedSubsystems(t *testing.T) {
 		t.Fatalf("read simd_generic.go: %v", err)
 	}
 
-	// Minimal app using only basic Value/Int/Apply/Func/EventLoopWait — no OrdMap, no Aff, no SIMD, no reflect.
+	// Minimal app using only basic Value/Int/Apply/Func/EventLoopWait: no OrdMap, no Aff, no SIMD, no reflect.
 	res, err := PruneRuntime(rtSrc, [][]byte{simdSrc}, []string{"Value", "Int", "Func", "Apply", "EventLoopWait"}, nil, false)
 	if err != nil {
 		t.Fatalf("PruneRuntime failed: %v", err)

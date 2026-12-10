@@ -42,15 +42,15 @@ prepare_native_go_packages() {
   local out_dir="$1"
   mkdir -p "$out_dir/gopurs_ffi_parser" "$out_dir/gopurs_build_cache" "$out_dir/gopurs_c1c"
   local f
-  for f in parser.go types.go native_api.go record_shapes.go native_local_functions.go native_callback_workers.go bindings.go packages.go packages_plan.go packages_render.go packages_fast.go packages_fast_scope.go workspace.go; do
+  for f in parser.go types.go native_api.go record_shapes.go native_local_functions.go native_callback_workers.go bindings.go packages.go packages_plan.go packages_render.go packages_fast.go packages_fast_helpers.go packages_fast_scope.go packages_fast_scope_stmt.go workspace.go; do
     sed '1,/^package main$/s/^package main$/package gopurs_ffi_parser/' "$ROOT/tools/ffi-gen/$f" > "$out_dir/gopurs_ffi_parser/$f"
   done
-  for f in contract.go store.go store_digests.go store_observe.go store_snapshot.go profiles.go session.go session_ffi.go session_runtime.go session_mem.go inputpack.go compiler.go modules.go capsules.go packages.go packages_plan.go overlay.go overlay_decls.go overlay_prepare.go overlay_sections.go packs.go statcache_darwin.go statcache_linux.go statcache_other.go; do
+  for f in contract.go contract_wire.go store.go store_digests.go store_observe.go store_snapshot.go profiles.go session.go session_ffi.go session_runtime.go session_mem.go inputpack.go compiler.go modules.go modules_prior.go capsules.go packages.go packages_plan.go packages_plan_layout.go overlay.go overlay_decls.go overlay_prepare.go overlay_sections.go packs.go statcache_darwin.go statcache_linux.go statcache_other.go; do
     sed -e '1,/^package main$/s/^package main$/package gopurs_build_cache/' \
         -e 's|"gopurs/c1c"|"gopurs/output/gopurs_c1c"|g' \
         "$ROOT/tools/build-cache/$f" > "$out_dir/gopurs_build_cache/$f"
   done
-  for f in manifest.go overlay.go qualify.go rewrite.go partition.go literals.go missing_ffi.go runtime_prune.go; do
+  for f in manifest.go overlay.go qualify.go rewrite.go partition.go literals.go missing_ffi.go runtime_prune.go runtime_prune_graph.go; do
     cp "$ROOT/tools/c1c/$f" "$out_dir/gopurs_c1c/$f"
   done
 }

@@ -177,7 +177,9 @@ test("WASM and native bridges return identical complete binding bytes", (t) => {
     "packages_plan.go",
     "packages_render.go",
     "packages_fast.go",
+    "packages_fast_helpers.go",
     "packages_fast_scope.go",
+    "packages_fast_scope_stmt.go",
     "workspace.go",
   ])
     copyFileSync(new URL(`../../ffi-gen/${name}`, import.meta.url), join(directory, name));

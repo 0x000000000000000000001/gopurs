@@ -90,6 +90,9 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | --- | --- |
 | `harness/preparation-source-variants.mjs`, `harness/preparation-transition-oracles.mjs` | preparation contract helpers used by tests |
 | `release/release-flow.mjs` | interactive-start, unattended overnight release CLI (`npm run release`) |
+| `release/release-version.mjs` | SemVer parsing/bumping, source pin extraction and changelog rendering |
+| `release/release-plan.mjs` | release CLI argument parsing, resume planning and CI hang/failure detection |
+| `release/release-github.mjs` | Git/`gh` wrappers, release state snapshots, prerequisite checks and workflow watching |
 | `release/release-prepare.mjs` | package existing compiler artifacts and record their inputs |
 | `release/release-smoke.mjs` | install the prepared package and execute a fresh application |
 | `release/release-quality.mjs` | run the qualification checks and retain their reports |

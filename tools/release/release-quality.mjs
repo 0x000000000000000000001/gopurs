@@ -162,7 +162,7 @@ function trimCache() {
 }
 async function run(name, command, args, cwd = root, extraEnv = {}, verify, { index = ++sequence } = {}) {
   const log = join(report, `${String(index).padStart(3, "0")}-${name.replace(/[^a-zA-Z0-9_-]+/g, "-")}.log`);
-  step("release quality", `${name} — ${log}`);
+  step("release quality", `${name}: ${log}`);
   const started = Date.now();
   const runner = new CommandRunner();
   const gate = { index, name, command: [command, ...args], log, passed: false };
@@ -205,7 +205,7 @@ async function initializeFixtureDependencies(target) {
     const { directory } = prepareFixture(root, workspace, target, 0, corePackages(root));
     const temporary = join(directory, "tmp");
     ensureDirectory(temporary);
-    info(`Initialize shared Spago dependencies before fixture waves — ${log}`);
+    info(`Initialize shared Spago dependencies before fixture waves: ${log}`);
     const result = await runner.run("spago", ["fetch"], {
       cwd: directory,
       log,

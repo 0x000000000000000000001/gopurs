@@ -18,6 +18,7 @@ export function resolveBuildCacheHelper() {
   for (const name of [
     "go.mod",
     "contract.go",
+    "contract_wire.go",
     "store.go",
     "store_digests.go",
     "store_observe.go",
@@ -30,9 +31,11 @@ export function resolveBuildCacheHelper() {
     "inputpack.go",
     "compiler.go",
     "modules.go",
+    "modules_prior.go",
     "capsules.go",
     "packages.go",
     "packages_plan.go",
+    "packages_plan_layout.go",
     "overlay.go",
     "overlay_decls.go",
     "overlay_prepare.go",
@@ -56,6 +59,7 @@ export function resolveBuildCacheHelper() {
     "literals.go",
     "missing_ffi.go",
     "runtime_prune.go",
+    "runtime_prune_graph.go",
   ]) {
     const content = readFileSync(join(tools, "c1c", name));
     hash.update(`c1c/${name}:${content.length}:`).update(content);

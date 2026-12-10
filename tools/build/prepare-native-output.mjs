@@ -13,6 +13,7 @@ if (!output || process.argv.length !== 3) {
 const generatedModule = "gopurs/output";
 const buildCache = [
   "contract.go",
+  "contract_wire.go",
   "store.go",
   "store_digests.go",
   "store_observe.go",
@@ -25,9 +26,11 @@ const buildCache = [
   "inputpack.go",
   "compiler.go",
   "modules.go",
+  "modules_prior.go",
   "capsules.go",
   "packages.go",
   "packages_plan.go",
+  "packages_plan_layout.go",
   "overlay.go",
   "overlay_decls.go",
   "overlay_prepare.go",
@@ -46,6 +49,7 @@ const c1c = [
   "literals.go",
   "missing_ffi.go",
   "runtime_prune.go",
+  "runtime_prune_graph.go",
 ];
 const groups = [
   {
@@ -65,7 +69,9 @@ const groups = [
       "packages_plan.go",
       "packages_render.go",
       "packages_fast.go",
+      "packages_fast_helpers.go",
       "packages_fast_scope.go",
+      "packages_fast_scope_stmt.go",
       "workspace.go",
     ],
   },

@@ -289,7 +289,7 @@ function main() {
     : `\n## Getting started\n\n[Quickstart](${docsUrl}/quickstart.md) · [Nix installation](${docsUrl}/nix.md)\n\nThese guides use this release's compiler and library revisions.\n`;
   writeFileSync(
     join(options.out, notesName),
-    `# gopurs ${version}${options.preview ? " — local preview" : ""}\n\n${section ?? "No release notes prepared."}\n${guides}`,
+    `# gopurs ${version}${options.preview ? " - local preview" : ""}\n\n${section ?? "No release notes prepared."}\n${guides}`,
   );
   const artifacts = [
     archive.filename,
