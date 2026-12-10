@@ -115,7 +115,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Runtime
 
-**13.7× faster than `purs` JS (`0.073x /JS`). On par with hand-written C (`-O3`, `0.95x` total, `G/C 1.30x`).**
+**14.0× faster than `purs` JS (`0.071x /JS`). On par with hand-written C (`-O3`, `0.93x` total, `G/C 1.17x`, `μ/C 1.47x`).**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-runtime-dark.svg">
@@ -175,13 +175,13 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 Compiling PureScript to JavaScript remains essential for the web, but server, CLI, and systems workloads shouldn't have to pay for JS ecosystem friction: weak tooling DX, slower runtimes, or npm supply-chain exposure. `gopurs` brings PureScript's type system to native Go without giving up iteration speed:
 
-- **Near-C runtime speed**: `13.7×` faster than `purs` JS across 146 benchmarks (`0.95x` total vs hand-written C `-O3`, `G/C 1.30x`).
+- **Near-C runtime speed**: `14.0×` faster than `purs` JS across 146 benchmarks (`0.93x` total vs hand-written C `-O3`, `G/C 1.17x`, `μ/C 1.47x`).
 - **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) are synchronized with Go mutexes and atomics so concurrent fibers stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([`0.046×` vs JS on the `Parallelism` benchmark](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
 - **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
-- **Thoroughly tested (public beta, `v1.3.0`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 234 Node unit/contract/e2e suites plus Go `-race` suites, CI compile/allocation/runtime guardrails (`npm run check:bench-guard`), 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md)).
+- **Thoroughly tested (public beta, `v1.3.0`)**: 2-stage fixed-point self-hosted bootstrap (`0` bytes diff), 411 compiler fixtures in both Release and Dev profiles, 260 Node unit/contract/e2e suites plus Go `-race` suites, CI compile/allocation/runtime guardrails (`npm run check:bench-guard`), 51 `gopurs-*` Go library ports, and 3 end-to-end example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md)).
 
 ## Idiomatic Go FFI
 

@@ -135,7 +135,7 @@ npm run build:native   # Go
 ```
 
 Each build embeds the same Go source through generated `Runtime/Source` FFI
-companions. Installed compilers do not read `runtime.go` at execution time.
+companions. Installed compilers do not read `runtime/*.go` at execution time.
 `npm run build:runtime` regenerates only those companions; run it before a direct
 `spago build` after changing the runtime or starting fresh. Unchanged source
 preserves timestamps for incremental builds.

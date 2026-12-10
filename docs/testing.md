@@ -33,8 +33,8 @@ For a small compiler change, select a fixture and run both profiles:
 ```
 
 For docs use `npm run check:docs`; for JS/test formatting use `npm run format`
-and `npm run format:check` (Prettier covers `tools/` including all 234 suites
-under `tools/tests/{cli,cache,ffi,runtime,codegen,opt,harness}/`); for a port
+and `npm run format:check` (Prettier covers `tools/` including all 252 suites
+under `tools/tests/{cli,cache,ffi,runtime,codegen,opt,harness}/` plus 8 CI suites under `tools/ci/`); for a port
 use `./bin/modtest library-name`. Rebuild the compiler host after source
 changes. The detailed table below maps compiler areas to their regression
 suites; many of these also compile Go.
