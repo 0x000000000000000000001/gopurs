@@ -184,7 +184,7 @@ func Get_Main_main() gopurs_runtime.Value {
 						if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 							return int64(int32((guardedLeft) * (guardedRight)))
 						}
-						return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 					}(n_0.IntVal, int64(3))), gopurs_runtime.IntAdd(n_0.IntVal, int64(1))}))}
 					goto end_branch_1
 				}
@@ -313,9 +313,7 @@ func Call_Main_snapshotRead(initial_0 int64) gopurs_runtime.Value {
 	__st_ref0 = gopurs_runtime.IntAdd(initial_0, int64(1))
 	__st_value2 := int64(__st_ref0)
 	_ = __st_value2
-	return gopurs_runtime.Func(func(offset_4 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(gopurs_runtime.IntAdd(__st_value1, offset_4.IntVal))
-	})
+	return gopurs_runtime.FuncCapInt(Cap1_Main_0, __st_value1)
 }
 
 func Call_Main_skipLoop(initial_0 int64) int64 {
@@ -423,4 +421,8 @@ func Call_Main_aliasRead(initial_0 int64) int64 {
 	__st_value1 := int64(__st_ref0)
 	_ = __st_value1
 	return __st_ref0
+}
+
+func Cap1_Main_0(__st_value1 int64, offset_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(gopurs_runtime.IntAdd(__st_value1, offset_4.IntVal))
 }

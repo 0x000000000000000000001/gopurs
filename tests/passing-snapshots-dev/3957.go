@@ -62,7 +62,7 @@ func Get_Main_main() gopurs_runtime.Value {
 						if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 							return int64(int32((guardedLeft) * (guardedRight)))
 						}
-						return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 					}(int64(2), x_3.IntVal))}))}
 					goto end_branch_4
 				}
@@ -129,145 +129,142 @@ weirdsum:
 
 func Call_Main_tricksyinners(accum_0_loop int64, x_1_loop int64) int64 {
 	if ((accum_0_loop) == (int64(int32(accum_0_loop)))) && ((x_1_loop) == (int64(int32(x_1_loop)))) {
-		return func() int64 {
-			accum_0_loop := int32(accum_0_loop)
-			x_1_loop := int32(x_1_loop)
-		tricksyinners:
-			for {
-				if false {
-					continue tricksyinners
-				}
-				accum_0 := accum_0_loop
-				_ = accum_0
-				x_1 := x_1_loop
-				_ = x_1
-				{
-					if (x_1) == (int32(0)) {
-						return int64((accum_0) + (int32(gopurs_runtime.IntMul(int64((x_1)+(int32(3))), int64((x_1)+(int32(3)))))))
-					}
-				}
-				{
-					accum_0_loop = (accum_0) + (int32(2))
-					x_1_loop = (x_1) - (int32(1))
-					continue tricksyinners
+		accum_0_loop := int32(accum_0_loop)
+		x_1_loop := int32(x_1_loop)
+	tricksyinners__i32:
+		for {
+			if false {
+				continue tricksyinners__i32
+			}
+			accum_0 := accum_0_loop
+			_ = accum_0
+			x_1 := x_1_loop
+			_ = x_1
+			{
+				if (x_1) == (int32(0)) {
+					return int64((accum_0) + (int32(gopurs_runtime.IntMulExact32(int64((x_1)+(int32(3))), int64((x_1)+(int32(3)))))))
 				}
 			}
-		}()
-	}
-tricksyinners:
-	for {
-		if false {
-			continue tricksyinners
-		}
-		var accum_0 int64 = accum_0_loop
-		_ = accum_0
-		var x_1 int64 = x_1_loop
-		_ = x_1
-		{
-			if (x_1) == (int64(0)) {
-				return gopurs_runtime.IntAdd(accum_0, gopurs_runtime.IntMul(gopurs_runtime.IntAdd(x_1, int64(3)), gopurs_runtime.IntAdd(x_1, int64(3))))
+			{
+				accum_0_loop = (accum_0) + (int32(2))
+				x_1_loop = (x_1) - (int32(1))
+				continue tricksyinners__i32
 			}
 		}
-		{
-			accum_0_loop = gopurs_runtime.IntAdd(accum_0, int64(2))
-			x_1_loop = gopurs_runtime.IntSub(x_1, int64(1))
-			continue tricksyinners
+	} else {
+	tricksyinners:
+		for {
+			if false {
+				continue tricksyinners
+			}
+			var accum_0 int64 = accum_0_loop
+			_ = accum_0
+			var x_1 int64 = x_1_loop
+			_ = x_1
+			{
+				if (x_1) == (int64(0)) {
+					return gopurs_runtime.IntAdd(accum_0, gopurs_runtime.IntMul(gopurs_runtime.IntAdd(x_1, int64(3)), gopurs_runtime.IntAdd(x_1, int64(3))))
+				}
+			}
+			{
+				accum_0_loop = gopurs_runtime.IntAdd(accum_0, int64(2))
+				x_1_loop = gopurs_runtime.IntSub(x_1, int64(1))
+				continue tricksyinners
+			}
 		}
 	}
 }
 
 func Call_Main_g(x_0_loop int64) int64 {
 	if (x_0_loop) == (int64(int32(x_0_loop))) {
-		return func() int64 {
-			x_0_loop := int32(x_0_loop)
-		g:
-			for {
-				if false {
-					continue g
-				}
-				x_0 := x_0_loop
-				_ = x_0
-				{
-					if (x_0) == (int32(0)) {
-						return int64(0)
-					}
-				}
-				{
-					if (x_0) == (x_0) {
-						x_0_loop = (x_0) - (int32(1))
-						continue g
-					}
-				}
-				{
-					x_0_loop = (x_0) - (int32(2))
-					continue g
+		x_0_loop := int32(x_0_loop)
+	g__i32:
+		for {
+			if false {
+				continue g__i32
+			}
+			x_0 := x_0_loop
+			_ = x_0
+			{
+				if (x_0) == (int32(0)) {
+					return int64(0)
 				}
 			}
-		}()
-	}
-g:
-	for {
-		if false {
-			continue g
-		}
-		var x_0 int64 = x_0_loop
-		_ = x_0
-		{
-			if (x_0) == (int64(0)) {
-				return int64(0)
+			{
+				if (x_0) == (x_0) {
+					x_0_loop = (x_0) - (int32(1))
+					continue g__i32
+				}
+			}
+			{
+				x_0_loop = (x_0) - (int32(2))
+				continue g__i32
 			}
 		}
-		{
-			if (x_0) == (x_0) {
-				x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
+	} else {
+	g:
+		for {
+			if false {
 				continue g
 			}
-		}
-		{
-			x_0_loop = gopurs_runtime.IntSub(x_0, int64(2))
-			continue g
+			var x_0 int64 = x_0_loop
+			_ = x_0
+			{
+				if (x_0) == (int64(0)) {
+					return int64(0)
+				}
+			}
+			{
+				if (x_0) == (x_0) {
+					x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
+					continue g
+				}
+			}
+			{
+				x_0_loop = gopurs_runtime.IntSub(x_0, int64(2))
+				continue g
+			}
 		}
 	}
 }
 
 func Call_Main_f(x_0_loop int64) int64 {
 	if (x_0_loop) == (int64(int32(x_0_loop))) {
-		return func() int64 {
-			x_0_loop := int32(x_0_loop)
-		f:
-			for {
-				if false {
-					continue f
-				}
-				x_0 := x_0_loop
-				_ = x_0
-				{
-					if (x_0) == (int32(0)) {
-						return int64(0)
-					}
-				}
-				{
-					x_0_loop = (x_0) - (int32(1))
-					continue f
+		x_0_loop := int32(x_0_loop)
+	f__i32:
+		for {
+			if false {
+				continue f__i32
+			}
+			x_0 := x_0_loop
+			_ = x_0
+			{
+				if (x_0) == (int32(0)) {
+					return int64(0)
 				}
 			}
-		}()
-	}
-f:
-	for {
-		if false {
-			continue f
-		}
-		var x_0 int64 = x_0_loop
-		_ = x_0
-		{
-			if (x_0) == (int64(0)) {
-				return int64(0)
+			{
+				x_0_loop = (x_0) - (int32(1))
+				continue f__i32
 			}
 		}
-		{
-			x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
-			continue f
+	} else {
+	f:
+		for {
+			if false {
+				continue f
+			}
+			var x_0 int64 = x_0_loop
+			_ = x_0
+			{
+				if (x_0) == (int64(0)) {
+					return int64(0)
+				}
+			}
+			{
+				x_0_loop = gopurs_runtime.IntSub(x_0, int64(1))
+				continue f
+			}
 		}
 	}
 }

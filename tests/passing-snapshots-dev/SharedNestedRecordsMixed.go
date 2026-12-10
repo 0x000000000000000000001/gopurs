@@ -229,7 +229,7 @@ end_branch_2:
 		__t6 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 	}
 end_branch_6:
-	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	return int64(((((((int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -237,7 +237,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "left")
-	}(packet_0), "column").IntVal, gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}(packet_0), "column").IntVal)) + (int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -245,7 +245,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "left")
-	}(packet_0), "line").IntVal), gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}(packet_0), "line").IntVal))) + (int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -253,7 +253,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "right")
-	}(packet_0), "score").IntVal), __t0), __t1), __t2), __t6)
+	}(packet_0), "score").IntVal))) + (int32(__t0))) + (int32(__t1))) + (int32(__t2))) + (int32(__t6)))
 }
 
 func Call_Main_rareIdentity(packet_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -281,7 +281,7 @@ func Call_Main_makePacket(seed_0 int64) gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(seed_0, int64(2)))}))}
 		}
 	end_branch_0:

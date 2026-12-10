@@ -267,6 +267,9 @@ func Get_Main_eqEither2() gopurs_runtime.Value {
 }
 
 func Call_Main_eqEither21___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 3583471031 {
 			return (y_1.Type == 9 && y_1.IntVal == 3583471031) && (((*Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V0.IntVal))
@@ -431,6 +434,9 @@ func Get_Main_eqBox() gopurs_runtime.Value {
 }
 
 func Call_Main_eqBox1___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 1145268909 && x_0.UnsafePtr == nil {
 			return (y_1.Type == 9 && y_1.IntVal == 1145268909 && y_1.UnsafePtr == nil)

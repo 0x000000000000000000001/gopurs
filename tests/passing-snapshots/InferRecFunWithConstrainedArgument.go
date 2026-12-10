@@ -21,42 +21,41 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_test(v_0_loop int64) int64 {
 	if (v_0_loop) == (int64(int32(v_0_loop))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-		test:
-			for {
-				if false {
-					continue test
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				{
-					if (v_0) == (int32(100)) {
-						return int64(100)
-					}
-				}
-				{
-					v_0_loop = (int32(1)) + (v_0)
-					continue test
+		v_0_loop := int32(v_0_loop)
+	test__i32:
+		for {
+			if false {
+				continue test__i32
+			}
+			v_0 := v_0_loop
+			_ = v_0
+			{
+				if (v_0) == (int32(100)) {
+					return int64(100)
 				}
 			}
-		}()
-	}
-test:
-	for {
-		if false {
-			continue test
-		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		{
-			if (v_0) == (int64(100)) {
-				return int64(100)
+			{
+				v_0_loop = (int32(1)) + (v_0)
+				continue test__i32
 			}
 		}
-		{
-			v_0_loop = gopurs_runtime.IntAdd(int64(1), v_0)
-			continue test
+	} else {
+	test:
+		for {
+			if false {
+				continue test
+			}
+			var v_0 int64 = v_0_loop
+			_ = v_0
+			{
+				if (v_0) == (int64(100)) {
+					return int64(100)
+				}
+			}
+			{
+				v_0_loop = gopurs_runtime.IntAdd(int64(1), v_0)
+				continue test
+			}
 		}
 	}
 }

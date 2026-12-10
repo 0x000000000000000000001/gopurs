@@ -179,8 +179,16 @@ func Call_Main_op4(f_0 gopurs_runtime.Value, x_1 gopurs_runtime.Value) gopurs_ru
 	return gopurs_runtime.Apply(f_0, x_1)
 }
 
+func Write_Main_op3(__wsb *gopurs_runtime.StringBuilder, s1_0 string, s2_1 string) {
+	__wsb.WriteString(s1_0)
+	__wsb.WriteString(s2_1)
+	return
+}
+
 func Call_Main_op3(s1_0 string, s2_1 string) string {
-	return gopurs_runtime.ConcatString(s1_0, s2_1)
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_op3(&__wsb, s1_0, s2_1)
+	return __wsb.Finish()
 }
 
 func Call_Main_op2(x_0 float64, y_1 float64) float64 {

@@ -616,25 +616,18 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 		V0 string
 		V1 GRec_Main_3065610408
 		V2 bool
-	} { observed_3_2 := Call_Main_track(calls_0, value_2); _ = observed_3_2; var __t3 struct {
-		V0 string
-		V1 struct {
-			P_value int64
-		}
-		V2 bool
-	}; {
+	} { observed_3_2 := Call_Main_track(calls_0, value_2); _ = observed_3_2; {
 		if (observed_3_2) < (int64(0)) {
-			__t3 = struct {
+			return struct {
 				V0 string
 				V1 GRec_Main_3065610408
 				V2 bool
 			}{Data_Show_ShowIntImpl(observed_3_2), struct {
 				P_value int64
 			}{}, false}
-			goto end_branch_3
 		}
 	}; {
-		__t3 = struct {
+		return struct {
 			V0 string
 			V1 GRec_Main_3065610408
 			V2 bool
@@ -642,10 +635,9 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 			if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(observed_3_2, int64(2))}, true}
-	}; end_branch_3:
-	return __t3 }
+	} }
 	_ = traverseEither_arg_4
 	traverseEither_arg_5 := values_1
 	_ = traverseEither_arg_5

@@ -300,9 +300,7 @@ func Exec_Main_repeatEffects__gopurs_eta_0(v_0 int64, __eta_0_6 gopurs_runtime.V
 func Call_Main_repeatEffects__gopurs_eta_0(v_0 int64, __eta_0_6 gopurs_runtime.Value, __eta_1_7 int64) gopurs_runtime.Value {
 	{
 		if (v_0) == (int64(0)) {
-			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(__eta_1_7)
-			})
+			return gopurs_runtime.FuncCapInt(Cap1_Main_0, __eta_1_7)
 		}
 	}
 	{
@@ -324,54 +322,53 @@ func Call_Main_repeatApply__gopurs_counted_function_0(remaining_0_loop int64, ca
 		return gopurs_runtime.CountedIntApply(remaining_0_loop, callback_1_loop, result_2_loop)
 	}
 	if (remaining_0_loop) == (int64(int32(remaining_0_loop))) {
-		return func() int64 {
-			remaining_0_loop := int32(remaining_0_loop)
-		repeatApply__gopurs_counted_function_0:
-			for {
-				if false {
-					continue repeatApply__gopurs_counted_function_0
-				}
-				remaining_0 := remaining_0_loop
-				_ = remaining_0
-				var callback_1 gopurs_runtime.Value = callback_1_loop
-				_ = callback_1
-				var result_2 int64 = result_2_loop
-				_ = result_2
-				{
-					if (remaining_0) == (int32(0)) {
-						return result_2
-					}
-				}
-				{
-					remaining_0_loop = (remaining_0) - (int32(1))
-					callback_1_loop = callback_1
-					result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
-					continue repeatApply__gopurs_counted_function_0
+		remaining_0_loop := int32(remaining_0_loop)
+	repeatApply__gopurs_counted_function_0__i32:
+		for {
+			if false {
+				continue repeatApply__gopurs_counted_function_0__i32
+			}
+			remaining_0 := remaining_0_loop
+			_ = remaining_0
+			var callback_1 gopurs_runtime.Value = callback_1_loop
+			_ = callback_1
+			var result_2 int64 = result_2_loop
+			_ = result_2
+			{
+				if (remaining_0) == (int32(0)) {
+					return result_2
 				}
 			}
-		}()
-	}
-repeatApply__gopurs_counted_function_0:
-	for {
-		if false {
-			continue repeatApply__gopurs_counted_function_0
-		}
-		var remaining_0 int64 = remaining_0_loop
-		_ = remaining_0
-		var callback_1 gopurs_runtime.Value = callback_1_loop
-		_ = callback_1
-		var result_2 int64 = result_2_loop
-		_ = result_2
-		{
-			if (remaining_0) == (int64(0)) {
-				return result_2
+			{
+				remaining_0_loop = (remaining_0) - (int32(1))
+				callback_1_loop = callback_1
+				result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
+				continue repeatApply__gopurs_counted_function_0__i32
 			}
 		}
-		{
-			remaining_0_loop = gopurs_runtime.IntSub(remaining_0, int64(1))
-			callback_1_loop = callback_1
-			result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
-			continue repeatApply__gopurs_counted_function_0
+	} else {
+	repeatApply__gopurs_counted_function_0:
+		for {
+			if false {
+				continue repeatApply__gopurs_counted_function_0
+			}
+			var remaining_0 int64 = remaining_0_loop
+			_ = remaining_0
+			var callback_1 gopurs_runtime.Value = callback_1_loop
+			_ = callback_1
+			var result_2 int64 = result_2_loop
+			_ = result_2
+			{
+				if (remaining_0) == (int64(0)) {
+					return result_2
+				}
+			}
+			{
+				remaining_0_loop = gopurs_runtime.IntSub(remaining_0, int64(1))
+				callback_1_loop = callback_1
+				result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
+				continue repeatApply__gopurs_counted_function_0
+			}
 		}
 	}
 }
@@ -400,94 +397,87 @@ func Call_Main_repeatApply(v_6 int64, __eta_0_7 gopurs_runtime.Value, __eta_1_8 
 }
 
 func Call_Main_makeUncurriedBoundary(count_0 int64, a_2 int64, b_3 gopurs_runtime.Value, c_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
+	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(10), b_3.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(10), b_3.IntVal))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(100), c_4.IntVal))))
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(100), c_4.IntVal))))))
 }
 
 func Call_Main_makeTypeAppBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_1, gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), a_2)), b_3)
-	})
+	return gopurs_runtime.FuncCapInt2(Cap2P_Main_1, Cap2_Main_1, a_2, count_0)
 }
 
 func Call_Main_makeThree(count_0 int64, a_2 int64, b_3 int64, c_4 int64) int64 {
-	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
+	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64(((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(10), b_3)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(10), b_3))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(100), c_4)))
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(100), c_4)))))
 }
 
 func Call_Main_makeSix(count_0 int64, a_2 int64, b_3 int64, c_4 int64, d_5 int64, e_6 int64, f_7 int64) int64 {
-	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
+	return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), int64((((((int32(a_2))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(10), b_3)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(10), b_3))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(100), c_4)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(100), c_4))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (43)))) <= ((uint64(2)) << (43)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(1000), d_5)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(1000), d_5))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (39)))) <= ((uint64(2)) << (39)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(10000), e_6)), func(guardedLeft int64, guardedRight int64) int64 {
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(10000), e_6))))+(int32(func(guardedLeft int64, guardedRight int64) int64 {
 		if (uint64((guardedRight) + ((int64(1)) << (36)))) <= ((uint64(2)) << (36)) {
 			return int64(int32((guardedLeft) * (guardedRight)))
 		}
-		return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-	}(int64(100000), f_7)))
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(100000), f_7)))))
+}
+
+func Call_Main___gopurs_localrec_1(__cap_0 int64, __cap_1 int64, n_4 int64) int64 {
+	{
+		if (n_4) == (int64(0)) {
+			return Call_Main_repeatApply__gopurs_eta_0(__cap_1, gopurs_runtime.IntAddFunc(int64(1)), __cap_0)
+		}
+	}
+	{
+		return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(__cap_0, __cap_1, gopurs_runtime.IntSub(n_4, int64(1))), int64(1))
+	}
 }
 
 func Call_Main_makeRecursiveBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
-	var Call_local_Main_visit_3_0_0 func(int64) int64
-	_ = Call_local_Main_visit_3_0_0
-	Call_local_Main_visit_3_0_0 = func(n_4 int64) int64 {
-		{
-			if (n_4) == (int64(0)) {
-				return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), a_2)
-			}
-		}
-		{
-			return gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(gopurs_runtime.IntSub(n_4, int64(1))), int64(1))
-		}
-	}
-	return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(b_4.IntVal), Call_local_Main_visit_3_0_0(gopurs_runtime.IntAdd(b_4.IntVal, int64(1)))))
-	}), func(b_4 int64) int64 {
-		return gopurs_runtime.IntAdd(Call_local_Main_visit_3_0_0(b_4), Call_local_Main_visit_3_0_0(gopurs_runtime.IntAdd(b_4, int64(1))))
+	return gopurs_runtime.WithFunctionData(gopurs_runtime.FuncCapInt2(Cap2P_Main_2, Cap2_Main_2, a_2, count_0), func(b_4 int64) int64 {
+		return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(a_2, count_0, b_4), Call_Main___gopurs_localrec_1(a_2, count_0, gopurs_runtime.IntAdd(b_4, int64(1))))
 	})
 }
 
 func Call_Main_makeLetBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
 	cached_3_0 := Call_Main_repeatApply__gopurs_eta_0(count_0, Get_Main_squarePlusOne(), a_2)
-	return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(cached_3_0, cached_3_0), b_4.IntVal))
-	}), func(b_4 int64) int64 {
-		return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(cached_3_0, cached_3_0), b_4)
+	return gopurs_runtime.WithFunctionData(gopurs_runtime.FuncCapInt(Cap1_Main_3, cached_3_0), func(b_4 int64) int64 {
+		return int64(((int32(cached_3_0)) + (int32(cached_3_0))) + (int32(b_4)))
 	})
 }
 
@@ -516,27 +506,18 @@ func Call_Main_makeCallBoundary(count_0 int64, factory_1 gopurs_runtime.Value, a
 func Call_Main_makeBranchBoundary(count_0 int64, a_2 int64) gopurs_runtime.Value {
 	{
 		if (a_2) < (int64(0)) {
-			return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntSub(a_2, b_3.IntVal)))
-			}), func(b_3 int64) int64 {
+			return gopurs_runtime.WithFunctionData(gopurs_runtime.FuncCapInt2(Cap2P_Main_4, Cap2_Main_4, a_2, count_0), func(b_3 int64) int64 {
 				return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntSub(a_2, b_3))
 			})
 		}
 	}
 	{
-		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
-			}(int64(2), b_3.IntVal))))
-		}), func(b_3 int64) int64 {
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.FuncCapInt2(Cap2P_Main_5, Cap2_Main_5, a_2, count_0), func(b_3 int64) int64 {
 			return Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(int64(2), b_3)))
 		})
 	}
@@ -785,7 +766,7 @@ func Call_Main_checkBoundaries(count_0 int64) gopurs_runtime.Value {
 				if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(int64(100), a_21.IntVal), b_22.IntVal))
 		}))
 		refRd_st_28 := gopurs_runtime.AsEffectRef(factoryRef_21_26)
@@ -895,10 +876,55 @@ func Call_Main_checkArities(count_0 int64) gopurs_runtime.Value {
 	})
 }
 
-var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("left", "right")
+func Cap1_Main_0(__eta_1_7 int64, _ gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(__eta_1_7)
+}
 
-func Get___gopurs_record_keys_Main_1() *gopurs_runtime.RecordKeys2 {
-	return cache___gopurs_record_keys_Main_1
+func Cap2_Main_1(a_2 int64, count_0 int64, b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_1, gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), a_2)), b_3)
+}
+
+func Cap2P_Main_1(__gopurs_cap int64, __gopurs_arg gopurs_runtime.Value) gopurs_runtime.Value {
+	return Cap2_Main_1(int64(int32(__gopurs_cap)), (__gopurs_cap)>>(32), __gopurs_arg)
+}
+
+func Cap2_Main_2(a_2 int64, count_0 int64, b_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(a_2, count_0, b_4.IntVal), Call_Main___gopurs_localrec_1(a_2, count_0, gopurs_runtime.IntAdd(b_4.IntVal, int64(1)))))
+}
+
+func Cap2P_Main_2(__gopurs_cap int64, __gopurs_arg gopurs_runtime.Value) gopurs_runtime.Value {
+	return Cap2_Main_2(int64(int32(__gopurs_cap)), (__gopurs_cap)>>(32), __gopurs_arg)
+}
+
+func Cap1_Main_3(cached_3_0 int64, b_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(int64(((int32(cached_3_0)) + (int32(cached_3_0))) + (int32(b_4.IntVal))))
+}
+
+func Cap2_Main_4(a_2 int64, count_0 int64, b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntSub(a_2, b_3.IntVal)))
+}
+
+func Cap2P_Main_4(__gopurs_cap int64, __gopurs_arg gopurs_runtime.Value) gopurs_runtime.Value {
+	return Cap2_Main_4(int64(int32(__gopurs_cap)), (__gopurs_cap)>>(32), __gopurs_arg)
+}
+
+func Cap2_Main_5(a_2 int64, count_0 int64, b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(Call_Main_repeatApply__gopurs_eta_0(count_0, gopurs_runtime.IntAddFunc(int64(1)), gopurs_runtime.IntAdd(a_2, func(guardedLeft int64, guardedRight int64) int64 {
+		if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
+			return int64(int32((guardedLeft) * (guardedRight)))
+		}
+		return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+	}(int64(2), b_3.IntVal))))
+}
+
+func Cap2P_Main_5(__gopurs_cap int64, __gopurs_arg gopurs_runtime.Value) gopurs_runtime.Value {
+	return Cap2_Main_5(int64(int32(__gopurs_cap)), (__gopurs_cap)>>(32), __gopurs_arg)
+}
+
+var cache___gopurs_record_keys_Main_2 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("left", "right")
+
+func Get___gopurs_record_keys_Main_2() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_2
 }
 
 func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
@@ -916,7 +942,7 @@ func UnboxRec_Main_2487333797(orig gopurs_runtime.Value) GRec_Main_2487333797 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordIntFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "left" && recordProjection_keys.K1 == "right") {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_2() || (recordProjection_keys != nil && recordProjection_keys.K0 == "left" && recordProjection_keys.K1 == "right") {
 			clone.P_left = recordProjection_value0
 			clone.P_right = recordProjection_value1
 			return clone

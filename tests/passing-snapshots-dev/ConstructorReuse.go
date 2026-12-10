@@ -389,7 +389,7 @@ func Call_Main_numberMarker(v_0 *Constructor_Main_NumberCell) int64 {
 	return (v_0).V1
 }
 
-func Call_Main_nodeText(color_0 string, key_1 int64, active_2 bool, left_3 string, right_4 string) string {
+func Write_Main_nodeText(__wsb *gopurs_runtime.StringBuilder, color_0 string, key_1 int64, active_2 bool, left_3 string, right_4 string) {
 	var __t0 string
 	{
 		if active_2 {
@@ -401,7 +401,23 @@ func Call_Main_nodeText(color_0 string, key_1 int64, active_2 bool, left_3 strin
 		__t0 = "false"
 	}
 end_branch_0:
-	return gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(color_0, ":", Data_Show_ShowIntImpl(key_1), ":"), __t0, "[", left_3), "][", right_4, "]")
+	__wsb.WriteString(color_0)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteInt(key_1)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteString(__t0)
+	__wsb.WriteByte(byte(91))
+	__wsb.WriteString(left_3)
+	__wsb.WriteString("][")
+	__wsb.WriteString(right_4)
+	__wsb.WriteByte(byte(93))
+	return
+}
+
+func Call_Main_nodeText(color_0 string, key_1 int64, active_2 bool, left_3 string, right_4 string) string {
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_nodeText(&__wsb, color_0, key_1, active_2, left_3, right_4)
+	return __wsb.Finish()
 }
 
 func Call_Main_mixSources(v_0 *Constructor_Main_Node, v1_1 *Constructor_Main_Node) *Constructor_Main_Node {
@@ -435,9 +451,10 @@ func Call_Main_colorName(v_0 uint32) string {
 	}
 }
 
-func Call_Main_render(v_0 *Constructor_Main_Node) string {
+func Write_Main_render(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_Main_Node) {
 	if v_0 == nil {
-		return "E"
+		__wsb.WriteByte(byte(69))
+		return
 	} else {
 		var __t2 string
 		{
@@ -460,15 +477,22 @@ func Call_Main_render(v_0 *Constructor_Main_Node) string {
 			__t2 = gopurs_runtime.Fail[string]("Failed pattern match")
 		}
 	end_branch_2:
-		return Call_Main_nodeText(__t2, (v_0).V2, (v_0).V3, Call_Main_render((v_0).V1), Call_Main_render((v_0).V4))
+		Write_Main_nodeText(__wsb, __t2, (v_0).V2, (v_0).V3, Call_Main_render((v_0).V1), Call_Main_render((v_0).V4))
+		return
 	}
+}
+
+func Call_Main_render(v_0 *Constructor_Main_Node) string {
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_render(&__wsb, v_0)
+	return __wsb.Finish()
 }
 
 func Call_Main_expectTree(expected_0 string, actual_1 *Constructor_Main_Node) gopurs_runtime.Value {
 	return gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(Call_Main_render(actual_1)), gopurs_runtime.Str(expected_0)))
 }
 
-func Call_Main_renderTagged(v_0 gopurs_runtime.Value) string {
+func Write_Main_renderTagged(__wsb *gopurs_runtime.StringBuilder, v_0 gopurs_runtime.Value) {
 	{
 		if v_0.Type == 9 && v_0.IntVal == 2444816644 {
 			var __t2 string
@@ -492,7 +516,9 @@ func Call_Main_renderTagged(v_0 gopurs_runtime.Value) string {
 				__t2 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").StrVal()
 			}
 		end_branch_2:
-			return gopurs_runtime.ConcatString(__t2, Data_Show_ShowIntImpl((*Constructor_Main_First)(v_0.UnsafePtr).V1))
+			__wsb.WriteString(__t2)
+			__wsb.WriteInt((*Constructor_Main_First)(v_0.UnsafePtr).V1)
+			return
 		}
 	}
 	{
@@ -518,10 +544,19 @@ func Call_Main_renderTagged(v_0 gopurs_runtime.Value) string {
 				__t5 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").StrVal()
 			}
 		end_branch_5:
-			return gopurs_runtime.ConcatString(__t5, Data_Show_ShowIntImpl((*Constructor_Main_Second)(v_0.UnsafePtr).V1))
+			__wsb.WriteString(__t5)
+			__wsb.WriteInt((*Constructor_Main_Second)(v_0.UnsafePtr).V1)
+			return
 		}
 	}
 	{
-		return gopurs_runtime.Fail[string]("Failed pattern match")
+		_ = gopurs_runtime.Fail[string]("Failed pattern match")
+		return
 	}
+}
+
+func Call_Main_renderTagged(v_0 gopurs_runtime.Value) string {
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_renderTagged(&__wsb, v_0)
+	return __wsb.Finish()
 }

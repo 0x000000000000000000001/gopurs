@@ -307,7 +307,7 @@ func Call_Main_runC(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(v_1_0.V1.P_id, int64(3)), __t1)
 	}
 }
@@ -339,7 +339,7 @@ func Call_Main_runB(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(v_1_0.V1.P_id, int64(3)), __t1)
 	}
 }
@@ -371,7 +371,7 @@ func Call_Main_runA(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(v_1_0.V1.P_id, int64(3)), __t1)
 	}
 }
@@ -380,18 +380,11 @@ func Call_Main_firstSummary(n_0 int64) GRec_Main_1632667294 {
 	v_1_0 := Call_Worker_decode(func(record GRec_Main_2767016185) GRec_Main_1632667294 {
 		return GRec_Main_1632667294{record.P_active, record.P_id, record.P_name}
 	}(GRec_Main_2767016185{true, int64(42), n_0, "alpha"}))
-	_ = v_1_0
-	var __t1 struct {
-		P_active bool
-		P_id     int64
-		P_name   string
-	}
 	if !v_1_0.V2 {
-		__t1 = GRec_Main_1632667294{false, int64(-1), ""}
+		return GRec_Main_1632667294{false, int64(-1), ""}
 	} else {
-		__t1 = v_1_0.V1
+		return v_1_0.V1
 	}
-	return __t1
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys3 = gopurs_runtime.InternRecordKeys3("active", "id", "name")

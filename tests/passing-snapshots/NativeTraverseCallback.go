@@ -328,17 +328,7 @@ func Call_Main_staged(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 	_ = traverseEither_arg_1
 	traverseEither_arg_4 := gopurs_runtime.Func(func(i_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		captured_3_2 := Call_Main_track(calls_0, gopurs_runtime.IntAdd(int64(100), i_2.IntVal), i_2.IntVal)
-		_ = captured_3_2
-		return gopurs_runtime.Func(func(value_4 gopurs_runtime.Value) gopurs_runtime.Value {
-			{
-				if (value_4.IntVal) < (int64(0)) {
-					return gopurs_runtime.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.Str(Data_Show_ShowIntImpl(captured_3_2))}))}
-				}
-			}
-			{
-				return gopurs_runtime.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_2, gopurs_runtime.Int(captured_3_2), value_4)}))}
-			}
-		})
+		return gopurs_runtime.FuncCapInt(Cap1_Main_0, captured_3_2)
 	})
 	_ = traverseEither_arg_4
 	traverseEither_arg_5 := values_1
@@ -397,16 +387,9 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 		V0 string
 		V1 GRec_Main_1189197899
 		V2 bool
-	} { observed_4_2 := Call_Main_track(calls_0, i_2, value_3); _ = observed_4_2; var __t3 struct {
-		V0 string
-		V1 struct {
-			P_index int64
-			P_value int64
-		}
-		V2 bool
-	}; {
+	} { observed_4_2 := Call_Main_track(calls_0, i_2, value_3); _ = observed_4_2; {
 		if (observed_4_2) < (int64(0)) {
-			__t3 = struct {
+			return struct {
 				V0 string
 				V1 GRec_Main_1189197899
 				V2 bool
@@ -414,16 +397,14 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 				P_index int64
 				P_value int64
 			}{}, false}
-			goto end_branch_3
 		}
 	}; {
-		__t3 = struct {
+		return struct {
 			V0 string
 			V1 GRec_Main_1189197899
 			V2 bool
 		}{"", GRec_Main_1189197899{i_2, observed_4_2}, true}
-	}; end_branch_3:
-	return __t3 }
+	} }
 	_ = traverseEither_arg_4
 	traverseEither_arg_5 := values_1
 	_ = traverseEither_arg_5
@@ -521,6 +502,17 @@ func Call_Main_partial(calls_0 gopurs_runtime.Value, offset_1 int64) gopurs_runt
 		}
 		return gopurs_runtime.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.Array(traverseEither_output_4)}))}
 	})
+}
+
+func Cap1_Main_0(captured_3_2 int64, value_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	{
+		if (value_4.IntVal) < (int64(0)) {
+			return gopurs_runtime.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Left[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.Str(Data_Show_ShowIntImpl(captured_3_2))}))}
+		}
+	}
+	{
+		return gopurs_runtime.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_2, gopurs_runtime.Int(captured_3_2), value_4)}))}
+	}
 }
 
 func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {

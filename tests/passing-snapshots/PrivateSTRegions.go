@@ -452,7 +452,7 @@ func Get_Main_main() gopurs_runtime.Value {
 						if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 							return int64(int32((guardedLeft) * (guardedRight)))
 						}
-						return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 					}(n_0.IntVal, int64(3))), gopurs_runtime.IntAdd(n_0.IntVal, int64(1))}))}
 					goto end_branch_1
 				}

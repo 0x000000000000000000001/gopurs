@@ -94,8 +94,17 @@ func Call_Main_makeEntry(count_0 int64, label_1 string) GRec_Main_3554445535 {
 	return GRec_Main_3554445535{count_0, label_1}
 }
 
+func Write_Main_describeEntry(__wsb *gopurs_runtime.StringBuilder, entry_0 GRec_Main_3554445535) {
+	__wsb.WriteInt(entry_0.P_count)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteString(entry_0.P_label)
+	return
+}
+
 func Call_Main_describeEntry(entry_0 GRec_Main_3554445535) string {
-	return gopurs_runtime.ConcatString3(Data_Show_ShowIntImpl(entry_0.P_count), ":", entry_0.P_label)
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_describeEntry(&__wsb, entry_0)
+	return __wsb.Finish()
 }
 
 func Call_Main_consumeEntry(consume_0 gopurs_runtime.Value, entry_1 GRec_Main_3554445535) string {

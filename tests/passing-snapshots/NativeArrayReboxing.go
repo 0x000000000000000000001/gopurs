@@ -151,37 +151,40 @@ func Call_Main_Rec__1133290652(__eta_norm_0_0 []*Constructor_Main_Binding[GRec_M
 }
 
 func Call_Main_flatten(v_0 gopurs_runtime.Value) []*Constructor_Main_Binding[GRec_Main_539514162] {
-	var __t0 []*Constructor_Main_Binding[struct {
-		P_label string
-		P_line  int64
-	}]
 	{
 		if v_0.Type == 9 && v_0.IntVal == 3480592549 {
-			__t0 = []*Constructor_Main_Binding[struct {
+			return []*Constructor_Main_Binding[struct {
 				P_label string
 				P_line  int64
 			}]{Rebox_Main_4122662347_1274856246((*Constructor_Main_NonRec[gopurs_runtime.Value])(v_0.UnsafePtr).V0)}
-			goto end_branch_0
 		}
 	}
 	{
 		if v_0.Type == 9 && v_0.IntVal == 4196596074 {
-			__t0 = gopurs_runtime.UnboxReboxedStructPtrSlice(gopurs_runtime.BoxStructPtrSlice((*Constructor_Main_Rec[gopurs_runtime.Value])(v_0.UnsafePtr).V0, 3177043775), Rebox_Main_4122662347_1274856246)
-			goto end_branch_0
+			return gopurs_runtime.UnboxReboxedStructPtrSlice(gopurs_runtime.BoxStructPtrSlice((*Constructor_Main_Rec[gopurs_runtime.Value])(v_0.UnsafePtr).V0, 3177043775), Rebox_Main_4122662347_1274856246)
 		}
 	}
 	{
-		__t0 = gopurs_runtime.Fail[[]*Constructor_Main_Binding[struct {
+		return gopurs_runtime.Fail[[]*Constructor_Main_Binding[struct {
 			P_label string
 			P_line  int64
 		}]]("Failed pattern match")
 	}
-end_branch_0:
-	return __t0
+}
+
+func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_Main_Binding[GRec_Main_539514162]) {
+	__wsb.WriteString((v_0).V1)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteString((v_0).V0.P_label)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteInt((v_0).V0.P_line)
+	return
 }
 
 func Call_Main_describe(v_0 *Constructor_Main_Binding[GRec_Main_539514162]) string {
-	return gopurs_runtime.ConcatString(gopurs_runtime.ConcatString4((v_0).V1, ":", (v_0).V0.P_label, ":"), Data_Show_ShowIntImpl((v_0).V0.P_line))
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_describe(&__wsb, v_0)
+	return __wsb.Finish()
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("label", "line")

@@ -215,15 +215,39 @@ func Call_Main___gopurs_cold_range_0(seed_c int64, start_c int64, end_c int64) i
 	scalarFold_arg_4 := gopurs_runtime.IntArray(func() []int64 {
 		arr_val_filterImpl2 := arrayIntrinsic_arg_3
 		_ = arr_val_filterImpl2
-		arr_go_filterImpl2 := gopurs_runtime.ArrayValues(arr_val_filterImpl2)
-		_ = arr_go_filterImpl2
 		res_go_filterImpl2 := make([]int64, 0)
-		for _, v_filterImpl2 := range arr_go_filterImpl2 {
-			if arrayIntrinsic_arg_2(v_filterImpl2.IntVal) {
-				if (len(res_go_filterImpl2)) == (0) {
-					res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2)))
+		if arr_go_filterImpl2_i32, arr_go_filterImpl2_ok32 := gopurs_runtime.BorrowInt32Slice(arr_val_filterImpl2); arr_go_filterImpl2_ok32 {
+			for _, v_filterImpl2_i32 := range arr_go_filterImpl2_i32 {
+				v_filterImpl2 := int64(v_filterImpl2_i32)
+				if arrayIntrinsic_arg_2(v_filterImpl2) {
+					if (len(res_go_filterImpl2)) == (0) {
+						res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_i32)))
+					}
+					res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
 				}
-				res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2.IntVal)
+			}
+		} else {
+			if arr_go_filterImpl2_i64, arr_go_filterImpl2_ok64 := gopurs_runtime.BorrowInt64Slice(arr_val_filterImpl2); arr_go_filterImpl2_ok64 {
+				for _, v_filterImpl2 := range arr_go_filterImpl2_i64 {
+					if arrayIntrinsic_arg_2(v_filterImpl2) {
+						if (len(res_go_filterImpl2)) == (0) {
+							res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_i64)))
+						}
+						res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
+					}
+				}
+			} else {
+				arr_go_filterImpl2_box := gopurs_runtime.ArrayValues(arr_val_filterImpl2)
+				_ = arr_go_filterImpl2_box
+				for _, v_filterImpl2_box := range arr_go_filterImpl2_box {
+					v_filterImpl2 := v_filterImpl2_box.IntVal
+					if arrayIntrinsic_arg_2(v_filterImpl2) {
+						if (len(res_go_filterImpl2)) == (0) {
+							res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_box)))
+						}
+						res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
+					}
+				}
 			}
 		}
 		return res_go_filterImpl2
@@ -284,15 +308,39 @@ func Call_Main___gopurs_cold_range_2(seed_c int64, start_c int64, end_c int64) i
 	scalarFold_arg_4 := gopurs_runtime.IntArray(func() []int64 {
 		arr_val_filterImpl2 := arrayIntrinsic_arg_3
 		_ = arr_val_filterImpl2
-		arr_go_filterImpl2 := gopurs_runtime.ArrayValues(arr_val_filterImpl2)
-		_ = arr_go_filterImpl2
 		res_go_filterImpl2 := make([]int64, 0)
-		for _, v_filterImpl2 := range arr_go_filterImpl2 {
-			if arrayIntrinsic_arg_2(v_filterImpl2.IntVal) {
-				if (len(res_go_filterImpl2)) == (0) {
-					res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2)))
+		if arr_go_filterImpl2_i32, arr_go_filterImpl2_ok32 := gopurs_runtime.BorrowInt32Slice(arr_val_filterImpl2); arr_go_filterImpl2_ok32 {
+			for _, v_filterImpl2_i32 := range arr_go_filterImpl2_i32 {
+				v_filterImpl2 := int64(v_filterImpl2_i32)
+				if arrayIntrinsic_arg_2(v_filterImpl2) {
+					if (len(res_go_filterImpl2)) == (0) {
+						res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_i32)))
+					}
+					res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
 				}
-				res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2.IntVal)
+			}
+		} else {
+			if arr_go_filterImpl2_i64, arr_go_filterImpl2_ok64 := gopurs_runtime.BorrowInt64Slice(arr_val_filterImpl2); arr_go_filterImpl2_ok64 {
+				for _, v_filterImpl2 := range arr_go_filterImpl2_i64 {
+					if arrayIntrinsic_arg_2(v_filterImpl2) {
+						if (len(res_go_filterImpl2)) == (0) {
+							res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_i64)))
+						}
+						res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
+					}
+				}
+			} else {
+				arr_go_filterImpl2_box := gopurs_runtime.ArrayValues(arr_val_filterImpl2)
+				_ = arr_go_filterImpl2_box
+				for _, v_filterImpl2_box := range arr_go_filterImpl2_box {
+					v_filterImpl2 := v_filterImpl2_box.IntVal
+					if arrayIntrinsic_arg_2(v_filterImpl2) {
+						if (len(res_go_filterImpl2)) == (0) {
+							res_go_filterImpl2 = make([]int64, 0, min(256, len(arr_go_filterImpl2_box)))
+						}
+						res_go_filterImpl2 = append(res_go_filterImpl2, v_filterImpl2)
+					}
+				}
 			}
 		}
 		return res_go_filterImpl2

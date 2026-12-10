@@ -95,7 +95,7 @@ func Get_Main_main() gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_5, "a"), "value").IntVal, int64(2)))
 		})).IntVal) == (int64(16)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_7

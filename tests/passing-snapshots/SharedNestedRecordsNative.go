@@ -170,26 +170,16 @@ end_branch_1:
 	}
 end_branch_2:
 	var __t6 int64
-	{
-		var __t_tag_3 gopurs_runtime.Value = packet_0.P_payload
-		_ = __t_tag_3
-		if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 834710033 {
+	var __t_sw_6_0 gopurs_runtime.Value = packet_0.P_payload
+	if __t_sw_6_0.Type == 9 {
+		switch __t_sw_6_0.IntVal {
+		case 834710033:
 			__t6 = int64(0)
 			goto end_branch_6
-		}
-	}
-	{
-		var __t_tag_4 gopurs_runtime.Value = packet_0.P_payload
-		_ = __t_tag_4
-		if __t_tag_4.Type == 9 && __t_tag_4.IntVal == 1603531984 {
+		case 1603531984:
 			__t6 = (*Constructor_Main_Payload[gopurs_runtime.Value])(packet_0.P_payload.UnsafePtr).V0.IntVal
 			goto end_branch_6
-		}
-	}
-	{
-		var __t_tag_5 gopurs_runtime.Value = packet_0.P_payload
-		_ = __t_tag_5
-		if __t_tag_5.Type == 9 && __t_tag_5.IntVal == 2502599306 {
+		case 2502599306:
 			__t6 = (*Constructor_Main_Tagged[gopurs_runtime.Value])(packet_0.P_payload.UnsafePtr).V1.IntVal
 			goto end_branch_6
 		}
@@ -198,7 +188,7 @@ end_branch_2:
 		__t6 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 	}
 end_branch_6:
-	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(packet_0.P_left.P_column, packet_0.P_left.P_line), packet_0.P_right.P_score), __t0), __t1), __t2), __t6)
+	return int64(((((((int32(packet_0.P_left.P_column)) + (int32(packet_0.P_left.P_line))) + (int32(packet_0.P_right.P_score))) + (int32(__t0))) + (int32(__t1))) + (int32(__t2))) + (int32(__t6)))
 }
 
 func Call_Main_makePacket(seed_0 int64) GRec_Main_1268297902 {
@@ -222,7 +212,7 @@ func Call_Main_makePacket(seed_0 int64) GRec_Main_1268297902 {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(seed_0, int64(2)))}))}
 		}
 	end_branch_0:

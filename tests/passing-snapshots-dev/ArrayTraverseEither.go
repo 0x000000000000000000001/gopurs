@@ -375,7 +375,7 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 			if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(observed_3_2, int64(2)))), true}
 	} }
 	_ = traverseEither_arg_4

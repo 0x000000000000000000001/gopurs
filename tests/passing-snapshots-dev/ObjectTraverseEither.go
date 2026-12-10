@@ -208,7 +208,7 @@ func Call_Main_run(calls_0 gopurs_runtime.Value) gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(observed_3_2, int64(2)))}))}
 		}
 	})

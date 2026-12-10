@@ -247,7 +247,7 @@ func Call_Main_runC(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
@@ -293,7 +293,7 @@ func Call_Main_runB(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
@@ -339,7 +339,7 @@ func Call_Main_runA(n_0 int64) int64 {
 			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 				return int64(int32((guardedLeft) * (guardedRight)))
 			}
-			return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+			return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 		}(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)

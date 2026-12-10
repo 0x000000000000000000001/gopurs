@@ -30,6 +30,9 @@ func Get_Main_Z() gopurs_runtime.Value {
 }
 
 func Call_Main_eqX___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 1409933510 {
 			return (y_1.Type == 9 && y_1.IntVal == 1409933510) && (((*Constructor_Main_X)(x_0.UnsafePtr).V0) == ((*Constructor_Main_X)(y_1.UnsafePtr).V0))

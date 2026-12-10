@@ -41,7 +41,7 @@ test("source edits, ABI layouts, specialization retraction and renames equal fre
   const fixtureDirectory = join(root, "tests/host", preparationCorpus ? "PreparationTransitions" : "CacheTransitions");
   mkdirSync(join(workspace, "harness"));
   for (const rel of [
-    "tests/driver-source-cache.test.mjs",
+    "tests/cache/driver-source-cache.test.mjs",
     "harness/cache-source-variants.mjs",
     "harness/preparation-source-variants.mjs",
     "harness/preparation-transition-oracles.mjs",

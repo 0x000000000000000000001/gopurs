@@ -197,14 +197,14 @@ func Get_Main_main() gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(n_0.IntVal, int64(2)))
 		}), func(n_0 int64) int64 {
 			return func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(n_0, int64(2))
 		})), gopurs_runtime.IntArray([]int64{int64(-2147483648), int64(0), int64(2147483647)}), gopurs_runtime.Array2(gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil))}, gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((&Constructor_Data_List_Types_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(3)), (&Constructor_Data_List_Types_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(5)), (*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil)})}))}), gopurs_runtime.FloatArray([]float64{1.25, -2.5}), gopurs_runtime.StringArray([]string{"", "λ😀"})}))
 		refRd_st_2 := gopurs_runtime.AsEffectRef(inputsRef_1_0)
@@ -421,11 +421,12 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys3 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Call_Main_describe(v_0 *Constructor_Main_Item) string {
+func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_Main_Item) {
 	if v_0 == nil {
-		return "empty"
+		__wsb.WriteString("empty")
+		return
 	} else {
-		return gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		__wsb.WriteString(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -433,7 +434,9 @@ func Call_Main_describe(v_0 *Constructor_Main_Item) string {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "label")
-		}((v_0).V0).StrVal(), ":", gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(Get_Main_columnIsSymbol(), Call_Data_Show_showRecordFieldsConsNil(Get_Main_lineIsSymbol(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))})))), func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		}((v_0).V0).StrVal())
+		__wsb.WriteByte(byte(58))
+		__wsb.WriteString(gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(Get_Main_columnIsSymbol(), Call_Data_Show_showRecordFieldsConsNil(Get_Main_lineIsSymbol(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))})))), func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -441,7 +444,9 @@ func Call_Main_describe(v_0 *Constructor_Main_Item) string {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "position")
-		}((v_0).V0)).StrVal(), ":"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+		}((v_0).V0)).StrVal())
+		__wsb.WriteByte(byte(58))
+		__wsb.WriteString(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_Show_showArray(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 			if _rec.Type == gopurs_runtime.TypeRecord3 && _rec.UnsafePtr != nil {
 				_d := (*gopurs_runtime.RecordData3)(_rec.UnsafePtr)
 				if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
@@ -449,8 +454,17 @@ func Call_Main_describe(v_0 *Constructor_Main_Item) string {
 				}
 			}
 			return gopurs_runtime.RecordGet(_rec, "values")
-		}((v_0).V0)).StrVal(), ":", gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_List_Types_showList(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((v_0).V1)}).StrVal())
+		}((v_0).V0)).StrVal())
+		__wsb.WriteByte(byte(58))
+		__wsb.WriteString(gopurs_runtime.Apply(gopurs_runtime.RecordGet(Call_Data_List_Types_showList(gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), "show"), gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer((v_0).V1)}).StrVal())
+		return
 	}
+}
+
+func Call_Main_describe(v_0 *Constructor_Main_Item) string {
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_describe(&__wsb, v_0)
+	return __wsb.Finish()
 }
 
 func Call_Main_applyAppend(append_0 gopurs_runtime.Value, values_1 []gopurs_runtime.Value, value_2 gopurs_runtime.Value) []gopurs_runtime.Value {

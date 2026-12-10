@@ -239,20 +239,15 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 			var __t_and_79 bool = false
 			if y_1.Type == 9 && y_1.IntVal == 3711209382 {
 				var __t78 bool
-				{
-					var __t_tag_12 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_12
-					if __t_tag_12.Type == 9 && __t_tag_12.IntVal == 2887704423 {
+				var __t_sw_78_0 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
+				if __t_sw_78_0.Type == 9 {
+					switch __t_sw_78_0.IntVal {
+					case 2887704423:
 						var __t_tag_13 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_13
 						__t78 = (__t_tag_13.Type == 9 && __t_tag_13.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0))
 						goto end_branch_78
-					}
-				}
-				{
-					var __t_tag_14 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_14
-					if __t_tag_14.Type == 9 && __t_tag_14.IntVal == 2101242581 {
+					case 2101242581:
 						var __t_tag_15 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_15
 						var __t_and_17 bool = false
@@ -263,12 +258,7 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t78 = __t_and_17
 						goto end_branch_78
-					}
-				}
-				{
-					var __t_tag_18 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_18
-					if __t_tag_18.Type == 9 && __t_tag_18.IntVal == 1044667600 {
+					case 1044667600:
 						var __t_tag_19 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_19
 						var __t_and_37 bool = false
@@ -276,20 +266,15 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_36 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t35 bool
-								{
-									var __t_tag_23 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_23
-									if __t_tag_23.Type == 9 && __t_tag_23.IntVal == 2887704423 {
+								var __t_sw_35_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_35_0.Type == 9 {
+									switch __t_sw_35_0.IntVal {
+									case 2887704423:
 										var __t_tag_24 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_24
 										__t35 = (__t_tag_24.Type == 9 && __t_tag_24.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_35
-									}
-								}
-								{
-									var __t_tag_25 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_25
-									if __t_tag_25.Type == 9 && __t_tag_25.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_26 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_26
 										var __t_and_28 bool = false
@@ -300,32 +285,17 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t35 = __t_and_28
 										goto end_branch_35
-									}
-								}
-								{
-									var __t_tag_29 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_29
-									if __t_tag_29.Type == 9 && __t_tag_29.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_30 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_30
 										__t35 = (__t_tag_30.Type == 9 && __t_tag_30.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_35
-									}
-								}
-								{
-									var __t_tag_31 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_31
-									if __t_tag_31.Type == 9 && __t_tag_31.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_32 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_32
 										__t35 = (__t_tag_32.Type == 9 && __t_tag_32.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_35
-									}
-								}
-								{
-									var __t_tag_33 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_33
-									if __t_tag_33.Type == 9 && __t_tag_33.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_34 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_34
 										__t35 = (__t_tag_34.Type == 9 && __t_tag_34.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -350,12 +320,7 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t78 = __t_and_37
 						goto end_branch_78
-					}
-				}
-				{
-					var __t_tag_38 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_38
-					if __t_tag_38.Type == 9 && __t_tag_38.IntVal == 1896025177 {
+					case 1896025177:
 						var __t_tag_39 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_39
 						var __t_and_57 bool = false
@@ -363,20 +328,15 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_56 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t55 bool
-								{
-									var __t_tag_43 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_43
-									if __t_tag_43.Type == 9 && __t_tag_43.IntVal == 2887704423 {
+								var __t_sw_55_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_55_0.Type == 9 {
+									switch __t_sw_55_0.IntVal {
+									case 2887704423:
 										var __t_tag_44 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_44
 										__t55 = (__t_tag_44.Type == 9 && __t_tag_44.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_55
-									}
-								}
-								{
-									var __t_tag_45 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_45
-									if __t_tag_45.Type == 9 && __t_tag_45.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_46 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_46
 										var __t_and_48 bool = false
@@ -387,32 +347,17 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t55 = __t_and_48
 										goto end_branch_55
-									}
-								}
-								{
-									var __t_tag_49 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_49
-									if __t_tag_49.Type == 9 && __t_tag_49.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_50 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_50
 										__t55 = (__t_tag_50.Type == 9 && __t_tag_50.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_55
-									}
-								}
-								{
-									var __t_tag_51 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_51
-									if __t_tag_51.Type == 9 && __t_tag_51.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_52 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_52
 										__t55 = (__t_tag_52.Type == 9 && __t_tag_52.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_55
-									}
-								}
-								{
-									var __t_tag_53 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_53
-									if __t_tag_53.Type == 9 && __t_tag_53.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_54 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_54
 										__t55 = (__t_tag_54.Type == 9 && __t_tag_54.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -437,12 +382,7 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t78 = __t_and_57
 						goto end_branch_78
-					}
-				}
-				{
-					var __t_tag_58 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_58
-					if __t_tag_58.Type == 9 && __t_tag_58.IntVal == 2718035288 {
+					case 2718035288:
 						var __t_tag_59 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_59
 						var __t_and_77 bool = false
@@ -450,20 +390,15 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_76 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t75 bool
-								{
-									var __t_tag_63 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_63
-									if __t_tag_63.Type == 9 && __t_tag_63.IntVal == 2887704423 {
+								var __t_sw_75_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_75_0.Type == 9 {
+									switch __t_sw_75_0.IntVal {
+									case 2887704423:
 										var __t_tag_64 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_64
 										__t75 = (__t_tag_64.Type == 9 && __t_tag_64.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_75
-									}
-								}
-								{
-									var __t_tag_65 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_65
-									if __t_tag_65.Type == 9 && __t_tag_65.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_66 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_66
 										var __t_and_68 bool = false
@@ -474,32 +409,17 @@ func Call_Main_eqEither1___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t75 = __t_and_68
 										goto end_branch_75
-									}
-								}
-								{
-									var __t_tag_69 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_69
-									if __t_tag_69.Type == 9 && __t_tag_69.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_70 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_70
 										__t75 = (__t_tag_70.Type == 9 && __t_tag_70.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_75
-									}
-								}
-								{
-									var __t_tag_71 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_71
-									if __t_tag_71.Type == 9 && __t_tag_71.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_72 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_72
 										__t75 = (__t_tag_72.Type == 9 && __t_tag_72.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_75
-									}
-								}
-								{
-									var __t_tag_73 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_73
-									if __t_tag_73.Type == 9 && __t_tag_73.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_74 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_74
 										__t75 = (__t_tag_74.Type == 9 && __t_tag_74.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -628,20 +548,15 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 			var __t_and_70 bool = false
 			if y_1.Type == 9 && y_1.IntVal == 3711209382 {
 				var __t69 bool
-				{
-					var __t_tag_3 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_3
-					if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 2887704423 {
+				var __t_sw_69_0 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
+				if __t_sw_69_0.Type == 9 {
+					switch __t_sw_69_0.IntVal {
+					case 2887704423:
 						var __t_tag_4 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_4
 						__t69 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0))
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_5 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_5
-					if __t_tag_5.Type == 9 && __t_tag_5.IntVal == 2101242581 {
+					case 2101242581:
 						var __t_tag_6 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_6
 						var __t_and_8 bool = false
@@ -652,12 +567,7 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_8
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_9 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_9
-					if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1044667600 {
+					case 1044667600:
 						var __t_tag_10 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_10
 						var __t_and_28 bool = false
@@ -665,20 +575,15 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_27 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t26 bool
-								{
-									var __t_tag_14 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_14
-									if __t_tag_14.Type == 9 && __t_tag_14.IntVal == 2887704423 {
+								var __t_sw_26_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_26_0.Type == 9 {
+									switch __t_sw_26_0.IntVal {
+									case 2887704423:
 										var __t_tag_15 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_15
 										__t26 = (__t_tag_15.Type == 9 && __t_tag_15.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_16 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_16
-									if __t_tag_16.Type == 9 && __t_tag_16.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_17 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_17
 										var __t_and_19 bool = false
@@ -689,32 +594,17 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t26 = __t_and_19
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_20 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_20
-									if __t_tag_20.Type == 9 && __t_tag_20.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_21 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_21
 										__t26 = (__t_tag_21.Type == 9 && __t_tag_21.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_22 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_22
-									if __t_tag_22.Type == 9 && __t_tag_22.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_23 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_23
 										__t26 = (__t_tag_23.Type == 9 && __t_tag_23.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_24 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_24
-									if __t_tag_24.Type == 9 && __t_tag_24.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_25 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_25
 										__t26 = (__t_tag_25.Type == 9 && __t_tag_25.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -739,12 +629,7 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_28
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_29 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_29
-					if __t_tag_29.Type == 9 && __t_tag_29.IntVal == 1896025177 {
+					case 1896025177:
 						var __t_tag_30 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_30
 						var __t_and_48 bool = false
@@ -752,20 +637,15 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_47 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t46 bool
-								{
-									var __t_tag_34 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_34
-									if __t_tag_34.Type == 9 && __t_tag_34.IntVal == 2887704423 {
+								var __t_sw_46_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_46_0.Type == 9 {
+									switch __t_sw_46_0.IntVal {
+									case 2887704423:
 										var __t_tag_35 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_35
 										__t46 = (__t_tag_35.Type == 9 && __t_tag_35.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_36 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_36
-									if __t_tag_36.Type == 9 && __t_tag_36.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_37 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_37
 										var __t_and_39 bool = false
@@ -776,32 +656,17 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t46 = __t_and_39
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_40 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_40
-									if __t_tag_40.Type == 9 && __t_tag_40.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_41 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_41
 										__t46 = (__t_tag_41.Type == 9 && __t_tag_41.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_42 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_42
-									if __t_tag_42.Type == 9 && __t_tag_42.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_43 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_43
 										__t46 = (__t_tag_43.Type == 9 && __t_tag_43.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_44 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_44
-									if __t_tag_44.Type == 9 && __t_tag_44.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_45 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_45
 										__t46 = (__t_tag_45.Type == 9 && __t_tag_45.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -826,12 +691,7 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_48
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_49 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_49
-					if __t_tag_49.Type == 9 && __t_tag_49.IntVal == 2718035288 {
+					case 2718035288:
 						var __t_tag_50 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_50
 						var __t_and_68 bool = false
@@ -839,20 +699,15 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_67 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t66 bool
-								{
-									var __t_tag_54 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_54
-									if __t_tag_54.Type == 9 && __t_tag_54.IntVal == 2887704423 {
+								var __t_sw_66_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_66_0.Type == 9 {
+									switch __t_sw_66_0.IntVal {
+									case 2887704423:
 										var __t_tag_55 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_55
 										__t66 = (__t_tag_55.Type == 9 && __t_tag_55.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_56 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_56
-									if __t_tag_56.Type == 9 && __t_tag_56.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_57 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_57
 										var __t_and_59 bool = false
@@ -863,32 +718,17 @@ func Call_Main_eqEither2___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t66 = __t_and_59
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_60 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_60
-									if __t_tag_60.Type == 9 && __t_tag_60.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_61 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_61
 										__t66 = (__t_tag_61.Type == 9 && __t_tag_61.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_62 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_62
-									if __t_tag_62.Type == 9 && __t_tag_62.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_63 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_63
 										__t66 = (__t_tag_63.Type == 9 && __t_tag_63.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_64 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_64
-									if __t_tag_64.Type == 9 && __t_tag_64.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_65 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_65
 										__t66 = (__t_tag_65.Type == 9 && __t_tag_65.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -969,20 +809,15 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 			var __t_and_70 bool = false
 			if y_1.Type == 9 && y_1.IntVal == 3711209382 {
 				var __t69 bool
-				{
-					var __t_tag_3 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_3
-					if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 2887704423 {
+				var __t_sw_69_0 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
+				if __t_sw_69_0.Type == 9 {
+					switch __t_sw_69_0.IntVal {
+					case 2887704423:
 						var __t_tag_4 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_4
 						__t69 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0))
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_5 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_5
-					if __t_tag_5.Type == 9 && __t_tag_5.IntVal == 2101242581 {
+					case 2101242581:
 						var __t_tag_6 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_6
 						var __t_and_8 bool = false
@@ -993,12 +828,7 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_8
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_9 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_9
-					if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1044667600 {
+					case 1044667600:
 						var __t_tag_10 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_10
 						var __t_and_28 bool = false
@@ -1006,20 +836,15 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_27 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t26 bool
-								{
-									var __t_tag_14 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_14
-									if __t_tag_14.Type == 9 && __t_tag_14.IntVal == 2887704423 {
+								var __t_sw_26_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_26_0.Type == 9 {
+									switch __t_sw_26_0.IntVal {
+									case 2887704423:
 										var __t_tag_15 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_15
 										__t26 = (__t_tag_15.Type == 9 && __t_tag_15.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_16 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_16
-									if __t_tag_16.Type == 9 && __t_tag_16.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_17 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_17
 										var __t_and_19 bool = false
@@ -1030,32 +855,17 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t26 = __t_and_19
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_20 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_20
-									if __t_tag_20.Type == 9 && __t_tag_20.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_21 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_21
 										__t26 = (__t_tag_21.Type == 9 && __t_tag_21.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_22 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_22
-									if __t_tag_22.Type == 9 && __t_tag_22.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_23 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_23
 										__t26 = (__t_tag_23.Type == 9 && __t_tag_23.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_24 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_24
-									if __t_tag_24.Type == 9 && __t_tag_24.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_25 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_25
 										__t26 = (__t_tag_25.Type == 9 && __t_tag_25.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1080,12 +890,7 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_28
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_29 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_29
-					if __t_tag_29.Type == 9 && __t_tag_29.IntVal == 1896025177 {
+					case 1896025177:
 						var __t_tag_30 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_30
 						var __t_and_48 bool = false
@@ -1093,20 +898,15 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_47 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t46 bool
-								{
-									var __t_tag_34 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_34
-									if __t_tag_34.Type == 9 && __t_tag_34.IntVal == 2887704423 {
+								var __t_sw_46_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_46_0.Type == 9 {
+									switch __t_sw_46_0.IntVal {
+									case 2887704423:
 										var __t_tag_35 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_35
 										__t46 = (__t_tag_35.Type == 9 && __t_tag_35.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_36 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_36
-									if __t_tag_36.Type == 9 && __t_tag_36.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_37 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_37
 										var __t_and_39 bool = false
@@ -1117,32 +917,17 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t46 = __t_and_39
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_40 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_40
-									if __t_tag_40.Type == 9 && __t_tag_40.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_41 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_41
 										__t46 = (__t_tag_41.Type == 9 && __t_tag_41.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_42 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_42
-									if __t_tag_42.Type == 9 && __t_tag_42.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_43 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_43
 										__t46 = (__t_tag_43.Type == 9 && __t_tag_43.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_44 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_44
-									if __t_tag_44.Type == 9 && __t_tag_44.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_45 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_45
 										__t46 = (__t_tag_45.Type == 9 && __t_tag_45.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1167,12 +952,7 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_48
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_49 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_49
-					if __t_tag_49.Type == 9 && __t_tag_49.IntVal == 2718035288 {
+					case 2718035288:
 						var __t_tag_50 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_50
 						var __t_and_68 bool = false
@@ -1180,20 +960,15 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_67 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t66 bool
-								{
-									var __t_tag_54 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_54
-									if __t_tag_54.Type == 9 && __t_tag_54.IntVal == 2887704423 {
+								var __t_sw_66_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_66_0.Type == 9 {
+									switch __t_sw_66_0.IntVal {
+									case 2887704423:
 										var __t_tag_55 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_55
 										__t66 = (__t_tag_55.Type == 9 && __t_tag_55.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_56 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_56
-									if __t_tag_56.Type == 9 && __t_tag_56.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_57 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_57
 										var __t_and_59 bool = false
@@ -1204,32 +979,17 @@ func Call_Main_eqEither3___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t66 = __t_and_59
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_60 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_60
-									if __t_tag_60.Type == 9 && __t_tag_60.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_61 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_61
 										__t66 = (__t_tag_61.Type == 9 && __t_tag_61.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_62 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_62
-									if __t_tag_62.Type == 9 && __t_tag_62.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_63 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_63
 										__t66 = (__t_tag_63.Type == 9 && __t_tag_63.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_64 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_64
-									if __t_tag_64.Type == 9 && __t_tag_64.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_65 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_65
 										__t66 = (__t_tag_65.Type == 9 && __t_tag_65.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1331,20 +1091,15 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 			var __t_and_70 bool = false
 			if y_1.Type == 9 && y_1.IntVal == 3711209382 {
 				var __t69 bool
-				{
-					var __t_tag_3 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_3
-					if __t_tag_3.Type == 9 && __t_tag_3.IntVal == 2887704423 {
+				var __t_sw_69_0 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
+				if __t_sw_69_0.Type == 9 {
+					switch __t_sw_69_0.IntVal {
+					case 2887704423:
 						var __t_tag_4 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_4
 						__t69 = (__t_tag_4.Type == 9 && __t_tag_4.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0))
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_5 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_5
-					if __t_tag_5.Type == 9 && __t_tag_5.IntVal == 2101242581 {
+					case 2101242581:
 						var __t_tag_6 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_6
 						var __t_and_8 bool = false
@@ -1355,12 +1110,7 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_8
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_9 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_9
-					if __t_tag_9.Type == 9 && __t_tag_9.IntVal == 1044667600 {
+					case 1044667600:
 						var __t_tag_10 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_10
 						var __t_and_28 bool = false
@@ -1368,20 +1118,15 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_27 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t26 bool
-								{
-									var __t_tag_14 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_14
-									if __t_tag_14.Type == 9 && __t_tag_14.IntVal == 2887704423 {
+								var __t_sw_26_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_26_0.Type == 9 {
+									switch __t_sw_26_0.IntVal {
+									case 2887704423:
 										var __t_tag_15 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_15
 										__t26 = (__t_tag_15.Type == 9 && __t_tag_15.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_16 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_16
-									if __t_tag_16.Type == 9 && __t_tag_16.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_17 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_17
 										var __t_and_19 bool = false
@@ -1392,32 +1137,17 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t26 = __t_and_19
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_20 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_20
-									if __t_tag_20.Type == 9 && __t_tag_20.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_21 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_21
 										__t26 = (__t_tag_21.Type == 9 && __t_tag_21.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_22 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_22
-									if __t_tag_22.Type == 9 && __t_tag_22.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_23 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_23
 										__t26 = (__t_tag_23.Type == 9 && __t_tag_23.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_26
-									}
-								}
-								{
-									var __t_tag_24 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_24
-									if __t_tag_24.Type == 9 && __t_tag_24.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_25 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_25
 										__t26 = (__t_tag_25.Type == 9 && __t_tag_25.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1442,12 +1172,7 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_28
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_29 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_29
-					if __t_tag_29.Type == 9 && __t_tag_29.IntVal == 1896025177 {
+					case 1896025177:
 						var __t_tag_30 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_30
 						var __t_and_48 bool = false
@@ -1455,20 +1180,15 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_47 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t46 bool
-								{
-									var __t_tag_34 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_34
-									if __t_tag_34.Type == 9 && __t_tag_34.IntVal == 2887704423 {
+								var __t_sw_46_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_46_0.Type == 9 {
+									switch __t_sw_46_0.IntVal {
+									case 2887704423:
 										var __t_tag_35 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_35
 										__t46 = (__t_tag_35.Type == 9 && __t_tag_35.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_36 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_36
-									if __t_tag_36.Type == 9 && __t_tag_36.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_37 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_37
 										var __t_and_39 bool = false
@@ -1479,32 +1199,17 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t46 = __t_and_39
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_40 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_40
-									if __t_tag_40.Type == 9 && __t_tag_40.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_41 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_41
 										__t46 = (__t_tag_41.Type == 9 && __t_tag_41.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_42 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_42
-									if __t_tag_42.Type == 9 && __t_tag_42.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_43 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_43
 										__t46 = (__t_tag_43.Type == 9 && __t_tag_43.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_46
-									}
-								}
-								{
-									var __t_tag_44 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_44
-									if __t_tag_44.Type == 9 && __t_tag_44.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_45 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_45
 										__t46 = (__t_tag_45.Type == 9 && __t_tag_45.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1529,12 +1234,7 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 						}
 						__t69 = __t_and_48
 						goto end_branch_69
-					}
-				}
-				{
-					var __t_tag_49 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0
-					_ = __t_tag_49
-					if __t_tag_49.Type == 9 && __t_tag_49.IntVal == 2718035288 {
+					case 2718035288:
 						var __t_tag_50 r.Value = (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0
 						_ = __t_tag_50
 						var __t_and_68 bool = false
@@ -1542,20 +1242,15 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 							var __t_and_67 bool = false
 							if ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V0) {
 								var __t66 bool
-								{
-									var __t_tag_54 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_54
-									if __t_tag_54.Type == 9 && __t_tag_54.IntVal == 2887704423 {
+								var __t_sw_66_0 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
+								if __t_sw_66_0.Type == 9 {
+									switch __t_sw_66_0.IntVal {
+									case 2887704423:
 										var __t_tag_55 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_55
 										__t66 = (__t_tag_55.Type == 9 && __t_tag_55.IntVal == 2887704423) && (((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_56 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_56
-									if __t_tag_56.Type == 9 && __t_tag_56.IntVal == 2101242581 {
+									case 2101242581:
 										var __t_tag_57 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_57
 										var __t_and_59 bool = false
@@ -1566,32 +1261,17 @@ func Call_Main_eqEither4___eq(x_0 r.Value, y_1 r.Value) bool {
 										}
 										__t66 = __t_and_59
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_60 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_60
-									if __t_tag_60.Type == 9 && __t_tag_60.IntVal == 1044667600 {
+									case 1044667600:
 										var __t_tag_61 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_61
 										__t66 = (__t_tag_61.Type == 9 && __t_tag_61.IntVal == 1044667600) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtIndex)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_62 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_62
-									if __t_tag_62.Type == 9 && __t_tag_62.IntVal == 1896025177 {
+									case 1896025177:
 										var __t_tag_63 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_63
 										__t66 = (__t_tag_63.Type == 9 && __t_tag_63.IntVal == 1896025177) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_AtKey)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
 										goto end_branch_66
-									}
-								}
-								{
-									var __t_tag_64 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1
-									_ = __t_tag_64
-									if __t_tag_64.Type == 9 && __t_tag_64.IntVal == 2718035288 {
+									case 2718035288:
 										var __t_tag_65 r.Value = (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1
 										_ = __t_tag_65
 										__t66 = (__t_tag_65.Type == 9 && __t_tag_65.IntVal == 2718035288) && ((((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0) == ((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V0)) && ((r.Apply2(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Argonaut_Decode_Error_eqJsonDecodeError()).V0, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(x_0.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1, (*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Argonaut_Decode_Error_Named)((*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(y_1.UnsafePtr).V0.UnsafePtr).V1.UnsafePtr).V1).IntVal) != (0)))
@@ -1706,16 +1386,9 @@ func Call_Main_tailResult(v_0 r.Value) struct {
 	V1 GRec_Main_161955699
 	V2 bool
 } {
-	var __t0 struct {
-		V0 r.Value
-		V1 struct {
-			P_tail int64
-		}
-		V2 bool
-	}
 	{
 		if (Call_Main_observe(int64(100))) == (int64(100)) {
-			__t0 = struct {
+			return struct {
 				V0 r.Value
 				V1 GRec_Main_161955699
 				V2 bool
@@ -1737,11 +1410,10 @@ func Call_Main_tailResult(v_0 r.Value) struct {
 				clone.P_tail = r.RecordGet(orig, "tail").IntVal
 				return clone
 			}(), true}
-			goto end_branch_0
 		}
 	}
 	{
-		__t0 = struct {
+		return struct {
 			V0 r.Value
 			V1 GRec_Main_161955699
 			V2 bool
@@ -1749,8 +1421,6 @@ func Call_Main_tailResult(v_0 r.Value) struct {
 			P_tail int64
 		}{}, false}
 	}
-end_branch_0:
-	return __t0
 }
 
 var cache___gopurs_record_keys_Main_0 *r.RecordKeys2 = r.InternRecordKeys2("head", "tail")

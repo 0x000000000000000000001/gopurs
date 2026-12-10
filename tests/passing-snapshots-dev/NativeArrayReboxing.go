@@ -118,8 +118,10 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) string {
-	return gopurs_runtime.ConcatString(gopurs_runtime.ConcatString4((v_0).V1, ":", func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) {
+	__wsb.WriteString((v_0).V1)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteString(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -127,7 +129,9 @@ func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) str
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "label")
-	}((v_0).V0).StrVal(), ":"), Data_Show_ShowIntImpl(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}((v_0).V0).StrVal())
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteInt(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _, _v := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -135,5 +139,12 @@ func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) str
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "line")
-	}((v_0).V0).IntVal))
+	}((v_0).V0).IntVal)
+	return
+}
+
+func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) string {
+	var __wsb gopurs_runtime.StringBuilder
+	Write_Main_describe(&__wsb, v_0)
+	return __wsb.Finish()
 }

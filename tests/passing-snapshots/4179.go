@@ -30,6 +30,9 @@ func Get_Main_identity2() gopurs_runtime.Value {
 }
 
 func Call_Main_eqMaybe___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 930809136 && x_0.UnsafePtr == nil {
 			return (y_1.Type == 9 && y_1.IntVal == 930809136 && y_1.UnsafePtr == nil)

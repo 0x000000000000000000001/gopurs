@@ -63,7 +63,7 @@ func Call_Main_collatz(n_0 int64) int64 {
 				if (uint64((guardedRight) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(int64(3), m_5_7.IntVal), int64(1))
 		}
 	end_branch_9:

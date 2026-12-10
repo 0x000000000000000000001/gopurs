@@ -119,35 +119,23 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_D
 				return total_2
 			} else {
 				var __t4 int64
-				{
-					var __t_tag_1 uint32 = ((v_3).V0).V1
-					_ = __t_tag_1
-					if uint32(__t_tag_1) == 1170353925 {
-						__t4 = int64(-1)
-						goto end_branch_4
-					}
-				}
-				{
-					var __t_tag_2 uint32 = ((v_3).V0).V1
-					_ = __t_tag_2
-					if uint32(__t_tag_2) == 1220419870 {
-						__t4 = int64(1)
-						goto end_branch_4
-					}
-				}
-				{
-					var __t_tag_3 uint32 = ((v_3).V0).V1
-					_ = __t_tag_3
-					if uint32(__t_tag_3) == 736340654 {
-						__t4 = int64(0)
-						goto end_branch_4
-					}
+				var __t_sw_4_0 uint32 = ((v_3).V0).V1
+				switch uint32(__t_sw_4_0) {
+				case 1170353925:
+					__t4 = int64(-1)
+					goto end_branch_4
+				case 1220419870:
+					__t4 = int64(1)
+					goto end_branch_4
+				case 736340654:
+					__t4 = int64(0)
+					goto end_branch_4
 				}
 				{
 					__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 				}
 			end_branch_4:
-				total_2_loop = gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(total_2, ((v_3).V0).V0.P_offset), ((v_3).V0).V0.P_row), __t4)
+				total_2_loop = int64((((int32(total_2)) + (int32(((v_3).V0).V0.P_offset))) + (int32(((v_3).V0).V0.P_row))) + (int32(__t4)))
 				v_3_loop = (v_3).V1
 				continue go__go_1_0_0
 			}
@@ -156,10 +144,6 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[*Constructor_D
 }
 
 func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[GRec_Main_1705206073, uint32]] {
-	var __loop_res_4 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
-		P_offset int64
-		P_row    int64
-	}, uint32]]
 	{
 		var n_3_loop int64 = size_0
 		_ = n_3_loop
@@ -177,12 +161,28 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 		}, uint32]
 		var __slab_idx_0 int
 		__slab_cap_0 := 1
+		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
+			if __scN := uint64(__scHi - __scLo); __scN > 1 {
+				if __scN > 65536 {
+					__scN = 65536
+				}
+				__slab_cap_0 = int(__scN)
+			}
+		}
 		var __slab_1 []Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
 			P_offset int64
 			P_row    int64
 		}, uint32]]
 		var __slab_idx_1 int
 		__slab_cap_1 := 1
+		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
+			if __scN := uint64(__scHi - __scLo); __scN > 1 {
+				if __scN > 65536 {
+					__scN = 65536
+				}
+				__slab_cap_1 = int(__scN)
+			}
+		}
 	go__go_2_0_1:
 		for {
 			if false {
@@ -195,14 +195,9 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 				P_row    int64
 			}, uint32]] = rest_4_loop
 			_ = rest_4
-			var __t3 *Constructor_Data_List_Types_Cons[*Constructor_Data_Tuple_Tuple[struct {
-				P_offset int64
-				P_row    int64
-			}, uint32]]
 			{
 				if (n_3) <= (int64(0)) {
-					__t3 = rest_4
-					goto end_branch_3
+					return rest_4
 				}
 			}
 			{
@@ -290,14 +285,8 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 				rest_4_loop = __slab_ptr_1
 				continue go__go_2_0_1
 			}
-		end_branch_3:
-			__loop_res_4 = __t3
-			goto __loop_done_4
 		}
 	}
-__loop_done_4:
-	;
-	return __loop_res_4
 }
 
 func Call_Main_run(count_0 int64, size_1 int64) int64 {

@@ -213,10 +213,13 @@ test("cached FFI arguments preserve repeated effects, captures, structured value
           `${profile}: direct polymorphic interface arguments emitted`,
         );
         const callers = Object.fromEntries(
-          ["literalInt", "literalText", "changing", "changingWithContinuation", "nested"].map((name) => [
-            name,
-            emittedFunction(source, `Get_Main_${name}`) + emittedFunction(source, `Call_Main_${name}`),
-          ]),
+          ["literalInt", "literalText", "changing", "changingWithContinuation", "nested"].map((name) => {
+            let body = emittedFunction(source, `Get_Main_${name}`) + emittedFunction(source, `Call_Main_${name}`);
+            for (const match of body.matchAll(/\b(Cap[12]_Main_\d+)\b/g)) {
+              body += "\n" + emittedFunction(source, match[1]);
+            }
+            return [name, body];
+          }),
         );
         for (const name of ["literalInt", "literalText", "changingWithContinuation", "nested"]) {
           const caller = callers[name];

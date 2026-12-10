@@ -212,9 +212,9 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_14_19
 		factoryRef_15_20 := gopurs_runtime.NewEffectRef(gopurs_runtime.Func(func(token_15 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(offset_16 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(token_15, "value").IntVal, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_15, "position"), "line").IntVal), offset_16.IntVal))
+				return gopurs_runtime.Int(int64(((int32(gopurs_runtime.RecordGet(token_15, "value").IntVal)) + (int32(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_15, "position"), "line").IntVal))) + (int32(offset_16.IntVal))))
 			}), func(offset_16 int64) int64 {
-				return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(token_15, "value").IntVal, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_15, "position"), "line").IntVal), offset_16)
+				return int64(((int32(gopurs_runtime.RecordGet(token_15, "value").IntVal)) + (int32(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_15, "position"), "line").IntVal))) + (int32(offset_16)))
 			})}))}
 		}))
 		refRd_st_22 := gopurs_runtime.AsEffectRef(factoryRef_15_20)

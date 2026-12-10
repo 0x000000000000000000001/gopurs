@@ -313,56 +313,55 @@ func Get_Main_main() gopurs_runtime.Value {
 
 func Call_Main_suspendVary__gopurs_strict_thunk_0(v_0_loop int64, v1_1_loop int64, v2_2_loop int64) int64 {
 	if (((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop))))) && ((v2_2_loop) == (int64(int32(v2_2_loop)))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-			v1_1_loop := int32(v1_1_loop)
-			v2_2_loop := int32(v2_2_loop)
-		suspendVary__gopurs_strict_thunk_0:
-			for {
-				if false {
-					continue suspendVary__gopurs_strict_thunk_0
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				v1_1 := v1_1_loop
-				_ = v1_1
-				v2_2 := v2_2_loop
-				_ = v2_2
-				{
-					if (v_0) == (int32(0)) {
-						return int64(v2_2)
-					}
-				}
-				{
-					v_0_loop = (v_0) - (int32(1))
-					v1_1_loop = (v1_1) + (v_0)
-					v2_2_loop = (v2_2) + (int32(gopurs_runtime.IntMul(int64(v1_1), int64(v_0))))
-					continue suspendVary__gopurs_strict_thunk_0
+		v_0_loop := int32(v_0_loop)
+		v1_1_loop := int32(v1_1_loop)
+		v2_2_loop := int32(v2_2_loop)
+	suspendVary__gopurs_strict_thunk_0__i32:
+		for {
+			if false {
+				continue suspendVary__gopurs_strict_thunk_0__i32
+			}
+			v_0 := v_0_loop
+			_ = v_0
+			v1_1 := v1_1_loop
+			_ = v1_1
+			v2_2 := v2_2_loop
+			_ = v2_2
+			{
+				if (v_0) == (int32(0)) {
+					return int64(v2_2)
 				}
 			}
-		}()
-	}
-suspendVary__gopurs_strict_thunk_0:
-	for {
-		if false {
-			continue suspendVary__gopurs_strict_thunk_0
-		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		var v1_1 int64 = v1_1_loop
-		_ = v1_1
-		var v2_2 int64 = v2_2_loop
-		_ = v2_2
-		{
-			if (v_0) == (int64(0)) {
-				return v2_2
+			{
+				v_0_loop = (v_0) - (int32(1))
+				v1_1_loop = (v1_1) + (v_0)
+				v2_2_loop = (v2_2) + (int32(gopurs_runtime.IntMulExact32(int64(v1_1), int64(v_0))))
+				continue suspendVary__gopurs_strict_thunk_0__i32
 			}
 		}
-		{
-			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = gopurs_runtime.IntAdd(v1_1, v_0)
-			v2_2_loop = gopurs_runtime.IntAdd(v2_2, gopurs_runtime.IntMul(v1_1, v_0))
-			continue suspendVary__gopurs_strict_thunk_0
+	} else {
+	suspendVary__gopurs_strict_thunk_0:
+		for {
+			if false {
+				continue suspendVary__gopurs_strict_thunk_0
+			}
+			var v_0 int64 = v_0_loop
+			_ = v_0
+			var v1_1 int64 = v1_1_loop
+			_ = v1_1
+			var v2_2 int64 = v2_2_loop
+			_ = v2_2
+			{
+				if (v_0) == (int64(0)) {
+					return v2_2
+				}
+			}
+			{
+				v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
+				v1_1_loop = gopurs_runtime.IntAdd(v1_1, v_0)
+				v2_2_loop = gopurs_runtime.IntAdd(v2_2, gopurs_runtime.IntMul(v1_1, v_0))
+				continue suspendVary__gopurs_strict_thunk_0
+			}
 		}
 	}
 }
@@ -444,29 +443,54 @@ suspendOverwrite:
 }
 
 func Call_Main_suspendOrder__gopurs_strict_thunk_0(v_0_loop int64, v1_1_loop int64) int64 {
-suspendOrder__gopurs_strict_thunk_0:
-	for {
-		if false {
-			continue suspendOrder__gopurs_strict_thunk_0
-		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		var v1_1 int64 = v1_1_loop
-		_ = v1_1
-		{
-			if (v_0) == (int64(0)) {
-				return v1_1
+	if ((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop)))) {
+		v_0_loop := int32(v_0_loop)
+		v1_1_loop := int32(v1_1_loop)
+	suspendOrder__gopurs_strict_thunk_0__i32:
+		for {
+			if false {
+				continue suspendOrder__gopurs_strict_thunk_0__i32
+			}
+			v_0 := v_0_loop
+			_ = v_0
+			v1_1 := v1_1_loop
+			_ = v1_1
+			{
+				if (v_0) == (int32(0)) {
+					return int64(v1_1)
+				}
+			}
+			{
+				v_0_loop = (v_0) - (int32(1))
+				v1_1_loop = ((int32(2)) * (v1_1)) + (v_0)
+				continue suspendOrder__gopurs_strict_thunk_0__i32
 			}
 		}
-		{
-			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
+	} else {
+	suspendOrder__gopurs_strict_thunk_0:
+		for {
+			if false {
+				continue suspendOrder__gopurs_strict_thunk_0
+			}
+			var v_0 int64 = v_0_loop
+			_ = v_0
+			var v1_1 int64 = v1_1_loop
+			_ = v1_1
+			{
+				if (v_0) == (int64(0)) {
+					return v1_1
 				}
-				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(2), v1_1), v_0)
-			continue suspendOrder__gopurs_strict_thunk_0
+			}
+			{
+				v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
+				v1_1_loop = gopurs_runtime.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
+					if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
+						return int64(int32((guardedLeft) * (guardedRight)))
+					}
+					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
+				}(int64(2), v1_1), v_0)
+				continue suspendOrder__gopurs_strict_thunk_0
+			}
 		}
 	}
 }
@@ -582,49 +606,48 @@ func Call_Main___gopurs_cold_affine_suspendClash_prime___gopurs_strict_thunk_1(v
 		return int64(int32((uint64(v1_1_loop)) + (scev_cnt)))
 	}
 	if ((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop)))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-			v1_1_loop := int32(v1_1_loop)
-		suspendClash_prime___gopurs_strict_thunk_1:
-			for {
-				if false {
-					continue suspendClash_prime___gopurs_strict_thunk_1
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				v1_1 := v1_1_loop
-				_ = v1_1
-				{
-					if (v_0) == (int32(0)) {
-						return int64(v1_1)
-					}
-				}
-				{
-					v_0_loop = (v_0) - (int32(1))
-					v1_1_loop = (v1_1) + (int32(1))
-					continue suspendClash_prime___gopurs_strict_thunk_1
+		v_0_loop := int32(v_0_loop)
+		v1_1_loop := int32(v1_1_loop)
+	suspendClash_prime___gopurs_strict_thunk_1__i32:
+		for {
+			if false {
+				continue suspendClash_prime___gopurs_strict_thunk_1__i32
+			}
+			v_0 := v_0_loop
+			_ = v_0
+			v1_1 := v1_1_loop
+			_ = v1_1
+			{
+				if (v_0) == (int32(0)) {
+					return int64(v1_1)
 				}
 			}
-		}()
-	}
-suspendClash_prime___gopurs_strict_thunk_1:
-	for {
-		if false {
-			continue suspendClash_prime___gopurs_strict_thunk_1
-		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		var v1_1 int64 = v1_1_loop
-		_ = v1_1
-		{
-			if (v_0) == (int64(0)) {
-				return v1_1
+			{
+				v_0_loop = (v_0) - (int32(1))
+				v1_1_loop = (v1_1) + (int32(1))
+				continue suspendClash_prime___gopurs_strict_thunk_1__i32
 			}
 		}
-		{
-			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = gopurs_runtime.IntAdd(v1_1, int64(1))
-			continue suspendClash_prime___gopurs_strict_thunk_1
+	} else {
+	suspendClash_prime___gopurs_strict_thunk_1:
+		for {
+			if false {
+				continue suspendClash_prime___gopurs_strict_thunk_1
+			}
+			var v_0 int64 = v_0_loop
+			_ = v_0
+			var v1_1 int64 = v1_1_loop
+			_ = v1_1
+			{
+				if (v_0) == (int64(0)) {
+					return v1_1
+				}
+			}
+			{
+				v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
+				v1_1_loop = gopurs_runtime.IntAdd(v1_1, int64(1))
+				continue suspendClash_prime___gopurs_strict_thunk_1
+			}
 		}
 	}
 }
@@ -671,56 +694,55 @@ func Call_Main___gopurs_cold_affine_suspendAdds__gopurs_strict_thunk_0(v_0_loop 
 		return int64(int32((uint64(v2_2_loop)) + ((scev_cnt) * (uint64(v1_1_loop)))))
 	}
 	if (((v_0_loop) == (int64(int32(v_0_loop)))) && ((v1_1_loop) == (int64(int32(v1_1_loop))))) && ((v2_2_loop) == (int64(int32(v2_2_loop)))) {
-		return func() int64 {
-			v_0_loop := int32(v_0_loop)
-			v1_1_loop := int32(v1_1_loop)
-			v2_2_loop := int32(v2_2_loop)
-		suspendAdds__gopurs_strict_thunk_0:
-			for {
-				if false {
-					continue suspendAdds__gopurs_strict_thunk_0
-				}
-				v_0 := v_0_loop
-				_ = v_0
-				v1_1 := v1_1_loop
-				_ = v1_1
-				v2_2 := v2_2_loop
-				_ = v2_2
-				{
-					if (v_0) == (int32(0)) {
-						return int64(v2_2)
-					}
-				}
-				{
-					v_0_loop = (v_0) - (int32(1))
-					v1_1_loop = v1_1
-					v2_2_loop = (v2_2) + (v1_1)
-					continue suspendAdds__gopurs_strict_thunk_0
+		v_0_loop := int32(v_0_loop)
+		v1_1_loop := int32(v1_1_loop)
+		v2_2_loop := int32(v2_2_loop)
+	suspendAdds__gopurs_strict_thunk_0__i32:
+		for {
+			if false {
+				continue suspendAdds__gopurs_strict_thunk_0__i32
+			}
+			v_0 := v_0_loop
+			_ = v_0
+			v1_1 := v1_1_loop
+			_ = v1_1
+			v2_2 := v2_2_loop
+			_ = v2_2
+			{
+				if (v_0) == (int32(0)) {
+					return int64(v2_2)
 				}
 			}
-		}()
-	}
-suspendAdds__gopurs_strict_thunk_0:
-	for {
-		if false {
-			continue suspendAdds__gopurs_strict_thunk_0
-		}
-		var v_0 int64 = v_0_loop
-		_ = v_0
-		var v1_1 int64 = v1_1_loop
-		_ = v1_1
-		var v2_2 int64 = v2_2_loop
-		_ = v2_2
-		{
-			if (v_0) == (int64(0)) {
-				return v2_2
+			{
+				v_0_loop = (v_0) - (int32(1))
+				v1_1_loop = v1_1
+				v2_2_loop = (v2_2) + (v1_1)
+				continue suspendAdds__gopurs_strict_thunk_0__i32
 			}
 		}
-		{
-			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = v1_1
-			v2_2_loop = gopurs_runtime.IntAdd(v2_2, v1_1)
-			continue suspendAdds__gopurs_strict_thunk_0
+	} else {
+	suspendAdds__gopurs_strict_thunk_0:
+		for {
+			if false {
+				continue suspendAdds__gopurs_strict_thunk_0
+			}
+			var v_0 int64 = v_0_loop
+			_ = v_0
+			var v1_1 int64 = v1_1_loop
+			_ = v1_1
+			var v2_2 int64 = v2_2_loop
+			_ = v2_2
+			{
+				if (v_0) == (int64(0)) {
+					return v2_2
+				}
+			}
+			{
+				v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
+				v1_1_loop = v1_1
+				v2_2_loop = gopurs_runtime.IntAdd(v2_2, v1_1)
+				continue suspendAdds__gopurs_strict_thunk_0
+			}
 		}
 	}
 }
@@ -797,36 +819,34 @@ func Call_Main_runTwice(depth_0 int64, seed_1 int64) int64 {
 	return gopurs_runtime.Apply(Call_Main_suspendTwice(depth_0, gopurs_runtime.FuncCapInt(Cap1_Main_1, seed_1)), Get_Data_Unit_unit()).IntVal
 }
 
-func Call_Main_runRecursiveBody(depth_0 int64, seed_1 int64) int64 {
-	var Call_local_Main_visit_2_0_0 func(int64) int64
-	_ = Call_local_Main_visit_2_0_0
-	Call_local_Main_visit_2_0_0 = func(n_3 int64) int64 {
-		{
-			if (n_3) == (int64(0)) {
-				return seed_1
-			}
-		}
-		{
-			return gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_0(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
+func Call_Main___gopurs_localrec_1(__cap_0 int64, n_3 int64) int64 {
+	{
+		if (n_3) == (int64(0)) {
+			return __cap_0
 		}
 	}
-	return gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_0(depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_2, seed_1)), Get_Data_Unit_unit()).IntVal)
+	{
+		return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(__cap_0, gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
+	}
+}
+
+func Call_Main_runRecursiveBody(depth_0 int64, seed_1 int64) int64 {
+	return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(seed_1, depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_2, seed_1)), Get_Data_Unit_unit()).IntVal)
+}
+
+func Call_Main___gopurs_localrec_3(__cap_0 int64, __cap_1 int64, n_3 int64) int64 {
+	{
+		if (n_3) == (int64(0)) {
+			return gopurs_runtime.Apply(Call_Main_suspendAdds(__cap_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_3, __cap_1)), Get_Data_Unit_unit()).IntVal
+		}
+	}
+	{
+		return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_3(__cap_0, __cap_1, gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
+	}
 }
 
 func Call_Main_runRecursiveBinding(depth_0 int64, seed_1 int64) int64 {
-	var Call_local_Main_visit_2_0_1 func(int64) int64
-	_ = Call_local_Main_visit_2_0_1
-	Call_local_Main_visit_2_0_1 = func(n_3 int64) int64 {
-		{
-			if (n_3) == (int64(0)) {
-				return gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_3, seed_1)), Get_Data_Unit_unit()).IntVal
-			}
-		}
-		{
-			return gopurs_runtime.IntAdd(Call_local_Main_visit_2_0_1(gopurs_runtime.IntSub(n_3, int64(1))), int64(1))
-		}
-	}
-	return Call_local_Main_visit_2_0_1(depth_0)
+	return Call_Main___gopurs_localrec_3(depth_0, seed_1, depth_0)
 }
 
 func Call_Main_runOverwriteTotal(depth_0 int64, seed_1 int64) int64 {
@@ -893,8 +913,8 @@ func Cap1_Main_2(seed_1 int64, v_3 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Int(seed_1)
 }
 
-func Cap1_Main_3(seed_1 int64, v_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
+func Cap1_Main_3(__cap_1 int64, v_4 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Int(__cap_1)
 }
 
 func Cap1_Main_4(depth_0 int64, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {

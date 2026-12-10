@@ -32,6 +32,9 @@ type GRec_Main_3451133678 = struct {
 }
 
 func Call_Main_eqMaybe___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 930809136 && x_0.UnsafePtr == nil {
 			return (y_1.Type == 9 && y_1.IntVal == 930809136 && y_1.UnsafePtr == nil)
@@ -450,17 +453,17 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_13_30
 		factoryRef_14_33 := gopurs_runtime.NewEffectRef(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(token_14 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(offset_15 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(token_14, "value").IntVal, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_14, "position"), "line").IntVal), offset_15.IntVal))
+				return gopurs_runtime.Int(int64(((int32(gopurs_runtime.RecordGet(token_14, "value").IntVal)) + (int32(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_14, "position"), "line").IntVal))) + (int32(offset_15.IntVal))))
 			}), func(offset_15 int64) int64 {
-				return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(token_14, "value").IntVal, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_14, "position"), "line").IntVal), offset_15)
+				return int64(((int32(gopurs_runtime.RecordGet(token_14, "value").IntVal)) + (int32(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(token_14, "position"), "line").IntVal))) + (int32(offset_15)))
 			})}))}
 		}), func(token_14 GRec_Main_1228385150) gopurs_runtime.Value {
 			__fcap_34 := token_14.P_position
 			__fcap_35 := token_14.P_value
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(offset_15 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(__fcap_35, __fcap_34.P_line), offset_15.IntVal))
+				return gopurs_runtime.Int(int64(((int32(__fcap_35)) + (int32(__fcap_34.P_line))) + (int32(offset_15.IntVal))))
 			}), func(offset_15 int64) int64 {
-				return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(__fcap_35, __fcap_34.P_line), offset_15)
+				return int64(((int32(__fcap_35)) + (int32(__fcap_34.P_line))) + (int32(offset_15)))
 			})}))}
 		}))
 		refRd_st_37 := gopurs_runtime.AsEffectRef(factoryRef_14_33)
@@ -758,24 +761,14 @@ func Call_Main_consume__775892937(callback_0 gopurs_runtime.Value, input_1 GRec_
 }
 
 func Call_Main_choose(flag_0 bool, left_1 GRec_Main_1228385150, right_2 GRec_Main_1228385150) GRec_Main_1228385150 {
-	var __t0 struct {
-		P_position struct {
-			P_column int64
-			P_line   int64
-		}
-		P_value int64
-	}
 	{
 		if flag_0 {
-			__t0 = left_1
-			goto end_branch_0
+			return left_1
 		}
 	}
 	{
-		__t0 = right_2
+		return right_2
 	}
-end_branch_0:
-	return __t0
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("position", "value")

@@ -61,22 +61,13 @@ replicateM___919591297:
 		if false {
 			continue replicateM___919591297
 		}
-		var __eta_norm_1_0 float64 = __eta_norm_1_0_loop
-		_ = __eta_norm_1_0
-		var __eta_norm_0_1 gopurs_runtime.Value = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
-		{
-			if (__eta_norm_1_0) == (0.0) {
-				return Get_Data_Unit_unit()
-			}
+		if (__eta_norm_1_0_loop) == (0.0) {
+			return Get_Data_Unit_unit()
 		}
-		{
-			_dollar___unused_2_0 := gopurs_runtime.Apply(__eta_norm_0_1, gopurs_runtime.Value{})
-			_ = _dollar___unused_2_0
-			__eta_norm_1_0_loop = (__eta_norm_1_0) - (1.0)
-			__eta_norm_0_1_loop = __eta_norm_0_1
-			continue replicateM___919591297
-		}
+		_dollar___unused_2_0 := gopurs_runtime.Apply(__eta_norm_0_1_loop, gopurs_runtime.Value{})
+		_ = _dollar___unused_2_0
+		__eta_norm_1_0_loop = (__eta_norm_1_0_loop) - (1.0)
+		continue replicateM___919591297
 	}
 }
 

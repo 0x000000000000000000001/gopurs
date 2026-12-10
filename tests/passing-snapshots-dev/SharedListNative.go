@@ -131,7 +131,7 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[gopurs_runtime
 					__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 				}
 			end_branch_4:
-				total_2_loop = gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(total_2, gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "offset").IntVal), gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "row").IntVal), __t4)
+				total_2_loop = int64((((int32(total_2)) + (int32(gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "offset").IntVal))) + (int32(gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "row").IntVal))) + (int32(__t4)))
 				v_3_loop = (v_3).V1
 				continue go__go_1_0_0
 			}
@@ -148,9 +148,25 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 		var __slab_0 []Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]
 		var __slab_idx_0 int
 		__slab_cap_0 := 1
+		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
+			if __scN := uint64(__scHi - __scLo); __scN > 1 {
+				if __scN > 65536 {
+					__scN = 65536
+				}
+				__slab_cap_0 = int(__scN)
+			}
+		}
 		var __slab_1 []Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
 		var __slab_idx_1 int
 		__slab_cap_1 := 1
+		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
+			if __scN := uint64(__scHi - __scLo); __scN > 1 {
+				if __scN > 65536 {
+					__scN = 65536
+				}
+				__slab_cap_1 = int(__scN)
+			}
+		}
 	go__go_2_0_1:
 		for {
 			if false {

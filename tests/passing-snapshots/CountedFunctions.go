@@ -53,14 +53,14 @@ func Get_Main_main() gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(value_4.IntVal, int64(3)), int64(7)))
 		}), func(value_4 int64) int64 {
 			return gopurs_runtime.IntSub(func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(value_4, int64(3)), int64(7))
 		}))
 		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{gopurs_runtime.Apply(applied__3466805691_4_4, gopurs_runtime.Int(int64(11))).IntVal, int64(611)}), gopurs_runtime.Value{})
@@ -120,54 +120,53 @@ func Call_Main_repeatStep__gopurs_counted_function_0(remaining_0_loop int64, cal
 		return gopurs_runtime.CountedIntApply(remaining_0_loop, callback_1_loop, result_2_loop)
 	}
 	if (remaining_0_loop) == (int64(int32(remaining_0_loop))) {
-		return func() int64 {
-			remaining_0_loop := int32(remaining_0_loop)
-		repeatStep__gopurs_counted_function_0:
-			for {
-				if false {
-					continue repeatStep__gopurs_counted_function_0
-				}
-				remaining_0 := remaining_0_loop
-				_ = remaining_0
-				var callback_1 gopurs_runtime.Value = callback_1_loop
-				_ = callback_1
-				var result_2 int64 = result_2_loop
-				_ = result_2
-				{
-					if (remaining_0) == (int32(0)) {
-						return result_2
-					}
-				}
-				{
-					remaining_0_loop = (remaining_0) - (int32(1))
-					callback_1_loop = callback_1
-					result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
-					continue repeatStep__gopurs_counted_function_0
+		remaining_0_loop := int32(remaining_0_loop)
+	repeatStep__gopurs_counted_function_0__i32:
+		for {
+			if false {
+				continue repeatStep__gopurs_counted_function_0__i32
+			}
+			remaining_0 := remaining_0_loop
+			_ = remaining_0
+			var callback_1 gopurs_runtime.Value = callback_1_loop
+			_ = callback_1
+			var result_2 int64 = result_2_loop
+			_ = result_2
+			{
+				if (remaining_0) == (int32(0)) {
+					return result_2
 				}
 			}
-		}()
-	}
-repeatStep__gopurs_counted_function_0:
-	for {
-		if false {
-			continue repeatStep__gopurs_counted_function_0
-		}
-		var remaining_0 int64 = remaining_0_loop
-		_ = remaining_0
-		var callback_1 gopurs_runtime.Value = callback_1_loop
-		_ = callback_1
-		var result_2 int64 = result_2_loop
-		_ = result_2
-		{
-			if (remaining_0) == (int64(0)) {
-				return result_2
+			{
+				remaining_0_loop = (remaining_0) - (int32(1))
+				callback_1_loop = callback_1
+				result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
+				continue repeatStep__gopurs_counted_function_0__i32
 			}
 		}
-		{
-			remaining_0_loop = gopurs_runtime.IntSub(remaining_0, int64(1))
-			callback_1_loop = callback_1
-			result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
-			continue repeatStep__gopurs_counted_function_0
+	} else {
+	repeatStep__gopurs_counted_function_0:
+		for {
+			if false {
+				continue repeatStep__gopurs_counted_function_0
+			}
+			var remaining_0 int64 = remaining_0_loop
+			_ = remaining_0
+			var callback_1 gopurs_runtime.Value = callback_1_loop
+			_ = callback_1
+			var result_2 int64 = result_2_loop
+			_ = result_2
+			{
+				if (remaining_0) == (int64(0)) {
+					return result_2
+				}
+			}
+			{
+				remaining_0_loop = gopurs_runtime.IntSub(remaining_0, int64(1))
+				callback_1_loop = callback_1
+				result_2_loop = gopurs_runtime.Apply(callback_1, gopurs_runtime.Int(result_2)).IntVal
+				continue repeatStep__gopurs_counted_function_0
+			}
 		}
 	}
 }

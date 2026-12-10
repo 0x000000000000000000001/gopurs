@@ -100,6 +100,9 @@ func Get_Main_showArray() gopurs_runtime.Value {
 }
 
 func Call_Main_eqMaybe___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
+	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
+		return true
+	}
 	{
 		if x_0.Type == 9 && x_0.IntVal == 930809136 && x_0.UnsafePtr == nil {
 			return (y_1.Type == 9 && y_1.IntVal == 930809136 && y_1.UnsafePtr == nil)
@@ -310,7 +313,7 @@ func Call_Main_run(calls_0 gopurs_runtime.Value) gopurs_runtime.Value {
 				if (uint64((guardedLeft) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
-				return gopurs_runtime.IntMul(guardedLeft, guardedRight)
+				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
 			}(observed_3_2, int64(2)))}))}
 		}
 	}

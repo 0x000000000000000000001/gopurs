@@ -629,7 +629,12 @@ func Call_Main_profunctorTest(dictProfunctor_0 gopurs_runtime.Value) gopurs_runt
 				_ = arrayIntrinsic_arg_0
 				arrayIntrinsic_arg_1 := (*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0
 				_ = arrayIntrinsic_arg_1
-				return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, func() []gopurs_runtime.Value {
+				__adt_pack_0 := new(struct {
+					F0 Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]
+					F1 Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, int64]
+				})
+				__adt_pack_0.F0.Rc = 1
+				__adt_pack_0.F0.V0 = func() []gopurs_runtime.Value {
 					arr_val_arrayMap4 := arrayIntrinsic_arg_1
 					_ = arr_val_arrayMap4
 					arrayIntrinsic_callback_2 := arrayIntrinsic_arg_0
@@ -640,7 +645,12 @@ func Call_Main_profunctorTest(dictProfunctor_0 gopurs_runtime.Value) gopurs_runt
 						res_go_arrayMap4[i_arrayMap4] = gopurs_runtime.Apply(arrayIntrinsic_callback_2, v_arrayMap4)
 					}
 					return res_go_arrayMap4
-				}(), (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, int64]{1, gopurs_runtime.Apply(g_2, ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1).V0), ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1).V1})}))}
+				}()
+				__adt_pack_0.F1.Rc = 1
+				__adt_pack_0.F1.V0 = gopurs_runtime.Apply(g_2, ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1).V0)
+				__adt_pack_0.F1.V1 = ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1).V1
+				__adt_pack_0.F0.V1 = &__adt_pack_0.F1
+				return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer(&__adt_pack_0.F0)}
 			case 1063363133:
 				arrayIntrinsic_arg_2 := func(v1_4 GRec_Main_4130603904) GRec_Main_4130603904 {
 					return func() GRec_Main_4130603904 {
@@ -812,7 +822,12 @@ func Call_Main_adapt(m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			_ = arrayIntrinsic_arg_0
 			arrayIntrinsic_arg_1 := (*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V0
 			_ = arrayIntrinsic_arg_1
-			return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, func() []gopurs_runtime.Value {
+			__adt_pack_0 := new(struct {
+				F0 Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]
+				F1 Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, int64]
+			})
+			__adt_pack_0.F0.Rc = 1
+			__adt_pack_0.F0.V0 = func() []gopurs_runtime.Value {
 				arr_val_arrayMap2 := arrayIntrinsic_arg_1
 				_ = arr_val_arrayMap2
 				arrayIntrinsic_callback_2 := arrayIntrinsic_arg_0
@@ -823,7 +838,12 @@ func Call_Main_adapt(m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 					res_go_arrayMap2[i_arrayMap2] = gopurs_runtime.Apply(arrayIntrinsic_callback_2, v_arrayMap2)
 				}
 				return res_go_arrayMap2
-			}(), (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, int64]{1, gopurs_runtime.Str(Data_Show_ShowIntImpl(((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V1).V0.IntVal)), ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V1).V1})}))}
+			}()
+			__adt_pack_0.F1.Rc = 1
+			__adt_pack_0.F1.V0 = gopurs_runtime.Str(Data_Show_ShowIntImpl(((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V1).V0.IntVal))
+			__adt_pack_0.F1.V1 = ((*Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V1).V1
+			__adt_pack_0.F0.V1 = &__adt_pack_0.F1
+			return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer(&__adt_pack_0.F0)}
 		case 1063363133:
 			arrayIntrinsic_arg_4 := func(v1_1 GRec_Main_4130603904) GRec_Main_4130603904 {
 				__fcap_2 := v1_1.P_x

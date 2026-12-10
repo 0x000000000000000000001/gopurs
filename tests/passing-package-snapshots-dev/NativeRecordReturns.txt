@@ -55,6 +55,7 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
+//go:noinline
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
 		__local_var_0_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.Int(Call_Main_runA(int64(5))), r.Int(int64(25))))
@@ -121,16 +122,56 @@ func Get_Main_main() r.Value {
 		_dollar___unused_18_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", __t20, r.StrWithCodeUnits("alpha", 5)), r.Value{})
 		_ = _dollar___unused_18_19
 		first_19_21 := Call_Main_firstSummary(int64(7))
-		_dollar___unused_20_22 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.RecordGet(first_19_21, "id"), r.Int(int64(8))), r.Value{})
+		_dollar___unused_20_22 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V1
+				}
+			}
+			return r.RecordGet(_rec, "id")
+		}(first_19_21), r.Int(int64(8))), r.Value{})
 		_ = _dollar___unused_20_22
-		_dollar___unused_21_23 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", r.RecordGet(first_19_21, "name"), r.StrWithCodeUnits("alpha", 5)), r.Value{})
+		_dollar___unused_21_23 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V2
+				}
+			}
+			return r.RecordGet(_rec, "name")
+		}(first_19_21), r.StrWithCodeUnits("alpha", 5)), r.Value{})
 		_ = _dollar___unused_21_23
-		_dollar___unused_22_24 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", r.RecordGet(first_19_21, "active"), r.Bool(true)), r.Value{})
+		_dollar___unused_22_24 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V0
+				}
+			}
+			return r.RecordGet(_rec, "active")
+		}(first_19_21), r.Bool(true)), r.Value{})
 		_ = _dollar___unused_22_24
 		missing_23_25 := Call_Main_firstSummary(int64(-1))
-		_dollar___unused_24_26 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", r.RecordGet(missing_23_25, "id"), r.Int(int64(-1))), r.Value{})
+		_dollar___unused_24_26 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showInt())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V1
+				}
+			}
+			return r.RecordGet(_rec, "id")
+		}(missing_23_25), r.Int(int64(-1))), r.Value{})
 		_ = _dollar___unused_24_26
-		_dollar___unused_25_27 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", r.RecordGet(missing_23_25, "active"), r.Bool(false)), r.Value{})
+		_dollar___unused_25_27 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqBoolean()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showBoolean())), r.RecordDict2("actual", "expected", func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V0
+				}
+			}
+			return r.RecordGet(_rec, "active")
+		}(missing_23_25), r.Bool(false)), r.Value{})
 		_ = _dollar___unused_25_27
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
@@ -139,141 +180,136 @@ func Get_Main_main() r.Value {
 func Call_Main_runC(n_0 int64) int64 {
 	v_1_0 := gf72fed.Call_Worker_decode(g286d37.UnboxRec_Main_1632667294(r.RecordDictInterned([]string{"active", "id", "name", "tail", "values", "z"}, []r.Value{r.Bool(true), r.Int(n_0), r.StrWithCodeUnits("alpha", 5), r.Bool(false), r.IntArray([]int64{int64(1), int64(2), int64(3)}), r.StrWithCodeUnits("last", 4)})))
 	_ = v_1_0
-	var __t2 int64
-	{
-		if !v_1_0.V2 {
-			__t2 = int64(-1)
-			goto end_branch_2
+	if !v_1_0.V2 {
+		return int64(-1)
+	} else {
+		var __t1 int64
+		{
+			if (func(_rec r.Value) r.Value {
+				if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+					_d := (*r.RecordData3)(_rec.UnsafePtr)
+					if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+						return _d.V0
+					}
+				}
+				return r.RecordGet(_rec, "active")
+			}(v_1_0.V1).IntVal) != (0) {
+				__t1 = int64(7)
+				goto end_branch_1
+			}
 		}
-	}
-	{
-		if v_1_0.V2 {
-			var __t1 int64
-			{
-				if (r.RecordGet(v_1_0.V1, "active").IntVal) != (0) {
-					__t1 = int64(7)
-					goto end_branch_1
+		{
+			__t1 = int64(0)
+		}
+	end_branch_1:
+		return r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
+			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
+				return int64(int32((guardedLeft) * (guardedRight)))
+			}
+			return r.IntMulSlow(guardedLeft, guardedRight)
+		}(func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V1
 				}
 			}
-			{
-				__t1 = int64(0)
-			}
-		end_branch_1:
-			__t2 = r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return r.IntMul(guardedLeft, guardedRight)
-			}(r.RecordGet(v_1_0.V1, "id").IntVal, int64(3)), __t1)
-			goto end_branch_2
-		}
+			return r.RecordGet(_rec, "id")
+		}(v_1_0.V1).IntVal, int64(3)), __t1)
 	}
-	{
-		__t2 = r.Fail[int64]("Failed pattern match")
-	}
-end_branch_2:
-	return __t2
 }
 
 func Call_Main_runB(n_0 int64) int64 {
 	v_1_0 := gf72fed.Call_Worker_decode(g286d37.UnboxRec_Main_1632667294(r.RecordDict5("active", "before", "id", "name", "nested", r.Bool(false), r.Float(1.25), r.Int(n_0), r.StrWithCodeUnits("beta", 4), r.RecordDict1("retained", r.StrWithCodeUnits("keep", 4)))))
 	_ = v_1_0
-	var __t2 int64
-	{
-		if !v_1_0.V2 {
-			__t2 = int64(-1)
-			goto end_branch_2
+	if !v_1_0.V2 {
+		return int64(-1)
+	} else {
+		var __t1 int64
+		{
+			if (func(_rec r.Value) r.Value {
+				if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+					_d := (*r.RecordData3)(_rec.UnsafePtr)
+					if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+						return _d.V0
+					}
+				}
+				return r.RecordGet(_rec, "active")
+			}(v_1_0.V1).IntVal) != (0) {
+				__t1 = int64(7)
+				goto end_branch_1
+			}
 		}
-	}
-	{
-		if v_1_0.V2 {
-			var __t1 int64
-			{
-				if (r.RecordGet(v_1_0.V1, "active").IntVal) != (0) {
-					__t1 = int64(7)
-					goto end_branch_1
+		{
+			__t1 = int64(0)
+		}
+	end_branch_1:
+		return r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
+			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
+				return int64(int32((guardedLeft) * (guardedRight)))
+			}
+			return r.IntMulSlow(guardedLeft, guardedRight)
+		}(func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V1
 				}
 			}
-			{
-				__t1 = int64(0)
-			}
-		end_branch_1:
-			__t2 = r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return r.IntMul(guardedLeft, guardedRight)
-			}(r.RecordGet(v_1_0.V1, "id").IntVal, int64(3)), __t1)
-			goto end_branch_2
-		}
+			return r.RecordGet(_rec, "id")
+		}(v_1_0.V1).IntVal, int64(3)), __t1)
 	}
-	{
-		__t2 = r.Fail[int64]("Failed pattern match")
-	}
-end_branch_2:
-	return __t2
 }
 
 func Call_Main_runA(n_0 int64) int64 {
 	v_1_0 := gf72fed.Call_Worker_decode(g286d37.UnboxRec_Main_1632667294(r.RecordDict4("active", "extra", "id", "name", r.Bool(true), r.Int(int64(42)), r.Int(n_0), r.StrWithCodeUnits("alpha", 5))))
 	_ = v_1_0
-	var __t2 int64
-	{
-		if !v_1_0.V2 {
-			__t2 = int64(-1)
-			goto end_branch_2
+	if !v_1_0.V2 {
+		return int64(-1)
+	} else {
+		var __t1 int64
+		{
+			if (func(_rec r.Value) r.Value {
+				if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+					_d := (*r.RecordData3)(_rec.UnsafePtr)
+					if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+						return _d.V0
+					}
+				}
+				return r.RecordGet(_rec, "active")
+			}(v_1_0.V1).IntVal) != (0) {
+				__t1 = int64(7)
+				goto end_branch_1
+			}
 		}
-	}
-	{
-		if v_1_0.V2 {
-			var __t1 int64
-			{
-				if (r.RecordGet(v_1_0.V1, "active").IntVal) != (0) {
-					__t1 = int64(7)
-					goto end_branch_1
+		{
+			__t1 = int64(0)
+		}
+	end_branch_1:
+		return r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
+			if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
+				return int64(int32((guardedLeft) * (guardedRight)))
+			}
+			return r.IntMulSlow(guardedLeft, guardedRight)
+		}(func(_rec r.Value) r.Value {
+			if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+				_d := (*r.RecordData3)(_rec.UnsafePtr)
+				if (_d.RecordKeys3) == (g286d37.Get___gopurs_record_keys_Main_0()) {
+					return _d.V1
 				}
 			}
-			{
-				__t1 = int64(0)
-			}
-		end_branch_1:
-			__t2 = r.IntAdd(func(guardedLeft int64, guardedRight int64) int64 {
-				if (uint64((guardedLeft) + ((int64(1)) << (51)))) <= ((uint64(2)) << (51)) {
-					return int64(int32((guardedLeft) * (guardedRight)))
-				}
-				return r.IntMul(guardedLeft, guardedRight)
-			}(r.RecordGet(v_1_0.V1, "id").IntVal, int64(3)), __t1)
-			goto end_branch_2
-		}
+			return r.RecordGet(_rec, "id")
+		}(v_1_0.V1).IntVal, int64(3)), __t1)
 	}
-	{
-		__t2 = r.Fail[int64]("Failed pattern match")
-	}
-end_branch_2:
-	return __t2
 }
 
 func Call_Main_firstSummary(n_0 int64) r.Value {
 	v_1_0 := gf72fed.Call_Worker_decode(g286d37.UnboxRec_Main_1632667294(r.RecordDict4("active", "extra", "id", "name", r.Bool(true), r.Int(int64(42)), r.Int(n_0), r.StrWithCodeUnits("alpha", 5))))
-	_ = v_1_0
-	var __t1 r.Value
-	{
-		if !v_1_0.V2 {
-			__t1 = r.RecordDict3("active", "id", "name", r.Bool(false), r.Int(int64(-1)), r.StrWithCodeUnits("", 0))
-			goto end_branch_1
-		}
+	if !v_1_0.V2 {
+		return r.RecordDict3("active", "id", "name", r.Bool(false), r.Int(int64(-1)), r.StrWithCodeUnits("", 0))
+	} else {
+		return v_1_0.V1
 	}
-	{
-		if v_1_0.V2 {
-			__t1 = v_1_0.V1
-			goto end_branch_1
-		}
-	}
-	{
-		__t1 = r.Fail[r.Value]("Failed pattern match")
-	}
-end_branch_1:
-	return __t1
 }
 
 // gopurs-source-end-v1
@@ -328,27 +364,36 @@ func Get_Main_showArray() r.Value {
 	return cache_Main_showArray
 }
 
+var cache___gopurs_record_keys_Main_0 *r.RecordKeys3 = r.InternRecordKeys3("active", "id", "name")
+
+func Get___gopurs_record_keys_Main_0() *r.RecordKeys3 {
+	return cache___gopurs_record_keys_Main_0
+}
+
 func Call_Main_callDynamic(f_0 r.Value, value_1 r.Value) string {
 	v_2_0 := r.Apply(f_0, value_1)
 	_ = v_2_0
-	var __t1 string
 	{
 		if v_2_0.Type == 9 && v_2_0.IntVal == 3711209382 {
-			__t1 = (*gf7c1c4.Constructor_Data_Either_Left[r.Value, r.Value])(v_2_0.UnsafePtr).V0.StrVal()
-			goto end_branch_1
+			return (*gf7c1c4.Constructor_Data_Either_Left[r.Value, r.Value])(v_2_0.UnsafePtr).V0.StrVal()
 		}
 	}
 	{
 		if v_2_0.Type == 9 && v_2_0.IntVal == 2465973597 {
-			__t1 = r.RecordGet((*gf7c1c4.Constructor_Data_Either_Right[r.Value, r.Value])(v_2_0.UnsafePtr).V0, "name").StrVal()
-			goto end_branch_1
+			return func(_rec r.Value) r.Value {
+				if _rec.Type == r.TypeRecord3 && _rec.UnsafePtr != nil {
+					_d := (*r.RecordData3)(_rec.UnsafePtr)
+					if (_d.RecordKeys3) == (Get___gopurs_record_keys_Main_0()) {
+						return _d.V2
+					}
+				}
+				return r.RecordGet(_rec, "name")
+			}((*gf7c1c4.Constructor_Data_Either_Right[r.Value, r.Value])(v_2_0.UnsafePtr).V0).StrVal()
 		}
 	}
 	{
-		__t1 = r.Fail[string]("Failed pattern match")
+		return r.Fail[string]("Failed pattern match")
 	}
-end_branch_1:
-	return __t1
 }
 
 func UnboxRec_Main_1632667294(orig r.Value) struct {
@@ -364,7 +409,7 @@ func UnboxRec_Main_1632667294(orig r.Value) struct {
 	}{}
 	if orig.Type == r.TypeRecord3 && orig.UnsafePtr != nil {
 		recordProjection_data := (*r.RecordData3)(orig.UnsafePtr)
-		if recordProjection_data.RecordKeys3 != nil && recordProjection_data.RecordKeys3.K0 == "active" && recordProjection_data.RecordKeys3.K1 == "id" && recordProjection_data.RecordKeys3.K2 == "name" {
+		if recordProjection_data.RecordKeys3 == Get___gopurs_record_keys_Main_0() || (recordProjection_data.RecordKeys3 != nil && recordProjection_data.RecordKeys3.K0 == "active" && recordProjection_data.RecordKeys3.K1 == "id" && recordProjection_data.RecordKeys3.K2 == "name") {
 			clone.P_active = (recordProjection_data.V0.IntVal) != (0)
 			clone.P_id = recordProjection_data.V1.IntVal
 			clone.P_name = recordProjection_data.V2.StrVal()

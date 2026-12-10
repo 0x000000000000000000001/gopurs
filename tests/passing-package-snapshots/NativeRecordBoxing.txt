@@ -132,7 +132,6 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -152,8 +151,17 @@ func Call_Main_makeEntry(count_0 int64, label_1 string) GRec_Main_3554445535 {
 	return GRec_Main_3554445535{count_0, label_1}
 }
 
+func Write_Main_describeEntry(__wsb *r.StringBuilder, entry_0 GRec_Main_3554445535) {
+	__wsb.WriteInt(entry_0.P_count)
+	__wsb.WriteByte(byte(58))
+	__wsb.WriteString(entry_0.P_label)
+	return
+}
+
 func Call_Main_describeEntry(entry_0 GRec_Main_3554445535) string {
-	return r.ConcatString3(g7949ad.Data_Show_ShowIntImpl(entry_0.P_count), ":", entry_0.P_label)
+	var __wsb r.StringBuilder
+	Write_Main_describeEntry(&__wsb, entry_0)
+	return __wsb.Finish()
 }
 
 func Call_Main_consumeEntry(consume_0 r.Value, entry_1 GRec_Main_3554445535) string {
@@ -203,8 +211,4 @@ var GopursRecordKeys_4d61696e_0 = r.InternRecordKeys2("count", "label")
 
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
 package p_2ebadc6dc670c07f42d43139e179a5fd
-
-import (
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-)
 

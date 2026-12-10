@@ -326,10 +326,6 @@ func Call_Main___gopurs_list_reverse_4(cur *Constructor_Data_List_Types_Cons[GRe
 }
 
 func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[GRec_Main_2044994929]) *Constructor_Data_List_Types_Cons[GRec_Main_2044994929] {
-	var __loop_res_3 *Constructor_Data_List_Types_Cons[struct {
-		P_keep  bool
-		P_value int64
-	}]
 	{
 		var acc_1_loop *Constructor_Data_List_Types_Cons[struct {
 			P_keep  bool
@@ -365,16 +361,7 @@ func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[GRec_Main_2
 				P_value int64
 			}] = v_2_loop
 			_ = v_2
-			var __t2 *Constructor_Data_List_Types_Cons[struct {
-				P_keep  bool
-				P_value int64
-			}]
 			if v_2 != nil {
-				var __t1 *Constructor_Data_List_Types_Cons[struct {
-					P_keep  bool
-					P_value int64
-				}]
-				_ = __t1
 				{
 					if (v_2).V0.P_keep {
 						var __slab_ptr_0 *Constructor_Data_List_Types_Cons[struct {
@@ -416,9 +403,8 @@ func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[GRec_Main_2
 					v_2_loop = (v_2).V1
 					continue go__go_0_0_3
 				}
-				__t2 = __t1
 			} else {
-				__t2 = func(_cur *Constructor_Data_List_Types_Cons[struct {
+				return func(_cur *Constructor_Data_List_Types_Cons[struct {
 					P_keep  bool
 					P_value int64
 				}]) *Constructor_Data_List_Types_Cons[struct {
@@ -438,13 +424,8 @@ func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[GRec_Main_2
 					return _prev
 				}(acc_1)
 			}
-			__loop_res_3 = __t2
-			goto __loop_done_3
 		}
 	}
-__loop_done_3:
-	;
-	return __loop_res_3
 }
 
 func Call_Main_checkItems(label_0 string, expected_1 *Constructor_Data_List_Types_Cons[GRec_Main_2044994929], original_2 *Constructor_Data_List_Types_Cons[GRec_Main_2044994929]) gopurs_runtime.Value {

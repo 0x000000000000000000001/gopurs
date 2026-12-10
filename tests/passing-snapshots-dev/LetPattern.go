@@ -324,25 +324,24 @@ func Call_Main_X(x_0 int64) int64 {
 	return x_0
 }
 
+func Call_Main___gopurs_localrec_1(__cap_0 gopurs_runtime.Value, v_4 *Constructor_Main_Cons[gopurs_runtime.Value], v1_5 *Constructor_Main_Cons[gopurs_runtime.Value], v2_6 bool) bool {
+	{
+		if (v2_6) != (true) {
+			return false
+		}
+	}
+	{
+		if v_4 == nil {
+			return (v1_5 == nil) && (v2_6)
+		}
+	}
+	{
+		return (v_4 != nil) && ((v1_5 != nil) && (Call_Main___gopurs_localrec_1(__cap_0, (v_4).V1, (v1_5).V1, (v2_6) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(__cap_0, "eq"), (v1_5).V0, (v_4).V0).IntVal) != (0)))))
+	}
+}
+
 func Call_Main_eqList(dictEq_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(xs_1 gopurs_runtime.Value, ys_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		var Call_local_Main_go__go_3_0_0 func(*Constructor_Main_Cons[gopurs_runtime.Value], *Constructor_Main_Cons[gopurs_runtime.Value], bool) bool
-		_ = Call_local_Main_go__go_3_0_0
-		Call_local_Main_go__go_3_0_0 = func(v_4 *Constructor_Main_Cons[gopurs_runtime.Value], v1_5 *Constructor_Main_Cons[gopurs_runtime.Value], v2_6 bool) bool {
-			{
-				if (v2_6) != (true) {
-					return false
-				}
-			}
-			{
-				if v_4 == nil {
-					return (v1_5 == nil) && (v2_6)
-				}
-			}
-			{
-				return (v_4 != nil) && ((v1_5 != nil) && (Call_local_Main_go__go_3_0_0((v_4).V1, (v1_5).V1, (v2_6) && ((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictEq_0, "eq"), (v1_5).V0, (v_4).V0).IntVal) != (0)))))
-			}
-		}
-		return gopurs_runtime.Bool(Call_local_Main_go__go_3_0_0(gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2), true))
+		return gopurs_runtime.Bool(Call_Main___gopurs_localrec_1(dictEq_0, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](xs_1), gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](ys_2), true))
 	})}))}
 }
