@@ -3,6 +3,7 @@ module Gopurs.Opt.Linear.LinearOrdMapOwned
   ) where
 
 import Prelude
+import Data.Maybe (Maybe(..))
 import Gopurs.Ast.GoAst (GoDecl)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (collectCandidateSlots, collectFnMap, computeMutatesFixpoint, greatestFixpoint)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Fuse (allSliceOrdMapInsertsFresh)
@@ -16,6 +17,6 @@ optimizeDecls _modNameStr decls =
     allowed = greatestFixpoint fnMap initialCandidates
     mutatesMap = computeMutatesFixpoint fnMap allowed
     uniqueSliceOrdMaps = allSliceOrdMapInsertsFresh fnMap decls
-    env = { allowed, mutatesMap, uniqueSliceOrdMaps }
+    env = { allowed, mutatesMap, uniqueSliceOrdMaps, enclosingRetTy: Nothing }
   in
     map (rewriteDecl env) decls

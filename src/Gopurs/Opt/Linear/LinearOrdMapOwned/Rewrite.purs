@@ -22,6 +22,7 @@ type RewriteEnv =
   { allowed :: Set SlotKey
   , mutatesMap :: Map SlotKey Boolean
   , uniqueSliceOrdMaps :: Boolean
+  , enclosingRetTy :: Maybe GoType
   }
 rtCall :: String -> Array GoExpr -> GoExpr
 rtCall fnName args = GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args
@@ -37,8 +38,9 @@ rewriteDecl :: RewriteEnv -> GoDecl -> GoDecl
 rewriteDecl env = case _ of
   GoFunctionDecl fn ->
     let
-      body1 = tryPromoteWorkerForLoop env fn.params fn.result fn.body
-      body2 = fuseOrdMapExpr env.uniqueSliceOrdMaps (rewriteExpr env body1)
+      fnEnv = env { enclosingRetTy = Just fn.result }
+      body1 = tryPromoteWorkerForLoop fnEnv fn.params fn.result fn.body
+      body2 = fuseOrdMapExpr fnEnv.uniqueSliceOrdMaps (rewriteExpr fnEnv body1)
     in GoFunctionDecl (fn { body = body2 })
   GoCachedValue b ->
     GoCachedValue (b { expression = fuseOrdMapExpr env.uniqueSliceOrdMaps (rewriteExpr env b.expression) })
@@ -144,7 +146,7 @@ rewriteExpr env = go
           -- still rewrite independent expressions outside the promoted loop if needed.
           GoCall (GoFuncLit [] promotedStmts (GoVar resVar) resTy) []
         Nothing ->
-          GoCall (GoFuncLit [] (rewriteStmtList env bodyStmts) (GoVar resVar) resTy) []
+          GoCall (GoFuncLit [] (rewriteStmtList (env { enclosingRetTy = Just resTy }) bodyStmts) (GoVar resVar) resTy) []
     GoCall fn args -> GoCall (go fn) (map go args)
     GoTypeApply fn tys -> GoTypeApply (go fn) tys
     GoSelector obj f -> GoSelector (go obj) f
@@ -177,8 +179,10 @@ rewriteExpr env = go
     GoForRange hdr ss -> GoForRange hdr (rewriteStmtList env ss)
     GoMutate lhs rhs -> GoMutate lhs (go rhs)
     GoIfElse c y n -> GoIfElse (go c) (rewriteStmtList env y) (rewriteStmtList env n)
-    GoFuncBlock ps ss ty -> GoFuncBlock ps (rewriteStmtList env ss) ty
-    GoFuncLit ps ss e ty -> GoFuncLit ps (rewriteStmtList env ss) (go e) ty
+    GoFuncBlock ps ss ty -> GoFuncBlock ps (rewriteStmtList (env { enclosingRetTy = Just ty }) ss) ty
+    GoFuncLit ps ss e ty ->
+      let innerEnv = env { enclosingRetTy = Just ty }
+      in GoFuncLit ps (rewriteStmtList innerEnv ss) (rewriteExpr innerEnv e) ty
     GoStructValue n tys args -> GoStructValue n tys (map go args)
     other -> other
 rewriteStmtList :: RewriteEnv -> Array GoExpr -> Array GoExpr
@@ -293,18 +297,25 @@ tryPromoteInlineForBlock env stmts = do
       (Array.mapWithIndex Tuple suffix)
     mbDoneLabel = map _.doneLabel mbDoneInfo
     mbResVar = map _.resVar mbDoneInfo
+    enclosingCanReturnBare = case env.enclosingRetTy of
+      Just ty -> typeHasSlot BareSlot ty
+      Nothing -> false
     canReturnBare = case mbDoneInfo of
       Just info -> info.resIsBareSlot
-      Nothing -> true
+      Nothing -> enclosingCanReturnBare
+    canSealLoopReturns =
+      case mbDoneInfo of
+        Nothing -> enclosingCanReturnBare
+        Just _ -> enclosingCanReturnBare || not (stmtsHaveDirectReturn loopBody)
   if Array.null loopDecls then Nothing
   else
     let
       promoted = Array.mapMaybe
         (\(Tuple lpName slot) ->
-          if canReturnBare && verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar true loopBody then
-            Just { lpName, slot, returnsSlot: true }
-          else if verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar false loopBody then
+          if verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar false loopBody then
             Just { lpName, slot, returnsSlot: false }
+          else if canReturnBare && canSealLoopReturns && verifyInlineForSlot env lbl lpName slot mbDoneLabel mbResVar true loopBody then
+            Just { lpName, slot, returnsSlot: true }
           else Nothing)
         loopDecls
     in
@@ -312,7 +323,10 @@ tryPromoteInlineForBlock env stmts = do
       else
         let
           enterStmts = map (\p -> enterOwnedStmt p.lpName p.slot) promoted
-          sealedBody = foldl (\b p -> if p.returnsSlot then sealReturns p.slot b else b) loopBody promoted
+          sealedBody = foldl
+            (\b p -> if p.returnsSlot && (mbDoneInfo == Nothing || enclosingCanReturnBare) then sealReturns p.slot b else b)
+            loopBody
+            promoted
           rewrittenPrefix = map (rewriteExpr env) prefix
           rewrittenSuffix = case mbDoneInfo of
             Just info ->
@@ -340,3 +354,14 @@ verifyInlineForSlot env lbl loopVar slot doneLabel resVar returnsSlot loopBody =
   in case verifyStmtSeq ctx initSt loopBody of
     Just finalSt -> finalSt.mutated && finalSt.terminated
     Nothing -> false
+
+stmtsHaveDirectReturn :: Array GoExpr -> Boolean
+stmtsHaveDirectReturn = Array.any hasRet
+  where
+  hasRet = case _ of
+    GoReturn _ -> true
+    GoBlock ss -> Array.any hasRet ss
+    GoIfElse _ y n -> Array.any hasRet y || Array.any hasRet n
+    GoFor _ ss -> Array.any hasRet ss
+    GoForRange _ ss -> Array.any hasRet ss
+    _ -> false

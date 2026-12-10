@@ -6,6 +6,7 @@ import * as GoSymbol from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import { printGoDecl, printGoExpr } from "../../../output/Gopurs.Ast.Printer/index.js";
 import * as AdtMicroOpts from "../../../output/Gopurs.Opt.Calls.AdtMicroOpts/index.js";
 import * as InterpreterArena from "../../../output/Gopurs.Opt.Linear.InterpreterArena/index.js";
+import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
 import * as LinearStringBuilder from "../../../output/Gopurs.Opt.Linear.LinearStringBuilder/index.js";
 import * as Int32Loops from "../../../output/Gopurs.Opt.Loops.Int32Loops/index.js";
 
@@ -409,4 +410,38 @@ test("InterpreterArena StepFold partially evaluates known-tag Push+State+Pop tra
     "StepFold must eliminate intermediate FuncCapInt(Cap1_1) allocation",
   );
   assert.match(runSection, /gopurs_runtime\.Apply\(__ia_k_0, __ia_arg_0\)/, "must keep open-world Apply fallback");
+});
+
+test("LinearOrdMapOwned does not wrap non-Value struct returns with OrdMapSealOwned in inline GoFor loops", () => {
+  const fn = new Go.GoFunctionDecl({
+    name: sym("Call_TestMod_walk"),
+    params: [new DataTuple.Tuple("m0", Go.TypeValue.value), new DataTuple.Tuple("n", Go.TypeInt64.value)],
+    result: Go.TypeInt64.value,
+    body: new Go.GoBlock([
+      new Go.GoMutate("var i_loop int64", Go.rawGo("int64(0)")),
+      new Go.GoMutate("var m_loop gopurs_runtime.Value", new Go.GoVar("m0")),
+      new Go.GoFor("walk_lp", [
+        new Go.GoMutate("var i int64", new Go.GoVar("i_loop")),
+        new Go.GoMutate("var m gopurs_runtime.Value", new Go.GoVar("m_loop")),
+        new Go.GoIfElse(
+          new Go.GoBinOp(">=", new Go.GoVar("i"), new Go.GoVar("n")),
+          [new Go.GoReturn(new Go.GoVar("i"))],
+          [
+            new Go.GoAssign(
+              "m2",
+              rtCall("OrdMapInsertInt", [new Go.GoVar("i"), rtCall("Int", [new Go.GoVar("i")]), new Go.GoVar("m")]),
+            ),
+            new Go.GoMutate("i_loop", rtCall("IntAdd", [new Go.GoVar("i"), Go.rawGo("int64(1)")])),
+            new Go.GoMutate("m_loop", new Go.GoVar("m2")),
+            new Go.GoContinue("walk_lp"),
+          ],
+        ),
+      ]),
+    ]),
+  });
+
+  const out = LinearOrdMapOwned.optimizeDecls("TestMod")([fn]);
+  const text = out.map(printGoDecl).join("\n");
+  assert.match(text, /OrdMapEnterOwned\(m_loop\)/, "must still promote dead-on-exit owned map loop");
+  assert.doesNotMatch(text, /OrdMapSealOwned\(/, "must not wrap non-Value return with OrdMapSealOwned");
 });
