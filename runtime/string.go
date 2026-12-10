@@ -243,8 +243,10 @@ func AppendStr(b []byte, s string) []byte {
 }
 
 func AppendGrow[T any](s []T, x T) []T {
-	if cap(s) == 0 && unsafe.Sizeof(x) <= 16 {
-		s = make([]T, 0, 4)
+	if len(s) == cap(s) && cap(s) < 4 && unsafe.Sizeof(x) <= 32 {
+		ns := make([]T, len(s), 4)
+		copy(ns, s)
+		return append(ns, x)
 	}
 	return append(s, x)
 }

@@ -102,8 +102,7 @@ func ordMapLookupSlotIntPtrSlow[V any](k int64, om *OrdMap) (*V, bool, uint8) {
 func OrdMapLookupSlotIntTyped[V any](k int64, m Value, unboxV func(Value) V) (*V, V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		switch om.typedKind {
-		case ordTypedIntBitDense:
+		if om.typedKind == ordTypedIntBitDense {
 			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
 				ptr, v, found := d.lookupSlotTyped(k)
 				if om.tx == 0 {
@@ -111,32 +110,13 @@ func OrdMapLookupSlotIntTyped[V any](k int64, m Value, unboxV func(Value) V) (*V
 				}
 				return ptr, v, found
 			}
-		case ordTypedIntOA:
+		} else if om.typedKind == ordTypedIntOA {
 			if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
 				ptr, v, found := oa.lookupSlotTyped(k)
 				if om.tx == 0 {
 					ptr = nil
 				}
 				return ptr, v, found
-			}
-		case ordTypedIntDense:
-			if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
-				if i := uint64(k - d.base); i < uint64(len(d.vals)) {
-					if om.tx != 0 {
-						return &d.vals[i], d.vals[i], true
-					}
-					return nil, d.vals[i], true
-				}
-				var z V
-				return nil, z, false
-			}
-		case ordTypedIntBTree:
-			if bt, ok := om.typedOA.(*ordIntTypedBTree[V]); ok {
-				if om.tx != 0 {
-					return bt.lookupSlotTyped(k)
-				}
-				v, found := bt.lookupTyped(k)
-				return nil, v, found
 			}
 		}
 	}

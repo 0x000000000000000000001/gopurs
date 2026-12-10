@@ -913,6 +913,9 @@ func OrdMapMemberStr3Key(a, b, c string, m Value) (string, bool) {
 				for {
 					p := pkeys[idx]
 					if p == pk {
+						if ss.sidx != nil {
+							return ss.skeys[ss.sidx[idx]], true
+						}
 						return ss.skeys[idx], true
 					}
 					if p == 0 {

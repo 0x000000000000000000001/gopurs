@@ -241,10 +241,6 @@ func (d *ordIntTypedBitDense[V]) delInt(_ *OrdMap, k int64) bool {
 }
 
 func (d *ordIntTypedBitDense[V]) findMin() (int64, V, bool) {
-	if d.size == 0 {
-		var z V
-		return 0, z, false
-	}
 	for wi, w := range d.bits {
 		if w != 0 {
 			idx := (wi << 6) + bits.TrailingZeros64(w)
@@ -256,10 +252,6 @@ func (d *ordIntTypedBitDense[V]) findMin() (int64, V, bool) {
 }
 
 func (d *ordIntTypedBitDense[V]) findMax() (int64, V, bool) {
-	if d.size == 0 {
-		var z V
-		return 0, z, false
-	}
 	for wi := len(d.bits) - 1; wi >= 0; wi-- {
 		if w := d.bits[wi]; w != 0 {
 			idx := (wi << 6) + (63 - bits.LeadingZeros64(w))

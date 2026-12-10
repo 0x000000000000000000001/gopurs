@@ -67,11 +67,26 @@ compatibleKind :: SliceElemKind -> RootUsage -> Boolean
 compatibleKind kind u =
   u.safe && Set.subset u.sliceFns (allowedSliceFnsForKind kind)
 
+cachedValueKey :: String -> String
+cachedValueKey name = "__cached__:" <> name
+
+collectCachedFns :: String -> Array GoDecl -> Map String FnDeclRec
+collectCachedFns modNameStr decls =
+  let ownerTag = "generated/" <> modNameStr
+  in Map.fromFoldable $ Array.mapMaybe
+    (\d -> case d of
+      GoCachedValue b | b.identifier.owner == ownerTag ->
+        Just (Tuple (cachedValueKey b.identifier.name) { name: b.identifier, params: [], result: b.goType, body: b.expression })
+      _ -> Nothing)
+    decls
+
 runCaseA :: String -> Array GoDecl -> Array GoDecl
 runCaseA modNameStr decls =
   let
     moduleFns = collectModuleFns modNameStr decls
-    analyses = map (analyzeFunction modNameStr moduleFns) moduleFns
+    cachedFns = collectCachedFns modNameStr decls
+    allAnalyzedFns = Map.union moduleFns cachedFns
+    analyses = map (analyzeFunction modNameStr moduleFns) allAnalyzedFns
     -- Check if any factory exists at all before doing heavier analysis.
     hasAnyFactory = Array.any (\a -> not (Map.isEmpty a.factories)) (Array.fromFoldable (Map.values analyses))
   in
@@ -155,7 +170,7 @@ runCaseA modNameStr decls =
         fnDataMap = Map.fromFoldable $ Array.mapMaybe
           (\(Tuple fnName fn) ->
             map (\a -> Tuple fnName (collectInt32FnData modNameStr moduleFns a.rootMap fn)) (Map.lookup fnName analyses))
-          (Map.toUnfoldable moduleFns :: Array (Tuple String FnDeclRec))
+          (Map.toUnfoldable allAnalyzedFns :: Array (Tuple String FnDeclRec))
 
         -- Compute transitive closure of (fnName, rootVar) reached by a set of factory roots.
         reachableFrom :: Set (Tuple String String) -> Set (Tuple String String)
@@ -250,7 +265,7 @@ runCaseA modNameStr decls =
           | otherwise =
               let
                 assumedAll = reachableFrom candFacs
-                proven = proveModuleInt32 modNameStr moduleFns analyses fnDataMap assumedAll
+                proven = proveModuleInt32 modNameStr allAnalyzedFns analyses fnDataMap assumedAll
                 exprOk fnName e = case e of
                   GoInt n -> isSignedInt32 n
                   GoCall (GoVar "int64") [ inner ] -> isInt32TypedExpr inner
@@ -262,7 +277,8 @@ runCaseA modNameStr decls =
                 nodePokesOk (Tuple fnName r) =
                   case Map.lookup fnName analyses >>= \a -> Map.lookup r a.usage of
                     Just u ->
-                      Array.all (\pv -> Set.member pv (fromMaybe Set.empty (Map.lookup fnName proven.provenVars))) u.pokeValVars
+                      not u.hasFreeze
+                        && Array.all (\pv -> Set.member pv (fromMaybe Set.empty (Map.lookup fnName proven.provenVars))) u.pokeValVars
                     Nothing -> false
 
                 facOk k@(Tuple fnName _) =
@@ -739,6 +755,22 @@ applySpecializations modNameStr decls moduleFns analyses localSpecs readOnlyLoca
                 { decls: Array.snoc st.decls (GoFunctionDecl rew.fn)
                 , needed: Map.union st.needed rew.neededClones
                 }
+        GoCachedValue b | b.identifier.owner == ownerTag ->
+          let
+            key = cachedValueKey b.identifier.name
+            myLocals = fromMaybe Map.empty (Map.lookup key localSpecs)
+            myRo = fromMaybe Set.empty (Map.lookup key readOnlyLocals)
+          in
+            if Map.isEmpty myLocals then
+              st { decls = Array.snoc st.decls d }
+            else
+              let
+                pseudoFn = { name: b.identifier, params: [], result: b.goType, body: b.expression }
+                rew = rewriteFunction ownerTag moduleFns analyses inPlaceSpecs key Map.empty myLocals myRo pseudoFn
+              in
+                { decls: Array.snoc st.decls (GoCachedValue (b { expression = rew.fn.body }))
+                , needed: Map.union st.needed rew.neededClones
+                }
         other -> st { decls = Array.snoc st.decls other })
       { decls: [], needed: initialClones }
       decls
@@ -808,6 +840,14 @@ computeInPlaceSpecs ownerTag decls moduleFns analyses localSpecs initialClones n
             rootKinds = Map.union myLocals paramKinds
             varKind v = Map.lookup v rootMap >>= \r -> Map.lookup r rootKinds
           in goExpr varKind acc fn.body
+        GoCachedValue b | b.identifier.owner == ownerTag ->
+          let
+            key = cachedValueKey b.identifier.name
+            a = Map.lookup key analyses
+            rootMap = fromMaybe Map.empty (map _.rootMap a)
+            myLocals = fromMaybe Map.empty (Map.lookup key localSpecs)
+            varKind v = Map.lookup v rootMap >>= \r -> Map.lookup r myLocals
+          in goExpr varKind acc b.expression
         GoCachedValue b -> goExpr (const Nothing) acc b.expression
         GoInitDecl _ e -> goExpr (const Nothing) acc e
         _ -> acc
@@ -939,6 +979,16 @@ rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams spe
       GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar v ]
         | Just (Tuple r _) <- varRootKind v ->
             { e: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar r ] ], cl }
+      GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayUnsafeFreeze") [ GoVar v ]
+        | Just (Tuple r k) <- varRootKind v ->
+            let
+              boxFn = case k of
+                ElemInt32 -> "Int32Array"
+                ElemInt64 -> "IntArray"
+                ElemFloat64 -> "FloatArray"
+                ElemBool -> "BoolArray"
+                ElemValue -> "Array"
+            in { e: GoCall (GoSelector (GoVar "gopurs_runtime") boxFn) [ GoVar r ], cl }
       GoIfElse c y n
         | Just op <- matchSTArrayIfElse c y n -> case op of
             OpIntPoke { arrVar, idxVar, valVar, okVar }

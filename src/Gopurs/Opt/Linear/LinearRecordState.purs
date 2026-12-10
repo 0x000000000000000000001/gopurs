@@ -44,6 +44,7 @@ type EligibleInfo =
   , recVar :: String
   , recTy :: GoType
   , mbRetTmp :: Maybe String
+  , loopAlias :: Maybe String
   }
 
 type FnRec =
@@ -338,37 +339,141 @@ verifyTailResultExpr modNameStr eligible recVar recTy = case _ of
       _ -> false
   other -> isRuntimeFailExpr other
 
-verifyMutBody :: String -> Map String EligibleInfo -> String -> GoType -> Maybe String -> GoExpr -> Boolean
-verifyMutBody modNameStr eligible recVar recTy mbRetTmp body = case mbRetTmp, body of
-  Just retTmp, GoBlock stmts ->
-    case Array.unsnoc stmts of
-      Just { init, last: GoReturn (GoVar v) } | v == retTmp ->
-        Array.all (verifyStmt (Just retTmp)) init
-      _ -> false
-  Nothing, _ ->
-    verifyStmt Nothing body
-  _, _ -> false
+-- Extract loop iteration alias `var <alias> <ty> = <recVar>` from a top-level
+-- tail-recursive `GoFor` body when `recVar` is updated only in-place at loop tail.
+extractLoopAlias :: String -> GoExpr -> Maybe String
+extractLoopAlias recVar = case _ of
+  GoFor _ ss -> Array.findMap (matchIterBinding recVar) ss
+  GoBlock [ GoFor _ ss ] -> Array.findMap (matchIterBinding recVar) ss
+  _ -> Nothing
+
+matchIterBinding :: String -> GoExpr -> Maybe String
+matchIterBinding recVar = case _ of
+  GoRaw r ->
+    let
+      t = String.trim r.text
+      eqSuffix = " = " <> recVar
+    in do
+      rest <- String.stripPrefix (Pattern "var ") t
+      lhs <- String.stripSuffix (Pattern eqSuffix) rest
+      alias <- Array.head (String.split (Pattern " ") (String.trim lhs))
+      if isSimpleIdent alias && alias /= recVar then Just alias else Nothing
+  _ -> Nothing
+
+isDirectRecFieldLhs :: String -> String -> Boolean
+isDirectRecFieldLhs recVar lhs =
+  case String.stripPrefix (Pattern (recVar <> ".P_")) (String.trim lhs) of
+    Just rest -> isSimpleIdent rest
+    Nothing -> false
+
+verifyMutBody :: String -> Map String EligibleInfo -> String -> GoType -> Maybe String -> Maybe String -> GoExpr -> Boolean
+verifyMutBody modNameStr eligible recVar recTy mbRetTmp mbLoopAlias body = case mbLoopAlias of
+  Just alias ->
+    case mbRetTmp, body of
+      Nothing, GoFor lbl ss -> verifyLoopBody lbl alias ss
+      Nothing, GoBlock [ GoFor lbl ss ] -> verifyLoopBody lbl alias ss
+      _, _ -> false
+  Nothing -> case mbRetTmp, body of
+    Just retTmp, GoBlock stmts ->
+      case Array.unsnoc stmts of
+        Just { init, last: GoReturn (GoVar v) } | v == retTmp ->
+          Array.all (verifyStmt false recVar (Just retTmp)) init
+        _ -> false
+    Nothing, GoFor _ ss ->
+      Array.all (verifyStmt true recVar Nothing) ss
+    Nothing, GoBlock [ GoFor _ ss ] ->
+      Array.all (verifyStmt true recVar Nothing) ss
+    Nothing, _ ->
+      verifyStmt false recVar Nothing body
+    _, _ -> false
   where
-  verifyStmt mTmp = case _ of
-    GoBlock ss -> Array.all (verifyStmt mTmp) ss
+  -- Verify a TCO GoFor loop body where `var alias T = recVar` binds the
+  -- iteration snapshot and `recVar` is written ONLY via record updates right
+  -- before `continue` (no statement after `recVar = ...` may read `alias`/`recVar`).
+  verifyLoopBody lbl alias stmts =
+    let
+      bindCount = Array.length (Array.filter (\s -> matchIterBinding recVar s == Just alias) stmts)
+      withoutBind = Array.filter
+        (\s -> matchIterBinding recVar s /= Just alias && case s of
+          GoRaw r -> String.trim r.text /= ("_ = " <> alias) && String.trim r.text /= ("_ = " <> recVar)
+          _ -> true)
+        stmts
+    in
+      bindCount == 1 && verifySeq withoutBind
+    where
+    verifySeq ss = go 0
+      where
+      n = Array.length ss
+      go i
+        | i >= n = true
+        | otherwise = case Array.index ss i of
+            Nothing -> true
+            Just s -> case s of
+              GoMutate lhs rhs | lhs == recVar ->
+                let
+                  tailStmts = Array.drop (i + 1) ss
+                  noLaterRead = Array.all
+                    (\t -> not (exprMentionsVar alias t) && not (exprMentionsVar recVar t))
+                    tailStmts
+                in
+                  noLaterRead
+                    && verifyLoopRecUpdate rhs
+                    && verifySeq tailStmts
+              _ ->
+                verifyLoopStmt s && go (i + 1)
+
+    verifyLoopRecUpdate = case _ of
+      GoVar v -> v == alias
+      GoRecordUpdateNative _ (GoVar v) updates ->
+        v == alias
+          && Array.all (\p -> exprNoWholeEscape alias (snd p) && not (exprMentionsVar recVar (snd p))) updates
+      GoRecordDict _ pairs ->
+        Array.all (\p -> exprNoWholeEscape alias (snd p) && not (exprMentionsVar recVar (snd p))) pairs
+      _ -> false
+
+    verifyLoopStmt = case _ of
+      GoBlock ss -> verifySeq ss
+      GoIfElse c y n ->
+        exprNoWholeEscape alias c && not (exprMentionsVar recVar c) && verifySeq y && verifySeq n
+      GoAssign lhs rhs ->
+        lhs /= alias && lhs /= recVar && exprNoWholeEscape alias rhs && not (exprMentionsVar recVar rhs)
+      GoMutate lhs rhs ->
+        lhs /= alias && not (containsIdent alias lhs) && not (containsIdent recVar lhs)
+          && exprNoWholeEscape alias rhs && not (exprMentionsVar recVar rhs)
+      GoReturn rhs ->
+        not (exprMentionsVar recVar rhs) && verifyTailResultExpr modNameStr eligible alias recTy rhs
+      GoContinue l -> l == lbl
+      GoFor _ _ -> false
+      GoForRange _ _ -> false
+      GoRaw r -> rawOnlyFieldReads alias r.text && not (containsIdent recVar r.text)
+      other -> exprNoWholeEscape alias other && not (exprMentionsVar recVar other)
+
+  verifyStmt allowFieldMut activeVar mTmp = case _ of
+    GoBlock ss -> Array.all (verifyStmt allowFieldMut activeVar mTmp) ss
     GoIfElse c y n ->
-      exprNoWholeEscape recVar c && Array.all (verifyStmt mTmp) y && Array.all (verifyStmt mTmp) n
+      exprNoWholeEscape activeVar c
+        && Array.all (verifyStmt allowFieldMut activeVar mTmp) y
+        && Array.all (verifyStmt allowFieldMut activeVar mTmp) n
     GoAssign lhs rhs ->
-      lhs /= recVar && exprNoWholeEscape recVar rhs
+      lhs /= activeVar && exprNoWholeEscape activeVar rhs
     GoMutate lhs rhs ->
       case mTmp of
         Just tmp | lhs == tmp ->
-          verifyTailResultExpr modNameStr eligible recVar recTy rhs
+          verifyTailResultExpr modNameStr eligible activeVar recTy rhs
         _ ->
-          not (containsIdent recVar lhs) && exprNoWholeEscape recVar rhs
+          if allowFieldMut && isDirectRecFieldLhs activeVar lhs then
+            exprNoWholeEscape activeVar rhs
+          else
+            not (containsIdent activeVar lhs) && exprNoWholeEscape activeVar rhs
     GoReturn rhs ->
       case mTmp of
         Just _ -> false -- mixed early return + retTmp: fail closed
-        Nothing -> verifyTailResultExpr modNameStr eligible recVar recTy rhs
+        Nothing -> verifyTailResultExpr modNameStr eligible activeVar recTy rhs
+    GoContinue _ -> allowFieldMut
     GoFor _ _ -> false
     GoForRange _ _ -> false
-    GoRaw r -> rawOnlyFieldReads recVar r.text
-    other -> exprNoWholeEscape recVar other
+    GoRaw r -> rawOnlyFieldReads activeVar r.text
+    other -> exprNoWholeEscape activeVar other
 
 -- Collect candidates and compute greatest fixpoint of eligible functions.
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
@@ -403,7 +508,8 @@ optimizeDecls modNameStr decls =
                     let
                       normBody = fromMaybe fn.body (map _.body (Map.lookup fn.name.name fnDecls))
                       mbRetTmp = detectRetTmp normBody
-                    in Map.insert fn.name.name { paramIdx: idx, recVar, recTy, mbRetTmp } acc
+                      loopAlias = extractLoopAlias recVar normBody
+                    in Map.insert fn.name.name { paramIdx: idx, recVar, recTy, mbRetTmp, loopAlias } acc
                   Nothing -> acc
                 Nothing -> acc
         _ -> acc)
@@ -415,7 +521,7 @@ optimizeDecls modNameStr decls =
       let
         next = Map.filterWithKey
           (\fnName info -> case Map.lookup fnName fnDecls of
-            Just fn -> verifyMutBody modNameStr cur info.recVar info.recTy info.mbRetTmp fn.body
+            Just fn -> verifyMutBody modNameStr cur info.recVar info.recTy info.mbRetTmp info.loopAlias fn.body
             Nothing -> false)
           cur
       in if Map.size next == Map.size cur then cur else fixpoint next
@@ -459,7 +565,8 @@ closeUsed modNameStr eligible fnDecls = go
       added = foldl
         (\s fnName -> case Map.lookup fnName fnDecls, Map.lookup fnName eligible of
           Just fn, Just info ->
-            Set.union s (collectTailMutCallees modNameStr eligible info.recVar info.recTy info.mbRetTmp fn.body)
+            let activeVar = fromMaybe info.recVar info.loopAlias
+            in Set.union s (collectTailMutCallees modNameStr eligible activeVar info.recTy info.mbRetTmp fn.body)
           _, _ -> s)
         cur
         (Array.fromFoldable cur)
@@ -480,6 +587,7 @@ collectTailMutCallees modNameStr eligible recVar recTy mbRetTmp = go
 
   go = case _ of
     GoBlock ss -> foldl (\acc s -> Set.union acc (go s)) Set.empty ss
+    GoFor _ ss -> foldl (\acc s -> Set.union acc (go s)) Set.empty ss
     GoIfElse _ y n ->
       Set.union
         (foldl (\acc s -> Set.union acc (go s)) Set.empty y)
@@ -778,9 +886,97 @@ synthesizeMutDecl modNameStr eligible fn info =
       , body: mutBody
       }
 
+-- Replace whole identifier occurrences of `oldVar` with `newVar` (used when
+-- promoting a TCO loop snapshot `var alias T = recVar` to direct `*recVar` access).
+substLoopVar :: String -> String -> GoExpr -> GoExpr
+substLoopVar oldVar newVar = go
+  where
+  replaceIdent text =
+    let
+      nLen = CU.length oldVar
+      tLen = CU.length text
+      isIdCh c =
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+      loop pos acc
+        | pos >= tLen = acc
+        | pos + nLen <= tLen && CU.take nLen (CU.drop pos text) == oldVar =
+            let
+              beforeOk = pos == 0 || case CU.charAt (pos - 1) text of
+                Just c -> not (isIdCh c)
+                Nothing -> true
+              afterOk = case CU.charAt (pos + nLen) text of
+                Just c -> not (isIdCh c)
+                Nothing -> true
+            in
+              if beforeOk && afterOk then loop (pos + nLen) (acc <> newVar)
+              else loop (pos + 1) (acc <> CU.take 1 (CU.drop pos text))
+        | otherwise = loop (pos + 1) (acc <> CU.take 1 (CU.drop pos text))
+    in if containsIdent oldVar text then loop 0 "" else text
+
+  go = case _ of
+    GoVar v -> GoVar (if v == oldVar then newVar else v)
+    GoRef (LocalReference v) -> GoRef (LocalReference (if v == oldVar then newVar else v))
+    GoRaw r -> GoRaw (r { text = replaceIdent r.text })
+    GoBlock ss -> GoBlock (map go ss)
+    GoFor lbl ss -> GoFor lbl (map go ss)
+    GoForRange h ss -> GoForRange (replaceIdent h) (map go ss)
+    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+    GoFuncBlock ps ss ty ->
+      if Array.any (\(Tuple p _) -> p == oldVar) ps then GoFuncBlock ps ss ty
+      else GoFuncBlock ps (map go ss) ty
+    GoFuncLit ps ss e ty ->
+      if Array.any (\(Tuple p _) -> p == oldVar) ps then GoFuncLit ps ss e ty
+      else GoFuncLit ps (map go ss) (go e) ty
+    GoCall fn args -> GoCall (go fn) (map go args)
+    GoTypeApply fn tys -> GoTypeApply (go fn) tys
+    GoSelector o f -> GoSelector (go o) f
+    GoStructAccess o f -> GoStructAccess (go o) f
+    GoRecordAccess o f -> GoRecordAccess (go o) f
+    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
+    GoRecordAccessStatic o i j -> GoRecordAccessStatic (go o) i j
+    GoReturn e -> GoReturn (go e)
+    GoAssign lhs e -> GoAssign lhs (go e)
+    GoMutate lhs e -> GoMutate (replaceIdent lhs) (go e)
+    GoRecordDict ty ps -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (go v)) ps)
+    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (\(Tuple k v) -> Tuple k (go v)) ps)
+    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (\(Tuple k v) -> Tuple k (go v)) us) (map (\(Tuple k v) -> Tuple k (go v)) fb)
+    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (\(Tuple k v) -> Tuple k (go v)) ps)
+    GoIIFE v e b -> GoIIFE v (go e) (if v == oldVar then b else go b)
+    GoLetRec bs b -> GoLetRec (map (\(Tuple k v) -> Tuple k (go v)) bs) (go b)
+    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
+    GoConstructorDict n args -> GoConstructorDict n (map go args)
+    GoConstructorAccess o s tys i b -> GoConstructorAccess (go o) s tys i b
+    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
+    GoBinOp op l r -> GoBinOp op (go l) (go r)
+    GoPrefixOp op e -> GoPrefixOp op (go e)
+    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
+    GoIndex e i -> GoIndex (go e) (go i)
+    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
+    GoBoxIntArray e -> GoBoxIntArray (go e)
+    GoUnboxIntArray e -> GoUnboxIntArray (go e)
+    GoFreshFilterArray e -> GoFreshFilterArray (go e)
+    GoStructValue n tys args -> GoStructValue n tys (map go args)
+    other -> other
+
 rewriteMutBody :: String -> Map String EligibleInfo -> EligibleInfo -> GoExpr -> GoExpr
-rewriteMutBody modNameStr eligible info body =
-  case info.mbRetTmp, body of
+rewriteMutBody modNameStr eligible info rawBody =
+  let
+    body = case info.loopAlias of
+      Just alias ->
+        let
+          stripAndSub ss =
+            map (substLoopVar alias info.recVar)
+              (Array.filter
+                (\s -> matchIterBinding info.recVar s /= Just alias && case s of
+                  GoRaw r -> String.trim r.text /= ("_ = " <> alias)
+                  _ -> true)
+                ss)
+        in case rawBody of
+          GoFor lbl ss -> GoFor lbl (stripAndSub ss)
+          GoBlock [ GoFor lbl ss ] -> GoFor lbl (stripAndSub ss)
+          other -> other
+      Nothing -> rawBody
+  in case info.mbRetTmp, body of
     Just retTmp, GoBlock stmts ->
       let
         initStmts = fromMaybe stmts (Array.init stmts)
@@ -808,6 +1004,9 @@ rewriteMutBody modNameStr eligible info body =
     GoBlock ss ->
       let r = rwStmts mTmp uid ss
       in { stmts: [ GoBlock r.stmts ], nextId: r.nextId }
+    GoFor lbl ss ->
+      let r = rwStmts mTmp uid ss
+      in { stmts: [ GoFor lbl r.stmts ], nextId: r.nextId }
     GoIfElse c y n ->
       let
         ry = rwStmts mTmp uid y
@@ -816,6 +1015,7 @@ rewriteMutBody modNameStr eligible info body =
     GoMutate lhs rhs ->
       case mTmp of
         Just tmp | lhs == tmp -> emitTailUpdate false uid rhs
+        _ | lhs == info.recVar -> emitTailUpdate false uid rhs
         _ -> { stmts: [ GoMutate lhs rhs ], nextId: uid }
     GoReturn rhs ->
       case mTmp of

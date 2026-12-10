@@ -250,7 +250,11 @@ test("AdtMicroOpts collapses single-use flat fromMaybe safe-index and fails clos
   assert.match(posText, /dst = int64\(-1\)/);
   assert.match(posText, /dst = \(xs\)\[i\]/);
   assert.match(negMultiText, /struct\{V0 int64; V1 bool\}/, "multi-use Maybe must fail closed");
-  assert.match(negImpureText, /struct\{V0 int64; V1 bool\}/, "impure default must fail closed");
+  assert.match(
+    negImpureText,
+    /\} else \{\ndst = sideEffect\(\)\n\}/,
+    "impure default must stay conditional in else branch (never hoisted before bounds check)",
+  );
 });
 
 test("Int32Loops skips ConcatString accumulator loops and LinearStringBuilder fails closed when acc_loop is read outside GoFor", () => {

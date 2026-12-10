@@ -511,14 +511,12 @@ findMinMaxWorker context@{ codegenStateRef, modNameStr } ident params resultType
               orderedProps = map (\(Tuple fieldName _) ->
                 if fieldName == "key" then Tuple fieldName (GoVar "_k") else Tuple fieldName (GoVar "_v")) fields
               recExpr = GoRecordDict recTy orderedProps
-              justVal = GoStructValue "Data.Maybe.Maybe" [ recTy, TypeBool ] [ recExpr, rawGo "true" ]
-              nothingVal = GoStructValue "Data.Maybe.Maybe" [ recTy, TypeBool ] []
+              resVal = GoStructValue "Data.Maybe.Maybe" [ recTy, TypeBool ] [ recExpr, GoVar "_ok" ]
             in
               GoCall (GoFuncBlock []
                 [ GoAssign "_unbox" spec.unboxFn
                 , rawGo ("_k, _v, _ok := gopurs_runtime." <> helperName <> "(" <> mParam <> ", _unbox)")
-                , GoIfElse (rawGo "!_ok") [ GoReturn nothingVal ] []
-                , GoReturn justVal
+                , GoReturn resVal
                 ] resultType) []
           Nothing ->
             let

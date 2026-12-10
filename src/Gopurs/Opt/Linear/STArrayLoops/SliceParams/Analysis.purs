@@ -90,6 +90,8 @@ data FactoryKind
   | FacThawBools GoExpr
   | FacRangeInt GoExpr GoExpr
 
+derive instance eqFactoryKind :: Eq FactoryKind
+
 type FnDeclRec =
   { name :: GoSymbol
   , params :: Array (Tuple String GoType)
@@ -102,6 +104,7 @@ type RootUsage =
   , sliceFns :: Set String
   , hasAccess :: Boolean
   , hasPoke :: Boolean
+  , hasFreeze :: Boolean
   , pokeValVars :: Array String
   , peekDefaults :: Array GoExpr
   , passedTo :: Array { callee :: String, paramIdx :: Int }
@@ -114,6 +117,7 @@ emptyRootUsage =
   , sliceFns: Set.empty
   , hasAccess: false
   , hasPoke: false
+  , hasFreeze: false
   , pokeValVars: []
   , peekDefaults: []
   , passedTo: []
@@ -477,7 +481,10 @@ scanBindings rootExpr = go initScan rootExpr
 
   recordAssign lhs rhs acc =
     let
-      isDup = Map.member lhs acc.aliasEdges || Set.member lhs acc.multiBound
+      sameFacDup = case matchFactoryCall rhs, Map.lookup lhs acc.factories of
+        Just fk, Just prevFk -> fk == prevFk && not (Set.member lhs acc.multiBound)
+        _, _ -> false
+      isDup = (Map.member lhs acc.aliasEdges || Set.member lhs acc.multiBound) && not sameFacDup
       multi' = if isDup then Set.insert lhs acc.multiBound else acc.multiBound
       edges' = case rhs of
         GoVar src ->
@@ -728,6 +735,10 @@ validateBody ownerTag moduleFns roots rootMap _localRhs bodyExpr initUsage = goS
     GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar v ] ->
       case rootOf v of
         Just r -> adjustMap (\u -> u { hasAccess = true }) r acc
+        Nothing -> acc
+    GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayUnsafeFreeze") [ GoVar v ] ->
+      case rootOf v of
+        Just r -> adjustMap (\u -> u { hasAccess = true, hasFreeze = true }) r acc
         Nothing -> acc
     GoCall (GoRef (SymbolReference sym)) args
       | sym.owner == ownerTag

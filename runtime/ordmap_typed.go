@@ -1253,27 +1253,11 @@ func (m *ordTupleIITypedOA[V]) rehash(newCap int) {
 }
 
 func (m *ordTupleIITypedOA[V]) lookupTyped(k0, k1 int64) (V, bool) {
-	if (k0 | k1) == 0 {
-		return m.zeroVal, m.hasZero
+	if p := m.lookupPtr(k0, k1); p != nil {
+		return *p, true
 	}
-	slots := m.slots
-	if len(slots) == 0 {
-		var z V
-		return z, false
-	}
-	mask := uint64(len(slots) - 1)
-	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
-	for {
-		s := &slots[idx]
-		if s.k0 == k0 && s.k1 == k1 {
-			return s.val, true
-		}
-		if (s.k0 | s.k1) == 0 {
-			var z V
-			return z, false
-		}
-		idx = (idx + 1) & mask
-	}
+	var z V
+	return z, false
 }
 
 func (m *ordTupleIITypedOA[V]) lookupPtr(k0, k1 int64) *V {
@@ -1284,12 +1268,7 @@ func (m *ordTupleIITypedOA[V]) lookupPtr(k0, k1 int64) *V {
 		return nil
 	}
 	slots := m.slots
-	if len(slots) == 0 {
-		return nil
-	}
-	mask := uint64(len(slots) - 1)
-	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
-	for {
+	for idx := (uint64(k0)*0x9e3779b97f4a7c15 ^ uint64(k1)*0xbf58476d1ce4e5b9) >> m.shift; ; idx = (idx + 1) & m.mask {
 		s := &slots[idx]
 		if s.k0 == k0 && s.k1 == k1 {
 			return &s.val
@@ -1297,36 +1276,15 @@ func (m *ordTupleIITypedOA[V]) lookupPtr(k0, k1 int64) *V {
 		if (s.k0 | s.k1) == 0 {
 			return nil
 		}
-		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordTupleIITypedOA[V]) lookupSlotTyped(k0, k1 int64) (*V, V, bool) {
-	if (k0 | k1) == 0 {
-		if m.hasZero {
-			return &m.zeroVal, m.zeroVal, true
-		}
-		var z V
-		return nil, z, false
+	if p := m.lookupPtr(k0, k1); p != nil {
+		return p, *p, true
 	}
-	slots := m.slots
-	if len(slots) == 0 {
-		var z V
-		return nil, z, false
-	}
-	mask := uint64(len(slots) - 1)
-	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
-	for {
-		s := &slots[idx]
-		if s.k0 == k0 && s.k1 == k1 {
-			return &s.val, s.val, true
-		}
-		if (s.k0 | s.k1) == 0 {
-			var z V
-			return nil, z, false
-		}
-		idx = (idx + 1) & mask
-	}
+	var z V
+	return nil, z, false
 }
 
 func (m *ordTupleIITypedOA[V]) insertTyped(k0, k1 int64, v V) bool {
@@ -1351,7 +1309,11 @@ func (m *ordTupleIITypedOA[V]) insertTyped(k0, k1 int64, v V) bool {
 		}
 		if (s.k0 | s.k1) == 0 {
 			if (m.size+1)*2 > len(slots) {
-				m.rehash(len(slots) * 2)
+				nextCap := len(slots) << 1
+				if len(slots) < 256 {
+					nextCap = len(slots) << 2
+				}
+				m.rehash(nextCap)
 				slots = m.slots
 				mask = m.mask
 				idx = ordTupleIIHash(k0, k1) >> m.shift

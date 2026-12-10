@@ -86,6 +86,7 @@ type ordStrShortMap struct {
 	intSlots  []ordStrShortIntSlot
 	pkeys     []uint64
 	skeys     []string
+	sidx      []uint16 // when non-nil (compact set), skeys[sidx[slot]] holds the string key
 	vals      []Value
 	mask      uint64
 	shift     uint8
@@ -93,6 +94,20 @@ type ordStrShortMap struct {
 	size      int
 	boxedOnce sync.Once
 	boxedMap  *OrdMap
+}
+
+func (m *ordStrShortMap) materializeSkeys() {
+	if m.sidx == nil {
+		return
+	}
+	full := make([]string, len(m.pkeys))
+	for i, pk := range m.pkeys {
+		if pk != 0 {
+			full[i] = m.skeys[m.sidx[i]]
+		}
+	}
+	m.skeys = full
+	m.sidx = nil
 }
 
 func newOrdStrShortMap(capPow2 int, valKind uint8) *ordStrShortMap {
@@ -135,6 +150,9 @@ func (m *ordStrShortMap) clone() *ordStrShortMap {
 	if m.skeys != nil {
 		cp.skeys = append([]string(nil), m.skeys...)
 	}
+	if m.sidx != nil {
+		cp.sidx = append([]uint16(nil), m.sidx...)
+	}
 	if m.vals != nil {
 		cp.vals = append([]Value(nil), m.vals...)
 	}
@@ -164,6 +182,7 @@ func (m *ordStrShortMap) upgradeToBoxed() {
 		m.valKind = ordStrShortValBoxed
 		return
 	}
+	m.materializeSkeys()
 	m.vals = make([]Value, len(m.pkeys))
 	m.valKind = ordStrShortValBoxed
 }
@@ -203,6 +222,7 @@ func (m *ordStrShortMap) rehash(newCap int) {
 		m.skeys = skeys
 		m.vals = vs
 	default:
+		m.materializeSkeys()
 		pkeys := make([]uint64, newCap)
 		skeys := make([]string, newCap)
 		for i, pk := range m.pkeys {
@@ -299,6 +319,9 @@ func (m *ordStrShortMap) lookupPacked(pk uint64) (string, bool) {
 		for {
 			p := pkeys[idx]
 			if p == pk {
+				if m.sidx != nil {
+					return m.skeys[m.sidx[idx]], true
+				}
 				return m.skeys[idx], true
 			}
 			if p == 0 {
@@ -335,7 +358,11 @@ func (m *ordStrShortMap) insert(k string, v Value) bool {
 				}
 				if sl.pk == 0 {
 					if (m.size+1)*2 > len(slots) {
-						m.rehash(len(slots) << 1)
+						nextCap := len(slots) << 1
+						if len(slots) < 256 {
+							nextCap = len(slots) << 2
+						}
+						m.rehash(nextCap)
 						slots = m.intSlots
 						mask = m.mask
 						idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
@@ -358,11 +385,13 @@ func (m *ordStrShortMap) insert(k string, v Value) bool {
 			m.intSlots = make([]ordStrShortIntSlot, len(m.pkeys))
 			m.pkeys = nil
 			m.skeys = nil
+			m.sidx = nil
 			m.valKind = ordStrShortValInt
 			return m.insert(k, v)
 		}
 		m.upgradeToBoxed()
 	}
+	m.materializeSkeys()
 	pk := packStr7(k)
 	pkeys := m.pkeys
 	mask := m.mask
@@ -414,7 +443,11 @@ func (m *ordStrShortMap) insertIfAbsent(k string, v Value) bool {
 					return m.insert(k, v)
 				}
 				if (m.size+1)*2 > len(slots) {
-					m.rehash(len(slots) << 1)
+					nextCap := len(slots) << 1
+					if len(slots) < 256 {
+						nextCap = len(slots) << 2
+					}
+					m.rehash(nextCap)
 					slots = m.intSlots
 					mask = m.mask
 					idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
@@ -446,11 +479,13 @@ func (m *ordStrShortMap) insertIfAbsent(k string, v Value) bool {
 					m.intSlots = make([]ordStrShortIntSlot, len(m.pkeys))
 					m.pkeys = nil
 					m.skeys = nil
+					m.sidx = nil
 					m.valKind = ordStrShortValInt
 					return m.insert(k, v)
 				}
 				m.upgradeToBoxed()
 			}
+			m.materializeSkeys()
 			if (m.size+1)*2 > len(pkeys) {
 				m.rehash(len(pkeys) << 1)
 				pkeys = m.pkeys
@@ -505,6 +540,7 @@ func (m *ordStrShortMap) del(k string) bool {
 			idx = (idx + 1) & mask
 		}
 	}
+	m.materializeSkeys()
 	pkeys := m.pkeys
 	skeys := m.skeys
 	for {
@@ -680,7 +716,12 @@ func (m *ordStrShortMap) toStrOAMap() *ordStrOAMap {
 	}
 	for i, pk := range m.pkeys {
 		if pk != 0 {
-			k := m.skeys[i]
+			var k string
+			if m.sidx != nil {
+				k = m.skeys[m.sidx[i]]
+			} else {
+				k = m.skeys[i]
+			}
 			var v Value
 			if m.vals != nil {
 				v = m.vals[i]
@@ -1067,6 +1108,7 @@ func ordStrShortFromTinyInt(v Value) *ordStrShortMap {
 type OrdStrShortView struct {
 	pkeys []uint64
 	skeys []string
+	sidx  []uint16
 	mask  uint64
 	shift uint8
 }
@@ -1078,8 +1120,8 @@ func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx == 0 && om.strShort != nil {
 			ss := om.strShort
-			if len(ss.pkeys) > 0 && len(ss.skeys) == len(ss.pkeys) {
-				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, mask: ss.mask, shift: ss.shift}, true
+			if len(ss.pkeys) > 0 && (len(ss.sidx) == len(ss.pkeys) || len(ss.skeys) == len(ss.pkeys)) {
+				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, sidx: ss.sidx, mask: ss.mask, shift: ss.shift}, true
 			}
 		}
 	}
@@ -1111,16 +1153,19 @@ func OrdStrShortPrep3(pre, suf string) (uint64, uint, bool) {
 // LookupPacked probes a hoisted OrdStrShortView with a pre-packed uint64 key.
 func (v OrdStrShortView) LookupPacked(pk uint64) (string, bool) {
 	pkeys := v.pkeys
-	mask := v.mask
-	idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & mask
-	for {
+	if len(pkeys) == 0 {
+		return "", false
+	}
+	for idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & v.mask; ; idx = (idx + 1) & v.mask {
 		p := pkeys[idx]
 		if p == 0 {
 			return "", false
 		}
 		if p == pk {
+			if v.sidx != nil {
+				return v.skeys[v.sidx[idx]], true
+			}
 			return v.skeys[idx], true
 		}
-		idx = (idx + 1) & mask
 	}
 }

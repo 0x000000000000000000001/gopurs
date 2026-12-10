@@ -621,7 +621,11 @@ func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 
 //go:noinline
 func (m *ordStrShortMap) insertPackedIntGrow(om *OrdMap, pk uint64, v int64) {
-	m.rehash(len(m.intSlots) << 1)
+	nextCap := len(m.intSlots) << 1
+	if len(m.intSlots) < 256 {
+		nextCap = len(m.intSlots) << 2
+	}
+	m.rehash(nextCap)
 	slots := m.intSlots
 	mask := m.mask
 	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
@@ -1456,6 +1460,16 @@ func (m *OrdMap) lookupTupleIntStrSlow(k0 int64, k1 string, extract func(Value) 
 }
 
 func OrdMapLookupTupleIntStr(k0 int64, k1 string, m Value, extract func(Value) (int64, string)) (Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tupleIS != nil {
+			return om.tupleIS.lookup(k0, k1)
+		}
+		if om.size == 0 {
+			return Value{}, false
+		}
+		return om.lookupTupleIntStrSlow(k0, k1, extract)
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return Value{}, false

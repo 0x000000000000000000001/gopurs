@@ -11,7 +11,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
-import Data.String.Pattern (Pattern(..))
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
@@ -27,10 +27,13 @@ import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 -- |    dispatches on a single pure scrutinee that all read the same leading
 -- |    field `V<idx>` from module constructors with identical struct prefix
 -- |    layouts into a single tag-check + single pointer load.
--- | 3. Flat `fromMaybe` safe-index collapse: collapses single-use
--- |    `res := struct{V0 T; V1 bool}{zero, false}; if cond { res = {elem, true} }`
--- |    consumed solely by `if !res.V1 { dst = pureDef } else { dst = res.V0 }`
--- |    directly into `dst := pureDef; if cond { dst = elem }`.
+-- | 3. Flat `fromMaybe` & Maybe-branch safe-index collapse:
+-- |    - Collapses single-use flat Maybe init + `if !res.V1 { dst = pureDef } else { dst = res.V0 }`
+-- |      into `dst := pureDef; if cond { dst = elem }`.
+-- |    - Collapses single-use flat Maybe init (Array.index or STArray.peek) consumed
+-- |      immediately by `if !res.V1 { nothing } else { just }` or `if res.V1 { just } else { nothing }`
+-- |      directly into `if cond { el := elem; just[res.V0 -> el] } else { nothing }`,
+-- |      eliminating the 24-40B Maybe struct zero-init and element copy.
 
 type StructCatalog = Map String { typeParams :: Array (Tuple String GoType), fields :: Array (Tuple String GoType) }
 
@@ -593,21 +596,19 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
             Just s -> go (idx + 1) (Array.snoc acc s) stmts
             Nothing -> acc
 
-  tryCollapseAt i stmts = do
+  tryCollapseAt i stmts =
+    case tryCollapseFromMaybeAt i stmts of
+      Just r -> Just r
+      Nothing -> tryCollapseBranchAt i stmts
+
+  tryCollapseFromMaybeAt i stmts = do
     s1 <- Array.index stmts i
     s2 <- Array.index stmts (i + 1)
     { resVar, cond, elemExpr } <- matchFlatMaybeInit s1 s2
     -- Optional alias: `alias := resVar; _ = alias`
     let
       afterInit = i + 2
-      mbAlias = case Array.index stmts afterInit of
-        Just (GoAssign aVar (GoVar r)) | r == resVar ->
-          let
-            skipDiscard = case Array.index stmts (afterInit + 1) of
-              Just (GoMutate "_" (GoVar a2)) | a2 == aVar -> afterInit + 2
-              _ -> afterInit + 1
-          in Just { target: aVar, startScan: skipDiscard, dropAlias: true }
-        _ -> Nothing
+      mbAlias = matchSingleAlias resVar stmts afterInit
       { target, startScan, dropAlias } = fromMaybe { target: resVar, startScan: afterInit, dropAlias: false } mbAlias
       restAfter = Array.drop startScan stmts
     -- If aliased, `resVar` must never appear again after the alias.
@@ -619,10 +620,6 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
       -- Ensure `dstVar` is not mentioned between `startScan` and consumer index (so declaring it early is safe).
       between = Array.slice 0 matchConsumer.relIdx restAfter
     if Array.any (mentionsVar dstVar) between then Nothing else pure unit
-    -- Build rewritten statements:
-    --   `dstVar := pureDef`
-    --   `if cond { dstVar = elemExpr }`
-    --   and drop `var dstVar T` + `if (!target.V1) ...` at `startScan + relIdx`.
     let
       emitted =
         [ matchConsumer.declStmt
@@ -635,6 +632,56 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
       nextStmts = Array.take i stmts <> emitted <> beforeConsumer <> afterConsumer
     Just { emitted, nextStmts, nextIdx: i + Array.length emitted }
 
+  -- Collapse `res := Maybe{zero, false}; if cond { res = Maybe{elem, true} }; [alias := res]; [var __t T]; if (!target.V1) { nothing } else { just }`
+  -- directly into `[var __t T]; if cond { el := elem; just[target.V0 -> el] } else { nothing }`.
+  tryCollapseBranchAt i stmts = do
+    s1 <- Array.index stmts i
+    s2 <- Array.index stmts (i + 1)
+    { resVar, cond, elemExpr } <- matchFlatMaybeInit s1 s2
+    let
+      afterInit = i + 2
+      mbAlias = matchSingleAlias resVar stmts afterInit
+      { target, startScan, dropAlias } = fromMaybe { target: resVar, startScan: afterInit, dropAlias: false } mbAlias
+      restAfter = Array.drop startScan stmts
+    if dropAlias && Array.any (mentionsVar resVar) restAfter then Nothing else pure unit
+    -- Allow an optional `var __tN T` immediately before the consuming `if`.
+    let
+      Tuple optDecls ifIdx = case Array.index stmts startScan of
+        Just declS | Just dv <- parseSimpleVarDecl declS, not (mentionsVar dv cond) && not (mentionsVar dv elemExpr) ->
+          Tuple [ declS ] (startScan + 1)
+        _ -> Tuple [] startScan
+    ifStmt <- Array.index stmts ifIdx
+    { justStmts, nothingStmts } <- case ifStmt of
+      GoIfElse ifCond y n
+        | isNotV1 target ifCond -> Just { justStmts: n, nothingStmts: y }
+        | isV1 target ifCond -> Just { justStmts: y, nothingStmts: n }
+      _ -> Nothing
+    let afterIf = Array.drop (ifIdx + 1) stmts
+    if Array.any (mentionsVar target) afterIf || Array.any (mentionsVar target) nothingStmts then Nothing else pure unit
+    if not (Array.all (onlyV0Uses target) justStmts) then Nothing else pure unit
+    let
+      elVar = target <> "__v"
+    if Array.any (mentionsVar elVar) justStmts then Nothing else pure unit
+    let
+      usesV0 = Array.any (mentionsVar target) justStmts
+      justBody =
+        if usesV0 then
+          Array.cons (GoAssign elVar elemExpr) (map (replaceV0With target elVar) justStmts)
+        else justStmts
+      emitted = optDecls <> [ GoIfElse cond justBody nothingStmts ]
+      nextStmts = Array.take i stmts <> emitted <> afterIf
+    Just { emitted, nextStmts, nextIdx: i + Array.length emitted }
+
+  matchSingleAlias resVar stmts afterInit = case Array.index stmts afterInit of
+    Just (GoAssign aVar (GoVar r)) | r == resVar ->
+      let
+        skipDiscard = case Array.index stmts (afterInit + 1) of
+          Just (GoMutate "_" (GoVar a2)) | a2 == aVar -> afterInit + 2
+          Just (GoRaw { text }) | String.trim text == ("_ = " <> aVar) -> afterInit + 2
+          _ -> afterInit + 1
+      in Just { target: aVar, startScan: skipDiscard, dropAlias: true }
+    _ -> Nothing
+
   matchFlatMaybeInit s1 s2 = case s1, s2 of
     GoAssign resVar (GoStructValue "Data.Maybe.Maybe" [ slotTy1, TypeBool ] [ _, GoRaw { text: "false" } ]),
     GoIfElse cond
@@ -642,7 +689,139 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
       []
       | resVar1 == resVar && slotTy1 == slotTy2 ->
           Just { resVar, cond, elemExpr }
+    GoRaw { text: declText },
+    GoIfElse cond [ GoMutate resVar1 (GoRaw { text: rhsText }) ] []
+      | Just { resVar, structStr } <- parseMaybeVarDecl declText
+      , resVar1 == resVar
+      , Just elemText <- parseMaybeTrueRhs structStr rhsText ->
+          Just { resVar, cond, elemExpr: rawGo elemText }
     _, _ -> Nothing
+
+  parseMaybeVarDecl text = do
+    let t = String.trim text
+    rest <- String.stripPrefix (Pattern "var ") t
+    if String.contains (Pattern "=") rest then Nothing else pure unit
+    sp <- String.indexOf (Pattern " struct{V0 ") rest
+    let
+      resVar = String.trim (String.take sp rest)
+      structStr = String.trim (String.drop (sp + 1) rest)
+    if resVar /= "" && String.stripSuffix (Pattern "; V1 bool}") structStr /= Nothing then
+      Just { resVar, structStr }
+    else Nothing
+
+  parseMaybeTrueRhs structStr text = do
+    rest <- String.stripPrefix (Pattern (structStr <> "{")) (String.trim text)
+    elemText <- String.stripSuffix (Pattern ", true}") rest
+    if elemText /= "" then Just elemText else Nothing
+
+  onlyV0Uses target = check
+    where
+    check = case _ of
+      GoVar x -> x /= target
+      GoSelector (GoVar x) "V0" | x == target -> true
+      GoStructAccess (GoVar x) "V0" | x == target -> true
+      GoSelector (GoVar x) _ | x == target -> false
+      GoStructAccess (GoVar x) _ | x == target -> false
+      GoMutate "_" (GoVar x) | x == target -> true
+      GoRaw { text } ->
+        let t = String.trim text
+        in if t == ("_ = " <> target) then true
+          else if not (String.contains (Pattern target) text) then true
+          else rawOnlyV0 target text
+      GoAssign k e -> k /= target && check e
+      GoMutate k e -> not (String.contains (Pattern target) k) && check e
+      GoReturn e -> check e
+      GoBlock ss -> Array.all check ss
+      GoFor _ ss -> Array.all check ss
+      GoForRange hdr ss -> not (String.contains (Pattern target) hdr) && Array.all check ss
+      GoIfElse c y n -> check c && Array.all check y && Array.all check n
+      GoCall fn args -> check fn && Array.all check args
+      GoTypeApply fn _ -> check fn
+      GoSelector e _ -> check e
+      GoStructAccess e _ -> check e
+      GoRecordAccess e _ -> check e
+      GoRecordFieldAccess e _ -> check e
+      GoRecordAccessStatic e _ _ -> check e
+      GoFuncBlock ps ss _ ->
+        if Array.any (\(Tuple p _) -> p == target) ps then true else Array.all check ss
+      GoFuncLit ps ss ret _ ->
+        if Array.any (\(Tuple p _) -> p == target) ps then true else Array.all check ss && check ret
+      GoConstructor _ _ _ args -> Array.all check args
+      GoConstructorDict _ args -> Array.all check args
+      GoConstructorAccess e _ _ _ _ -> check e
+      GoBoxStructPointer _ e -> check e
+      GoBoxIntArray e -> check e
+      GoUnboxIntArray e -> check e
+      GoFreshFilterArray e -> check e
+      GoStructValue _ _ args -> Array.all check args
+      GoRecordDict _ ps -> Array.all (check <<< snd) ps
+      GoRecordUpdateNative _ o ps -> check o && Array.all (check <<< snd) ps
+      GoRecordUpdateDict o ps -> check o && Array.all (check <<< snd) ps
+      GoRecordUpdateStatic o _ u1 u2 -> check o && Array.all (check <<< snd) u1 && Array.all (check <<< snd) u2
+      GoBinOp _ l r -> check l && check r
+      GoPrefixOp _ e -> check e
+      GoTypeAssertion e _ -> check e
+      GoIndex e idx -> check e && check idx
+      GoIIFE k b e -> check b && (k == target || check e)
+      GoLetRec bs e -> Array.all (check <<< snd) bs && check e
+      GoBranch bs d -> Array.all (\(Tuple c v) -> check c && check v) bs && check d
+      _ -> true
+
+  rawOnlyV0 target text =
+    let
+      replaced = String.replaceAll (Pattern (target <> ".V0")) (Replacement "") text
+    in not (String.contains (Pattern target) replaced)
+
+  replaceV0With target elVar = rw
+    where
+    rw = case _ of
+      GoSelector (GoVar x) "V0" | x == target -> GoVar elVar
+      GoStructAccess (GoVar x) "V0" | x == target -> GoVar elVar
+      GoRaw rec ->
+        if String.contains (Pattern (target <> ".V0")) rec.text then
+          GoRaw (rec { text = String.replaceAll (Pattern (target <> ".V0")) (Replacement elVar) rec.text })
+        else GoRaw rec
+      GoAssign k e -> GoAssign k (rw e)
+      GoMutate k e -> GoMutate k (rw e)
+      GoReturn e -> GoReturn (rw e)
+      GoBlock ss -> GoBlock (map rw ss)
+      GoFor lbl ss -> GoFor lbl (map rw ss)
+      GoForRange hdr ss -> GoForRange hdr (map rw ss)
+      GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
+      GoCall fn args -> GoCall (rw fn) (map rw args)
+      GoTypeApply fn tys -> GoTypeApply (rw fn) tys
+      GoSelector e f -> GoSelector (rw e) f
+      GoStructAccess e f -> GoStructAccess (rw e) f
+      GoRecordAccess e f -> GoRecordAccess (rw e) f
+      GoRecordFieldAccess e f -> GoRecordFieldAccess (rw e) f
+      GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (rw e) sz idx
+      GoFuncBlock ps ss rt ->
+        if Array.any (\(Tuple p _) -> p == target) ps then GoFuncBlock ps ss rt
+        else GoFuncBlock ps (map rw ss) rt
+      GoFuncLit ps ss ret rt ->
+        if Array.any (\(Tuple p _) -> p == target) ps then GoFuncLit ps ss ret rt
+        else GoFuncLit ps (map rw ss) (rw ret) rt
+      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
+      GoConstructorDict tag args -> GoConstructorDict tag (map rw args)
+      GoConstructorAccess e sym tys i b -> GoConstructorAccess (rw e) sym tys i b
+      GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
+      GoBoxIntArray e -> GoBoxIntArray (rw e)
+      GoUnboxIntArray e -> GoUnboxIntArray (rw e)
+      GoFreshFilterArray e -> GoFreshFilterArray (rw e)
+      GoStructValue n tys args -> GoStructValue n tys (map rw args)
+      GoRecordDict ty ps -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (rw v)) ps)
+      GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rw o) (map (\(Tuple k v) -> Tuple k (rw v)) ps)
+      GoRecordUpdateDict o ps -> GoRecordUpdateDict (rw o) (map (\(Tuple k v) -> Tuple k (rw v)) ps)
+      GoRecordUpdateStatic o sz u1 u2 ->
+        GoRecordUpdateStatic (rw o) sz (map (\(Tuple k v) -> Tuple k (rw v)) u1) (map (\(Tuple k v) -> Tuple k (rw v)) u2)
+      GoBinOp op l r -> GoBinOp op (rw l) (rw r)
+      GoPrefixOp op e -> GoPrefixOp op (rw e)
+      GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
+      GoIndex e idx -> GoIndex (rw e) (rw idx)
+      GoIIFE k b e -> GoIIFE k (rw b) (if k == target then e else rw e)
+      GoLetRec bs e -> GoLetRec (map (\(Tuple k v) -> Tuple k (rw v)) bs) (rw e)
+      GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (rw c) (rw v)) bs) (rw d)
+      other -> other
 
   findSingleFromMaybeConsumer target rest =
     let

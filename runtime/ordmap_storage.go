@@ -763,7 +763,7 @@ type ordTupleISOAMap struct {
 	k1s        []string
 	origKeys   []Value
 	vals       []Value
-	slots      []uint32
+	slots      []uint64 // 0 = empty; else (uint64(h)<<32) | uint64(entryIdx+1)
 	mask       uint32
 	size       int
 	sortedOnce sync.Once
@@ -781,7 +781,7 @@ func newOrdTupleISOAMap(capHint int) *ordTupleISOAMap {
 		k1s:      make([]string, 0, capHint),
 		origKeys: make([]Value, 0, capHint),
 		vals:     make([]Value, 0, capHint),
-		slots:    make([]uint32, sz),
+		slots:    make([]uint64, sz),
 		mask:     uint32(sz - 1),
 	}
 }
@@ -793,7 +793,7 @@ func (m *ordTupleISOAMap) clone() *ordTupleISOAMap {
 		k1s:      append([]string(nil), m.k1s...),
 		origKeys: append([]Value(nil), m.origKeys...),
 		vals:     append([]Value(nil), m.vals...),
-		slots:    append([]uint32(nil), m.slots...),
+		slots:    append([]uint64(nil), m.slots...),
 		mask:     m.mask,
 		size:     m.size,
 	}
@@ -802,7 +802,11 @@ func (m *ordTupleISOAMap) clone() *ordTupleISOAMap {
 func (m *ordTupleISOAMap) grow() {
 	nsz := len(m.slots)
 	if m.size*2 >= nsz {
-		nsz <<= 1
+		if nsz < 256 {
+			nsz <<= 2
+		} else {
+			nsz <<= 1
+		}
 		if nsz < 16 {
 			nsz = 16
 		}
@@ -828,14 +832,14 @@ func (m *ordTupleISOAMap) grow() {
 		m.origKeys = nk
 		m.vals = nv
 	}
-	slots := make([]uint32, nsz)
+	slots := make([]uint64, nsz)
 	mask := uint32(nsz - 1)
 	for i, h := range m.hashes {
 		idx := h & mask
 		for slots[idx] != 0 {
 			idx = (idx + 1) & mask
 		}
-		slots[idx] = uint32(i + 1)
+		slots[idx] = (uint64(h) << 32) | uint64(i+1)
 	}
 	m.slots = slots
 	m.mask = mask
@@ -843,17 +847,24 @@ func (m *ordTupleISOAMap) grow() {
 
 func (m *ordTupleISOAMap) lookup(k0 int64, k1 string) (Value, bool) {
 	h := ordTupleISHash32(k0, k1)
-	idx := h & m.mask
+	hTop := uint64(h) << 32
+	slots := m.slots
+	mask := uint32(len(slots) - 1)
+	k0s := m.k0s
+	k1s := m.k1s
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			return Value{}, false
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.k0s[ei] == k0 && m.k1s[ei] == k1 {
-			return m.vals[ei], true
+		if (sl & 0xffffffff00000000) == hTop {
+			ei := uint32(sl) - 1
+			if k0s[ei] == k0 && k1s[ei] == k1 {
+				return m.vals[ei], true
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
@@ -862,25 +873,32 @@ func (m *ordTupleISOAMap) put(k0 int64, k1 string, keyVal, v Value) {
 		m.grow()
 	}
 	h := ordTupleISHash32(k0, k1)
-	idx := h & m.mask
+	hTop := uint64(h) << 32
+	slots := m.slots
+	mask := uint32(len(slots) - 1)
+	k0s := m.k0s
+	k1s := m.k1s
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			m.hashes = append(m.hashes, h)
 			m.k0s = append(m.k0s, k0)
 			m.k1s = append(m.k1s, k1)
 			m.origKeys = append(m.origKeys, keyVal)
 			m.vals = append(m.vals, v)
-			m.slots[idx] = uint32(len(m.hashes))
+			slots[idx] = hTop | uint64(len(m.hashes))
 			m.size++
 			return
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.k0s[ei] == k0 && m.k1s[ei] == k1 {
-			m.vals[ei] = v
-			return
+		if (sl & 0xffffffff00000000) == hTop {
+			ei := uint32(sl) - 1
+			if k0s[ei] == k0 && k1s[ei] == k1 {
+				m.vals[ei] = v
+				return
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
@@ -889,21 +907,29 @@ func (m *ordTupleISOAMap) deleteKey(k0 int64, k1 string) bool {
 		return false
 	}
 	h := ordTupleISHash32(k0, k1)
-	idx := h & m.mask
+	hTop := uint64(h) << 32
+	slots := m.slots
+	mask := uint32(len(slots) - 1)
+	k0s := m.k0s
+	k1s := m.k1s
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			return false
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.k0s[ei] == k0 && m.k1s[ei] == k1 {
-			m.hashes[ei] = 0
-			m.origKeys[ei] = Value{}
-			m.vals[ei] = Value{}
-			m.size--
-			return true
+		if (sl & 0xffffffff00000000) == hTop {
+			ei := uint32(sl) - 1
+			if k0s[ei] == k0 && k1s[ei] == k1 {
+				m.hashes[ei] = 0
+				slots[idx] = 1 // tombstone: non-zero for probing, top 32-bit hash == 0 never matches hTop
+				m.origKeys[ei] = Value{}
+				m.vals[ei] = Value{}
+				m.size--
+				return true
+			}
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
 	}
 }
 
@@ -912,9 +938,14 @@ func (m *ordTupleISOAMap) alter(k0 int64, k1 string, keyVal Value, f func(Value,
 		m.grow()
 	}
 	h := ordTupleISHash32(k0, k1)
-	idx := h & m.mask
+	hTop := uint64(h) << 32
+	slots := m.slots
+	mask := uint32(len(slots) - 1)
+	k0s := m.k0s
+	k1s := m.k1s
+	idx := h & mask
 	for {
-		sl := m.slots[idx]
+		sl := slots[idx]
 		if sl == 0 {
 			nv, keep := f(Value{}, false)
 			if keep {
@@ -923,25 +954,89 @@ func (m *ordTupleISOAMap) alter(k0 int64, k1 string, keyVal Value, f func(Value,
 				m.k1s = append(m.k1s, k1)
 				m.origKeys = append(m.origKeys, keyVal)
 				m.vals = append(m.vals, nv)
-				m.slots[idx] = uint32(len(m.hashes))
+				slots[idx] = hTop | uint64(len(m.hashes))
 				m.size++
 			}
 			return
 		}
-		ei := sl - 1
-		if m.hashes[ei] == h && m.k0s[ei] == k0 && m.k1s[ei] == k1 {
-			nv, keep := f(m.vals[ei], true)
-			if keep {
-				m.vals[ei] = nv
-			} else {
-				m.hashes[ei] = 0
-				m.origKeys[ei] = Value{}
-				m.vals[ei] = Value{}
-				m.size--
+		if (sl & 0xffffffff00000000) == hTop {
+			ei := uint32(sl) - 1
+			if k0s[ei] == k0 && k1s[ei] == k1 {
+				nv, keep := f(m.vals[ei], true)
+				if keep {
+					m.vals[ei] = nv
+				} else {
+					m.hashes[ei] = 0
+					slots[idx] = 1 // tombstone: non-zero for probing, top 32-bit hash == 0 never matches hTop
+					m.origKeys[ei] = Value{}
+					m.vals[ei] = Value{}
+					m.size--
+				}
+				return
 			}
-			return
 		}
-		idx = (idx + 1) & m.mask
+		idx = (idx + 1) & mask
+	}
+}
+
+type ordTupleISPkey struct {
+	p uint64
+	i uint32
+}
+
+func sortOrdTupleISPkey(a []ordTupleISPkey, k1s []string) {
+	for len(a) > 16 {
+		mid := len(a) >> 1
+		last := len(a) - 1
+		less := func(x, y ordTupleISPkey) bool {
+			if x.p != y.p {
+				return x.p < y.p
+			}
+			return k1s[x.i] < k1s[y.i]
+		}
+		if less(a[mid], a[0]) {
+			a[0], a[mid] = a[mid], a[0]
+		}
+		if less(a[last], a[0]) {
+			a[0], a[last] = a[last], a[0]
+		}
+		if less(a[last], a[mid]) {
+			a[mid], a[last] = a[last], a[mid]
+		}
+		piv := a[mid]
+		i, j := 0, last
+		for {
+			for a[i].p < piv.p || (a[i].p == piv.p && k1s[a[i].i] < k1s[piv.i]) {
+				i++
+			}
+			for piv.p < a[j].p || (piv.p == a[j].p && k1s[piv.i] < k1s[a[j].i]) {
+				j--
+			}
+			if i >= j {
+				break
+			}
+			a[i], a[j] = a[j], a[i]
+			i++
+			j--
+		}
+		left := a[:j+1]
+		right := a[j+1:]
+		if len(left) < len(right) {
+			sortOrdTupleISPkey(left, k1s)
+			a = right
+		} else {
+			sortOrdTupleISPkey(right, k1s)
+			a = left
+		}
+	}
+	for i := 1; i < len(a); i++ {
+		cur := a[i]
+		j := i - 1
+		for j >= 0 && (cur.p < a[j].p || (cur.p == a[j].p && k1s[cur.i] < k1s[a[j].i])) {
+			a[j+1] = a[j]
+			j--
+		}
+		a[j+1] = cur
 	}
 }
 
@@ -1004,11 +1099,7 @@ func (m *ordTupleISOAMap) ensureSorted() []uint32 {
 						counts[b] = pos + 1
 					}
 				}
-				type pkey struct {
-					p uint64
-					i uint32
-				}
-				var pks []pkey
+				var pks []ordTupleISPkey
 				for b := 0; b < nb; b++ {
 					lo, hi := offsets[b], offsets[b+1]
 					blen := hi - lo
@@ -1036,30 +1127,15 @@ func (m *ordTupleISOAMap) ensureSorted() []uint32 {
 						continue
 					}
 					if uint32(cap(pks)) < blen {
-						pks = make([]pkey, blen)
+						pks = make([]ordTupleISPkey, blen)
 					} else {
 						pks = pks[:blen]
 					}
 					for j := uint32(0); j < blen; j++ {
 						ei := idx[lo+j]
-						pks[j] = pkey{p: ordStrPrefix8(k1s[ei]), i: ei}
+						pks[j] = ordTupleISPkey{p: ordStrPrefix8(k1s[ei]), i: ei}
 					}
-					slices.SortFunc(pks, func(a, b pkey) int {
-						if a.p < b.p {
-							return -1
-						}
-						if a.p > b.p {
-							return 1
-						}
-						ka, kb := k1s[a.i], k1s[b.i]
-						if ka < kb {
-							return -1
-						}
-						if ka > kb {
-							return 1
-						}
-						return 0
-					})
+					sortOrdTupleISPkey(pks, k1s)
 					for j, pk := range pks {
 						idx[lo+uint32(j)] = pk.i
 					}
