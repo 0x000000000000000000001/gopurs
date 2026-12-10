@@ -131,7 +131,8 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
         , Array.null context.recVars
         , isConcreteGoType expectedGoType
         , hasHeavyFallback def
-        , not (hasHeavyFallback fastBody) ->
+        , not (hasHeavyFallback fastBody)
+        , not (isTrivialStatePassThrough fastBody) ->
             outlineColdBranch translateBody context def expectedGoType
       _ -> Nothing
 
@@ -494,6 +495,18 @@ hasHeavyFallback (TcoExpr _ syntax) = case syntax of
   UncurriedEffectAbs _ _ -> true
   LetRec _ _ _ -> true
   _ -> any hasHeavyFallback syntax
+
+-- | Guards like `if skip then acc else <main update>` or
+-- | `if invalid then st { rejected = st.rejected + 1 } else <main update>`
+-- | are early exits in folds/reducers, not hot fast-paths that should force
+-- | the main body into a `//go:noinline` cold helper.
+isTrivialStatePassThrough :: TcoExpr -> Boolean
+isTrivialStatePassThrough expr = case unwrapTcoExpr expr of
+  Local _ _ -> true
+  Update base _ -> case unwrapTcoExpr base of
+    Local _ _ -> true
+    _ -> false
+  _ -> false
 
 freeLocals :: Set String -> TcoExpr -> Set String
 freeLocals bound (TcoExpr _ syntax) = case syntax of

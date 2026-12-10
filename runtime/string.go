@@ -304,6 +304,18 @@ func (b *StringBuilder) WriteByte(c byte) error {
 	return nil
 }
 
+func (b *StringBuilder) WriteInt(n int64) {
+	if uint64(n) < 10 {
+		b.buf = append(b.buf, byte('0'+n))
+		return
+	}
+	if uint64(n) < 100 {
+		b.buf = append(b.buf, byte('0'+n/10), byte('0'+n%10))
+		return
+	}
+	b.buf = strconv.AppendInt(b.buf, n, 10)
+}
+
 func (b *StringBuilder) Write(p []byte) (int, error) {
 	b.buf = append(b.buf, p...)
 	return len(p), nil
@@ -337,6 +349,33 @@ func (b *StringBuilder) Finish() string {
 	s := unsafe.String(unsafe.SliceData(b.buf), len(b.buf))
 	b.buf = nil
 	return s
+}
+
+func SliceTakeASCII(n int64, s string) string {
+	if n <= 0 {
+		return ""
+	}
+	if n < int64(len(s)) {
+		return s[:int(n)]
+	}
+	return s
+}
+
+func SliceDropASCII(n int64, s string) string {
+	if n <= 0 {
+		return s
+	}
+	if n < int64(len(s)) {
+		return s[int(n):]
+	}
+	return ""
+}
+
+func SliceRangeASCII(a, b int64, s string) string {
+	if a >= 0 && b >= a && b <= int64(len(s)) {
+		return s[a:b]
+	}
+	return StringSliceCU(a, b, s)
 }
 
 func StringSliceCU(start, end int64, s string) string {

@@ -6,13 +6,15 @@ module Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion
 
 import Prelude
 import Data.Array as Array
+import Data.Char as Char
 import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.CodeUnits as SCU
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
@@ -396,6 +398,16 @@ simplifyAsciiTrue predMap asciiVars rootExpr =
     GoCall (GoFuncBlock [ Tuple "_s" TypeString ] [ GoIfElse (GoVar v) [ GoReturn (GoRaw { text: "int64(len(_s))" }) ] [], _ ] TypeInt64) [ sExpr ]
       | Set.member v asciiVars ->
           GoCall (GoVar "int64") [ GoCall (GoVar "len") [ goExpr sExpr ] ]
+    -- Collapse `StringTakeCU` / `StringDropCU` / `StringSliceCU` ASCII IIFEs into inlineable runtime helpers.
+    GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ] [ GoIfElse (GoVar v) _ [], GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringTakeCU") [ GoVar "_n", GoVar "_s" ]) ] TypeString) [ nExpr, sExpr ]
+      | Set.member v asciiVars ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "SliceTakeASCII") [ goExpr nExpr, goExpr sExpr ]
+    GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ] [ GoIfElse (GoVar v) _ [], GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringDropCU") [ GoVar "_n", GoVar "_s" ]) ] TypeString) [ nExpr, sExpr ]
+      | Set.member v asciiVars ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "SliceDropASCII") [ goExpr nExpr, goExpr sExpr ]
+    GoCall (GoFuncBlock [ Tuple "_a" TypeInt64, Tuple "_b" TypeInt64, Tuple "_s" TypeString ] [ GoIfElse (GoVar v) _ [], GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringSliceCU") [ GoVar "_a", GoVar "_b", GoVar "_s" ]) ] TypeString) [ aExpr, bExpr, sExpr ]
+      | Set.member v asciiVars ->
+          GoCall (GoSelector (GoVar "gopurs_runtime") "SliceRangeASCII") [ goExpr aExpr, goExpr bExpr, goExpr sExpr ]
     GoIfElse (GoVar v) yes _ | Set.member v asciiVars -> GoBlock (goStmts yes)
     GoIfElse c y n -> GoIfElse (goExpr c) (goStmts y) (goStmts n)
     GoBlock inner -> GoBlock (goStmts inner)
@@ -446,8 +458,8 @@ optimizeDominatedAsciiChars :: Map String SimpleStringPred -> GoExpr -> GoExpr
 optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
   where
   -- Track `cVar -> okVar` pairs set by pure-ASCII `if uint64(i) < uint64(len(s)) { c = s[i:i+1]; ok = true }`.
-  parsePureAsciiAssign :: String -> Maybe (Tuple String String)
-  parsePureAsciiAssign text = do
+  parsePureAsciiAssignFull :: String -> Maybe { iVar :: String, sVar :: String, cVar :: String, okVar :: String }
+  parsePureAsciiAssignFull text = do
     let t = String.trim text
     r1 <- String.stripPrefix (Pattern "if uint64(") t
     idx1 <- String.indexOf (Pattern ") < uint64(len(") r1
@@ -461,7 +473,18 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
     let r4 = String.drop (idx3 + 3) r3
     r5 <- String.stripPrefix (Pattern (sVar <> "[" <> iVar <> ":" <> iVar <> "+1]; ")) r4
     okVar <- String.stripSuffix (Pattern " = true }") r5
-    Just (Tuple cVar okVar)
+    Just { iVar, sVar, cVar, okVar }
+
+  parsePureAsciiAssign :: String -> Maybe (Tuple String String)
+  parsePureAsciiAssign text =
+    map (\r -> Tuple r.cVar r.okVar) (parsePureAsciiAssignFull text)
+
+  asciiByteOfLit :: String -> Maybe Int
+  asciiByteOfLit s = case SCU.toCharArray s of
+    [ ch ] ->
+      let code = Char.toCharCode ch
+      in if code >= 0 && code < 128 then Just code else Nothing
+    _ -> Nothing
 
   stripOuterParens :: String -> String
   stripOuterParens s =
@@ -485,6 +508,15 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
           , not (String.contains (Pattern "(") v)
           , not (String.contains (Pattern ")") v) ->
               Just (Tuple v f)
+        _ -> Nothing
+    _ -> Nothing
+
+  matchNegatedV1 :: GoExpr -> Maybe String
+  matchNegatedV1 = case _ of
+    GoRaw { text } -> do
+      inner <- String.stripPrefix (Pattern "!") (stripOuterParens text)
+      case matchFieldOfVar (rawGo inner) of
+        Just (Tuple v "V1") -> Just v
         _ -> Nothing
     _ -> Nothing
 
@@ -547,7 +579,8 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
       stmts = Array.concatMap (\s -> case s of
         GoBlock inner -> inner
         other -> [ other ]) rawStmts
-    in (foldl step { pairs: Map.empty, maybes: asciiMaybes, out: [] } stmts).out
+      rewritten = (foldl step { pairs: Map.empty, maybes: asciiMaybes, out: [] } stmts).out
+    in unboxByteMaybes rewritten
     where
     step st stmt = case stmt of
       GoRaw { text } ->
@@ -562,6 +595,186 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
       _ ->
         st { out = Array.snoc st.out (goExpr st.maybes confirmed stmt) }
 
+  -- If an ASCII charAt `v := struct{V0 string; V1 bool}{cVar, okVar}` is only
+  -- ever accessed via `v.V1` and `v.V0[0]` in the remainder of this block,
+  -- unbox it to `var cVar byte` + `var okVar bool` with direct `s[i]` load.
+  unboxByteMaybes :: Array GoExpr -> Array GoExpr
+  unboxByteMaybes = go []
+    where
+    go prefix remaining = case Array.uncons remaining of
+      Nothing -> prefix
+      Just { head: stmt, tail: rest } -> case stmt of
+        GoAssign v (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cVar, GoVar okVar ])
+          | Just { assignIdx, declIdx, info } <- findAsciiInit prefix cVar okVar
+          , canUnboxByteMaybe v rest
+          , not (mentionsVar cVar rest)
+          , not (mentionsVar okVar rest) ->
+              let
+                newDecl = rawGo ("var " <> cVar <> " byte")
+                newAssign = rawGo ("if uint64(" <> info.iVar <> ") < uint64(len(" <> info.sVar <> ")) { " <> cVar <> " = " <> info.sVar <> "[" <> info.iVar <> "]; " <> okVar <> " = true }")
+                prefix1 = fromMaybe prefix (Array.updateAt declIdx newDecl prefix)
+                prefix2 = fromMaybe prefix1 (Array.updateAt assignIdx newAssign prefix1)
+                prefix3 = prefix2 <> [ GoMutate "_" (GoVar cVar), GoMutate "_" (GoVar okVar) ]
+                rest' = map (substByteMaybe v cVar okVar) rest
+              in go prefix3 rest'
+        _ -> go (Array.snoc prefix stmt) rest
+
+    findAsciiInit prefix cVar okVar = do
+      assignIdx <- Array.findLastIndex
+        (\s -> case s of
+          GoRaw { text } -> case parsePureAsciiAssignFull text of
+            Just info -> info.cVar == cVar && info.okVar == okVar
+            Nothing -> false
+          _ -> false)
+        prefix
+      info <- case Array.index prefix assignIdx of
+        Just (GoRaw { text }) -> parsePureAsciiAssignFull text
+        _ -> Nothing
+      let beforeAssign = Array.slice 0 assignIdx prefix
+      declIdx <- Array.findLastIndex
+        (\s -> case s of
+          GoRaw { text } -> String.trim text == ("var " <> cVar <> " string")
+          _ -> false)
+        beforeAssign
+      let between = Array.slice (declIdx + 1) assignIdx prefix
+      if mentionsVar cVar between then Nothing
+      else Just { assignIdx, declIdx, info }
+
+    canUnboxByteMaybe :: String -> Array GoExpr -> Boolean
+    canUnboxByteMaybe v = Array.all check
+      where
+      check = case _ of
+        GoMutate "_" (GoVar x) | x == v -> true
+        GoIndex x (GoInt 0) | matchFieldOfVar x == Just (Tuple v "V0") -> true
+        e | matchFieldOfVar e == Just (Tuple v "V1") -> true
+        e | matchNegatedV1 e == Just v -> true
+        GoVar x -> x /= v
+        GoRaw { text } -> not (String.contains (Pattern v) text)
+        GoAssign k e -> k /= v && check e
+        GoMutate k e -> k /= v && check e
+        GoReturn e -> check e
+        GoBlock ss -> Array.all check ss
+        GoFor _ ss -> Array.all check ss
+        GoForRange hdr ss -> not (String.contains (Pattern v) hdr) && Array.all check ss
+        GoIfElse c y n -> check c && Array.all check y && Array.all check n
+        GoCall fn args -> check fn && Array.all check args
+        GoTypeApply fn _ -> check fn
+        GoSelector e _ -> check e
+        GoFuncBlock ps ss _ -> Array.all (\(Tuple p _) -> p /= v) ps && Array.all check ss
+        GoFuncLit ps ss ret _ -> Array.all (\(Tuple p _) -> p /= v) ps && Array.all check ss && check ret
+        GoConstructor _ _ _ args -> Array.all check args
+        GoConstructorDict _ args -> Array.all check args
+        GoConstructorAccess e _ _ _ _ -> check e
+        GoBoxStructPointer _ e -> check e
+        GoBoxIntArray e -> check e
+        GoUnboxIntArray e -> check e
+        GoFreshFilterArray e -> check e
+        GoStructValue _ _ args -> Array.all check args
+        GoRecordDict _ props -> Array.all (check <<< snd) props
+        GoRecordUpdateNative _ o props -> check o && Array.all (check <<< snd) props
+        GoRecordUpdateDict o props -> check o && Array.all (check <<< snd) props
+        GoRecordUpdateStatic o _ u1 u2 -> check o && Array.all (check <<< snd) u1 && Array.all (check <<< snd) u2
+        GoRecordAccess e _ -> check e
+        GoStructAccess e _ -> check e
+        GoRecordFieldAccess e _ -> check e
+        GoRecordAccessStatic e _ _ -> check e
+        GoBinOp _ l r -> check l && check r
+        GoPrefixOp _ e -> check e
+        GoTypeAssertion e _ -> check e
+        GoIndex e i -> check e && check i
+        GoIIFE k b body -> k /= v && check b && check body
+        GoLetRec binds body -> Array.all (\(Tuple k e) -> k /= v && check e) binds && check body
+        GoBranch bs d -> Array.all (\(Tuple c e) -> check c && check e) bs && check d
+        _ -> true
+
+    mentionsVar :: String -> Array GoExpr -> Boolean
+    mentionsVar target = Array.any has
+      where
+      has = case _ of
+        GoVar x -> x == target
+        GoRaw { text } -> String.contains (Pattern target) text
+        GoAssign k e -> k == target || has e
+        GoMutate k e -> k == target || has e
+        GoReturn e -> has e
+        GoBlock ss -> Array.any has ss
+        GoFor _ ss -> Array.any has ss
+        GoForRange hdr ss -> String.contains (Pattern target) hdr || Array.any has ss
+        GoIfElse c y n -> has c || Array.any has y || Array.any has n
+        GoCall fn args -> has fn || Array.any has args
+        GoTypeApply fn _ -> has fn
+        GoSelector e _ -> has e
+        GoFuncBlock ps ss _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss
+        GoFuncLit ps ss ret _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss || has ret
+        GoConstructor _ _ _ args -> Array.any has args
+        GoConstructorDict _ args -> Array.any has args
+        GoConstructorAccess e _ _ _ _ -> has e
+        GoBoxStructPointer _ e -> has e
+        GoBoxIntArray e -> has e
+        GoUnboxIntArray e -> has e
+        GoFreshFilterArray e -> has e
+        GoStructValue _ _ args -> Array.any has args
+        GoRecordDict _ props -> Array.any (has <<< snd) props
+        GoRecordUpdateNative _ o props -> has o || Array.any (has <<< snd) props
+        GoRecordUpdateDict o props -> has o || Array.any (has <<< snd) props
+        GoRecordUpdateStatic o _ u1 u2 -> has o || Array.any (has <<< snd) u1 || Array.any (has <<< snd) u2
+        GoRecordAccess e _ -> has e
+        GoStructAccess e _ -> has e
+        GoRecordFieldAccess e _ -> has e
+        GoRecordAccessStatic e _ _ -> has e
+        GoBinOp _ l r -> has l || has r
+        GoPrefixOp _ e -> has e
+        GoTypeAssertion e _ -> has e
+        GoIndex e i -> has e || has i
+        GoIIFE k b body -> k == target || has b || has body
+        GoLetRec binds body -> Array.any (\(Tuple k e) -> k == target || has e) binds || has body
+        GoBranch bs d -> Array.any (\(Tuple c e) -> has c || has e) bs || has d
+        _ -> false
+
+    substByteMaybe :: String -> String -> String -> GoExpr -> GoExpr
+    substByteMaybe v cVar okVar = rw
+      where
+      rw = case _ of
+        GoMutate "_" (GoVar x) | x == v -> GoMutate "_" (GoVar okVar)
+        GoIndex x (GoInt 0) | matchFieldOfVar x == Just (Tuple v "V0") -> GoVar cVar
+        e | matchFieldOfVar e == Just (Tuple v "V1") -> GoVar okVar
+        e | matchNegatedV1 e == Just v -> GoPrefixOp "!" (GoVar okVar)
+        GoAssign k e -> GoAssign k (rw e)
+        GoMutate k e -> GoMutate k (rw e)
+        GoReturn e -> GoReturn (rw e)
+        GoBlock ss -> GoBlock (map rw ss)
+        GoFor lbl ss -> GoFor lbl (map rw ss)
+        GoForRange hdr ss -> GoForRange hdr (map rw ss)
+        GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
+        GoCall fn args -> GoCall (rw fn) (map rw args)
+        GoTypeApply fn tys -> GoTypeApply (rw fn) tys
+        GoSelector e f -> GoSelector (rw e) f
+        GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
+        GoFuncLit ps ss ret rt -> GoFuncLit ps (map rw ss) (rw ret) rt
+        GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
+        GoConstructorDict tag args -> GoConstructorDict tag (map rw args)
+        GoConstructorAccess e sym tys i b -> GoConstructorAccess (rw e) sym tys i b
+        GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
+        GoBoxIntArray e -> GoBoxIntArray (rw e)
+        GoUnboxIntArray e -> GoUnboxIntArray (rw e)
+        GoFreshFilterArray e -> GoFreshFilterArray (rw e)
+        GoStructValue n tys args -> GoStructValue n tys (map rw args)
+        GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k e) -> Tuple k (rw e)) props)
+        GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (rw o) (map (\(Tuple k e) -> Tuple k (rw e)) props)
+        GoRecordUpdateDict o props -> GoRecordUpdateDict (rw o) (map (\(Tuple k e) -> Tuple k (rw e)) props)
+        GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (rw o) sz (map (\(Tuple k e) -> Tuple k (rw e)) u1) (map (\(Tuple k e) -> Tuple k (rw e)) u2)
+        GoRecordAccess e f -> GoRecordAccess (rw e) f
+        GoStructAccess e f -> GoStructAccess (rw e) f
+        GoRecordFieldAccess e f -> GoRecordFieldAccess (rw e) f
+        GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (rw e) sz idx
+        GoBinOp op l r -> GoBinOp op (rw l) (rw r)
+        GoPrefixOp op e -> GoPrefixOp op (rw e)
+        GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
+        GoIndex e i -> GoIndex (rw e) (rw i)
+        GoIIFE k b body -> GoIIFE k (rw b) (rw body)
+        GoLetRec binds body -> GoLetRec (map (\(Tuple k e) -> Tuple k (rw e)) binds) (rw body)
+        GoBranch bs d -> GoBranch (map (\(Tuple c e) -> Tuple (rw c) (rw e)) bs) (rw d)
+        other -> other
+
   goExpr :: Set String -> Set String -> GoExpr -> GoExpr
   goExpr asciiMaybes confirmed expr =
     case matchGeByte confirmed expr of
@@ -573,6 +786,58 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
             | Just (Tuple v "V0") <- matchFieldOfVar x
             , Set.member v confirmed ->
                 GoCall (GoVar "int64") [ GoIndex x (GoInt 0) ]
+          GoCall (GoSelector sb "WriteString") [ x ]
+            | Just (Tuple v "V0") <- matchFieldOfVar x
+            , Set.member v confirmed ->
+                GoCall (GoSelector (goExpr asciiMaybes confirmed sb) "WriteByte") [ GoIndex x (GoInt 0) ]
+          GoCall (GoSelector sb "WriteString") [ GoString lit ]
+            | Just code <- asciiByteOfLit lit ->
+                GoCall (GoSelector (goExpr asciiMaybes confirmed sb) "WriteByte") [ GoCall (GoVar "byte") [ GoInt code ] ]
+          GoCall (GoSelector (GoVar "gopurs_runtime") "AppendStr") [ buf, x ]
+            | Just (Tuple v "V0") <- matchFieldOfVar x
+            , Set.member v confirmed ->
+                GoCall (GoVar "append") [ goExpr asciiMaybes confirmed buf, GoIndex x (GoInt 0) ]
+          GoCall (GoSelector (GoVar "gopurs_runtime") "AppendStr") [ buf, GoString lit ]
+            | Just code <- asciiByteOfLit lit ->
+                GoCall (GoVar "append") [ goExpr asciiMaybes confirmed buf, GoCall (GoVar "byte") [ GoInt code ] ]
+          GoBinOp op l (GoString lit)
+            | (op == "==" || op == "!=")
+            , Just (Tuple v "V0") <- matchFieldOfVar l
+            , Set.member v confirmed
+            , Just code <- asciiByteOfLit lit ->
+                GoBinOp op (GoIndex l (GoInt 0)) (GoCall (GoVar "byte") [ GoInt code ])
+          GoBinOp op (GoString lit) r
+            | (op == "==" || op == "!=")
+            , Just (Tuple v "V0") <- matchFieldOfVar r
+            , Set.member v confirmed
+            , Just code <- asciiByteOfLit lit ->
+                GoBinOp op (GoCall (GoVar "byte") [ GoInt code ]) (GoIndex r (GoInt 0))
+          GoBinOp op l (GoVar other)
+            | (op == "==" || op == "!=")
+            , Just (Tuple v "V0") <- matchFieldOfVar l
+            , Set.member v confirmed
+            , other /= v ->
+                if op == "==" then
+                  GoBinOp "&&"
+                    (GoBinOp "==" (GoCall (GoVar "len") [ GoVar other ]) (GoInt 1))
+                    (GoBinOp "==" (GoIndex (GoVar other) (GoInt 0)) (GoIndex l (GoInt 0)))
+                else
+                  GoBinOp "||"
+                    (GoBinOp "!=" (GoCall (GoVar "len") [ GoVar other ]) (GoInt 1))
+                    (GoBinOp "!=" (GoIndex (GoVar other) (GoInt 0)) (GoIndex l (GoInt 0)))
+          GoBinOp op (GoVar other) r
+            | (op == "==" || op == "!=")
+            , Just (Tuple v "V0") <- matchFieldOfVar r
+            , Set.member v confirmed
+            , other /= v ->
+                if op == "==" then
+                  GoBinOp "&&"
+                    (GoBinOp "==" (GoCall (GoVar "len") [ GoVar other ]) (GoInt 1))
+                    (GoBinOp "==" (GoIndex (GoVar other) (GoInt 0)) (GoIndex r (GoInt 0)))
+                else
+                  GoBinOp "||"
+                    (GoBinOp "!=" (GoCall (GoVar "len") [ GoVar other ]) (GoInt 1))
+                    (GoBinOp "!=" (GoIndex (GoVar other) (GoInt 0)) (GoIndex r (GoInt 0)))
           GoCall callee [ x ]
             | Just (Tuple v "V0") <- matchFieldOfVar x
             , Set.member v confirmed
@@ -935,10 +1200,21 @@ rewriteAsciiCalls targets = go
       in case Map.lookup sym.name targets of
         Just target | Array.length ra.exprs == target.arity ->
           let
+            isKnownAsciiArg = case _ of
+              GoVar v -> Map.member v known
+              GoCall (GoFuncBlock [ Tuple "_n" TypeInt64, Tuple "_s" TypeString ] [ GoIfElse (GoVar _) _ [], GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ GoVar "_n", GoVar "_s" ]) ] TypeString) [ _, sExpr ]
+                | fn == "StringTakeCU" || fn == "StringDropCU" -> isKnownAsciiArg sExpr
+              GoCall (GoFuncBlock [ Tuple "_a" TypeInt64, Tuple "_b" TypeInt64, Tuple "_s" TypeString ] [ GoIfElse (GoVar _) _ [], GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "StringSliceCU") [ GoVar "_a", GoVar "_b", GoVar "_s" ]) ] TypeString) [ _, _, sExpr ] ->
+                isKnownAsciiArg sExpr
+              GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, sExpr ]
+                | fn == "SliceTakeASCII" || fn == "SliceDropASCII" || fn == "StringTakeCU" || fn == "StringDropCU" -> isKnownAsciiArg sExpr
+              GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _, sExpr ]
+                | fn == "SliceRangeASCII" || fn == "StringSliceCU" -> isKnownAsciiArg sExpr
+              _ -> false
             allKnown = Array.all
               (\idx -> case Array.index ra.exprs idx of
-                Just (GoVar v) -> Map.member v known
-                _ -> false)
+                Just arg -> isKnownAsciiArg arg
+                Nothing -> false)
               target.hoistParamIndices
           in if allKnown then
               { expr: GoCall (GoRef (SymbolReference target.asciiSym)) ra.exprs

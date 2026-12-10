@@ -398,10 +398,11 @@ test("OwnedListLoops versionAsciiLoops hoists constant BorrowStringArray, versio
   const declAsciiIdx = out.indexOf("__ascii_w := gopurs_runtime.StringIsASCIIFast(w)");
   const testAsciiIdx = out.indexOf("if __ascii_w {");
   assert.ok(testAsciiIdx > declAsciiIdx, "expected lexical scoping: if __ascii_w only after decl");
-  // Dominated ASCII branch simplifies isDigit to byte range and CharCode to int64(mb.V0[0])
-  assert.match(out, /\(\(mb\.V0\)\[0\]\) >= \(byte\(48\)\)/);
-  assert.match(out, /\(\(mb\.V0\)\[0\]\) <= \(byte\(57\)\)/);
-  assert.match(out, /int64\(\(mb\.V0\)\[0\]\)/);
+  // Dominated ASCII branch simplifies isDigit to byte range, CharCode to int64(c), and unboxes mb to byte + bool
+  assert.match(out, /var c byte/);
+  assert.match(out, /\(c\) >= \(byte\(48\)\)/);
+  assert.match(out, /\(c\) <= \(byte\(57\)\)/);
+  assert.match(out, /int64\(c\)/);
   // Labels with `: ;` suffix inside versioned loops are renamed cleanly in the fallback branch
   assert.match(out, /__loop_done_42: ;/);
   assert.match(out, /__loop_done_42__avfb: ;/);

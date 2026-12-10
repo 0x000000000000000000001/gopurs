@@ -171,12 +171,13 @@ computePureFns modNameStr decls =
 pureRuntimeMethods :: Set String
 pureRuntimeMethods = Set.fromFoldable
   [ "Int", "Float", "Bool", "Str", "StrWithCodeUnits", "NormalizeStringValue"
-  , "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
+  , "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
   , "IntShl", "IntShr", "IntZshr", "IntAnd", "IntOr", "IntXor", "IntComplement"
   , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitShl", "IntBitShr", "IntBitZshr"
   , "FloatAdd", "FloatSub", "FloatMul", "FloatDiv", "FloatMod"
   , "CharCode", "StringIsCachedASCII", "StringIsASCIISlow", "StringIsASCII", "StringIsASCIIFast"
   , "StringCharAtCU", "StringLengthCU", "StringTakeCU", "StringDropCU", "StringSliceCU"
+  , "SliceTakeASCII", "SliceDropASCII", "SliceRangeASCII"
   , "ConcatString", "ConcatString3", "ConcatString4"
   , "EqValue", "OrdCompareValue"
   , "RecordGet", "RecordDict0", "RecordDict1", "RecordDict2", "RecordDict3", "RecordDict4", "RecordDict5"
