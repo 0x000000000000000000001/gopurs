@@ -54,4 +54,4 @@ if [[ "$list_only" == 1 ]]; then
   exit 0
 fi
 
-exec node "$ROOT_DIR/tools/setup-libraries.mjs" "$ROOT_DIR" "$SIBLING_DIR" "$locked" "${packages[@]}"
+exec node "$ROOT_DIR/tools/build/setup-libraries.mjs" "$ROOT_DIR" "$SIBLING_DIR" "$locked" "${packages[@]}"
