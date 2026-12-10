@@ -1057,6 +1057,9 @@ func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
 		if om.strShort != nil {
 			return om.strShort.foldlInt(z, f)
 		}
+		if om.intIntDense != nil {
+			return om.intIntDense.foldlInt(z, f)
+		}
 		if om.intIntOA != nil {
 			return om.intIntOA.foldlInt(z, f)
 		}
@@ -1094,9 +1097,8 @@ func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
 	}
 	if om.tupleIIOA != nil {
 		acc := z
-		slots := om.tupleIIOA.slots
 		for _, si := range om.tupleIIOA.ensureSorted() {
-			acc = f(acc, slots[si].val)
+			acc = f(acc, om.tupleIIOA.valAt(si))
 		}
 		return acc
 	}
@@ -1169,10 +1171,9 @@ func OrdMapFoldlKeysInt(m Value, z int64, f func(int64, Value) int64) int64 {
 	}
 	if om.tupleIIOA != nil {
 		acc := z
-		slots := om.tupleIIOA.slots
 		for _, si := range om.tupleIIOA.ensureSorted() {
-			s := &slots[si]
-			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII))
+			k0, k1, origKey, _ := om.tupleIIOA.entryAt(si)
+			acc = f(acc, ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, om.boxTupleII))
 		}
 		return acc
 	}
@@ -1284,10 +1285,9 @@ func OrdMapFoldlWithKeyInt(m Value, z int64, f func(Value, int64, Value) int64) 
 	}
 	if om.tupleIIOA != nil {
 		acc := z
-		slots := om.tupleIIOA.slots
 		for _, si := range om.tupleIIOA.ensureSorted() {
-			s := &slots[si]
-			acc = f(ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), acc, s.val)
+			k0, k1, origKey, val := om.tupleIIOA.entryAt(si)
+			acc = f(ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, om.boxTupleII), acc, val)
 		}
 		return acc
 	}

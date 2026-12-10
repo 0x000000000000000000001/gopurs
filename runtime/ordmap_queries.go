@@ -114,10 +114,9 @@ func collectOrdMapItemsInto(m *OrdMap, out []OrdMapItem) []OrdMapItem {
 		return out
 	}
 	if m.tupleIIOA != nil {
-		slots := m.tupleIIOA.slots
 		for _, si := range m.tupleIIOA.ensureSorted() {
-			s := &slots[si]
-			out = append(out, OrdMapItem{Key: ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), Val: s.val})
+			k0, k1, origKey, val := m.tupleIIOA.entryAt(si)
+			out = append(out, OrdMapItem{Key: ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, m.boxTupleII), Val: val})
 		}
 		return out
 	}
@@ -638,6 +637,10 @@ func ordValBulkLoad(items []OrdMapItem) *OrdMap {
 func OrdMapMemberInt(k int64, m Value) bool {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntDense != nil {
+			_, ok := om.intIntDense.lookup(k)
+			return ok
+		}
 		if om.intIntOA != nil {
 			_, ok := om.intIntOA.lookup(k)
 			return ok
@@ -1027,12 +1030,11 @@ func OrdMapFindMin(m Value) (Value, Value, bool) {
 		if om.tx != 0 {
 			om.promoteTupleIIOAToBTree()
 		} else {
-			idx := om.tupleIIOA.ensureSorted()
-			if len(idx) == 0 {
+			k0, k1, origKey, val, ok := om.tupleIIOA.findMinEntry()
+			if !ok {
 				return Value{}, Value{}, false
 			}
-			s := &om.tupleIIOA.slots[idx[0]]
-			return ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), s.val, true
+			return ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, om.boxTupleII), val, true
 		}
 	}
 	if om.intRoot != nil {
@@ -1114,12 +1116,11 @@ func OrdMapFindMax(m Value) (Value, Value, bool) {
 		if om.tx != 0 {
 			om.promoteTupleIIOAToBTree()
 		} else {
-			idx := om.tupleIIOA.ensureSorted()
-			if len(idx) == 0 {
+			k0, k1, origKey, val, ok := om.tupleIIOA.findMaxEntry()
+			if !ok {
 				return Value{}, Value{}, false
 			}
-			s := &om.tupleIIOA.slots[idx[len(idx)-1]]
-			return ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, om.boxTupleII), s.val, true
+			return ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, om.boxTupleII), val, true
 		}
 	}
 	if om.intRoot != nil {
@@ -1186,6 +1187,16 @@ func OrdMapFindMax(m Value) (Value, Value, bool) {
 }
 
 func OrdMapFindMinInt(m Value) (int64, Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntDense != nil {
+			k, v, ok := om.intIntDense.findMin()
+			if !ok {
+				return 0, Value{}, false
+			}
+			return k, Int(v), true
+		}
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return 0, Value{}, false
@@ -1232,6 +1243,16 @@ func OrdMapFindMinInt(m Value) (int64, Value, bool) {
 }
 
 func OrdMapFindMaxInt(m Value) (int64, Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntDense != nil {
+			k, v, ok := om.intIntDense.findMax()
+			if !ok {
+				return 0, Value{}, false
+			}
+			return k, Int(v), true
+		}
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return 0, Value{}, false
@@ -1491,6 +1512,9 @@ func OrdMapItemsIntTypedFill[V any](m Value, dst []OrdMapTypedIntItem[V]) int {
 		return -1
 	}
 	if om.typedOA != nil {
+		if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+			return d.fillItems(dst)
+		}
 		if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
 			slots := oa.slots
 			n := 0
@@ -1530,6 +1554,9 @@ func OrdMapItemsStrTypedFill[V any](m Value, dst []OrdMapTypedStrItem[V]) int {
 		return -1
 	}
 	if om.typedOA != nil {
+		if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+			return st.fillItems(dst)
+		}
 		if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
 			slots := oa.slots
 			n := 0
@@ -1588,9 +1615,8 @@ func OrdMapValues(m Value) []Value {
 		return res
 	}
 	if om.tupleIIOA != nil {
-		slots := om.tupleIIOA.slots
 		for _, si := range om.tupleIIOA.ensureSorted() {
-			res = append(res, slots[si].val)
+			res = append(res, om.tupleIIOA.valAt(si))
 		}
 		return res
 	}

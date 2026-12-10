@@ -130,11 +130,11 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 		ref[i] = i * 10
 	}
 	om := (*OrdMap)(m.UnsafePtr)
-	if om.intIntOA == nil && om.intOA == nil {
-		t.Fatal("expected owned Int map to start in intIntOA or intOA representation")
+	if om.intIntDense == nil && om.intIntOA == nil && om.intOA == nil {
+		t.Fatal("expected owned Int map to start in intIntDense, intIntOA, or intOA representation")
 	}
 	// Churn 1,000 delete+insert pairs at constant size 64:
-	// backward-shift deletion must prevent tombstone buildup & unbounded table growth.
+	// sliding-window dense or backward-shift OA deletion must prevent unbounded table growth.
 	for step := int64(0); step < 1000; step++ {
 		delK := step
 		insK := step + 64
@@ -144,7 +144,11 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 		ref[insK] = insK * 10
 	}
 	om = (*OrdMap)(m.UnsafePtr)
-	if om.intIntOA != nil {
+	if om.intIntDense != nil {
+		if len(om.intIntDense.vals) > 256 {
+			t.Fatalf("expected bounded intIntDense vals (<=256) under constant-size churn, got %d", len(om.intIntDense.vals))
+		}
+	} else if om.intIntOA != nil {
 		if len(om.intIntOA.slots) > 256 {
 			t.Fatalf("expected bounded intIntOA slots (<=256) under constant-size churn, got %d", len(om.intIntOA.slots))
 		}
@@ -153,7 +157,7 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 			t.Fatalf("expected bounded intOA slots (<=256) under constant-size churn, got %d", len(om.intOA.slots))
 		}
 	} else {
-		t.Fatal("expected intIntOA or intOA to stay active before ordered operations")
+		t.Fatal("expected intIntDense, intIntOA, or intOA to stay active before ordered operations")
 	}
 	if OrdMapSize(m) != 64 {
 		t.Fatalf("expected size 64, got %d", OrdMapSize(m))
@@ -207,7 +211,8 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Owned promotion to B-tree on FindMinInt + cross-representation OrdMapEqInt
+	// Owned FindMinInt on dense Int->Int stays fast in intIntDense; sparse/boxed
+	// maps still promote to B-tree with orderedUsed=true, and OrdMapEqInt agrees across all tiers.
 	mBTree := OrdMapEnterOwned(OrdMapEmptyVal)
 	for k, v := range ref {
 		mBTree = OrdMapInsertInt(k, Int(v), mBTree)
@@ -217,13 +222,24 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 		t.Fatalf("owned FindMinInt mismatch: (%d,%v)", minK, ok)
 	}
 	omBT := (*OrdMap)(mBTree.UnsafePtr)
-	if omBT.intOA != nil || !omBT.orderedUsed {
-		t.Fatalf("expected owned FindMinInt to promote intOA to B-tree with orderedUsed=true")
+	if omBT.intIntDense == nil && (omBT.intOA != nil || !omBT.orderedUsed) {
+		t.Fatalf("expected owned FindMinInt to stay in intIntDense or promote intOA to B-tree with orderedUsed=true")
 	}
 	mBTree = OrdMapSealOwned(mBTree)
 	eqInt := Func2(func(a, b Value) Value { return Bool(a.IntVal == b.IntVal) })
 	if !OrdMapEqInt(eqInt, sealed, mBTree) || !OrdMapEqInt(eqInt, mBTree, sealed) {
-		t.Fatal("expected OrdMapEqInt to agree across intOA and intRoot B-tree")
+		t.Fatal("expected OrdMapEqInt to agree across dense and sealed representations")
+	}
+	// Verify boxed intOA still promotes to B-tree with orderedUsed=true on FindMinInt.
+	mBoxed := OrdMapEnterOwned(OrdMapEmptyVal)
+	for k := int64(1000); k < 1010; k++ {
+		mBoxed = OrdMapInsertInt(k, Str("v"), mBoxed)
+	}
+	if mk, _, ok := OrdMapFindMinInt(mBoxed); !ok || mk != 1000 {
+		t.Fatalf("boxed owned FindMinInt mismatch: (%d,%v)", mk, ok)
+	}
+	if omBox := (*OrdMap)(mBoxed.UnsafePtr); omBox.intOA != nil || !omBox.orderedUsed {
+		t.Fatalf("expected boxed owned FindMinInt to promote intOA to B-tree with orderedUsed=true")
 	}
 }
 
@@ -254,8 +270,8 @@ func TestWave5OrdMapOwnedTupleIIOAAndLazyKeys(t *testing.T) {
 		t.Fatalf("expected 0 lazy key box calls during delete+insert churn, got %d", boxCalls)
 	}
 	om := (*OrdMap)(m.UnsafePtr)
-	if om.tupleIIOA == nil || len(om.tupleIIOA.slots) > 128 {
-		t.Fatalf("expected bounded tupleIIOA slots (<=128), got nil=%v len=%d", om.tupleIIOA == nil, len(om.tupleIIOA.slots))
+	if om.tupleIIOA == nil || om.tupleIIOA.slotCount() > 128 {
+		t.Fatalf("expected bounded tupleIIOA slots (<=128), got nil=%v len=%d", om.tupleIIOA == nil, om.tupleIIOA.slotCount())
 	}
 	if v, ok := OrdMapLookupTupleIntInt(400, 1200, m, extractKey); !ok || v.IntVal != 500 {
 		t.Fatalf("tupleIIOA lookup failed: (%d,%v)", v.IntVal, ok)

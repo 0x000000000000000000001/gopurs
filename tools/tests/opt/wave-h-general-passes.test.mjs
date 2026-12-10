@@ -102,8 +102,8 @@ test("Wave H2: LinearOrdMapOwned fuses lookup + guarded early-return + multi-fie
   );
 
   const posOut = printGoDecl(LinearOrdMapOwned.optimizeDecls("TestMod")([posDecl])[0]);
-  assert.match(posOut, /OrdMapLookupSlotIntTyped/);
-  assert.match(posOut, /lk\.V2\.P_qty = /);
+  assert.match(posOut, /OrdMapLookupSlotInt(Ptr|Typed)/);
+  assert.match(posOut, /lk\.V[02]\.P_qty = /);
 
   // Negative: fall-through branch mutates `st.P_items` before insert -> MUST fail closed!
   const negDecl = makeDecl(

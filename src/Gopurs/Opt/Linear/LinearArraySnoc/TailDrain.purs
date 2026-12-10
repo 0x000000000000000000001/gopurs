@@ -517,7 +517,81 @@ tryOptimizeTailDrainFor lbl freshVars mbResVar mbDoneLabel rawBody = do
     bulkDrain = GoIfElse bulkGuard ([ bulkUpdate ] <> renderExitWith armRes.constSubst exitKind) []
     newArmIf = GoIfElse cond ([ bulkDrain ] <> armBody) []
     newFirstElse = if wrappedArm then BraceGroup [ newArmIf ] else SingleStmt newArmIf
-    newElseItems = Array.take firstElseIdx elseItems <> [ newFirstElse ] <> Array.drop (firstElseIdx + 1) elseItems
+    -- Also fuse any sibling transition arm that appends one element to `accVar`
+    -- and unconditionally transitions into the absorbing tail-drain state
+    -- (`evalConstBool (subst nextSubst cond) == Just true`) into a single
+    -- `PrependCopySlice(elem, arr[i+1:n])` + immediate exit (avoiding cap-1
+    -- heap alloc followed by a second tail-copy realloc on the next iteration).
+    analyzeTransArm stmts = do
+      lastS <- Array.last stmts
+      let
+        isCont = case lastS of
+          GoContinue l -> l == lbl
+          GoRaw { text } -> String.trim text == ("continue " <> lbl)
+          _ -> false
+      if not isCont then Nothing else pure unit
+      let
+        core = Array.take (Array.length stmts - 1) stmts
+        stepS mAcc s = do
+          acc <- mAcc
+          if isDiscardStmt s then Just acc
+          else case s of
+            GoMutate lhs rhs
+              | lhs == iLoop && isIncI rhs && not acc.sawInc ->
+                  Just (acc { sawInc = true })
+              | Set.member lhs freshSet
+              , Just accV <- Map.lookup lhs loopToIter
+              , accV == accVar
+              , GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ GoVar accV', elemE ] <- rhs
+              , accV' == accVar && acc.elemExpr == Nothing ->
+                  Just (acc { elemExpr = Just elemE })
+              | Just v <- Map.lookup lhs loopToIter, lhs /= iLoop ->
+                  if rhs == GoVar v then Just acc
+                  else if v == nVar then Nothing
+                  else Just (acc { nextSubst = Map.insert v rhs acc.nextSubst })
+            _ -> Nothing
+      res <- foldl stepS (Just { sawInc: false, elemExpr: Nothing, nextSubst: Map.empty }) core
+      elemE <- res.elemExpr
+      if not res.sawInc then Nothing else pure unit
+      let
+        condSubst = Map.filter isConstScalar res.nextSubst
+        condVarsTransOk = Array.all (\v -> Map.member v condSubst || not (Map.member v res.nextSubst)) (Array.fromFoldable condVars)
+      if not condVarsTransOk then Nothing else pure unit
+      if evalConstBool (substExprMap condSubst cond) /= Just true then Nothing else pure unit
+      -- Ensure non-const expressions in nextSubst do not mention accVar or iVar after mutation
+      -- (we bind each non-const updated loop var to a temp before mutating accVar).
+      let
+        bindAndSubst = foldl
+          (\acc (Tuple v e) ->
+            if isConstScalar e then
+              { binds: acc.binds, subst: Map.insert v e acc.subst, idx: acc.idx }
+            else
+              let tmp = "__td_s_" <> show acc.idx
+              in { binds: Array.snoc acc.binds (GoAssign tmp e), subst: Map.insert v (GoVar tmp) acc.subst, idx: acc.idx + 1 })
+          { binds: [], subst: Map.empty, idx: 0 }
+          (Map.toUnfoldable res.nextSubst :: Array (Tuple String GoExpr))
+        transGuard = rawGo ("(" <> iVar <> " >= 0) && (" <> iVar <> " < " <> nVar <> ") && (" <> nVar <> " <= int64(len(" <> arrVar <> "))) && (" <> nVar <> " <= 2147483647) && (len(" <> accVar <> ") == 0)")
+        prepCall = GoCall (GoSelector (GoVar "gopurs_runtime") "PrependCopySlice") [ elemE, rawGo (arrVar <> "[" <> iVar <> "+1:" <> nVar <> "]") ]
+        fastBranch = GoIfElse transGuard (bindAndSubst.binds <> [ GoMutate accVar prepCall ] <> renderExitWith bindAndSubst.subst exitKind) []
+      Just ([ fastBranch ] <> stmts)
+    rewriteTransItem = case _ of
+      BraceGroup ss -> case analyzeTransArm (flattenBlocks ss) of
+        Just ss' -> BraceGroup ss'
+        Nothing -> case splitScopedItems ss of
+          Just sub -> BraceGroup (renderScopedItems (map rewriteTransItem sub))
+          Nothing -> BraceGroup ss
+      SingleStmt (GoIfElse c y n) ->
+        let
+          y' = case analyzeTransArm (flattenBlocks y) of
+            Just r -> r
+            Nothing -> y
+          n' = case analyzeTransArm (flattenBlocks n) of
+            Just r -> r
+            Nothing -> n
+        in SingleStmt (GoIfElse c y' n')
+      other -> other
+    tailElseItems = map rewriteTransItem (Array.drop (firstElseIdx + 1) elseItems)
+    newElseItems = Array.take firstElseIdx elseItems <> [ newFirstElse ] <> tailElseItems
     newIfNotV1 = GoIfElse condNotV1 exit2Stmts (renderScopedItems newElseItems)
     newLoadStmts = Array.take (loadCoreLen - 1) loadStmts <> [ newIfNotV1 ] <> loadSuffix
     newTailItems =

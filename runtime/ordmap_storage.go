@@ -1305,7 +1305,17 @@ type ordTupleIIOASlot struct {
 	used    uint8 // 0 = empty, 1 = occupied
 }
 
+// ordTupleIIIntSlot is a pointer-free (noscan, 32-byte) slot for
+// (Int, Int) -> Int maps whose keys are boxed lazily on materialization.
+type ordTupleIIIntSlot struct {
+	k0   int64
+	k1   int64
+	val  int64
+	used uint8 // 0 = empty, 1 = occupied
+}
+
 type ordTupleIIOAMap struct {
+	intSlots   []ordTupleIIIntSlot
 	slots      []ordTupleIIOASlot
 	mask       uint64
 	shift      uint8
@@ -1326,7 +1336,67 @@ func newOrdTupleIIOAMap(capPow2 int) *ordTupleIIOAMap {
 	}
 }
 
+func newOrdTupleIIOAMapInt(capPow2 int) *ordTupleIIOAMap {
+	n := 16
+	for n < capPow2 {
+		n <<= 1
+	}
+	return &ordTupleIIOAMap{
+		intSlots: make([]ordTupleIIIntSlot, n),
+		mask:     uint64(n - 1),
+		shift:    uint8(64 - bits.TrailingZeros(uint(n))),
+	}
+}
+
+func (m *ordTupleIIOAMap) slotCount() int {
+	if m.intSlots != nil {
+		return len(m.intSlots)
+	}
+	return len(m.slots)
+}
+
+func (m *ordTupleIIOAMap) entryAt(si uint32) (int64, int64, Value, Value) {
+	if m.intSlots != nil {
+		s := &m.intSlots[si]
+		return s.k0, s.k1, Value{}, Int(s.val)
+	}
+	s := &m.slots[si]
+	return s.k0, s.k1, s.origKey, s.val
+}
+
+func (m *ordTupleIIOAMap) valAt(si uint32) Value {
+	if m.intSlots != nil {
+		return Int(m.intSlots[si].val)
+	}
+	return m.slots[si].val
+}
+
+func (m *ordTupleIIOAMap) upgradeToBoxed() {
+	if m.intSlots == nil {
+		return
+	}
+	slots := make([]ordTupleIIOASlot, len(m.intSlots))
+	for i := range m.intSlots {
+		s := &m.intSlots[i]
+		if s.used == 1 {
+			slots[i] = ordTupleIIOASlot{k0: s.k0, k1: s.k1, val: Int(s.val), used: 1}
+		}
+	}
+	m.slots = slots
+	m.intSlots = nil
+}
+
 func (m *ordTupleIIOAMap) clone() *ordTupleIIOAMap {
+	if m.intSlots != nil {
+		cp := make([]ordTupleIIIntSlot, len(m.intSlots))
+		copy(cp, m.intSlots)
+		return &ordTupleIIOAMap{
+			intSlots: cp,
+			mask:     m.mask,
+			shift:    m.shift,
+			size:     m.size,
+		}
+	}
 	cp := make([]ordTupleIIOASlot, len(m.slots))
 	copy(cp, m.slots)
 	return &ordTupleIIOAMap{
@@ -1342,20 +1412,35 @@ func ordTupleIIHash(k0, k1 int64) uint64 {
 }
 
 func (m *ordTupleIIOAMap) rehash(newCap int) {
-	slots := make([]ordTupleIIOASlot, newCap)
 	mask := uint64(newCap - 1)
 	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
-	for i := range m.slots {
-		s := &m.slots[i]
-		if s.used == 1 {
-			idx := ordTupleIIHash(s.k0, s.k1) >> shift
-			for slots[idx].used == 1 {
-				idx = (idx + 1) & mask
+	if m.intSlots != nil {
+		slots := make([]ordTupleIIIntSlot, newCap)
+		for i := range m.intSlots {
+			s := &m.intSlots[i]
+			if s.used == 1 {
+				idx := ordTupleIIHash(s.k0, s.k1) >> shift
+				for slots[idx].used == 1 {
+					idx = (idx + 1) & mask
+				}
+				slots[idx] = *s
 			}
-			slots[idx] = *s
 		}
+		m.intSlots = slots
+	} else {
+		slots := make([]ordTupleIIOASlot, newCap)
+		for i := range m.slots {
+			s := &m.slots[i]
+			if s.used == 1 {
+				idx := ordTupleIIHash(s.k0, s.k1) >> shift
+				for slots[idx].used == 1 {
+					idx = (idx + 1) & mask
+				}
+				slots[idx] = *s
+			}
+		}
+		m.slots = slots
 	}
-	m.slots = slots
 	m.mask = mask
 	m.shift = shift
 	if m.sortedIdx != nil {
@@ -1365,9 +1450,22 @@ func (m *ordTupleIIOAMap) rehash(newCap int) {
 }
 
 func (m *ordTupleIIOAMap) lookup(k0, k1 int64) (Value, bool) {
-	slots := m.slots
 	mask := m.mask
 	idx := ordTupleIIHash(k0, k1) >> m.shift
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for {
+			s := &slots[idx]
+			if s.used == 0 {
+				return Value{}, false
+			}
+			if s.k0 == k0 && s.k1 == k1 {
+				return Int(s.val), true
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	slots := m.slots
 	for {
 		s := &slots[idx]
 		if s.used == 0 {
@@ -1381,6 +1479,44 @@ func (m *ordTupleIIOAMap) lookup(k0, k1 int64) (Value, bool) {
 }
 
 func (m *ordTupleIIOAMap) insert(k0, k1 int64, origKey, v Value) bool {
+	if m.intSlots != nil {
+		if origKey.Type == 0 && v.Type == TypeInt {
+			slots := m.intSlots
+			mask := m.mask
+			idx := ordTupleIIHash(k0, k1) >> m.shift
+			for {
+				s := &slots[idx]
+				if s.used == 0 {
+					if (m.size+1)*2 > len(slots) {
+						m.rehash(len(slots) << 1)
+						slots = m.intSlots
+						mask = m.mask
+						idx = ordTupleIIHash(k0, k1) >> m.shift
+						for slots[idx].used == 1 {
+							idx = (idx + 1) & mask
+						}
+						s = &slots[idx]
+					}
+					s.k0 = k0
+					s.k1 = k1
+					s.val = v.IntVal
+					s.used = 1
+					m.size++
+					if m.sortedIdx != nil {
+						m.sortedIdx = nil
+						m.sortedOnce = sync.Once{}
+					}
+					return true
+				}
+				if s.k0 == k0 && s.k1 == k1 {
+					s.val = v.IntVal
+					return false
+				}
+				idx = (idx + 1) & mask
+			}
+		}
+		m.upgradeToBoxed()
+	}
 	slots := m.slots
 	mask := m.mask
 	idx := ordTupleIIHash(k0, k1) >> m.shift
@@ -1421,10 +1557,39 @@ func (m *ordTupleIIOAMap) insert(k0, k1 int64, origKey, v Value) bool {
 }
 
 func (m *ordTupleIIOAMap) del(k0, k1 int64) bool {
-	slots := m.slots
 	mask := m.mask
 	shift := m.shift
 	idx := ordTupleIIHash(k0, k1) >> shift
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for {
+			s := &slots[idx]
+			if s.used == 0 {
+				return false
+			}
+			if s.k0 == k0 && s.k1 == k1 {
+				hole := idx
+				next := (hole + 1) & mask
+				for slots[next].used == 1 {
+					home := ordTupleIIHash(slots[next].k0, slots[next].k1) >> shift
+					if ((hole - home) & mask) < ((next - home) & mask) {
+						slots[hole] = slots[next]
+						hole = next
+					}
+					next = (next + 1) & mask
+				}
+				slots[hole] = ordTupleIIIntSlot{}
+				m.size--
+				if m.sortedIdx != nil {
+					m.sortedIdx = nil
+					m.sortedOnce = sync.Once{}
+				}
+				return true
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	slots := m.slots
 	for {
 		s := &slots[idx]
 		if s.used == 0 {
@@ -1453,9 +1618,99 @@ func (m *ordTupleIIOAMap) del(k0, k1 int64) bool {
 	}
 }
 
+func (m *ordTupleIIOAMap) findMinEntry() (int64, int64, Value, Value, bool) {
+	if m.size == 0 {
+		return 0, 0, Value{}, Value{}, false
+	}
+	best := -1
+	var bk0, bk1 int64
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for i := range slots {
+			if slots[i].used == 1 && (best < 0 || slots[i].k0 < bk0 || (slots[i].k0 == bk0 && slots[i].k1 < bk1)) {
+				best = i
+				bk0, bk1 = slots[i].k0, slots[i].k1
+			}
+		}
+		if best < 0 {
+			return 0, 0, Value{}, Value{}, false
+		}
+		return bk0, bk1, Value{}, Int(slots[best].val), true
+	}
+	slots := m.slots
+	for i := range slots {
+		if slots[i].used == 1 && (best < 0 || slots[i].k0 < bk0 || (slots[i].k0 == bk0 && slots[i].k1 < bk1)) {
+			best = i
+			bk0, bk1 = slots[i].k0, slots[i].k1
+		}
+	}
+	if best < 0 {
+		return 0, 0, Value{}, Value{}, false
+	}
+	return bk0, bk1, slots[best].origKey, slots[best].val, true
+}
+
+func (m *ordTupleIIOAMap) findMaxEntry() (int64, int64, Value, Value, bool) {
+	if m.size == 0 {
+		return 0, 0, Value{}, Value{}, false
+	}
+	best := -1
+	var bk0, bk1 int64
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for i := range slots {
+			if slots[i].used == 1 && (best < 0 || slots[i].k0 > bk0 || (slots[i].k0 == bk0 && slots[i].k1 > bk1)) {
+				best = i
+				bk0, bk1 = slots[i].k0, slots[i].k1
+			}
+		}
+		if best < 0 {
+			return 0, 0, Value{}, Value{}, false
+		}
+		return bk0, bk1, Value{}, Int(slots[best].val), true
+	}
+	slots := m.slots
+	for i := range slots {
+		if slots[i].used == 1 && (best < 0 || slots[i].k0 > bk0 || (slots[i].k0 == bk0 && slots[i].k1 > bk1)) {
+			best = i
+			bk0, bk1 = slots[i].k0, slots[i].k1
+		}
+	}
+	if best < 0 {
+		return 0, 0, Value{}, Value{}, false
+	}
+	return bk0, bk1, slots[best].origKey, slots[best].val, true
+}
+
 func (m *ordTupleIIOAMap) ensureSorted() []uint32 {
 	m.sortedOnce.Do(func() {
 		idx := make([]uint32, 0, m.size)
+		if m.intSlots != nil {
+			slots := m.intSlots
+			for i := range slots {
+				if slots[i].used == 1 {
+					idx = append(idx, uint32(i))
+				}
+			}
+			slices.SortFunc(idx, func(a, b uint32) int {
+				sa, sb := &slots[a], &slots[b]
+				if sa.k0 < sb.k0 {
+					return -1
+				}
+				if sa.k0 > sb.k0 {
+					return 1
+				}
+				if sa.k1 < sb.k1 {
+					return -1
+				}
+				if sa.k1 > sb.k1 {
+					return 1
+				}
+				return 0
+			})
+			m.sortedIdx = idx
+			return
+		}
 		slots := m.slots
 		for i := range slots {
 			if slots[i].used == 1 {

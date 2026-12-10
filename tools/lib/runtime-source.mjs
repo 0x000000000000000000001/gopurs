@@ -25,6 +25,8 @@ const LEAD_ORDER = [
   "ordmap_storage.go",
   "ordmap_compact.go",
   "ordmap_typed.go",
+  "ordmap_bitdense.go",
+  "ordmap_strshort_typed.go",
   "ordmap_core.go",
   "ordmap_tx_typed.go",
   "ordmap_tx_int_str.go",

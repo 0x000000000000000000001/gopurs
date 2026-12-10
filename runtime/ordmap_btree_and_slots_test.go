@@ -24,16 +24,17 @@ func TestWave7OrdIntTypedBTreePromotionOracleAndRace(t *testing.T) {
 		return state
 	}
 
-	// Prefill 180 keys (> 128 -> len(oa.slots) == 512 > 256) so findMin explicitly
-	// triggers adaptive OA -> ordIntTypedBTree promotion before the randomized stress loop.
+	// Prefill 180 sparse keys (span > 4096 -> spills from bitDense to ordIntTypedOA,
+	// > 128 keys -> len(oa.slots) == 512 > 256) so findMin explicitly triggers adaptive
+	// OA -> ordIntTypedBTree promotion before the randomized stress loop.
 	for i := int64(0); i < 180; i++ {
-		k := i*2 - 180
+		k := i*50 - 4500
 		v := pair{i, k * 3}
 		m = OrdMapInsertIntTyped(k, v, m, boxP)
 		ref[k] = v
 	}
-	if mk, mv, ok := OrdMapFindMinIntTyped(m, unboxP); !ok || mk != -180 || mv != ref[-180] {
-		t.Fatalf("prefill findMin = (%d,%v,%v), want (-180,%v,true)", mk, mv, ok, ref[-180])
+	if mk, mv, ok := OrdMapFindMinIntTyped(m, unboxP); !ok || mk != -4500 || mv != ref[-4500] {
+		t.Fatalf("prefill findMin = (%d,%v,%v), want (-4500,%v,true)", mk, mv, ok, ref[-4500])
 	}
 	if _, isBTree := (*OrdMap)(m.UnsafePtr).typedOA.(*ordIntTypedBTree[pair]); !isBTree {
 		t.Fatalf("expected adaptive promotion to *ordIntTypedBTree after 180 keys + findMin, got %T", (*OrdMap)(m.UnsafePtr).typedOA)

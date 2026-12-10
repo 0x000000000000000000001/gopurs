@@ -391,21 +391,22 @@ func TestOrdIntTypedKindAndAdaptiveBTreePromotion(t *testing.T) {
 		t.Fatalf("mutated owned dense lookup(20) = (%d, %v), want (600, true)", v, ok)
 	}
 
-	// 2. Owned ordIntTypedOA with >= 32 slots promotes to ordIntTypedBTree after repeated findMin/findMax misses.
+	// 2. Owned sparse ordIntTypedOA (span > 4096 -> spills from bitDense to OA)
+	// with >= 32 slots promotes to ordIntTypedBTree after repeated findMin/findMax misses.
 	m := OrdMapEnterOwned(OrdMapEmptyVal)
 	for i := int64(1); i <= 40; i++ {
-		m = OrdMapInsertIntTyped(i*7, i*100, m, box)
+		m = OrdMapInsertIntTyped(i*200, i*100, m, box)
 	}
 	if om := (*OrdMap)(m.UnsafePtr); om.typedKind != ordTypedIntOA {
 		t.Fatalf("initial OA typedKind = %d, want %d", om.typedKind, ordTypedIntOA)
 	}
 	for round := 0; round < 6; round++ {
 		minK, minV, ok := OrdMapFindMinIntTyped(m, unbox)
-		if !ok || minK != int64(round+1)*7 || minV != int64(round+1)*100 {
+		if !ok || minK != int64(round+1)*200 || minV != int64(round+1)*100 {
 			t.Fatalf("round %d findMin = (%d, %d, %v)", round, minK, minV, ok)
 		}
 		maxK, maxV, ok2 := OrdMapFindMaxIntTyped(m, unbox)
-		if !ok2 || maxK != int64(40-round)*7 || maxV != int64(40-round)*100 {
+		if !ok2 || maxK != int64(40-round)*200 || maxV != int64(40-round)*100 {
 			t.Fatalf("round %d findMax = (%d, %d, %v)", round, maxK, maxV, ok2)
 		}
 		m = OrdMapDeleteInt(minK, m)
@@ -415,16 +416,16 @@ func TestOrdIntTypedKindAndAdaptiveBTreePromotion(t *testing.T) {
 		t.Fatalf("expected adaptive promotion to ordTypedIntBTree (%d), got %d", ordTypedIntBTree, om.typedKind)
 	}
 	// Verify lookups, slot updates, and remaining extrema after BTree promotion.
-	if ptr, v, ok := OrdMapLookupSlotIntTyped(20*7, m, unbox); !ok || ptr == nil || v != 2000 {
-		t.Fatalf("btree slot lookup(140) = (%v, %d, %v)", ptr, v, ok)
+	if ptr, v, ok := OrdMapLookupSlotIntTyped(20*200, m, unbox); !ok || ptr == nil || v != 2000 {
+		t.Fatalf("btree slot lookup(4000) = (%v, %d, %v)", ptr, v, ok)
 	} else {
 		*ptr = 2222
 	}
-	if v, ok := OrdMapLookupIntTyped(20*7, m, unbox); !ok || v != 2222 {
-		t.Fatalf("btree updated lookup(140) = (%d, %v)", v, ok)
+	if v, ok := OrdMapLookupIntTyped(20*200, m, unbox); !ok || v != 2222 {
+		t.Fatalf("btree updated lookup(4000) = (%d, %v)", v, ok)
 	}
-	if minK, _, ok := OrdMapFindMinIntTyped(m, unbox); !ok || minK != 7*7 {
-		t.Fatalf("post-promotion findMin = (%d, %v), want 49", minK, ok)
+	if minK, _, ok := OrdMapFindMinIntTyped(m, unbox); !ok || minK != 7*200 {
+		t.Fatalf("post-promotion findMin = (%d, %v), want 1400", minK, ok)
 	}
 }
 

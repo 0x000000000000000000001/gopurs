@@ -20,7 +20,7 @@ import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Printer (printGoExpr)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny, extractBranchGroup)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (FnInfo, Slot(..), containsIdent, normField, refName)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (FnInfo, Slot(..), containsIdent, derefBareResV0, noRawResV0Use, normField, refName, safeReadAfterWrite)
 
 -- ---- Zero-allocation ConcatString{2,3} + OrdMapMemberStr fusion ----
 -- Rewrites:
@@ -156,6 +156,7 @@ allSliceOrdMapInsertsFresh fnMap decls =
     GoCall (GoVar "make") [ GoRaw r, _, _ ] ->
       String.indexOf (Pattern "[]") (String.trim r.text) == Just 0
     GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ _, _ ] -> true
+    GoCall (GoSelector (GoVar "gopurs_runtime") "PrependCopySlice") [ _, _ ] -> true
     GoCall (GoRef ref) [ _, _ ] ->
       let n = refName ref
       in n == "Call_Data_Array_snoc" || String.indexOf (Pattern "Call_Data_Array_snoc__") n == Just 0
@@ -341,6 +342,7 @@ allSliceOrdMapInsertsFresh fnMap decls =
         e | isEmptyOrLitSlice e -> true
         GoVar r -> Set.member r freshSet
         GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ GoVar r, _ ] -> Set.member r freshSet
+        GoCall (GoSelector (GoVar "gopurs_runtime") "PrependCopySlice") [ _, _ ] -> true
         GoCall (GoVar "append") [ GoVar r, _ ] -> Set.member r freshSet
         GoRaw { text } -> isCappedThreeIndexSlice text
         _ -> false
@@ -433,6 +435,7 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
     , keyExpr :: GoExpr
     , mapExpr :: GoExpr
     , buildNewLookup :: GoType -> GoExpr
+    , buildPtrLookup :: GoType -> GoExpr
     }
   matchLookupTyped = case _ of
     GoAssign resVar
@@ -445,7 +448,34 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
           (TypeStructValue _ [ _, TypeBool ]))
         [ keyExpr, mapExpr ])
       | isPureKeyOrMapExpr keyExpr && isPureKeyOrMapExpr mapExpr ->
-          case String.trim rawCall.text of
+          let
+            mkPtrLookup ptrHelper fallbackHelper slotTy =
+              let
+                ptrCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") ptrHelper) [ valTy ]) [ GoVar "_k", GoVar "_m" ]
+                fbBody =
+                  [ GoAssign "_unbox" (go unboxFn)
+                  , rawGo "_fb := _unbox(_bv)"
+                  , GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [ rawGo "&_fb", rawGo "true", rawGo "false" ])
+                  ]
+              in
+                GoAssign resVar
+                  (GoCall
+                    (GoFuncBlock [ Tuple "_k" keyTy, Tuple "_m" TypeValue ]
+                      [ rawGo ("_ptr, _mut, _st := " <> printGoExpr ptrCall)
+                      , GoIfElse (rawGo "_st == 1")
+                          [ GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [ GoVar "_ptr", rawGo "true", GoVar "_mut" ]) ]
+                          []
+                      , GoIfElse (rawGo "_st == 0")
+                          [ GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] []) ]
+                          []
+                      , GoIfElse (rawGo ("_bv, _bok := gopurs_runtime." <> fallbackHelper <> "(_k, _m); _bok"))
+                          fbBody
+                          []
+                      , GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [])
+                      ]
+                      slotTy)
+                    [ go keyExpr, go mapExpr ])
+          in case String.trim rawCall.text of
             "_v, _ok := gopurs_runtime.OrdMapLookupIntTyped(_k, _m, _unbox)" ->
               Just
                 { resVar, valTy, adtName, insertHelper: "OrdMapInsertIntTyped", keyExpr, mapExpr
@@ -458,6 +488,7 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                         ]
                         slotTy)
                       [ go keyExpr, go mapExpr ])
+                , buildPtrLookup: mkPtrLookup "OrdMapLookupSlotIntPtr" "OrdMapLookupInt"
                 }
             "_v, _ok := gopurs_runtime.OrdMapLookupStrTyped(_k, _m, _unbox)" ->
               Just
@@ -471,6 +502,7 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                         ]
                         slotTy)
                       [ go keyExpr, go mapExpr ])
+                , buildPtrLookup: mkPtrLookup "OrdMapLookupSlotStrPtr" "OrdMapLookupStr"
                 }
             _ -> Nothing
     GoAssign resVar
@@ -487,6 +519,35 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
         [ keyExpr, mapExpr ])
       | isPureKeyOrMapExpr keyExpr && isPureKeyOrMapExpr mapExpr
       , String.trim rawCall.text == "_v, _ok := gopurs_runtime.OrdMapLookupTupleIntIntTyped(_k0, _k1, _m, _ext, _unbox)" ->
+          let
+            mkTuplePtrLookup slotTy =
+              let
+                ptrCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapLookupSlotTupleIntIntPtr") [ valTy ]) [ GoVar "_k0", GoVar "_k1", GoVar "_m" ]
+              in
+                GoAssign resVar
+                  (GoCall
+                    (GoFuncBlock [ Tuple kParam keyTy, Tuple "_m" TypeValue ]
+                      [ sK0
+                      , sK1
+                      , rawGo ("_ptr, _mut, _st := " <> printGoExpr ptrCall)
+                      , GoIfElse (rawGo "_st == 1")
+                          [ GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [ GoVar "_ptr", rawGo "true", GoVar "_mut" ]) ]
+                          []
+                      , GoIfElse (rawGo "_st == 0")
+                          [ GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] []) ]
+                          []
+                      , GoAssign "_ext" (go extFn)
+                      , GoIfElse (rawGo "_bv, _bok := gopurs_runtime.OrdMapLookupTupleIntInt(_k0, _k1, _m, _ext); _bok")
+                          [ GoAssign "_unbox" (go unboxFn)
+                          , rawGo "_fb := _unbox(_bv)"
+                          , GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [ rawGo "&_fb", rawGo "true", rawGo "false" ])
+                          ]
+                          []
+                      , GoReturn (GoStructValue adtName [ TypePointer valTy, TypeBool, TypeBool ] [])
+                      ]
+                      slotTy)
+                    [ go keyExpr, go mapExpr ])
+          in
           Just
             { resVar, valTy, adtName, insertHelper: "OrdMapInsertTupleIntIntTyped", keyExpr, mapExpr
             , buildNewLookup: \slotTy -> GoAssign resVar
@@ -501,8 +562,16 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                     ]
                     slotTy)
                   [ go keyExpr, go mapExpr ])
+            , buildPtrLookup: mkTuplePtrLookup
             }
     _ -> Nothing
+
+  isPtrModeValTy :: GoType -> Boolean
+  isPtrModeValTy = case _ of
+    TypeRecord _ -> true
+    TypeNativeArray _ -> true
+    TypeStructValue _ _ -> true
+    _ -> false
 
   tryFuseLookup :: Int -> Array GoExpr -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
   tryFuseLookup idx stmts = do
@@ -524,20 +593,37 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
         mStr = printGoExpr lk.mapExpr
         kmVars = Set.union (collectExprVars lk.keyExpr) (collectExprVars lk.mapExpr)
         slotTy = TypeStructValue lk.adtName [ lk.valTy, TypeBool, TypePointer lk.valTy ]
-        newLookupAssign = lk.buildNewLookup slotTy
+        ptrSlotTy = TypeStructValue lk.adtName [ TypePointer lk.valTy, TypeBool, TypeBool ]
+        canTryPtr restAfter missS hitS =
+          isPtrModeValTy lk.valTy
+            && not (Array.any (exprMentionsAny (Set.singleton lk.resVar)) restAfter)
+            && not (Array.any (exprMentionsAny (Set.singleton lk.resVar)) missS)
+            && noRawResV0Use lk.resVar hitS
       in case Array.index stmts branchIdx of
         Just (GoIfElse cond yes no) -> do
           isHitThen <- matchBoolV1Cond lk.resVar cond
           let
             hitStmts = if isHitThen then yes else no
             missStmts = if isHitThen then no else yes
-          res <- rewriteHitStmts lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
-          if not res.changed then Nothing
-          else
+            restAfter = Array.drop (branchIdx + 1) stmts
+            tryPtr = canTryPtr restAfter missStmts hitStmts
+          resPtr <- rewriteHitStmts true lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
+          if tryPtr && resPtr.changed && resPtr.ptrSafe then
             let
-              yes' = fuseStmts (if isHitThen then res.stmts else missStmts)
-              no' = fuseStmts (if isHitThen then missStmts else res.stmts)
+              newLookupAssign = lk.buildPtrLookup ptrSlotTy
+              rewrittenHit = map (derefBareResV0 lk.resVar) resPtr.stmts
+              yes' = fuseStmts (if isHitThen then rewrittenHit else missStmts)
+              no' = fuseStmts (if isHitThen then missStmts else rewrittenHit)
             in Just { emitted: [ newLookupAssign ] <> midStmts <> [ GoIfElse (go cond) yes' no' ], nextIdx: branchIdx + 1 }
+          else do
+            res <- rewriteHitStmts false lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
+            if not res.changed then Nothing
+            else
+              let
+                newLookupAssign = lk.buildNewLookup slotTy
+                yes' = fuseStmts (if isHitThen then res.stmts else missStmts)
+                no' = fuseStmts (if isHitThen then missStmts else res.stmts)
+              in Just { emitted: [ newLookupAssign ] <> midStmts <> [ GoIfElse (go cond) yes' no' ], nextIdx: branchIdx + 1 }
         Just _ -> do
           grp <- extractBranchGroup branchIdx stmts
           case grp.arms of
@@ -549,15 +635,18 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                   isHitArm1 <- matchBoolV1Cond lk.resVar cond
                   let
                     hitStmts = if isHitArm1 then arm1.body else arm2.body
-                  res <- rewriteHitStmts lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
-                  if not res.changed then Nothing
-                  else
-                    -- Reconstruct branch group preserving original end_branch label
-                    case Array.index stmts (grp.nextIdx - 1) of
-                      Just (GoRaw lblRaw) | Just endLbl <- String.stripSuffix (Pattern ":") lblRaw.text ->
+                    missStmts = if isHitArm1 then arm2.body else arm1.body
+                    restAfter = Array.drop grp.nextIdx stmts
+                    tryPtr = canTryPtr restAfter missStmts hitStmts
+                  case Array.index stmts (grp.nextIdx - 1) of
+                    Just (GoRaw lblRaw) | Just endLbl <- String.stripSuffix (Pattern ":") lblRaw.text -> do
+                      resPtr <- rewriteHitStmts true lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
+                      if tryPtr && resPtr.changed && resPtr.ptrSafe then
                         let
-                          arm1Body = fuseStmts (if isHitArm1 then res.stmts else arm1.body)
-                          arm2Body = fuseStmts (if isHitArm1 then arm2.body else res.stmts)
+                          newLookupAssign = lk.buildPtrLookup ptrSlotTy
+                          rewrittenHit = map (derefBareResV0 lk.resVar) resPtr.stmts
+                          arm1Body = fuseStmts (if isHitArm1 then rewrittenHit else arm1.body)
+                          arm2Body = fuseStmts (if isHitArm1 then arm2.body else rewrittenHit)
                           rebuilt =
                             [ rawGo "{"
                             , GoIfElse (go cond) (Array.snoc arm1Body (rawGo ("goto " <> endLbl))) []
@@ -568,7 +657,25 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                             , rawGo (endLbl <> ":")
                             ]
                         in Just { emitted: [ newLookupAssign ] <> midStmts <> rebuilt, nextIdx: grp.nextIdx }
-                      _ -> Nothing
+                      else do
+                        res <- rewriteHitStmts false lk.resVar lk.insertHelper kStr mStr lk.mapExpr kmVars hitStmts
+                        if not res.changed then Nothing
+                        else
+                          let
+                            newLookupAssign = lk.buildNewLookup slotTy
+                            arm1Body = fuseStmts (if isHitArm1 then res.stmts else arm1.body)
+                            arm2Body = fuseStmts (if isHitArm1 then arm2.body else res.stmts)
+                            rebuilt =
+                              [ rawGo "{"
+                              , GoIfElse (go cond) (Array.snoc arm1Body (rawGo ("goto " <> endLbl))) []
+                              , rawGo "}"
+                              , rawGo "{"
+                              ] <> arm2Body <>
+                              [ rawGo "}"
+                              , rawGo (endLbl <> ":")
+                              ]
+                          in Just { emitted: [ newLookupAssign ] <> midStmts <> rebuilt, nextIdx: grp.nextIdx }
+                    _ -> Nothing
             _ -> Nothing
         Nothing -> Nothing
 
@@ -853,14 +960,26 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
 
   -- Walk statements in `hit` branch, replacing matching `OrdMapInsert{Int,Str}Typed(k, newV, m, boxV)`
   -- before any invalidating operation on `m` or `k`.
+  -- Also tracks which fields of the live slot were mutated so zero-copy `ptrMode`
+  -- fails closed whenever a subsequent read overlaps a mutated field.
   rewriteHitStmts
-    :: String -> String -> String -> String -> GoExpr -> Set String
+    :: Boolean -> String -> String -> String -> String -> GoExpr -> Set String
     -> Array GoExpr
-    -> Maybe { stmts :: Array GoExpr, changed :: Boolean }
-  rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars stmts =
+    -> Maybe { stmts :: Array GoExpr, changed :: Boolean, ptrSafe :: Boolean }
+  rewriteHitStmts ptrMode resVar insertHelper kStr mStr mapExpr kmVars stmts =
     let r = rwSeq stmts
-    in Just { stmts: r.stmts, changed: r.changed }
+    in Just { stmts: r.stmts, changed: r.changed, ptrSafe: r.ptrSafe }
     where
+    -- WriteTrack encoded cleanly as:
+    --   writtenAll == true  -> whole slot overwritten (*slot = ...)
+    --   writtenAll == false, Set.isEmpty writtenFields -> no write yet
+    --   writtenAll == false, non-empty writtenFields   -> only those normalized fields mutated
+    noWt = { all: false, fields: Set.empty }
+    hasWt w = w.all || not (Set.isEmpty w.fields)
+    mergeWt a b =
+      if a.all || b.all then { all: true, fields: Set.empty }
+      else { all: false, fields: Set.union a.fields b.fields }
+
     endsWithExit ss = case Array.last ss of
       Just (GoReturn _) -> true
       Just (GoRaw { text }) ->
@@ -870,59 +989,71 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
       _ -> false
 
     rwSeq ss =
-      let r = step ss 0 false false []
-      in { stmts: r.acc, changed: r.changed, inv: r.inv }
+      let r = step ss 0 false false noWt true []
+      in { stmts: r.acc, changed: r.changed, inv: r.inv, wt: r.wt, ptrSafe: r.ptrSafe }
 
-    step ss idx inv ch acc
-      | idx >= Array.length ss = { acc, changed: ch, inv }
+    step ss idx inv ch wt safe acc
+      | idx >= Array.length ss = { acc, changed: ch, inv, wt, ptrSafe: safe }
       | otherwise = case Array.index ss idx of
-          Nothing -> { acc, changed: ch, inv }
+          Nothing -> { acc, changed: ch, inv, wt, ptrSafe: safe }
           Just s ->
-            if inv then step ss (idx + 1) true ch (Array.snoc acc s)
+            if inv then
+              let safe' = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar s)
+              in step ss (idx + 1) true ch wt safe' (Array.snoc acc s)
             else
-              let r = rwStmt s
-              in step ss (idx + 1) r.inv (ch || r.ch) (Array.snoc acc r.stmt)
+              let
+                safeBefore = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar s)
+                r = rwStmt s
+                wt' = mergeWt wt r.wt
+              in step ss (idx + 1) r.inv (ch || r.ch) wt' (safeBefore && r.safe) (Array.snoc acc r.stmt)
 
-    rwStmt :: GoExpr -> { stmt :: GoExpr, inv :: Boolean, ch :: Boolean }
+    rwStmt :: GoExpr -> { stmt :: GoExpr, inv :: Boolean, ch :: Boolean, wt :: { all :: Boolean, fields :: Set String }, safe :: Boolean }
     rwStmt = case _ of
       GoReturn e ->
         let r = rwExpr e
-        in { stmt: GoReturn r.expr, inv: true, ch: r.ch }
+        in { stmt: GoReturn r.expr, inv: true, ch: r.ch, wt: r.wt, safe: r.safe }
       GoAssign lhs e ->
         let
           r = rwExpr e
           inv' = r.inv || r.ch || Set.member lhs kmVars
-        in { stmt: GoAssign lhs r.expr, inv: inv', ch: r.ch }
+        in { stmt: GoAssign lhs r.expr, inv: inv', ch: r.ch, wt: r.wt, safe: r.safe }
       GoMutate lhs e ->
         let
           r = rwExpr e
           inv' = r.inv || r.ch || Array.any (\v -> containsIdent v lhs) (Array.fromFoldable kmVars)
-        in { stmt: GoMutate lhs r.expr, inv: inv', ch: r.ch }
+        in { stmt: GoMutate lhs r.expr, inv: inv', ch: r.ch, wt: r.wt, safe: r.safe }
       GoBlock ss ->
         let
           r = rwSeq ss
           inv' = if endsWithExit ss then true else (r.inv || r.changed)
-        in { stmt: GoBlock r.stmts, inv: inv', ch: r.changed }
+          wt' = if endsWithExit ss then noWt else r.wt
+        in { stmt: GoBlock r.stmts, inv: inv', ch: r.changed, wt: wt', safe: r.ptrSafe }
       GoIfElse c y n ->
         let
           rc = rwExpr c
         in
-          if rc.inv || rc.ch then { stmt: GoIfElse rc.expr y n, inv: true, ch: rc.ch }
+          if rc.inv || rc.ch then
+            let
+              safeBranches = not (hasWt rc.wt) || (Array.all (safeReadAfterWrite rc.wt resVar) y && Array.all (safeReadAfterWrite rc.wt resVar) n)
+            in { stmt: GoIfElse rc.expr y n, inv: true, ch: rc.ch, wt: rc.wt, safe: rc.safe && safeBranches }
           else
             let
               ry = rwSeq y
               rn = rwSeq n
-              yInvAfter = not (endsWithExit y) && (ry.inv || ry.changed)
-              nInvAfter = not (endsWithExit n) && (rn.inv || rn.changed)
-            in { stmt: GoIfElse rc.expr ry.stmts rn.stmts, inv: yInvAfter || nInvAfter, ch: rc.ch || ry.changed || rn.changed }
+              yExit = endsWithExit y
+              nExit = endsWithExit n
+              yInvAfter = not yExit && (ry.inv || ry.changed)
+              nInvAfter = not nExit && (rn.inv || rn.changed)
+              wtAfter = mergeWt (if yExit then noWt else ry.wt) (if nExit then noWt else rn.wt)
+            in { stmt: GoIfElse rc.expr ry.stmts rn.stmts, inv: yInvAfter || nInvAfter, ch: rc.ch || ry.changed || rn.changed, wt: wtAfter, safe: rc.safe && ry.ptrSafe && rn.ptrSafe }
       other@(GoRaw { text }) ->
         let
           t = String.trim text
           isControlRaw = String.contains (Pattern "goto ") t
             || String.stripSuffix (Pattern ":") t /= Nothing
-        in { stmt: other, inv: isControlRaw || exprMayMutateMap mStr kmVars other, ch: false }
+        in { stmt: other, inv: isControlRaw || exprMayMutateMap mStr kmVars other, ch: false, wt: noWt, safe: true }
       other ->
-        { stmt: other, inv: exprMayMutateMap mStr kmVars other, ch: false }
+        { stmt: other, inv: exprMayMutateMap mStr kmVars other, ch: false, wt: noWt, safe: true }
 
     isResV0 = case _ of
       GoStructAccess (GoVar v) "V0" | v == resVar -> true
@@ -945,28 +1076,42 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
             Just elemArg
       _ -> Nothing
 
+    slotPtrPrefix = if ptrMode then resVar <> ".V0" else resVar <> ".V2"
+    slotMutGuard =
+      if ptrMode then GoStructAccess (GoVar resVar) "V2"
+      else GoBinOp "!=" (GoStructAccess (GoVar resVar) "V2") (rawGo "nil")
+
     buildSlotWriteStmts newVal = case newVal of
       GoRecordUpdateNative _ base updates | isResV0 base && not (Array.null updates) ->
-        if Array.length updates == 1 then
-          case Array.head updates of
-            Just (Tuple f e) -> [ GoMutate (resVar <> ".V2." <> normField f) e ]
-            Nothing -> [ GoMutate ("*" <> resVar <> ".V2") newVal ]
-        else
-          let
-            indexed = Array.mapWithIndex Tuple updates
-            assigns = map (\(Tuple i (Tuple _ e)) -> GoAssign ("__omf_" <> show i) e) indexed
-            muts = map (\(Tuple i (Tuple f _)) -> GoMutate (resVar <> ".V2." <> normField f) (GoVar ("__omf_" <> show i))) indexed
-          in assigns <> muts
+        let
+          fs = Set.fromFoldable (map (normField <<< fst) updates)
+          stmtsOut =
+            if Array.length updates == 1 then
+              case Array.head updates of
+                Just (Tuple f e) -> [ GoMutate (slotPtrPrefix <> "." <> normField f) e ]
+                Nothing -> [ GoMutate ("*" <> slotPtrPrefix) newVal ]
+            else
+              let
+                indexed = Array.mapWithIndex Tuple updates
+                assigns = map (\(Tuple i (Tuple _ e)) -> GoAssign ("__omf_" <> show i) e) indexed
+                muts = map (\(Tuple i (Tuple f _)) -> GoMutate (slotPtrPrefix <> "." <> normField f) (GoVar ("__omf_" <> show i))) indexed
+              in assigns <> muts
+        in { stmts: stmtsOut, wt: { all: false, fields: fs } }
       _ | uniqueSliceOrdMaps, Just elemArg <- matchSnocResV0 newVal ->
-        [ GoIfElse
-            (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapIsFreshOwned") [ mapExpr ])
-            [ GoMutate ("*" <> resVar <> ".V2") (GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ GoStructAccess (GoVar resVar) "V0", elemArg ]) ]
-            [ GoMutate ("*" <> resVar <> ".V2") newVal ]
-        ]
+        { stmts:
+            [ GoIfElse
+                (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapIsFreshOwned") [ mapExpr ])
+                [ GoMutate ("*" <> slotPtrPrefix) (GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ GoStructAccess (GoVar resVar) "V0", elemArg ]) ]
+                [ GoMutate ("*" <> slotPtrPrefix) newVal ]
+            ]
+        , wt: { all: true, fields: Set.empty }
+        }
       _ ->
-        [ GoMutate ("*" <> resVar <> ".V2") newVal ]
+        { stmts: [ GoMutate ("*" <> slotPtrPrefix) newVal ]
+        , wt: { all: true, fields: Set.empty }
+        }
 
-    rwExpr :: GoExpr -> { expr :: GoExpr, inv :: Boolean, ch :: Boolean }
+    rwExpr :: GoExpr -> { expr :: GoExpr, inv :: Boolean, ch :: Boolean, wt :: { all :: Boolean, fields :: Set String }, safe :: Boolean }
     rwExpr expr = case expr of
       GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ kArg, newVal, mArg, boxFn ]
         | fnName == insertHelper
@@ -974,17 +1119,18 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
         , printGoExpr mArg == mStr
         , not (exprMayMutateMap mStr kmVars newVal) ->
             let
+              sw = buildSlotWriteStmts newVal
               inPlaceIIFE = GoCall
                 (GoFuncBlock []
                   [ GoIfElse
-                      (GoBinOp "!=" (GoStructAccess (GoVar resVar) "V2") (rawGo "nil"))
-                      (buildSlotWriteStmts newVal <> [ GoReturn mapExpr ])
+                      slotMutGuard
+                      (sw.stmts <> [ GoReturn mapExpr ])
                       []
                   , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") fnName) [ kArg, newVal, mArg, boxFn ])
                   ]
                   TypeValue)
                 []
-            in { expr: inPlaceIIFE, inv: false, ch: true }
+            in { expr: inPlaceIIFE, inv: false, ch: true, wt: sw.wt, safe: true }
       GoCall
         (GoFuncBlock [ Tuple _ _, Tuple "_v" _, Tuple "_m" TypeValue ]
           [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertTupleIntIntTyped") _) ]
@@ -995,68 +1141,77 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
         , printGoExpr mArg == mStr
         , not (exprMayMutateMap mStr kmVars newVal) ->
             let
+              sw = buildSlotWriteStmts newVal
               inPlaceIIFE = GoCall
                 (GoFuncBlock []
                   [ GoIfElse
-                      (GoBinOp "!=" (GoStructAccess (GoVar resVar) "V2") (rawGo "nil"))
-                      (buildSlotWriteStmts newVal <> [ GoReturn mapExpr ])
+                      slotMutGuard
+                      (sw.stmts <> [ GoReturn mapExpr ])
                       []
                   , GoReturn expr
                   ]
                   TypeValue)
                 []
-            in { expr: inPlaceIIFE, inv: false, ch: true }
+            in { expr: inPlaceIIFE, inv: false, ch: true, wt: sw.wt, safe: true }
       GoRecordUpdateNative ty o ps ->
         let
           ro = rwExpr o
-          rp = rwPairs ro.inv ro.ch ps
-        in { expr: GoRecordUpdateNative ty ro.expr rp.pairs, inv: rp.inv, ch: rp.ch }
+          rp = rwPairs ro.inv ro.ch ro.wt ro.safe ps
+        in { expr: GoRecordUpdateNative ty ro.expr rp.pairs, inv: rp.inv, ch: rp.ch, wt: rp.wt, safe: rp.safe }
       GoRecordDict ty ps ->
-        let rp = rwPairs false false ps
-        in { expr: GoRecordDict ty rp.pairs, inv: rp.inv, ch: rp.ch }
+        let rp = rwPairs false false noWt true ps
+        in { expr: GoRecordDict ty rp.pairs, inv: rp.inv, ch: rp.ch, wt: rp.wt, safe: rp.safe }
       GoStructValue n tys args ->
-        let ra = rwArgs false false args
-        in { expr: GoStructValue n tys ra.args, inv: ra.inv, ch: ra.ch }
+        let ra = rwArgs false false noWt true args
+        in { expr: GoStructValue n tys ra.args, inv: ra.inv, ch: ra.ch, wt: ra.wt, safe: ra.safe }
       GoConstructor n sym tys args ->
-        let ra = rwArgs false false args
-        in { expr: GoConstructor n sym tys ra.args, inv: ra.inv, ch: ra.ch }
+        let ra = rwArgs false false noWt true args
+        in { expr: GoConstructor n sym tys ra.args, inv: ra.inv, ch: ra.ch, wt: ra.wt, safe: ra.safe }
       GoFuncBlock ps ss ty ->
         -- Zero-arg IIFE (like record update/clone blocks)
         if Array.null ps then
-          case rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars ss of
-            Just r -> { expr: GoFuncBlock ps r.stmts ty, inv: true, ch: r.changed }
-            Nothing -> { expr, inv: true, ch: false }
-        else { expr, inv: false, ch: false }
+          case rewriteHitStmts ptrMode resVar insertHelper kStr mStr mapExpr kmVars ss of
+            Just r -> { expr: GoFuncBlock ps r.stmts ty, inv: true, ch: r.changed, wt: if r.changed then { all: true, fields: Set.empty } else noWt, safe: r.ptrSafe }
+            Nothing -> { expr, inv: true, ch: false, wt: noWt, safe: true }
+        else { expr, inv: false, ch: false, wt: noWt, safe: true }
       GoCall (GoFuncBlock [] ss ty) [] ->
-        case rewriteHitStmts resVar insertHelper kStr mStr mapExpr kmVars ss of
-          Just r -> { expr: GoCall (GoFuncBlock [] r.stmts ty) [], inv: true, ch: r.changed }
-          Nothing -> { expr, inv: true, ch: false }
+        case rewriteHitStmts ptrMode resVar insertHelper kStr mStr mapExpr kmVars ss of
+          Just r -> { expr: GoCall (GoFuncBlock [] r.stmts ty) [], inv: true, ch: r.changed, wt: if r.changed then { all: true, fields: Set.empty } else noWt, safe: r.ptrSafe }
+          Nothing -> { expr, inv: true, ch: false, wt: noWt, safe: true }
       other ->
-        { expr: other, inv: exprMayMutateMap mStr kmVars other, ch: false }
+        { expr: other, inv: exprMayMutateMap mStr kmVars other, ch: false, wt: noWt, safe: true }
 
-    rwPairs inv0 ch0 ps = goP 0 inv0 ch0 []
+    rwPairs inv0 ch0 wt0 safe0 ps = goP 0 inv0 ch0 wt0 safe0 []
       where
-      goP i inv ch acc
-        | i >= Array.length ps = { pairs: acc, inv, ch }
+      goP i inv ch wt safe acc
+        | i >= Array.length ps = { pairs: acc, inv, ch, wt, safe }
         | otherwise = case Array.index ps i of
-            Nothing -> { pairs: acc, inv, ch }
+            Nothing -> { pairs: acc, inv, ch, wt, safe }
             Just (Tuple f e) ->
-              if inv then goP (i + 1) true ch (Array.snoc acc (Tuple f e))
+              if inv then
+                let safe' = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar e)
+                in goP (i + 1) true ch wt safe' (Array.snoc acc (Tuple f e))
               else
-                let r = rwExpr e
-                in goP (i + 1) r.inv (ch || r.ch) (Array.snoc acc (Tuple f r.expr))
+                let
+                  safeBefore = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar e)
+                  r = rwExpr e
+                in goP (i + 1) r.inv (ch || r.ch) (mergeWt wt r.wt) (safeBefore && r.safe) (Array.snoc acc (Tuple f r.expr))
 
-    rwArgs inv0 ch0 args = goA 0 inv0 ch0 []
+    rwArgs inv0 ch0 wt0 safe0 args = goA 0 inv0 ch0 wt0 safe0 []
       where
-      goA i inv ch acc
-        | i >= Array.length args = { args: acc, inv, ch }
+      goA i inv ch wt safe acc
+        | i >= Array.length args = { args: acc, inv, ch, wt, safe }
         | otherwise = case Array.index args i of
-            Nothing -> { args: acc, inv, ch }
+            Nothing -> { args: acc, inv, ch, wt, safe }
             Just e ->
-              if inv then goA (i + 1) true ch (Array.snoc acc e)
+              if inv then
+                let safe' = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar e)
+                in goA (i + 1) true ch wt safe' (Array.snoc acc e)
               else
-                let r = rwExpr e
-                in goA (i + 1) r.inv (ch || r.ch) (Array.snoc acc r.expr)
+                let
+                  safeBefore = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar e)
+                  r = rwExpr e
+                in goA (i + 1) r.inv (ch || r.ch) (mergeWt wt r.wt) (safeBefore && r.safe) (Array.snoc acc r.expr)
 isPureKeyOrMapExpr :: GoExpr -> Boolean
 isPureKeyOrMapExpr = case _ of
   GoVar _ -> true

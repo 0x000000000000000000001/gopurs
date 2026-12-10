@@ -9,6 +9,10 @@ func OrdMapLookupIntTyped[V any](k int64, m Value, unboxV func(Value) V) (V, boo
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		switch om.typedKind {
+		case ordTypedIntBitDense:
+			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				return d.lookupTyped(k)
+			}
 		case ordTypedIntDense:
 			if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
 				if i := uint64(k - d.base); i < uint64(len(d.vals)) {
@@ -46,10 +50,67 @@ func ordMapLookupIntTypedSlow[V any](k int64, m Value, unboxV func(Value) V) (V,
 	return unboxV(v), true
 }
 
+// OrdMapLookupSlotIntPtr looks up k in m without copying V.
+// status: 0 = not found, 1 = found (ptr points into slot; mutable iff owned), 2 = boxed fallback.
+func OrdMapLookupSlotIntPtr[V any](k int64, m Value) (*V, bool, uint8) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedIntBitDense {
+			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				if ptr, found := d.lookupSlotPtrTyped(k); found {
+					return ptr, om.tx != 0, 1
+				}
+				return nil, false, 0
+			}
+		}
+		if om.size == 0 {
+			return nil, false, 0
+		}
+		return ordMapLookupSlotIntPtrSlow[V](k, om)
+	}
+	return nil, false, 2
+}
+
+//go:noinline
+func ordMapLookupSlotIntPtrSlow[V any](k int64, om *OrdMap) (*V, bool, uint8) {
+	switch om.typedKind {
+	case ordTypedIntOA:
+		if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
+			if ptr := oa.lookupPtr(k); ptr != nil {
+				return ptr, om.tx != 0, 1
+			}
+			return nil, false, 0
+		}
+	case ordTypedIntDense:
+		if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
+			if ptr := d.lookupPtr(k); ptr != nil {
+				return ptr, om.tx != 0, 1
+			}
+			return nil, false, 0
+		}
+	case ordTypedIntBTree:
+		if bt, ok := om.typedOA.(*ordIntTypedBTree[V]); ok {
+			if ptr := bt.lookupPtr(k); ptr != nil {
+				return ptr, om.tx != 0, 1
+			}
+			return nil, false, 0
+		}
+	}
+	return nil, false, 2
+}
+
 func OrdMapLookupSlotIntTyped[V any](k int64, m Value, unboxV func(Value) V) (*V, V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		switch om.typedKind {
+		case ordTypedIntBitDense:
+			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				ptr, v, found := d.lookupSlotTyped(k)
+				if om.tx == 0 {
+					ptr = nil
+				}
+				return ptr, v, found
+			}
 		case ordTypedIntOA:
 			if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
 				ptr, v, found := oa.lookupSlotTyped(k)
@@ -114,54 +175,80 @@ func OrdMapInsertIntTyped[V any](k int64, v V, m Value, boxV func(V) Value) Valu
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 {
 			if om.typedOA != nil {
-				if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
-					if oa.insertTyped(k, v) {
-						om.size++
-					}
-					om.setOnly = false
-					return m
-				}
-				if bt, ok := om.typedOA.(*ordIntTypedBTree[V]); ok {
-					if bt.insertTyped(k, v) {
-						om.size++
-					}
-					om.setOnly = false
-					return m
-				}
-				if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
-					idx := uint64(k) - uint64(d.base)
-					if idx < uint64(len(d.vals)) {
-						d.vals[idx] = v
+				switch om.typedKind {
+				case ordTypedIntBitDense:
+					if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+						inserted, spilled := d.insertTyped(k, v)
+						if !spilled {
+							if inserted {
+								om.size++
+							}
+							om.setOnly = false
+							return m
+						}
+						if om.orderedUsed {
+							bt := d.toTypedBTree()
+							if bt.insertTyped(k, v) {
+								om.size++
+							}
+							om.typedOA = bt
+							om.typedKind = ordTypedIntBTree
+						} else {
+							oa := d.toTypedOA()
+							if oa.insertTyped(k, v) {
+								om.size++
+							}
+							om.typedOA = oa
+							om.typedKind = ordTypedIntOA
+						}
 						om.setOnly = false
 						return m
 					}
-					if idx == uint64(len(d.vals)) && len(d.vals) > 0 && k > d.base+int64(len(d.vals)-1) {
-						d.vals = append(d.vals, v)
-						om.size++
+				case ordTypedIntOA:
+					if oa, ok := om.typedOA.(*ordIntTypedOA[V]); ok {
+						if oa.insertTyped(k, v) {
+							om.size++
+						}
 						om.setOnly = false
 						return m
 					}
-					oa := d.toTypedOA()
-					if oa.insertTyped(k, v) {
-						om.size++
+				case ordTypedIntBTree:
+					if bt, ok := om.typedOA.(*ordIntTypedBTree[V]); ok {
+						if bt.insertTyped(k, v) {
+							om.size++
+						}
+						om.setOnly = false
+						return m
 					}
-					om.typedOA = oa
-					om.typedKind = ordTypedIntOA
-					om.setOnly = false
-					return m
+				case ordTypedIntDense:
+					if d, ok := om.typedOA.(*ordIntTypedDense[V]); ok {
+						idx := uint64(k) - uint64(d.base)
+						if idx < uint64(len(d.vals)) {
+							d.vals[idx] = v
+							om.setOnly = false
+							return m
+						}
+						if idx == uint64(len(d.vals)) && len(d.vals) > 0 && k > d.base+int64(len(d.vals)-1) {
+							d.vals = append(d.vals, v)
+							om.size++
+							om.setOnly = false
+							return m
+						}
+						oa := d.toTypedOA()
+						if oa.insertTyped(k, v) {
+							om.size++
+						}
+						om.typedOA = oa
+						om.typedKind = ordTypedIntOA
+						om.setOnly = false
+						return m
+					}
 				}
-			} else if om.size == 0 && om.intOA == nil && om.intIntOA == nil && om.intRoot == nil && om.valRoot == nil {
-				if om.orderedUsed {
-					bt := newOrdIntTypedBTree[V](boxV)
-					bt.insertTyped(k, v)
-					om.typedOA = bt
-					om.typedKind = ordTypedIntBTree
-				} else {
-					oa := newOrdIntTypedOA[V](16, boxV)
-					oa.insertTyped(k, v)
-					om.typedOA = oa
-					om.typedKind = ordTypedIntOA
-				}
+			} else if om.size == 0 && om.intOA == nil && om.intIntOA == nil && om.intIntDense == nil && om.intRoot == nil && om.valRoot == nil {
+				d := newOrdIntTypedBitDense[V](k, boxV)
+				d.insertTyped(k, v)
+				om.typedOA = d
+				om.typedKind = ordTypedIntBitDense
 				om.size = 1
 				om.setOnly = false
 				return m
@@ -199,6 +286,9 @@ func OrdMapBeginIntTyped[V any](m Value, capHint int, boxV func(V) Value) OrdMap
 			cp := make([]V, len(d.vals))
 			copy(cp, d.vals)
 			return OrdMapIntTypedTx[V]{dense: true, denseBase: d.base, denseVals: cp, boxV: boxV}
+		}
+		if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+			return OrdMapIntTypedTx[V]{oa: d.toTypedOA(), boxV: boxV}
 		}
 	}
 	fb := OrdMapBeginInt(m)
@@ -262,8 +352,27 @@ func (b *OrdMapIntTypedTx[V]) Finish() Value {
 func OrdMapFindMinIntTyped[V any](m Value, unboxV func(Value) V) (int64, V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedIntBitDense {
+			if oa, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				return oa.findMin()
+			}
+		}
+		if om.size == 0 {
+			var z V
+			return 0, z, false
+		}
+	}
+	return ordMapFindMinIntTypedSlow(m, unboxV)
+}
+
+//go:noinline
+func ordMapFindMinIntTypedSlow[V any](m Value, unboxV func(Value) V) (int64, V, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
 		if om.typedOA != nil {
 			switch oa := om.typedOA.(type) {
+			case *ordIntTypedBitDense[V]:
+				return oa.findMin()
 			case *ordIntTypedBTree[V]:
 				return oa.findMin()
 			case *ordIntTypedDense[V]:
@@ -326,8 +435,27 @@ func OrdMapFindMinIntTyped[V any](m Value, unboxV func(Value) V) (int64, V, bool
 func OrdMapFindMaxIntTyped[V any](m Value, unboxV func(Value) V) (int64, V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedIntBitDense {
+			if oa, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				return oa.findMax()
+			}
+		}
+		if om.size == 0 {
+			var z V
+			return 0, z, false
+		}
+	}
+	return ordMapFindMaxIntTypedSlow(m, unboxV)
+}
+
+//go:noinline
+func ordMapFindMaxIntTypedSlow[V any](m Value, unboxV func(Value) V) (int64, V, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
 		if om.typedOA != nil {
 			switch oa := om.typedOA.(type) {
+			case *ordIntTypedBitDense[V]:
+				return oa.findMax()
 			case *ordIntTypedBTree[V]:
 				return oa.findMax()
 			case *ordIntTypedDense[V]:
@@ -388,6 +516,20 @@ func OrdMapFindMaxIntTyped[V any](m Value, unboxV func(Value) V) (int64, V, bool
 	return k, unboxV(v), true
 }
 
+// OrdMapBorrowIntBitDense extracts a read-only view of any (owned or sealed)
+// bitset-indexed dense typed Int OrdMap for zero-allocation ordered iteration.
+func OrdMapBorrowIntBitDense[V any](m Value) (int64, []uint64, []V, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedIntBitDense {
+			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				return d.base, d.bits, d.vals, true
+			}
+		}
+	}
+	return 0, nil, nil, false
+}
+
 // OrdIntDenseView is a read-only hoisted view of an immutable dense-keyed
 // typed Int OrdMap (`base .. base+len(Vals)-1`).
 type OrdIntDenseView[V any] struct {
@@ -413,7 +555,12 @@ func OrdMapBorrowIntDense[V any](m Value) OrdIntDenseView[V] {
 func OrdMapLookupStrTyped[V any](k string, m Value, unboxV func(Value) V) (V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		if om.typedOA != nil {
+		switch om.typedKind {
+		case ordTypedStrShort:
+			if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+				return st.lookupTyped(k)
+			}
+		case ordTypedStrOA:
 			if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
 				return oa.lookupTyped(k)
 			}
@@ -427,10 +574,53 @@ func OrdMapLookupStrTyped[V any](k string, m Value, unboxV func(Value) V) (V, bo
 	return unboxV(v), true
 }
 
+// OrdMapLookupSlotStrPtr looks up string k in m without copying V.
+// status: 0 = not found, 1 = found (ptr points into slot; mutable iff owned), 2 = boxed fallback.
+func OrdMapLookupSlotStrPtr[V any](k string, m Value) (*V, bool, uint8) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedStrShort {
+			if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+				if ptr := st.lookupPtr(k); ptr != nil {
+					return ptr, om.tx != 0, 1
+				}
+				return nil, false, 0
+			}
+		}
+		if om.size == 0 {
+			return nil, false, 0
+		}
+		return ordMapLookupSlotStrPtrSlow[V](k, om)
+	}
+	return nil, false, 2
+}
+
+//go:noinline
+func ordMapLookupSlotStrPtrSlow[V any](k string, om *OrdMap) (*V, bool, uint8) {
+	if om.typedKind == ordTypedStrOA {
+		if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
+			if ptr := oa.lookupPtr(k); ptr != nil {
+				return ptr, om.tx != 0, 1
+			}
+			return nil, false, 0
+		}
+	}
+	return nil, false, 2
+}
+
 func OrdMapLookupSlotStrTyped[V any](k string, m Value, unboxV func(Value) V) (*V, V, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		if om.typedOA != nil {
+		switch om.typedKind {
+		case ordTypedStrShort:
+			if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+				ptr, v, found := st.lookupSlotTyped(k)
+				if om.tx == 0 {
+					ptr = nil
+				}
+				return ptr, v, found
+			}
+		case ordTypedStrOA:
 			if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
 				if om.tx != 0 {
 					return oa.lookupSlotTyped(k)
@@ -453,18 +643,47 @@ func OrdMapInsertStrTyped[V any](k string, v V, m Value, boxV func(V) Value) Val
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 {
 			if om.typedOA != nil {
-				if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
-					if oa.insertTyped(k, v) {
-						om.size++
+				switch om.typedKind {
+				case ordTypedStrShort:
+					if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+						inserted, spilled := st.insertTyped(k, v)
+						if !spilled {
+							if inserted {
+								om.size++
+							}
+							om.setOnly = false
+							return m
+						}
+						oa := st.toTypedOA()
+						if oa.insertTyped(k, v) {
+							om.size++
+						}
+						om.typedOA = oa
+						om.typedKind = ordTypedStrOA
+						om.setOnly = false
+						return m
 					}
-					om.setOnly = false
-					return m
+				case ordTypedStrOA:
+					if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
+						if oa.insertTyped(k, v) {
+							om.size++
+						}
+						om.setOnly = false
+						return m
+					}
 				}
-			} else if om.size == 0 && om.strOA == nil && om.valRoot == nil && !om.orderedUsed {
-				oa := newOrdStrTypedOA[V](16, boxV)
-				oa.insertTyped(k, v)
-				om.typedOA = oa
-				om.typedKind = ordTypedStrOA
+			} else if om.size == 0 && om.strOA == nil && om.strShort == nil && om.valRoot == nil && !om.orderedUsed {
+				if len(k) <= 7 {
+					st := newOrdStrShortTyped[V](16, boxV)
+					st.insertTyped(k, v)
+					om.typedOA = st
+					om.typedKind = ordTypedStrShort
+				} else {
+					oa := newOrdStrTypedOA[V](16, boxV)
+					oa.insertTyped(k, v)
+					om.typedOA = oa
+					om.typedKind = ordTypedStrOA
+				}
 				om.size = 1
 				om.setOnly = false
 				return m
@@ -492,6 +711,9 @@ func OrdMapBeginStrTyped[V any](m Value, capHint int, take bool, boxV func(V) Va
 		return OrdMapStrTypedTx[V]{oa: newOrdStrTypedOA[V](capHint*2, boxV), boxV: boxV}
 	}
 	if om.typedOA != nil {
+		if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+			return OrdMapStrTypedTx[V]{oa: st.toTypedOA(), boxV: boxV}
+		}
 		if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
 			if take {
 				oa.boxedOnce = sync.Once{}
@@ -541,6 +763,26 @@ func ordMapLookupTupleIntIntTypedSlow[V any](k0, k1 int64, m Value, extract func
 		return z, false
 	}
 	return unboxV(v), true
+}
+
+// OrdMapLookupSlotTupleIntIntPtr looks up (k0, k1) in m without copying V.
+// status: 0 = not found, 1 = found (ptr points into slot; mutable iff owned), 2 = boxed fallback.
+func OrdMapLookupSlotTupleIntIntPtr[V any](k0, k1 int64, m Value) (*V, bool, uint8) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.typedKind == ordTypedTupleIIOA {
+			if oa, ok := om.typedOA.(*ordTupleIITypedOA[V]); ok {
+				if ptr := oa.lookupPtr(k0, k1); ptr != nil {
+					return ptr, om.tx != 0, 1
+				}
+				return nil, false, 0
+			}
+		}
+		if om.size == 0 {
+			return nil, false, 0
+		}
+	}
+	return nil, false, 2
 }
 
 func OrdMapLookupSlotTupleIntIntTyped[V any](k0, k1 int64, m Value, extract func(Value) (int64, int64), unboxV func(Value) V) (*V, V, bool) {
@@ -602,6 +844,13 @@ func OrdMapMapValuesTyped[V any](fn func(V) V, m Value, boxV func(V) Value, unbo
 		}
 		if om.typedOA != nil {
 			switch oa := om.typedOA.(type) {
+			case *ordIntTypedBitDense[V]:
+				if om.tx != 0 {
+					oa.mapInPlace(fn)
+					return m
+				}
+				cp := oa.mapClone(fn)
+				return OrdMapVal(&OrdMap{typedOA: cp, typedKind: ordTypedIntBitDense, size: om.size})
 			case *ordIntTypedBTree[V]:
 				if om.tx != 0 {
 					mapOrdIntTypedBTValues(oa.root, fn)
@@ -626,6 +875,22 @@ func OrdMapMapValuesTyped[V any](fn func(V) V, m Value, boxV func(V) Value, unbo
 					}
 				}
 				return OrdMapVal(&OrdMap{typedOA: cp, typedKind: ordTypedIntOA, size: om.size})
+			case *ordStrShortTyped[V]:
+				if om.tx != 0 {
+					for i, pk := range oa.pkeys {
+						if pk != 0 {
+							oa.vals[i] = fn(oa.vals[i])
+						}
+					}
+					return m
+				}
+				cp := oa.cloneTyped()
+				for i, pk := range cp.pkeys {
+					if pk != 0 {
+						cp.vals[i] = fn(cp.vals[i])
+					}
+				}
+				return OrdMapVal(&OrdMap{typedOA: cp, typedKind: ordTypedStrShort, size: om.size})
 			case *ordStrTypedOA[V]:
 				if om.tx != 0 {
 					for i := range oa.slots {
@@ -682,6 +947,18 @@ func OrdMapMapValuesTyped[V any](fn func(V) V, m Value, boxV func(V) Value, unbo
 	return OrdMapMapValues(func(v Value) Value { return boxV(fn(unboxV(v))) }, m)
 }
 
+func OrdMapOwnedIntBitDense[V any](m Value) ([]uint64, []V, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.typedKind == ordTypedIntBitDense {
+			if d, ok := om.typedOA.(*ordIntTypedBitDense[V]); ok {
+				return d.bits, d.vals, true
+			}
+		}
+	}
+	return nil, nil, false
+}
+
 func OrdMapOwnedIntTypedSlots[V any](m Value) ([]OrdIntTypedSlot[V], bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
@@ -692,6 +969,18 @@ func OrdMapOwnedIntTypedSlots[V any](m Value) ([]OrdIntTypedSlot[V], bool) {
 		}
 	}
 	return nil, false
+}
+
+func OrdMapOwnedStrShortTyped[V any](m Value) ([]uint64, []V, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.typedKind == ordTypedStrShort {
+			if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+				return st.pkeys, st.vals, true
+			}
+		}
+	}
+	return nil, nil, false
 }
 
 func OrdMapOwnedStrTypedSlots[V any](m Value) ([]OrdStrTypedSlot[V], bool) {
@@ -724,6 +1013,11 @@ func OrdMapItemsIntTyped[V any](m Value, unboxV func(Value) V) []OrdMapTypedIntI
 		}
 		if om.typedOA != nil {
 			switch oa := om.typedOA.(type) {
+			case *ordIntTypedBitDense[V]:
+				if oa.size == 0 {
+					return nil
+				}
+				return oa.appendItems(make([]OrdMapTypedIntItem[V], 0, oa.size))
 			case *ordIntTypedBTree[V]:
 				if oa.size == 0 {
 					return nil
@@ -793,6 +1087,9 @@ func OrdMapItemsStrTyped[V any](m Value, unboxV func(Value) V) []OrdMapTypedStrI
 			return nil
 		}
 		if om.typedOA != nil {
+			if st, ok := om.typedOA.(*ordStrShortTyped[V]); ok {
+				return st.toItems()
+			}
 			if oa, ok := om.typedOA.(*ordStrTypedOA[V]); ok {
 				n := oa.size
 				if n == 0 {
@@ -856,6 +1153,11 @@ func OrdMapValuesTyped[V any](m Value, unboxV func(Value) V) []V {
 		}
 		if om.typedOA != nil {
 			switch oa := om.typedOA.(type) {
+			case *ordIntTypedBitDense[V]:
+				if oa.size == 0 {
+					return []V{}
+				}
+				return oa.appendValues(make([]V, 0, oa.size))
 			case *ordIntTypedBTree[V]:
 				if oa.size == 0 {
 					return []V{}
@@ -904,6 +1206,8 @@ func OrdMapValuesTyped[V any](m Value, unboxV func(Value) V) []V {
 					out[j] = slots[entry.i].Val
 				}
 				return out
+			case *ordStrShortTyped[V]:
+				return oa.toValues()
 			case *ordStrTypedOA[V]:
 				n := oa.size
 				if n == 0 {
@@ -1022,12 +1326,32 @@ func OrdMapDenseSlice(m Value) ([]Value, int64) {
 func OrdMapInsertInt(k int64, v Value, m Value) Value {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		if om.tx != 0 && om.intIntOA != nil && v.Type == TypeInt {
-			if om.intIntOA.insert(k, v.IntVal) {
-				om.size++
+		if om.tx != 0 && v.Type == TypeInt {
+			if om.intIntDense != nil {
+				inserted, spilled := om.intIntDense.insert(k, v.IntVal)
+				if !spilled {
+					if inserted {
+						om.size++
+					}
+					om.setOnly = false
+					return m
+				}
+				oa := om.intIntDense.toIntIntOA()
+				if oa.insert(k, v.IntVal) {
+					om.size++
+				}
+				om.intIntOA = oa
+				om.intIntDense = nil
+				om.setOnly = false
+				return m
 			}
-			om.setOnly = false
-			return m
+			if om.intIntOA != nil {
+				if om.intIntOA.insert(k, v.IntVal) {
+					om.size++
+				}
+				om.setOnly = false
+				return m
+			}
 		}
 	}
 	return ordMapInsertIntSlow(k, v, m)
@@ -1045,16 +1369,30 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 			return m
 		}
 		if om.size == 0 {
+			if v.Type == TypeInt {
+				d := newOrdIntIntBitDense(k)
+				d.insert(k, v.IntVal)
+				om.intIntDense = d
+				om.intIntOA = nil
+				om.intOA = nil
+				om.intRoot = nil
+				om.valRoot = nil
+				om.tupleIIRoot = nil
+				om.tupleIIOA = nil
+				om.intFlat = nil
+				om.strOA = nil
+				om.strShort = nil
+				om.tupleIS = nil
+				om.size = 1
+				om.setOnly = false
+				return m
+			}
 			if !om.orderedUsed {
-				if v.Type == TypeInt {
-					oa := newOrdIntIntOAMap(16)
-					oa.insert(k, v.IntVal)
-					om.intIntOA = oa
-				} else {
-					oa := newOrdIntOAMap(16)
-					oa.insert(k, v)
-					om.intOA = oa
-				}
+				oa := newOrdIntOAMap(16)
+				oa.insert(k, v)
+				om.intOA = oa
+				om.intIntDense = nil
+				om.intIntOA = nil
 				om.intRoot = nil
 				om.valRoot = nil
 				om.tupleIIRoot = nil
@@ -1162,6 +1500,12 @@ func OrdMapDeleteInt(k int64, m Value) Value {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 {
+			if om.intIntDense != nil {
+				if om.intIntDense.del(k) {
+					om.size--
+				}
+				return m
+			}
 			if om.intIntOA != nil {
 				if om.intIntOA.del(k) {
 					om.size--

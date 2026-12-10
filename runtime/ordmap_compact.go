@@ -1067,6 +1067,7 @@ func ordStrShortFromTinyInt(v Value) *ordStrShortMap {
 type OrdStrShortView struct {
 	pkeys []uint64
 	skeys []string
+	mask  uint64
 	shift uint8
 }
 
@@ -1078,7 +1079,7 @@ func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
 		if om.tx == 0 && om.strShort != nil {
 			ss := om.strShort
 			if len(ss.pkeys) > 0 && len(ss.skeys) == len(ss.pkeys) {
-				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, shift: ss.shift}, true
+				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, mask: ss.mask, shift: ss.shift}, true
 			}
 		}
 	}
@@ -1127,11 +1128,8 @@ func ordStrShortPrep3Slow(pre, suf string, la, lc, n int) (uint64, uint, bool) {
 // LookupPacked probes a hoisted OrdStrShortView with a pre-packed uint64 key.
 func (v OrdStrShortView) LookupPacked(pk uint64) (string, bool) {
 	pkeys := v.pkeys
-	if len(pkeys) == 0 {
-		return "", false
-	}
-	mask := uint64(len(pkeys) - 1)
-	idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & mask
+	mask := v.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> v.shift
 	for {
 		p := pkeys[idx]
 		if p == pk {

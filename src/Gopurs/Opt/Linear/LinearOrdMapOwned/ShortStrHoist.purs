@@ -403,18 +403,35 @@ hoistShortStrMemberDecls = map hoistDecl
               Just b, Just p ->
                 let
                   okLocal = "__omk_ok_" <> show acc.nextId
+                  pkLocal = "__omk_pk_" <> show acc.nextId
                   rThen = rwStmts aliases acc.ctx (acc.nextId + 1) thenBody
+                  rwPack = rewritePackedInsertIfAbsent (Set.singleton site.cand) pkLocal rThen.stmts
                   fastBlock =
-                    [ rawGo "{"
-                    , rawGo ("var " <> site.cand <> " string")
-                    , rawGo ("var " <> okLocal <> " bool")
-                    , GoIfElse
-                        (rawGo (b.okVar <> " && " <> p.okVar <> " && len(" <> site.mid <> ") == 1"))
-                        [ rawGo (site.cand <> ", " <> okLocal <> " = " <> b.viewVar <> ".LookupPacked(" <> p.pkVar <> " | (uint64(" <> site.mid <> "[0]) << " <> p.shVar <> "))") ]
-                        [ rawGo (site.cand <> ", " <> okLocal <> " = gopurs_runtime.OrdMapMemberStr3Key(" <> site.pre <> ", " <> site.mid <> ", " <> site.suf <> ", " <> site.dict <> ")") ]
-                    , GoIfElse (GoVar okLocal) rThen.stmts []
-                    , rawGo "}"
-                    ]
+                    if rwPack.used then
+                      [ rawGo "{"
+                      , rawGo ("var " <> site.cand <> " string")
+                      , rawGo ("var " <> okLocal <> " bool")
+                      , rawGo ("var " <> pkLocal <> " uint64")
+                      , GoIfElse
+                          (rawGo (b.okVar <> " && " <> p.okVar <> " && len(" <> site.mid <> ") == 1"))
+                          [ rawGo (pkLocal <> " = " <> p.pkVar <> " | (uint64(" <> site.mid <> "[0]) << " <> p.shVar <> ")")
+                          , rawGo (site.cand <> ", " <> okLocal <> " = " <> b.viewVar <> ".LookupPacked(" <> pkLocal <> ")")
+                          ]
+                          [ rawGo (site.cand <> ", " <> okLocal <> " = gopurs_runtime.OrdMapMemberStr3Key(" <> site.pre <> ", " <> site.mid <> ", " <> site.suf <> ", " <> site.dict <> ")") ]
+                      , GoIfElse (GoVar okLocal) rwPack.stmts []
+                      , rawGo "}"
+                      ]
+                    else
+                      [ rawGo "{"
+                      , rawGo ("var " <> site.cand <> " string")
+                      , rawGo ("var " <> okLocal <> " bool")
+                      , GoIfElse
+                          (rawGo (b.okVar <> " && " <> p.okVar <> " && len(" <> site.mid <> ") == 1"))
+                          [ rawGo (site.cand <> ", " <> okLocal <> " = " <> b.viewVar <> ".LookupPacked(" <> p.pkVar <> " | (uint64(" <> site.mid <> "[0]) << " <> p.shVar <> "))") ]
+                          [ rawGo (site.cand <> ", " <> okLocal <> " = gopurs_runtime.OrdMapMemberStr3Key(" <> site.pre <> ", " <> site.mid <> ", " <> site.suf <> ", " <> site.dict <> ")") ]
+                      , GoIfElse (GoVar okLocal) rThen.stmts []
+                      , rawGo "}"
+                      ]
                 in { ctx: acc.ctx, nextId: rThen.nextId, out: acc.out <> fastBlock }
               _, _ ->
                 let r = rwExpr aliases acc.ctx acc.nextId stmt
@@ -663,3 +680,66 @@ hoistShortStrMemberDecls = map hoistDecl
     foldl (\acc (Tuple k e) -> let r = rwExpr aliases ctx acc.nextId e in { pairs: Array.snoc acc.pairs (Tuple k r.expr), nextId: r.nextId })
       { pairs: [], nextId: id0 }
       ps
+
+  -- Rewrite `resM, resOk := gopurs_runtime.OrdMapInsertStrIntIfAbsent(cand, v, m)`
+  -- (where `cand` is an alias of a key just retrieved by `LookupPacked(pkLocal)`)
+  -- to dispatch to `OrdMapInsertPackedStrIntIfAbsent(pkLocal, v, m)` when `pkLocal != 0`.
+  rewritePackedInsertIfAbsent
+    :: Set String -> String -> Array GoExpr -> { stmts :: Array GoExpr, used :: Boolean }
+  rewritePackedInsertIfAbsent candAliases0 pkLocal stmts0 =
+    let r = walk candAliases0 stmts0
+    in { stmts: r.stmts, used: r.used }
+    where
+    walk aliases0 ss =
+      foldl
+        (\acc s ->
+          let r = walkStmt acc.aliases s
+          in { aliases: r.aliases, used: acc.used || r.used, stmts: acc.stmts <> r.stmts })
+        { aliases: aliases0, used: false, stmts: [] }
+        ss
+    walkStmt aliases s = case s of
+      GoAssign v (GoVar src) | Set.member src aliases ->
+        { aliases: Set.insert v aliases, used: false, stmts: [ s ] }
+      GoAssign v _ ->
+        { aliases: Set.delete v aliases, used: false, stmts: [ s ] }
+      GoRaw { text } -> case parseInsertStrIntIfAbsentRaw text of
+        Just p | Set.member p.kVar aliases ->
+          let
+            rewritten =
+              [ rawGo ("var " <> p.mOut <> " gopurs_runtime.Value")
+              , rawGo ("var " <> p.okOut <> " bool")
+              , GoIfElse
+                  (rawGo (pkLocal <> " != 0"))
+                  [ rawGo (p.mOut <> ", " <> p.okOut <> " = gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent(" <> pkLocal <> ", " <> p.restArgs <> ")") ]
+                  [ rawGo (p.mOut <> ", " <> p.okOut <> " = gopurs_runtime.OrdMapInsertStrIntIfAbsent(" <> p.kVar <> ", " <> p.restArgs <> ")") ]
+              ]
+          in { aliases, used: true, stmts: rewritten }
+        _ -> { aliases, used: false, stmts: [ s ] }
+      GoBlock inner ->
+        let r = walk aliases inner
+        in { aliases, used: r.used, stmts: [ GoBlock r.stmts ] }
+      GoIfElse c y n ->
+        let
+          ry = walk aliases y
+          rn = walk aliases n
+        in { aliases, used: ry.used || rn.used, stmts: [ GoIfElse c ry.stmts rn.stmts ] }
+      _ -> { aliases, used: false, stmts: [ s ] }
+
+  parseInsertStrIntIfAbsentRaw :: String -> Maybe { mOut :: String, okOut :: String, kVar :: String, restArgs :: String }
+  parseInsertStrIntIfAbsentRaw text = do
+    let t = String.trim text
+    let marker = " := gopurs_runtime.OrdMapInsertStrIntIfAbsent("
+    idx <- String.indexOf (Pattern marker) t
+    let lhs = String.trim (CU.take idx t)
+    let rhs = CU.drop (idx + CU.length marker) t
+    argsStr <- String.stripSuffix (Pattern ")") rhs
+    lhsParts <- case map String.trim (String.split (Pattern ",") lhs) of
+      [ a, b ] | isSimpleIdent a && isSimpleIdent b -> Just { mOut: a, okOut: b }
+      _ -> Nothing
+    commaIdx <- String.indexOf (Pattern ",") argsStr
+    let kVar = String.trim (CU.take commaIdx argsStr)
+    let restArgs = String.trim (CU.drop (commaIdx + 1) argsStr)
+    if isSimpleIdent kVar && restArgs /= "" then
+      Just { mOut: lhsParts.mOut, okOut: lhsParts.okOut, kVar, restArgs }
+    else
+      Nothing

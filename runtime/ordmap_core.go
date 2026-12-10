@@ -6,8 +6,10 @@ const (
 	ordTypedNone uint8 = iota
 	ordTypedIntOA
 	ordTypedIntDense
+	ordTypedIntBitDense
 	ordTypedIntBTree
 	ordTypedStrOA
+	ordTypedStrShort
 	ordTypedTupleIIOA
 )
 
@@ -18,6 +20,7 @@ type OrdMap struct {
 	intFlat     *ordIntFlat
 	intOA       *ordIntOAMap
 	intIntOA    *ordIntIntOAMap
+	intIntDense *ordIntIntBitDense
 	tupleIIOA   *ordTupleIIOAMap
 	strOA       *ordStrOAMap
 	strShort    *ordStrShortMap
@@ -55,12 +58,11 @@ func (m *OrdMap) promoteTupleIIOAToBTree() {
 		return
 	}
 	idx := m.tupleIIOA.ensureSorted()
-	slots := m.tupleIIOA.slots
 	var root *ordTupleIINode
 	sz := 0
 	for _, si := range idx {
-		s := &slots[si]
-		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{s.k0, s.k1}, s.origKey, s.val, m.tx)
+		k0, k1, origKey, val := m.tupleIIOA.entryAt(si)
+		root, sz = ordTupleIIRootInsert(root, sz, ordTupleIIKey{k0, k1}, origKey, val, m.tx)
 	}
 	m.tupleIIRoot = root
 	m.size = sz
@@ -103,6 +105,9 @@ func OrdMapEnterOwned(m Value) Value {
 	}
 	if cp.intIntOA != nil {
 		cp.intIntOA = cp.intIntOA.clone()
+	}
+	if cp.intIntDense != nil {
+		cp.intIntDense = cp.intIntDense.clone()
 	}
 	if cp.tupleIIOA != nil {
 		cp.tupleIIOA = cp.tupleIIOA.clone()
@@ -315,6 +320,14 @@ func AsOrdMap(v Value) *OrdMap {
 			return om
 		}
 		return om.strShort.boxedOrdMap()
+	}
+	if om.intIntDense != nil {
+		if om.tx != 0 {
+			om.intIntDense.materializeInto(om)
+			om.intIntDense = nil
+			return om
+		}
+		return om.intIntDense.boxedOrdMap()
 	}
 	if om.intIntOA != nil {
 		if om.tx != 0 {
@@ -1922,6 +1935,13 @@ func ordValRootDeleteStr(root *ordValNode, size int, k string, tx uint64) (*ordV
 func OrdMapLookupInt(k int64, m Value) (Value, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntDense != nil {
+			v, ok := om.intIntDense.lookup(k)
+			if !ok {
+				return Value{}, false
+			}
+			return Int(v), true
+		}
 		if om.intIntOA != nil {
 			v, ok := om.intIntOA.lookup(k)
 			if !ok {

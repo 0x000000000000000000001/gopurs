@@ -21,7 +21,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, KeyOrd(..), StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (appliedAdt)
 import Gopurs.Ast.GoSymbol (generated)
@@ -90,40 +90,77 @@ emitMapValues translate context@{ codegenStateRef, modNameStr } nextId fn args =
           optStmts = case optBody of
             GoBlock ss -> ss
             other -> [ other ]
+          usePtrSlot = case spec.goType of
+            TypeRecord _ -> onlyPtrSafeSlotUses vVar optStmts
+            _ -> false
+          slotBind slotVal =
+            if usePtrSlot then [ GoAssign vVar (rawGo ("&" <> slotVal)), rawGo ("_ = " <> vVar) ]
+            else [ GoAssign vVar (rawGo slotVal), rawGo ("_ = " <> vVar) ]
           fallbackCall = GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValuesTyped") [ fnExpr, GoVar "_m", spec.boxFn, spec.unboxFn ]
-          mapExpr = case mbKeyKind, rewriteSlotReturns vVar "_slots[_i].Val" optStmts of
+          mapExpr = case mbKeyKind, rewriteSlotReturns usePtrSlot vVar "_slots[_i].Val" optStmts of
             Just OrdInt, Just fastStmts ->
               let
                 slotsCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedIntTypedSlots") [ spec.goType ]) [ GoVar "_m" ]
+                bitDenseCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedIntBitDense") [ spec.goType ]) [ GoVar "_m" ]
+                bitDenseIf = case rewriteSlotReturns usePtrSlot vVar "_vals[_i]" optStmts of
+                  Just denseStmts ->
+                    [ GoIfElse (rawGo ("_bits, _vals, _ok := " <> printGoExpr bitDenseCall <> "; _ok"))
+                        [ GoForRange "_wi, _w := range _bits"
+                            [ GoForRange "_w != 0"
+                                ([ rawGo "_i := (_wi << 6) + gopurs_runtime.TrailingZeros64(_w)"
+                                 , rawGo "_w &= _w - 1"
+                                 ] <> slotBind "_vals[_i]" <> denseStmts)
+                            ]
+                        , GoReturn (GoVar "_m")
+                        ]
+                        []
+                    ]
+                  Nothing -> []
               in
                 GoCall (GoFuncBlock [ Tuple "_m" TypeValue ]
-                  [ GoIfElse (rawGo ("_slots, _ok := " <> printGoExpr slotsCall <> "; _ok"))
-                      [ GoForRange "_i := range _slots"
-                          [ GoIfElse (rawGo "_slots[_i].Used == 1")
-                              ([ GoAssign vVar (rawGo "_slots[_i].Val"), rawGo ("_ = " <> vVar) ] <> fastStmts)
-                              []
-                          ]
-                      , GoReturn (GoVar "_m")
-                      ]
-                      []
-                  , GoReturn fallbackCall
-                  ] TypeValue) [ mBox ]
+                  (bitDenseIf <>
+                    [ GoIfElse (rawGo ("_slots, _ok := " <> printGoExpr slotsCall <> "; _ok"))
+                        [ GoForRange "_i := range _slots"
+                            [ GoIfElse (rawGo "_slots[_i].Used == 1")
+                                (slotBind "_slots[_i].Val" <> fastStmts)
+                                []
+                            ]
+                        , GoReturn (GoVar "_m")
+                        ]
+                        []
+                    , GoReturn fallbackCall
+                    ]) TypeValue) [ mBox ]
             Just OrdString, Just fastStmts ->
               let
+                shortCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedStrShortTyped") [ spec.goType ]) [ GoVar "_m" ]
                 slotsCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedStrTypedSlots") [ spec.goType ]) [ GoVar "_m" ]
+                shortIf = case rewriteSlotReturns usePtrSlot vVar "_vals[_i]" optStmts of
+                  Just shortStmts ->
+                    [ GoIfElse (rawGo ("_pks, _vals, _ok := " <> printGoExpr shortCall <> "; _ok"))
+                        [ GoForRange "_i, _pk := range _pks"
+                            [ GoIfElse (rawGo "_pk != 0")
+                                (slotBind "_vals[_i]" <> shortStmts)
+                                []
+                            ]
+                        , GoReturn (GoVar "_m")
+                        ]
+                        []
+                    ]
+                  Nothing -> []
               in
                 GoCall (GoFuncBlock [ Tuple "_m" TypeValue ]
-                  [ GoIfElse (rawGo ("_slots, _ok := " <> printGoExpr slotsCall <> "; _ok"))
-                      [ GoForRange "_i := range _slots"
-                          [ GoIfElse (rawGo "_slots[_i].Hash != 0")
-                              ([ GoAssign vVar (rawGo "_slots[_i].Val"), rawGo ("_ = " <> vVar) ] <> fastStmts)
-                              []
-                          ]
-                      , GoReturn (GoVar "_m")
-                      ]
-                      []
-                  , GoReturn fallbackCall
-                  ] TypeValue) [ mBox ]
+                  (shortIf <>
+                    [ GoIfElse (rawGo ("_slots, _ok := " <> printGoExpr slotsCall <> "; _ok"))
+                        [ GoForRange "_i := range _slots"
+                            [ GoIfElse (rawGo "_slots[_i].Hash != 0")
+                                (slotBind "_slots[_i].Val" <> fastStmts)
+                                []
+                            ]
+                        , GoReturn (GoVar "_m")
+                        ]
+                        []
+                    , GoReturn fallbackCall
+                    ]) TypeValue) [ mBox ]
             _, _ ->
               GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValuesTyped") [ fnExpr, mBox, spec.boxFn, spec.unboxFn ]
         pure
@@ -599,14 +636,62 @@ emitEq translate context@{ codegenStateRef, modNameStr } nextId fn args = do
       , exprType: TypeBool
       , nextId: rm2.nextId
       }
+-- | Check that `vVar` is only ever read through struct field selectors
+-- | (safe on `*Rec` in Go via auto-deref), returned directly (`GoReturn (GoVar vVar)`),
+-- | or used as the base of `GoRecordUpdateNative` in a `GoReturn`.
+-- | Fails closed on any bare `GoVar vVar`, raw Go text mentioning `vVar`, or nested loop.
+onlyPtrSafeSlotUses :: String -> Array GoExpr -> Boolean
+onlyPtrSafeSlotUses vVar = Array.all checkStmt
+  where
+  checkStmt = case _ of
+    GoReturn (GoVar v) | v == vVar -> true
+    GoReturn (GoRecordUpdateNative _ (GoVar v) updates) | v == vVar ->
+      Array.all (\(Tuple _ e) -> checkExpr e) updates
+    GoReturn e -> checkExpr e
+    GoBlock ss -> Array.all checkStmt ss
+    GoIfElse c y n -> checkExpr c && Array.all checkStmt y && Array.all checkStmt n
+    GoAssign lhs e -> lhs /= vVar && checkExpr e
+    GoMutate lhs e -> not (String.contains (Pattern vVar) lhs) && checkExpr e
+    GoRaw r -> not (String.contains (Pattern vVar) r.text)
+    _ -> false
+  checkExpr = case _ of
+    GoVar v -> v /= vVar
+    GoRecordFieldAccess (GoVar v) _ | v == vVar -> true
+    GoRecordAccess (GoVar v) _ | v == vVar -> true
+    GoStructAccess (GoVar v) _ | v == vVar -> true
+    GoSelector (GoVar v) _ | v == vVar -> true
+    GoRecordFieldAccess o _ -> checkExpr o
+    GoRecordAccess o _ -> checkExpr o
+    GoStructAccess o _ -> checkExpr o
+    GoSelector o _ -> checkExpr o
+    GoCall fn args -> checkExpr fn && Array.all checkExpr args
+    GoBinOp _ l r -> checkExpr l && checkExpr r
+    GoPrefixOp _ e -> checkExpr e
+    GoTypeAssertion e _ -> checkExpr e
+    GoIndex e i -> checkExpr e && checkExpr i
+    GoRecordDict _ ps -> Array.all (\(Tuple _ e) -> checkExpr e) ps
+    GoRecordUpdateNative _ o ps -> checkExpr o && Array.all (\(Tuple _ e) -> checkExpr e) ps
+    GoStructValue _ _ args -> Array.all checkExpr args
+    GoConstructor _ _ _ args -> Array.all checkExpr args
+    GoConstructorAccess o _ _ _ _ -> checkExpr o
+    GoInt _ -> true
+    GoString _ -> true
+    GoRef _ -> true
+    GoRaw r -> not (String.contains (Pattern vVar) r.text)
+    _ -> false
+
 -- | Rewrite top-level `GoReturn` statements of an inline map-values callback
 -- | into in-place slot updates (`_slots[_i].Val = e; continue`), eliding both
 -- | copy and GC write barrier when the branch returns the input parameter
--- | unchanged (`return vVar` -> `continue`). Fails closed on inner loops or
--- | raw `return` statements.
-rewriteSlotReturns :: String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-rewriteSlotReturns vVar slotVal = goArr
+-- | unchanged (`return vVar` -> `continue`). When `usePtrSlot` is true, record
+-- | updates on `vVar` mutate only the updated fields in place without copying
+-- | the entire record. Fails closed on inner loops or raw `return` statements.
+rewriteSlotReturns :: Boolean -> String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+rewriteSlotReturns usePtrSlot vVar slotVal = goArr
   where
+  normRecField f =
+    if String.indexOf (Pattern "P_") f == Just 0 then f
+    else recordFieldName f
   goArr ss = Foldable.foldl
     (\mbAcc s -> do
       acc <- mbAcc
@@ -616,6 +701,17 @@ rewriteSlotReturns vVar slotVal = goArr
     ss
   goStmt = case _ of
     GoReturn (GoVar v) | v == vVar -> Just [ rawGo "continue" ]
+    GoReturn (GoRecordUpdateNative _ (GoVar v) updates) | usePtrSlot && v == vVar && not (Array.null updates) ->
+      if Array.length updates == 1 then
+        case Array.head updates of
+          Just (Tuple f e) -> Just [ GoMutate (vVar <> "." <> normRecField f) e, rawGo "continue" ]
+          Nothing -> Just [ rawGo "continue" ]
+      else
+        let
+          indexed = Array.mapWithIndex Tuple updates
+          assigns = map (\(Tuple i (Tuple _ e)) -> GoAssign ("__omf_" <> show i) e) indexed
+          muts = map (\(Tuple i (Tuple f _)) -> GoMutate (vVar <> "." <> normRecField f) (GoVar ("__omf_" <> show i))) indexed
+        in Just (assigns <> muts <> [ rawGo "continue" ])
     GoReturn e -> Just [ GoMutate slotVal e, rawGo "continue" ]
     GoBlock inner -> map (\ss -> [ GoBlock ss ]) (goArr inner)
     GoIfElse c y n -> do

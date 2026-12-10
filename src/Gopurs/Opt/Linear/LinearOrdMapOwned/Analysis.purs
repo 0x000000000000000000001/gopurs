@@ -331,6 +331,34 @@ matchReadOnlyMapIIFE outerVars fnParams fnBody mbRet =
 --   }(kArg, ..., mapArg)
 matchMutatorMapIIFE :: Set String -> Array (Tuple String GoType) -> Array GoExpr -> Maybe Int
 matchMutatorMapIIFE outerVars fnParams fnBody = case fnBody of
+  [ GoIfElse (GoRaw { text: denseCond }) [ GoForRange denseHdr denseBody, GoReturn (GoVar "_m") ] []
+  , GoIfElse (GoRaw { text: cond }) [ GoForRange "_i := range _slots" fastBody, GoReturn (GoVar "_m") ] []
+  , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValuesTyped") innerArgs)
+  ]
+    | fnParams == [ Tuple "_m" TypeValue ]
+    , Array.length innerArgs == 4
+    , Array.index innerArgs 1 == Just (GoVar "_m")
+    , ((denseHdr == "_wi, _w := range _bits"
+          && String.indexOf (Pattern "_bits, _vals, _ok := gopurs_runtime.OrdMapOwnedIntBitDense[") denseCond == Just 0
+          && String.indexOf (Pattern "_slots, _ok := gopurs_runtime.OrdMapOwnedIntTypedSlots[") cond == Just 0)
+       || (denseHdr == "_i, _pk := range _pks"
+          && String.indexOf (Pattern "_pks, _vals, _ok := gopurs_runtime.OrdMapOwnedStrShortTyped[") denseCond == Just 0
+          && String.indexOf (Pattern "_slots, _ok := gopurs_runtime.OrdMapOwnedStrTypedSlots[") cond == Just 0))
+    , String.stripSuffix (Pattern "](_m); _ok") denseCond /= Nothing
+    , String.stripSuffix (Pattern "](_m); _ok") cond /= Nothing ->
+        let
+          outerNonShadowed = Set.delete "_m" outerVars
+          mentionsOuterDense = Array.any (exprMentionsAny outerNonShadowed) denseBody
+          mentionsMDense = Array.any (exprMentionsAny (Set.singleton "_m")) denseBody
+          mentionsOuterFast = Array.any (exprMentionsAny outerNonShadowed) fastBody
+          mentionsMFast = Array.any (exprMentionsAny (Set.singleton "_m")) fastBody
+          mentionsOuterFallback = Array.any (exprMentionsAny outerNonShadowed) innerArgs
+          mentionsMOther = Array.any (\(Tuple i a) -> i /= 1 && exprMentionsAny (Set.singleton "_m") a) (Array.mapWithIndex Tuple innerArgs)
+        in
+          if not mentionsOuterDense && not mentionsMDense && not mentionsOuterFast && not mentionsMFast && not mentionsOuterFallback && not mentionsMOther then
+            Just 0
+          else
+            Nothing
   [ GoIfElse (GoRaw { text: cond }) [ GoForRange "_i := range _slots" fastBody, GoReturn (GoVar "_m") ] []
   , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMapValuesTyped") innerArgs)
   ]

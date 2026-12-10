@@ -619,6 +619,58 @@ func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 	return ordMapInsertStrIfAbsentSlow(k, v, m)
 }
 
+//go:noinline
+func (m *ordStrShortMap) insertPackedIntGrow(om *OrdMap, pk uint64, v int64) {
+	m.rehash(len(m.intSlots) << 1)
+	slots := m.intSlots
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	for slots[idx].pk != 0 {
+		idx = (idx + 1) & mask
+	}
+	slots[idx] = ordStrShortIntSlot{pk: pk, val: v}
+	m.size++
+	om.size = m.size
+	om.setOnly = false
+}
+
+//go:noinline
+func ordMapInsertPackedStrIntIfAbsentSlow(pk uint64, v int64, m Value) (Value, bool) {
+	return ordMapInsertStrIfAbsentSlow(unpackStr7(pk), Int(v), m)
+}
+
+func OrdMapInsertPackedStrIntIfAbsent(pk uint64, v int64, m Value) (Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.strShort != nil && om.strShort.intSlots != nil {
+			ss := om.strShort
+			slots := ss.intSlots
+			mask := ss.mask
+			idx := (pk * 0x9e3779b97f4a7c15) >> ss.shift
+			for {
+				sl := &slots[idx]
+				if sl.pk == pk {
+					return m, false
+				}
+				if sl.pk == 0 {
+					if (ss.size+1)*2 > len(slots) {
+						ss.insertPackedIntGrow(om, pk, v)
+						return m, true
+					}
+					sl.pk = pk
+					sl.val = v
+					ss.size++
+					om.size = ss.size
+					om.setOnly = false
+					return m, true
+				}
+				idx = (idx + 1) & mask
+			}
+		}
+	}
+	return ordMapInsertPackedStrIntIfAbsentSlow(pk, v, m)
+}
+
 func OrdMapInsertStrIntIfAbsent(k string, v int64, m Value) (Value, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
@@ -635,14 +687,8 @@ func OrdMapInsertStrIntIfAbsent(k string, v int64, m Value) (Value, bool) {
 				}
 				if sl.pk == 0 {
 					if (ss.size+1)*2 > len(slots) {
-						ss.rehash(len(slots) << 1)
-						slots = ss.intSlots
-						mask = ss.mask
-						idx = (pk * 0x9e3779b97f4a7c15) >> ss.shift
-						for slots[idx].pk != 0 {
-							idx = (idx + 1) & mask
-						}
-						sl = &slots[idx]
+						ss.insertPackedIntGrow(om, pk, v)
+						return m, true
 					}
 					sl.pk = pk
 					sl.val = v
@@ -699,6 +745,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 					om.intFlat = nil
 					om.intOA = nil
 					om.intIntOA = nil
+					om.intIntDense = nil
 					om.tupleIIOA = nil
 					om.tupleIS = nil
 					om.size = 1
@@ -714,6 +761,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 				om.intFlat = nil
 				om.intOA = nil
 				om.intIntOA = nil
+					om.intIntDense = nil
 				om.tupleIIOA = nil
 				om.tupleIS = nil
 				om.size = oa.size
@@ -782,6 +830,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 				om.intFlat = nil
 				om.intOA = nil
 				om.intIntOA = nil
+					om.intIntDense = nil
 				om.tupleIIOA = nil
 				om.tupleIS = nil
 				om.size = 1
@@ -797,6 +846,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 			om.intFlat = nil
 			om.intOA = nil
 			om.intIntOA = nil
+					om.intIntDense = nil
 			om.tupleIIOA = nil
 			om.tupleIS = nil
 			om.size = oa.size

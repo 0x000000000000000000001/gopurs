@@ -147,7 +147,12 @@ func ordMapInsertTupleIntInt(k0, k1 int64, keyVal, v, m Value, boxKey func(int64
 		}
 		if om.size == 0 {
 			if !om.orderedUsed {
-				oa := newOrdTupleIIOAMap(16)
+				var oa *ordTupleIIOAMap
+				if keyVal.Type == 0 && v.Type == TypeInt {
+					oa = newOrdTupleIIOAMapInt(16)
+				} else {
+					oa = newOrdTupleIIOAMap(16)
+				}
 				oa.insert(k0, k1, keyVal, v)
 				om.tupleIIOA = oa
 				om.tupleIIRoot = nil
@@ -481,18 +486,17 @@ func (m *OrdMap) LookupCmp(k Value, cmp func(Value, Value) int) (Value, bool) {
 	}
 	if m.tupleIIOA != nil {
 		idx := m.tupleIIOA.ensureSorted()
-		slots := m.tupleIIOA.slots
 		lo, hi := 0, len(idx)
 		for lo < hi {
 			mid := int(uint(lo+hi) >> 1)
-			s := &slots[idx[mid]]
-			c := cmp(k, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII))
+			k0, k1, origKey, val := m.tupleIIOA.entryAt(idx[mid])
+			c := cmp(k, ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, m.boxTupleII))
 			if c > 0 {
 				lo = mid + 1
 			} else if c < 0 {
 				hi = mid
 			} else {
-				return s.val, true
+				return val, true
 			}
 		}
 		return Value{}, false
@@ -775,10 +779,9 @@ func (m *OrdMap) FoldlWithKey(z Value, f func(Value, Value, Value) Value) Value 
 	}
 	if m.tupleIIOA != nil {
 		acc := z
-		slots := m.tupleIIOA.slots
 		for _, si := range m.tupleIIOA.ensureSorted() {
-			s := &slots[si]
-			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), s.val)
+			k0, k1, origKey, val := m.tupleIIOA.entryAt(si)
+			acc = f(acc, ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, m.boxTupleII), val)
 		}
 		return acc
 	}
@@ -847,11 +850,10 @@ func (m *OrdMap) FoldrWithKey(z Value, f func(Value, Value, Value) Value) Value 
 	}
 	if m.tupleIIOA != nil {
 		idx := m.tupleIIOA.ensureSorted()
-		slots := m.tupleIIOA.slots
 		acc := z
 		for i := len(idx) - 1; i >= 0; i-- {
-			s := &slots[idx[i]]
-			acc = f(acc, ordTupleIIKeyVal(s.origKey, ordTupleIIKey{s.k0, s.k1}, m.boxTupleII), s.val)
+			k0, k1, origKey, val := m.tupleIIOA.entryAt(idx[i])
+			acc = f(acc, ordTupleIIKeyVal(origKey, ordTupleIIKey{k0, k1}, m.boxTupleII), val)
 		}
 		return acc
 	}
@@ -962,6 +964,7 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 			return m
 		}
 		if m.tupleIIOA != nil {
+			m.tupleIIOA.upgradeToBoxed()
 			slots := m.tupleIIOA.slots
 			for i := range slots {
 				if slots[i].used == 1 {
@@ -1048,6 +1051,7 @@ func (m *OrdMap) MapValues(f func(Value) Value) *OrdMap {
 	}
 	if m.tupleIIOA != nil {
 		oa := m.tupleIIOA.clone()
+		oa.upgradeToBoxed()
 		for i := range oa.slots {
 			if oa.slots[i].used == 1 {
 				oa.slots[i].val = f(oa.slots[i].val)

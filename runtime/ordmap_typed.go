@@ -117,6 +117,25 @@ func (m *ordIntTypedOA[V]) lookupTyped(k int64) (V, bool) {
 	}
 }
 
+func (m *ordIntTypedOA[V]) lookupPtr(k int64) *V {
+	slots := m.slots
+	if len(slots) == 0 {
+		return nil
+	}
+	mask := uint64(len(slots) - 1)
+	idx := ((uint64(k) * 0x9e3779b97f4a7c15) >> m.shift) & mask
+	for {
+		s := &slots[idx]
+		if s.Used == 0 {
+			return nil
+		}
+		if s.Key == k {
+			return &s.Val
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
 func (m *ordIntTypedOA[V]) lookupSlotTyped(k int64) (*V, V, bool) {
 	slots := m.slots
 	if len(slots) == 0 {
@@ -301,6 +320,13 @@ func (d *ordIntTypedDense[V]) lookupTyped(k int64) (V, bool) {
 	}
 	var z V
 	return z, false
+}
+
+func (d *ordIntTypedDense[V]) lookupPtr(k int64) *V {
+	if i := uint64(k - d.base); i < uint64(len(d.vals)) {
+		return &d.vals[i]
+	}
+	return nil
 }
 
 func (d *ordIntTypedDense[V]) lookupSlotTyped(k int64) (*V, V, bool) {
@@ -529,6 +555,29 @@ func (t *ordIntTypedBTree[V]) lookupTyped(k int64) (V, bool) {
 	}
 	var z V
 	return z, false
+}
+
+func (t *ordIntTypedBTree[V]) lookupPtr(k int64) *V {
+	n := t.root
+	for n != nil {
+		lo, hi := 0, int(n.n)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if n.keys[mid] < k {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		if lo < int(n.n) && n.keys[lo] == k {
+			return &n.vals[lo]
+		}
+		if n.leaf {
+			return nil
+		}
+		n = n.children[lo]
+	}
+	return nil
 }
 
 func (t *ordIntTypedBTree[V]) lookupSlotTyped(k int64) (*V, V, bool) {
@@ -971,6 +1020,28 @@ func (m *ordStrTypedOA[V]) lookupTyped(k string) (V, bool) {
 	}
 }
 
+func (m *ordStrTypedOA[V]) lookupPtr(k string) *V {
+	slots := m.slots
+	mask := m.mask
+	var h uint32
+	if n := len(k); n >= 4 && n <= 8 {
+		h = ordStrHash32_4to8(unsafe.Slice(unsafe.StringData(k), n))
+	} else {
+		h = ordStrHash32(k)
+	}
+	idx := h & mask
+	for {
+		s := &slots[idx]
+		if s.Hash == 0 {
+			return nil
+		}
+		if s.Hash == h && s.Key == k {
+			return &s.Val
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
 func (m *ordStrTypedOA[V]) lookupSlotTyped(k string) (*V, V, bool) {
 	slots := m.slots
 	mask := m.mask
@@ -1200,6 +1271,31 @@ func (m *ordTupleIITypedOA[V]) lookupTyped(k0, k1 int64) (V, bool) {
 		if (s.k0 | s.k1) == 0 {
 			var z V
 			return z, false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordTupleIITypedOA[V]) lookupPtr(k0, k1 int64) *V {
+	if (k0 | k1) == 0 {
+		if m.hasZero {
+			return &m.zeroVal
+		}
+		return nil
+	}
+	slots := m.slots
+	if len(slots) == 0 {
+		return nil
+	}
+	mask := uint64(len(slots) - 1)
+	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
+	for {
+		s := &slots[idx]
+		if s.k0 == k0 && s.k1 == k1 {
+			return &s.val
+		}
+		if (s.k0 | s.k1) == 0 {
+			return nil
 		}
 		idx = (idx + 1) & mask
 	}

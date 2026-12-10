@@ -249,6 +249,14 @@ func AppendGrow[T any](s []T, x T) []T {
 	return append(s, x)
 }
 
+// PrependCopySlice allocates a single slice containing head followed by tail.
+func PrependCopySlice[T any](head T, tail []T) []T {
+	out := make([]T, 1+len(tail))
+	out[0] = head
+	copy(out[1:], tail)
+	return out
+}
+
 func StringIndex(s, sep string) int {
 	return strings.Index(s, sep)
 }

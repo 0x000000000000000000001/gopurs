@@ -509,9 +509,9 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
                       boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
                     else
                       coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
-                    elemBindStmts =
+                    mkElemBindStmts kE vE =
                       if tupleInfo.isValue then
-                        [ GoAssign vName (GoStructValue "Data.Tuple.Tuple" [ kTy, vTy ] [ kExpr, vExpr ])
+                        [ GoAssign vName (GoStructValue "Data.Tuple.Tuple" [ kTy, vTy ] [ kE, vE ])
                         , GoMutate "_" (GoVar vName)
                         ]
                       else
@@ -519,25 +519,50 @@ emitInlineFoldLambda translate context@{ metadata, codegenStateRef, modNameStr }
                         in
                           [ rawGo ("var " <> tupName <> " " <> tupleStructStr)
                           , rawGo (tupName <> ".Rc = 1")
-                          , GoMutate (tupName <> ".V0") kExpr
-                          , GoMutate (tupName <> ".V1") vExpr
+                          , GoMutate (tupName <> ".V0") kE
+                          , GoMutate (tupName <> ".V1") vE
                           , GoAssign vName (rawGo ("&" <> tupName))
                           , GoMutate "_" (GoVar vName)
                           ]
-                    loopStmts =
+                    mkLoopStmts kE vE =
                       [ GoAssign accSnapName (GoVar resGoName)
                       , GoMutate "_" (GoVar accSnapName)
                       ]
-                      <> elemBindStmts
+                      <> mkElemBindStmts kE vE
                       <> flattenStmts rBody.stmts
                       <> [ GoMutate resGoName nextAccExpr ]
+                    fallbackLoop = itemsSetup <> [ GoForRange ("_, " <> itName <> " := range " <> arrGoName) (mkLoopStmts kExpr vExpr) ]
+                    mainBodyStmts = case kTy of
+                      TypeInt64 | isTypedVal ->
+                        let
+                          bdBase = "__bd_base_" <> suffix
+                          bdBits = "__bd_bits_" <> suffix
+                          bdVals = "__bd_vals_" <> suffix
+                          bdOk = "__bd_ok_" <> suffix
+                          bdWi = "__bd_wi_" <> suffix
+                          bdW = "__bd_w_" <> suffix
+                          bdI = "__bd_i_" <> suffix
+                          bdLoop =
+                            [ GoForRange (bdWi <> ", " <> bdW <> " := range " <> bdBits)
+                                [ GoForRange (bdW <> " != 0")
+                                    ([ rawGo (bdI <> " := (" <> bdWi <> " << 6) + gopurs_runtime.TrailingZeros64(" <> bdW <> ")")
+                                     , rawGo (bdW <> " &= " <> bdW <> " - 1")
+                                     ] <> mkLoopStmts (rawGo (bdBase <> " + int64(" <> bdI <> ")")) (rawGo (bdVals <> "[" <> bdI <> "]")))
+                                ]
+                            ]
+                        in
+                          [ GoIfElse
+                              (rawGo (bdBase <> ", " <> bdBits <> ", " <> bdVals <> ", " <> bdOk <> " := gopurs_runtime.OrdMapBorrowIntBitDense[" <> vTyStr <> "](" <> mValName <> "); " <> bdOk))
+                              bdLoop
+                              fallbackLoop
+                          ]
+                      _ -> fallbackLoop
                     iifeBodyStmts =
                       [ GoAssign mValName mapBoxExpr
                       , GoMutate "_" (GoVar mValName)
                       , GoAssign resGoName initExpr
                       ]
-                      <> itemsSetup
-                      <> [ GoForRange ("_, " <> itName <> " := range " <> arrGoName) loopStmts ]
+                      <> mainBodyStmts
                     foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
                   in
                     Just

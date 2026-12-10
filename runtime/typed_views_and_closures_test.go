@@ -420,22 +420,35 @@ func TestWave6TypedOrdMapItemsAndOwnedSlots(t *testing.T) {
 		return item{cat: RecordGet(v, "cat").IntVal, price: RecordGet(v, "price").IntVal}
 	}
 
-	// 1. Int-keyed typed OrdMap: owned slots mutate in place, seal hides slots,
+	// 1. Int-keyed typed OrdMap: owned bitDense and OA slots mutate in place, seal hides slots,
 	//    OrdMapItemsIntTyped returns sorted items with 0 box/unbox calls.
 	m := OrdMapEnterOwned(OrdMapEmptyVal)
 	for i := 150; i >= 1; i-- {
 		m = OrdMapInsertIntTyped(int64(i*3), item{cat: int64(i % 4), price: int64(i * 10)}, m, boxItem)
 	}
-	slots, ok := OrdMapOwnedIntTypedSlots[item](m)
-	if !ok || len(slots) == 0 {
-		t.Fatalf("expected owned int typed slots")
-	}
-	for i := range slots {
-		if slots[i].Used == 1 && slots[i].Val.cat == 0 {
-			slots[i].Val.price += 1
+	if bits, vals, ok := OrdMapOwnedIntBitDense[item](m); ok {
+		for wi, w := range bits {
+			for w != 0 {
+				idx := (wi << 6) + TrailingZeros64(w)
+				w &= w - 1
+				if vals[idx].cat == 0 {
+					vals[idx].price += 1
+				}
+			}
 		}
+	} else if slots, ok := OrdMapOwnedIntTypedSlots[item](m); ok && len(slots) > 0 {
+		for i := range slots {
+			if slots[i].Used == 1 && slots[i].Val.cat == 0 {
+				slots[i].Val.price += 1
+			}
+		}
+	} else {
+		t.Fatalf("expected owned int bitDense or typed slots")
 	}
 	m = OrdMapSealOwned(m)
+	if _, _, ok := OrdMapOwnedIntBitDense[item](m); ok {
+		t.Fatalf("sealed map must not expose owned bitDense slots")
+	}
 	if _, ok := OrdMapOwnedIntTypedSlots[item](m); ok {
 		t.Fatalf("sealed map must not expose owned typed slots")
 	}
@@ -454,22 +467,34 @@ func TestWave6TypedOrdMapItemsAndOwnedSlots(t *testing.T) {
 		}
 	}
 
-	// 2. String-keyed typed OrdMap: owned slots + OrdMapItemsStrTyped sorted with 0 box/unbox.
+	// 2. String-keyed typed OrdMap: short-string tier + long-key spill to OA slots, sorted with 0 box/unbox.
 	ms := OrdMapEnterOwned(OrdMapEmptyVal)
 	keys := []string{"delta", "alpha", "charlie", "bravo", "echo"}
 	for idx, k := range keys {
 		ms = OrdMapInsertStrTyped(k, item{cat: int64(idx), price: int64(idx * 100)}, ms, boxItem)
 	}
-	sslots, ok := OrdMapOwnedStrTypedSlots[item](ms)
-	if !ok || len(sslots) == 0 {
-		t.Fatalf("expected owned str typed slots")
-	}
-	for i := range sslots {
-		if sslots[i].Hash != 0 && sslots[i].Key == "alpha" {
-			sslots[i].Val.price = 777
+	if pks, svals, ok := OrdMapOwnedStrShortTyped[item](ms); ok && len(pks) > 0 {
+		alphaPk := packStr7("alpha")
+		for i, pk := range pks {
+			if pk == alphaPk {
+				svals[i].price = 777
+			}
+		}
+	} else {
+		sslots, ok := OrdMapOwnedStrTypedSlots[item](ms)
+		if !ok || len(sslots) == 0 {
+			t.Fatalf("expected owned str typed slots")
+		}
+		for i := range sslots {
+			if sslots[i].Hash != 0 && sslots[i].Key == "alpha" {
+				sslots[i].Val.price = 777
+			}
 		}
 	}
 	ms = OrdMapSealOwned(ms)
+	if _, _, ok := OrdMapOwnedStrShortTyped[item](ms); ok {
+		t.Fatalf("sealed str map must not expose owned short-str typed slots")
+	}
 	if _, ok := OrdMapOwnedStrTypedSlots[item](ms); ok {
 		t.Fatalf("sealed str map must not expose owned typed slots")
 	}
