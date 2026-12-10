@@ -143,8 +143,8 @@ function parseCli(argv) {
           "  --lib-root <dir>         Directory containing gopurs-* libraries (default: parent of gopurs)\n" +
           "  --spago-cache <dir>      Optional directory containing a pre-populated .spago/p cache\n" +
           "  --baseline <path>        Baseline JSON (default: tools/ci/altbak-baseline.json)\n" +
-          "  --runs <n>               Number of AppAll runs (default: 2)\n" +
-          "  --skip-dev-run           Compile --dev AppAll without executing it\n" +
+          "  --runs <n>               Number of benchmark suite runs (default: 2)\n" +
+          "  --skip-dev-run           Compile --dev benchmark suite without executing it\n" +
           "  --skip-c-ref             Skip same-runner C11 macro40 reference\n" +
           "  --warn-only              Report regressions without failing exit status\n" +
           "  --report <path>          Write JSON report\n" +
