@@ -18,6 +18,7 @@ module Gopurs.Opt.Linear.OwnedListLoops.Common
   , parseVarDeclName
   , prependStmts
   , stmtsMentionIdent
+  , suffixAllLocalLabels
   ) where
 
 import Prelude
@@ -26,6 +27,8 @@ import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
@@ -340,3 +343,85 @@ isIgnorableBlankUse name = case _ of
   GoRaw { text } -> text == "_ = " <> name
   GoMutate "_" (GoVar x) -> x == name
   _ -> false
+
+parseLocalLabelDecl :: String -> Maybe String
+parseLocalLabelDecl text =
+  let
+    t = String.trim text
+    isPlainLbl lbl =
+      lbl /= "" && lbl /= "default"
+        && not (String.contains (Pattern " ") lbl)
+        && not (String.contains (Pattern "\t") lbl)
+        && not (String.contains (Pattern "\n") lbl)
+  in case String.stripSuffix (Pattern ": ;") t of
+    Just lbl | isPlainLbl lbl -> Just lbl
+    _ -> case String.stripSuffix (Pattern ":;") t of
+      Just lbl | isPlainLbl lbl -> Just lbl
+      _ -> case String.stripSuffix (Pattern ":") t of
+        Just lbl | isPlainLbl lbl -> Just lbl
+        _ -> Nothing
+
+collectDefinedLocalLabels :: GoExpr -> Set String
+collectDefinedLocalLabels = go Set.empty
+  where
+  go acc = case _ of
+    GoFor lbl ss ->
+      let acc1 = if lbl == "" then acc else Set.insert lbl acc
+      in foldl go acc1 ss
+    GoRaw { text } -> case parseLocalLabelDecl text of
+      Just lbl -> Set.insert lbl acc
+      Nothing -> acc
+    GoBlock ss -> foldl go acc ss
+    GoForRange _ ss -> foldl go acc ss
+    GoIfElse _ y n -> foldl go (foldl go acc y) n
+    GoAssign _ e -> go acc e
+    GoMutate _ e -> go acc e
+    GoReturn e -> go acc e
+    GoCall fn args -> foldl go (go acc fn) args
+    -- Closures have their own Go label scope; do not descend into them.
+    GoFuncBlock _ _ _ -> acc
+    GoFuncLit _ _ _ _ -> acc
+    _ -> acc
+
+renameDefinedLocalLabels :: Set String -> String -> GoExpr -> GoExpr
+renameDefinedLocalLabels labels suffix =
+  if Set.isEmpty labels then identity else go
+  where
+  ren lbl = if Set.member lbl labels then lbl <> suffix else lbl
+
+  rewriteRaw text =
+    let t = String.trim text
+    in case String.stripSuffix (Pattern ": ;") t of
+      Just lbl | Set.member lbl labels -> lbl <> suffix <> ": ;"
+      _ -> case String.stripSuffix (Pattern ":;") t of
+        Just lbl | Set.member lbl labels -> lbl <> suffix <> ":;"
+        _ -> case String.stripSuffix (Pattern ":") t of
+          Just lbl | Set.member lbl labels -> lbl <> suffix <> ":"
+          _ -> case String.stripPrefix (Pattern "goto ") t of
+            Just lbl | Set.member lbl labels -> "goto " <> lbl <> suffix
+            _ -> case String.stripPrefix (Pattern "continue ") t of
+              Just lbl | Set.member lbl labels -> "continue " <> lbl <> suffix
+              _ -> case String.stripPrefix (Pattern "break ") t of
+                Just lbl | Set.member lbl labels -> "break " <> lbl <> suffix
+                _ -> case String.stripPrefix (Pattern "if false { continue ") t >>= String.stripSuffix (Pattern " }") of
+                  Just lbl | Set.member lbl labels -> "if false { continue " <> lbl <> suffix <> " }"
+                  _ -> text
+
+  go = case _ of
+    GoFor lbl ss -> GoFor (ren lbl) (map go ss)
+    GoContinue lbl -> GoContinue (ren lbl)
+    GoRaw rec -> GoRaw (rec { text = rewriteRaw rec.text })
+    GoBlock ss -> GoBlock (map go ss)
+    GoForRange hdr ss -> GoForRange hdr (map go ss)
+    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+    GoAssign k e -> GoAssign k (go e)
+    GoMutate k e -> GoMutate k (go e)
+    GoReturn e -> GoReturn (go e)
+    GoCall fn args -> GoCall (go fn) (map go args)
+    -- Closures have their own Go label scope; do not rename labels inside them.
+    GoFuncBlock ps ss rt -> GoFuncBlock ps ss rt
+    GoFuncLit ps ss ret rt -> GoFuncLit ps ss ret rt
+    other -> other
+
+suffixAllLocalLabels :: String -> GoExpr -> GoExpr
+suffixAllLocalLabels suffix expr = renameDefinedLocalLabels (collectDefinedLocalLabels expr) suffix expr

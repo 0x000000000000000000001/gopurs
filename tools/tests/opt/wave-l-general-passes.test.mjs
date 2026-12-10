@@ -409,7 +409,11 @@ test("Wave L2: SliceParams specializes GoCachedValue dual-closure factories and 
   const out = STArrayLoops.optimizeDecls("TestMod")([localHelper, cachedPrep]);
   const code = printDecls(out);
   assert.match(code, /MakeSliceInt64\(256, 0\)/, "frozen int array must downgrade ElemInt32 -> ElemInt64");
-  assert.match(code, /gopurs_runtime\.IntArray\(arr_buf\)/, "STArrayUnsafeFreeze must rewrite to zero-copy IntArray");
+  assert.match(
+    code,
+    /gopurs_runtime\.Int64Array\(arr_buf\)/,
+    "STArrayUnsafeFreeze must rewrite to zero-copy Int64Array",
+  );
   assert.match(
     code,
     /func Exec_TestMod___gopurs_localrec_1\(i int64, arr_p \[\]int64\)/,

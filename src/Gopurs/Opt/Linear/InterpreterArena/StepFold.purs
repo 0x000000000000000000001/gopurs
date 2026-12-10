@@ -7,6 +7,7 @@ module Gopurs.Opt.Linear.InterpreterArena.StepFold
   , analyzeLoopModel
   , extractConstAdts
   , optimizeSwitchArms
+  , rewritePooledStack
   , tryFoldArm
   ) where
 
@@ -1194,6 +1195,105 @@ optimizeSwitchArms model rewriteNormal rewritePopApply stmts0 =
 
   exprMentionsIdent :: String -> GoExpr -> Boolean
   exprMentionsIdent needle = chk
+    where
+    chk = case _ of
+      GoVar v -> v == needle
+      GoRaw r -> String.contains (Pattern needle) r.text
+      GoSelector o _ -> chk o
+      GoConstructorAccess o _ _ _ _ -> chk o
+      GoStructAccess o _ -> chk o
+      GoRecordAccess o _ -> chk o
+      GoRecordFieldAccess o _ -> chk o
+      GoCall fn args -> chk fn || Array.any chk args
+      GoBinOp _ l r -> chk l || chk r
+      GoPrefixOp _ e -> chk e
+      GoIndex o i -> chk o || chk i
+      GoBlock ss -> Array.any chk ss
+      GoIfElse c y n -> chk c || Array.any chk y || Array.any chk n
+      GoReturn e -> chk e
+      GoAssign _ e -> chk e
+      GoMutate l e -> String.contains (Pattern needle) l || chk e
+      GoFuncBlock _ ss _ -> Array.any chk ss
+      GoFuncLit _ ss r _ -> Array.any chk ss || chk r
+      GoStructValue _ _ as -> Array.any chk as
+      GoConstructor _ _ _ as -> Array.any chk as
+      GoBoxStructPointer _ e -> chk e
+      GoIIFE _ b bd -> chk b || chk bd
+      GoBranch bs d -> Array.any (\(Tuple c v) -> chk c || chk v) bs || chk d
+      _ -> false
+
+-- | Upgrade a function-local `[]gopurs_runtime.Value` interpreter overlay stack
+-- | to use pooled overflow growth (`GrowValueStack` / `PutValueStack`) when its
+-- | inline stack buffer overflows. Shallow stacks (`<= 64`) stay 100% on stack
+-- | with zero pool overhead; deep stacks avoid repeated slice growth copies and
+-- | heap allocations.
+rewritePooledStack
+  :: Maybe String
+  -> Array GoExpr
+  -> Array GoExpr
+  -> Array GoExpr
+  -> { extraPre :: Array GoExpr, loopStmts :: Array GoExpr, postStmts :: Array GoExpr }
+rewritePooledStack mbStk preStmts loopStmts postStmts = case mbStk of
+  Nothing -> { extraPre: [], loopStmts, postStmts }
+  Just stk ->
+    let
+      hasValBuf = Array.any isValBufDecl preStmts
+      rwLoop = rwStmts stk loopStmts
+      rwPost = rwStmts stk postStmts
+    in
+      if not hasValBuf || rwLoop.pushes == 0 || rwLoop.unsafeRet || rwPost.unsafeRet then
+        { extraPre: [], loopStmts, postStmts }
+      else
+        { extraPre: [ rawGo "var __ia_stk_pool *[]gopurs_runtime.Value" ]
+        , loopStmts: rwLoop.stmts
+        , postStmts: rwPost.stmts
+        }
+  where
+  isValBufDecl = case _ of
+    GoRaw { text } ->
+      let t = String.trim text
+      in String.indexOf (Pattern "var __ov_buf_") t == Just 0
+        && String.contains (Pattern "]gopurs_runtime.Value") t
+    _ -> false
+
+  poolReleaseStmt =
+    GoIfElse
+      (rawGo "__ia_stk_pool != nil")
+      [ rawGo "gopurs_runtime.PutValueStack(__ia_stk_pool)" ]
+      []
+
+  rwStmts stk ss = foldl (step stk) { stmts: [], pushes: 0, unsafeRet: false } ss
+
+  step stk acc stmt = case stmt of
+    GoMutate lhs (GoCall (GoVar "append") [ GoVar s2, elem ]) | lhs == stk && s2 == stk ->
+      let
+        pushIf = GoIfElse
+          (rawGo ("len(" <> stk <> ") < cap(" <> stk <> ")"))
+          [ rawGo (stk <> " = " <> stk <> "[:len(" <> stk <> ")+1]")
+          , GoMutate (stk <> "[len(" <> stk <> ")-1]") elem
+          ]
+          [ GoMutate stk (GoCall (GoSelector (GoVar "gopurs_runtime") "GrowValueStack") [ GoVar stk, rawGo "&__ia_stk_pool", elem ]) ]
+      in acc { stmts = Array.snoc acc.stmts pushIf, pushes = acc.pushes + 1 }
+    GoReturn e ->
+      if mentionsStk stk e then acc { stmts = Array.snoc acc.stmts stmt, unsafeRet = true }
+      else acc { stmts = acc.stmts <> [ poolReleaseStmt, GoReturn e ] }
+    GoBlock inner ->
+      let r = rwStmts stk inner
+      in { stmts: Array.snoc acc.stmts (GoBlock r.stmts), pushes: acc.pushes + r.pushes, unsafeRet: acc.unsafeRet || r.unsafeRet }
+    GoIfElse c y n ->
+      let
+        ry = rwStmts stk y
+        rn = rwStmts stk n
+      in { stmts: Array.snoc acc.stmts (GoIfElse c ry.stmts rn.stmts), pushes: acc.pushes + ry.pushes + rn.pushes, unsafeRet: acc.unsafeRet || ry.unsafeRet || rn.unsafeRet }
+    GoFor lbl inner ->
+      let r = rwStmts stk inner
+      in { stmts: Array.snoc acc.stmts (GoFor lbl r.stmts), pushes: acc.pushes + r.pushes, unsafeRet: acc.unsafeRet || r.unsafeRet }
+    GoForRange hdr inner ->
+      let r = rwStmts stk inner
+      in { stmts: Array.snoc acc.stmts (GoForRange hdr r.stmts), pushes: acc.pushes + r.pushes, unsafeRet: acc.unsafeRet || r.unsafeRet }
+    other -> acc { stmts = Array.snoc acc.stmts other }
+
+  mentionsStk needle = chk
     where
     chk = case _ of
       GoVar v -> v == needle

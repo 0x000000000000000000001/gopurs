@@ -242,13 +242,25 @@ func AppendStr(b []byte, s string) []byte {
 	return append(b, s...)
 }
 
-func AppendGrow[T any](s []T, x T) []T {
-	if len(s) == cap(s) && cap(s) < 4 && unsafe.Sizeof(x) <= 32 {
-		ns := make([]T, len(s), 4)
+//go:noinline
+func appendGrowSlow[T any](s []T, x T) []T {
+	if cap(s) < 4 && unsafe.Sizeof(x) <= 32 {
+		ns := make([]T, len(s)+1, 4)
 		copy(ns, s)
-		return append(ns, x)
+		ns[len(s)] = x
+		return ns
 	}
 	return append(s, x)
+}
+
+func AppendGrow[T any](s []T, x T) []T {
+	if len(s) < cap(s) {
+		n := len(s)
+		s = s[:n+1]
+		s[n] = x
+		return s
+	}
+	return appendGrowSlow(s, x)
 }
 
 // PrependCopySlice allocates a single slice containing head followed by tail.

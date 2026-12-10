@@ -984,7 +984,7 @@ rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams spe
             let
               boxFn = case k of
                 ElemInt32 -> "Int32Array"
-                ElemInt64 -> "IntArray"
+                ElemInt64 -> "Int64Array"
                 ElemFloat64 -> "FloatArray"
                 ElemBool -> "BoolArray"
                 ElemValue -> "Array"

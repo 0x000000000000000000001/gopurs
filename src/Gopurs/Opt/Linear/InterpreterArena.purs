@@ -1259,10 +1259,13 @@ rewriteFunctionLoops modNameStr arenaTypeName targets fnMap constAdts arenaSlots
                 rw = rewriteApplyInLoop modNameStr mbModel fnMap constAdts arenaSlots plan targets iaFnMap loopStmts
               in
                 if rw.count > 0 then
-                  { stmts: preStmts <> setupStmts <> [ GoFor lbl rw.stmts ] <> postStmts
-                  , rewritten: true
-                  , used: rw.usedCallees
-                  }
+                  let
+                    pooled = StepFold.rewritePooledStack plan.stkVar preStmts rw.stmts postStmts
+                  in
+                    { stmts: preStmts <> setupStmts <> pooled.extraPre <> [ GoFor lbl pooled.loopStmts ] <> pooled.postStmts
+                    , rewritten: true
+                    , used: rw.usedCallees
+                    }
                 else { stmts, rewritten: false, used: Set.empty }
             Nothing -> { stmts, rewritten: false, used: Set.empty }
         _ -> { stmts, rewritten: false, used: Set.empty }

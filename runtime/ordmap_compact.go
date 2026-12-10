@@ -1106,11 +1106,12 @@ func ordStrShortFromTinyInt(v Value) *ordStrShortMap {
 // OrdStrShortView is a read-only hoisted view of an immutable short-string
 // (<= 7B) set/map backed by ordStrShortMap.pkeys/skeys.
 type OrdStrShortView struct {
-	pkeys []uint64
-	skeys []string
-	sidx  []uint16
-	mask  uint64
-	shift uint8
+	pkeys     []uint64
+	pkeysBase unsafe.Pointer
+	skeys     []string
+	sidx      []uint16
+	mask      uint64
+	shift     uint8
 }
 
 // OrdMapBorrowStrShort extracts a direct read-only view of a non-owned
@@ -1121,7 +1122,14 @@ func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
 		if om.tx == 0 && om.strShort != nil {
 			ss := om.strShort
 			if len(ss.pkeys) > 0 && (len(ss.sidx) == len(ss.pkeys) || len(ss.skeys) == len(ss.pkeys)) {
-				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, sidx: ss.sidx, mask: ss.mask, shift: ss.shift}, true
+				return OrdStrShortView{
+					pkeys:     ss.pkeys,
+					pkeysBase: unsafe.Pointer(unsafe.SliceData(ss.pkeys)),
+					skeys:     ss.skeys,
+					sidx:      ss.sidx,
+					mask:      ss.mask,
+					shift:     ss.shift,
+				}, true
 			}
 		}
 	}
@@ -1152,12 +1160,11 @@ func OrdStrShortPrep3(pre, suf string) (uint64, uint, bool) {
 
 // LookupPacked probes a hoisted OrdStrShortView with a pre-packed uint64 key.
 func (v OrdStrShortView) LookupPacked(pk uint64) (string, bool) {
-	pkeys := v.pkeys
-	if len(pkeys) == 0 {
+	if v.pkeysBase == nil {
 		return "", false
 	}
-	for idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & v.mask; ; idx = (idx + 1) & v.mask {
-		p := pkeys[idx]
+	for idx := (pk * 0x9e3779b97f4a7c15) >> v.shift; ; idx = (idx + 1) & v.mask {
+		p := *(*uint64)(unsafe.Add(v.pkeysBase, idx<<3))
 		if p == 0 {
 			return "", false
 		}

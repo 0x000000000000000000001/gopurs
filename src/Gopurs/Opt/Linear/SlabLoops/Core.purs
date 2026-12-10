@@ -13,11 +13,14 @@ import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, structTypeName)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Opt.Linear.STArrayLoops.Common (isSimpleIdent)
 
 type SlabState =
   { slabs :: Map String Int
@@ -57,7 +60,163 @@ optimizeFor label stmts =
       if Array.null res.state.decls then
         GoFor label stmts
       else
-        GoBlock (res.state.decls <> [ GoFor label res.stmts ])
+        let
+          decls' = presizeCountedSlabDecls stmts res.stmts res.state.decls
+        in
+          GoBlock (decls' <> [ GoFor label res.stmts ])
+
+type CountedBound =
+  { loStr :: String
+  , hiStr :: String
+  , plusOne :: Boolean
+  }
+
+presizeCountedSlabDecls :: Array GoExpr -> Array GoExpr -> Array GoExpr -> Array GoExpr
+presizeCountedSlabDecls origStmts rewStmts decls = case detectCountedLoopBound origStmts of
+  Nothing -> decls
+  Just b -> Array.concatMap (rewriteCapDecl b) decls
+  where
+  rewriteCapDecl b stmt = case stmt of
+    GoRaw { text }
+      | Just rest <- String.stripPrefix (Pattern "__slab_cap_") (String.trim text)
+      , Just capIdxStr <- String.stripSuffix (Pattern " := 1") rest ->
+          let
+            capVar = "__slab_cap_" <> capIdxStr
+            slabVar = "__slab_" <> capIdxStr
+            maxCap = if hasUnconditionalSlabAlloc slabVar rewStmts then "65536" else "512"
+            guardStmt =
+              if b.plusOne then
+                rawGo ("if __scLo, __scHi := " <> b.loStr <> ", " <> b.hiStr <> "; __scHi >= __scLo { if __scN := uint64(__scHi - __scLo); __scN >= 1 { if __scN >= " <> maxCap <> " { " <> capVar <> " = " <> maxCap <> " } else { " <> capVar <> " = int(__scN) + 1 } } }")
+              else
+                rawGo ("if __scLo, __scHi := " <> b.loStr <> ", " <> b.hiStr <> "; __scHi > __scLo { if __scN := uint64(__scHi - __scLo); __scN > 1 { if __scN > " <> maxCap <> " { __scN = " <> maxCap <> " }; " <> capVar <> " = int(__scN) } }")
+          in [ stmt, guardStmt ]
+    _ -> [ stmt ]
+
+detectCountedLoopBound :: Array GoExpr -> Maybe CountedBound
+detectCountedLoopBound stmts = do
+  let
+    parsed = scanLeading stmts Map.empty 0
+    aliases = parsed.aliases
+  guardStmt <- Array.index stmts parsed.nextIdx
+  cond <- matchExitGuard guardStmt
+  case cond of
+    GoBinOp op (GoVar iv) limExpr | op == ">=" || op == ">" -> do
+      ivLoop <- Map.lookup iv aliases
+      limStr <- resolveLimit aliases limExpr
+      if checkStepOnly iv ivLoop 1 stmts then
+        Just { loStr: ivLoop, hiStr: limStr, plusOne: op == ">" }
+      else Nothing
+    GoBinOp op (GoVar iv) limExpr | op == "<=" || op == "<" -> do
+      ivLoop <- Map.lookup iv aliases
+      limStr <- resolveLimit aliases limExpr
+      if checkStepOnly iv ivLoop (-1) stmts then
+        Just { loStr: limStr, hiStr: ivLoop, plusOne: op == "<" }
+      else Nothing
+    _ -> Nothing
+  where
+  scanLeading xs aliases idx = case Array.index xs idx of
+    Nothing -> { aliases, nextIdx: idx }
+    Just s -> case s of
+      GoRaw { text } ->
+        let t = String.trim text
+        in case parseInt64Alias t of
+          Just (Tuple v lp) -> scanLeading xs (Map.insert v lp aliases) (idx + 1)
+          Nothing ->
+            if String.indexOf (Pattern "if false { continue ") t == Just 0
+              || String.indexOf (Pattern "_ = ") t == Just 0
+              || String.indexOf (Pattern "var ") t == Just 0
+              || t == "{"
+            then scanLeading xs aliases (idx + 1)
+            else { aliases, nextIdx: idx }
+      GoMutate "_" _ -> scanLeading xs aliases (idx + 1)
+      _ -> { aliases, nextIdx: idx }
+
+  parseInt64Alias t = do
+    rest <- String.stripPrefix (Pattern "var ") t
+    case String.split (Pattern " int64 = ") rest of
+      [ lhs, rhs ] ->
+        let l = String.trim lhs
+            r = String.trim rhs
+        in if isSimpleIdent l && isSimpleIdent r then Just (Tuple l r) else Nothing
+      _ -> Nothing
+
+  isExitingBranch yes = case Array.last yes of
+    Just (GoReturn _) -> true
+    Just (GoRaw { text }) -> String.indexOf (Pattern "goto end_branch_") (String.trim text) == Just 0
+    _ -> false
+
+  matchExitGuard = case _ of
+    GoIfElse cond yes [] | isExitingBranch yes -> Just cond
+    GoBlock [ GoIfElse cond yes [] ] | isExitingBranch yes -> Just cond
+    _ -> Nothing
+
+  resolveLimit aliases = case _ of
+    GoInt k -> Just ("int64(" <> show k <> ")")
+    GoCall (GoVar "int64") [ GoInt k ] -> Just ("int64(" <> show k <> ")")
+    GoVar lv -> do
+      lvLoop <- Map.lookup lv aliases
+      if isLoopInvariant lv lvLoop stmts then Just lvLoop else Nothing
+    _ -> Nothing
+
+  isLoopInvariant lv lvLoop xs = Array.all go xs
+    where
+    go = case _ of
+      GoMutate lhs rhs | lhs == lvLoop -> rhs == GoVar lv || rhs == GoVar lvLoop
+      GoMutate lhs _ | lhs == lv -> false
+      GoBlock inner -> Array.all go inner
+      GoIfElse _ y n -> Array.all go y && Array.all go n
+      GoFor _ inner -> Array.all go inner
+      GoForRange _ inner -> Array.all go inner
+      _ -> true
+
+  checkStepOnly iv ivLoop dir xs =
+    let
+      collectAliases :: Set String -> Array GoExpr -> Set String
+      collectAliases cur = foldl goA cur
+        where
+        goA s = case _ of
+          GoAssign lhs (GoVar v) | Set.member v s -> Set.insert lhs s
+          GoBlock inner -> foldl goA s inner
+          GoIfElse _ y n -> foldl goA (foldl goA s y) n
+          GoFor _ inner -> foldl goA s inner
+          GoForRange _ inner -> foldl goA s inner
+          _ -> s
+      ivAliases = collectAliases (Set.singleton iv) xs
+      step acc s = case s of
+        GoMutate lhs rhs | lhs == ivLoop ->
+          if isUnitStep ivAliases dir rhs then acc { hits = acc.hits + 1 }
+          else acc { ok = false }
+        GoMutate lhs _ | Set.member lhs ivAliases -> acc { ok = false }
+        GoBlock inner -> foldl step acc inner
+        GoIfElse _ y n -> foldl step (foldl step acc y) n
+        GoFor _ inner -> foldl step acc inner
+        GoForRange _ inner -> foldl step acc inner
+        _ -> acc
+      res = foldl step { ok: true, hits: 0 } xs
+    in res.ok && res.hits > 0
+
+  isUnitStep ivAliases dir rhs =
+    let
+      isOne = case _ of
+        GoInt 1 -> true
+        GoCall (GoVar "int64") [ GoInt 1 ] -> true
+        _ -> false
+    in case dir, rhs of
+      1, GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar v, e ] -> Set.member v ivAliases && isOne e
+      1, GoBinOp "+" (GoVar v) e -> Set.member v ivAliases && isOne e
+      (-1), GoCall (GoSelector (GoVar "gopurs_runtime") "IntSub") [ GoVar v, e ] -> Set.member v ivAliases && isOne e
+      (-1), GoBinOp "-" (GoVar v) e -> Set.member v ivAliases && isOne e
+      _, _ -> false
+
+hasUnconditionalSlabAlloc :: String -> Array GoExpr -> Boolean
+hasUnconditionalSlabAlloc slabVar = Array.any go
+  where
+  needle = Pattern ("&" <> slabVar <> "[")
+  go = case _ of
+    GoRaw { text } -> String.contains needle text
+    GoBlock inner -> Array.any go inner
+    GoIfElse (GoBinOp "<" _ (GoCall (GoVar "len") [ GoVar sv ])) _ _ | sv == slabVar -> true
+    _ -> false
 hasAnyLoop :: GoExpr -> Boolean
 hasAnyLoop = case _ of
   GoFor _ _ -> true

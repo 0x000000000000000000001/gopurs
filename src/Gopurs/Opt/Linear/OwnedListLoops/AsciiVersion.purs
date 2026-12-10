@@ -20,7 +20,8 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
-import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult, prependStmts)
+import Gopurs.Opt.Linear.OwnedListLoops.AsciiHoist (isAsciiSlicePreservingBody, rewriteCallerAsciiSplit)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult, prependStmts, suffixAllLocalLabels)
 import Gopurs.Opt.Linear.OwnedListLoops.SpanFastScan as SpanFastScan
 
 type AnalyzedDecl =
@@ -110,6 +111,20 @@ propagateAsciiDecls analyzed =
 
     asciiTargets :: Map String AsciiTarget
     asciiTargets = Map.union directTargets (map _.target wrapperTargets)
+    predMap = collectSimpleStringPredicates (map _.decl analyzed)
+    asciiSliceTargets :: Set String
+    asciiSliceTargets = Set.fromFoldable $ Array.mapMaybe
+      (\item -> do
+        a <- item.ascii
+        if Map.member a.name.name directTargets then
+          let
+            asciiVarSet = Set.fromFoldable (map (\p -> "__ascii_" <> p) a.hoisted.hoistParams)
+            simplified = simplifyAsciiTrue predMap asciiVarSet a.hoisted.bodyNoPreamble
+          in if isAsciiSlicePreservingBody a.params a.hoisted.hoistParams a.result simplified then
+               Just a.name.name
+             else Nothing
+        else Nothing)
+      analyzed
   in
     if Map.isEmpty asciiTargets then
       map _.decl analyzed
@@ -119,9 +134,14 @@ propagateAsciiDecls analyzed =
           (\item -> case item.ascii of
             Just a ->
               let r = rewriteAsciiCalls asciiTargets a.hoisted.knownAscii a.hoisted.bodyNoPreamble
-              in { item, rewrittenBody: Just r.expr, used: r.used }
+              in { item, rewrittenBody: Just r.expr, callerSplit: Nothing, used: r.used }
             Nothing ->
-              { item, rewrittenBody: Nothing, used: Set.empty })
+              case item.decl of
+                GoFunctionDecl fn | not (Map.member fn.name.name wrapperTargets) ->
+                  case rewriteCallerAsciiSplit asciiTargets asciiSliceTargets fn.params fn.body of
+                    Just cs -> { item, rewrittenBody: Nothing, callerSplit: Just cs, used: cs.used }
+                    Nothing -> { item, rewrittenBody: Nothing, callerSplit: Nothing, used: Set.empty }
+                _ -> { item, rewrittenBody: Nothing, callerSplit: Nothing, used: Set.empty })
           analyzed
 
         usedDirectly :: Set String
@@ -138,7 +158,6 @@ propagateAsciiDecls analyzed =
             _ -> acc)
           usedDirectly
           (Array.fromFoldable usedDirectly)
-        predMap = collectSimpleStringPredicates (map _.decl analyzed)
       in
         if Set.isEmpty usedTargets then
           map _.decl analyzed
@@ -224,6 +243,16 @@ propagateAsciiDecls analyzed =
               _, _ ->
                 case r.item.decl of
                   GoFunctionDecl fn
+                    | Just cs <- r.callerSplit ->
+                        let
+                          fastStmts = case cs.fastBody of
+                            GoBlock ss -> ss
+                            other -> [ other ]
+                          slowStmts = case suffixAllLocalLabels "__fb" fn.body of
+                            GoBlock ss -> ss
+                            other -> [ other ]
+                          cond = rawGo ("gopurs_runtime.StringIsASCIIFast(" <> cs.param <> ")")
+                        in [ GoFunctionDecl (fn { body = GoBlock [ GoIfElse cond fastStmts slowStmts ] }) ]
                     | Just w <- Map.lookup fn.name.name wrapperTargets
                     , Set.member fn.name.name usedTargets ->
                         let
@@ -237,84 +266,6 @@ propagateAsciiDecls analyzed =
                   _ -> [ r.item.decl ]
             )
             rewritten
-parseLocalLabelDecl :: String -> Maybe String
-parseLocalLabelDecl text =
-  let
-    t = String.trim text
-    isPlainLbl lbl =
-      lbl /= "" && lbl /= "default"
-        && not (String.contains (Pattern " ") lbl)
-        && not (String.contains (Pattern "\t") lbl)
-        && not (String.contains (Pattern "\n") lbl)
-  in case String.stripSuffix (Pattern ": ;") t of
-    Just lbl | isPlainLbl lbl -> Just lbl
-    _ -> case String.stripSuffix (Pattern ":;") t of
-      Just lbl | isPlainLbl lbl -> Just lbl
-      _ -> case String.stripSuffix (Pattern ":") t of
-        Just lbl | isPlainLbl lbl -> Just lbl
-        _ -> Nothing
-collectDefinedLocalLabels :: GoExpr -> Set String
-collectDefinedLocalLabels = go Set.empty
-  where
-  go acc = case _ of
-    GoFor lbl ss ->
-      let acc1 = if lbl == "" then acc else Set.insert lbl acc
-      in foldl go acc1 ss
-    GoRaw { text } -> case parseLocalLabelDecl text of
-      Just lbl -> Set.insert lbl acc
-      Nothing -> acc
-    GoBlock ss -> foldl go acc ss
-    GoForRange _ ss -> foldl go acc ss
-    GoIfElse _ y n -> foldl go (foldl go acc y) n
-    GoAssign _ e -> go acc e
-    GoMutate _ e -> go acc e
-    GoReturn e -> go acc e
-    GoCall fn args -> foldl go (go acc fn) args
-    -- Closures have their own Go label scope; do not descend into them.
-    GoFuncBlock _ _ _ -> acc
-    GoFuncLit _ _ _ _ -> acc
-    _ -> acc
-renameDefinedLocalLabels :: Set String -> String -> GoExpr -> GoExpr
-renameDefinedLocalLabels labels suffix =
-  if Set.isEmpty labels then identity else go
-  where
-  ren lbl = if Set.member lbl labels then lbl <> suffix else lbl
-
-  rewriteRaw text =
-    let t = String.trim text
-    in case String.stripSuffix (Pattern ": ;") t of
-      Just lbl | Set.member lbl labels -> lbl <> suffix <> ": ;"
-      _ -> case String.stripSuffix (Pattern ":;") t of
-        Just lbl | Set.member lbl labels -> lbl <> suffix <> ":;"
-        _ -> case String.stripSuffix (Pattern ":") t of
-          Just lbl | Set.member lbl labels -> lbl <> suffix <> ":"
-          _ -> case String.stripPrefix (Pattern "goto ") t of
-            Just lbl | Set.member lbl labels -> "goto " <> lbl <> suffix
-            _ -> case String.stripPrefix (Pattern "continue ") t of
-              Just lbl | Set.member lbl labels -> "continue " <> lbl <> suffix
-              _ -> case String.stripPrefix (Pattern "break ") t of
-                Just lbl | Set.member lbl labels -> "break " <> lbl <> suffix
-                _ -> case String.stripPrefix (Pattern "if false { continue ") t >>= String.stripSuffix (Pattern " }") of
-                  Just lbl | Set.member lbl labels -> "if false { continue " <> lbl <> suffix <> " }"
-                  _ -> text
-
-  go = case _ of
-    GoFor lbl ss -> GoFor (ren lbl) (map go ss)
-    GoContinue lbl -> GoContinue (ren lbl)
-    GoRaw rec -> GoRaw (rec { text = rewriteRaw rec.text })
-    GoBlock ss -> GoBlock (map go ss)
-    GoForRange hdr ss -> GoForRange hdr (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoReturn e -> GoReturn (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    -- Closures have their own Go label scope; do not rename labels inside them.
-    GoFuncBlock ps ss rt -> GoFuncBlock ps ss rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps ss ret rt
-    other -> other
-suffixAllLocalLabels :: String -> GoExpr -> GoExpr
-suffixAllLocalLabels suffix expr = renameDefinedLocalLabels (collectDefinedLocalLabels expr) suffix expr
 type SimpleStringPred = { param :: String, expr :: GoExpr }
 collectSimpleStringPredicates :: Array GoDecl -> Map String SimpleStringPred
 collectSimpleStringPredicates = foldl step Map.empty
@@ -377,12 +328,13 @@ simplifyAsciiTrue predMap asciiVars rootExpr =
         orderedVars of
       Just fastPart -> fastPart
       Nothing ->
-        foldl
-          (\acc v ->
-            String.replaceAll (Pattern ("&& " <> v <> " && ")) (Replacement "&& ")
-              (String.replaceAll (Pattern ("&& " <> v <> " {")) (Replacement "{") acc))
-          text
-          orderedVars
+        let cleaned = foldl
+              (\acc v ->
+                String.replaceAll (Pattern ("&& " <> v <> " && ")) (Replacement "&& ")
+                  (String.replaceAll (Pattern ("&& " <> v <> " {")) (Replacement "{") acc))
+              text
+              orderedVars
+        in String.replaceAll (Pattern "&& true && ") (Replacement "&& ") cleaned
 
   goStmts :: Array GoExpr -> Array GoExpr
   goStmts xs = Array.concatMap goStmt xs
@@ -928,7 +880,10 @@ versionAsciiLoops decls =
     GoFunctionDecl fn ->
       let
         body1 = hoistConstBorrowArrays fn.body
-        body2 = versionExpr predMap Set.empty body1
+        body2 =
+          if String.contains (Pattern "___gopurs_ascii") fn.name.name then
+            simplifyAsciiTrue predMap Set.empty body1
+          else versionExpr predMap Set.empty body1
         body3 = SpanFastScan.optimizeExpr body2
       in
         GoFunctionDecl (fn { body = body3 })

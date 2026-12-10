@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"strings"
+	"sync"
 	"unicode/utf8"
 	"unsafe"
 )
@@ -124,6 +125,16 @@ func IntArray(v []int64) Value {
 		compact[i] = n
 	}
 	return Value{Type: TypeInt32Array, IntVal: int64(len(compact)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(compact))}
+}
+
+// Int64Array boxes an owned []int64 slice directly as TypeIntArray without
+// reallocating or compacting to int32, keeping subsequent BorrowIntArray calls
+// zero-copy.
+func Int64Array(v []int64) Value {
+	if len(v) == 0 {
+		return Value{Type: TypeIntArray, IntVal: 0, UnsafePtr: unsafe.Pointer(&emptyInt64Slice)}
+	}
+	return Value{Type: TypeIntArray, IntVal: int64(len(v)), UnsafePtr: unsafe.Pointer(unsafe.SliceData(v))}
 }
 
 func EqualInt32Array(a, b []int32) bool {
@@ -584,4 +595,60 @@ func RecordFieldLabel(name string) (string, bool) {
 	}
 	text := label.String()
 	return text, RecordFieldName(text) == name
+}
+
+var valueStackPool = sync.Pool{
+	New: func() any {
+		s := make([]Value, 0, 512)
+		return &s
+	},
+}
+
+// GrowValueStack grows a function-local LIFO Value stack using a pooled
+// backing slice when its inline stack buffer overflows.
+//
+//go:noinline
+func GrowValueStack(cur []Value, pooled **[]Value, elem Value) []Value {
+	n := len(cur)
+	if *pooled == nil {
+		p := valueStackPool.Get().(*[]Value)
+		buf := *p
+		if cap(buf) < n+1 {
+			newCap := cap(buf) * 2
+			if newCap < n+1 {
+				newCap = n + 1
+			}
+			buf = make([]Value, 0, newCap)
+		}
+		dst := append(buf[:0], cur...)
+		dst = append(dst, elem)
+		*p = dst
+		*pooled = p
+		return dst
+	}
+	newCap := cap(cur) * 2
+	if newCap < n+1 {
+		newCap = n + 1
+	}
+	dst := make([]Value, n+1, newCap)
+	copy(dst, cur)
+	dst[n] = elem
+	**pooled = dst
+	return dst
+}
+
+// PutValueStack clears any retained Value slots and returns the pooled slice.
+//
+//go:noinline
+func PutValueStack(p *[]Value) {
+	if p == nil {
+		return
+	}
+	s := *p
+	if cap(s) <= 65536 {
+		full := s[:cap(s)]
+		clear(full)
+		*p = full[:0]
+		valueStackPool.Put(p)
+	}
 }
