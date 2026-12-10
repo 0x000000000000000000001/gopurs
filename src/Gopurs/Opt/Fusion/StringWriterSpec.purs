@@ -797,7 +797,7 @@ rewriteArrayMapToWriter ctx localDefs sepExpr resVar mapStmts = do
       GoString lit -> [ GoIfElse (GoBinOp ">" (GoVar iVar) (GoInt 0)) (emitWriteLit ctx.sbVar lit) [] ]
       _ -> [ GoIfElse (GoBinOp ">" (GoVar iVar) (GoInt 0)) [ GoCall (GoSelector (GoVar ctx.sbVar) "WriteString") [ GoVar sepVar ] ] [] ]
   rewritten <- rewriteStmts emitSep mapStmts
-  Just [ GoBlock (sepInit <> rewritten) ]
+  Just ([ rawGo "{" ] <> sepInit <> rewritten <> [ rawGo "}" ])
   where
   rewriteStmts :: (String -> Array GoExpr) -> Array GoExpr -> Maybe (Array GoExpr)
   rewriteStmts emitSep = foldl step (Just [])
