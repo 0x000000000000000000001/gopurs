@@ -280,3 +280,72 @@ test("StringWriterSpec fails closed when local StringBuilder uses Reset/Len or r
   // dupFn still gets Write_ because of ConcatString, but MUST keep its local acc__sb instead of fusing it
   assert.match(text, /var acc__sb gopurs_runtime\.StringBuilder/, "duplicated loop result must not fuse local sb");
 });
+
+test("StringWriterSpec rewrites top-level GoFor TCO bodies and isolates colliding JoinWith arrayMap scopes", () => {
+  const tcoFn = makeDecl(
+    "Call_TestMod_tcoStr",
+    [new DataTuple.Tuple("x_loop", Go.TypeString.value)],
+    Go.TypeString.value,
+    new Go.GoFor("tcoStr", [
+      new Go.GoIfElse(
+        new Go.GoBinOp("==", new Go.GoVar("x_loop"), new Go.GoString("")),
+        [new Go.GoReturn(rtCall("ConcatString", [new Go.GoString("done:"), new Go.GoVar("x_loop")]))],
+        [new Go.GoMutate("x_loop", new Go.GoString("")), new Go.GoContinue("tcoStr")],
+      ),
+    ]),
+  );
+
+  const mkJoinMap = (arrExpr) =>
+    new Go.GoCall(
+      new Go.GoSelector(
+        new Go.GoCall(new Go.GoVar("Data_String_Common_JoinWith"), [
+          new Go.GoString(", "),
+          new Go.GoCall(
+            new Go.GoFuncLit(
+              [],
+              [
+                new Go.GoAssign("arr_val_arrayMap4", arrExpr),
+                new Go.GoAssign("arr_go_arrayMap4", new Go.GoVar("arr_val_arrayMap4")),
+                new Go.GoAssign("res_go_arrayMap4", Go.rawGo("make([]string, len(arr_go_arrayMap4))")),
+                new Go.GoForRange("i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4", [
+                  new Go.GoMutate("res_go_arrayMap4[i_arrayMap4]", new Go.GoVar("v_arrayMap4")),
+                ]),
+              ],
+              new Go.GoVar("res_go_arrayMap4"),
+              new Go.TypeNativeArray(Go.TypeString.value),
+            ),
+            [],
+          ),
+        ]),
+        "StrVal",
+      ),
+      [],
+    );
+
+  const multiJoinFn = makeDecl(
+    "Call_TestMod_multiJoin",
+    [
+      new DataTuple.Tuple("a", new Go.TypeNativeArray(Go.TypeString.value)),
+      new DataTuple.Tuple("b", new Go.TypeNativeArray(Go.TypeString.value)),
+    ],
+    Go.TypeString.value,
+    new Go.GoBlock([
+      new Go.GoReturn(
+        rtCall("ConcatString3", [mkJoinMap(new Go.GoVar("a")), new Go.GoString("|"), mkJoinMap(new Go.GoVar("b"))]),
+      ),
+    ]),
+  );
+
+  const out = StringWriterSpec.optimizeDecls("TestMod")([tcoFn, multiJoinFn]);
+  const text = out.map(printGoDecl).join("\n");
+  const tcoSection = text.slice(text.indexOf("func Write_TestMod_tcoStr"), text.indexOf("func Call_TestMod_tcoStr"));
+  assert.doesNotMatch(tcoSection, /return gopurs_runtime\.ConcatString/, "GoFor TCO body must rewrite string returns");
+  assert.match(tcoSection, /__wsb\.WriteString\("done:"\)/);
+
+  const multiSection = text.slice(
+    text.indexOf("func Write_TestMod_multiJoin"),
+    text.indexOf("func Call_TestMod_multiJoin"),
+  );
+  const blockCount = (multiSection.match(/\{\narr_val_arrayMap4 :=/g) ?? []).length;
+  assert.equal(blockCount, 2, "each fused JoinWith arrayMap loop must be isolated in its own GoBlock");
+});

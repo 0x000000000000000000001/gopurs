@@ -600,7 +600,10 @@ rewriteFuncBodyToWriter :: WriterCtx -> Set String -> GoExpr -> GoExpr
 rewriteFuncBodyToWriter ctx unmutatedParams = case _ of
   GoBlock stmts -> GoBlock (rewriteStmts Map.empty stmts)
   GoReturn e -> GoBlock (emitReturn e Map.empty)
-  other -> other
+  GoFor lbl stmts -> GoFor lbl (rewriteStmts Map.empty stmts)
+  GoForRange hdr stmts -> GoForRange hdr (rewriteStmts Map.empty stmts)
+  GoIfElse c y n -> GoIfElse c (rewriteStmts Map.empty y) (rewriteStmts Map.empty n)
+  other -> GoBlock (emitReturn other Map.empty)
   where
   emitReturn e localDefs
     | isFailStringExpr e = emitFailReturn e
@@ -794,7 +797,7 @@ rewriteArrayMapToWriter ctx localDefs sepExpr resVar mapStmts = do
       GoString lit -> [ GoIfElse (GoBinOp ">" (GoVar iVar) (GoInt 0)) (emitWriteLit ctx.sbVar lit) [] ]
       _ -> [ GoIfElse (GoBinOp ">" (GoVar iVar) (GoInt 0)) [ GoCall (GoSelector (GoVar ctx.sbVar) "WriteString") [ GoVar sepVar ] ] [] ]
   rewritten <- rewriteStmts emitSep mapStmts
-  Just (sepInit <> rewritten)
+  Just [ GoBlock (sepInit <> rewritten) ]
   where
   rewriteStmts :: (String -> Array GoExpr) -> Array GoExpr -> Maybe (Array GoExpr)
   rewriteStmts emitSep = foldl step (Just [])
