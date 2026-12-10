@@ -15,13 +15,12 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
-import Data.String as String
 import Data.Tuple (Tuple(..), fst)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
 import Gopurs.Codegen.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts, isDeferredCellName)
 import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
 import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
@@ -368,7 +367,7 @@ hoistFieldCaptures translate context nextId paramKeys body@(TcoExpr (TcoAnalysis
             { stmts: built.stmts, bound: built.bound, body: rewritten, nextId: built.nextId }
   where
   isHoistableBinding binding =
-    isHoistableStruct binding.goType && String.take 2 binding.name /= "(*"
+    isHoistableStruct binding.goType && not (isDeferredCellName binding.name)
 
   isHoistableStruct = case _ of
     TypeStructValue "Data.Tuple.Tuple" _ -> true

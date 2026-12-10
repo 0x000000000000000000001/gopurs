@@ -209,3 +209,114 @@ func main() {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.stdout, "values, reusable wrappers and zero-allocation native workers verified\n");
 });
+
+test("deferred recursive value cells are never eagerly captured by hoisted local helpers", (t) => {
+  // Model a recursive non-lambda value (`LetRec` value binding `loop` whose
+  // initializer calls an inner local recursive helper `walk` that closes over
+  // `loop`, mirroring Pipes/Free `mergeProducers`). Hoisting `walk` with
+  // `(*loop_cell)` as a by-value argument would dereference nil before
+  // `loop_cell = &loop` is published.
+  const loopRef = local("loop", 1);
+  const walkRef = local("walk", 2);
+  const stepParam = local("n", 3);
+  const thunkArg = local("x", 4);
+  const nonRecRef = local("wrap", 5);
+  const wrapArg = local("k", 6);
+  const isZero = typed(
+    C.Boolean.value,
+    expr(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpEq.value), stepParam, integer(0)))),
+  );
+  const walkBody = expr(
+    new S.Branch(
+      [
+        new S.Pair(
+          isZero,
+          lambda(
+            [["x", 4]],
+            typed(
+              C.Int.value,
+              expr(
+                new S.Branch(
+                  [
+                    new S.Pair(
+                      typed(
+                        C.Boolean.value,
+                        expr(new S.PrimOp(new S.Op2(new S.OpIntOrd(S.OpEq.value), thunkArg, integer(0)))),
+                      ),
+                      integer(42),
+                    ),
+                  ],
+                  app(loopRef, binary(S.OpSubtract.value, thunkArg, integer(1))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+      app(walkRef, binary(S.OpSubtract.value, stepParam, integer(1))),
+    ),
+  );
+  const wrapHelper = lambda(
+    [["k", 6]],
+    expr(new S.LetRec(2, [new Tuple("walk", lambda([["n", 3]], walkBody))], app(walkRef, wrapArg))),
+  );
+  // Build a non-lambda recursive value RHS via Let + LetRec so `initializeRecursiveValues`
+  // emits a deferred `loop_..._cell` pointer and calls both a non-recursive helper
+  // (`wrap`) and a recursive helper (`walk`) during initialization.
+  const loopRhs = letIn("wrap", 5, wrapHelper, app(nonRecRef, integer(2)));
+  const recursiveVal = expr(new S.LetRec(1, [new Tuple("loop", loopRhs)], loopRef));
+  const code = CodeGen.translate(metadata)({
+    name: "DeferredCellCapture",
+    bindings: [{ recursive: false, bindings: [new Tuple("run", recursiveVal)] }],
+    comments: [],
+    imports: emptySet,
+    exports: emptySet,
+    reExports: emptySet,
+    dataTypes: emptyMap,
+    dataDecls: [],
+    classDecls: [],
+    foreign: emptyMap,
+    implementations: emptyMap,
+    directives: emptyMap,
+  });
+  assert.match(code, /_cell \*gopurs_runtime\.Value/, "expected deferred recursive value cell");
+  assert.doesNotMatch(
+    code,
+    /Call_DeferredCellCapture_\w+\([^)]*\(\*\w+_cell\)/,
+    "hoisted local helper must not eagerly dereference deferred recursive cell",
+  );
+  const directory = mkdtempSync(join(tmpdir(), "gopurs-deferred-cell-capture-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  mkdirSync(join(directory, "purescript"), { recursive: true });
+  mkdirSync(join(directory, "gopurs_runtime"), { recursive: true });
+  writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
+  writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
+  writeFileSync(join(directory, "purescript/DeferredCellCapture.go"), code);
+  writeFileSync(
+    join(directory, "main.go"),
+    `package main
+import (
+    "fmt"
+    r "gopurs/output/gopurs_runtime"
+    p "gopurs/output/purescript"
+)
+func main() {
+    fn := p.Get_DeferredCellCapture_run()
+    got := r.Apply(fn, r.Int(5))
+    if got.IntVal != 42 {
+        panic(fmt.Sprintf("unexpected result: %d != 42", got.IntVal))
+    }
+    fmt.Println("deferred cell capture safe")
+}
+`,
+  );
+  const result = spawnSync("go", ["run", "."], {
+    cwd: directory,
+    encoding: "utf8",
+    timeout: 30_000,
+    env: { ...process.env, GOWORK: "off" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, "deferred cell capture safe\n");
+});

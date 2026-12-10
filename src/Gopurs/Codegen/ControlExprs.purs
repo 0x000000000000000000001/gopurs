@@ -22,7 +22,7 @@ import Data.Tuple (Tuple(..), snd)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), flattenStmts)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), flattenStmts, isDeferredCellName)
 import Gopurs.Ast.GoAst (rawGo, GoDecl(..), GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.Ast.GoConversions (coerceGoExpr, unboxGoExpr)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
@@ -731,6 +731,7 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
       else case Map.lookup key bound of
         Just binding
           | isConcreteGoType binding.goType
+          , not (isDeferredCellName binding.name)
           , not (Map.member binding.name moduleFunctions)
           , not (Map.member binding.name context.liftedLocals)
           , not (Map.member binding.name context.inlineLoops) ->

@@ -5,6 +5,7 @@ module Gopurs.Intrinsics.MapOps.ModifyOps
   , emitEq
   , emitMapValues
   , findMinMaxWorker
+  , suffixStmtLabels
   ) where
 
 import Prelude
@@ -104,12 +105,14 @@ emitMapValues translate context@{ codegenStateRef, modNameStr } nextId fn args =
                 bitDenseCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedIntBitDense") [ spec.goType ]) [ GoVar "_m" ]
                 bitDenseIf = case rewriteSlotReturns usePtrSlot vVar "_vals[_i]" optStmts of
                   Just denseStmts ->
+                    let denseStmts' = suffixStmtLabels "_dense" denseStmts
+                    in
                     [ GoIfElse (rawGo ("_bits, _vals, _ok := " <> printGoExpr bitDenseCall <> "; _ok"))
                         [ GoForRange "_wi, _w := range _bits"
                             [ GoForRange "_w != 0"
                                 ([ rawGo "_i := (_wi << 6) + gopurs_runtime.TrailingZeros64(_w)"
                                  , rawGo "_w &= _w - 1"
-                                 ] <> slotBind "_vals[_i]" <> denseStmts)
+                                 ] <> slotBind "_vals[_i]" <> denseStmts')
                             ]
                         , GoReturn (GoVar "_m")
                         ]
@@ -136,10 +139,12 @@ emitMapValues translate context@{ codegenStateRef, modNameStr } nextId fn args =
                 slotsCall = GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "OrdMapOwnedStrTypedSlots") [ spec.goType ]) [ GoVar "_m" ]
                 shortIf = case rewriteSlotReturns usePtrSlot vVar "_vals[_i]" optStmts of
                   Just shortStmts ->
+                    let shortStmts' = suffixStmtLabels "_short" shortStmts
+                    in
                     [ GoIfElse (rawGo ("_pks, _vals, _ok := " <> printGoExpr shortCall <> "; _ok"))
                         [ GoForRange "_i, _pk := range _pks"
                             [ GoIfElse (rawGo "_pk != 0")
-                                (slotBind "_vals[_i]" <> shortStmts)
+                                (slotBind "_vals[_i]" <> shortStmts')
                                 []
                             ]
                         , GoReturn (GoVar "_m")
@@ -723,3 +728,38 @@ rewriteSlotReturns usePtrSlot vVar slotVal = goArr
       in if t == "return" || String.stripPrefix (Pattern "return ") t /= Nothing then Nothing
          else Just [ GoRaw code ]
     other -> Just [ other ]
+
+-- | Rename Go labels defined within a duplicated fast-path statement block
+-- | (and matching `goto` targets) so emitting two in-place fast paths in the
+-- | same Go function never defines duplicate labels.
+suffixStmtLabels :: String -> Array GoExpr -> Array GoExpr
+suffixStmtLabels suffix stmts =
+  let
+    defined = collectLabels stmts
+  in
+    if Set.isEmpty defined then stmts
+    else map (renameStmt defined) stmts
+  where
+  labelDefOf text = do
+    lbl <- String.stripSuffix (Pattern ":") (String.trim text)
+    guard (lbl /= "" && not (String.contains (Pattern " ") lbl) && not (String.contains (Pattern "\t") lbl) && not (String.contains (Pattern "\n") lbl) && not (String.contains (Pattern ":") lbl))
+    pure lbl
+  collectLabels = Foldable.foldl (\acc s -> Set.union acc (collectStmt s)) Set.empty
+  collectStmt = case _ of
+    GoRaw { text } -> case labelDefOf text of
+      Just lbl -> Set.singleton lbl
+      Nothing -> Set.empty
+    GoBlock inner -> collectLabels inner
+    GoIfElse _ y n -> Set.union (collectLabels y) (collectLabels n)
+    _ -> Set.empty
+  renameStmt defined = case _ of
+    GoRaw code ->
+      let trimmed = String.trim code.text
+      in case labelDefOf trimmed of
+        Just lbl | Set.member lbl defined -> GoRaw (code { text = lbl <> suffix <> ":" })
+        _ -> case String.stripPrefix (Pattern "goto ") trimmed of
+          Just lbl | Set.member lbl defined -> GoRaw (code { text = "goto " <> lbl <> suffix })
+          _ -> GoRaw code
+    GoBlock inner -> GoBlock (map (renameStmt defined) inner)
+    GoIfElse c y n -> GoIfElse c (map (renameStmt defined) y) (map (renameStmt defined) n)
+    other -> other

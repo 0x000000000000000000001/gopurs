@@ -32,7 +32,7 @@ import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Metadata.ConstructorLayout as ConstructorLayout
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (DirectEffectInfo, ExprContext, ExprResult, InlineLoop, LiftedLocal, LocalBinding, LocalEnv, TranslateExpr, bindParameters, flattenStmts)
+import Gopurs.Codegen.ExprContext (DirectEffectInfo, ExprContext, ExprResult, InlineLoop, LiftedLocal, LocalBinding, LocalEnv, TranslateExpr, bindParameters, flattenStmts, isDeferredCellName)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
@@ -268,6 +268,7 @@ liftNonRecursive translate context@{ codegenStateRef, modNameStr, bound, moduleF
               else case Map.lookup key bound of
                 Just binding
                   | isConcreteGoType binding.goType
+                  , not (isDeferredCellName binding.name)
                   , not (Map.member binding.name moduleFunctions)
                   , not (Map.member binding.name liftedLocals) ->
                       Just { key, binding }
@@ -557,6 +558,7 @@ planLocalHoist context allowed bodies =
             else case Map.lookup key context.bound of
               Just b
                 | isConcreteGoType b.goType
+                , not (isDeferredCellName b.name)
                 , not (Map.member b.name context.moduleFunctions)
                 , not (Map.member b.name context.liftedLocals)
                 , not (Map.member b.name context.directEffects) ->

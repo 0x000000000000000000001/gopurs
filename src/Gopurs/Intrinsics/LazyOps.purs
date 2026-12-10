@@ -18,7 +18,7 @@ import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTar
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.CallArguments (applyBoxed)
 import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts, isDeferredCellName)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
@@ -451,7 +451,7 @@ tryEmitStep :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResul
 tryEmitStep translate context@{ codegenStateRef, modNameStr } nextId body = do
   let
     freeVars = Array.fromFoldable (Map.values (collectOuterFree context.bound body))
-    strictPrevCandidates = Array.filter (\v -> v.goType == TypeValue && isStrictSingleLazyForce v.lvl body) freeVars
+    strictPrevCandidates = Array.filter (\v -> v.goType == TypeValue && not (isDeferredCellName v.name) && isStrictSingleLazyForce v.lvl body) freeVars
   prevVar <- case strictPrevCandidates of
     [ v ] -> Just v
     _ -> Nothing
@@ -459,7 +459,7 @@ tryEmitStep translate context@{ codegenStateRef, modNameStr } nextId body = do
     otherVars = Array.filter (\v -> v.key /= prevVar.key) freeVars
   mbArgVar <- case otherVars of
     [] -> Just Nothing
-    [ v ] | v.goType == TypeInt64 -> Just (Just v)
+    [ v ] | v.goType == TypeInt64 && not (isDeferredCellName v.name) -> Just (Just v)
     _ -> Nothing
   let
     substBody = replacePrevWithDefer prevVar.lvl body

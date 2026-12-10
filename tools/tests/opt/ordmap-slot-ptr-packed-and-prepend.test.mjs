@@ -7,6 +7,7 @@ import * as Printer from "../../../output/Gopurs.Ast.Printer/index.js";
 import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
 import * as ShortStrHoist from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned.ShortStrHoist/index.js";
 import * as LinearArraySnoc from "../../../output/Gopurs.Opt.Linear.LinearArraySnoc/index.js";
+import * as ModifyOps from "../../../output/Gopurs.Intrinsics.MapOps.ModifyOps/index.js";
 
 function printGoDecl(decl) {
   return Printer.printGoDecl(decl);
@@ -322,4 +323,19 @@ test("TailDrain fuses single-element append transitioning into absorbing tail-dr
   assert.match(out, /PrependCopySlice\(/);
   assert.match(out, /queue\[i\+1:n\]/);
   void mbTy;
+});
+
+test("suffixStmtLabels renames locally defined labels and matching gotos without touching outer labels", () => {
+  const stmts = [
+    new Go.GoIfElse(new Go.GoVar("cond1"), [Go.rawGo("goto end_branch_7")], [Go.rawGo("goto outer_done")]),
+    new Go.GoBlock([Go.rawGo("goto end_branch_7")]),
+    Go.rawGo("end_branch_7:"),
+  ];
+  const renamed = ModifyOps.suffixStmtLabels("_dense")(stmts);
+  const printed = printGoDecl(makeDecl("Call_Test_labels", [], Go.TypeInt64.value, new Go.GoBlock(renamed)));
+  assert.match(printed, /end_branch_7_dense:/);
+  assert.doesNotMatch(printed, /\bend_branch_7:/);
+  assert.match(printed, /goto end_branch_7_dense/);
+  assert.doesNotMatch(printed, /goto end_branch_7\b/);
+  assert.match(printed, /goto outer_done\b/);
 });

@@ -19,6 +19,7 @@ module Gopurs.Codegen.ExprContext
   , TranslateExpr
   , childContext
   , bindParameters
+  , isDeferredCellName
   ) where
 
 import Prelude
@@ -28,6 +29,7 @@ import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.String.CodeUnits as String
 import Data.Tuple (Tuple(..))
 import Effect.Ref (Ref)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
@@ -174,6 +176,13 @@ type TranslateExpr = ExprContext -> Int -> TcoExpr -> ExprResult
 bindParameters :: Array (Tuple String GoType) -> LocalEnv -> LocalEnv
 bindParameters params bound =
   foldl (\acc (Tuple name goType) -> Map.insert name { name, goType } acc) bound params
+
+-- Deferred recursive value cells (`(*name_cell)`) remain nil until their
+-- complete initializer publishes the pointer. Passes that eagerly evaluate
+-- outer captures by value (lambda lifting, cold-branch outlining, step defer)
+-- must never capture them before publication.
+isDeferredCellName :: String -> Boolean
+isDeferredCellName name = String.take 2 name == "(*"
 
 -- Ordinary operands are non-tail values, outside the enclosing effect block.
 -- Their expected type is explicit rather than inherited from the parent.

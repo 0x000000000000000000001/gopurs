@@ -20,7 +20,7 @@ import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.CallAnalysis (extractUncurriedAbs, collectGoSpine, getGoSpineArgs)
 import Gopurs.Opt.Fusion.CodePointFold (compatibleT, sameExprType)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, unwrapTcoExpr)
-import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, ModuleFunctions, TranslateExpr, StmtTree(..), flattenStmts)
+import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, ModuleFunctions, TranslateExpr, StmtTree(..), flattenStmts, isDeferredCellName)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoFunctions (namedParameters)
@@ -80,7 +80,8 @@ emit plans translate context nextId ident level binding body = do
   countId <- local count
   inputBound <- Map.lookup inputId context.bound
   countBound <- Map.lookup countId context.bound
-  guard (inputBound.goType == TypeValue && (countBound.goType == TypeInt64 || countBound.goType == TypeValue))
+  guard (inputBound.goType == TypeValue && (countBound.goType == TypeInt64 || countBound.goType == TypeValue)
+    && not (isDeferredCellName inputBound.name) && not (isDeferredCellName countBound.name))
   let args = if plan.counterFirst then [ Int, plan.recordType ] else [ plan.recordType, Int ]
   guard (compatibleT (Func args plan.recordType) target && compatibleT plan.recordType binding
     && compatibleT plan.recordType input && compatibleT Int count)
