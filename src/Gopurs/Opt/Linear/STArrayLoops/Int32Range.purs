@@ -41,15 +41,15 @@ type Int32Scan =
   , recFields :: Map String (Set String)
   , recCopies :: Map String (Array (Tuple String (Set String)))
   }
-simplifyProvenInt32Muls :: Set String -> GoExpr -> GoExpr
-simplifyProvenInt32Muls paramNames body =
+simplifyProvenInt32Muls :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
+simplifyProvenInt32Muls paramNames provenInt32Params int32Slices body =
   if not (hasGuardedMul body) then body
   else
     let
-      proven = computeProvenInt32 paramNames body
+      proven = computeProvenInt32 paramNames provenInt32Params int32Slices body
     in
       if Set.isEmpty proven then body
-      else rewriteGuardedMuls proven body
+      else rewriteGuardedMuls int32Slices proven body
 hasGuardedMul :: GoExpr -> Boolean
 hasGuardedMul = go
   where
@@ -117,15 +117,17 @@ matchGuardedMul = case _ of
     , (mulFn == "IntMul" || mulFn == "IntMulSlow") ->
         Just { checkedSide, shift, lhs, rhs }
   _ -> Nothing
-computeProvenInt32 :: Set String -> GoExpr -> Set Int32Key
-computeProvenInt32 paramNames root =
+computeProvenInt32 :: Set String -> Set String -> Set String -> GoExpr -> Set Int32Key
+computeProvenInt32 paramNames provenInt32Params int32Slices root =
   let
+    unprovenParams = Set.difference paramNames provenInt32Params
+    initWrites = Map.fromFoldable $ map (\p -> Tuple (ScalarKey p) [ GoInt 0 ]) (Set.toUnfoldable provenInt32Params :: Array String)
     initScan :: Int32Scan
     initScan =
-      { declared: Set.empty
-      , tainted: paramNames
+      { declared: provenInt32Params
+      , tainted: unprovenParams
       , recordTainted: paramNames
-      , writes: Map.empty
+      , writes: initWrites
       , recFields: Map.empty
       , recCopies: Map.empty
       }
@@ -162,7 +164,7 @@ computeProvenInt32 paramNames root =
       let
         next = Set.filter
           (\k -> case Map.lookup k allWrites of
-            Just ws | not (Array.null ws) -> Array.all (isProvenInt32 current) ws
+            Just ws | not (Array.null ws) -> Array.all (isProvenInt32 int32Slices current) ws
             _ -> false)
           current
       in
@@ -332,11 +334,19 @@ intLitOf = case _ of
   GoInt n -> Just n
   GoCall (GoVar "int64") [ GoInt n ] -> Just n
   _ -> Nothing
-isProvenInt32 :: Set Int32Key -> GoExpr -> Boolean
-isProvenInt32 proven = go
+isProvenInt32 :: Set String -> Set Int32Key -> GoExpr -> Boolean
+isProvenInt32 int32Slices proven = go
   where
+  isInt32SliceReadRaw txt =
+    case String.stripPrefix (Pattern "int64(") (String.trim txt) >>= String.stripSuffix (Pattern ")") of
+      Just inner -> case String.indexOf (Pattern "[") inner of
+        Just idx -> Set.member (String.trim (String.take idx inner)) int32Slices
+        Nothing -> false
+      Nothing -> false
+
   go = case _ of
     GoInt n -> isSignedInt32 n
+    GoRaw { text } | isInt32SliceReadRaw text -> true
     GoVar v -> Set.member (ScalarKey v) proven
     GoStructAccess (GoVar v) f -> Set.member (FieldKey v f) proven
     GoRecordFieldAccess (GoVar v) f -> Set.member (FieldKey v (recordFieldName f)) proven
@@ -385,8 +395,8 @@ isRuntimeGoExpr = case _ of
   GoBinOp _ l r -> isRuntimeGoExpr l || isRuntimeGoExpr r
   GoPrefixOp _ v -> isRuntimeGoExpr v
   _ -> false
-rewriteGuardedMuls :: Set Int32Key -> GoExpr -> GoExpr
-rewriteGuardedMuls proven = go
+rewriteGuardedMuls :: Set String -> Set Int32Key -> GoExpr -> GoExpr
+rewriteGuardedMuls int32Slices proven = go
   where
   go = case _ of
     GoCall fn args ->
@@ -396,9 +406,9 @@ rewriteGuardedMuls proven = go
       in case matchGuardedMul rebuilt of
         Just { checkedSide, shift, lhs, rhs } ->
           let checkedExpr = if checkedSide == "guardedLeft" then lhs else rhs
-          in if shift >= 32 && isProvenInt32 proven checkedExpr && (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) then
-               if intLitOf lhs == Just 1 && isProvenInt32 proven rhs then rhs
-               else if intLitOf rhs == Just 1 && isProvenInt32 proven lhs then lhs
+          in if shift >= 32 && isProvenInt32 int32Slices proven checkedExpr && (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) then
+               if intLitOf lhs == Just 1 && isProvenInt32 int32Slices proven rhs then rhs
+               else if intLitOf rhs == Just 1 && isProvenInt32 int32Slices proven lhs then lhs
                else GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" lhs rhs ] ]
              else GoCall (go fn) args'
         Nothing -> GoCall (go fn) args'
@@ -458,7 +468,11 @@ formatOffset o
   | otherwise = ""
 buildSubSliceExpr :: String -> String -> SubSlicePlan -> String
 buildSubSliceExpr hiExcl ivStartExpr p =
-  if p.minOff >= 0 then
+  if p.minOff > 0 && p.minOff == p.maxOff then
+    case p.base of
+      Nothing -> p.sliceVar <> "[" <> show p.minOff <> ":][:" <> hiExcl <> "]"
+      Just b -> p.sliceVar <> "[" <> b <> " + " <> show p.minOff <> ":][:" <> hiExcl <> "]"
+  else if p.minOff >= 0 then
     case p.base of
       Nothing -> p.sliceVar <> "[:" <> hiExcl <> formatOffset p.maxOff <> "]"
       Just b -> p.sliceVar <> "[" <> b <> " : " <> b <> " + " <> hiExcl <> formatOffset p.maxOff <> "]"
@@ -629,7 +643,7 @@ solveUncondInt32 iv { writes, tainted } =
         next = foldl
           (\acc v ->
             let ws = fromMaybe [] (Map.lookup v writes)
-            in if not (Array.null ws) && Array.all (isProvenInt32 (Set.map ScalarKey acc)) ws then Set.insert v acc
+            in if not (Array.null ws) && Array.all (isProvenInt32 Set.empty (Set.map ScalarKey acc)) ws then Set.insert v acc
                else acc)
           cur
           keys
@@ -657,7 +671,7 @@ checkInt64SliceWrites int64Subs int64Hoisted uncondInt32 =
     GoMutate lhs rhs -> case sliceTargetOf lhs of
       Just _ ->
         { hasAnyInt64Write: true
-        , allWritesInt32: st.allWritesInt32 && isProvenInt32 provenKeys rhs
+        , allWritesInt32: st.allWritesInt32 && isProvenInt32 Set.empty provenKeys rhs
         }
       Nothing -> st
     GoRaw { text } ->

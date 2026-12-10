@@ -24,23 +24,23 @@ import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collect
 import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, mentionsVar, optimizeCountedFastLoop, rawMentionsWord)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range (analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice)
 
-rewriteExpr :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
-rewriteExpr rfFns ksFns ks64Fns = go
+rewriteExpr :: Set String -> Set String -> Set String -> Map String String -> GoExpr -> GoExpr
+rewriteExpr rfFns ksFns ks64Fns nativeSlices = go
   where
   go = case _ of
-    GoBlock stmts -> GoBlock (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts)
+    GoBlock stmts -> GoBlock (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) stmts)
     GoFor label stmts ->
       let stmts0 = optimizeLoopRecordUpdates label stmts
-      in case tryHoistFor rfFns ksFns ks64Fns label stmts0 of
+      in case tryHoistFor rfFns ksFns ks64Fns nativeSlices label stmts0 of
         Just hoisted -> GoBlock hoisted
-        Nothing -> GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts0)
+        Nothing -> GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) stmts0)
     GoForRange hdr stmts ->
-      case tryHoistForRange rfFns ksFns ks64Fns hdr stmts of
+      case tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr stmts of
         Just hoisted -> GoBlock hoisted
-        Nothing -> GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts)
-    GoIfElse c y n -> GoIfElse (go c) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) y) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) n)
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) ss) rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) ss) (go ret) rt
+        Nothing -> GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) stmts)
+    GoIfElse c y n -> GoIfElse (go c) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) y) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) n)
+    GoFuncBlock ps ss rt -> GoFuncBlock ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) ss) rt
+    GoFuncLit ps ss ret rt -> GoFuncLit ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) ss) (go ret) rt
     GoCall fn args -> GoCall (go fn) (map go args)
     GoTypeApply fn tys -> GoTypeApply (go fn) tys
     GoSelector e f -> GoSelector (go e) f
@@ -71,20 +71,20 @@ rewriteExpr rfFns ksFns ks64Fns = go
     GoLetRec bs body -> GoLetRec (map (map go) bs) (go body)
     GoBranch bs def -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go def)
     other -> other
-rewriteStmtInBlock :: Set String -> Set String -> Set String -> GoExpr -> Array GoExpr
-rewriteStmtInBlock rfFns ksFns ks64Fns = case _ of
+rewriteStmtInBlock :: Set String -> Set String -> Set String -> Map String String -> GoExpr -> Array GoExpr
+rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices = case _ of
   GoFor label stmts ->
     let stmts0 = optimizeLoopRecordUpdates label stmts
-    in case tryHoistFor rfFns ksFns ks64Fns label stmts0 of
+    in case tryHoistFor rfFns ksFns ks64Fns nativeSlices label stmts0 of
       Just hoisted -> hoisted
-      Nothing -> [ GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts0) ]
+      Nothing -> [ GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) stmts0) ]
   GoForRange hdr stmts ->
-    case tryHoistForRange rfFns ksFns ks64Fns hdr stmts of
+    case tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr stmts of
       Just hoisted -> hoisted
-      Nothing -> [ GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts) ]
-  other -> [ rewriteExpr rfFns ksFns ks64Fns other ]
-tryHoistFor :: Set String -> Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-tryHoistFor rfFns ksFns ks64Fns label bodyStmts
+      Nothing -> [ GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) stmts) ]
+  other -> [ rewriteExpr rfFns ksFns ks64Fns nativeSlices other ]
+tryHoistFor :: Set String -> Set String -> Set String -> Map String String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+tryHoistFor rfFns ksFns ks64Fns nativeSlices label bodyStmts
   | not (SlabLoops.hasContinue label bodyStmts) = Nothing
   | not (loopIsResizeFree rfFns bodyStmts) = Nothing
   | otherwise =
@@ -117,7 +117,7 @@ tryHoistFor rfFns ksFns ks64Fns label bodyStmts
           sites
       in
         if Array.null pairs then
-          trySpecializeNativeCountedFor rfFns ksFns ks64Fns label info resolveRoot isInvariantRoot bodyStmts
+          trySpecializeNativeCountedFor rfFns ksFns ks64Fns nativeSlices label info resolveRoot isInvariantRoot bodyStmts
         else
           let
             hoistMap :: Map (Tuple String String) String
@@ -135,41 +135,45 @@ tryHoistFor rfFns ksFns ks64Fns label bodyStmts
             hoistedVars = Set.fromFoldable (Map.values hoistMap)
             inPlaceBody = optimizeInPlaceRecordSTArray resolveRoot hoistedVars rewrittenBody
             -- Also recurse into any inner loops inside the rewritten body
-            finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceBody
+            finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceBody
             slowLoop = GoFor label finalBody
-            loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns (Just label) info resolveRoot isInvariantRoot pairs hoistMap (GoFor label) rewrittenBody slowLoop
+            loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices (Just label) info resolveRoot isInvariantRoot pairs hoistMap (GoFor label) rewrittenBody slowLoop
           in
             Just (Array.concat decls <> loopStmts)
 trySpecializeNativeCountedFor
   :: Set String
   -> Set String
   -> Set String
+  -> Map String String
   -> String
   -> LoopInfo
   -> (String -> String)
   -> (String -> Boolean)
   -> Array GoExpr
   -> Maybe (Array GoExpr)
-trySpecializeNativeCountedFor rfFns ksFns ks64Fns label info resolveRoot isInvariantRoot bodyStmts =
+trySpecializeNativeCountedFor rfFns ksFns ks64Fns nativeSlices label info resolveRoot isInvariantRoot bodyStmts =
   let
-    finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) bodyStmts
-    counted = optimizeCountedFastLoop label info resolveRoot isInvariantRoot Map.empty Set.empty finalBody
-  in
-    if Array.null counted.preLoopStmts || Array.null counted.extraGuards then Nothing
-    else
+    finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) bodyStmts
+    invNativeKinds = Map.filterKeys isInvariantRoot nativeSlices
+    invNativeVars = Map.keys invNativeKinds
+    counted = optimizeCountedFastLoop label info resolveRoot isInvariantRoot invNativeKinds invNativeVars finalBody
+    slowLoop = GoFor label finalBody
+    wrapFast beforeStmts guards preStmts optStmts =
       let
-        slowLoop = GoFor label finalBody
-        fastLoop0 = GoFor label counted.optBody
+        fastLoop0 = GoFor label optStmts
         definedLabels = collectDefinedLabels fastLoop0
         suffix = pickFreshLabelSuffix definedLabels 0
-      in
-        case renameDefinedLabels definedLabels suffix fastLoop0 of
-          Nothing -> Nothing
-          Just fastLoop ->
-            let
-              guardCond = rawGo (String.joinWith " && " counted.extraGuards)
-            in
-              Just (counted.beforeGuard <> [ GoIfElse guardCond (counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ])
+      in case renameDefinedLabels definedLabels suffix fastLoop0 of
+        Nothing -> Nothing
+        Just fastLoop -> Just (beforeStmts <> [ GoIfElse (rawGo (String.joinWith " && " guards)) (preStmts <> [ fastLoop ]) [ slowLoop ] ])
+  in
+    if not (Array.null counted.preLoopStmts) && not (Array.null counted.extraGuards) then
+      wrapFast counted.beforeGuard counted.extraGuards counted.preLoopStmts counted.optBody
+    else if not (Set.isEmpty invNativeVars) then
+      let masked = eliminateMaskedBounds invNativeVars info finalBody
+      in if Array.null masked.guards then Nothing
+         else wrapFast [] masked.guards [] masked.stmts
+    else Nothing
 extractForRangeHeaderVars :: String -> Maybe (Set String)
 extractForRangeHeaderVars hdr =
   let
@@ -193,8 +197,8 @@ extractForRangeHeaderVars hdr =
         Just v | Set.member v declVars -> Just declVars
         _ -> Nothing
     _ -> Nothing
-tryHoistForRange :: Set String -> Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-tryHoistForRange rfFns ksFns ks64Fns hdr bodyStmts
+tryHoistForRange :: Set String -> Set String -> Set String -> Map String String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+tryHoistForRange rfFns ksFns ks64Fns nativeSlices hdr bodyStmts
   | rawHasRiskyCall hdr = Nothing
   | not (loopIsResizeFree rfFns bodyStmts) = Nothing
   | otherwise = do
@@ -226,7 +230,13 @@ tryHoistForRange rfFns ksFns ks64Fns hdr bodyStmts
                else acc)
           []
           sites
-      if Array.null entries then Nothing
+      if Array.null entries then
+        let
+          invNativeVars = Set.filter isInvariantRoot (Map.keys nativeSlices)
+          finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) bodyStmts
+          masked = eliminateMaskedBounds invNativeVars info finalBody
+        in if Array.null masked.guards then Nothing
+           else Just [ GoIfElse (rawGo (String.joinWith " && " masked.guards)) [ GoForRange hdr masked.stmts ] [ GoForRange hdr finalBody ] ]
       else
         let
           hoistMap :: Map (Tuple String String) String
@@ -241,10 +251,10 @@ tryHoistForRange rfFns ksFns ks64Fns hdr bodyStmts
           rewrittenBody = map (rewriteSliceChecks resolveRoot hoistMap) bodyStmts
           hoistedVars = Set.fromFoldable (Map.values hoistMap)
           inPlaceBody = optimizeInPlaceRecordSTArray resolveRoot hoistedVars rewrittenBody
-          finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceBody
+          finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceBody
           slowLoop = GoForRange hdr finalBody
           pairs = map _.key entries
-          loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns Nothing info resolveRoot isInvariantRoot pairs hoistMap (GoForRange hdr) rewrittenBody slowLoop
+          loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices Nothing info resolveRoot isInvariantRoot pairs hoistMap (GoForRange hdr) rewrittenBody slowLoop
         in
           Just (Array.concat decls <> loopStmts)
 rewriteSliceChecks :: (String -> String) -> Map (Tuple String String) String -> GoExpr -> GoExpr
@@ -707,6 +717,7 @@ specializeNonEmptyFastLoop
   :: Set String
   -> Set String
   -> Set String
+  -> Map String String
   -> Maybe String
   -> LoopInfo
   -> (String -> String)
@@ -717,7 +728,7 @@ specializeNonEmptyFastLoop
   -> Array GoExpr
   -> GoExpr
   -> Array GoExpr
-specializeNonEmptyFastLoop rfFns ksFns ks64Fns mbForLabel info resolveRoot isInvariantRoot pairs hoistMap wrapLoop rewrittenBody slowLoop =
+specializeNonEmptyFastLoop rfFns ksFns ks64Fns nativeSlices mbForLabel info resolveRoot isInvariantRoot pairs hoistMap wrapLoop rewrittenBody slowLoop =
   let
     uniqueRoots = Set.size (Set.fromFoldable (map fst pairs)) == Array.length pairs
     hoistedVarList = Array.mapMaybe (\pair -> Map.lookup pair hoistMap) pairs
@@ -740,7 +751,7 @@ specializeNonEmptyFastLoop rfFns ksFns ks64Fns mbForLabel info resolveRoot isInv
         buildFastBranch suffixStart varList kindsToUse varsToUse strippedStmts pokeCheckVars extraPreLoop fallbackStmts =
           let
             inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot varsToUse strippedStmts
-            fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceFast
+            fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceFast
             counted = case mbForLabel of
               Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot kindsToUse varsToUse fastFinalBody0
               Nothing -> { beforeGuard: [], extraGuards: [], preLoopStmts: [], optBody: fastFinalBody0 }
@@ -820,7 +831,7 @@ specializeNonEmptyFastLoop rfFns ksFns ks64Fns mbForLabel info resolveRoot isInv
                 promotedStmts = map (rewriteInt32ToInt64Slice renameMap) stripped64.stmts
                 promotedVars = Set.fromFoldable (map (\h -> fromMaybe h (Map.lookup h renameMap)) hoistedVarList)
                 inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot promotedVars promotedStmts
-                fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceFast
+                fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns nativeSlices) inPlaceFast
                 masked = eliminateMaskedBounds promotedVars info fastFinalBody0
                 fastLoop0 = wrapLoop masked.stmts
                 definedLabels = collectDefinedLabels fastLoop0

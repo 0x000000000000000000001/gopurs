@@ -221,7 +221,8 @@ optimizeCountedFastLoop label info resolveRoot isInvariantRoot hoistedKinds hois
           rewritten = rewriteCountedBody civ resolveRoot isInv' hoistedVars localExprs planMap stridedMap invIdxPairs ivStartVar body1
           folded = foldKnownJustBranches rewritten.knownJust rewritten.stmts
           unwrapped = map (unwrapUnitIVArith civ.iv civ.ivLoop) folded
-          pruned = pruneDeadPureLoopAssigns unwrapped
+          noNoopMuts = dropInvariantSelfMutates resolveRoot isInvariantRoot unwrapped
+          pruned = pruneDeadPureLoopAssigns noNoopMuts
           withStridedStep =
             if Array.null stridedPlans then pruned
             else insertStridedIncrements label stridedPlans pruned
@@ -786,6 +787,7 @@ buildInvSafeIndexDecl vName arrRoot invIdx site =
         [])
 subIdxAst :: CountedIV -> String -> SubSlicePlan -> Int -> GoExpr
 subIdxAst civ ivStartVar p offset
+  | p.minOff > 0 && p.minOff == p.maxOff = GoVar civ.iv
   | p.minOff >= 0 =
       if offset == 0 then GoVar civ.iv
       else GoBinOp "+" (GoVar civ.iv) (GoInt offset)
@@ -796,6 +798,7 @@ subIdxAst civ ivStartVar p offset
       in if delta == 0 then rel else GoBinOp "+" rel (GoInt delta)
 subIdxText :: CountedIV -> String -> SubSlicePlan -> Int -> String
 subIdxText civ ivStartVar p offset
+  | p.minOff > 0 && p.minOff == p.maxOff = civ.iv
   | p.minOff >= 0 =
       if offset == 0 then civ.iv
       else civ.iv <> "+" <> show offset
@@ -986,6 +989,18 @@ foldKnownJustBranches knownJust
         _ -> GoIfElse cond (map go yes) (map go no)
     GoBlock ss -> GoBlock (map go ss)
     other -> other
+-- Drop no-op invariant loop-back mutations `r = x` (where `r` is an invariant
+-- loop root and `resolveRoot x == r`), letting Go's SSA prove pass see that
+-- loop limits and sub-slice lengths are strictly invariant across iterations.
+dropInvariantSelfMutates :: (String -> String) -> (String -> Boolean) -> Array GoExpr -> Array GoExpr
+dropInvariantSelfMutates resolveRoot isInvariantRoot = Array.concatMap go
+  where
+  go = case _ of
+    GoMutate lhs (GoVar rhs) | isInvariantRoot lhs && resolveRoot rhs == lhs -> []
+    GoBlock ss -> [ GoBlock (Array.concatMap go ss) ]
+    GoIfElse c y n -> [ GoIfElse c (Array.concatMap go y) (Array.concatMap go n) ]
+    other -> [ other ]
+
 -- Drop pure single-use dead local definitions left behind after affine/strided
 -- index rewriting (crucially including dead `r.IntMul(...)` calls whose
 -- `//go:noinline IntMulSlow` prevents Go from dead-code-eliminating them).

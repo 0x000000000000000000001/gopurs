@@ -276,6 +276,116 @@ func STArrayReplicateBool(count int64, x bool) Value {
 	return wrapSTArray(&STArray{Kind: stArrayBools, Bools: buf})
 }
 
+// Direct fixed-size slice constructors used by SliceParams specialization when
+// an STArray never resizes, never changes kind, and never escapes.
+func MakeSliceInt32(count int64, x int64) []int32 {
+	if count < 1 {
+		return nil
+	}
+	buf := make([]int32, count)
+	if x != 0 {
+		fillInt32Runtime(buf, int32(x))
+	}
+	return buf
+}
+
+func MakeSliceInt64(count int64, x int64) []int64 {
+	if count < 1 {
+		return nil
+	}
+	buf := make([]int64, count)
+	if x != 0 {
+		fillInt64Runtime(buf, x)
+	}
+	return buf
+}
+
+func MakeSliceFloat64(count int64, x float64) []float64 {
+	if count < 1 {
+		return nil
+	}
+	buf := make([]float64, count)
+	if math.Float64bits(x) != 0 {
+		buf[0] = x
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
+		}
+	}
+	return buf
+}
+
+func MakeSliceBool(count int64, x bool) []bool {
+	if count < 1 {
+		return nil
+	}
+	buf := make([]bool, count)
+	if x {
+		buf[0] = true
+		for bp := 1; bp < len(buf); bp *= 2 {
+			copy(buf[bp:], buf[:bp])
+		}
+	}
+	return buf
+}
+
+func CloneSliceInt64(xs []int64) []int64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	buf := make([]int64, len(xs))
+	copy(buf, xs)
+	return buf
+}
+
+func CloneSliceFloat64(xs []float64) []float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	buf := make([]float64, len(xs))
+	copy(buf, xs)
+	return buf
+}
+
+func CloneSliceBool(xs []bool) []bool {
+	if len(xs) == 0 {
+		return nil
+	}
+	buf := make([]bool, len(xs))
+	copy(buf, xs)
+	return buf
+}
+
+func MakeRangeSliceInt32(start int64, end int64) []int32 {
+	step := int64(1)
+	if start > end {
+		step = -1
+	}
+	size := (end-start)*step + 1
+	buf := make([]int32, size)
+	i := int32(start)
+	s := int32(step)
+	for n := range buf {
+		buf[n] = i
+		i += s
+	}
+	return buf
+}
+
+func MakeRangeSliceInt64(start int64, end int64) []int64 {
+	step := int64(1)
+	if start > end {
+		step = -1
+	}
+	size := (end-start)*step + 1
+	buf := make([]int64, size)
+	i := start
+	for n := range buf {
+		buf[n] = i
+		i += step
+	}
+	return buf
+}
+
 func makeTypedSTArray[T any](buf []T, boxElem func(T) Value) Value {
 	holder := new([]T)
 	*holder = buf
