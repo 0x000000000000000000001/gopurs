@@ -3,9 +3,8 @@ package gopurs_runtime
 import (
 	"bytes"
 	"math"
-	"strings"
 	"sync"
-	"unicode/utf8"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -354,6 +353,7 @@ func UnboxStringArray(arr Value) []string {
 }
 
 var widenInt32ToInt64Hook func(dst []int64, src []int32)
+
 var fillInt64Hook func(dst []int64, val int64)
 
 func fillInt64Runtime(dst []int64, val int64) {
@@ -516,87 +516,6 @@ func (v Value) AnyVal() any {
 	}
 }
 
-// RecordFieldName is the exported field ABI for native PureScript records.
-// Native Go structs keep their own field contract; callers select this mapping
-// explicitly when reflecting on a PureScript record.
-func RecordFieldName(label string) string {
-	ascii := len(label) != 0
-	for i := 0; i < len(label); i++ {
-		c := label[i]
-		letter := c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-		ascii = ascii && (letter || i > 0 && c >= '0' && c <= '9')
-	}
-	if ascii {
-		return "P_" + label
-	}
-	const hex = "0123456789abcdef"
-	var result strings.Builder
-	result.WriteString("PX_")
-	unit := func(value rune) {
-		for shift := 12; shift >= 0; shift -= 4 {
-			result.WriteByte(hex[(value>>shift)&15])
-		}
-	}
-	for i := 0; i < len(label); {
-		var char rune
-		var width int
-		if i+2 < len(label) && label[i] == 0xed && label[i+1] >= 0xa0 && label[i+1] <= 0xbf && label[i+2]&0xc0 == 0x80 {
-			char, width = rune(label[i]&15)<<12|rune(label[i+1]&63)<<6|rune(label[i+2]&63), 3
-		} else {
-			char, width = utf8.DecodeRuneInString(label[i:])
-		}
-		i += width
-		if char > 0xffff {
-			char -= 0x10000
-			unit(0xd800 + char>>10)
-			unit(0xdc00 + char&0x3ff)
-		} else {
-			unit(char)
-		}
-	}
-	return result.String()
-}
-
-// RecordFieldLabel reverses only canonical PureScript record field names.
-// Preserve isolated surrogates as WTF-8, just like boxed record keys.
-func RecordFieldLabel(name string) (string, bool) {
-	if strings.HasPrefix(name, "P_") {
-		label := name[2:]
-		return label, RecordFieldName(label) == name
-	}
-	if !strings.HasPrefix(name, "PX_") || (len(name)-3)%4 != 0 {
-		return "", false
-	}
-	units := make([]rune, 0, (len(name)-3)/4)
-	for i := 3; i < len(name); i += 4 {
-		var unit rune
-		for _, digit := range name[i : i+4] {
-			value := strings.IndexRune("0123456789abcdef", digit)
-			if value < 0 {
-				return "", false
-			}
-			unit = unit<<4 | rune(value)
-		}
-		units = append(units, unit)
-	}
-	var label strings.Builder
-	for i := 0; i < len(units); i++ {
-		unit := units[i]
-		if unit >= 0xd800 && unit <= 0xdbff && i+1 < len(units) && units[i+1] >= 0xdc00 && units[i+1] <= 0xdfff {
-			label.WriteRune(0x10000 + (unit-0xd800)<<10 + units[i+1] - 0xdc00)
-			i++
-		} else if unit >= 0xd800 && unit <= 0xdfff {
-			label.WriteByte(0xe0 | byte(unit>>12))
-			label.WriteByte(0x80 | byte(unit>>6&63))
-			label.WriteByte(0x80 | byte(unit&63))
-		} else {
-			label.WriteRune(unit)
-		}
-	}
-	text := label.String()
-	return text, RecordFieldName(text) == name
-}
-
 var valueStackPool = sync.Pool{
 	New: func() any {
 		s := make([]Value, 0, 512)
@@ -651,4 +570,266 @@ func PutValueStack(p *[]Value) {
 		*p = full[:0]
 		valueStackPool.Put(p)
 	}
+}
+
+func ArrayAccess(arr Value, index int) Value {
+	if arr.Type == TypeArray {
+		return ValueSlice(arr)[index]
+	}
+	if arr.Type == TypeInt32Array {
+		return Int(int64(Int32Slice(arr)[index]))
+	}
+	if arr.Type == TypeIntArray {
+		return Int(Int64Slice(arr)[index])
+	}
+	if arr.Type == TypeStringArray {
+		return Str(StringSlice(arr)[index])
+	}
+	if arr.Type == TypeFloatArray {
+		return Float(Float64Slice(arr)[index])
+	}
+	if arr.Type == TypeTypedArray {
+		return (*(*typedArrayOps)(arr.UnsafePtr)).get(index)
+	}
+	return ValueSlice(arr)[index]
+}
+
+func ArrayLength(arr Value) int {
+	if arr.Type == TypeArray {
+		if arr.UnsafePtr == nil {
+			return 0
+		}
+		return len(*(*[]Value)(arr.UnsafePtr))
+	}
+	return int(arr.IntVal)
+}
+
+//go:noinline
+func SumIntArraySlow(input Value, result int64) int64 {
+	if input.Type == TypeIntArray {
+		items := Int64Slice(input)
+		if len(items) < 8 {
+			for _, v := range items {
+				result = IntAdd(result, v)
+			}
+			return result
+		}
+		var a0, a1, a2, a3, a4, a5, a6, a7 int64
+		i := 0
+		for ; i <= len(items)-8; i += 8 {
+			c := items[i : i+8]
+			a0 += c[0]
+			a1 += c[1]
+			a2 += c[2]
+			a3 += c[3]
+			a4 += c[4]
+			a5 += c[5]
+			a6 += c[6]
+			a7 += c[7]
+		}
+		for ; i < len(items); i++ {
+			a0 += items[i]
+		}
+		return int64(int32((((result + a0) + (a1 + a2)) + ((a3 + a4) + (a5 + a6))) + a7))
+	}
+	items := ValueSlice(input)
+	if len(items) < 8 {
+		for _, v := range items {
+			result = IntAdd(result, v.IntVal)
+		}
+		return result
+	}
+	var a0, a1, a2, a3, a4, a5, a6, a7 int64
+	i := 0
+	for ; i <= len(items)-8; i += 8 {
+		c := items[i : i+8]
+		a0 += c[0].IntVal
+		a1 += c[1].IntVal
+		a2 += c[2].IntVal
+		a3 += c[3].IntVal
+		a4 += c[4].IntVal
+		a5 += c[5].IntVal
+		a6 += c[6].IntVal
+		a7 += c[7].IntVal
+	}
+	for ; i < len(items); i++ {
+		a0 += items[i].IntVal
+	}
+	return int64(int32((((result + a0) + (a1 + a2)) + ((a3 + a4) + (a5 + a6))) + a7))
+}
+
+// ============================================================================
+// Zero-Copy Borrowed String/Float Arrays & Fast Exact Int/Number Parsers
+// ============================================================================
+
+func BorrowStringArray(arr Value) []string {
+	if arr.Type == TypeStringArray {
+		if arr.UnsafePtr == nil {
+			return make([]string, 0)
+		}
+		return StringSlice(arr)
+	}
+	return UnboxStringArray(arr)
+}
+
+func BorrowFloatArray(arr Value) []float64 {
+	if arr.Type == TypeFloatArray {
+		if arr.UnsafePtr == nil {
+			return make([]float64, 0)
+		}
+		return Float64Slice(arr)
+	}
+	return UnboxFloatArray(arr)
+}
+
+func BoxStructPtrSlice[T any](arr []*T, tag int64) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(v)}
+	}
+	return Array(boxed)
+}
+
+func UnboxStructPtrSlice[T any](v Value) []*T {
+	arr := ArrayValues(v)
+	out := make([]*T, len(arr))
+	for i, elem := range arr {
+		out[i] = CoerceToStruct[T](elem)
+	}
+	return out
+}
+
+func BoxReboxedStructPtrSlice[Src any, Dst any](arr []*Src, tag int64, rebox func(*Src) *Dst) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(rebox(v))}
+	}
+	return Array(boxed)
+}
+
+func UnboxReboxedStructPtrSlice[Src any, Dst any](v Value, rebox func(*Src) *Dst) []*Dst {
+	arr := ArrayValues(v)
+	out := make([]*Dst, len(arr))
+	for i, elem := range arr {
+		out[i] = rebox(CoerceToStruct[Src](elem))
+	}
+	return out
+}
+
+func MapBoxSlice[T any](arr []T, fn func(T) Value) Value {
+	boxed := make([]Value, len(arr))
+	for i, v := range arr {
+		boxed[i] = fn(v)
+	}
+	return Array(boxed)
+}
+
+// ArraySnocVal appends an already-boxed Value to a boxed array Value without
+// unboxing or re-boxing the existing elements.
+func ArraySnocVal(arrVal Value, elem Value) Value {
+	src := ArrayValues(arrVal)
+	n := len(src)
+	out := make([]Value, n+1)
+	copy(out, src)
+	out[n] = elem
+	return Array(out)
+}
+
+type typedArrayOps interface {
+	get(i int) Value
+	vals() []Value
+	sliceCap(n int) Value
+	ptr() unsafe.Pointer
+}
+
+type typedArrayBox[T any] struct {
+	ops        typedArrayOps
+	xs         []T
+	boxElem    func(T) Value
+	cachedVals atomic.Pointer[[]Value]
+}
+
+func (b *typedArrayBox[T]) get(i int) Value {
+	return b.boxElem(b.xs[i])
+}
+
+func (b *typedArrayBox[T]) vals() []Value {
+	if p := b.cachedVals.Load(); p != nil {
+		return *p
+	}
+	out := make([]Value, len(b.xs))
+	for i, v := range b.xs {
+		out[i] = b.boxElem(v)
+	}
+	b.cachedVals.Store(&out)
+	return out
+}
+
+func (b *typedArrayBox[T]) sliceCap(n int) Value {
+	if n <= 0 {
+		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+	}
+	if n >= len(b.xs) {
+		return Value{Type: TypeTypedArray, IntVal: int64(len(b.xs)), UnsafePtr: unsafe.Pointer(&b.ops)}
+	}
+	return BoxTypedSlice(b.xs[:n:n], b.boxElem)
+}
+
+func (b *typedArrayBox[T]) ptr() unsafe.Pointer {
+	return unsafe.Pointer(unsafe.SliceData(b.xs))
+}
+
+func BoxTypedSlice[T any](xs []T, boxElem func(T) Value) Value {
+	if len(xs) == 0 {
+		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
+	}
+	clipped := xs[:len(xs):len(xs)]
+	b := &typedArrayBox[T]{xs: clipped, boxElem: boxElem}
+	b.ops = b
+	return Value{Type: TypeTypedArray, IntVal: int64(len(clipped)), UnsafePtr: unsafe.Pointer(&b.ops)}
+}
+
+func TryUnboxTypedSlice[T any](v Value) ([]T, bool) {
+	if v.Type == TypeTypedArray && v.UnsafePtr != nil {
+		if b, ok := (*(*typedArrayOps)(v.UnsafePtr)).(*typedArrayBox[T]); ok {
+			return b.xs, true
+		}
+	}
+	if v.Type == TypeArray && (v.UnsafePtr == nil || len(*(*[]Value)(v.UnsafePtr)) == 0) {
+		return make([]T, 0), true
+	}
+	return nil, false
+}
+
+// BorrowTypedSlice returns a zero-copy []T view when v carries a TypeTypedArray
+// of T, falling back to unboxing v's boxed []Value elements otherwise.
+func BorrowTypedSlice[T any](v Value, unbox func(Value) T) []T {
+	if s, ok := TryUnboxTypedSlice[T](v); ok {
+		return s
+	}
+	arr := ArrayValues(v)
+	if len(arr) == 0 {
+		return nil
+	}
+	out := make([]T, len(arr))
+	for i, elem := range arr {
+		out[i] = unbox(elem)
+	}
+	return out
+}
+
+func ArraySnocTyped[T any](arrVal Value, elem T, boxElem func(T) Value) Value {
+	if arrVal.Type == TypeTypedArray && arrVal.UnsafePtr != nil {
+		if b, ok := (*(*typedArrayOps)(arrVal.UnsafePtr)).(*typedArrayBox[T]); ok {
+			n := len(b.xs)
+			out := make([]T, n+1)
+			copy(out, b.xs)
+			out[n] = elem
+			return BoxTypedSlice(out, boxElem)
+		}
+	}
+	if arrVal.Type == TypeArray && (arrVal.UnsafePtr == nil || len(*(*[]Value)(arrVal.UnsafePtr)) == 0) {
+		return BoxTypedSlice([]T{elem}, boxElem)
+	}
+	return ArraySnocVal(arrVal, boxElem(elem))
 }

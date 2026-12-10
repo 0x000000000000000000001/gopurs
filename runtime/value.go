@@ -28,158 +28,6 @@ type valueDictMeta struct {
 
 var StructValueDicts = map[int64]valueDictMeta{}
 
-func BoxStructPtrSlice[T any](arr []*T, tag int64) Value {
-	boxed := make([]Value, len(arr))
-	for i, v := range arr {
-		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(v)}
-	}
-	return Array(boxed)
-}
-
-func UnboxStructPtrSlice[T any](v Value) []*T {
-	arr := ArrayValues(v)
-	out := make([]*T, len(arr))
-	for i, elem := range arr {
-		out[i] = CoerceToStruct[T](elem)
-	}
-	return out
-}
-
-func BoxReboxedStructPtrSlice[Src any, Dst any](arr []*Src, tag int64, rebox func(*Src) *Dst) Value {
-	boxed := make([]Value, len(arr))
-	for i, v := range arr {
-		boxed[i] = Value{Type: TypeConstructor, IntVal: tag, UnsafePtr: unsafe.Pointer(rebox(v))}
-	}
-	return Array(boxed)
-}
-
-func UnboxReboxedStructPtrSlice[Src any, Dst any](v Value, rebox func(*Src) *Dst) []*Dst {
-	arr := ArrayValues(v)
-	out := make([]*Dst, len(arr))
-	for i, elem := range arr {
-		out[i] = rebox(CoerceToStruct[Src](elem))
-	}
-	return out
-}
-
-func MapBoxSlice[T any](arr []T, fn func(T) Value) Value {
-	boxed := make([]Value, len(arr))
-	for i, v := range arr {
-		boxed[i] = fn(v)
-	}
-	return Array(boxed)
-}
-
-// ArraySnocVal appends an already-boxed Value to a boxed array Value without
-// unboxing or re-boxing the existing elements.
-func ArraySnocVal(arrVal Value, elem Value) Value {
-	src := ArrayValues(arrVal)
-	n := len(src)
-	out := make([]Value, n+1)
-	copy(out, src)
-	out[n] = elem
-	return Array(out)
-}
-
-type typedArrayOps interface {
-	get(i int) Value
-	vals() []Value
-	sliceCap(n int) Value
-	ptr() unsafe.Pointer
-}
-
-type typedArrayBox[T any] struct {
-	ops        typedArrayOps
-	xs         []T
-	boxElem    func(T) Value
-	cachedVals atomic.Pointer[[]Value]
-}
-
-func (b *typedArrayBox[T]) get(i int) Value {
-	return b.boxElem(b.xs[i])
-}
-
-func (b *typedArrayBox[T]) vals() []Value {
-	if p := b.cachedVals.Load(); p != nil {
-		return *p
-	}
-	out := make([]Value, len(b.xs))
-	for i, v := range b.xs {
-		out[i] = b.boxElem(v)
-	}
-	b.cachedVals.Store(&out)
-	return out
-}
-
-func (b *typedArrayBox[T]) sliceCap(n int) Value {
-	if n <= 0 {
-		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
-	}
-	if n >= len(b.xs) {
-		return Value{Type: TypeTypedArray, IntVal: int64(len(b.xs)), UnsafePtr: unsafe.Pointer(&b.ops)}
-	}
-	return BoxTypedSlice(b.xs[:n:n], b.boxElem)
-}
-
-func (b *typedArrayBox[T]) ptr() unsafe.Pointer {
-	return unsafe.Pointer(unsafe.SliceData(b.xs))
-}
-
-func BoxTypedSlice[T any](xs []T, boxElem func(T) Value) Value {
-	if len(xs) == 0 {
-		return Value{Type: TypeArray, UnsafePtr: unsafe.Pointer(&emptyValueSlice)}
-	}
-	clipped := xs[:len(xs):len(xs)]
-	b := &typedArrayBox[T]{xs: clipped, boxElem: boxElem}
-	b.ops = b
-	return Value{Type: TypeTypedArray, IntVal: int64(len(clipped)), UnsafePtr: unsafe.Pointer(&b.ops)}
-}
-
-func TryUnboxTypedSlice[T any](v Value) ([]T, bool) {
-	if v.Type == TypeTypedArray && v.UnsafePtr != nil {
-		if b, ok := (*(*typedArrayOps)(v.UnsafePtr)).(*typedArrayBox[T]); ok {
-			return b.xs, true
-		}
-	}
-	if v.Type == TypeArray && (v.UnsafePtr == nil || len(*(*[]Value)(v.UnsafePtr)) == 0) {
-		return make([]T, 0), true
-	}
-	return nil, false
-}
-
-// BorrowTypedSlice returns a zero-copy []T view when v carries a TypeTypedArray
-// of T, falling back to unboxing v's boxed []Value elements otherwise.
-func BorrowTypedSlice[T any](v Value, unbox func(Value) T) []T {
-	if s, ok := TryUnboxTypedSlice[T](v); ok {
-		return s
-	}
-	arr := ArrayValues(v)
-	if len(arr) == 0 {
-		return nil
-	}
-	out := make([]T, len(arr))
-	for i, elem := range arr {
-		out[i] = unbox(elem)
-	}
-	return out
-}
-
-func ArraySnocTyped[T any](arrVal Value, elem T, boxElem func(T) Value) Value {
-	if arrVal.Type == TypeTypedArray && arrVal.UnsafePtr != nil {
-		if b, ok := (*(*typedArrayOps)(arrVal.UnsafePtr)).(*typedArrayBox[T]); ok {
-			n := len(b.xs)
-			out := make([]T, n+1)
-			copy(out, b.xs)
-			out[n] = elem
-			return BoxTypedSlice(out, boxElem)
-		}
-	}
-	if arrVal.Type == TypeArray && (arrVal.UnsafePtr == nil || len(*(*[]Value)(arrVal.UnsafePtr)) == 0) {
-		return BoxTypedSlice([]T{elem}, boxElem)
-	}
-	return ArraySnocVal(arrVal, boxElem(elem))
-}
-
 func RegisterValueDict(tag int64, name string, fields ...string) {
 	StructValueDicts[tag] = valueDictMeta{name: name, fields: fields}
 }
@@ -203,51 +51,51 @@ type structGetterSlot struct {
 var structGetterFast [2048]atomic.Pointer[structGetterSlot]
 
 const (
-	TypeFunc           = 1
-	TypeFunc2          = 2
-	TypeFunc3          = 3
-	TypeFunc4          = 4
-	TypeFunc5          = 5
-	TypeInt            = 6
-	TypeString         = 7
-	TypeRecord         = 8
-	TypeConstructor    = 9
-	TypeFloat          = 10
-	TypeBool           = 11
-	TypeArray          = 12
-	TypeAny            = 13
-	TypeFunc6          = 14
-	TypeFunc7          = 15
-	TypeFunc8          = 16
-	TypeFunc9          = 17
-	TypeFunc10         = 18
-	TypeRecord0        = 19
-	TypeRecord1        = 20
-	TypeRecord2        = 21
-	TypeRecord3        = 22
-	TypeRecord4        = 23
-	TypeRecord5        = 24
-	TypeRecordData     = 25
-	TypeFunc11         = 26
-	TypeFunctionData   = 27
-	TypeIntArray       = 28
-	TypeInt32Array     = 29
-	TypeStringArray    = 30
-	TypeCountedIntIter = 31
-	TypeIntAddFunc     = 32
-	TypeFloatArray     = 33
-	TypeSTArray        = 34
-	TypeObject         = 35
-	TypeOrdMap         = 36
-	TypeLazy           = 37
-	TypeLazyInt        = 38
-	TypeLazyFloat      = 39
-	TypeLazyBool       = 40
-	TypeLazyString     = 41
-	TypeObjectTable    = 42
-	TypeLazyStep       = 43
-	TypeRecord2Int32   = 44
-	TypeIntFnChain     = 45
+	TypeFunc             = 1
+	TypeFunc2            = 2
+	TypeFunc3            = 3
+	TypeFunc4            = 4
+	TypeFunc5            = 5
+	TypeInt              = 6
+	TypeString           = 7
+	TypeRecord           = 8
+	TypeConstructor      = 9
+	TypeFloat            = 10
+	TypeBool             = 11
+	TypeArray            = 12
+	TypeAny              = 13
+	TypeFunc6            = 14
+	TypeFunc7            = 15
+	TypeFunc8            = 16
+	TypeFunc9            = 17
+	TypeFunc10           = 18
+	TypeRecord0          = 19
+	TypeRecord1          = 20
+	TypeRecord2          = 21
+	TypeRecord3          = 22
+	TypeRecord4          = 23
+	TypeRecord5          = 24
+	TypeRecordData       = 25
+	TypeFunc11           = 26
+	TypeFunctionData     = 27
+	TypeIntArray         = 28
+	TypeInt32Array       = 29
+	TypeStringArray      = 30
+	TypeCountedIntIter   = 31
+	TypeIntAddFunc       = 32
+	TypeFloatArray       = 33
+	TypeSTArray          = 34
+	TypeObject           = 35
+	TypeOrdMap           = 36
+	TypeLazy             = 37
+	TypeLazyInt          = 38
+	TypeLazyFloat        = 39
+	TypeLazyBool         = 40
+	TypeLazyString       = 41
+	TypeObjectTable      = 42
+	TypeLazyStep         = 43
+	TypeRecord2Int32     = 44
+	TypeIntFnChain       = 45
 	TypeTypedArray       = 46
 	TypeFuncCapInt       = 47
 	TypeOrdMapTinyStrInt = 48
@@ -260,18 +108,6 @@ type Value struct {
 	Type      int
 	IntVal    int64
 	UnsafePtr unsafe.Pointer
-}
-
-// IncRef increments the Rc field if the value is a pointer ADT.
-// It assumes that all pointer ADTs have `Rc uint32` as their very first field.
-func IncRef(v Value) Value {
-	if v.Type == TypeConstructor {
-		ptr := (*struct{ Rc uint32 })(v.UnsafePtr)
-		if ptr != nil {
-			ptr.Rc++
-		}
-	}
-	return v
 }
 
 func (v Value) FloatVal() float64 {

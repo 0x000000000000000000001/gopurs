@@ -371,12 +371,17 @@ func (d *ordIntTypedBitDense[V]) memberInt(k int64) bool {
 	return false
 }
 
-func (d *ordIntTypedBitDense[V]) lookupStr(string) (Value, bool)           { return Value{}, false }
-func (d *ordIntTypedBitDense[V]) memberStr(string) bool                    { return false }
-func (d *ordIntTypedBitDense[V]) delStr(string) bool                       { return false }
+func (d *ordIntTypedBitDense[V]) lookupStr(string) (Value, bool) { return Value{}, false }
+
+func (d *ordIntTypedBitDense[V]) memberStr(string) bool { return false }
+
+func (d *ordIntTypedBitDense[V]) delStr(string) bool { return false }
+
 func (d *ordIntTypedBitDense[V]) lookupTupleII(int64, int64) (Value, bool) { return Value{}, false }
-func (d *ordIntTypedBitDense[V]) memberTupleII(int64, int64) bool          { return false }
-func (d *ordIntTypedBitDense[V]) delTupleII(int64, int64) bool             { return false }
+
+func (d *ordIntTypedBitDense[V]) memberTupleII(int64, int64) bool { return false }
+
+func (d *ordIntTypedBitDense[V]) delTupleII(int64, int64) bool { return false }
 
 func (d *ordIntTypedBitDense[V]) toBoxedFlat() *ordIntFlat {
 	keys := make([]int64, 0, d.size)

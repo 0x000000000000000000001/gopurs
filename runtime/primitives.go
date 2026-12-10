@@ -13,7 +13,9 @@ func Int(v int64) Value {
 // quotient bottom / -1. Coerce at the same operations as the JS Prelude,
 // rather than narrowing every stored value.
 func IntNegate(a int64) int64 { return int64(-int32(a)) }
+
 func IntAdd(a, b int64) int64 { return int64(int32(a + b)) }
+
 func IntSub(a, b int64) int64 { return int64(int32(a - b)) }
 
 func IntMul(a, b int64) int64 {
@@ -68,13 +70,19 @@ func IntMulSlow(a, b int64) int64 {
 	return int64(int32(mag))
 }
 
-func IntBitNot(a int64) int64    { return int64(^int32(a)) }
+func IntBitNot(a int64) int64 { return int64(^int32(a)) }
+
 func IntBitAnd(a, b int64) int64 { return int64(int32(a) & int32(b)) }
-func IntBitOr(a, b int64) int64  { return int64(int32(a) | int32(b)) }
+
+func IntBitOr(a, b int64) int64 { return int64(int32(a) | int32(b)) }
+
 func IntBitXor(a, b int64) int64 { return int64(int32(a) ^ int32(b)) }
-func IntShl(a, b int64) int64    { return int64(int32(a) << (uint32(b) & 31)) }
-func IntShr(a, b int64) int64    { return int64(int32(a) >> (uint32(b) & 31)) }
-func IntZshr(a, b int64) int64   { return int64(int32(uint32(a) >> (uint32(b) & 31))) }
+
+func IntShl(a, b int64) int64 { return int64(int32(a) << (uint32(b) & 31)) }
+
+func IntShr(a, b int64) int64 { return int64(int32(a) >> (uint32(b) & 31)) }
+
+func IntZshr(a, b int64) int64 { return int64(int32(uint32(a) >> (uint32(b) & 31))) }
 
 // PureScript uses Euclidean division: a non-negative remainder, and zero
 // for both division and modulo by zero. Go instead truncates toward zero.
@@ -123,8 +131,8 @@ func IntModPos32(a, b int32) int32 {
 }
 
 // IntModPos64 computes Euclidean a mod b for a positive int32 constant b
-// (0 < b <= 0x7fffffff). For non-negative inputs in [0, 4*b) — the common
-// modular accumulation range (acc + x, 2*acc + x, 3*acc + x) — two branchless
+// (0 < b <= 0x7fffffff). For non-negative inputs in [0, 4*b), the common
+// modular accumulation range (acc + x, 2*acc + x, 3*acc + x), two branchless
 // CSEL subtractions avoid division latency and branch mispredictions.
 func IntModPos64(a, b int64) int64 {
 	if uint64(a) < uint64(b)<<2 {
@@ -229,32 +237,41 @@ func Bool(v bool) Value {
 func FloatAdd(a, b Value) Value {
 	return Float(math.Float64frombits(uint64(a.IntVal)) + math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatSub(a, b Value) Value {
 	return Float(math.Float64frombits(uint64(a.IntVal)) - math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatMul(a, b Value) Value {
 	return Float(math.Float64frombits(uint64(a.IntVal)) * math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatDiv(a, b Value) Value {
 	return Float(math.Float64frombits(uint64(a.IntVal)) / math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatNeg(a Value) Value { return Float(-math.Float64frombits(uint64(a.IntVal))) }
 
 func FloatEq(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) == math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatNeq(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) != math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatLt(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) < math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatLte(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) <= math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatGt(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) > math.Float64frombits(uint64(b.IntVal)))
 }
+
 func FloatGte(a, b Value) Value {
 	return Bool(math.Float64frombits(uint64(a.IntVal)) >= math.Float64frombits(uint64(b.IntVal)))
 }

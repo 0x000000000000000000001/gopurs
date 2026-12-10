@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestWaveLOrdMapFromStrArraySetCompactSidx(t *testing.T) {
+func TestOrdMapFromStrArraySetCompactSidx(t *testing.T) {
 	keys := []string{"", "a", "hot", "dot", "dog", "lot", "log", "cog", "hot", "1234567"}
 	m := OrdMapFromStrArraySet(keys)
 	om := (*OrdMap)(m.UnsafePtr)
@@ -87,7 +87,7 @@ func TestWaveLOrdMapFromStrArraySetCompactSidx(t *testing.T) {
 	}
 }
 
-func TestWaveLOrdTupleISOAPackedSlotsAndSort(t *testing.T) {
+func TestOrdTupleISOAPackedSlotsAndSort(t *testing.T) {
 	boxKey := func(k0 int64, k1 string) Value {
 		return RecordDict2("k0", "k1", Int(k0), Str(k1))
 	}
@@ -148,7 +148,7 @@ func TestWaveLOrdTupleISOAPackedSlotsAndSort(t *testing.T) {
 	}
 }
 
-func TestWaveLOrdTupleIITypedGrowthAndSlotPtr(t *testing.T) {
+func TestOrdTupleIITypedGrowthAndSlotPtr(t *testing.T) {
 	type cell struct {
 		a int64
 		b int64
@@ -199,7 +199,7 @@ func TestWaveLOrdTupleIITypedGrowthAndSlotPtr(t *testing.T) {
 	wg.Wait()
 }
 
-func TestWaveLAppendGrowSmallStructCap4(t *testing.T) {
+func TestAppendGrowSmallStructCap4(t *testing.T) {
 	type order32 struct {
 		id, price, qty, side int64
 	}

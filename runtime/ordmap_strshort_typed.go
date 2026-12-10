@@ -215,7 +215,9 @@ func (m *ordStrShortTyped[V]) toBoxedStrOA() *ordStrOAMap {
 }
 
 func (m *ordStrShortTyped[V]) lookupInt(k int64) (Value, bool) { return Value{}, false }
-func (m *ordStrShortTyped[V]) memberInt(k int64) bool          { return false }
+
+func (m *ordStrShortTyped[V]) memberInt(k int64) bool { return false }
+
 func (m *ordStrShortTyped[V]) delInt(om *OrdMap, k int64) bool { return false }
 
 func (m *ordStrShortTyped[V]) lookupStr(k string) (Value, bool) {
@@ -230,8 +232,10 @@ func (m *ordStrShortTyped[V]) memberStr(k string) bool {
 }
 
 func (m *ordStrShortTyped[V]) lookupTupleII(k0, k1 int64) (Value, bool) { return Value{}, false }
-func (m *ordStrShortTyped[V]) memberTupleII(k0, k1 int64) bool          { return false }
-func (m *ordStrShortTyped[V]) delTupleII(k0, k1 int64) bool             { return false }
+
+func (m *ordStrShortTyped[V]) memberTupleII(k0, k1 int64) bool { return false }
+
+func (m *ordStrShortTyped[V]) delTupleII(k0, k1 int64) bool { return false }
 
 func (m *ordStrShortTyped[V]) materializeInto(om *OrdMap) {
 	om.strOA = m.toBoxedStrOA()

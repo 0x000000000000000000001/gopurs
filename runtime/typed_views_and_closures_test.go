@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestWave6BorrowTypedSliceFastAndFallback(t *testing.T) {
+func TestBorrowTypedSliceFastAndFallback(t *testing.T) {
 	type order struct {
 		ID    int64
 		Price int64
@@ -50,7 +50,7 @@ func TestWave6BorrowTypedSliceFastAndFallback(t *testing.T) {
 	}
 }
 
-func TestWave6TypedOAIntStrTupleMapsAndConcurrency(t *testing.T) {
+func TestTypedOAIntStrTupleMapsAndConcurrency(t *testing.T) {
 	type item struct {
 		Qty   int64
 		Price int64
@@ -194,7 +194,7 @@ func TestWave6TypedOAIntStrTupleMapsAndConcurrency(t *testing.T) {
 	}
 }
 
-func TestWave6StringHelpersAndMemberKey(t *testing.T) {
+func TestStringHelpersAndMemberKey(t *testing.T) {
 	// 1. AppendGrow (small elem gets cap 4, large struct keeps standard append growth)
 	var s []string
 	s = AppendGrow(s, "a")
@@ -298,7 +298,7 @@ func testCap1Curried(c int64, a Value) Value {
 	return FuncCapInt2(testCap2Packed, testCap2Combine, c, a.IntVal)
 }
 
-func TestWave6FuncCapIntZeroAllocAndSemantics(t *testing.T) {
+func TestFuncCapIntZeroAllocAndSemantics(t *testing.T) {
 	// 1. Single int64 capture including extremes and negative values.
 	for _, c := range []int64{0, 1, -1, math.MinInt32, math.MaxInt32, math.MinInt64, math.MaxInt64, 1 << 50, -(1 << 50)} {
 		fn := FuncCapInt(testCap1Add, c)
@@ -404,7 +404,7 @@ func TestWave6FuncCapIntZeroAllocAndSemantics(t *testing.T) {
 	}
 }
 
-func TestWave6TypedOrdMapItemsAndOwnedSlots(t *testing.T) {
+func TestTypedOrdMapItemsAndOwnedSlots(t *testing.T) {
 	type item struct {
 		cat   int64
 		price int64

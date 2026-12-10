@@ -49,6 +49,7 @@ func Constructor5(tag string, v0, v1, v2, v3, v4 Value) Value {
 }
 
 var EscapeSink any
+
 var escapeAlwaysFalse bool
 
 func forceEscape(f any) {
@@ -115,38 +116,47 @@ func Func2(f func(Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc2, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func3(f func(Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc3, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func4(f func(Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc4, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func5(f func(Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc5, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func6(f func(Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc6, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func7(f func(Value, Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc7, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func8(f func(Value, Value, Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc8, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func9(f func(Value, Value, Value, Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc9, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func10(f func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc10, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}
 }
+
 func Func11(f func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value) Value {
 	forceEscape(f)
 	return Value{Type: TypeFunc11, UnsafePtr: *(*unsafe.Pointer)(unsafe.Pointer(&f))}

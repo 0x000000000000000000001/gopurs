@@ -206,53 +206,6 @@ func Wrap5[A, B, C, D, E, R any](f func(A, B, C, D, E) R) Value {
 	})
 }
 
-func Apply6(f Value, arg1, arg2, arg3, arg4, arg5, arg6 Value) Value {
-	switch f.Type {
-	case TypeFunctionData:
-		return Apply6((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4, arg5, arg6)
-	case TypeFunc6:
-		return (*(*func(Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4, arg5, arg6)
-	case TypeFunc7:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func(func(a Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, a) })
-	case TypeFunc8:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func2(func(a, b Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, a, b) })
-	case TypeFunc9:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func3(func(a, b, c Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, a, b, c) })
-	case TypeFunc10:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func4(func(a, b, c, d Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, a, b, c, d) })
-	case TypeFunc11:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func5(func(a, b, c, d, e Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, a, b, c, d, e) })
-	}
-	return Apply(Apply5(f, arg1, arg2, arg3, arg4, arg5), arg6)
-}
-
-func Apply7(f Value, arg1, arg2, arg3, arg4, arg5, arg6, arg7 Value) Value {
-	switch f.Type {
-	case TypeFunctionData:
-		return Apply7((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4, arg5, arg6, arg7)
-	case TypeFunc7:
-		return (*(*func(Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4, arg5, arg6, arg7)
-	case TypeFunc8:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func(func(a Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, a) })
-	case TypeFunc9:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func2(func(a, b Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, a, b) })
-	case TypeFunc10:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func3(func(a, b, c Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, a, b, c) })
-	case TypeFunc11:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func4(func(a, b, c, d Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, a, b, c, d) })
-	}
-	return Apply(Apply6(f, arg1, arg2, arg3, arg4, arg5, arg6), arg7)
-}
-
 func AnyToValue(val any) Value {
 	// The old ST FFI reads the reference envelope through this bridge too.
 	// Return a Value copy so subsequent writes cannot change read snapshots.
@@ -277,54 +230,6 @@ func ValueToAny(val Value) any {
 		return val.IntVal != 0
 	}
 	return val
-}
-
-func Apply8(f Value, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8 Value) Value {
-	switch f.Type {
-	case TypeFunctionData:
-		return Apply8((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
-	case TypeFunc8:
-		return (*(*func(Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
-	case TypeFunc9:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func(func(a Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, a) })
-	case TypeFunc10:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func2(func(a, b Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, a, b) })
-	case TypeFunc11:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func3(func(a, b, c Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, a, b, c) })
-	}
-	return Apply(Apply7(f, arg1, arg2, arg3, arg4, arg5, arg6, arg7), arg8)
-}
-
-func Apply9(f Value, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 Value) Value {
-	switch f.Type {
-	case TypeFunctionData:
-		return Apply9((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9)
-	case TypeFunc9:
-		return (*(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9)
-	case TypeFunc10:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func(func(a Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, a) })
-	case TypeFunc11:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func2(func(a, b Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, a, b) })
-	}
-	return Apply(Apply8(f, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8), arg9)
-}
-
-func Apply10(f Value, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10 Value) Value {
-	switch f.Type {
-	case TypeFunctionData:
-		return Apply10((*functionData)(f.UnsafePtr).function, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10)
-	case TypeFunc10:
-		return (*(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr)))(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10)
-	case TypeFunc11:
-		fn := *(*func(Value, Value, Value, Value, Value, Value, Value, Value, Value, Value, Value) Value)(unsafe.Pointer(&f.UnsafePtr))
-		return Func(func(a Value) Value { return fn(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, a) })
-	}
-	return Apply(Apply9(f, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9), arg10)
 }
 
 func ExtractVariant(variant interface{}) (string, interface{}, bool) {
@@ -403,81 +308,6 @@ func ExtractVariant(variant interface{}) (string, interface{}, bool) {
 		}
 	}
 	return "", nil, false
-}
-
-func ReboxStruct[Src any, Dest any](srcVal *Src) *Dest {
-	if srcVal == nil {
-		return nil
-	}
-
-	src := reflect.ValueOf(srcVal).Elem()
-	destPtr := reflect.New(reflect.TypeOf(*new(Dest)))
-	dest := destPtr.Elem()
-
-	for i := 0; i < src.NumField(); i++ {
-		srcField := src.Field(i)
-		destField := dest.Field(i)
-		destField.Set(copyReflectField(srcField, destField.Type()))
-	}
-
-	return destPtr.Interface().(*Dest)
-}
-
-func copyReflectField(src reflect.Value, destType reflect.Type) reflect.Value {
-	if src.Type() == destType {
-		return src
-	}
-
-	valueType := reflect.TypeOf(Value{})
-
-	if src.Type() == valueType {
-		val := src.Interface().(Value)
-
-		switch destType.Kind() {
-		case reflect.Int64:
-			if val.Type == TypeFloat {
-				return reflect.ValueOf(int64(math.Float64frombits(uint64(val.IntVal))))
-			}
-			return reflect.ValueOf(val.IntVal)
-		case reflect.Int:
-			if val.Type == TypeFloat {
-				return reflect.ValueOf(int(math.Float64frombits(uint64(val.IntVal))))
-			}
-			return reflect.ValueOf(int(val.IntVal))
-		case reflect.String:
-			if val.UnsafePtr != nil {
-				return reflect.ValueOf(StrValue(val))
-			}
-			return reflect.ValueOf("")
-		case reflect.Bool:
-			return reflect.ValueOf(val.IntVal != 0)
-		case reflect.Float64:
-			return reflect.ValueOf(math.Float64frombits(uint64(val.IntVal)))
-		}
-	}
-
-	if destType == valueType {
-		return reflect.ValueOf(AnyToValue(src.Interface()))
-	}
-
-	if src.Kind() == reflect.Ptr && destType.Kind() == reflect.Ptr {
-		if src.IsNil() {
-			return reflect.Zero(destType)
-		}
-		srcElem := src.Elem()
-		destElemPtr := reflect.New(destType.Elem())
-		destElem := destElemPtr.Elem()
-
-		for i := 0; i < srcElem.NumField(); i++ {
-			destElem.Field(i).Set(copyReflectField(srcElem.Field(i), destElem.Field(i).Type()))
-		}
-		return destElemPtr
-	}
-
-	if src.Type().ConvertibleTo(destType) {
-		return src.Convert(destType)
-	}
-	return reflect.Zero(destType)
 }
 
 // Undefined has no Go scalar equivalent. This opaque native marker keeps it
@@ -727,4 +557,117 @@ func (graph *foreignDataGraph) convert(input any) any {
 		}
 	}
 	return node.result
+}
+
+func Any(v any) Value {
+	switch val := v.(type) {
+	case Value:
+		return val
+	case foreignUndefined:
+		return Value{}
+	}
+	ptr := new(any)
+	*ptr = v
+	return Value{Type: TypeAny, UnsafePtr: unsafe.Pointer(ptr)}
+}
+
+func Unbox[T any](v any) T {
+	if res, ok := v.(T); ok {
+		return res
+	}
+
+	val, isValue := v.(Value)
+	if !isValue {
+		var t any = *new(T)
+		// If T is any, we can just return v
+		switch t.(type) {
+		case any:
+			return any(v).(T)
+		}
+		panic("Cannot unbox non-Value into T")
+	}
+
+	var t any = *new(T)
+	switch t.(type) {
+	case int32:
+		if val.Type == TypeAny && val.UnsafePtr != nil {
+			if value, ok := (*(*any)(val.UnsafePtr)).(int32); ok {
+				return any(value).(T)
+			}
+		}
+		return any(int32(Unbox[int64](val))).(T)
+	case int64:
+		if val.Type == TypeFloat {
+			return any(int64(math.Float64frombits(uint64(val.IntVal)))).(T)
+		}
+		if val.Type == TypeAny {
+			if ptr := val.UnsafePtr; ptr != nil {
+				v := *(*any)(ptr)
+				if f, ok := v.(float64); ok {
+					return any(int64(f)).(T)
+				}
+				if i, ok := v.(int); ok {
+					return any(int64(i)).(T)
+				}
+				if i, ok := v.(int64); ok {
+					return any(i).(T)
+				}
+			}
+			return any(int64(0)).(T)
+		}
+		return any(val.IntVal).(T)
+	case int:
+		if val.Type == TypeFloat {
+			return any(int(math.Float64frombits(uint64(val.IntVal)))).(T)
+		}
+		if val.Type == TypeAny {
+			if ptr := val.UnsafePtr; ptr != nil {
+				v := *(*any)(ptr)
+				if f, ok := v.(float64); ok {
+					return any(int(f)).(T)
+				}
+				if i, ok := v.(int); ok {
+					return any(i).(T)
+				}
+				if i, ok := v.(int64); ok {
+					return any(int(i)).(T)
+				}
+			}
+			return any(0).(T)
+		}
+		return any(int(val.IntVal)).(T)
+	case string:
+		return any(StrValue(val)).(T)
+	case float64:
+		if val.Type == TypeInt {
+			return any(float64(val.IntVal)).(T)
+		}
+		if val.Type == TypeAny {
+			if ptr := val.UnsafePtr; ptr != nil {
+				v := *(*any)(ptr)
+				if f, ok := v.(float64); ok {
+					return any(f).(T)
+				}
+				if i, ok := v.(int); ok {
+					return any(float64(i)).(T)
+				}
+				if i, ok := v.(int64); ok {
+					return any(float64(i)).(T)
+				}
+			}
+			return any(float64(0)).(T)
+		}
+		return any(math.Float64frombits(uint64(val.IntVal))).(T)
+	case bool:
+		return any(val.IntVal == 1).(T)
+	case Value:
+		return any(val).(T)
+	case map[string]any, []Value, []int64, []float64, []string, []any, func(any) any:
+		return unboxCompositeSlow(val, t).(T)
+	default:
+		if val.Type == TypeAny {
+			return (*(*any)(val.UnsafePtr)).(T)
+		}
+		return *(*T)(val.UnsafePtr)
+	}
 }

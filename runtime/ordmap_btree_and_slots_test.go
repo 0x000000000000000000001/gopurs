@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestWave7OrdIntTypedBTreePromotionOracleAndRace(t *testing.T) {
+func TestOrdIntTypedBTreePromotionOracleAndRace(t *testing.T) {
 	type pair struct{ a, b int64 }
 	boxP := func(p pair) Value { return Int(p.a*1000000 + p.b) }
 	unboxP := func(v Value) pair { return pair{v.IntVal / 1000000, v.IntVal % 1000000} }
@@ -178,7 +178,7 @@ func TestWave7OrdIntTypedBTreePromotionOracleAndRace(t *testing.T) {
 	wg.Wait()
 }
 
-func TestWave7OrdMapLookupSlotStrAndInsertIfAbsent(t *testing.T) {
+func TestOrdMapLookupSlotStrAndInsertIfAbsent(t *testing.T) {
 	boxI := func(v int64) Value { return Int(v) }
 	unboxI := func(v Value) int64 { return v.IntVal }
 
@@ -259,7 +259,7 @@ func TestWave7OrdMapLookupSlotStrAndInsertIfAbsent(t *testing.T) {
 	}
 }
 
-func TestWave7OrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
+func TestOrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
 	boxI := func(v int64) Value { return Int(v) }
 	unboxI := func(v Value) int64 { return v.IntVal }
 
@@ -427,7 +427,7 @@ func TestWave7OrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
 	}
 }
 
-func TestWave7OrdIntTypedOAMinMaxCacheAndFreshOwnedAndStrSet(t *testing.T) {
+func TestOrdIntTypedOAMinMaxCacheAndFreshOwnedAndStrSet(t *testing.T) {
 	boxI := func(v int64) Value { return Int(v) }
 	unboxI := func(v Value) int64 { return v.IntVal }
 

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestWave5TypedArrayBoxingAndImmutability(t *testing.T) {
+func TestTypedArrayBoxingAndImmutability(t *testing.T) {
 	type pt struct {
 		X int64
 		Y float64
@@ -77,7 +77,7 @@ func TestWave5TypedArrayBoxingAndImmutability(t *testing.T) {
 	wg.Wait()
 }
 
-func TestWave5StringBuilderAndStackHelpers(t *testing.T) {
+func TestStringBuilderAndStackHelpers(t *testing.T) {
 	var sb StringBuilder
 	if sb.Len() != 0 || sb.String() != "" {
 		t.Fatalf("empty builder mismatch: len=%d str=%q", sb.Len(), sb.String())
@@ -122,7 +122,7 @@ func TestWave5StringBuilderAndStackHelpers(t *testing.T) {
 	}
 }
 
-func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
+func TestOrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 	m := OrdMapEnterOwned(OrdMapEmptyVal)
 	ref := make(map[int64]int64, 64)
 	for i := int64(0); i < 64; i++ {
@@ -243,7 +243,7 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 	}
 }
 
-func TestWave5OrdMapOwnedTupleIIOAAndLazyKeys(t *testing.T) {
+func TestOrdMapOwnedTupleIIOAAndLazyKeys(t *testing.T) {
 	boxCalls := 0
 	boxKey := func(a, b int64) Value {
 		boxCalls++
@@ -292,7 +292,7 @@ func TestWave5OrdMapOwnedTupleIIOAAndLazyKeys(t *testing.T) {
 	}
 }
 
-func TestWave5OrdMapMemberStrKeyZeroAlloc(t *testing.T) {
+func TestOrdMapMemberStrKeyZeroAlloc(t *testing.T) {
 	m := OrdMapEnterOwned(OrdMapEmptyVal)
 	longKey := "prefix_" + fmt.Sprintf("%070d", 42) + "_suffix"
 	m = OrdMapInsertStr("aabb", Int(1), m)
@@ -322,7 +322,7 @@ func TestWave5OrdMapMemberStrKeyZeroAlloc(t *testing.T) {
 	}
 }
 
-func TestWave5RecordUpdateShape1And2(t *testing.T) {
+func TestRecordUpdateShape1And2(t *testing.T) {
 	for _, n := range []int{6, 7, 8, 10} {
 		keys := make([]string, n)
 		vals := make([]Value, n)
@@ -357,7 +357,7 @@ func TestWave5RecordUpdateShape1And2(t *testing.T) {
 	}
 }
 
-func TestWave5STArrayThawReplicateAndVals(t *testing.T) {
+func TestSTArrayThawReplicateAndVals(t *testing.T) {
 	// ThawInts / ThawFloats / ThawBools must not alias input slices
 	ints := []int64{10, 20, 30}
 	stI := STArrayThawInts(ints)

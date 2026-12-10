@@ -7,7 +7,7 @@ import (
 	"unsafe"
 )
 
-func TestWaveMInt64ArrayZeroCopy(t *testing.T) {
+func TestInt64ArrayZeroCopy(t *testing.T) {
 	empty := Int64Array(nil)
 	if empty.Type != TypeIntArray || empty.IntVal != 0 {
 		t.Fatalf("empty Int64Array expected TypeIntArray len 0, got Type=%d len=%d", empty.Type, empty.IntVal)
@@ -26,7 +26,7 @@ func TestWaveMInt64ArrayZeroCopy(t *testing.T) {
 	}
 }
 
-func TestWaveMLookupPackedAndInsertPackedBCEFree(t *testing.T) {
+func TestLookupPackedAndInsertPackedBCEFree(t *testing.T) {
 	// Empty view must safely return miss.
 	var emptyView OrdStrShortView
 	if _, ok := emptyView.LookupPacked(packStr7("a")); ok {
@@ -88,7 +88,7 @@ func TestWaveMLookupPackedAndInsertPackedBCEFree(t *testing.T) {
 	}
 }
 
-func TestWaveMValueStackPoolGrowAndClear(t *testing.T) {
+func TestValueStackPoolGrowAndClear(t *testing.T) {
 	runOne := func(depth int) error {
 		var inlineBuf [64]Value
 		stk := inlineBuf[:0]
@@ -138,7 +138,7 @@ func TestWaveMValueStackPoolGrowAndClear(t *testing.T) {
 	wg.Wait()
 }
 
-func TestWaveMAppendGrowFastAndSlow(t *testing.T) {
+func TestAppendGrowFastAndSlow(t *testing.T) {
 	buf := make([]string, 0, 8)
 	ptr0 := unsafe.SliceData(buf)
 	for i := 0; i < 8; i++ {
