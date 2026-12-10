@@ -536,7 +536,7 @@ applyLocalStringBuilderFusion ctx plan body = case plan of
           let
             prefixStmts = Array.concatMap (emitWriteExpr ctx Map.empty) prefix
             suffixStmts = Array.concatMap (emitWriteExpr ctx Map.empty) suffix
-            rewrittenInit = insertPrefixBeforeSb sbVar prefixStmts (rewriteWrappedSbStmts sbVar init)
+            rewrittenInit = rewriteWrappedSbStmts sbVar (insertPrefixBeforeSb sbVar prefixStmts init)
           in
             GoBlock (rewrittenInit <> [ GoMutate "_" (GoVar resVar) ] <> suffixStmts <> [ rawGo "return" ])
         Nothing -> body

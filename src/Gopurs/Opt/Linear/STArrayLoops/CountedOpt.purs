@@ -428,6 +428,35 @@ collectImmutableLocals info stmts =
       _ -> st
     res = foldl step { seen: Set.empty, poisoned: Set.empty, exprs: Map.empty } stmts
   in foldl (\m v -> Map.delete v m) res.exprs (Set.toUnfoldable res.poisoned :: Array String)
+matchFlatSafeNativeIndexPair :: GoExpr -> GoExpr -> Maybe { resVar :: String, site :: SafeIndexSite }
+matchFlatSafeNativeIndexPair s1 s2 = case s1, s2 of
+  GoAssign resVar (GoStructValue "Data.Maybe.Maybe" [ slotTy1, TypeBool ] [ zeroExpr, GoRaw { text: "false" } ]),
+  GoIfElse
+    (GoBinOp "<"
+      (GoCall (GoVar "uint64") [ GoVar idxArg ])
+      (GoCall (GoVar "uint64") [ GoCall (GoVar "len") [ GoVar arrArg ] ]))
+    [ GoMutate resVar1
+        (GoStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
+          [ GoIndex (GoVar arrArg1) (GoVar idxArg1), GoRaw { text: "true" } ])
+    ]
+    []
+    | resVar1 == resVar
+    , arrArg1 == arrArg
+    , idxArg1 == idxArg
+    , slotTy == slotTy1 ->
+        Just
+          { resVar
+          , site:
+              { arrArg
+              , idxArg
+              , arrSrc: arrArg
+              , slotTy
+              , zeroExpr
+              , maybeTy: TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
+              }
+          }
+  _, _ -> Nothing
+
 matchSafeNativeIndex :: GoExpr -> Maybe SafeIndexSite
 matchSafeNativeIndex = case _ of
   GoCall
@@ -564,8 +593,29 @@ collectAffineAndInvSites
      , stridedSites :: Array StridedSite
      }
 collectAffineAndInvSites civ resolveRoot isInv hoistedKinds hoistedVars localExprs =
-  foldl go { affineGroups: Map.empty, invIndexes: [], stridedSites: [] }
+  goList { affineGroups: Map.empty, invIndexes: [], stridedSites: [] }
   where
+  recordSafeSite acc site =
+    let arrRoot = resolveRoot site.arrArg
+        isI64 = site.slotTy == TypeInt64
+    in if not (isInv arrRoot) then acc
+       else case analyzeAffineIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
+         Just aff -> addAffine arrRoot aff.base aff.offset isI64 acc
+         Nothing -> case analyzeInvariantIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
+           Just invIdx -> addInvIndex arrRoot invIdx site acc
+           Nothing -> acc
+
+  goList acc0 stmts = loop 0 acc0
+    where
+    n = Array.length stmts
+    loop idx acc
+      | idx >= n = acc
+      | otherwise = case Array.index stmts idx, Array.index stmts (idx + 1) of
+          Just s1, Just s2 | Just { site } <- matchFlatSafeNativeIndexPair s1 s2 ->
+            loop (idx + 2) (recordSafeSite acc site)
+          Just s1, _ ->
+            loop (idx + 1) (go acc s1)
+          Nothing, _ -> acc
   addAffine sliceVar base offset isI64 acc =
     let
       k = Tuple sliceVar base
@@ -595,20 +645,12 @@ collectAffineAndInvSites civ resolveRoot isInv hoistedKinds hoistedVars localExp
                 Just st -> addStrided (st { sliceVar = hVar }) acc
                 Nothing -> acc
           _ -> acc
-      in foldl go (foldl go acc1 yes) no
-    GoIfElse _ yes no -> foldl go (foldl go acc yes) no
+      in goList (goList acc1 yes) no
+    GoIfElse _ yes no -> goList (goList acc yes) no
     GoAssign _ rhs -> case matchSafeNativeIndex rhs of
-      Just site ->
-        let arrRoot = resolveRoot site.arrArg
-            isI64 = site.slotTy == TypeInt64
-        in if not (isInv arrRoot) then acc
-           else case analyzeAffineIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
-             Just aff -> addAffine arrRoot aff.base aff.offset isI64 acc
-             Nothing -> case analyzeInvariantIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
-               Just invIdx -> addInvIndex arrRoot invIdx site acc
-               Nothing -> acc
+      Just site -> recordSafeSite acc site
       Nothing -> acc
-    GoBlock ss -> foldl go acc ss
+    GoBlock ss -> goList acc ss
     -- Do not descend into nested loops or closures
     GoFor _ _ -> acc
     GoForRange _ _ -> acc
@@ -775,12 +817,48 @@ rewriteCountedBody
   -> { stmts :: Array GoExpr, knownJust :: Set String }
 rewriteCountedBody civ resolveRoot isInv hoistedVars localExprs planMap stridedMap invIdxPairs ivStartVar = goArray
   where
-  goArray ss = foldl
-    (\acc s ->
-      let r = goStmt s
-      in { stmts: Array.snoc acc.stmts r.stmt, knownJust: Set.union acc.knownJust r.knownJust })
-    { stmts: [], knownJust: Set.empty }
-    ss
+  goArray ss = loop 0 { stmts: [], knownJust: Set.empty }
+    where
+    n = Array.length ss
+    loop idx acc
+      | idx >= n = acc
+      | otherwise = case Array.index ss idx, Array.index ss (idx + 1) of
+          Just s1, Just s2 | Just { resVar, site } <- matchFlatSafeNativeIndexPair s1 s2 ->
+            case rewriteSafeSite resVar site of
+              Just r ->
+                loop (idx + 2) { stmts: Array.snoc acc.stmts r.stmt, knownJust: Set.union acc.knownJust r.knownJust }
+              Nothing ->
+                loop (idx + 2) { stmts: acc.stmts <> [ s1, s2 ], knownJust: acc.knownJust }
+          Just s1, _ ->
+            let
+              r = goStmt s1
+              aliasJust = case r.stmt of
+                GoAssign v (GoVar src) | Set.member src acc.knownJust -> Set.singleton v
+                _ -> Set.empty
+            in
+              loop (idx + 1)
+                { stmts: Array.snoc acc.stmts r.stmt
+                , knownJust: Set.union acc.knownJust (Set.union r.knownJust aliasJust)
+                }
+          Nothing, _ -> acc
+
+  rewriteSafeSite resVar site =
+    let arrRoot = resolveRoot site.arrArg
+    in if not (isInv arrRoot) then Nothing
+       else case analyzeAffineIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
+         Just aff ->
+           case Map.lookup (Tuple arrRoot aff.base) planMap of
+             Just plan ->
+               let
+                 elemExpr = GoIndex (GoVar plan.subVar) (subIdxAst civ ivStartVar plan aff.offset)
+                 justVal = GoStructValue "Data.Maybe.Maybe" [ site.slotTy, TypeBool ] [ elemExpr, rawGo "true" ]
+               in Just { stmt: GoAssign resVar justVal, knownJust: Set.singleton resVar }
+             Nothing -> Nothing
+         Nothing -> case analyzeInvariantIdx civ resolveRoot isInv localExprs (GoVar site.idxArg) of
+           Just invIdx -> case Array.find (\p -> fst p == Tuple arrRoot invIdx) invIdxPairs of
+             Just (Tuple _ invVar) -> Just { stmt: GoAssign resVar (GoVar invVar), knownJust: Set.singleton resVar }
+             Nothing -> Nothing
+           Nothing -> Nothing
 
   replaceHoistedAccess oldStr newStr = rep
     where

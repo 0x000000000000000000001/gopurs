@@ -230,17 +230,16 @@ areComplementaryConds c1 c2 = case c1, c2 of
           Just a, Just b -> a.var == b.var && a.eq /= b.eq
           _, _ -> false
 
--- PureScript ADTs are immutable: when a branch tests `OpIsTag C v` and returns
--- `C (v.0) (v.1) ... (v.k-1)`, returning `v` directly is 100% equivalent with zero allocation.
+-- PureScript ADTs are immutable: inside a branch guarded by `OpIsTag C v`, any
+-- reconstruction `C (v.0) (v.1) ... (v.k-1)` (at top-level or nested inside a
+-- larger expression such as `mkSeq (deriv c r) (Star r)`) is observationally
+-- identical to `v` and reuses it with zero allocation.
 reuseIdentityCtor :: TcoExpr -> TcoExpr -> Maybe TcoExpr
 reuseIdentityCtor condExpr bodyExpr = case unwrapTcoExpr condExpr of
   PrimOp (Op1 (OpIsTag ctorQual) scrut) -> case unwrapTcoExpr scrut of
-    Local _ scrutLvl -> case unwrapTcoExpr bodyExpr of
-      CtorSaturated bodyCtor _ _ _ props
-        | bodyCtor == ctorQual && not (Array.null props)
-        && Array.all (\(Tuple idx (Tuple _ fieldExpr)) -> isSameCtorField ctorQual scrutLvl idx fieldExpr) (Array.mapWithIndex Tuple props) ->
-            Just scrut
-      _ -> Nothing
+    Local _ scrutLvl ->
+      let rewritten = rewriteBody ctorQual scrut scrutLvl bodyExpr
+      in Just rewritten
     _ -> Nothing
   _ -> Nothing
   where
@@ -250,6 +249,36 @@ reuseIdentityCtor condExpr bodyExpr = case unwrapTcoExpr condExpr of
           Local _ baseLvl -> baseLvl == scrutLvl
           _ -> false
     _ -> false
+
+  isIdentityCtor ctorQual scrutLvl expr = case unwrapTcoExpr expr of
+    CtorSaturated bodyCtor _ _ _ props ->
+      bodyCtor == ctorQual
+        && not (Array.null props)
+        && Array.all (\(Tuple idx (Tuple _ fieldExpr)) -> isSameCtorField ctorQual scrutLvl idx fieldExpr) (Array.mapWithIndex Tuple props)
+    _ -> false
+
+  rewriteBody ctorQual scrut scrutLvl = go
+    where
+    go expr@(TcoExpr an syntax)
+      | isIdentityCtor ctorQual scrutLvl expr = scrut
+      | otherwise = case syntax of
+          Let ident lvl val body ->
+            TcoExpr an (Let ident lvl (go val) (if lvl == scrutLvl then body else go body))
+          EffectBind ident lvl val body ->
+            TcoExpr an (EffectBind ident lvl (go val) (if lvl == scrutLvl then body else go body))
+          Abs params body ->
+            if any (\p -> snd p == scrutLvl) params then expr
+            else TcoExpr an (Abs params (go body))
+          UncurriedAbs params body ->
+            if any (\p -> snd p == scrutLvl) params then expr
+            else TcoExpr an (UncurriedAbs params (go body))
+          UncurriedEffectAbs params body ->
+            if any (\p -> snd p == scrutLvl) params then expr
+            else TcoExpr an (UncurriedEffectAbs params (go body))
+          LetRec lvl bindings body ->
+            if lvl == scrutLvl then expr
+            else TcoExpr an (LetRec lvl (map (\(Tuple ident val) -> Tuple ident (go val)) bindings) (go body))
+          _ -> TcoExpr an (map go syntax)
 
 -- Detect contiguous runs of 3+ pure ADT tag checks on the same scrutinee (with
 -- distinct tag hashes) — including direct `v`, nested temp-bound `__t_tag_k`

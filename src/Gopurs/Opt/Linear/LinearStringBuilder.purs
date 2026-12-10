@@ -873,7 +873,18 @@ findInlineForBlock stmts = do
   let
     prefix = Array.take forIdx stmts
     suffix = Array.drop (forIdx + 1) stmts
-    freshVars = Array.mapMaybe
+    isOwnDeclOrDiscard v s = case s of
+      GoMutate lhs (GoString "") -> extractVarDeclLhs lhs == Just v
+      GoMutate "_" (GoVar u) -> u == v
+      GoRaw r -> case String.stripPrefix (Pattern "_ = ") (String.trim r.text) of
+        Just u -> String.trim u == v
+        Nothing -> false
+      _ -> false
+    usedOutsideLoop v =
+      let vSet = Set.singleton v
+      in Array.any (\s -> not (isOwnDeclOrDiscard v s) && exprMentionsAny vSet s) prefix
+        || Array.any (exprMentionsAny vSet) suffix
+    freshVars = Array.filter (not <<< usedOutsideLoop) $ Array.mapMaybe
       (\s -> case s of
         GoMutate lhs (GoString "") ->
           case String.stripPrefix (Pattern "var ") lhs of

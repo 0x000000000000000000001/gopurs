@@ -31,7 +31,7 @@ loop label params result statements =
   let
     originalLoop = hoistInvariantArrays label params [] result (iterationBindings params <> statements)
   in
-    if not (supportedResult result) then originalLoop
+    if not (supportedResult result) || hasLinearStringAccum params statements then originalLoop
     else
       let
         expanded = expandRecordSlots label params statements
@@ -74,6 +74,27 @@ supportedResult = case _ of
   TypeFloat64 -> true
   TypeString -> true
   _ -> false
+
+-- Leave loops with linear string-concatenation accumulators in single-loop form
+-- so LinearStringBuilder, zero-copy spans, and StringWriterSpec can promote them
+-- instead of duplicating them behind an Int32Loops closure.
+hasLinearStringAccum :: Parameters -> Array GoExpr -> Boolean
+hasLinearStringAccum params stmts =
+  let
+    strSlots = Set.fromFoldable $ Array.mapMaybe
+      (\(Tuple name ty) -> if ty == TypeString then Just (slot name) else Nothing)
+      params
+    hasConcat = case _ of
+      GoCall (GoSelector (GoVar "gopurs_runtime") m) _ ->
+        m == "ConcatString" || m == "ConcatString3" || m == "ConcatString4"
+      _ -> false
+    check = case _ of
+      GoMutate k rhs | Set.member k strSlots -> hasConcat rhs
+      GoBlock ss -> any check ss
+      GoIfElse _ y n -> any check y || any check n
+      _ -> false
+  in
+    not (Set.isEmpty strSlots) && any check stmts
 
 slot :: String -> String
 slot name = name <> "_loop"
@@ -241,6 +262,8 @@ collectLocalTemps reserved stmts =
       GoPrefixOp _ v -> walkExpr v state
       GoTypeAssertion v _ -> walkExpr v state
       GoIndex obj idx -> walkExpr idx (walkExpr obj state)
+      GoStructAccess obj _ -> walkExpr obj state
+      GoStructValue _ _ args -> foldl (flip walkExpr) state args
       GoRecordFieldAccess obj _ -> walkExpr obj state
       GoRecordDict _ props -> foldl (\s (Tuple _ v) -> walkExpr v s) state props
       GoRecordUpdateNative _ obj updates ->
@@ -510,6 +533,8 @@ inspectParam label name statements = map Array.concat (traverse go statements)
     GoContinue target -> if target == label then Just [] else Nothing
     GoCall fn args -> many (Array.cons fn args)
     GoSelector obj _ -> go obj
+    GoStructAccess obj _ -> go obj
+    GoStructValue _ _ args -> many args
     GoRecordFieldAccess obj _ -> go obj
     GoRecordDict _ props | not (Array.null props) -> many (map snd props)
     GoRecordUpdateNative _ obj updates -> many (Array.cons obj (map snd updates))
@@ -546,6 +571,8 @@ usesConstPosDivMod name = any walk
       _ -> case expr of
         GoCall fn args -> walk fn || any walk args
         GoSelector obj _ -> walk obj
+        GoStructAccess obj _ -> walk obj
+        GoStructValue _ _ args -> any walk args
         GoRecordFieldAccess obj _ -> walk obj
         GoRecordDict _ props -> any (walk <<< snd) props
         GoRecordUpdateNative _ obj updates -> walk obj || any (walk <<< snd) updates
@@ -822,6 +849,8 @@ rewrite names nonNeg normTemps = wide
           Just { left: inner } | known32 names normTemps inner -> cast "int64" (narrow expr)
           _ -> GoBinOp op (wide left) (wide right)
     GoSelector obj field -> GoSelector (wide obj) field
+    GoStructAccess obj field -> GoStructAccess (wide obj) field
+    GoStructValue adt tys args -> GoStructValue adt tys (map wide args)
     GoRecordFieldAccess obj field -> GoRecordFieldAccess (wide obj) field
     GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (wide v)) props)
     GoRecordUpdateNative ty obj updates ->

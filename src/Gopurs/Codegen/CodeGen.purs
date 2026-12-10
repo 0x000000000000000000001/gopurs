@@ -94,6 +94,7 @@ import Gopurs.Opt.Linear.InterpreterArena as InterpreterArena
 import Gopurs.Opt.Linear.LinearArraySnoc as LinearArraySnoc
 import Gopurs.Opt.Linear.LinearStringBuilder as LinearStringBuilder
 import Gopurs.Opt.Calls.ClosedAdtHoist as ClosedAdtHoist
+import Gopurs.Opt.Calls.AdtMicroOpts as AdtMicroOpts
 import Gopurs.Opt.Fusion.SliceProducerFusion as SliceProducerFusion
 import Gopurs.Opt.Linear.STArrayLoops as STArrayLoops
 import Gopurs.Ast.GoImports (collectImports)
@@ -263,24 +264,25 @@ translatePreparedWithFunctions sourceMetadata prepared =
         })
       (Map.toUnfoldable mod.foreign)
     allModuleDecls =
-      SimdLoops.optimizeDecls modNameStr
-        (STArrayLoops.optimizeDecls modNameStr
-          (StringWriterSpec.optimizeDecls modNameStr
-            (OwnedListLoops.versionAsciiLoops
-              (SliceProducerFusion.optimizeDecls modNameStr
-                (InterpreterArena.optimizeDecls modNameStr
-                  (LinearRecordState.optimizeDecls modNameStr
-                    (LinearOrdMapOwned.optimizeDecls modNameStr
-                      (LinearStringBuilder.optimizeDecls modNameStr
-                        (LinearArraySnoc.optimizeDecls modNameStr
-                          (MultiReturn.optimizeDecls modNameStr
-                            (CharCodeLoops.optimizeDecls modNameStr
-                              (ValueArrayLoops.optimizeDecls modNameStr
-                              (ClosureCoalesce.optimizeDecls modNameStr
-                                (SlabLoops.optimizeDecls modNameStr
-                                  (ClosedAdtHoist.optimizeDecls modNameStr
-                                    (ListProducerFusion.optimizeDecls modNameStr
-                                      (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))))))))))))))))))
+      AdtMicroOpts.optimizeDecls modNameStr
+        (SimdLoops.optimizeDecls modNameStr
+          (STArrayLoops.optimizeDecls modNameStr
+            (StringWriterSpec.optimizeDecls modNameStr
+              (OwnedListLoops.versionAsciiLoops
+                (SliceProducerFusion.optimizeDecls modNameStr
+                  (InterpreterArena.optimizeDecls modNameStr
+                    (LinearRecordState.optimizeDecls modNameStr
+                      (LinearOrdMapOwned.optimizeDecls modNameStr
+                        (LinearStringBuilder.optimizeDecls modNameStr
+                          (LinearArraySnoc.optimizeDecls modNameStr
+                            (MultiReturn.optimizeDecls modNameStr
+                              (CharCodeLoops.optimizeDecls modNameStr
+                                (ValueArrayLoops.optimizeDecls modNameStr
+                                (ClosureCoalesce.optimizeDecls modNameStr
+                                  (SlabLoops.optimizeDecls modNameStr
+                                    (ClosedAdtHoist.optimizeDecls modNameStr
+                                      (ListProducerFusion.optimizeDecls modNameStr
+                                        (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))))))))))
     declarationGroups = map (Int32Loops.collapseDecls <<< map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)

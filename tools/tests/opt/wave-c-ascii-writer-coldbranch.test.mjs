@@ -231,6 +231,13 @@ test("StringWriterSpec synthesizes Write_ companions for recursive concat/ShowIn
 
   assert.match(text, /func Write_TestMod_esc\(__wsb \*gopurs_runtime\.StringBuilder, s string\)/);
   assert.doesNotMatch(text, /var acc__sb gopurs_runtime\.StringBuilder/, "local StringBuilder must fuse into __wsb");
+  const escBody = text.slice(text.indexOf("func Write_TestMod_esc"), text.indexOf("func Call_TestMod_esc"));
+  const quoteWrites = escBody.match(/__wsb\.WriteByte\(byte\(34\)\)/g) || [];
+  assert.equal(quoteWrites.length, 2, "must emit both opening prefix and closing suffix quotes around fused sb loop");
+  assert.ok(
+    escBody.indexOf("__wsb.WriteByte(byte(34))") < escBody.indexOf("__wsb.WriteString(s)"),
+    "opening prefix quote must appear BEFORE the fused StringBuilder loop writes",
+  );
   assert.match(text, /func Write_TestMod_render\(__wsb \*gopurs_runtime\.StringBuilder, xs \[\]int64\)/);
   assert.match(text, /Write_TestMod_esc\(__wsb, "k"\)/);
   assert.match(text, /__wsb\.WriteInt\(x\)/);

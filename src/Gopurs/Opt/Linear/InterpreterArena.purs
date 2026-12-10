@@ -19,6 +19,7 @@ import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, structTypeNa
 import Gopurs.Ast.GoCode (GoCode)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
+import Gopurs.Opt.Linear.InterpreterArena.StepFold as StepFold
 
 -- | General open-world interpreter arena & direct closure dispatch pass.
 -- |
@@ -984,12 +985,16 @@ type DispatchTargets =
 
 rewriteApplyInLoop
   :: String
+  -> Maybe StepFold.LoopModel
+  -> Map String FnRec
+  -> Map String StepFold.StaticVal
+  -> Map String String
   -> LoopPlan
   -> DispatchTargets
   -> Map String FnRec
   -> Array GoExpr
   -> { stmts :: Array GoExpr, count :: Int, usedCallees :: Set String }
-rewriteApplyInLoop modNameStr plan targets iaFnMap stmts0 =
+rewriteApplyInLoop modNameStr mbModel fnMap constAdts arenaSlots plan targets iaFnMap stmts0 =
   let r = goStmts 0 stmts0
   in { stmts: r.stmts, count: r.count, usedCallees: r.used }
   where
@@ -1120,27 +1125,34 @@ rewriteApplyInLoop modNameStr plan targets iaFnMap stmts0 =
             fallbackStmt = GoMutate plan.progLoop
               (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar kVar, GoVar argVar ])
 
-            buildCases isCap ts = foldl
+            buildCases isCap ts fid0 = foldl
               (\acc t ->
                 let
                   callArgs = if isCap then [ GoSelector (GoVar kVar) "IntVal", GoVar argVar ] else [ GoVar argVar ]
-                in case tryInlineIaArm kVar argVar t.fn.name.name callArgs of
-                  Just inlinedStmts ->
-                    acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> inlinedStmts }
-                  Nothing ->
-                    let
-                      callStmt = GoMutate plan.progLoop
-                        (GoCall (GoRef (SymbolReference (t.fn.name { name = t.fn.name.name <> "___ia" })))
-                          (callArgs <> [ GoPrefixOp "&" (GoVar "__ia") ]))
-                    in
-                      { stmts: acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":"), callStmt ]
-                      , used: Set.insert t.fn.name.name acc.used
-                      })
-              { stmts: [], used: Set.empty }
+                  folded = do
+                    model <- mbModel
+                    StepFold.tryFoldArm modNameStr model fnMap constAdts arenaSlots t.fn.name.name callArgs acc.fid
+                in case folded of
+                  Just fr ->
+                    acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> fr.stmts, fid = fr.nextId }
+                  Nothing -> case tryInlineIaArm kVar argVar t.fn.name.name callArgs of
+                    Just inlinedStmts ->
+                      acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> inlinedStmts }
+                    Nothing ->
+                      let
+                        callStmt = GoMutate plan.progLoop
+                          (GoCall (GoRef (SymbolReference (t.fn.name { name = t.fn.name.name <> "___ia" })))
+                            (callArgs <> [ GoPrefixOp "&" (GoVar "__ia") ]))
+                      in
+                        { stmts: acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":"), callStmt ]
+                        , used: Set.insert t.fn.name.name acc.used
+                        , fid: acc.fid
+                        })
+              { stmts: [], used: Set.empty, fid: fid0 }
               ts
 
-            capBuilt = buildCases true targets.capTargets
-            ufnBuilt = buildCases false targets.ufnTargets
+            capBuilt = buildCases true targets.capTargets (uid * 100)
+            ufnBuilt = buildCases false targets.ufnTargets capBuilt.fid
 
             ufnBranch =
               if Array.null targets.ufnTargets then [ fallbackStmt ]
@@ -1188,9 +1200,12 @@ rewriteFunctionLoops
   -> String
   -> DispatchTargets
   -> Map String FnRec
+  -> Map String StepFold.StaticVal
+  -> Map String String
+  -> Map String FnRec
   -> FnRec
   -> { fn :: FnRec, rewritten :: Boolean, usedCallees :: Set String }
-rewriteFunctionLoops modNameStr arenaTypeName targets iaFnMap fn =
+rewriteFunctionLoops modNameStr arenaTypeName targets fnMap constAdts arenaSlots iaFnMap fn =
   let
     paramNames = Set.fromFoldable (map fst fn.params)
     normBody = TailReturnPass.optimizeWithParams paramNames fn.body
@@ -1221,7 +1236,8 @@ rewriteFunctionLoops modNameStr arenaTypeName targets iaFnMap fn =
           in case analyzeInterpreterLoop fn.result preStmts loopStmts of
             Just plan ->
               let
-                rw = rewriteApplyInLoop modNameStr plan targets iaFnMap loopStmts
+                mbModel = StepFold.analyzeLoopModel lbl plan.progLoop plan.progIter plan.stkVar loopStmts
+                rw = rewriteApplyInLoop modNameStr mbModel fnMap constAdts arenaSlots plan targets iaFnMap loopStmts
               in
                 if rw.count > 0 then
                   { stmts: preStmts <> setupStmts <> [ GoFor lbl rw.stmts ] <> postStmts
@@ -1303,10 +1319,16 @@ optimizeDecls modNameStr decls0 =
           , ufnTargets: Array.mapWithIndex (\i fn -> { fn, ptrVar: "__ia_uptr_" <> show i }) ufnList
           }
 
+        constAdts = StepFold.extractConstAdts modNameStr decls
+        arenaSlots = Map.fromFoldable $ Array.mapMaybe
+          (\(Tuple fieldName ty) -> case ty of
+            TypeInterface tyStr -> Just (Tuple tyStr fieldName)
+            _ -> Nothing)
+          synth.arenaFields
         rewrittenDecls = foldl
           (\acc d -> case d of
             GoFunctionDecl fn | isScalarType fn.result ->
-              let r = rewriteFunctionLoops modNameStr arenaTypeName targets iaFnMap fn
+              let r = rewriteFunctionLoops modNameStr arenaTypeName targets fnMap constAdts arenaSlots iaFnMap fn
               in
                 { decls: Array.snoc acc.decls (GoFunctionDecl r.fn)
                 , anyRewritten: acc.anyRewritten || r.rewritten
