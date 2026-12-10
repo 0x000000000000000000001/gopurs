@@ -1028,3 +1028,110 @@ func materializeTinyStrInt(v Value) *OrdMap {
 	}
 	return &OrdMap{strOA: oa, size: oa.size}
 }
+
+// ordStrShortFromTinyInt converts a TypeOrdMapTinyStrInt directly into an owned
+// ordStrShortMap (intSlots, cap 32) without materializing intermediate strings or strOA.
+func ordStrShortFromTinyInt(v Value) *ordStrShortMap {
+	ss := newOrdStrShortMap(32, ordStrShortValInt)
+	for p := (*ordStrTinyInt)(v.UnsafePtr); p != nil; p = p.parent {
+		idx := (p.pk * 0x9e3779b97f4a7c15) >> ss.shift
+		for {
+			sl := &ss.intSlots[idx]
+			if sl.pk == 0 {
+				sl.pk = p.pk
+				sl.val = p.val
+				ss.size++
+				break
+			}
+			if sl.pk == p.pk {
+				sl.val = p.val
+				break
+			}
+			idx = (idx + 1) & ss.mask
+		}
+	}
+	return ss
+}
+
+// OrdStrShortView is a read-only hoisted view of an immutable short-string
+// (<= 7B) set/map backed by ordStrShortMap.pkeys/skeys.
+type OrdStrShortView struct {
+	pkeys []uint64
+	skeys []string
+	mask  uint64
+	shift uint8
+}
+
+// OrdMapBorrowStrShort extracts a direct read-only view of a non-owned
+// short-string set/map for hoisting outside read-only lookup loops.
+func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx == 0 && om.strShort != nil {
+			ss := om.strShort
+			if len(ss.pkeys) > 0 && len(ss.skeys) == len(ss.pkeys) {
+				return OrdStrShortView{pkeys: ss.pkeys, skeys: ss.skeys, mask: ss.mask, shift: ss.shift}, true
+			}
+		}
+	}
+	return OrdStrShortView{}, false
+}
+
+func packStr3(s string) uint64 {
+	switch len(s) {
+	case 0:
+		return 0
+	case 1:
+		return uint64(s[0])
+	case 2:
+		return uint64(s[0]) | uint64(s[1])<<8
+	default:
+		return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16
+	}
+}
+
+// OrdStrShortPrep3 pre-packs loop-invariant (pre, suf) for repeated 3-part
+// concatenation lookups where the middle piece is 1 byte (total len <= 7).
+func OrdStrShortPrep3(pre, suf string) (uint64, uint, bool) {
+	la, lc := len(pre), len(suf)
+	n := la + 1 + lc
+	if n > 7 {
+		return 0, 0, false
+	}
+	if la <= 3 && lc <= 3 {
+		return packStr3(pre) | (packStr3(suf) << (uint(la+1) * 8)) | (uint64(n+1) << 56), uint(la) * 8, true
+	}
+	return ordStrShortPrep3Slow(pre, suf, la, lc, n)
+}
+
+func ordStrShortPrep3Slow(pre, suf string, la, lc, n int) (uint64, uint, bool) {
+	var pk uint64
+	for i := 0; i < la; i++ {
+		pk |= uint64(pre[i]) << (uint(i) * 8)
+	}
+	sh := uint(la+1) * 8
+	for i := 0; i < lc; i++ {
+		pk |= uint64(suf[i]) << (sh + uint(i)*8)
+	}
+	return pk | (uint64(n+1) << 56), uint(la) * 8, true
+}
+
+// LookupPacked probes a hoisted OrdStrShortView with a pre-packed uint64 key.
+func (v OrdStrShortView) LookupPacked(pk uint64) (string, bool) {
+	pkeys := v.pkeys
+	if len(pkeys) == 0 {
+		return "", false
+	}
+	mask := uint64(len(pkeys) - 1)
+	idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & mask
+	for {
+		p := pkeys[idx]
+		if p == pk {
+			return v.skeys[idx], true
+		}
+		if p == 0 {
+			return "", false
+		}
+		idx = (idx + 1) & mask
+	}
+}

@@ -315,3 +315,44 @@ func TestOrdStrTinyIntPersistentTier(t *testing.T) {
 		t.Fatalf("UnionWithStrIntAdd(tiny) x=(%v, %v), want 20", v, ok)
 	}
 }
+
+func TestOrdStrShortViewAndPrep3(t *testing.T) {
+	words := []string{"cold", "cord", "card", "ward", "warm", "a", "abcdefg"}
+	set := OrdMapFromStrArraySet(words)
+	view, ok := OrdMapBorrowStrShort(set)
+	if !ok {
+		t.Fatal("OrdMapBorrowStrShort failed on immutable strShort set")
+	}
+	// Owned map must fail closed (cannot borrow read-only view across mutation).
+	owned := OrdMapEnterOwned(set)
+	if _, okOwned := OrdMapBorrowStrShort(owned); okOwned {
+		t.Fatal("OrdMapBorrowStrShort must fail closed on owned map")
+	}
+
+	// Test every split position (pre, mid, suf) on 4-byte, 1-byte, and 7-byte words.
+	for _, w := range words {
+		for pos := 0; pos < len(w); pos++ {
+			pre, mid, suf := w[:pos], w[pos:pos+1], w[pos+1:]
+			basePk, sh, pok := OrdStrShortPrep3(pre, suf)
+			if !pok {
+				t.Fatalf("OrdStrShortPrep3(%q, %q) failed", pre, suf)
+			}
+			got, hit := view.LookupPacked(basePk | (uint64(mid[0]) << sh))
+			if !hit || got != w {
+				t.Fatalf("LookupPacked(%q+%q+%q) = (%q, %v), want (%q, true)", pre, mid, suf, got, hit, w)
+			}
+		}
+	}
+	// Miss check
+	basePk, sh, pok := OrdStrShortPrep3("co", "d")
+	if !pok {
+		t.Fatal("OrdStrShortPrep3(co, d) failed")
+	}
+	if _, hit := view.LookupPacked(basePk | (uint64('z') << sh)); hit {
+		t.Fatal("LookupPacked false positive for cozd")
+	}
+	// > 7 byte total must fail closed.
+	if _, _, pokLong := OrdStrShortPrep3("abcd", "efg"); pokLong {
+		t.Fatal("OrdStrShortPrep3 must reject total len > 7")
+	}
+}

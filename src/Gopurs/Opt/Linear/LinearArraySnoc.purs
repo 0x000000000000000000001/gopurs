@@ -6,7 +6,7 @@ import Prelude
 
 import Data.Array as Array
 import Data.Foldable (foldl)
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
@@ -15,6 +15,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, recordFieldName)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Opt.Linear.LinearArraySnoc.TailDrain (tryOptimizeTailDrainFor)
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 
 -- Fail-closed affine linear-ownership promotion for `Data.Array.snoc` loop
@@ -935,7 +936,8 @@ tryPromoteInlineForSnoc stmts =
           in case verifyAndRewriteSeq BareSlot (Just cfg) initSt body of
             Just r | r.st.snocCount > 0 && r.st.terminated -> r.stmts
             _ -> body
-        newLoopBody = foldl step loopBody freshVars
+        newLoopBody0 = foldl step loopBody freshVars
+        newLoopBody = fromMaybe newLoopBody0 (tryOptimizeTailDrainFor lbl freshVars mbResVar mbDoneLabel newLoopBody0)
       in
         Array.take forIdx stmts <> [ GoFor lbl newLoopBody ] <> Array.drop (forIdx + 1) stmts
 

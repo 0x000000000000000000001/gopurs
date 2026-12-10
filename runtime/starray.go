@@ -1001,15 +1001,18 @@ func STArrayPush(arr Value, x Value) int64 {
 			return 1
 		case TypeString:
 			st.Kind = stArrayStrs
-			st.Strs = []string{StrValue(x)}
+			st.Strs = make([]string, 1, 16)
+			st.Strs[0] = StrValue(x)
 			return 1
 		case TypeFloat:
 			st.Kind = stArrayFloats
-			st.Floats = []float64{x.FloatVal()}
+			st.Floats = make([]float64, 1, 16)
+			st.Floats[0] = x.FloatVal()
 			return 1
 		default:
 			st.Kind = stArrayVals
-			st.Vals = []Value{x}
+			st.Vals = make([]Value, 1, 16)
+			st.Vals[0] = x
 			return 1
 		}
 	case stArrayInt32s:

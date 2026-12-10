@@ -73,8 +73,12 @@ func ordTupleIIKeyVal(orig Value, k ordTupleIIKey, box func(int64, int64) Value)
 // shared B-tree nodes copy on first write (COW) and mutate in place afterward,
 // while string OA maps clone once on entry and mutate in O(1) in place.
 func OrdMapEnterOwned(m Value) Value {
-	om := rawOrdMap(m)
 	tx := nextOrdMapTx()
+	if m.Type == TypeOrdMapTinyStrInt && m.UnsafePtr != nil && m.IntVal > 0 {
+		ss := ordStrShortFromTinyInt(m)
+		return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{strShort: ss, size: ss.size, tx: tx})}
+	}
+	om := rawOrdMap(m)
 	if om.size == 0 {
 		return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{tx: tx, freshOnly: true})}
 	}

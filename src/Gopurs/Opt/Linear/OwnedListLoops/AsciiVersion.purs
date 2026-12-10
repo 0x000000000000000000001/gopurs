@@ -21,6 +21,7 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult, prependStmts)
+import Gopurs.Opt.Linear.OwnedListLoops.SpanFastScan as SpanFastScan
 
 type AnalyzedDecl =
   { decl :: GoDecl
@@ -928,8 +929,9 @@ versionAsciiLoops decls =
       let
         body1 = hoistConstBorrowArrays fn.body
         body2 = versionExpr predMap Set.empty body1
+        body3 = SpanFastScan.optimizeExpr body2
       in
-        GoFunctionDecl (fn { body = body2 })
+        GoFunctionDecl (fn { body = body3 })
     other -> other
 
   -- Hoist loop-invariant `gopurs_runtime.Borrow{String,Int,Float}Array(Get_*())`

@@ -342,6 +342,7 @@ allSliceOrdMapInsertsFresh fnMap decls =
         GoVar r -> Set.member r freshSet
         GoCall (GoSelector (GoVar "gopurs_runtime") "AppendGrow") [ GoVar r, _ ] -> Set.member r freshSet
         GoCall (GoVar "append") [ GoVar r, _ ] -> Set.member r freshSet
+        GoRaw { text } -> isCappedThreeIndexSlice text
         _ -> false
 
     allReturnsFresh :: Set String -> GoExpr -> Boolean
@@ -1109,3 +1110,35 @@ exprMayMutateMap mStr kmVars = check
     GoPrefixOp _ e -> check e
     GoRaw r -> Array.any (\v -> containsIdent v r.text) (Array.fromFoldable kmVars)
     _ -> false
+
+-- Recognize Go 3-index full-slice expressions `arr[lo:hi:hi]` whose capacity is
+-- strictly capped at `len` (zero spare capacity, so downstream `AppendGrow` can
+-- never overwrite elements past `hi` in the backing array).
+isCappedThreeIndexSlice :: String -> Boolean
+isCappedThreeIndexSlice raw =
+  let t = String.trim raw
+  in case String.indexOf (Pattern "[") t, String.stripSuffix (Pattern "]") t of
+    Just openIdx, Just withoutClose ->
+      let
+        arrPart = String.trim (CU.take openIdx t)
+        sliceSpec = CU.drop (openIdx + 1) withoutClose
+        parts = map String.trim (String.split (Pattern ":") sliceSpec)
+      in case parts of
+        [ lo, hi1, hi2 ] ->
+          isSimpleIdent arrPart && lo /= "" && hi1 /= "" && hi1 == hi2
+        _ -> false
+    _, _ -> false
+
+isSimpleIdent :: String -> Boolean
+isSimpleIdent s =
+  let len = CU.length s
+  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
+  where
+  checkStart = case _ of
+    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+    Nothing -> false
+  checkRest i
+    | i >= CU.length s = true
+    | otherwise = case CU.charAt i s of
+        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
+        _ -> false
