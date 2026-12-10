@@ -898,6 +898,13 @@ type CallerAsciiTarget =
   , hoistParams :: Array String
   }
 
+type CallerAsciiState =
+  { knownStrs :: Set String
+  , knownSlices :: Set String
+  , knownMaybes :: Set String
+  , used :: Set String
+  }
+
 -- | For a function with an immutable `string` parameter that splits/iterates
 -- | it and passes derived substrings (or elements of ASCII-slice-preserving
 -- | helpers) into `asciiTargets`, rewrite those calls to `___gopurs_ascii`
@@ -954,11 +961,13 @@ rewriteCallerAsciiSplit targets asciiSliceTargets params body =
         && String.stripSuffix (Pattern "]") t /= Nothing
     _ -> false
 
+  isAsciiZeroExpr :: GoExpr -> Boolean
   isAsciiZeroExpr = case _ of
     GoString lit -> isAsciiStringLit lit
     GoRaw { text } -> String.trim text == "\"\""
     _ -> false
 
+  isAsciiValueExpr :: CallerAsciiState -> GoExpr -> Boolean
   isAsciiValueExpr st = case _ of
     GoString lit -> isAsciiStringLit lit
     GoRaw { text } | String.trim text == "\"\"" -> true
@@ -974,6 +983,7 @@ rewriteCallerAsciiSplit targets asciiSliceTargets params body =
           isAsciiValueExpr st sExpr
     _ -> false
 
+  allWritesAscii :: Map String (Array GoExpr) -> CallerAsciiState -> String -> Boolean
   allWritesAscii allMutates st v =
     case Map.lookup v allMutates of
       Just ws | not (Array.null ws) -> Array.all (isAsciiValueExpr st) ws
