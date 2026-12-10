@@ -114,10 +114,10 @@ function makeIntPoke(suffix, arrVar, idxExpr, valExpr) {
 }
 
 // ---------------------------------------------------------------------------
-// L1-A: LinearRecordState tail-recursive GoFor record-state promotion
+// LinearRecordState tail-recursive GoFor record-state promotion
 // ---------------------------------------------------------------------------
 
-test("Wave L1-A: LinearRecordState promotes tail-recursive GoFor record-state loops and runs identically in Go", () => {
+test("LinearRecordState promotes tail-recursive GoFor record-state loops and runs identically in Go", () => {
   const recStr = Go.goTypeToStr(recTy);
   const worker = makeDecl(
     "Call_TestMod_matchLoop",
@@ -190,14 +190,14 @@ test("Wave L1-A: LinearRecordState promotes tail-recursive GoFor record-state lo
   );
 
   // Compile & execute generated Go to verify exact numeric semantics.
-  const tmp = mkdtempSync(join(tmpdir(), "gopurs-wavel-lrs-"));
+  const tmp = mkdtempSync(join(tmpdir(), "gopurs-record-state-gofor-"));
   try {
     mkdirSync(join(tmp, "gopurs_runtime"), { recursive: true });
-    writeFileSync(join(tmp, "go.mod"), "module waveltest\n\ngo 1.24\n");
+    writeFileSync(join(tmp, "go.mod"), "module recordstatetest\n\ngo 1.24\n");
     writeFileSync(join(tmp, "gopurs_runtime", "runtime.go"), runtimeGoCode);
     const goSrc = [
       "package main",
-      'import ("fmt"; gopurs_runtime "waveltest/gopurs_runtime")',
+      'import ("fmt"; gopurs_runtime "recordstatetest/gopurs_runtime")',
       "var _ = gopurs_runtime.OrdMapEmptyVal",
       code,
       "func main() { fmt.Println(Call_TestMod_driver(10)) }",
@@ -212,7 +212,7 @@ test("Wave L1-A: LinearRecordState promotes tail-recursive GoFor record-state lo
   }
 });
 
-test("Wave L1-A (negative/fail-closed): post-mutation read of loop alias blocks LinearRecordState GoFor promotion", () => {
+test("Post-mutation read of loop alias blocks LinearRecordState GoFor promotion", () => {
   const recStr = Go.goTypeToStr(recTy);
   const badWorker = makeDecl(
     "Call_TestMod_badLoop",
@@ -262,10 +262,10 @@ test("Wave L1-A (negative/fail-closed): post-mutation read of loop alias blocks 
 });
 
 // ---------------------------------------------------------------------------
-// L1-B: AdtMicroOpts tryCollapseBranchAt (Array.index + STArray.peek)
+// AdtMicroOpts tryCollapseBranchAt (Array.index + STArray.peek)
 // ---------------------------------------------------------------------------
 
-test("Wave L1-B: AdtMicroOpts collapses flat-Maybe branches on Array.index and STArray.peek", () => {
+test("AdtMicroOpts collapses flat-Maybe branches on Array.index and STArray.peek", () => {
   const fnArr = makeDecl(
     "Call_TestMod_arrBranch",
     [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)), new Tuple("i", Go.TypeInt64.value)],
@@ -338,7 +338,7 @@ test("Wave L1-B: AdtMicroOpts collapses flat-Maybe branches on Array.index and S
   assert.match(code, /__stPkRes_1__v := sl\[i\]/, "STArray.peek just branch must bind slice element directly");
 });
 
-test("Wave L1-B (negative/fail-closed): AdtMicroOpts skips collapse when Maybe struct is used after branch or escapes whole", () => {
+test("AdtMicroOpts skips collapse when Maybe struct is used after branch or escapes whole", () => {
   const fnPostUse = makeDecl(
     "Call_TestMod_postUse",
     [new Tuple("sl", new Go.TypeNativeArray(Go.TypeInt64.value)), new Tuple("i", Go.TypeInt64.value)],
@@ -371,10 +371,10 @@ test("Wave L1-B (negative/fail-closed): AdtMicroOpts skips collapse when Maybe s
 });
 
 // ---------------------------------------------------------------------------
-// L2: SliceParams STArrayUnsafeFreeze + GoCachedValue + sameFacDup
+// SliceParams STArrayUnsafeFreeze + GoCachedValue + sameFacDup
 // ---------------------------------------------------------------------------
 
-test("Wave L2: SliceParams specializes GoCachedValue dual-closure factories and STArrayUnsafeFreeze to []int64 + IntArray", () => {
+test("SliceParams specializes GoCachedValue dual-closure factories and STArrayUnsafeFreeze to []int64 + IntArray", () => {
   const peek = makeIntPeekDefault("1", "arr_p", new Go.GoVar("i"), new Go.GoInt(0));
   const poke = makeIntPoke(
     "2",
@@ -426,7 +426,7 @@ test("Wave L2: SliceParams specializes GoCachedValue dual-closure factories and 
   );
 });
 
-test("Wave L2 (negative/fail-closed): differing duplicate factory bindings or resizing STArrayPush block SliceParams", () => {
+test("Differing duplicate factory bindings or resizing STArrayPush block SliceParams", () => {
   const localHelper = makeDecl(
     "Exec_TestMod___gopurs_localrec_2",
     [new Tuple("arr_p", Go.TypeValue.value)],

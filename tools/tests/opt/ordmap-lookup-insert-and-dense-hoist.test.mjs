@@ -44,7 +44,7 @@ function makeTypedIntLookup(resVar, keyExpr, mapExpr, valTy) {
   );
 }
 
-test("Wave H2: LinearOrdMapOwned fuses lookup + guarded early-return + multi-field record-state insert, and fails closed after mutating branch", () => {
+test("LinearOrdMapOwned fuses lookup + guarded early-return + multi-field record-state insert, and fails closed after mutating branch", () => {
   const itemTy = new Go.TypeRecord([new Tuple("qty", Go.TypeInt64.value), new Tuple("price", Go.TypeInt64.value)]);
   const mapField = new Go.GoSelector(new Go.GoVar("st"), "P_items");
   const skuExpr = new Go.GoVar("sku");
@@ -143,7 +143,7 @@ test("Wave H2: LinearOrdMapOwned fuses lookup + guarded early-return + multi-fie
   assert.doesNotMatch(negOut, /OrdMapLookupSlotIntTyped/);
 });
 
-test("Wave H3: ShortStrHoist hoists OrdMapBorrowIntDense out of read-only loops and fails closed when map is mutated", () => {
+test("ShortStrHoist hoists OrdMapBorrowIntDense out of read-only loops and fails closed when map is mutated", () => {
   const valTy = Go.TypeInt64.value;
   // Positive: `prodMap` is read-only inside `for _, s := range sales`
   const posDecl = makeDecl(

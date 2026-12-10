@@ -41,10 +41,10 @@ function nodeCtor(a, b) {
 }
 
 // ---------------------------------------------------------------------------
-// M2: SlabLoops counted-loop exact initial slab pre-sizing
+// SlabLoops counted-loop exact initial slab pre-sizing
 // ---------------------------------------------------------------------------
 
-test("Wave M2: SlabLoops pre-sizes slabs on counted ascending/descending GoFor loops (and clamps conditional allocs)", () => {
+test("SlabLoops pre-sizes slabs on counted ascending/descending GoFor loops (and clamps conditional allocs)", () => {
   const ascDecl = makeDecl(
     "Call_TestMod_buildAsc",
     [
@@ -131,14 +131,14 @@ test("Wave M2: SlabLoops pre-sizes slabs on counted ascending/descending GoFor l
   );
 
   // Compile & execute generated Go including extreme signed bounds (MinInt64/MaxInt64 safety).
-  const tmp = mkdtempSync(join(tmpdir(), "gopurs-wavem-slab-"));
+  const tmp = mkdtempSync(join(tmpdir(), "gopurs-slab-presize-"));
   try {
     mkdirSync(join(tmp, "gopurs_runtime"), { recursive: true });
-    writeFileSync(join(tmp, "go.mod"), "module wavemtest\n\ngo 1.24\n");
+    writeFileSync(join(tmp, "go.mod"), "module slabpresizetest\n\ngo 1.24\n");
     writeFileSync(join(tmp, "gopurs_runtime", "runtime.go"), runtimeGoCode);
     const goSrc = [
       "package main",
-      'import ("fmt"; gopurs_runtime "wavemtest/gopurs_runtime")',
+      'import ("fmt"; gopurs_runtime "slabpresizetest/gopurs_runtime")',
       "type Constructor_TestMod_Node struct { Rc uint32; V0 int64; V1 *Constructor_TestMod_Node }",
       code,
       "func main() { p := Call_TestMod_buildAsc(0, 100, nil); c := 0; for cur := p; cur != nil; cur = cur.V1 { c++ }; fmt.Println(c) }",
@@ -152,7 +152,7 @@ test("Wave M2: SlabLoops pre-sizes slabs on counted ascending/descending GoFor l
   }
 });
 
-test("Wave M2 (negative/fail-closed): non-unit step blocks counted-loop slab pre-sizing", () => {
+test("Non-unit step blocks counted-loop slab pre-sizing", () => {
   const step2Decl = makeDecl(
     "Call_TestMod_step2",
     [
@@ -185,10 +185,10 @@ test("Wave M2 (negative/fail-closed): non-unit step blocks counted-loop slab pre
 });
 
 // ---------------------------------------------------------------------------
-// M3: InterpreterArena pooled deep-overflow stack
+// InterpreterArena pooled deep-overflow stack
 // ---------------------------------------------------------------------------
 
-test("Wave M3: StepFold.rewritePooledStack upgrades Value overlay stack pushes and releases on return, failing closed if return reads stk", () => {
+test("StepFold.rewritePooledStack upgrades Value overlay stack pushes and releases on return, failing closed if return reads stk", () => {
   const preStmts = [Go.rawGo("var __ov_buf_stk [64]gopurs_runtime.Value"), Go.rawGo("__ov_stk := __ov_buf_stk[:0]")];
   const loopStmts = [
     new Go.GoMutate(
@@ -220,10 +220,10 @@ test("Wave M3: StepFold.rewritePooledStack upgrades Value overlay stack pushes a
 });
 
 // ---------------------------------------------------------------------------
-// M4: Cross-function ASCII propagation through string-splitting drivers
+// Cross-function ASCII propagation through string-splitting drivers
 // ---------------------------------------------------------------------------
 
-test("Wave M4: AsciiVersion propagates ASCII provenance across split, ASCII-preserving slice helper, and indexed field calls", () => {
+test("AsciiVersion propagates ASCII provenance across split, ASCII-preserving slice helper, and indexed field calls", () => {
   // Pure ASCII-slice-preserving helper: parseFields(line string) []string
   const parseFields = makeDecl(
     "Call_TestMod_parseFields",

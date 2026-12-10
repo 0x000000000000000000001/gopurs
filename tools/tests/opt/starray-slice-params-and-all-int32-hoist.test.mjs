@@ -159,7 +159,7 @@ function makeGuardedMul(lhs, rhs, shift = 50) {
   );
 }
 
-test("Wave J1: closed int32 STArray specializes to []int32 across cyclic local-lifted workers and eliminates guardedMul", () => {
+test("Closed int32 STArray specializes to []int32 across cyclic local-lifted workers and eliminates guardedMul", () => {
   const peek1 = makeIntPeekDefault(
     "1",
     "arr_1",
@@ -217,7 +217,7 @@ test("Wave J1: closed int32 STArray specializes to []int32 across cyclic local-l
   assert.doesNotMatch(out, /IntMulSlow/);
 });
 
-test("Wave J1 negative: 64-bit arbitrary int64 poke downgrades STArrayReplicateInt cleanly to []int64", () => {
+test("64-bit arbitrary int64 poke downgrades STArrayReplicateInt cleanly to []int64", () => {
   const worker = makeDecl(
     "Exec_TestMod___gopurs_local_1",
     [new Tuple("bigVal", Go.TypeInt64.value), new Tuple("arr", Go.TypeValue.value)],
@@ -246,7 +246,7 @@ test("Wave J1 negative: 64-bit arbitrary int64 poke downgrades STArrayReplicateI
   assert.doesNotMatch(out, /STArrayPokeIntSlow/);
 });
 
-test("Wave J1 negative: escaping or resized STArray fails closed and stays r.Value", () => {
+test("Escaping or resized STArray fails closed and stays r.Value", () => {
   const escaping = makeDecl(
     "Call_TestMod_escape",
     [new Tuple("n", Go.TypeInt64.value)],
@@ -277,7 +277,7 @@ test("Wave J1 negative: escaping or resized STArray fails closed and stays r.Val
   assert.doesNotMatch(out, /MakeSliceInt64/);
 });
 
-test("Wave J1 soundness: ping-pong buffer swap unifies ThawInts ([]int64) and ReplicateInt ([]int32) to []int64", () => {
+test("Ping-pong buffer swap unifies ThawInts ([]int64) and ReplicateInt ([]int32) to []int64", () => {
   const swapLoop = makeDecl(
     "Exec_TestMod___gopurs_localrec_swap",
     [
@@ -319,7 +319,7 @@ test("Wave J1 soundness: ping-pong buffer swap unifies ThawInts ([]int64) and Re
   assert.doesNotMatch(out, /MakeSliceInt32/);
 });
 
-test("Wave J1 Case B: non-resizing read phase after STArrayPush wraps with slice clone and preserves exported ABI", () => {
+test("Non-resizing read phase after STArrayPush wraps with slice clone and preserves exported ABI", () => {
   const reader = makeDecl(
     "Exec_TestMod_readSum",
     [new Tuple("i_loop", Go.TypeInt64.value), new Tuple("arr_loop", Go.TypeValue.value)],
@@ -344,12 +344,12 @@ test("Wave J1 Case B: non-resizing read phase after STArrayPush wraps with slice
   const out = printDecls(STArrayLoops.optimizeDecls("TestMod")([reader, driver]));
   // Exported ABI preserved
   assert.match(out, /func Exec_TestMod_readSum\(i_loop int64, arr_loop gopurs_runtime\.Value\) int64/);
-  // Case B clone emitted and guarded by len(__st_cs_...) > 0
+  // Read-phase slice clone emitted and guarded by len(__st_cs_...) > 0
   assert.match(out, /func Exec_TestMod_readSum__gopurs_sl_p1i32\(i_loop int64, arr_loop \[\]int32\) int64/);
   assert.match(out, /if len\(__st_cs_0_0\) > 0/);
 });
 
-test("Wave J2: AllInt32Hoist hoists AllInt32 to outer caller and preserves fallback when slice has int64 past prefix", () => {
+test("AllInt32Hoist hoists AllInt32 to outer caller and preserves fallback when slice has int64 past prefix", () => {
   const inner = makeDecl(
     "Exec_TestMod___gopurs_localrec_inner",
     [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)), new Tuple("k", Go.TypeInt64.value)],
@@ -395,7 +395,7 @@ test("Wave J2: AllInt32Hoist hoists AllInt32 to outer caller and preserves fallb
   assert.match(out, /Exec_TestMod___gopurs_localrec_outer\(dims, 10, gopurs_runtime\.AllInt32\(dims\)\)/);
 });
 
-test("Wave J2 negative: AllInt32Hoist fails closed if slice param is mutated", () => {
+test("AllInt32Hoist fails closed if slice param is mutated", () => {
   const mutInner = makeDecl(
     "Exec_TestMod___gopurs_localrec_mut",
     [new Tuple("xs", new Go.TypeNativeArray(Go.TypeInt64.value)), new Tuple("k", Go.TypeInt64.value)],

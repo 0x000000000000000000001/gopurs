@@ -29,7 +29,7 @@ const emptyMeta = {
   sharedRecords: DataSet.empty,
 };
 
-test("STArrayLoops Pass 5B-R1 mutates closed-record loop accumulators in place and fails closed on post-update reads", () => {
+test("STArrayLoops mutates closed-record loop accumulators in place and fails closed on post-update reads", () => {
   const recType = new Go.TypeRecord([new Tuple("a", Go.TypeInt64.value), new Tuple("b", Go.TypeInt64.value)]);
 
   const makeFn = (fnName, readIterAfterMutate) =>
@@ -78,7 +78,7 @@ test("STArrayLoops Pass 5B-R1 mutates closed-record loop accumulators in place a
   assert.doesNotMatch(outNeg, /__ru_0 :=/, "post-update iterVar read must not emit in-place field mutations");
 });
 
-test("STArrayLoops Pass 5B-R2 fuses hoisted typed-record STArray peek+update+poke and fails closed on post-poke read of mutated field", () => {
+test("STArrayLoops fuses hoisted typed-record STArray peek+update+poke and fails closed on post-poke read of mutated field", () => {
   const recType = new Go.TypeRecord([new Tuple("x", Go.TypeFloat64.value), new Tuple("y", Go.TypeFloat64.value)]);
 
   const structStr = "struct{\n\tP_x float64\n\tP_y float64\n}";
@@ -138,7 +138,11 @@ test("STArrayLoops Pass 5B-R2 fuses hoisted typed-record STArray peek+update+pok
 
   const outNeg = printAll(STArrayLoops.optimizeDecls("M")([makeFn("Call_M_stOverlap", true)]));
   assert.match(outNeg, /__st_h___st_sl_0 := gopurs_runtime\.STArrayTyped/, "slice hoist still applies safely");
-  assert.doesNotMatch(outNeg, /__stPtr_pk0/, "reading mutated field of rec after poke must fail closed on Pass 5B-R2");
+  assert.doesNotMatch(
+    outNeg,
+    /__stPtr_pk0/,
+    "reading mutated field of rec after poke must fail closed on pointer-peek fusion",
+  );
 });
 
 test("STArrayLoops hoists STArrayVals across GoForRange and fails closed on resizing ops", () => {
@@ -280,7 +284,7 @@ test("LinearStringBuilder promotes non-resetting loops to StringBuilder.Finish a
   );
 });
 
-test("OwnedListLoops Pass 5b hoists ASCII guard for invariant StringTakeCU/StringDropCU and fails closed on reassigned string vars", () => {
+test("OwnedListLoops hoists ASCII guard for invariant StringTakeCU/StringDropCU and fails closed on reassigned string vars", () => {
   const makeFn = (fnName, reassignStr) =>
     new Go.GoFunctionDecl({
       name: generated("M")(fnName),

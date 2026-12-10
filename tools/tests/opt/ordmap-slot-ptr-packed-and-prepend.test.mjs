@@ -46,7 +46,7 @@ function makeTypedIntLookup(resVar, keyExpr, mapExpr, valTy) {
   );
 }
 
-test("Wave I2-A: zero-copy OrdMapLookupSlotIntPtr triggers on disjoint post-write reads and fails closed on overlapping reads", () => {
+test("Zero-copy OrdMapLookupSlotIntPtr triggers on disjoint post-write reads and fails closed on overlapping reads", () => {
   const itemTy = new Go.TypeRecord([new Tuple("qty", Go.TypeInt64.value), new Tuple("price", Go.TypeInt64.value)]);
   const mapField = new Go.GoRecordFieldAccess(new Go.GoVar("st"), "items");
   const skuExpr = new Go.GoVar("sku");
@@ -180,7 +180,7 @@ test("Wave I2-A: zero-copy OrdMapLookupSlotIntPtr triggers on disjoint post-writ
   assert.doesNotMatch(wholeOut, /OrdMapLookupSlotIntPtr/);
 });
 
-test("Wave I2-B: ShortStrHoist forwards packed uint64 key from LookupPacked into OrdMapInsertPackedStrIntIfAbsent", () => {
+test("ShortStrHoist forwards packed uint64 key from LookupPacked into OrdMapInsertPackedStrIntIfAbsent", () => {
   const decl = makeDecl(
     "Call_Test_bfsStep",
     [
@@ -213,7 +213,7 @@ test("Wave I2-B: ShortStrHoist forwards packed uint64 key from LookupPacked into
   assert.match(out, /OrdMapInsertStrIntIfAbsent\(kAlias, int64\(1\), dists\)/);
 });
 
-test("Wave I2-D: TailDrain fuses single-element append transitioning into absorbing tail-drain into PrependCopySlice", () => {
+test("TailDrain fuses single-element append transitioning into absorbing tail-drain into PrependCopySlice", () => {
   const elemTy = Go.TypeInt64.value;
   const sliceTy = new Go.TypeNativeArray(elemTy);
   const mbTy = new Go.TypeStructValue("Data.Maybe.Maybe", [elemTy, Go.TypeBool.value]);

@@ -28,7 +28,7 @@ const emptyMeta = {
   sharedRecords: DataSet.empty,
 };
 
-test("OwnedListLoops Pass 2 generalizes LIFO stack overlay to custom 2-field self-pointer ADTs and fails closed on escape", () => {
+test("OwnedListLoops generalizes LIFO stack overlay to custom 2-field self-pointer ADTs and fails closed on escape", () => {
   const pushSym = generated("M")("Constructor_M_PushK");
   const pushPtrTy = new Go.TypeStructPointer({
     fullName: "M.PushK",

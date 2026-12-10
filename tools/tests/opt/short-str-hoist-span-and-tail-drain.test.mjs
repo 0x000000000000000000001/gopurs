@@ -26,7 +26,7 @@ function makeDecl(name, params, result, body) {
   return new Go.GoFunctionDecl({ name: sym(name), params, result, body });
 }
 
-test("Wave F1: ShortStrHoist hoists read-only OrdMapBorrowStrShort and OrdStrShortPrep3 out of nested loops and fails closed on mutation", () => {
+test("ShortStrHoist hoists read-only OrdMapBorrowStrShort and OrdStrShortPrep3 out of nested loops and fails closed on mutation", () => {
   const mkMember3If = (dictName) =>
     new Go.GoIfElse(
       Go.rawGo(`cand, __omk_ok := gopurs_runtime.OrdMapMemberStr3Key(pre, ch, suf, ${dictName}); __omk_ok`),
@@ -136,7 +136,7 @@ test("Wave F1: ShortStrHoist hoists read-only OrdMapBorrowStrShort and OrdStrSho
   assert.doesNotMatch(negPreOut, /LookupPacked/);
 });
 
-test("Wave F2: SpanFastScan emits bounded delimiter fast-scan for ASCII span loops and fails closed on range guards or state mutation", () => {
+test("SpanFastScan emits bounded delimiter fast-scan for ASCII span loops and fails closed on range guards or state mutation", () => {
   const mkSpanAppend = () =>
     new Go.GoIfElse(
       Go.rawGo("cur__sb_lo == -1 && uint64(__cu_i) < uint64(len(line))"),
@@ -272,7 +272,7 @@ test("Wave F2: SpanFastScan emits bounded delimiter fast-scan for ASCII span loo
   assert.doesNotMatch(printGoExpr(SpanFastScan.optimizeExpr(negState)), /__sfs_lim/);
 });
 
-test("Wave F3: LinearArraySnoc TailDrain rewrites absorbing slice drains to capped subslices/bulk appends and fails closed when non-absorbing", () => {
+test("LinearArraySnoc TailDrain rewrites absorbing slice drains to capped subslices/bulk appends and fails closed when non-absorbing", () => {
   const snocRef = new Go.GoRef(
     new GoSymbol.SymbolReference(GoSymbol.generated("Data_Array")("Call_Data_Array_snoc__int")),
   );

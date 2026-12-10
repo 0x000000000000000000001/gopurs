@@ -143,7 +143,7 @@ function makeGuardedMul(lhs, rhs, shift = 49) {
   );
 }
 
-test("Wave K0: AllInt32Hoist resolves loop-header slice alias and never emits AllInt32 inside a loop", () => {
+test("AllInt32Hoist resolves loop-header slice alias and never emits AllInt32 inside a loop", () => {
   const sliceTy = new Go.TypeNativeArray(Go.TypeInt64.value);
   const inner = makeDecl(
     "Exec_TestMod___gopurs_localrec_row",
@@ -203,7 +203,7 @@ test("Wave K0: AllInt32Hoist resolves loop-header slice alias and never emits Al
   assert.doesNotMatch(negOut, /__st_all32/, "loop-only caller with no non-loop entry must not trigger hoist");
 });
 
-test("Wave K0: SliceParams aliases read-only STArrayThawInts directly and keeps CloneSliceInt64 when poked", () => {
+test("SliceParams aliases read-only STArrayThawInts directly and keeps CloneSliceInt64 when poked", () => {
   const sliceTy = new Go.TypeNativeArray(Go.TypeInt64.value);
   const roWorker = makeDecl(
     "Exec_TestMod___gopurs_local_ro",
@@ -251,7 +251,7 @@ test("Wave K0: SliceParams aliases read-only STArrayThawInts directly and keeps 
   assert.match(rwOut, /CloneSliceInt64/, "mutated STArrayThawInts must preserve CloneSliceInt64");
 });
 
-test("Wave K2: ShortStrHoist hoists BorrowSingleBytes above outer loop, versions single-byte range, and fails closed on mutation", (t) => {
+test("ShortStrHoist hoists BorrowSingleBytes above outer loop, versions single-byte range, and fails closed on mutation", (t) => {
   const positiveDecl = makeDecl(
     "Call_TestMod_outerBfs",
     [
@@ -329,7 +329,7 @@ test("Wave K2: ShortStrHoist hoists BorrowSingleBytes above outer loop, versions
   );
 
   // Runtime edge cases for BorrowSingleBytes and OrdStrShortPrep3 (empty, multi-byte UTF-8, >7 bytes, >32 elems).
-  const dir = mkdtempSync(join(tmpdir(), "gopurs-wavek-rt-"));
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-single-bytes-rt-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "gopurs_runtime"), { recursive: true });
   writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
@@ -372,7 +372,7 @@ func TestBorrowSingleBytesAndPrep3(t *testing.T) {
   assert.equal(res.status, 0, res.stdout + res.stderr);
 });
 
-test("Wave K3: Int32Loops lowers small-const guardedMul, admits index-0 string check, emits IIFE-free __i32 block, and TailReturnPass collapses __i32 labels", (t) => {
+test("Int32Loops lowers small-const guardedMul, admits index-0 string check, emits IIFE-free __i32 block, and TailReturnPass collapses __i32 labels", (t) => {
   const i64 = Go.TypeInt64.value;
   const params = [new Tuple("i", i64), new Tuple("n", i64), new Tuple("acc", i64)];
   const stmts = [
@@ -481,7 +481,7 @@ test("Wave K3: Int32Loops lowers small-const guardedMul, admits index-0 string c
   assert.match(opaqueCode, /return func\(\)/, "opaque multiline GoRaw goto must fail closed to IIFE");
 
   // Go -race execution oracle comparing fast int32 path + wide 64-bit fallback (including int32 wraparound!).
-  const dir = mkdtempSync(join(tmpdir(), "gopurs-wavek-i32-"));
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-int32-loops-i32-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "gopurs_runtime"), { recursive: true });
   writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");

@@ -21,7 +21,7 @@ function makeDecl(name, params, result, body) {
   return new Go.GoFunctionDecl({ name: sym(name), params, result, body });
 }
 
-test("Wave G2: STArrayLoops emits read-only STArrayInts fast branch alongside STArrayInt32s fast branch", () => {
+test("STArrayLoops emits read-only STArrayInts fast branch alongside STArrayInt32s fast branch", () => {
   const decl = makeDecl(
     "Exec_Test_dpInner",
     [
@@ -84,7 +84,7 @@ test("Wave G2: STArrayLoops emits read-only STArrayInts fast branch alongside ST
   assert.match(out, /dp_loop_f1:/);
 });
 
-test("Wave G3: SmallLoopClean eliminates invariant loop params, trivial copies, loop label, and lowers IntAdd/IntSub; fails closed on parallel multi-var updates", () => {
+test("SmallLoopClean eliminates invariant loop params, trivial copies, loop label, and lowers IntAdd/IntSub; fails closed on parallel multi-var updates", () => {
   const posDecl = makeDecl(
     "Call_Test_prefixMatch",
     [
@@ -233,7 +233,7 @@ test("Wave G3: SmallLoopClean eliminates invariant loop params, trivial copies, 
   assert.match(voidAliasOut, /_ = __stPoOk_1/);
 });
 
-test("Wave G2 soundness: STArrayLoops unwraps inline STArrayInts fallback for int32 provenance and blocks caller hoisting across STArrayEnsureInt64s callees", () => {
+test("STArrayLoops unwraps inline STArrayInts fallback for int32 provenance and blocks caller hoisting across STArrayEnsureInt64s callees", () => {
   // 1. Nested inline STArrayInts else-branch inside STArrayInt32s peek+poke still proves int32.
   const nestedDecl = makeDecl(
     "Exec_Test_siftLike",

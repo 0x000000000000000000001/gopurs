@@ -234,7 +234,7 @@ func TestUTF8ASCIIAndAdvance(t *testing.T) {
 	}
 }
 
-func TestWave6NumericSimdKernels(t *testing.T) {
+func TestNumericSimdKernels(t *testing.T) {
 	rng := rand.New(rand.NewSource(2026))
 	lengths := []int{0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 24, 31, 32, 33, 63, 64, 65, 129}
 

@@ -66,7 +66,7 @@ function mkMod(name, bindings) {
 }
 
 function runGoSnippet(t, files, mainSource) {
-  const dir = mkdtempSync(join(tmpdir(), "gopurs-wip3-passes-"));
+  const dir = mkdtempSync(join(tmpdir(), "gopurs-eta-control-passes-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "purescript"), { recursive: true });
   mkdirSync(join(dir, "gopurs_runtime"), { recursive: true });

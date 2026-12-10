@@ -59,7 +59,7 @@ function runGoProgram(t, mainSource) {
   return res.stdout.trim();
 }
 
-test("Pass 1: OwnedListLoops rewrites owned nil-initialized Cons reverse in place and rejects non-nil or escaping accumulators", (t) => {
+test("OwnedListLoops rewrites owned nil-initialized Cons reverse in place and rejects non-nil or escaping accumulators", (t) => {
   const consPtr = "*Constructor_Data_List_Types_Cons[int64]";
   const buildBlock = (initRhs, extraStmt = null, afterLoopStmt = null) => {
     const loopBody = [
@@ -152,7 +152,7 @@ func main() {
   assert.equal(out, "[] [4 3 2 1]");
 });
 
-test("Pass 2: OwnedListLoops lowers non-escaping LIFO worklist (plain + ModeTag1) and rejects escaping worklist", (t) => {
+test("OwnedListLoops lowers non-escaping LIFO worklist (plain + ModeTag1) and rejects escaping worklist", (t) => {
   const consIntPtr = "*Constructor_Data_List_Types_Cons[int64]";
   const mkPlainLoop = (extraEscape = null) =>
     new Go.GoFor("wl0", [
@@ -305,7 +305,7 @@ func main() {
   assert.equal(out, "11 4");
 });
 
-test("Pass 3 & 3b: OwnedListLoops lowers 2-list FIFO queues (inline + same-module pop helper + Tuple2 unboxing) and rejects escaping queues", (t) => {
+test("OwnedListLoops lowers 2-list FIFO queues (inline + same-module pop helper + Tuple2 unboxing) and rejects escaping queues", (t) => {
   const consIntPtr = "*Constructor_Data_List_Types_Cons[int64]";
   const consIntTy = mkStructPtr("Data_List_Types", "Constructor_Data_List_Types_Cons", [Go.TypeInt64.value]);
   const qRecTy = new Go.TypeRecord([new Tuple("inbox", consIntTy), new Tuple("outbox", consIntTy)]);
@@ -446,7 +446,7 @@ test("Pass 3 & 3b: OwnedListLoops lowers 2-list FIFO queues (inline + same-modul
   assert.match(printedInline, /__q_head_q/, "must emit ring buffer head/tail pointers");
   assert.doesNotMatch(printedInline, /___gopurs_list_reverse_int64/, "must eliminate back-list reverse calls");
 
-  // Pass 3b: same-module 2-list FIFO pop helper returning unboxed Tuple2 (int64, int64)
+  // Same-module 2-list FIFO pop helper returning unboxed Tuple2 (int64, int64)
   const tupleSym = generated("Data_Tuple")("Constructor_Data_Tuple_Tuple");
   const tuplePtrTy = mkStructPtr("Data_Tuple", "Constructor_Data_Tuple_Tuple", [
     Go.TypeInt64.value,
@@ -704,12 +704,12 @@ test("Pass 3 & 3b: OwnedListLoops lowers 2-list FIFO queues (inline + same-modul
   assert.match(
     goodPrinted,
     /var __q_buf_q \[256\]struct\{ V0 int64; V1 int64 \}/,
-    "Pass 3b must lower helper-popped queue to unboxed Tuple2 ring buffer",
+    "helper-popped queue must lower to unboxed Tuple2 ring buffer",
   );
   assert.doesNotMatch(goodPrinted, /Call_Mod_dequeue/, "helper pop call must be replaced by ring-buffer pop");
   assert.doesNotMatch(escPrinted, /__q_buf_q/, "escaping queue must NOT be lowered to ring buffer");
 
-  // Execute both the inline queue (with wrap-around > 256!) and the Pass 3b Tuple2 queue in Go
+  // Execute both the inline queue (with wrap-around > 256!) and the helper-popped Tuple2 queue in Go
   const inlineDecl = new Go.GoFunctionDecl({
     name: generated("Mod")("Call_Mod_runInline"),
     params: [new Tuple("n", Go.TypeInt64.value)],
@@ -758,326 +758,4 @@ func main() {
 `,
   );
   assert.equal(out, "21223 44");
-});
-
-test("Pass 4 & singleton fusion: OwnedListLoops fuses OrdMapBeginIntSingleton and eliminates dead record foldl accumulators safely", () => {
-  const singletonSym = generated("Data_Map_Internal")("Get_Data_Map_Internal_singleton");
-  const unitSym = generated("Data_Unit")("Get_Data_Unit_unit");
-  const mkSingletonBlock = (midStmt, postStmt) =>
-    new Go.GoBlock([
-      new Go.GoMutate(
-        "var vis_loop gopurs_runtime.Value",
-        new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Apply2"), [
-          new Go.GoCall(new Go.GoRef(new SymbolReference(singletonSym)), []),
-          new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "Int"), [new Go.GoVar("start")]),
-          new Go.GoCall(new Go.GoRef(new SymbolReference(unitSym)), []),
-        ]),
-      ),
-      ...(midStmt ? [midStmt] : []),
-      new Go.GoBlock([
-        new Go.GoAssign(
-          "__ordTx_vis",
-          new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "OrdMapBeginInt"), [
-            new Go.GoVar("vis_loop"),
-          ]),
-        ),
-      ]),
-      ...(postStmt ? [postStmt] : []),
-    ]);
-
-  // Positive: pure key + unit value + dead vis_loop after tx -> fused to OrdMapBeginIntSingleton
-  const fused = printGoExpr(OwnedListLoops.optimizeExpr(baseMeta)(mkSingletonBlock(null, null)));
-  assert.match(
-    fused,
-    /OrdMapBeginIntSingleton\(start, Get_Data_Unit_unit\(\)\)/,
-    "must fuse Apply2(singleton) + OrdMapBeginInt",
-  );
-  assert.doesNotMatch(fused, /OrdMapBeginInt\(/, "must remove OrdMapBeginInt call");
-
-  // Negative 1: key mutated before OrdMapBeginInt -> must NOT fuse
-  const mutKey = printGoExpr(
-    OwnedListLoops.optimizeExpr(baseMeta)(mkSingletonBlock(new Go.GoMutate("start", new Go.GoInt(99)), null)),
-  );
-  assert.doesNotMatch(
-    mutKey,
-    /OrdMapBeginIntSingleton/,
-    "mutated key between decl and begin must prevent singleton fusion",
-  );
-
-  // Negative 2: vis_loop read after tx block -> must NOT fuse
-  const liveAfter = printGoExpr(
-    OwnedListLoops.optimizeExpr(baseMeta)(mkSingletonBlock(null, new Go.GoReturn(new Go.GoVar("vis_loop")))),
-  );
-  assert.doesNotMatch(liveAfter, /OrdMapBeginIntSingleton/, "post-tx read of vis_loop must prevent singleton fusion");
-
-  // Pass 4: Dead record foldl accumulator elimination (positive + negative when a field is still live)
-  const dummyRecTy = new Go.TypeRecord([new Tuple("a", Go.TypeValue.value), new Tuple("b", Go.TypeValue.value)]);
-  const mkDeadFoldlLoop = (returnLiveField) =>
-    new Go.GoFor("fl0", [
-      Go.rawGo("var vis gopurs_runtime.Value = vis_loop"),
-      Go.rawGo("_ = vis"),
-      new Go.GoAssign(
-        "res",
-        new Go.GoCall(
-          new Go.GoFuncLit(
-            [],
-            [
-              new Go.GoAssign("arrV", new Go.GoVar("nbrs")),
-              new Go.GoMutate("_", new Go.GoVar("arrV")),
-              new Go.GoAssign(
-                "acc",
-                new Go.GoRecordDict(dummyRecTy, [
-                  new Tuple("a", Go.rawGo("gopurs_runtime.Value{}")),
-                  new Tuple("b", new Go.GoVar("vis")),
-                ]),
-              ),
-              new Go.GoAssign("src", new Go.GoVar("arrV")),
-              new Go.GoForRange("_, nb := range src", [
-                new Go.GoAssign("snap", new Go.GoVar("acc")),
-                new Go.GoMutate("_", new Go.GoVar("snap")),
-                Go.rawGo("var tmp struct{ P_a gopurs_runtime.Value; P_b gopurs_runtime.Value }"),
-                new Go.GoIfElse(
-                  Go.rawGo("nb > 0"),
-                  [
-                    new Go.GoMutate(
-                      "tmp",
-                      new Go.GoRecordDict(dummyRecTy, [
-                        new Tuple(
-                          "a",
-                          new Go.GoCall(
-                            new Go.GoFuncLit(
-                              [],
-                              [Go.rawGo("tx.Insert(nb)")],
-                              Go.rawGo("gopurs_runtime.Value{}"),
-                              Go.TypeValue.value,
-                            ),
-                            [],
-                          ),
-                        ),
-                        new Tuple("b", new Go.GoRecordFieldAccess(new Go.GoVar("snap"), "b")),
-                      ]),
-                    ),
-                    Go.rawGo("goto end_b"),
-                  ],
-                  [new Go.GoMutate("tmp", new Go.GoVar("snap")), Go.rawGo("goto end_b")],
-                ),
-                Go.rawGo("end_b:"),
-                new Go.GoMutate("acc", new Go.GoVar("tmp")),
-              ]),
-            ],
-            new Go.GoVar("acc"),
-            dummyRecTy,
-          ),
-          [],
-        ),
-      ),
-      new Go.GoMutate("vis_loop", new Go.GoRecordFieldAccess(new Go.GoVar("res"), "b")),
-      ...(returnLiveField
-        ? [new Go.GoReturn(new Go.GoRecordFieldAccess(new Go.GoVar("res"), "a"))]
-        : [new Go.GoContinue("fl0")]),
-    ]);
-
-  const optDead = printGoExpr(OwnedListLoops.optimizeExpr(baseMeta)(mkDeadFoldlLoop(false)));
-  assert.doesNotMatch(
-    optDead,
-    /var vis gopurs_runtime\.Value = vis_loop/,
-    "dead foldl accumulator and dummy record must be eliminated",
-  );
-  assert.match(optDead, /tx\.Insert\(nb\)/, "side-effecting statements inside dummy record foldl must be preserved");
-
-  const optLive = printGoExpr(OwnedListLoops.optimizeExpr(baseMeta)(mkDeadFoldlLoop(true)));
-  assert.match(
-    optLive,
-    /var vis gopurs_runtime\.Value = vis_loop/,
-    "live read of res.P_a must reject dead foldl elimination",
-  );
-});
-
-test("Pass 5: OwnedListLoops hoists StringIsASCII for immutable looped/multi-use string params and rejects mutated or single-use params", () => {
-  const mkFn = (name, body) =>
-    new Go.GoFunctionDecl({
-      name: generated("StrMod")(name),
-      params: [new Tuple("src", Go.TypeString.value)],
-      result: Go.TypeInt64.value,
-      body,
-    });
-
-  // Positive 1: immutable string param used inside a loop -> hoisted once at entry
-  const loopedFn = mkFn(
-    "Call_StrMod_looped",
-    new Go.GoBlock([
-      new Go.GoForRange("i := 0; i < len(src); i++", [
-        new Go.GoAssign("__cu_s_1", new Go.GoVar("src")),
-        Go.rawGo("if uint64(i) < uint64(len(__cu_s_1)) && gopurs_runtime.StringIsCachedASCII(__cu_s_1) { _ = i }"),
-      ]),
-      new Go.GoReturn(new Go.GoInt(0)),
-    ]),
-  );
-
-  // Positive 2: immutable string param used >= 2 times outside loop -> hoisted
-  const multiFn = mkFn(
-    "Call_StrMod_multi",
-    new Go.GoBlock([
-      new Go.GoAssign("__cu_s_1", new Go.GoVar("src")),
-      Go.rawGo("if gopurs_runtime.StringIsCachedASCII(__cu_s_1) { _ = 1 }"),
-      new Go.GoAssign("__cu_s_2", new Go.GoVar("src")),
-      Go.rawGo("if gopurs_runtime.StringIsCachedASCII(__cu_s_2) { _ = 2 }"),
-      new Go.GoReturn(new Go.GoInt(0)),
-    ]),
-  );
-
-  // Negative 1: mutated string param -> must NOT hoist
-  const mutatedFn = mkFn(
-    "Call_StrMod_mutated",
-    new Go.GoBlock([
-      new Go.GoForRange("i := 0; i < 2; i++", [
-        new Go.GoMutate("src", Go.rawGo("src[1:]")),
-        new Go.GoAssign("__cu_s_1", new Go.GoVar("src")),
-        Go.rawGo("if gopurs_runtime.StringIsCachedASCII(__cu_s_1) { _ = i }"),
-      ]),
-      new Go.GoReturn(new Go.GoInt(0)),
-    ]),
-  );
-
-  // Negative 2: single non-loop use -> must NOT hoist (avoids O(n) scan for single O(1) index)
-  const singleFn = mkFn(
-    "Call_StrMod_single",
-    new Go.GoBlock([
-      new Go.GoAssign("__cu_s_1", new Go.GoVar("src")),
-      Go.rawGo("if gopurs_runtime.StringIsCachedASCII(__cu_s_1) { _ = 1 }"),
-      new Go.GoReturn(new Go.GoInt(0)),
-    ]),
-  );
-
-  const [optLooped, optMulti, optMutated, optSingle] = OwnedListLoops.optimizeDecls(baseMeta)([
-    loopedFn,
-    multiFn,
-    mutatedFn,
-    singleFn,
-  ]).map(printGoDecl);
-  assert.match(optLooped, /__ascii_src := gopurs_runtime\.StringIsASCIIFast\(src\)/);
-  assert.match(optLooped, /&& __ascii_src \{/);
-  assert.match(optMulti, /__ascii_src := gopurs_runtime\.StringIsASCIIFast\(src\)/);
-  assert.doesNotMatch(optMutated, /__ascii_src/, "mutated string parameter must not hoist ASCII check");
-  assert.doesNotMatch(optSingle, /__ascii_src/, "single non-loop use must not hoist ASCII check");
-});
-
-test("Pass 5b/5c: OwnedListLoops propagates __ascii inter-procedurally, fuses ASCII byte comparisons and CharCode, and preserves UTF-16 fallback", (t) => {
-  const symLeaf = generated("AscMod")("Call_AscMod_peek");
-  const symTop = generated("AscMod")("Call_AscMod_run");
-  const refLeaf = new Go.GoRef(new SymbolReference(symLeaf));
-
-  const charAtStmts = (id, vName, sName, iExpr) => [
-    new Go.GoAssign(`__cu_i_${id}`, iExpr),
-    new Go.GoAssign(`__cu_s_${id}`, new Go.GoVar(sName)),
-    Go.rawGo(`var __cu_c_${id} string`),
-    Go.rawGo(`var __cu_ok_${id} bool`),
-    Go.rawGo(
-      `if uint64(__cu_i_${id}) < uint64(len(__cu_s_${id})) && gopurs_runtime.StringIsCachedASCII(__cu_s_${id}) { __cu_c_${id} = __cu_s_${id}[__cu_i_${id}:__cu_i_${id}+1]; __cu_ok_${id} = true } else { __cu_c_${id}, __cu_ok_${id} = gopurs_runtime.StringCharAtCU(__cu_i_${id}, __cu_s_${id}) }`,
-    ),
-    new Go.GoAssign(
-      vName,
-      new Go.GoStructValue(
-        "Data.Maybe.Maybe",
-        [Go.TypeString.value, Go.TypeBool.value],
-        [new Go.GoVar(`__cu_c_${id}`), new Go.GoVar(`__cu_ok_${id}`)],
-      ),
-    ),
-    new Go.GoMutate("_", new Go.GoVar(vName)),
-  ];
-
-  // Leaf uses charAt + ASCII byte match ('+') and charAt + CharCode
-  const declLeaf = new Go.GoFunctionDecl({
-    name: symLeaf,
-    params: [new Tuple("src", Go.TypeString.value), new Tuple("pos", Go.TypeInt64.value)],
-    result: Go.TypeInt64.value,
-    body: new Go.GoBlock([
-      ...charAtStmts(1, "c1", "src", new Go.GoVar("pos")),
-      Go.rawGo("var __t0 int64"),
-      Go.rawGo("{"),
-      new Go.GoIfElse(
-        new Go.GoBinOp(
-          "&&",
-          Go.rawGo("c1.V1"),
-          new Go.GoBinOp("==", new Go.GoSelector(new Go.GoVar("c1"), "V0"), new Go.GoString("+")),
-        ),
-        [new Go.GoReturn(new Go.GoInt(1000))],
-        [],
-      ),
-      Go.rawGo("}"),
-      Go.rawGo("_ = __t0"),
-      ...charAtStmts(2, "c2", "src", new Go.GoVar("pos")),
-      new Go.GoIfElse(
-        Go.rawGo("c2.V1"),
-        [
-          new Go.GoAssign(
-            "code",
-            new Go.GoCall(new Go.GoSelector(new Go.GoVar("gopurs_runtime"), "CharCode"), [
-              new Go.GoSelector(new Go.GoVar("c2"), "V0"),
-            ]),
-          ),
-          new Go.GoReturn(new Go.GoVar("code")),
-        ],
-        [],
-      ),
-      new Go.GoReturn(new Go.GoInt(-1)),
-    ]),
-  });
-
-  // Top-level hoists __ascii_s (loop over s) and forwards to Call_AscMod_peek___gopurs_ascii
-  const declTop = new Go.GoFunctionDecl({
-    name: symTop,
-    params: [new Tuple("s", Go.TypeString.value)],
-    result: Go.TypeInt64.value,
-    body: new Go.GoBlock([
-      Go.rawGo("var sum int64 = 0"),
-      new Go.GoForRange("i := int64(0); i < 3; i++", [
-        new Go.GoAssign("__cu_s_9", new Go.GoVar("s")),
-        Go.rawGo("if uint64(i) < uint64(len(__cu_s_9)) && gopurs_runtime.StringIsCachedASCII(__cu_s_9) { _ = i }"),
-        new Go.GoMutate(
-          "sum",
-          new Go.GoBinOp("+", new Go.GoVar("sum"), new Go.GoCall(refLeaf, [new Go.GoVar("s"), new Go.GoVar("i")])),
-        ),
-      ]),
-      new Go.GoReturn(new Go.GoVar("sum")),
-    ]),
-  });
-
-  const optDecls = OwnedListLoops.optimizeDecls(baseMeta)([declLeaf, declTop]);
-  const fullGo = optDecls.map(printGoDecl).join("\n\n");
-  assert.match(
-    fullGo,
-    /func Call_AscMod_peek___gopurs_ascii\(src string, pos int64\) int64/,
-    "must synthesize pure-ASCII ___gopurs_ascii worker without bool flag",
-  );
-  assert.match(
-    fullGo,
-    /Call_AscMod_peek___gopurs_ascii\(s, i\)/,
-    "ASCII fast branch must call pure-ASCII worker directly",
-  );
-  assert.match(fullGo, /gopurs_runtime\.StringIsASCIIFast\(s\)/, "entry wrapper must dispatch via StringIsASCIIFast");
-  assert.match(fullGo, /== \(byte\(43\)\)/, 'ASCII charAt + == "+" must lower to direct byte comparison (43)');
-  assert.match(
-    fullGo,
-    /int64\(\(__cu_s_2\)\[__cu_i_2\]\)/,
-    "ASCII charAt + CharCode must lower to direct byte int64 load",
-  );
-
-  // E2E Go execution checking ASCII ("+a"), EOF ("+"), and non-ASCII UTF-8 ("é+")!
-  const out = runGoProgram(
-    t,
-    `package main
-import (
-	"fmt"
-	"gopurs/output/gopurs_runtime"
-)
-${fullGo}
-func main() {
-	// "+a": pos 0 -> 1000 ('+'), pos 1 -> 97 ('a'), pos 2 -> -1 (EOF) => 1096
-	// "é+": pos 0 -> 233 ('é'), pos 1 -> 1000 ('+'), pos 2 -> -1 (EOF) => 1232
-	fmt.Printf("%d %d\\n", Call_AscMod_run("+a"), Call_AscMod_run("é+"))
-}
-`,
-  );
-  assert.equal(out, "1096 1232");
 });
