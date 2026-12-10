@@ -816,6 +816,7 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
       in case rv.exprType of
         TypeInt64 ->
           let
+            sl64Var = "__stPoSl64_" <> suffix
             pre = ri.stmts <> rv.stmts <> rarr.stmts
               <> StmtLeaf (GoAssign idxVar (asInt ri))
               <> StmtLeaf (GoAssign valVar rv.expr)
@@ -826,7 +827,13 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
                     [ GoMutate (slVar <> "[" <> idxVar <> "]") (GoCall (GoVar "int32") [ GoVar valVar ])
                     , GoMutate okVar (rawGo "true")
                     ]
-                    [ GoMutate okVar (GoCall (rt "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ])
+                    [ GoIfElse
+                        (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                        [ GoMutate (sl64Var <> "[" <> idxVar <> "]") (GoVar valVar)
+                        , GoMutate okVar (rawGo "true")
+                        ]
+                        [ GoMutate okVar (GoCall (rt "STArrayPokeIntSlow") [ GoVar arrVar, GoVar idxVar, GoVar valVar ]) ]
+                    ])
           in Just { stmts: pre, expr: GoVar okVar, exprType: TypeBool, nextId: rarr.nextId + 1 }
         TypeFloat64 ->
           emitInlinePoke "gopurs_runtime.STArrayFloats"
@@ -878,6 +885,7 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
           let
             maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeInt64, TypeBool ]
             structStr = goTypeToStr maybeStructTy
+            sl64Var = "__stPkSl64_" <> suffix
             pre = ri.stmts <> rarr.stmts
               <> StmtLeaf (GoAssign idxVar (asInt ri))
               <> StmtLeaf (GoAssign arrVar (box rarr))
@@ -885,7 +893,11 @@ emitEffectST translate context@{ codegenStateRef, modNameStr } nextId fn args = 
               <> StmtLeaf (GoIfElse
                     (rawGo (slVar <> " := gopurs_runtime.STArrayInt32s(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
                     [ GoMutate resVar (rawGo (structStr <> "{int64(" <> slVar <> "[" <> idxVar <> "]), true}")) ]
-                    [ GoMutate resVar (GoCall (rt "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ]) ])
+                    [ GoIfElse
+                        (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+                        [ GoMutate resVar (rawGo (structStr <> "{" <> sl64Var <> "[" <> idxVar <> "], true}")) ]
+                        [ GoMutate resVar (GoCall (rt "STArrayPeekIntMaybeSlow") [ GoVar arrVar, GoVar idxVar ]) ]
+                    ])
           in Just { stmts: pre, expr: GoVar resVar, exprType: maybeStructTy, nextId: rarr.nextId + 1 }
         Just TypeFloat64 ->
           emitInlinePeek TypeFloat64 "gopurs_runtime.STArrayFloats"
@@ -1151,6 +1163,21 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, depth, modNameStr, bo
     fastElemExpr =
       if elemGo == TypeInt64 then rawGo ("int64(" <> slVar <> "[" <> idxVar <> "])")
       else rawGo (slVar <> "[" <> idxVar <> "]")
+    slowFallback =
+      [ GoAssign slowVar slowCall
+      , GoIfElse (GoSelector (GoVar slowVar) "V1")
+          [ GoMutate valVar (GoSelector (GoVar slowVar) "V0") ]
+          (flattenStmts rdef.stmts <> [ GoMutate valVar defGo ])
+      ]
+    elseBranch =
+      if elemGo == TypeInt64 then
+        let sl64Var = "__stPkSl64_" <> suffix
+        in [ GoIfElse
+              (rawGo (sl64Var <> " := gopurs_runtime.STArrayInts(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> sl64Var <> "))"))
+              [ GoMutate valVar (rawGo (sl64Var <> "[" <> idxVar <> "]")) ]
+              slowFallback
+           ]
+      else slowFallback
     prefixStmts = ri.stmts <> rarr.stmts
       <> StmtLeaf (GoAssign idxVar idxGo)
       <> StmtLeaf (GoAssign arrVar arrGo)
@@ -1158,11 +1185,7 @@ emitBindPeekFromMaybe translate context@{ codegenStateRef, depth, modNameStr, bo
       <> StmtLeaf (GoIfElse
             (rawGo (slVar <> " := " <> sliceFn <> "(" <> arrVar <> "); uint64(" <> idxVar <> ") < uint64(len(" <> slVar <> "))"))
             [ GoMutate valVar fastElemExpr ]
-            [ GoAssign slowVar slowCall
-            , GoIfElse (GoSelector (GoVar slowVar) "V1")
-                [ GoMutate valVar (GoSelector (GoVar slowVar) "V0") ]
-                (flattenStmts rdef.stmts <> [ GoMutate valVar defGo ])
-            ])
+            elseBranch)
   case mbRest of
     Nothing ->
       pure { stmts: prefixStmts, expr: GoVar valVar, exprType: elemGo, nextId: rdef.nextId + 1 }

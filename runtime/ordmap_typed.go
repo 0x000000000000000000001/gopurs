@@ -98,8 +98,12 @@ func (m *ordIntTypedOA[V]) rehash(newCap int) {
 
 func (m *ordIntTypedOA[V]) lookupTyped(k int64) (V, bool) {
 	slots := m.slots
-	mask := m.mask
-	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	if len(slots) == 0 {
+		var z V
+		return z, false
+	}
+	mask := uint64(len(slots) - 1)
+	idx := ((uint64(k) * 0x9e3779b97f4a7c15) >> m.shift) & mask
 	for {
 		s := &slots[idx]
 		if s.Used == 0 {
@@ -115,8 +119,12 @@ func (m *ordIntTypedOA[V]) lookupTyped(k int64) (V, bool) {
 
 func (m *ordIntTypedOA[V]) lookupSlotTyped(k int64) (*V, V, bool) {
 	slots := m.slots
-	mask := m.mask
-	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	if len(slots) == 0 {
+		var z V
+		return nil, z, false
+	}
+	mask := uint64(len(slots) - 1)
+	idx := ((uint64(k) * 0x9e3779b97f4a7c15) >> m.shift) & mask
 	for {
 		s := &slots[idx]
 		if s.Used == 0 {
@@ -340,6 +348,7 @@ func (d *ordIntTypedDense[V]) delInt(om *OrdMap, k int64) bool {
 	oa := d.toTypedOA()
 	deleted := oa.delInt(om, k)
 	om.typedOA = oa
+	om.typedKind = ordTypedIntOA
 	return deleted
 }
 
@@ -1177,8 +1186,12 @@ func (m *ordTupleIITypedOA[V]) lookupTyped(k0, k1 int64) (V, bool) {
 		return m.zeroVal, m.hasZero
 	}
 	slots := m.slots
-	mask := m.mask
-	idx := ordTupleIIHash(k0, k1) >> m.shift
+	if len(slots) == 0 {
+		var z V
+		return z, false
+	}
+	mask := uint64(len(slots) - 1)
+	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
 	for {
 		s := &slots[idx]
 		if s.k0 == k0 && s.k1 == k1 {
@@ -1201,8 +1214,12 @@ func (m *ordTupleIITypedOA[V]) lookupSlotTyped(k0, k1 int64) (*V, V, bool) {
 		return nil, z, false
 	}
 	slots := m.slots
-	mask := m.mask
-	idx := ordTupleIIHash(k0, k1) >> m.shift
+	if len(slots) == 0 {
+		var z V
+		return nil, z, false
+	}
+	mask := uint64(len(slots) - 1)
+	idx := (ordTupleIIHash(k0, k1) >> m.shift) & mask
 	for {
 		s := &slots[idx]
 		if s.k0 == k0 && s.k1 == k1 {

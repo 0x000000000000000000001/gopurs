@@ -2,6 +2,15 @@ package gopurs_runtime
 
 import "unsafe"
 
+const (
+	ordTypedNone uint8 = iota
+	ordTypedIntOA
+	ordTypedIntDense
+	ordTypedIntBTree
+	ordTypedStrOA
+	ordTypedTupleIIOA
+)
+
 type OrdMap struct {
 	intRoot     *ordIntNode
 	valRoot     *ordValNode
@@ -20,6 +29,7 @@ type OrdMap struct {
 	setOnly     bool
 	orderedUsed bool
 	freshOnly   bool
+	typedKind   uint8
 }
 
 func (m *OrdMap) promoteIntOAToBTree() {
@@ -293,6 +303,7 @@ func AsOrdMap(v Value) *OrdMap {
 		if om.tx != 0 {
 			om.typedOA.materializeInto(om)
 			om.typedOA = nil
+			om.typedKind = ordTypedNone
 			return om
 		}
 		return om.typedOA.boxedOrdMap()

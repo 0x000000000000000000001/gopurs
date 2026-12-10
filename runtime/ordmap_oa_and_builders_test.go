@@ -345,9 +345,16 @@ func TestWave5STArrayThawReplicateAndVals(t *testing.T) {
 	// ThawInts / ThawFloats / ThawBools must not alias input slices
 	ints := []int64{10, 20, 30}
 	stI := STArrayThawInts(ints)
-	STArrayInt32s(stI)[1] = 999
+	STArrayInts(stI)[1] = 999
 	if ints[1] != 20 {
-		t.Fatal("STArrayThawInts aliased input slice")
+		t.Fatal("STArrayThawInts (small) aliased input slice")
+	}
+	bigInts := make([]int64, stArrayInt32MinLen)
+	bigInts[1] = 20
+	stBigI := STArrayThawInts(bigInts)
+	STArrayInt32s(stBigI)[1] = 999
+	if bigInts[1] != 20 {
+		t.Fatal("STArrayThawInts (large int32) aliased input slice")
 	}
 	wideInts := []int64{10, 1 << 31, 30}
 	stWide := STArrayThawInts(wideInts)
@@ -369,16 +376,27 @@ func TestWave5STArrayThawReplicateAndVals(t *testing.T) {
 		t.Fatal("STArrayThawBools aliased input slice")
 	}
 
-	// Doubling-copy Replicate across sizes 0, 1, 7, 1000
-	for _, n := range []int64{0, 1, 7, 1000} {
-		ri := STArrayInt32s(STArrayReplicateInt(n, 42))
+	// Doubling-copy Replicate across sizes 0, 1, 7, 512, 1000
+	for _, n := range []int64{0, 1, 7, 512, 1000} {
+		repI := STArrayReplicateInt(n, 42)
 		rf := STArrayFloats(STArrayReplicateFloat(n, 3.25))
 		rb := STArrayBools(STArrayReplicateBool(n, true))
-		if int64(len(ri)) != n || int64(len(rf)) != n || int64(len(rb)) != n {
-			t.Fatalf("replicate length mismatch for n=%d", n)
-		}
-		if n > 0 && (ri[0] != 42 || ri[n-1] != 42 || rf[n-1] != 3.25 || !rb[n-1]) {
-			t.Fatalf("replicate content mismatch for n=%d", n)
+		if n >= stArrayInt32MinLen {
+			ri := STArrayInt32s(repI)
+			if int64(len(ri)) != n || int64(len(rf)) != n || int64(len(rb)) != n {
+				t.Fatalf("replicate length mismatch for n=%d", n)
+			}
+			if ri[0] != 42 || ri[n-1] != 42 || rf[n-1] != 3.25 || !rb[n-1] {
+				t.Fatalf("replicate content mismatch for n=%d", n)
+			}
+		} else {
+			ri := STArrayInts(repI)
+			if int64(len(ri)) != n || int64(len(rf)) != n || int64(len(rb)) != n {
+				t.Fatalf("replicate length mismatch for n=%d", n)
+			}
+			if n > 0 && (ri[0] != 42 || ri[n-1] != 42 || rf[n-1] != 3.25 || !rb[n-1]) {
+				t.Fatalf("replicate content mismatch for n=%d", n)
+			}
 		}
 	}
 

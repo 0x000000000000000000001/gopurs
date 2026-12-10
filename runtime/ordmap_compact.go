@@ -848,19 +848,25 @@ func (m *ordIntIntOAMap) del(k int64) bool {
 		return true
 	}
 	slots := m.slots
-	mask := m.mask
+	if len(slots) == 0 {
+		return false
+	}
+	mask := uint64(len(slots) - 1)
 	shift := m.shift
-	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> shift
+	idx := ((uint64(k) * 0x9e3779b97f4a7c15) >> shift) & mask
 	for {
-		s := &slots[idx]
-		sk := s.key
+		sk := slots[idx].key
 		if sk == k {
 			hole := idx
 			next := (hole + 1) & mask
-			for slots[next].key != 0 {
-				home := (uint64(slots[next].key) * 0x9e3779b97f4a7c15) >> shift
+			for {
+				ns := slots[next]
+				if ns.key == 0 {
+					break
+				}
+				home := ((uint64(ns.key) * 0x9e3779b97f4a7c15) >> shift) & mask
 				if ((hole - home) & mask) < ((next - home) & mask) {
-					slots[hole] = slots[next]
+					slots[hole] = ns
 					hole = next
 				}
 				next = (next + 1) & mask

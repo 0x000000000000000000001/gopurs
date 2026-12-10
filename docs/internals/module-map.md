@@ -254,7 +254,7 @@ lists below are sorted and deduplicated directly from each module's source.
 
 | Module and source | Phase | Responsibility | Direct dependencies |
 | --- | --- | --- | --- |
-| `Gopurs.Opt.Calls.AdtMicroOpts`<br>`src/Gopurs/Opt/Calls/AdtMicroOpts.purs` | Emit | Adds pointer-identity short-circuits for reflexive structural ADT Eq, collapses common-prefix sum-type field projections, and folds single-use flat Maybe safe-index defaults. | `Ast.GoAst`, `Ast.GoSymbol`, `Ast.Printer` |
+| `Gopurs.Opt.Calls.AdtMicroOpts`<br>`src/Gopurs/Opt/Calls/AdtMicroOpts.purs` | Emit | Adds pointer-identity short-circuits for reflexive structural ADT Eq, collapses common-prefix sum-type field projections, and folds single-use flat Maybe safe-index defaults. | `Ast.GoAst`, `Ast.GoSymbol`, `Ast.Printer`, `Opt.Calls.SmallLoopClean` |
 | `Gopurs.Opt.Calls.ClosedAdtHoist`<br>`src/Gopurs/Opt/Calls/ClosedAdtHoist.purs` | Emit | Hoists closed constant boxed ADTs to package-level cached values with `Rc = 0` and inlines stateless same-module function getters. | `Ast.GoAst`, `Ast.GoSymbol` |
 | `Gopurs.Opt.Calls.ClosedDictionaries.Admission`<br>`src/Gopurs/Opt/Calls/ClosedDictionaries/Admission.purs` | Rewrite | Separates existing-binding reuse from new cache admission. | `Cache.LookupTable`, `Codegen.CodegenState`, `Opt.Calls.ClosedDictionaries.Scope` |
 | `Gopurs.Opt.Calls.ClosedDictionaries.Scope`<br>`src/Gopurs/Opt/Calls/ClosedDictionaries/Scope.purs` | Rewrite | Checks lexical closure and absence of effects or recursion. | - |
@@ -268,6 +268,7 @@ lists below are sorted and deduplicated directly from each module's source.
 | `Gopurs.Opt.Calls.RecursiveEtaExpand.CaseFusion`<br>`src/Gopurs/Opt/Calls/RecursiveEtaExpand/CaseFusion.purs` | Rewrite | Phase 1: EffectBind(EffectPure), dead constructor elimination, and case-of-case fusion. | `Opt.Calls.RecursiveEtaExpand.Common`, `Opt.Effects.ImmediateApplications.Scope` |
 | `Gopurs.Opt.Calls.RecursiveEtaExpand.Common`<br>`src/Gopurs/Opt/Calls/RecursiveEtaExpand/Common.purs` | Rewrite | Shared expression traversal, local StateT Identity dictionary collection, and scope helpers. | - |
 | `Gopurs.Opt.Calls.RecursiveEtaExpand`<br>`src/Gopurs/Opt/Calls/RecursiveEtaExpand.purs` | Rewrite | Promotes curried recursive arity and fuses constructor-continuation loops. | `Opt.Calls.EndoWorkers`, `Opt.Calls.RecursiveEtaExpand.ArityPromotion`, `Opt.Calls.RecursiveEtaExpand.CaseFusion`, `Opt.Calls.RecursiveEtaExpand.Common` |
+| `Gopurs.Opt.Calls.SmallLoopClean`<br>`src/Gopurs/Opt/Calls/SmallLoopClean.purs` | Emit | Cleans small single-loop self-tail-recursive helpers (invariant loop params, trivial aliases, unlabeled loop, inline IntAdd/IntSub) to enable Go mid-stack inlining. | `Ast.GoAst`, `Opt.Calls.TailReturnPass` |
 | `Gopurs.Opt.Calls.TailRecPure`<br>`src/Gopurs/Opt/Calls/TailRecPure.purs` | Emit | Lowers `tailRecM` for pure monads (`Either`, `Maybe`, `Identity`) into native loops. | `Ast.GoAst`, `Ast.GoConversions`, `Ast.GoTypes`, `Codegen.CallAnalysis`, `Codegen.ExprAnalysis`, `Codegen.ExprContext` |
 | `Gopurs.Opt.Calls.TailReturnPass`<br>`src/Gopurs/Opt/Calls/TailReturnPass.purs` | Emit | Eliminates redundant tail-position branch/loop result temporaries in Go function bodies. | `Ast.GoAst`, `Ast.GoSymbol` |
 

@@ -16,6 +16,7 @@ import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Printer (printGoExpr)
+import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 
 -- | General ADT and Maybe micro-optimizations on Go AST declarations:
 -- | 1. Pure structural ADT Eq pointer-identity short-circuit: prepends an O(1)
@@ -56,7 +57,7 @@ optimizeDecls _modNameStr decls =
         _ -> Nothing)
       decls
   in
-    map (optDecl structs reflexiveEqFns) decls
+    map (cleanSmallLoopDecl <<< optDecl structs reflexiveEqFns) decls
 
 optDecl :: StructCatalog -> Set String -> GoDecl -> GoDecl
 optDecl structs reflexiveEqFns = case _ of

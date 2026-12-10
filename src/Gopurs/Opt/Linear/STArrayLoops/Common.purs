@@ -13,6 +13,7 @@ module Gopurs.Opt.Linear.STArrayLoops.Common
   , resizeFreeRuntimeMethods
   , slowPeekMaybeArrVar
   , slowPokeArrVar
+  , unwrapInt64Else
   ) where
 
 import Prelude
@@ -265,15 +266,23 @@ collectLoopInfo = foldl go { declared: Set.empty, aliases: Map.empty, mutates: M
                      recordMut lhsTrim (rawGo (String.trim rhsPart)) acc
                    else acc
               _ -> acc
+unwrapInt64Else :: Array GoExpr -> Array GoExpr
+unwrapInt64Else = case _ of
+  [ GoIfElse (GoRaw { text }) _ innerNo ]
+    | Just site <- matchSliceCond text
+    , site.sliceFn == "gopurs_runtime.STArrayInts" -> innerNo
+  other -> other
+
 collectSliceSites :: Array GoExpr -> Array SliceSite
 collectSliceSites = Array.concatMap go
   where
   go = case _ of
     GoIfElse (GoRaw { text }) yes no ->
-      let here = case matchSliceCond text of
-            Just site -> [ site ]
-            Nothing -> []
-      in here <> Array.concatMap go yes <> Array.concatMap go no
+      case matchSliceCond text of
+        Just site ->
+          let noRec = if site.sliceFn == "gopurs_runtime.STArrayInt32s" then unwrapInt64Else no else no
+          in [ site ] <> Array.concatMap go yes <> Array.concatMap go noRec
+        Nothing -> Array.concatMap go yes <> Array.concatMap go no
     GoIfElse _ yes no -> Array.concatMap go yes <> Array.concatMap go no
     GoBlock ss -> Array.concatMap go ss
     GoFor _ ss -> Array.concatMap go ss

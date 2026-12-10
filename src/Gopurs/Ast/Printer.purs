@@ -553,7 +553,9 @@ writeGoExprWith aliases out goExpr = case goExpr of
     emit out code.text
   GoFor label stmts ->
     let
-      out1 = emitMany out [ label, ":\nfor {\nif false { continue ", label, " }\n" ]
+      out1 =
+        if label == "" then emit out "for {\n"
+        else emitMany out [ label, ":\nfor {\nif false { continue ", label, " }\n" ]
     in
       emit (writeStatementsWith aliases out1 stmts) "\n}"
   GoForRange rangeStmt stmts ->

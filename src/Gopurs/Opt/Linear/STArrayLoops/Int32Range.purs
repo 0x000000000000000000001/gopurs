@@ -26,7 +26,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, isSimpleIdent, matchHoistedBoundsTop, slowPeekMaybeArrVar)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, isSimpleIdent, matchHoistedBoundsTop, slowPeekMaybeArrVar, unwrapInt64Else)
 
 data Int32Key
   = ScalarKey String
@@ -1153,7 +1153,7 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
       GoIfElse (GoRaw { text }) yes no ->
         case matchHoistedBoundsTop text of
           Just (Tuple _ hV) | Set.member hV int32HoistedVars ->
-            case no of
+            case unwrapInt64Else no of
               [ GoAssign slowV slowCall
               , GoIfElse (GoSelector (GoVar slowV1) "V1") [ GoMutate _ (GoSelector (GoVar slowV2) "V0") ] defStmts
               ] | slowV == slowV1 && slowV == slowV2 && slowPeekMaybeArrVar slowCall /= Nothing ->

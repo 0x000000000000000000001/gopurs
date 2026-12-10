@@ -177,11 +177,13 @@ func STArrayNew() Value {
 	return wrapSTArray(&STArray{})
 }
 
+const stArrayInt32MinLen = 512
+
 func STArrayReplicateInt(count int64, x int64) Value {
 	if count < 1 {
 		return wrapSTArray(&STArray{})
 	}
-	if int64(int32(x)) == x {
+	if count >= stArrayInt32MinLen && int64(int32(x)) == x {
 		buf := make([]int32, count)
 		if x != 0 {
 			fillInt32Runtime(buf, int32(x))
@@ -189,7 +191,9 @@ func STArrayReplicateInt(count int64, x int64) Value {
 		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	}
 	buf := make([]int64, count)
-	fillInt64Runtime(buf, x)
+	if x != 0 {
+		fillInt64Runtime(buf, x)
+	}
 	return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 }
 
@@ -197,6 +201,11 @@ func STArrayThawInts(xs []int64) Value {
 	n := len(xs)
 	if n == 0 {
 		return wrapSTArray(&STArray{})
+	}
+	if n < stArrayInt32MinLen {
+		buf := make([]int64, n)
+		copy(buf, xs)
+		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
 	}
 	buf32 := make([]int32, n)
 	for i, v := range xs {
@@ -234,7 +243,7 @@ func STArrayRangeInt(start int64, end int64) Value {
 		step = -1
 	}
 	size := (end-start)*step + 1
-	if int64(int32(start)) == start && int64(int32(end)) == end {
+	if size >= stArrayInt32MinLen && int64(int32(start)) == start && int64(int32(end)) == end {
 		buf := make([]int32, size)
 		i := int32(start)
 		s := int32(step)
@@ -599,9 +608,14 @@ func STArrayThaw(xs Value) Value {
 		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInt32s})
+			return wrapSTArray(&STArray{Kind: stArrayInts})
 		}
 		src := Int64Slice(xs)
+		if len(src) < stArrayInt32MinLen {
+			buf64 := make([]int64, len(src))
+			copy(buf64, src)
+			return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf64})
+		}
 		buf32 := make([]int32, len(src))
 		for i, v := range src {
 			v32 := int32(v)

@@ -20,27 +20,27 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), rawGo, recordFieldName)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, isSimpleIdent, loopIsResizeFree, matchHoistedBoundsTop, matchHoistedInt32BoundsTop, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods, slowPeekMaybeArrVar, slowPokeArrVar)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, isSimpleIdent, loopIsResizeFree, matchHoistedBoundsTop, matchHoistedInt32BoundsTop, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods, slowPeekMaybeArrVar, slowPokeArrVar, unwrapInt64Else)
 import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, mentionsVar, optimizeCountedFastLoop, rawMentionsWord)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range (analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice)
 
-rewriteExpr :: Set String -> Set String -> GoExpr -> GoExpr
-rewriteExpr rfFns ksFns = go
+rewriteExpr :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
+rewriteExpr rfFns ksFns ks64Fns = go
   where
   go = case _ of
-    GoBlock stmts -> GoBlock (Array.concatMap (rewriteStmtInBlock rfFns ksFns) stmts)
+    GoBlock stmts -> GoBlock (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts)
     GoFor label stmts ->
       let stmts0 = optimizeLoopRecordUpdates label stmts
-      in case tryHoistFor rfFns ksFns label stmts0 of
+      in case tryHoistFor rfFns ksFns ks64Fns label stmts0 of
         Just hoisted -> GoBlock hoisted
-        Nothing -> GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns) stmts0)
+        Nothing -> GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts0)
     GoForRange hdr stmts ->
-      case tryHoistForRange rfFns ksFns hdr stmts of
+      case tryHoistForRange rfFns ksFns ks64Fns hdr stmts of
         Just hoisted -> GoBlock hoisted
-        Nothing -> GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns) stmts)
-    GoIfElse c y n -> GoIfElse (go c) (Array.concatMap (rewriteStmtInBlock rfFns ksFns) y) (Array.concatMap (rewriteStmtInBlock rfFns ksFns) n)
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns) ss) rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns) ss) (go ret) rt
+        Nothing -> GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts)
+    GoIfElse c y n -> GoIfElse (go c) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) y) (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) n)
+    GoFuncBlock ps ss rt -> GoFuncBlock ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) ss) rt
+    GoFuncLit ps ss ret rt -> GoFuncLit ps (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) ss) (go ret) rt
     GoCall fn args -> GoCall (go fn) (map go args)
     GoTypeApply fn tys -> GoTypeApply (go fn) tys
     GoSelector e f -> GoSelector (go e) f
@@ -71,20 +71,20 @@ rewriteExpr rfFns ksFns = go
     GoLetRec bs body -> GoLetRec (map (map go) bs) (go body)
     GoBranch bs def -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go def)
     other -> other
-rewriteStmtInBlock :: Set String -> Set String -> GoExpr -> Array GoExpr
-rewriteStmtInBlock rfFns ksFns = case _ of
+rewriteStmtInBlock :: Set String -> Set String -> Set String -> GoExpr -> Array GoExpr
+rewriteStmtInBlock rfFns ksFns ks64Fns = case _ of
   GoFor label stmts ->
     let stmts0 = optimizeLoopRecordUpdates label stmts
-    in case tryHoistFor rfFns ksFns label stmts0 of
+    in case tryHoistFor rfFns ksFns ks64Fns label stmts0 of
       Just hoisted -> hoisted
-      Nothing -> [ GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns) stmts0) ]
+      Nothing -> [ GoFor label (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts0) ]
   GoForRange hdr stmts ->
-    case tryHoistForRange rfFns ksFns hdr stmts of
+    case tryHoistForRange rfFns ksFns ks64Fns hdr stmts of
       Just hoisted -> hoisted
-      Nothing -> [ GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns) stmts) ]
-  other -> [ rewriteExpr rfFns ksFns other ]
-tryHoistFor :: Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-tryHoistFor rfFns ksFns label bodyStmts
+      Nothing -> [ GoForRange hdr (Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) stmts) ]
+  other -> [ rewriteExpr rfFns ksFns ks64Fns other ]
+tryHoistFor :: Set String -> Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+tryHoistFor rfFns ksFns ks64Fns label bodyStmts
   | not (SlabLoops.hasContinue label bodyStmts) = Nothing
   | not (loopIsResizeFree rfFns bodyStmts) = Nothing
   | otherwise =
@@ -117,7 +117,7 @@ tryHoistFor rfFns ksFns label bodyStmts
           sites
       in
         if Array.null pairs then
-          trySpecializeNativeCountedFor rfFns ksFns label info resolveRoot isInvariantRoot bodyStmts
+          trySpecializeNativeCountedFor rfFns ksFns ks64Fns label info resolveRoot isInvariantRoot bodyStmts
         else
           let
             hoistMap :: Map (Tuple String String) String
@@ -135,13 +135,14 @@ tryHoistFor rfFns ksFns label bodyStmts
             hoistedVars = Set.fromFoldable (Map.values hoistMap)
             inPlaceBody = optimizeInPlaceRecordSTArray resolveRoot hoistedVars rewrittenBody
             -- Also recurse into any inner loops inside the rewritten body
-            finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceBody
+            finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceBody
             slowLoop = GoFor label finalBody
-            loopStmts = specializeNonEmptyFastLoop rfFns ksFns (Just label) info resolveRoot isInvariantRoot pairs hoistMap (GoFor label) rewrittenBody slowLoop
+            loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns (Just label) info resolveRoot isInvariantRoot pairs hoistMap (GoFor label) rewrittenBody slowLoop
           in
             Just (Array.concat decls <> loopStmts)
 trySpecializeNativeCountedFor
   :: Set String
+  -> Set String
   -> Set String
   -> String
   -> LoopInfo
@@ -149,9 +150,9 @@ trySpecializeNativeCountedFor
   -> (String -> Boolean)
   -> Array GoExpr
   -> Maybe (Array GoExpr)
-trySpecializeNativeCountedFor rfFns ksFns label info resolveRoot isInvariantRoot bodyStmts =
+trySpecializeNativeCountedFor rfFns ksFns ks64Fns label info resolveRoot isInvariantRoot bodyStmts =
   let
-    finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns) bodyStmts
+    finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) bodyStmts
     counted = optimizeCountedFastLoop label info resolveRoot isInvariantRoot Map.empty Set.empty finalBody
   in
     if Array.null counted.preLoopStmts || Array.null counted.extraGuards then Nothing
@@ -192,8 +193,8 @@ extractForRangeHeaderVars hdr =
         Just v | Set.member v declVars -> Just declVars
         _ -> Nothing
     _ -> Nothing
-tryHoistForRange :: Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
-tryHoistForRange rfFns ksFns hdr bodyStmts
+tryHoistForRange :: Set String -> Set String -> Set String -> String -> Array GoExpr -> Maybe (Array GoExpr)
+tryHoistForRange rfFns ksFns ks64Fns hdr bodyStmts
   | rawHasRiskyCall hdr = Nothing
   | not (loopIsResizeFree rfFns bodyStmts) = Nothing
   | otherwise = do
@@ -240,10 +241,10 @@ tryHoistForRange rfFns ksFns hdr bodyStmts
           rewrittenBody = map (rewriteSliceChecks resolveRoot hoistMap) bodyStmts
           hoistedVars = Set.fromFoldable (Map.values hoistMap)
           inPlaceBody = optimizeInPlaceRecordSTArray resolveRoot hoistedVars rewrittenBody
-          finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceBody
+          finalBody = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceBody
           slowLoop = GoForRange hdr finalBody
           pairs = map _.key entries
-          loopStmts = specializeNonEmptyFastLoop rfFns ksFns Nothing info resolveRoot isInvariantRoot pairs hoistMap (GoForRange hdr) rewrittenBody slowLoop
+          loopStmts = specializeNonEmptyFastLoop rfFns ksFns ks64Fns Nothing info resolveRoot isInvariantRoot pairs hoistMap (GoForRange hdr) rewrittenBody slowLoop
         in
           Just (Array.concat decls <> loopStmts)
 rewriteSliceChecks :: (String -> String) -> Map (Tuple String String) String -> GoExpr -> GoExpr
@@ -705,6 +706,7 @@ optimizeInPlaceRecordSTArray resolveRoot hoistedVars = goBlock
 specializeNonEmptyFastLoop
   :: Set String
   -> Set String
+  -> Set String
   -> Maybe String
   -> LoopInfo
   -> (String -> String)
@@ -715,7 +717,7 @@ specializeNonEmptyFastLoop
   -> Array GoExpr
   -> GoExpr
   -> Array GoExpr
-specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRoot pairs hoistMap wrapLoop rewrittenBody slowLoop =
+specializeNonEmptyFastLoop rfFns ksFns ks64Fns mbForLabel info resolveRoot isInvariantRoot pairs hoistMap wrapLoop rewrittenBody slowLoop =
   let
     uniqueRoots = Set.size (Set.fromFoldable (map fst pairs)) == Array.length pairs
     hoistedVarList = Array.mapMaybe (\pair -> Map.lookup pair hoistMap) pairs
@@ -733,48 +735,80 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
       let
         int32Proven = analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot rewrittenBody
         stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven false rewrittenBody
-        buildFastBranch kindsToUse varsToUse strippedStmts pokeCheckVars extraPreLoop =
+        int32Pairs = Array.filter (\(Tuple _ fn) -> fn == "gopurs_runtime.STArrayInt32s") pairs
+        allPairsInt32 = Array.length int32Pairs == Array.length pairs
+        buildFastBranch suffixStart varList kindsToUse varsToUse strippedStmts pokeCheckVars extraPreLoop fallbackStmts =
           let
             inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot varsToUse strippedStmts
-            fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceFast
+            fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceFast
             counted = case mbForLabel of
               Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot kindsToUse varsToUse fastFinalBody0
               Nothing -> { beforeGuard: [], extraGuards: [], preLoopStmts: [], optBody: fastFinalBody0 }
             masked = eliminateMaskedBounds varsToUse info counted.optBody
             fastLoop0 = wrapLoop masked.stmts
             definedLabels = collectDefinedLabels fastLoop0
-            suffix = pickFreshLabelSuffix definedLabels 0
+            suffix = pickFreshLabelSuffix definedLabels suffixStart
           in
             case renameDefinedLabels definedLabels suffix fastLoop0 of
-              Nothing -> [ slowLoop ]
+              Nothing -> fallbackStmts
               Just fastLoop ->
                 let
-                  baseGuards = map (\h -> "len(" <> h <> ") > 0") hoistedVarList
+                  baseGuards = map (\h -> "len(" <> h <> ") > 0") varList
                   pokeGuards = map (\v -> "int64(int32(" <> v <> ")) == " <> v)
                     (Set.toUnfoldable pokeCheckVars :: Array String)
                   guardCond = rawGo (String.joinWith " && " (baseGuards <> pokeGuards <> counted.extraGuards <> masked.guards))
                 in
-                  counted.beforeGuard <> [ GoIfElse guardCond (extraPreLoop <> counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ]
+                  counted.beforeGuard <> [ GoIfElse guardCond (extraPreLoop <> counted.preLoopStmts <> [ fastLoop ]) fallbackStmts ]
+        tryReadOnlyInt64Branch suffixStart fallback =
+          if Set.isEmpty int32HoistedVars then Nothing
+          else
+            let
+              stripped64 = stripSlowFallbacks resolveRoot rootToVar hoistedVars Map.empty true rewrittenBody
+              stable64 = bodyIsKindStable false ksFns stripped64.stmts
+                || (allPairsInt32 && bodyIsKindStable true ks64Fns stripped64.stmts)
+            in
+              if stripped64.count == 0 || not stable64 then Nothing
+              else
+                let
+                  renameMap = Map.fromFoldable $ Array.mapMaybe
+                    (\pair -> map (\h -> Tuple h (h <> "_i64")) (Map.lookup pair hoistMap))
+                    int32Pairs
+                  roDecls64 = Array.concatMap
+                    (\pair@(Tuple root _) -> case Map.lookup pair hoistMap of
+                      Just h ->
+                        let h64 = h <> "_i64"
+                        in [ rawGo (h64 <> " := gopurs_runtime.STArrayInts(" <> root <> ")"), rawGo ("_ = " <> h64) ]
+                      Nothing -> [])
+                    int32Pairs
+                  varList64 = map (\h -> fromMaybe h (Map.lookup h renameMap)) hoistedVarList
+                  kinds64 = Map.fromFoldable
+                    (Array.mapMaybe
+                      (\pair@(Tuple _ sliceFn) ->
+                        map (\h ->
+                          if sliceFn == "gopurs_runtime.STArrayInt32s" then Tuple (h <> "_i64") "gopurs_runtime.STArrayInts"
+                          else Tuple h sliceFn)
+                          (Map.lookup pair hoistMap))
+                      pairs)
+                  vars64 = Set.fromFoldable varList64
+                  stmts64 = map (rewriteInt32ToInt64Slice renameMap) stripped64.stmts
+                in
+                  Just (roDecls64 <> buildFastBranch suffixStart varList64 kinds64 vars64 stmts64 Set.empty [] fallback)
       in
-        if stripped.count > 0 && bodyIsKindStable ksFns stripped.stmts then
-          buildFastBranch hoistedKinds hoistedVars stripped.stmts stripped.int32Checks []
+        if stripped.count > 0 && bodyIsKindStable false ksFns stripped.stmts then
+          let fallbackStmts = fromMaybe [ slowLoop ] (tryReadOnlyInt64Branch 1 [ slowLoop ])
+          in buildFastBranch 0 hoistedVarList hoistedKinds hoistedVars stripped.stmts stripped.int32Checks [] fallbackStmts
         else if not (Set.isEmpty int32HoistedVars) then
-          -- Fallback for leaf resize-free loops that write unprovable int64 values to
-          -- int32-backed STArrays (only when none of the int32 arrays are passed to
-          -- helper calls that expect STArrayInt32s): promote all hoisted int32 arrays
-          -- together to []int64 inside the committed fast branch.
           let
-            int32Pairs = Array.filter (\(Tuple _ fn) -> fn == "gopurs_runtime.STArrayInt32s") pairs
             int32Roots = Set.fromFoldable (map fst int32Pairs)
             stripped64 = stripSlowFallbacks resolveRoot rootToVar hoistedVars Map.empty true rewrittenBody
+            canPromote = stripped64.count > 0
+              && bodyIsKindStable false ksFns stripped64.stmts
+              && not (int32ArraysPassedToCalls resolveRoot int32Roots stripped64.stmts)
           in
-            if stripped64.count == 0
-              || not (bodyIsKindStable ksFns stripped64.stmts)
-              || int32ArraysPassedToCalls resolveRoot int32Roots stripped64.stmts then [ slowLoop ]
-            else
+            if canPromote then
               let
                 renameMap = Map.fromFoldable $ Array.mapMaybe
-                  (\pair@(Tuple _ _) -> map (\h -> Tuple h (h <> "_i64")) (Map.lookup pair hoistMap))
+                  (\pair -> map (\h -> Tuple h (h <> "_i64")) (Map.lookup pair hoistMap))
                   int32Pairs
                 promoteDecls = Array.concatMap
                   (\pair@(Tuple root _) -> case Map.lookup pair hoistMap of
@@ -785,9 +819,8 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
                   int32Pairs
                 promotedStmts = map (rewriteInt32ToInt64Slice renameMap) stripped64.stmts
                 promotedVars = Set.fromFoldable (map (\h -> fromMaybe h (Map.lookup h renameMap)) hoistedVarList)
-                -- Rebuild guard using pre-promotion `h` lengths (since promotion happens inside the committed fast branch).
                 inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot promotedVars promotedStmts
-                fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceFast
+                fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns ks64Fns) inPlaceFast
                 masked = eliminateMaskedBounds promotedVars info fastFinalBody0
                 fastLoop0 = wrapLoop masked.stmts
                 definedLabels = collectDefinedLabels fastLoop0
@@ -819,6 +852,8 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
                       guardCond = rawGo (String.joinWith " && " (baseGuards <> maskedGuards))
                     in
                       [ GoIfElse guardCond (promoteDecls <> [ fastLoop ]) [ slowLoop ] ]
+            else
+              fromMaybe [ slowLoop ] (tryReadOnlyInt64Branch 0 [ slowLoop ])
         else [ slowLoop ]
 -- | Static masked-shift bounds elimination inside non-empty fast STArray loops:
 -- | When an index variable `idx` is provably in `[0, maxIdx]` via bitmask `& M`
@@ -1056,8 +1091,14 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven promoteAllInt32
         Just { idxV, hV, valV } | Set.member hV hoistedVars ->
           let
             mbChecks = if promoteAllInt32 then Just Set.empty else Map.lookup valV int32Proven
-          in case no, mbChecks of
-            [ GoMutate _ slowCall, GoRaw _ ], Just reqChecks ->
+            mbSlowPoke = case no of
+              [ GoMutate _ slowCall, GoRaw _ ] -> Just slowCall
+              [ innerIf, GoRaw _ ] -> case unwrapInt64Else [ innerIf ] of
+                [ GoMutate _ slowCall ] -> Just slowCall
+                _ -> Nothing
+              _ -> Nothing
+          in case mbSlowPoke, mbChecks of
+            Just slowCall, Just reqChecks ->
               case slowPokeArrVar slowCall of
                 Just arrV | arrMatchesHoisted arrV hV ->
                   let
@@ -1075,7 +1116,7 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven promoteAllInt32
         _ ->
           case matchHoistedBoundsTop text of
             Just (Tuple _ hVar) | Set.member hVar hoistedVars ->
-              case no of
+              case unwrapInt64Else no of
                 -- Inline Poke or Inline Peek Maybe: `else { ok/res = STArray*Slow(arr, ...) }`
                 [ GoMutate _ slowCall ] ->
                   let
@@ -1195,8 +1236,8 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven promoteAllInt32
 
 -- Ensure no remaining operation in the stripped body can call `promoteToVals`
 -- or mutate/resize any STArray's backing representation.
-bodyIsKindStable :: Set String -> Array GoExpr -> Boolean
-bodyIsKindStable ksFns = Array.all go
+bodyIsKindStable :: Boolean -> Set String -> Array GoExpr -> Boolean
+bodyIsKindStable allowIntPoke ksFns = Array.all go
   where
   go = case _ of
     GoBlock ss -> Array.all go ss
@@ -1241,11 +1282,21 @@ bodyIsKindStable ksFns = Array.all go
 
   rawHasKindRisk text =
     rawHasRiskyCall text
-      || String.contains (Pattern "STArrayPoke") text
+      || (String.contains (Pattern "STArrayPoke") text
+            && not (allowIntPoke && isOnlyIntPokeSlowRaw text))
+
+  isOnlyIntPokeSlowRaw text =
+    String.contains (Pattern "STArrayPokeIntSlow") text
+      && not (String.contains (Pattern "STArrayPokeFloat") text)
+      && not (String.contains (Pattern "STArrayPokeBool") text)
+      && not (String.contains (Pattern "STArrayPokeValue") text)
+      && not (String.contains (Pattern "STArrayPokeTyped") text)
+      && not (String.contains (Pattern "STArrayPoke(") text)
 
   isKindStableRuntime m =
     Set.member m resizeFreeRuntimeMethods
-      && not (String.contains (Pattern "STArrayPoke") m)
+      && (not (String.contains (Pattern "STArrayPoke") m)
+            || (allowIntPoke && m == "STArrayPokeIntSlow"))
 
   isKindStableCallee = case _ of
     GoVar v -> Set.member v resizeFreeBuiltins

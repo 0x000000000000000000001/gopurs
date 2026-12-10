@@ -193,17 +193,22 @@ func TestSTArraySpliceGeometricGrowth(t *testing.T) {
 		t.Fatalf("expected int32 geometric spare capacity > len (%d), got cap=%d", len(raw32.Ints32), cap(raw32.Ints32))
 	}
 
+	// Small ranges (< stArrayInt32MinLen) stay stArrayInts; large ranges (>= 512) pack into stArrayInt32s.
 	rAsc := STArrayRangeInt(2, 5)
-	if got := STArrayInt32s(rAsc); len(got) != 4 || got[0] != 2 || got[3] != 5 {
+	if got := STArrayInts(rAsc); len(got) != 4 || got[0] != 2 || got[3] != 5 {
 		t.Fatalf("STArrayRangeInt(2, 5) got %v", got)
 	}
 	rDesc := STArrayRangeInt(5, 2)
-	if got := STArrayInt32s(rDesc); len(got) != 4 || got[0] != 5 || got[3] != 2 {
+	if got := STArrayInts(rDesc); len(got) != 4 || got[0] != 5 || got[3] != 2 {
 		t.Fatalf("STArrayRangeInt(5, 2) got %v", got)
 	}
 	rEq := STArrayRangeInt(-3, -3)
-	if got := STArrayInt32s(rEq); len(got) != 1 || got[0] != -3 {
+	if got := STArrayInts(rEq); len(got) != 1 || got[0] != -3 {
 		t.Fatalf("STArrayRangeInt(-3, -3) got %v", got)
+	}
+	rLarge := STArrayRangeInt(0, 600)
+	if got := STArrayInt32s(rLarge); len(got) != 601 || got[0] != 0 || got[600] != 600 {
+		t.Fatalf("STArrayRangeInt(0, 600) got len=%d", len(got))
 	}
 	rWide := STArrayRangeInt(1<<31, (1<<31)+2)
 	if got := STArrayInts(rWide); len(got) != 3 || got[0] != 1<<31 || got[2] != (1<<31)+2 {
@@ -230,19 +235,22 @@ func TestSTArrayIntLenAndEnsureInt64s(t *testing.T) {
 		t.Fatalf("float STArrayEnsureInt64s = %v, want nil", s)
 	}
 
-	// Int32-backed STArray: promotes once in place to []int64 preserving values and aliasing.
-	arr := STArrayReplicateInt(4, 7)
+	// Large int32-backed STArray: promotes once in place to []int64 preserving values and aliasing.
+	arr := STArrayReplicateInt(600, 7)
 	alias := arr
-	if got := STArrayIntLen(arr); got != 4 {
-		t.Fatalf("int32 STArrayIntLen = %d, want 4", got)
+	if got := STArrayIntLen(arr); got != 600 {
+		t.Fatalf("int32 STArrayIntLen = %d, want 600", got)
+	}
+	if s32 := STArrayInt32s(arr); len(s32) != 600 || s32[0] != 7 || s32[599] != 7 {
+		t.Fatalf("large replicate STArrayInt32s len=%d", len(s32))
 	}
 	s64 := STArrayEnsureInt64s(arr)
-	if len(s64) != 4 || s64[0] != 7 || s64[3] != 7 {
-		t.Fatalf("promoted STArrayEnsureInt64s = %v, want [7 7 7 7]", s64)
+	if len(s64) != 600 || s64[0] != 7 || s64[599] != 7 {
+		t.Fatalf("promoted STArrayEnsureInt64s len=%d", len(s64))
 	}
-	// Already int64-backed: STArrayIntLen stays 4 and alias sees the exact same backing slice.
-	if got := STArrayIntLen(alias); got != 4 {
-		t.Fatalf("int64 STArrayIntLen = %d, want 4", got)
+	// Already int64-backed: STArrayIntLen stays 600 and alias sees the exact same backing slice.
+	if got := STArrayIntLen(alias); got != 600 {
+		t.Fatalf("int64 STArrayIntLen = %d, want 600", got)
 	}
 	s64Alias := STArrayEnsureInt64s(alias)
 	s64[2] = 1 << 40
@@ -253,16 +261,25 @@ func TestSTArrayIntLenAndEnsureInt64s(t *testing.T) {
 		t.Fatalf("promoted STArrayInt32s = %v, want nil", got)
 	}
 
-	// STArrayThaw on TypeIntArray packs int32-fitting slices into stArrayInt32s and preserves wide int64s.
-	thaw32 := STArrayThaw(IntArray([]int64{-10, 0, 42, 2147483647}))
-	if s32 := STArrayInt32s(thaw32); len(s32) != 4 || s32[0] != -10 || s32[3] != 2147483647 {
-		t.Fatalf("STArrayThaw(int32-range) STArrayInt32s = %v", s32)
+	// STArrayThaw on TypeIntArray keeps small slices int64, packs large int32-fitting slices into stArrayInt32s, and preserves wide int64s.
+	thawSmall := STArrayThaw(IntArray([]int64{-10, 0, 42, 2147483647}))
+	if s64s := STArrayInts(thawSmall); len(s64s) != 4 || s64s[0] != -10 || s64s[3] != 2147483647 {
+		t.Fatalf("STArrayThaw(small) STArrayInts = %v", s64s)
 	}
-	thaw64 := STArrayThaw(IntArray([]int64{1, 1 << 40, -3}))
+	largeSrc := make([]int64, 600)
+	for i := range largeSrc {
+		largeSrc[i] = int64(i) - 10
+	}
+	thaw32 := STArrayThaw(IntArray(largeSrc))
+	if s32 := STArrayInt32s(thaw32); len(s32) != 600 || s32[0] != -10 || s32[599] != 589 {
+		t.Fatalf("STArrayThaw(large int32-range) STArrayInt32s len=%d", len(s32))
+	}
+	largeSrc[500] = 1 << 40
+	thaw64 := STArrayThaw(IntArray(largeSrc))
 	if s32 := STArrayInt32s(thaw64); s32 != nil {
-		t.Fatalf("STArrayThaw(wide) must not truncate to int32, got %v", s32)
+		t.Fatalf("STArrayThaw(large wide) must not truncate to int32, got len=%d", len(s32))
 	}
-	if s64w := STArrayEnsureInt64s(thaw64); len(s64w) != 3 || s64w[1] != 1<<40 {
-		t.Fatalf("STArrayThaw(wide) values = %v", s64w)
+	if s64w := STArrayEnsureInt64s(thaw64); len(s64w) != 600 || s64w[500] != 1<<40 {
+		t.Fatalf("STArrayThaw(large wide) values[500] = %d", s64w[500])
 	}
 }

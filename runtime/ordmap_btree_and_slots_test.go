@@ -383,11 +383,11 @@ func TestWave7OrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
 		wg.Wait()
 	}
 
-	// STArrayReplicateInt across SIMD/tail/zero boundaries (compact int32 + wide int64 fallback)
-	for _, n := range []int64{0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 500} {
+	// STArrayReplicateInt across SIMD/tail/zero boundaries (wide int64 for small, compact int32 for large >= stArrayInt32MinLen)
+	for _, n := range []int64{0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 500, 512, 600} {
 		for _, val := range []int64{0, -1, 42, -9876543210} {
 			arr := STArrayReplicateInt(n, val)
-			if int64(int32(val)) == val {
+			if n >= stArrayInt32MinLen && int64(int32(val)) == val {
 				xs := STArrayInt32s(arr)
 				if int64(len(xs)) != n {
 					t.Fatalf("STArrayReplicateInt(%d, %d) int32 len=%d", n, val, len(xs))
@@ -410,16 +410,19 @@ func TestWave7OrdMapItemsIntoAndSTArrayReplicateInt(t *testing.T) {
 			}
 		}
 	}
-	// Promoting an int32 STArray via wide poke preserves all prior elements
-	promo := STArrayReplicateInt(5, -7)
+	// Promoting a large int32 STArray via wide poke preserves all prior elements
+	promo := STArrayReplicateInt(stArrayInt32MinLen, -7)
+	if STArrayInt32s(promo) == nil {
+		t.Fatal("expected large STArrayReplicateInt to start as int32")
+	}
 	if !STArrayPokeIntSlow(promo, 2, 1<<31) {
 		t.Fatal("STArrayPokeIntSlow wide promotion failed")
 	}
 	if STArrayInt32s(promo) != nil {
 		t.Fatal("expected Ints32 to be nil after int64 promotion")
 	}
-	if got := STArrayInts(promo); len(got) != 5 || got[0] != -7 || got[2] != 1<<31 || got[4] != -7 {
-		t.Fatalf("promoted STArrayInts mismatch: %v", got)
+	if got := STArrayInts(promo); len(got) != stArrayInt32MinLen || got[0] != -7 || got[2] != 1<<31 || got[stArrayInt32MinLen-1] != -7 {
+		t.Fatalf("promoted STArrayInts mismatch: len=%d", len(got))
 	}
 }
 
