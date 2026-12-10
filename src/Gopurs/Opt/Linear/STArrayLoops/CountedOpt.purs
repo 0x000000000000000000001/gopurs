@@ -234,7 +234,7 @@ optimizeCountedFastLoop label info resolveRoot isInvariantRoot hoistedKinds hois
           invOkGuards = map (\e -> e.varName <> ".V1") invIdxEntries
         in
           { beforeGuard: mulHoist.decls <> invBeforeDecls
-          , extraGuards: [ ivGuard ] <> planGuards <> stridedGuards <> invOkGuards <> rangeOpt.rangeGuards
+          , extraGuards: Array.nub (Array.concatMap (String.split (Pattern " && ")) ([ ivGuard ] <> planGuards <> stridedGuards <> invOkGuards <> rangeOpt.rangeGuards))
           , preLoopStmts: ivStartStmts <> subSliceStmts <> stridedInitStmts
           , optBody: rangeOpt.stmts
           }

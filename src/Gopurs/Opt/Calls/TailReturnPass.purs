@@ -179,12 +179,14 @@ parseTailTemp name =
 matchSuffixedLabel :: String -> String -> String -> Maybe String
 matchSuffixedLabel baseName colonSuffix text
   | text == baseName <> colonSuffix = Just baseName
-  | otherwise = do
-      afterBase <- String.stripPrefix (Pattern (baseName <> "_f")) text
-      tag <- String.stripSuffix (Pattern colonSuffix) afterBase
-      if not (String.null tag) && all (\c -> (c >= '0' && c <= '9') || c == '_' || c == 'f') (SCU.toCharArray tag) then
-        Just (baseName <> "_f" <> tag)
-      else Nothing
+  | otherwise =
+      case String.stripPrefix (Pattern (baseName <> "_f")) text >>= String.stripSuffix (Pattern colonSuffix) of
+        Just tag | not (String.null tag) && all (\c -> (c >= '0' && c <= '9') || c == '_' || c == 'f') (SCU.toCharArray tag) ->
+          Just (baseName <> "_f" <> tag)
+        _ -> case String.stripPrefix (Pattern (baseName <> "__")) text >>= String.stripSuffix (Pattern colonSuffix) of
+          Just tag | not (String.null tag) && all (\c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') (SCU.toCharArray tag) ->
+            Just (baseName <> "__" <> tag)
+          _ -> Nothing
 
 isAllDigits :: String -> Boolean
 isAllDigits s =

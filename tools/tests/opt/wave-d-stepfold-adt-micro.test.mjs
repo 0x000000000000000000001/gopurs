@@ -403,7 +403,9 @@ test("InterpreterArena StepFold partially evaluates known-tag Push+State+Pop tra
   const out = InterpreterArena.optimizeDecls("TestMod")([cap1_1, cap1_0, runDecl]);
   const runText = out.map(printGoDecl).join("\n");
   const runSection = runText.slice(runText.indexOf("func Call_TestMod_run"));
-  assert.match(runSection, /st_loop = __sf_st_/);
+  assert.match(runSection, /(?:st|st_loop) = __sf_st_/);
+  assert.match(runSection, /continue __ia_pop_0/);
+  assert.match(runSection, /if !\(prog\.Type == 9 && prog\.IntVal == 1003\)/);
   assert.doesNotMatch(
     runSection,
     /FuncCapInt\(Cap1_TestMod_1/,

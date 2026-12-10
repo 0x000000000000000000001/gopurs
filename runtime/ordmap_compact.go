@@ -1086,57 +1086,40 @@ func OrdMapBorrowStrShort(m Value) (OrdStrShortView, bool) {
 	return OrdStrShortView{}, false
 }
 
-func packStr3(s string) uint64 {
-	switch len(s) {
-	case 0:
-		return 0
-	case 1:
-		return uint64(s[0])
-	case 2:
-		return uint64(s[0]) | uint64(s[1])<<8
-	default:
-		return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16
-	}
-}
-
 // OrdStrShortPrep3 pre-packs loop-invariant (pre, suf) for repeated 3-part
 // concatenation lookups where the middle piece is 1 byte (total len <= 7).
 func OrdStrShortPrep3(pre, suf string) (uint64, uint, bool) {
-	la, lc := len(pre), len(suf)
-	n := la + 1 + lc
+	n := len(pre) + 1 + len(suf)
 	if n > 7 {
 		return 0, 0, false
 	}
-	if la <= 3 && lc <= 3 {
-		return packStr3(pre) | (packStr3(suf) << (uint(la+1) * 8)) | (uint64(n+1) << 56), uint(la) * 8, true
+	pk := uint64(n+1) << 56
+	var sh uint
+	for i := range len(pre) {
+		pk |= uint64(pre[i]) << sh
+		sh += 8
 	}
-	return ordStrShortPrep3Slow(pre, suf, la, lc, n)
-}
-
-func ordStrShortPrep3Slow(pre, suf string, la, lc, n int) (uint64, uint, bool) {
-	var pk uint64
-	for i := 0; i < la; i++ {
-		pk |= uint64(pre[i]) << (uint(i) * 8)
+	midSh := sh
+	sh += 8
+	for i := range len(suf) {
+		pk |= uint64(suf[i]) << sh
+		sh += 8
 	}
-	sh := uint(la+1) * 8
-	for i := 0; i < lc; i++ {
-		pk |= uint64(suf[i]) << (sh + uint(i)*8)
-	}
-	return pk | (uint64(n+1) << 56), uint(la) * 8, true
+	return pk, midSh, true
 }
 
 // LookupPacked probes a hoisted OrdStrShortView with a pre-packed uint64 key.
 func (v OrdStrShortView) LookupPacked(pk uint64) (string, bool) {
 	pkeys := v.pkeys
 	mask := v.mask
-	idx := (pk * 0x9e3779b97f4a7c15) >> v.shift
+	idx := ((pk * 0x9e3779b97f4a7c15) >> v.shift) & mask
 	for {
 		p := pkeys[idx]
-		if p == pk {
-			return v.skeys[idx], true
-		}
 		if p == 0 {
 			return "", false
+		}
+		if p == pk {
+			return v.skeys[idx], true
 		}
 		idx = (idx + 1) & mask
 	}

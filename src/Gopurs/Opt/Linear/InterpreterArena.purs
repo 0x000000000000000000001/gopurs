@@ -995,9 +995,18 @@ rewriteApplyInLoop
   -> Array GoExpr
   -> { stmts :: Array GoExpr, count :: Int, usedCallees :: Set String }
 rewriteApplyInLoop modNameStr mbModel fnMap constAdts arenaSlots plan targets iaFnMap stmts0 =
-  let r = goStmts 0 stmts0
-  in { stmts: r.stmts, count: r.count, usedCallees: r.used }
+  case mbModel of
+    Just model ->
+      let
+        r = StepFold.optimizeSwitchArms model goStmts emitApplyDispatchPop stmts0
+      in { stmts: r.stmts, count: r.count, usedCallees: r.used }
+    Nothing ->
+      let r = goStmts 0 stmts0
+      in { stmts: r.stmts, count: r.count, usedCallees: r.used }
   where
+  emitApplyDispatchPop uid pt kExpr argExpr =
+    emitApplyDispatch uid (Just pt) kExpr argExpr
+
   goStmts id0 arr = foldl
     (\acc s ->
       let r = goStmt acc.nextId s
@@ -1116,73 +1125,83 @@ rewriteApplyInLoop modNameStr mbModel fnMap constAdts arenaSlots plan targets ia
       GoIfElse _ y n -> Array.any hasLoopOrSwitch y || Array.any hasLoopOrSwitch n
       _ -> false
 
+  emitApplyDispatch uid mbPopTarget kExpr argExpr =
+    let
+      kVar = "__ia_k_" <> show uid
+      argVar = "__ia_arg_" <> show uid
+      fallbackStmt = GoMutate plan.progLoop
+        (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar kVar, GoVar argVar ])
+
+      buildCases isCap ts fid0 = foldl
+        (\acc t ->
+          let
+            callArgs = if isCap then [ GoSelector (GoVar kVar) "IntVal", GoVar argVar ] else [ GoVar argVar ]
+            folded = do
+              model <- mbModel
+              StepFold.tryFoldArm modNameStr model mbPopTarget fnMap constAdts arenaSlots t.fn.name.name callArgs acc.fid
+          in case folded of
+            Just fr ->
+              acc
+                { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> fr.stmts
+                , fid = fr.nextId
+                , hitPop = acc.hitPop || fr.hitPop
+                }
+            Nothing -> case tryInlineIaArm kVar argVar t.fn.name.name callArgs of
+              Just inlinedStmts ->
+                acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> inlinedStmts }
+              Nothing ->
+                let
+                  callStmt = GoMutate plan.progLoop
+                    (GoCall (GoRef (SymbolReference (t.fn.name { name = t.fn.name.name <> "___ia" })))
+                      (callArgs <> [ GoPrefixOp "&" (GoVar "__ia") ]))
+                in
+                  { stmts: acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":"), callStmt ]
+                  , used: Set.insert t.fn.name.name acc.used
+                  , fid: acc.fid
+                  , hitPop: acc.hitPop
+                  })
+        { stmts: [], used: Set.empty, fid: fid0, hitPop: false }
+        ts
+
+      capBuilt = buildCases true targets.capTargets (uid * 100)
+      ufnBuilt = buildCases false targets.ufnTargets capBuilt.fid
+
+      ufnBranch =
+        if Array.null targets.ufnTargets then [ fallbackStmt ]
+        else
+          [ GoIfElse
+              (GoBinOp "==" (GoSelector (GoVar kVar) "Type") (GoSelector (GoVar "gopurs_runtime") "TypeFunc"))
+              ([ rawGo ("switch " <> kVar <> ".UnsafePtr {") ] <> ufnBuilt.stmts <> [ rawGo "default:", fallbackStmt, rawGo "}" ])
+              [ fallbackStmt ]
+          ]
+
+      dispatchStmt =
+        if Array.null targets.capTargets then
+          case ufnBranch of
+            [ single ] -> single
+            many -> GoBlock many
+        else
+          GoIfElse
+            (GoBinOp "==" (GoSelector (GoVar kVar) "Type") (GoSelector (GoVar "gopurs_runtime") "TypeFuncCapInt"))
+            ([ rawGo ("switch " <> kVar <> ".UnsafePtr {") ] <> capBuilt.stmts <> [ rawGo "default:", fallbackStmt, rawGo "}" ])
+            ufnBranch
+    in
+      { stmts:
+          [ GoAssign kVar kExpr
+          , GoAssign argVar argExpr
+          , dispatchStmt
+          ]
+      , nextId: uid + 1
+      , count: 1
+      , used: Set.union capBuilt.used ufnBuilt.used
+      , hitPop: capBuilt.hitPop || ufnBuilt.hitPop
+      }
+
   goStmt uid = case _ of
     GoMutate lhs (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ kExpr, argExpr ])
       | lhs == plan.progLoop && isScalarBoxedArg argExpr ->
-          let
-            kVar = "__ia_k_" <> show uid
-            argVar = "__ia_arg_" <> show uid
-            fallbackStmt = GoMutate plan.progLoop
-              (GoCall (GoSelector (GoVar "gopurs_runtime") "Apply") [ GoVar kVar, GoVar argVar ])
-
-            buildCases isCap ts fid0 = foldl
-              (\acc t ->
-                let
-                  callArgs = if isCap then [ GoSelector (GoVar kVar) "IntVal", GoVar argVar ] else [ GoVar argVar ]
-                  folded = do
-                    model <- mbModel
-                    StepFold.tryFoldArm modNameStr model fnMap constAdts arenaSlots t.fn.name.name callArgs acc.fid
-                in case folded of
-                  Just fr ->
-                    acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> fr.stmts, fid = fr.nextId }
-                  Nothing -> case tryInlineIaArm kVar argVar t.fn.name.name callArgs of
-                    Just inlinedStmts ->
-                      acc { stmts = acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":") ] <> inlinedStmts }
-                    Nothing ->
-                      let
-                        callStmt = GoMutate plan.progLoop
-                          (GoCall (GoRef (SymbolReference (t.fn.name { name = t.fn.name.name <> "___ia" })))
-                            (callArgs <> [ GoPrefixOp "&" (GoVar "__ia") ]))
-                      in
-                        { stmts: acc.stmts <> [ rawGo ("case " <> t.ptrVar <> ":"), callStmt ]
-                        , used: Set.insert t.fn.name.name acc.used
-                        , fid: acc.fid
-                        })
-              { stmts: [], used: Set.empty, fid: fid0 }
-              ts
-
-            capBuilt = buildCases true targets.capTargets (uid * 100)
-            ufnBuilt = buildCases false targets.ufnTargets capBuilt.fid
-
-            ufnBranch =
-              if Array.null targets.ufnTargets then [ fallbackStmt ]
-              else
-                [ GoIfElse
-                    (GoBinOp "==" (GoSelector (GoVar kVar) "Type") (GoSelector (GoVar "gopurs_runtime") "TypeFunc"))
-                    ([ rawGo ("switch " <> kVar <> ".UnsafePtr {") ] <> ufnBuilt.stmts <> [ rawGo "default:", fallbackStmt, rawGo "}" ])
-                    [ fallbackStmt ]
-                ]
-
-            dispatchStmt =
-              if Array.null targets.capTargets then
-                case ufnBranch of
-                  [ single ] -> single
-                  many -> GoBlock many
-              else
-                GoIfElse
-                  (GoBinOp "==" (GoSelector (GoVar kVar) "Type") (GoSelector (GoVar "gopurs_runtime") "TypeFuncCapInt"))
-                  ([ rawGo ("switch " <> kVar <> ".UnsafePtr {") ] <> capBuilt.stmts <> [ rawGo "default:", fallbackStmt, rawGo "}" ])
-                  ufnBranch
-          in
-            { stmts:
-                [ GoAssign kVar kExpr
-                , GoAssign argVar argExpr
-                , dispatchStmt
-                ]
-            , nextId: uid + 1
-            , count: 1
-            , used: Set.union capBuilt.used ufnBuilt.used
-            }
+          let r = emitApplyDispatch uid Nothing kExpr argExpr
+          in { stmts: r.stmts, nextId: r.nextId, count: r.count, used: r.used }
     GoBlock ss ->
       let r = goStmts uid ss
       in { stmts: [ GoBlock r.stmts ], nextId: r.nextId, count: r.count, used: r.used }

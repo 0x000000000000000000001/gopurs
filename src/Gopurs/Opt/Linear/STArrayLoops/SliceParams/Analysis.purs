@@ -228,17 +228,20 @@ factoryBaseKind = case _ of
   FacThawBools _ -> ElemBool
   FacRangeInt _ _ -> ElemInt32
 
-emitFactoryExpr :: SliceElemKind -> FactoryKind -> GoExpr
-emitFactoryExpr kind fac =
+emitFactoryExpr :: Boolean -> SliceElemKind -> FactoryKind -> GoExpr
+emitFactoryExpr isReadOnly kind fac =
   let rt m = GoSelector (GoVar "gopurs_runtime") m
   in case kind, fac of
     ElemInt32, FacReplicateInt n x -> GoCall (rt "MakeSliceInt32") [ n, x ]
     ElemInt64, FacReplicateInt n x -> GoCall (rt "MakeSliceInt64") [ n, x ]
     ElemFloat64, FacReplicateFloat n x -> GoCall (rt "MakeSliceFloat64") [ n, x ]
     ElemBool, FacReplicateBool n x -> GoCall (rt "MakeSliceBool") [ n, x ]
-    ElemInt64, FacThawInts xs -> GoCall (rt "CloneSliceInt64") [ xs ]
-    ElemFloat64, FacThawFloats xs -> GoCall (rt "CloneSliceFloat64") [ xs ]
-    ElemBool, FacThawBools xs -> GoCall (rt "CloneSliceBool") [ xs ]
+    ElemInt64, FacThawInts xs ->
+      if isReadOnly then xs else GoCall (rt "CloneSliceInt64") [ xs ]
+    ElemFloat64, FacThawFloats xs ->
+      if isReadOnly then xs else GoCall (rt "CloneSliceFloat64") [ xs ]
+    ElemBool, FacThawBools xs ->
+      if isReadOnly then xs else GoCall (rt "CloneSliceBool") [ xs ]
     ElemInt32, FacRangeInt lo hi -> GoCall (rt "MakeRangeSliceInt32") [ lo, hi ]
     ElemInt64, FacRangeInt lo hi -> GoCall (rt "MakeRangeSliceInt64") [ lo, hi ]
     _, _ -> GoCall (rt "STArrayNew") []

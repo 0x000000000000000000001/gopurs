@@ -290,6 +290,24 @@ runCaseA modNameStr decls =
 
         provenInt32Facs = refineInt32 int32Candidates0
 
+        -- Read-only factories: zero pokes anywhere in the transitive reachable region (including swap partners).
+        -- Safe for STArrayThaw* to alias the immutable source slice directly without cloning!
+        readOnlyLocals :: Map String (Set String)
+        readOnlyLocals = foldl
+          (\acc (Tuple k@(Tuple fnName localVar) _) ->
+            let
+              reach = fromMaybe Set.empty (Map.lookup k reachByFac)
+              isRo = Array.all
+                (\(Tuple rFn rRoot) -> case Map.lookup rFn analyses >>= \a -> Map.lookup rRoot a.usage of
+                  Just u -> not u.hasPoke
+                  Nothing -> false)
+                (Set.toUnfoldable reach :: Array (Tuple String String))
+            in
+              if isRo then Map.alter (\cur -> Just (Set.insert localVar (fromMaybe Set.empty cur))) fnName acc
+              else acc)
+          Map.empty
+          (Map.toUnfoldable rawValidFacs1 :: Array (Tuple (Tuple String String) { fac :: FactoryKind, kind :: SliceElemKind }))
+
         -- Final local factory specializations: Map fnName (Map localVar SliceElemKind)
         finalLocals :: Map String (Map String SliceElemKind)
         finalLocals = foldl
@@ -303,7 +321,7 @@ runCaseA modNameStr decls =
           (Map.toUnfoldable rawValidFacs1 :: Array (Tuple (Tuple String String) { fac :: FactoryKind, kind :: SliceElemKind }))
       in
         if Map.isEmpty finalLocals then decls
-        else pruneDeadLocals modNameStr (applySpecializations modNameStr decls moduleFns analyses finalLocals Map.empty)
+        else pruneDeadLocals modNameStr (applySpecializations modNameStr decls moduleFns analyses finalLocals readOnlyLocals Map.empty)
 
 -- ============================================================================
 -- Case B: Non-Resizing Phase Call Specialization (e.g. Huffman merge, Sudoku empties)
@@ -444,7 +462,7 @@ runCaseB modNameStr decls =
           let
             moduleFns1 = collectModuleFns modNameStr wrapped.decls
             analyses1 = map (analyzeFunction modNameStr moduleFns1) moduleFns1
-          in applySpecializations modNameStr wrapped.decls moduleFns1 analyses1 Map.empty wrapped.seeds
+          in applySpecializations modNameStr wrapped.decls moduleFns1 analyses1 Map.empty Map.empty wrapped.seeds
 
 -- Wrap non-loop phase calls `res := Exec_callee(..., arrVar)` (or `return Exec_callee(...)`)
 -- with `if __st_cs := r.STArray<Kind>(arrVar); len(__st_cs) > 0 { ... Exec_callee__gopurs_sl(...) } else { ... }`.
@@ -688,9 +706,10 @@ applySpecializations
   -> Map String FnDeclRec
   -> Map String FnAnalysis
   -> Map String (Map String SliceElemKind)
+  -> Map String (Set String)
   -> Map SpecKey (Map Int SliceElemKind)
   -> Array GoDecl
-applySpecializations modNameStr decls moduleFns analyses localSpecs initialClones =
+applySpecializations modNameStr decls moduleFns analyses localSpecs readOnlyLocals initialClones =
   let
     ownerTag = "generated/" <> modNameStr
     nonCallRefs = collectNonCallFnRefs modNameStr decls
@@ -708,13 +727,14 @@ applySpecializations modNameStr decls moduleFns analyses localSpecs initialClone
         GoFunctionDecl fn | fn.name.owner == ownerTag ->
           let
             myLocals = fromMaybe Map.empty (Map.lookup fn.name.name localSpecs)
+            myRo = fromMaybe Set.empty (Map.lookup fn.name.name readOnlyLocals)
             myParams = fromMaybe Map.empty (Map.lookup fn.name.name inPlaceSpecs)
           in
             if Map.isEmpty myLocals && Map.isEmpty myParams then
               st { decls = Array.snoc st.decls d }
             else
               let
-                rew = rewriteFunction ownerTag moduleFns analyses inPlaceSpecs fn.name.name myParams myLocals fn
+                rew = rewriteFunction ownerTag moduleFns analyses inPlaceSpecs fn.name.name myParams myLocals myRo fn
               in
                 { decls: Array.snoc st.decls (GoFunctionDecl rew.fn)
                 , needed: Map.union st.needed rew.neededClones
@@ -739,7 +759,8 @@ applySpecializations modNameStr decls moduleFns analyses localSpecs initialClone
                       cloneName = origName <> "__gopurs_sl_" <> specTag specList
                       cloneFn0 = origFn { name = generated modNameStr cloneName }
                       myLocals = fromMaybe Map.empty (Map.lookup origName localSpecs)
-                      rew = rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specMap myLocals cloneFn0
+                      myRo = fromMaybe Set.empty (Map.lookup origName readOnlyLocals)
+                      rew = rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specMap myLocals myRo cloneFn0
                     in
                       { emitted: Map.insert key (GoFunctionDecl rew.fn) acc.emitted
                       , nextPending: Map.union acc.nextPending rew.neededClones
@@ -875,9 +896,10 @@ rewriteFunction
   -> String
   -> Map Int SliceElemKind
   -> Map String SliceElemKind
+  -> Set String
   -> FnDeclRec
   -> { fn :: FnDeclRec, neededClones :: Map SpecKey (Map Int SliceElemKind) }
-rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams specLocals fn =
+rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams specLocals readOnlyLocals fn =
   let
     rootMap = fromMaybe Map.empty (map _.rootMap (Map.lookup origName analyses))
     paramKinds = Map.fromFoldable $ Array.mapMaybe
@@ -909,7 +931,7 @@ rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams spe
       GoAssign lhs rhs
         | Just k <- Map.lookup lhs specLocals
         , Just fac <- matchFactoryCall rhs ->
-            { e: GoAssign lhs (emitFactoryExpr k fac), cl }
+            { e: GoAssign lhs (emitFactoryExpr (Set.member lhs readOnlyLocals) k fac), cl }
       GoRaw { text }
         | Just (Tuple lhs rhsVar) <- matchVarValueCopy text
         , Just k <- varKind rhsVar ->

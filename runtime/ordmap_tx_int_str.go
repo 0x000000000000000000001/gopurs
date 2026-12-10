@@ -635,6 +635,7 @@ func (m *ordStrShortMap) insertPackedIntGrow(om *OrdMap, pk uint64, v int64) {
 }
 
 //go:noinline
+//go:noinline
 func ordMapInsertPackedStrIntIfAbsentSlow(pk uint64, v int64, m Value) (Value, bool) {
 	return ordMapInsertStrIfAbsentSlow(unpackStr7(pk), Int(v), m)
 }
@@ -646,7 +647,7 @@ func OrdMapInsertPackedStrIntIfAbsent(pk uint64, v int64, m Value) (Value, bool)
 			ss := om.strShort
 			slots := ss.intSlots
 			mask := ss.mask
-			idx := (pk * 0x9e3779b97f4a7c15) >> ss.shift
+			idx := ((pk * 0x9e3779b97f4a7c15) >> ss.shift) & mask
 			for {
 				sl := &slots[idx]
 				if sl.pk == pk {

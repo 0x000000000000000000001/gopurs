@@ -12,7 +12,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.CodeUnits as CU
-import Data.String.Pattern (Pattern(..))
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny)
@@ -96,7 +96,7 @@ hoistShortStrMemberDecls = map hoistDecl
         let
           aliases = collectSingleCopyAliases fn.body
           initScope = Set.fromFoldable (map fst fn.params)
-          r = rwExpr aliases { inScope: initScope, borrowed: Map.empty, prepped: Map.empty, denseBorrowed: Map.empty } 0 fn.body
+          r = rwExpr aliases { inScope: initScope, borrowed: Map.empty, prepped: Map.empty, denseBorrowed: Map.empty, singleBytes: Map.empty } 0 fn.body
         in GoFunctionDecl (fn { body = r.expr })
     other -> other
 
@@ -128,10 +128,10 @@ hoistShortStrMemberDecls = map hoistDecl
   collectSingleCopyAliases :: GoExpr -> Map String String
   collectSingleCopyAliases root =
     let
-      st = scan { counts: Map.empty, mutated: Set.empty, copies: Map.empty } root
+      st = scan { counts: Map.empty, mutated: Set.empty, copies: Map.empty, conflict: Set.empty } root
     in Map.fromFoldable $ Array.mapMaybe
       (\(Tuple a b) ->
-        if fromMaybe 0 (Map.lookup a st.counts) == 1
+        if not (Set.member a st.conflict)
           && not (Set.member a st.mutated)
           && not (Set.member b st.mutated)
           && fromMaybe 0 (Map.lookup b st.counts) <= 1
@@ -143,15 +143,19 @@ hoistShortStrMemberDecls = map hoistDecl
     where
     bump v m = Map.insert v (fromMaybe 0 (Map.lookup v m) + 1) m
     markVarDecl lhs s = case extractDeclVar lhs of
-      Just v -> s { counts = bump v s.counts }
+      Just v -> s { counts = bump v s.counts, conflict = Set.insert v s.conflict }
       Nothing -> if lhs == "_" then s else s { mutated = Set.insert lhs s.mutated }
     scan s = case _ of
       GoAssign v rhs ->
         let
           s1 = s { counts = bump v s.counts }
           s2 = case rhs of
-            GoVar b | isSimpleIdent b && b /= v -> s1 { copies = Map.insert v b s1.copies }
-            _ -> s1
+            GoVar b | isSimpleIdent b && b /= v ->
+              case Map.lookup v s1.copies of
+                Nothing -> s1 { copies = Map.insert v b s1.copies }
+                Just prev | prev == b -> s1
+                Just _ -> s1 { conflict = Set.insert v s1.conflict }
+            _ -> s1 { conflict = Set.insert v s1.conflict }
         in scan s2 rhs
       GoMutate lhs rhs -> scan (markVarDecl lhs s) rhs
       GoBlock ss -> foldl scan s ss
@@ -378,12 +382,117 @@ hoistShortStrMemberDecls = map hoistDecl
       GoPrefixOp _ e -> check e
       _ -> false
 
+  sliceElemMutatedInExpr :: String -> GoExpr -> Boolean
+  sliceElemMutatedInExpr v = check
+    where
+    check = case _ of
+      GoMutate lhs rhs -> String.indexOf (Pattern (v <> "[")) (String.trim lhs) == Just 0 || check rhs
+      GoCall (GoVar "copy") args | Array.index args 0 == Just (GoVar v) -> true
+      GoRaw { text } -> containsIdent v text && String.contains (Pattern (v <> "[")) text && String.contains (Pattern "=") text
+      GoBlock ss -> Array.any check ss
+      GoFor _ ss -> Array.any check ss
+      GoForRange _ ss -> Array.any check ss
+      GoIfElse c y n -> check c || Array.any check y || Array.any check n
+      GoFuncBlock _ ss _ -> Array.any check ss
+      GoFuncLit _ ss e _ -> Array.any check ss || check e
+      GoCall f as -> check f || Array.any check as
+      GoAssign _ e -> check e
+      GoReturn e -> check e
+      GoIIFE _ e b -> check e || check b
+      _ -> false
+
+  parseSingleElemRangeHdr :: String -> Maybe { midVar :: String, srcVar :: String }
+  parseSingleElemRangeHdr hdr = do
+    rest <- String.stripPrefix (Pattern "_, ") (String.trim hdr)
+    idx <- String.indexOf (Pattern " := range ") rest
+    let
+      midVar = String.trim (CU.take idx rest)
+      srcVar = String.trim (CU.drop (idx + CU.length " := range ") rest)
+    if isSimpleIdent midVar && isSimpleIdent srcVar then Just { midVar, srcVar }
+    else Nothing
+
+  matchSingleByteEq :: String -> GoExpr -> Maybe GoExpr
+  matchSingleByteEq midVar = case _ of
+    GoBinOp "&&" l r -> case matchLen1 l, matchIdx0Eq r of
+      Just true, Just rhs -> Just rhs
+      _, _ -> case matchLen1 r, matchIdx0Eq l of
+        Just true, Just rhs -> Just rhs
+        _, _ -> Nothing
+    _ -> Nothing
+    where
+    matchLen1 = case _ of
+      GoBinOp "==" (GoCall (GoVar "len") [ GoVar v ]) (GoInt 1) | v == midVar -> Just true
+      GoBinOp "==" (GoInt 1) (GoCall (GoVar "len") [ GoVar v ]) | v == midVar -> Just true
+      _ -> Nothing
+    matchIdx0Eq = case _ of
+      GoBinOp "==" (GoIndex (GoVar v) (GoInt 0)) rhs | v == midVar && not (exprMentionsAny (Set.singleton midVar) rhs) -> Just rhs
+      GoBinOp "==" rhs (GoIndex (GoVar v) (GoInt 0)) | v == midVar && not (exprMentionsAny (Set.singleton midVar) rhs) -> Just rhs
+      _ -> Nothing
+
+  -- Check that `midVar` is used inside `stmts` ONLY as a 1-byte comparison or
+  -- as the `mid` arg of a `Member3Site` (never escaping into `thenBody` or elsewhere).
+  isSafeSingleByteMidBody :: String -> Array GoExpr -> Boolean
+  isSafeSingleByteMidBody midVar stmts =
+    let
+      sites = collectMember3Sites (GoBlock stmts)
+      midSet = Set.singleton midVar
+      checkStmt s = case s of
+        GoIfElse (GoRaw { text }) thenBody []
+          | Just site <- parseMember3KeyRaw text ->
+              site.mid == midVar && not (Array.any (exprMentionsAny midSet) thenBody)
+        GoMutate "_" (GoVar v) | v == midVar -> true
+        GoRaw { text } ->
+          not (containsIdent midVar text) || String.trim text == ("_ = " <> midVar)
+        GoBlock ss -> Array.all checkStmt ss
+        GoIfElse c y n -> checkExpr c && Array.all checkStmt y && Array.all checkStmt n
+        GoFor _ ss -> Array.all checkStmt ss
+        GoForRange hdr ss ->
+          not (containsIdent midVar hdr) && Array.all checkStmt ss
+        other -> not (exprMentionsAny midSet other)
+      checkExpr e = case matchSingleByteEq midVar e of
+        Just _ -> true
+        Nothing -> case e of
+          GoBinOp _ l r -> checkExpr l && checkExpr r
+          GoPrefixOp _ x -> checkExpr x
+          other -> not (exprMentionsAny midSet other)
+    in
+      not (Array.null sites)
+        && Array.all (\s -> s.mid == midVar) sites
+        && Array.all checkStmt stmts
+
+  collectSingleByteSliceSites :: GoExpr -> Array String
+  collectSingleByteSliceSites = go []
+    where
+    go acc = case _ of
+      GoForRange hdr ss ->
+        let
+          acc1 = case parseSingleElemRangeHdr hdr of
+            Just { midVar, srcVar } | isSafeSingleByteMidBody midVar ss -> Array.snoc acc srcVar
+            _ -> acc
+        in foldl go acc1 ss
+      GoBlock ss -> foldl go acc ss
+      GoFor _ ss -> foldl go acc ss
+      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
+      GoFuncBlock _ ss _ -> foldl go acc ss
+      GoFuncLit _ ss e _ -> go (foldl go acc ss) e
+      GoCall f as -> foldl go (go acc f) as
+      GoAssign _ e -> go acc e
+      GoMutate _ e -> go acc e
+      GoReturn e -> go acc e
+      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
+      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
+      GoStructValue _ _ as -> foldl go acc as
+      GoConstructor _ _ _ as -> foldl go acc as
+      GoIIFE _ e b -> go (go acc e) b
+      _ -> acc
+
   rwStmts
     :: Map String String
     -> { inScope :: Set String
        , borrowed :: Map String { viewVar :: String, okVar :: String }
        , prepped :: Map (Tuple String String) { pkVar :: String, shVar :: String, okVar :: String }
        , denseBorrowed :: Map String { viewVar :: String, valTy :: GoType }
+       , singleBytes :: Map String { bytesVar :: String, okVar :: String }
        }
     -> Int
     -> Array GoExpr
@@ -448,6 +557,7 @@ hoistShortStrMemberDecls = map hoistDecl
           { inScope = Set.insert v ctx.inScope
           , borrowed = Map.delete v ctx.borrowed
           , denseBorrowed = Map.delete v ctx.denseBorrowed
+          , singleBytes = Map.delete v ctx.singleBytes
           , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) ctx.prepped
           }
       GoMutate lhs _ -> case extractDeclVar lhs of
@@ -456,6 +566,7 @@ hoistShortStrMemberDecls = map hoistDecl
             { inScope = Set.insert v ctx.inScope
             , borrowed = Map.delete v ctx.borrowed
             , denseBorrowed = Map.delete v ctx.denseBorrowed
+            , singleBytes = Map.delete v ctx.singleBytes
             , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) ctx.prepped
             }
         Nothing ->
@@ -463,6 +574,7 @@ hoistShortStrMemberDecls = map hoistDecl
           else ctx
             { borrowed = Map.delete lhs ctx.borrowed
             , denseBorrowed = Map.delete lhs ctx.denseBorrowed
+            , singleBytes = Map.delete lhs ctx.singleBytes
             , prepped = Map.filterKeys (\(Tuple a b) -> a /= lhs && b /= lhs) ctx.prepped
             }
       GoRaw { text } -> case extractDeclVar text of
@@ -550,9 +662,39 @@ hoistShortStrMemberDecls = map hoistDecl
             else st)
           { denseBorrowed: acc.ctx.denseBorrowed, nextId: pRes.nextId, decls: [] }
           denseSites
-        innerCtx = acc.ctx { borrowed = bRes.borrowed, prepped = pRes.prepped, denseBorrowed = dRes.denseBorrowed }
-        rLoop = rwExpr aliases innerCtx dRes.nextId loopExpr
-      in { ctx: acc.ctx, nextId: rLoop.nextId, out: acc.out <> bRes.decls <> pRes.decls <> dRes.decls <> [ rLoop.expr ] }
+        sbSites = collectSingleByteSliceSites loopExpr
+        sbRes = foldl
+          (\st srcVar ->
+            let
+              canon = resolveAlias aliases srcVar
+              grp = aliasGroup aliases canon
+              sliceMutated = Array.any (\v -> sliceElemMutatedInExpr v loopExpr) (Array.fromFoldable grp)
+            in if Set.member canon acc.ctx.inScope
+              && not (Map.member canon st.singleBytes)
+              && isSimpleIdent canon
+              && not (varWrittenInExpr canon loopExpr)
+              && not sliceMutated
+            then
+              let
+                bufVar = "__sb_buf_" <> show st.nextId
+                bytesVar = "__sb_bytes_" <> show st.nextId
+                okVar = "__sb_ok_" <> show st.nextId
+                decls =
+                  [ rawGo ("var " <> bufVar <> " [32]byte")
+                  , rawGo (bytesVar <> ", " <> okVar <> " := gopurs_runtime.BorrowSingleBytes(" <> canon <> ", " <> bufVar <> "[:0])")
+                  , GoMutate "_" (GoVar bytesVar)
+                  , GoMutate "_" (GoVar okVar)
+                  ]
+              in { singleBytes: Map.insert canon { bytesVar, okVar } st.singleBytes
+                 , nextId: st.nextId + 1
+                 , decls: st.decls <> decls
+                 }
+            else st)
+          { singleBytes: acc.ctx.singleBytes, nextId: dRes.nextId, decls: [] }
+          sbSites
+        innerCtx = acc.ctx { borrowed = bRes.borrowed, prepped = pRes.prepped, denseBorrowed = dRes.denseBorrowed, singleBytes = sbRes.singleBytes }
+        rLoop = rwExpr aliases innerCtx sbRes.nextId loopExpr
+      in { ctx: acc.ctx, nextId: rLoop.nextId, out: acc.out <> bRes.decls <> pRes.decls <> dRes.decls <> sbRes.decls <> [ rLoop.expr ] }
 
   rwExpr aliases ctx id0 expr = case matchIntLookupIIFE expr of
     Just site
@@ -597,10 +739,14 @@ hoistShortStrMemberDecls = map hoistDecl
             { inScope = Set.insert v c.inScope
             , borrowed = Map.delete v c.borrowed
             , denseBorrowed = Map.delete v c.denseBorrowed
+            , singleBytes = Map.delete v c.singleBytes
             , prepped = Map.filterKeys (\(Tuple a b) -> a /= v && b /= v) c.prepped
             }) ctx binders
-          r = rwStmts aliases ctx' id0 ss
-        in { expr: GoForRange hdr r.stmts, nextId: r.nextId }
+        in case tryVersionSingleByteRange aliases ctx ctx' id0 hdr ss of
+          Just res -> res
+          Nothing ->
+            let r = rwStmts aliases ctx' id0 ss
+            in { expr: GoForRange hdr r.stmts, nextId: r.nextId }
       GoIfElse c y n ->
         let
           rc = rwExpr aliases ctx id0 c
@@ -615,6 +761,7 @@ hoistShortStrMemberDecls = map hoistDecl
             , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
             , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
             , denseBorrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.denseBorrowed
+            , singleBytes: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.singleBytes
             }
           r = rwStmts aliases ctx' id0 ss
         in { expr: GoFuncBlock ps r.stmts ty, nextId: r.nextId }
@@ -626,6 +773,7 @@ hoistShortStrMemberDecls = map hoistDecl
             , borrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.borrowed
             , prepped: Map.filterKeys (\(Tuple a b) -> not (Set.member a pSet) && not (Set.member b pSet)) ctx.prepped
             , denseBorrowed: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.denseBorrowed
+            , singleBytes: Map.filterKeys (\k -> not (Set.member k pSet)) ctx.singleBytes
             }
           rs = rwStmts aliases ctx' id0 ss
           re = rwExpr aliases ctx' rs.nextId e
@@ -665,6 +813,7 @@ hoistShortStrMemberDecls = map hoistDecl
             { inScope = Set.insert v ctx.inScope
             , borrowed = Map.delete v ctx.borrowed
             , denseBorrowed = Map.delete v ctx.denseBorrowed
+            , singleBytes = Map.delete v ctx.singleBytes
             , prepped = Map.filterKeys (\(Tuple x y) -> x /= v && y /= v) ctx.prepped
             }
           rb = rwExpr aliases ctx' re.nextId b
@@ -680,6 +829,221 @@ hoistShortStrMemberDecls = map hoistDecl
     foldl (\acc (Tuple k e) -> let r = rwExpr aliases ctx acc.nextId e in { pairs: Array.snoc acc.pairs (Tuple k r.expr), nextId: r.nextId })
       { pairs: [], nextId: id0 }
       ps
+
+  -- Version a single-element `for _, mid := range src` loop whose body only uses
+  -- `mid` in 1-byte comparisons and hoisted `OrdStrShortPrep3` + `OrdMapBorrowStrShort`
+  -- probes, lifting `sb.ok && b.ok && p.ok` out of the loop and iterating over `[]byte`.
+  tryVersionSingleByteRange aliases ctx ctxSlow id0 hdr ss = do
+    { midVar, srcVar } <- parseSingleElemRangeHdr hdr
+    sb <- Map.lookup (resolveAlias aliases srcVar) ctx.singleBytes
+    if not (isSafeSingleByteMidBody midVar ss) then Nothing else pure unit
+    let sites = collectMember3Sites (GoBlock ss)
+    resolvedSites <- Array.foldM
+      (\acc site -> do
+        b <- Map.lookup (resolveAlias aliases site.dict) ctx.borrowed
+        p <- Map.lookup (Tuple site.pre site.suf) ctx.prepped
+        pure (Array.snoc acc { site, b, p }))
+      []
+      sites
+    let
+      guards = Array.nub ([ sb.okVar ] <> Array.concatMap (\r -> [ r.b.okVar, r.p.okVar ]) resolvedSites)
+      byteVar = "__sb_b_" <> show id0
+      rFast = rwFastStmts aliases ctxSlow midVar byteVar (id0 + 1) ss
+      rSlow = rwStmts aliases ctxSlow rFast.nextId ss
+      fastLoop = GoForRange ("_, " <> byteVar <> " := range " <> sb.bytesVar) rFast.stmts
+      slowLoop = GoForRange hdr rSlow.stmts
+    Just
+      { expr: GoIfElse (rawGo (String.joinWith " && " guards)) [ fastLoop ] [ slowLoop ]
+      , nextId: rSlow.nextId
+      }
+
+  rwFastStmts aliases ctx midVar byteVar id0 ss =
+    foldl
+      (\acc stmt ->
+        let r = rwFastStmt acc.nextId stmt
+        in { stmts: acc.stmts <> r.stmts, nextId: r.nextId })
+      { stmts: [], nextId: id0 }
+      (flattenBlocks ss)
+    where
+    rwFastExpr e = case matchSingleByteEq midVar e of
+      Just rhs -> GoBinOp "==" (GoVar byteVar) rhs
+      Nothing -> case e of
+        GoBinOp op l r -> GoBinOp op (rwFastExpr l) (rwFastExpr r)
+        GoPrefixOp op x -> GoPrefixOp op (rwFastExpr x)
+        other -> other
+
+    rwFastStmt nid stmt = case stmt of
+      GoIfElse (GoRaw { text }) thenBody []
+        | Just site <- parseMember3KeyRaw text
+        , site.mid == midVar
+        , Just b <- Map.lookup (resolveAlias aliases site.dict) ctx.borrowed
+        , Just p <- Map.lookup (Tuple site.pre site.suf) ctx.prepped ->
+            let
+              okLocal = "__omk_ok_" <> show nid
+              pkLocal = "__omk_pk_" <> show nid
+              rThen = rwStmts aliases ctx (nid + 1) thenBody
+              rwPack = rewritePackedInsertIfAbsentDirect (Set.singleton site.cand) pkLocal rThen.stmts
+              stmtsOut =
+                if rwPack.used then
+                  [ rawGo "{"
+                  , rawGo (pkLocal <> " := " <> p.pkVar <> " | (uint64(" <> byteVar <> ") << " <> p.shVar <> ")")
+                  , GoIfElse
+                      (rawGo (site.cand <> ", " <> okLocal <> " := " <> b.viewVar <> ".LookupPacked(" <> pkLocal <> "); " <> okLocal))
+                      (collapseIdentityInsertBranch rwPack.stmts)
+                      []
+                  , rawGo "}"
+                  ]
+                else
+                  [ GoIfElse
+                      (rawGo (site.cand <> ", " <> okLocal <> " := " <> b.viewVar <> ".LookupPacked(" <> p.pkVar <> " | (uint64(" <> byteVar <> ") << " <> p.shVar <> ")); " <> okLocal))
+                      rThen.stmts
+                      []
+                  ]
+            in { stmts: stmtsOut, nextId: rThen.nextId }
+      GoBlock inner ->
+        let r = rwFastStmts aliases ctx midVar byteVar nid inner
+        in { stmts: [ GoBlock r.stmts ], nextId: r.nextId }
+      GoIfElse c y n ->
+        let
+          ry = rwFastStmts aliases ctx midVar byteVar nid y
+          rn = rwFastStmts aliases ctx midVar byteVar ry.nextId n
+        in { stmts: [ GoIfElse (rwFastExpr c) ry.stmts rn.stmts ], nextId: rn.nextId }
+      GoMutate "_" (GoVar v) | v == midVar -> { stmts: [], nextId: nid }
+      GoRaw { text } | String.trim text == ("_ = " <> midVar) -> { stmts: [], nextId: nid }
+      other -> { stmts: [ other ], nextId: nid }
+
+  -- Direct rewrite when `pkLocal` is guaranteed non-zero (inside fast single-byte loop).
+  rewritePackedInsertIfAbsentDirect
+    :: Set String -> String -> Array GoExpr -> { stmts :: Array GoExpr, used :: Boolean }
+  rewritePackedInsertIfAbsentDirect candAliases0 pkLocal stmts0 =
+    let r = walk candAliases0 stmts0
+    in { stmts: r.stmts, used: r.used }
+    where
+    walk aliases0 ss =
+      foldl
+        (\acc s ->
+          let r = walkStmt acc.aliases s
+          in { aliases: r.aliases, used: acc.used || r.used, stmts: acc.stmts <> r.stmts })
+        { aliases: aliases0, used: false, stmts: [] }
+        ss
+    walkStmt aliases s = case s of
+      GoAssign v (GoVar src) | Set.member src aliases ->
+        { aliases: Set.insert v aliases, used: false, stmts: [ s ] }
+      GoAssign v _ ->
+        { aliases: Set.delete v aliases, used: false, stmts: [ s ] }
+      GoRaw { text } -> case parseInsertStrIntIfAbsentRaw text of
+        Just p | Set.member p.kVar aliases ->
+          { aliases
+          , used: true
+          , stmts: [ rawGo (p.mOut <> ", " <> p.okOut <> " := gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent(" <> pkLocal <> ", " <> p.restArgs <> ")") ]
+          }
+        _ -> { aliases, used: false, stmts: [ s ] }
+      GoBlock inner ->
+        let r = walk aliases inner
+        in { aliases, used: r.used, stmts: [ GoBlock r.stmts ] }
+      GoIfElse c y n ->
+        let
+          ry = walk aliases y
+          rn = walk aliases n
+        in { aliases, used: ry.used || rn.used, stmts: [ GoIfElse c ry.stmts rn.stmts ] }
+      _ -> { aliases, used: false, stmts: [ s ] }
+
+  -- Collapse identity-no-op foldl branch after `mOut, okOut := OrdMapInsertPackedStrIntIfAbsent(...)`:
+  -- `acc := res; var tmp T; m, ok := Insert(... acc.F); if !ok { tmp = acc; goto L }; { tmp = newE }; L:; res = tmp`
+  -- into `if m, ok := Insert(... res.F); ok { acc := res; res = newE }`, eliminating struct copies on misses.
+  collapseIdentityInsertBranch :: Array GoExpr -> Array GoExpr
+  collapseIdentityInsertBranch rawStmts =
+    let flat = flattenBlocks rawStmts
+    in fromMaybe rawStmts (tryCollapse flat)
+    where
+    tryCollapse ss = do
+      -- Find `mOut, okOut := gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent(...)`
+      insIdx <- Array.findIndex isPackedInsertStmt ss
+      insRaw <- case Array.index ss insIdx of
+        Just (GoRaw { text }) -> Just text
+        _ -> Nothing
+      p <- parsePackedInsertRaw insRaw
+      -- Preceding statements must include `accVar := resVar` and `var tmpVar ...`
+      let pre = Array.take insIdx ss
+      accIdx <- Array.findIndex (\s -> case s of
+        GoAssign _ (GoVar _) -> true
+        _ -> false) (Array.reverse pre)
+      let realAccIdx = Array.length pre - 1 - accIdx
+      Tuple accVar resVar <- case Array.index pre realAccIdx of
+        Just (GoAssign a (GoVar r)) | isSimpleIdent a && isSimpleIdent r && a /= r -> Just (Tuple a r)
+        _ -> Nothing
+      -- Check `var tmpVar ...` appears after `accVar := resVar` and before `insIdx`
+      tmpIdx <- Array.findIndex (\s -> case s of
+        GoRaw { text } -> String.stripPrefix (Pattern "var __t") (String.trim text) /= Nothing
+        _ -> false) (Array.slice (realAccIdx + 1) insIdx ss)
+      let realTmpIdx = realAccIdx + 1 + tmpIdx
+      tmpVar <- case Array.index ss realTmpIdx of
+        Just (GoRaw { text }) -> extractDeclVar text
+        _ -> Nothing
+      -- Remaining statements after `insIdx`: skip optional `_ = mOut`, then expect
+      -- `{ if !(okOut) { tmpVar = accVar; goto endLbl } } { tmpVar = newVal } endLbl: resVar = tmpVar`
+      let post0 = Array.drop (insIdx + 1) ss
+      let
+        dropDiscard xs = case Array.index xs 0 of
+          Just (GoMutate "_" (GoVar v)) | v == p.mOut -> Array.drop 1 xs
+          Just (GoRaw { text }) | String.trim text == ("_ = " <> p.mOut) -> Array.drop 1 xs
+          _ -> xs
+        post = dropDiscard post0
+      -- Parse `{ if !okOut { tmpVar = accVar; goto endLbl } }` `{ tmpVar = newVal }` `endLbl:` `resVar = tmpVar`
+      case post of
+        [ GoRaw o1, GoIfElse (GoPrefixOp "!" (GoVar okV)) [ GoMutate t1 (GoVar a1), GoRaw gt ] [], GoRaw c1
+        , GoRaw o2, GoMutate t2 newValExpr, GoRaw c2
+        , GoRaw lblRaw, GoMutate r1 (GoVar t3)
+        ] | String.trim o1.text == "{" && String.trim c1.text == "}"
+          , String.trim o2.text == "{" && String.trim c2.text == "}"
+          , okV == p.okOut && t1 == tmpVar && a1 == accVar && t2 == tmpVar && t3 == tmpVar && r1 == resVar
+          , Just endLbl <- String.stripPrefix (Pattern "goto ") (String.trim gt.text)
+          , String.trim lblRaw.text == (String.trim endLbl <> ":")
+          , not (exprMentionsAny (Set.singleton tmpVar) newValExpr) ->
+            let
+              -- Keep statements before `accVar := resVar`, skip `accVar := resVar` and `var tmpVar`
+              beforeAcc = Array.take realAccIdx ss
+              between = Array.filter
+                (\s -> case s of
+                  GoMutate "_" (GoVar v) -> v /= accVar
+                  GoRaw { text } -> String.trim text /= ("_ = " <> accVar)
+                  _ -> true)
+                (Array.slice (realAccIdx + 1) realTmpIdx ss <> Array.slice (realTmpIdx + 1) insIdx ss)
+              restArgs' = String.replaceAll (Pattern (accVar <> ".")) (Replacement (resVar <> ".")) p.restArgs
+              condCall = p.mOut <> ", " <> p.okOut <> " := gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent(" <> p.pkArg <> ", " <> restArgs' <> "); " <> p.okOut
+            in
+              Just
+                (beforeAcc <> between <>
+                  [ GoIfElse (rawGo condCall)
+                      [ GoMutate "_" (GoVar p.mOut)
+                      , GoAssign accVar (GoVar resVar)
+                      , GoMutate "_" (GoVar accVar)
+                      , GoMutate resVar newValExpr
+                      ]
+                      []
+                  ])
+        _ -> Nothing
+
+    isPackedInsertStmt = case _ of
+      GoRaw { text } -> String.contains (Pattern " := gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent(") text
+      _ -> false
+
+    parsePackedInsertRaw text = do
+      let t = String.trim text
+      let marker = " := gopurs_runtime.OrdMapInsertPackedStrIntIfAbsent("
+      idx <- String.indexOf (Pattern marker) t
+      let lhs = String.trim (CU.take idx t)
+      let rhs = CU.drop (idx + CU.length marker) t
+      argsStr <- String.stripSuffix (Pattern ")") rhs
+      lhsParts <- case map String.trim (String.split (Pattern ",") lhs) of
+        [ a, b ] | isSimpleIdent a && isSimpleIdent b -> Just { mOut: a, okOut: b }
+        _ -> Nothing
+      commaIdx <- String.indexOf (Pattern ",") argsStr
+      let pkArg = String.trim (CU.take commaIdx argsStr)
+      let restArgs = String.trim (CU.drop (commaIdx + 1) argsStr)
+      if pkArg /= "" && restArgs /= "" then
+        Just { mOut: lhsParts.mOut, okOut: lhsParts.okOut, pkArg, restArgs }
+      else Nothing
 
   -- Rewrite `resM, resOk := gopurs_runtime.OrdMapInsertStrIntIfAbsent(cand, v, m)`
   -- (where `cand` is an alias of a key just retrieved by `LookupPacked(pkLocal)`)

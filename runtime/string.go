@@ -514,7 +514,26 @@ func cacheASCIIString(s string) {
 	}
 }
 
-// StringIsASCIIFast reports whether s is pure ASCII (< 0x80) using inline
+// BorrowSingleBytes packs a []string whose elements are all 1-byte ASCII/byte
+// strings into a compact []byte (reusing scratch to avoid heap allocation when
+// len(xs) <= cap(scratch)). Returns (nil, false) if any element has len != 1.
+func BorrowSingleBytes(xs []string, scratch []byte) ([]byte, bool) {
+	n := len(xs)
+	if n <= cap(scratch) {
+		scratch = scratch[:n]
+	} else {
+		scratch = make([]byte, n)
+	}
+	for i, s := range xs {
+		if len(s) != 1 {
+			return nil, false
+		}
+		scratch[i] = s[0]
+	}
+	return scratch, true
+}
+
+// StringIsASCIIFast reports whether s is pure ASCII (< 0x80) using an inlineable
 // <=4-byte fast check and O(1) 2-slot substring cache before scanning longer strings.
 func StringIsASCIIFast(s string) bool {
 	n := len(s)
@@ -538,6 +557,7 @@ func StringIsASCIIFast(s string) bool {
 	return stringIsASCIIFastLong(s)
 }
 
+//go:noinline
 func stringIsASCIIFastLong(s string) bool {
 	if stringInCachedASCII(s) {
 		return true

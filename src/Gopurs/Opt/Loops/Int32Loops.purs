@@ -60,9 +60,10 @@ loop label params result statements =
               rewritten = aliases <> map (rewrite promoted nonNeg normTemps) expanded.statements
               fastBranch = hoistInvariantArraysReturn label expanded.params initial result rewritten
             in
-              -- Go labels have function scope. An IIFE gives the copied branch/loop
-              -- labels a separate scope without renaming opaque goto syntax.
-              GoBlock [ GoIfElse guard fastBranch [], originalLoop ]
+              -- Rename loop-local labels so the fast int32 branch runs inline
+              -- without a closure IIFE (which Go refuses to inline above cost 80),
+              -- falling back to an IIFE only on opaque multiline GoRaw labels.
+              GoIfElse guard fastBranch [ originalLoop ]
           Nothing ->
             originalLoop
 
@@ -103,6 +104,7 @@ hasNativeSliceIndex :: Array GoExpr -> Boolean
 hasNativeSliceIndex = any check
   where
   check = case _ of
+    GoIndex obj (GoInt 0) -> check obj
     GoIndex _ _ -> true
     GoBlock ss -> any check ss
     GoIfElse c y n -> check c || any check y || any check n
@@ -159,6 +161,23 @@ powerOfTwoMask = case _ of
   GoBinOp "&" left (GoInt mask) | mask >= 0 && signedLiteral mask -> Just { left, mask }
   _ -> Nothing
 
+matchGuardedMul :: GoExpr -> Maybe { left :: GoExpr, right :: GoExpr }
+matchGuardedMul = case _ of
+  GoCall
+    (GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
+      [ GoIfElse _ [ GoReturn (GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" (GoVar "guardedLeft") (GoVar "guardedRight") ] ]) ] []
+      , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulSlow") [ GoVar "guardedLeft", GoVar "guardedRight" ])
+      ]
+      TypeInt64)
+    [ left, right ] -> Just { left, right }
+  _ -> Nothing
+
+smallInt21Lit :: GoExpr -> Maybe Int
+smallInt21Lit = case _ of
+  GoInt value | value >= -2097152 && value <= 2097152 -> Just value
+  GoCall (GoVar "int64") [ GoInt value ] | value >= -2097152 && value <= 2097152 -> Just value
+  _ -> Nothing
+
 -- Deliberately exclude general division, unsigned shifts and arbitrary
 -- Int-returning calls. Types alone do not prove a signed 32-bit result.
 normalized :: GoExpr -> Boolean
@@ -167,13 +186,15 @@ normalized expr = case expr of
   GoCall (GoVar "int64") [ GoInt value ] -> signedLiteral value
   GoCall (GoSelector (GoVar "gopurs_runtime") name) [ _, _ ]
     | name == "IntMul" || name == "IntMulExact32" -> true
-  _ -> case arithmetic expr of
+  _ -> case matchGuardedMul expr of
     Just _ -> true
-    Nothing -> case constPosMod expr of
+    Nothing -> case arithmetic expr of
       Just _ -> true
-      Nothing -> case powerOfTwoMask expr of
+      Nothing -> case constPosMod expr of
         Just _ -> true
-        Nothing -> false
+        Nothing -> case powerOfTwoMask expr of
+          Just _ -> true
+          Nothing -> false
 
 -- PBO can fold zshr or bottom / -1 to an Int literal outside this range.
 signedLiteral :: Int -> Boolean
@@ -557,6 +578,7 @@ inspectParam label name statements = map Array.concat (traverse go statements)
       | target == slot name -> map (Array.cons value) (go value)
       | otherwise -> go value
     GoContinue target -> if target == label then Just [] else Nothing
+    expr | Just { left, right } <- matchGuardedMul expr -> many [ left, right ]
     GoCall fn args -> many (Array.cons fn args)
     GoSelector obj _ -> go obj
     GoStructAccess obj _ -> go obj
@@ -825,50 +847,61 @@ rewrite names nonNeg normTemps = wide
       | Set.member name normTemps -> cast "int32" expr
     GoInt value | signedLiteral value -> cast "int32" expr
     GoCall (GoVar "int64") [ GoInt value ] -> narrow (GoInt value)
-    _ -> case arithmetic expr of
-      -- A native operand also prevents Go constant expressions overflowing at
-      -- type checking time. Constant-only additions retain the runtime helper.
-      Just { operator, left, right } | readsNative names expr ->
-        GoBinOp operator (narrow left) (narrow right)
-      _ -> case constPosMod expr of
-        Just { left, divisor } | known32 names normTemps left ->
-          case left of
-            GoVar v | Set.member v nonNeg ->
-              cast "int32" (GoBinOp "%" (cast "uint32" (GoVar v)) (cast "uint32" (GoInt divisor)))
-            _ ->
-              GoCall (GoSelector (GoVar "gopurs_runtime") "IntModPos32") [ narrow left, cast "int32" (GoInt divisor) ]
-        _ -> case constPosDiv expr of
+    _ -> case matchGuardedMul expr of
+      Just { left, right }
+        | Just c <- smallInt21Lit right, known32 names normTemps left, readsNative names left ->
+            GoBinOp "*" (narrow left) (cast "int32" (GoInt c))
+        | Just c <- smallInt21Lit left, known32 names normTemps right, readsNative names right ->
+            GoBinOp "*" (cast "int32" (GoInt c)) (narrow right)
+      _ -> case arithmetic expr of
+        -- A native operand also prevents Go constant expressions overflowing at
+        -- type checking time. Constant-only additions retain the runtime helper.
+        Just { operator, left, right } | readsNative names expr ->
+          GoBinOp operator (narrow left) (narrow right)
+        _ -> case constPosMod expr of
           Just { left, divisor } | known32 names normTemps left ->
             case left of
               GoVar v | Set.member v nonNeg ->
-                cast "int32" (GoBinOp "/" (cast "uint32" (GoVar v)) (cast "uint32" (GoInt divisor)))
+                cast "int32" (GoBinOp "%" (cast "uint32" (GoVar v)) (cast "uint32" (GoInt divisor)))
               _ ->
-                GoCall (GoSelector (GoVar "gopurs_runtime") "IntDivPos32") [ narrow left, cast "int32" (GoInt divisor) ]
-          _ -> case powerOfTwoMask expr of
-            Just { left, mask } | known32 names normTemps left ->
-              GoBinOp "&" (narrow left) (cast "int32" (GoInt mask))
-            _ ->
-              let widened = wide expr
-              in
-                if isRuntimeExpr widened then cast "int32" widened
-                else
-                  -- Constant unsigned expressions cannot convert directly to int32 in Go.
-                  cast "int32" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd")
-                    [ widened, cast "int64" (GoInt 0) ])
+                GoCall (GoSelector (GoVar "gopurs_runtime") "IntModPos32") [ narrow left, cast "int32" (GoInt divisor) ]
+          _ -> case constPosDiv expr of
+            Just { left, divisor } | known32 names normTemps left ->
+              case left of
+                GoVar v | Set.member v nonNeg ->
+                  cast "int32" (GoBinOp "/" (cast "uint32" (GoVar v)) (cast "uint32" (GoInt divisor)))
+                _ ->
+                  GoCall (GoSelector (GoVar "gopurs_runtime") "IntDivPos32") [ narrow left, cast "int32" (GoInt divisor) ]
+            _ -> case powerOfTwoMask expr of
+              Just { left, mask } | known32 names normTemps left ->
+                GoBinOp "&" (narrow left) (cast "int32" (GoInt mask))
+              _ ->
+                let widened = wide expr
+                in
+                  if isRuntimeExpr widened then cast "int32" widened
+                  else
+                    -- Constant unsigned expressions cannot convert directly to int32 in Go.
+                    cast "int32" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd")
+                      [ widened, cast "int64" (GoInt 0) ])
 
   wide expr = case expr of
     GoVar name | Array.elem name names -> cast "int64" expr
-    GoCall fn args -> case arithmetic expr of
-      Just _ | readsNative names expr -> cast "int64" (narrow expr)
-      _ -> case expr of
-        GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ left, right ]
-          | known32 names normTemps left && known32 names normTemps right ->
-              GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulExact32") [ wide left, wide right ]
-        _ -> case constPosMod expr of
-          Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
-          _ -> case constPosDiv expr of
+    GoCall fn args -> case matchGuardedMul expr of
+      Just { left, right }
+        | (smallInt21Lit right /= Nothing && known32 names normTemps left && readsNative names left)
+            || (smallInt21Lit left /= Nothing && known32 names normTemps right && readsNative names right) ->
+            cast "int64" (narrow expr)
+      _ -> case arithmetic expr of
+        Just _ | readsNative names expr -> cast "int64" (narrow expr)
+        _ -> case expr of
+          GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ left, right ]
+            | known32 names normTemps left && known32 names normTemps right ->
+                GoCall (GoSelector (GoVar "gopurs_runtime") "IntMulExact32") [ wide left, wide right ]
+          _ -> case constPosMod expr of
             Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
-            _ -> GoCall (wide fn) (map wide args)
+            _ -> case constPosDiv expr of
+              Just { left } | known32 names normTemps left -> cast "int64" (narrow expr)
+              _ -> GoCall (wide fn) (map wide args)
     GoBinOp op left right
       | comparison op && known32 names normTemps left && known32 names normTemps right -> GoBinOp op (narrow left) (narrow right)
       | otherwise -> case powerOfTwoMask expr of
@@ -914,15 +947,93 @@ hoistInvariantArrays label params setup result stmts =
   case findHoistCandidate params stmts of
     Nothing -> GoFor label stmts
     Just candidate ->
-      GoBlock (emitHoistedBranches label setup result stmts candidate <> [ GoFor label stmts ])
+      GoBlock (emitHoistedBranches "" label setup result stmts candidate <> [ GoFor label stmts ])
 
 hoistInvariantArraysReturn :: String -> Parameters -> Array GoExpr -> GoType -> Array GoExpr -> Array GoExpr
 hoistInvariantArraysReturn label params setup result stmts =
-  let fallback = GoReturn (GoCall (GoFuncBlock [] (setup <> [ GoFor label stmts ]) result) [])
-  in case findHoistCandidate params stmts of
-    Nothing -> [ fallback ]
+  case findHoistCandidate params stmts of
+    Nothing -> emitDirectLoop "__i32" setup label result stmts
     Just candidate ->
-      emitHoistedBranches label setup result stmts candidate <> [ fallback ]
+      setup
+        <> emitHoistedBranches "__i32" label [] result stmts candidate
+        <> emitDirectLoop "__i32" [] label result stmts
+
+emitDirectLoop :: String -> Array GoExpr -> String -> GoType -> Array GoExpr -> Array GoExpr
+emitDirectLoop suffix setup label result stmts =
+  case trySuffixLoopLabels suffix (GoFor label stmts) of
+    Just renamedLoop -> setup <> [ renamedLoop ]
+    Nothing -> [ GoReturn (GoCall (GoFuncBlock [] (setup <> [ GoFor label stmts ]) result) []) ]
+
+parseLocalLabelDecl :: String -> Maybe String
+parseLocalLabelDecl text =
+  let t = String.trim text
+  in Array.findMap (\suf -> do
+    lbl <- String.stripSuffix (Pattern suf) t
+    if isSimpleIdent lbl && lbl /= "default" then Just lbl else Nothing) [ ": ;", ":;", ":" ]
+
+trySuffixLoopLabels :: String -> GoExpr -> Maybe GoExpr
+trySuffixLoopLabels suffix rootExpr = do
+  labels <- collectLabels Set.empty rootExpr
+  if Set.isEmpty labels then Just rootExpr else rewriteLabels labels rootExpr
+  where
+  collectMany acc = foldl (\m s -> m >>= \a -> collectLabels a s) (Just acc)
+  collectLabels acc = case _ of
+    GoFor lbl ss -> collectMany (if lbl == "" then acc else Set.insert lbl acc) ss
+    GoRaw { text } ->
+      let t = String.trim text
+      in case parseLocalLabelDecl t of
+        Just lbl -> Just (Set.insert lbl acc)
+        Nothing ->
+          if String.contains (Pattern "\n") t && (String.contains (Pattern "goto ") t || String.contains (Pattern ":") t) then
+            Nothing
+          else Just acc
+    GoBlock ss -> collectMany acc ss
+    GoForRange _ ss -> collectMany acc ss
+    GoIfElse _ y n -> collectMany acc y >>= \a -> collectMany a n
+    GoAssign _ e -> collectLabels acc e
+    GoMutate _ e -> collectLabels acc e
+    GoReturn e -> collectLabels acc e
+    GoCall fn args -> collectLabels acc fn >>= \a -> collectMany a args
+    GoFuncBlock _ _ _ -> Just acc
+    GoFuncLit _ _ _ _ -> Just acc
+    _ -> Just acc
+  rewriteLabels labels = go
+    where
+    ren lbl = if Set.member lbl labels then lbl <> suffix else lbl
+    rewriteRaw text =
+      let
+        t = String.trim text
+        matched = Array.findMap identity
+          [ (\lbl -> if Set.member lbl labels then Just (lbl <> suffix <> ": ;") else Nothing) =<< String.stripSuffix (Pattern ": ;") t
+          , (\lbl -> if Set.member lbl labels then Just (lbl <> suffix <> ":;") else Nothing) =<< String.stripSuffix (Pattern ":;") t
+          , (\lbl -> if Set.member lbl labels then Just (lbl <> suffix <> ":") else Nothing) =<< String.stripSuffix (Pattern ":") t
+          , (\lbl -> if Set.member lbl labels then Just ("goto " <> lbl <> suffix) else Nothing) =<< String.stripPrefix (Pattern "goto ") t
+          , (\lbl -> if Set.member lbl labels then Just ("continue " <> lbl <> suffix) else Nothing) =<< String.stripPrefix (Pattern "continue ") t
+          , (\lbl -> if Set.member lbl labels then Just ("break " <> lbl <> suffix) else Nothing) =<< String.stripPrefix (Pattern "break ") t
+          , (\lbl -> if Set.member lbl labels then Just ("if false { continue " <> lbl <> suffix <> " }") else Nothing)
+              =<< (String.stripPrefix (Pattern "if false { continue ") t >>= String.stripSuffix (Pattern " }"))
+          ]
+      in case matched of
+        Just out -> Just out
+        Nothing ->
+          if any (\l -> mentionsIdent l t) (Array.fromFoldable labels)
+            && (String.contains (Pattern "goto ") t || String.contains (Pattern "continue ") t || String.contains (Pattern "break ") t) then
+            Nothing
+          else Just text
+    go = case _ of
+      GoFor lbl ss -> map (GoFor (ren lbl)) (traverse go ss)
+      GoContinue lbl -> Just (GoContinue (ren lbl))
+      GoRaw rec -> map (\t' -> GoRaw (rec { text = t' })) (rewriteRaw rec.text)
+      GoBlock ss -> map GoBlock (traverse go ss)
+      GoForRange hdr ss -> map (GoForRange hdr) (traverse go ss)
+      GoIfElse c y n -> GoIfElse <$> go c <*> traverse go y <*> traverse go n
+      GoAssign k e -> map (GoAssign k) (go e)
+      GoMutate k e -> map (GoMutate k) (go e)
+      GoReturn e -> map GoReturn (go e)
+      GoCall fn args -> GoCall <$> go fn <*> traverse go args
+      GoFuncBlock ps ss rt -> Just (GoFuncBlock ps ss rt)
+      GoFuncLit ps ss ret rt -> Just (GoFuncLit ps ss ret rt)
+      other -> Just other
 
 type HoistCandidate =
   { root :: String
@@ -931,8 +1042,8 @@ type HoistCandidate =
   , intValOnly :: Boolean
   }
 
-emitHoistedBranches :: String -> Array GoExpr -> GoType -> Array GoExpr -> HoistCandidate -> Array GoExpr
-emitHoistedBranches label setup result stmts { root, sourceExprName, targets, intValOnly } =
+emitHoistedBranches :: String -> String -> Array GoExpr -> GoType -> Array GoExpr -> HoistCandidate -> Array GoExpr
+emitHoistedBranches labelPrefix label setup result stmts { root, sourceExprName, targets, intValOnly } =
   let
     sliceVar = "__gopurs_hoisted_" <> root
     kinds =
@@ -950,14 +1061,19 @@ emitHoistedBranches label setup result stmts { root, sourceExprName, targets, in
           HoistInt64 -> "Int64Slice"
           HoistArray -> "ValueSlice"
           HoistString -> "StringSlice"
+        kindSuffix = case kind of
+          HoistInt32 -> labelPrefix <> "__hi32"
+          HoistInt64 -> labelPrefix <> "__hi64"
+          HoistArray -> labelPrefix <> "__harr"
+          HoistString -> labelPrefix <> "__hstr"
         cond = GoBinOp "=="
           (GoSelector (GoVar sourceExprName) "Type")
           (GoSelector (GoVar "gopurs_runtime") tagName)
         sliceDecl = GoAssign sliceVar (GoCall (GoSelector (GoVar "gopurs_runtime") sliceHelper) [ GoVar sourceExprName ])
         rewritten = map (rewriteArrayAccess kind targets sliceVar) stmts
-        iife = GoCall (GoFuncBlock [] (setup <> [ sliceDecl, GoFor label rewritten ]) result) []
+        branchBody = emitDirectLoop kindSuffix (setup <> [ sliceDecl ]) label result rewritten
       in
-        GoIfElse cond [ GoReturn iife ] []
+        GoIfElse cond branchBody []
   in
     map branch kinds
 
