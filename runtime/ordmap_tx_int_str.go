@@ -517,6 +517,9 @@ func OrdMapAlterInt(k int64, m Value, f func(Value, bool) (Value, bool)) Value {
 func OrdMapLookupStr(k string, m Value) (Value, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.strShort != nil {
+			return om.strShort.lookup(k)
+		}
 		if om.strOA != nil {
 			return om.strOA.lookup(k)
 		}
@@ -601,7 +604,69 @@ func makeOrdMapSmallStr(entries []ordStrEntry) Value {
 func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.strShort != nil && len(k) <= 7 {
+			if om.strShort.insertIfAbsent(k, v) {
+				om.size = om.strShort.size
+				om.setOnly = om.strShort.valKind == ordStrShortValUnit
+				return m, true
+			}
+			return m, false
+		}
+	}
+	return ordMapInsertStrIfAbsentSlow(k, v, m)
+}
+
+func OrdMapInsertStrIntIfAbsent(k string, v int64, m Value) (Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.strShort != nil && om.strShort.intSlots != nil && len(k) <= 7 {
+			ss := om.strShort
+			pk := packStr7(k)
+			slots := ss.intSlots
+			mask := ss.mask
+			idx := (pk * 0x9e3779b97f4a7c15) >> ss.shift
+			for {
+				sl := &slots[idx]
+				if sl.pk == pk {
+					return m, false
+				}
+				if sl.pk == 0 {
+					if (ss.size+1)*2 > len(slots) {
+						ss.rehash(len(slots) << 1)
+						slots = ss.intSlots
+						mask = ss.mask
+						idx = (pk * 0x9e3779b97f4a7c15) >> ss.shift
+						for slots[idx].pk != 0 {
+							idx = (idx + 1) & mask
+						}
+						sl = &slots[idx]
+					}
+					sl.pk = pk
+					sl.val = v
+					ss.size++
+					om.size = ss.size
+					om.setOnly = false
+					return m, true
+				}
+				idx = (idx + 1) & mask
+			}
+		}
+	}
+	return ordMapInsertStrIfAbsentSlow(k, Int(v), m)
+}
+
+//go:noinline
+func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
 		if om.tx != 0 {
+			if om.strShort != nil {
+				if om.strShort.has(k) {
+					return m, false
+				}
+				om.strShort.materializeInto(om)
+				om.strShort = nil
+			}
 			if om.strOA != nil {
 				if om.strOA.putIfAbsent(k, v) {
 					if om.strOA.sorted.Load() != nil {
@@ -614,6 +679,29 @@ func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 				return m, false
 			}
 			if om.size == 0 && om.typedOA == nil {
+				if len(k) <= 7 {
+					vk := ordStrShortValBoxed
+					if isOrdUnitVal(v) {
+						vk = ordStrShortValUnit
+					} else if v.Type == TypeInt {
+						vk = ordStrShortValInt
+					}
+					ss := newOrdStrShortMap(16, vk)
+					ss.insert(k, v)
+					om.strShort = ss
+					om.strOA = nil
+					om.intRoot = nil
+					om.valRoot = nil
+					om.tupleIIRoot = nil
+					om.intFlat = nil
+					om.intOA = nil
+					om.intIntOA = nil
+					om.tupleIIOA = nil
+					om.tupleIS = nil
+					om.size = 1
+					om.setOnly = vk == ordStrShortValUnit
+					return m, true
+				}
 				oa := newOrdStrOAMap(16)
 				oa.putIfAbsent(k, v)
 				om.strOA = oa
@@ -622,6 +710,7 @@ func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 				om.tupleIIRoot = nil
 				om.intFlat = nil
 				om.intOA = nil
+				om.intIntOA = nil
 				om.tupleIIOA = nil
 				om.tupleIS = nil
 				om.size = oa.size
@@ -637,6 +726,21 @@ func OrdMapInsertStrIfAbsent(k string, v Value, m Value) (Value, bool) {
 }
 
 func OrdMapInsertStr(k string, v Value, m Value) Value {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.tx != 0 && om.strShort != nil && len(k) <= 7 {
+			if om.strShort.insert(k, v) {
+				om.size = om.strShort.size
+			}
+			om.setOnly = om.strShort.valKind == ordStrShortValUnit
+			return m
+		}
+	}
+	return ordMapInsertStrSlow(k, v, m)
+}
+
+//go:noinline
+func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 	om := AsOrdMap(m)
 	if om.tx != 0 {
 		if om.strOA != nil {
@@ -652,6 +756,29 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 			return m
 		}
 		if om.size == 0 {
+			if len(k) <= 7 {
+				vk := ordStrShortValBoxed
+				if isOrdUnitVal(v) {
+					vk = ordStrShortValUnit
+				} else if v.Type == TypeInt {
+					vk = ordStrShortValInt
+				}
+				ss := newOrdStrShortMap(16, vk)
+				ss.insert(k, v)
+				om.strShort = ss
+				om.strOA = nil
+				om.intRoot = nil
+				om.valRoot = nil
+				om.tupleIIRoot = nil
+				om.intFlat = nil
+				om.intOA = nil
+				om.intIntOA = nil
+				om.tupleIIOA = nil
+				om.tupleIS = nil
+				om.size = 1
+				om.setOnly = vk == ordStrShortValUnit
+				return m
+			}
 			oa := newOrdStrOAMap(16)
 			oa.putRaw(k, v, ordStrHash32(k))
 			om.strOA = oa
@@ -660,6 +787,7 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 			om.tupleIIRoot = nil
 			om.intFlat = nil
 			om.intOA = nil
+			om.intIntOA = nil
 			om.tupleIIOA = nil
 			om.tupleIS = nil
 			om.size = oa.size
@@ -743,11 +871,19 @@ func OrdMapInsertStr(k string, v Value, m Value) Value {
 func OrdMapDeleteStr(k string, m Value) Value {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		if om.tx != 0 && om.typedOA != nil {
-			if om.typedOA.delStr(k) {
-				om.size--
+		if om.tx != 0 {
+			if om.strShort != nil {
+				if om.strShort.del(k) {
+					om.size--
+				}
+				return m
 			}
-			return m
+			if om.typedOA != nil {
+				if om.typedOA.delStr(k) {
+					om.size--
+				}
+				return m
+			}
 		}
 	}
 	om := AsOrdMap(m)

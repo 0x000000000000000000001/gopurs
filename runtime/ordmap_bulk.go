@@ -59,6 +59,47 @@ func OrdMapFromStrArraySet(xs []string) Value {
 	if n == 0 {
 		return OrdMapEmptyVal
 	}
+	allShort := true
+	for _, s := range xs {
+		if len(s) > 7 {
+			allShort = false
+			break
+		}
+	}
+	if allShort {
+		sz := ordPow2Slots(n)
+		pkeys := make([]uint64, sz)
+		skeys := make([]string, sz)
+		mask := uint64(sz - 1)
+		shift := uint8(64 - bits.TrailingZeros(uint(sz)))
+		cnt := 0
+		for _, s := range xs {
+			pk := packStr7(s)
+			idx := (pk * 0x9e3779b97f4a7c15) >> shift
+			for {
+				p := pkeys[idx]
+				if p == 0 {
+					pkeys[idx] = pk
+					skeys[idx] = s
+					cnt++
+					break
+				}
+				if p == pk {
+					break
+				}
+				idx = (idx + 1) & mask
+			}
+		}
+		ss := &ordStrShortMap{
+			pkeys:   pkeys,
+			skeys:   skeys,
+			mask:    mask,
+			shift:   shift,
+			valKind: ordStrShortValUnit,
+			size:    cnt,
+		}
+		return OrdMapVal(&OrdMap{strShort: ss, size: cnt, setOnly: true})
+	}
 	sz := ordPow2Slots(n)
 	entries := make([]ordStrEntry, 0, n)
 	slots := make([]uint64, sz)
@@ -1011,6 +1052,15 @@ func (m *OrdMap) DifferenceCmp(other *OrdMap, cmp func(Value, Value) int) *OrdMa
 }
 
 func OrdMapFoldlInt(m Value, z int64, f func(int64, Value) int64) int64 {
+	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
+		om := (*OrdMap)(m.UnsafePtr)
+		if om.strShort != nil {
+			return om.strShort.foldlInt(z, f)
+		}
+		if om.intIntOA != nil {
+			return om.intIntOA.foldlInt(z, f)
+		}
+	}
 	om := AsOrdMap(m)
 	if om.size == 0 {
 		return z

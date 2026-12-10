@@ -1,0 +1,927 @@
+package gopurs_runtime
+
+import (
+	"encoding/binary"
+	"math/bits"
+	"slices"
+	"sync"
+)
+
+// ============================================================================
+// Compact Short-String (<= 7 bytes) and Pointer-Free Int->Int Open-Addressed Maps
+// ============================================================================
+
+// packStr7Raw packs a string of length 0..7 into the low 8*len(s) bits of a
+// uint64 with all upper bits zero. Small enough to inline everywhere.
+func packStr7Raw(s string) uint64 {
+	var v uint64
+	for i := 0; i < len(s); i++ {
+		v |= uint64(s[i]) << (uint(i) * 8)
+	}
+	return v
+}
+
+// packStr7 losslessly and injectively encodes any string of length 0..7 into a
+// non-zero uint64: byte 7 stores (len+1) in 1..8, and bytes 0..len-1 store the
+// string bytes. 0 is strictly reserved for empty hash slots.
+func packStr7(s string) uint64 {
+	n := len(s)
+	if n == 4 {
+		return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 | (uint64(5) << 56)
+	}
+	var v uint64
+	for i := 0; i < n; i++ {
+		v |= uint64(s[i]) << (uint(i) * 8)
+	}
+	return v | (uint64(n+1) << 56)
+}
+
+// unpackStr7 reconstructs the Go string from a non-zero packed7 key.
+func unpackStr7(pk uint64) string {
+	n := int((pk >> 56) - 1)
+	if n == 0 {
+		return ""
+	}
+	var buf [8]byte
+	binary.LittleEndian.PutUint64(buf[:], pk)
+	return string(buf[:n])
+}
+
+const (
+	ordStrShortValUnit  uint8 = 0 // setOnly (pkeys + skeys, zero vals)
+	ordStrShortValInt   uint8 = 1 // intSlots []ordStrShortIntSlot (16 B/slot, zero pointers)
+	ordStrShortValBoxed uint8 = 2 // pkeys + skeys + vals
+)
+
+type ordStrShortIntSlot struct {
+	pk  uint64 // 0 = empty, else packStr7(key)
+	val int64
+}
+
+// ordStrShortMap stores string-keyed sets and maps whose keys are all <= 7
+// bytes. For sets, probing touches only 8-byte pkeys on misses; for String->Int
+// maps, intSlots packs (pk, int64) in a single pointer-free 16-byte slot
+// without allocating string headers (keys are unpacked lazily on materialization).
+// On the first insertion of any key with len > 7, callers spill to ordStrOAMap.
+type ordStrShortMap struct {
+	intSlots  []ordStrShortIntSlot
+	pkeys     []uint64
+	skeys     []string
+	vals      []Value
+	mask      uint64
+	shift     uint8
+	valKind   uint8
+	size      int
+	boxedOnce sync.Once
+	boxedMap  *OrdMap
+}
+
+func newOrdStrShortMap(capPow2 int, valKind uint8) *ordStrShortMap {
+	n := 16
+	for n < capPow2 {
+		n <<= 1
+	}
+	m := &ordStrShortMap{
+		mask:    uint64(n - 1),
+		shift:   uint8(64 - bits.TrailingZeros(uint(n))),
+		valKind: valKind,
+	}
+	switch valKind {
+	case ordStrShortValInt:
+		m.intSlots = make([]ordStrShortIntSlot, n)
+	case ordStrShortValBoxed:
+		m.pkeys = make([]uint64, n)
+		m.skeys = make([]string, n)
+		m.vals = make([]Value, n)
+	default:
+		m.pkeys = make([]uint64, n)
+		m.skeys = make([]string, n)
+	}
+	return m
+}
+
+func (m *ordStrShortMap) clone() *ordStrShortMap {
+	cp := &ordStrShortMap{
+		mask:    m.mask,
+		shift:   m.shift,
+		valKind: m.valKind,
+		size:    m.size,
+	}
+	if m.intSlots != nil {
+		cp.intSlots = append([]ordStrShortIntSlot(nil), m.intSlots...)
+	}
+	if m.pkeys != nil {
+		cp.pkeys = append([]uint64(nil), m.pkeys...)
+	}
+	if m.skeys != nil {
+		cp.skeys = append([]string(nil), m.skeys...)
+	}
+	if m.vals != nil {
+		cp.vals = append([]Value(nil), m.vals...)
+	}
+	return cp
+}
+
+func (m *ordStrShortMap) upgradeToBoxed() {
+	if m.valKind == ordStrShortValBoxed {
+		return
+	}
+	if m.valKind == ordStrShortValInt {
+		n := len(m.intSlots)
+		pkeys := make([]uint64, n)
+		skeys := make([]string, n)
+		vals := make([]Value, n)
+		for i, sl := range m.intSlots {
+			if sl.pk != 0 {
+				pkeys[i] = sl.pk
+				skeys[i] = unpackStr7(sl.pk)
+				vals[i] = Int(sl.val)
+			}
+		}
+		m.intSlots = nil
+		m.pkeys = pkeys
+		m.skeys = skeys
+		m.vals = vals
+		m.valKind = ordStrShortValBoxed
+		return
+	}
+	m.vals = make([]Value, len(m.pkeys))
+	m.valKind = ordStrShortValBoxed
+}
+
+func (m *ordStrShortMap) rehash(newCap int) {
+	mask := uint64(newCap - 1)
+	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
+	switch m.valKind {
+	case ordStrShortValInt:
+		ns := make([]ordStrShortIntSlot, newCap)
+		for _, sl := range m.intSlots {
+			if sl.pk != 0 {
+				idx := (sl.pk * 0x9e3779b97f4a7c15) >> shift
+				for ns[idx].pk != 0 {
+					idx = (idx + 1) & mask
+				}
+				ns[idx] = sl
+			}
+		}
+		m.intSlots = ns
+	case ordStrShortValBoxed:
+		pkeys := make([]uint64, newCap)
+		skeys := make([]string, newCap)
+		vs := make([]Value, newCap)
+		for i, pk := range m.pkeys {
+			if pk != 0 {
+				idx := (pk * 0x9e3779b97f4a7c15) >> shift
+				for pkeys[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+				pkeys[idx] = pk
+				skeys[idx] = m.skeys[i]
+				vs[idx] = m.vals[i]
+			}
+		}
+		m.pkeys = pkeys
+		m.skeys = skeys
+		m.vals = vs
+	default:
+		pkeys := make([]uint64, newCap)
+		skeys := make([]string, newCap)
+		for i, pk := range m.pkeys {
+			if pk != 0 {
+				idx := (pk * 0x9e3779b97f4a7c15) >> shift
+				for pkeys[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+				pkeys[idx] = pk
+				skeys[idx] = m.skeys[i]
+			}
+		}
+		m.pkeys = pkeys
+		m.skeys = skeys
+	}
+	m.mask = mask
+	m.shift = shift
+}
+
+func (m *ordStrShortMap) has(k string) bool {
+	if len(k) > 7 {
+		return false
+	}
+	pk := packStr7(k)
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for {
+			p := slots[idx].pk
+			if p == pk {
+				return true
+			}
+			if p == 0 {
+				return false
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	pkeys := m.pkeys
+	for {
+		p := pkeys[idx]
+		if p == pk {
+			return true
+		}
+		if p == 0 {
+			return false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordStrShortMap) lookup(k string) (Value, bool) {
+	if len(k) > 7 {
+		return Value{}, false
+	}
+	pk := packStr7(k)
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for {
+			sl := &slots[idx]
+			if sl.pk == pk {
+				return Int(sl.val), true
+			}
+			if sl.pk == 0 {
+				return Value{}, false
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	pkeys := m.pkeys
+	for {
+		p := pkeys[idx]
+		if p == pk {
+			if m.vals != nil {
+				return m.vals[idx], true
+			}
+			return Value{}, true
+		}
+		if p == 0 {
+			return Value{}, false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordStrShortMap) lookupPacked(pk uint64) (string, bool) {
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	if m.pkeys != nil {
+		pkeys := m.pkeys
+		for {
+			p := pkeys[idx]
+			if p == pk {
+				return m.skeys[idx], true
+			}
+			if p == 0 {
+				return "", false
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	slots := m.intSlots
+	for {
+		p := slots[idx].pk
+		if p == pk {
+			return unpackStr7(pk), true
+		}
+		if p == 0 {
+			return "", false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordStrShortMap) insert(k string, v Value) bool {
+	if m.valKind == ordStrShortValInt {
+		if v.Type == TypeInt {
+			pk := packStr7(k)
+			slots := m.intSlots
+			mask := m.mask
+			idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+			for {
+				sl := &slots[idx]
+				if sl.pk == pk {
+					sl.val = v.IntVal
+					return false
+				}
+				if sl.pk == 0 {
+					if (m.size+1)*2 > len(slots) {
+						m.rehash(len(slots) << 1)
+						slots = m.intSlots
+						mask = m.mask
+						idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
+						for slots[idx].pk != 0 {
+							idx = (idx + 1) & mask
+						}
+						sl = &slots[idx]
+					}
+					sl.pk = pk
+					sl.val = v.IntVal
+					m.size++
+					return true
+				}
+				idx = (idx + 1) & mask
+			}
+		}
+		m.upgradeToBoxed()
+	} else if m.valKind == ordStrShortValUnit && !isOrdUnitVal(v) {
+		if v.Type == TypeInt && m.size == 0 {
+			m.intSlots = make([]ordStrShortIntSlot, len(m.pkeys))
+			m.pkeys = nil
+			m.skeys = nil
+			m.valKind = ordStrShortValInt
+			return m.insert(k, v)
+		}
+		m.upgradeToBoxed()
+	}
+	pk := packStr7(k)
+	pkeys := m.pkeys
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		p := pkeys[idx]
+		if p == pk {
+			if m.vals != nil {
+				m.vals[idx] = v
+			}
+			return false
+		}
+		if p == 0 {
+			if (m.size+1)*2 > len(pkeys) {
+				m.rehash(len(pkeys) << 1)
+				pkeys = m.pkeys
+				mask = m.mask
+				idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
+				for pkeys[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+			}
+			pkeys[idx] = pk
+			m.skeys[idx] = k
+			if m.vals != nil {
+				m.vals[idx] = v
+			}
+			m.size++
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordStrShortMap) insertIfAbsent(k string, v Value) bool {
+	if m.valKind == ordStrShortValInt {
+		pk := packStr7(k)
+		slots := m.intSlots
+		mask := m.mask
+		idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+		for {
+			sl := &slots[idx]
+			if sl.pk == pk {
+				return false
+			}
+			if sl.pk == 0 {
+				if v.Type != TypeInt {
+					m.upgradeToBoxed()
+					return m.insert(k, v)
+				}
+				if (m.size+1)*2 > len(slots) {
+					m.rehash(len(slots) << 1)
+					slots = m.intSlots
+					mask = m.mask
+					idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
+					for slots[idx].pk != 0 {
+						idx = (idx + 1) & mask
+					}
+					sl = &slots[idx]
+				}
+				sl.pk = pk
+				sl.val = v.IntVal
+				m.size++
+				return true
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	pk := packStr7(k)
+	pkeys := m.pkeys
+	mask := m.mask
+	idx := (pk * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		p := pkeys[idx]
+		if p == pk {
+			return false
+		}
+		if p == 0 {
+			if m.valKind == ordStrShortValUnit && !isOrdUnitVal(v) {
+				if v.Type == TypeInt && m.size == 0 {
+					m.intSlots = make([]ordStrShortIntSlot, len(m.pkeys))
+					m.pkeys = nil
+					m.skeys = nil
+					m.valKind = ordStrShortValInt
+					return m.insert(k, v)
+				}
+				m.upgradeToBoxed()
+			}
+			if (m.size+1)*2 > len(pkeys) {
+				m.rehash(len(pkeys) << 1)
+				pkeys = m.pkeys
+				mask = m.mask
+				idx = (pk * 0x9e3779b97f4a7c15) >> m.shift
+				for pkeys[idx] != 0 {
+					idx = (idx + 1) & mask
+				}
+			}
+			pkeys[idx] = pk
+			m.skeys[idx] = k
+			if m.vals != nil {
+				m.vals[idx] = v
+			}
+			m.size++
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordStrShortMap) del(k string) bool {
+	if len(k) > 7 || m.size == 0 {
+		return false
+	}
+	pk := packStr7(k)
+	mask := m.mask
+	shift := m.shift
+	idx := (pk * 0x9e3779b97f4a7c15) >> shift
+	if m.intSlots != nil {
+		slots := m.intSlots
+		for {
+			p := slots[idx].pk
+			if p == 0 {
+				return false
+			}
+			if p == pk {
+				hole := idx
+				next := (hole + 1) & mask
+				for slots[next].pk != 0 {
+					home := (slots[next].pk * 0x9e3779b97f4a7c15) >> shift
+					if ((hole - home) & mask) < ((next - home) & mask) {
+						slots[hole] = slots[next]
+						hole = next
+					}
+					next = (next + 1) & mask
+				}
+				slots[hole] = ordStrShortIntSlot{}
+				m.size--
+				return true
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	pkeys := m.pkeys
+	skeys := m.skeys
+	for {
+		p := pkeys[idx]
+		if p == 0 {
+			return false
+		}
+		if p == pk {
+			hole := idx
+			next := (hole + 1) & mask
+			for pkeys[next] != 0 {
+				home := (pkeys[next] * 0x9e3779b97f4a7c15) >> shift
+				if ((hole - home) & mask) < ((next - home) & mask) {
+					pkeys[hole] = pkeys[next]
+					skeys[hole] = skeys[next]
+					if m.vals != nil {
+						m.vals[hole] = m.vals[next]
+					}
+					hole = next
+				}
+				next = (next + 1) & mask
+			}
+			pkeys[hole] = 0
+			skeys[hole] = ""
+			if m.vals != nil {
+				m.vals[hole] = Value{}
+			}
+			m.size--
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+// ordStrShortSortKey maps a packed7 key to an order-preserving uint64:
+// bytes 0..6 are placed in big-endian bytes 7..1 and len (0..7) in byte 0.
+// For any two byte strings a, b of len <= 7: sortKey(a) < sortKey(b) iff a < b.
+func ordStrShortSortKey(pk uint64) uint64 {
+	n := (pk >> 56) - 1
+	be := bits.ReverseBytes64(pk & 0x00ffffffffffffff)
+	return be | n
+}
+
+type ordStrShortSkv struct {
+	sk  uint64
+	val int64
+}
+
+func sortOrdStrShortSkv(a []ordStrShortSkv) {
+	for len(a) > 16 {
+		mid := len(a) >> 1
+		last := len(a) - 1
+		if a[mid].sk < a[0].sk {
+			a[0], a[mid] = a[mid], a[0]
+		}
+		if a[last].sk < a[0].sk {
+			a[0], a[last] = a[last], a[0]
+		}
+		if a[last].sk < a[mid].sk {
+			a[mid], a[last] = a[last], a[mid]
+		}
+		piv := a[mid].sk
+		i, j := 0, last
+		for {
+			for a[i].sk < piv {
+				i++
+			}
+			for piv < a[j].sk {
+				j--
+			}
+			if i >= j {
+				break
+			}
+			a[i], a[j] = a[j], a[i]
+			i++
+			j--
+		}
+		left := a[:j+1]
+		right := a[j+1:]
+		if len(left) < len(right) {
+			sortOrdStrShortSkv(left)
+			a = right
+		} else {
+			sortOrdStrShortSkv(right)
+			a = left
+		}
+	}
+	for i := 1; i < len(a); i++ {
+		cur := a[i]
+		j := i - 1
+		for j >= 0 && cur.sk < a[j].sk {
+			a[j+1] = a[j]
+			j--
+		}
+		a[j+1] = cur
+	}
+}
+
+func (m *ordStrShortMap) foldlInt(z int64, f func(int64, Value) int64) int64 {
+	n := m.size
+	if n == 0 {
+		return z
+	}
+	if m.intSlots != nil {
+		var stackBuf [256]ordStrShortSkv
+		var order []ordStrShortSkv
+		if n <= len(stackBuf) {
+			order = stackBuf[:0]
+		} else {
+			order = make([]ordStrShortSkv, 0, n)
+		}
+		for _, sl := range m.intSlots {
+			if sl.pk != 0 {
+				order = append(order, ordStrShortSkv{sk: ordStrShortSortKey(sl.pk), val: sl.val})
+			}
+		}
+		sortOrdStrShortSkv(order)
+		acc := z
+		for _, it := range order {
+			acc = f(acc, Int(it.val))
+		}
+		return acc
+	}
+	type ski struct {
+		sk uint64
+		i  uint32
+	}
+	var stackBuf [256]ski
+	var order []ski
+	if n <= len(stackBuf) {
+		order = stackBuf[:0]
+	} else {
+		order = make([]ski, 0, n)
+	}
+	for i, pk := range m.pkeys {
+		if pk != 0 {
+			order = append(order, ski{sk: ordStrShortSortKey(pk), i: uint32(i)})
+		}
+	}
+	slices.SortFunc(order, func(a, b ski) int {
+		if a.sk < b.sk {
+			return -1
+		}
+		if a.sk > b.sk {
+			return 1
+		}
+		return 0
+	})
+	acc := z
+	if m.vals != nil {
+		vs := m.vals
+		for _, it := range order {
+			acc = f(acc, vs[it.i])
+		}
+	} else {
+		for range order {
+			acc = f(acc, Value{})
+		}
+	}
+	return acc
+}
+
+func (m *ordStrShortMap) toStrOAMap() *ordStrOAMap {
+	oa := newOrdStrOAMap(m.size)
+	if m.intSlots != nil {
+		for _, sl := range m.intSlots {
+			if sl.pk != 0 {
+				k := unpackStr7(sl.pk)
+				oa.putRaw(k, Int(sl.val), ordStrHash32(k))
+			}
+		}
+		return oa
+	}
+	for i, pk := range m.pkeys {
+		if pk != 0 {
+			k := m.skeys[i]
+			var v Value
+			if m.vals != nil {
+				v = m.vals[i]
+			}
+			oa.putRaw(k, v, ordStrHash32(k))
+		}
+	}
+	return oa
+}
+
+func (m *ordStrShortMap) materializeInto(om *OrdMap) {
+	om.strOA = m.toStrOAMap()
+	om.size = m.size
+	om.setOnly = m.valKind == ordStrShortValUnit
+}
+
+func (m *ordStrShortMap) boxedOrdMap() *OrdMap {
+	m.boxedOnce.Do(func() {
+		if m.size == 0 {
+			m.boxedMap = &ordMapEmptyInstance
+			return
+		}
+		m.boxedMap = &OrdMap{
+			strOA:   m.toStrOAMap(),
+			size:    m.size,
+			setOnly: m.valKind == ordStrShortValUnit,
+		}
+	})
+	return m.boxedMap
+}
+
+// ============================================================================
+// Pointer-Free 16-Byte Int -> Int Open-Addressed Map
+// ============================================================================
+
+type ordIntIntSlot struct {
+	key int64 // 0 = empty; key 0 is stored in ordIntIntOAMap.hasZero/zeroVal
+	val int64
+}
+
+// ordIntIntOAMap stores Int->Int maps in a pointer-free 16-byte-per-slot slice
+// (noscan heap allocation, zero GC write barriers on insert and backward-shift
+// delete). Spills automatically to boxed ordIntOAMap on any non-Int value.
+type ordIntIntOAMap struct {
+	slots     []ordIntIntSlot
+	mask      uint64
+	shift     uint8
+	size      int
+	hasZero   bool
+	zeroVal   int64
+	boxedOnce sync.Once
+	boxedMap  *OrdMap
+}
+
+func newOrdIntIntOAMap(capPow2 int) *ordIntIntOAMap {
+	n := 16
+	for n < capPow2 {
+		n <<= 1
+	}
+	return &ordIntIntOAMap{
+		slots: make([]ordIntIntSlot, n),
+		mask:  uint64(n - 1),
+		shift: uint8(64 - bits.TrailingZeros(uint(n))),
+	}
+}
+
+func (m *ordIntIntOAMap) clone() *ordIntIntOAMap {
+	cp := make([]ordIntIntSlot, len(m.slots))
+	copy(cp, m.slots)
+	return &ordIntIntOAMap{
+		slots:   cp,
+		mask:    m.mask,
+		shift:   m.shift,
+		size:    m.size,
+		hasZero: m.hasZero,
+		zeroVal: m.zeroVal,
+	}
+}
+
+func (m *ordIntIntOAMap) rehash(newCap int) {
+	slots := make([]ordIntIntSlot, newCap)
+	mask := uint64(newCap - 1)
+	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
+	for i := range m.slots {
+		s := m.slots[i]
+		if s.key != 0 {
+			idx := (uint64(s.key) * 0x9e3779b97f4a7c15) >> shift
+			for slots[idx].key != 0 {
+				idx = (idx + 1) & mask
+			}
+			slots[idx] = s
+		}
+	}
+	m.slots = slots
+	m.mask = mask
+	m.shift = shift
+}
+
+func (m *ordIntIntOAMap) lookup(k int64) (int64, bool) {
+	if k == 0 {
+		return m.zeroVal, m.hasZero
+	}
+	slots := m.slots
+	mask := m.mask
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		s := &slots[idx]
+		sk := s.key
+		if sk == k {
+			return s.val, true
+		}
+		if sk == 0 {
+			return 0, false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntIntOAMap) insert(k, v int64) bool {
+	if k == 0 {
+		if m.hasZero {
+			m.zeroVal = v
+			return false
+		}
+		m.hasZero = true
+		m.zeroVal = v
+		m.size++
+		return true
+	}
+	slots := m.slots
+	mask := m.mask
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+	for {
+		s := &slots[idx]
+		sk := s.key
+		if sk == k {
+			s.val = v
+			return false
+		}
+		if sk == 0 {
+			if (m.size+1)*2 > len(slots) {
+				m.rehash(len(slots) << 1)
+				slots = m.slots
+				mask = m.mask
+				idx = (uint64(k) * 0x9e3779b97f4a7c15) >> m.shift
+				for slots[idx].key != 0 {
+					idx = (idx + 1) & mask
+				}
+				s = &slots[idx]
+			}
+			s.key = k
+			s.val = v
+			m.size++
+			return true
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntIntOAMap) del(k int64) bool {
+	if k == 0 {
+		if !m.hasZero {
+			return false
+		}
+		m.hasZero = false
+		m.zeroVal = 0
+		m.size--
+		return true
+	}
+	slots := m.slots
+	mask := m.mask
+	shift := m.shift
+	idx := (uint64(k) * 0x9e3779b97f4a7c15) >> shift
+	for {
+		s := &slots[idx]
+		sk := s.key
+		if sk == k {
+			hole := idx
+			next := (hole + 1) & mask
+			for slots[next].key != 0 {
+				home := (uint64(slots[next].key) * 0x9e3779b97f4a7c15) >> shift
+				if ((hole - home) & mask) < ((next - home) & mask) {
+					slots[hole] = slots[next]
+					hole = next
+				}
+				next = (next + 1) & mask
+			}
+			slots[hole] = ordIntIntSlot{}
+			m.size--
+			return true
+		}
+		if sk == 0 {
+			return false
+		}
+		idx = (idx + 1) & mask
+	}
+}
+
+func (m *ordIntIntOAMap) foldlInt(z int64, f func(int64, Value) int64) int64 {
+	n := m.size
+	if n == 0 {
+		return z
+	}
+	var stackBuf [256]ordIntIntSlot
+	var items []ordIntIntSlot
+	if n <= len(stackBuf) {
+		items = stackBuf[:0]
+	} else {
+		items = make([]ordIntIntSlot, 0, n)
+	}
+	if m.hasZero {
+		items = append(items, ordIntIntSlot{key: 0, val: m.zeroVal})
+	}
+	for _, s := range m.slots {
+		if s.key != 0 {
+			items = append(items, s)
+		}
+	}
+	slices.SortFunc(items, func(a, b ordIntIntSlot) int {
+		if a.key < b.key {
+			return -1
+		}
+		if a.key > b.key {
+			return 1
+		}
+		return 0
+	})
+	acc := z
+	for _, it := range items {
+		acc = f(acc, Int(it.val))
+	}
+	return acc
+}
+
+func (m *ordIntIntOAMap) toBoxedIntOA() *ordIntOAMap {
+	oa := newOrdIntOAMap(len(m.slots))
+	if m.hasZero {
+		oa.insert(0, Int(m.zeroVal))
+	}
+	for _, s := range m.slots {
+		if s.key != 0 {
+			oa.insert(s.key, Int(s.val))
+		}
+	}
+	return oa
+}
+
+func (m *ordIntIntOAMap) materializeInto(om *OrdMap) {
+	om.intOA = m.toBoxedIntOA()
+	om.size = m.size
+	om.setOnly = false
+}
+
+func (m *ordIntIntOAMap) boxedOrdMap() *OrdMap {
+	m.boxedOnce.Do(func() {
+		if m.size == 0 {
+			m.boxedMap = &ordMapEmptyInstance
+			return
+		}
+		m.boxedMap = &OrdMap{intOA: m.toBoxedIntOA(), size: m.size}
+	})
+	return m.boxedMap
+}

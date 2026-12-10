@@ -638,6 +638,10 @@ func ordValBulkLoad(items []OrdMapItem) *OrdMap {
 func OrdMapMemberInt(k int64, m Value) bool {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntOA != nil {
+			_, ok := om.intIntOA.lookup(k)
+			return ok
+		}
 		if om.typedOA != nil {
 			return om.typedOA.memberInt(k)
 		}
@@ -751,6 +755,9 @@ func (m *ordStrOAMap) has(k string) bool {
 func OrdMapMemberStr(k string, m Value) bool {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.strShort != nil {
+			return om.strShort.has(k)
+		}
 		if om.strOA != nil {
 			return om.strOA.has(k)
 		}
@@ -758,6 +765,11 @@ func OrdMapMemberStr(k string, m Value) bool {
 			return om.typedOA.memberStr(k)
 		}
 	}
+	return ordMapMemberStrSlow(k, m)
+}
+
+//go:noinline
+func ordMapMemberStrSlow(k string, m Value) bool {
 	_, ok := OrdMapLookupStr(k, m)
 	return ok
 }
@@ -765,6 +777,25 @@ func OrdMapMemberStr(k string, m Value) bool {
 func OrdMapMemberStr2Key(a, b string, m Value) (string, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if ss := om.strShort; ss != nil {
+			la, lb := len(a), len(b)
+			n := la + lb
+			if n > 7 {
+				return "", false
+			}
+			var pk uint64
+			var sh uint
+			for i := 0; i < la; i++ {
+				pk |= uint64(a[i]) << sh
+				sh += 8
+			}
+			for i := 0; i < lb; i++ {
+				pk |= uint64(b[i]) << sh
+				sh += 8
+			}
+			pk |= uint64(n+1) << 56
+			return ss.lookupPacked(pk)
+		}
 		if oa := om.strOA; oa != nil {
 			la, lb := len(a), len(b)
 			n := la + lb
@@ -830,58 +861,123 @@ func ordMapMemberStr2KeySlow(a, b string, m Value) (string, bool) {
 func OrdMapMemberStr3Key(a, b, c string, m Value) (string, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
-		if oa := om.strOA; oa != nil {
+		if ss := om.strShort; ss != nil {
 			la, lb, lc := len(a), len(b), len(c)
 			n := la + lb + lc
-			if n >= 4 && n <= 8 && oa.slots != nil {
-				var buf [8]byte
-				p := 0
-				for i := 0; i < la; i++ {
-					buf[p] = a[i]
-					p++
-				}
-				for i := 0; i < lb; i++ {
-					buf[p] = b[i]
-					p++
-				}
-				for i := 0; i < lc; i++ {
-					buf[p] = c[i]
-					p++
-				}
-				bs := buf[:n]
-				h := ordStrHash32_4to8(bs)
-				htag := uint64(h) << 32
-				slots := oa.slots
-				mask := oa.mask
-				entries := oa.entries
-				idx := h & mask
+			if n > 7 {
+				return "", false
+			}
+			var pk uint64
+			switch la {
+			case 0:
+			case 1:
+				pk = uint64(a[0])
+			case 2:
+				pk = uint64(a[0]) | uint64(a[1])<<8
+			case 3:
+				pk = uint64(a[0]) | uint64(a[1])<<8 | uint64(a[2])<<16
+			default:
+				pk = packStr7Raw(a)
+			}
+			sh := uint(la) * 8
+			if lb == 1 {
+				pk |= uint64(b[0]) << sh
+				sh += 8
+			} else if lb > 0 {
+				pk |= packStr7Raw(b) << sh
+				sh += uint(lb) * 8
+			}
+			switch lc {
+			case 0:
+			case 1:
+				pk |= uint64(c[0]) << sh
+			case 2:
+				pk |= (uint64(c[0]) | uint64(c[1])<<8) << sh
+			case 3:
+				pk |= (uint64(c[0]) | uint64(c[1])<<8 | uint64(c[2])<<16) << sh
+			default:
+				pk |= packStr7Raw(c) << sh
+			}
+			pk |= uint64(n+1) << 56
+			if ss.pkeys != nil {
+				pkeys := ss.pkeys
+				mask := ss.mask
+				idx := (pk * 0x9e3779b97f4a7c15) >> ss.shift
 				for {
-					sl := slots[idx]
-					if sl == 0 {
-						return "", false
+					p := pkeys[idx]
+					if p == pk {
+						return ss.skeys[idx], true
 					}
-					if (sl & 0xffffffff00000000) == htag {
-						k := entries[uint32(sl)-1].key
-						if ordStrEq4to8(k, bs) {
-							return k, true
-						}
+					if p == 0 {
+						return "", false
 					}
 					idx = (idx + 1) & mask
 				}
 			}
-			if n <= 64 {
-				if n == 0 {
-					return oa.lookupKey("")
-				}
-				var buf [64]byte
-				p := copy(buf[:], a)
-				p += copy(buf[p:], b)
-				copy(buf[p:], c)
-				return oa.lookupKey(unsafe.String(&buf[0], n))
-			}
+			return ss.lookupPacked(pk)
+		}
+		if oa := om.strOA; oa != nil {
+			return ordMapMemberStr3KeyOA(a, b, c, oa)
 		}
 	}
 	return ordMapMemberStr3KeySlow(a, b, c, m)
+}
+
+//go:noinline
+func ordMapMemberStr3KeyOA(a, b, c string, oa *ordStrOAMap) (string, bool) {
+	la, lb, lc := len(a), len(b), len(c)
+	n := la + lb + lc
+	if n >= 4 && n <= 8 && oa.slots != nil {
+		var buf [8]byte
+		p := 0
+		for i := 0; i < la; i++ {
+			buf[p] = a[i]
+			p++
+		}
+		for i := 0; i < lb; i++ {
+			buf[p] = b[i]
+			p++
+		}
+		for i := 0; i < lc; i++ {
+			buf[p] = c[i]
+			p++
+		}
+		bs := buf[:n]
+		h := ordStrHash32_4to8(bs)
+		htag := uint64(h) << 32
+		slots := oa.slots
+		mask := oa.mask
+		entries := oa.entries
+		idx := h & mask
+		for {
+			sl := slots[idx]
+			if sl == 0 {
+				return "", false
+			}
+			if (sl & 0xffffffff00000000) == htag {
+				k := entries[uint32(sl)-1].key
+				if ordStrEq4to8(k, bs) {
+					return k, true
+				}
+			}
+			idx = (idx + 1) & mask
+		}
+	}
+	if n <= 64 {
+		if n == 0 {
+			return oa.lookupKey("")
+		}
+		var buf [64]byte
+		p := copy(buf[:], a)
+		p += copy(buf[p:], b)
+		copy(buf[p:], c)
+		return oa.lookupKey(unsafe.String(&buf[0], n))
+	}
+	s := ConcatString3(a, b, c)
+	if oa.has(s) {
+		return s, true
+	}
+	return "", false
 }
 
 //go:noinline

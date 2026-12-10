@@ -23,6 +23,7 @@ const LEAD_ORDER = [
   "string.go",
   "lazy.go",
   "ordmap_storage.go",
+  "ordmap_compact.go",
   "ordmap_typed.go",
   "ordmap_core.go",
   "ordmap_tx_typed.go",

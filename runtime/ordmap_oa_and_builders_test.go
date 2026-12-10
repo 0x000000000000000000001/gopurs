@@ -130,8 +130,8 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 		ref[i] = i * 10
 	}
 	om := (*OrdMap)(m.UnsafePtr)
-	if om.intOA == nil {
-		t.Fatal("expected owned Int map to start in intOA representation")
+	if om.intIntOA == nil && om.intOA == nil {
+		t.Fatal("expected owned Int map to start in intIntOA or intOA representation")
 	}
 	// Churn 1,000 delete+insert pairs at constant size 64:
 	// backward-shift deletion must prevent tombstone buildup & unbounded table growth.
@@ -144,11 +144,16 @@ func TestWave5OrdMapOwnedIntOAAndBackwardShiftDelete(t *testing.T) {
 		ref[insK] = insK * 10
 	}
 	om = (*OrdMap)(m.UnsafePtr)
-	if om.intOA == nil {
-		t.Fatal("expected intOA to stay active before ordered operations")
-	}
-	if len(om.intOA.slots) > 256 {
-		t.Fatalf("expected bounded intOA slots (<=256) under constant-size churn, got %d", len(om.intOA.slots))
+	if om.intIntOA != nil {
+		if len(om.intIntOA.slots) > 256 {
+			t.Fatalf("expected bounded intIntOA slots (<=256) under constant-size churn, got %d", len(om.intIntOA.slots))
+		}
+	} else if om.intOA != nil {
+		if len(om.intOA.slots) > 256 {
+			t.Fatalf("expected bounded intOA slots (<=256) under constant-size churn, got %d", len(om.intOA.slots))
+		}
+	} else {
+		t.Fatal("expected intIntOA or intOA to stay active before ordered operations")
 	}
 	if OrdMapSize(m) != 64 {
 		t.Fatalf("expected size 64, got %d", OrdMapSize(m))

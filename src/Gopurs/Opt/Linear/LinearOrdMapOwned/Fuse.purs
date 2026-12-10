@@ -418,9 +418,11 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
       | i >= n = acc
       | otherwise = case tryFuseLookup i stmts of
           Just { emitted, nextIdx } -> step nextIdx (acc <> emitted)
-          Nothing -> case Array.index stmts i of
-            Just s -> step (i + 1) (Array.snoc acc (go s))
-            Nothing -> acc
+          Nothing -> case tryFuseMemberInsertStr i stmts of
+            Just { emitted, nextIdx } -> step nextIdx (acc <> emitted)
+            Nothing -> case Array.index stmts i of
+              Just s -> step (i + 1) (Array.snoc acc (go s))
+              Nothing -> acc
 
   matchLookupTyped :: GoExpr -> Maybe
     { resVar :: String
@@ -568,6 +570,174 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                       _ -> Nothing
             _ -> Nothing
         Nothing -> Nothing
+
+  -- ---- Single-probe owned OrdMapMemberStr + OrdMapInsertStr fusion ----
+  -- Rewrites:
+  --   if OrdMapMemberStr(k, m) { <present> } else { ... OrdMapInsertStr(k, v, m) ... }
+  -- (both GoIfElse and 2-arm goto branch groups) into:
+  --   __omia_m, __omia_ok := gopurs_runtime.OrdMapInsertStrIfAbsent(k, v, m)
+  --   if !__omia_ok { <present> } else { ... __omia_m ... }
+  -- whenever `k` and `m` are pure, `v` is a total pure expression not mutating
+  -- `m`, `<present>` does not mutate `m`, and `<absent>` contains a single
+  -- matching `OrdMapInsertStr(k, v, m)` with no other mutation of `m`.
+  matchMemberStrCond :: GoExpr -> Maybe { kExpr :: GoExpr, mExpr :: GoExpr, negated :: Boolean }
+  matchMemberStrCond = case _ of
+    GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMemberStr") [ kExpr, mExpr ] ->
+      Just { kExpr, mExpr, negated: false }
+    GoPrefixOp "!" (GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapMemberStr") [ kExpr, mExpr ]) ->
+      Just { kExpr, mExpr, negated: true }
+    _ -> Nothing
+
+  tryFuseMemberInsertStr :: Int -> Array GoExpr -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
+  tryFuseMemberInsertStr idx stmts =
+    let
+      resMapVar = "__omia_m_" <> show idx
+      resOkVar = "__omia_ok_" <> show idx
+      tryBody kExpr mExpr presentStmts absentStmts =
+        if not (isPureKeyOrMapExpr kExpr && isPureKeyOrMapExpr mExpr) then Nothing
+        else
+          let
+            kStr = printGoExpr kExpr
+            mStr = printGoExpr mExpr
+            kmVars = Set.union (collectExprVars kExpr) (collectExprVars mExpr)
+          in
+            if Array.any (exprMayMutateMap mStr kmVars) presentStmts then Nothing
+            else case rewriteSingleInsertStr kStr mStr kmVars resMapVar absentStmts of
+              Just { valExpr, stmts: absentStmts' }
+                | isTotalPureExpr valExpr
+                , not (exprMayMutateMap mStr kmVars valExpr) ->
+                    let
+                      Tuple helperFn rawValExpr = case valExpr of
+                        GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ innerInt ] ->
+                          Tuple "OrdMapInsertStrIntIfAbsent" innerInt
+                        _ ->
+                          Tuple "OrdMapInsertStrIfAbsent" valExpr
+                      callArgs = String.joinWith ", " [ printGoExpr (go kExpr), printGoExpr (go rawValExpr), printGoExpr (go mExpr) ]
+                      bindStmt = rawGo (resMapVar <> ", " <> resOkVar <> " := gopurs_runtime." <> helperFn <> "(" <> callArgs <> ")")
+                      discardStmt = GoMutate "_" (GoVar resMapVar)
+                    in Just { bindStmts: [ bindStmt, discardStmt ], absentStmts: absentStmts' }
+              _ -> Nothing
+    in case Array.index stmts idx of
+      Just (GoIfElse cond yes no) | not (Array.null no) -> do
+        mc <- matchMemberStrCond cond
+        let
+          presentStmts = if mc.negated then no else yes
+          absentStmts = if mc.negated then yes else no
+        r <- tryBody mc.kExpr mc.mExpr presentStmts absentStmts
+        let
+          newCond = if mc.negated then GoVar resOkVar else GoPrefixOp "!" (GoVar resOkVar)
+          yes' = fuseStmts (if mc.negated then r.absentStmts else presentStmts)
+          no' = fuseStmts (if mc.negated then presentStmts else r.absentStmts)
+        Just { emitted: r.bindStmts <> [ GoIfElse newCond yes' no' ], nextIdx: idx + 1 }
+      Just _ -> do
+        grp <- extractBranchGroup idx stmts
+        case grp.arms of
+          [ arm1, arm2 ]
+            | Array.null arm1.condStmts
+            , Array.null arm2.condStmts
+            , Just cond <- arm1.mbCond
+            , Nothing <- arm2.mbCond -> do
+                mc <- matchMemberStrCond cond
+                let
+                  presentStmts = if mc.negated then arm2.body else arm1.body
+                  absentStmts = if mc.negated then arm1.body else arm2.body
+                r <- tryBody mc.kExpr mc.mExpr presentStmts absentStmts
+                case Array.index stmts (grp.nextIdx - 1) of
+                  Just (GoRaw lblRaw) | Just endLbl <- String.stripSuffix (Pattern ":") lblRaw.text ->
+                    let
+                      newCond = if mc.negated then GoVar resOkVar else GoPrefixOp "!" (GoVar resOkVar)
+                      arm1Body = fuseStmts (if mc.negated then r.absentStmts else arm1.body)
+                      arm2Body = fuseStmts (if mc.negated then arm2.body else r.absentStmts)
+                      rebuilt =
+                        r.bindStmts <>
+                        [ rawGo "{"
+                        , GoIfElse newCond (Array.snoc arm1Body (rawGo ("goto " <> endLbl))) []
+                        , rawGo "}"
+                        , rawGo "{"
+                        ] <> arm2Body <>
+                        [ rawGo "}"
+                        , rawGo (endLbl <> ":")
+                        ]
+                    in Just { emitted: rebuilt, nextIdx: grp.nextIdx }
+                  _ -> Nothing
+          _ -> Nothing
+      Nothing -> Nothing
+
+  rewriteSingleInsertStr
+    :: String -> String -> Set String -> String -> Array GoExpr
+    -> Maybe { valExpr :: GoExpr, stmts :: Array GoExpr }
+  rewriteSingleInsertStr kStr mStr kmVars replVar stmts =
+    let
+      step { found, bad, out } s =
+        if bad then { found, bad: true, out }
+        else case rwStmt found s of
+          { found: f', bad: b', stmt: s' } -> { found: f', bad: b', out: Array.snoc out s' }
+      res = foldl step { found: Nothing, bad: false, out: [] } stmts
+    in case res.found of
+      Just valExpr | not res.bad -> Just { valExpr, stmts: res.out }
+      _ -> Nothing
+    where
+    rwStmt found s = case s of
+      GoMutate lhs rhs ->
+        if Array.any (\v -> containsIdent v lhs) (Array.fromFoldable kmVars) then
+          { found, bad: true, stmt: s }
+        else
+          let r = rwExpr found rhs
+          in { found: r.found, bad: r.bad, stmt: GoMutate lhs r.expr }
+      GoAssign v rhs ->
+        if Set.member v kmVars then
+          { found, bad: true, stmt: s }
+        else
+          let r = rwExpr found rhs
+          in { found: r.found, bad: r.bad, stmt: GoAssign v r.expr }
+      GoReturn rhs ->
+        let r = rwExpr found rhs
+        in { found: r.found, bad: r.bad, stmt: GoReturn r.expr }
+      _ ->
+        if exprMayMutateMap mStr kmVars s then { found, bad: true, stmt: s }
+        else { found, bad: false, stmt: s }
+
+    rwExpr found expr = case expr of
+      GoCall (GoSelector (GoVar "gopurs_runtime") "OrdMapInsertStr") [ kArg, vArg, mArg ]
+        | printGoExpr kArg == kStr
+        , printGoExpr mArg == mStr ->
+            case found of
+              Nothing -> { found: Just vArg, bad: false, expr: GoVar replVar }
+              Just _ -> { found, bad: true, expr }
+      GoRecordDict ty ps ->
+        let r = rwPairs found ps
+        in { found: r.found, bad: r.bad, expr: GoRecordDict ty r.pairs }
+      GoRecordUpdateNative ty o ps ->
+        let
+          ro = rwExpr found o
+          rp = rwPairs ro.found ps
+        in { found: rp.found, bad: ro.bad || rp.bad, expr: GoRecordUpdateNative ty ro.expr rp.pairs }
+      GoStructValue n tys args ->
+        let ra = rwArgs found args
+        in { found: ra.found, bad: ra.bad, expr: GoStructValue n tys ra.args }
+      GoConstructor n sym tys args ->
+        let ra = rwArgs found args
+        in { found: ra.found, bad: ra.bad, expr: GoConstructor n sym tys ra.args }
+      other ->
+        { found, bad: exprMayMutateMap mStr kmVars other, expr: other }
+
+    rwPairs f0 ps = foldl
+      (\acc (Tuple f e) ->
+        if acc.bad then acc
+        else
+          let r = rwExpr acc.found e
+          in { found: r.found, bad: r.bad, pairs: Array.snoc acc.pairs (Tuple f r.expr) })
+      { found: f0, bad: false, pairs: [] }
+      ps
+
+    rwArgs f0 args = foldl
+      (\acc e ->
+        if acc.bad then acc
+        else
+          let r = rwExpr acc.found e
+          in { found: r.found, bad: r.bad, args: Array.snoc acc.args r.expr })
+      { found: f0, bad: false, args: [] }
+      args
 
   isTempVarDecl :: GoExpr -> Boolean
   isTempVarDecl = case _ of
@@ -916,7 +1086,7 @@ exprMayMutateMap mStr kmVars = check
           , "OrdMapInsertStr", "OrdMapInsertStrTyped", "OrdMapDeleteStr"
           , "OrdMapInsertTupleIntInt", "OrdMapInsertTupleIntIntLazy", "OrdMapInsertTupleIntIntTyped", "OrdMapDeleteTupleIntInt"
           , "OrdMapInsertNum", "OrdMapDeleteNum", "OrdMapInsertCmp", "OrdMapDeleteCmp"
-          , "OrdMapEnterOwned", "OrdMapSealOwned", "OrdMapInsertStrIfAbsent"
+          , "OrdMapEnterOwned", "OrdMapSealOwned", "OrdMapInsertStrIfAbsent", "OrdMapInsertStrIntIfAbsent"
           ]
       in (isMut && Array.any (\a -> printGoExpr a == mStr) args) || Array.any check args
     GoCall (GoVar fn) args ->

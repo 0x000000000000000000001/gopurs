@@ -10,7 +10,7 @@ type typedOAOps interface {
 	clone() typedOAOps
 	lookupInt(k int64) (Value, bool)
 	memberInt(k int64) bool
-	delInt(k int64) bool
+	delInt(om *OrdMap, k int64) bool
 	lookupStr(k string) (Value, bool)
 	memberStr(k string) bool
 	delStr(k string) bool
@@ -60,13 +60,14 @@ func (m *ordIntTypedOA[V]) cloneTyped() *ordIntTypedOA[V] {
 	cp := make([]OrdIntTypedSlot[V], len(m.slots))
 	copy(cp, m.slots)
 	return &ordIntTypedOA[V]{
-		slots:   cp,
-		mask:    m.mask,
-		shift:   m.shift,
-		minSlot: m.minSlot,
-		maxSlot: m.maxSlot,
-		size:    m.size,
-		boxV:    m.boxV,
+		slots:     cp,
+		mask:      m.mask,
+		shift:     m.shift,
+		findCount: m.findCount,
+		minSlot:   m.minSlot,
+		maxSlot:   m.maxSlot,
+		size:      m.size,
+		boxV:      m.boxV,
 	}
 }
 
@@ -171,7 +172,7 @@ func (m *ordIntTypedOA[V]) insertTyped(k int64, v V) bool {
 	}
 }
 
-func (m *ordIntTypedOA[V]) delInt(k int64) bool {
+func (m *ordIntTypedOA[V]) delInt(_ *OrdMap, k int64) bool {
 	slots := m.slots
 	mask := m.mask
 	shift := m.shift
@@ -265,6 +266,123 @@ func (m *ordIntTypedOA[V]) boxedOrdMap() *OrdMap {
 }
 
 func (m *ordIntTypedOA[V]) sealOwned() {}
+
+// ordIntTypedDense stores a contiguous-key Int->V map ([base, base+len(vals)))
+// as a flat typed slice with O(1) bounds-checked indexing and zero hashing.
+type ordIntTypedDense[V any] struct {
+	base      int64
+	vals      []V
+	boxV      func(V) Value
+	boxedOnce sync.Once
+	boxedMap  *OrdMap
+}
+
+func (d *ordIntTypedDense[V]) cloneTyped() *ordIntTypedDense[V] {
+	cp := make([]V, len(d.vals))
+	copy(cp, d.vals)
+	return &ordIntTypedDense[V]{base: d.base, vals: cp, boxV: d.boxV}
+}
+
+func (d *ordIntTypedDense[V]) clone() typedOAOps {
+	return d.cloneTyped()
+}
+
+func (d *ordIntTypedDense[V]) lookupTyped(k int64) (V, bool) {
+	if i := uint64(k - d.base); i < uint64(len(d.vals)) {
+		return d.vals[i], true
+	}
+	var z V
+	return z, false
+}
+
+func (d *ordIntTypedDense[V]) lookupSlotTyped(k int64) (*V, V, bool) {
+	if i := uint64(k - d.base); i < uint64(len(d.vals)) {
+		return &d.vals[i], d.vals[i], true
+	}
+	var z V
+	return nil, z, false
+}
+
+func (d *ordIntTypedDense[V]) toTypedOA() *ordIntTypedOA[V] {
+	oa := newOrdIntTypedOA[V](len(d.vals)*2, d.boxV)
+	for i, v := range d.vals {
+		oa.insertTyped(d.base+int64(i), v)
+	}
+	return oa
+}
+
+func (d *ordIntTypedDense[V]) lookupInt(k int64) (Value, bool) {
+	if i := uint64(k - d.base); i < uint64(len(d.vals)) {
+		return d.boxV(d.vals[i]), true
+	}
+	return Value{}, false
+}
+
+func (d *ordIntTypedDense[V]) memberInt(k int64) bool {
+	return uint64(k-d.base) < uint64(len(d.vals))
+}
+
+func (d *ordIntTypedDense[V]) delInt(om *OrdMap, k int64) bool {
+	if uint64(k-d.base) >= uint64(len(d.vals)) {
+		return false
+	}
+	if k == d.base {
+		d.vals = d.vals[1:]
+		d.base++
+		return true
+	}
+	if k == d.base+int64(len(d.vals))-1 {
+		var z V
+		d.vals[len(d.vals)-1] = z
+		d.vals = d.vals[:len(d.vals)-1]
+		return true
+	}
+	oa := d.toTypedOA()
+	deleted := oa.delInt(om, k)
+	om.typedOA = oa
+	return deleted
+}
+
+func (d *ordIntTypedDense[V]) lookupStr(string) (Value, bool)           { return Value{}, false }
+func (d *ordIntTypedDense[V]) memberStr(string) bool                    { return false }
+func (d *ordIntTypedDense[V]) delStr(string) bool                       { return false }
+func (d *ordIntTypedDense[V]) lookupTupleII(int64, int64) (Value, bool) { return Value{}, false }
+func (d *ordIntTypedDense[V]) memberTupleII(int64, int64) bool          { return false }
+func (d *ordIntTypedDense[V]) delTupleII(int64, int64) bool             { return false }
+
+func (d *ordIntTypedDense[V]) toBoxedFlat() *ordIntFlat {
+	n := len(d.vals)
+	ks := make([]int64, n)
+	vs := make([]Value, n)
+	for i, v := range d.vals {
+		ks[i] = d.base + int64(i)
+		vs[i] = d.boxV(v)
+	}
+	return &ordIntFlat{keys: ks, vals: vs, base: d.base, dense: true}
+}
+
+func (d *ordIntTypedDense[V]) materializeInto(om *OrdMap) {
+	if len(d.vals) == 0 {
+		om.size = 0
+		return
+	}
+	om.intFlat = d.toBoxedFlat()
+	om.size = len(d.vals)
+	om.setOnly = false
+}
+
+func (d *ordIntTypedDense[V]) boxedOrdMap() *OrdMap {
+	d.boxedOnce.Do(func() {
+		if len(d.vals) == 0 {
+			d.boxedMap = &ordMapEmptyInstance
+			return
+		}
+		d.boxedMap = &OrdMap{intFlat: d.toBoxedFlat(), size: len(d.vals)}
+	})
+	return d.boxedMap
+}
+
+func (d *ordIntTypedDense[V]) sealOwned() {}
 
 func (m *ordIntTypedOA[V]) promoteToBTree() *ordIntTypedBTree[V] {
 	bt := newOrdIntTypedBTree[V](m.boxV)
@@ -643,7 +761,7 @@ func (t *ordIntTypedBTree[V]) deleteNode(x *ordIntTypedBTNode[V], k int64) bool 
 	return t.deleteNode(x.children[lo], k)
 }
 
-func (t *ordIntTypedBTree[V]) delInt(k int64) bool {
+func (t *ordIntTypedBTree[V]) delInt(_ *OrdMap, k int64) bool {
 	if t.root == nil {
 		return false
 	}
@@ -948,7 +1066,7 @@ func (m *ordStrTypedOA[V]) memberStr(k string) bool {
 
 func (m *ordStrTypedOA[V]) lookupInt(int64) (Value, bool)            { return Value{}, false }
 func (m *ordStrTypedOA[V]) memberInt(int64) bool                     { return false }
-func (m *ordStrTypedOA[V]) delInt(int64) bool                        { return false }
+func (m *ordStrTypedOA[V]) delInt(*OrdMap, int64) bool                 { return false }
 func (m *ordStrTypedOA[V]) lookupTupleII(int64, int64) (Value, bool) { return Value{}, false }
 func (m *ordStrTypedOA[V]) memberTupleII(int64, int64) bool          { return false }
 func (m *ordStrTypedOA[V]) delTupleII(int64, int64) bool             { return false }
@@ -984,10 +1102,9 @@ func (m *ordStrTypedOA[V]) boxedOrdMap() *OrdMap {
 func (m *ordStrTypedOA[V]) sealOwned() {}
 
 type ordTupleIITypedSlot[V any] struct {
-	k0   int64
-	k1   int64
-	val  V
-	used uint8
+	k0  int64 // k0 == 0 && k1 == 0 means empty; (0,0) stored in hasZero/zeroVal
+	k1  int64
+	val V
 }
 
 type ordTupleIITypedOA[V any] struct {
@@ -995,6 +1112,8 @@ type ordTupleIITypedOA[V any] struct {
 	mask      uint64
 	shift     uint8
 	size      int
+	hasZero   bool
+	zeroVal   V
 	boxKey    func(int64, int64) Value
 	boxV      func(V) Value
 	boxedOnce sync.Once
@@ -1019,12 +1138,14 @@ func (m *ordTupleIITypedOA[V]) cloneTyped() *ordTupleIITypedOA[V] {
 	cp := make([]ordTupleIITypedSlot[V], len(m.slots))
 	copy(cp, m.slots)
 	return &ordTupleIITypedOA[V]{
-		slots:  cp,
-		mask:   m.mask,
-		shift:  m.shift,
-		size:   m.size,
-		boxKey: m.boxKey,
-		boxV:   m.boxV,
+		slots:   cp,
+		mask:    m.mask,
+		shift:   m.shift,
+		size:    m.size,
+		hasZero: m.hasZero,
+		zeroVal: m.zeroVal,
+		boxKey:  m.boxKey,
+		boxV:    m.boxV,
 	}
 }
 
@@ -1038,9 +1159,9 @@ func (m *ordTupleIITypedOA[V]) rehash(newCap int) {
 	shift := uint8(64 - bits.TrailingZeros(uint(newCap)))
 	for i := range m.slots {
 		s := &m.slots[i]
-		if s.used == 1 {
+		if s.k0 != 0 || s.k1 != 0 {
 			idx := ordTupleIIHash(s.k0, s.k1) >> shift
-			for slots[idx].used == 1 {
+			for slots[idx].k0 != 0 || slots[idx].k1 != 0 {
 				idx = (idx + 1) & mask
 			}
 			slots[idx] = *s
@@ -1052,52 +1173,76 @@ func (m *ordTupleIITypedOA[V]) rehash(newCap int) {
 }
 
 func (m *ordTupleIITypedOA[V]) lookupTyped(k0, k1 int64) (V, bool) {
+	if (k0 | k1) == 0 {
+		return m.zeroVal, m.hasZero
+	}
 	slots := m.slots
 	mask := m.mask
 	idx := ordTupleIIHash(k0, k1) >> m.shift
 	for {
 		s := &slots[idx]
-		if s.used == 0 {
-			var z V
-			return z, false
-		}
 		if s.k0 == k0 && s.k1 == k1 {
 			return s.val, true
+		}
+		if (s.k0 | s.k1) == 0 {
+			var z V
+			return z, false
 		}
 		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordTupleIITypedOA[V]) lookupSlotTyped(k0, k1 int64) (*V, V, bool) {
+	if (k0 | k1) == 0 {
+		if m.hasZero {
+			return &m.zeroVal, m.zeroVal, true
+		}
+		var z V
+		return nil, z, false
+	}
 	slots := m.slots
 	mask := m.mask
 	idx := ordTupleIIHash(k0, k1) >> m.shift
 	for {
 		s := &slots[idx]
-		if s.used == 0 {
-			var z V
-			return nil, z, false
-		}
 		if s.k0 == k0 && s.k1 == k1 {
 			return &s.val, s.val, true
+		}
+		if (s.k0 | s.k1) == 0 {
+			var z V
+			return nil, z, false
 		}
 		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordTupleIITypedOA[V]) insertTyped(k0, k1 int64, v V) bool {
+	if (k0 | k1) == 0 {
+		if m.hasZero {
+			m.zeroVal = v
+			return false
+		}
+		m.hasZero = true
+		m.zeroVal = v
+		m.size++
+		return true
+	}
 	slots := m.slots
 	mask := m.mask
 	idx := ordTupleIIHash(k0, k1) >> m.shift
 	for {
 		s := &slots[idx]
-		if s.used == 0 {
+		if s.k0 == k0 && s.k1 == k1 {
+			s.val = v
+			return false
+		}
+		if (s.k0 | s.k1) == 0 {
 			if (m.size+1)*2 > len(slots) {
 				m.rehash(len(slots) * 2)
 				slots = m.slots
 				mask = m.mask
 				idx = ordTupleIIHash(k0, k1) >> m.shift
-				for slots[idx].used == 1 {
+				for (slots[idx].k0 | slots[idx].k1) != 0 {
 					idx = (idx + 1) & mask
 				}
 				s = &slots[idx]
@@ -1105,32 +1250,37 @@ func (m *ordTupleIITypedOA[V]) insertTyped(k0, k1 int64, v V) bool {
 			s.k0 = k0
 			s.k1 = k1
 			s.val = v
-			s.used = 1
 			m.size++
 			return true
-		}
-		if s.k0 == k0 && s.k1 == k1 {
-			s.val = v
-			return false
 		}
 		idx = (idx + 1) & mask
 	}
 }
 
 func (m *ordTupleIITypedOA[V]) delTupleII(k0, k1 int64) bool {
+	if (k0 | k1) == 0 {
+		if !m.hasZero {
+			return false
+		}
+		m.hasZero = false
+		var z V
+		m.zeroVal = z
+		m.size--
+		return true
+	}
 	slots := m.slots
 	mask := m.mask
 	shift := m.shift
 	idx := ordTupleIIHash(k0, k1) >> shift
 	for {
 		s := &slots[idx]
-		if s.used == 0 {
+		if (s.k0 | s.k1) == 0 {
 			return false
 		}
 		if s.k0 == k0 && s.k1 == k1 {
 			hole := idx
 			next := (hole + 1) & mask
-			for slots[next].used == 1 {
+			for (slots[next].k0 | slots[next].k1) != 0 {
 				home := ordTupleIIHash(slots[next].k0, slots[next].k1) >> shift
 				if ((hole - home) & mask) < ((next - home) & mask) {
 					slots[hole] = slots[next]
@@ -1161,16 +1311,19 @@ func (m *ordTupleIITypedOA[V]) memberTupleII(k0, k1 int64) bool {
 
 func (m *ordTupleIITypedOA[V]) lookupInt(int64) (Value, bool)  { return Value{}, false }
 func (m *ordTupleIITypedOA[V]) memberInt(int64) bool           { return false }
-func (m *ordTupleIITypedOA[V]) delInt(int64) bool              { return false }
+func (m *ordTupleIITypedOA[V]) delInt(*OrdMap, int64) bool     { return false }
 func (m *ordTupleIITypedOA[V]) lookupStr(string) (Value, bool) { return Value{}, false }
 func (m *ordTupleIITypedOA[V]) memberStr(string) bool          { return false }
 func (m *ordTupleIITypedOA[V]) delStr(string) bool             { return false }
 
 func (m *ordTupleIITypedOA[V]) toBoxedTupleIIOA() *ordTupleIIOAMap {
 	oa := newOrdTupleIIOAMap(len(m.slots))
+	if m.hasZero {
+		oa.insert(0, 0, Value{}, m.boxV(m.zeroVal))
+	}
 	for i := range m.slots {
 		s := &m.slots[i]
-		if s.used == 1 {
+		if (s.k0 | s.k1) != 0 {
 			oa.insert(s.k0, s.k1, Value{}, m.boxV(s.val))
 		}
 	}

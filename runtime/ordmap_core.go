@@ -8,8 +8,10 @@ type OrdMap struct {
 	tupleIIRoot *ordTupleIINode
 	intFlat     *ordIntFlat
 	intOA       *ordIntOAMap
+	intIntOA    *ordIntIntOAMap
 	tupleIIOA   *ordTupleIIOAMap
 	strOA       *ordStrOAMap
+	strShort    *ordStrShortMap
 	tupleIS     *ordTupleISOAMap
 	typedOA     typedOAOps
 	boxTupleII  func(int64, int64) Value
@@ -85,11 +87,53 @@ func OrdMapEnterOwned(m Value) Value {
 	if cp.intOA != nil {
 		cp.intOA = cp.intOA.clone()
 	}
+	if cp.intIntOA != nil {
+		cp.intIntOA = cp.intIntOA.clone()
+	}
 	if cp.tupleIIOA != nil {
 		cp.tupleIIOA = cp.tupleIIOA.clone()
 	}
+	if cp.strShort != nil {
+		cp.strShort = cp.strShort.clone()
+	}
 	if cp.strOA != nil {
-		cp.strOA = cp.strOA.cloneForOwned()
+		if cp.strOA.slots == nil && cp.strOA.size <= 4 {
+			allShort := true
+			allInt := true
+			for i := range cp.strOA.entries {
+				e := &cp.strOA.entries[i]
+				if e.hash != 0 {
+					if len(e.key) > 7 {
+						allShort = false
+						break
+					}
+					if e.val.Type != TypeInt {
+						allInt = false
+					}
+				}
+			}
+			if allShort {
+				vk := ordStrShortValBoxed
+				if cp.setOnly {
+					vk = ordStrShortValUnit
+				} else if allInt {
+					vk = ordStrShortValInt
+				}
+				ss := newOrdStrShortMap(16, vk)
+				for i := range cp.strOA.entries {
+					e := &cp.strOA.entries[i]
+					if e.hash != 0 {
+						ss.insert(e.key, e.val)
+					}
+				}
+				cp.strShort = ss
+				cp.strOA = nil
+			} else {
+				cp.strOA = cp.strOA.cloneForOwned()
+			}
+		} else {
+			cp.strOA = cp.strOA.cloneForOwned()
+		}
 	}
 	return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&cp)}
 }
@@ -245,6 +289,22 @@ func AsOrdMap(v Value) *OrdMap {
 			return om
 		}
 		return om.typedOA.boxedOrdMap()
+	}
+	if om.strShort != nil {
+		if om.tx != 0 {
+			om.strShort.materializeInto(om)
+			om.strShort = nil
+			return om
+		}
+		return om.strShort.boxedOrdMap()
+	}
+	if om.intIntOA != nil {
+		if om.tx != 0 {
+			om.intIntOA.materializeInto(om)
+			om.intIntOA = nil
+			return om
+		}
+		return om.intIntOA.boxedOrdMap()
 	}
 	return om
 }
@@ -1838,6 +1898,13 @@ func ordValRootDeleteStr(root *ordValNode, size int, k string, tx uint64) (*ordV
 func OrdMapLookupInt(k int64, m Value) (Value, bool) {
 	if m.Type == TypeOrdMap && m.UnsafePtr != nil {
 		om := (*OrdMap)(m.UnsafePtr)
+		if om.intIntOA != nil {
+			v, ok := om.intIntOA.lookup(k)
+			if !ok {
+				return Value{}, false
+			}
+			return Int(v), true
+		}
 		if om.typedOA != nil {
 			return om.typedOA.lookupInt(k)
 		}

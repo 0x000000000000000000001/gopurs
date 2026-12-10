@@ -1,0 +1,231 @@
+package gopurs_runtime
+
+import (
+	"slices"
+	"sync"
+	"testing"
+)
+
+func TestOrdMapCompactShortStringSetAndMap(t *testing.T) {
+	// Test all short key lengths 0..7 including NUL bytes and empty string.
+	keys := []string{
+		"", "\x00", "a", "a\x00", "a\x00\x00", "a\x00b", "aa", "ab",
+		"abc", "abcd", "abcde", "abcdef", "abcdefg", "aaaaaa\x00", "aaaaaaa",
+	}
+	setVal := OrdMapFromStrArraySet(append(append([]string(nil), keys...), "a", "abcd", ""))
+	if OrdMapSize(setVal) != int64(len(keys)) {
+		t.Fatalf("set size = %d, want %d", OrdMapSize(setVal), len(keys))
+	}
+	om := (*OrdMap)(setVal.UnsafePtr)
+	if om.strShort == nil {
+		t.Fatal("expected short-string set to use strShort representation")
+	}
+	for _, k := range keys {
+		if !OrdMapMemberStr(k, setVal) {
+			t.Fatalf("missing key %q in short set", k)
+		}
+	}
+	for _, absent := range []string{"z", "abcdefgh", "a\x00c", "abcdefh"} {
+		if OrdMapMemberStr(absent, setVal) {
+			t.Fatalf("unexpected key %q in short set", absent)
+		}
+	}
+	// OrdMapMemberStr2Key / OrdMapMemberStr3Key on short set
+	if got, ok := OrdMapMemberStr2Key("ab", "cd", setVal); !ok || got != "abcd" {
+		t.Fatalf("Str2Key(ab, cd) = (%q, %v), want (abcd, true)", got, ok)
+	}
+	if got, ok := OrdMapMemberStr3Key("a", "bc", "defg", setVal); !ok || got != "abcdefg" {
+		t.Fatalf("Str3Key(a, bc, defg) = (%q, %v), want (abcdefg, true)", got, ok)
+	}
+	if _, ok := OrdMapMemberStr3Key("abcd", "e", "fgh", setVal); ok {
+		t.Fatal("Str3Key > 7 bytes must miss short set")
+	}
+
+	// Test owned String -> Int map (intSlots fast path), exact sorted fold order,
+	// delete churn, insertIfAbsent, and spill to boxed/long keys.
+	m := OrdMapEnterOwned(OrdMapEmptyVal)
+	for i, k := range keys {
+		var inserted bool
+		m, inserted = OrdMapInsertStrIfAbsent(k, Int(int64(i+1)), m)
+		if !inserted {
+			t.Fatalf("expected insertIfAbsent(%q) to insert", k)
+		}
+		m, inserted = OrdMapInsertStrIfAbsent(k, Int(999), m)
+		if inserted {
+			t.Fatalf("expected duplicate insertIfAbsent(%q) to return false", k)
+		}
+	}
+	om = (*OrdMap)(m.UnsafePtr)
+	if om.strShort == nil || om.strShort.intSlots == nil {
+		t.Fatal("expected String->Int map with len<=7 keys to use strShort intSlots")
+	}
+	// Verify OrdMapFoldlInt visits keys in exact Go lexicographical order.
+	sortedKeys := append([]string(nil), keys...)
+	slices.Sort(sortedKeys)
+	wantByKey := make(map[string]int64, len(keys))
+	for i, k := range keys {
+		wantByKey[k] = int64(i + 1)
+	}
+	var gotOrder []int64
+	OrdMapFoldlInt(m, 0, func(acc int64, v Value) int64 {
+		gotOrder = append(gotOrder, v.IntVal)
+		return acc + v.IntVal
+	})
+	if len(gotOrder) != len(sortedKeys) {
+		t.Fatalf("fold visited %d items, want %d", len(gotOrder), len(sortedKeys))
+	}
+	for i, k := range sortedKeys {
+		if gotOrder[i] != wantByKey[k] {
+			t.Fatalf("fold order[%d] for %q: got val %d, want %d", i, k, gotOrder[i], wantByKey[k])
+		}
+	}
+
+	// Delete and re-insert keys in short intSlots mode.
+	m = OrdMapDeleteStr("a\x00", m)
+	if OrdMapMemberStr("a\x00", m) {
+		t.Fatal("deleted key a\\x00 still present")
+	}
+	m = OrdMapInsertStr("a\x00", Int(77), m)
+	if v, ok := OrdMapLookupStr("a\x00", m); !ok || v.IntVal != 77 {
+		t.Fatalf("re-inserted a\\x00 = (%d, %v), want (77, true)", v.IntVal, ok)
+	}
+
+	// Concurrent sealed reads + materialization under -race.
+	sealed := OrdMapSealOwned(m)
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for _, k := range keys {
+				if !OrdMapMemberStr(k, sealed) {
+					t.Errorf("concurrent member(%q) = false", k)
+				}
+			}
+			items := OrdMapItems(sealed)
+			if len(items) != len(keys) {
+				t.Errorf("concurrent OrdMapItems len = %d, want %d", len(items), len(keys))
+			}
+		}()
+	}
+	wg.Wait()
+
+	// Spill on > 7 byte key and non-Int value.
+	m2 := OrdMapEnterOwned(sealed)
+	m2 = OrdMapInsertStr("long_key_exceeds_7", Int(555), m2)
+	if v, ok := OrdMapLookupStr("long_key_exceeds_7", m2); !ok || v.IntVal != 555 {
+		t.Fatalf("long key lookup = (%d, %v), want (555, true)", v.IntVal, ok)
+	}
+	if v, ok := OrdMapLookupStr("abcdefg", m2); !ok || v.IntVal != wantByKey["abcdefg"] {
+		t.Fatalf("post-spill short key lookup = (%d, %v), want (%d, true)", v.IntVal, ok, wantByKey["abcdefg"])
+	}
+	m3 := OrdMapEnterOwned(OrdMapEmptyVal)
+	m3 = OrdMapInsertStr("x", Int(1), m3)
+	m3 = OrdMapInsertStr("y", Str("non-int"), m3)
+	if v, ok := OrdMapLookupStr("x", m3); !ok || v.IntVal != 1 {
+		t.Fatalf("post-box-upgrade x = (%d, %v), want (1, true)", v.IntVal, ok)
+	}
+	if v, ok := OrdMapLookupStr("y", m3); !ok || v.StrVal() != "non-int" {
+		t.Fatalf("post-box-upgrade y = (%q, %v), want (non-int, true)", v.StrVal(), ok)
+	}
+}
+
+func TestOrdMapCompactIntIntZeroKeyAndSpill(t *testing.T) {
+	m := OrdMapEnterOwned(OrdMapEmptyVal)
+	for _, k := range []int64{-5, 0, 1, 42, -100} {
+		m = OrdMapInsertInt(k, Int(k*3+1), m)
+	}
+	if v, ok := OrdMapLookupInt(0, m); !ok || v.IntVal != 1 {
+		t.Fatalf("zero key lookup = (%d, %v), want (1, true)", v.IntVal, ok)
+	}
+	m = OrdMapInsertInt(0, Int(99), m)
+	if v, ok := OrdMapLookupInt(0, m); !ok || v.IntVal != 99 {
+		t.Fatalf("zero key update = (%d, %v), want (99, true)", v.IntVal, ok)
+	}
+	var got []int64
+	OrdMapFoldlInt(m, 0, func(acc int64, v Value) int64 {
+		got = append(got, v.IntVal)
+		return acc + v.IntVal
+	})
+	want := []int64{-299, -14, 99, 4, 127}
+	if !slices.Equal(got, want) {
+		t.Fatalf("intIntOA foldlInt = %v, want %v", got, want)
+	}
+	m = OrdMapDeleteInt(0, m)
+	if _, ok := OrdMapLookupInt(0, m); ok {
+		t.Fatal("deleted key 0 still present")
+	}
+	if OrdMapSize(m) != 4 {
+		t.Fatalf("size after deleting 0 = %d, want 4", OrdMapSize(m))
+	}
+	// Spill to boxed ordIntOAMap on non-Int value.
+	m = OrdMapInsertInt(7, Str("hello"), m)
+	if v, ok := OrdMapLookupInt(7, m); !ok || v.StrVal() != "hello" {
+		t.Fatalf("spilled Str value = (%q, %v), want (hello, true)", v.StrVal(), ok)
+	}
+	if v, ok := OrdMapLookupInt(42, m); !ok || v.IntVal != 127 {
+		t.Fatalf("post-spill key 42 = (%d, %v), want (127, true)", v.IntVal, ok)
+	}
+}
+
+func TestOrdMapDenseIntTypedAndTupleIIZeroKey(t *testing.T) {
+	boxInt := func(x int64) Value { return Int(x) }
+	unboxInt := func(v Value) int64 { return v.IntVal }
+	tx := OrdMapBeginIntTyped[int64](OrdMapEmptyVal, 10, boxInt)
+	for i := int64(-2); i < 8; i++ {
+		tx.Insert(i, i*10)
+	}
+	m := tx.Finish()
+	om := (*OrdMap)(m.UnsafePtr)
+	if _, ok := om.typedOA.(*ordIntTypedDense[int64]); !ok {
+		t.Fatalf("expected contiguous OrdMapBeginIntTyped to produce ordIntTypedDense, got %T", om.typedOA)
+	}
+	for i := int64(-2); i < 8; i++ {
+		if v, ok := OrdMapLookupIntTyped(i, m, unboxInt); !ok || v != i*10 {
+			t.Fatalf("dense lookup(%d) = (%d, %v)", i, v, ok)
+		}
+	}
+	if k, v, ok := OrdMapFindMinIntTyped(m, unboxInt); !ok || k != -2 || v != -20 {
+		t.Fatalf("dense findMin = (%d, %d, %v)", k, v, ok)
+	}
+	if k, v, ok := OrdMapFindMaxIntTyped(m, unboxInt); !ok || k != 7 || v != 70 {
+		t.Fatalf("dense findMax = (%d, %d, %v)", k, v, ok)
+	}
+	// Owned interior delete must spill cleanly from dense to ordIntTypedOA.
+	owned := OrdMapEnterOwned(m)
+	owned = OrdMapDeleteInt(3, owned)
+	if _, ok := OrdMapLookupIntTyped(3, owned, unboxInt); ok {
+		t.Fatal("deleted interior key 3 still present")
+	}
+	if OrdMapSize(owned) != 9 {
+		t.Fatalf("size after interior delete = %d, want 9", OrdMapSize(owned))
+	}
+	if v, ok := OrdMapLookupIntTyped(7, owned, unboxInt); !ok || v != 70 {
+		t.Fatalf("lookup(7) after interior delete = (%d, %v)", v, ok)
+	}
+	// Sealed source map must remain untouched.
+	if v, ok := OrdMapLookupIntTyped(3, m, unboxInt); !ok || v != 30 {
+		t.Fatalf("sealed source map was mutated: lookup(3) = (%d, %v)", v, ok)
+	}
+
+	// Tuple(Int, Int) typed OA with (0, 0) key.
+	boxKey := func(a, b int64) Value { return Int(a*1000 + b) }
+	extract := func(v Value) (int64, int64) { return v.IntVal / 1000, v.IntVal % 1000 }
+	tm := OrdMapEnterOwned(OrdMapEmptyVal)
+	tm = OrdMapInsertTupleIntIntTyped(0, 0, int64(111), tm, boxKey, extract, boxInt)
+	tm = OrdMapInsertTupleIntIntTyped(-1, 5, int64(222), tm, boxKey, extract, boxInt)
+	tm = OrdMapInsertTupleIntIntTyped(0, 1, int64(333), tm, boxKey, extract, boxInt)
+	if ptr, v, ok := OrdMapLookupSlotTupleIntIntTyped(0, 0, tm, extract, unboxInt); !ok || v != 111 || ptr == nil {
+		t.Fatalf("tupleII lookupSlot(0,0) = (%v, %d, %v)", ptr, v, ok)
+	} else {
+		*ptr = 444
+	}
+	vals := OrdMapValuesTyped(tm, unboxInt)
+	if !slices.Equal(vals, []int64{222, 444, 333}) {
+		t.Fatalf("tupleII values = %v, want [222 444 333]", vals)
+	}
+	tm = OrdMapDeleteTupleIntInt(0, 0, tm, extract)
+	if _, ok := OrdMapLookupTupleIntIntTyped(0, 0, tm, extract, unboxInt); ok {
+		t.Fatal("deleted tupleII (0,0) still present")
+	}
+}
