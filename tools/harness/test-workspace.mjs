@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { ensureDirectory } from "../lib/fs.mjs";
+import { assembleRuntimeSource, runtimeCoreFiles } from "../lib/runtime-source.mjs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isLibraryCheckout } from "./test-selection.mjs";
@@ -127,8 +128,33 @@ export function prepareModule(root, directory, name, { dev = false } = {}) {
   const compiler = join(packages, "gopurs");
   {
     ensureDirectory(join(compiler, "bin"));
+    const runtimeDir = join(root, "runtime");
+    const synthesizeRuntime = existsSync(runtimeDir) && runtimeCoreFiles(runtimeDir).length > 0;
+    const toolsDir = join(root, "tools");
+    const harnessWorkspace = join(toolsDir, "harness/test-workspace.mjs");
+    const synthesizeTools =
+      existsSync(toolsDir) && existsSync(harnessWorkspace) && !existsSync(join(toolsDir, "test-workspace.mjs"));
     for (const entry of readdirSync(root)) {
-      if (entry !== "bin") symlinkSync(join(root, entry), join(compiler, entry));
+      if (entry === "bin") continue;
+      if (entry === "runtime" && synthesizeRuntime) continue;
+      if (entry === "tools" && synthesizeTools) continue;
+      symlinkSync(join(root, entry), join(compiler, entry));
+    }
+    if (synthesizeRuntime) {
+      // Pinned sibling library test suites copy ../gopurs/runtime/runtime.go
+      // as a single standalone file; materialize it from the modular runtime/*.go sources.
+      ensureDirectory(join(compiler, "runtime"));
+      for (const entry of readdirSync(runtimeDir)) {
+        if (entry !== "runtime.go") symlinkSync(join(runtimeDir, entry), join(compiler, "runtime", entry));
+      }
+      writeFileSync(join(compiler, "runtime/runtime.go"), assembleRuntimeSource(runtimeDir));
+    }
+    if (synthesizeTools) {
+      ensureDirectory(join(compiler, "tools"));
+      for (const entry of readdirSync(toolsDir)) {
+        if (entry !== "test-workspace.mjs") symlinkSync(join(toolsDir, entry), join(compiler, "tools", entry));
+      }
+      writeFileSync(join(compiler, "tools/test-workspace.mjs"), `export * from ${JSON.stringify(harnessWorkspace)};\n`);
     }
     for (const entry of readdirSync(join(root, "bin"))) {
       if (entry !== "gopurs") symlinkSync(join(root, "bin", entry), join(compiler, "bin", entry));

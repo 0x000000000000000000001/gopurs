@@ -99,6 +99,7 @@ function fixture(t) {
   cpSync(join(repository, "tools/library-go-dependencies.mjs"), join(root, "tools/library-go-dependencies.mjs"));
   cpSync(join(repository, "tools/lib/process.mjs"), join(root, "tools/lib/process.mjs"));
   cpSync(join(repository, "tools/lib/fs.mjs"), join(root, "tools/lib/fs.mjs"));
+  cpSync(join(repository, "tools/lib/runtime-source.mjs"), join(root, "tools/lib/runtime-source.mjs"));
   writeFileSync(join(root, "bin/pkg"), "CORE_PACKAGES=(prelude)\n");
   for (const name of ["spago", "gofmt", "go", "npm"])
     writeFileSync(join(base, "mockbin", name), fakeTool, { mode: 0o755 });
