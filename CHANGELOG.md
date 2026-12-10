@@ -6,6 +6,104 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0]
+
+Minor release on top of `1.3.0` delivering broad general-purpose codegen,
+runtime, SIMD, and interprocedural optimization passes, integrated `altbak.pub`
+CI compile/allocation/runtime guardrails, and a full maintainability overhaul
+across `runtime/`, `src/`, `tools/`, `tests/`, and documentation. Across the
+146-benchmark suite (`altbak.pub`, `GOGC=800`, PGO disabled), `gopurs` reaches
+**146/146 Stable**, **Total `22.84 ms` (`0.93x C`)**, geometric mean
+**`1.17x C`**, median **`1.34x C`**, arithmetic mean **`1.47x C`**, worst-case
+`Q4/C` **`5.13x`**, and **`14.0x` faster than `purs` JS (`0.071x /JS`)**, with
+`0 bytes diff` across 2-stage self-hosted fixed-point bootstraps.
+
+### Performance
+
+- **Native SIMD kernels & loop vectorization (`Gopurs.Opt.Loops.SimdLoops`,
+  `runtime/simd_*.{go,s}`):**
+  - Emit native arm64/amd64 assembly SIMD kernels with exact scalar fallbacks
+    for counted slice loops (DAXPY, 2D nearest-neighbor argmin, wrapping `int32`
+    sum, add-const, and `FillInt64`), including flat `safeIndex` alias tracking.
+- **Interprocedural `STArray` & `Int32` specialization
+  (`Gopurs.Opt.Linear.STArrayLoops.*`, `Gopurs.Opt.Loops.Int32Loops.*`):**
+  - Add dual-tier `[]int32`/`[]int64` `STArray` storage, interprocedural slice
+    parameter specialization (`SliceParams`), `AllInt32` hoisting out of loops,
+    read-only `STArrayThawInts` aliasing, `STArrayUnsafeFreeze` &
+    `GoCachedValue` dual-closure specialization, and IIFE-free `__i32` loop
+    lowering with modular arithmetic tree collapsing.
+- **Compact `OrdMap`, string, and arena passes
+  (`Gopurs.Opt.Linear.LinearOrdMapOwned.*`, `Gopurs.Opt.Linear.InterpreterArena.*`,
+  `Gopurs.Opt.Linear.OwnedListLoops.*`, `Gopurs.Opt.Fusion.*`,
+  `Gopurs.Opt.Calls.*`):**
+  - Add compact bitset dense `Int` maps, 24-byte `TypeOrdMapTinyStrInt`,
+    short-string typed and packed `uint64` key tiers, noscan tuple maps,
+    zero-copy `OrdMapLookupSlotIntPtr` single-probe lookup+insert fusion, and
+    loop-invariant read-only map view hoisting (`ShortStrHoist`).
+  - Add `InterpreterArena` with `StepFold` known-tag partial evaluation and
+    pooled deep-overflow stack reuse, `LinearRecordState` pointer-mutating
+    companions and `GoFor` record-state promotion, `SlabLoops` counted-loop
+    exact slab pre-sizing and outer-loop scalar slab reuse, `AdtMicroOpts`
+    reflexive `Eq` pointer-identity fast paths and flat-`Maybe` branch collapse,
+    `SmallLoopClean`, `ClosureCoalesce` scalar-capture lifting,
+    `SliceProducerFusion` stack-backed `___gopurs_into` buffers,
+    `StringWriterSpec` streaming `*StringBuilder` companions, `TailDrain` bulk
+    subslice/prepend lowering, and interprocedural `AsciiVersion` / `SpanFastScan`
+    byte-level string lowering.
+
+### Added
+
+- **CI benchmark & compile-time guardrails (`npm run check:bench-guard` /
+  `tools/ci/benchmark-guard.mjs`):** automated CI job and local command checking
+  cold/warm Release and `--dev` compile times, incremental cache reuse, emitted
+  Go total/max file sizes, deterministic per-case heap allocations, and
+  same-runner `macro40` C11 `-O3` runtime ratios with per-host baselines
+  (`tools/ci/altbak-baseline.json`).
+- **Disposable quick-try instructions (`README.md`):** added a `Try it and
+  delete it (no global install)` section installing into `/tmp/gopurs-try`.
+
+### Changed & Refactored
+
+- **Codebase maintainability overhaul:**
+  - Modularized `runtime/` into 46 focused `<960`-line Go/assembly files and
+    removed 17 verified zero-caller dead functions.
+  - Organized `src/Gopurs/` into cohesive packages, extracted shared
+    `Gopurs.Ast.Walk` and `Gopurs.Opt.IrSyntax` combinators (`-4,585` net lines
+    of duplicated traversals), decomposed oversized compiler modules and
+    mega-functions into 31 focused submodules (shrinking `bin/gopurs.js` to
+    `12.7 MB`, cleanly under the `25 MiB` npm package limit), and updated
+    `docs/internals/module-map.md` (281 modules).
+  - Reorganized `tools/tests/` into 7 domain subdirectories (260 Node suites
+    including `tools/ci/`), replaced chronological `wave*`/`wip3*` test names
+    with domain names, enforced Prettier formatting across all JS tooling and
+    tests, split `tools/release/release-flow.mjs` and 6 large Go tool files in
+    `tools/{ffi-gen,c1c,build-cache}/`, and regenerated the README runtime SVG
+    charts with 146-benchmark v7 baselines.
+
+### Fixed
+
+- **amd64 SIMD & vet hygiene:** use unaligned `MOVUPD` in amd64
+  `argMinDistSq2DFloat64Asm` and fix amd64 `MOVQ` vet warnings.
+- **Optimizer soundness & codegen edge cases:** preserve sole-reader blank
+  discards in `SmallLoopClean` (`--dev` void poke), fail closed on variadic
+  `append(res, xs...)` spread in `SliceProducerFusion`, emit explicit Go block
+  braces for fused `JoinWith` loops in `StringWriterSpec`, check enclosing
+  return type before sealing inline `GoFor` returns in `LinearOrdMapOwned`, add
+  monomorphic `CallerAsciiState` signatures in `AsciiHoist` for self-hosted
+  bootstrap, switch `collectInt32FnData` to `O(N)` list accumulation without
+  double-traversing `GoRecordUpdateStatic` fallback arms, and update
+  `bin/setup` to invoke `tools/build/setup-libraries.mjs`.
+
+### Source Pins & Compatibility
+
+- Source pins:
+  - `purs-tast`: `0x000000000000000000001/purescript@ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`
+  - `mu`: `0x000000000000000000001/mu@b30ef7114fafd6c39be1f984e203472560ad8952`
+  - `purescript-backend-optimizer`: `0x000000000000000000001/purescript-backend-optimizer@82e397bb41bd4e6ee8c02c16009fc0ddeadd7471`
+  - `gopurs-ordered-collections`: `0x000000000000000000001/gopurs-ordered-collections@118c6d975c0f57ca1101efd129e553bf7247f21d`
+- Supported Tier 1 targets: Linux amd64, Linux arm64, and macOS arm64 (Go 1.27+
+  reference toolchain).
+
 ## [1.3.0]
 
 Minor release on top of `1.2.0` delivering five waves of general,
