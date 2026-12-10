@@ -8,6 +8,8 @@ import Data.Array as Array
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Set (Set)
+import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
@@ -40,19 +42,32 @@ optimizeDecls _modNameStr decls =
         GoStructDecl s -> Just (Tuple s.name.name { typeParams: s.typeParams, fields: s.fields })
         _ -> Nothing)
       decls
-  in
-    map (optDecl structs) decls
 
-optDecl :: StructCatalog -> GoDecl -> GoDecl
-optDecl structs = case _ of
+    reflexiveEqFns :: Set String
+    reflexiveEqFns = Set.fromFoldable $ Array.mapMaybe
+      (\d -> case d of
+        GoFunctionDecl fn
+          | [ Tuple x TypeValue, Tuple y TypeValue ] <- fn.params
+          , fn.result == TypeBool
+          , x /= "_", y /= "_"
+          , String.stripSuffix (Pattern "___eq") fn.name.name /= Nothing
+          , isPureReflexiveAdtEq fn.name.name x y fn.body ->
+              Just fn.name.name
+        _ -> Nothing)
+      decls
+  in
+    map (optDecl structs reflexiveEqFns) decls
+
+optDecl :: StructCatalog -> Set String -> GoDecl -> GoDecl
+optDecl structs reflexiveEqFns = case _ of
   GoFunctionDecl fn ->
     let
-      body1 = optExpr structs fn.body
+      body1 = optExpr structs reflexiveEqFns fn.body
       body2 = maybeAddEqPtrFastPath fn.name.name fn.params fn.result body1
     in
       GoFunctionDecl (fn { body = body2 })
   GoCachedValue b ->
-    GoCachedValue (b { expression = optExpr structs b.expression })
+    GoCachedValue (b { expression = optExpr structs reflexiveEqFns b.expression })
   other -> other
 
 --------------------------------------------------------------------------------
@@ -130,15 +145,16 @@ isPureReflexiveAdtEq selfName p1 p2 root =
 -- 2 & 3. Statement-Block Rewriters (Common-Prefix Projection + Flat fromMaybe)
 --------------------------------------------------------------------------------
 
-optExpr :: StructCatalog -> GoExpr -> GoExpr
-optExpr structs = go
+optExpr :: StructCatalog -> Set String -> GoExpr -> GoExpr
+optExpr structs reflexiveEqFns = go
   where
   goStmts ss =
     let
       step1 = map go ss
       step2 = collapseCommonPrefixBranches structs step1
       step3 = collapseFlatFromMaybe step2
-    in step3
+      step4 = injectInlineEqPtrFastPath reflexiveEqFns step3
+    in step4
 
   go = case _ of
     GoBlock ss -> GoBlock (goStmts ss)
@@ -184,6 +200,147 @@ optExpr structs = go
 --------------------------------------------------------------------------------
 -- 2. Common-Prefix Sum-Type Field Projection
 --------------------------------------------------------------------------------
+
+-- Inject pointer-identity short-circuit before inlined reflexive structural
+-- ADT equality switches (`var __tN bool; if x.Type == 9 { switch x.IntVal { ... } } { __tN = ... } end_branch_N:`).
+injectInlineEqPtrFastPath :: Set String -> Array GoExpr -> Array GoExpr
+injectInlineEqPtrFastPath reflexiveEqFns stmts
+  | Set.isEmpty reflexiveEqFns = stmts
+  | otherwise = loop 0 []
+      where
+      n = Array.length stmts
+      loop i acc
+        | i >= n = acc
+        | otherwise = case tryMatchInlineEq i of
+            Just { xVar, yVar, tmpVar, endLbl, switchStart } ->
+              let
+                guard = rawGo
+                  (xVar <> ".Type == 9 && " <> yVar <> ".Type == 9 && "
+                    <> xVar <> ".IntVal == " <> yVar <> ".IntVal && "
+                    <> xVar <> ".UnsafePtr == " <> yVar <> ".UnsafePtr")
+                fastCheck = GoIfElse guard [ GoMutate tmpVar (rawGo "true"), rawGo ("goto " <> endLbl) ] []
+                pre = Array.slice i switchStart stmts
+              in
+                loop switchStart (acc <> pre <> [ fastCheck ])
+            Nothing -> case Array.index stmts i of
+              Just s -> loop (i + 1) (Array.snoc acc s)
+              Nothing -> acc
+
+      tryMatchInlineEq idx = do
+        tmpVar <- case Array.index stmts idx of
+          Just (GoRaw { text }) ->
+            String.stripPrefix (Pattern "var ") (String.trim text) >>= String.stripSuffix (Pattern " bool")
+          _ -> Nothing
+        let swIdx = idx + 1
+        xVar <- case Array.index stmts swIdx of
+          Just (GoRaw { text }) ->
+            String.stripPrefix (Pattern "if ") (String.trim text) >>= String.stripSuffix (Pattern ".Type == 9 {")
+          _ -> Nothing
+        case Array.index stmts (swIdx + 1) of
+          Just (GoRaw { text }) | String.trim text == ("switch " <> xVar <> ".IntVal {") -> pure unit
+          _ -> Nothing
+        -- Walk cases until `} }`
+        { endSwIdx, arms } <- collectSwitchCases (swIdx + 2) tmpVar []
+        if Array.length arms < 2 then Nothing else pure unit
+        -- Expect fallback `{ tmpVar = fbRhs }` followed by `endLbl:`
+        Tuple fbRhs afterFbIdx <- case Array.index stmts (endSwIdx + 1), Array.index stmts (endSwIdx + 2), Array.index stmts (endSwIdx + 3) of
+          Just (GoRaw { text: "{" }), Just (GoMutate lhs rhs), Just (GoRaw { text: "}" }) | lhs == tmpVar ->
+            Just (Tuple rhs (endSwIdx + 4))
+          Just (GoBlock [ GoMutate lhs rhs ]), _, _ | lhs == tmpVar ->
+            Just (Tuple rhs (endSwIdx + 2))
+          _, _, _ -> Nothing
+        endLbl <- case Array.index stmts afterFbIdx of
+          Just (GoRaw { text }) -> String.stripSuffix (Pattern ":") (String.trim text)
+          _ -> Nothing
+        if not (Array.all (\a -> a.gotoLbl == endLbl) arms) then Nothing else pure unit
+        -- Extract yVar from the first case arm's `(y.Type == 9 && y.IntVal == tag)` check
+        yVar <- case Array.head arms of
+          Just a -> extractTagCheckVar a.tag a.rhs
+          Nothing -> Nothing
+        if yVar == xVar then Nothing else pure unit
+        -- Every case arm must check `y.Type == 9 && y.IntVal == a.tag` and be pure reflexive Eq
+        if not (Array.all (\a -> extractTagCheckVar a.tag a.rhs == Just yVar && isPureInlineEqRhs xVar yVar a.rhs) arms) then Nothing
+        else if not (isTagMatchedFallback xVar yVar fbRhs && isPureInlineEqRhs xVar yVar fbRhs) then Nothing
+        else Just { xVar, yVar, tmpVar, endLbl, switchStart: swIdx }
+
+      collectSwitchCases k tmpVar acc = case Array.index stmts k of
+        Just (GoRaw { text }) | String.trim text == "} }" -> Just { endSwIdx: k, arms: acc }
+        Just (GoRaw { text }) | Just tag <- String.stripPrefix (Pattern "case ") (String.trim text) >>= String.stripSuffix (Pattern ":") ->
+          case Array.index stmts (k + 1), Array.index stmts (k + 2) of
+            Just (GoMutate lhs rhs), Just (GoRaw { text: gText })
+              | lhs == tmpVar
+              , Just lbl <- String.stripPrefix (Pattern "goto ") (String.trim gText) ->
+                  collectSwitchCases (k + 3) tmpVar (Array.snoc acc { tag: String.trim tag, rhs, gotoLbl: String.trim lbl })
+            _, _ -> Nothing
+        _ -> Nothing
+
+      parseTagRaw tag text =
+        let
+          t0 = String.trim text
+          t1 = fromMaybe t0 (String.stripPrefix (Pattern "(") t0 >>= String.stripSuffix (Pattern ")"))
+        in case String.split (Pattern ".Type == 9 && ") t1 of
+          [ v1, rest ] ->
+            if rest == (v1 <> ".IntVal == " <> tag) then Just v1 else Nothing
+          _ -> Nothing
+
+      extractTagCheckVar tag = case _ of
+        GoRaw { text } -> parseTagRaw tag text
+        GoBinOp "&&" l _ -> extractTagCheckVar tag l
+        _ -> Nothing
+
+      isTagMatchedFallback xVar yVar = case _ of
+        GoBinOp "&&" (GoRaw { text: tx }) (GoBinOp "&&" (GoRaw { text: ty }) _) ->
+          isSameTagPair xVar yVar tx ty
+        GoBinOp "&&" (GoRaw { text: tx }) (GoRaw { text: ty }) ->
+          isSameTagPair xVar yVar tx ty
+        _ -> false
+
+      isSameTagPair xVar yVar tx ty =
+        let
+          extractTag v text =
+            let
+              t0 = String.trim text
+              t1 = fromMaybe t0 (String.stripPrefix (Pattern "(") t0 >>= String.stripSuffix (Pattern ")"))
+            in String.stripPrefix (Pattern (v <> ".Type == 9 && " <> v <> ".IntVal == ")) t1
+        in case extractTag xVar tx, extractTag yVar ty of
+          Just t1, Just t2 -> t1 == t2 && t1 /= ""
+          _, _ -> false
+
+      isPureInlineEqRhs xVar yVar = chk
+        where
+        chk = case _ of
+          GoBinOp "&&" l r -> chk l && chk r
+          GoBinOp "==" l r -> chkScalar l && chkScalar r
+          GoCall fn [ a, b ] ->
+            let
+              fnName = case fn of
+                GoRef (SymbolReference sym) -> Just sym.name
+                GoRef (LocalReference nm) -> Just nm
+                GoVar nm -> Just nm
+                _ -> Nothing
+            in case fnName of
+              Just nm | Set.member nm reflexiveEqFns -> chkField xVar a && chkField yVar b
+              _ -> false
+          GoRaw { text } ->
+            let t = String.trim text
+            in String.contains (Pattern ".Type == 9 && ") t
+              && not (String.contains (Pattern "Float") t)
+              && not (String.contains (Pattern "float") t)
+          _ -> false
+
+        chkField v = case _ of
+          GoConstructorAccess (GoVar u) _ _ _ _ -> u == v
+          GoSelector (GoVar u) f -> u == v && (f == "IntVal" || f == "V0" || f == "V1" || f == "V2" || f == "V3")
+          _ -> false
+
+        chkScalar = case _ of
+          GoConstructorAccess (GoVar u) _ _ _ _ -> u == xVar || u == yVar
+          GoSelector o f -> (f == "IntVal" || f == "V0" || f == "V1" || f == "V2" || f == "V3") && chkScalar o
+          GoCall (GoSelector o "StrVal") [] -> chkScalar o
+          GoVar u -> u == xVar || u == yVar
+          GoInt _ -> true
+          GoString _ -> true
+          _ -> false
 
 type PrefixArm =
   { tagHash :: String

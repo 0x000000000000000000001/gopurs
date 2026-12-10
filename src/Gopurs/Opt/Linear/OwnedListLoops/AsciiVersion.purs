@@ -801,13 +801,13 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
             | Just code <- asciiByteOfLit lit ->
                 GoCall (GoVar "append") [ goExpr asciiMaybes confirmed buf, GoCall (GoVar "byte") [ GoInt code ] ]
           GoBinOp op l (GoString lit)
-            | (op == "==" || op == "!=")
+            | (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=")
             , Just (Tuple v "V0") <- matchFieldOfVar l
             , Set.member v confirmed
             , Just code <- asciiByteOfLit lit ->
                 GoBinOp op (GoIndex l (GoInt 0)) (GoCall (GoVar "byte") [ GoInt code ])
           GoBinOp op (GoString lit) r
-            | (op == "==" || op == "!=")
+            | (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=")
             , Just (Tuple v "V0") <- matchFieldOfVar r
             , Set.member v confirmed
             , Just code <- asciiByteOfLit lit ->

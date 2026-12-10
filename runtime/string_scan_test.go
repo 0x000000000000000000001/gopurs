@@ -271,7 +271,7 @@ func TestStringCharAtCUAndIsCachedASCII(t *testing.T) {
 }
 
 func TestStringIsASCIIFastAndOrdMapDenseSlice(t *testing.T) {
-	lengths := []int{0, 1, 2, 7, 8, 9, 15, 16, 17, 35, 63, 64, 127, 128, 129, 200}
+	lengths := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 35, 63, 64, 127, 128, 129, 200}
 	for _, n := range lengths {
 		ascii := strings.Repeat("a", n)
 		if !StringIsASCIIFast(ascii) {
@@ -283,7 +283,14 @@ func TestStringIsASCIIFastAndOrdMapDenseSlice(t *testing.T) {
 		if n == 0 {
 			continue
 		}
-		for _, pos := range []int{0, n / 2, n - 1} {
+		positions := []int{0, n / 2, n - 1}
+		if n <= 8 {
+			positions = make([]int, n)
+			for i := 0; i < n; i++ {
+				positions[i] = i
+			}
+		}
+		for _, pos := range positions {
 			buf := []byte(ascii)
 			buf[pos] = 0x80
 			nonASCII := string(buf)

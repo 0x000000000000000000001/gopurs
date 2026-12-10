@@ -93,6 +93,37 @@ func (st *STArray) promoteInt32ToInt64() {
 	st.Kind = stArrayInts
 }
 
+// STArrayIntLen returns the length of an integer-backed STArray (stArrayInt32s
+// or stArrayInts), or 0 for empty or non-integer arrays, without mutating it.
+func STArrayIntLen(v Value) int {
+	if v.Type == TypeSTArray && v.UnsafePtr != nil {
+		st := (*STArray)(v.UnsafePtr)
+		if st.Kind == stArrayInt32s {
+			return len(st.Ints32)
+		}
+		if st.Kind == stArrayInts {
+			return len(st.Ints)
+		}
+	}
+	return 0
+}
+
+// STArrayEnsureInt64s returns the backing []int64 slice for an integer STArray,
+// promoting stArrayInt32s to stArrayInts in place once when non-empty.
+func STArrayEnsureInt64s(v Value) []int64 {
+	if v.Type == TypeSTArray && v.UnsafePtr != nil {
+		st := (*STArray)(v.UnsafePtr)
+		if st.Kind == stArrayInts {
+			return st.Ints
+		}
+		if st.Kind == stArrayInt32s && len(st.Ints32) > 0 {
+			st.promoteInt32ToInt64()
+			return st.Ints
+		}
+	}
+	return nil
+}
+
 func (st *STArray) promoteToVals() {
 	switch st.Kind {
 	case stArrayVals:
@@ -568,12 +599,20 @@ func STArrayThaw(xs Value) Value {
 		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf})
 	case TypeIntArray:
 		if xs.UnsafePtr == nil {
-			return wrapSTArray(&STArray{Kind: stArrayInts})
+			return wrapSTArray(&STArray{Kind: stArrayInt32s})
 		}
 		src := Int64Slice(xs)
-		buf := make([]int64, len(src))
-		copy(buf, src)
-		return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf})
+		buf32 := make([]int32, len(src))
+		for i, v := range src {
+			v32 := int32(v)
+			if int64(v32) != v {
+				buf64 := make([]int64, len(src))
+				copy(buf64, src)
+				return wrapSTArray(&STArray{Kind: stArrayInts, Ints: buf64})
+			}
+			buf32[i] = v32
+		}
+		return wrapSTArray(&STArray{Kind: stArrayInt32s, Ints32: buf32})
 	case TypeStringArray:
 		if xs.UnsafePtr == nil {
 			return wrapSTArray(&STArray{Kind: stArrayStrs})

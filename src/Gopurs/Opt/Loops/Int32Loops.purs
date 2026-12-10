@@ -31,7 +31,7 @@ loop label params result statements =
   let
     originalLoop = hoistInvariantArrays label params [] result (iterationBindings params <> statements)
   in
-    if not (supportedResult result) || hasLinearStringAccum params statements then originalLoop
+    if not (supportedResult result) || hasLinearStringAccum params statements || hasNativeSliceIndex statements then originalLoop
     else
       let
         expanded = expandRecordSlots label params statements
@@ -95,6 +95,32 @@ hasLinearStringAccum params stmts =
       _ -> false
   in
     not (Set.isEmpty strSlots) && any check stmts
+
+-- Leave loops that directly index native Go slices in single-loop form so
+-- STArrayLoops/CountedOpt (subslice bounds-check elimination) and SimdLoops
+-- (vectorization) optimize the loop instead of being shadowed by an Int32Loops IIFE.
+hasNativeSliceIndex :: Array GoExpr -> Boolean
+hasNativeSliceIndex = any check
+  where
+  check = case _ of
+    GoIndex _ _ -> true
+    GoBlock ss -> any check ss
+    GoIfElse c y n -> check c || any check y || any check n
+    GoFor _ ss -> any check ss
+    GoForRange _ ss -> any check ss
+    GoAssign _ e -> check e
+    GoMutate _ e -> check e
+    GoReturn e -> check e
+    GoCall fn args -> check fn || any check args
+    GoBinOp _ l r -> check l || check r
+    GoPrefixOp _ e -> check e
+    GoSelector e _ -> check e
+    GoStructAccess e _ -> check e
+    GoStructValue _ _ args -> any check args
+    GoConstructor _ _ _ args -> any check args
+    GoRecordDict _ ps -> any (check <<< snd) ps
+    GoRecordUpdateNative _ o ps -> check o || any (check <<< snd) ps
+    _ -> false
 
 slot :: String -> String
 slot name = name <> "_loop"

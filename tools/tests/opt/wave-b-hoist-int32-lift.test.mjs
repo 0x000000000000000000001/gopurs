@@ -133,6 +133,7 @@ test("STArrayLoops hoists STArrayInt32s fast loop for int32-proven pokes and fai
         [],
       ),
       new Go.GoAssign("__stPoIdx_0", new Go.GoVar("i")),
+      new Go.GoAssign("__stPkVal_0", Go.rawGo("int64(__stPoSl_0[i])")),
       new Go.GoAssign("__stPoVal_0", valExpr),
       new Go.GoAssign("__stPoArr_0", new Go.GoVar("arr")),
       Go.rawGo("var __stPoOk_0 bool"),
@@ -179,7 +180,9 @@ test("STArrayLoops hoists STArrayInt32s fast loop for int32-proven pokes and fai
     "slow loop must reload slice after promotion",
   );
 
-  // Negative: IntDiv result can be +2^31 (MinInt32 / -1) -> fast loop must NOT strip STArrayPokeIntSlow.
+  // Unprovable IntDiv(i, d) (MinInt32 / -1 = +2^31): must NOT write int32(...) into an
+  // int32 fast loop, and instead safely promotes to []int64 via STArrayEnsureInt64s
+  // guarded by STArrayIntLen(arr) > 0 while keeping slice reload in the slow fallback.
   const badDecl = makeDecl(
     "bad",
     [],
@@ -188,7 +191,10 @@ test("STArrayLoops hoists STArrayInt32s fast loop for int32-proven pokes and fai
   );
   const [badOut] = STArrayLoops.optimizeDecls("TestMod")([badDecl]);
   const badText = printGoExpr(badOut.value0.body);
-  assert.doesNotMatch(badText, /if len\(__st_sl_lp_0\) > 0/, "opaque IntDiv poke must not enter stripped fast loop");
+  assert.doesNotMatch(badText, /if len\(__st_sl_lp_0\) > 0/, "opaque IntDiv poke must not enter int32 fast loop");
+  assert.match(badText, /gopurs_runtime\.STArrayIntLen\(arr\) > 0/, "opaque IntDiv poke guards on STArrayIntLen");
+  assert.match(badText, /gopurs_runtime\.STArrayEnsureInt64s\(arr\)/, "opaque IntDiv poke promotes to []int64 safely");
+  assert.doesNotMatch(badText, /_i64_i64/, "promoted slice read must not double-suffix _i64");
   assert.match(
     badText,
     /__st_sl_lp_0 = gopurs_runtime\.STArrayInt32s\(arr\)/,

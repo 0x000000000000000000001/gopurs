@@ -139,13 +139,17 @@ matchFifoQueueLoop qv stmts = do
     -- Trailing statements (if any) must be dead/unreachable fail or not mention q/q_loop.
     trailingSafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s)) trailingStmts
     emptySafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s) && not (exprMentions pair.revVar s)) pair.arm2Empty
+    -- Inline leading immutable single-use local aliases for popped head/queue
+    -- (emitted when PBO inlines an unexported `popQ` helper into the loop body).
+    arm1Body = inlinePoppedQueueAliases qv pair.frontField pair.backField PopInlineFront pair.arm1Body
+    arm2NonEmpty = inlinePoppedQueueAliases qv pair.frontField pair.backField (PopInlineRev pair.revVar) pair.arm2NonEmpty
   if not (prefixSafe && trailingSafe && emptySafe) then Nothing
   else do
     -- Validate arm1 uses q / q_loop exclusively via pop head, thread q1, push onto back, assign q_loop.
-    arm1Check <- validateQueueArm qv pair.frontField pair.backField PopInlineFront pair.arm1Body
-    arm2Check <- validateQueueArm qv pair.frontField pair.backField (PopInlineRev pair.revVar) pair.arm2NonEmpty
+    arm1Check <- validateQueueArm qv pair.frontField pair.backField PopInlineFront arm1Body
+    arm2Check <- validateQueueArm qv pair.frontField pair.backField (PopInlineRev pair.revVar) arm2NonEmpty
     if not (arm1Check.pushCount >= 1 && arm2Check.pushCount >= 1) then Nothing
-    else if not (alphaEqQueueArms qv pair.frontField pair.backField pair.revVar pair.arm1Body pair.arm2NonEmpty) then Nothing
+    else if not (alphaEqQueueArms qv pair.frontField pair.backField pair.revVar arm1Body arm2NonEmpty) then Nothing
     else
       let
         elemMode = case parseScalarTuple2Ptr qv.elemTyStr of
@@ -158,8 +162,8 @@ matchFifoQueueLoop qv stmts = do
           { frontField: pair.frontField
           , backField: pair.backField
           , prefixStmts
-          , arm1Body: pair.arm1Body
-          , arm2NonEmpty: pair.arm2NonEmpty
+          , arm1Body
+          , arm2NonEmpty
           , arm2Empty: pair.arm2Empty
           , popSrc: PopInlineFront
           , elemMode
@@ -285,6 +289,164 @@ isPoppedQueueExpr q frontField backField src e = case src, e of
         _ -> false
       _ -> false
   _, _ -> false
+
+-- Inline leading local `h := poppedHead` and `q1 := poppedQueue` alias bindings
+-- produced when PBO inlines an unexported `popQ` helper into the loop body.
+-- Each alias is checked independently so a safe popped-head alias unboxes Tuple2
+-- fields while any alias mentioned in GoRaw or mutated stays intact in prefix.
+inlinePoppedQueueAliases :: QueueIterVar -> String -> String -> PopSource -> Array GoExpr -> Array GoExpr
+inlinePoppedQueueAliases qv frontField backField popSrc stmts =
+  let
+    q = qv.varName
+    -- Walk past contiguous leading head/queue bindings and blank discards.
+    splitLeading idx acc = case Array.index stmts idx of
+      Nothing -> acc
+      Just s -> case s of
+        GoAssign v rhs
+          | not (Map.member v acc.candidates)
+          , isPoppedQueueExpr q frontField backField popSrc rhs ->
+              splitLeading (idx + 1)
+                (acc { candidates = Map.insert v { rhs, isQueue: true, stmt: s } acc.candidates
+                     , order = Array.snoc acc.order v })
+        GoAssign v rhs
+          | not (Map.member v acc.candidates)
+          , isPoppedHeadExpr q frontField popSrc rhs ->
+              splitLeading (idx + 1)
+                (acc { candidates = Map.insert v { rhs, isQueue: false, stmt: s } acc.candidates
+                     , order = Array.snoc acc.order v })
+        other | isBlankDiscard other ->
+              splitLeading (idx + 1) (acc { blanks = Array.snoc acc.blanks other })
+        _ -> acc { rest = Array.drop idx stmts }
+
+    isBlankDiscard = case _ of
+      GoMutate "_" (GoVar _) -> true
+      GoRaw { text } -> String.stripPrefix (Pattern "_ = ") (String.trim text) /= Nothing
+      _ -> false
+
+    found = splitLeading 0 { candidates: Map.empty, order: [], blanks: [], rest: [] }
+  in
+    if Map.isEmpty found.candidates then stmts
+    else
+      let
+        isEligible v info =
+          not (varMutatedOrShadowed v found.rest)
+            && (if info.isQueue then countVarUses v found.rest <= 1 else true)
+        subs = foldl
+          (\m v -> case Map.lookup v found.candidates of
+            Just info | isEligible v info -> Map.insert v info.rhs m
+            _ -> m)
+          Map.empty
+          found.order
+        keptStmts = Array.mapMaybe
+          (\v -> if Map.member v subs then Nothing
+                 else map _.stmt (Map.lookup v found.candidates))
+          found.order
+        keptBlanks = Array.filter
+          (\b -> not (Array.any (\v -> isIgnorableBlankUse v b) (Array.fromFoldable (Map.keys subs))))
+          found.blanks
+      in
+        if Map.isEmpty subs then stmts
+        else keptStmts <> keptBlanks <> map (substAliasExpr subs) found.rest
+  where
+  varMutatedOrShadowed v = Array.any check
+    where
+    check = case _ of
+      GoAssign k e -> k == v || check e
+      GoMutate k e -> k == v || containsIdent v k || check e
+      GoRaw { text } -> containsIdent v text
+      GoBlock ss -> Array.any check ss
+      GoIfElse c y n -> check c || Array.any check y || Array.any check n
+      GoFor _ ss -> Array.any check ss
+      GoForRange h ss -> containsIdent v h || Array.any check ss
+      GoFuncBlock ps ss _ -> Array.any (\(Tuple p _) -> p == v) ps || Array.any check ss
+      GoFuncLit ps ss r _ -> Array.any (\(Tuple p _) -> p == v) ps || Array.any check ss || check r
+      GoCall fn args -> check fn || Array.any check args
+      GoReturn e -> check e
+      GoRecordDict _ ps -> Array.any (check <<< snd) ps
+      GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
+      GoConstructor _ _ _ args -> Array.any check args
+      GoStructValue _ _ args -> Array.any check args
+      GoBinOp _ l r -> check l || check r
+      GoPrefixOp _ e -> check e
+      GoSelector e _ -> check e
+      GoConstructorAccess e _ _ _ _ -> check e
+      GoRecordFieldAccess e _ -> check e
+      GoStructAccess e _ -> check e
+      _ -> false
+
+  countVarUses v = foldl (\acc s -> acc + countExpr s) 0
+    where
+    countExpr = case _ of
+      GoVar x -> if x == v then 1 else 0
+      GoBlock ss -> foldl (\a s -> a + countExpr s) 0 ss
+      GoIfElse c y n -> countExpr c + foldl (\a s -> a + countExpr s) 0 y + foldl (\a s -> a + countExpr s) 0 n
+      GoFor _ ss -> foldl (\a s -> a + countExpr s) 0 ss
+      GoForRange _ ss -> foldl (\a s -> a + countExpr s) 0 ss
+      GoFuncBlock _ ss _ -> foldl (\a s -> a + countExpr s) 0 ss
+      GoFuncLit _ ss r _ -> foldl (\a s -> a + countExpr s) 0 ss + countExpr r
+      GoAssign _ e -> countExpr e
+      GoMutate _ e -> countExpr e
+      GoReturn e -> countExpr e
+      GoCall fn args -> countExpr fn + foldl (\a s -> a + countExpr s) 0 args
+      GoTypeApply fn _ -> countExpr fn
+      GoSelector e _ -> countExpr e
+      GoConstructor _ _ _ args -> foldl (\a s -> a + countExpr s) 0 args
+      GoConstructorDict _ args -> foldl (\a s -> a + countExpr s) 0 args
+      GoConstructorAccess e _ _ _ _ -> countExpr e
+      GoBoxStructPointer _ e -> countExpr e
+      GoBoxIntArray e -> countExpr e
+      GoUnboxIntArray e -> countExpr e
+      GoFreshFilterArray e -> countExpr e
+      GoStructValue _ _ args -> foldl (\a s -> a + countExpr s) 0 args
+      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
+      GoRecordUpdateNative _ o ps -> countExpr o + foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
+      GoRecordUpdateDict o ps -> countExpr o + foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
+      GoRecordAccess e _ -> countExpr e
+      GoStructAccess e _ -> countExpr e
+      GoRecordFieldAccess e _ -> countExpr e
+      GoBinOp _ l r -> countExpr l + countExpr r
+      GoPrefixOp _ e -> countExpr e
+      GoTypeAssertion e _ -> countExpr e
+      GoIndex e i -> countExpr e + countExpr i
+      _ -> 0
+
+  substAliasExpr subs = go
+    where
+    go = case _ of
+      GoVar x -> fromMaybe (GoVar x) (Map.lookup x subs)
+      GoBlock ss -> GoBlock (map go ss)
+      GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
+      GoFor lbl ss -> GoFor lbl (map go ss)
+      GoForRange h ss -> GoForRange h (map go ss)
+      GoFuncBlock ps ss rt -> GoFuncBlock ps (map go ss) rt
+      GoFuncLit ps ss r rt -> GoFuncLit ps (map go ss) (go r) rt
+      GoAssign k e -> GoAssign k (go e)
+      GoMutate k e -> GoMutate k (go e)
+      GoReturn e -> GoReturn (go e)
+      GoCall fn args -> GoCall (go fn) (map go args)
+      GoTypeApply fn tys -> GoTypeApply (go fn) tys
+      GoSelector e f -> GoSelector (go e) f
+      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
+      GoConstructorDict tag args -> GoConstructorDict tag (map go args)
+      GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
+      GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
+      GoBoxIntArray e -> GoBoxIntArray (go e)
+      GoUnboxIntArray e -> GoUnboxIntArray (go e)
+      GoFreshFilterArray e -> GoFreshFilterArray (go e)
+      GoStructValue n tys args -> GoStructValue n tys (map go args)
+      GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
+      GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
+      GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
+      GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go o) sz (map (map go) u1) (map (map go) u2)
+      GoRecordAccess e f -> GoRecordAccess (go e) f
+      GoStructAccess e f -> GoStructAccess (go e) f
+      GoRecordFieldAccess e f -> GoRecordFieldAccess (go e) f
+      GoRecordAccessStatic e sz i -> GoRecordAccessStatic (go e) sz i
+      GoBinOp op l r -> GoBinOp op (go l) (go r)
+      GoPrefixOp op e -> GoPrefixOp op (go e)
+      GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
+      GoIndex e i -> GoIndex (go e) (go i)
+      other -> other
 -- Validate a queue pop arm (`arm1Body` or `arm2NonEmpty`) and confirm:
 --   1. `q` / `rev` ONLY appear as `poppedHead`, `poppedQueue` (initializing a
 --      local carrier IIFE or direct queue var), and `q_loop = carrier.qField`.

@@ -5,8 +5,10 @@ module Gopurs.Opt.Linear.STArrayLoops.Int32Range
   , buildSubSliceExpr
   , formatOffset
   , intLitOf
+  , int32ArraysPassedToCalls
   , optimizeLoopIntRangeMuls
   , rawCouldMutateOrAddr
+  , rewriteInt32ToInt64Slice
   , simplifyProvenInt32Muls
   ) where
 
@@ -681,6 +683,9 @@ collectMaybeSubLocals int64Subs = foldl go Map.empty
   go acc = case _ of
     GoAssign v (GoStructValue "Data.Maybe.Maybe" _ [ GoIndex (GoVar sub) _, GoRaw { text: "true" } ])
       | Map.member sub int64Subs -> Map.insert v sub acc
+    GoAssign v (GoVar src) -> case Map.lookup src acc of
+      Just sub -> Map.insert v sub acc
+      Nothing -> acc
     GoBlock ss -> foldl go acc ss
     GoIfElse _ y n -> foldl go (foldl go acc y) n
     _ -> acc
@@ -1108,17 +1113,28 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
       da <- evalExpr m a
       db <- evalExpr m b
       pure (Set.union da db)
+    GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Fail") _) _ ->
+      Just Set.empty
+    expr@(GoCall _ _) | matchGuardedMul expr /= Nothing ->
+      Just Set.empty
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
       | Array.elem fn
           [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntNegate"
           , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
           , "IntShl", "IntShr", "IntZshr"
           ] -> Just Set.empty
-      | fn == "IntModPos64" -> case args of
-          [ _, GoInt d ] | d > 0 && d <= top -> Just Set.empty
-          [ _, GoCall (GoVar "int64") [ GoInt d ] ] | d > 0 && d <= top -> Just Set.empty
+      | fn == "IntModPos64" || fn == "IntMod" -> case args of
+          [ _, d ] | Just n <- intLitOf d, n > 0 && n <= top -> Just Set.empty
+          _ -> Nothing
+      | fn == "IntDivPos64" -> case args of
+          [ a, d ] | Just n <- intLitOf d, n > 0 && n <= top -> evalExpr m a
+          _ -> Nothing
+      | fn == "IntDiv" -> case args of
+          [ a, d ] | Just n <- intLitOf d, n /= 0 && n /= (-1) && n >= bottom && n <= top -> evalExpr m a
           _ -> Nothing
       | otherwise -> Nothing
+    GoBinOp ">>" a b | Just n <- intLitOf b, n >= 0 && n <= 31 ->
+      evalExpr m a
     GoBinOp "&" a b -> case a, b of
       GoInt n, _ | n >= 0 && n <= top -> Just Set.empty
       _, GoInt n | n >= 0 && n <= top -> Just Set.empty
@@ -1167,3 +1183,118 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
       GoForRange _ ss -> foldl go acc ss
       GoReturn e -> go acc e
       _ -> acc
+
+-- Return true if any variable whose root is in `roots` is passed as an argument
+-- to a non-runtime function call inside `stmts`. Promoting such an STArray from
+-- int32 to int64 in an outer loop would break inner callees that expect STArrayInt32s.
+int32ArraysPassedToCalls :: (String -> String) -> Set String -> Array GoExpr -> Boolean
+int32ArraysPassedToCalls resolveRoot roots = Array.any check
+  where
+  argMentionsRoot = case _ of
+    GoVar v -> Set.member (resolveRoot v) roots
+    _ -> false
+
+  isRuntimeCall = case _ of
+    GoSelector (GoVar "gopurs_runtime") _ -> true
+    GoTypeApply (GoSelector (GoVar "gopurs_runtime") _) _ -> true
+    GoVar _ -> true
+    _ -> false
+
+  check = case _ of
+    GoCall callee args ->
+      (not (isRuntimeCall callee) && Array.any argMentionsRoot args)
+        || check callee
+        || Array.any check args
+    GoBlock ss -> Array.any check ss
+    GoIfElse c y n -> check c || Array.any check y || Array.any check n
+    GoFor _ ss -> Array.any check ss
+    GoForRange _ ss -> Array.any check ss
+    GoAssign _ e -> check e
+    GoMutate _ e -> check e
+    GoReturn e -> check e
+    GoBinOp _ l r -> check l || check r
+    GoPrefixOp _ e -> check e
+    GoSelector e _ -> check e
+    GoRecordDict _ ps -> Array.any (check <<< snd) ps
+    GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
+    GoStructValue _ _ args -> Array.any check args
+    GoConstructor _ _ _ args -> Array.any check args
+    _ -> false
+
+-- Rewrite hoisted int32 slice reads/writes to promoted []int64 slices inside a committed fast loop.
+rewriteInt32ToInt64Slice :: Map String String -> GoExpr -> GoExpr
+rewriteInt32ToInt64Slice renameMap = rw
+  where
+  entries :: Array (Tuple String String)
+  entries = Map.toUnfoldable renameMap
+
+  rewriteRaw text =
+    foldl
+      (\acc (Tuple h h64) -> replaceWord h h64 (unwrapInt64SliceRead h acc))
+      text
+      entries
+
+  isWordChar ch =
+    (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
+
+  replaceWord word repl = scanWord
+    where
+    wLen = String.length word
+    scanWord rest = case String.indexOf (Pattern word) rest of
+      Nothing -> rest
+      Just idx ->
+        let
+          before = String.take idx rest
+          after = String.drop (idx + wLen) rest
+          prevOk = idx == 0 || not (isWordChar (String.drop (idx - 1) before))
+          nextOk = String.length after == 0 || not (isWordChar (String.take 1 after))
+        in
+          if prevOk && nextOk then before <> repl <> scanWord after
+          else before <> word <> scanWord after
+
+  unwrapInt64SliceRead h text =
+    let pat = "int64(" <> h <> "["
+    in case String.indexOf (Pattern pat) text of
+      Nothing -> text
+      Just idx ->
+        let
+          before = String.take idx text
+          after = String.drop (idx + 6) text
+        in case String.indexOf (Pattern "])") after of
+          Nothing -> text
+          Just closeIdx ->
+            before <> String.take (closeIdx + 1) after <> unwrapInt64SliceRead h (String.drop (closeIdx + 2) after)
+
+  rewriteLhs lhs =
+    foldl (\acc (Tuple h h64) -> replaceWord h h64 acc) lhs entries
+
+  lhsTargetsPromoted lhs =
+    Array.any (\(Tuple h _) -> String.stripPrefix (Pattern (h <> "[")) lhs /= Nothing) entries
+
+  rw = case _ of
+    GoMutate lhs (GoCall (GoVar "int32") [ val ]) | lhsTargetsPromoted lhs ->
+      GoMutate (rewriteLhs lhs) (rw val)
+    GoMutate lhs rhs -> GoMutate (rewriteLhs lhs) (rw rhs)
+    GoAssign k rhs -> GoAssign k (rw rhs)
+    GoCall (GoVar "int64") [ GoIndex (GoVar h) i ] | Just h64 <- Map.lookup h renameMap ->
+      GoIndex (GoVar h64) (rw i)
+    GoVar h | Just h64 <- Map.lookup h renameMap -> GoVar h64
+    GoRaw r -> GoRaw (r { text = rewriteRaw r.text })
+    GoBlock ss -> GoBlock (map rw ss)
+    GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
+    GoFor lbl ss -> GoFor lbl (map rw ss)
+    GoForRange hdr ss -> GoForRange (rewriteRaw hdr) (map rw ss)
+    GoReturn e -> GoReturn (rw e)
+    GoCall fn args -> GoCall (rw fn) (map rw args)
+    GoBinOp op l r -> GoBinOp op (rw l) (rw r)
+    GoPrefixOp op e -> GoPrefixOp op (rw e)
+    GoIndex e i -> GoIndex (rw e) (rw i)
+    GoSelector e f -> GoSelector (rw e) f
+    GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
+    GoRecordDict ty ps -> GoRecordDict ty (map (map rw) ps)
+    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rw o) (map (map rw) ps)
+    GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
+    GoFuncLit ps ss ret rt -> GoFuncLit ps (map rw ss) (rw ret) rt
+    GoStructValue n tys args -> GoStructValue n tys (map rw args)
+    GoConstructor t s tys args -> GoConstructor t s tys (map rw args)
+    other -> other

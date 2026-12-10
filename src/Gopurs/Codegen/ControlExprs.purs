@@ -29,9 +29,9 @@ import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoTypes (exprTypeToGoType)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendSyntax(..), Pair(..))
 
 failure :: ExprContext -> Int -> TcoExpr -> String -> ExprResult
 failure { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr msg =
@@ -171,15 +171,102 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
               else Nothing
           _ -> Nothing
         _ -> Nothing
+    trichotomyPair =
+      if not isFailNode then Nothing
+      else case toArray branches, computedBranches.results of
+        [ Pair tc1 _, Pair tc2 _, Pair tc3 _ ], [ b1, b2, b3 ]
+          | isTotalOrdCond tc1 && isTotalOrdCond tc2 && isTotalOrdCond tc3
+          , isStmtEmpty b2.cond.stmts && isStmtEmpty b3.cond.stmts ->
+              let
+                c1 = unboxGoExpr codegenStateRef modNameStr b1.cond.expr b1.cond.exprType TypeBool
+                c2 = unboxGoExpr codegenStateRef modNameStr b2.cond.expr b2.cond.exprType TypeBool
+                c3 = unboxGoExpr codegenStateRef modNameStr b3.cond.expr b3.cond.exprType TypeBool
+              in case matchOrdBinOp c1, matchOrdBinOp c2, matchOrdBinOp c3 of
+                Just o1, Just o2, Just o3
+                  | o1.lhs == o2.lhs && o1.lhs == o3.lhs
+                  , o1.rhs == o2.rhs && o1.rhs == o3.rhs
+                  , isPureSimpleCond o1.lhs && isPureSimpleCond o1.rhs ->
+                      let
+                        pairs3 = [ Tuple o1.op b1.body, Tuple o2.op b2.body, Tuple o3.op b3.body ]
+                        findOp op = map snd (Array.find (\(Tuple k _) -> k == op) pairs3)
+                      in case findOp "<", findOp "==", findOp ">" of
+                        Just bodyLT, Just bodyEQ, Just bodyGT ->
+                          let
+                            sLT = flattenStmts bodyLT.stmts
+                            sEQ = flattenStmts bodyEQ.stmts
+                            sGT = flattenStmts bodyGT.stmts
+                            sameLT_EQ = sLT == sEQ && bodyLT.expr == bodyEQ.expr && bodyLT.exprType == bodyEQ.exprType
+                            sameEQ_GT = sEQ == sGT && bodyEQ.expr == bodyGT.expr && bodyEQ.exprType == bodyGT.exprType
+                            pureScalarMinMax =
+                              (expectedGoType == TypeInt64 || expectedGoType == TypeString)
+                                && Array.null sLT && Array.null sEQ && Array.null sGT
+                                && bodyLT.exprType == expectedGoType
+                                && bodyEQ.exprType == expectedGoType
+                                && bodyGT.exprType == expectedGoType
+                          in
+                            case if pureScalarMinMax then liftPureMinMaxWrapper o1.lhs o1.rhs bodyLT.expr bodyEQ.expr bodyGT.expr else Nothing of
+                              Just liftedExpr ->
+                                Just
+                                  { stmts: b1.cond.stmts
+                                  , expr: liftedExpr
+                                  , exprType: expectedGoType
+                                  , nextId: computedBranches.nextId
+                                  }
+                              Nothing ->
+                                if sameLT_EQ then
+                                  let
+                                    armYes = armStmts false bodyLT
+                                    armNo = armStmts false bodyGT
+                                    allCont = endsWithContinue armYes && endsWithContinue armNo
+                                    keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+                                  in
+                                    Just
+                                      { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<=" o1.lhs o1.rhs) armYes armNo)
+                                      , expr: GoVar tmpVar
+                                      , exprType: expectedGoType
+                                      , nextId: computedBranches.nextId + 1
+                                      }
+                                else if sameEQ_GT then
+                                  let
+                                    armYes = armStmts false bodyLT
+                                    armNo = armStmts false bodyEQ
+                                    allCont = endsWithContinue armYes && endsWithContinue armNo
+                                    keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+                                  in
+                                    Just
+                                      { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<" o1.lhs o1.rhs) armYes armNo)
+                                      , expr: GoVar tmpVar
+                                      , exprType: expectedGoType
+                                      , nextId: computedBranches.nextId + 1
+                                      }
+                                else
+                                  let
+                                    armLT = armStmts false bodyLT
+                                    armEQ = armStmts false bodyEQ
+                                    armGT = armStmts false bodyGT
+                                    allCont = endsWithContinue armLT && endsWithContinue armEQ && endsWithContinue armGT
+                                    keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+                                  in
+                                    Just
+                                      { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<" o1.lhs o1.rhs) armLT [ GoIfElse (GoBinOp "==" o1.lhs o1.rhs) armEQ armGT ])
+                                      , expr: GoVar tmpVar
+                                      , exprType: expectedGoType
+                                      , nextId: computedBranches.nextId + 1
+                                      }
+                        _, _, _ -> Nothing
+                _, _, _ -> Nothing
+        _, _ -> Nothing
   in
     case complementaryPair of
       Just res -> res
-      Nothing ->
-        let
-          allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
-          keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
-        in
-          { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+      Nothing -> case trichotomyPair of
+        Just res -> res
+        Nothing ->
+          let
+            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
+            keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
+          in
+            { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
 
 areComplementaryConds :: GoExpr -> GoExpr -> Boolean
 areComplementaryConds c1 c2 = case c1, c2 of
@@ -196,18 +283,6 @@ areComplementaryConds c1 c2 = case c1, c2 of
   GoRaw r1, GoRaw r2 -> isComplementaryRaw r1.text r2.text
   _, _ -> false
   where
-  isPureSimpleCond = case _ of
-    GoVar _ -> true
-    GoRef _ -> true
-    GoInt _ -> true
-    GoString _ -> true
-    GoSelector e _ -> isPureSimpleCond e
-    GoStructAccess e _ -> isPureSimpleCond e
-    GoRecordAccess e _ -> isPureSimpleCond e
-    GoRecordFieldAccess e _ -> isPureSimpleCond e
-    GoRaw r -> not (String.contains (Pattern " ") r.text) && not (String.contains (Pattern "(") r.text)
-    _ -> false
-
   isSimpleAtom s =
     String.length s > 0
       && not (String.contains (Pattern " ") s)
@@ -229,6 +304,90 @@ areComplementaryConds c1 c2 = case c1, c2 of
         || case nilCheck t1, nilCheck t2 of
           Just a, Just b -> a.var == b.var && a.eq /= b.eq
           _, _ -> false
+
+isPureSimpleCond :: GoExpr -> Boolean
+isPureSimpleCond = case _ of
+  GoVar _ -> true
+  GoRef _ -> true
+  GoInt _ -> true
+  GoString _ -> true
+  GoSelector e _ -> isPureSimpleCond e
+  GoStructAccess e _ -> isPureSimpleCond e
+  GoRecordAccess e _ -> isPureSimpleCond e
+  GoRecordFieldAccess e _ -> isPureSimpleCond e
+  GoRaw r -> not (String.contains (Pattern " ") r.text) && not (String.contains (Pattern "(") r.text)
+  _ -> false
+
+isStmtEmpty :: StmtTree -> Boolean
+isStmtEmpty = case _ of
+  StmtEmpty -> true
+  _ -> false
+
+matchOrdBinOp :: GoExpr -> Maybe { op :: String, lhs :: GoExpr, rhs :: GoExpr }
+matchOrdBinOp = case _ of
+  GoBinOp op lhs rhs | op == "<" || op == "==" || op == ">" -> Just { op, lhs, rhs }
+  _ -> Nothing
+
+-- Lift pure deterministic outer wrappers around a total-order min/max trichotomy:
+-- e.g. `if a <= b { IntAdd(1, a) } else { IntAdd(1, b) }` -> `IntAdd(1, min(a, b))`,
+-- enabling branchless CSEL/CMOV codegen on ARM64 and x86-64.
+liftPureMinMaxWrapper :: GoExpr -> GoExpr -> GoExpr -> GoExpr -> GoExpr -> Maybe GoExpr
+liftPureMinMaxWrapper a b eLT eEQ eGT
+  | eLT == a && (eEQ == a || eEQ == b) && eGT == b =
+      Just (GoCall (GoVar "min") [ a, b ])
+  | eLT == b && (eEQ == a || eEQ == b) && eGT == a =
+      Just (GoCall (GoVar "max") [ a, b ])
+  | otherwise = case eLT, eEQ, eGT of
+      GoCall fn1 [ x1, y1 ], GoCall fn2 [ x2, y2 ], GoCall fn3 [ x3, y3 ]
+        | fn1 == fn2 && fn1 == fn3 && isPureBinWrapper fn1 ->
+            if x1 == x2 && x1 == x3 && isPureWrapArg x1 then
+              map (\m -> GoCall fn1 [ x1, m ]) (liftPureMinMaxWrapper a b y1 y2 y3)
+            else if y1 == y2 && y1 == y3 && isPureWrapArg y1 then
+              map (\m -> GoCall fn1 [ m, y1 ]) (liftPureMinMaxWrapper a b x1 x2 x3)
+            else Nothing
+      GoBinOp op1 x1 y1, GoBinOp op2 x2 y2, GoBinOp op3 x3 y3
+        | op1 == op2 && op1 == op3 && (op1 == "+" || op1 == "-" || op1 == "|" || op1 == "&" || op1 == "^") ->
+            if x1 == x2 && x1 == x3 && isPureWrapArg x1 then
+              map (\m -> GoBinOp op1 x1 m) (liftPureMinMaxWrapper a b y1 y2 y3)
+            else if y1 == y2 && y1 == y3 && isPureWrapArg y1 then
+              map (\m -> GoBinOp op1 m y1) (liftPureMinMaxWrapper a b x1 x2 x3)
+            else Nothing
+      _, _, _ -> Nothing
+  where
+  isPureBinWrapper = case _ of
+    GoSelector (GoVar "gopurs_runtime") fn ->
+      fn == "IntAdd" || fn == "IntSub" || fn == "IntBitOr" || fn == "IntBitAnd" || fn == "IntBitXor"
+    GoVar fn -> fn == "min" || fn == "max"
+    _ -> false
+
+  isPureWrapArg = case _ of
+    GoInt _ -> true
+    GoCall (GoVar "int64") [ GoInt _ ] -> true
+    other -> isPureSimpleCond other
+
+-- Verify that a branch condition tests a total-order comparison (NO Float64 NaN).
+isTotalOrdCond :: TcoExpr -> Boolean
+isTotalOrdCond expr = case unwrapTcoExpr expr of
+  PrimOp (Op2 op _ _) -> case op of
+    OpIntOrd _ -> true
+    OpStringOrd _ -> true
+    OpCharOrd _ -> true
+    OpBooleanOrd _ -> true
+    _ -> false
+  PrimOp (Op1 (OpIsTag _) inner) -> case unwrapTcoExpr inner of
+    App fn args -> case unwrapTcoExpr fn of
+      Var (Qualified (Just (ModuleName "Data.Ord")) (Ident "compare")) ->
+        case Array.head (toArray args) of
+          Just dict -> case unwrapTcoExpr dict of
+            Var (Qualified (Just (ModuleName "Data.Ord")) (Ident d)) ->
+              d == "ordInt" || d == "ordString" || d == "ordChar" || d == "ordBoolean"
+            _ -> false
+          Nothing -> false
+      Var (Qualified (Just (ModuleName "Data.Ord")) (Ident fnName)) ->
+        fnName == "ordIntImpl" || fnName == "ordStringImpl" || fnName == "ordCharImpl" || fnName == "ordBooleanImpl"
+      _ -> false
+    _ -> false
+  _ -> false
 
 -- PureScript ADTs are immutable: inside a branch guarded by `OpIsTag C v`, any
 -- reconstruction `C (v.0) (v.1) ... (v.k-1)` (at top-level or nested inside a

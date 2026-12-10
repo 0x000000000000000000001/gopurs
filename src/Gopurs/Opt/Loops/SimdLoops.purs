@@ -267,10 +267,16 @@ resolveExpr bindings depth expr
       GoIndex a i -> GoIndex (resolveExpr bindings (depth + 1) a) (resolveExpr bindings (depth + 1) i)
       other -> other
   where
-  resolveMaybeV0 v fallback = case Map.lookup v bindings of
-    Just (GoStructValue "Data.Maybe.Maybe" _ [ inner, GoRaw { text: "true" } ]) ->
-      resolveExpr bindings (depth + 1) inner
-    _ -> fallback
+  resolveMaybeV0 v fallback = goV0 depth v
+    where
+    goV0 d cur
+      | d > 12 = fallback
+      | otherwise = case Map.lookup cur bindings of
+          Just (GoStructValue "Data.Maybe.Maybe" _ [ inner, GoRaw { text: "true" } ]) ->
+            resolveExpr bindings (d + 1) inner
+          Just (GoVar u) ->
+            goV0 (d + 1) u
+          _ -> fallback
 
 -- Check that every loop variable NOT in `allowedMutated` is preserved (`x_loop = x`).
 otherLoopVarsInvariant :: LoopHeader -> Set String -> Map String GoExpr -> Boolean

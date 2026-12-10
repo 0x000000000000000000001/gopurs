@@ -22,7 +22,7 @@ import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, collectLoopInfo, collectSliceSites, isSimpleIdent, loopIsResizeFree, matchHoistedBoundsTop, matchHoistedInt32BoundsTop, matchSliceCond, rawHasRiskyCall, resizeFreeBuiltins, resizeFreeRuntimeMethods, slowPeekMaybeArrVar, slowPokeArrVar)
 import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (collectDefinedLabels, mentionsVar, optimizeCountedFastLoop, rawMentionsWord)
-import Gopurs.Opt.Linear.STArrayLoops.Int32Range (analyzeFastInt32Pokes)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range (analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice)
 
 rewriteExpr :: Set String -> Set String -> GoExpr -> GoExpr
 rewriteExpr rfFns ksFns = go
@@ -732,17 +732,15 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
     else
       let
         int32Proven = analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot rewrittenBody
-        stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven rewrittenBody
-      in
-        if stripped.count == 0 || not (bodyIsKindStable ksFns stripped.stmts) then [ slowLoop ]
-        else
+        stripped = stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven false rewrittenBody
+        buildFastBranch kindsToUse varsToUse strippedStmts pokeCheckVars extraPreLoop =
           let
-            inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot hoistedVars stripped.stmts
+            inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot varsToUse strippedStmts
             fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceFast
             counted = case mbForLabel of
-              Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot hoistedKinds hoistedVars fastFinalBody0
+              Just lbl -> optimizeCountedFastLoop lbl info resolveRoot isInvariantRoot kindsToUse varsToUse fastFinalBody0
               Nothing -> { beforeGuard: [], extraGuards: [], preLoopStmts: [], optBody: fastFinalBody0 }
-            masked = eliminateMaskedBounds hoistedVars info counted.optBody
+            masked = eliminateMaskedBounds varsToUse info counted.optBody
             fastLoop0 = wrapLoop masked.stmts
             definedLabels = collectDefinedLabels fastLoop0
             suffix = pickFreshLabelSuffix definedLabels 0
@@ -753,10 +751,75 @@ specializeNonEmptyFastLoop rfFns ksFns mbForLabel info resolveRoot isInvariantRo
                 let
                   baseGuards = map (\h -> "len(" <> h <> ") > 0") hoistedVarList
                   pokeGuards = map (\v -> "int64(int32(" <> v <> ")) == " <> v)
-                    (Set.toUnfoldable stripped.int32Checks :: Array String)
+                    (Set.toUnfoldable pokeCheckVars :: Array String)
                   guardCond = rawGo (String.joinWith " && " (baseGuards <> pokeGuards <> counted.extraGuards <> masked.guards))
                 in
-                  counted.beforeGuard <> [ GoIfElse guardCond (counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ]
+                  counted.beforeGuard <> [ GoIfElse guardCond (extraPreLoop <> counted.preLoopStmts <> [ fastLoop ]) [ slowLoop ] ]
+      in
+        if stripped.count > 0 && bodyIsKindStable ksFns stripped.stmts then
+          buildFastBranch hoistedKinds hoistedVars stripped.stmts stripped.int32Checks []
+        else if not (Set.isEmpty int32HoistedVars) then
+          -- Fallback for leaf resize-free loops that write unprovable int64 values to
+          -- int32-backed STArrays (only when none of the int32 arrays are passed to
+          -- helper calls that expect STArrayInt32s): promote all hoisted int32 arrays
+          -- together to []int64 inside the committed fast branch.
+          let
+            int32Pairs = Array.filter (\(Tuple _ fn) -> fn == "gopurs_runtime.STArrayInt32s") pairs
+            int32Roots = Set.fromFoldable (map fst int32Pairs)
+            stripped64 = stripSlowFallbacks resolveRoot rootToVar hoistedVars Map.empty true rewrittenBody
+          in
+            if stripped64.count == 0
+              || not (bodyIsKindStable ksFns stripped64.stmts)
+              || int32ArraysPassedToCalls resolveRoot int32Roots stripped64.stmts then [ slowLoop ]
+            else
+              let
+                renameMap = Map.fromFoldable $ Array.mapMaybe
+                  (\pair@(Tuple _ _) -> map (\h -> Tuple h (h <> "_i64")) (Map.lookup pair hoistMap))
+                  int32Pairs
+                promoteDecls = Array.concatMap
+                  (\pair@(Tuple root _) -> case Map.lookup pair hoistMap of
+                    Just h ->
+                      let h64 = h <> "_i64"
+                      in [ rawGo (h64 <> " := gopurs_runtime.STArrayEnsureInt64s(" <> root <> ")"), rawGo ("_ = " <> h64) ]
+                    Nothing -> [])
+                  int32Pairs
+                promotedStmts = map (rewriteInt32ToInt64Slice renameMap) stripped64.stmts
+                promotedVars = Set.fromFoldable (map (\h -> fromMaybe h (Map.lookup h renameMap)) hoistedVarList)
+                -- Rebuild guard using pre-promotion `h` lengths (since promotion happens inside the committed fast branch).
+                inPlaceFast = optimizeInPlaceRecordSTArray resolveRoot promotedVars promotedStmts
+                fastFinalBody0 = Array.concatMap (rewriteStmtInBlock rfFns ksFns) inPlaceFast
+                masked = eliminateMaskedBounds promotedVars info fastFinalBody0
+                fastLoop0 = wrapLoop masked.stmts
+                definedLabels = collectDefinedLabels fastLoop0
+                suffix = pickFreshLabelSuffix definedLabels 0
+                h64ToRoot = Array.mapMaybe
+                  (\pair@(Tuple root _) -> map (\h -> Tuple (h <> "_i64") root) (Map.lookup pair hoistMap))
+                  int32Pairs
+                rewriteGuardToPre g =
+                  foldl
+                    (\acc (Tuple h64 root) ->
+                      String.replaceAll (Pattern ("len(" <> h64 <> ")"))
+                        (Replacement ("gopurs_runtime.STArrayIntLen(" <> root <> ")"))
+                        acc)
+                    g
+                    h64ToRoot
+              in
+                case renameDefinedLabels definedLabels suffix fastLoop0 of
+                  Nothing -> [ slowLoop ]
+                  Just fastLoop ->
+                    let
+                      baseGuards = Array.mapMaybe
+                        (\pair@(Tuple root fn) -> map (\h ->
+                          if fn == "gopurs_runtime.STArrayInt32s" then
+                            "gopurs_runtime.STArrayIntLen(" <> root <> ") > 0"
+                          else
+                            "len(" <> h <> ") > 0") (Map.lookup pair hoistMap))
+                        pairs
+                      maskedGuards = map rewriteGuardToPre masked.guards
+                      guardCond = rawGo (String.joinWith " && " (baseGuards <> maskedGuards))
+                    in
+                      [ GoIfElse guardCond (promoteDecls <> [ fastLoop ]) [ slowLoop ] ]
+        else [ slowLoop ]
 -- | Static masked-shift bounds elimination inside non-empty fast STArray loops:
 -- | When an index variable `idx` is provably in `[0, maxIdx]` via bitmask `& M`
 -- | and optional logical right shift `IntZshr(_, S)` / `>> S` (with `M >= 0`),
@@ -972,9 +1035,10 @@ stripSlowFallbacks
   -> Map String String
   -> Set String
   -> Map String (Set String)
+  -> Boolean
   -> Array GoExpr
   -> { stmts :: Array GoExpr, count :: Int, int32Checks :: Set String }
-stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven = goArray
+stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven promoteAllInt32 = goArray
   where
   arrMatchesHoisted arrV hVar =
     Set.member hVar hoistedVars && Map.lookup (resolveRoot arrV) rootToVar == Just hVar
@@ -990,7 +1054,9 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven = goArray
     GoIfElse cond@(GoRaw { text }) yes no ->
       case matchHoistedInt32BoundsTop text of
         Just { idxV, hV, valV } | Set.member hV hoistedVars ->
-          case no, Map.lookup valV int32Proven of
+          let
+            mbChecks = if promoteAllInt32 then Just Set.empty else Map.lookup valV int32Proven
+          in case no, mbChecks of
             [ GoMutate _ slowCall, GoRaw _ ], Just reqChecks ->
               case slowPokeArrVar slowCall of
                 Just arrV | arrMatchesHoisted arrV hV ->
@@ -1126,6 +1192,7 @@ stripSlowFallbacks resolveRoot rootToVar hoistedVars int32Proven = goArray
       let ra = goArray args
       in { expr: GoConstructor t s tys ra.stmts, count: ra.count, int32Checks: ra.int32Checks }
     other -> { expr: other, count: 0, int32Checks: Set.empty }
+
 -- Ensure no remaining operation in the stripped body can call `promoteToVals`
 -- or mutate/resize any STArray's backing representation.
 bodyIsKindStable :: Set String -> Array GoExpr -> Boolean

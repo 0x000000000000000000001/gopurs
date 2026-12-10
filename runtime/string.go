@@ -507,8 +507,30 @@ func cacheASCIIString(s string) {
 }
 
 // StringIsASCIIFast reports whether s is pure ASCII (< 0x80) using inline
-// <=8-byte scan and O(1) 2-slot substring cache before scanning longer strings.
+// <=4-byte fast check and O(1) 2-slot substring cache before scanning longer strings.
 func StringIsASCIIFast(s string) bool {
+	n := len(s)
+	if n == 0 {
+		return true
+	}
+	if n <= 4 {
+		var acc byte
+		switch n {
+		case 1:
+			acc = s[0]
+		case 2:
+			acc = s[0] | s[1]
+		case 3:
+			acc = s[0] | s[1] | s[2]
+		default:
+			acc = s[0] | s[1] | s[2] | s[3]
+		}
+		return acc < 0x80
+	}
+	return stringIsASCIIFastLong(s)
+}
+
+func stringIsASCIIFastLong(s string) bool {
 	if stringInCachedASCII(s) {
 		return true
 	}
