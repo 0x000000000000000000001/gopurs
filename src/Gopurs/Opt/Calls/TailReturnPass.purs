@@ -14,9 +14,10 @@ import Data.Set as Set
 import Data.String as String
 import Data.String (Pattern(..))
 import Data.String.CodeUnits as SCU
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, exprMentionsIdent, flattenBlocks, foldGoExprChildren, mapGoExprChildren)
 
 -- | Eliminate redundant tail-position result temporaries (`var __tN T` /
 -- | `var __loop_res_N T` followed by `return __tN`) in Go function bodies,
@@ -65,48 +66,10 @@ optimizeExpr = case _ of
       case Array.unsnoc opt of
         Just { init, last: GoReturn e } -> GoFuncLit params init e ret
         _ -> GoFuncBlock params opt ret
-  GoCall fn args -> GoCall (optimizeExpr fn) (map optimizeExpr args)
-  GoTypeApply fn tys -> GoTypeApply (optimizeExpr fn) tys
-  GoSelector e f -> GoSelector (optimizeExpr e) f
-  GoBlock stmts -> GoBlock (map optimizeExpr stmts)
-  GoReturn e -> GoReturn (optimizeExpr e)
-  GoAssign n e -> GoAssign n (optimizeExpr e)
-  GoMutate n e -> GoMutate n (optimizeExpr e)
-  GoRecordDict ty fields -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (optimizeExpr v)) fields)
-  GoRecordUpdateDict e fields -> GoRecordUpdateDict (optimizeExpr e) (map (\(Tuple k v) -> Tuple k (optimizeExpr v)) fields)
-  GoRecordUpdateStatic e n u f ->
-    GoRecordUpdateStatic (optimizeExpr e) n
-      (map (\(Tuple i v) -> Tuple i (optimizeExpr v)) u)
-      (map (\(Tuple k v) -> Tuple k (optimizeExpr v)) f)
-  GoRecordUpdateNative ty e fields -> GoRecordUpdateNative ty (optimizeExpr e) (map (\(Tuple k v) -> Tuple k (optimizeExpr v)) fields)
-  GoIIFE n a b -> GoIIFE n (optimizeExpr a) (optimizeExpr b)
-  GoLetRec binds b -> GoLetRec (map (\(Tuple k v) -> Tuple k (optimizeExpr v)) binds) (optimizeExpr b)
-  GoRecordAccess e f -> GoRecordAccess (optimizeExpr e) f
-  GoStructAccess e f -> GoStructAccess (optimizeExpr e) f
-  GoRecordFieldAccess e f -> GoRecordFieldAccess (optimizeExpr e) f
-  GoRecordAccessStatic e i j -> GoRecordAccessStatic (optimizeExpr e) i j
-  GoConstructor s sym tys args -> GoConstructor s sym tys (map optimizeExpr args)
-  GoConstructorDict s args -> GoConstructorDict s (map optimizeExpr args)
-  GoConstructorAccess e sym tys i b -> GoConstructorAccess (optimizeExpr e) sym tys i b
-  GoBranch arms def -> GoBranch (map (\(Tuple c b) -> Tuple (optimizeExpr c) (optimizeExpr b)) arms) (optimizeExpr def)
-  GoBinOp op a b -> GoBinOp op (optimizeExpr a) (optimizeExpr b)
-  GoPrefixOp op a -> GoPrefixOp op (optimizeExpr a)
-  GoTypeAssertion e ty -> GoTypeAssertion (optimizeExpr e) ty
-  GoIndex a b -> GoIndex (optimizeExpr a) (optimizeExpr b)
-  GoBoxStructPointer s e -> GoBoxStructPointer s (optimizeExpr e)
-  GoBoxIntArray e -> GoBoxIntArray (optimizeExpr e)
-  GoUnboxIntArray e -> GoUnboxIntArray (optimizeExpr e)
-  GoFreshFilterArray e -> GoFreshFilterArray (optimizeExpr e)
   GoFor lbl stmts -> GoFor lbl (optimizeStmts false stmts)
   GoForRange hdr stmts -> GoForRange hdr (optimizeStmts false stmts)
   GoIfElse c y n -> GoIfElse (optimizeExpr c) (optimizeStmts false y) (optimizeStmts false n)
-  GoStructValue s tys args -> GoStructValue s tys (map optimizeExpr args)
-  other -> other
-
-flattenBlocks :: Array GoExpr -> Array GoExpr
-flattenBlocks = Array.concatMap case _ of
-  GoBlock inner -> flattenBlocks inner
-  other -> [ other ]
+  other -> mapGoExprChildren optimizeExpr other
 
 optimizeStmts :: Boolean -> Array GoExpr -> Array GoExpr
 optimizeStmts atFuncEnd rawStmts =
@@ -285,89 +248,15 @@ notReadOrCapturedInStmts tmp = all (notReadInStmt tmp)
 notReadInStmt :: String -> GoExpr -> Boolean
 notReadInStmt tmp = case _ of
   GoMutate target rhs ->
-    not (mentionsIdentInExpr tmp rhs) && (target == tmp || not (containsIdent tmp target))
+    not (exprMentionsIdent tmp rhs) && (target == tmp || not (containsIdent tmp target))
   GoBlock stmts -> notReadOrCapturedInStmts tmp stmts
   GoIfElse cond yes no ->
-    not (mentionsIdentInExpr tmp cond)
+    not (exprMentionsIdent tmp cond)
       && notReadOrCapturedInStmts tmp yes
       && notReadOrCapturedInStmts tmp no
   GoFor _ body -> notReadOrCapturedInStmts tmp body
   GoForRange hdr body -> not (containsIdent tmp hdr) && notReadOrCapturedInStmts tmp body
-  other -> not (mentionsIdentInExpr tmp other)
-
-mentionsIdentInExpr :: String -> GoExpr -> Boolean
-mentionsIdentInExpr tmp = go
-  where
-  go = case _ of
-    GoVar v -> v == tmp
-    GoRef (LocalReference v) -> v == tmp
-    GoRef _ -> false
-    GoString _ -> false
-    GoInt _ -> false
-    GoRaw { text } -> containsIdent tmp text
-    GoContinue _ -> false
-    GoCall fn args -> go fn || any go args
-    GoTypeApply fn _ -> go fn
-    GoSelector e _ -> go e
-    GoBlock stmts -> any go stmts
-    GoReturn e -> go e
-    GoAssign n e -> n == tmp || go e
-    GoMutate n e -> n == tmp || containsIdent tmp n || go e
-    GoRecordDict _ fields -> any (go <<< snd) fields
-    GoRecordUpdateDict e fields -> go e || any (go <<< snd) fields
-    GoRecordUpdateStatic e _ u f -> go e || any (go <<< snd) u || any (go <<< snd) f
-    GoRecordUpdateNative _ e fields -> go e || any (go <<< snd) fields
-    GoIIFE n a b -> n == tmp || go a || go b
-    GoLetRec binds b -> any (\(Tuple n e) -> n == tmp || go e) binds || go b
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoConstructor _ _ _ args -> any go args
-    GoConstructorDict _ args -> any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBranch arms def -> any (\(Tuple c b) -> go c || go b) arms || go def
-    GoBinOp _ a b -> go a || go b
-    GoPrefixOp _ a -> go a
-    GoTypeAssertion e _ -> go e
-    GoIndex a b -> go a || go b
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoFor _ stmts -> any go stmts
-    GoForRange hdr stmts -> containsIdent tmp hdr || any go stmts
-    GoIfElse c y n -> go c || any go y || any go n
-    GoFuncBlock _ stmts _ -> any go stmts
-    GoFuncLit _ stmts ret _ -> any go stmts || go ret
-    GoStructValue _ _ args -> any go args
-
-containsIdent :: String -> String -> Boolean
-containsIdent ident text = search 0
-  where
-  idLen = SCU.length ident
-  txtLen = SCU.length text
-  isIdentChar c =
-    (c >= 'a' && c <= 'z')
-      || (c >= 'A' && c <= 'Z')
-      || (c >= '0' && c <= '9')
-      || c == '_'
-  search pos
-    | pos + idLen > txtLen = false
-    | otherwise = case SCU.indexOf' (Pattern ident) pos text of
-        Nothing -> false
-        Just idx ->
-          let
-            prevOk = idx == 0 || case SCU.charAt (idx - 1) text of
-              Just c -> not (isIdentChar c)
-              Nothing -> true
-            nextPos = idx + idLen
-            nextOk = nextPos >= txtLen || case SCU.charAt nextPos text of
-              Just c -> not (isIdentChar c)
-              Nothing -> true
-          in
-            if prevOk && nextOk then true
-            else search (idx + 1)
+  other -> not (exprMentionsIdent tmp other)
 
 -- Rewrite every `GoMutate tmp rhs` (optionally followed by `goto label`) into
 -- `GoReturn rhs`, failing with Nothing if any mutation to `tmp` is not in a
@@ -581,7 +470,7 @@ tryFlattenStmt paramNames stmts idx = case _ of
     { iStmts, ret } <- extractSingleReturnIIFE fn
     let flatStmts = flattenBlocks iStmts
     if containsLoopOrClosure flatStmts
-      && not (any (mentionsIdentInExpr lhs) flatStmts)
+      && not (any (exprMentionsIdent lhs) flatStmts)
       && canFlattenInto paramNames stmts idx (Set.singleton lhs) flatStmts then
       Just (flatStmts <> [ GoAssign lhs ret ])
     else
@@ -648,39 +537,8 @@ containsLoopOrClosure = any go
     GoForRange _ _ -> true
     GoFuncLit _ _ _ _ -> true
     GoFuncBlock _ _ _ -> true
-    GoBlock s -> any go s
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoCall f args -> go f || any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoIfElse c y n -> go c || any go y || any go n
-    GoBinOp _ a b -> go a || go b
-    GoPrefixOp _ a -> go a
-    GoIndex a b -> go a || go b
-    GoTypeAssertion e _ -> go e
-    GoIIFE _ a b -> go a || go b
-    GoLetRec bs b -> any (go <<< snd) bs || go b
-    GoBranch bs d -> any (\(Tuple c v) -> go c || go v) bs || go d
-    GoRecordDict _ fs -> any (go <<< snd) fs
-    GoRecordUpdateDict e fs -> go e || any (go <<< snd) fs
-    GoRecordUpdateNative _ e fs -> go e || any (go <<< snd) fs
-    GoRecordUpdateStatic e _ u f -> go e || any (go <<< snd) u || any (go <<< snd) f
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoConstructor _ _ _ args -> any go args
-    GoConstructorDict _ args -> any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoStructValue _ _ args -> any go args
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
     GoRaw { text } -> containsIdent "for" text || containsIdent "func" text
-    _ -> false
+    other -> anyGoExprChild go other
 
 containsReturnOutsideClosures :: GoExpr -> Boolean
 containsReturnOutsideClosures = go
@@ -690,39 +548,7 @@ containsReturnOutsideClosures = go
     GoFuncLit _ _ _ _ -> false
     GoFuncBlock _ _ _ -> false
     GoRaw { text } -> containsIdent "return" text
-    GoBlock s -> any go s
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoCall f args -> go f || any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoIfElse c y n -> go c || any go y || any go n
-    GoFor _ s -> any go s
-    GoForRange _ s -> any go s
-    GoBinOp _ a b -> go a || go b
-    GoPrefixOp _ a -> go a
-    GoIndex a b -> go a || go b
-    GoTypeAssertion e _ -> go e
-    GoIIFE _ a b -> go a || go b
-    GoLetRec bs b -> any (go <<< snd) bs || go b
-    GoBranch bs d -> any (\(Tuple c v) -> go c || go v) bs || go d
-    GoRecordDict _ fs -> any (go <<< snd) fs
-    GoRecordUpdateDict e fs -> go e || any (go <<< snd) fs
-    GoRecordUpdateNative _ e fs -> go e || any (go <<< snd) fs
-    GoRecordUpdateStatic e _ u f -> go e || any (go <<< snd) u || any (go <<< snd) f
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoConstructor _ _ _ args -> any go args
-    GoConstructorDict _ args -> any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoStructValue _ _ args -> any go args
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    _ -> false
+    other -> anyGoExprChild go other
 
 hasDefer :: GoExpr -> Boolean
 hasDefer = go
@@ -821,44 +647,16 @@ collectAllIdents = go
     GoVar v -> addIdent v Set.empty
     GoRef (LocalReference v) -> addIdent v Set.empty
     GoRaw { text } -> extractIdentsFromText text
-    GoCall f args -> Set.union (go f) (unions args)
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoBlock s -> unions s
-    GoReturn e -> go e
     GoAssign n e -> addIdent n (go e)
     GoMutate n e -> Set.union (extractIdentsFromText n) (go e)
-    GoRecordDict _ fs -> unions (map snd fs)
-    GoRecordUpdateDict e fs -> Set.union (go e) (unions (map snd fs))
-    GoRecordUpdateStatic e _ u f -> Set.union (go e) (Set.union (unions (map snd u)) (unions (map snd f)))
-    GoRecordUpdateNative _ e fs -> Set.union (go e) (unions (map snd fs))
     GoIIFE n a b -> addIdent n (Set.union (go a) (go b))
     GoLetRec bs b -> Set.union (foldl (\s (Tuple n e) -> addIdent n (Set.union s (go e))) Set.empty bs) (go b)
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoConstructor _ _ _ args -> unions args
-    GoConstructorDict _ args -> unions args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBranch bs d -> Set.union (foldl (\s (Tuple c v) -> Set.union s (Set.union (go c) (go v))) Set.empty bs) (go d)
-    GoBinOp _ a b -> Set.union (go a) (go b)
-    GoPrefixOp _ a -> go a
-    GoTypeAssertion e _ -> go e
-    GoIndex a b -> Set.union (go a) (go b)
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoFor _ s -> unions s
     GoForRange hdr s -> Set.union (extractIdentsFromText hdr) (unions s)
-    GoIfElse c y n -> Set.union (go c) (Set.union (unions y) (unions n))
     GoFuncBlock params s _ ->
       Set.union (Set.fromFoldable (map (\(Tuple n _) -> n) params)) (unions s)
     GoFuncLit params s ret _ ->
       Set.union (Set.fromFoldable (map (\(Tuple n _) -> n) params)) (Set.union (unions s) (go ret))
-    GoStructValue _ _ args -> unions args
-    _ -> Set.empty
+    other -> foldGoExprChildren (\s e -> Set.union s (go e)) Set.empty other
 
 collectLabelsStmts :: Array GoExpr -> Set String
 collectLabelsStmts = foldl (\s e -> Set.union s (collectLabels e)) Set.empty

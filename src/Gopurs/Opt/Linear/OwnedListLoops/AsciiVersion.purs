@@ -20,6 +20,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, mapGoExprChildren)
 import Gopurs.Opt.Linear.OwnedListLoops.AsciiHoist (isAsciiSlicePreservingBody, rewriteCallerAsciiSplit)
 import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult, prependStmts, suffixAllLocalLabels)
 import Gopurs.Opt.Linear.OwnedListLoops.SpanFastScan as SpanFastScan
@@ -33,12 +34,14 @@ type AnalyzedDecl =
       , hoisted :: AsciiHoistResult
       }
   }
+
 type AsciiTarget =
   { asciiSym :: GoSymbol
   , arity :: Int
   , hoistParamIndices :: Array Int
   , hoistParams :: Array String
   }
+
 propagateAsciiDecls :: Array AnalyzedDecl -> Array GoDecl
 propagateAsciiDecls analyzed =
   let
@@ -266,7 +269,9 @@ propagateAsciiDecls analyzed =
                   _ -> [ r.item.decl ]
             )
             rewritten
+
 type SimpleStringPred = { param :: String, expr :: GoExpr }
+
 collectSimpleStringPredicates :: Array GoDecl -> Map String SimpleStringPred
 collectSimpleStringPredicates = foldl step Map.empty
   where
@@ -300,6 +305,7 @@ collectSimpleStringPredicates = foldl step Map.empty
       GoCall (GoVar fn) [ a ] | fn == "len" || fn == "byte" -> go a
       GoCall (GoSelector (GoVar "gopurs_runtime") "CharCode") [ a ] -> go a
       _ -> false
+
 substVarExpr :: String -> GoExpr -> GoExpr -> GoExpr
 substVarExpr target repl = go
   where
@@ -311,6 +317,7 @@ substVarExpr target repl = go
     GoCall fn args -> GoCall (go fn) (map go args)
     GoSelector o f -> GoSelector (go o) f
     other -> other
+
 simplifyAsciiTrue :: Map String SimpleStringPred -> Set String -> GoExpr -> GoExpr
 simplifyAsciiTrue predMap asciiVars rootExpr =
   optimizeDominatedAsciiChars predMap (goExpr rootExpr)
@@ -366,42 +373,11 @@ simplifyAsciiTrue predMap asciiVars rootExpr =
     GoBlock inner -> GoBlock (goStmts inner)
     GoFor lbl inner -> GoFor lbl (goStmts inner)
     GoForRange hdr inner -> GoForRange hdr (goStmts inner)
-    GoAssign k e -> GoAssign k (goExpr e)
-    GoMutate k e -> GoMutate k (goExpr e)
-    GoReturn e -> GoReturn (goExpr e)
-    GoCall fn args -> GoCall (goExpr fn) (map goExpr args)
-    GoTypeApply fn tys -> GoTypeApply (goExpr fn) tys
-    GoSelector e f -> GoSelector (goExpr e) f
     GoFuncBlock ps inner rt -> GoFuncBlock ps (goStmts inner) rt
     GoFuncLit ps inner ret rt -> GoFuncLit ps (goStmts inner) (goExpr ret) rt
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map goExpr args)
-    GoConstructorDict tag args -> GoConstructorDict tag (map goExpr args)
-    GoConstructorAccess e sym tys i b -> GoConstructorAccess (goExpr e) sym tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (goExpr e)
-    GoBoxIntArray e -> GoBoxIntArray (goExpr e)
-    GoUnboxIntArray e -> GoUnboxIntArray (goExpr e)
-    GoFreshFilterArray e -> GoFreshFilterArray (goExpr e)
-    GoStructValue n tys args -> GoStructValue n tys (map goExpr args)
-    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
-    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
-    GoRecordUpdateDict o props -> GoRecordUpdateDict (goExpr o) (map (\(Tuple k v) -> Tuple k (goExpr v)) props)
-    GoRecordUpdateStatic o sz u1 u2 ->
-      GoRecordUpdateStatic (goExpr o) sz
-        (map (\(Tuple k v) -> Tuple k (goExpr v)) u1)
-        (map (\(Tuple k v) -> Tuple k (goExpr v)) u2)
-    GoRecordAccess e f -> GoRecordAccess (goExpr e) f
-    GoStructAccess e f -> GoStructAccess (goExpr e) f
-    GoRecordFieldAccess e f -> GoRecordFieldAccess (goExpr e) f
-    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (goExpr e) sz idx
-    GoBinOp op l r -> GoBinOp op (goExpr l) (goExpr r)
-    GoPrefixOp op e -> GoPrefixOp op (goExpr e)
-    GoTypeAssertion e ty -> GoTypeAssertion (goExpr e) ty
-    GoIndex e i -> GoIndex (goExpr e) (goExpr i)
-    GoIIFE k b body -> GoIIFE k (goExpr b) (goExpr body)
-    GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (goExpr v)) binds) (goExpr body)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (goExpr c) (goExpr v)) bs) (goExpr d)
     GoRaw rec -> GoRaw (rec { text = simplifyGuardedCharAt rec.text })
-    other -> other
+    other -> mapGoExprChildren goExpr other
+
 -- | Inside proven-ASCII blocks where `v := struct{V0 string; V1 bool}{c, ok}`
 -- | comes from a 1-byte ASCII slice (`if uint64(i) < uint64(len(s)) { c = s[i:i+1]; ok = true }`),
 -- | any use of `v.V0` dominated by `v.V1 == true` is guaranteed to have `len(v.V0) == 1`
@@ -605,40 +581,12 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
         GoRaw { text } -> not (String.contains (Pattern v) text)
         GoAssign k e -> k /= v && check e
         GoMutate k e -> k /= v && check e
-        GoReturn e -> check e
-        GoBlock ss -> Array.all check ss
-        GoFor _ ss -> Array.all check ss
         GoForRange hdr ss -> not (String.contains (Pattern v) hdr) && Array.all check ss
-        GoIfElse c y n -> check c && Array.all check y && Array.all check n
-        GoCall fn args -> check fn && Array.all check args
-        GoTypeApply fn _ -> check fn
-        GoSelector e _ -> check e
         GoFuncBlock ps ss _ -> Array.all (\(Tuple p _) -> p /= v) ps && Array.all check ss
         GoFuncLit ps ss ret _ -> Array.all (\(Tuple p _) -> p /= v) ps && Array.all check ss && check ret
-        GoConstructor _ _ _ args -> Array.all check args
-        GoConstructorDict _ args -> Array.all check args
-        GoConstructorAccess e _ _ _ _ -> check e
-        GoBoxStructPointer _ e -> check e
-        GoBoxIntArray e -> check e
-        GoUnboxIntArray e -> check e
-        GoFreshFilterArray e -> check e
-        GoStructValue _ _ args -> Array.all check args
-        GoRecordDict _ props -> Array.all (check <<< snd) props
-        GoRecordUpdateNative _ o props -> check o && Array.all (check <<< snd) props
-        GoRecordUpdateDict o props -> check o && Array.all (check <<< snd) props
-        GoRecordUpdateStatic o _ u1 u2 -> check o && Array.all (check <<< snd) u1 && Array.all (check <<< snd) u2
-        GoRecordAccess e _ -> check e
-        GoStructAccess e _ -> check e
-        GoRecordFieldAccess e _ -> check e
-        GoRecordAccessStatic e _ _ -> check e
-        GoBinOp _ l r -> check l && check r
-        GoPrefixOp _ e -> check e
-        GoTypeAssertion e _ -> check e
-        GoIndex e i -> check e && check i
         GoIIFE k b body -> k /= v && check b && check body
         GoLetRec binds body -> Array.all (\(Tuple k e) -> k /= v && check e) binds && check body
-        GoBranch bs d -> Array.all (\(Tuple c e) -> check c && check e) bs && check d
-        _ -> true
+        other -> allGoExprChildren check other
 
     mentionsVar :: String -> Array GoExpr -> Boolean
     mentionsVar target = Array.any has
@@ -648,40 +596,12 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
         GoRaw { text } -> String.contains (Pattern target) text
         GoAssign k e -> k == target || has e
         GoMutate k e -> k == target || has e
-        GoReturn e -> has e
-        GoBlock ss -> Array.any has ss
-        GoFor _ ss -> Array.any has ss
         GoForRange hdr ss -> String.contains (Pattern target) hdr || Array.any has ss
-        GoIfElse c y n -> has c || Array.any has y || Array.any has n
-        GoCall fn args -> has fn || Array.any has args
-        GoTypeApply fn _ -> has fn
-        GoSelector e _ -> has e
         GoFuncBlock ps ss _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss
         GoFuncLit ps ss ret _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss || has ret
-        GoConstructor _ _ _ args -> Array.any has args
-        GoConstructorDict _ args -> Array.any has args
-        GoConstructorAccess e _ _ _ _ -> has e
-        GoBoxStructPointer _ e -> has e
-        GoBoxIntArray e -> has e
-        GoUnboxIntArray e -> has e
-        GoFreshFilterArray e -> has e
-        GoStructValue _ _ args -> Array.any has args
-        GoRecordDict _ props -> Array.any (has <<< snd) props
-        GoRecordUpdateNative _ o props -> has o || Array.any (has <<< snd) props
-        GoRecordUpdateDict o props -> has o || Array.any (has <<< snd) props
-        GoRecordUpdateStatic o _ u1 u2 -> has o || Array.any (has <<< snd) u1 || Array.any (has <<< snd) u2
-        GoRecordAccess e _ -> has e
-        GoStructAccess e _ -> has e
-        GoRecordFieldAccess e _ -> has e
-        GoRecordAccessStatic e _ _ -> has e
-        GoBinOp _ l r -> has l || has r
-        GoPrefixOp _ e -> has e
-        GoTypeAssertion e _ -> has e
-        GoIndex e i -> has e || has i
         GoIIFE k b body -> k == target || has b || has body
         GoLetRec binds body -> Array.any (\(Tuple k e) -> k == target || has e) binds || has body
-        GoBranch bs d -> Array.any (\(Tuple c e) -> has c || has e) bs || has d
-        _ -> false
+        other -> anyGoExprChild has other
 
     substByteMaybe :: String -> String -> String -> GoExpr -> GoExpr
     substByteMaybe v cVar okVar = rw
@@ -691,42 +611,7 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
         GoIndex x (GoInt 0) | matchFieldOfVar x == Just (Tuple v "V0") -> GoVar cVar
         e | matchFieldOfVar e == Just (Tuple v "V1") -> GoVar okVar
         e | matchNegatedV1 e == Just v -> GoPrefixOp "!" (GoVar okVar)
-        GoAssign k e -> GoAssign k (rw e)
-        GoMutate k e -> GoMutate k (rw e)
-        GoReturn e -> GoReturn (rw e)
-        GoBlock ss -> GoBlock (map rw ss)
-        GoFor lbl ss -> GoFor lbl (map rw ss)
-        GoForRange hdr ss -> GoForRange hdr (map rw ss)
-        GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-        GoCall fn args -> GoCall (rw fn) (map rw args)
-        GoTypeApply fn tys -> GoTypeApply (rw fn) tys
-        GoSelector e f -> GoSelector (rw e) f
-        GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
-        GoFuncLit ps ss ret rt -> GoFuncLit ps (map rw ss) (rw ret) rt
-        GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
-        GoConstructorDict tag args -> GoConstructorDict tag (map rw args)
-        GoConstructorAccess e sym tys i b -> GoConstructorAccess (rw e) sym tys i b
-        GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
-        GoBoxIntArray e -> GoBoxIntArray (rw e)
-        GoUnboxIntArray e -> GoUnboxIntArray (rw e)
-        GoFreshFilterArray e -> GoFreshFilterArray (rw e)
-        GoStructValue n tys args -> GoStructValue n tys (map rw args)
-        GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k e) -> Tuple k (rw e)) props)
-        GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (rw o) (map (\(Tuple k e) -> Tuple k (rw e)) props)
-        GoRecordUpdateDict o props -> GoRecordUpdateDict (rw o) (map (\(Tuple k e) -> Tuple k (rw e)) props)
-        GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (rw o) sz (map (\(Tuple k e) -> Tuple k (rw e)) u1) (map (\(Tuple k e) -> Tuple k (rw e)) u2)
-        GoRecordAccess e f -> GoRecordAccess (rw e) f
-        GoStructAccess e f -> GoStructAccess (rw e) f
-        GoRecordFieldAccess e f -> GoRecordFieldAccess (rw e) f
-        GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (rw e) sz idx
-        GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-        GoPrefixOp op e -> GoPrefixOp op (rw e)
-        GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
-        GoIndex e i -> GoIndex (rw e) (rw i)
-        GoIIFE k b body -> GoIIFE k (rw b) (rw body)
-        GoLetRec binds body -> GoLetRec (map (\(Tuple k e) -> Tuple k (rw e)) binds) (rw body)
-        GoBranch bs d -> GoBranch (map (\(Tuple c e) -> Tuple (rw c) (rw e)) bs) (rw d)
-        other -> other
+        other -> mapGoExprChildren rw other
 
   goExpr :: Set String -> Set String -> GoExpr -> GoExpr
   goExpr asciiMaybes confirmed expr =
@@ -812,12 +697,6 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
           GoBlock inner -> GoBlock (goStmts asciiMaybes confirmed inner)
           GoFor lbl inner -> GoFor lbl (goStmts asciiMaybes confirmed inner)
           GoForRange hdr inner -> GoForRange hdr (goStmts asciiMaybes confirmed inner)
-          GoAssign k e -> GoAssign k (goExpr asciiMaybes confirmed e)
-          GoMutate k e -> GoMutate k (goExpr asciiMaybes confirmed e)
-          GoReturn e -> GoReturn (goExpr asciiMaybes confirmed e)
-          GoCall fn args -> GoCall (goExpr asciiMaybes confirmed fn) (map (goExpr asciiMaybes confirmed) args)
-          GoTypeApply fn tys -> GoTypeApply (goExpr asciiMaybes confirmed fn) tys
-          GoSelector e f -> GoSelector (goExpr asciiMaybes confirmed e) f
           GoFuncBlock ps inner rt ->
             let
               shadow = Set.fromFoldable (map fst ps)
@@ -830,33 +709,8 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
               m' = Set.difference asciiMaybes shadow
               c' = Set.difference confirmed shadow
             in GoFuncLit ps (goStmts m' c' inner) (goExpr m' c' ret) rt
-          GoConstructor tag sym tys args -> GoConstructor tag sym tys (map (goExpr asciiMaybes confirmed) args)
-          GoConstructorDict tag args -> GoConstructorDict tag (map (goExpr asciiMaybes confirmed) args)
-          GoConstructorAccess e sym tys i b -> GoConstructorAccess (goExpr asciiMaybes confirmed e) sym tys i b
-          GoBoxStructPointer h e -> GoBoxStructPointer h (goExpr asciiMaybes confirmed e)
-          GoBoxIntArray e -> GoBoxIntArray (goExpr asciiMaybes confirmed e)
-          GoUnboxIntArray e -> GoUnboxIntArray (goExpr asciiMaybes confirmed e)
-          GoFreshFilterArray e -> GoFreshFilterArray (goExpr asciiMaybes confirmed e)
-          GoStructValue n tys args -> GoStructValue n tys (map (goExpr asciiMaybes confirmed) args)
-          GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) props)
-          GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (goExpr asciiMaybes confirmed o) (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) props)
-          GoRecordUpdateDict o props -> GoRecordUpdateDict (goExpr asciiMaybes confirmed o) (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) props)
-          GoRecordUpdateStatic o sz u1 u2 ->
-            GoRecordUpdateStatic (goExpr asciiMaybes confirmed o) sz
-              (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) u1)
-              (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) u2)
-          GoRecordAccess e f -> GoRecordAccess (goExpr asciiMaybes confirmed e) f
-          GoStructAccess e f -> GoStructAccess (goExpr asciiMaybes confirmed e) f
-          GoRecordFieldAccess e f -> GoRecordFieldAccess (goExpr asciiMaybes confirmed e) f
-          GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (goExpr asciiMaybes confirmed e) sz idx
-          GoBinOp op l r -> GoBinOp op (goExpr asciiMaybes confirmed l) (goExpr asciiMaybes confirmed r)
-          GoPrefixOp op e -> GoPrefixOp op (goExpr asciiMaybes confirmed e)
-          GoTypeAssertion e ty -> GoTypeAssertion (goExpr asciiMaybes confirmed e) ty
-          GoIndex e i -> GoIndex (goExpr asciiMaybes confirmed e) (goExpr asciiMaybes confirmed i)
           GoIIFE k b body -> GoIIFE k (goExpr asciiMaybes confirmed b) (goExpr (Set.delete k asciiMaybes) (Set.delete k confirmed) body)
-          GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (goExpr asciiMaybes confirmed v)) binds) (goExpr asciiMaybes confirmed body)
-          GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (goExpr asciiMaybes confirmed c) (goExpr asciiMaybes confirmed v)) bs) (goExpr asciiMaybes confirmed d)
-          other -> other
+          other -> mapGoExprChildren (goExpr asciiMaybes confirmed) other
 
   lookupPred :: GoExpr -> Maybe SimpleStringPred
   lookupPred = case _ of
@@ -864,6 +718,7 @@ optimizeDominatedAsciiChars predMap = goExpr Set.empty Set.empty
     GoRef (LocalReference name) -> Map.lookup name predMap
     GoVar name -> Map.lookup name predMap
     _ -> Nothing
+
 -- | Post-SliceProducerFusion loop-level ASCII versioning:
 -- | When a function declares one or more `__ascii_<p>` booleans and contains a
 -- | `GoFor` loop that tests them inside the loop body, split the `GoFor` into
@@ -1112,6 +967,7 @@ versionAsciiLoops decls =
       GoFuncBlock ps ss rt -> GoFuncBlock ps (goStmts avail ss) rt
       GoFuncLit ps ss ret rt -> GoFuncLit ps (goStmts avail ss) (go avail ret) rt
       other -> other
+
 rewriteAsciiCalls :: Map String AsciiTarget -> Map String String -> GoExpr -> { expr :: GoExpr, used :: Set String }
 rewriteAsciiCalls targets = go
   where

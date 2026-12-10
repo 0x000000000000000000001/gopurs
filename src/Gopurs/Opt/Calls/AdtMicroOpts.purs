@@ -12,10 +12,11 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Printer (printGoExpr)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, mapGoExprChildren)
 import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 
 -- | General ADT and Maybe micro-optimizations on Go AST declarations:
@@ -167,39 +168,7 @@ optExpr structs reflexiveEqFns = go
     GoIfElse c y n -> GoIfElse (go c) (goStmts y) (goStmts n)
     GoFuncBlock ps ss rt -> GoFuncBlock ps (goStmts ss) rt
     GoFuncLit ps ss ret rt -> GoFuncLit ps (goStmts ss) (go ret) rt
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoReturn e -> GoReturn (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector e f -> GoSelector (go e) f
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
-    GoConstructorDict tag args -> GoConstructorDict tag (map go args)
-    GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoRecordDict ty ps -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (go v)) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (\(Tuple k v) -> Tuple k (go v)) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (\(Tuple k v) -> Tuple k (go v)) ps)
-    GoRecordUpdateStatic o sz u1 u2 ->
-      GoRecordUpdateStatic (go o) sz
-        (map (\(Tuple k v) -> Tuple k (go v)) u1)
-        (map (\(Tuple k v) -> Tuple k (go v)) u2)
-    GoRecordAccess e f -> GoRecordAccess (go e) f
-    GoStructAccess e f -> GoStructAccess (go e) f
-    GoRecordFieldAccess e f -> GoRecordFieldAccess (go e) f
-    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (go e) sz idx
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIIFE k b e -> GoIIFE k (go b) (go e)
-    GoLetRec bs e -> GoLetRec (map (\(Tuple k v) -> Tuple k (go v)) bs) (go e)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other
 
 --------------------------------------------------------------------------------
 -- 2. Common-Prefix Sum-Type Field Projection
@@ -730,42 +699,13 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
           else rawOnlyV0 target text
       GoAssign k e -> k /= target && check e
       GoMutate k e -> not (String.contains (Pattern target) k) && check e
-      GoReturn e -> check e
-      GoBlock ss -> Array.all check ss
-      GoFor _ ss -> Array.all check ss
       GoForRange hdr ss -> not (String.contains (Pattern target) hdr) && Array.all check ss
-      GoIfElse c y n -> check c && Array.all check y && Array.all check n
-      GoCall fn args -> check fn && Array.all check args
-      GoTypeApply fn _ -> check fn
-      GoSelector e _ -> check e
-      GoStructAccess e _ -> check e
-      GoRecordAccess e _ -> check e
-      GoRecordFieldAccess e _ -> check e
-      GoRecordAccessStatic e _ _ -> check e
       GoFuncBlock ps ss _ ->
         if Array.any (\(Tuple p _) -> p == target) ps then true else Array.all check ss
       GoFuncLit ps ss ret _ ->
         if Array.any (\(Tuple p _) -> p == target) ps then true else Array.all check ss && check ret
-      GoConstructor _ _ _ args -> Array.all check args
-      GoConstructorDict _ args -> Array.all check args
-      GoConstructorAccess e _ _ _ _ -> check e
-      GoBoxStructPointer _ e -> check e
-      GoBoxIntArray e -> check e
-      GoUnboxIntArray e -> check e
-      GoFreshFilterArray e -> check e
-      GoStructValue _ _ args -> Array.all check args
-      GoRecordDict _ ps -> Array.all (check <<< snd) ps
-      GoRecordUpdateNative _ o ps -> check o && Array.all (check <<< snd) ps
-      GoRecordUpdateDict o ps -> check o && Array.all (check <<< snd) ps
-      GoRecordUpdateStatic o _ u1 u2 -> check o && Array.all (check <<< snd) u1 && Array.all (check <<< snd) u2
-      GoBinOp _ l r -> check l && check r
-      GoPrefixOp _ e -> check e
-      GoTypeAssertion e _ -> check e
-      GoIndex e idx -> check e && check idx
       GoIIFE k b e -> check b && (k == target || check e)
-      GoLetRec bs e -> Array.all (check <<< snd) bs && check e
-      GoBranch bs d -> Array.all (\(Tuple c v) -> check c && check v) bs && check d
-      _ -> true
+      other -> allGoExprChildren check other
 
   rawOnlyV0 target text =
     let
@@ -781,47 +721,14 @@ collapseFlatFromMaybe stmts0 = go 0 [] stmts0
         if String.contains (Pattern (target <> ".V0")) rec.text then
           GoRaw (rec { text = String.replaceAll (Pattern (target <> ".V0")) (Replacement elVar) rec.text })
         else GoRaw rec
-      GoAssign k e -> GoAssign k (rw e)
-      GoMutate k e -> GoMutate k (rw e)
-      GoReturn e -> GoReturn (rw e)
-      GoBlock ss -> GoBlock (map rw ss)
-      GoFor lbl ss -> GoFor lbl (map rw ss)
-      GoForRange hdr ss -> GoForRange hdr (map rw ss)
-      GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-      GoCall fn args -> GoCall (rw fn) (map rw args)
-      GoTypeApply fn tys -> GoTypeApply (rw fn) tys
-      GoSelector e f -> GoSelector (rw e) f
-      GoStructAccess e f -> GoStructAccess (rw e) f
-      GoRecordAccess e f -> GoRecordAccess (rw e) f
-      GoRecordFieldAccess e f -> GoRecordFieldAccess (rw e) f
-      GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (rw e) sz idx
       GoFuncBlock ps ss rt ->
         if Array.any (\(Tuple p _) -> p == target) ps then GoFuncBlock ps ss rt
         else GoFuncBlock ps (map rw ss) rt
       GoFuncLit ps ss ret rt ->
         if Array.any (\(Tuple p _) -> p == target) ps then GoFuncLit ps ss ret rt
         else GoFuncLit ps (map rw ss) (rw ret) rt
-      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
-      GoConstructorDict tag args -> GoConstructorDict tag (map rw args)
-      GoConstructorAccess e sym tys i b -> GoConstructorAccess (rw e) sym tys i b
-      GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
-      GoBoxIntArray e -> GoBoxIntArray (rw e)
-      GoUnboxIntArray e -> GoUnboxIntArray (rw e)
-      GoFreshFilterArray e -> GoFreshFilterArray (rw e)
-      GoStructValue n tys args -> GoStructValue n tys (map rw args)
-      GoRecordDict ty ps -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (rw v)) ps)
-      GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rw o) (map (\(Tuple k v) -> Tuple k (rw v)) ps)
-      GoRecordUpdateDict o ps -> GoRecordUpdateDict (rw o) (map (\(Tuple k v) -> Tuple k (rw v)) ps)
-      GoRecordUpdateStatic o sz u1 u2 ->
-        GoRecordUpdateStatic (rw o) sz (map (\(Tuple k v) -> Tuple k (rw v)) u1) (map (\(Tuple k v) -> Tuple k (rw v)) u2)
-      GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-      GoPrefixOp op e -> GoPrefixOp op (rw e)
-      GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
-      GoIndex e idx -> GoIndex (rw e) (rw idx)
       GoIIFE k b e -> GoIIFE k (rw b) (if k == target then e else rw e)
-      GoLetRec bs e -> GoLetRec (map (\(Tuple k v) -> Tuple k (rw v)) bs) (rw e)
-      GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (rw c) (rw v)) bs) (rw d)
-      other -> other
+      other -> mapGoExprChildren rw other
 
   findSingleFromMaybeConsumer target rest =
     let
@@ -893,37 +800,9 @@ mentionsVar target = has
     GoRaw { text } -> String.contains (Pattern target) text
     GoAssign k e -> k == target || has e
     GoMutate k e -> String.contains (Pattern target) k || has e
-    GoReturn e -> has e
-    GoBlock ss -> Array.any has ss
-    GoFor _ ss -> Array.any has ss
     GoForRange hdr ss -> String.contains (Pattern target) hdr || Array.any has ss
-    GoIfElse c y n -> has c || Array.any has y || Array.any has n
-    GoCall fn args -> has fn || Array.any has args
-    GoTypeApply fn _ -> has fn
-    GoSelector e _ -> has e
     GoFuncBlock ps ss _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss
     GoFuncLit ps ss ret _ -> Array.any (\(Tuple p _) -> p == target) ps || Array.any has ss || has ret
-    GoConstructor _ _ _ args -> Array.any has args
-    GoConstructorDict _ args -> Array.any has args
-    GoConstructorAccess e _ _ _ _ -> has e
-    GoBoxStructPointer _ e -> has e
-    GoBoxIntArray e -> has e
-    GoUnboxIntArray e -> has e
-    GoFreshFilterArray e -> has e
-    GoStructValue _ _ args -> Array.any has args
-    GoRecordDict _ ps -> Array.any (has <<< snd) ps
-    GoRecordUpdateNative _ o ps -> has o || Array.any (has <<< snd) ps
-    GoRecordUpdateDict o ps -> has o || Array.any (has <<< snd) ps
-    GoRecordUpdateStatic o _ u1 u2 -> has o || Array.any (has <<< snd) u1 || Array.any (has <<< snd) u2
-    GoRecordAccess e _ -> has e
-    GoStructAccess e _ -> has e
-    GoRecordFieldAccess e _ -> has e
-    GoRecordAccessStatic e _ _ -> has e
-    GoBinOp _ l r -> has l || has r
-    GoPrefixOp _ e -> has e
-    GoTypeAssertion e _ -> has e
-    GoIndex e i -> has e || has i
     GoIIFE k b e -> k == target || has b || has e
     GoLetRec bs e -> Array.any (\(Tuple k v) -> k == target || has v) bs || has e
-    GoBranch bs d -> Array.any (\(Tuple c v) -> has c || has v) bs || has d
-    _ -> false
+    other -> anyGoExprChild has other

@@ -20,6 +20,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName(..),
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level)
+import Gopurs.Opt.IrSyntax (strip)
 
 type BorrowContext =
   { moduleName :: ModuleName
@@ -145,12 +146,6 @@ identityDictionary context visited expr = case strip expr of
 
 helper :: Qualified Ident
 helper = Qualified (Just (ModuleName "Data.Argonaut.Decode.Internal.Record")) (Ident "borrowObject")
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  TypeApp inner _ -> strip inner
-  _ -> syn
 
 -- Preserve call-site annotations and type applications exactly.
 replaceAnnotated :: NeutralExpr -> NeutralExpr -> NeutralExpr

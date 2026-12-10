@@ -24,7 +24,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
-import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, arrow, integer, isLeafSyntax, strip, typed)
 
 type Ref = Tuple (Maybe Ident) Level
 type Shape = { ty :: ExprType, empty :: Qualified Ident, cons :: Qualified Ident }
@@ -68,20 +68,6 @@ type FusionCtx =
   , mappers :: Map.Map Ident Mapper
   }
 
-isLeafSyntax :: forall a. BackendSyntax a -> Boolean
-isLeafSyntax = case _ of
-  Local _ _ -> true
-  Var _ -> true
-  Lit (LitInt _) -> true
-  Lit (LitNumber _) -> true
-  Lit (LitString _) -> true
-  Lit (LitChar _) -> true
-  Lit (LitBoolean _) -> true
-  PrimUndefined -> true
-  Fail _ -> true
-  CtorDef _ _ _ _ -> true
-  _ -> false
-
 rewrite :: ERef.Ref Int -> FusionCtx -> Set Ref -> NeutralExpr -> Effect NeutralExpr
 rewrite levelRef ctx inScope original@(NeutralExpr syntax)
   | isLeafSyntax syntax = pure original
@@ -107,22 +93,6 @@ rewrite levelRef ctx inScope original@(NeutralExpr syntax)
             pure (NeutralExpr (LetRec level bindings' body'))
           _ -> NeutralExpr <$> traverse (rewrite levelRef ctx inScope) syntax
 
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ value -> strip value
-  Syn.TypeApp value _ -> strip value
-  _ -> syntax
-
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syntax) = case syntax of
-  Typed ty _ -> Just ty
-  Syn.TypeApp value _ -> annotation value
-  _ -> Nothing
-
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (Func args result) = let rest = arrow result in { args: args <> rest.args, result: rest.result }
-arrow ty = { args: [], result: ty }
-
 abstractions :: NeutralExpr -> { args :: Array Ref, body :: NeutralExpr }
 abstractions value = case strip value of
   Abs args body -> let rest = abstractions body in { args: NEA.toArray args <> rest.args, body: rest.body }
@@ -132,9 +102,6 @@ application :: NeutralExpr -> { head :: NeutralExpr, args :: Array NeutralExpr }
 application value = case strip value of
   App fn args -> let prior = application fn in { head: prior.head, args: prior.args <> NEA.toArray args }
   _ -> { head: value, args: [] }
-
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty = NeutralExpr <<< Typed ty
 
 local :: ExprType -> Ref -> NeutralExpr
 local ty (Tuple name level) = typed ty (NeutralExpr (Local name level))
@@ -154,9 +121,6 @@ qualifiedVar owner name value = case strip value of
   Var (Qualified (Just (ModuleName foundOwner)) (Ident foundName)) ->
     foundOwner == owner && foundName == name
   _ -> false
-
-integer :: Int -> NeutralExpr
-integer value = typed Int (NeutralExpr (Lit (LitInt value)))
 
 intLiteral :: NeutralExpr -> Maybe Int
 intLiteral value = case strip value of

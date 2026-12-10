@@ -17,6 +17,7 @@ import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.Walk (anyGoExprChild, flattenBlocks, isSimpleIdent)
 
 -- ---- Absorbing-branch bulk tail-drain for linear slice accumulators ----
 -- When a `GoFor` loop iterates `i` up to `n` indexing an invariant slice `arr`,
@@ -30,11 +31,6 @@ import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 data ScopedItem
   = SingleStmt GoExpr
   | BraceGroup (Array GoExpr)
-
-flattenBlocks :: Array GoExpr -> Array GoExpr
-flattenBlocks = Array.concatMap case _ of
-  GoBlock inner -> flattenBlocks inner
-  other -> [ other ]
 
 splitScopedItems :: Array GoExpr -> Maybe (Array ScopedItem)
 splitScopedItems raw = go 0 []
@@ -72,20 +68,6 @@ renderScopedItems :: Array ScopedItem -> Array GoExpr
 renderScopedItems = Array.concatMap case _ of
   SingleStmt s -> [ s ]
   BraceGroup ss -> [ rawGo "{" ] <> ss <> [ rawGo "}" ]
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let len = CU.length s
-  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
-  where
-  checkStart = case _ of
-    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    Nothing -> false
-  checkRest i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
-        _ -> false
 
 extractVarDeclLhs :: String -> Maybe String
 extractVarDeclLhs lhs = do
@@ -259,35 +241,8 @@ exprMentionsVar target = check
   check = case _ of
     GoVar v -> v == target
     GoRaw { text } -> String.contains (Pattern target) text
-    GoCall f as -> check f || Array.any check as
-    GoSelector o _ -> check o
-    GoStructAccess o _ -> check o
-    GoRecordAccess o _ -> check o
-    GoRecordFieldAccess o _ -> check o
-    GoRecordAccessStatic o _ _ -> check o
-    GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateDict o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoStructValue _ _ as -> Array.any check as
-    GoConstructor _ _ _ as -> Array.any check as
-    GoConstructorAccess o _ _ _ _ -> check o
-    GoBoxStructPointer _ e -> check e
-    GoBoxIntArray e -> check e
-    GoUnboxIntArray e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoIndex e i -> check e || check i
-    GoBlock ss -> Array.any check ss
-    GoFor _ ss -> Array.any check ss
     GoForRange hdr ss -> String.contains (Pattern target) hdr || Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoFuncBlock _ ss _ -> Array.any check ss
-    GoFuncLit _ ss e _ -> Array.any check ss || check e
-    GoIIFE _ e b -> check e || check b
-    _ -> false
+    other -> anyGoExprChild check other
 
 varWrittenInBody :: String -> Array GoExpr -> Boolean
 varWrittenInBody v = Array.any check
@@ -295,14 +250,7 @@ varWrittenInBody v = Array.any check
   check = case _ of
     GoAssign k e -> k == v || check e
     GoMutate lhs rhs -> lhs == v || extractVarDeclLhs lhs == Just v || check rhs
-    GoBlock ss -> Array.any check ss
-    GoFor _ ss -> Array.any check ss
-    GoForRange _ ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoCall f as -> check f || Array.any check as
-    GoFuncBlock _ ss _ -> Array.any check ss
-    GoFuncLit _ ss e _ -> Array.any check ss || check e
-    _ -> false
+    other -> anyGoExprChild check other
 
 data ExitKind
   = ReturnExit GoExpr

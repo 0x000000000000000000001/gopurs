@@ -1,6 +1,5 @@
 module Gopurs.Opt.Linear.Ownership.Analysis
-  ( strip
-  , spine
+  ( spine
   , modulePrefix
   , qualify
   , pathExpr
@@ -38,15 +37,10 @@ import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName, Qualified(..)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Read only the final backend IR. Typed/TypeApp wrappers guide candidate
 -- signatures elsewhere; neither wrapper certifies ownership of an expression.
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  TypeApp inner _ -> strip inner
-  _ -> syn
-
 spine :: NeutralExpr -> { head :: NeutralExpr, args :: Array NeutralExpr }
 spine expr = case strip expr of
   App fn args -> let inner = spine fn in inner { args = inner.args <> NEA.toArray args }

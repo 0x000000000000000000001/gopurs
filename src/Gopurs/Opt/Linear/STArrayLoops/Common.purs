@@ -3,7 +3,6 @@ module Gopurs.Opt.Linear.STArrayLoops.Common
   , bodyIsResizeFree
   , collectLoopInfo
   , collectSliceSites
-  , isSimpleIdent
   , loopIsResizeFree
   , matchHoistedBoundsTop
   , matchHoistedInt32BoundsTop
@@ -26,9 +25,10 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Walk (allGoExprChildren, isSimpleIdent)
 
 type SliceSite =
   { slVar :: String
@@ -80,16 +80,6 @@ matchSliceCond rawText = do
     case String.split (Pattern ")) == ") rest of
       [ v1, v2 ] | String.trim v1 == String.trim v2 -> Just (String.trim v1)
       _ -> Nothing
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  s /= ""
-    && not (String.contains (Pattern " ") s)
-    && not (String.contains (Pattern ".") s)
-    && not (String.contains (Pattern "(") s)
-    && not (String.contains (Pattern ")") s)
-    && not (String.contains (Pattern "[") s)
-    && not (String.contains (Pattern "]") s)
-    && not (String.contains (Pattern "*") s)
 resizeFreeRuntimeMethods :: Set String
 resizeFreeRuntimeMethods = Set.fromFoldable
   [ "STArrayInts", "STArrayInt32s", "STArrayFloats", "STArrayBools", "STArrayVals", "STArrayTyped"
@@ -117,46 +107,13 @@ loopIsResizeFree :: Set String -> Array GoExpr -> Boolean
 loopIsResizeFree rfFns = Array.all go
   where
   go = case _ of
-    GoBlock ss -> Array.all go ss
-    GoIfElse c y n -> go c && Array.all go y && Array.all go n
-    GoFor _ ss -> Array.all go ss
     GoForRange h ss -> not (rawHasRiskyCall h) && Array.all go ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
     GoCall (GoFuncBlock _ ss _) args -> Array.all go args && Array.all go ss
     GoCall (GoFuncLit _ ss ret _) args -> Array.all go args && Array.all go ss && go ret
     GoCall callee args -> isSafeCallee callee && Array.all go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoConstructor _ _ _ args -> Array.all go args
-    GoConstructorDict _ args -> Array.all go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.all go args
-    GoRecordDict _ ps -> Array.all (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o && Array.all (go <<< snd) ps
-    GoRecordUpdateDict o ps -> go o && Array.all (go <<< snd) ps
-    GoRecordUpdateStatic o _ u1 u2 -> go o && Array.all (go <<< snd) u1 && Array.all (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l && go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e && go i
-    GoIIFE _ b body -> go b && go body
-    GoBranch bs d -> Array.all (\(Tuple c v) -> go c && go v) bs && go d
-    -- Non-immediately-called closures inside slow fallback args (e.g. BoxRec/UnboxRec) are safe if body is resize-free
-    GoFuncBlock _ ss _ -> Array.all go ss
-    GoFuncLit _ ss ret _ -> Array.all go ss && go ret
     GoLetRec _ _ -> false
     GoRaw { text } -> not (rawHasRiskyCall text)
-    _ -> true
+    other -> allGoExprChildren go other
 
   isSafeCallee = case _ of
     GoVar v -> Set.member v resizeFreeBuiltins

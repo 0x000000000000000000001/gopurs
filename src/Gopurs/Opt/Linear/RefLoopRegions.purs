@@ -14,6 +14,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Int, Boolean), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendEffect(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level, Pair(..))
+import Gopurs.Opt.IrSyntax (integer, strip)
 
 data Kind = Increment NeutralExpr | LastWrite Level
 type Plan = { parameters :: Array Level, reference :: Level, seed :: Level, kind :: Kind, st :: Boolean }
@@ -281,12 +282,6 @@ replaceParameters parameters original@(NeutralExpr syntax) = case syntax of
     Nothing -> original
   _ -> NeutralExpr (map (replaceParameters parameters) syntax)
 
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ value -> strip value
-  TypeApp value _ -> strip value
-  _ -> syntax
-
 lambdas :: NeutralExpr -> Tuple (Array Level) NeutralExpr
 lambdas expression = case strip expression of
   Abs params body -> let Tuple rest result = lambdas body
@@ -319,9 +314,6 @@ literal :: Int -> NeutralExpr -> Boolean
 literal expected expression = case strip expression of
   Lit (LitInt value) -> value == expected
   _ -> false
-
-integer :: Int -> NeutralExpr
-integer value = NeutralExpr (Typed Int (NeutralExpr (Lit (LitInt value))))
 
 num :: BackendOperatorNum -> NeutralExpr -> NeutralExpr -> NeutralExpr
 num operator left right = NeutralExpr (Typed Int (NeutralExpr (PrimOp (Op2 (OpIntNum operator) left right))))

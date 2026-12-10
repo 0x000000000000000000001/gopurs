@@ -36,9 +36,10 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
-import Gopurs.Opt.Linear.LinearList.Analysis (abstractions, collectCandidate, collectFilters, collectListShapes, collectTopFolders, collectTopFreshProducers, collectTopRangeProducers, extendLocalFolders, extendLocalProducers, extendLocalRanges, isEmpty, isFreshListExpr, isHarmlessIntAdd, isSimpleInt, localGlobal, mentionsLevel, modulePrefix, spine, strip)
+import Gopurs.Opt.Linear.LinearList.Analysis (abstractions, collectCandidate, collectFilters, collectListShapes, collectTopFolders, collectTopFreshProducers, collectTopRangeProducers, extendLocalFolders, extendLocalProducers, extendLocalRanges, isEmpty, isFreshListExpr, isHarmlessIntAdd, isSimpleInt, localGlobal, mentionsLevel, modulePrefix, spine)
 import Gopurs.Opt.Linear.LinearList.Emit (emitFusedRangeFoldWorker, emitWorker)
 import Gopurs.Opt.Linear.LinearList.Types (FoldLoop, FreshProducer, FusedWorker, LinearCandidate, ListShape, LocalRef, RangeLoop, RewriteState, TopFolder, TopRangeProducer)
+import Gopurs.Opt.IrSyntax (strip)
 
 prepare
   :: CodegenMetadata

@@ -15,9 +15,10 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
+import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, mapGoExprChildren)
 import Gopurs.Opt.Linear.SlabLoops.Core (hasAnyLoop, optimizeFor, rewriteStmts)
 import Gopurs.Opt.Linear.SlabLoops.Hoist (RslabEntry, addForwardingWrappers, filterByMask, hoistRslabInDecl)
 import Gopurs.Opt.Linear.SlabLoops.Purity (GroupFn, collectNonEffectFreeCallArgs, computePureFns, exprMentionsIdent)
@@ -98,6 +99,7 @@ optimizeRecursive modNameStr workerName rslabName params resultType body
                 }
             in
               Just [ rslabDecl, wrapperDecl ]
+
 -- | Unified module-level slab optimization pass over Go declarations.
 -- | 1. Detects recursive strongly connected components (size 1..8) of module
 -- |    `GoFunctionDecl`s and lowers qualifying SCCs to shared stack-allocated
@@ -278,6 +280,7 @@ optimizeDecls modNameStr decls =
       forwarded.decls
     else
       map (hoistRslabInDecl hoistCtx) forwarded.decls
+
 optimizeRecursiveGroup
   :: String
   -> Array GroupFn
@@ -405,55 +408,22 @@ optimizeRecursiveGroup modNameStr fns = do
             { replacements: Map.fromFoldable (map emitPair slabbed.items)
             , entries: Map.fromFoldable (Array.mapMaybe emitEntry slabbed.items)
             }
+
 collectDirectSyncCalleeFns :: forall a. Map String a -> GoExpr -> Array String
 collectDirectSyncCalleeFns fnMap expr = Array.fromFoldable (go Set.empty expr)
   where
-  goMany acc xs = foldl go acc xs
-  goProps :: forall k. Set String -> Array (Tuple k GoExpr) -> Set String
-  goProps acc ps = foldl (\a (Tuple _ v) -> go a v) acc ps
   go acc = case _ of
     GoCall (GoRef (SymbolReference sym)) args ->
       let acc1 = if Map.member sym.name fnMap then Set.insert sym.name acc else acc
-      in goMany acc1 args
-    GoCall (GoFuncBlock [] body _) [] -> goMany acc body
-    GoCall (GoFuncLit [] body ret _) [] -> go (goMany acc body) ret
+      in foldl go acc1 args
+    GoCall (GoFuncBlock [] body _) [] -> foldl go acc body
+    GoCall (GoFuncLit [] body ret _) [] -> go (foldl go acc body) ret
     -- Skip escaping closures.
     GoFuncBlock _ _ _ -> acc
     GoFuncLit _ _ _ _ -> acc
     GoLetRec _ body -> go acc body
-    GoCall fn args -> goMany (go acc fn) args
-    GoTypeApply fn _ -> go acc fn
-    GoSelector e _ -> go acc e
-    GoBlock stmts -> goMany acc stmts
-    GoReturn e -> go acc e
-    GoAssign _ e -> go acc e
-    GoMutate _ e -> go acc e
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoFor _ inner -> goMany acc inner
-    GoForRange _ inner -> goMany acc inner
-    GoConstructor _ _ _ args -> goMany acc args
-    GoConstructorDict _ args -> goMany acc args
-    GoConstructorAccess e _ _ _ _ -> go acc e
-    GoBoxStructPointer _ e -> go acc e
-    GoBoxIntArray e -> go acc e
-    GoUnboxIntArray e -> go acc e
-    GoFreshFilterArray e -> go acc e
-    GoStructValue _ _ args -> goMany acc args
-    GoRecordDict _ props -> goProps acc props
-    GoRecordUpdateNative _ orig props -> goProps (go acc orig) props
-    GoRecordUpdateDict orig props -> goProps (go acc orig) props
-    GoRecordUpdateStatic orig _ u1 u2 -> goProps (goProps (go acc orig) u1) u2
-    GoRecordAccess e _ -> go acc e
-    GoStructAccess e _ -> go acc e
-    GoRecordFieldAccess e _ -> go acc e
-    GoRecordAccessStatic e _ _ -> go acc e
-    GoBinOp _ l r -> go (go acc l) r
-    GoPrefixOp _ e -> go acc e
-    GoTypeAssertion e _ -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoIIFE _ b body -> go (go acc b) body
-    GoBranch bs d -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) d
-    _ -> acc
+    other -> foldGoExprChildren go acc other
+
 exprHasSlabAlloc :: GoExpr -> Boolean
 exprHasSlabAlloc = go
   where
@@ -466,83 +436,16 @@ exprHasSlabAlloc = go
     GoFuncBlock _ _ _ -> false
     GoFuncLit _ _ _ _ -> false
     GoLetRec _ body -> go body
-    GoCall fn args -> go fn || Array.any go args
-    GoTypeApply fn _ -> go fn
-    GoSelector e _ -> go e
-    GoBlock stmts -> Array.any go stmts
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ inner -> Array.any go inner
-    GoForRange _ inner -> Array.any go inner
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateNative _ orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateDict orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateStatic orig _ u1 u2 -> go orig || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoIIFE _ b body -> go b || go body
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    other -> anyGoExprChild go other
+
 collectReferencedFns :: forall a. Map String a -> GoExpr -> Array String
 collectReferencedFns fnMap expr = Array.fromFoldable (go Set.empty expr)
   where
-  goMany acc xs = foldl go acc xs
-  goProps :: forall k. Set String -> Array (Tuple k GoExpr) -> Set String
-  goProps acc ps = foldl (\a (Tuple _ v) -> go a v) acc ps
   go acc = case _ of
     GoRef (SymbolReference sym) ->
       if Map.member sym.name fnMap then Set.insert sym.name acc else acc
-    GoCall fn args -> goMany (go acc fn) args
-    GoTypeApply fn _ -> go acc fn
-    GoSelector e _ -> go acc e
-    GoBlock stmts -> goMany acc stmts
-    GoReturn e -> go acc e
-    GoAssign _ e -> go acc e
-    GoMutate _ e -> go acc e
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoFor _ inner -> goMany acc inner
-    GoForRange _ inner -> goMany acc inner
-    GoFuncBlock _ body _ -> goMany acc body
-    GoFuncLit _ body ret _ -> go (goMany acc body) ret
-    GoConstructor _ _ _ args -> goMany acc args
-    GoConstructorDict _ args -> goMany acc args
-    GoConstructorAccess e _ _ _ _ -> go acc e
-    GoBoxStructPointer _ e -> go acc e
-    GoBoxIntArray e -> go acc e
-    GoUnboxIntArray e -> go acc e
-    GoFreshFilterArray e -> go acc e
-    GoStructValue _ _ args -> goMany acc args
-    GoRecordDict _ props -> goProps acc props
-    GoRecordUpdateNative _ orig props -> goProps (go acc orig) props
-    GoRecordUpdateDict orig props -> goProps (go acc orig) props
-    GoRecordUpdateStatic orig _ u1 u2 -> goProps (goProps (go acc orig) u1) u2
-    GoRecordAccess e _ -> go acc e
-    GoStructAccess e _ -> go acc e
-    GoRecordFieldAccess e _ -> go acc e
-    GoRecordAccessStatic e _ _ -> go acc e
-    GoBinOp _ l r -> go (go acc l) r
-    GoPrefixOp _ e -> go acc e
-    GoTypeAssertion e _ -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoIIFE _ b body -> go (go acc b) body
-    GoLetRec binds body -> go (goProps acc binds) body
-    GoBranch bs d -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) d
-    _ -> acc
+    other -> foldGoExprChildren go acc other
+
 computeSCCs :: Array String -> Map String (Array String) -> Map String (Array String) -> Array (Array String)
 computeSCCs nodes adj revAdj =
   let
@@ -570,6 +473,7 @@ computeSCCs nodes adj revAdj =
       (Array.reverse pass1.order)
   in
     pass2.sccs
+
 optimizeLoopsInExpr :: GoExpr -> GoExpr
 optimizeLoopsInExpr = case _ of
   GoFor label stmts ->
@@ -587,85 +491,20 @@ optimizeLoopsInExpr = case _ of
           other -> [ other ]
         other -> [ optimizeLoopsInExpr other ]
     in GoBlock (Array.concatMap step stmts)
-  GoIfElse c y n -> GoIfElse (optimizeLoopsInExpr c) (map optimizeLoopsInExpr y) (map optimizeLoopsInExpr n)
-  GoForRange h inner -> GoForRange h (map optimizeLoopsInExpr inner)
-  GoReturn e -> GoReturn (optimizeLoopsInExpr e)
-  GoAssign k e -> GoAssign k (optimizeLoopsInExpr e)
-  GoMutate k e -> GoMutate k (optimizeLoopsInExpr e)
-  GoCall fn args -> GoCall (optimizeLoopsInExpr fn) (map optimizeLoopsInExpr args)
-  GoTypeApply fn tys -> GoTypeApply (optimizeLoopsInExpr fn) tys
-  GoSelector e f -> GoSelector (optimizeLoopsInExpr e) f
-  GoFuncBlock ps body rt -> GoFuncBlock ps (map optimizeLoopsInExpr body) rt
-  GoFuncLit ps body ret rt -> GoFuncLit ps (map optimizeLoopsInExpr body) (optimizeLoopsInExpr ret) rt
-  GoConstructor tag sym tys args -> GoConstructor tag sym tys (map optimizeLoopsInExpr args)
-  GoConstructorDict tag args -> GoConstructorDict tag (map optimizeLoopsInExpr args)
-  GoConstructorAccess e sym tys i b -> GoConstructorAccess (optimizeLoopsInExpr e) sym tys i b
-  GoBoxStructPointer h e -> GoBoxStructPointer h (optimizeLoopsInExpr e)
-  GoBoxIntArray e -> GoBoxIntArray (optimizeLoopsInExpr e)
-  GoUnboxIntArray e -> GoUnboxIntArray (optimizeLoopsInExpr e)
-  GoFreshFilterArray e -> GoFreshFilterArray (optimizeLoopsInExpr e)
-  GoStructValue n tys args -> GoStructValue n tys (map optimizeLoopsInExpr args)
-  GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) props)
-  GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (optimizeLoopsInExpr orig) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) props)
-  GoRecordUpdateDict orig props -> GoRecordUpdateDict (optimizeLoopsInExpr orig) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) props)
-  GoRecordUpdateStatic orig sz u1 u2 -> GoRecordUpdateStatic (optimizeLoopsInExpr orig) sz (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) u1) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) u2)
-  GoRecordAccess e f -> GoRecordAccess (optimizeLoopsInExpr e) f
-  GoStructAccess e f -> GoStructAccess (optimizeLoopsInExpr e) f
-  GoRecordFieldAccess e f -> GoRecordFieldAccess (optimizeLoopsInExpr e) f
-  GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (optimizeLoopsInExpr e) sz idx
-  GoBinOp op l r -> GoBinOp op (optimizeLoopsInExpr l) (optimizeLoopsInExpr r)
-  GoPrefixOp op e -> GoPrefixOp op (optimizeLoopsInExpr e)
-  GoTypeAssertion e ty -> GoTypeAssertion (optimizeLoopsInExpr e) ty
-  GoIndex e i -> GoIndex (optimizeLoopsInExpr e) (optimizeLoopsInExpr i)
-  GoIIFE k b body -> GoIIFE k (optimizeLoopsInExpr b) (optimizeLoopsInExpr body)
-  GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (optimizeLoopsInExpr v)) binds) (optimizeLoopsInExpr body)
-  GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (optimizeLoopsInExpr c) (optimizeLoopsInExpr v)) bs) (optimizeLoopsInExpr d)
-  other -> other
+  other -> mapGoExprChildren optimizeLoopsInExpr other
+
 -- Walk already-slabbed statements to optimize any GoFor loops hidden inside
 -- escaping closures (non-empty param GoFuncBlock / GoFuncLit).
 optimizeLoopsInEscapingClosures :: GoExpr -> GoExpr
 optimizeLoopsInEscapingClosures = case _ of
   GoFuncBlock ps body rt | not (Array.null ps) -> GoFuncBlock ps (map optimizeLoopsInExpr body) rt
   GoFuncLit ps body ret rt | not (Array.null ps) -> GoFuncLit ps (map optimizeLoopsInExpr body) (optimizeLoopsInExpr ret) rt
-  GoFuncBlock ps body rt -> GoFuncBlock ps (map optimizeLoopsInEscapingClosures body) rt
-  GoFuncLit ps body ret rt -> GoFuncLit ps (map optimizeLoopsInEscapingClosures body) (optimizeLoopsInEscapingClosures ret) rt
-  GoBlock stmts -> GoBlock (map optimizeLoopsInEscapingClosures stmts)
-  GoFor label stmts -> GoFor label (map optimizeLoopsInEscapingClosures stmts)
-  GoForRange h inner -> GoForRange h (map optimizeLoopsInEscapingClosures inner)
-  GoIfElse c y n -> GoIfElse (optimizeLoopsInEscapingClosures c) (map optimizeLoopsInEscapingClosures y) (map optimizeLoopsInEscapingClosures n)
-  GoReturn e -> GoReturn (optimizeLoopsInEscapingClosures e)
-  GoAssign k e -> GoAssign k (optimizeLoopsInEscapingClosures e)
-  GoMutate k e -> GoMutate k (optimizeLoopsInEscapingClosures e)
-  GoCall fn args -> GoCall (optimizeLoopsInEscapingClosures fn) (map optimizeLoopsInEscapingClosures args)
-  GoTypeApply fn tys -> GoTypeApply (optimizeLoopsInEscapingClosures fn) tys
-  GoSelector e f -> GoSelector (optimizeLoopsInEscapingClosures e) f
-  GoConstructor tag sym tys args -> GoConstructor tag sym tys (map optimizeLoopsInEscapingClosures args)
-  GoConstructorDict tag args -> GoConstructorDict tag (map optimizeLoopsInEscapingClosures args)
-  GoConstructorAccess e sym tys i b -> GoConstructorAccess (optimizeLoopsInEscapingClosures e) sym tys i b
-  GoBoxStructPointer h e -> GoBoxStructPointer h (optimizeLoopsInEscapingClosures e)
-  GoBoxIntArray e -> GoBoxIntArray (optimizeLoopsInEscapingClosures e)
-  GoUnboxIntArray e -> GoUnboxIntArray (optimizeLoopsInEscapingClosures e)
-  GoFreshFilterArray e -> GoFreshFilterArray (optimizeLoopsInEscapingClosures e)
-  GoStructValue n tys args -> GoStructValue n tys (map optimizeLoopsInEscapingClosures args)
-  GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) props)
-  GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (optimizeLoopsInEscapingClosures orig) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) props)
-  GoRecordUpdateDict orig props -> GoRecordUpdateDict (optimizeLoopsInEscapingClosures orig) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) props)
-  GoRecordUpdateStatic orig sz u1 u2 -> GoRecordUpdateStatic (optimizeLoopsInEscapingClosures orig) sz (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) u1) (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) u2)
-  GoRecordAccess e f -> GoRecordAccess (optimizeLoopsInEscapingClosures e) f
-  GoStructAccess e f -> GoStructAccess (optimizeLoopsInEscapingClosures e) f
-  GoRecordFieldAccess e f -> GoRecordFieldAccess (optimizeLoopsInEscapingClosures e) f
-  GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (optimizeLoopsInEscapingClosures e) sz idx
-  GoBinOp op l r -> GoBinOp op (optimizeLoopsInEscapingClosures l) (optimizeLoopsInEscapingClosures r)
-  GoPrefixOp op e -> GoPrefixOp op (optimizeLoopsInEscapingClosures e)
-  GoTypeAssertion e ty -> GoTypeAssertion (optimizeLoopsInEscapingClosures e) ty
-  GoIndex e i -> GoIndex (optimizeLoopsInEscapingClosures e) (optimizeLoopsInEscapingClosures i)
-  GoIIFE k b body -> GoIIFE k (optimizeLoopsInEscapingClosures b) (optimizeLoopsInEscapingClosures body)
-  GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (optimizeLoopsInEscapingClosures v)) binds) (optimizeLoopsInEscapingClosures body)
-  GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (optimizeLoopsInEscapingClosures c) (optimizeLoopsInEscapingClosures v)) bs) (optimizeLoopsInEscapingClosures d)
-  other -> other
+  other -> mapGoExprChildren optimizeLoopsInEscapingClosures other
+
 rewriteDirectSelfCalls :: String -> Int -> GoSymbol -> GoExpr -> Maybe { expr :: GoExpr, count :: Int }
 rewriteDirectSelfCalls workerName arity rslabSym =
   rewriteDirectGroupCalls (Map.singleton workerName { arity, rslabSym, liveMask: Array.replicate arity true })
+
 rewriteDirectGroupCalls :: Map String { arity :: Int, rslabSym :: GoSymbol, liveMask :: Array Boolean } -> GoExpr -> Maybe { expr :: GoExpr, count :: Int }
 rewriteDirectGroupCalls groupMap = go false
   where

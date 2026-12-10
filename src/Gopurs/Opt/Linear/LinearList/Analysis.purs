@@ -17,7 +17,6 @@ module Gopurs.Opt.Linear.LinearList.Analysis
   , mentionsLevel
   , modulePrefix
   , spine
-  , strip
   ) where
 
 import Prelude
@@ -43,25 +42,11 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
-import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.Linear.LinearList.Types (FoldLoop, FreshProducer, LinearCandidate, ListShape, LocalRef, RangeLoop, TailStep(..), TopFolder, TopRangeProducer)
+import Gopurs.Opt.IrSyntax (annotation, arrow, strip)
 
 modulePrefix :: ModuleName -> String
 modulePrefix = String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  Syn.TypeApp inner _ -> strip inner
-  _ -> syn
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syn) = case syn of
-  Typed ty _ -> Just ty
-  Syn.TypeApp inner _ -> annotation inner
-  _ -> Nothing
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (ForAll _ ty) = arrow ty
-arrow (Func args result) = let next = arrow result in { args: args <> next.args, result: next.result }
-arrow ty = { args: [], result: ty }
 abstractions :: NeutralExpr -> { args :: Array LocalRef, body :: NeutralExpr }
 abstractions expr = case strip expr of
   Abs args body -> let next = abstractions body in { args: NEA.toArray args <> next.args, body: next.body }

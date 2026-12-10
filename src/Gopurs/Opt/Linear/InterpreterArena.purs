@@ -20,6 +20,7 @@ import Gopurs.Ast.GoCode (GoCode)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Linear.InterpreterArena.StepFold as StepFold
+import Gopurs.Ast.Walk (containsIdent, isSimpleIdent)
 
 -- | General open-world interpreter arena & direct closure dispatch pass.
 -- |
@@ -82,40 +83,6 @@ type AllocState =
 --------------------------------------------------------------------------------
 -- AST & identifier helpers
 --------------------------------------------------------------------------------
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let n = CU.length s
-  in n > 0 && go 0
-  where
-  isCh i c =
-    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')
-  go i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | isCh i c -> go (i + 1)
-        _ -> false
-
-containsIdent :: String -> String -> Boolean
-containsIdent needle haystack =
-  let
-    nLen = CU.length needle
-    hLen = CU.length haystack
-    isIdCh c =
-      (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-    go pos
-      | pos + nLen > hLen = false
-      | CU.take nLen (CU.drop pos haystack) == needle =
-          let
-            beforeOk = pos == 0 || case CU.charAt (pos - 1) haystack of
-              Just c -> not (isIdCh c)
-              Nothing -> true
-            afterOk = case CU.charAt (pos + nLen) haystack of
-              Just c -> not (isIdCh c)
-              Nothing -> true
-          in if beforeOk && afterOk then true else go (pos + 1)
-      | otherwise = go (pos + 1)
-  in if nLen == 0 then false else go 0
 
 hasGenericParam :: GoType -> Boolean
 hasGenericParam = case _ of

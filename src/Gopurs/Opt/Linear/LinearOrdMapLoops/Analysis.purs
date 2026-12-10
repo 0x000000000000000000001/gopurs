@@ -2,7 +2,6 @@ module Gopurs.Opt.Linear.LinearOrdMapLoops.Analysis
   ( Carriers
   , MutOp(..)
   , allTrackedOf
-  , containsIdent
   , discoverFixpoint
   , hasMutOp
   , isLinExpr
@@ -22,50 +21,23 @@ import Data.Maybe (Maybe(..))
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
-import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, mapGoExprChildren, normField, takeBracedGroup)
 
 data LinAtom
   = LinVar String
   | LinField String String
 derive instance eqLinAtom :: Eq LinAtom
 derive instance ordLinAtom :: Ord LinAtom
+
 type Carriers =
   { vars :: Set String
   , fields :: Set (Tuple String String)
   }
-containsIdent :: String -> String -> Boolean
-containsIdent needle haystack =
-  let
-    nLen = CU.length needle
-    hLen = CU.length haystack
-    isIdentChar c =
-      (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-    isBoundary idx =
-      let
-        beforeOk = case CU.charAt (idx - 1) haystack of
-          Just c -> not (isIdentChar c)
-          Nothing -> true
-        afterOk = case CU.charAt (idx + nLen) haystack of
-          Just c -> not (isIdentChar c)
-          Nothing -> true
-      in beforeOk && afterOk
-    go offset =
-      if offset + nLen > hLen then false
-      else case String.indexOf (Pattern needle) (CU.drop offset haystack) of
-        Nothing -> false
-        Just rel ->
-          let pos = offset + rel
-          in if isBoundary pos then true else go (pos + 1)
-  in
-    nLen > 0 && go 0
-normField :: String -> String
-normField f =
-  if String.indexOf (Pattern "P_") f == Just 0 then f
-  else recordFieldName f
+
 discoverFixpoint :: Carriers -> Array GoExpr -> Carriers
 discoverFixpoint = go 0
   where
@@ -75,8 +47,10 @@ discoverFixpoint = go 0
       let next = discoverStmts cur stmts
       in if next.vars == cur.vars && next.fields == cur.fields then cur
          else go (iter + 1) next stmts
+
 discoverStmts :: Carriers -> Array GoExpr -> Carriers
 discoverStmts c stmts = foldl discoverStmt c stmts
+
 discoverStmt :: Carriers -> GoExpr -> Carriers
 discoverStmt c = case _ of
   GoAssign dst rhs -> propagateAssign c dst rhs
@@ -86,6 +60,7 @@ discoverStmt c = case _ of
   GoForRange _ inner -> discoverStmts c inner
   GoFor _ inner -> discoverStmts c inner
   _ -> c
+
 propagateAssign :: Carriers -> String -> GoExpr -> Carriers
 propagateAssign c dst rhs =
   let
@@ -128,6 +103,7 @@ propagateAssign c dst rhs =
     _ -> c0
   where
   fst (Tuple a _) = a
+
 propagateIifeReturns :: Carriers -> String -> Array GoExpr -> Carriers
 propagateIifeReturns c0 dst rets =
   case Array.head rets of
@@ -151,6 +127,7 @@ propagateIifeReturns c0 dst rets =
           Just fs ->
             c0 { fields = Set.union c0.fields (Set.fromFoldable (map (Tuple dst) (Array.fromFoldable fs))) }
           Nothing -> c0
+
 collectTopReturns :: Array GoExpr -> Array GoExpr
 collectTopReturns = Array.concatMap go
   where
@@ -160,6 +137,7 @@ collectTopReturns = Array.concatMap go
     GoIfElse _ yes no -> collectTopReturns yes <> collectTopReturns no
     GoForRange _ inner -> collectTopReturns inner
     _ -> []
+
 linAtomOf :: Carriers -> GoExpr -> Maybe LinAtom
 linAtomOf c = case _ of
   GoVar v | Set.member v c.vars -> Just (LinVar v)
@@ -173,18 +151,22 @@ linAtomOf c = case _ of
     let nf = normField f
     in if Set.member (Tuple v nf) c.fields then Just (LinField v nf) else Nothing
   _ -> Nothing
+
 isLinExpr :: Carriers -> GoExpr -> Boolean
 isLinExpr c e = case linAtomOf c e of
   Just _ -> true
   Nothing -> false
+
 isRtCall :: String -> GoExpr -> Maybe (Array GoExpr)
 isRtCall name = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") fn) args | fn == name -> Just args
   _ -> Nothing
+
 data MutOp
   = MutInsert GoExpr GoExpr GoExpr
   | MutDelete GoExpr GoExpr
   | MutAlter GoExpr GoExpr GoExpr
+
 matchMutOp :: Carriers -> GoExpr -> Maybe MutOp
 matchMutOp c e = case isRtCall "OrdMapInsertInt" e of
   Just [ k, v, m ] | isLinExpr c m -> Just (MutInsert k v m)
@@ -193,10 +175,12 @@ matchMutOp c e = case isRtCall "OrdMapInsertInt" e of
     _ -> case isRtCall "OrdMapAlterInt" e of
       Just [ k, m, f ] | isLinExpr c m -> Just (MutAlter k m f)
       _ -> Nothing
+
 isMutOpExpr :: Carriers -> GoExpr -> Boolean
 isMutOpExpr c e = case matchMutOp c e of
   Just _ -> true
   Nothing -> false
+
 matchReadOp :: Carriers -> GoExpr -> Maybe { args :: Array GoExpr, mapArg :: GoExpr }
 matchReadOp c e = case isRtCall "OrdMapMemberInt" e of
   Just [ k, m ] | isLinExpr c m -> Just { args: [ k ], mapArg: m }
@@ -205,6 +189,7 @@ matchReadOp c e = case isRtCall "OrdMapMemberInt" e of
     _ -> case isRtCall "OrdMapIsEmpty" e of
       Just [ m ] | isLinExpr c m -> Just { args: [], mapArg: m }
       _ -> matchLookupIife c e
+
 matchLookupIife :: Carriers -> GoExpr -> Maybe { args :: Array GoExpr, mapArg :: GoExpr }
 matchLookupIife c = case _ of
   GoCall (GoFuncBlock [ Tuple "_k" TypeInt64, Tuple "_m" TypeValue ] [ GoRaw rawStmt, GoReturn (GoStructValue "Data.Maybe.Maybe" _ _) ] _) [ k, m ]
@@ -216,6 +201,7 @@ matchLookupIife c = case _ of
       && isLinExpr c m ->
         Just { args: [ k ], mapArg: m }
   _ -> Nothing
+
 hasMutOp :: Carriers -> Array GoExpr -> Boolean
 hasMutOp c = Array.any go
   where
@@ -232,6 +218,7 @@ hasMutOp c = Array.any go
     GoRecordDict _ props -> Array.any (\(Tuple _ v) -> go v) props
     GoRecordUpdateNative _ orig props -> go orig || Array.any (\(Tuple _ v) -> go v) props
     _ -> false
+
 type FlowState =
   { live :: Set LinAtom
   , mutated :: Boolean
@@ -239,12 +226,16 @@ type FlowState =
   , retAtoms :: Array (Maybe LinAtom)
   , retStructVars :: Array String
   }
+
 structVarsOf :: Carriers -> Set String
 structVarsOf c = Set.fromFoldable (map (\(Tuple v _) -> v) (Array.fromFoldable c.fields))
+
 allTrackedOf :: Carriers -> Set String
 allTrackedOf c = Set.union c.vars (structVarsOf c)
+
 fieldsOfVar :: Carriers -> String -> Array String
 fieldsOfVar c v = Array.mapMaybe (\(Tuple x f) -> if x == v then Just f else Nothing) (Array.fromFoldable c.fields)
+
 verifyLoop :: String -> String -> String -> Carriers -> Array GoExpr -> Boolean
 verifyLoop label paramName loopVar c stmts =
   let
@@ -258,6 +249,7 @@ verifyLoop label paramName loopVar c stmts =
   in case verifyStmtSeq label paramName loopVar c true initState stmts of
     Just final -> final.mutated
     Nothing -> false
+
 verifyStmtSeq :: String -> String -> String -> Carriers -> Boolean -> FlowState -> Array GoExpr -> Maybe FlowState
 verifyStmtSeq label paramName loopVar c isOuter = go 0
   where
@@ -276,24 +268,13 @@ verifyStmtSeq label paramName loopVar c isOuter = go 0
             Nothing ->
               verifyStmt label paramName loopVar c isOuter st stmt >>= \st' ->
                 go (idx + 1) st' arr
+
 type BranchArm =
   { condStmts :: Array GoExpr
   , mbCond :: Maybe GoExpr
   , body :: Array GoExpr
   }
-takeBracedGroup :: Int -> Array GoExpr -> Maybe { inner :: Array GoExpr, nextIdx :: Int }
-takeBracedGroup startIdx arr = case Array.index arr startIdx of
-  Just (GoRaw r) | r.text == "{" -> go (startIdx + 1) 1 []
-  _ -> Nothing
-  where
-  go i depth acc = case Array.index arr i of
-    Nothing -> Nothing
-    Just (GoRaw r)
-      | r.text == "{" -> go (i + 1) (depth + 1) (Array.snoc acc (GoRaw r))
-      | r.text == "}" ->
-          if depth == 1 then Just { inner: acc, nextIdx: i + 1 }
-          else go (i + 1) (depth - 1) (Array.snoc acc (GoRaw r))
-    Just stmt -> go (i + 1) depth (Array.snoc acc stmt)
+
 matchGuardedInner :: Array GoExpr -> Maybe { condStmts :: Array GoExpr, cond :: GoExpr, body :: Array GoExpr, endLabel :: String }
 matchGuardedInner inner = case Array.uncons (Array.reverse inner) of
   Just { head: GoIfElse cond thenStmts [], tail: prefixRev } ->
@@ -304,6 +285,7 @@ matchGuardedInner inner = case Array.uncons (Array.reverse inner) of
             in Just { condStmts: Array.reverse prefixRev, cond, body: Array.reverse bodyRev, endLabel: lbl }
       _ -> Nothing
   _ -> Nothing
+
 extractBranchGroup :: Int -> Array GoExpr -> Maybe { arms :: Array BranchArm, nextIdx :: Int }
 extractBranchGroup startIdx arr = do
   firstGroup <- takeBracedGroup startIdx arr
@@ -330,6 +312,7 @@ extractBranchGroup startIdx arr = do
           Nothing -> Nothing
       Nothing -> Nothing
   collect firstGroup.nextIdx [ { condStmts: firstArm.condStmts, mbCond: Just firstArm.cond, body: firstArm.body } ]
+
 verifyBranchArms
   :: String
   -> String
@@ -375,6 +358,7 @@ verifyBranchArms label paramName loopVar c isOuter st0 arms =
       , retAtoms: res.retAtoms
       , retStructVars: res.retStructVars
       }
+
 verifyStmt :: String -> String -> String -> Carriers -> Boolean -> FlowState -> GoExpr -> Maybe FlowState
 verifyStmt label paramName loopVar c isOuter st stmt
   | st.terminated = Just st
@@ -468,6 +452,7 @@ verifyStmt label paramName loopVar c isOuter st stmt
           else Nothing
       _ ->
         if verifyPureReadExpr c st.live stmt then Just st else Nothing
+
 verifyAssignLike :: String -> String -> String -> Carriers -> FlowState -> String -> GoExpr -> Maybe FlowState
 verifyAssignLike label paramName loopVar c st dst rhs =
   case matchMutOp c rhs of
@@ -514,6 +499,7 @@ verifyAssignLike label paramName loopVar c st dst rhs =
           else Nothing
   where
   fst (Tuple a _) = a
+
 verifyLocalIife :: String -> String -> String -> Carriers -> FlowState -> String -> Array GoExpr -> Maybe FlowState
 verifyLocalIife label paramName loopVar c st dst inner = do
   innerOut <- verifyStmtSeq label paramName loopVar c false (st { mutated = false, terminated = false, retAtoms = [], retStructVars = [] }) inner
@@ -541,6 +527,7 @@ verifyLocalIife label paramName loopVar c st dst inner = do
         if innerOut.mutated then Nothing else Just st
       else Nothing
   else Nothing
+
 verifyRecordBuild :: Carriers -> FlowState -> String -> Array (Tuple String GoExpr) -> Maybe FlowState
 verifyRecordBuild c st dst props =
   let
@@ -570,6 +557,7 @@ verifyRecordBuild c st dst props =
       addedSet = Set.fromFoldable res.added
       live' = if res.mut then addedSet else Set.union st.live addedSet
     Just (st { live = live', mutated = st.mutated || res.mut })
+
 verifyMutArgs :: Carriers -> Set LinAtom -> MutOp -> Maybe Unit
 verifyMutArgs c live = case _ of
   MutInsert k v m -> checkMap m *> checkPure k *> checkPure v
@@ -580,6 +568,7 @@ verifyMutArgs c live = case _ of
     Just atom | Set.member atom live -> Just unit
     _ -> Nothing
   checkPure e = if verifyNoLinUse c live e then Just unit else Nothing
+
 -- Verifies an expression that does NOT mutate the linear token and does NOT escape any tracked variable.
 verifyPureReadExpr :: Carriers -> Set LinAtom -> GoExpr -> Boolean
 verifyPureReadExpr c live e = case matchReadOp c e of
@@ -589,6 +578,7 @@ verifyPureReadExpr c live e = case matchReadOp c e of
       Nothing -> false)
       && Array.all (verifyPureReadExpr c live) args
   Nothing -> verifyNoLinUse c live e
+
 -- Verifies an expression does not directly consume a linear value (only unrelated struct fields or nested read ops).
 verifyNoLinUse :: Carriers -> Set LinAtom -> GoExpr -> Boolean
 verifyNoLinUse c live = go
@@ -611,36 +601,6 @@ verifyNoLinUse c live = go
       GoSelector (GoVar v) f ->
         let nf = normField f
         in not (Set.member v c.vars) && not (Set.member (Tuple v nf) c.fields)
-      GoRef _ -> true
-      GoString _ -> true
-      GoInt _ -> true
-      GoCall fn args -> go fn && Array.all go args
-      GoTypeApply fn _ -> go fn
-      GoSelector obj _ -> go obj
-      GoRecordFieldAccess obj _ -> go obj
-      GoStructAccess obj _ -> go obj
-      GoRecordAccess obj _ -> go obj
-      GoRecordAccessStatic obj _ _ -> go obj
-      GoConstructor _ _ _ args -> Array.all go args
-      GoConstructorDict _ args -> Array.all go args
-      GoConstructorAccess obj _ _ _ _ -> go obj
-      GoBinOp _ l r -> go l && go r
-      GoPrefixOp _ x -> go x
-      GoTypeAssertion x _ -> go x
-      GoIndex a i -> go a && go i
-      GoBoxStructPointer _ x -> go x
-      GoBoxIntArray x -> go x
-      GoUnboxIntArray x -> go x
-      GoFreshFilterArray x -> go x
-      GoStructValue _ _ args -> Array.all go args
-      GoRecordDict _ props -> Array.all (\(Tuple _ v) -> go v) props
-      GoRecordUpdateDict obj props -> go obj && Array.all (\(Tuple _ v) -> go v) props
-      GoRecordUpdateStatic obj _ u1 u2 -> go obj && Array.all (\(Tuple _ v) -> go v) u1 && Array.all (\(Tuple _ v) -> go v) u2
-      GoRecordUpdateNative _ orig props ->
-        (case orig of
-          GoVar v -> not (Set.member v tracked)
-          _ -> go orig)
-          && Array.all (\(Tuple _ v) -> go v) props
       GoFuncBlock [] inner _ -> Array.all goStmt inner
       GoFuncBlock _ _ _ -> not (mentionsTracked tracked e)
       GoFuncLit [] inner ret _ -> Array.all goStmt inner && go ret
@@ -649,7 +609,16 @@ verifyNoLinUse c live = go
         String.indexOf (Pattern "//") (String.trim code.text) == Just 0
           || not (Array.any (\v -> containsIdent v code.text) (Array.fromFoldable tracked))
       GoBlock inner -> Array.all goStmt inner
-      _ -> not (mentionsTracked tracked e)
+      GoReturn _ -> not (mentionsTracked tracked e)
+      GoAssign _ _ -> not (mentionsTracked tracked e)
+      GoMutate _ _ -> not (mentionsTracked tracked e)
+      GoIIFE _ _ _ -> not (mentionsTracked tracked e)
+      GoLetRec _ _ -> not (mentionsTracked tracked e)
+      GoBranch _ _ -> not (mentionsTracked tracked e)
+      GoFor _ _ -> not (mentionsTracked tracked e)
+      GoForRange _ _ -> not (mentionsTracked tracked e)
+      GoIfElse _ _ _ -> not (mentionsTracked tracked e)
+      other -> allGoExprChildren go other
   goStmt = case _ of
     GoAssign _ rhs -> go rhs
     GoMutate _ rhs -> go rhs
@@ -657,51 +626,21 @@ verifyNoLinUse c live = go
     GoIfElse cond y n -> go cond && Array.all goStmt y && Array.all goStmt n
     GoBlock inner -> Array.all goStmt inner
     other -> go other
+
 mentionsTracked :: Set String -> GoExpr -> Boolean
 mentionsTracked tracked = go
   where
-  many xs = Array.any go xs
+  trackedArr = Array.fromFoldable tracked
   go = case _ of
     GoVar v -> Set.member v tracked
-    GoCall fn args -> go fn || many args
-    GoTypeApply fn _ -> go fn
-    GoSelector obj _ -> go obj
-    GoBlock stmts -> many stmts
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoRecordDict _ props -> Array.any (\(Tuple _ v) -> go v) props
-    GoRecordUpdateDict obj props -> go obj || Array.any (\(Tuple _ v) -> go v) props
-    GoRecordUpdateStatic obj _ u1 u2 -> go obj || Array.any (\(Tuple _ v) -> go v) u1 || Array.any (\(Tuple _ v) -> go v) u2
-    GoRecordUpdateNative _ obj props -> go obj || Array.any (\(Tuple _ v) -> go v) props
-    GoIIFE _ val b -> go val || go b
-    GoLetRec binds b -> Array.any (\(Tuple _ v) -> go v) binds || go b
-    GoRecordAccess obj _ -> go obj
-    GoStructAccess obj _ -> go obj
-    GoRecordFieldAccess obj _ -> go obj
-    GoRecordAccessStatic obj _ _ -> go obj
-    GoConstructor _ _ _ args -> many args
-    GoConstructorDict _ args -> many args
-    GoConstructorAccess obj _ _ _ _ -> go obj
-    GoBranch bs def -> Array.any (\(Tuple a b) -> go a || go b) bs || go def
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ x -> go x
-    GoTypeAssertion x _ -> go x
-    GoIndex a i -> go a || go i
-    GoBoxStructPointer _ x -> go x
-    GoBoxIntArray x -> go x
-    GoUnboxIntArray x -> go x
-    GoFreshFilterArray x -> go x
-    GoRaw code -> Array.any (\v -> containsIdent v code.text) (Array.fromFoldable tracked)
-    GoFor _ inner -> many inner
-    GoForRange r inner -> Array.any (\v -> containsIdent v r) (Array.fromFoldable tracked) || many inner
-    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) (Array.fromFoldable tracked) || go rhs
-    GoIfElse c y n -> go c || many y || many n
-    GoFuncBlock _ inner _ -> many inner
-    GoFuncLit _ inner e _ -> many inner || go e
-    GoStructValue _ _ args -> many args
-    _ -> false
+    GoRaw code -> Array.any (\v -> containsIdent v code.text) trackedArr
+    GoForRange r inner -> Array.any (\v -> containsIdent v r) trackedArr || Array.any go inner
+    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) trackedArr || go rhs
+    other -> anyGoExprChild go other
+
 rewriteStmts :: String -> Carriers -> Boolean -> Array GoExpr -> Array GoExpr
 rewriteStmts txVar c isOuter stmts = map (rewriteStmt txVar c isOuter) stmts
+
 rewriteStmt :: String -> Carriers -> Boolean -> GoExpr -> GoExpr
 rewriteStmt txVar c isOuter = case _ of
   GoReturn e | isOuter && isLinExpr c e ->
@@ -714,6 +653,7 @@ rewriteStmt txVar c isOuter = case _ of
   GoForRange r inner -> GoForRange r (rewriteStmts txVar c false inner)
   GoFor l inner -> GoFor l (rewriteStmts txVar c false inner)
   other -> rewriteExpr txVar c other
+
 isUnitValExpr :: GoExpr -> Boolean
 isUnitValExpr = case _ of
   GoCall (GoRef (SymbolReference sym)) [] -> sym.name == "Get_Data_Unit_unit"
@@ -721,6 +661,7 @@ isUnitValExpr = case _ of
   GoCall (GoVar name) [] -> name == "Get_Data_Unit_unit"
   GoCall (GoSelector _ name) [] -> name == "Get_Data_Unit_unit"
   _ -> false
+
 rewriteExpr :: String -> Carriers -> GoExpr -> GoExpr
 rewriteExpr txVar c = go
   where
@@ -767,33 +708,18 @@ rewriteExpr txVar c = go
                 , GoReturn (GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ] [ GoVar "_v", GoVar "_ok" ])
                 ] (TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ])) [ go k ]
             _ -> case e of
-              GoCall fn args -> GoCall (go fn) (map go args)
-              GoTypeApply fn tys -> GoTypeApply (go fn) tys
-              GoSelector obj f -> GoSelector (go obj) f
               GoBlock inner -> GoBlock (rewriteStmts txVar c false inner)
-              GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple l v) -> Tuple l (go v)) props)
-              GoRecordUpdateDict obj props -> GoRecordUpdateDict (go obj) (map (\(Tuple l v) -> Tuple l (go v)) props)
-              GoRecordUpdateStatic obj sz u1 u2 ->
-                GoRecordUpdateStatic (go obj) sz
-                  (map (\(Tuple i v) -> Tuple i (go v)) u1)
-                  (map (\(Tuple l v) -> Tuple l (go v)) u2)
-              GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (go orig) (map (\(Tuple l v) -> Tuple l (go v)) props)
-              GoRecordAccess obj f -> GoRecordAccess (go obj) f
-              GoStructAccess obj f -> GoStructAccess (go obj) f
-              GoRecordFieldAccess obj f -> GoRecordFieldAccess (go obj) f
-              GoRecordAccessStatic obj sz i -> GoRecordAccessStatic (go obj) sz i
-              GoConstructor n s tys args -> GoConstructor n s tys (map go args)
-              GoConstructorDict n args -> GoConstructorDict n (map go args)
-              GoConstructorAccess obj s tys i p -> GoConstructorAccess (go obj) s tys i p
-              GoBinOp op l r -> GoBinOp op (go l) (go r)
-              GoPrefixOp op x -> GoPrefixOp op (go x)
-              GoTypeAssertion x ty -> GoTypeAssertion (go x) ty
-              GoIndex a i -> GoIndex (go a) (go i)
-              GoBoxStructPointer s x -> GoBoxStructPointer s (go x)
-              GoBoxIntArray x -> GoBoxIntArray (go x)
-              GoUnboxIntArray x -> GoUnboxIntArray (go x)
-              GoFreshFilterArray x -> GoFreshFilterArray (go x)
               GoFuncBlock [] inner retTy -> GoFuncBlock [] (rewriteStmts txVar c false inner) retTy
+              GoFuncBlock _ _ _ -> e
               GoFuncLit [] inner ret retTy -> GoFuncLit [] (rewriteStmts txVar c false inner) (go ret) retTy
-              GoStructValue n tys args -> GoStructValue n tys (map go args)
-              other -> other
+              GoFuncLit _ _ _ _ -> e
+              GoReturn _ -> e
+              GoAssign _ _ -> e
+              GoMutate _ _ -> e
+              GoIIFE _ _ _ -> e
+              GoLetRec _ _ -> e
+              GoBranch _ _ -> e
+              GoFor _ _ -> e
+              GoForRange _ _ -> e
+              GoIfElse _ _ _ -> e
+              other -> mapGoExprChildren go other

@@ -17,7 +17,7 @@ import Gopurs.Ast.GoAst (GoDecl, sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
-import Gopurs.Opt.Linear.Ownership.Analysis (freshTree, qualify, spine, strip)
+import Gopurs.Opt.Linear.Ownership.Analysis (freshTree, qualify, spine)
 import Gopurs.Opt.Linear.Ownership.BalancedLoop as BalancedLoop
 import Gopurs.Opt.Linear.Ownership.Candidates as Candidates
 import Gopurs.Opt.Linear.Ownership.Types (Candidate, Candidates, TreeSpec)
@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Admission and name reservation precede the consuming-contract fixed point.
 -- Publish declarations/signatures only for survivors, then rewrite fresh entry

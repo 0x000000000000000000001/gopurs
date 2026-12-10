@@ -21,8 +21,10 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Opt.Linear.SlabLoops.Core (isEffectFree)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, foldGoExprChildren, isSimpleIdent)
 
 type GroupFn = { name :: String, params :: Array (Tuple String GoType), result :: GoType, body :: GoExpr }
+
 collectNonEffectFreeCallArgs
   :: Map String (Array Boolean)
   -> Map String (Array Boolean)
@@ -30,15 +32,6 @@ collectNonEffectFreeCallArgs
   -> Map String (Array Boolean)
 collectNonEffectFreeCallArgs _ liveMap fn = go liveMap fn.body
   where
-  goMany :: Map String (Array Boolean) -> Array GoExpr -> Map String (Array Boolean)
-  goMany acc xs = foldl go acc xs
-
-  goPropsStr :: Map String (Array Boolean) -> Array (Tuple String GoExpr) -> Map String (Array Boolean)
-  goPropsStr acc ps = foldl (\m (Tuple _ v) -> go m v) acc ps
-
-  goPropsInt :: Map String (Array Boolean) -> Array (Tuple Int GoExpr) -> Map String (Array Boolean)
-  goPropsInt acc ps = foldl (\m (Tuple _ v) -> go m v) acc ps
-
   go :: Map String (Array Boolean) -> GoExpr -> Map String (Array Boolean)
   go acc = case _ of
     GoCall (GoRef (SymbolReference sym)) args ->
@@ -48,43 +41,9 @@ collectNonEffectFreeCallArgs _ liveMap fn = go liveMap fn.body
             let mask' = Array.zipWith (\keep arg -> keep || not (isEffectFree arg)) mask args
             in Map.insert sym.name mask' acc
           _ -> acc
-      in goMany acc1 args
-    GoCall f args -> goMany (go acc f) args
-    GoTypeApply f _ -> go acc f
-    GoSelector e _ -> go acc e
-    GoBlock stmts -> goMany acc stmts
-    GoReturn e -> go acc e
-    GoAssign _ e -> go acc e
-    GoMutate _ e -> go acc e
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoFor _ inner -> goMany acc inner
-    GoForRange _ inner -> goMany acc inner
-    GoFuncBlock _ body _ -> goMany acc body
-    GoFuncLit _ body ret _ -> go (goMany acc body) ret
-    GoConstructor _ _ _ args -> goMany acc args
-    GoConstructorDict _ args -> goMany acc args
-    GoConstructorAccess e _ _ _ _ -> go acc e
-    GoBoxStructPointer _ e -> go acc e
-    GoBoxIntArray e -> go acc e
-    GoUnboxIntArray e -> go acc e
-    GoFreshFilterArray e -> go acc e
-    GoStructValue _ _ args -> goMany acc args
-    GoRecordDict _ props -> goPropsStr acc props
-    GoRecordUpdateNative _ orig props -> goPropsStr (go acc orig) props
-    GoRecordUpdateDict orig props -> goPropsStr (go acc orig) props
-    GoRecordUpdateStatic orig _ u1 u2 -> goPropsStr (goPropsInt (go acc orig) u1) u2
-    GoRecordAccess e _ -> go acc e
-    GoStructAccess e _ -> go acc e
-    GoRecordFieldAccess e _ -> go acc e
-    GoRecordAccessStatic e _ _ -> go acc e
-    GoBinOp _ l r -> go (go acc l) r
-    GoPrefixOp _ e -> go acc e
-    GoTypeAssertion e _ -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoIIFE _ b body -> go (go acc b) body
-    GoLetRec binds body -> go (goPropsStr acc binds) body
-    GoBranch bs d -> go (foldl (\m (Tuple c v) -> go (go m c) v) acc bs) d
-    _ -> acc
+      in foldl go acc1 args
+    other -> foldGoExprChildren go acc other
+
 exprMentionsIdent :: String -> GoExpr -> Boolean
 exprMentionsIdent name = go
   where
@@ -94,42 +53,11 @@ exprMentionsIdent name = go
     GoVar v -> v == name
     GoRef (LocalReference v) -> v == name
     GoRaw { text } -> String.contains pat text
-    GoCall f args -> go f || Array.any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoBlock stmts -> Array.any go stmts
-    GoReturn e -> go e
     GoAssign k e -> k == name || go e
     GoMutate k e -> String.contains pat k || go e
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ inner -> Array.any go inner
     GoForRange h inner -> String.contains pat h || Array.any go inner
-    GoFuncBlock _ body _ -> Array.any go body
-    GoFuncLit _ body ret _ -> Array.any go body || go ret
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateNative _ orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateDict orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateStatic orig _ u1 u2 -> go orig || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoIIFE _ b body -> go b || go body
-    GoLetRec binds body -> Array.any (go <<< snd) binds || go body
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    other -> anyGoExprChild go other
+
 -- | Compute the greatest fixpoint of same-module `GoFunctionDecl`s that are
 -- | side-effect-free (no global/caller-heap mutations, no foreign/unknown
 -- | calls, no escaping closures) and the subset returning pointer-free Go
@@ -173,6 +101,7 @@ computePureFns modNameStr decls =
       pureFns
   in
     { pureFns, readOnlyScalarFns, scalarPureFns }
+
 pureRuntimeMethods :: Set String
 pureRuntimeMethods = Set.fromFoldable
   [ "Int", "Float", "Bool", "Str", "StrWithCodeUnits", "NormalizeStringValue"
@@ -202,6 +131,7 @@ pureRuntimeMethods = Set.fromFoldable
   , "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "Fail", "Box", "Unbox"
   ]
+
 scalarResultPureRuntimeMethods :: Set String
 scalarResultPureRuntimeMethods = Set.fromFoldable
   [ "IntAdd", "IntSub", "IntMul", "IntMulSlow", "IntDiv", "IntMod", "IntModPos64", "IntModPos32", "IntNeg", "IntNegate"
@@ -213,12 +143,15 @@ scalarResultPureRuntimeMethods = Set.fromFoldable
   , "OrdMapSize", "OrdMapIsEmpty", "OrdMapEq", "OrdMapEqStr", "OrdMapEqInt"
   , "EqValue", "OrdCompareValue"
   ]
+
 pureGoBuiltins :: Set String
 pureGoBuiltins = Set.fromFoldable
   [ "len", "cap", "min", "max", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune", "string", "new", "make" ]
+
 scalarResultGoBuiltins :: Set String
 scalarResultGoBuiltins = Set.fromFoldable
   [ "len", "cap", "min", "max", "int", "int32", "int64", "uint32", "uint64", "float64", "byte", "rune" ]
+
 collectLocalDecls :: Array (Tuple String GoType) -> GoExpr -> Set String
 collectLocalDecls params body =
   let
@@ -241,10 +174,6 @@ collectLocalDecls params body =
       GoAssign k e -> go (Set.insert k acc) e
       GoIIFE k b e -> go (go (Set.insert k acc) b) e
       GoForRange h inner -> foldl go (foldl (flip Set.insert) acc (extractRangeLocals h)) inner
-      GoFor _ inner -> foldl go acc inner
-      GoBlock stmts -> foldl go acc stmts
-      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-      GoReturn e -> go acc e
       GoMutate lhs e ->
         let acc1 = foldl (flip Set.insert) acc (extractRawLocal lhs)
         in go acc1 e
@@ -253,43 +182,14 @@ collectLocalDecls params body =
       GoCall (GoFuncLit ps inner ret _) args ->
         let acc1 = foldl (\s (Tuple p _) -> Set.insert p s) acc ps
         in foldl go (go (foldl go acc1 inner) ret) args
-      GoCall f args -> foldl go (go acc f) args
-      GoTypeApply f _ -> go acc f
-      GoSelector e _ -> go acc e
-      GoConstructor _ _ _ args -> foldl go acc args
-      GoConstructorDict _ args -> foldl go acc args
-      GoConstructorAccess e _ _ _ _ -> go acc e
-      GoBoxStructPointer _ e -> go acc e
-      GoBoxIntArray e -> go acc e
-      GoUnboxIntArray e -> go acc e
-      GoFreshFilterArray e -> go acc e
-      GoStructValue _ _ args -> foldl go acc args
-      GoRecordDict _ props -> foldl (\m (Tuple _ v) -> go m v) acc props
-      GoRecordUpdateNative _ o props -> foldl (\m (Tuple _ v) -> go m v) (go acc o) props
-      GoRecordUpdateDict o props -> foldl (\m (Tuple _ v) -> go m v) (go acc o) props
-      GoRecordUpdateStatic o _ u1 u2 -> foldl (\m (Tuple _ v) -> go m v) (foldl (\m (Tuple _ v) -> go m v) (go acc o) u1) u2
-      GoRecordAccess e _ -> go acc e
-      GoStructAccess e _ -> go acc e
-      GoRecordFieldAccess e _ -> go acc e
-      GoRecordAccessStatic e _ _ -> go acc e
-      GoBinOp _ l r -> go (go acc l) r
-      GoPrefixOp _ e -> go acc e
-      GoTypeAssertion e _ -> go acc e
-      GoIndex e i -> go (go acc e) i
-      GoBranch bs d -> go (foldl (\m (Tuple c v) -> go (go m c) v) acc bs) d
+      GoFuncBlock _ _ _ -> acc
+      GoFuncLit _ _ _ _ -> acc
+      GoLetRec _ _ -> acc
       GoRaw { text } -> foldl (flip Set.insert) acc (extractRawLocal text)
-      _ -> acc
+      other -> foldGoExprChildren go acc other
   in
     go initLocals body
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  s /= ""
-    && not (String.contains (Pattern ".") s)
-    && not (String.contains (Pattern "[") s)
-    && not (String.contains (Pattern "*") s)
-    && not (String.contains (Pattern " ") s)
-    && not (String.contains (Pattern "(") s)
-    && not (String.contains (Pattern ")") s)
+
 isPureFunction :: Set String -> { name :: GoSymbol, params :: Array (Tuple String GoType), result :: GoType, body :: GoExpr } -> Boolean
 isPureFunction pureFns fn =
   let
@@ -319,18 +219,8 @@ isPureFunction pureFns fn =
     _ -> false
 
   go locals = case _ of
-    GoVar _ -> true
-    GoRef (LocalReference _) -> true
     GoRef (SymbolReference sym) -> Set.member sym.name pureFns
-    GoString _ -> true
-    GoInt _ -> true
-    GoContinue _ -> true
-    GoBlock stmts -> Array.all (go locals) stmts
-    GoReturn e -> go locals e
-    GoAssign _ e -> go locals e
     GoMutate target e -> isSafeTarget locals target && go locals e
-    GoIfElse c y n -> go locals c && Array.all (go locals) y && Array.all (go locals) n
-    GoFor _ inner -> Array.all (go locals) inner
     GoForRange h inner ->
       not (String.contains (Pattern "(") h) && Array.all (go locals) inner
     -- Synchronous immediately-invoked lambdas (e.g. guarded IntMul / NativeAdts coercion).
@@ -346,32 +236,9 @@ isPureFunction pureFns fn =
     GoFuncBlock _ _ _ -> false
     GoFuncLit _ _ _ _ -> false
     GoLetRec _ _ -> false
-    GoTypeApply f _ -> go locals f
-    GoSelector e _ -> go locals e
-    GoConstructor _ _ _ args -> Array.all (go locals) args
-    GoConstructorDict _ args -> Array.all (go locals) args
-    GoConstructorAccess e _ _ _ _ -> go locals e
-    GoBoxStructPointer _ e -> go locals e
-    GoBoxIntArray e -> go locals e
-    GoUnboxIntArray e -> go locals e
-    GoFreshFilterArray e -> go locals e
-    GoStructValue _ _ args -> Array.all (go locals) args
-    GoRecordDict _ props -> Array.all (go locals <<< snd) props
-    GoRecordUpdateNative _ o props -> go locals o && Array.all (go locals <<< snd) props
-    GoRecordUpdateDict o props -> go locals o && Array.all (go locals <<< snd) props
-    GoRecordUpdateStatic o _ u1 u2 ->
-      go locals o && Array.all (go locals <<< snd) u1 && Array.all (go locals <<< snd) u2
-    GoRecordAccess e _ -> go locals e
-    GoStructAccess e _ -> go locals e
-    GoRecordFieldAccess e _ -> go locals e
-    GoRecordAccessStatic e _ _ -> go locals e
-    GoBinOp _ l r -> go locals l && go locals r
-    GoPrefixOp _ e -> go locals e
-    GoTypeAssertion e _ -> go locals e
-    GoIndex e i -> go locals e && go locals i
-    GoIIFE _ b body -> go locals b && go locals body
-    GoBranch bs d -> Array.all (\(Tuple c v) -> go locals c && go locals v) bs && go locals d
     GoRaw { text } -> isPureRawText locals text
+    other -> allGoExprChildren (go locals) other
+
 isPureRawText :: Set String -> String -> Boolean
 isPureRawText locals rawText =
   let
@@ -460,6 +327,7 @@ isPureRawText locals rawText =
       true
     else
       false
+
 isSimpleDottedIdent :: Set String -> String -> Boolean
 isSimpleDottedIdent locals t =
   let parts = String.split (Pattern ".") t
@@ -469,6 +337,7 @@ isSimpleDottedIdent locals t =
         && Set.member head locals
         && Array.all isSimpleIdent parts
     Nothing -> false
+
 isSliceSlabRaw :: Set String -> String -> Boolean
 isSliceSlabRaw locals t =
   case String.split (Pattern " = ") t of
@@ -480,6 +349,7 @@ isSliceSlabRaw locals t =
         String.stripPrefix (Pattern "[]") (String.trim rhs) /= Nothing
           && String.stripSuffix (Pattern "{}") (String.trim rhs) /= Nothing
       _ -> false
+
 -- Recognizes the compiler-emitted pure NativeAdts Value boxing IIFE
 -- (Data.Tuple / Data.Maybe / Data.Either) with no arbitrary calls.
 isNativeAdtBoxRaw :: String -> Boolean
@@ -513,6 +383,7 @@ isNativeAdtBoxRaw t =
               Nothing -> false
           Nothing -> false
       _ -> false
+
 -- | Fail-closed iteration-local escape analysis for a hoisted `__rslab` buffer.
 -- | Returns true iff every pointer allocated from `rslabVar` during one loop
 -- | iteration is guaranteed dead before the next iteration starts:

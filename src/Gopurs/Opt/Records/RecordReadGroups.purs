@@ -10,6 +10,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Printer (printGoExpr)
+import Gopurs.Ast.Walk (mapGoExprChildren)
 import Gopurs.Opt.Records.RecordShapeGuard as RecordShapeGuard
 
 type Reads = { source :: Maybe String, keys :: Array String, variables :: Array String }
@@ -27,7 +28,7 @@ optimize expression = case expression of
     Just result -> result
     Nothing -> case groupedClosed expression of
       Just result -> result
-      Nothing -> children optimize expression
+      Nothing -> mapGoExprChildren optimize expression
 
 declaration :: GoDecl -> GoDecl
 declaration = case _ of
@@ -179,13 +180,13 @@ replaceClosed target dataName prefix expr = case matchClosedIntRead expr of
       GoVar (if valField == "V0" then prefix <> "_value0" else prefix <> "_value1")
     else
       GoSelector (GoSelector (GoVar dataName) valField) "IntVal"
-  _ -> children (replaceClosed target dataName prefix) expr
+  _ -> mapGoExprChildren (replaceClosed target dataName prefix) expr
 
 fallbackClosed :: ClosedReadKey -> String -> GoExpr -> GoExpr
 fallbackClosed target input expr = case matchClosedIntRead expr of
   Just { target: found, fieldName } | found == target ->
     GoSelector (GoRecordAccess (GoVar input) fieldName) "IntVal"
-  _ -> children (fallbackClosed target input) expr
+  _ -> mapGoExprChildren (fallbackClosed target input) expr
 
 -- Group >= 2 interned closed-record Int projections on the same variable and shape
 -- (including reading a subset of fields from a mixed-type 1..5-field record)
@@ -256,7 +257,7 @@ replace source keys values expression = case expression of
         Just value -> value
         Nothing -> expression
       Nothing -> expression
-  _ -> children (replace source keys values) expression
+  _ -> mapGoExprChildren (replace source keys values) expression
 
 -- IntAdd is addition modulo 2^32, including noncanonical Int64 leaves.
 -- Inside this validated read-only region, connected additions need only their
@@ -267,7 +268,7 @@ additions expression = case expression of
   GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ _, _ ] ->
     if constantAddition expression then expression
     else GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ chain expression ] ]
-  _ -> children additions expression
+  _ -> mapGoExprChildren additions expression
   where
   chain value = case value of
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ left, right ] ->
@@ -284,48 +285,3 @@ constantAddition = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ left, right ] ->
     constantAddition left && constantAddition right
   _ -> false
-
--- Walk inside existing containers only. No expression is moved into or out of
--- a branch, binding, callback, loop or argument position. Opaque generated code
--- is intentionally left alone, including the complete original fallback.
-children :: (GoExpr -> GoExpr) -> GoExpr -> GoExpr
-children visit = case _ of
-  GoCall function args -> GoCall (visit function) (map visit args)
-  GoTypeApply function types -> GoTypeApply (visit function) types
-  GoSelector object key -> GoSelector (visit object) key
-  GoBlock values -> GoBlock (map visit values)
-  GoReturn value -> GoReturn (visit value)
-  GoAssign name value -> GoAssign name (visit value)
-  GoRecordDict ty fields -> GoRecordDict ty (map field fields)
-  GoRecordUpdateDict object fields -> GoRecordUpdateDict (visit object) (map field fields)
-  GoRecordUpdateStatic object size fields fallback -> GoRecordUpdateStatic (visit object) size (map field fields) (map field fallback)
-  GoRecordUpdateNative ty object fields -> GoRecordUpdateNative ty (visit object) (map field fields)
-  GoIIFE name value body -> GoIIFE name (visit value) (visit body)
-  GoLetRec bindings body -> GoLetRec (map field bindings) (visit body)
-  GoRecordAccess object key -> GoRecordAccess (visit object) key
-  GoStructAccess object key -> GoStructAccess (visit object) key
-  GoRecordFieldAccess object key -> GoRecordFieldAccess (visit object) key
-  GoRecordAccessStatic object size index -> GoRecordAccessStatic (visit object) size index
-  GoConstructor tag name types args -> GoConstructor tag name types (map visit args)
-  GoConstructorDict tag args -> GoConstructorDict tag (map visit args)
-  GoConstructorAccess object name types index native -> GoConstructorAccess (visit object) name types index native
-  GoBranch branches otherwise -> GoBranch (map (\(Tuple condition value) -> Tuple (visit condition) (visit value)) branches) (visit otherwise)
-  GoBinOp operation left right -> GoBinOp operation (visit left) (visit right)
-  GoPrefixOp operation value -> GoPrefixOp operation (visit value)
-  GoTypeAssertion value ty -> GoTypeAssertion (visit value) ty
-  GoIndex object index -> GoIndex (visit object) (visit index)
-  GoBoxStructPointer name value -> GoBoxStructPointer name (visit value)
-  GoBoxIntArray value -> GoBoxIntArray (visit value)
-  GoUnboxIntArray value -> GoUnboxIntArray (visit value)
-  GoFreshFilterArray value -> GoFreshFilterArray (visit value)
-  GoFor condition body -> GoFor condition (map visit body)
-  GoForRange condition body -> GoForRange condition (map visit body)
-  GoMutate name value -> GoMutate name (visit value)
-  GoIfElse condition yes no -> GoIfElse (visit condition) (map visit yes) (map visit no)
-  GoFuncBlock params body ty -> GoFuncBlock params (map visit body) ty
-  GoFuncLit params statements result ty -> GoFuncLit params (map visit statements) (visit result) ty
-  GoStructValue name types fields -> GoStructValue name types (map visit fields)
-  other -> other
-  where
-  field :: forall a. Tuple a GoExpr -> Tuple a GoExpr
-  field (Tuple key value) = Tuple key (visit value)

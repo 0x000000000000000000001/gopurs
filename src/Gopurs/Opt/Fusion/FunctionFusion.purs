@@ -47,6 +47,7 @@ import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, App, Branch, Let, Lit, Local, PrimOp, Typed, Var), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (integer, typed)
 
 type LocalRef = Tuple (Maybe Ident) Level
 type Group = BackendBindingGroup Ident NeutralExpr
@@ -219,14 +220,8 @@ functionTypeOf elemTy = Func [ callbackTypeOf elemTy, elemTy ] elemTy
 producerTypeOf :: ExprType -> ExprType
 producerTypeOf elemTy = Func [ Int, callbackTypeOf elemTy, elemTy ] elemTy
 
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty = NeutralExpr <<< Typed ty
-
 reference :: ExprType -> LocalRef -> NeutralExpr
 reference ty (Tuple ident level) = typed ty (NeutralExpr (Local ident level))
-
-integer :: Int -> NeutralExpr
-integer value = typed Int (NeutralExpr (Lit (LitInt value)))
 
 workerCall :: ExprType -> Qualified Ident -> NeutralExpr -> NeutralExpr -> NeutralExpr -> NeutralExpr
 workerCall elemTy worker count callback seed = typed elemTy

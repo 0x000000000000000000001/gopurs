@@ -20,7 +20,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, structTypeName)
 import Gopurs.Ast.GoSymbol (GoReference(..))
-import Gopurs.Opt.Linear.STArrayLoops.Common (isSimpleIdent)
+import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent)
 
 type SlabState =
   { slabs :: Map String Int
@@ -31,11 +31,13 @@ type SlabState =
   , nextPtr :: Int
   , pointerMode :: Boolean
   }
+
 optimize :: GoExpr -> GoExpr
 optimize = case _ of
   GoFor label stmts -> optimizeFor label stmts
   GoBlock stmts -> GoBlock (map optimize stmts)
   other -> other
+
 hasContinue :: String -> Array GoExpr -> Boolean
 hasContinue label = Array.any go
   where
@@ -48,6 +50,7 @@ hasContinue label = Array.any go
     GoForRange _ inner -> Array.any go inner
     GoRaw code -> String.contains needle code.text
     _ -> false
+
 optimizeFor :: String -> Array GoExpr -> GoExpr
 optimizeFor label stmts =
   if not (hasContinue label stmts) then
@@ -217,12 +220,14 @@ hasUnconditionalSlabAlloc slabVar = Array.any go
     GoBlock inner -> Array.any go inner
     GoIfElse (GoBinOp "<" _ (GoCall (GoVar "len") [ GoVar sv ])) _ _ | sv == slabVar -> true
     _ -> false
+
 hasAnyLoop :: GoExpr -> Boolean
 hasAnyLoop = case _ of
   GoFor _ _ -> true
   GoBlock stmts -> Array.any hasAnyLoop stmts
   GoIfElse _ y n -> Array.any hasAnyLoop y || Array.any hasAnyLoop n
   _ -> false
+
 rewriteStmts :: SlabState -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 rewriteStmts state stmts =
   foldl
@@ -232,6 +237,7 @@ rewriteStmts state stmts =
     )
     { state, stmts: [] }
     stmts
+
 rewriteStmt :: SlabState -> GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 rewriteStmt state = case _ of
   GoMutate target rhs ->
@@ -271,6 +277,7 @@ rewriteStmt state = case _ of
       { state: rn.state, stmts: [ GoIfElse cond ry.stmts rn.stmts ] }
   other ->
     { state, stmts: [ other ] }
+
 rewriteRhs :: SlabState -> GoExpr -> { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
 rewriteRhs state rhs = case rhs of
   GoCall (GoFuncBlock [] body retType) [] ->
@@ -311,6 +318,7 @@ rewriteRhs state rhs = case rhs of
       Nothing -> { state, stmts: [], expr: rhs }
   _ ->
     { state, stmts: [], expr: rhs }
+
 isPureCallee :: GoExpr -> Boolean
 isPureCallee = case _ of
   GoVar _ -> true
@@ -319,10 +327,12 @@ isPureCallee = case _ of
   GoSelector (GoRef _) _ -> true
   GoRaw _ -> true
   _ -> false
+
 extractCallArgs :: SlabState -> GoExpr -> Array GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
 extractCallArgs state fn args = do
   extracted <- extractSeq state args
   Just { state: extracted.state, stmts: extracted.stmts, expr: GoCall fn extracted.exprs }
+
 extractSeq :: SlabState -> Array GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, exprs :: Array GoExpr }
 extractSeq state exprs = do
   res <- foldl
@@ -342,6 +352,7 @@ extractSeq state exprs = do
     (Just { state, stmts: [], exprs: [], sawEffectful: false })
     exprs
   Just { state: res.state, stmts: res.stmts, exprs: res.exprs }
+
 -- Extract constructors without hoisting statements ahead of an earlier
 -- possibly-effectful sibling expression. Synchronous zero-arg IIFEs and
 -- typed record literals/updates keep slab allocations inside their own
@@ -398,6 +409,7 @@ extractInPlace state = case _ of
       res = foldl step { state, args: [], changed: false } args
     in if res.changed then Just { state: res.state, expr: GoCall fn res.args } else Nothing
   _ -> Nothing
+
 -- Extract nested constructor trees (including GoBoxStructPointer, records,
 -- native record updates, struct values, and synchronous IIFEs) left-to-right
 -- into geometric slab allocations while preserving exact evaluation order.
@@ -420,6 +432,7 @@ hasExtractableConstructor allowCall = go
     GoCall (GoFuncLit [] body retExpr _) [] -> Array.any containsConstructor body || containsConstructor retExpr
     GoCall fn args | allowCall && isPureCallee fn -> Array.any go args
     _ -> false
+
 extractExpr :: SlabState -> GoExpr -> Maybe { state :: SlabState, stmts :: Array GoExpr, expr :: GoExpr }
 extractExpr state = case _ of
   GoConstructor tag structName typeArgs args | not (Array.null args) -> do
@@ -473,6 +486,7 @@ extractExpr state = case _ of
   other ->
     if containsConstructor other then Nothing
     else Just { state, stmts: [], expr: other }
+
 isEffectFree :: GoExpr -> Boolean
 isEffectFree = case _ of
   GoVar _ -> true
@@ -513,6 +527,7 @@ isEffectFree = case _ of
     "FloatMul" -> true
     "FloatNeg" -> true
     _ -> false
+
 emitSlabAlloc :: SlabState -> Boolean -> String -> Array GoType -> Array GoExpr -> { state :: SlabState, stmts :: Array GoExpr, ptrVar :: String }
 emitSlabAlloc state hasRc structName typeArgs args =
   let
@@ -567,43 +582,14 @@ emitSlabAlloc state hasRc structName typeArgs args =
       <> fieldSets
   in
     { state: state2, stmts, ptrVar }
+
 containsConstructor :: GoExpr -> Boolean
 containsConstructor = case _ of
   GoConstructor _ _ _ _ -> true
-  GoCall f args -> containsConstructor f || Array.any containsConstructor args
-  GoSelector e _ -> containsConstructor e
-  GoBlock stmts -> Array.any containsConstructor stmts
-  GoReturn e -> containsConstructor e
-  GoAssign _ e -> containsConstructor e
-  GoMutate _ e -> containsConstructor e
-  GoBinOp _ l r -> containsConstructor l || containsConstructor r
-  GoPrefixOp _ e -> containsConstructor e
-  GoIndex e i -> containsConstructor e || containsConstructor i
-  GoTypeAssertion e _ -> containsConstructor e
-  GoBoxStructPointer _ e -> containsConstructor e
-  GoBoxIntArray e -> containsConstructor e
-  GoUnboxIntArray e -> containsConstructor e
-  GoFreshFilterArray e -> containsConstructor e
-  GoIfElse c y n -> containsConstructor c || Array.any containsConstructor y || Array.any containsConstructor n
-  GoBranch bs d -> Array.any (\(Tuple c v) -> containsConstructor c || containsConstructor v) bs || containsConstructor d
-  GoStructValue _ _ args -> Array.any containsConstructor args
-  GoConstructorAccess e _ _ _ _ -> containsConstructor e
-  GoConstructorDict _ args -> Array.any containsConstructor args
-  GoRecordDict _ props -> Array.any (containsConstructor <<< snd) props
-  GoRecordUpdateDict orig props -> containsConstructor orig || Array.any (containsConstructor <<< snd) props
-  GoRecordUpdateStatic orig _ updates fallback ->
-    containsConstructor orig || Array.any (containsConstructor <<< snd) updates || Array.any (containsConstructor <<< snd) fallback
-  GoRecordUpdateNative _ orig updates -> containsConstructor orig || Array.any (containsConstructor <<< snd) updates
-  GoRecordAccess e _ -> containsConstructor e
-  GoStructAccess e _ -> containsConstructor e
-  GoRecordFieldAccess e _ -> containsConstructor e
-  GoRecordAccessStatic e _ _ -> containsConstructor e
-  GoFuncBlock _ body _ -> Array.any containsConstructor body
-  GoFuncLit _ body ret _ -> Array.any containsConstructor body || containsConstructor ret
-  GoIIFE _ binding body -> containsConstructor binding || containsConstructor body
-  GoFor _ body -> Array.any containsConstructor body
-  GoForRange _ body -> Array.any containsConstructor body
-  _ -> false
+  GoTypeApply _ _ -> false
+  GoLetRec _ _ -> false
+  other -> anyGoExprChild containsConstructor other
+
 emitSliceSlabAlloc :: SlabState -> String -> String -> GoExpr -> { state :: SlabState, stmts :: Array GoExpr }
 emitSliceSlabAlloc state target elemTyStr lenExpr =
   let

@@ -1,6 +1,5 @@
 module Gopurs.DecoderSchemas.Source
   ( DictionaryContext
-  , strip
   , replace
   , standard
   , resolve
@@ -17,6 +16,7 @@ import Data.Tuple (Tuple(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- The caller indexes original, nonrecursive module bindings once. Generated
 -- source getters never enter this environment during rewriting.
@@ -24,12 +24,6 @@ type DictionaryContext =
   { owner :: ModuleName
   , definitions :: Map.Map Ident NeutralExpr
   }
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  TypeApp inner _ -> strip inner
-  _ -> syn
 
 replace :: NeutralExpr -> NeutralExpr -> NeutralExpr
 replace (NeutralExpr syn) replacement = case syn of

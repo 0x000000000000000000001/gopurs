@@ -1,6 +1,5 @@
 module Gopurs.Opt.Calls.RecursiveEtaExpand.Common
   ( PromotedWorker
-  , annotation
   , collectApp
   , collectLocalStateIdentityDicts
   , exprSizeCapped
@@ -14,7 +13,6 @@ module Gopurs.Opt.Calls.RecursiveEtaExpand.Common
   , peelOuterAbs
   , rebuildApp
   , rewrapTyped
-  , strip
   ) where
 
 import Prelude
@@ -30,6 +28,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), Literal(..), Mo
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (strip)
 
 type Ref = Tuple (Maybe Ident) Level
 type PromotedWorker =
@@ -106,16 +105,6 @@ mapBindings f mod = mod
   { bindings = map (\group -> group
       { bindings = map (\(Tuple name expr) -> Tuple name (f expr)) group.bindings }) mod.bindings
   }
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  Syn.TypeApp inner _ -> strip inner
-  _ -> syn
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syn) = case syn of
-  Typed ty _ -> Just ty
-  Syn.TypeApp inner _ -> annotation inner
-  _ -> Nothing
 rewrapTyped :: NeutralExpr -> NeutralExpr -> NeutralExpr
 rewrapTyped (NeutralExpr (Typed ty _)) inner = NeutralExpr (Typed ty inner)
 rewrapTyped _ inner = inner

@@ -17,6 +17,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
+import Gopurs.Ast.Walk (isSimpleIdent)
 
 -- | General SIMD loop vectorization pass for canonical counted native-slice loops.
 -- |
@@ -86,15 +87,6 @@ type LoopStructure =
   , exitStmts :: Array GoExpr
   , bodyStmts :: Array GoExpr
   }
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let n = String.length s
-  in n > 0 && not (String.contains (Pattern " ") s)
-       && not (String.contains (Pattern ".") s)
-       && not (String.contains (Pattern "[") s)
-       && not (String.contains (Pattern "(") s)
-       && not (String.contains (Pattern ")") s)
 
 parseHeaderVar :: GoExpr -> Maybe { iterVar :: String, tyText :: String, loopVar :: String }
 parseHeaderVar = case _ of

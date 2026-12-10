@@ -19,8 +19,9 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, structTypeName)
 import Gopurs.Ast.GoCode (referencedImports)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
+import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent)
 
--- | Phase 5A & 5B: General scalar-capture closure lifting and nested ADT
+-- | General scalar-capture closure lifting and nested ADT
 -- | constructor coalescing.
 -- |
 -- | 1. Scalar-capture closure lifting (`liftScalarClosures`):
@@ -68,42 +69,16 @@ hasGenericParamInExpr :: GoExpr -> Boolean
 hasGenericParamInExpr = go
   where
   go = case _ of
-    GoCall fn args -> go fn || Array.any go args
     GoTypeApply fn tys -> go fn || Array.any hasGenericParam tys
-    GoSelector obj _ -> go obj
-    GoBlock ss -> Array.any go ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
     GoRecordDict ty fields -> hasGenericParam ty || Array.any (go <<< snd) fields
-    GoRecordUpdateDict base fields -> go base || Array.any (go <<< snd) fields
-    GoRecordUpdateStatic base _ u1 u2 -> go base || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
     GoRecordUpdateNative ty base fields -> hasGenericParam ty || go base || Array.any (go <<< snd) fields
-    GoIIFE _ b body -> go b || go body
-    GoLetRec bs body -> Array.any (go <<< snd) bs || go body
-    GoRecordAccess o _ -> go o
-    GoStructAccess o _ -> go o
-    GoRecordFieldAccess o _ -> go o
-    GoRecordAccessStatic o _ _ -> go o
     GoConstructor _ _ tys args -> Array.any hasGenericParam tys || Array.any go args
-    GoConstructorDict _ args -> Array.any go args
     GoConstructorAccess o _ tys _ _ -> go o || Array.any hasGenericParam tys
-    GoBranch bs def -> Array.any (\(Tuple c v) -> go c || go v) bs || go def
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
     GoTypeAssertion e ty -> go e || hasGenericParam ty
-    GoIndex e i -> go e || go i
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoFor _ ss -> Array.any go ss
-    GoForRange _ ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
     GoFuncBlock ps ss rt -> Array.any (hasGenericParam <<< snd) ps || hasGenericParam rt || Array.any go ss
     GoFuncLit ps ss ret rt -> Array.any (hasGenericParam <<< snd) ps || hasGenericParam rt || Array.any go ss || go ret
     GoStructValue _ tys args -> Array.any hasGenericParam tys || Array.any go args
-    _ -> false
+    other -> anyGoExprChild go other
 
 collectTypeImports :: GoType -> Set String -> Set String
 collectTypeImports ty acc = case ty of
@@ -135,17 +110,8 @@ isIdentStart c = c == 95 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
 isIdentChar :: Int -> Boolean
 isIdentChar c = isIdentStart c || (c >= 48 && c <= 57)
 
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let
-    codes = map fromEnum (CodePoints.toCodePointArray s)
-  in
-    case Array.uncons codes of
-      Nothing -> false
-      Just { head, tail } -> isIdentStart head && Array.all isIdentChar tail
-
 --------------------------------------------------------------------------------
--- Pass 5A: Scalar-Capture Closure Lifting
+-- Scalar-Capture Closure Lifting
 --------------------------------------------------------------------------------
 
 type LiftState =
@@ -219,43 +185,9 @@ collectMutatedVars = go Set.empty
   go acc = case _ of
     GoMutate v rhs -> go (Set.insert v acc) rhs
     GoRaw code -> collectRawMutations code.text acc
-    GoBlock ss -> foldl go acc ss
-    GoCall fn args -> foldl go (go acc fn) args
-    GoTypeApply fn _ -> go acc fn
-    GoSelector o _ -> go acc o
-    GoReturn e -> go acc e
-    GoAssign _ e -> go acc e
-    GoRecordDict _ fs -> foldl (\a (Tuple _ e) -> go a e) acc fs
-    GoRecordUpdateDict b fs -> foldl (\a (Tuple _ e) -> go a e) (go acc b) fs
-    GoRecordUpdateStatic b _ u1 u2 ->
-      foldl (\a (Tuple _ e) -> go a e) (foldl (\a (Tuple _ e) -> go a e) (go acc b) u1) u2
-    GoRecordUpdateNative _ b fs -> foldl (\a (Tuple _ e) -> go a e) (go acc b) fs
-    GoIIFE _ b body -> go (go acc b) body
-    GoLetRec bs body -> go (foldl (\a (Tuple _ e) -> go a e) acc bs) body
-    GoRecordAccess o _ -> go acc o
-    GoStructAccess o _ -> go acc o
-    GoRecordFieldAccess o _ -> go acc o
-    GoRecordAccessStatic o _ _ -> go acc o
-    GoConstructor _ _ _ args -> foldl go acc args
-    GoConstructorDict _ args -> foldl go acc args
-    GoConstructorAccess o _ _ _ _ -> go acc o
-    GoBranch bs def -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) def
-    GoBinOp _ l r -> go (go acc l) r
     GoPrefixOp "&" (GoVar v) -> Set.insert v acc
-    GoPrefixOp _ e -> go acc e
-    GoTypeAssertion e _ -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoBoxStructPointer _ e -> go acc e
-    GoBoxIntArray e -> go acc e
-    GoUnboxIntArray e -> go acc e
-    GoFreshFilterArray e -> go acc e
-    GoFor _ ss -> foldl go acc ss
     GoForRange hdr ss -> foldl go (collectRawMutations hdr acc) ss
-    GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-    GoFuncBlock _ ss _ -> foldl go acc ss
-    GoFuncLit _ ss ret _ -> go (foldl go acc ss) ret
-    GoStructValue _ _ args -> foldl go acc args
-    _ -> acc
+    other -> foldGoExprChildren go acc other
 
 collectRawMutations :: String -> Set String -> Set String
 collectRawMutations text acc =
@@ -584,22 +516,8 @@ analyzeClosureCaptures enclosingScope argName bodyStmts =
   walkExpr :: Array (Set String) -> Set String -> GoExpr -> Maybe (Set String)
   walkExpr stack caps = case _ of
     GoVar v -> walkVar stack caps v
-    GoRef _ -> Just caps
-    GoString _ -> Just caps
-    GoInt _ -> Just caps
-    GoContinue _ -> Just caps
-    GoCall fn args -> walkExpr stack caps fn >>= \c -> walkExprs stack c args
-    GoTypeApply fn _ -> walkExpr stack caps fn
-    GoSelector o _ -> walkExpr stack caps o
     GoBlock ss -> map _.caps (walkStmts stack caps ss)
-    GoReturn e -> walkExpr stack caps e
-    GoAssign _ e -> walkExpr stack caps e
     GoMutate v e -> walkVar stack caps v >>= \c -> walkExpr stack c e
-    GoRecordDict _ fs -> walkExprs stack caps (map snd fs)
-    GoRecordUpdateDict b fs -> walkExpr stack caps b >>= \c -> walkExprs stack c (map snd fs)
-    GoRecordUpdateStatic b _ u1 u2 ->
-      walkExpr stack caps b >>= \c -> walkExprs stack c (map snd u1) >>= \c2 -> walkExprs stack c2 (map snd u2)
-    GoRecordUpdateNative _ b fs -> walkExpr stack caps b >>= \c -> walkExprs stack c (map snd fs)
     GoIIFE v b body -> do
       c1 <- walkExpr stack caps b
       let innerStack = Array.snoc stack (if v == "_" then Set.empty else Set.singleton v)
@@ -609,24 +527,6 @@ analyzeClosureCaptures enclosingScope argName bodyStmts =
       let innerStack = Array.snoc stack names
       c1 <- walkExprs innerStack caps (map snd bs)
       walkExpr innerStack c1 body
-    GoRecordAccess o _ -> walkExpr stack caps o
-    GoStructAccess o _ -> walkExpr stack caps o
-    GoRecordFieldAccess o _ -> walkExpr stack caps o
-    GoRecordAccessStatic o _ _ -> walkExpr stack caps o
-    GoConstructor _ _ _ args -> walkExprs stack caps args
-    GoConstructorDict _ args -> walkExprs stack caps args
-    GoConstructorAccess o _ _ _ _ -> walkExpr stack caps o
-    GoBranch bs def -> do
-      c1 <- foldl (\mbC (Tuple cond val) -> mbC >>= \c -> walkExpr stack c cond >>= \c' -> walkExpr stack c' val) (Just caps) bs
-      walkExpr stack c1 def
-    GoBinOp _ l r -> walkExpr stack caps l >>= \c -> walkExpr stack c r
-    GoPrefixOp _ e -> walkExpr stack caps e
-    GoTypeAssertion e _ -> walkExpr stack caps e
-    GoIndex e i -> walkExpr stack caps e >>= \c -> walkExpr stack c i
-    GoBoxStructPointer _ e -> walkExpr stack caps e
-    GoBoxIntArray e -> walkExpr stack caps e
-    GoUnboxIntArray e -> walkExpr stack caps e
-    GoFreshFilterArray e -> walkExpr stack caps e
     GoRaw { text } ->
       let t = String.trim text
       in case matchSingleVarRaw t of
@@ -646,7 +546,7 @@ analyzeClosureCaptures enclosingScope argName bodyStmts =
     GoFuncLit ps ss ret _ ->
       let pset = Set.fromFoldable (Array.filter (_ /= "_") (map fst ps))
       in map _.caps (walkStmts (Array.snoc stack pset) caps (Array.snoc ss (GoReturn ret)))
-    GoStructValue _ _ args -> walkExprs stack caps args
+    other -> foldGoExprChildren (\mbC e -> mbC >>= \c -> walkExpr stack c e) (Just caps) other
 
 isRuntimeFuncCall :: GoExpr -> Boolean
 isRuntimeFuncCall = case _ of
@@ -979,7 +879,7 @@ rewriteExpr modNameStr fnRetMap mutated = go
       { st, expr: other }
 
 --------------------------------------------------------------------------------
--- Pass 5B: Nested ADT Struct Coalescing
+-- Nested ADT Struct Coalescing
 --------------------------------------------------------------------------------
 
 maxCoalesceNodes :: Int

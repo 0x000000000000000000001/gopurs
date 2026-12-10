@@ -23,7 +23,8 @@ import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (AnalysisCtx, FnInfo, LinAtom(..), LinState, Slot(..), SlotKey, bindLive, candidateSlotsForType, clearVar, containsIdent, isVarTracked, joinStates, killLive, normField, refName, slotAtom, trackedVars, typeHasSlot, varHasBare)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (AnalysisCtx, FnInfo, LinAtom(..), LinState, Slot(..), SlotKey, bindLive, candidateSlotsForType, clearVar, isVarTracked, joinStates, killLive, refName, slotAtom, trackedVars, typeHasSlot, varHasBare)
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, normField, takeBracedGroup)
 
 collectFnMap :: Array GoDecl -> Map String FnInfo
 collectFnMap = foldl
@@ -32,6 +33,7 @@ collectFnMap = foldl
       Map.insert fn.name.name { params: fn.params, result: fn.result, body: fn.body } acc
     _ -> acc)
   Map.empty
+
 collectCandidateSlots :: Map String FnInfo -> Set SlotKey
 collectCandidateSlots fnMap =
   foldl
@@ -47,6 +49,7 @@ collectCandidateSlots fnMap =
           (Array.mapWithIndex Tuple fn.params))
     Set.empty
     (Map.toUnfoldable fnMap :: Array (Tuple String FnInfo))
+
 greatestFixpoint :: Map String FnInfo -> Set SlotKey -> Set SlotKey
 greatestFixpoint fnMap = go
   where
@@ -56,9 +59,11 @@ greatestFixpoint fnMap = go
     in
       if Set.size next == Set.size current then current
       else go next
+
 verifyFnSlot :: Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Boolean
 verifyFnSlot allowed mutatesMap fnMap key =
   isJust (analyzeFnSlot allowed mutatesMap fnMap key)
+
 analyzeFnSlot :: Set SlotKey -> Map SlotKey Boolean -> Map String FnInfo -> SlotKey -> Maybe Boolean
 analyzeFnSlot allowed mutatesMap fnMap key = do
   fn <- Map.lookup key.fnName fnMap
@@ -106,6 +111,7 @@ analyzeFnSlot allowed mutatesMap fnMap key = do
       in do
         finalSt <- verifyStmtSeq ctx initSt stmts
         if finalSt.terminated then Just finalSt.mutated else Nothing
+
 computeMutatesFixpoint :: Map String FnInfo -> Set SlotKey -> Map SlotKey Boolean
 computeMutatesFixpoint fnMap allowed = go (Map.fromFoldable (map (\k -> Tuple k false) (Array.fromFoldable allowed)))
   where
@@ -120,6 +126,7 @@ computeMutatesFixpoint fnMap allowed = go (Map.fromFoldable (map (\k -> Tuple k 
     in
       if next == current then current
       else go next
+
 isReadOnlyOrdMapFn :: String -> Boolean
 isReadOnlyOrdMapFn = case _ of
   "OrdMapLookupInt" -> true
@@ -152,6 +159,7 @@ isReadOnlyOrdMapFn = case _ of
   "OrdMapItemsIntTyped" -> true
   "OrdMapItemsStrTyped" -> true
   _ -> false
+
 ordMapMutatorMapArgIdx :: String -> Int -> Maybe Int
 ordMapMutatorMapArgIdx fnName argc = case fnName, argc of
   "OrdMapInsertInt", 3 -> Just 2
@@ -169,6 +177,7 @@ ordMapMutatorMapArgIdx fnName argc = case fnName, argc of
   "OrdMapMapValues", 2 -> Just 1
   "OrdMapMapValuesTyped", 4 -> Just 1
   _, _ -> Nothing
+
 ordMapReadMapArgIdx :: String -> Int -> Maybe Int
 ordMapReadMapArgIdx fnName argc = case fnName, argc of
   "OrdMapLookupInt", 2 -> Just 1
@@ -199,6 +208,7 @@ ordMapReadMapArgIdx fnName argc = case fnName, argc of
   "OrdMapItemsIntTyped", 2 -> Just 0
   "OrdMapItemsStrTyped", 2 -> Just 0
   _, _ -> Nothing
+
 isReadOnlyDataMapWorker :: String -> Int -> Boolean
 isReadOnlyDataMapWorker name argc =
   argc == 1 &&
@@ -210,12 +220,14 @@ isReadOnlyDataMapWorker name argc =
         || String.indexOf (Pattern "Call_Data_Map_Internal_values") name == Just 0
         || String.indexOf (Pattern "Call_Data_Map_Internal_toUnfoldable") name == Just 0
     )
+
 isRuntimeFailExpr :: GoExpr -> Boolean
 isRuntimeFailExpr = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "Fail") _ -> true
   GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Fail") _) _ -> true
   GoRaw r -> String.indexOf (Pattern "gopurs_runtime.Fail[") (String.trim r.text) == Just 0
   _ -> false
+
 -- Extract a bare variable or struct/record field atom.
 extractAtom :: GoExpr -> Maybe LinAtom
 extractAtom = case _ of
@@ -223,56 +235,22 @@ extractAtom = case _ of
   GoRecordFieldAccess (GoVar v) f -> Just (LinField v (normField f))
   GoSelector (GoVar v) f -> Just (LinField v (normField f))
   _ -> Nothing
+
 -- Check whether an expression mentions any variable in `vars` at all.
 exprMentionsAny :: Set String -> GoExpr -> Boolean
 exprMentionsAny vars
   | Set.isEmpty vars = const false
   | otherwise = go
   where
-  many xs = Array.any go xs
+  varsArr = Array.fromFoldable vars
   go = case _ of
     GoVar v -> Set.member v vars
     GoRef (LocalReference v) -> Set.member v vars
-    GoRef _ -> false
-    GoString _ -> false
-    GoInt _ -> false
-    GoCall fn args -> go fn || many args
-    GoTypeApply fn _ -> go fn
-    GoSelector obj _ -> go obj
-    GoBlock ss -> many ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateDict o props -> go o || Array.any (go <<< snd) props
-    GoRecordUpdateStatic o _ us fb -> go o || Array.any (go <<< snd) us || Array.any (go <<< snd) fb
-    GoRecordUpdateNative _ o props -> go o || Array.any (go <<< snd) props
-    GoIIFE _ v b -> go v || go b
-    GoLetRec bs b -> Array.any (go <<< snd) bs || go b
-    GoRecordAccess o _ -> go o
-    GoStructAccess o _ -> go o
-    GoRecordFieldAccess o _ -> go o
-    GoRecordAccessStatic o _ _ -> go o
-    GoConstructor _ _ _ args -> many args
-    GoConstructorDict _ args -> many args
-    GoConstructorAccess o _ _ _ _ -> go o
-    GoBranch arms def -> Array.any (\(Tuple c t) -> go c || go t) arms || go def
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoRaw r -> Array.any (\v -> containsIdent v r.text) (Array.fromFoldable vars)
-    GoFor _ ss -> many ss
-    GoForRange hdr ss -> Array.any (\v -> containsIdent v hdr) (Array.fromFoldable vars) || many ss
-    GoContinue _ -> false
-    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) (Array.fromFoldable vars) || go rhs
-    GoIfElse c y n -> go c || many y || many n
-    GoFuncBlock _ ss _ -> many ss
-    GoFuncLit _ ss e _ -> many ss || go e
-    GoStructValue _ _ args -> many args
+    GoRaw r -> Array.any (\v -> containsIdent v r.text) varsArr
+    GoForRange hdr ss -> Array.any (\v -> containsIdent v hdr) varsArr || Array.any go ss
+    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) varsArr || go rhs
+    other -> anyGoExprChild go other
+
 -- Recognize MapOps read-only lookup/findMin/findMax IIFEs:
 --   func(_k ..., _m gopurs_runtime.Value) ... {
 --       _v, _ok := gopurs_runtime.OrdMapLookup*(..., _m)
@@ -325,6 +303,7 @@ matchReadOnlyMapIIFE outerVars fnParams fnBody mbRet =
   isReadOnlyInnerCall = case _ of
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) _ -> isReadOnlyOrdMapFn fn
     other -> not (exprMentionsAny (Set.singleton "_m") other)
+
 -- Recognize MapOps mutator IIFEs (e.g. `OrdMapInsertTupleIntInt` / `OrdMapDeleteTupleIntInt`):
 --   func(k ..., _m gopurs_runtime.Value) gopurs_runtime.Value {
 --       return gopurs_runtime.OrdMapInsertTupleIntInt(..., _m, ...)
@@ -397,6 +376,7 @@ matchMutatorMapIIFE outerVars fnParams fnBody = case fnBody of
                 Just mIdx
           _ -> Nothing
   _ -> Nothing
+
 -- Parse GoFunctions.iterationBindings: `var <name> <type> = <name>_loop`
 extractRawLoopIterBinding :: String -> Maybe (Tuple String String)
 extractRawLoopIterBinding text = do
@@ -406,6 +386,7 @@ extractRawLoopIterBinding text = do
   if String.stripSuffix (Pattern suffix) rest /= Nothing then
     Just (Tuple lhsName (lhsName <> "_loop"))
   else Nothing
+
 -- Verify an expression that must NOT mutate or escape any tracked atom.
 -- Unrelated fields of a tracked record variable (e.g. `st.P_tick` when tracking
 -- `st.P_byKey`) are always safe to read even if `st.P_byKey` is dead.
@@ -477,35 +458,22 @@ checkPureExpr st expr =
                   outer = Set.difference tVars paramNames
                 in not (Array.any (exprMentionsAny outer) fnBody)
                   && Array.all (checkPureExpr st) args
-      GoCall fn args ->
-        checkPureExpr st fn && Array.all (checkPureExpr st) args
-      GoTypeApply fn _ -> checkPureExpr st fn
-      GoSelector obj _ -> checkPureExpr st obj
-      GoRecordFieldAccess obj _ -> checkPureExpr st obj
-      GoStructAccess obj _ -> checkPureExpr st obj
-      GoRecordAccess obj _ -> checkPureExpr st obj
-      GoRecordAccessStatic obj _ _ -> checkPureExpr st obj
-      GoConstructor _ _ _ args -> Array.all (checkPureExpr st) args
-      GoConstructorDict _ args -> Array.all (checkPureExpr st) args
-      GoConstructorAccess obj _ _ _ _ -> checkPureExpr st obj
-      GoRecordDict _ props -> Array.all (checkPureExpr st <<< snd) props
-      GoRecordUpdateDict o props -> checkPureExpr st o && Array.all (checkPureExpr st <<< snd) props
-      GoRecordUpdateStatic o _ us fb ->
-        checkPureExpr st o
-          && Array.all (checkPureExpr st <<< snd) us
-          && Array.all (checkPureExpr st <<< snd) fb
-      GoRecordUpdateNative _ o props ->
-        checkPureExpr st o && Array.all (checkPureExpr st <<< snd) props
-      GoBinOp _ l r -> checkPureExpr st l && checkPureExpr st r
-      GoPrefixOp _ e -> checkPureExpr st e
-      GoTypeAssertion e _ -> checkPureExpr st e
-      GoIndex e i -> checkPureExpr st e && checkPureExpr st i
-      GoBoxStructPointer _ e -> checkPureExpr st e
-      GoBoxIntArray e -> checkPureExpr st e
-      GoUnboxIntArray e -> checkPureExpr st e
-      GoFreshFilterArray e -> checkPureExpr st e
-      GoStructValue _ _ args -> Array.all (checkPureExpr st) args
-      _ -> false
+      GoRef _ -> false
+      GoRaw _ -> false
+      GoBlock _ -> false
+      GoReturn _ -> false
+      GoAssign _ _ -> false
+      GoMutate _ _ -> false
+      GoIIFE _ _ _ -> false
+      GoLetRec _ _ -> false
+      GoBranch _ _ -> false
+      GoFor _ _ -> false
+      GoForRange _ _ -> false
+      GoIfElse _ _ _ -> false
+      GoFuncBlock _ _ _ -> false
+      GoFuncLit _ _ _ _ -> false
+      other -> allGoExprChildren (checkPureExpr st) other
+
 -- Check whether an expression produces a bare OrdMap `TypeValue` linearly.
 evalOwnedMapExpr :: AnalysisCtx -> LinState -> GoExpr -> Maybe { st :: LinState, producesOwned :: Boolean }
 evalOwnedMapExpr ctx st expr = case extractAtom expr of
@@ -584,6 +552,7 @@ evalOwnedMapExpr ctx st expr = case extractAtom expr of
       if checkPureExpr st expr then
         Just { st: killLive false st, producesOwned: false }
       else Nothing
+
 -- Check whether an expression produces a value carrying `slot` linearly.
 evalOwnedSlotExpr :: AnalysisCtx -> Slot -> LinState -> GoExpr -> Maybe { st :: LinState, producesOwned :: Boolean }
 evalOwnedSlotExpr ctx BareSlot st expr = evalOwnedMapExpr ctx st expr
@@ -650,6 +619,7 @@ evalOwnedSlotExpr ctx (FieldSlot f) st expr = case expr of
   GoCall (GoFuncLit [] bodyStmts (GoVar retVar) (TypeRecord _)) [] ->
     evalNestedFoldIIFE ctx (FieldSlot f) st bodyStmts retVar
   _ -> Nothing
+
 -- Trace a nested inline FoldlArray/FoldrArray IIFE inside a GoFor or FoldlArray
 -- (e.g., `GraphWordLadderBfs.bfs` where an outer GoFor threads `dists_4` into
 -- two nested `for _, v := range` IIFEs returning `{ P_dists, P_next }`).
@@ -699,11 +669,13 @@ evalNestedFoldIIFE ctx innerSlot st bodyStmts retVar = do
         -- Return produces owned token; kill outer aliases if inner loop mutated
         let finalSt = if iterEnd.mutated then killLive true postLoop else postLoop
         in Just { st: finalSt, producesOwned: true }
+
 extractVarDeclLhs :: String -> Maybe String
 extractVarDeclLhs lhs =
   case String.stripPrefix (Pattern "var ") lhs of
     Just rest -> Array.head (String.split (Pattern " ") rest)
     Nothing -> Nothing
+
 verifyStmtSeq :: AnalysisCtx -> LinState -> Array GoExpr -> Maybe LinState
 verifyStmtSeq ctx = go 0
   where
@@ -725,6 +697,7 @@ verifyStmtSeq ctx = go 0
               Nothing -> do
                 st' <- verifyStmt ctx st stmt
                 go (idx + 1) st' arr
+
 verifyStmt :: AnalysisCtx -> LinState -> GoExpr -> Maybe LinState
 verifyStmt ctx st = case _ of
   GoBlock ss -> verifyStmtSeq ctx st ss
@@ -806,6 +779,7 @@ verifyStmt ctx st = case _ of
 
   other ->
     if checkPureExpr st other then Just st else Nothing
+
 verifyBinding :: AnalysisCtx -> LinState -> String -> GoExpr -> Maybe LinState
 verifyBinding ctx st lhs rhs =
   if isRuntimeFailExpr rhs then
@@ -850,24 +824,13 @@ verifyBinding ctx st lhs rhs =
                       _ -> Nothing)
                     fields
                 _ -> Nothing
+
 type BranchArm =
   { condStmts :: Array GoExpr
   , mbCond :: Maybe GoExpr
   , body :: Array GoExpr
   }
-takeBracedGroup :: Int -> Array GoExpr -> Maybe { inner :: Array GoExpr, nextIdx :: Int }
-takeBracedGroup startIdx arr = case Array.index arr startIdx of
-  Just (GoRaw r) | r.text == "{" -> go (startIdx + 1) 1 []
-  _ -> Nothing
-  where
-  go i depth acc = case Array.index arr i of
-    Nothing -> Nothing
-    Just (GoRaw r)
-      | r.text == "{" -> go (i + 1) (depth + 1) (Array.snoc acc (GoRaw r))
-      | r.text == "}" ->
-          if depth == 1 then Just { inner: acc, nextIdx: i + 1 }
-          else go (i + 1) (depth - 1) (Array.snoc acc (GoRaw r))
-    Just stmt -> go (i + 1) depth (Array.snoc acc stmt)
+
 matchGuardedInner :: Array GoExpr -> Maybe { condStmts :: Array GoExpr, cond :: GoExpr, body :: Array GoExpr, endLabel :: String }
 matchGuardedInner inner = case Array.uncons (Array.reverse inner) of
   Just { head: GoIfElse cond thenStmts [], tail: prefixRev } ->
@@ -878,6 +841,7 @@ matchGuardedInner inner = case Array.uncons (Array.reverse inner) of
             in Just { condStmts: Array.reverse prefixRev, cond, body: Array.reverse bodyRev, endLabel: lbl }
       _ -> Nothing
   _ -> Nothing
+
 extractBranchGroup :: Int -> Array GoExpr -> Maybe { arms :: Array BranchArm, nextIdx :: Int }
 extractBranchGroup startIdx arr = do
   firstGroup <- takeBracedGroup startIdx arr
@@ -904,6 +868,7 @@ extractBranchGroup startIdx arr = do
           Nothing -> Nothing
       Nothing -> Nothing
   collect firstGroup.nextIdx [ { condStmts: firstArm.condStmts, mbCond: Just firstArm.cond, body: firstArm.body } ]
+
 verifyBranchArms :: AnalysisCtx -> LinState -> Array BranchArm -> Maybe LinState
 verifyBranchArms ctx st0 arms = do
   results <- Array.foldM
@@ -921,6 +886,7 @@ verifyBranchArms ctx st0 arms = do
   -- `matchGuardedInner` ALREADY stripped the trailing `goto end_branch_X`, so non-returning arms have `terminated = false`.
   joined <- joinStates results
   Just (joined { mutated = st0.mutated || joined.mutated })
+
 -- Extract ControlExprs ADT tag switch:
 --   GoRaw "if <scrut>.Type == 9 {"
 --   GoRaw "switch <scrut>.IntVal {"
@@ -1021,6 +987,7 @@ extractSwitchGroup startIdx arr = do
       -- Every case arm terminates via Return/Continue (no goto end_branch_X)
       -- Consume up to an optional immediate end_branch_ label, or just treat switch + empty defBody
       Just { scrutinee, arms: rawArms, defBody: [], nextIdx: closeIdx + 1 }
+
 verifySwitchArms :: AnalysisCtx -> LinState -> Array (Array GoExpr) -> Array GoExpr -> Maybe LinState
 verifySwitchArms ctx st0 arms defBody = do
   let allArms = if Array.null defBody then arms else Array.snoc arms defBody

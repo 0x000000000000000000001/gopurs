@@ -24,7 +24,8 @@ import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), I
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(Typed, Branch, EffectBind, UncurriedAbs, Abs, LetRec, Let, Local, Accessor, PrimOp, UncurriedApp, App, Var, PrimEffect, UncurriedEffectApp, UncurriedEffectAbs, EffectDefer, EffectPure, CtorSaturated, CtorDef, Update, Fail, Lit), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
-import Gopurs.Opt.Fusion.CatamorphismFusion.Analysis (Algebra(..), CandidateInfo, Consumer, FusionPlan, Ref, VerifiedProducer, abstractions, annotation, application, arrow, buildWorkerFnType, canStripParam, compatible, globalIdent, instantiateAlgebra, isCarrierType, isLocal, isProducerFnType, isProducerFnTypeWithUsage, isTrivialPureArg, isWrapperCtor, mentionsRef, mentionsType, peelArrow, projectExpectedField, projectWrapperField, refineWithExpected, strip, substType, typed)
+import Gopurs.Opt.Fusion.CatamorphismFusion.Analysis (Algebra(..), CandidateInfo, Consumer, FusionPlan, Ref, VerifiedProducer, abstractions, application, buildWorkerFnType, canStripParam, compatible, globalIdent, instantiateAlgebra, isCarrierType, isLocal, isProducerFnType, isProducerFnTypeWithUsage, isTrivialPureArg, isWrapperCtor, mentionsRef, mentionsType, peelArrow, projectExpectedField, projectWrapperField, refineWithExpected, substType)
+import Gopurs.Opt.IrSyntax (annotation, arrow, strip, typed)
 
 buildFusionPlan
   :: BackendModule

@@ -17,6 +17,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..))
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, flattenBlocks, isSimpleIdent, mapGoExprChildren)
 
 -- | General cleanup for small single-loop self-tail-recursive functions so Go's
 -- | mid-stack inliner (budget 80) can inline tight leaf helpers (such as array
@@ -37,25 +38,6 @@ cleanSmallLoopDecl = case _ of
       Just body' -> GoFunctionDecl (fn { body = body' })
       Nothing -> GoFunctionDecl fn
   other -> other
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let len = CU.length s
-  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
-  where
-  checkStart = case _ of
-    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    Nothing -> false
-  checkRest i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
-        _ -> false
-
-flattenStmts :: Array GoExpr -> Array GoExpr
-flattenStmts = Array.concatMap case _ of
-  GoBlock inner -> flattenStmts inner
-  other -> [ other ]
 
 isDiscard :: GoExpr -> Boolean
 isDiscard = case _ of
@@ -145,46 +127,14 @@ hasUnsupportedControl = Array.any check
         || String.contains (Pattern "switch ") t
         || String.stripSuffix (Pattern ":") t /= Nothing
         || String.stripSuffix (Pattern ": ;") t /= Nothing
-    GoBlock ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoCall f as -> check f || Array.any check as
-    GoTypeApply f _ -> check f
-    GoSelector o _ -> check o
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoIndex a i -> check a || check i
-    GoTypeAssertion e _ -> check e
-    GoStructAccess o _ -> check o
-    GoRecordFieldAccess o _ -> check o
-    GoRecordAccess o _ -> check o
-    GoRecordAccessStatic o _ _ -> check o
-    GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateDict o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateStatic o _ is ps -> check o || Array.any (\(Tuple _ e) -> check e) is || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoConstructor _ _ _ as -> Array.any check as
-    GoConstructorDict _ as -> Array.any check as
-    GoConstructorAccess o _ _ _ _ -> check o
-    GoBoxStructPointer _ e -> check e
-    GoBoxIntArray e -> check e
-    GoUnboxIntArray e -> check e
-    GoFreshFilterArray e -> check e
-    GoStructValue _ _ as -> Array.any check as
-    GoVar _ -> false
-    GoRef _ -> false
-    GoString _ -> false
-    GoInt _ -> false
-    GoContinue _ -> false
+    other -> anyGoExprChild check other
 
 -- Unwrap balanced `{ ... }` brace groups when their inner statements declare
 -- no variables that collide with any variable declared elsewhere in the loop
 -- or with function parameters.
 unwrapSafeBraces :: Set String -> Array GoExpr -> Maybe (Array GoExpr)
 unwrapSafeBraces paramNames raw = do
-  let ss = flattenStmts raw
+  let ss = flattenBlocks raw
   groups <- splitGroups 0 [] ss
   let
     allDecls = Array.concatMap collectLocalDecls (Array.concat groups)
@@ -228,59 +178,12 @@ unwrapSafeBraces paramNames raw = do
     s | Just (Tuple v _) <- parseVarDeclOnly s -> [ v ]
     _ -> []
 
-rawMentionsWord :: String -> String -> Boolean
-rawMentionsWord word text =
-  let
-    wLen = CU.length word
-    isIdentChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-    search s = case String.indexOf (Pattern word) s of
-      Nothing -> false
-      Just idx ->
-        let
-          prevOk = idx == 0 || case CU.charAt (idx - 1) s of
-            Just c -> not (isIdentChar c)
-            Nothing -> true
-          after = CU.drop (idx + wLen) s
-          nextOk = case CU.charAt 0 after of
-            Just c -> not (isIdentChar c)
-            Nothing -> true
-        in if prevOk && nextOk then true else search (CU.drop (idx + 1) s)
-  in word /= "" && search text
-
 anyRawMentions :: String -> Array GoExpr -> Boolean
 anyRawMentions v = Array.any check
   where
   check = case _ of
-    GoRaw { text } -> rawMentionsWord v text
-    GoBlock ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoCall f as -> check f || Array.any check as
-    GoTypeApply f _ -> check f
-    GoSelector o _ -> check o
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoIndex a i -> check a || check i
-    GoTypeAssertion e _ -> check e
-    GoStructAccess o _ -> check o
-    GoRecordFieldAccess o _ -> check o
-    GoRecordAccess o _ -> check o
-    GoRecordAccessStatic o _ _ -> check o
-    GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateDict o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateStatic o _ is ps -> check o || Array.any (\(Tuple _ e) -> check e) is || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoConstructor _ _ _ as -> Array.any check as
-    GoConstructorDict _ as -> Array.any check as
-    GoConstructorAccess o _ _ _ _ -> check o
-    GoBoxStructPointer _ e -> check e
-    GoBoxIntArray e -> check e
-    GoUnboxIntArray e -> check e
-    GoFreshFilterArray e -> check e
-    GoStructValue _ _ as -> Array.any check as
-    _ -> false
+    GoRaw { text } -> containsIdent v text
+    other -> anyGoExprChild check other
 
 varWritten :: String -> Array GoExpr -> Boolean
 varWritten v = Array.any check
@@ -288,105 +191,23 @@ varWritten v = Array.any check
   check = case _ of
     GoAssign lhs e -> lhs == v || check e
     GoMutate lhs e -> lhs == v || check e
-    GoRaw { text } -> rawMentionsWord v text
-    GoBlock ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoCall f as -> check f || Array.any check as
-    GoTypeApply f _ -> check f
-    GoSelector o _ -> check o
-    GoReturn e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoIndex a i -> check a || check i
-    GoTypeAssertion e _ -> check e
-    GoStructAccess o _ -> check o
-    GoRecordFieldAccess o _ -> check o
-    GoRecordAccess o _ -> check o
-    GoRecordAccessStatic o _ _ -> check o
-    GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateDict o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateStatic o _ is ps -> check o || Array.any (\(Tuple _ e) -> check e) is || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoConstructor _ _ _ as -> Array.any check as
-    GoConstructorDict _ as -> Array.any check as
-    GoConstructorAccess o _ _ _ _ -> check o
-    GoBoxStructPointer _ e -> check e
-    GoBoxIntArray e -> check e
-    GoUnboxIntArray e -> check e
-    GoFreshFilterArray e -> check e
-    GoStructValue _ _ as -> Array.any check as
-    _ -> false
+    GoRaw { text } -> containsIdent v text
+    other -> anyGoExprChild check other
 
 varReadInExpr :: String -> GoExpr -> Boolean
 varReadInExpr v = check
   where
   check = case _ of
     GoVar x -> x == v
-    GoRaw { text } -> rawMentionsWord v text
-    GoBlock ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoCall f as -> check f || Array.any check as
-    GoTypeApply f _ -> check f
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoIndex a i -> check a || check i
-    GoTypeAssertion e _ -> check e
-    GoStructAccess o _ -> check o
-    GoRecordFieldAccess o _ -> check o
-    GoRecordAccess o _ -> check o
-    GoRecordAccessStatic o _ _ -> check o
-    GoSelector o _ -> check o
-    GoStructValue _ _ as -> Array.any check as
-    GoRecordDict _ ps -> Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateDict o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateStatic o _ is ps -> check o || Array.any (\(Tuple _ e) -> check e) is || Array.any (\(Tuple _ e) -> check e) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (\(Tuple _ e) -> check e) ps
-    GoConstructor _ _ _ as -> Array.any check as
-    GoConstructorDict _ as -> Array.any check as
-    GoConstructorAccess o _ _ _ _ -> check o
-    GoBoxStructPointer _ e -> check e
-    GoBoxIntArray e -> check e
-    GoUnboxIntArray e -> check e
-    GoFreshFilterArray e -> check e
-    _ -> false
+    GoRaw { text } -> containsIdent v text
+    other -> anyGoExprChild check other
 
 renameVars :: Map String String -> GoExpr -> GoExpr
 renameVars m = if Map.isEmpty m then identity else go
   where
   go = case _ of
     GoVar v -> GoVar (fromMaybe v (Map.lookup v m))
-    GoBlock ss -> GoBlock (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoCall f as -> GoCall (go f) (map go as)
-    GoTypeApply f ts -> GoTypeApply (go f) ts
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate lhs e -> GoMutate lhs (go e)
-    GoReturn e -> GoReturn (go e)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoIndex a i -> GoIndex (go a) (go i)
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoRecordAccessStatic o a b -> GoRecordAccessStatic (go o) a b
-    GoSelector o f -> GoSelector (go o) f
-    GoStructValue n tys as -> GoStructValue n tys (map go as)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o a is ps -> GoRecordUpdateStatic (go o) a (map (map go) is) (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoConstructor n sym tys as -> GoConstructor n sym tys (map go as)
-    GoConstructorDict n as -> GoConstructorDict n (map go as)
-    GoConstructorAccess o sym tys idx b -> GoConstructorAccess (go o) sym tys idx b
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    other -> other
+    other -> mapGoExprChildren go other
 
 isContinueLbl :: String -> GoExpr -> Boolean
 isContinueLbl lbl = case _ of
@@ -399,7 +220,7 @@ hasAnyContinue lbl = Array.any check
   where
   check = case _ of
     GoContinue l -> l == lbl
-    GoRaw { text } -> rawMentionsWord lbl text
+    GoRaw { text } -> containsIdent lbl text
     GoBlock ss -> Array.any check ss
     GoIfElse _ y n -> Array.any check y || Array.any check n
     _ -> false
@@ -595,35 +416,7 @@ lowerIntAddSub = go
       GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "+" (go a) (go b) ] ]
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntSub") [ a, b ] ->
       GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "-" (go a) (go b) ] ]
-    GoBlock ss -> GoBlock (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoCall f as -> GoCall (go f) (map go as)
-    GoTypeApply f ts -> GoTypeApply (go f) ts
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate l e -> GoMutate l (go e)
-    GoReturn e -> GoReturn (go e)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoIndex a i -> GoIndex (go a) (go i)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoRecordAccessStatic o a b -> GoRecordAccessStatic (go o) a b
-    GoSelector o f -> GoSelector (go o) f
-    GoStructValue n tys as -> GoStructValue n tys (map go as)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o a is ps -> GoRecordUpdateStatic (go o) a (map (map go) is) (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoConstructor n sym tys as -> GoConstructor n sym tys (map go as)
-    GoConstructorDict n as -> GoConstructorDict n (map go as)
-    GoConstructorAccess o sym tys idx b -> GoConstructorAccess (go o) sym tys idx b
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    other -> other
+    other -> mapGoExprChildren go other
 
 tryClean :: forall a. Array (Tuple String a) -> GoExpr -> Maybe GoExpr
 tryClean params rawBody = do

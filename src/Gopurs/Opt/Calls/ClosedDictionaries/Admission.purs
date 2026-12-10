@@ -32,6 +32,7 @@ import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Substitute (unify)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 import PureScript.Backend.Optimizer.TypeSubstitution (substitute)
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Reuse and lifting have different proofs. Reuse recovers a missing annotation
 -- from an existing imported application; lifting trusts the site's class
@@ -346,12 +347,6 @@ dictionaryClass = case _ of
   CoreFn.ConstrainedType _ ty -> dictionaryClass ty
   CoreFn.TypeApp ty _ -> dictionaryClass ty
   _ -> Nothing
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  TypeApp inner _ -> strip inner
-  _ -> syn
 
 isScalarEqArray :: NeutralExpr -> Boolean
 isScalarEqArray expr = case strip expr of

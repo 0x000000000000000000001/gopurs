@@ -5,14 +5,12 @@ module Gopurs.Opt.Linear.OwnedListLoops.Common
   , NilInitInfo
   , applyOwnedReverse
   , collectConsStructCatalog
-  , containsIdent
   , defaultConsStructCatalog
   , exprMentions
   , extractConsElemType
   , isIgnorableBlankUse
   , isListReverseSym
   , isNilConsExpr
-  , isSimpleIdent
   , parseIterBinding
   , parseNilLoopInit
   , parseVarDeclName
@@ -31,19 +29,22 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent)
 
 type ConsStructCatalog =
   { mono :: Map String { ctorName :: String, elemTyStr :: String }
   , poly :: Array { prefix :: String, ctorName :: String }
   }
+
 defaultConsStructCatalog :: ConsStructCatalog
 defaultConsStructCatalog =
   { mono: Map.empty
   , poly: [ { prefix: "*Constructor_Data_List_Types_Cons[", ctorName: "Constructor_Data_List_Types_Cons" } ]
   }
+
 collectConsStructCatalog :: Array GoDecl -> ConsStructCatalog
 collectConsStructCatalog = foldl step defaultConsStructCatalog
   where
@@ -62,6 +63,7 @@ collectConsStructCatalog = foldl step defaultConsStructCatalog
               cat { poly = Array.snoc cat.poly { prefix: "*" <> name.name <> "[", ctorName: name.name } }
         _, _ -> cat
     _ -> cat
+
 matchConsPtrType :: ConsStructCatalog -> String -> Maybe { ctorName :: String, elemTyStr :: String }
 matchConsPtrType cat tyStr = case Map.lookup tyStr cat.mono of
   Just info -> Just info
@@ -71,22 +73,27 @@ matchConsPtrType cat tyStr = case Map.lookup tyStr cat.mono of
       elemTyStr <- String.stripSuffix (Pattern "]") inner
       Just { ctorName: entry.ctorName, elemTyStr })
     cat.poly
+
 type AsciiHoistResult =
   { hoistParams :: Array String
   , knownAscii :: Map String String
   , preamble :: Array GoExpr
   , bodyNoPreamble :: GoExpr
   }
+
 prependStmts :: Array GoExpr -> GoExpr -> GoExpr
 prependStmts prefix = case _ of
   GoBlock stmts -> GoBlock (prefix <> stmts)
   other -> GoBlock (prefix <> [ other ])
+
 type NilInitInfo = { consPtrTyStr :: String }
+
 parseVarDeclName :: String -> Maybe String
 parseVarDeclName lhs = do
   rest <- String.stripPrefix (Pattern "var ") lhs
   idx <- String.indexOf (Pattern " ") rest
   Just (String.take idx rest)
+
 parseNilLoopInit :: ConsStructCatalog -> String -> GoExpr -> Maybe (Tuple String NilInitInfo)
 parseNilLoopInit consCatalog lhs rhs = do
   rest <- String.stripPrefix (Pattern "var ") lhs
@@ -99,11 +106,13 @@ parseNilLoopInit consCatalog lhs rhs = do
     Just (Tuple lpName { consPtrTyStr: tyStr })
   else
     Nothing
+
 isNilPtrExpr :: String -> GoExpr -> Boolean
 isNilPtrExpr tyStr = case _ of
   GoRaw { text } ->
     text == "nil" || text == "(" <> tyStr <> ")(nil)"
   _ -> false
+
 isNilConsExpr :: GoExpr -> Boolean
 isNilConsExpr = case _ of
   GoRaw { text } ->
@@ -111,10 +120,12 @@ isNilConsExpr = case _ of
       || (String.indexOf (Pattern "(*Constructor_Data_List_Types_Cons[") text == Just 0
           && String.stripSuffix (Pattern ")(nil)") text /= Nothing)
   _ -> false
+
 extractConsElemType :: String -> Maybe String
 extractConsElemType tyStr = do
   inner <- String.stripPrefix (Pattern "*Constructor_Data_List_Types_Cons[") tyStr
   String.stripSuffix (Pattern "]") inner
+
 type IterVar =
   { varName :: String
   , loopName :: String
@@ -122,6 +133,7 @@ type IterVar =
   , consCtorName :: String
   , elemTyStr :: String
   }
+
 parseIterBinding :: ConsStructCatalog -> GoExpr -> Maybe IterVar
 parseIterBinding consCatalog = case _ of
   GoRaw { text } -> do
@@ -134,6 +146,7 @@ parseIterBinding consCatalog = case _ of
     { ctorName, elemTyStr } <- matchConsPtrType consCatalog tyStr
     Just { varName, loopName: varName <> "_loop", consPtrTyStr: tyStr, consCtorName: ctorName, elemTyStr }
   _ -> Nothing
+
 applyOwnedReverse :: Map String NilInitInfo -> String -> Array GoExpr -> IterVar -> Array GoExpr
 applyOwnedReverse nilInits label stmts iv =
   if iv.consCtorName /= "Constructor_Data_List_Types_Cons" then stmts
@@ -144,6 +157,7 @@ applyOwnedReverse nilInits label stmts iv =
         rewriteReverseCalls iv stmts
       else
         stmts
+
 isOwnedConsAcc :: String -> IterVar -> Array GoExpr -> Boolean
 isOwnedConsAcc label iv stmts =
   let
@@ -215,8 +229,10 @@ isOwnedConsAcc label iv stmts =
       _ -> not (exprMentions v e) && not (exprMentions lp e)
   in
     checkStmts false stmts
+
 isListReverseSym :: String -> Boolean
 isListReverseSym name = String.contains (Pattern "___gopurs_list_reverse_") name
+
 hasReverseCall :: String -> Array GoExpr -> Boolean
 hasReverseCall v = Array.any go
   where
@@ -228,6 +244,7 @@ hasReverseCall v = Array.any go
     GoAssign _ e -> go e
     GoMutate _ e -> go e
     _ -> false
+
 rewriteReverseCalls :: IterVar -> Array GoExpr -> Array GoExpr
 rewriteReverseCalls iv = map go
   where
@@ -253,6 +270,7 @@ rewriteReverseCalls iv = map go
     GoAssign k e -> GoAssign k (go e)
     GoMutate k e -> GoMutate k (go e)
     other -> other
+
 exprHasContinue :: String -> GoExpr -> Boolean
 exprHasContinue label = go
   where
@@ -265,8 +283,10 @@ exprHasContinue label = go
     GoForRange _ inner -> Array.any go inner
     GoRaw { text } -> String.contains needle text
     _ -> false
+
 stmtsMentionIdent :: String -> Array GoExpr -> Boolean
 stmtsMentionIdent name = Array.any (exprMentions name)
+
 exprMentions :: String -> GoExpr -> Boolean
 exprMentions name = go
   where
@@ -274,70 +294,12 @@ exprMentions name = go
     GoVar v -> v == name
     GoRef (LocalReference v) -> v == name
     GoRaw { text } -> containsIdent name text
-    GoCall fn args -> go fn || Array.any go args
-    GoTypeApply fn _ -> go fn
-    GoSelector e _ -> go e
-    GoBlock inner -> Array.any go inner
-    GoReturn e -> go e
     GoAssign k e -> k == name || go e
     GoMutate k e -> containsIdent name k || go e
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ inner -> Array.any go inner
     GoForRange h inner -> containsIdent name h || Array.any go inner
-    GoFuncBlock _ body _ -> Array.any go body
-    GoFuncLit _ body ret _ -> Array.any go body || go ret
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateNative _ orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateDict orig props -> go orig || Array.any (go <<< snd) props
-    GoRecordUpdateStatic orig _ u1 u2 -> go orig || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
     GoIIFE k b body -> k == name || go b || go body
-    GoLetRec binds body -> Array.any (go <<< snd) binds || go body
-    GoBranch bs d -> Array.any (\(Tuple c b) -> go c || go b) bs || go d
-    _ -> false
-containsIdent :: String -> String -> Boolean
-containsIdent name text = go 0
-  where
-  nLen = String.length name
-  tLen = String.length text
-  pat = Pattern name
-  go pos =
-    if pos >= tLen then false
-    else case String.indexOf pat (String.drop pos text) of
-      Nothing -> false
-      Just rel ->
-        let
-          start = pos + rel
-          end = start + nLen
-          leftOk = start == 0 || not (isIdentChar (String.take 1 (String.drop (start - 1) text)))
-          rightOk = end >= tLen || not (isIdentChar (String.take 1 (String.drop end text)))
-        in
-          if leftOk && rightOk then true
-          else go (start + 1)
-isIdentChar :: String -> Boolean
-isIdentChar ch =
-  (ch >= "a" && ch <= "z")
-    || (ch >= "A" && ch <= "Z")
-    || (ch >= "0" && ch <= "9")
-    || ch == "_"
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  String.length s > 0 && Array.all isIdentChar (String.split (Pattern "") s)
+    other -> anyGoExprChild go other
+
 isIgnorableBlankUse :: String -> GoExpr -> Boolean
 isIgnorableBlankUse name = case _ of
   GoRaw { text } -> text == "_ = " <> name

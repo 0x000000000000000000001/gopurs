@@ -20,6 +20,7 @@ import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, strip, typed)
 
 helperName :: String
 helperName = "Data.String.Regex.matchWholeImpl"
@@ -273,15 +274,6 @@ application expression = case strip expression of
     Nothing -> Just (Tuple fn (NEA.toArray args))
   _ -> Nothing
 
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty = NeutralExpr <<< Typed ty
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ value -> strip value
-  Syn.TypeApp value _ -> strip value
-  _ -> syntax
-
 replace :: NeutralExpr -> NeutralExpr -> NeutralExpr
 replace (NeutralExpr syntax) replacement = case syntax of
   Typed ty value -> typed ty (replace value replacement)
@@ -323,8 +315,3 @@ standardAdapter metadata expression
   values = CoreFn.Array maybeString
   adapterType = Func [ Func [ values ] maybeMaybeString, values ] maybeString
 
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syntax) = case syntax of
-  Typed ty _ -> Just ty
-  Syn.TypeApp value _ -> annotation value
-  _ -> Nothing

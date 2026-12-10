@@ -158,19 +158,22 @@ readManifest output = do
 
 diffManifest :: Manifest -> Manifest -> Map String String
 diffManifest previous current =
-  Map.fromFoldable
-    ( Array.mapMaybe
-        (\(Tuple name entry) -> case Map.lookup name previous.modules of
-          Nothing -> Just (Tuple name "added")
-          Just old
-            | old.source /= entry.source && old.interface /= entry.interface -> Just (Tuple name "source+interface")
-            | old.source /= entry.source -> Just (Tuple name "source")
-            | old.interface /= entry.interface -> Just (Tuple name "interface")
-            | otherwise -> Nothing)
-        (Map.toUnfoldable current.modules :: Array (Tuple String ManifestEntry))
+  Map.union
+    ( Map.fromFoldable
+        ( Array.mapMaybe
+            (\(Tuple name entry) -> case Map.lookup name previous.modules of
+              Nothing -> Just (Tuple name "added")
+              Just old
+                | old.source /= entry.source && old.interface /= entry.interface -> Just (Tuple name "source+interface")
+                | old.source /= entry.source -> Just (Tuple name "source")
+                | old.interface /= entry.interface -> Just (Tuple name "interface")
+                | otherwise -> Nothing)
+            (Map.toUnfoldable current.modules :: Array (Tuple String ManifestEntry))
+        )
     )
-    <> Map.fromFoldable
-      ( Array.mapMaybe
-          (\(Tuple name _) -> if Map.member name current.modules then Nothing else Just (Tuple name "removed"))
-          (Map.toUnfoldable previous.modules :: Array (Tuple String ManifestEntry))
-      )
+    ( Map.fromFoldable
+        ( Array.mapMaybe
+            (\(Tuple name _) -> if Map.member name current.modules then Nothing else Just (Tuple name "removed"))
+            (Map.toUnfoldable previous.modules :: Array (Tuple String ManifestEntry))
+        )
+    )

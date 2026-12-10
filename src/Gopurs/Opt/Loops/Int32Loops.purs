@@ -16,6 +16,7 @@ import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoFunctions (Parameters, iterationBindings)
+import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
 
 -- Int's public representation remains int64: zshr and bottom / -1 can produce
 -- values outside the signed 32-bit range. Version only scalar tail loops whose
@@ -106,23 +107,9 @@ hasNativeSliceIndex = any check
   check = case _ of
     GoIndex obj (GoInt 0) -> check obj
     GoIndex _ _ -> true
-    GoBlock ss -> any check ss
-    GoIfElse c y n -> check c || any check y || any check n
-    GoFor _ ss -> any check ss
-    GoForRange _ ss -> any check ss
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoCall fn args -> check fn || any check args
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoSelector e _ -> check e
-    GoStructAccess e _ -> check e
-    GoStructValue _ _ args -> any check args
-    GoConstructor _ _ _ args -> any check args
-    GoRecordDict _ ps -> any (check <<< snd) ps
-    GoRecordUpdateNative _ o ps -> check o || any (check <<< snd) ps
-    _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoFuncLit _ _ _ _ -> false
+    other -> anyGoExprChild check other
 
 slot :: String -> String
 slot name = name <> "_loop"
@@ -199,16 +186,6 @@ normalized expr = case expr of
 -- PBO can fold zshr or bottom / -1 to an Int literal outside this range.
 signedLiteral :: Int -> Boolean
 signedLiteral value = value >= bottom && value <= top
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent text =
-  let codes = map fromEnum (CodePoints.toCodePointArray text)
-  in case Array.uncons codes of
-    Just { head, tail } -> isStart head && all isRest tail
-    Nothing -> false
-  where
-  isStart c = c == 95 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
-  isRest c = isStart c || (c >= 48 && c <= 57)
 
 isIdentCharCode :: Int -> Boolean
 isIdentCharCode c = c == 95 || (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
@@ -617,23 +594,11 @@ usesConstPosDivMod name = any walk
     _ -> case constPosDiv expr of
       Just { left } | left == GoVar name -> true
       _ -> case expr of
-        GoCall fn args -> walk fn || any walk args
-        GoSelector obj _ -> walk obj
-        GoStructAccess obj _ -> walk obj
-        GoStructValue _ _ args -> any walk args
-        GoRecordFieldAccess obj _ -> walk obj
-        GoRecordDict _ props -> any (walk <<< snd) props
-        GoRecordUpdateNative _ obj updates -> walk obj || any (walk <<< snd) updates
-        GoBinOp _ l r -> walk l || walk r
-        GoPrefixOp _ v -> walk v
-        GoTypeAssertion v _ -> walk v
-        GoIndex obj idx -> walk obj || walk idx
-        GoAssign _ v -> walk v
-        GoMutate _ v -> walk v
-        GoReturn v -> walk v
-        GoBlock inner -> any walk inner
-        GoIfElse c y n -> walk c || any walk y || any walk n
-        _ -> false
+        GoFor _ _ -> false
+        GoForRange _ _ -> false
+        GoFuncBlock _ _ _ -> false
+        GoFuncLit _ _ _ _ -> false
+        other -> anyGoExprChild walk other
 
 parseLabelRaw :: GoExpr -> Maybe String
 parseLabelRaw = case _ of
@@ -907,24 +872,16 @@ rewrite names nonNeg normTemps = wide
       | otherwise -> case powerOfTwoMask expr of
           Just { left: inner } | known32 names normTemps inner -> cast "int64" (narrow expr)
           _ -> GoBinOp op (wide left) (wide right)
-    GoSelector obj field -> GoSelector (wide obj) field
-    GoStructAccess obj field -> GoStructAccess (wide obj) field
-    GoStructValue adt tys args -> GoStructValue adt tys (map wide args)
-    GoRecordFieldAccess obj field -> GoRecordFieldAccess (wide obj) field
-    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (wide v)) props)
-    GoRecordUpdateNative ty obj updates ->
-      GoRecordUpdateNative ty (wide obj) (map (\(Tuple k v) -> Tuple k (wide v)) updates)
-    GoPrefixOp op value -> GoPrefixOp op (wide value)
-    GoTypeAssertion value ty -> GoTypeAssertion (wide value) ty
-    GoIndex obj index -> GoIndex (wide obj) (wide index)
-    GoAssign target value -> GoAssign target (wide value)
     GoMutate target value
       | Array.any (\name -> target == slot name) names -> GoMutate target (narrow value)
       | otherwise -> GoMutate target (wide value)
-    GoReturn value -> GoReturn (wide value)
-    GoBlock values -> GoBlock (map wide values)
-    GoIfElse cond yes no -> GoIfElse (wide cond) (map wide yes) (map wide no)
-    _ -> expr
+    e@(GoFor _ _) -> e
+    e@(GoForRange _ _) -> e
+    e@(GoFuncBlock _ _ _) -> e
+    e@(GoFuncLit _ _ _ _) -> e
+    e@(GoIIFE _ _ _) -> e
+    e@(GoLetRec _ _) -> e
+    other -> mapGoExprChildren wide other
 
 -- ---------------------------------------------------------------------------
 -- Loop-Invariant Value Array Representation Hoisting
@@ -1197,30 +1154,19 @@ scanAliases stmts =
     { aliases: cleanAliases, assigned: res.assigned, mutated: res.mutated, slotWrites: res.slotWrites, opaqueRawVars: Set.empty }
 
 collectArrayAccesses :: Array GoExpr -> { targets :: Array String, nonIntValTargets :: Set String }
-collectArrayAccesses stmts = foldl (flip (walk false)) { targets: [], nonIntValTargets: Set.empty } stmts
+collectArrayAccesses stmts = foldl (walk false) { targets: [], nonIntValTargets: Set.empty } stmts
   where
-  walk underIntVal expr st = case expr of
-    GoSelector inner "IntVal" -> walk true inner st
+  walk underIntVal st = case _ of
+    GoSelector inner "IntVal" -> walk true st inner
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayAccess") [ GoVar target, idx ] ->
-      let st1 = walk false idx st
+      let st1 = walk false st idx
       in st1
         { targets = Array.snoc st1.targets target
         , nonIntValTargets = if underIntVal then st1.nonIntValTargets else Set.insert target st1.nonIntValTargets
         }
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ GoVar target ] ->
       st { targets = Array.snoc st.targets target }
-    GoCall fn args -> foldl (flip (walk false)) (walk false fn st) args
-    GoSelector obj _ -> walk false obj st
-    GoBinOp _ l r -> walk false r (walk false l st)
-    GoPrefixOp _ v -> walk false v st
-    GoTypeAssertion v _ -> walk false v st
-    GoIndex obj idx -> walk false idx (walk false obj st)
-    GoAssign _ v -> walk false v st
-    GoMutate _ v -> walk false v st
-    GoReturn v -> walk false v st
-    GoBlock inner -> foldl (flip (walk false)) st inner
-    GoIfElse c y n -> foldl (flip (walk false)) (foldl (flip (walk false)) (walk false c st) y) n
-    _ -> st
+    other -> foldGoExprChildren (walk false) st other
 
 rewriteArrayAccess :: HoistKind -> Set String -> String -> GoExpr -> GoExpr
 rewriteArrayAccess kind targets sliceVar = go
@@ -1254,18 +1200,7 @@ rewriteArrayAccess kind targets sliceVar = go
             HoistString -> GoCall (GoSelector (GoVar "gopurs_runtime") "Str") [ GoIndex (GoVar sliceVar) idx' ]
     GoCall (GoSelector (GoVar "gopurs_runtime") "ArrayLength") [ target ]
       | isTarget target -> GoCall (GoVar "len") [ GoVar sliceVar ]
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoSelector obj field -> GoSelector (go obj) field
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op v -> GoPrefixOp op (go v)
-    GoTypeAssertion v ty -> GoTypeAssertion (go v) ty
-    GoIndex obj idx -> GoIndex (go obj) (go idx)
-    GoAssign target v -> GoAssign target (go v)
-    GoMutate target v -> GoMutate target (go v)
-    GoReturn v -> GoReturn (go v)
-    GoBlock inner -> GoBlock (map go inner)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    other -> other
+    other -> mapGoExprChildren go other
 
 -- ---------------------------------------------------------------------------
 -- Nested 32-bit Modular Arithmetic Tree Collapsing
@@ -1293,7 +1228,7 @@ collapseExpr expr =
   if isMod32Op expr && hasNestedMod32 expr && hasRuntimeLeaf expr then
     cast "int64" (toInt32 expr)
   else
-    descend collapseExpr expr
+    mapGoExprChildren collapseExpr expr
   where
   isMod32Bin = case _ of
     GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _ ] ->
@@ -1355,33 +1290,3 @@ collapseExpr expr =
         if hasRuntimeLeaf lowered then cast "int32" lowered
         else
           cast "int32" (GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ lowered, cast "int64" (GoInt 0) ])
-
-  descend f = case _ of
-    GoCall fn args -> GoCall (f fn) (map f args)
-    GoSelector obj field -> GoSelector (f obj) field
-    GoStructAccess obj field -> GoStructAccess (f obj) field
-    GoRecordFieldAccess obj field -> GoRecordFieldAccess (f obj) field
-    GoRecordAccess obj field -> GoRecordAccess (f obj) field
-    GoRecordAccessStatic obj i s -> GoRecordAccessStatic (f obj) i s
-    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (f v)) props)
-    GoRecordUpdateNative ty obj updates -> GoRecordUpdateNative ty (f obj) (map (\(Tuple k v) -> Tuple k (f v)) updates)
-    GoBinOp op l r -> GoBinOp op (f l) (f r)
-    GoPrefixOp op v -> GoPrefixOp op (f v)
-    GoTypeAssertion v ty -> GoTypeAssertion (f v) ty
-    GoBoxStructPointer h v -> GoBoxStructPointer h (f v)
-    GoIndex obj idx -> GoIndex (f obj) (f idx)
-    GoAssign target v -> GoAssign target (f v)
-    GoMutate target v -> GoMutate target (f v)
-    GoReturn v -> GoReturn (f v)
-    GoBlock inner -> GoBlock (map f inner)
-    GoFor lbl inner -> GoFor lbl (map f inner)
-    GoForRange hdr inner -> GoForRange hdr (map f inner)
-    GoIfElse c y n -> GoIfElse (f c) (map f y) (map f n)
-    GoFuncBlock ps inner rt -> GoFuncBlock ps (map f inner) rt
-    GoFuncLit ps inner ret rt -> GoFuncLit ps (map f inner) (f ret) rt
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (f c) (f v)) bs) (f d)
-    GoIIFE nm v b -> GoIIFE nm (f v) (f b)
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map f args)
-    GoStructValue n tys args -> GoStructValue n tys (map f args)
-    GoConstructorAccess e sym tys i b -> GoConstructorAccess (f e) sym tys i b
-    other -> other

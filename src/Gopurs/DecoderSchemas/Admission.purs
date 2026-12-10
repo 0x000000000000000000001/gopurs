@@ -10,11 +10,12 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (Tuple(..))
 import Gopurs.DecoderSchemas.Programs (deriveProgram)
-import Gopurs.DecoderSchemas.Source (DictionaryContext, erased, resolve, standard, strip, symbolName)
+import Gopurs.DecoderSchemas.Source (DictionaryContext, erased, resolve, standard, symbolName)
 import Gopurs.DecoderSchemas.Types (Schema(..), tagged, weight)
 import PureScript.Backend.Optimizer.CoreFn (Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Only actual standard dictionary applications justify a worker. Types alone
 -- do not identify a decoder, and scalar/opaque roots do not warrant a worker.

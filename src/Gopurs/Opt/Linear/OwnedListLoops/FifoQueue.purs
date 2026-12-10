@@ -18,7 +18,8 @@ import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.Printer (printGoExpr)
-import Gopurs.Opt.Linear.OwnedListLoops.Common (containsIdent, exprMentions, extractConsElemType, isIgnorableBlankUse, isListReverseSym, isNilConsExpr, isSimpleIdent, parseVarDeclName)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (exprMentions, extractConsElemType, isIgnorableBlankUse, isListReverseSym, isNilConsExpr, parseVarDeclName)
+import Gopurs.Ast.Walk (containsIdent, flattenBlocks, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
 
 type QueueIterVar =
   { varName :: String
@@ -29,6 +30,7 @@ type QueueIterVar =
   , consPtrTyStr :: String
   , elemTyStr :: String
   }
+
 parseQueueIterBinding :: GoExpr -> Maybe QueueIterVar
 parseQueueIterBinding = case _ of
   GoRaw { text } -> do
@@ -59,6 +61,7 @@ parseQueueIterBinding = case _ of
         , elemTyStr
         }
   _ -> Nothing
+
 parseStructFieldLine :: String -> Maybe (Tuple String String)
 parseStructFieldLine line = do
   spIdx <- String.indexOf (Pattern " ") line
@@ -66,18 +69,22 @@ parseStructFieldLine line = do
   let tyStr = String.trim (String.drop (spIdx + 1) line)
   psField <- String.stripPrefix (Pattern "P_") goField
   if isSimpleIdent psField then Just (Tuple psField tyStr) else Nothing
+
 data QueueElemMode
   = QModePlain String
   | QModeTuple2 String String -- T0, T1 scalar types for *Constructor_Data_Tuple_Tuple[T0, T1]
+
 data PopSource
   = PopInlineFront
   | PopInlineRev String
   | PopHelperRes String
+
 type FifoPopHelper =
   { frontField :: String
   , backField :: String
   , returnsUnboxedTuple2 :: Boolean
   }
+
 type QueueMatch =
   { frontField :: String
   , backField :: String
@@ -89,19 +96,14 @@ type QueueMatch =
   , elemMode :: QueueElemMode
   , trailingStmts :: Array GoExpr
   }
-flattenGoBlocks :: Array GoExpr -> Array GoExpr
-flattenGoBlocks = Array.concatMap go
-  where
-  go = case _ of
-    GoBlock inner -> flattenGoBlocks inner
-    other -> [ other ]
+
 applyFifoQueueRingBuffer
   :: Map String FifoPopHelper
   -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
   -> QueueIterVar
   -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
 applyFifoQueueRingBuffer fifoPopHelpers acc qv =
-  let flatStmts = flattenGoBlocks acc.stmts
+  let flatStmts = flattenBlocks acc.stmts
   in case matchFifoQueueLoop qv flatStmts of
     Just m ->
       let rewritten = rewriteFifoQueueLoop qv m
@@ -111,6 +113,7 @@ applyFifoQueueRingBuffer fifoPopHelpers acc qv =
         let rewritten = rewriteFifoQueueLoop qv m
         in { preDecls: acc.preDecls <> rewritten.preDecls, stmts: rewritten.stmts }
       Nothing -> acc
+
 matchFifoQueueLoop :: QueueIterVar -> Array GoExpr -> Maybe QueueMatch
 matchFifoQueueLoop qv stmts = do
   let
@@ -169,6 +172,7 @@ matchFifoQueueLoop qv stmts = do
           , elemMode
           , trailingStmts
           }
+
 tryPopPairAt
   :: QueueIterVar
   -> Array GoExpr
@@ -179,15 +183,15 @@ tryPopPairAt qv stmts idx =
     [ GoRaw l1, GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [], GoRaw r1
     , GoRaw l2, GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [], GoRaw r2
     ] | l1.text == "{" && r1.text == "}" && l2.text == "{" && r2.text == "}" -> do
-        { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenGoBlocks arm2Outer)
-        matchPopPairFields qv d1.text u1.text c1.text (flattenGoBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenGoBlocks arm2NonEmpty) (flattenGoBlocks arm2Empty)
+        { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
+        matchPopPairFields qv d1.text u1.text c1.text (flattenBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
           <#> \pair -> { span: 10, pair }
     _ ->
       case Array.index stmts idx, Array.index stmts (idx + 1) of
         Just (GoBlock [ GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [] ]),
         Just (GoBlock [ GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [] ]) -> do
-          { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenGoBlocks arm2Outer)
-          matchPopPairFields qv d1.text u1.text c1.text (flattenGoBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenGoBlocks arm2NonEmpty) (flattenGoBlocks arm2Empty)
+          { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
+          matchPopPairFields qv d1.text u1.text c1.text (flattenBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
             <#> \pair -> { span: 2, pair }
         _, _ -> Nothing
   where
@@ -215,6 +219,7 @@ tryPopPairAt qv stmts idx =
               }
         _ -> Nothing
     _ -> Nothing
+
 matchPopPairFields
   :: QueueIterVar
   -> String -> String -> String -> Array GoExpr
@@ -233,6 +238,7 @@ matchPopPairFields qv d1 u1 c1 arm1 d2 u2 c2 revVar revCall cRev arm2NonEmpty ar
         | isListReverseSym sym.name && qvName == qv.varName && bf == backField ->
             Just { frontField: f1, backField, arm1Body: arm1, revVar, arm2NonEmpty, arm2Empty }
       _ -> Nothing
+
 parseQueueFieldTagDecl :: QueueIterVar -> String -> Maybe (Tuple String String)
 parseQueueFieldTagDecl qv text = do
   rest <- String.stripPrefix (Pattern "var ") text
@@ -245,6 +251,7 @@ parseQueueFieldTagDecl qv text = do
     Just (Tuple tv field)
   else
     Nothing
+
 parseScalarTuple2Ptr :: String -> Maybe (Tuple String String)
 parseScalarTuple2Ptr tyStr = do
   inner <- String.stripPrefix (Pattern "*Constructor_Data_Tuple_Tuple[") tyStr >>= String.stripSuffix (Pattern "]")
@@ -254,11 +261,13 @@ parseScalarTuple2Ptr tyStr = do
   if isSimpleScalarGoType t0 && isSimpleScalarGoType t1 then Just (Tuple t0 t1) else Nothing
   where
   isSimpleScalarGoType t = t == "int64" || t == "float64" || t == "bool" || t == "string"
+
 unwrapFieldAccess :: GoExpr -> Maybe (Tuple GoExpr String)
 unwrapFieldAccess = case _ of
   GoSelector inner f -> Just (Tuple inner f)
   GoStructAccess inner f -> Just (Tuple inner f)
   _ -> Nothing
+
 isPoppedHeadExpr :: String -> String -> PopSource -> GoExpr -> Boolean
 isPoppedHeadExpr q frontField src e = case src, e of
   PopInlineFront, GoConstructorAccess (GoRecordFieldAccess (GoVar x) f) sym _ 0 true ->
@@ -272,6 +281,7 @@ isPoppedHeadExpr q frontField src e = case src, e of
         _ -> false
       _ -> false
   _, _ -> false
+
 isPoppedQueueExpr :: String -> String -> String -> PopSource -> GoExpr -> Boolean
 isPoppedQueueExpr q frontField backField src e = case src, e of
   PopInlineFront, GoRecordUpdateNative _ (GoVar x) [ Tuple f (GoConstructorAccess (GoRecordFieldAccess (GoVar x2) f2) sym _ 1 true) ] ->
@@ -374,79 +384,26 @@ inlinePoppedQueueAliases qv frontField backField popSrc stmts =
       GoStructAccess e _ -> check e
       _ -> false
 
-  countVarUses v = foldl (\acc s -> acc + countExpr s) 0
+  countVarUses v = foldl countExpr 0
     where
-    countExpr = case _ of
-      GoVar x -> if x == v then 1 else 0
-      GoBlock ss -> foldl (\a s -> a + countExpr s) 0 ss
-      GoIfElse c y n -> countExpr c + foldl (\a s -> a + countExpr s) 0 y + foldl (\a s -> a + countExpr s) 0 n
-      GoFor _ ss -> foldl (\a s -> a + countExpr s) 0 ss
-      GoForRange _ ss -> foldl (\a s -> a + countExpr s) 0 ss
-      GoFuncBlock _ ss _ -> foldl (\a s -> a + countExpr s) 0 ss
-      GoFuncLit _ ss r _ -> foldl (\a s -> a + countExpr s) 0 ss + countExpr r
-      GoAssign _ e -> countExpr e
-      GoMutate _ e -> countExpr e
-      GoReturn e -> countExpr e
-      GoCall fn args -> countExpr fn + foldl (\a s -> a + countExpr s) 0 args
-      GoTypeApply fn _ -> countExpr fn
-      GoSelector e _ -> countExpr e
-      GoConstructor _ _ _ args -> foldl (\a s -> a + countExpr s) 0 args
-      GoConstructorDict _ args -> foldl (\a s -> a + countExpr s) 0 args
-      GoConstructorAccess e _ _ _ _ -> countExpr e
-      GoBoxStructPointer _ e -> countExpr e
-      GoBoxIntArray e -> countExpr e
-      GoUnboxIntArray e -> countExpr e
-      GoFreshFilterArray e -> countExpr e
-      GoStructValue _ _ args -> foldl (\a s -> a + countExpr s) 0 args
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
-      GoRecordUpdateNative _ o ps -> countExpr o + foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
-      GoRecordUpdateDict o ps -> countExpr o + foldl (\a (Tuple _ e) -> a + countExpr e) 0 ps
-      GoRecordAccess e _ -> countExpr e
-      GoStructAccess e _ -> countExpr e
-      GoRecordFieldAccess e _ -> countExpr e
-      GoBinOp _ l r -> countExpr l + countExpr r
-      GoPrefixOp _ e -> countExpr e
-      GoTypeAssertion e _ -> countExpr e
-      GoIndex e i -> countExpr e + countExpr i
-      _ -> 0
+    countExpr acc = case _ of
+      GoVar x -> if x == v then acc + 1 else acc
+      GoRecordUpdateStatic _ _ _ _ -> acc
+      GoRecordAccessStatic _ _ _ -> acc
+      GoIIFE _ _ _ -> acc
+      GoLetRec _ _ -> acc
+      GoBranch _ _ -> acc
+      other -> foldGoExprChildren countExpr acc other
 
   substAliasExpr subs = go
     where
     go = case _ of
       GoVar x -> fromMaybe (GoVar x) (Map.lookup x subs)
-      GoBlock ss -> GoBlock (map go ss)
-      GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-      GoFor lbl ss -> GoFor lbl (map go ss)
-      GoForRange h ss -> GoForRange h (map go ss)
-      GoFuncBlock ps ss rt -> GoFuncBlock ps (map go ss) rt
-      GoFuncLit ps ss r rt -> GoFuncLit ps (map go ss) (go r) rt
-      GoAssign k e -> GoAssign k (go e)
-      GoMutate k e -> GoMutate k (go e)
-      GoReturn e -> GoReturn (go e)
-      GoCall fn args -> GoCall (go fn) (map go args)
-      GoTypeApply fn tys -> GoTypeApply (go fn) tys
-      GoSelector e f -> GoSelector (go e) f
-      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
-      GoConstructorDict tag args -> GoConstructorDict tag (map go args)
-      GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
-      GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-      GoBoxIntArray e -> GoBoxIntArray (go e)
-      GoUnboxIntArray e -> GoUnboxIntArray (go e)
-      GoFreshFilterArray e -> GoFreshFilterArray (go e)
-      GoStructValue n tys args -> GoStructValue n tys (map go args)
-      GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-      GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-      GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-      GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go o) sz (map (map go) u1) (map (map go) u2)
-      GoRecordAccess e f -> GoRecordAccess (go e) f
-      GoStructAccess e f -> GoStructAccess (go e) f
-      GoRecordFieldAccess e f -> GoRecordFieldAccess (go e) f
-      GoRecordAccessStatic e sz i -> GoRecordAccessStatic (go e) sz i
-      GoBinOp op l r -> GoBinOp op (go l) (go r)
-      GoPrefixOp op e -> GoPrefixOp op (go e)
-      GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-      GoIndex e i -> GoIndex (go e) (go i)
-      other -> other
+      e@(GoIIFE _ _ _) -> e
+      e@(GoLetRec _ _) -> e
+      e@(GoBranch _ _) -> e
+      other -> mapGoExprChildren go other
+
 -- Validate a queue pop arm (`arm1Body` or `arm2NonEmpty`) and confirm:
 --   1. `q` / `rev` ONLY appear as `poppedHead`, `poppedQueue` (initializing a
 --      local carrier IIFE or direct queue var), and `q_loop = carrier.qField`.
@@ -581,61 +538,17 @@ validateQueueArm qv frontField backField popSrc stmts =
           GoVar x | Array.elem x forbidden -> st { ok = false }
           GoRaw { text } ->
             if Array.any (\v -> containsIdent v text) forbidden then st { ok = false } else st
-          GoCall (GoFuncBlock [] body _) [] -> foldl checkInnerStmt st body
-          GoCall (GoFuncLit [] body ret _) [] -> checkSafeExpr (foldl checkInnerStmt st body) ret
+          GoCall (GoFuncBlock [] body _) [] -> foldl checkSafeExpr st body
+          GoCall (GoFuncLit [] body ret _) [] -> checkSafeExpr (foldl checkSafeExpr st body) ret
           GoFuncBlock _ body _ ->
             if Array.any (\s -> mentionsAny forbidden s) body then st { ok = false } else st
           GoFuncLit _ body ret _ ->
             if Array.any (\s -> mentionsAny forbidden s) body || mentionsAny forbidden ret then st { ok = false } else st
-          GoCall fn args -> foldl checkSafeExpr (checkSafeExpr st fn) args
-          GoTypeApply fn _ -> checkSafeExpr st fn
-          GoSelector e _ -> checkSafeExpr st e
-          GoBlock inner -> foldl checkInnerStmt st inner
-          GoReturn e -> checkSafeExpr st e
-          GoAssign _ e -> checkSafeExpr st e
-          GoMutate _ e -> checkSafeExpr st e
-          GoIfElse c y n -> foldl checkInnerStmt (foldl checkInnerStmt (checkSafeExpr st c) y) n
-          GoForRange _ inner -> foldl checkInnerStmt st inner
-          GoConstructor _ _ _ args -> foldl checkSafeExpr st args
-          GoConstructorDict _ args -> foldl checkSafeExpr st args
-          GoConstructorAccess e _ _ _ _ -> checkSafeExpr st e
-          GoBoxStructPointer _ e -> checkSafeExpr st e
-          GoBoxIntArray e -> checkSafeExpr st e
-          GoUnboxIntArray e -> checkSafeExpr st e
-          GoFreshFilterArray e -> checkSafeExpr st e
-          GoStructValue _ _ args -> foldl checkSafeExpr st args
-          GoRecordDict _ props -> foldl (\s (Tuple _ e) -> checkSafeExpr s e) st props
-          GoRecordUpdateNative _ orig props -> foldl (\s (Tuple _ e) -> checkSafeExpr s e) (checkSafeExpr st orig) props
-          GoRecordUpdateDict orig props -> foldl (\s (Tuple _ e) -> checkSafeExpr s e) (checkSafeExpr st orig) props
-          GoRecordUpdateStatic orig _ u1 u2 ->
-            foldl (\s (Tuple _ e) -> checkSafeExpr s e)
-              (foldl (\s (Tuple _ e) -> checkSafeExpr s e) (checkSafeExpr st orig) u1)
-              u2
-          GoRecordAccess e _ -> checkSafeExpr st e
-          GoStructAccess e _ -> checkSafeExpr st e
-          GoRecordFieldAccess e _ -> checkSafeExpr st e
-          GoRecordAccessStatic e _ _ -> checkSafeExpr st e
-          GoBinOp _ l r -> checkSafeExpr (checkSafeExpr st l) r
-          GoPrefixOp _ e -> checkSafeExpr st e
-          GoTypeAssertion e _ -> checkSafeExpr st e
-          GoIndex e i -> checkSafeExpr (checkSafeExpr st e) i
-          GoIIFE _ b body -> checkSafeExpr (checkSafeExpr st b) body
+          GoFor _ _ -> st
           GoLetRec binds body ->
             if Array.any (\(Tuple _ b) -> mentionsAny forbidden b) binds then st { ok = false }
             else checkSafeExpr st body
-          GoBranch bs d ->
-            checkSafeExpr (foldl (\s (Tuple c b) -> checkSafeExpr (checkSafeExpr s c) b) st bs) d
-          _ -> st
-
-    checkInnerStmt :: { ok :: Boolean, pushCount :: Int, tuple2Ok :: Boolean } -> GoExpr -> { ok :: Boolean, pushCount :: Int, tuple2Ok :: Boolean }
-    checkInnerStmt st = case _ of
-      GoAssign _ e -> checkSafeExpr st e
-      GoMutate _ e -> checkSafeExpr st e
-      GoReturn e -> checkSafeExpr st e
-      GoBlock inner -> foldl checkInnerStmt st inner
-      GoIfElse c y n -> foldl checkInnerStmt (foldl checkInnerStmt (checkSafeExpr st c) y) n
-      GoForRange _ inner -> foldl checkInnerStmt st inner
-      other -> checkSafeExpr st other
+          other -> foldGoExprChildren checkSafeExpr st other
 
     -- Top-level arm walk: tracks carrier outer var `resOuter -> qField`.
     stepArm st stmt
@@ -696,6 +609,7 @@ validateQueueArm qv frontField backField popSrc stmts =
   in
     if final.ok && final.updatedLoop then Just { pushCount: final.pushCount, tuple2Ok: final.tuple2Ok }
     else Nothing
+
 -- Structural alpha-equivalence between arm1 (`q.front != nil`) and arm2NonEmpty (`rev != nil`)
 -- after replacing `poppedHead -> __CANON_HEAD` and `poppedQueue -> __CANON_Q1` and normalizing
 -- locally introduced variable & branch label names in deterministic encounter order.
@@ -703,6 +617,7 @@ alphaEqQueueArms :: QueueIterVar -> String -> String -> String -> Array GoExpr -
 alphaEqQueueArms qv frontField backField revVar arm1 arm2 =
   canonicalizeQueueArm qv frontField backField Nothing arm1
     == canonicalizeQueueArm qv frontField backField (Just revVar) arm2
+
 canonicalizeQueueArm :: QueueIterVar -> String -> String -> Maybe String -> Array GoExpr -> Array GoExpr
 canonicalizeQueueArm qv frontField backField mbRev stmts =
   (goStmts { env: Map.empty, next: 0 } stmts).stmts
@@ -874,6 +789,7 @@ canonicalizeQueueArm qv frontField backField mbRev stmts =
         in rawGo ("(!" <> lookupName st base <> rest <> ")")
       Nothing -> rawGo ("(!" <> lookupName st inner <> ")")
     Nothing -> rawGo text
+
 rewriteFifoQueueLoop :: QueueIterVar -> QueueMatch -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
 rewriteFifoQueueLoop qv m =
   let
@@ -982,44 +898,13 @@ rewriteFifoQueueLoop qv m =
             [ Tuple bf (GoConstructor _ sym _ [ pushedElem, GoRecordFieldAccess (GoRecordFieldAccess (GoVar _) _) bf2 ]) ]
             | bf == m.backField && bf2 == m.backField && sym.name == "Constructor_Data_List_Types_Cons" ->
                 GoCall (GoFuncLit [] [ rawGo (emitEnqueueRaw (rewritePushElem pushedElem)) ] dummyQueue (TypeInterface qv.structTyStr)) []
-          GoCall fn args -> GoCall (rewriteArmExpr fn) (map rewriteArmExpr args)
-          GoTypeApply fn tys -> GoTypeApply (rewriteArmExpr fn) tys
-          GoSelector x f -> GoSelector (rewriteArmExpr x) f
           GoBlock inner -> GoBlock (rewriteArmStmts inner)
-          GoReturn x -> GoReturn (rewriteArmExpr x)
-          GoAssign k x -> GoAssign k (rewriteArmExpr x)
-          GoMutate k x -> GoMutate k (rewriteArmExpr x)
           GoIfElse c y n -> GoIfElse (rewriteArmExpr c) (rewriteArmStmts y) (rewriteArmStmts n)
           GoForRange h inner -> GoForRange h (rewriteArmStmts inner)
           GoFuncBlock ps body rt -> GoFuncBlock ps (rewriteArmStmts body) rt
           GoFuncLit ps body ret rt -> GoFuncLit ps (rewriteArmStmts body) (rewriteArmExpr ret) rt
-          GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rewriteArmExpr args)
-          GoConstructorDict tag args -> GoConstructorDict tag (map rewriteArmExpr args)
-          GoConstructorAccess x sym tys i b -> GoConstructorAccess (rewriteArmExpr x) sym tys i b
-          GoBoxStructPointer h x -> GoBoxStructPointer h (rewriteArmExpr x)
-          GoBoxIntArray x -> GoBoxIntArray (rewriteArmExpr x)
-          GoUnboxIntArray x -> GoUnboxIntArray (rewriteArmExpr x)
-          GoFreshFilterArray x -> GoFreshFilterArray (rewriteArmExpr x)
-          GoStructValue n tys args -> GoStructValue n tys (map rewriteArmExpr args)
-          GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) props)
-          GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (rewriteArmExpr orig) (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) props)
-          GoRecordUpdateDict orig props -> GoRecordUpdateDict (rewriteArmExpr orig) (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) props)
-          GoRecordUpdateStatic orig sz u1 u2 ->
-            GoRecordUpdateStatic (rewriteArmExpr orig) sz
-              (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) u1)
-              (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) u2)
-          GoRecordAccess x f -> GoRecordAccess (rewriteArmExpr x) f
-          GoStructAccess x f -> GoStructAccess (rewriteArmExpr x) f
-          GoRecordFieldAccess x f -> GoRecordFieldAccess (rewriteArmExpr x) f
-          GoRecordAccessStatic x sz idx -> GoRecordAccessStatic (rewriteArmExpr x) sz idx
-          GoBinOp op l r -> GoBinOp op (rewriteArmExpr l) (rewriteArmExpr r)
-          GoPrefixOp op x -> GoPrefixOp op (rewriteArmExpr x)
-          GoTypeAssertion x ty -> GoTypeAssertion (rewriteArmExpr x) ty
-          GoIndex x i -> GoIndex (rewriteArmExpr x) (rewriteArmExpr i)
-          GoIIFE k b body -> GoIIFE k (rewriteArmExpr b) (rewriteArmExpr body)
-          GoLetRec binds body -> GoLetRec (map (\(Tuple k x) -> Tuple k (rewriteArmExpr x)) binds) (rewriteArmExpr body)
-          GoBranch bs d -> GoBranch (map (\(Tuple c b) -> Tuple (rewriteArmExpr c) (rewriteArmExpr b)) bs) (rewriteArmExpr d)
-          other -> other
+          loopExpr@(GoFor _ _) -> loopExpr
+          other -> mapGoExprChildren rewriteArmExpr other
 
     popHeadStmts =
       [ rawGo (qCur <> " := " <> qData <> "[" <> qHead <> "]")
@@ -1036,6 +921,7 @@ rewriteFifoQueueLoop qv m =
     { preDecls
     , stmts: cleanPrefix <> [ dispatchStmt ] <> m.trailingStmts
     }
+
 collectFifoPopHelpers :: Array GoDecl -> Map String FifoPopHelper
 collectFifoPopHelpers decls =
   Map.fromFoldable (Array.mapMaybe matchDecl decls)
@@ -1046,6 +932,7 @@ collectFifoPopHelpers decls =
       helper <- matchFifoPopHelperFn fn.params fn.result fn.body
       Just (Tuple fn.name.name helper)
     _ -> Nothing
+
 matchFifoPopHelperFn
   :: Array (Tuple String GoType)
   -> GoType
@@ -1070,13 +957,14 @@ matchFifoPopHelperFn params result body = do
             _ -> Just false
     _ -> Nothing
   let
-    flat = flattenGoBlocks (case body of
+    flat = flattenBlocks (case body of
       GoBlock xs -> xs
       other -> [ other ])
   -- Try both (front, back) field orientations.
   case matchHelperBody qParam f0 f1 returnsUnboxedTuple2 flat of
     Just h -> Just h
     Nothing -> matchHelperBody qParam f1 f0 returnsUnboxedTuple2 flat
+
 matchHelperBody :: String -> String -> String -> Boolean -> Array GoExpr -> Maybe FifoPopHelper
 matchHelperBody qParam frontField backField returnsUnboxedTuple2 stmts = do
   -- Expect `var tOut ...`, then branch 1 (`front != nil`), branch 2 (`front == nil`),
@@ -1103,10 +991,11 @@ matchHelperBody qParam frontField backField returnsUnboxedTuple2 stmts = do
           if not (isIgnorableBlankUse tag1 u1) || not (isIgnorableBlankUse tag2 u2) then Nothing
           else if c1.text /= ("(" <> tag1 <> " != nil)") || c2.text /= ("(" <> tag2 <> " == nil)") then Nothing
           else do
-            checkFrontPopArm qParam frontField tOut endLbl (flattenGoBlocks arm1)
-            checkBackRevPopArm qParam frontField backField tOut endLbl (flattenGoBlocks arm2)
+            checkFrontPopArm qParam frontField tOut endLbl (flattenBlocks arm1)
+            checkBackRevPopArm qParam frontField backField tOut endLbl (flattenBlocks arm2)
             Just { frontField, backField, returnsUnboxedTuple2 }
       _ -> Nothing
+
 extractQueueFieldTagVar :: String -> String -> String -> Maybe String
 extractQueueFieldTagVar qParam field declText = do
   rest <- String.stripPrefix (Pattern "var ") declText
@@ -1115,6 +1004,7 @@ extractQueueFieldTagVar qParam field declText = do
   let afterTag = String.drop (spIdx + 1) rest
   _ <- String.stripSuffix (Pattern (" = " <> qParam <> ".P_" <> field)) afterTag
   Just tagVar
+
 isHelperHeadExpr :: String -> String -> Maybe String -> GoExpr -> Boolean
 isHelperHeadExpr qParam frontField mbRev e =
   let
@@ -1128,6 +1018,7 @@ isHelperHeadExpr qParam frontField mbRev e =
       GoCall (GoFuncBlock [] [ GoAssign tpVar headExpr, GoIfElse _ _ _, GoReturn (GoStructValue "Data.Tuple.Tuple" _ [ GoSelector (GoVar t0) "V0", GoSelector (GoVar t1) "V1" ]) ] _) []
         | t0 == tpVar && t1 == tpVar -> isPoppedHeadExpr qParam frontField src headExpr
       _ -> false
+
 checkFrontPopArm :: String -> String -> String -> String -> Array GoExpr -> Maybe Unit
 checkFrontPopArm qParam frontField tOut endLbl arm = case arm of
   [ GoMutate dst (GoStructValue "Data.Maybe.Maybe" _ [ GoStructValue "Data.Tuple.Tuple" _ [ headExpr, qUpd ], GoRaw okLit ]), GoRaw gotoS ]
@@ -1138,6 +1029,7 @@ checkFrontPopArm qParam frontField tOut endLbl arm = case arm of
     , isPoppedQueueExpr qParam frontField "" PopInlineFront qUpd ->
         Just unit
   _ -> Nothing
+
 checkBackRevPopArm :: String -> String -> String -> String -> String -> Array GoExpr -> Maybe Unit
 checkBackRevPopArm qParam frontField backField tOut endLbl arm = case Array.uncons arm of
   Just { head: GoAssign revVar revCall, tail: rest0 } ->
@@ -1153,10 +1045,11 @@ checkBackRevPopArm qParam frontField backField tOut endLbl arm = case Array.unco
           , condRev.text == ("(" <> revVar <> " != nil)")
           , dst == tOut
           , gotoS.text == ("goto " <> endLbl) -> do
-              checkRevNonEmpty qParam frontField backField revVar tIn (flattenGoBlocks nonEmptyArm)
-              checkRevEmpty tIn (flattenGoBlocks emptyArm)
+              checkRevNonEmpty qParam frontField backField revVar tIn (flattenBlocks nonEmptyArm)
+              checkRevEmpty tIn (flattenBlocks emptyArm)
         _ -> Nothing
   _ -> Nothing
+
 isListReverseOfField :: String -> String -> GoExpr -> Boolean
 isListReverseOfField qParam backField = case _ of
   GoCall fn [ arg ] -> isRevFn fn && isBackField arg
@@ -1171,6 +1064,7 @@ isListReverseOfField qParam backField = case _ of
     GoRecordFieldAccess (GoVar x) f -> x == qParam && f == backField
     GoSelector (GoVar x) f -> x == qParam && (f == backField || f == ("P_" <> backField))
     _ -> false
+
 checkRevNonEmpty :: String -> String -> String -> String -> String -> Array GoExpr -> Maybe Unit
 checkRevNonEmpty qParam frontField backField revVar tIn arm = case arm of
   [ GoMutate dst (GoStructValue "Data.Maybe.Maybe" _ [ GoStructValue "Data.Tuple.Tuple" _ [ headExpr, qUpd ], GoRaw okLit ]) ]
@@ -1180,11 +1074,13 @@ checkRevNonEmpty qParam frontField backField revVar tIn arm = case arm of
     , isPoppedQueueExpr qParam frontField backField (PopInlineRev revVar) qUpd ->
         Just unit
   _ -> Nothing
+
 checkRevEmpty :: String -> Array GoExpr -> Maybe Unit
 checkRevEmpty tIn arm = case arm of
   [ GoMutate dst (GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw okLit ]) ]
     | dst == tIn && okLit.text == "false" -> Just unit
   _ -> Nothing
+
 matchFifoPopHelperLoop :: Map String FifoPopHelper -> QueueIterVar -> Array GoExpr -> Maybe QueueMatch
 matchFifoPopHelperLoop helpers qv stmts =
   if Map.isEmpty helpers then Nothing
@@ -1221,9 +1117,9 @@ matchFifoPopHelperLoop helpers qv stmts =
               case Array.index stmts scanned.nextIdx of
                 Just (GoIfElse cond thenStmts elseStmts) ->
                   if isNotOkCond popResVar cond then
-                    Just { idx, span: scanned.nextIdx - idx + 1, keptPrefix: scanned.kept, popResVar, helper, emptyArm: flattenGoBlocks thenStmts, nonEmptyArm: flattenGoBlocks elseStmts }
+                    Just { idx, span: scanned.nextIdx - idx + 1, keptPrefix: scanned.kept, popResVar, helper, emptyArm: flattenBlocks thenStmts, nonEmptyArm: flattenBlocks elseStmts }
                   else if isOkCond popResVar cond then
-                    Just { idx, span: scanned.nextIdx - idx + 1, keptPrefix: scanned.kept, popResVar, helper, emptyArm: flattenGoBlocks elseStmts, nonEmptyArm: flattenGoBlocks thenStmts }
+                    Just { idx, span: scanned.nextIdx - idx + 1, keptPrefix: scanned.kept, popResVar, helper, emptyArm: flattenBlocks elseStmts, nonEmptyArm: flattenBlocks thenStmts }
                   else Nothing
                 _ -> Nothing
         _ -> Nothing

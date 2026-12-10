@@ -15,6 +15,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
+import Gopurs.Ast.Walk (foldGoExprChildren, mapGoExprChildren)
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams.Analysis
   ( FactoryKind(..)
   , FnAnalysis
@@ -635,46 +636,11 @@ pruneDeadLocals :: String -> Array GoDecl -> Array GoDecl
 pruneDeadLocals modNameStr decls =
   let
     ownerTag = "generated/" <> modNameStr
-    collectRefs e = go Set.empty e
+    collectRefs = go Set.empty
       where
       go acc = case _ of
         GoRef (SymbolReference sym) | sym.owner == ownerTag -> Set.insert sym.name acc
-        GoBlock ss -> foldl go acc ss
-        GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-        GoFor _ ss -> foldl go acc ss
-        GoForRange _ ss -> foldl go acc ss
-        GoReturn x -> go acc x
-        GoAssign _ x -> go acc x
-        GoMutate _ x -> go acc x
-        GoCall f as -> foldl go (go acc f) as
-        GoTypeApply f _ -> go acc f
-        GoSelector x _ -> go acc x
-        GoFuncBlock _ ss _ -> foldl go acc ss
-        GoFuncLit _ ss r _ -> go (foldl go acc ss) r
-        GoConstructor _ _ _ as -> foldl go acc as
-        GoConstructorDict _ as -> foldl go acc as
-        GoConstructorAccess x _ _ _ _ -> go acc x
-        GoBoxStructPointer _ x -> go acc x
-        GoBoxIntArray x -> go acc x
-        GoUnboxIntArray x -> go acc x
-        GoFreshFilterArray x -> go acc x
-        GoStructValue _ _ as -> foldl go acc as
-        GoRecordDict _ ps -> foldl (\a (Tuple _ x) -> go a x) acc ps
-        GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ x) -> go a x) (go acc o) ps
-        GoRecordUpdateDict o ps -> foldl (\a (Tuple _ x) -> go a x) (go acc o) ps
-        GoRecordUpdateStatic o _ u1 u2 -> foldl (\a (Tuple _ x) -> go a x) (foldl (\a (Tuple _ x) -> go a x) (go acc o) u1) u2
-        GoRecordAccess x _ -> go acc x
-        GoStructAccess x _ -> go acc x
-        GoRecordFieldAccess x _ -> go acc x
-        GoRecordAccessStatic x _ _ -> go acc x
-        GoBinOp _ l r -> go (go acc l) r
-        GoPrefixOp _ x -> go acc x
-        GoTypeAssertion x _ -> go acc x
-        GoIndex x i -> go (go acc x) i
-        GoIIFE _ b bd -> go (go acc b) bd
-        GoLetRec bs bd -> go (foldl (\a (Tuple _ x) -> go a x) acc bs) bd
-        GoBranch bs d -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) d
-        _ -> acc
+        other -> foldGoExprChildren go acc other
     fnRefs = Map.fromFoldable $ Array.mapMaybe
       (\d -> case d of
         GoFunctionDecl fn | fn.name.owner == ownerTag -> Just (Tuple fn.name.name (collectRefs fn.body))
@@ -862,43 +828,7 @@ computeInPlaceSpecs ownerTag decls moduleFns analyses localSpecs initialClones n
               (Array.mapWithIndex Tuple args)
             acc1 = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) callSpec)) sym.name acc
           in foldl (goExpr varKind) acc1 args
-        GoBlock ss -> foldl (goExpr varKind) acc ss
-        GoIfElse c y n -> foldl (goExpr varKind) (foldl (goExpr varKind) (goExpr varKind acc c) y) n
-        GoFor _ ss -> foldl (goExpr varKind) acc ss
-        GoForRange _ ss -> foldl (goExpr varKind) acc ss
-        GoReturn e -> goExpr varKind acc e
-        GoAssign _ e -> goExpr varKind acc e
-        GoMutate _ e -> goExpr varKind acc e
-        GoCall f args -> foldl (goExpr varKind) (goExpr varKind acc f) args
-        GoFuncBlock _ ss _ -> foldl (goExpr varKind) acc ss
-        GoFuncLit _ ss ret _ -> goExpr varKind (foldl (goExpr varKind) acc ss) ret
-        GoTypeApply f _ -> goExpr varKind acc f
-        GoSelector e _ -> goExpr varKind acc e
-        GoConstructor _ _ _ args -> foldl (goExpr varKind) acc args
-        GoConstructorDict _ args -> foldl (goExpr varKind) acc args
-        GoConstructorAccess e _ _ _ _ -> goExpr varKind acc e
-        GoBoxStructPointer _ e -> goExpr varKind acc e
-        GoBoxIntArray e -> goExpr varKind acc e
-        GoUnboxIntArray e -> goExpr varKind acc e
-        GoFreshFilterArray e -> goExpr varKind acc e
-        GoStructValue _ _ args -> foldl (goExpr varKind) acc args
-        GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> goExpr varKind a e) acc ps
-        GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> goExpr varKind a e) (goExpr varKind acc o) ps
-        GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> goExpr varKind a e) (goExpr varKind acc o) ps
-        GoRecordUpdateStatic o _ u1 u2 ->
-          foldl (\a (Tuple _ e) -> goExpr varKind a e) (foldl (\a (Tuple _ e) -> goExpr varKind a e) (goExpr varKind acc o) u1) u2
-        GoRecordAccess e _ -> goExpr varKind acc e
-        GoStructAccess e _ -> goExpr varKind acc e
-        GoRecordFieldAccess e _ -> goExpr varKind acc e
-        GoRecordAccessStatic e _ _ -> goExpr varKind acc e
-        GoBinOp _ l r -> goExpr varKind (goExpr varKind acc l) r
-        GoPrefixOp _ e -> goExpr varKind acc e
-        GoTypeAssertion e _ -> goExpr varKind acc e
-        GoIndex e i -> goExpr varKind (goExpr varKind acc e) i
-        GoIIFE _ b bd -> goExpr varKind (goExpr varKind acc b) bd
-        GoLetRec bs bd -> goExpr varKind (foldl (\a (Tuple _ e) -> goExpr varKind a e) acc bs) bd
-        GoBranch bs d -> goExpr varKind (foldl (\a (Tuple c v) -> goExpr varKind (goExpr varKind a c) v) acc bs) d
-        _ -> acc
+        other -> foldGoExprChildren (goExpr varKind) acc other
 
     -- Start optimistic for local-lifted functions, converge cleanly.
     step cur =
@@ -960,25 +890,24 @@ rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams spe
 
     replaceSl slVar arrVar txt = String.replaceAll (Pattern (slVar <> "[")) (Replacement (arrVar <> "[")) txt
 
-    goList cl ss = foldl
-      (\st s ->
-        let r = goExpr st.cl s
-        in { ss: Array.snoc st.ss r.e, cl: r.cl })
-      { ss: [], cl }
-      ss
+    callSpecOfArgs args = Array.mapMaybe
+      (\(Tuple i arg) -> case arg of
+        GoVar v -> map (\k -> Tuple i k) (varKind v)
+        _ -> Nothing)
+      (Array.mapWithIndex Tuple args)
 
-    goExpr cl expr = case expr of
+    rw expr = case expr of
       GoAssign lhs rhs
         | Just k <- Map.lookup lhs specLocals
         , Just fac <- matchFactoryCall rhs ->
-            { e: GoAssign lhs (emitFactoryExpr (Set.member lhs readOnlyLocals) k fac), cl }
+            GoAssign lhs (emitFactoryExpr (Set.member lhs readOnlyLocals) k fac)
       GoRaw { text }
         | Just (Tuple lhs rhsVar) <- matchVarValueCopy text
         , Just k <- varKind rhsVar ->
-            { e: rawGo ("var " <> lhs <> " " <> goTypeToStr (elemKindToGoType k) <> " = " <> rhsVar), cl }
+            rawGo ("var " <> lhs <> " " <> goTypeToStr (elemKindToGoType k) <> " = " <> rhsVar)
       GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar v ]
         | Just (Tuple r _) <- varRootKind v ->
-            { e: GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar r ] ], cl }
+            GoCall (GoVar "int64") [ GoCall (GoVar "len") [ GoVar r ] ]
       GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayUnsafeFreeze") [ GoVar v ]
         | Just (Tuple r k) <- varRootKind v ->
             let
@@ -988,242 +917,98 @@ rewriteFunction ownerTag moduleFns analyses inPlaceSpecs origName specParams spe
                 ElemFloat64 -> "FloatArray"
                 ElemBool -> "BoolArray"
                 ElemValue -> "Array"
-            in { e: GoCall (GoSelector (GoVar "gopurs_runtime") boxFn) [ GoVar r ], cl }
+            in GoCall (GoSelector (GoVar "gopurs_runtime") boxFn) [ GoVar r ]
       GoIfElse c y n
         | Just op <- matchSTArrayIfElse c y n -> case op of
             OpIntPoke { arrVar, idxVar, valVar, okVar }
               | Just (Tuple r k) <- varRootKind arrVar ->
                   let
                     rhsPoke = if k == ElemInt32 then GoCall (GoVar "int32") [ GoVar valVar ] else GoVar valVar
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate (r <> "[" <> idxVar <> "]") rhsPoke
-                      , GoMutate okVar (rawGo "true")
-                      ]
-                      []
-                  in { e: newIf, cl }
+                  in GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate (r <> "[" <> idxVar <> "]") rhsPoke
+                    , GoMutate okVar (rawGo "true")
+                    ]
+                    []
             OpSimplePoke { arrVar, idxVar, valExpr, okVar }
               | Just (Tuple r _) <- varRootKind arrVar ->
-                  let
-                    rv = goExpr cl valExpr
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate (r <> "[" <> idxVar <> "]") rv.e
-                      , GoMutate okVar (rawGo "true")
-                      ]
-                      []
-                  in { e: newIf, cl: rv.cl }
+                  GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate (r <> "[" <> idxVar <> "]") (rw valExpr)
+                    , GoMutate okVar (rawGo "true")
+                    ]
+                    []
             OpIntPeekMaybe { arrVar, idxVar, resVar, sl32Var, fast32Text, sl64Var, fast64Text }
               | Just (Tuple r k) <- varRootKind arrVar ->
                   let
                     bodyTxt = if k == ElemInt32 then replaceSl sl32Var r fast32Text else replaceSl sl64Var r fast64Text
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate resVar (rawGo bodyTxt) ]
-                      []
-                  in { e: newIf, cl }
+                  in GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate resVar (rawGo bodyTxt) ]
+                    []
             OpSimplePeekMaybe { arrVar, idxVar, resVar, slVar, fastText }
               | Just (Tuple r _) <- varRootKind arrVar ->
-                  let
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate resVar (rawGo (replaceSl slVar r fastText)) ]
-                      []
-                  in { e: newIf, cl }
+                  GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate resVar (rawGo (replaceSl slVar r fastText)) ]
+                    []
             OpIntPeekDefault { arrVar, idxVar, valVar, defaultStmts }
               | Just (Tuple r k) <- varRootKind arrVar ->
                   let
-                    rd = goList cl defaultStmts
                     fastRhs = if k == ElemInt32 then rawGo ("int64(" <> r <> "[" <> idxVar <> "])") else rawGo (r <> "[" <> idxVar <> "]")
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate valVar fastRhs ]
-                      rd.ss
-                  in { e: newIf, cl: rd.cl }
+                  in GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate valVar fastRhs ]
+                    (map rw defaultStmts)
             OpSimplePeekDefault { arrVar, idxVar, valVar, defaultStmts }
               | Just (Tuple r _) <- varRootKind arrVar ->
-                  let
-                    rd = goList cl defaultStmts
-                    newIf = GoIfElse
-                      (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
-                      [ GoMutate valVar (rawGo (r <> "[" <> idxVar <> "]")) ]
-                      rd.ss
-                  in { e: newIf, cl: rd.cl }
-            _ ->
-              let
-                rc = goExpr cl c
-                ry = goList rc.cl y
-                rn = goList ry.cl n
-              in { e: GoIfElse rc.e ry.ss rn.ss, cl: rn.cl }
+                  GoIfElse
+                    (rawGo ("uint64(" <> idxVar <> ") < uint64(len(" <> r <> "))"))
+                    [ GoMutate valVar (rawGo (r <> "[" <> idxVar <> "]")) ]
+                    (map rw defaultStmts)
+            _ -> GoIfElse (rw c) (map rw y) (map rw n)
       GoCall (GoRef (SymbolReference sym)) args
         | sym.owner == ownerTag && Map.member sym.name moduleFns ->
             let
-              ra = goList cl args
-              callSpecList = Array.mapMaybe
-                (\(Tuple i arg) -> case arg of
-                  GoVar v -> map (\k -> Tuple i k) (varKind v)
-                  _ -> Nothing)
-                (Array.mapWithIndex Tuple ra.ss)
+              args' = map rw args
+              callSpecList = callSpecOfArgs args'
               callSpecMap = Map.fromFoldable callSpecList
             in
-              if Array.null callSpecList then
-                { e: GoCall (GoRef (SymbolReference sym)) ra.ss, cl: ra.cl }
-              else if Map.lookup sym.name inPlaceSpecs == Just callSpecMap then
-                { e: GoCall (GoRef (SymbolReference sym)) ra.ss, cl: ra.cl }
+              if Array.null callSpecList || Map.lookup sym.name inPlaceSpecs == Just callSpecMap then
+                GoCall (GoRef (SymbolReference sym)) args'
               else
                 let
                   cloneName = sym.name <> "__gopurs_sl_" <> specTag callSpecList
-                  cloneSym = sym { name = cloneName }
-                  cl' = Map.insert (Tuple sym.name callSpecList) callSpecMap ra.cl
-                in { e: GoCall (GoRef (SymbolReference cloneSym)) ra.ss, cl: cl' }
-      GoBlock ss ->
-        let r = goList cl ss
-        in { e: GoBlock r.ss, cl: r.cl }
-      GoIfElse c y n ->
-        let
-          rc = goExpr cl c
-          ry = goList rc.cl y
-          rn = goList ry.cl n
-        in { e: GoIfElse rc.e ry.ss rn.ss, cl: rn.cl }
-      GoFor lbl ss ->
-        let r = goList cl ss
-        in { e: GoFor lbl r.ss, cl: r.cl }
-      GoForRange hdr ss ->
-        let r = goList cl ss
-        in { e: GoForRange hdr r.ss, cl: r.cl }
-      GoReturn e ->
-        let r = goExpr cl e
-        in { e: GoReturn r.e, cl: r.cl }
-      GoAssign k e ->
-        let r = goExpr cl e
-        in { e: GoAssign k r.e, cl: r.cl }
-      GoMutate k e ->
-        let r = goExpr cl e
-        in { e: GoMutate k r.e, cl: r.cl }
-      GoCall f args ->
-        let
-          rf = goExpr cl f
-          ra = goList rf.cl args
-        in { e: GoCall rf.e ra.ss, cl: ra.cl }
-      GoTypeApply f tys ->
-        let rf = goExpr cl f
-        in { e: GoTypeApply rf.e tys, cl: rf.cl }
-      GoSelector e s ->
-        let r = goExpr cl e
-        in { e: GoSelector r.e s, cl: r.cl }
-      GoFuncBlock ps ss rt ->
-        let r = goList cl ss
-        in { e: GoFuncBlock ps r.ss rt, cl: r.cl }
-      GoFuncLit ps ss ret rt ->
-        let
-          rs = goList cl ss
-          rr = goExpr rs.cl ret
-        in { e: GoFuncLit ps rs.ss rr.e rt, cl: rr.cl }
-      GoConstructor t s tys args ->
-        let ra = goList cl args
-        in { e: GoConstructor t s tys ra.ss, cl: ra.cl }
-      GoConstructorDict t args ->
-        let ra = goList cl args
-        in { e: GoConstructorDict t ra.ss, cl: ra.cl }
-      GoConstructorAccess o s tys i b ->
-        let r = goExpr cl o
-        in { e: GoConstructorAccess r.e s tys i b, cl: r.cl }
-      GoBoxStructPointer h e ->
-        let r = goExpr cl e
-        in { e: GoBoxStructPointer h r.e, cl: r.cl }
-      GoBoxIntArray e ->
-        let r = goExpr cl e
-        in { e: GoBoxIntArray r.e, cl: r.cl }
-      GoUnboxIntArray e ->
-        let r = goExpr cl e
-        in { e: GoUnboxIntArray r.e, cl: r.cl }
-      GoFreshFilterArray e ->
-        let r = goExpr cl e
-        in { e: GoFreshFilterArray r.e, cl: r.cl }
-      GoStructValue n tys args ->
-        let ra = goList cl args
-        in { e: GoStructValue n tys ra.ss, cl: ra.cl }
-      GoRecordDict ty ps ->
-        let r = goPairs cl ps
-        in { e: GoRecordDict ty r.ps, cl: r.cl }
-      GoRecordUpdateNative ty o ps ->
-        let
-          ro = goExpr cl o
-          rp = goPairs ro.cl ps
-        in { e: GoRecordUpdateNative ty ro.e rp.ps, cl: rp.cl }
-      GoRecordUpdateDict o ps ->
-        let
-          ro = goExpr cl o
-          rp = goPairs ro.cl ps
-        in { e: GoRecordUpdateDict ro.e rp.ps, cl: rp.cl }
-      GoRecordUpdateStatic o sz u1 u2 ->
-        let
-          ro = goExpr cl o
-          r1 = goPairs ro.cl u1
-          r2 = goPairs r1.cl u2
-        in { e: GoRecordUpdateStatic ro.e sz r1.ps r2.ps, cl: r2.cl }
-      GoRecordAccess o f ->
-        let r = goExpr cl o
-        in { e: GoRecordAccess r.e f, cl: r.cl }
-      GoStructAccess o f ->
-        let r = goExpr cl o
-        in { e: GoStructAccess r.e f, cl: r.cl }
-      GoRecordFieldAccess o f ->
-        let r = goExpr cl o
-        in { e: GoRecordFieldAccess r.e f, cl: r.cl }
-      GoRecordAccessStatic o sz i ->
-        let r = goExpr cl o
-        in { e: GoRecordAccessStatic r.e sz i, cl: r.cl }
-      GoBinOp op l r ->
-        let
-          rl = goExpr cl l
-          rr = goExpr rl.cl r
-        in { e: GoBinOp op rl.e rr.e, cl: rr.cl }
-      GoPrefixOp op e ->
-        let r = goExpr cl e
-        in { e: GoPrefixOp op r.e, cl: r.cl }
-      GoTypeAssertion e ty ->
-        let r = goExpr cl e
-        in { e: GoTypeAssertion r.e ty, cl: r.cl }
-      GoIndex e i ->
-        let
-          re = goExpr cl e
-          ri = goExpr re.cl i
-        in { e: GoIndex re.e ri.e, cl: ri.cl }
-      GoIIFE k b bd ->
-        let
-          rb = goExpr cl b
-          rbd = goExpr rb.cl bd
-        in { e: GoIIFE k rb.e rbd.e, cl: rbd.cl }
-      GoLetRec bs bd ->
-        let
-          rbs = goPairs cl bs
-          rbd = goExpr rbs.cl bd
-        in { e: GoLetRec rbs.ps rbd.e, cl: rbd.cl }
-      GoBranch bs d ->
-        let
-          rbs = foldl
-            (\st (Tuple c v) ->
-              let
-                rc = goExpr st.cl c
-                rv = goExpr rc.cl v
-              in { bs: Array.snoc st.bs (Tuple rc.e rv.e), cl: rv.cl })
-            { bs: [], cl }
-            bs
-          rd = goExpr rbs.cl d
-        in { e: GoBranch rbs.bs rd.e, cl: rd.cl }
-      other -> { e: other, cl }
+                in GoCall (GoRef (SymbolReference (sym { name = cloneName }))) args'
+      other -> mapGoExprChildren rw other
 
-    goPairs :: forall k. Map SpecKey (Map Int SliceElemKind) -> Array (Tuple k GoExpr) -> { ps :: Array (Tuple k GoExpr), cl :: Map SpecKey (Map Int SliceElemKind) }
-    goPairs cl ps = foldl
-      (\st (Tuple k e) ->
-        let r = goExpr st.cl e
-        in { ps: Array.snoc st.ps (Tuple k r.e), cl: r.cl })
-      { ps: [], cl }
-      ps
-
-    rewritten = goExpr Map.empty fn.body
+    collectClones acc expr = case expr of
+      GoAssign lhs rhs
+        | Map.member lhs specLocals && matchFactoryCall rhs /= Nothing -> acc
+      GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayLength") [ GoVar v ]
+        | varRootKind v /= Nothing -> acc
+      GoCall (GoSelector (GoVar "gopurs_runtime") "STArrayUnsafeFreeze") [ GoVar v ]
+        | varRootKind v /= Nothing -> acc
+      GoIfElse c y n
+        | Just op <- matchSTArrayIfElse c y n -> case op of
+            OpIntPoke { arrVar } | varRootKind arrVar /= Nothing -> acc
+            OpSimplePoke { arrVar, valExpr } | varRootKind arrVar /= Nothing -> collectClones acc valExpr
+            OpIntPeekMaybe { arrVar } | varRootKind arrVar /= Nothing -> acc
+            OpSimplePeekMaybe { arrVar } | varRootKind arrVar /= Nothing -> acc
+            OpIntPeekDefault { arrVar, defaultStmts } | varRootKind arrVar /= Nothing -> foldl collectClones acc defaultStmts
+            OpSimplePeekDefault { arrVar, defaultStmts } | varRootKind arrVar /= Nothing -> foldl collectClones acc defaultStmts
+            _ -> foldGoExprChildren collectClones acc expr
+      GoCall (GoRef (SymbolReference sym)) args
+        | sym.owner == ownerTag && Map.member sym.name moduleFns ->
+            let
+              acc1 = foldl collectClones acc args
+              callSpecList = callSpecOfArgs args
+              callSpecMap = Map.fromFoldable callSpecList
+            in
+              if Array.null callSpecList || Map.lookup sym.name inPlaceSpecs == Just callSpecMap then acc1
+              else Map.insert (Tuple sym.name callSpecList) callSpecMap acc1
+      other -> foldGoExprChildren collectClones acc other
   in
-    { fn: fn { params = newParams, body = rewritten.e }
-    , neededClones: rewritten.cl
+    { fn: fn { params = newParams, body = rw fn.body }
+    , neededClones: collectClones Map.empty fn.body
     }

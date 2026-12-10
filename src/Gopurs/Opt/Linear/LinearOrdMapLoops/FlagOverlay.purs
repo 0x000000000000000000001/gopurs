@@ -11,7 +11,8 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
-import Gopurs.Opt.Linear.LinearOrdMapLoops.Analysis (Carriers, MutOp(..), allTrackedOf, containsIdent, isLinExpr, isMutOpExpr, matchLookupIife, matchMutOp, matchReadOp, mentionsTracked)
+import Gopurs.Opt.Linear.LinearOrdMapLoops.Analysis (Carriers, MutOp(..), allTrackedOf, isLinExpr, isMutOpExpr, matchLookupIife, matchMutOp, matchReadOp, mentionsTracked)
+import Gopurs.Ast.Walk (containsIdent)
 
 type ActiveFlagGuard =
   { luVar :: String

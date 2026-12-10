@@ -19,20 +19,25 @@ import Gopurs.Ast.GoSymbol (GoSymbol)
 import Gopurs.Ast.GoTypes (structFieldGoType)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
-import Gopurs.Opt.Linear.OwnedListLoops.Common (IterVar, NilInitInfo, containsIdent, exprMentions, isSimpleIdent, stmtsMentionIdent)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (IterVar, NilInitInfo, exprMentions, stmtsMentionIdent)
+import Gopurs.Ast.Walk (containsIdent, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
 
 type Tag1Ctor =
   { tagStr :: String
   , structType :: String
   }
+
 data OverlayMode
   = ModePlain
   | ModeTag1 String (Map String Tag1Ctor)
+
 data PushBase = PushOnTail | PushOnWhole
+
 type PushPlan =
   { base :: PushBase
   , emits :: GoExpr -> String -> Array GoExpr
   }
+
 applyLifoOverlay
   :: CodegenMetadata
   -> Map String NilInitInfo
@@ -51,12 +56,14 @@ applyLifoOverlay metadata nilInits _label acc iv =
         { preDecls: acc.preDecls <> rewritten.preDecls
         , stmts: rewritten.stmts
         }
+
 type LifoPlan =
   { mode :: OverlayMode
   , tagVars :: Set String
   , pushCount :: Int
   , alwaysPops :: Boolean
   }
+
 analyzeLifoWorklist :: CodegenMetadata -> IterVar -> Array GoExpr -> Maybe LifoPlan
 analyzeLifoWorklist metadata iv stmts = do
   let
@@ -204,45 +211,14 @@ analyzeLifoWorklist metadata iv stmts = do
             if stmtsMentionIdent v body || stmtsMentionIdent lp body then st { ok = false } else st
           GoFuncLit _ body ret _ ->
             if stmtsMentionIdent v body || stmtsMentionIdent lp body || exprMentions v ret || exprMentions lp ret then st { ok = false } else st
-          GoCall fn args -> foldl checkExpr (checkExpr st fn) args
-          GoTypeApply fn _ -> checkExpr st fn
-          GoSelector e _ -> checkExpr st e
           GoBlock inner -> checkPushStmts st inner
-          GoReturn e -> checkExpr st e
-          GoAssign _ e -> checkExpr st e
-          GoMutate _ e -> checkExpr st e
           GoIfElse c y n -> checkPushStmts (checkPushStmts (checkCond st c) y) n
           GoForRange _ inner -> checkPushStmts st inner
-          GoConstructor _ _ _ args -> foldl checkExpr st args
-          GoConstructorDict _ args -> foldl checkExpr st args
-          GoConstructorAccess e _ _ _ _ -> checkExpr st e
-          GoBoxStructPointer _ e -> checkExpr st e
-          GoBoxIntArray e -> checkExpr st e
-          GoUnboxIntArray e -> checkExpr st e
-          GoFreshFilterArray e -> checkExpr st e
-          GoStructValue _ _ args -> foldl checkExpr st args
-          GoRecordDict _ props -> foldl (\s (Tuple _ e) -> checkExpr s e) st props
-          GoRecordUpdateNative _ orig props -> foldl (\s (Tuple _ e) -> checkExpr s e) (checkExpr st orig) props
-          GoRecordUpdateDict orig props -> foldl (\s (Tuple _ e) -> checkExpr s e) (checkExpr st orig) props
-          GoRecordUpdateStatic orig _ u1 u2 ->
-            foldl (\s (Tuple _ e) -> checkExpr s e)
-              (foldl (\s (Tuple _ e) -> checkExpr s e) (checkExpr st orig) u1)
-              u2
-          GoRecordAccess e _ -> checkExpr st e
-          GoStructAccess e _ -> checkExpr st e
-          GoRecordFieldAccess e _ -> checkExpr st e
-          GoRecordAccessStatic e _ _ -> checkExpr st e
-          GoBinOp _ l r -> checkExpr (checkExpr st l) r
-          GoPrefixOp _ e -> checkExpr st e
-          GoTypeAssertion e _ -> checkExpr st e
-          GoIndex e i -> checkExpr (checkExpr st e) i
-          GoIIFE _ b body -> checkExpr (checkExpr st b) body
+          GoFor _ _ -> st
           GoLetRec binds body ->
             if Array.any (\(Tuple _ b) -> exprMentions v b || exprMentions lp b) binds then st { ok = false }
             else checkExpr st body
-          GoBranch bs d ->
-            checkExpr (foldl (\s (Tuple c b) -> checkExpr (checkExpr s c) b) st bs) d
-          _ -> st
+          other -> foldGoExprChildren checkExpr st other
 
     finalSt = checkPushStmts initInfo stmts
   if not finalSt.ok || finalSt.pushCount < 1 then
@@ -256,6 +232,7 @@ analyzeLifoWorklist metadata iv stmts = do
           ModePlain
     in
       Just { mode, tagVars, pushCount: finalSt.pushCount, alwaysPops: finalSt.alwaysPops }
+
 resolveField0GoType :: CodegenMetadata -> GoSymbol -> Array GoType -> Maybe String
 resolveField0GoType metadata sym ctorTys = do
   ownerMod <- String.stripPrefix (Pattern "generated/") sym.owner
@@ -278,15 +255,18 @@ resolveField0GoType metadata sym ctorTys = do
     TypeBool -> Just (goTypeToStr ty)
     TypeString -> Just (goTypeToStr ty)
     _ -> Nothing
+
 parseTagDecl :: String -> String -> String -> Maybe String
 parseTagDecl _v suffix text = do
   rest <- String.stripPrefix (Pattern "var ") text
   tv <- String.stripSuffix (Pattern suffix) rest
   if isSimpleIdent tv then Just tv else Nothing
+
 isTagVarUse :: Set String -> String -> Boolean
 isTagVarUse tagVars text = case String.stripPrefix (Pattern "_ = ") text of
   Just tv -> Set.member tv tagVars
   Nothing -> false
+
 parseTagVarTest :: Set String -> String -> Maybe { tagVar :: String, tagHash :: String }
 parseTagVarTest tagVars text = do
   inner <- String.stripPrefix (Pattern "(") text >>= String.stripSuffix (Pattern ")")
@@ -297,12 +277,15 @@ parseTagVarTest tagVars text = do
     let expectedMid = tv <> ".Type == 9 && " <> tv <> ".IntVal == "
     tagHash <- String.stripPrefix (Pattern expectedMid) inner
     if isDigits tagHash then Just { tagVar: tv, tagHash } else Nothing
+
 isTagVarTest :: Set String -> String -> Boolean
 isTagVarTest tagVars text = isJust (parseTagVarTest tagVars text)
+
 inferCtorTag :: String -> Maybe String
 inferCtorTag structName = do
   suffix <- String.stripPrefix (Pattern "Constructor_") structName
   Just (hashString ("Data_" <> suffix))
+
 -- Analyze an update RHS `stk_loop = rhs` into either a direct Cons chain or
 -- a foldr-style zero-arg IIFE that initializes a local list var from a Cons
 -- chain on `stk.V1`/`stk` and pushes additional Cons cells inside loops/ifs.
@@ -312,6 +295,7 @@ type PushRhsInfo =
   , pushedElems :: Array GoExpr
   , otherExprs :: Array GoExpr
   }
+
 analyzePushRhs :: String -> String -> String -> GoExpr -> Maybe PushRhsInfo
 analyzePushRhs consCtor v lp rhs = case peelConsChain consCtor v rhs of
   Just chain | not (Array.null chain.elems) ->
@@ -320,6 +304,7 @@ analyzePushRhs consCtor v lp rhs = case peelConsChain consCtor v rhs of
     GoCall (GoFuncLit [] iifeStmts (GoVar resVar) _) [] ->
       analyzePushIife consCtor v lp resVar iifeStmts
     _ -> Nothing
+
 peelConsChain :: String -> String -> GoExpr -> Maybe { base :: PushBase, elems :: Array GoExpr }
 peelConsChain consCtor v = go []
   where
@@ -331,6 +316,7 @@ peelConsChain consCtor v = go []
       -- Outer Cons is pushed LAST (top of stack), so prepend to push bottom-up.
       go (Array.cons elemExpr acc) tailExpr
     _ -> Nothing
+
 analyzePushIife :: String -> String -> String -> String -> Array GoExpr -> Maybe PushRhsInfo
 analyzePushIife consCtor v lp resVar stmts = do
   let
@@ -411,6 +397,7 @@ analyzePushIife consCtor v lp resVar stmts = do
   base <- res.base
   if res.pushes < 1 then Nothing
   else Just { base, pushes: res.pushes, pushedElems: res.pushedElems, otherExprs: res.otherExprs }
+
 rewriteLifoWorklist :: IterVar -> Boolean -> LifoPlan -> Array GoExpr -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
 rewriteLifoWorklist iv baseIsNil plan stmts =
   let
@@ -717,46 +704,16 @@ rewriteLifoWorklist iv baseIsNil plan stmts =
       GoConstructorAccess (GoVar x) consSym _ 0 true
         | x == v && consSym.name == iv.consCtorName ->
             topExpr
-      GoCall fn args -> GoCall (rewriteExpr fn) (map rewriteExpr args)
-      GoTypeApply fn tys -> GoTypeApply (rewriteExpr fn) tys
-      GoSelector e f -> GoSelector (rewriteExpr e) f
       GoBlock inner -> GoBlock (rewriteStmts inner)
-      GoReturn e -> GoReturn (rewriteExpr e)
-      GoAssign k e -> GoAssign k (rewriteExpr e)
-      GoMutate k e -> GoMutate k (rewriteExpr e)
       GoIfElse c y n -> GoIfElse (rewriteExpr c) (rewriteStmts y) (rewriteStmts n)
       GoForRange h inner -> GoForRange h (rewriteStmts inner)
       GoFuncBlock ps body rt -> GoFuncBlock ps (rewriteStmts body) rt
       GoFuncLit ps body ret rt -> GoFuncLit ps (rewriteStmts body) (rewriteExpr ret) rt
-      GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rewriteExpr args)
-      GoConstructorDict tag args -> GoConstructorDict tag (map rewriteExpr args)
-      GoConstructorAccess e sym tys i b -> GoConstructorAccess (rewriteExpr e) sym tys i b
-      GoBoxStructPointer h e -> GoBoxStructPointer h (rewriteExpr e)
-      GoBoxIntArray e -> GoBoxIntArray (rewriteExpr e)
-      GoUnboxIntArray e -> GoUnboxIntArray (rewriteExpr e)
-      GoFreshFilterArray e -> GoFreshFilterArray (rewriteExpr e)
-      GoStructValue n tys args -> GoStructValue n tys (map rewriteExpr args)
-      GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) props)
-      GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (rewriteExpr orig) (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) props)
-      GoRecordUpdateDict orig props -> GoRecordUpdateDict (rewriteExpr orig) (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) props)
-      GoRecordUpdateStatic orig sz u1 u2 ->
-        GoRecordUpdateStatic (rewriteExpr orig) sz
-          (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) u1)
-          (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) u2)
-      GoRecordAccess e f -> GoRecordAccess (rewriteExpr e) f
-      GoStructAccess e f -> GoStructAccess (rewriteExpr e) f
-      GoRecordFieldAccess e f -> GoRecordFieldAccess (rewriteExpr e) f
-      GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (rewriteExpr e) sz idx
-      GoBinOp op l r -> GoBinOp op (rewriteExpr l) (rewriteExpr r)
-      GoPrefixOp op e -> GoPrefixOp op (rewriteExpr e)
-      GoTypeAssertion e ty -> GoTypeAssertion (rewriteExpr e) ty
-      GoIndex e i -> GoIndex (rewriteExpr e) (rewriteExpr i)
-      GoIIFE k b body -> GoIIFE k (rewriteExpr b) (rewriteExpr body)
-      GoLetRec binds body -> GoLetRec (map (\(Tuple k e) -> Tuple k (rewriteExpr e)) binds) (rewriteExpr body)
-      GoBranch bs d -> GoBranch (map (\(Tuple c b) -> Tuple (rewriteExpr c) (rewriteExpr b)) bs) (rewriteExpr d)
-      other -> other
+      e@(GoFor _ _) -> e
+      other -> mapGoExprChildren rewriteExpr other
   in
     { preDecls, stmts: rewriteStmts stmts }
+
 isDigits :: String -> Boolean
 isDigits s =
   String.length s > 0 && Array.all (\c -> c >= "0" && c <= "9") (String.split (Pattern "") s)

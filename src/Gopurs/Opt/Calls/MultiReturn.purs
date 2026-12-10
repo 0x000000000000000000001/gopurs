@@ -14,10 +14,11 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
 import Gopurs.Ast.Printer (printGoExpr)
+import Gopurs.Ast.Walk (anyGoExprChild)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 
 -- | Flatten nested `TypeStructValue` (`Either`/`Maybe`/`Tuple`) return types
@@ -647,6 +648,7 @@ rewriteReturnsForTarget target allTargets body =
                     step (i + 1) (Array.snoc acc' (GoMutate lhs' rhs))
             other ->
               step (i + 1) (Array.snoc acc (pruneUnusedMretLeaves other))
+
   goStmts :: Set String -> Int -> Array GoExpr -> { nextId :: Int, stmts :: Array GoExpr }
   goStmts kf0 nid0 =
     let
@@ -902,42 +904,11 @@ stmtsMentionIdent name = Array.any go
     GoVar v -> v == name
     GoRef (LocalReference v) -> v == name
     GoRaw { text } -> String.contains pat text
-    GoBlock inner -> Array.any go inner
-    GoFor _ inner -> Array.any go inner
     GoForRange h inner -> String.contains pat h || Array.any go inner
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
     GoAssign k e -> k == name || go e
     GoMutate k e -> String.contains pat k || go e
-    GoReturn e -> go e
-    GoCall fn args -> go fn || Array.any go args
-    GoTypeApply fn _ -> go fn
-    GoSelector e _ -> go e
-    GoFuncBlock _ inner _ -> Array.any go inner
-    GoFuncLit _ inner ret _ -> Array.any go inner || go ret
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateNative _ o props -> go o || Array.any (go <<< snd) props
-    GoRecordUpdateDict o props -> go o || Array.any (go <<< snd) props
-    GoRecordUpdateStatic o _ u1 u2 -> go o || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
     GoIIFE k b body -> k == name || go b || go body
-    GoLetRec binds body -> Array.any (go <<< snd) binds || go body
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    other -> anyGoExprChild go other
 
 -- Split a flat statement tail at the closing `}` of the current lexical block,
 -- tracking nested raw `{` / `}` braces so unpacking never crosses sibling blocks.

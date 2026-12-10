@@ -18,6 +18,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(Var, Local, Lit, App, Abs, Branch, PrimOp, PrimUndefined, Typed), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, arrow, strip)
 
 type LocalRef = Tuple (Maybe Ident) Level
 
@@ -107,24 +108,6 @@ collectProducer moduleName acc group = case group.bindings of
         }
       Nothing -> acc
   _ -> acc
-
-strip :: NeutralExpr -> Syn.BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  Syn.TypeApp inner _ -> strip inner
-  _ -> syn
-
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syn) = case syn of
-  Typed ty _ -> Just ty
-  Syn.TypeApp inner _ -> annotation inner
-  _ -> Nothing
-
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (Func args result) =
-  let rest = arrow result
-  in { args: args <> rest.args, result: rest.result }
-arrow ty = { args: [], result: ty }
 
 intThunk :: ExprType -> Boolean
 intThunk ty = case arrow ty of

@@ -14,9 +14,10 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
+import Gopurs.Ast.Walk (allGoExprChildren, anyGoExprChild, containsIdent, mapGoExprChildren, takeBracedGroup)
 
 -- Fail-closed affine linearity pass promoting fresh empty `string` loop
 -- accumulators (`var s_loop string = ""` in `GoFor` loops, or `res_go := ""`
@@ -55,72 +56,19 @@ type SbCfg =
 trackedVars :: SbState -> Set String
 trackedVars st = Set.union st.live st.dead
 
-containsIdent :: String -> String -> Boolean
-containsIdent needle haystack =
-  let
-    nLen = CU.length needle
-    hLen = CU.length haystack
-    isIdentChar c =
-      (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-    isBoundary idx =
-      let
-        beforeOk = case CU.charAt (idx - 1) haystack of
-          Just c -> not (isIdentChar c)
-          Nothing -> true
-        afterOk = case CU.charAt (idx + nLen) haystack of
-          Just c -> not (isIdentChar c)
-          Nothing -> true
-      in beforeOk && afterOk
-    go offset =
-      if offset + nLen > hLen then false
-      else case String.indexOf (Pattern needle) (CU.drop offset haystack) of
-        Nothing -> false
-        Just rel ->
-          let pos = offset + rel
-          in if isBoundary pos then true else go (pos + 1)
-  in nLen > 0 && go 0
-
 exprMentionsAny :: Set String -> GoExpr -> Boolean
 exprMentionsAny vars =
   if Set.isEmpty vars then const false
   else go
   where
-  many xs = Array.any go xs
+  varsArr = Array.fromFoldable vars
   go = case _ of
     GoVar v -> Set.member v vars
-    GoRaw r -> Array.any (\v -> containsIdent v r.text) (Array.fromFoldable vars)
-    GoCall fn args -> go fn || many args
-    GoTypeApply fn _ -> go fn
-    GoSelector obj _ -> go obj
-    GoBlock ss -> many ss
-    GoReturn e -> go e
+    GoRaw r -> Array.any (\v -> containsIdent v r.text) varsArr
     GoAssign v e -> Set.member v vars || go e
-    GoRecordDict _ props -> Array.any (go <<< snd) props
-    GoRecordUpdateDict o props -> go o || Array.any (go <<< snd) props
-    GoRecordUpdateStatic o _ us fb -> go o || Array.any (go <<< snd) us || Array.any (go <<< snd) fb
-    GoRecordUpdateNative _ o props -> go o || Array.any (go <<< snd) props
     GoIIFE v e b -> go e || (not (Set.member v vars) && go b)
-    GoLetRec bs b -> Array.any (go <<< snd) bs || go b
-    GoRecordAccess o _ -> go o
-    GoStructAccess o _ -> go o
-    GoRecordFieldAccess o _ -> go o
-    GoRecordAccessStatic o _ _ -> go o
-    GoConstructor _ _ _ args -> many args
-    GoConstructorDict _ args -> many args
-    GoConstructorAccess o _ _ _ _ -> go o
-    GoBranch arms def -> Array.any (\(Tuple c t) -> go c || go t) arms || go def
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoFor _ ss -> many ss
-    GoForRange hdr ss -> Array.any (\v -> containsIdent v hdr) (Array.fromFoldable vars) || many ss
-    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) (Array.fromFoldable vars) || go rhs
-    GoIfElse c y n -> go c || many y || many n
+    GoForRange hdr ss -> Array.any (\v -> containsIdent v hdr) varsArr || Array.any go ss
+    GoMutate lhs rhs -> Array.any (\v -> containsIdent v lhs) varsArr || go rhs
     GoFuncBlock ps ss _ ->
       let shadowed = Set.fromFoldable (map fst ps)
           outer = Set.difference vars shadowed
@@ -129,8 +77,7 @@ exprMentionsAny vars =
       let shadowed = Set.fromFoldable (map fst ps)
           outer = Set.difference vars shadowed
       in not (Set.isEmpty outer) && (Array.any (exprMentionsAny outer) ss || exprMentionsAny outer e)
-    GoStructValue _ _ args -> many args
-    _ -> false
+    other -> anyGoExprChild go other
 
 extractVarDeclLhs :: String -> Maybe String
 extractVarDeclLhs lhs =
@@ -200,110 +147,49 @@ extractLeftConcat st = go
 --   - `v`      -> `sb.String()` (sets `mat = true`)
 -- Fails closed on dead vars, closures capturing tracked vars, or opaque raw mentions.
 rewriteReadExpr :: SbCfg -> SbState -> GoExpr -> Maybe { expr :: GoExpr, mat :: Boolean }
-rewriteReadExpr cfg st = go
+rewriteReadExpr cfg st root =
+  if not (canRewrite root) then Nothing
+  else Just { expr: doRewrite root, mat: willMat root }
   where
   tVars = trackedVars st
-  go expr
-    | not (exprMentionsAny tVars expr) = Just { expr, mat: false }
+
+  canRewrite expr
+    | not (exprMentionsAny tVars expr) = true
     | otherwise = case expr of
         GoCall (GoVar "len") [ GoVar v ]
-          | Set.member v st.live ->
-              Just { expr: sbLenCall cfg.sbVar, mat: false }
-          | Set.member v st.dead -> Nothing
-        GoVar v
-          | Set.member v st.live ->
-              Just { expr: sbStringCall cfg.sbVar, mat: true }
-          | otherwise -> Nothing
-        GoRaw _ -> Nothing
-        GoFuncBlock _ _ _ -> Nothing
-        GoFuncLit _ _ _ _ -> Nothing
-        GoLetRec _ _ -> Nothing
-        GoCall fn args -> do
-          rf <- go fn
-          ra <- mapAccumM args
-          Just { expr: GoCall rf.expr ra.vals, mat: rf.mat || ra.mat }
-        GoTypeApply fn tys -> do
-          rf <- go fn
-          Just { expr: GoTypeApply rf.expr tys, mat: rf.mat }
-        GoSelector o f -> do
-          ro <- go o
-          Just { expr: GoSelector ro.expr f, mat: ro.mat }
-        GoBinOp op l r -> do
-          rl <- go l
-          rr <- go r
-          Just { expr: GoBinOp op rl.expr rr.expr, mat: rl.mat || rr.mat }
-        GoPrefixOp op e -> do
-          re <- go e
-          Just { expr: GoPrefixOp op re.expr, mat: re.mat }
-        GoTypeAssertion e ty -> do
-          re <- go e
-          Just { expr: GoTypeAssertion re.expr ty, mat: re.mat }
-        GoIndex e i -> do
-          re <- go e
-          ri <- go i
-          Just { expr: GoIndex re.expr ri.expr, mat: re.mat || ri.mat }
-        GoConstructor tag sym tys args -> do
-          ra <- mapAccumM args
-          Just { expr: GoConstructor tag sym tys ra.vals, mat: ra.mat }
-        GoConstructorDict tag args -> do
-          ra <- mapAccumM args
-          Just { expr: GoConstructorDict tag ra.vals, mat: ra.mat }
-        GoConstructorAccess o sym tys i b -> do
-          ro <- go o
-          Just { expr: GoConstructorAccess ro.expr sym tys i b, mat: ro.mat }
-        GoStructValue n tys args -> do
-          ra <- mapAccumM args
-          Just { expr: GoStructValue n tys ra.vals, mat: ra.mat }
-        GoRecordDict ty props -> do
-          rp <- mapPropsM props
-          Just { expr: GoRecordDict ty rp.props, mat: rp.mat }
-        GoRecordUpdateNative ty o props -> do
-          ro <- go o
-          rp <- mapPropsM props
-          Just { expr: GoRecordUpdateNative ty ro.expr rp.props, mat: ro.mat || rp.mat }
-        GoRecordUpdateDict o props -> do
-          ro <- go o
-          rp <- mapPropsM props
-          Just { expr: GoRecordUpdateDict ro.expr rp.props, mat: ro.mat || rp.mat }
-        GoRecordAccess o f -> do
-          ro <- go o
-          Just { expr: GoRecordAccess ro.expr f, mat: ro.mat }
-        GoStructAccess o f -> do
-          ro <- go o
-          Just { expr: GoStructAccess ro.expr f, mat: ro.mat }
-        GoRecordFieldAccess o f -> do
-          ro <- go o
-          Just { expr: GoRecordFieldAccess ro.expr f, mat: ro.mat }
-        GoRecordAccessStatic o n i -> do
-          ro <- go o
-          Just { expr: GoRecordAccessStatic ro.expr n i, mat: ro.mat }
-        GoBoxStructPointer h e -> do
-          re <- go e
-          Just { expr: GoBoxStructPointer h re.expr, mat: re.mat }
-        GoBoxIntArray e -> do
-          re <- go e
-          Just { expr: GoBoxIntArray re.expr, mat: re.mat }
-        GoUnboxIntArray e -> do
-          re <- go e
-          Just { expr: GoUnboxIntArray re.expr, mat: re.mat }
-        GoFreshFilterArray e -> do
-          re <- go e
-          Just { expr: GoFreshFilterArray re.expr, mat: re.mat }
-        _ -> Nothing
+          | Set.member v st.live -> true
+          | Set.member v st.dead -> false
+        GoVar v -> Set.member v st.live
+        GoRaw _ -> false
+        GoRef _ -> false
+        GoFuncBlock _ _ _ -> false
+        GoFuncLit _ _ _ _ -> false
+        GoLetRec _ _ -> false
+        GoBlock _ -> false
+        GoReturn _ -> false
+        GoAssign _ _ -> false
+        GoMutate _ _ -> false
+        GoIIFE _ _ _ -> false
+        GoBranch _ _ -> false
+        GoFor _ _ -> false
+        GoForRange _ _ -> false
+        GoIfElse _ _ _ -> false
+        GoRecordUpdateStatic _ _ _ _ -> false
+        other -> allGoExprChildren canRewrite other
 
-  mapAccumM :: Array GoExpr -> Maybe { vals :: Array GoExpr, mat :: Boolean }
-  mapAccumM = Array.foldM
-    (\acc e -> do
-      r <- go e
-      Just { vals: Array.snoc acc.vals r.expr, mat: acc.mat || r.mat })
-    { vals: [], mat: false }
+  willMat expr
+    | not (exprMentionsAny tVars expr) = false
+    | otherwise = case expr of
+        GoCall (GoVar "len") [ GoVar v ] | Set.member v st.live -> false
+        GoVar v | Set.member v st.live -> true
+        other -> anyGoExprChild willMat other
 
-  mapPropsM :: Array (Tuple String GoExpr) -> Maybe { props :: Array (Tuple String GoExpr), mat :: Boolean }
-  mapPropsM = Array.foldM
-    (\acc (Tuple k v) -> do
-      r <- go v
-      Just { props: Array.snoc acc.props (Tuple k r.expr), mat: acc.mat || r.mat })
-    { props: [], mat: false }
+  doRewrite expr
+    | not (exprMentionsAny tVars expr) = expr
+    | otherwise = case expr of
+        GoCall (GoVar "len") [ GoVar v ] | Set.member v st.live -> sbLenCall cfg.sbVar
+        GoVar v | Set.member v st.live -> sbStringCall cfg.sbVar
+        other -> mapGoExprChildren doRewrite other
 
 joinStates :: Array SbState -> Maybe SbState
 joinStates states =
@@ -351,20 +237,6 @@ type BranchArm =
   , mbCond :: Maybe GoExpr
   , body :: Array GoExpr
   }
-
-takeBracedGroup :: Int -> Array GoExpr -> Maybe { inner :: Array GoExpr, nextIdx :: Int }
-takeBracedGroup startIdx arr = case Array.index arr startIdx of
-  Just (GoRaw r) | r.text == "{" -> go (startIdx + 1) 1 []
-  _ -> Nothing
-  where
-  go i depth acc = case Array.index arr i of
-    Nothing -> Nothing
-    Just (GoRaw r)
-      | r.text == "{" -> go (i + 1) (depth + 1) (Array.snoc acc (GoRaw r))
-      | r.text == "}" ->
-          if depth == 1 then Just { inner: acc, nextIdx: i + 1 }
-          else go (i + 1) (depth - 1) (Array.snoc acc (GoRaw r))
-    Just s -> go (i + 1) depth (Array.snoc acc s)
 
 extractBranchGroup :: Int -> Array GoExpr -> Maybe { arms :: Array BranchArm, endLabel :: Maybe String, nextIdx :: Int }
 extractBranchGroup startIdx arr = do
@@ -695,42 +567,7 @@ promoteResetToStackBuf sb = go
       GoCall (GoVar "len") [ GoVar sb ]
     GoCall (GoSelector (GoVar v) "String") [] | v == sb ->
       GoCall (rt "BytesToString") [ GoVar sb ]
-    GoBlock ss -> GoBlock (map go ss)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector o f -> GoSelector (go o) f
-    GoReturn e -> GoReturn (go e)
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate lhs rhs -> GoMutate lhs (go rhs)
-    GoRecordDict ty props -> GoRecordDict ty (map (map go) props)
-    GoRecordUpdateDict o props -> GoRecordUpdateDict (go o) (map (map go) props)
-    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
-    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (go o) (map (map go) props)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
-    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
-    GoConstructorDict n args -> GoConstructorDict n (map go args)
-    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
-    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoFor lbl ss -> GoFor lbl (map go ss)
-    GoForRange hdr ss -> GoForRange hdr (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFuncBlock ps ss ty -> GoFuncBlock ps (map go ss) ty
-    GoFuncLit ps ss e ty -> GoFuncLit ps (map go ss) (go e) ty
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    other -> other
+    other -> mapGoExprChildren go other
 
 -- ---- Top-level driver ----
 
@@ -751,41 +588,12 @@ rewriteExpr = case _ of
       Just promoted -> GoCall (GoFuncLit [] promoted (sbFinishCall (resVar <> "__sb")) TypeString) []
       Nothing -> GoCall (GoFuncLit [] (rewriteStmtList bodyStmts) (GoVar resVar) TypeString) []
   GoBlock ss -> GoBlock (rewriteStmtList ss)
-  GoCall fn args -> GoCall (rewriteExpr fn) (map rewriteExpr args)
-  GoTypeApply fn tys -> GoTypeApply (rewriteExpr fn) tys
-  GoSelector obj f -> GoSelector (rewriteExpr obj) f
-  GoReturn e -> GoReturn (rewriteExpr e)
-  GoAssign v e -> GoAssign v (rewriteExpr e)
-  GoMutate lhs rhs -> GoMutate lhs (rewriteExpr rhs)
-  GoRecordDict ty props -> GoRecordDict ty (map (map rewriteExpr) props)
-  GoRecordUpdateDict o props -> GoRecordUpdateDict (rewriteExpr o) (map (map rewriteExpr) props)
-  GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (rewriteExpr o) n (map (map rewriteExpr) us) (map (map rewriteExpr) fb)
-  GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (rewriteExpr o) (map (map rewriteExpr) props)
-  GoIIFE v e b -> GoIIFE v (rewriteExpr e) (rewriteExpr b)
-  GoLetRec bs b -> GoLetRec (map (map rewriteExpr) bs) (rewriteExpr b)
-  GoRecordAccess o f -> GoRecordAccess (rewriteExpr o) f
-  GoStructAccess o f -> GoStructAccess (rewriteExpr o) f
-  GoRecordFieldAccess o f -> GoRecordFieldAccess (rewriteExpr o) f
-  GoRecordAccessStatic o n i -> GoRecordAccessStatic (rewriteExpr o) n i
-  GoConstructor n sym tys args -> GoConstructor n sym tys (map rewriteExpr args)
-  GoConstructorDict n args -> GoConstructorDict n (map rewriteExpr args)
-  GoConstructorAccess o sym tys i b -> GoConstructorAccess (rewriteExpr o) sym tys i b
-  GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (rewriteExpr c) (rewriteExpr t)) arms) (rewriteExpr def)
-  GoBinOp op l r -> GoBinOp op (rewriteExpr l) (rewriteExpr r)
-  GoPrefixOp op e -> GoPrefixOp op (rewriteExpr e)
-  GoTypeAssertion e ty -> GoTypeAssertion (rewriteExpr e) ty
-  GoIndex e i -> GoIndex (rewriteExpr e) (rewriteExpr i)
-  GoBoxStructPointer s e -> GoBoxStructPointer s (rewriteExpr e)
-  GoBoxIntArray e -> GoBoxIntArray (rewriteExpr e)
-  GoUnboxIntArray e -> GoUnboxIntArray (rewriteExpr e)
-  GoFreshFilterArray e -> GoFreshFilterArray (rewriteExpr e)
   GoFor lbl ss -> GoFor lbl (rewriteStmtList ss)
   GoForRange hdr ss -> GoForRange hdr (rewriteStmtList ss)
   GoIfElse c y n -> GoIfElse (rewriteExpr c) (rewriteStmtList y) (rewriteStmtList n)
   GoFuncBlock ps ss ty -> GoFuncBlock ps (rewriteStmtList ss) ty
   GoFuncLit ps ss e ty -> GoFuncLit ps (rewriteStmtList ss) (rewriteExpr e) ty
-  GoStructValue n tys args -> GoStructValue n tys (map rewriteExpr args)
-  other -> other
+  other -> mapGoExprChildren rewriteExpr other
 
 rewriteStmtList :: Array GoExpr -> Array GoExpr
 rewriteStmtList stmts =
@@ -941,7 +749,7 @@ tryPromoteFoldIIFE bodyStmts resVar = do
         in Just (before <> sbInit <> between <> [ GoForRange hdr r.stmts ] <> after)
       _ -> Nothing
 
--- ---- Pass 3A: Zero-copy contiguous ASCII substring span for resetting builders ----
+-- ---- Zero-copy contiguous ASCII substring span for resetting builders ----
 -- When a resetting string-builder loop appends single-code-unit ASCII slices
 -- (`s[i:i+1]`) from a loop-invariant source string `src`, tracks `(lo, hi)`
 -- indices into `src` so contiguous ASCII fields emit `src[lo:hi]` with 0 copies
@@ -1139,39 +947,4 @@ promoteResetToZeroCopySpan sb plan = go
       GoCall (rt "SpanOrBytesLen") [ GoVar loVar, GoVar hiVar, GoVar sb ]
     GoCall (GoSelector (GoVar v) "String") [] | v == sb ->
       GoCall (rt "SpanOrBytesToString") [ GoVar plan.srcVar, GoVar loVar, GoVar hiVar, GoVar sb ]
-    GoBlock ss -> GoBlock (map go ss)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector o f -> GoSelector (go o) f
-    GoReturn e -> GoReturn (go e)
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate lhs rhs -> GoMutate lhs (go rhs)
-    GoRecordDict ty props -> GoRecordDict ty (map (map go) props)
-    GoRecordUpdateDict o props -> GoRecordUpdateDict (go o) (map (map go) props)
-    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
-    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (go o) (map (map go) props)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
-    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
-    GoConstructorDict n args -> GoConstructorDict n (map go args)
-    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
-    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoFor lbl ss -> GoFor lbl (map go ss)
-    GoForRange hdr ss -> GoForRange hdr (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFuncBlock ps ss ty -> GoFuncBlock ps (map go ss) ty
-    GoFuncLit ps ss e ty -> GoFuncLit ps (map go ss) (go e) ty
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    other -> other
+    other -> mapGoExprChildren go other

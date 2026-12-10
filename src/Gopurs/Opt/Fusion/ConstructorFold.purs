@@ -20,7 +20,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName, ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(..), Level(..), Pair(..))
-import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, arrow, integer, strip, typed)
 
 type Ref = Tuple (Maybe Ident) Level
 type Shape =
@@ -85,26 +85,10 @@ collectPlans mod consumers initial (Tuple name value) = foldl collect initial co
       Nothing -> acc
       Just plan -> { names: WorkerNames.reserve worker acc.names, plans: Array.snoc acc.plans plan }
 
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ value -> strip value
-  Syn.TypeApp value _ -> strip value
-  _ -> syntax
-
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syntax) = case syntax of
-  Typed ty _ -> Just ty
-  Syn.TypeApp value _ -> annotation value
-  _ -> Nothing
-
 compatible :: ExprType -> NeutralExpr -> Boolean
 compatible ty value = case annotation value of
   Nothing -> true
   Just actual -> actual == ty
-
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (Func args result) = let rest = arrow result in { args: args <> rest.args, result: rest.result }
-arrow result = { args: [], result }
 
 abstractions :: NeutralExpr -> { args :: Array Ref, body :: NeutralExpr }
 abstractions value = case strip value of
@@ -121,9 +105,6 @@ global owner value = case strip value of
   Var (Qualified actual name) | actual == Just owner || actual == Nothing -> Just name
   _ -> Nothing
 
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty = NeutralExpr <<< Typed ty
-
 local :: Ref -> NeutralExpr
 local (Tuple name level) = typed Int (NeutralExpr (Local name level))
 
@@ -131,9 +112,6 @@ isLocal :: Ref -> NeutralExpr -> Boolean
 isLocal ref value = case strip value of
   Local name level -> ref == Tuple name level
   _ -> false
-
-integer :: Int -> NeutralExpr
-integer value = typed Int (NeutralExpr (Lit (LitInt value)))
 
 treeShape :: BackendModule -> ExprType -> Maybe Shape
 treeShape mod ty = do

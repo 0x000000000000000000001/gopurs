@@ -19,6 +19,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(ADT, Any, Boolean, Func, Int, String), Ident(..), Literal(..), ModuleName(..), Prop(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
+import Gopurs.Opt.IrSyntax (typed)
 
 -- Deforest `Data.Eq.Generic.genericEq`, `Data.Ord.Generic.genericCompare`, and
 -- `Data.Show.Generic.genericShow` directly into constructor-tag switches using
@@ -395,9 +396,6 @@ extractShowInfo modName modBindings = goSum []
       _ -> Nothing
 
 -- ---- Builders for fused Eq, Ord, Show NeutralExprs ----
-
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty e = NeutralExpr (Typed ty e)
 
 orderingType :: ExprType
 orderingType = ADT "Data.Ordering.Ordering" [ "Data", "Ordering", "Ordering" ] []

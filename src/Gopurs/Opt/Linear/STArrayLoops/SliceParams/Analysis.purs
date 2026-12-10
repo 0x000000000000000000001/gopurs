@@ -44,8 +44,8 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
-import Gopurs.Opt.Linear.STArrayLoops.Common (isSimpleIdent, matchSliceCond)
-import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (rawMentionsWord)
+import Gopurs.Ast.Walk (containsIdent, foldGoExprChildren, isSimpleIdent)
+import Gopurs.Opt.Linear.STArrayLoops.Common (matchSliceCond)
 
 data SliceElemKind
   = ElemInt32
@@ -167,43 +167,7 @@ collectNonCallFnRefs modNameStr decls = foldl goDecl Set.empty decls
   goExpr acc = case _ of
     GoCall (GoRef (SymbolReference _)) args -> foldl goExpr acc args
     GoRef (SymbolReference sym) | sym.owner == ownerTag -> Set.insert sym.name acc
-    GoBlock ss -> foldl goExpr acc ss
-    GoIfElse c y n -> foldl goExpr (foldl goExpr (goExpr acc c) y) n
-    GoFor _ ss -> foldl goExpr acc ss
-    GoForRange _ ss -> foldl goExpr acc ss
-    GoReturn e -> goExpr acc e
-    GoAssign _ e -> goExpr acc e
-    GoMutate _ e -> goExpr acc e
-    GoCall fn args -> foldl goExpr (goExpr acc fn) args
-    GoTypeApply f _ -> goExpr acc f
-    GoSelector e _ -> goExpr acc e
-    GoFuncBlock _ ss _ -> foldl goExpr acc ss
-    GoFuncLit _ ss ret _ -> goExpr (foldl goExpr acc ss) ret
-    GoConstructor _ _ _ args -> foldl goExpr acc args
-    GoConstructorDict _ args -> foldl goExpr acc args
-    GoConstructorAccess e _ _ _ _ -> goExpr acc e
-    GoBoxStructPointer _ e -> goExpr acc e
-    GoBoxIntArray e -> goExpr acc e
-    GoUnboxIntArray e -> goExpr acc e
-    GoFreshFilterArray e -> goExpr acc e
-    GoStructValue _ _ args -> foldl goExpr acc args
-    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> goExpr a e) acc ps
-    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) ps
-    GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) ps
-    GoRecordUpdateStatic o _ u1 u2 ->
-      foldl (\a (Tuple _ e) -> goExpr a e) (foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) u1) u2
-    GoRecordAccess e _ -> goExpr acc e
-    GoStructAccess e _ -> goExpr acc e
-    GoRecordFieldAccess e _ -> goExpr acc e
-    GoRecordAccessStatic e _ _ -> goExpr acc e
-    GoBinOp _ l r -> goExpr (goExpr acc l) r
-    GoPrefixOp _ e -> goExpr acc e
-    GoTypeAssertion e _ -> goExpr acc e
-    GoIndex e i -> goExpr (goExpr acc e) i
-    GoIIFE _ b bd -> goExpr (goExpr acc b) bd
-    GoLetRec bs bd -> goExpr (foldl (\a (Tuple _ e) -> goExpr a e) acc bs) bd
-    GoBranch bs d -> goExpr (foldl (\a (Tuple c v) -> goExpr (goExpr a c) v) acc bs) d
-    _ -> acc
+    other -> foldGoExprChildren goExpr acc other
 
 -- ============================================================================
 -- Factory & STArray Pattern Matchers
@@ -435,7 +399,7 @@ analyzeFunction modNameStr moduleFns fn =
       (Array.mapWithIndex Tuple fn.params)
     paramIdxToName = Map.fromFoldable $ Array.mapWithIndex (\i (Tuple p _) -> Tuple i p) fn.params
 
-    -- Pass 1: Collect local factory bindings, single-assignment RHS, and raw aliases.
+    -- Collect local factory bindings, single-assignment RHS, and raw aliases.
     scan0 = scanBindings fn.body
     factories = Map.filterKeys (\k -> not (Set.member k scan0.multiBound) && not (Map.member k valueParams)) scan0.factories
     roots = Set.union (Set.fromFoldable (Map.keys valueParams)) (Set.fromFoldable (Map.keys factories))
@@ -443,7 +407,7 @@ analyzeFunction modNameStr moduleFns fn =
     -- Resolve alias chains `u -> root` (only single-assigned non-mutated aliases, or root itself).
     rootMap = resolveAliases roots scan0.aliasEdges scan0.mutatedVars scan0.shadowedVars
 
-    -- Pass 2: Validate EVERY expression/statement in `fn.body` against `rootMap`.
+    -- Validate every expression/statement in `fn.body` against `rootMap`.
     initUsage = Map.fromFoldable (map (\r -> Tuple r emptyRootUsage) (Set.toUnfoldable roots :: Array String))
     finalUsage = validateBody ownerTag moduleFns roots rootMap scan0.localRhs fn.body initUsage
     -- Also mark any root whose name is shadowed by an inner closure parameter as unsafe.
@@ -497,8 +461,6 @@ scanBindings rootExpr = go initScan rootExpr
       rhsMap' = if isDup then Map.delete lhs acc.localRhs else Map.insert lhs rhs acc.localRhs
     in acc { factories = facs', aliasEdges = edges', localRhs = rhsMap', multiBound = multi' }
 
-  goMany acc xs = foldl go acc xs
-
   go acc = case _ of
     GoAssign lhs rhs ->
       let acc1 = recordAssign lhs rhs acc
@@ -509,45 +471,13 @@ scanBindings rootExpr = go initScan rootExpr
     GoRaw { text } -> case matchVarValueCopy text of
       Just (Tuple lhs rhsVar) -> recordAssign lhs (GoVar rhsVar) acc
       Nothing -> acc
-    GoBlock ss -> goMany acc ss
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoFor _ ss -> goMany acc ss
-    GoForRange _ ss -> goMany acc ss
-    GoReturn e -> go acc e
-    GoCall fn args -> goMany (go acc fn) args
-    GoTypeApply f _ -> go acc f
-    GoSelector e _ -> go acc e
     GoFuncBlock ps ss _ ->
       let acc1 = foldl (\a (Tuple p _) -> a { shadowedVars = Set.insert p a.shadowedVars }) acc ps
-      in goMany acc1 ss
+      in foldl go acc1 ss
     GoFuncLit ps ss ret _ ->
       let acc1 = foldl (\a (Tuple p _) -> a { shadowedVars = Set.insert p a.shadowedVars }) acc ps
-      in go (goMany acc1 ss) ret
-    GoConstructor _ _ _ args -> goMany acc args
-    GoConstructorDict _ args -> goMany acc args
-    GoConstructorAccess e _ _ _ _ -> go acc e
-    GoBoxStructPointer _ e -> go acc e
-    GoBoxIntArray e -> go acc e
-    GoUnboxIntArray e -> go acc e
-    GoFreshFilterArray e -> go acc e
-    GoStructValue _ _ args -> goMany acc args
-    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
-    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-    GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-    GoRecordUpdateStatic o _ u1 u2 ->
-      foldl (\a (Tuple _ e) -> go a e) (foldl (\a (Tuple _ e) -> go a e) (go acc o) u1) u2
-    GoRecordAccess e _ -> go acc e
-    GoStructAccess e _ -> go acc e
-    GoRecordFieldAccess e _ -> go acc e
-    GoRecordAccessStatic e _ _ -> go acc e
-    GoBinOp _ l r -> go (go acc l) r
-    GoPrefixOp _ e -> go acc e
-    GoTypeAssertion e _ -> go acc e
-    GoIndex e i -> go (go acc e) i
-    GoIIFE _ b bd -> go (go acc b) bd
-    GoLetRec bs bd -> go (foldl (\a (Tuple _ e) -> go a e) acc bs) bd
-    GoBranch bs d -> go (foldl (\a (Tuple c v) -> go (go a c) v) acc bs) d
-    _ -> acc
+      in go (foldl go acc1 ss) ret
+    other -> foldGoExprChildren go acc other
 
 resolveAliases :: Set String -> Map String (Maybe String) -> Set String -> Set String -> Map String String
 resolveAliases roots aliasEdges mutatedVars shadowedVars =
@@ -592,7 +522,7 @@ validateBody ownerTag moduleFns roots rootMap _localRhs bodyExpr initUsage = goS
   failRawText txt acc =
     foldl
       (\a v ->
-        if rawMentionsWord v txt then
+        if containsIdent v txt then
           case rootOf v of
             Just r -> markUnsafe r a
             Nothing -> a
@@ -605,43 +535,9 @@ validateBody ownerTag moduleFns roots rootMap _localRhs bodyExpr initUsage = goS
       Just r -> markUnsafe r acc
       Nothing -> acc
     GoRaw { text } -> failRawText text acc
-    GoBlock ss -> foldl failTrackedInExpr acc ss
-    GoIfElse c y n -> foldl failTrackedInExpr (foldl failTrackedInExpr (failTrackedInExpr acc c) y) n
-    GoFor _ ss -> foldl failTrackedInExpr acc ss
     GoForRange h ss -> foldl failTrackedInExpr (failRawText h acc) ss
-    GoReturn e -> failTrackedInExpr acc e
-    GoAssign _ e -> failTrackedInExpr acc e
     GoMutate lhs e -> failTrackedInExpr (failRawText lhs acc) e
-    GoCall fn args -> foldl failTrackedInExpr (failTrackedInExpr acc fn) args
-    GoTypeApply f _ -> failTrackedInExpr acc f
-    GoSelector e _ -> failTrackedInExpr acc e
-    GoFuncBlock _ ss _ -> foldl failTrackedInExpr acc ss
-    GoFuncLit _ ss ret _ -> failTrackedInExpr (foldl failTrackedInExpr acc ss) ret
-    GoConstructor _ _ _ args -> foldl failTrackedInExpr acc args
-    GoConstructorDict _ args -> foldl failTrackedInExpr acc args
-    GoConstructorAccess e _ _ _ _ -> failTrackedInExpr acc e
-    GoBoxStructPointer _ e -> failTrackedInExpr acc e
-    GoBoxIntArray e -> failTrackedInExpr acc e
-    GoUnboxIntArray e -> failTrackedInExpr acc e
-    GoFreshFilterArray e -> failTrackedInExpr acc e
-    GoStructValue _ _ args -> foldl failTrackedInExpr acc args
-    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> failTrackedInExpr a e) acc ps
-    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> failTrackedInExpr a e) (failTrackedInExpr acc o) ps
-    GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> failTrackedInExpr a e) (failTrackedInExpr acc o) ps
-    GoRecordUpdateStatic o _ u1 u2 ->
-      foldl (\a (Tuple _ e) -> failTrackedInExpr a e) (foldl (\a (Tuple _ e) -> failTrackedInExpr a e) (failTrackedInExpr acc o) u1) u2
-    GoRecordAccess e _ -> failTrackedInExpr acc e
-    GoStructAccess e _ -> failTrackedInExpr acc e
-    GoRecordFieldAccess e _ -> failTrackedInExpr acc e
-    GoRecordAccessStatic e _ _ -> failTrackedInExpr acc e
-    GoBinOp _ l r -> failTrackedInExpr (failTrackedInExpr acc l) r
-    GoPrefixOp _ e -> failTrackedInExpr acc e
-    GoTypeAssertion e _ -> failTrackedInExpr acc e
-    GoIndex e i -> failTrackedInExpr (failTrackedInExpr acc e) i
-    GoIIFE _ b bd -> failTrackedInExpr (failTrackedInExpr acc b) bd
-    GoLetRec bs bd -> failTrackedInExpr (foldl (\a (Tuple _ e) -> failTrackedInExpr a e) acc bs) bd
-    GoBranch bs d -> failTrackedInExpr (foldl (\a (Tuple c v) -> failTrackedInExpr (failTrackedInExpr a c) v) acc bs) d
-    _ -> acc
+    other -> foldGoExprChildren failTrackedInExpr acc other
 
   recordSliceUse root fnName isPoke mbValVar mbDef acc =
     adjustMap
@@ -761,34 +657,14 @@ validateBody ownerTag moduleFns roots rootMap _localRhs bodyExpr initUsage = goS
     GoForRange _ _ -> goStmt acc expr
     GoCall (GoFuncBlock _ ss _) args -> foldl goStmt (foldl goExpr acc args) ss
     GoCall (GoFuncLit _ ss ret _) args -> goExpr (foldl goStmt (foldl goExpr acc args) ss) ret
-    GoCall fn args -> foldl goExpr (goExpr acc fn) args
-    GoBinOp _ l r -> goExpr (goExpr acc l) r
-    GoPrefixOp _ e -> goExpr acc e
-    GoSelector e _ -> goExpr acc e
-    GoTypeApply f _ -> goExpr acc f
-    GoIndex e i -> goExpr (goExpr acc e) i
-    GoConstructor _ _ _ args -> foldl goExpr acc args
-    GoConstructorDict _ args -> foldl goExpr acc args
-    GoConstructorAccess e _ _ _ _ -> goExpr acc e
-    GoBoxStructPointer _ e -> goExpr acc e
-    GoBoxIntArray e -> goExpr acc e
-    GoUnboxIntArray e -> goExpr acc e
-    GoFreshFilterArray e -> goExpr acc e
-    GoStructValue _ _ args -> foldl goExpr acc args
-    GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> goExpr a e) acc ps
-    GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) ps
-    GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) ps
-    GoRecordUpdateStatic o _ u1 u2 ->
-      foldl (\a (Tuple _ e) -> goExpr a e) (foldl (\a (Tuple _ e) -> goExpr a e) (goExpr acc o) u1) u2
-    GoRecordAccess e _ -> goExpr acc e
-    GoStructAccess e _ -> goExpr acc e
-    GoRecordFieldAccess e _ -> goExpr acc e
-    GoRecordAccessStatic e _ _ -> goExpr acc e
-    GoTypeAssertion e _ -> goExpr acc e
-    GoIIFE _ b bd -> goExpr (goExpr acc b) bd
-    GoBranch bs d -> goExpr (foldl (\a (Tuple c v) -> goExpr (goExpr a c) v) acc bs) d
-    -- Any bare GoVar of a tracked root in an unrecognized expression position fails closed!
-    other -> failTrackedInExpr acc other
+    -- Any bare GoVar, GoRaw, or unexpected statement/letrec in expression position fails closed!
+    GoVar _ -> failTrackedInExpr acc expr
+    GoRaw _ -> failTrackedInExpr acc expr
+    GoReturn _ -> failTrackedInExpr acc expr
+    GoAssign _ _ -> failTrackedInExpr acc expr
+    GoMutate _ _ -> failTrackedInExpr acc expr
+    GoLetRec _ _ -> failTrackedInExpr acc expr
+    other -> foldGoExprChildren goExpr acc other
 
 extractDefaultAssignVal :: Array GoExpr -> Maybe GoExpr
 extractDefaultAssignVal ss = case Array.last ss of
@@ -865,15 +741,6 @@ collectInt32FnData modNameStr moduleFns rootMap fn =
       GoCall (GoRef (SymbolReference sym)) args | sym.owner == ownerTag && Map.member sym.name moduleFns ->
         let d1 = foldl (\a (Tuple i arg) -> a { callsTo = Array.snoc a.callsTo { callee: sym.name, argIdx: i, argExpr: arg } }) d (Array.mapWithIndex Tuple args)
         in foldl scanCalls d1 args
-      GoCall f args -> foldl scanCalls (scanCalls d f) args
-      GoBinOp _ l r -> scanCalls (scanCalls d l) r
-      GoPrefixOp _ e -> scanCalls d e
-      GoSelector e _ -> scanCalls d e
-      GoIndex e i -> scanCalls (scanCalls d e) i
-      GoStructValue _ _ args -> foldl scanCalls d args
-      GoConstructor _ _ _ args -> foldl scanCalls d args
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> scanCalls a e) d ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> scanCalls a e) (scanCalls d o) ps
       GoFuncBlock _ ss _ -> foldl goStmt d ss
       GoFuncLit _ ss ret _ -> scanCalls (foldl goStmt d ss) ret
       GoBlock ss -> foldl goStmt d ss
@@ -882,17 +749,7 @@ collectInt32FnData modNameStr moduleFns rootMap fn =
       GoForRange _ _ -> goStmt d expr
       GoBranch bs def -> goStmt (foldl (\a (Tuple c v) -> goStmt (scanCalls a c) v) d bs) def
       GoIIFE _ b bd -> goStmt (goStmt d b) bd
-      GoTypeAssertion e _ -> scanCalls d e
-      GoTypeApply f _ -> scanCalls d f
-      GoRecordAccess e _ -> scanCalls d e
-      GoStructAccess e _ -> scanCalls d e
-      GoRecordFieldAccess e _ -> scanCalls d e
-      GoRecordAccessStatic e _ _ -> scanCalls d e
-      GoBoxStructPointer _ e -> scanCalls d e
-      GoBoxIntArray e -> scanCalls d e
-      GoUnboxIntArray e -> scanCalls d e
-      GoFreshFilterArray e -> scanCalls d e
-      _ -> d
+      other -> foldGoExprChildren scanCalls d other
     goStmt d = case _ of
       GoBlock ss -> foldl goStmt d ss
       GoFor _ ss -> foldl goStmt d ss

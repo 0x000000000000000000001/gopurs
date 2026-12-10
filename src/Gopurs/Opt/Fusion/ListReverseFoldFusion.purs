@@ -25,6 +25,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, strip)
 
 type Ref = Tuple (Maybe Ident) Level
 
@@ -626,18 +627,6 @@ substAndFreshen subst (NeutralExpr syn) = case syn of
   unwrapLevel (Level n) = n
 
 -- ---- 3. Pattern matchers & purity / scope helpers ----
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  Syn.TypeApp inner _ -> strip inner
-  _ -> syn
-
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syn) = case syn of
-  Typed ty _ -> Just ty
-  Syn.TypeApp inner _ -> annotation inner
-  _ -> Nothing
 
 wrapTyped :: ExprType -> NeutralExpr -> NeutralExpr
 wrapTyped Any e = e

@@ -18,6 +18,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
+import Gopurs.Ast.Walk (mapGoExprChildren)
 import Gopurs.Opt.Linear.SlabLoops.Core (hasAnyLoop, isEffectFree)
 import Gopurs.Opt.Linear.SlabLoops.Purity (canResetHoistedRslab, exprMentionsIdent)
 
@@ -32,12 +33,14 @@ type RslabEntry =
   , numSliceSlabs :: Int
   , allowReset :: Boolean
   }
+
 type HoistCtx =
   { entries :: Map String RslabEntry
   , pureFns :: Set String
   , readOnlyScalarFns :: Set String
   , scalarPureFns :: Set String
   }
+
 -- | Hoist stack-allocated `__rslab` buffers outside synchronous `GoFor` and
 -- | `GoForRange` loops that directly call module-level `rslab` entry wrappers.
 -- | Amortizes geometric slab growth across loop iterations while keeping
@@ -55,11 +58,13 @@ hoistRslabInDecl ctx = case _ of
     let r = hoistExpr ctx 0 binding.expression
     in GoCachedValue (binding { expression = r.expr })
   other -> other
+
 type HoistLoopState =
   { nextId :: Int
   , byType :: Map String String
   , order :: Array { varName :: String, info :: RslabEntry }
   }
+
 hoistExpr :: HoistCtx -> Int -> GoExpr -> { nextId :: Int, expr :: GoExpr }
 hoistExpr ctx nextId0 expr = case expr of
   GoFor label body ->
@@ -196,24 +201,28 @@ hoistExpr ctx nextId0 expr = case expr of
     in { nextId: rd.nextId, expr: GoBranch rbs.items rd.expr }
   other ->
     { nextId: nextId0, expr: other }
+
 hoistExprs :: HoistCtx -> Int -> Array GoExpr -> { nextId :: Int, exprs :: Array GoExpr }
 hoistExprs ctx nextId0 = foldl
   (\acc e ->
     let r = hoistExpr ctx acc.nextId e
     in { nextId: r.nextId, exprs: Array.snoc acc.exprs r.expr })
   { nextId: nextId0, exprs: [] }
+
 hoistPropsStr :: HoistCtx -> Int -> Array (Tuple String GoExpr) -> { nextId :: Int, props :: Array (Tuple String GoExpr) }
 hoistPropsStr ctx nextId0 = foldl
   (\acc (Tuple k v) ->
     let r = hoistExpr ctx acc.nextId v
     in { nextId: r.nextId, props: Array.snoc acc.props (Tuple k r.expr) })
   { nextId: nextId0, props: [] }
+
 hoistPropsInt :: HoistCtx -> Int -> Array (Tuple Int GoExpr) -> { nextId :: Int, props :: Array (Tuple Int GoExpr) }
 hoistPropsInt ctx nextId0 = foldl
   (\acc (Tuple k v) ->
     let r = hoistExpr ctx acc.nextId v
     in { nextId: r.nextId, props: Array.snoc acc.props (Tuple k r.expr) })
   { nextId: nextId0, props: [] }
+
 hoistLoop :: HoistCtx -> Int -> (Array GoExpr -> GoExpr) -> Array GoExpr -> { nextId :: Int, expr :: GoExpr }
 hoistLoop ctx nextId0 mkLoop body =
   let
@@ -238,24 +247,28 @@ hoistLoop ctx nextId0 mkLoop body =
           res.st.order
       in
         { nextId: res.st.nextId, expr: GoBlock (decls <> [ mkLoop (resetStmts <> res.stmts) ]) }
+
 rewriteSyncStmts :: HoistCtx -> HoistLoopState -> Array GoExpr -> { st :: HoistLoopState, stmts :: Array GoExpr }
 rewriteSyncStmts ctx st0 = foldl
   (\acc s ->
     let r = rewriteSyncExpr ctx acc.st s
     in { st: r.st, stmts: Array.snoc acc.stmts r.expr })
   { st: st0, stmts: [] }
+
 rewriteSyncPropsStr :: HoistCtx -> HoistLoopState -> Array (Tuple String GoExpr) -> { st :: HoistLoopState, props :: Array (Tuple String GoExpr) }
 rewriteSyncPropsStr ctx st0 = foldl
   (\acc (Tuple k v) ->
     let r = rewriteSyncExpr ctx acc.st v
     in { st: r.st, props: Array.snoc acc.props (Tuple k r.expr) })
   { st: st0, props: [] }
+
 rewriteSyncPropsInt :: HoistCtx -> HoistLoopState -> Array (Tuple Int GoExpr) -> { st :: HoistLoopState, props :: Array (Tuple Int GoExpr) }
 rewriteSyncPropsInt ctx st0 = foldl
   (\acc (Tuple k v) ->
     let r = rewriteSyncExpr ctx acc.st v
     in { st: r.st, props: Array.snoc acc.props (Tuple k r.expr) })
   { st: st0, props: [] }
+
 allocHoistedVar :: HoistLoopState -> RslabEntry -> { st :: HoistLoopState, varName :: String }
 allocHoistedVar st info = case Map.lookup info.structTypeStr st.byType of
   Just varName ->
@@ -273,6 +286,7 @@ allocHoistedVar st info = case Map.lookup info.structTypeStr st.byType of
         , order: Array.snoc st.order { varName, info }
         }
     in { st: st1, varName }
+
 rewriteSyncExpr :: HoistCtx -> HoistLoopState -> GoExpr -> { st :: HoistLoopState, expr :: GoExpr }
 rewriteSyncExpr ctx st0 expr = case expr of
   GoCall (GoRef (SymbolReference sym)) args
@@ -431,12 +445,15 @@ rewriteSyncExpr ctx st0 expr = case expr of
     in { st: rd.st, expr: GoBranch rbs.items rd.expr }
   other ->
     { st: st0, expr: other }
+
 filterByMask :: forall a. Array Boolean -> Array a -> Array a
 filterByMask mask xs =
   Array.mapMaybe (\(Tuple keep x) -> if keep then Just x else Nothing) (Array.zip mask xs)
+
 droppedArgsEffectFree :: Array Boolean -> Array GoExpr -> Boolean
 droppedArgsEffectFree mask args =
   Array.all (\(Tuple keep arg) -> keep || isEffectFree arg) (Array.zip mask args)
+
 -- | For non-recursive, loop-free module wrapper functions (e.g. `runParser`,
 -- | `evalState`) that synchronously forward to a single `rslab` SCC, emit a
 -- | companion `<fn>___gopurs_rslab` forwarding `__rslab` so outer loops calling
@@ -475,6 +492,7 @@ addForwardingWrappers modNameStr allFnNames entries0 decls0 =
               , entries: Map.insert fn.name.name fw.entry acc.entries
               }
     _ -> acc { decls = Array.snoc acc.decls decl }
+
 tryBuildForwardingWrapper
   :: String
   -> Map String RslabEntry
@@ -521,6 +539,7 @@ isScalarResultType = case _ of
   TypeFloat64 -> true
   TypeBool -> true
   _ -> false
+
 replaceHoistedAddrWithRslab :: String -> GoExpr -> GoExpr
 replaceHoistedAddrWithRslab varName = go
   where
@@ -528,42 +547,9 @@ replaceHoistedAddrWithRslab varName = go
   go :: GoExpr -> GoExpr
   go = case _ of
     GoRaw { text } | text == targetText -> GoVar "__rslab"
-    GoBlock stmts -> GoBlock (map go stmts)
-    GoReturn e -> GoReturn (go e)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
     GoCall (GoFuncBlock [] body rt) [] -> GoCall (GoFuncBlock [] (map go body) rt) []
     GoCall (GoFuncLit [] body ret rt) [] -> GoCall (GoFuncLit [] (map go body) (go ret) rt) []
-    GoCall f args -> GoCall (go f) (map go args)
-    GoTypeApply f tys -> GoTypeApply (go f) tys
-    GoSelector e f -> GoSelector (go e) f
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFor lbl inner -> GoFor lbl (map go inner)
-    GoForRange h inner -> GoForRange h (map go inner)
     GoFuncBlock ps body rt -> GoFuncBlock ps body rt
     GoFuncLit ps body ret rt -> GoFuncLit ps body ret rt
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
-    GoConstructorDict tag args -> GoConstructorDict tag (map go args)
-    GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (go orig) (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateDict orig props -> GoRecordUpdateDict (go orig) (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateStatic orig sz u1 u2 ->
-      GoRecordUpdateStatic (go orig) sz (map (\(Tuple k v) -> Tuple k (go v)) u1) (map (\(Tuple k v) -> Tuple k (go v)) u2)
-    GoRecordAccess e f -> GoRecordAccess (go e) f
-    GoStructAccess e f -> GoStructAccess (go e) f
-    GoRecordFieldAccess e f -> GoRecordFieldAccess (go e) f
-    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (go e) sz idx
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoIIFE k b body -> GoIIFE k (go b) (go body)
     GoLetRec binds body -> GoLetRec binds (go body)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other

@@ -29,12 +29,13 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, FunctionInfo)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo, sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Opt.Linear.Ownership.Analysis (leaves, modulePrefix, pathExpr, pathValue, qualify, scalar, strip, treeTerm)
+import Gopurs.Opt.Linear.Ownership.Analysis (leaves, modulePrefix, pathExpr, pathValue, qualify, scalar, treeTerm)
 import Gopurs.Opt.Linear.Ownership.Continuations (GuardState, evalStaticGuard, extractFalseGuardFacts, extractGuardFacts, fieldIndexOf, mergeGuardState, pathOfGoExpr)
 import Gopurs.Opt.Linear.Ownership.Types (Argument(..), Candidate, Candidates, Context, Env, Path(..), TreeSpec, TreeTerm(..), Value(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 type FastEntry =
   { fastWorker :: Ident

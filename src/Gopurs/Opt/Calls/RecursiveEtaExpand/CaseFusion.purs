@@ -25,7 +25,8 @@ import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), I
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
-import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (annotation, collectApp, exprSizeCapped, exprSizeExceeds, freshLevel, isPureHoistable, isPureRhs, isPureTrivial, peelOuterAbs, rebuildApp, rewrapTyped, strip)
+import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (collectApp, exprSizeCapped, exprSizeExceeds, freshLevel, isPureHoistable, isPureRhs, isPureTrivial, peelOuterAbs, rebuildApp, rewrapTyped)
+import Gopurs.Opt.IrSyntax (annotation, isLeafSyntax, strip)
 
 simplifyBinding :: Set.Set String -> NeutralExpr -> NeutralExpr
 simplifyBinding stateDicts expr = (simplifyBindingStep stateDicts expr).expr
@@ -42,19 +43,6 @@ simplifyBindingStep stateDicts expr = unsafePerformEffect do
   res <- simplifyExprFast stateDicts levelRef changedRef expr
   changed <- ERef.read changedRef
   pure { expr: res, changed }
-isLeafSyntax :: forall a. BackendSyntax a -> Boolean
-isLeafSyntax = case _ of
-  Local _ _ -> true
-  Var _ -> true
-  Lit (LitInt _) -> true
-  Lit (LitNumber _) -> true
-  Lit (LitString _) -> true
-  Lit (LitChar _) -> true
-  Lit (LitBoolean _) -> true
-  PrimUndefined -> true
-  Fail _ -> true
-  CtorDef _ _ _ _ -> true
-  _ -> false
 runStateWithRef :: forall a. ERef.Ref Int -> ERef.Ref Boolean -> State Int a -> Effect a
 runStateWithRef levelRef changedRef action = do
   current <- ERef.read levelRef

@@ -13,6 +13,7 @@ import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..))
+import Gopurs.Ast.Walk (mapGoExprChildren)
 import Gopurs.Opt.Linear.OwnedListLoops.AsciiHoist (hoistStringIsASCIIWithInfo)
 import Gopurs.Opt.Linear.OwnedListLoops.AsciiVersion (AnalyzedDecl, propagateAsciiDecls)
 import Gopurs.Opt.Linear.OwnedListLoops.Common (ConsStructCatalog, NilInitInfo, applyOwnedReverse, collectConsStructCatalog, defaultConsStructCatalog, parseIterBinding, parseNilLoopInit, parseVarDeclName, prependStmts, stmtsMentionIdent)
@@ -29,6 +30,7 @@ optimizeDecls metadata decls =
     analyzed = map (optimizeDeclWithAscii metadata consCatalog fifoPopHelpers) decls
   in
     propagateAsciiDecls analyzed
+
 optimizeDeclWithAscii :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> GoDecl -> AnalyzedDecl
 optimizeDeclWithAscii metadata consCatalog fifoPopHelpers = case _ of
   GoFunctionDecl fn ->
@@ -50,8 +52,10 @@ optimizeDeclWithAscii metadata consCatalog fifoPopHelpers = case _ of
     }
   other ->
     { decl: other, ascii: Nothing }
+
 optimizeExpr :: CodegenMetadata -> GoExpr -> GoExpr
 optimizeExpr metadata = optimizeExprWithInits metadata defaultConsStructCatalog Map.empty Map.empty
+
 optimizeExprWithInits :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> GoExpr -> GoExpr
 optimizeExprWithInits metadata consCatalog fifoPopHelpers outerNilInits = go
   where
@@ -64,41 +68,10 @@ optimizeExprWithInits metadata consCatalog fifoPopHelpers outerNilInits = go
       GoIfElse (go c) (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty y) (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty n)
     GoForRange h inner ->
       GoForRange h (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty inner)
-    GoReturn e -> GoReturn (go e)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector e f -> GoSelector (go e) f
     GoFuncBlock ps body rt -> GoFuncBlock ps (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty body) rt
     GoFuncLit ps body ret rt -> GoFuncLit ps (optimizeBlockStmts metadata consCatalog fifoPopHelpers Map.empty body) (go ret) rt
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map go args)
-    GoConstructorDict tag args -> GoConstructorDict tag (map go args)
-    GoConstructorAccess e sym tys i b -> GoConstructorAccess (go e) sym tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty props -> GoRecordDict ty (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateNative ty orig props -> GoRecordUpdateNative ty (go orig) (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateDict orig props -> GoRecordUpdateDict (go orig) (map (\(Tuple k v) -> Tuple k (go v)) props)
-    GoRecordUpdateStatic orig sz u1 u2 ->
-      GoRecordUpdateStatic (go orig) sz
-        (map (\(Tuple k v) -> Tuple k (go v)) u1)
-        (map (\(Tuple k v) -> Tuple k (go v)) u2)
-    GoRecordAccess e f -> GoRecordAccess (go e) f
-    GoStructAccess e f -> GoStructAccess (go e) f
-    GoRecordFieldAccess e f -> GoRecordFieldAccess (go e) f
-    GoRecordAccessStatic e sz idx -> GoRecordAccessStatic (go e) sz idx
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoIIFE k b body -> GoIIFE k (go b) (go body)
-    GoLetRec binds body -> GoLetRec (map (\(Tuple k v) -> Tuple k (go v)) binds) (go body)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other
+
 optimizeBlockStmts :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> Array GoExpr -> Array GoExpr
 optimizeBlockStmts metadata consCatalog fifoPopHelpers initialNilInits stmts =
   fuseOrdMapSingletonInits ((foldl step { nilInits: initialNilInits, out: [] } stmts).out)
@@ -130,6 +103,7 @@ optimizeBlockStmts metadata consCatalog fifoPopHelpers initialNilInits stmts =
         safeInits = Map.filterWithKey (\lpName _ -> not (stmtsMentionIdent lpName afterStmts)) acc.nilInits
       in
         { nilInits: acc.nilInits, out: Array.snoc acc.out (optimizeExprWithInits metadata consCatalog fifoPopHelpers safeInits other) }
+
 optimizeLoop :: CodegenMetadata -> ConsStructCatalog -> Map String FifoPopHelper -> Map String NilInitInfo -> String -> Array GoExpr -> GoExpr
 optimizeLoop metadata consCatalog fifoPopHelpers nilInits label rawStmts =
   let
@@ -139,13 +113,13 @@ optimizeLoop metadata consCatalog fifoPopHelpers nilInits label rawStmts =
       _ -> s) rawStmts
     iterVars = Array.mapMaybe (parseIterBinding consCatalog) (Array.take 24 stmts0)
     queueVars = Array.mapMaybe parseQueueIterBinding (Array.take 24 stmts0)
-    -- Pass 1: Owned in-place List.reverse on nil-initialized accumulator lists.
+    -- Owned in-place List.reverse on nil-initialized accumulator lists.
     stmts1 = foldl (applyOwnedReverse nilInits label) stmts0 iterVars
-    -- Pass 2: Non-escaping LIFO worklist overlay stack.
+    -- Non-escaping LIFO worklist overlay stack.
     res2 = foldl (applyLifoOverlay metadata nilInits label) { preDecls: [], stmts: stmts1 } iterVars
-    -- Pass 3: Non-escaping 2-list FIFO queue ring buffer.
+    -- Non-escaping 2-list FIFO queue ring buffer.
     res3 = foldl (applyFifoQueueRingBuffer fifoPopHelpers) res2 queueVars
-    -- Pass 4: Eliminate dead record foldl accumulators left behind by linear tx / worklist passes.
+    -- Eliminate dead record foldl accumulators left behind by linear tx / worklist passes.
     stmts4 = eliminateDeadFoldlAccs res3.stmts
   in
     if Array.null res3.preDecls then

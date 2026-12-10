@@ -16,9 +16,10 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
-import Data.Tuple (Tuple(..), fst, snd)
+import Data.Tuple (Tuple(..), fst)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, isSimpleIdent, resizeFreeBuiltins)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, resizeFreeBuiltins)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range (CountedIV, SubSlicePlan, buildSubSliceExpr, formatOffset, intLitOf, optimizeLoopIntRangeMuls, rawCouldMutateOrAddr)
 
 mentionsVar :: String -> GoExpr -> Boolean
@@ -26,64 +27,14 @@ mentionsVar target = go
   where
   go = case _ of
     GoVar v -> v == target
-    GoRaw { text } -> rawMentionsWord target text
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange h ss -> rawMentionsWord target h || Array.any go ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate lhs e -> rawMentionsWord target lhs || go e
-    GoCall fn args -> go fn || Array.any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoFuncBlock _ ss _ -> Array.any go ss
-    GoFuncLit _ ss ret _ -> Array.any go ss || go ret
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ ps -> Array.any (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateDict o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateStatic o _ u1 u2 -> go o || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoIIFE _ b body -> go b || go body
-    GoLetRec bs body -> Array.any (go <<< snd) bs || go body
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    GoRaw { text } -> containsIdent target text
+    GoForRange h ss -> containsIdent target h || Array.any go ss
+    GoMutate lhs e -> containsIdent target lhs || go e
+    other -> anyGoExprChild go other
+
 rawMentionsWord :: String -> String -> Boolean
-rawMentionsWord word text =
-  let
-    wLen = String.length word
-    isIdentChar ch =
-      (ch >= "a" && ch <= "z")
-        || (ch >= "A" && ch <= "Z")
-        || (ch >= "0" && ch <= "9")
-        || ch == "_"
-    searchFrom s = case String.indexOf (Pattern word) s of
-      Nothing -> false
-      Just idx ->
-        let
-          prevOk = idx == 0 || not (isIdentChar (String.take 1 (String.drop (idx - 1) s)))
-          afterStr = String.drop (idx + wLen) s
-          nextOk = afterStr == "" || not (isIdentChar (String.take 1 afterStr))
-        in
-          if prevOk && nextOk then true
-          else searchFrom (String.drop (idx + 1) s)
-  in
-    if word == "" then false else searchFrom text
+rawMentionsWord = containsIdent
+
 matchHoistedBoundsTop :: String -> Maybe (Tuple String String)
 matchHoistedBoundsTop cond = do
   let t = String.trim cond
@@ -93,6 +44,7 @@ matchHoistedBoundsTop cond = do
   let after = String.drop (mid + 15) rest
   hV <- String.stripSuffix (Pattern "))") after
   if isSimpleIdent idxV && isSimpleIdent hV then Just (Tuple idxV hV) else Nothing
+
 parseLabelDecl :: String -> Maybe String
 parseLabelDecl raw =
   let t = String.trim raw
@@ -101,6 +53,7 @@ parseLabelDecl raw =
     _ -> case String.stripSuffix (Pattern ":") t of
       Just lbl | isSimpleIdent lbl && lbl /= "default" -> Just lbl
       _ -> Nothing
+
 collectDefinedLabels :: GoExpr -> Set String
 collectDefinedLabels = go Set.empty
   where
@@ -116,16 +69,19 @@ collectDefinedLabels = go Set.empty
     GoFuncBlock _ _ _ -> acc
     GoFuncLit _ _ _ _ -> acc
     _ -> acc
+
 type CountedOptResult =
   { beforeGuard :: Array GoExpr
   , extraGuards :: Array String
   , preLoopStmts :: Array GoExpr
   , optBody :: Array GoExpr
   }
+
 type AffineIdx =
   { base :: Maybe String
   , offset :: Int
   }
+
 type SafeIndexSite =
   { arrArg :: String
   , idxArg :: String
@@ -134,12 +90,14 @@ type SafeIndexSite =
   , zeroExpr :: GoExpr
   , maybeTy :: GoType
   }
+
 type StridedSite =
   { sliceVar :: String
   , stride :: String
   , off :: Int
   , col :: Maybe String
   }
+
 type StridedPlan =
   { sliceVar :: String
   , stride :: String
@@ -147,6 +105,7 @@ type StridedPlan =
   , col :: Maybe String
   , strVar :: String
   }
+
 optimizeCountedFastLoop
   :: String
   -> LoopInfo
@@ -238,6 +197,7 @@ optimizeCountedFastLoop label info resolveRoot isInvariantRoot hoistedKinds hois
           , preLoopStmts: ivStartStmts <> subSliceStmts <> stridedInitStmts
           , optBody: rangeOpt.stmts
           }
+
 detectCountedIV :: LoopInfo -> (String -> String) -> (String -> Boolean) -> Array GoExpr -> Maybe CountedIV
 detectCountedIV info resolveRoot isInvariantRoot stmts =
   let
@@ -306,11 +266,13 @@ detectCountedIV info resolveRoot isInvariantRoot stmts =
       in
         if allUnitInc && ivLoopClean then Just { iv, ivLoop, limitRoot, inclusive }
         else Nothing
+
 isUnitIncOf :: String -> GoExpr -> Boolean
 isUnitIncOf iv = case _ of
   GoCall (GoSelector (GoVar "gopurs_runtime") "IntAdd") [ GoVar v, one ] -> v == iv && intLitOf one == Just 1
   GoBinOp "+" (GoVar v) one -> v == iv && intLitOf one == Just 1
   _ -> false
+
 -- Ensure `ivLoop` is never read except in its own `var iv int64 = ivLoop` header,
 -- never mutated via GoRaw, and never referenced inside nested loops or closures.
 checkIvLoopUsage :: String -> String -> Array GoExpr -> Boolean
@@ -321,21 +283,22 @@ checkIvLoopUsage iv ivLoop = Array.all goTop
     GoRaw { text } ->
       let t = String.trim text
       in t == expectedHeader
-           || (not (rawMentionsWord ivLoop t)
+           || (not (containsIdent ivLoop t)
                 && (String.stripPrefix (Pattern "_ = ") t /= Nothing
-                      || not (rawCouldMutateOrAddr t && rawMentionsWord iv t)))
+                      || not (rawCouldMutateOrAddr t && containsIdent iv t)))
     GoMutate lhs rhs | lhs == ivLoop -> not (mentionsVar ivLoop rhs)
-    GoMutate lhs rhs -> not (rawMentionsWord ivLoop lhs) && not (rawMentionsWord iv lhs) && goExpr rhs
+    GoMutate lhs rhs -> not (containsIdent ivLoop lhs) && not (containsIdent iv lhs) && goExpr rhs
     GoBlock ss -> Array.all goTop ss
     GoIfElse c y n -> goExpr c && Array.all goTop y && Array.all goTop n
     -- Fail closed if nested loops or closures mention ivLoop
     GoFor _ ss -> not (Array.any (mentionsVar ivLoop) ss)
-    GoForRange h ss -> not (rawMentionsWord ivLoop h) && not (Array.any (mentionsVar ivLoop) ss)
+    GoForRange h ss -> not (containsIdent ivLoop h) && not (Array.any (mentionsVar ivLoop) ss)
     GoFuncBlock _ ss _ -> not (Array.any (mentionsVar ivLoop) ss)
     GoFuncLit _ ss ret _ -> not (Array.any (mentionsVar ivLoop) ss) && not (mentionsVar ivLoop ret)
     other -> goExpr other
 
   goExpr e = not (mentionsVar ivLoop e)
+
 hoistInvariantIntMuls
   :: String
   -> LoopInfo
@@ -354,25 +317,14 @@ hoistInvariantIntMuls label info resolveRoot isInvariantRoot stmts =
         | isInvVar a && isInvVar b ->
             let pair = Tuple (resolveRoot a) (resolveRoot b)
             in if Array.elem pair acc then acc else Array.snoc acc pair
-      GoBlock ss -> foldl collectPairs acc ss
-      GoIfElse c y n -> foldl collectPairs (foldl collectPairs (collectPairs acc c) y) n
-      GoAssign _ e -> collectPairs acc e
-      GoMutate _ e -> collectPairs acc e
-      GoReturn e -> collectPairs acc e
-      GoCall fn args -> foldl collectPairs (collectPairs acc fn) args
-      GoBinOp _ l r -> collectPairs (collectPairs acc l) r
-      GoPrefixOp _ e -> collectPairs acc e
-      GoIndex e i -> collectPairs (collectPairs acc e) i
-      GoSelector e _ -> collectPairs acc e
-      GoStructValue _ _ args -> foldl collectPairs acc args
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> collectPairs a e) acc ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> collectPairs a e) (collectPairs acc o) ps
-      -- Do not descend into nested loops or closures
+      -- Do not descend into nested loops, closures, or local bindings
       GoFor _ _ -> acc
       GoForRange _ _ -> acc
       GoFuncBlock _ _ _ -> acc
       GoFuncLit _ _ _ _ -> acc
-      _ -> acc
+      GoIIFE _ _ _ -> acc
+      GoLetRec _ _ -> acc
+      other -> foldGoExprChildren collectPairs acc other
 
     pairs = foldl collectPairs [] stmts
   in
@@ -396,21 +348,16 @@ hoistInvariantIntMuls label info resolveRoot isInvariantRoot stmts =
                 case Map.lookup (Tuple (resolveRoot a) (resolveRoot b)) pairMap of
                   Just v -> GoVar v
                   Nothing -> GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ GoVar a, GoVar b ]
-          GoBlock ss -> GoBlock (map rep ss)
-          GoIfElse c y n -> GoIfElse (rep c) (map rep y) (map rep n)
-          GoAssign k e -> GoAssign k (rep e)
-          GoMutate k e -> GoMutate k (rep e)
-          GoReturn e -> GoReturn (rep e)
-          GoCall fn args -> GoCall (rep fn) (map rep args)
-          GoBinOp op l r -> GoBinOp op (rep l) (rep r)
-          GoPrefixOp op e -> GoPrefixOp op (rep e)
-          GoIndex e i -> GoIndex (rep e) (rep i)
-          GoSelector e f -> GoSelector (rep e) f
-          GoStructValue n tys args -> GoStructValue n tys (map rep args)
-          GoRecordDict ty ps -> GoRecordDict ty (map (map rep) ps)
-          GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rep o) (map (map rep) ps)
-          other -> other
+          -- Do not descend into nested loops, closures, or local bindings
+          e@(GoFor _ _) -> e
+          e@(GoForRange _ _) -> e
+          e@(GoFuncBlock _ _ _) -> e
+          e@(GoFuncLit _ _ _ _) -> e
+          e@(GoIIFE _ _ _) -> e
+          e@(GoLetRec _ _) -> e
+          other -> mapGoExprChildren rep other
       in { decls, hoistedSet, stmts: map rep stmts }
+
 collectImmutableLocals :: LoopInfo -> Array GoExpr -> Map String GoExpr
 collectImmutableLocals info stmts =
   let
@@ -429,6 +376,7 @@ collectImmutableLocals info stmts =
       _ -> st
     res = foldl step { seen: Set.empty, poisoned: Set.empty, exprs: Map.empty } stmts
   in foldl (\m v -> Map.delete v m) res.exprs (Set.toUnfoldable res.poisoned :: Array String)
+
 matchFlatSafeNativeIndexPair :: GoExpr -> GoExpr -> Maybe { resVar :: String, site :: SafeIndexSite }
 matchFlatSafeNativeIndexPair s1 s2 = case s1, s2 of
   GoAssign resVar (GoStructValue "Data.Maybe.Maybe" [ slotTy1, TypeBool ] [ zeroExpr, GoRaw { text: "false" } ]),
@@ -483,6 +431,7 @@ matchSafeNativeIndex = case _ of
     , slotTy == slotTy1 ->
         Just { arrArg, idxArg, arrSrc, slotTy, zeroExpr, maybeTy }
   _ -> Nothing
+
 analyzeAffineIdx
   :: CountedIV
   -> (String -> String)
@@ -543,6 +492,7 @@ analyzeAffineIdx civ resolveRoot isInv localExprs = go 0
       let o = aff.offset - c
       if okOff o then Just (aff { offset = o }) else Nothing
     Nothing -> Nothing
+
 analyzeInvariantIdx
   :: CountedIV
   -> (String -> String)
@@ -575,12 +525,14 @@ analyzeInvariantIdx civ resolveRoot isInv localExprs = go 0
               b' <- go (depth + 1) b
               pure (GoBinOp op a' b')
         _ -> Nothing
+
 type InvIndexEntry =
   { key :: Tuple String GoExpr
   , arrRoot :: String
   , invIdx :: GoExpr
   , site :: SafeIndexSite
   }
+
 collectAffineAndInvSites
   :: CountedIV
   -> (String -> String)
@@ -658,6 +610,7 @@ collectAffineAndInvSites civ resolveRoot isInv hoistedKinds hoistedVars localExp
     GoFuncBlock _ _ _ -> acc
     GoFuncLit _ _ _ _ -> acc
     _ -> acc
+
 analyzeStridedIdx
   :: CountedIV
   -> (String -> String)
@@ -706,6 +659,7 @@ analyzeStridedIdx civ resolveRoot isInv localExprs = go 0
     _, _ -> case a, matchScaled (d + 1) b of
       GoVar cv, Just st -> map (\c -> st { col = Just c }) (resolveInvVar cv)
       _, _ -> Nothing
+
 buildStridedGuards :: CountedIV -> String -> StridedPlan -> Array String
 buildStridedGuards civ hiExcl p =
   let
@@ -724,6 +678,7 @@ buildStridedGuards civ hiExcl p =
       <> [ hiIdx <> " <= 2147483647"
          , hiIdx <> " < int64(len(" <> p.sliceVar <> "))"
          ]
+
 buildStridedInit :: CountedIV -> StridedPlan -> Array GoExpr
 buildStridedInit civ p =
   let
@@ -734,6 +689,7 @@ buildStridedInit civ p =
     [ rawGo (p.strVar <> " := " <> initIdx)
     , rawGo ("_ = " <> p.strVar)
     ]
+
 insertStridedIncrements :: String -> Array StridedPlan -> Array GoExpr -> Array GoExpr
 insertStridedIncrements label plans = goArray
   where
@@ -745,6 +701,7 @@ insertStridedIncrements label plans = goArray
     GoIfElse c y n -> [ GoIfElse c (goArray y) (goArray n) ]
     -- Do not descend into nested loops or closures
     other -> [ other ]
+
 buildPlanGuards :: CountedIV -> String -> SubSlicePlan -> Array String
 buildPlanGuards civ hiExcl p =
   let
@@ -759,11 +716,13 @@ buildPlanGuards civ hiExcl p =
       ]
         <> (if p.minOff < 0 then [ baseRoot <> " + " <> civ.ivLoop <> " >= " <> show (-p.minOff) ] else [])
         <> [ baseRoot <> " + " <> hiExcl <> formatOffset p.maxOff <> " <= int64(len(" <> p.sliceVar <> "))" ]
+
 buildSubSliceDecl :: CountedIV -> String -> String -> SubSlicePlan -> Array GoExpr
 buildSubSliceDecl _ hiExcl ivStartVar p =
   [ rawGo (p.subVar <> " := " <> buildSubSliceExpr hiExcl ivStartVar p)
   , rawGo ("_ = " <> p.subVar)
   ]
+
 buildInvSafeIndexDecl :: String -> String -> GoExpr -> SafeIndexSite -> GoExpr
 buildInvSafeIndexDecl vName arrRoot invIdx site =
   let
@@ -785,6 +744,7 @@ buildInvSafeIndexDecl vName arrRoot invIdx site =
           nothingRet
           site.maybeTy)
         [])
+
 subIdxAst :: CountedIV -> String -> SubSlicePlan -> Int -> GoExpr
 subIdxAst civ ivStartVar p offset
   | p.minOff > 0 && p.minOff == p.maxOff = GoVar civ.iv
@@ -796,6 +756,7 @@ subIdxAst civ ivStartVar p offset
         delta = offset - p.minOff
         rel = GoBinOp "-" (GoVar civ.iv) (GoVar ivStartVar)
       in if delta == 0 then rel else GoBinOp "+" rel (GoInt delta)
+
 subIdxText :: CountedIV -> String -> SubSlicePlan -> Int -> String
 subIdxText civ ivStartVar p offset
   | p.minOff > 0 && p.minOff == p.maxOff = civ.iv
@@ -806,6 +767,7 @@ subIdxText civ ivStartVar p offset
       let delta = offset - p.minOff
       in if delta == 0 then civ.iv <> "-" <> ivStartVar
          else "(" <> civ.iv <> "-" <> ivStartVar <> ")+" <> show delta
+
 rewriteCountedBody
   :: CountedIV
   -> (String -> String)
@@ -945,6 +907,7 @@ rewriteCountedBody civ resolveRoot isInv hoistedVars localExprs planMap stridedM
       let rs = goArray ss
       in { stmt: GoBlock rs.stmts, knownJust: rs.knownJust }
     other -> { stmt: other, knownJust: Set.empty }
+
 foldKnownJustBranches :: Set String -> Array GoExpr -> Array GoExpr
 foldKnownJustBranches knownJust
   | Set.isEmpty knownJust = identity
@@ -989,6 +952,7 @@ foldKnownJustBranches knownJust
         _ -> GoIfElse cond (map go yes) (map go no)
     GoBlock ss -> GoBlock (map go ss)
     other -> other
+
 -- Drop no-op invariant loop-back mutations `r = x` (where `r` is an invariant
 -- loop root and `resolveRoot x == r`), letting Go's SSA prove pass see that
 -- loop limits and sub-slice lengths are strictly invariant across iterations.
@@ -1052,63 +1016,24 @@ pruneDeadPureLoopAssigns = iterate 4
 
   collectUses = foldl goU Set.empty
     where
-    addRawWords txt acc =
-      let
-        isWordChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-        -- Split on non-word characters by scanning code units via String.split isn't needed;
-        -- instead check against assigned candidates in `dropDead` or collect raw text.
-        _ = isWordChar
-      in Set.insert ("__RAW__:" <> txt) acc
+    addRawWords txt acc = Set.insert ("__RAW__:" <> txt) acc
     goU acc = case _ of
       GoVar v -> Set.insert v acc
-      GoAssign _ rhs -> goU acc rhs
       GoMutate lhs rhs -> goU (addRawWords lhs acc) rhs
       GoRaw { text } ->
         let t = String.trim text
         in case String.stripPrefix (Pattern "_ = ") t of
           Just v | isSimpleIdent (String.trim v) -> acc
           _ -> addRawWords t acc
-      GoBlock ss -> foldl goU acc ss
-      GoIfElse c y n -> foldl goU (foldl goU (goU acc c) y) n
-      GoFor _ ss -> foldl goU acc ss
       GoForRange h ss -> foldl goU (addRawWords h acc) ss
-      GoReturn e -> goU acc e
-      GoCall fn args -> foldl goU (goU acc fn) args
-      GoTypeApply f _ -> goU acc f
-      GoSelector e _ -> goU acc e
-      GoStructAccess e _ -> goU acc e
-      GoRecordFieldAccess e _ -> goU acc e
-      GoRecordAccess e _ -> goU acc e
-      GoRecordAccessStatic e _ _ -> goU acc e
-      GoConstructor _ _ _ args -> foldl goU acc args
-      GoConstructorDict _ args -> foldl goU acc args
-      GoConstructorAccess e _ _ _ _ -> goU acc e
-      GoBoxStructPointer _ e -> goU acc e
-      GoBoxIntArray e -> goU acc e
-      GoUnboxIntArray e -> goU acc e
-      GoFreshFilterArray e -> goU acc e
-      GoStructValue _ _ args -> foldl goU acc args
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> goU a e) acc ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> goU a e) (goU acc o) ps
-      GoRecordUpdateDict o ps -> foldl (\a (Tuple _ e) -> goU a e) (goU acc o) ps
-      GoRecordUpdateStatic o _ u1 u2 -> foldl (\a (Tuple _ e) -> goU a e) (foldl (\a (Tuple _ e) -> goU a e) (goU acc o) u1) u2
-      GoBinOp _ l r -> goU (goU acc l) r
-      GoPrefixOp _ e -> goU acc e
-      GoTypeAssertion e _ -> goU acc e
-      GoIndex e i -> goU (goU acc e) i
-      GoFuncBlock _ ss _ -> foldl goU acc ss
-      GoFuncLit _ ss ret _ -> goU (foldl goU acc ss) ret
-      GoIIFE _ b bd -> goU (goU acc b) bd
-      GoLetRec bs bd -> goU (foldl (\a (Tuple _ e) -> goU a e) acc bs) bd
-      GoBranch bs d -> goU (foldl (\a (Tuple c v) -> goU (goU a c) v) acc bs) d
-      _ -> acc
+      other -> foldGoExprChildren goU acc other
 
   dropDead deadCandidates ss =
     let
       rawTexts = Array.mapMaybe
         (\u -> String.stripPrefix (Pattern "__RAW__:") u)
         (Set.toUnfoldable (collectUses ss) :: Array String)
-      trulyDead = Set.filter (\v -> not (Array.any (rawMentionsWord v) rawTexts)) deadCandidates
+      trulyDead = Set.filter (\v -> not (Array.any (containsIdent v) rawTexts)) deadCandidates
       filterStmt = case _ of
         GoAssign v rhs | Set.member v trulyDead && isPureRhs rhs -> []
         GoRaw { text } ->
@@ -1121,6 +1046,7 @@ pruneDeadPureLoopAssigns = iterate 4
     in
       if Set.isEmpty trulyDead then ss
       else Array.concatMap filterStmt ss
+
 -- Under `0 <= iv <= 2147483646`, `iv + 1 <= 2147483647` and `iv - 1 >= -1`,
 -- so both `r.IntAdd(iv, 1)` and `r.IntSub(iv, 1)` are exact in signed int32.
 unwrapUnitIVArith :: String -> String -> GoExpr -> GoExpr
@@ -1131,18 +1057,11 @@ unwrapUnitIVArith iv _ = go
       | v == iv && intLitOf one == Just 1 -> GoBinOp "+" (GoVar v) (GoInt 1)
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntSub") [ GoVar v, one ]
       | v == iv && intLitOf one == Just 1 -> GoBinOp "-" (GoVar v) (GoInt 1)
-    GoBlock ss -> GoBlock (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoReturn e -> GoReturn (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoSelector e f -> GoSelector (go e) f
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    -- Do not descend into nested loops or closures
-    other -> other
+    -- Do not descend into nested loops, closures, or local bindings
+    e@(GoFor _ _) -> e
+    e@(GoForRange _ _) -> e
+    e@(GoFuncBlock _ _ _) -> e
+    e@(GoFuncLit _ _ _ _) -> e
+    e@(GoIIFE _ _ _) -> e
+    e@(GoLetRec _ _) -> e
+    other -> mapGoExprChildren go other

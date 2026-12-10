@@ -26,6 +26,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType, rawGo, structTypeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
+import Gopurs.Ast.Walk (anyGoExprChild, flattenBlocks, mapGoExprChildren)
 
 -- | Bounded static known-tag transition partial evaluation for InterpreterArena.
 -- |
@@ -840,18 +841,7 @@ evalStepExpr progIter stateEnv outerFields mbInner = rw
       case rw o of
         GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ inner ] -> inner
         o' -> GoSelector o' "IntVal"
-    GoSelector o f -> GoSelector (rw o) f
-    GoCall fn args -> GoCall (rw fn) (map rw args)
-    GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-    GoPrefixOp op e -> GoPrefixOp op (rw e)
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps (map rw ss) (rw ret) rt
-    GoBlock ss -> GoBlock (map rw ss)
-    GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-    GoReturn e -> GoReturn (rw e)
-    GoAssign k e -> GoAssign k (rw e)
-    GoMutate k e -> GoMutate k (rw e)
-    other -> other
+    other -> mapGoExprChildren rw other
 
 simplifyIntWrap :: GoExpr -> GoExpr
 simplifyIntWrap = case _ of
@@ -867,34 +857,15 @@ substVarsExpr ren = rw
       case rw o of
         GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ inner ] -> inner
         o' -> GoSelector o' "IntVal"
-    GoSelector o f -> GoSelector (rw o) f
-    GoCall fn args -> GoCall (rw fn) (map rw args)
-    GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-    GoPrefixOp op e -> GoPrefixOp op (rw e)
-    GoIndex o i -> GoIndex (rw o) (rw i)
-    GoStructAccess o f -> GoStructAccess (rw o) f
-    GoRecordAccess o f -> GoRecordAccess (rw o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (rw o) f
-    GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
-    GoConstructor tag sym tys args -> GoConstructor tag sym tys (map rw args)
-    GoStructValue n tys args -> GoStructValue n tys (map rw args)
     GoFuncBlock ps ss rt ->
       let ren' = foldl (\m (Tuple p _) -> Map.delete p m) ren ps
       in GoFuncBlock ps (map (substVarsExpr ren') ss) rt
     GoFuncLit ps ss ret rt ->
       let ren' = foldl (\m (Tuple p _) -> Map.delete p m) ren ps
       in GoFuncLit ps (map (substVarsExpr ren') ss) (substVarsExpr ren' ret) rt
-    GoBlock ss -> GoBlock (map rw ss)
-    GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-    GoReturn e -> GoReturn (rw e)
-    GoAssign k e -> GoAssign k (rw e)
-    GoMutate k e -> GoMutate k (rw e)
-    other -> other
-
-flattenBlocks :: Array GoExpr -> Array GoExpr
-flattenBlocks = Array.concatMap case _ of
-  GoBlock inner -> flattenBlocks inner
-  other -> [ other ]
+    e@(GoIIFE _ _ _) -> e
+    e@(GoLetRec _ _) -> e
+    other -> mapGoExprChildren rw other
 
 rawTextEq :: String -> GoExpr -> Boolean
 rawTextEq expected = case _ of
@@ -1128,8 +1099,8 @@ optimizeSwitchArms model rewriteNormal rewritePopApply stmts0 =
                 if wrapInt then GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar popValVar ]
                 else GoVar popValVar
               emptySub = map (substProgFieldInEmpty model.progIter argField wrapInt popValVar) emptyStmts
-            if Array.any (exprMentionsIdent model.progIter) emptySub
-              || Array.any (exprMentionsIdent model.progLoop) emptySub
+            if Array.any (exprMentionsSubstr model.progIter) emptySub
+              || Array.any (exprMentionsSubstr model.progLoop) emptySub
             then Nothing
             else
               let
@@ -1177,50 +1148,16 @@ optimizeSwitchArms model rewriteNormal rewritePopApply stmts0 =
         | v == progIter && idx == argField ->
             if wrapInt then GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoVar popValVar ]
             else GoVar popValVar
-      GoSelector o f -> GoSelector (rw o) f
-      GoCall fn args -> GoCall (rw fn) (map rw args)
-      GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-      GoPrefixOp op e -> GoPrefixOp op (rw e)
-      GoBlock ss -> GoBlock (map rw ss)
-      GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-      GoReturn e -> GoReturn (rw e)
-      GoAssign k e -> GoAssign k (rw e)
-      GoMutate k e -> GoMutate k (rw e)
-      GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
-      GoFuncLit ps ss r rt -> GoFuncLit ps (map rw ss) (rw r) rt
-      GoStructValue n tys as -> GoStructValue n tys (map rw as)
-      GoConstructor t s tys as -> GoConstructor t s tys (map rw as)
-      GoBoxStructPointer h e -> GoBoxStructPointer h (rw e)
-      other -> other
+      other -> mapGoExprChildren rw other
 
-  exprMentionsIdent :: String -> GoExpr -> Boolean
-  exprMentionsIdent needle = chk
-    where
-    chk = case _ of
-      GoVar v -> v == needle
-      GoRaw r -> String.contains (Pattern needle) r.text
-      GoSelector o _ -> chk o
-      GoConstructorAccess o _ _ _ _ -> chk o
-      GoStructAccess o _ -> chk o
-      GoRecordAccess o _ -> chk o
-      GoRecordFieldAccess o _ -> chk o
-      GoCall fn args -> chk fn || Array.any chk args
-      GoBinOp _ l r -> chk l || chk r
-      GoPrefixOp _ e -> chk e
-      GoIndex o i -> chk o || chk i
-      GoBlock ss -> Array.any chk ss
-      GoIfElse c y n -> chk c || Array.any chk y || Array.any chk n
-      GoReturn e -> chk e
-      GoAssign _ e -> chk e
-      GoMutate l e -> String.contains (Pattern needle) l || chk e
-      GoFuncBlock _ ss _ -> Array.any chk ss
-      GoFuncLit _ ss r _ -> Array.any chk ss || chk r
-      GoStructValue _ _ as -> Array.any chk as
-      GoConstructor _ _ _ as -> Array.any chk as
-      GoBoxStructPointer _ e -> chk e
-      GoIIFE _ b bd -> chk b || chk bd
-      GoBranch bs d -> Array.any (\(Tuple c v) -> chk c || chk v) bs || chk d
-      _ -> false
+exprMentionsSubstr :: String -> GoExpr -> Boolean
+exprMentionsSubstr needle = chk
+  where
+  chk = case _ of
+    GoVar v -> v == needle
+    GoRaw r -> String.contains (Pattern needle) r.text
+    GoMutate l e -> String.contains (Pattern needle) l || chk e
+    other -> anyGoExprChild chk other
 
 -- | Upgrade a function-local `[]gopurs_runtime.Value` interpreter overlay stack
 -- | to use pooled overflow growth (`GrowValueStack` / `PutValueStack`) when its
@@ -1275,7 +1212,7 @@ rewritePooledStack mbStk preStmts loopStmts postStmts = case mbStk of
           [ GoMutate stk (GoCall (GoSelector (GoVar "gopurs_runtime") "GrowValueStack") [ GoVar stk, rawGo "&__ia_stk_pool", elem ]) ]
       in acc { stmts = Array.snoc acc.stmts pushIf, pushes = acc.pushes + 1 }
     GoReturn e ->
-      if mentionsStk stk e then acc { stmts = Array.snoc acc.stmts stmt, unsafeRet = true }
+      if exprMentionsSubstr stk e then acc { stmts = Array.snoc acc.stmts stmt, unsafeRet = true }
       else acc { stmts = acc.stmts <> [ poolReleaseStmt, GoReturn e ] }
     GoBlock inner ->
       let r = rwStmts stk inner
@@ -1292,31 +1229,3 @@ rewritePooledStack mbStk preStmts loopStmts postStmts = case mbStk of
       let r = rwStmts stk inner
       in { stmts: Array.snoc acc.stmts (GoForRange hdr r.stmts), pushes: acc.pushes + r.pushes, unsafeRet: acc.unsafeRet || r.unsafeRet }
     other -> acc { stmts = Array.snoc acc.stmts other }
-
-  mentionsStk needle = chk
-    where
-    chk = case _ of
-      GoVar v -> v == needle
-      GoRaw r -> String.contains (Pattern needle) r.text
-      GoSelector o _ -> chk o
-      GoConstructorAccess o _ _ _ _ -> chk o
-      GoStructAccess o _ -> chk o
-      GoRecordAccess o _ -> chk o
-      GoRecordFieldAccess o _ -> chk o
-      GoCall fn args -> chk fn || Array.any chk args
-      GoBinOp _ l r -> chk l || chk r
-      GoPrefixOp _ e -> chk e
-      GoIndex o i -> chk o || chk i
-      GoBlock ss -> Array.any chk ss
-      GoIfElse c y n -> chk c || Array.any chk y || Array.any chk n
-      GoReturn e -> chk e
-      GoAssign _ e -> chk e
-      GoMutate l e -> String.contains (Pattern needle) l || chk e
-      GoFuncBlock _ ss _ -> Array.any chk ss
-      GoFuncLit _ ss r _ -> Array.any chk ss || chk r
-      GoStructValue _ _ as -> Array.any chk as
-      GoConstructor _ _ _ as -> Array.any chk as
-      GoBoxStructPointer _ e -> chk e
-      GoIIFE _ b bd -> chk b || chk bd
-      GoBranch bs d -> Array.any (\(Tuple c v) -> chk c || chk v) bs || chk d
-      _ -> false

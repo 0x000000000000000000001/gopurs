@@ -19,13 +19,14 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, goTypeToStr, sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Opt.Linear.Ownership.Analysis (continuationPaths, disjoint, leaves, overlap, pathExpr, pathValue, prefix, prefixes, qualify, scalar, strip, treeTerm)
+import Gopurs.Opt.Linear.Ownership.Analysis (continuationPaths, disjoint, leaves, overlap, pathExpr, pathValue, prefix, prefixes, qualify, scalar, treeTerm)
 import Gopurs.Opt.Linear.Ownership.Continuations (FieldFact, GuardState, emptyGuardState, evalStaticGuard, extractFalseGuardFacts, extractGuardFacts, fieldIndexOf, isExactConstant, mergeGuardState, pathOfGoExpr)
 import Gopurs.Opt.Linear.Ownership.Continuations as Continuations
 import Gopurs.Opt.Linear.Ownership.Types (Argument(..), Candidate, Candidates, Context, Env, LocalRef, Path(..), TreeSpec, TreeTerm(..), Value(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident, ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 type KnownCell = { name :: String, origin :: Path }
 type CellPool = { known :: Array KnownCell, nullable :: Array String }

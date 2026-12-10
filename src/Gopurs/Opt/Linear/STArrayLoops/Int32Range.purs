@@ -26,13 +26,16 @@ import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, isSimpleIdent, matchHoistedBoundsTop, slowPeekMaybeArrVar, unwrapInt64Else)
+import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
+import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, matchHoistedBoundsTop, slowPeekMaybeArrVar, unwrapInt64Else)
 
 data Int32Key
   = ScalarKey String
   | FieldKey String String
+
 derive instance eqInt32Key :: Eq Int32Key
 derive instance ordInt32Key :: Ord Int32Key
+
 type Int32Scan =
   { declared :: Set String
   , tainted :: Set String
@@ -41,6 +44,7 @@ type Int32Scan =
   , recFields :: Map String (Set String)
   , recCopies :: Map String (Array (Tuple String (Set String)))
   }
+
 simplifyProvenInt32Muls :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
 simplifyProvenInt32Muls paramNames provenInt32Params int32Slices body =
   if not (hasGuardedMul body) then body
@@ -50,47 +54,14 @@ simplifyProvenInt32Muls paramNames provenInt32Params int32Slices body =
     in
       if Set.isEmpty proven then body
       else rewriteGuardedMuls int32Slices proven body
+
 hasGuardedMul :: GoExpr -> Boolean
 hasGuardedMul = go
   where
   go = case _ of
     expr@(GoCall _ _) | matchGuardedMul expr /= Nothing -> true
-    GoCall fn args -> go fn || Array.any go args
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange _ ss -> Array.any go ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoFuncBlock _ ss _ -> Array.any go ss
-    GoFuncLit _ ss ret _ -> Array.any go ss || go ret
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ ps -> Array.any (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateDict o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateStatic o _ u1 u2 -> go o || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
-    GoIIFE _ b bd -> go b || go bd
-    GoLetRec bs bd -> Array.any (go <<< snd) bs || go bd
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    other -> anyGoExprChild go other
+
 matchGuardedMul :: GoExpr -> Maybe { checkedSide :: String, shift :: Int, lhs :: GoExpr, rhs :: GoExpr }
 matchGuardedMul = case _ of
   GoCall
@@ -117,6 +88,7 @@ matchGuardedMul = case _ of
     , (mulFn == "IntMul" || mulFn == "IntMulSlow") ->
         Just { checkedSide, shift, lhs, rhs }
   _ -> Nothing
+
 computeProvenInt32 :: Set String -> Set String -> Set String -> GoExpr -> Set Int32Key
 computeProvenInt32 paramNames provenInt32Params int32Slices root =
   let
@@ -237,7 +209,6 @@ computeProvenInt32 paramNames provenInt32Params int32Slices root =
       in walk st1 rhs
     GoPrefixOp "&" (GoVar v) ->
       st { tainted = Set.insert v st.tainted, recordTainted = Set.insert v st.recordTainted }
-    GoPrefixOp _ e -> walk st e
     GoRaw { text } ->
       let t = String.trim text
       in case String.stripPrefix (Pattern "var ") t of
@@ -254,39 +225,12 @@ computeProvenInt32 paramNames provenInt32Params int32Slices root =
             Nothing ->
               if rawCouldMutateOrAddr t then taintAll (extractIdentTokens t) st
               else st
-    GoFor _ ss -> walkMany st ss
     GoForRange hdr ss -> walkMany (taintAll (extractIdentTokens hdr) st) ss
-    GoBlock ss -> walkMany st ss
-    GoIfElse c y n -> walkMany (walkMany (walk st c) y) n
-    GoReturn e -> walk st e
-    GoCall fn args -> walkMany (walk st fn) args
-    GoTypeApply f _ -> walk st f
-    GoSelector e _ -> walk st e
     GoFuncBlock ps ss _ -> walkMany (taintAll (map fst ps) st) ss
     GoFuncLit ps ss ret _ -> walk (walkMany (taintAll (map fst ps) st) ss) ret
-    GoConstructor _ _ _ args -> walkMany st args
-    GoConstructorDict _ args -> walkMany st args
-    GoConstructorAccess e _ _ _ _ -> walk st e
-    GoBoxStructPointer _ e -> walk st e
-    GoBoxIntArray e -> walk st e
-    GoUnboxIntArray e -> walk st e
-    GoFreshFilterArray e -> walk st e
-    GoStructValue _ _ args -> walkMany st args
-    GoRecordDict _ ps -> walkMany st (map snd ps)
-    GoRecordUpdateNative _ o ps -> walkMany (walk st o) (map snd ps)
-    GoRecordUpdateDict o ps -> walkMany (walk st o) (map snd ps)
-    GoRecordUpdateStatic o _ u1 u2 -> walkMany (walkMany (walk st o) (map snd u1)) (map snd u2)
-    GoRecordAccess e _ -> walk st e
-    GoStructAccess e _ -> walk st e
-    GoRecordFieldAccess e _ -> walk st e
-    GoRecordAccessStatic e _ _ -> walk st e
-    GoBinOp _ l r -> walk (walk st l) r
-    GoTypeAssertion e _ -> walk st e
-    GoIndex e i -> walk (walk st e) i
     GoIIFE k b bd -> walk (walk (taintAll [ k ] st) b) bd
     GoLetRec bs bd -> walk (walkMany (taintAll (map fst bs) st) (map snd bs)) bd
-    GoBranch bs d -> walk (foldl (\s (Tuple c v) -> walk (walk s c) v) st bs) d
-    _ -> st
+    other -> foldGoExprChildren walk st other
 
   propagateRecFields copies fields0 = goProp fields0
     where
@@ -300,6 +244,7 @@ computeProvenInt32 paramNames provenInt32Params int32Slices root =
              else Map.alter (\prev -> Just (Set.union (fromMaybe Set.empty prev) extra)) dst m
         next = foldl step cur edges
       in if next == cur then cur else goProp next
+
 rawCouldMutateOrAddr :: String -> Boolean
 rawCouldMutateOrAddr t =
   String.contains (Pattern ":=") t
@@ -315,6 +260,7 @@ rawCouldMutateOrAddr t =
     || String.contains (Pattern "++") t
     || String.contains (Pattern "--") t
     || String.contains (Pattern "&") t
+
 extractIdentTokens :: String -> Array String
 extractIdentTokens text = go 0 "" []
   where
@@ -327,13 +273,16 @@ extractIdentTokens text = go 0 "" []
         in if isId ch then go (i + 1) (cur <> ch) acc
            else if cur == "" then go (i + 1) "" acc
            else go (i + 1) "" (Array.snoc acc cur)
+
 isSignedInt32 :: Int -> Boolean
 isSignedInt32 n = n >= (-2147483648) && n <= 2147483647
+
 intLitOf :: GoExpr -> Maybe Int
 intLitOf = case _ of
   GoInt n -> Just n
   GoCall (GoVar "int64") [ GoInt n ] -> Just n
   _ -> Nothing
+
 isProvenInt32 :: Set String -> Set Int32Key -> GoExpr -> Boolean
 isProvenInt32 int32Slices proven = go
   where
@@ -383,6 +332,7 @@ isProvenInt32 int32Slices proven = go
   isNonNegInt32Lit e = case intLitOf e of
     Just n -> n >= 0 && n <= 2147483647
     Nothing -> false
+
 isRuntimeGoExpr :: GoExpr -> Boolean
 isRuntimeGoExpr = case _ of
   GoVar _ -> true
@@ -395,6 +345,7 @@ isRuntimeGoExpr = case _ of
   GoBinOp _ l r -> isRuntimeGoExpr l || isRuntimeGoExpr r
   GoPrefixOp _ v -> isRuntimeGoExpr v
   _ -> false
+
 rewriteGuardedMuls :: Set String -> Set Int32Key -> GoExpr -> GoExpr
 rewriteGuardedMuls int32Slices proven = go
   where
@@ -412,47 +363,15 @@ rewriteGuardedMuls int32Slices proven = go
                else GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" lhs rhs ] ]
              else GoCall (go fn) args'
         Nothing -> GoCall (go fn) args'
-    GoBlock ss -> GoBlock (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFor lbl ss -> GoFor lbl (map go ss)
-    GoForRange hdr ss -> GoForRange hdr (map go ss)
-    GoReturn e -> GoReturn (go e)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (map go ss) rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps (map go ss) (go ret) rt
-    GoTypeApply f tys -> GoTypeApply (go f) tys
-    GoSelector e f -> GoSelector (go e) f
-    GoConstructor t s tys args -> GoConstructor t s tys (map go args)
-    GoConstructorDict t args -> GoConstructorDict t (map go args)
-    GoConstructorAccess o s tys i b -> GoConstructorAccess (go o) s tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go o) sz (map (map go) u1) (map (map go) u2)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o sz i -> GoRecordAccessStatic (go o) sz i
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoIIFE k b bd -> GoIIFE k (go b) (go bd)
-    GoLetRec bs bd -> GoLetRec (map (map go) bs) (go bd)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other
+
 type CountedIV =
   { iv :: String
   , ivLoop :: String
   , limitRoot :: String
   , inclusive :: Boolean
   }
+
 type SubSlicePlan =
   { sliceVar :: String
   , base :: Maybe String
@@ -461,11 +380,13 @@ type SubSlicePlan =
   , subVar :: String
   , isInt64 :: Boolean
   }
+
 formatOffset :: Int -> String
 formatOffset o
   | o > 0 = " + " <> show o
   | o < 0 = " - " <> show (-o)
   | otherwise = ""
+
 buildSubSliceExpr :: String -> String -> SubSlicePlan -> String
 buildSubSliceExpr hiExcl ivStartExpr p =
   if p.minOff > 0 && p.minOff == p.maxOff then
@@ -484,15 +405,18 @@ buildSubSliceExpr hiExcl ivStartExpr p =
       lo = basePrefix <> ivStartExpr <> formatOffset p.minOff
       hi = basePrefix <> hiExcl <> formatOffset p.maxOff
     in p.sliceVar <> "[" <> lo <> " : " <> hi <> "]"
+
 type RangeOptResult =
   { rangeGuards :: Array String
   , invBeforeGuard :: Set String
   , stmts :: Array GoExpr
   }
+
 type Int21Deps =
   { subs :: Set String
   , invs :: Set String
   }
+
 optimizeLoopIntRangeMuls
   :: CountedIV
   -> String
@@ -557,6 +481,7 @@ optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries stmts =
               , invBeforeGuard: used21Invs
               , stmts: rewritten.stmts
               }
+
 hasLoopRangeMul :: GoExpr -> Boolean
 hasLoopRangeMul = go
   where
@@ -569,25 +494,12 @@ hasLoopRangeMul = go
     GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ _, _ ] -> true
     GoCall (GoFuncBlock [] ss _) [] -> Array.any go ss
     GoCall (GoFuncLit [] ss ret _) [] -> Array.any go ss || go ret
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoReturn e -> go e
-    GoCall fn args -> go fn || Array.any go args
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoIndex e i -> go e || go i
-    GoSelector e _ -> go e
-    GoStructAccess e _ -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ ps -> Array.any (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
     GoFuncBlock _ _ _ -> false
     GoFuncLit _ _ _ _ -> false
     GoFor _ _ -> false
     GoForRange _ _ -> false
-    _ -> false
+    other -> anyGoExprChild go other
+
 collectLoopLocalWrites :: Array GoExpr -> { writes :: Map String (Array GoExpr), tainted :: Set String }
 collectLoopLocalWrites = foldl go { writes: Map.empty, tainted: Set.empty }
   where
@@ -634,6 +546,7 @@ collectLoopLocalWrites = foldl go { writes: Map.empty, tainted: Set.empty }
     GoFuncBlock _ _ _ -> st
     GoFuncLit _ _ _ _ -> st
     _ -> st
+
 solveUncondInt32 :: String -> { writes :: Map String (Array GoExpr), tainted :: Set String } -> Set String
 solveUncondInt32 iv { writes, tainted } =
   let
@@ -649,6 +562,7 @@ solveUncondInt32 iv { writes, tainted } =
           keys
       in if Set.size next == Set.size cur then cur else step next
   in step (Set.singleton iv)
+
 checkInt64SliceWrites
   :: Map String SubSlicePlan
   -> Set String
@@ -691,6 +605,7 @@ checkInt64SliceWrites int64Subs int64Hoisted uncondInt32 =
     GoFuncBlock _ _ _ -> st
     GoFuncLit _ _ _ _ -> st
     _ -> st
+
 collectMaybeSubLocals :: Map String SubSlicePlan -> Array GoExpr -> Map String String
 collectMaybeSubLocals int64Subs = foldl go Map.empty
   where
@@ -703,6 +618,7 @@ collectMaybeSubLocals int64Subs = foldl go Map.empty
     GoBlock ss -> foldl go acc ss
     GoIfElse _ y n -> foldl go (foldl go acc y) n
     _ -> acc
+
 collectInvAliasLocals :: Set String -> Array GoExpr -> Map String String
 collectInvAliasLocals int64Invs stmts =
   let
@@ -715,6 +631,7 @@ collectInvAliasLocals int64Invs stmts =
       GoIfElse _ y n -> foldl go (foldl go acc y) n
       _ -> acc
   in foldl go seed stmts
+
 matchInt64SubRead :: Map String SubSlicePlan -> GoExpr -> Maybe String
 matchInt64SubRead int64Subs = case _ of
   GoIndex (GoVar sub) _ | Map.member sub int64Subs -> Just sub
@@ -728,12 +645,14 @@ matchInt64SubRead int64Subs = case _ of
            else Nothing
       Nothing -> Nothing
   _ -> Nothing
+
 matchV0Access :: GoExpr -> Maybe String
 matchV0Access = case _ of
   GoSelector (GoVar v) "V0" -> Just v
   GoStructAccess (GoVar v) "V0" -> Just v
   GoConstructorAccess (GoVar v) _ _ 0 _ -> Just v
   _ -> Nothing
+
 exprInt32Deps
   :: Boolean
   -> Set String
@@ -792,6 +711,7 @@ exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 = go
     _ ->
       let _ = invAliasMap
       in Nothing
+
 exprInt21Deps
   :: Boolean
   -> Map String SubSlicePlan
@@ -818,6 +738,7 @@ exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21
           Nothing -> map (\sub -> { subs: Set.singleton sub, invs: Set.empty }) (Map.lookup mv maybeSubMap)
       Nothing -> Nothing
     _ -> Nothing
+
 solveLoopIntRanges
   :: String
   -> Boolean
@@ -864,6 +785,7 @@ solveLoopIntRanges iv canInt32 canInt21 int32Slices int64Subs invAliasMap maybeS
         else step { v32: nextV32, v21: nextV21 }
   in
     step { v32: Map.singleton iv Set.empty, v21: Map.empty }
+
 rewriteLoopRangeMuls
   :: Boolean
   -> Boolean
@@ -1185,18 +1107,9 @@ analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
     where
     go acc = case _ of
       GoVar v -> Set.insert v acc
-      GoAssign _ e -> go acc e
-      GoMutate _ e -> go acc e
-      GoCall f args -> foldl go (go acc f) args
-      GoBinOp _ l r -> go (go acc l) r
-      GoPrefixOp _ e -> go acc e
-      GoSelector e _ -> go acc e
-      GoBlock ss -> foldl go acc ss
-      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-      GoFor _ ss -> foldl go acc ss
-      GoForRange _ ss -> foldl go acc ss
-      GoReturn e -> go acc e
-      _ -> acc
+      GoFuncBlock _ _ _ -> acc
+      GoFuncLit _ _ _ _ -> acc
+      other -> foldGoExprChildren go acc other
 
 -- Return true if any variable whose root is in `roots` is passed as an argument
 -- to a non-runtime function call inside `stmts`. Promoting such an STArray from
@@ -1219,21 +1132,7 @@ int32ArraysPassedToCalls resolveRoot roots = Array.any check
       (not (isRuntimeCall callee) && Array.any argMentionsRoot args)
         || check callee
         || Array.any check args
-    GoBlock ss -> Array.any check ss
-    GoIfElse c y n -> check c || Array.any check y || Array.any check n
-    GoFor _ ss -> Array.any check ss
-    GoForRange _ ss -> Array.any check ss
-    GoAssign _ e -> check e
-    GoMutate _ e -> check e
-    GoReturn e -> check e
-    GoBinOp _ l r -> check l || check r
-    GoPrefixOp _ e -> check e
-    GoSelector e _ -> check e
-    GoRecordDict _ ps -> Array.any (check <<< snd) ps
-    GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
-    GoStructValue _ _ args -> Array.any check args
-    GoConstructor _ _ _ args -> Array.any check args
-    _ -> false
+    other -> anyGoExprChild check other
 
 -- Rewrite hoisted int32 slice reads/writes to promoted []int64 slices inside a committed fast loop.
 rewriteInt32ToInt64Slice :: Map String String -> GoExpr -> GoExpr
@@ -1289,26 +1188,9 @@ rewriteInt32ToInt64Slice renameMap = rw
     GoMutate lhs (GoCall (GoVar "int32") [ val ]) | lhsTargetsPromoted lhs ->
       GoMutate (rewriteLhs lhs) (rw val)
     GoMutate lhs rhs -> GoMutate (rewriteLhs lhs) (rw rhs)
-    GoAssign k rhs -> GoAssign k (rw rhs)
     GoCall (GoVar "int64") [ GoIndex (GoVar h) i ] | Just h64 <- Map.lookup h renameMap ->
       GoIndex (GoVar h64) (rw i)
     GoVar h | Just h64 <- Map.lookup h renameMap -> GoVar h64
     GoRaw r -> GoRaw (r { text = rewriteRaw r.text })
-    GoBlock ss -> GoBlock (map rw ss)
-    GoIfElse c y n -> GoIfElse (rw c) (map rw y) (map rw n)
-    GoFor lbl ss -> GoFor lbl (map rw ss)
     GoForRange hdr ss -> GoForRange (rewriteRaw hdr) (map rw ss)
-    GoReturn e -> GoReturn (rw e)
-    GoCall fn args -> GoCall (rw fn) (map rw args)
-    GoBinOp op l r -> GoBinOp op (rw l) (rw r)
-    GoPrefixOp op e -> GoPrefixOp op (rw e)
-    GoIndex e i -> GoIndex (rw e) (rw i)
-    GoSelector e f -> GoSelector (rw e) f
-    GoTypeAssertion e ty -> GoTypeAssertion (rw e) ty
-    GoRecordDict ty ps -> GoRecordDict ty (map (map rw) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (rw o) (map (map rw) ps)
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (map rw ss) rt
-    GoFuncLit ps ss ret rt -> GoFuncLit ps (map rw ss) (rw ret) rt
-    GoStructValue n tys args -> GoStructValue n tys (map rw args)
-    GoConstructor t s tys args -> GoConstructor t s tys (map rw args)
-    other -> other
+    other -> mapGoExprChildren rw other

@@ -20,7 +20,8 @@ import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.Printer (printGoExpr)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny, extractBranchGroup)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (FnInfo, Slot(..), containsIdent, derefBareResV0, noRawResV0Use, normField, refName, safeReadAfterWrite)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (FnInfo, Slot(..), derefBareResV0, noRawResV0Use, refName, safeReadAfterWrite)
+import Gopurs.Ast.Walk (allGoExprChildren, containsIdent, isSimpleIdent, mapGoExprChildren, normField)
 
 -- ---- Zero-allocation ConcatString{2,3} + OrdMapMemberStr fusion ----
 -- Rewrites:
@@ -44,36 +45,7 @@ fuseConcatMemberExpr = go
     GoIfElse c y n -> GoIfElse (go c) (fuseStmts y) (fuseStmts n)
     GoFuncBlock ps ss ty -> GoFuncBlock ps (fuseStmts ss) ty
     GoFuncLit ps ss e ty -> GoFuncLit ps (fuseStmts ss) (go e) ty
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector o f -> GoSelector (go o) f
-    GoReturn e -> GoReturn (go e)
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate l r -> GoMutate l (go r)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
-    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
-    GoConstructorDict n args -> GoConstructorDict n (map go args)
-    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
-    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    other -> other
+    other -> mapGoExprChildren go other
 
   fuseStmts :: Array GoExpr -> Array GoExpr
   fuseStmts stmts = step 0 []
@@ -122,6 +94,7 @@ fuseConcatMemberExpr = go
           thenBody = Array.cons (GoMutate "_" (GoVar v)) (fuseStmts thenStmts)
         in
           Just { fused: GoIfElse condRaw thenBody [], nextIdx: ifIdx + 1 }
+
 -- ---- Single-probe owned OrdMapLookup{Int,Str,TupleIntInt}Typed + OrdMapInsert*Typed fusion ----
 -- Rewrites:
 --   res := func(_k K, _m gopurs_runtime.Value) struct{V0 V; V1 bool} {
@@ -225,20 +198,7 @@ allSliceOrdMapInsertsFresh fnMap decls =
       GoIfElse c y n -> go c && checkStmts freshSlots binds y && checkStmts freshSlots binds n
       GoFuncBlock _ ss _ -> checkStmts freshSlots binds ss
       GoFuncLit _ ss e _ -> checkStmts freshSlots binds ss && go e
-      GoCall fn args -> go fn && Array.all go args
-      GoReturn e -> go e
-      GoAssign _ e -> go e
-      GoMutate _ e -> go e
-      GoRecordDict _ ps -> Array.all (go <<< snd) ps
-      GoRecordUpdateNative _ o ps -> go o && Array.all (go <<< snd) ps
-      GoRecordUpdateDict o ps -> go o && Array.all (go <<< snd) ps
-      GoStructValue _ _ args -> Array.all go args
-      GoConstructor _ _ _ args -> Array.all go args
-      GoBoxStructPointer _ e -> go e
-      GoBinOp _ l r -> go l && go r
-      GoPrefixOp _ e -> go e
-      GoIIFE _ e b -> go e && go b
-      _ -> true
+      other -> allGoExprChildren go other
 
   -- Prove whether a same-module function returns a freshly allocated slice in `slot`
   -- (e.g. `matchLevel` returning `GRec{..., P_rest: kept_8}` where `kept_8` starts from `[]T{}`
@@ -372,6 +332,7 @@ allSliceOrdMapInsertsFresh fnMap decls =
               Just (Tuple _ e) -> isEmptyOrLitSlice e
               Nothing -> false
           _ -> false
+
 fuseLookupInsertExpr :: Boolean -> GoExpr -> GoExpr
 fuseLookupInsertExpr uniqueSliceOrdMaps = go
   where
@@ -382,36 +343,7 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
     GoIfElse c y n -> GoIfElse (go c) (fuseStmts y) (fuseStmts n)
     GoFuncBlock ps ss ty -> GoFuncBlock ps (fuseStmts ss) ty
     GoFuncLit ps ss e ty -> GoFuncLit ps (fuseStmts ss) (go e) ty
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector o f -> GoSelector (go o) f
-    GoReturn e -> GoReturn (go e)
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate l r -> GoMutate l (go r)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
-    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
-    GoConstructorDict n args -> GoConstructorDict n (map go args)
-    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
-    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    other -> other
+    other -> mapGoExprChildren go other
 
   fuseStmts :: Array GoExpr -> Array GoExpr
   fuseStmts stmts = step 0 []
@@ -919,44 +851,15 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
       GoRaw r ->
         let t = String.trim r.text
         in t == ("_ = " <> v) || rawOnlyFieldV0V1 v r.text
-      GoBlock ss -> Array.all check ss
-      GoFor _ ss -> Array.all check ss
       GoForRange h ss -> not (containsIdent v h) && Array.all check ss
-      GoIfElse c y n -> check c && Array.all check y && Array.all check n
       GoFuncBlock ps ss _ ->
         if Array.any (\(Tuple p _) -> p == v) ps then true else Array.all check ss
       GoFuncLit ps ss e _ ->
         if Array.any (\(Tuple p _) -> p == v) ps then true else Array.all check ss && check e
-      GoCall fn args -> check fn && Array.all check args
-      GoTypeApply fn _ -> check fn
-      GoSelector o _ -> check o
-      GoStructAccess o _ -> check o
-      GoRecordAccess o _ -> check o
-      GoRecordFieldAccess o _ -> check o
-      GoRecordAccessStatic o _ _ -> check o
-      GoReturn e -> check e
       GoAssign lhs e -> lhs /= v && check e
       GoMutate lhs e -> not (containsIdent v lhs) && check e
-      GoRecordDict _ ps -> Array.all (check <<< snd) ps
-      GoRecordUpdateDict o ps -> check o && Array.all (check <<< snd) ps
-      GoRecordUpdateStatic o _ us fb -> check o && Array.all (check <<< snd) us && Array.all (check <<< snd) fb
-      GoRecordUpdateNative _ o ps -> check o && Array.all (check <<< snd) ps
       GoIIFE bv e b -> check e && (bv == v || check b)
-      GoLetRec bs b -> Array.all (check <<< snd) bs && check b
-      GoConstructor _ _ _ args -> Array.all check args
-      GoConstructorDict _ args -> Array.all check args
-      GoConstructorAccess o _ _ _ _ -> check o
-      GoBranch arms def -> Array.all (\(Tuple c t) -> check c && check t) arms && check def
-      GoBinOp _ l r -> check l && check r
-      GoPrefixOp _ e -> check e
-      GoTypeAssertion e _ -> check e
-      GoIndex e i -> check e && check i
-      GoBoxStructPointer _ e -> check e
-      GoBoxIntArray e -> check e
-      GoUnboxIntArray e -> check e
-      GoFreshFilterArray e -> check e
-      GoStructValue _ _ args -> Array.all check args
-      _ -> true
+      other -> allGoExprChildren check other
 
   -- Walk statements in `hit` branch, replacing matching `OrdMapInsert{Int,Str}Typed(k, newV, m, boxV)`
   -- before any invalidating operation on `m` or `k`.
@@ -1212,6 +1115,7 @@ fuseLookupInsertExpr uniqueSliceOrdMaps = go
                   safeBefore = safe && (not (hasWt wt) || safeReadAfterWrite wt resVar e)
                   r = rwExpr e
                 in goA (i + 1) r.inv (ch || r.ch) (mergeWt wt r.wt) (safeBefore && r.safe) (Array.snoc acc r.expr)
+
 isPureKeyOrMapExpr :: GoExpr -> Boolean
 isPureKeyOrMapExpr = case _ of
   GoVar _ -> true
@@ -1223,6 +1127,7 @@ isPureKeyOrMapExpr = case _ of
   GoRecordFieldAccess o _ -> isPureKeyOrMapExpr o
   GoConstructorAccess o _ _ _ _ -> isPureKeyOrMapExpr o
   _ -> false
+
 collectExprVars :: GoExpr -> Set String
 collectExprVars = case _ of
   GoVar v -> Set.singleton v
@@ -1232,6 +1137,7 @@ collectExprVars = case _ of
   GoRecordFieldAccess o _ -> collectExprVars o
   GoConstructorAccess o _ _ _ _ -> collectExprVars o
   _ -> Set.empty
+
 isTotalPureExpr :: GoExpr -> Boolean
 isTotalPureExpr = case _ of
   GoVar _ -> true
@@ -1251,6 +1157,7 @@ isTotalPureExpr = case _ of
   GoRecordDict _ ps -> Array.all (isTotalPureExpr <<< snd) ps
   GoStructValue _ _ args -> Array.all isTotalPureExpr args
   _ -> false
+
 exprMayMutateMap :: String -> Set String -> GoExpr -> Boolean
 exprMayMutateMap mStr kmVars = check
   where
@@ -1304,16 +1211,3 @@ isCappedThreeIndexSlice raw =
         _ -> false
     _, _ -> false
 
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let len = CU.length s
-  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
-  where
-  checkStart = case _ of
-    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    Nothing -> false
-  checkRest i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
-        _ -> false

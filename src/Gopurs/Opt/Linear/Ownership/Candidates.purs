@@ -17,12 +17,13 @@ import Data.Tuple (Tuple(..), fst)
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Ast.GoAst (GoType(..), sanitizeName)
 import Gopurs.Ast.GoTypes (exprTypeToGoType)
-import Gopurs.Opt.Linear.Ownership.Analysis (modulePrefix, strip)
+import Gopurs.Opt.Linear.Ownership.Analysis (modulePrefix)
 import Gopurs.Opt.Linear.Ownership.Types (Candidate, Candidates, LocalRef, TreeSpec)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Func), Ident(..), ModuleName, Qualified(..))
-import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT), Ident(..), ModuleName, Qualified(..))
+import PureScript.Backend.Optimizer.Semantics (NeutralExpr)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (annotation, arrow, strip)
 
 type CandidateInput =
   { original :: Ident
@@ -40,16 +41,6 @@ collect metadata mod =
   let specs = treeSpecs metadata mod
       found = Array.mapMaybe (candidate metadata mod specs) (Array.concatMap _.bindings mod.bindings)
   in Map.fromFoldable $ map (\fn -> Tuple fn.original fn) (reserveNames mod found)
-
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syn) = case syn of
-  Typed ty _ -> Just ty
-  TypeApp inner _ -> annotation inner
-  _ -> Nothing
-
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (Func args result) = let next = arrow result in { args: args <> next.args, result: next.result }
-arrow ty = { args: [], result: ty }
 
 abstractions :: NeutralExpr -> { args :: Array LocalRef, body :: NeutralExpr }
 abstractions expr = case strip expr of

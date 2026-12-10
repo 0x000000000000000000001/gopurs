@@ -21,6 +21,7 @@ import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), I
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..), Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (strip)
 
 type Ref = Tuple (Maybe Ident) Level
 
@@ -702,12 +703,6 @@ matchLocalProjectedApp target lvl expr = do
       _ -> Nothing
 
 -- ---- Helpers ----
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  Syn.TypeApp inner _ -> strip inner
-  _ -> syn
 
 -- Peel through outer type-variable / Any / TypeApp annotations to recover the
 -- first concrete ExprType (e.g. `Typed (TypeVar _) (Typed (Func ...) e)`).

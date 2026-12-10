@@ -12,12 +12,12 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
-import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoCode (referencedImports)
 import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol, generated)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, flattenBlocks, isSimpleIdent, mapGoExprChildren)
 
 -- | General producer-consumer slice deforestation and `String.split` streaming fusion.
 -- |
@@ -129,11 +129,6 @@ analyzeProducer fn = case fn.result of
             }
   _ -> Nothing
 
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let ok c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-  in CU.length s > 0 && Array.all ok (CU.toCharArray s)
-
 isVarDeclOf :: String -> String -> Boolean
 isVarDeclOf v lhs = case String.stripPrefix (Pattern "var ") (String.trim lhs) of
   Just rest -> Array.head (String.split (Pattern " ") (String.trim rest)) == Just v
@@ -173,27 +168,8 @@ callsSelf fnName = Array.any go
   where
   go = case _ of
     GoRef (SymbolReference sym) -> sym.name == fnName
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange _ ss -> Array.any go ss
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoCall f args -> go f || Array.any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
-    GoFuncBlock _ ss _ -> Array.any go ss
-    GoFuncLit _ ss r _ -> Array.any go ss || go r
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoIndex e i -> go e || go i
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ ps -> Array.any (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
-    GoConstructor _ _ _ args -> Array.any go args
     GoRaw { text } -> String.contains (Pattern fnName) text
-    _ -> false
+    other -> anyGoExprChild go other
 
 -- Check for top-level returns, loops with labels, or goto/label syntax
 -- (does NOT descend into nested closures, which have their own return/label scope).
@@ -244,7 +220,7 @@ countOnlySafeAppends resVar = goArray
           nn <- goArray n
           pure (ny + nn)
       GoForRange hdr ss ->
-        if rawMentionsWord resVar hdr then Nothing
+        if containsIdent resVar hdr then Nothing
         else goArray ss
       other ->
         if exprMentionsWord resVar other then Nothing else Just 0
@@ -309,36 +285,7 @@ rewriteExpr producers = go
     GoIfElse c y n -> GoIfElse (go c) (rewriteStmtList producers 0 y) (rewriteStmtList producers 0 n)
     GoFuncBlock ps ss rt -> GoFuncBlock ps (rewriteStmtList producers 0 ss) rt
     GoFuncLit ps ss ret rt -> GoFuncLit ps (rewriteStmtList producers 0 ss) (go ret) rt
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply f tys -> GoTypeApply (go f) tys
-    GoSelector e f -> GoSelector (go e) f
-    GoReturn e -> GoReturn (go e)
-    GoAssign k e -> GoAssign k (go e)
-    GoMutate k e -> GoMutate k (go e)
-    GoConstructor t s tys args -> GoConstructor t s tys (map go args)
-    GoConstructorDict t args -> GoConstructorDict t (map go args)
-    GoConstructorAccess o s tys i b -> GoConstructorAccess (go o) s tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go o) sz (map (map go) u1) (map (map go) u2)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o sz i -> GoRecordAccessStatic (go o) sz i
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoIIFE k b bd -> GoIIFE k (go b) (go bd)
-    GoLetRec bs bd -> GoLetRec (map (map go) bs) (go bd)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other
 
 rewriteStmtList :: Map String ProducerInfo -> Int -> Array GoExpr -> Array GoExpr
 rewriteStmtList producers fuseId stmts = step 0 fuseId []
@@ -462,7 +409,7 @@ tryFuseAt
   -> Array GoExpr
   -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
 tryFuseAt producers fid i stmts = case Array.index stmts i of
-  -- Pass 3E: `arrVal := Data_String_Common_Split(nonEmptyLit, textExpr)` + `for _, elemVar := range arrVal`
+  -- Streaming String.split fusion: `arrVal := Data_String_Common_Split(nonEmptyLit, textExpr)` + `for _, elemVar := range arrVal`
   Just (GoAssign arrVal (GoCall (GoRef (SymbolReference sym)) [ GoString sepLit, textExpr ]))
     | sym.name == "Data_String_Common_Split" && sepLit /= "" -> do
         m <- matchRangeConsumer i arrVal stmts
@@ -498,7 +445,7 @@ tryFuseAt producers fid i stmts = case Array.index stmts i of
           , nextIdx: m.afterIdx
           }
 
-  -- Pass 3D: `arrVal := Call_M_producer(args...)` + `for _, elemVar := range arrVal`
+  -- Local slice producer fusion: `arrVal := Call_M_producer(args...)` + `for _, elemVar := range arrVal`
   Just (GoAssign arrVal (GoCall (GoRef (SymbolReference sym)) callArgs)) -> do
     prod <- Map.lookup sym.name producers
     if Array.length callArgs /= Array.length prod.params then Nothing else pure unit
@@ -577,70 +524,20 @@ collectDeclaredVars = foldl go Set.empty
       in foldl go acc1 ss
     _ -> acc
 
-rawMentionsWord :: String -> String -> Boolean
-rawMentionsWord word text =
-  let
-    wLen = String.length word
-    isIdentChar ch =
-      (ch >= "a" && ch <= "z")
-        || (ch >= "A" && ch <= "Z")
-        || (ch >= "0" && ch <= "9")
-        || ch == "_"
-    searchFrom s = case String.indexOf (Pattern word) s of
-      Nothing -> false
-      Just idx ->
-        let
-          prevOk = idx == 0 || not (isIdentChar (String.take 1 (String.drop (idx - 1) s)))
-          afterStr = String.drop (idx + wLen) s
-          nextOk = afterStr == "" || not (isIdentChar (String.take 1 afterStr))
-        in
-          if prevOk && nextOk then true
-          else searchFrom (String.drop (idx + 1) s)
-  in
-    if word == "" then false else searchFrom text
-
 exprMentionsWord :: String -> GoExpr -> Boolean
 exprMentionsWord target = go
   where
   go = case _ of
     GoVar v -> v == target
-    GoRaw { text } -> rawMentionsWord target text
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange h ss -> rawMentionsWord target h || Array.any go ss
-    GoReturn e -> go e
+    GoRaw { text } -> containsIdent target text
+    GoForRange h ss -> containsIdent target h || Array.any go ss
     GoAssign v e -> v == target || go e
-    GoMutate lhs e -> rawMentionsWord target lhs || go e
-    GoCall fn args -> go fn || Array.any go args
-    GoTypeApply f _ -> go f
-    GoSelector e _ -> go e
+    GoMutate lhs e -> containsIdent target lhs || go e
     GoFuncBlock ps ss _ -> not (Array.any (\p -> fst p == target) ps) && Array.any go ss
     GoFuncLit ps ss ret _ -> not (Array.any (\p -> fst p == target) ps) && (Array.any go ss || go ret)
-    GoConstructor _ _ _ args -> Array.any go args
-    GoConstructorDict _ args -> Array.any go args
-    GoConstructorAccess e _ _ _ _ -> go e
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoStructValue _ _ args -> Array.any go args
-    GoRecordDict _ ps -> Array.any (go <<< snd) ps
-    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateDict o ps -> go o || Array.any (go <<< snd) ps
-    GoRecordUpdateStatic o _ u1 u2 -> go o || Array.any (go <<< snd) u1 || Array.any (go <<< snd) u2
-    GoRecordAccess e _ -> go e
-    GoStructAccess e _ -> go e
-    GoRecordFieldAccess e _ -> go e
-    GoRecordAccessStatic e _ _ -> go e
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e i -> go e || go i
     GoIIFE k b bd -> go b || (k /= target && go bd)
     GoLetRec bs bd -> not (Array.any (\b -> fst b == target) bs) && (Array.any (go <<< snd) bs || go bd)
-    GoBranch bs d -> Array.any (\(Tuple c v) -> go c || go v) bs || go d
-    _ -> false
+    other -> anyGoExprChild go other
 
 renameWordInRaw :: Map String String -> String -> String
 renameWordInRaw m text =
@@ -664,51 +561,22 @@ renameVars m = go
   go = case _ of
     GoVar v -> GoVar (fromMaybe v (Map.lookup v m))
     GoRaw r -> GoRaw (r { text = renameWordInRaw m r.text })
-    GoBlock ss -> GoBlock (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFor lbl ss -> GoFor lbl (map go ss)
     GoForRange hdr ss -> GoForRange (renameWordInRaw m hdr) (map go ss)
-    GoReturn e -> GoReturn (go e)
-    GoAssign k e -> GoAssign k (go e)
     GoMutate lhs e -> GoMutate (renameWordInRaw m lhs) (go e)
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply f tys -> GoTypeApply (go f) tys
-    GoSelector e f -> GoSelector (go e) f
     GoFuncBlock ps ss rt ->
       let m' = foldl (\acc (Tuple p _) -> Map.delete p acc) m ps
       in GoFuncBlock ps (map (renameVars m') ss) rt
     GoFuncLit ps ss ret rt ->
       let m' = foldl (\acc (Tuple p _) -> Map.delete p acc) m ps
       in GoFuncLit ps (map (renameVars m') ss) (renameVars m' ret) rt
-    GoConstructor t s tys args -> GoConstructor t s tys (map go args)
-    GoConstructorDict t args -> GoConstructorDict t (map go args)
-    GoConstructorAccess o s tys i b -> GoConstructorAccess (go o) s tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go o) (map (map go) ps)
-    GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go o) sz (map (map go) u1) (map (map go) u2)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o sz i -> GoRecordAccessStatic (go o) sz i
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
     GoIIFE k b bd -> GoIIFE k (go b) (renameVars (Map.delete k m) bd)
     GoLetRec bs bd ->
       let m' = foldl (\acc (Tuple k _) -> Map.delete k acc) m bs
       in GoLetRec (map (map (renameVars m')) bs) (renameVars m' bd)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go c) (go v)) bs) (go d)
-    other -> other
+    other -> mapGoExprChildren go other
 
 --------------------------------------------------------------------------------
--- Pass 5C: Stack-Backed Non-Escaping Slice Producers (`F___gopurs_into`)
+-- Stack-Backed Non-Escaping Slice Producers (`F___gopurs_into`)
 --------------------------------------------------------------------------------
 
 type StackBufProducer =
@@ -969,17 +837,7 @@ isLinearSliceBody accVar mbIterVar elemTyStr body =
     badTempMutate = collectBadTempUses body
     collectBadTempUses = case _ of
       GoCall fn [ GoVar v, _ ] | isAppendFnExpr fn && String.take 3 v == "__t" -> true
-      GoBlock ss -> Array.any collectBadTempUses ss
-      GoIfElse c y n -> collectBadTempUses c || Array.any collectBadTempUses y || Array.any collectBadTempUses n
-      GoFor _ ss -> Array.any collectBadTempUses ss
-      GoForRange _ ss -> Array.any collectBadTempUses ss
-      GoReturn e -> collectBadTempUses e
-      GoAssign _ e -> collectBadTempUses e
-      GoMutate _ e -> collectBadTempUses e
-      GoCall f args -> collectBadTempUses f || Array.any collectBadTempUses args
-      GoFuncBlock _ ss _ -> Array.any collectBadTempUses ss
-      GoFuncLit _ ss r _ -> Array.any collectBadTempUses ss || collectBadTempUses r
-      _ -> false
+      other -> anyGoExprChild collectBadTempUses other
 
     checkStmt = case _ of
       s | matchEmptySliceDecl elemTyStr s /= Nothing -> true
@@ -988,7 +846,7 @@ isLinearSliceBody accVar mbIterVar elemTyStr body =
       GoBlock ss -> Array.all checkStmt ss
       GoFor _ ss -> Array.all checkStmt ss
       GoForRange hdr ss ->
-        not (Array.any (\v -> rawMentionsWord v hdr) (Array.fromFoldable tracked))
+        not (Array.any (\v -> containsIdent v hdr) (Array.fromFoldable tracked))
           && Array.all checkStmt ss
       GoIfElse c y n ->
         checkReadOnlyExpr c && Array.all checkStmt y && Array.all checkStmt n
@@ -996,7 +854,7 @@ isLinearSliceBody accVar mbIterVar elemTyStr body =
         | lhs == accVar -> isSafeLinearRhs rhs || not (mentionsTracked rhs)
         | String.take 3 lhs == "__t" -> isSafeLinearRhs rhs || checkReadOnlyExpr rhs
         | otherwise ->
-            not (Array.any (\v -> rawMentionsWord v lhs) (Array.fromFoldable tracked))
+            not (Array.any (\v -> containsIdent v lhs) (Array.fromFoldable tracked))
               && checkReadOnlyExpr rhs
       GoReturn rhs -> isSafeLinearRhs rhs || checkReadOnlyExpr rhs
       GoAssign lhs rhs ->
@@ -1237,7 +1095,7 @@ isSliceNonEscaping sliceVar afterStmts =
   checkSeq (Set.singleton sliceVar) afterStmts
   where
   mentionsAny aliases e = Array.any (\v -> exprMentionsWord v e) (Array.fromFoldable aliases)
-  rawMentionsAny aliases t = Array.any (\v -> rawMentionsWord v t) (Array.fromFoldable aliases)
+  rawMentionsAny aliases t = Array.any (\v -> containsIdent v t) (Array.fromFoldable aliases)
 
   isAliasExpr aliases = case _ of
     GoVar v -> Set.member v aliases
@@ -1255,11 +1113,6 @@ isSliceNonEscaping sliceVar afterStmts =
       let src = String.trim rhs
       in if isSimpleIdent src then Just { lhs, src } else Nothing
     _ -> Nothing
-
-  flattenBlocks :: Array GoExpr -> Array GoExpr
-  flattenBlocks = Array.concatMap case _ of
-    GoBlock inner -> flattenBlocks inner
-    other -> [ other ]
 
   checkSeq aliases ss0 =
     let

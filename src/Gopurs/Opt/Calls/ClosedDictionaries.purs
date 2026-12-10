@@ -18,9 +18,10 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Opt.Calls.ClosedDictionaries.Admission as Admission
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import PureScript.Backend.Optimizer.Convert (BackendBindingGroup, BackendModule)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), Literal(..), ModuleName(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
+import Gopurs.Opt.IrSyntax (isLeafSyntax)
 
 type RewriteContext =
   { moduleName :: ModuleName
@@ -125,20 +126,6 @@ rewriteNonRecBindings stateRef context allowed rest acc = case Array.uncons rest
         Just ty -> Map.insert name ty allowed
         Nothing -> allowed
     rewriteNonRecBindings stateRef context nextAllowed tail (Array.snoc acc (Tuple ident expr'))
-
-isLeafSyntax :: forall a. BackendSyntax a -> Boolean
-isLeafSyntax = case _ of
-  Local _ _ -> true
-  Var _ -> true
-  Lit (LitInt _) -> true
-  Lit (LitNumber _) -> true
-  Lit (LitString _) -> true
-  Lit (LitChar _) -> true
-  Lit (LitBoolean _) -> true
-  PrimUndefined -> true
-  Fail _ -> true
-  CtorDef _ _ _ _ -> true
-  _ -> false
 
 -- A top-level body already has a getter. A rejected annotation also protects
 -- its root from being reconsidered without that annotation. Inside LetRec,

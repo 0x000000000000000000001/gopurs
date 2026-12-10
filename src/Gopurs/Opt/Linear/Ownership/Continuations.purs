@@ -30,11 +30,12 @@ import Data.String.CodeUnits as SCU
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), rawGo)
-import Gopurs.Opt.Linear.Ownership.Analysis (prefixes, strip)
+import Gopurs.Opt.Linear.Ownership.Analysis (prefixes)
 import Gopurs.Opt.Linear.Ownership.Types (Path(..))
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 type FieldFact =
   { path :: Path

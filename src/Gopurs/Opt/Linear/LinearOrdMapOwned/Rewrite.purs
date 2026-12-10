@@ -16,7 +16,8 @@ import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny, isRuntimeFailExpr, verifyStmtSeq)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Fuse (fuseConcatMemberExpr, fuseLookupInsertExpr)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (Slot(..), SlotKey, candidateSlotsForType, containsIdent, slotAtom, typeHasSlot)
+import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (Slot(..), SlotKey, candidateSlotsForType, slotAtom, typeHasSlot)
+import Gopurs.Ast.Walk (containsIdent, mapGoExprChildren)
 
 type RewriteEnv =
   { allowed :: Set SlotKey
@@ -24,16 +25,20 @@ type RewriteEnv =
   , uniqueSliceOrdMaps :: Boolean
   , enclosingRetTy :: Maybe GoType
   }
+
 rtCall :: String -> Array GoExpr -> GoExpr
 rtCall fnName args = GoCall (GoSelector (GoVar "gopurs_runtime") fnName) args
+
 enterOwnedStmt :: String -> Slot -> GoExpr
 enterOwnedStmt varName = case _ of
   BareSlot -> GoMutate varName (rtCall "OrdMapEnterOwned" [ GoVar varName ])
   FieldSlot f -> GoMutate (varName <> "." <> f) (rtCall "OrdMapEnterOwned" [ GoSelector (GoVar varName) f ])
+
 sealOwnedStmt :: String -> Slot -> GoExpr
 sealOwnedStmt varName = case _ of
   BareSlot -> GoMutate varName (rtCall "OrdMapSealOwned" [ GoVar varName ])
   FieldSlot f -> GoMutate (varName <> "." <> f) (rtCall "OrdMapSealOwned" [ GoSelector (GoVar varName) f ])
+
 rewriteDecl :: RewriteEnv -> GoDecl -> GoDecl
 rewriteDecl env = case _ of
   GoFunctionDecl fn ->
@@ -47,8 +52,10 @@ rewriteDecl env = case _ of
   GoInitDecl sym expr ->
     GoInitDecl sym (fuseOrdMapExpr env.uniqueSliceOrdMaps (rewriteExpr env expr))
   other -> other
+
 fuseOrdMapExpr :: Boolean -> GoExpr -> GoExpr
 fuseOrdMapExpr uniqueSliceOrdMaps = fuseLookupInsertExpr uniqueSliceOrdMaps <<< fuseConcatMemberExpr
+
 -- Promote top-level tail-recursive `GoFor` loops whose parameter `<p>_loop`
 -- carries a linear OrdMap (or record with linear OrdMap field).
 tryPromoteWorkerForLoop :: RewriteEnv -> Array (Tuple String GoType) -> GoType -> GoExpr -> GoExpr
@@ -86,6 +93,7 @@ tryPromoteWorkerForLoop env params retTy body = case body of
                 in GoBlock (prefix <> enterStmts <> [ GoFor lbl sealedBody ])
       _ -> body
   _ -> body
+
 verifyWorkerForSlot :: RewriteEnv -> String -> String -> Slot -> GoType -> Array GoExpr -> Boolean
 verifyWorkerForSlot env lbl loopVar slot retTy loopBody =
   let
@@ -101,6 +109,7 @@ verifyWorkerForSlot env lbl loopVar slot retTy loopBody =
   in case verifyStmtSeq ctx initSt loopBody of
     Just finalSt -> finalSt.mutated && finalSt.terminated
     Nothing -> false
+
 -- Seal all `GoReturn` statements in a loop body for a promoted slot.
 sealReturns :: Slot -> Array GoExpr -> Array GoExpr
 sealReturns slot = map go
@@ -132,6 +141,7 @@ sealReturns slot = map go
     GoFor l ss -> GoFor l (map go ss)
     GoForRange h ss -> GoForRange h (map go ss)
     other -> other
+
 -- Walk expressions & statements top-down to promote:
 --   1. FoldlArray / FoldrArray IIFEs (`GoCall (GoFuncLit [] stmts (GoVar resVar) resTy) []`)
 --   2. Inline `GoFor` blocks (`{ var p_loop T = init; _ = p_loop; lbl: for { ... } }`)
@@ -147,49 +157,22 @@ rewriteExpr env = go
           GoCall (GoFuncLit [] promotedStmts (GoVar resVar) resTy) []
         Nothing ->
           GoCall (GoFuncLit [] (rewriteStmtList (env { enclosingRetTy = Just resTy }) bodyStmts) (GoVar resVar) resTy) []
-    GoCall fn args -> GoCall (go fn) (map go args)
-    GoTypeApply fn tys -> GoTypeApply (go fn) tys
-    GoSelector obj f -> GoSelector (go obj) f
     GoBlock ss -> GoBlock (rewriteStmtList env ss)
-    GoReturn e -> GoReturn (go e)
-    GoAssign v e -> GoAssign v (go e)
-    GoRecordDict ty props -> GoRecordDict ty (map (map go) props)
-    GoRecordUpdateDict o props -> GoRecordUpdateDict (go o) (map (map go) props)
-    GoRecordUpdateStatic o n us fb -> GoRecordUpdateStatic (go o) n (map (map go) us) (map (map go) fb)
-    GoRecordUpdateNative ty o props -> GoRecordUpdateNative ty (go o) (map (map go) props)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    GoLetRec bs b -> GoLetRec (map (map go) bs) (go b)
-    GoRecordAccess o f -> GoRecordAccess (go o) f
-    GoStructAccess o f -> GoStructAccess (go o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go o) f
-    GoRecordAccessStatic o n i -> GoRecordAccessStatic (go o) n i
-    GoConstructor n sym tys args -> GoConstructor n sym tys (map go args)
-    GoConstructorDict n args -> GoConstructorDict n (map go args)
-    GoConstructorAccess o sym tys i b -> GoConstructorAccess (go o) sym tys i b
-    GoBranch arms def -> GoBranch (map (\(Tuple c t) -> Tuple (go c) (go t)) arms) (go def)
-    GoBinOp op l r -> GoBinOp op (go l) (go r)
-    GoPrefixOp op e -> GoPrefixOp op (go e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go e) ty
-    GoIndex e i -> GoIndex (go e) (go i)
-    GoBoxStructPointer s e -> GoBoxStructPointer s (go e)
-    GoBoxIntArray e -> GoBoxIntArray (go e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go e)
     GoFor lbl ss -> GoFor lbl (rewriteStmtList env ss)
     GoForRange hdr ss -> GoForRange hdr (rewriteStmtList env ss)
-    GoMutate lhs rhs -> GoMutate lhs (go rhs)
     GoIfElse c y n -> GoIfElse (go c) (rewriteStmtList env y) (rewriteStmtList env n)
     GoFuncBlock ps ss ty -> GoFuncBlock ps (rewriteStmtList (env { enclosingRetTy = Just ty }) ss) ty
     GoFuncLit ps ss e ty ->
       let innerEnv = env { enclosingRetTy = Just ty }
       in GoFuncLit ps (rewriteStmtList innerEnv ss) (rewriteExpr innerEnv e) ty
-    GoStructValue n tys args -> GoStructValue n tys (map go args)
-    other -> other
+    other -> mapGoExprChildren go other
+
 rewriteStmtList :: RewriteEnv -> Array GoExpr -> Array GoExpr
 rewriteStmtList env stmts =
   case tryPromoteInlineForBlock env stmts of
     Just promoted -> promoted
     Nothing -> map (rewriteExpr env) stmts
+
 -- Promote a `FoldlArray` / `FoldrArray` IIFE body:
 --   arr_val := ...
 --   res_go := initExpr
@@ -227,6 +210,7 @@ tryPromoteFoldIIFE env bodyStmts resVar resTy = do
           enterStmts = map (enterOwnedStmt resVar) promotedSlots
           sealStmts = map (sealOwnedStmt resVar) promotedSlots
         in Just (prefix <> enterStmts <> [ GoForRange hdr loopBody ] <> sealStmts <> after)
+
 verifyFoldSlot :: RewriteEnv -> String -> Array GoExpr -> Slot -> Boolean
 verifyFoldSlot env resVar loopBody slot =
   let
@@ -243,6 +227,7 @@ verifyFoldSlot env resVar loopBody slot =
         && finalSt.mutated
         && Set.member (slotAtom resVar slot) finalSt.live
     Nothing -> false
+
 -- Promote an inline local `GoFor` loop block (like `GraphWordLadderBfs.bfs`):
 --   var __loop_res_2 gopurs_runtime.Value
 --   {
@@ -340,6 +325,7 @@ tryPromoteInlineForBlock env stmts = do
             Nothing ->
               rewriteStmtList env suffix
         in Just (rewrittenPrefix <> enterStmts <> [ GoFor lbl sealedBody ] <> rewrittenSuffix)
+
 verifyInlineForSlot :: RewriteEnv -> String -> String -> Slot -> Maybe String -> Maybe String -> Boolean -> Array GoExpr -> Boolean
 verifyInlineForSlot env lbl loopVar slot doneLabel resVar returnsSlot loopBody =
   let

@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Expose only a closed primitive fold composed with the canonical conversion.
 -- Its callback and literal seed have no creation effects to postpone. Running
@@ -361,12 +362,6 @@ closed locals expression = case strip expression of
   Let _ level value body -> closed locals value && closed (Array.snoc locals level) body
   LetRec _ _ _ -> false
   syntax -> all (closed locals) syntax
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ expression -> strip expression
-  TypeApp expression _ -> strip expression
-  _ -> syntax
 
 -- Cache descriptors are stricter than immediate folds: a replayed worker must
 -- neither capture another scope nor move any callback/seed creation effects.

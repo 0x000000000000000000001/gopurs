@@ -23,7 +23,8 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName,
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level(..), Pair(..))
 import Gopurs.Opt.Calls.RecursiveEtaExpand.CaseFusion (applyIntoLetLambda, isConcreteType, isTagMatchOn)
-import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (PromotedWorker, annotation, collectApp, exprSizeExceeds, freshLevel, isPureHoistable, isPureRhs, isPureTrivial, mapBindings, mentionsAnyLevel, peelOuterAbs, rebuildApp, rewrapTyped, strip)
+import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (PromotedWorker, collectApp, exprSizeExceeds, freshLevel, isPureHoistable, isPureRhs, isPureTrivial, mapBindings, mentionsAnyLevel, peelOuterAbs, rebuildApp, rewrapTyped)
+import Gopurs.Opt.IrSyntax (annotation, strip)
 
 -- Determine how many uniform trailing `Abs` parameters `body` accepts through
 -- `Branch`, pure `Let`, and `LetRec` wrappers.

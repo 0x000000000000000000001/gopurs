@@ -13,11 +13,12 @@ import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.DecoderSchemas.Source (standard, strip)
+import Gopurs.DecoderSchemas.Source (standard)
 import Gopurs.DecoderSchemas.Types (Program(..), Schema, complete)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- Track provenance separately from the result envelope. A successful object
 -- borrow, a decoded field and an error payload have distinct permitted uses.

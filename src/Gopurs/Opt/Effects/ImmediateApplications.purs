@@ -18,6 +18,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (Ident, Literal(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level, Pair(..))
+import Gopurs.Opt.IrSyntax (isLeafSyntax, strip)
 
 -- Admission records every place where the application will disappear. Emission
 -- follows this plan without repeating guards or speculatively distributing calls.
@@ -45,20 +46,6 @@ optimizeImmediateApplications mod = mod
             rewrite levelRef expr)) group.bindings
       }) mod.bindings
   }
-
-isLeafSyntax :: forall a. BackendSyntax a -> Boolean
-isLeafSyntax = case _ of
-  Local _ _ -> true
-  Var _ -> true
-  Lit (LitInt _) -> true
-  Lit (LitNumber _) -> true
-  Lit (LitString _) -> true
-  Lit (LitChar _) -> true
-  Lit (LitBoolean _) -> true
-  PrimUndefined -> true
-  Fail _ -> true
-  CtorDef _ _ _ _ -> true
-  _ -> false
 
 rewrite :: Ref Int -> NeutralExpr -> Effect NeutralExpr
 rewrite levelRef original@(NeutralExpr syn) = case syn of
@@ -126,12 +113,6 @@ applyInto levelRef plan arg = case plan of
     fallback' <- applyInto levelRef fallback arg
     pure (NeutralExpr (Branch cases' fallback'))
   PropagateFailure message -> pure (NeutralExpr (Fail message))
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syn) = case syn of
-  Typed _ inner -> strip inner
-  TypeApp inner _ -> strip inner
-  _ -> syn
 
 -- Reading a non-recursive local or scalar has no evaluation to move. A lambda
 -- is already a value: its effectful/diverging body stays deferred until called.

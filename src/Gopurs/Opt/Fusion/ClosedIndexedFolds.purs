@@ -19,6 +19,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Array, Func, Int, ADT, TypeVar), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import Gopurs.Opt.IrSyntax (strip)
 
 -- A closed primitive callback and a literal seed have no observable capture
 -- work. Expose the remaining array parameter before native worker signatures
@@ -90,12 +91,6 @@ closed locals expression = case strip expression of
   Let _ level value body -> closed locals value && closed (Array.snoc locals level) body
   LetRec _ _ _ -> false
   syntax -> all (closed locals) syntax
-
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ expression -> strip expression
-  TypeApp expression _ -> strip expression
-  _ -> syntax
 
 -- Export only the same closed primitive fold accepted by the native emitter.
 -- Local names remain inside the callback lambda; the consumer captures no locals.

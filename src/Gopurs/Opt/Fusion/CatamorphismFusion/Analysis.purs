@@ -7,9 +7,7 @@ module Gopurs.Opt.Fusion.CatamorphismFusion.Analysis
   , Shape
   , VerifiedProducer
   , abstractions
-  , annotation
   , application
-  , arrow
   , buildWorkerFnType
   , canStripParam
   , closeReachable
@@ -29,9 +27,7 @@ module Gopurs.Opt.Fusion.CatamorphismFusion.Analysis
   , projectWrapperField
   , recognizeConsumer
   , refineWithExpected
-  , strip
   , substType
-  , typed
   ) where
 
 import Prelude
@@ -51,8 +47,9 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(LetRec, EffectBind, Let, UncurriedEffectAbs, UncurriedAbs, Abs, Local, Var, UncurriedApp, App, CtorSaturated, Lit, PrimOp, Accessor, Fail, Branch, Typed), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(LetRec, EffectBind, Let, UncurriedEffectAbs, UncurriedAbs, Abs, Local, Var, UncurriedApp, App, CtorSaturated, Lit, PrimOp, Accessor, Fail, Branch), Level, Pair(..))
 import PureScript.Backend.Optimizer.Syntax as Syn
+import Gopurs.Opt.IrSyntax (annotation, arrow, integer, strip, typed)
 
 type Ref = Tuple (Maybe Ident) Level
 type Shape =
@@ -105,25 +102,10 @@ closeReachable producers visited queue = case Array.uncons queue of
       visited' = foldl (\s x -> Set.insert x s) visited next
     in
       closeReachable producers visited' (tail <> next)
-strip :: NeutralExpr -> BackendSyntax NeutralExpr
-strip (NeutralExpr syntax) = case syntax of
-  Typed _ value -> strip value
-  Syn.TypeApp value _ -> strip value
-  _ -> syntax
-annotation :: NeutralExpr -> Maybe ExprType
-annotation (NeutralExpr syntax) = case syntax of
-  Typed ty _ -> Just ty
-  Syn.TypeApp value _ -> annotation value
-  _ -> Nothing
 compatible :: ExprType -> NeutralExpr -> Boolean
 compatible ty value = case annotation value of
   Nothing -> true
   Just actual -> actual == ty
-arrow :: ExprType -> { args :: Array ExprType, result :: ExprType }
-arrow (Func args result) =
-  let rest = arrow result
-  in { args: args <> rest.args, result: rest.result }
-arrow result = { args: [], result }
 peelArrow :: Int -> ExprType -> { args :: Array ExprType, result :: ExprType }
 peelArrow n ty
   | n <= 0 = { args: [], result: ty }
@@ -158,16 +140,12 @@ globalIdent :: ModuleName -> NeutralExpr -> Maybe Ident
 globalIdent owner value = case strip value of
   Var (Qualified actual name) | actual == Just owner || actual == Nothing -> Just name
   _ -> Nothing
-typed :: ExprType -> NeutralExpr -> NeutralExpr
-typed ty = NeutralExpr <<< Typed ty
 localInt :: Ref -> NeutralExpr
 localInt (Tuple name level) = typed Int (NeutralExpr (Local name level))
 isLocal :: Ref -> NeutralExpr -> Boolean
 isLocal ref value = case strip value of
   Local name level -> ref == Tuple name level
   _ -> false
-integer :: Int -> NeutralExpr
-integer value = typed Int (NeutralExpr (Lit (LitInt value)))
 treeShape :: BackendModule -> ExprType -> Maybe Shape
 treeShape mod ty = do
   info <- case ty of

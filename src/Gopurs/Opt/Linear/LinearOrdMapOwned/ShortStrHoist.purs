@@ -16,7 +16,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Opt.Linear.LinearOrdMapOwned.Analysis (exprMentionsAny)
-import Gopurs.Opt.Linear.LinearOrdMapOwned.Types (containsIdent)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, flattenBlocks, foldGoExprChildren, isSimpleIdent)
 
 -- ---- Loop-invariant short-string OrdMap borrow & 3-part key prep hoisting ----
 -- Hoists `OrdMapBorrowStrShort(dict)` outside read-only loops and
@@ -52,20 +52,6 @@ matchIntLookupIIFE = case _ of
         Just { keyTy, keyExpr, mapVar, unboxFn, adtName, valTy, rawCall: rawStmt }
   _ -> Nothing
 
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let len = CU.length s
-  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
-  where
-  checkStart = case _ of
-    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    Nothing -> false
-  checkRest i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
-        _ -> false
-
 parseMember3KeyRaw :: String -> Maybe Member3Site
 parseMember3KeyRaw raw = do
   let t = String.trim raw
@@ -80,11 +66,6 @@ parseMember3KeyRaw raw = do
       | isSimpleIdent cand && isSimpleIdent pre && isSimpleIdent mid && isSimpleIdent suf && isSimpleIdent dict ->
           Just { cand, pre, mid, suf, dict }
     _ -> Nothing
-
-flattenBlocks :: Array GoExpr -> Array GoExpr
-flattenBlocks = Array.concatMap case _ of
-  GoBlock inner -> flattenBlocks inner
-  other -> [ other ]
 
 hoistShortStrMemberDecls :: Array GoDecl -> Array GoDecl
 hoistShortStrMemberDecls = map hoistDecl
@@ -108,22 +89,7 @@ hoistShortStrMemberDecls = map hoistDecl
         (case parseMember3KeyRaw text of
           Just _ -> true
           Nothing -> false) || Array.any hasHoistableSite y || Array.any hasHoistableSite n
-      GoBlock ss -> Array.any hasHoistableSite ss
-      GoFor _ ss -> Array.any hasHoistableSite ss
-      GoForRange _ ss -> Array.any hasHoistableSite ss
-      GoIfElse c y n -> hasHoistableSite c || Array.any hasHoistableSite y || Array.any hasHoistableSite n
-      GoFuncBlock _ ss _ -> Array.any hasHoistableSite ss
-      GoFuncLit _ ss e _ -> Array.any hasHoistableSite ss || hasHoistableSite e
-      GoCall f as -> hasHoistableSite f || Array.any hasHoistableSite as
-      GoAssign _ e -> hasHoistableSite e
-      GoMutate _ e -> hasHoistableSite e
-      GoReturn e -> hasHoistableSite e
-      GoRecordDict _ ps -> Array.any (hasHoistableSite <<< snd) ps
-      GoRecordUpdateNative _ o ps -> hasHoistableSite o || Array.any (hasHoistableSite <<< snd) ps
-      GoStructValue _ _ as -> Array.any hasHoistableSite as
-      GoConstructor _ _ _ as -> Array.any hasHoistableSite as
-      GoIIFE _ e b -> hasHoistableSite e || hasHoistableSite b
-      _ -> false
+      other -> anyGoExprChild hasHoistableSite other
 
   collectSingleCopyAliases :: GoExpr -> Map String String
   collectSingleCopyAliases root =
@@ -158,29 +124,20 @@ hoistShortStrMemberDecls = map hoistDecl
             _ -> s1 { conflict = Set.insert v s1.conflict }
         in scan s2 rhs
       GoMutate lhs rhs -> scan (markVarDecl lhs s) rhs
-      GoBlock ss -> foldl scan s ss
-      GoFor _ ss -> foldl scan s ss
       GoForRange hdr ss ->
         let s1 = foldl (\acc v -> acc { counts = bump v acc.counts }) s (extractRangeBinders hdr)
         in foldl scan s1 ss
-      GoIfElse c y n -> foldl scan (foldl scan (scan s c) y) n
       GoFuncBlock ps ss _ ->
         let s1 = foldl (\acc (Tuple p _) -> acc { counts = bump p acc.counts }) s ps
         in foldl scan s1 ss
       GoFuncLit ps ss e _ ->
         let s1 = foldl (\acc (Tuple p _) -> acc { counts = bump p acc.counts }) s ps
         in scan (foldl scan s1 ss) e
-      GoCall f as -> foldl scan (scan s f) as
-      GoReturn e -> scan s e
-      GoRecordDict _ ps -> foldl (\acc (Tuple _ e) -> scan acc e) s ps
-      GoRecordUpdateNative _ o ps -> foldl (\acc (Tuple _ e) -> scan acc e) (scan s o) ps
-      GoStructValue _ _ as -> foldl scan s as
-      GoConstructor _ _ _ as -> foldl scan s as
       GoIIFE v e b -> scan (scan (s { counts = bump v s.counts }) e) b
       GoLetRec bs b ->
         let s1 = foldl (\acc (Tuple v _) -> acc { counts = bump v acc.counts }) s bs
         in scan (foldl (\acc (Tuple _ e) -> scan acc e) s1 bs) b
-      _ -> s
+      other -> foldGoExprChildren scan s other
 
   varWrittenInRaw :: String -> GoExpr -> Boolean
   varWrittenInRaw v = check
@@ -191,22 +148,7 @@ hoistShortStrMemberDecls = map hoistDecl
           (String.contains (Pattern (v <> " =")) text
             || String.contains (Pattern (v <> " :=")) text
             || String.contains (Pattern ("var " <> v <> " ")) text)
-      GoBlock ss -> Array.any check ss
-      GoFor _ ss -> Array.any check ss
-      GoForRange _ ss -> Array.any check ss
-      GoIfElse c y n -> check c || Array.any check y || Array.any check n
-      GoFuncBlock _ ss _ -> Array.any check ss
-      GoFuncLit _ ss e _ -> Array.any check ss || check e
-      GoCall f as -> check f || Array.any check as
-      GoAssign _ e -> check e
-      GoMutate _ e -> check e
-      GoReturn e -> check e
-      GoRecordDict _ ps -> Array.any (check <<< snd) ps
-      GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
-      GoStructValue _ _ as -> Array.any check as
-      GoConstructor _ _ _ as -> Array.any check as
-      GoIIFE _ e b -> check e || check b
-      _ -> false
+      other -> anyGoExprChild check other
 
   resolveAlias :: Map String String -> String -> String
   resolveAlias aliases = go 0
@@ -245,45 +187,14 @@ hoistShortStrMemberDecls = map hoistDecl
               Just site -> Array.snoc acc site
               Nothing -> acc
         in foldl go (foldl go acc1 y) n
-      GoBlock ss -> foldl go acc ss
-      GoFor _ ss -> foldl go acc ss
-      GoForRange _ ss -> foldl go acc ss
-      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-      GoFuncBlock _ ss _ -> foldl go acc ss
-      GoFuncLit _ ss e _ -> go (foldl go acc ss) e
-      GoCall f as -> foldl go (go acc f) as
-      GoAssign _ e -> go acc e
-      GoMutate _ e -> go acc e
-      GoReturn e -> go acc e
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-      GoStructValue _ _ as -> foldl go acc as
-      GoConstructor _ _ _ as -> foldl go acc as
-      GoIIFE _ e b -> go (go acc e) b
-      _ -> acc
+      other -> foldGoExprChildren go acc other
 
   collectDenseIntLookupSites :: GoExpr -> Array DenseIntLookupSite
   collectDenseIntLookupSites = go []
     where
     go acc expr = case matchIntLookupIIFE expr of
       Just site -> go (Array.snoc acc { mapVar: site.mapVar, valTy: site.valTy }) site.keyExpr
-      Nothing -> case expr of
-        GoBlock ss -> foldl go acc ss
-        GoFor _ ss -> foldl go acc ss
-        GoForRange _ ss -> foldl go acc ss
-        GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-        GoFuncBlock _ ss _ -> foldl go acc ss
-        GoFuncLit _ ss e _ -> go (foldl go acc ss) e
-        GoCall f as -> foldl go (go acc f) as
-        GoAssign _ e -> go acc e
-        GoMutate _ e -> go acc e
-        GoReturn e -> go acc e
-        GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
-        GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-        GoStructValue _ _ as -> foldl go acc as
-        GoConstructor _ _ _ as -> foldl go acc as
-        GoIIFE _ e b -> go (go acc e) b
-        _ -> acc
+      Nothing -> foldGoExprChildren go acc expr
 
   isReadOnlyDictInLoop :: Set String -> GoExpr -> Boolean
   isReadOnlyDictInLoop group = check
@@ -369,18 +280,7 @@ hoistShortStrMemberDecls = map hoistDecl
           (String.contains (Pattern (v <> " =")) text
             || String.contains (Pattern (v <> " :=")) text
             || String.contains (Pattern ("var " <> v <> " ")) text)
-      GoBlock ss -> Array.any check ss
-      GoFor _ ss -> Array.any check ss
-      GoIfElse c y n -> check c || Array.any check y || Array.any check n
-      GoCall f as -> check f || Array.any check as
-      GoReturn e -> check e
-      GoRecordDict _ ps -> Array.any (check <<< snd) ps
-      GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
-      GoStructValue _ _ as -> Array.any check as
-      GoConstructor _ _ _ as -> Array.any check as
-      GoBinOp _ l r -> check l || check r
-      GoPrefixOp _ e -> check e
-      _ -> false
+      other -> anyGoExprChild check other
 
   sliceElemMutatedInExpr :: String -> GoExpr -> Boolean
   sliceElemMutatedInExpr v = check
@@ -389,17 +289,7 @@ hoistShortStrMemberDecls = map hoistDecl
       GoMutate lhs rhs -> String.indexOf (Pattern (v <> "[")) (String.trim lhs) == Just 0 || check rhs
       GoCall (GoVar "copy") args | Array.index args 0 == Just (GoVar v) -> true
       GoRaw { text } -> containsIdent v text && String.contains (Pattern (v <> "[")) text && String.contains (Pattern "=") text
-      GoBlock ss -> Array.any check ss
-      GoFor _ ss -> Array.any check ss
-      GoForRange _ ss -> Array.any check ss
-      GoIfElse c y n -> check c || Array.any check y || Array.any check n
-      GoFuncBlock _ ss _ -> Array.any check ss
-      GoFuncLit _ ss e _ -> Array.any check ss || check e
-      GoCall f as -> check f || Array.any check as
-      GoAssign _ e -> check e
-      GoReturn e -> check e
-      GoIIFE _ e b -> check e || check b
-      _ -> false
+      other -> anyGoExprChild check other
 
   parseSingleElemRangeHdr :: String -> Maybe { midVar :: String, srcVar :: String }
   parseSingleElemRangeHdr hdr = do
@@ -470,21 +360,7 @@ hoistShortStrMemberDecls = map hoistDecl
             Just { midVar, srcVar } | isSafeSingleByteMidBody midVar ss -> Array.snoc acc srcVar
             _ -> acc
         in foldl go acc1 ss
-      GoBlock ss -> foldl go acc ss
-      GoFor _ ss -> foldl go acc ss
-      GoIfElse c y n -> foldl go (foldl go (go acc c) y) n
-      GoFuncBlock _ ss _ -> foldl go acc ss
-      GoFuncLit _ ss e _ -> go (foldl go acc ss) e
-      GoCall f as -> foldl go (go acc f) as
-      GoAssign _ e -> go acc e
-      GoMutate _ e -> go acc e
-      GoReturn e -> go acc e
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a e) acc ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a e) (go acc o) ps
-      GoStructValue _ _ as -> foldl go acc as
-      GoConstructor _ _ _ as -> foldl go acc as
-      GoIIFE _ e b -> go (go acc e) b
-      _ -> acc
+      other -> foldGoExprChildren go acc other
 
   rwStmts
     :: Map String String

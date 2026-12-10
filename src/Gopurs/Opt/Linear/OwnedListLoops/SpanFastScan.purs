@@ -15,6 +15,7 @@ import Data.String.CodeUnits as CU
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), rawGo)
+import Gopurs.Ast.Walk (flattenBlocks, isSimpleIdent, mapGoExprChildren)
 
 -- ---- Contiguous-span delimiter fast-scan for ASCII byte scanners ----
 -- Inside ASCII-versioned `GoFor` loops that scan `src` byte-by-byte into a
@@ -27,11 +28,6 @@ import Gopurs.Ast.GoAst (GoExpr(..), rawGo)
 data ScopedItem
   = SingleStmt GoExpr
   | BraceGroup (Array GoExpr)
-
-flattenBlocks :: Array GoExpr -> Array GoExpr
-flattenBlocks = Array.concatMap case _ of
-  GoBlock inner -> flattenBlocks inner
-  other -> [ other ]
 
 isOpenBrace :: GoExpr -> Boolean
 isOpenBrace = case _ of
@@ -73,20 +69,6 @@ renderScopedItems :: Array ScopedItem -> Array GoExpr
 renderScopedItems = Array.concatMap case _ of
   SingleStmt s -> [ s ]
   BraceGroup ss -> [ rawGo "{" ] <> ss <> [ rawGo "}" ]
-
-isSimpleIdent :: String -> Boolean
-isSimpleIdent s =
-  let len = CU.length s
-  in len > 0 && checkStart (CU.charAt 0 s) && checkRest 1
-  where
-  checkStart = case _ of
-    Just c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    Nothing -> false
-  checkRest i
-    | i >= CU.length s = true
-    | otherwise = case CU.charAt i s of
-        Just c | (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' -> checkRest (i + 1)
-        _ -> false
 
 isDiscardStmt :: GoExpr -> Boolean
 isDiscardStmt = case _ of
@@ -291,21 +273,7 @@ optimizeExpr = go
         ss1 = map go ss
         ss2 = fromMaybe ss1 (tryOptimizeFor lbl ss1)
       in GoFor lbl ss2
-    GoBlock ss -> GoBlock (map go ss)
-    GoForRange hdr ss -> GoForRange hdr (map go ss)
-    GoIfElse c y n -> GoIfElse (go c) (map go y) (map go n)
-    GoFuncBlock ps ss ty -> GoFuncBlock ps (map go ss) ty
-    GoFuncLit ps ss e ty -> GoFuncLit ps (map go ss) (go e) ty
-    GoCall f as -> GoCall (go f) (map go as)
-    GoAssign v e -> GoAssign v (go e)
-    GoMutate l e -> GoMutate l (go e)
-    GoReturn e -> GoReturn (go e)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map go) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go o) (map (map go) ps)
-    GoStructValue n tys as -> GoStructValue n tys (map go as)
-    GoConstructor n sym tys as -> GoConstructor n sym tys (map go as)
-    GoIIFE v e b -> GoIIFE v (go e) (go b)
-    other -> other
+    other -> mapGoExprChildren go other
 
 tryOptimizeFor :: String -> Array GoExpr -> Maybe (Array GoExpr)
 tryOptimizeFor lbl rawBody = do

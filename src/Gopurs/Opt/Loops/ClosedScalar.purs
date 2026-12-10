@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Int, Func), Ident, Literal(..), ModuleName, Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
+import Gopurs.Opt.IrSyntax (isLeafSyntax)
 
 type Ref = Tuple (Maybe Ident) Level
 type Env = Map.Map Ref Value
@@ -76,20 +77,6 @@ hasIntCandidate depth (NeutralExpr syntax)
       PrimOp (Op2 (OpIntNum _) _ _) -> true
       _ | isLeafSyntax syntax -> false
       _ -> any (hasIntCandidate (depth + 1)) syntax
-
-isLeafSyntax :: forall a. BackendSyntax a -> Boolean
-isLeafSyntax = case _ of
-  Local _ _ -> true
-  Var _ -> true
-  Lit (LitInt _) -> true
-  Lit (LitNumber _) -> true
-  Lit (LitString _) -> true
-  Lit (LitChar _) -> true
-  Lit (LitBoolean _) -> true
-  PrimUndefined -> true
-  Fail _ -> true
-  CtorDef _ _ _ _ -> true
-  _ -> false
 
 rewrite :: ERef.Ref (Maybe Int) -> Context -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
 rewrite levelRef context root original = rewriteCandidate levelRef context root original original

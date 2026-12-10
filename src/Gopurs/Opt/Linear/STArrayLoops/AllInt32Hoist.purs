@@ -12,11 +12,10 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
-import Data.Tuple (Tuple(..), snd)
+import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoSymbol (GoReference(..))
-import Gopurs.Opt.Linear.STArrayLoops.Common (isSimpleIdent)
-import Gopurs.Opt.Linear.STArrayLoops.CountedOpt (rawMentionsWord)
+import Gopurs.Ast.Walk (anyGoExprChild, containsIdent, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams.Analysis (FnDeclRec, collectModuleFns, collectNonCallFnRefs, isLocalLiftedName)
 
 -- | Interprocedural `AllInt32` hoisting for nested loops over immutable `[]int64` slices.
@@ -106,24 +105,14 @@ exprHasAllInt32On param = go
   pat2 = Pattern ("gopurs_runtime.AllInt32(" <> param <> ")")
   go = case _ of
     GoRaw { text } -> String.contains pat1 text || String.contains pat2 text
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange _ ss -> Array.any go ss
-    GoFuncBlock _ ss _ -> Array.any go ss
-    GoFuncLit _ ss r _ -> Array.any go ss || go r
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoMutate _ e -> go e
-    GoCall f as -> go f || Array.any go as
-    _ -> false
+    other -> anyGoExprChild go other
 
 sliceParamIsReadOnly :: String -> GoExpr -> Boolean
 sliceParamIsReadOnly param body = not (go body)
   where
   -- Fail closed if any mutation to `param[...]` or risky runtime call on `param` appears.
   rawMutates t =
-    rawMentionsWord param t
+    containsIdent param t
       && (String.contains (Pattern (param <> "[")) t && String.contains (Pattern " = ") t
             || String.contains (Pattern "InPlace") t
             || String.contains (Pattern "copy(") t)
@@ -138,16 +127,7 @@ sliceParamIsReadOnly param body = not (go body)
     GoCall (GoVar "copy") args | Array.index args 0 == Just (GoVar param) -> true
     GoCall (GoSelector (GoVar "gopurs_runtime") m) args
       | String.contains (Pattern "InPlace") m && Array.any (\a -> a == GoVar param) args -> true
-    GoBlock ss -> Array.any go ss
-    GoIfElse c y n -> go c || Array.any go y || Array.any go n
-    GoFor _ ss -> Array.any go ss
-    GoForRange _ ss -> Array.any go ss
-    GoFuncBlock _ ss _ -> Array.any go ss
-    GoFuncLit _ ss r _ -> Array.any go ss || go r
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoCall f as -> go f || Array.any go as
-    _ -> false
+    other -> anyGoExprChild go other
 
 type CallSiteRec =
   { caller :: Maybe String
@@ -157,39 +137,20 @@ type CallSiteRec =
   }
 
 collectAllModuleCalls :: String -> Map String FnDeclRec -> Array GoDecl -> Array CallSiteRec
-collectAllModuleCalls ownerTag moduleFns = Array.concatMap goDecl
+collectAllModuleCalls ownerTag moduleFns = foldl goDecl []
   where
-  goDecl = case _ of
-    GoFunctionDecl fn -> goExpr (Just fn.name.name) false fn.body
-    GoCachedValue b -> goExpr Nothing false b.expression
-    GoInitDecl _ e -> goExpr Nothing false e
-    _ -> []
+  goDecl acc = case _ of
+    GoFunctionDecl fn -> goExpr (Just fn.name.name) false acc fn.body
+    GoCachedValue b -> goExpr Nothing false acc b.expression
+    GoInitDecl _ e -> goExpr Nothing false acc e
+    _ -> acc
 
-  goExpr caller inLoop = case _ of
+  goExpr caller inLoop acc = case _ of
     GoCall (GoRef (SymbolReference sym)) args | sym.owner == ownerTag && Map.member sym.name moduleFns ->
-      [ { caller, callee: sym.name, inLoop, args } ] <> Array.concatMap (goExpr caller inLoop) args
-    GoBlock ss -> Array.concatMap (goExpr caller inLoop) ss
-    GoIfElse c y n -> goExpr caller inLoop c <> Array.concatMap (goExpr caller inLoop) y <> Array.concatMap (goExpr caller inLoop) n
-    GoFor _ ss -> Array.concatMap (goExpr caller true) ss
-    GoForRange _ ss -> Array.concatMap (goExpr caller true) ss
-    GoFuncBlock _ ss _ -> Array.concatMap (goExpr caller inLoop) ss
-    GoFuncLit _ ss r _ -> Array.concatMap (goExpr caller inLoop) ss <> goExpr caller inLoop r
-    GoReturn e -> goExpr caller inLoop e
-    GoAssign _ e -> goExpr caller inLoop e
-    GoMutate _ e -> goExpr caller inLoop e
-    GoCall f as -> goExpr caller inLoop f <> Array.concatMap (goExpr caller inLoop) as
-    GoBinOp _ l r -> goExpr caller inLoop l <> goExpr caller inLoop r
-    GoPrefixOp _ e -> goExpr caller inLoop e
-    GoSelector e _ -> goExpr caller inLoop e
-    GoTypeApply f _ -> goExpr caller inLoop f
-    GoIndex e i -> goExpr caller inLoop e <> goExpr caller inLoop i
-    GoStructValue _ _ as -> Array.concatMap (goExpr caller inLoop) as
-    GoConstructor _ _ _ as -> Array.concatMap (goExpr caller inLoop) as
-    GoRecordDict _ ps -> Array.concatMap (goExpr caller inLoop <<< snd) ps
-    GoRecordUpdateNative _ o ps -> goExpr caller inLoop o <> Array.concatMap (goExpr caller inLoop <<< snd) ps
-    GoIIFE _ b bd -> goExpr caller inLoop b <> goExpr caller inLoop bd
-    GoBranch bs d -> Array.concatMap (\(Tuple c v) -> goExpr caller inLoop c <> goExpr caller inLoop v) bs <> goExpr caller inLoop d
-    _ -> []
+      foldl (goExpr caller inLoop) (Array.snoc acc { caller, callee: sym.name, inLoop, args }) args
+    GoFor _ ss -> foldl (goExpr caller true) acc ss
+    GoForRange _ ss -> foldl (goExpr caller true) acc ss
+    other -> foldGoExprChildren (goExpr caller inLoop) acc other
 
 -- Collect trivial loop-header slice aliases (`var v []int64 = param`, `v := param`)
 -- mapping alias -> original `[]int64` parameter name when neither is reassigned to another source.
@@ -377,39 +338,6 @@ rewriteExpr ownerTag activeFns mbMyParam myAliases initInLoop = go initInLoop
               Just (GoVar v) | not inLoop -> GoCall (GoSelector (GoVar "gopurs_runtime") "AllInt32") [ GoVar v ]
               _ -> rawGo "false"
           in GoCall (GoRef (SymbolReference sym)) (Array.snoc args' flagExpr)
-    GoBlock ss -> GoBlock (map (go inLoop) ss)
-    GoIfElse c y n -> GoIfElse (go inLoop c) (map (go inLoop) y) (map (go inLoop) n)
     GoFor lbl ss -> GoFor lbl (map (go true) ss)
     GoForRange hdr ss -> GoForRange hdr (map (go true) ss)
-    GoReturn e -> GoReturn (go inLoop e)
-    GoAssign k e -> GoAssign k (go inLoop e)
-    GoMutate k e -> GoMutate k (go inLoop e)
-    GoCall f as -> GoCall (go inLoop f) (map (go inLoop) as)
-    GoTypeApply f tys -> GoTypeApply (go inLoop f) tys
-    GoSelector e s -> GoSelector (go inLoop e) s
-    GoFuncBlock ps ss rt -> GoFuncBlock ps (map (go inLoop) ss) rt
-    GoFuncLit ps ss r rt -> GoFuncLit ps (map (go inLoop) ss) (go inLoop r) rt
-    GoConstructor t s tys as -> GoConstructor t s tys (map (go inLoop) as)
-    GoConstructorDict t as -> GoConstructorDict t (map (go inLoop) as)
-    GoConstructorAccess o s tys i b -> GoConstructorAccess (go inLoop o) s tys i b
-    GoBoxStructPointer h e -> GoBoxStructPointer h (go inLoop e)
-    GoBoxIntArray e -> GoBoxIntArray (go inLoop e)
-    GoUnboxIntArray e -> GoUnboxIntArray (go inLoop e)
-    GoFreshFilterArray e -> GoFreshFilterArray (go inLoop e)
-    GoStructValue n tys as -> GoStructValue n tys (map (go inLoop) as)
-    GoRecordDict ty ps -> GoRecordDict ty (map (map (go inLoop)) ps)
-    GoRecordUpdateNative ty o ps -> GoRecordUpdateNative ty (go inLoop o) (map (map (go inLoop)) ps)
-    GoRecordUpdateDict o ps -> GoRecordUpdateDict (go inLoop o) (map (map (go inLoop)) ps)
-    GoRecordUpdateStatic o sz u1 u2 -> GoRecordUpdateStatic (go inLoop o) sz (map (map (go inLoop)) u1) (map (map (go inLoop)) u2)
-    GoRecordAccess o f -> GoRecordAccess (go inLoop o) f
-    GoStructAccess o f -> GoStructAccess (go inLoop o) f
-    GoRecordFieldAccess o f -> GoRecordFieldAccess (go inLoop o) f
-    GoRecordAccessStatic o sz i -> GoRecordAccessStatic (go inLoop o) sz i
-    GoBinOp op l r -> GoBinOp op (go inLoop l) (go inLoop r)
-    GoPrefixOp op e -> GoPrefixOp op (go inLoop e)
-    GoTypeAssertion e ty -> GoTypeAssertion (go inLoop e) ty
-    GoIndex e i -> GoIndex (go inLoop e) (go inLoop i)
-    GoIIFE k b bd -> GoIIFE k (go inLoop b) (go inLoop bd)
-    GoLetRec bs bd -> GoLetRec (map (map (go inLoop)) bs) (go inLoop bd)
-    GoBranch bs d -> GoBranch (map (\(Tuple c v) -> Tuple (go inLoop c) (go inLoop v)) bs) (go inLoop d)
-    other -> other
+    other -> mapGoExprChildren (go inLoop) other
