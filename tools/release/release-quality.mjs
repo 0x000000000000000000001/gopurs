@@ -320,8 +320,8 @@ try {
       const aff = findSymbol(/\btype AffFn\s*=/);
       const setEmpty = findSymbol(/\bfunc (Get_Data_Set_empty)\(/);
       const forkAff = findSymbol(/\bfunc ((?:Get|Call)_Effect_Aff_forkAff(?:__\d+)?)\(/);
-      const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
-      const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Emission_withEmitter(?:__\d+)?)\(/);
+      const createEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_createPipelinedEmitter(?:__\d+)?)\(/);
+      const withEmit = findSymbol(/\bfunc ((?:Get|Call)_Gopurs_Codegen_Emission_withEmitter(?:__\d+)?)\(/);
       const payloadType = findSymbol(/\btype (GRec_Gopurs_Codegen_Emission_\d+) = struct\{\s*P_backendMod\b/);
       if (!aff || !setEmpty || !forkAff || !createEmit || !withEmit) {
         throw new Error("Bootstrap split packages are missing required Gopurs.Codegen.Emission / Effect.Aff symbols");
