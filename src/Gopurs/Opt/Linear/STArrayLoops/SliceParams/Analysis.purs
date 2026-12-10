@@ -34,6 +34,8 @@ import Prelude
 import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Int as Int
+import Data.List (List(..))
+import Data.List as List
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -732,15 +734,17 @@ collectInt32FnData modNameStr moduleFns rootMap fn =
     initD =
       { writes: Map.empty
       , tainted: Set.empty
-      , returns: []
+      , returns: Nil
       , peekValRoots: Map.empty
-      , callsTo: []
+      , callsTo: Nil
       }
     addWrite v rhs d = d { writes = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) rhs)) v d.writes }
     scanCalls d expr = case expr of
       GoCall (GoRef (SymbolReference sym)) args | sym.owner == ownerTag && Map.member sym.name moduleFns ->
-        let d1 = foldl (\a (Tuple i arg) -> a { callsTo = Array.snoc a.callsTo { callee: sym.name, argIdx: i, argExpr: arg } }) d (Array.mapWithIndex Tuple args)
+        let d1 = foldl (\a (Tuple i arg) -> a { callsTo = Cons { callee: sym.name, argIdx: i, argExpr: arg } a.callsTo }) d (Array.mapWithIndex Tuple args)
         in foldl scanCalls d1 args
+      GoRecordUpdateStatic base _ u1 _ ->
+        foldl (\a (Tuple _ v) -> scanCalls a v) (scanCalls d base) u1
       GoFuncBlock _ ss _ -> foldl goStmt d ss
       GoFuncLit _ ss ret _ -> scanCalls (foldl goStmt d ss) ret
       GoBlock ss -> foldl goStmt d ss
@@ -764,7 +768,7 @@ collectInt32FnData modNameStr moduleFns rootMap fn =
               Just v -> addWrite v rhs d
               Nothing -> if lhs /= "_" && isSimpleIdent lhs then addWrite lhs rhs d else d
         in scanCalls d1 rhs
-      GoReturn e -> scanCalls (d { returns = Array.snoc d.returns e }) e
+      GoReturn e -> scanCalls (d { returns = Cons e d.returns }) e
       GoRaw { text } -> case parseVarInt64Copy text of
         Just (Tuple lhs rhsVar) -> addWrite lhs (GoVar rhsVar) d
         Nothing -> d
@@ -778,7 +782,14 @@ collectInt32FnData modNameStr moduleFns rootMap fn =
             in foldl goStmt d1 defaultStmts
           _ -> foldl goStmt (foldl goStmt (scanCalls d c) y) n
       other -> scanCalls d other
-  in goStmt initD fn.body
+    final = goStmt initD fn.body
+  in
+    { writes: final.writes
+    , tainted: final.tainted
+    , returns: Array.fromFoldable (List.reverse final.returns)
+    , peekValRoots: final.peekValRoots
+    , callsTo: Array.fromFoldable (List.reverse final.callsTo)
+    }
 
 parseVarInt64DeclLhs :: String -> Maybe String
 parseVarInt64DeclLhs lhs = do

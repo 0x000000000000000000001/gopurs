@@ -1,21 +1,16 @@
 module Gopurs.Opt.Linear.STArrayLoops.Int32Range
   ( CountedIV
   , SubSlicePlan
-  , analyzeFastInt32Pokes
   , buildSubSliceExpr
   , formatOffset
-  , intLitOf
-  , int32ArraysPassedToCalls
   , optimizeLoopIntRangeMuls
-  , rawCouldMutateOrAddr
-  , rewriteInt32ToInt64Slice
-  , simplifyProvenInt32Muls
+  , module FastPokesExport
+  , module ProofExport
   ) where
 
 import Prelude
 import Data.Array as Array
 import Data.Foldable (foldl)
-import Data.Int as Int
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -24,346 +19,12 @@ import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Traversable (traverse)
-import Data.Tuple (Tuple(..), fst, snd)
-import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo, recordFieldName)
-import Gopurs.Ast.Walk (anyGoExprChild, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
-import Gopurs.Opt.Linear.STArrayLoops.Common (LoopInfo, matchHoistedBoundsTop, slowPeekMaybeArrVar, unwrapInt64Else)
-
-data Int32Key
-  = ScalarKey String
-  | FieldKey String String
-
-derive instance eqInt32Key :: Eq Int32Key
-derive instance ordInt32Key :: Ord Int32Key
-
-type Int32Scan =
-  { declared :: Set String
-  , tainted :: Set String
-  , recordTainted :: Set String
-  , writes :: Map Int32Key (Array GoExpr)
-  , recFields :: Map String (Set String)
-  , recCopies :: Map String (Array (Tuple String (Set String)))
-  }
-
-simplifyProvenInt32Muls :: Set String -> Set String -> Set String -> GoExpr -> GoExpr
-simplifyProvenInt32Muls paramNames provenInt32Params int32Slices body =
-  if not (hasGuardedMul body) then body
-  else
-    let
-      proven = computeProvenInt32 paramNames provenInt32Params int32Slices body
-    in
-      if Set.isEmpty proven then body
-      else rewriteGuardedMuls int32Slices proven body
-
-hasGuardedMul :: GoExpr -> Boolean
-hasGuardedMul = go
-  where
-  go = case _ of
-    expr@(GoCall _ _) | matchGuardedMul expr /= Nothing -> true
-    other -> anyGoExprChild go other
-
-matchGuardedMul :: GoExpr -> Maybe { checkedSide :: String, shift :: Int, lhs :: GoExpr, rhs :: GoExpr }
-matchGuardedMul = case _ of
-  GoCall
-    (GoFuncBlock [ Tuple "guardedLeft" TypeInt64, Tuple "guardedRight" TypeInt64 ]
-      [ GoIfElse
-          (GoBinOp "<="
-            (GoCall (GoVar "uint64")
-              [ GoBinOp "+" (GoVar checkedSide)
-                  (GoBinOp "<<" (GoCall (GoVar "int64") [ GoInt 1 ]) (GoInt shift))
-              ])
-            (GoBinOp "<<" (GoCall (GoVar "uint64") [ GoInt 2 ]) (GoInt shift2)))
-          [ GoReturn
-              (GoCall (GoVar "int64")
-                [ GoCall (GoVar "int32") [ GoBinOp "*" (GoVar "guardedLeft") (GoVar "guardedRight") ] ])
-          ]
-          []
-      , GoReturn
-          (GoCall (GoSelector (GoVar "gopurs_runtime") mulFn) [ GoVar "guardedLeft", GoVar "guardedRight" ])
-      ]
-      TypeInt64)
-    [ lhs, rhs ]
-    | shift == shift2
-    , (checkedSide == "guardedLeft" || checkedSide == "guardedRight")
-    , (mulFn == "IntMul" || mulFn == "IntMulSlow") ->
-        Just { checkedSide, shift, lhs, rhs }
-  _ -> Nothing
-
-computeProvenInt32 :: Set String -> Set String -> Set String -> GoExpr -> Set Int32Key
-computeProvenInt32 paramNames provenInt32Params int32Slices root =
-  let
-    unprovenParams = Set.difference paramNames provenInt32Params
-    initWrites = Map.fromFoldable $ map (\p -> Tuple (ScalarKey p) [ GoInt 0 ]) (Set.toUnfoldable provenInt32Params :: Array String)
-    initScan :: Int32Scan
-    initScan =
-      { declared: provenInt32Params
-      , tainted: unprovenParams
-      , recordTainted: paramNames
-      , writes: initWrites
-      , recFields: Map.empty
-      , recCopies: Map.empty
-      }
-    scan = walk initScan root
-    -- Propagate known record fields across copy edges (e.g. arg -> state -> parameter)
-    propagatedFields = propagateRecFields scan.recCopies scan.recFields
-    -- Materialize copy edges into per-field writes on clean record variables
-    allWrites = foldl
-      (\ws (Tuple dst copies) ->
-        if Set.member dst scan.tainted || Set.member dst scan.recordTainted then ws
-        else
-          let dstFields = fromMaybe Set.empty (Map.lookup dst propagatedFields)
-          in foldl
-            (\ws1 (Tuple src excluded) ->
-              foldl
-                (\ws2 f ->
-                  if Set.member f excluded then ws2
-                  else Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) (GoStructAccess (GoVar src) f))) (FieldKey dst f) ws2)
-                ws1
-                (Set.toUnfoldable dstFields :: Array String))
-            ws
-            copies)
-      scan.writes
-      (Map.toUnfoldable scan.recCopies :: Array (Tuple String (Array (Tuple String (Set String)))))
-
-    candidates :: Set Int32Key
-    candidates = Set.filter isEligible (Map.keys allWrites)
-      where
-      isEligible = case _ of
-        ScalarKey v -> Set.member v scan.declared && not (Set.member v scan.tainted)
-        FieldKey v _ -> Set.member v scan.declared && not (Set.member v scan.tainted) && not (Set.member v scan.recordTainted)
-
-    fixpoint current =
-      let
-        next = Set.filter
-          (\k -> case Map.lookup k allWrites of
-            Just ws | not (Array.null ws) -> Array.all (isProvenInt32 int32Slices current) ws
-            _ -> false)
-          current
-      in
-        if Set.size next == Set.size current then next else fixpoint next
-  in
-    fixpoint candidates
-  where
-  addWrite k e st =
-    st { writes = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) e)) k st.writes }
-
-  addRecField v f st =
-    st { recFields = Map.alter (\cur -> Just (Set.insert f (fromMaybe Set.empty cur))) v st.recFields }
-
-  addRecCopy dst src excluded st =
-    st { recCopies = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) (Tuple src excluded))) dst st.recCopies }
-
-  recordWriteToVar v rhs st = case rhs of
-    GoRecordDict _ props ->
-      foldl (\s (Tuple f e) ->
-        let fn = recordFieldName f
-        in addRecField v fn (addWrite (FieldKey v fn) e s))
-        st
-        props
-    GoRecordUpdateNative _ (GoVar src) props ->
-      let
-        updFields = Set.fromFoldable (map (recordFieldName <<< fst) props)
-        s1 = addRecCopy v src updFields st
-      in foldl (\s (Tuple f e) ->
-        let fn = recordFieldName f
-        in addRecField v fn (addWrite (FieldKey v fn) e s))
-        s1
-        props
-    GoVar src ->
-      addRecCopy v src Set.empty (addWrite (ScalarKey v) rhs st)
-    _ ->
-      let s1 = addWrite (ScalarKey v) rhs st
-      in s1 { recordTainted = Set.insert v s1.recordTainted }
-
-  declareVar v mbRhs st =
-    if Set.member v st.declared || Set.member v st.tainted then
-      st { tainted = Set.insert v st.tainted, recordTainted = Set.insert v st.recordTainted }
-    else
-      let s1 = st { declared = Set.insert v st.declared }
-      in case mbRhs of
-        Just rhs -> recordWriteToVar v rhs s1
-        Nothing -> addWrite (ScalarKey v) (GoInt 0) (s1 { recordTainted = Set.insert v s1.recordTainted })
-
-  taintAll tokens st =
-    foldl (\s v -> s { tainted = Set.insert v s.tainted, recordTainted = Set.insert v s.recordTainted }) st tokens
-
-  walkMany st xs = foldl walk st xs
-
-  walk st = case _ of
-    GoAssign v rhs ->
-      walk (declareVar v (Just rhs) st) rhs
-    GoMutate lhs rhs ->
-      let
-        st1 =
-          if lhs == "_" then st
-          else if isSimpleIdent lhs then recordWriteToVar lhs rhs st
-          else case String.split (Pattern ".") lhs of
-            [ v, f ] | isSimpleIdent v && isSimpleIdent f ->
-              addRecField v f (addWrite (FieldKey v f) rhs st)
-            _ ->
-              case String.stripPrefix (Pattern "var ") lhs of
-                Just rest -> case String.stripSuffix (Pattern " int64") rest of
-                  Just v | isSimpleIdent v -> declareVar v (Just rhs) st
-                  _ -> taintAll (extractIdentTokens lhs) st
-                Nothing -> st
-      in walk st1 rhs
-    GoPrefixOp "&" (GoVar v) ->
-      st { tainted = Set.insert v st.tainted, recordTainted = Set.insert v st.recordTainted }
-    GoRaw { text } ->
-      let t = String.trim text
-      in case String.stripPrefix (Pattern "var ") t of
-        Just rest ->
-          case String.stripSuffix (Pattern " int64") rest of
-            Just v | isSimpleIdent v -> declareVar v Nothing st
-            _ -> case String.split (Pattern " int64 = ") rest of
-              [ v, rhsStr ] | isSimpleIdent v && isSimpleIdent (String.trim rhsStr) ->
-                declareVar v (Just (GoVar (String.trim rhsStr))) st
-              _ -> taintAll (extractIdentTokens rest) st
-        Nothing ->
-          case String.stripPrefix (Pattern "_ = ") t of
-            Just _ -> st
-            Nothing ->
-              if rawCouldMutateOrAddr t then taintAll (extractIdentTokens t) st
-              else st
-    GoForRange hdr ss -> walkMany (taintAll (extractIdentTokens hdr) st) ss
-    GoFuncBlock ps ss _ -> walkMany (taintAll (map fst ps) st) ss
-    GoFuncLit ps ss ret _ -> walk (walkMany (taintAll (map fst ps) st) ss) ret
-    GoIIFE k b bd -> walk (walk (taintAll [ k ] st) b) bd
-    GoLetRec bs bd -> walk (walkMany (taintAll (map fst bs) st) (map snd bs)) bd
-    other -> foldGoExprChildren walk st other
-
-  propagateRecFields copies fields0 = goProp fields0
-    where
-    edges = Map.toUnfoldable copies :: Array (Tuple String (Array (Tuple String (Set String))))
-    goProp cur =
-      let
-        step m (Tuple dst cs) =
-          let
-            extra = foldl (\acc (Tuple src _) -> Set.union acc (fromMaybe Set.empty (Map.lookup src cur))) Set.empty cs
-          in if Set.isEmpty extra then m
-             else Map.alter (\prev -> Just (Set.union (fromMaybe Set.empty prev) extra)) dst m
-        next = foldl step cur edges
-      in if next == cur then cur else goProp next
-
-rawCouldMutateOrAddr :: String -> Boolean
-rawCouldMutateOrAddr t =
-  String.contains (Pattern ":=") t
-    || String.contains (Pattern " = ") t
-    || String.contains (Pattern "+=") t
-    || String.contains (Pattern "-=") t
-    || String.contains (Pattern "*=") t
-    || String.contains (Pattern "/=") t
-    || String.contains (Pattern "%=") t
-    || String.contains (Pattern "&=") t
-    || String.contains (Pattern "|=") t
-    || String.contains (Pattern "^=") t
-    || String.contains (Pattern "++") t
-    || String.contains (Pattern "--") t
-    || String.contains (Pattern "&") t
-
-extractIdentTokens :: String -> Array String
-extractIdentTokens text = go 0 "" []
-  where
-  len = String.length text
-  isId ch = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
-  go i cur acc
-    | i >= len = if cur == "" then acc else Array.snoc acc cur
-    | otherwise =
-        let ch = String.take 1 (String.drop i text)
-        in if isId ch then go (i + 1) (cur <> ch) acc
-           else if cur == "" then go (i + 1) "" acc
-           else go (i + 1) "" (Array.snoc acc cur)
-
-isSignedInt32 :: Int -> Boolean
-isSignedInt32 n = n >= (-2147483648) && n <= 2147483647
-
-intLitOf :: GoExpr -> Maybe Int
-intLitOf = case _ of
-  GoInt n -> Just n
-  GoCall (GoVar "int64") [ GoInt n ] -> Just n
-  _ -> Nothing
-
-isProvenInt32 :: Set String -> Set Int32Key -> GoExpr -> Boolean
-isProvenInt32 int32Slices proven = go
-  where
-  isInt32SliceReadRaw txt =
-    case String.stripPrefix (Pattern "int64(") (String.trim txt) >>= String.stripSuffix (Pattern ")") of
-      Just inner -> case String.indexOf (Pattern "[") inner of
-        Just idx -> Set.member (String.trim (String.take idx inner)) int32Slices
-        Nothing -> false
-      Nothing -> false
-
-  go = case _ of
-    GoInt n -> isSignedInt32 n
-    GoRaw { text } | isInt32SliceReadRaw text -> true
-    GoVar v -> Set.member (ScalarKey v) proven
-    GoStructAccess (GoVar v) f -> Set.member (FieldKey v f) proven
-    GoRecordFieldAccess (GoVar v) f -> Set.member (FieldKey v (recordFieldName f)) proven
-    GoCall (GoVar "int64") [ GoInt n ] -> isSignedInt32 n
-    GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> true
-    GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> go a && go b
-    GoCall (GoSelector (GoVar "gopurs_runtime") m) args
-      | m == "IntAdd"
-          || m == "IntSub"
-          || m == "IntMul"
-          || m == "IntNegate"
-          || m == "IntBitAnd"
-          || m == "IntBitOr"
-          || m == "IntBitXor"
-          || m == "IntBitNot"
-          || m == "IntShl"
-          || m == "IntShr"
-          || m == "IntZshr" -> true
-      | m == "IntModPos64" -> case args of
-          [ _, d ] -> case intLitOf d of
-            Just n -> n > 0 && n <= 2147483647
-            Nothing -> false
-          _ -> false
-      | otherwise -> false
-    GoBinOp "&" a b ->
-      isNonNegInt32Lit a || isNonNegInt32Lit b
-    GoBinOp ">>" a b ->
-      go a && case intLitOf b of
-        Just n -> n >= 0 && n <= 63
-        Nothing -> false
-    expr | matchGuardedMul expr /= Nothing -> true
-    _ -> false
-
-  isNonNegInt32Lit e = case intLitOf e of
-    Just n -> n >= 0 && n <= 2147483647
-    Nothing -> false
-
-isRuntimeGoExpr :: GoExpr -> Boolean
-isRuntimeGoExpr = case _ of
-  GoVar _ -> true
-  GoIndex _ _ -> true
-  GoSelector _ _ -> true
-  GoStructAccess _ _ -> true
-  GoRecordFieldAccess _ _ -> true
-  GoCall (GoVar name) [ arg ] | name == "int64" || name == "int32" || name == "int" -> isRuntimeGoExpr arg
-  GoCall _ _ -> true
-  GoBinOp _ l r -> isRuntimeGoExpr l || isRuntimeGoExpr r
-  GoPrefixOp _ v -> isRuntimeGoExpr v
-  _ -> false
-
-rewriteGuardedMuls :: Set String -> Set Int32Key -> GoExpr -> GoExpr
-rewriteGuardedMuls int32Slices proven = go
-  where
-  go = case _ of
-    GoCall fn args ->
-      let
-        args' = map go args
-        rebuilt = GoCall fn args'
-      in case matchGuardedMul rebuilt of
-        Just { checkedSide, shift, lhs, rhs } ->
-          let checkedExpr = if checkedSide == "guardedLeft" then lhs else rhs
-          in if shift >= 32 && isProvenInt32 int32Slices proven checkedExpr && (isRuntimeGoExpr lhs || isRuntimeGoExpr rhs) then
-               if intLitOf lhs == Just 1 && isProvenInt32 int32Slices proven rhs then rhs
-               else if intLitOf rhs == Just 1 && isProvenInt32 int32Slices proven lhs then lhs
-               else GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" lhs rhs ] ]
-             else GoCall (go fn) args'
-        Nothing -> GoCall (go fn) args'
-    other -> mapGoExprChildren go other
+import Data.Tuple (Tuple(..))
+import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.Walk (anyGoExprChild, isSimpleIdent)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range.FastPokes (analyzeFastInt32Pokes, int32ArraysPassedToCalls, rewriteInt32ToInt64Slice) as FastPokesExport
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (Int32Key(..), isProvenInt32, isSignedInt32, matchGuardedMul)
+import Gopurs.Opt.Linear.STArrayLoops.Int32Range.Proof (intLitOf, rawCouldMutateOrAddr, simplifyProvenInt32Muls) as ProofExport
 
 type CountedIV =
   { iv :: String
@@ -379,6 +40,35 @@ type SubSlicePlan =
   , maxOff :: Int
   , subVar :: String
   , isInt64 :: Boolean
+  }
+
+type RangeOptResult =
+  { rangeGuards :: Array String
+  , invBeforeGuard :: Set String
+  , stmts :: Array GoExpr
+  }
+
+type Int21Deps =
+  { subs :: Set String
+  , invs :: Set String
+  }
+
+type RangeMulEnv =
+  { canInt32 :: Boolean
+  , canInt21 :: Boolean
+  , int32Slices :: Set String
+  , int64Subs :: Map String SubSlicePlan
+  , invAliasMap :: Map String String
+  , maybeSubMap :: Map String String
+  , v32 :: Map String (Set String)
+  , v21 :: Map String Int21Deps
+  }
+
+type RangeMulAcc =
+  { used32Subs :: Set String
+  , used21Subs :: Set String
+  , used21Invs :: Set String
+  , count :: Int
   }
 
 formatOffset :: Int -> String
@@ -405,17 +95,6 @@ buildSubSliceExpr hiExcl ivStartExpr p =
       lo = basePrefix <> ivStartExpr <> formatOffset p.minOff
       hi = basePrefix <> hiExcl <> formatOffset p.maxOff
     in p.sliceVar <> "[" <> lo <> " : " <> hi <> "]"
-
-type RangeOptResult =
-  { rangeGuards :: Array String
-  , invBeforeGuard :: Set String
-  , stmts :: Array GoExpr
-  }
-
-type Int21Deps =
-  { subs :: Set String
-  , invs :: Set String
-  }
 
 optimizeLoopIntRangeMuls
   :: CountedIV
@@ -461,7 +140,8 @@ optimizeLoopIntRangeMuls civ hiExcl hoistedKinds plans invIdxEntries stmts =
             maybeSubMap = collectMaybeSubLocals int64Subs stmts
             invAliasMap = collectInvAliasLocals int64Invs stmts
             solved = solveLoopIntRanges civ.iv canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap uncondWrites
-            rewritten = rewriteLoopRangeMuls canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap solved.v32 solved.v21 stmts
+            env = { canInt32, canInt21, int32Slices, int64Subs, invAliasMap, maybeSubMap, v32: solved.v32, v21: solved.v21 }
+            rewritten = rewriteLoopRangeMuls env stmts
             used21Subs = rewritten.used21Subs
             used32Subs = Set.difference rewritten.used32Subs used21Subs
             used21Invs = rewritten.used21Invs
@@ -504,6 +184,7 @@ collectLoopLocalWrites :: Array GoExpr -> { writes :: Map String (Array GoExpr),
 collectLoopLocalWrites = foldl go { writes: Map.empty, tainted: Set.empty }
   where
   addW v e st = st { writes = Map.alter (\m -> Just (Array.snoc (fromMaybe [] m) e)) v st.writes }
+
   go st = case _ of
     GoAssign v rhs -> addW v rhs st
     GoMutate lhs rhs ->
@@ -694,17 +375,17 @@ exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 = go
           || m == "IntBitNot" || m == "IntShl" || m == "IntShr" || m == "IntZshr" ->
           Just Set.empty
       | m == "IntModPos64" -> case args of
-          [ _, d ] -> case intLitOf d of
+          [ _, d ] -> case ProofExport.intLitOf d of
             Just n | n > 0 && n <= 2147483647 -> Just Set.empty
             _ -> Nothing
           _ -> Nothing
       | otherwise -> Nothing
     GoBinOp "&" a b ->
-      case intLitOf a, intLitOf b of
+      case ProofExport.intLitOf a, ProofExport.intLitOf b of
         Just n, _ | n >= 0 && n <= 2147483647 -> Just Set.empty
         _, Just n | n >= 0 && n <= 2147483647 -> Just Set.empty
         _, _ -> Nothing
-    GoBinOp ">>" a b -> case intLitOf b of
+    GoBinOp ">>" a b -> case ProofExport.intLitOf b of
       Just n | n >= 0 && n <= 63 -> go a
       _ -> Nothing
     e | matchGuardedMul e /= Nothing -> Just Set.empty
@@ -725,6 +406,7 @@ exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21
   | otherwise = go
   where
   emptyD = { subs: Set.empty, invs: Set.empty }
+
   go = case _ of
     GoInt n | n >= (-2097152) && n <= 2097151 -> Just emptyD
     GoCall (GoVar "int64") [ GoInt n ] | n >= (-2097152) && n <= 2097151 -> Just emptyD
@@ -786,147 +468,23 @@ solveLoopIntRanges iv canInt32 canInt21 int32Slices int64Subs invAliasMap maybeS
   in
     step { v32: Map.singleton iv Set.empty, v21: Map.empty }
 
+emptyRangeMulAcc :: RangeMulAcc
+emptyRangeMulAcc = { used32Subs: Set.empty, used21Subs: Set.empty, used21Invs: Set.empty, count: 0 }
+
+mergeRangeMulAcc :: RangeMulAcc -> RangeMulAcc -> RangeMulAcc
+mergeRangeMulAcc a b =
+  { used32Subs: Set.union a.used32Subs b.used32Subs
+  , used21Subs: Set.union a.used21Subs b.used21Subs
+  , used21Invs: Set.union a.used21Invs b.used21Invs
+  , count: a.count + b.count
+  }
+
 rewriteLoopRangeMuls
-  :: Boolean
-  -> Boolean
-  -> Set String
-  -> Map String SubSlicePlan
-  -> Map String String
-  -> Map String String
-  -> Map String (Set String)
-  -> Map String Int21Deps
+  :: RangeMulEnv
   -> Array GoExpr
   -> { stmts :: Array GoExpr, used32Subs :: Set String, used21Subs :: Set String, used21Invs :: Set String, count :: Int }
-rewriteLoopRangeMuls canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSubMap v32 v21 stmts =
-  let
-    emptyAcc = { used32Subs: Set.empty, used21Subs: Set.empty, used21Invs: Set.empty, count: 0 }
-    mergeAcc a b =
-      { used32Subs: Set.union a.used32Subs b.used32Subs
-      , used21Subs: Set.union a.used21Subs b.used21Subs
-      , used21Invs: Set.union a.used21Invs b.used21Invs
-      , count: a.count + b.count
-      }
-
-    goArray ss = foldl
-      (\st s ->
-        let r = goExpr s
-        in { stmts: Array.snoc st.stmts r.expr, acc: mergeAcc st.acc r.acc })
-      { stmts: [], acc: emptyAcc }
-      ss
-
-    asInt32 e =
-      case exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 e of
-        Just s -> Just { subs32: s, subs21: Set.empty, invs21: Set.empty }
-        Nothing -> map (\d -> { subs32: Set.empty, subs21: d.subs, invs21: d.invs })
-          (exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21 e)
-
-    wrap32Mul a b = GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" a b ] ]
-
-    goExpr = case _ of
-      GoCall (GoFuncBlock [] ss rt) [] ->
-        let r = goArray ss
-        in { expr: GoCall (GoFuncBlock [] r.stmts rt) [], acc: r.acc }
-      GoCall (GoFuncLit [] ss ret rt) [] ->
-        let rs = goArray ss
-            rr = goExpr ret
-        in { expr: GoCall (GoFuncLit [] rs.stmts rr.expr rt) [], acc: mergeAcc rs.acc rr.acc }
-      GoCall fn args ->
-        let
-          ra = goArray args
-          rebuilt = GoCall fn ra.stmts
-        in case matchGuardedMul rebuilt of
-          Just g | g.shift >= 32 ->
-            let checked = if g.checkedSide == "guardedLeft" then g.lhs else g.rhs
-            in case exprInt32Deps canInt32 int32Slices int64Subs invAliasMap maybeSubMap v32 checked of
-              Just deps ->
-                { expr: wrap32Mul g.lhs g.rhs
-                , acc: mergeAcc ra.acc { used32Subs: deps, used21Subs: Set.empty, used21Invs: Set.empty, count: 1 }
-                }
-              Nothing ->
-                let rf = goExpr fn
-                in { expr: GoCall rf.expr ra.stmts, acc: mergeAcc rf.acc ra.acc }
-          _ -> case rebuilt of
-            GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ a', b' ] | canInt21 ->
-              case exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21 a', asInt32 b' of
-                Just dA, Just dB ->
-                  { expr: wrap32Mul a' b'
-                  , acc: mergeAcc ra.acc
-                      { used32Subs: dB.subs32
-                      , used21Subs: Set.union dA.subs dB.subs21
-                      , used21Invs: Set.union dA.invs dB.invs21
-                      , count: 1
-                      }
-                  }
-                _, _ -> case asInt32 a', exprInt21Deps canInt21 int64Subs invAliasMap maybeSubMap v21 b' of
-                  Just dA, Just dB ->
-                    { expr: wrap32Mul a' b'
-                    , acc: mergeAcc ra.acc
-                        { used32Subs: dA.subs32
-                        , used21Subs: Set.union dB.subs dA.subs21
-                        , used21Invs: Set.union dB.invs dA.invs21
-                        , count: 1
-                        }
-                    }
-                  _, _ -> { expr: rebuilt, acc: ra.acc }
-            _ ->
-              let rf = goExpr fn
-              in { expr: GoCall rf.expr ra.stmts, acc: mergeAcc rf.acc ra.acc }
-      GoBlock ss ->
-        let r = goArray ss
-        in { expr: GoBlock r.stmts, acc: r.acc }
-      GoIfElse c y n ->
-        let rc = goExpr c
-            ry = goArray y
-            rn = goArray n
-        in { expr: GoIfElse rc.expr ry.stmts rn.stmts, acc: mergeAcc rc.acc (mergeAcc ry.acc rn.acc) }
-      GoAssign k e ->
-        let r = goExpr e
-        in { expr: GoAssign k r.expr, acc: r.acc }
-      GoMutate k e ->
-        let r = goExpr e
-        in { expr: GoMutate k r.expr, acc: r.acc }
-      GoReturn e ->
-        let r = goExpr e
-        in { expr: GoReturn r.expr, acc: r.acc }
-      GoBinOp op l r ->
-        let rl = goExpr l
-            rr = goExpr r
-        in { expr: GoBinOp op rl.expr rr.expr, acc: mergeAcc rl.acc rr.acc }
-      GoPrefixOp op e ->
-        let r = goExpr e
-        in { expr: GoPrefixOp op r.expr, acc: r.acc }
-      GoIndex e i ->
-        let re = goExpr e
-            ri = goExpr i
-        in { expr: GoIndex re.expr ri.expr, acc: mergeAcc re.acc ri.acc }
-      GoSelector e f ->
-        let r = goExpr e
-        in { expr: GoSelector r.expr f, acc: r.acc }
-      GoStructAccess e f ->
-        let r = goExpr e
-        in { expr: GoStructAccess r.expr f, acc: r.acc }
-      GoStructValue n tys args ->
-        let r = goArray args
-        in { expr: GoStructValue n tys r.stmts, acc: r.acc }
-      GoRecordDict ty ps ->
-        let
-          step st (Tuple k v) =
-            let rv = goExpr v
-            in { ps: Array.snoc st.ps (Tuple k rv.expr), acc: mergeAcc st.acc rv.acc }
-          r = foldl step { ps: [], acc: emptyAcc } ps
-        in { expr: GoRecordDict ty r.ps, acc: r.acc }
-      GoRecordUpdateNative ty o ps ->
-        let
-          ro = goExpr o
-          step st (Tuple k v) =
-            let rv = goExpr v
-            in { ps: Array.snoc st.ps (Tuple k rv.expr), acc: mergeAcc st.acc rv.acc }
-          r = foldl step { ps: [], acc: ro.acc } ps
-        in { expr: GoRecordUpdateNative ty ro.expr r.ps, acc: r.acc }
-      -- Do not descend into nested loops or closures
-      other -> { expr: other, acc: emptyAcc }
-
-    res = goArray stmts
+rewriteLoopRangeMuls env stmts =
+  let res = rwRangeMulArray env stmts
   in
     { stmts: res.stmts
     , used32Subs: res.acc.used32Subs
@@ -935,262 +493,124 @@ rewriteLoopRangeMuls canInt32 canInt21 int32Slices int64Subs invAliasMap maybeSu
     , count: res.acc.count
     }
 
--- Analyze which local variables inside a hoisted loop body are guaranteed to
--- hold signed int32 values, returning for each proven variable the set of
--- pre-loop int64 root variables whose initial values must satisfy
--- `int64(int32(v)) == v` at loop entry.
-analyzeFastInt32Pokes
-  :: Set String
-  -> LoopInfo
-  -> (String -> String)
-  -> (String -> Boolean)
-  -> Array GoExpr
-  -> Map String (Set String)
-analyzeFastInt32Pokes int32HoistedVars info resolveRoot isInvariantRoot stmts =
-  if Set.isEmpty int32HoistedVars then Map.empty
-  else
-    let
-      headerInt64 = Map.fromFoldable (Array.mapMaybe parseInt64Header stmts)
-      writes = collectWrites stmts
-      invSeed = foldl
-        (\acc v ->
-          let r = resolveRoot v
-          in if isInvariantRoot r && not (Map.member r writes) then Map.insert r (Set.singleton r) acc else acc)
-        Map.empty
-        (Array.fromFoldable (Set.union (Map.keys info.aliases) (collectReferencedVars stmts)))
-      loopVarSet = Set.fromFoldable (Map.values headerInt64)
-      initLoopMap = foldl
-        (\acc (Tuple iterV loopV) ->
-          Map.insert iterV (Set.singleton loopV) (Map.insert loopV (Set.singleton loopV) acc))
-        invSeed
-        (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
-      initLocals = foldl (\acc k -> Map.insert k Set.empty acc) initLoopMap
-        (Array.filter (\k -> not (Set.member k loopVarSet) && not (Map.member k headerInt64))
-          (Set.toUnfoldable (Map.keys writes) :: Array String))
-      fixStep m =
-        let
-          m1 = foldl
-            (\acc (Tuple k ws) ->
-              if Set.member k loopVarSet then acc
-              else case evalAllWrites acc ws of
-                Just deps -> Map.insert k deps acc
-                Nothing -> Map.delete k acc)
-            m
-            (Map.toUnfoldable writes :: Array (Tuple String (Array GoExpr)))
-          m2 = foldl
-            (\acc (Tuple iterV loopV) ->
-              case Map.lookup loopV writes of
-                Nothing -> acc
-                Just ws -> case evalAllWrites acc ws of
-                  Just deps ->
-                    let d' = Set.insert loopV deps
-                    in Map.insert iterV d' (Map.insert loopV d' acc)
-                  Nothing -> Map.delete iterV (Map.delete loopV acc))
-            m1
-            (Map.toUnfoldable headerInt64 :: Array (Tuple String String))
-        in
-          if m2 == m then m2 else fixStep m2
-    in
-      fixStep initLocals
+rwRangeMulArray :: RangeMulEnv -> Array GoExpr -> { stmts :: Array GoExpr, acc :: RangeMulAcc }
+rwRangeMulArray env = foldl
+  (\st s ->
+    let r = rwRangeMulExpr env s
+    in { stmts: Array.snoc st.stmts r.expr, acc: mergeRangeMulAcc st.acc r.acc })
+  { stmts: [], acc: emptyRangeMulAcc }
+
+rwRangeMulExpr :: RangeMulEnv -> GoExpr -> { expr :: GoExpr, acc :: RangeMulAcc }
+rwRangeMulExpr env = goExpr
   where
-  parseInt64Header = case _ of
-    GoRaw { text } -> do
-      rest <- String.stripPrefix (Pattern "var ") (String.trim text)
-      case String.split (Pattern " int64 = ") rest of
-        [ iv, lp ] | isSimpleIdent iv && isSimpleIdent (String.trim lp) ->
-          Just (Tuple iv (String.trim lp))
-        _ -> Nothing
-    _ -> Nothing
+  asInt32 e =
+    case exprInt32Deps env.canInt32 env.int32Slices env.int64Subs env.invAliasMap env.maybeSubMap env.v32 e of
+      Just s -> Just { subs32: s, subs21: Set.empty, invs21: Set.empty }
+      Nothing -> map (\d -> { subs32: Set.empty, subs21: d.subs, invs21: d.invs })
+        (exprInt21Deps env.canInt21 env.int64Subs env.invAliasMap env.maybeSubMap env.v21 e)
 
-  isInt32HoistedReadRaw t =
-    case String.stripPrefix (Pattern "int64(") (String.trim t) >>= String.stripSuffix (Pattern ")") of
-      Just inner -> case String.indexOf (Pattern "[") inner of
-        Just idx -> Set.member (String.trim (String.take idx inner)) int32HoistedVars
-        Nothing -> false
-      Nothing -> false
+  wrap32Mul a b = GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ GoBinOp "*" a b ] ]
 
-  isInt32MaybeStructRaw t =
-    case String.indexOf (Pattern "{int64(") t of
-      Just idx ->
-        let rest = String.drop (idx + 7) t
-        in case String.indexOf (Pattern "[") rest of
-          Just bIdx -> Set.member (String.trim (String.take bIdx rest)) int32HoistedVars
-          Nothing -> false
-      Nothing -> false
-
-  evalAllWrites m ws =
-    if Array.null ws then Nothing
-    else foldl
-      (\acc e -> do
-        d0 <- acc
-        d1 <- evalExpr m e
-        pure (Set.union d0 d1))
-      (Just Set.empty)
-      ws
-
-  evalExpr m = case _ of
-    GoInt n | n >= bottom && n <= top -> Just Set.empty
-    GoCall (GoVar "int64") [ GoInt n ] | n >= bottom && n <= top -> Just Set.empty
-    GoCall (GoVar "int64") [ GoCall (GoVar "int32") [ _ ] ] -> Just Set.empty
-    GoCall (GoVar "int64") [ GoIndex (GoVar hV) _ ] | Set.member hV int32HoistedVars -> Just Set.empty
-    GoRaw { text }
-      | isInt32HoistedReadRaw text || isInt32MaybeStructRaw text -> Just Set.empty
-      | otherwise -> case Int.fromString (String.trim text) of
-          Just n | n >= bottom && n <= top -> Just Set.empty
-          _ -> Nothing
-    GoVar v -> Map.lookup v m
-    GoSelector (GoVar v) "V0" -> case Map.lookup v m of
-      Just deps | Set.isEmpty deps -> Just Set.empty
-      _ -> Nothing
-    GoStructAccess (GoVar v) "V0" -> case Map.lookup v m of
-      Just deps | Set.isEmpty deps -> Just Set.empty
-      _ -> Nothing
-    GoCall (GoVar fn) [ a, b ] | fn == "min" || fn == "max" -> do
-      da <- evalExpr m a
-      db <- evalExpr m b
-      pure (Set.union da db)
-    GoCall (GoTypeApply (GoSelector (GoVar "gopurs_runtime") "Fail") _) _ ->
-      Just Set.empty
-    expr@(GoCall _ _) | matchGuardedMul expr /= Nothing ->
-      Just Set.empty
-    GoCall (GoSelector (GoVar "gopurs_runtime") fn) args
-      | Array.elem fn
-          [ "IntAdd", "IntSub", "IntMul", "IntMulExact32", "IntMulSlow", "IntNegate"
-          , "IntBitAnd", "IntBitOr", "IntBitXor", "IntBitNot"
-          , "IntShl", "IntShr", "IntZshr"
-          ] -> Just Set.empty
-      | fn == "IntModPos64" || fn == "IntMod" -> case args of
-          [ _, d ] | Just n <- intLitOf d, n > 0 && n <= top -> Just Set.empty
-          _ -> Nothing
-      | fn == "IntDivPos64" -> case args of
-          [ a, d ] | Just n <- intLitOf d, n > 0 && n <= top -> evalExpr m a
-          _ -> Nothing
-      | fn == "IntDiv" -> case args of
-          [ a, d ] | Just n <- intLitOf d, n /= 0 && n /= (-1) && n >= bottom && n <= top -> evalExpr m a
-          _ -> Nothing
-      | otherwise -> Nothing
-    GoBinOp ">>" a b | Just n <- intLitOf b, n >= 0 && n <= 31 ->
-      evalExpr m a
-    GoBinOp "&" a b -> case a, b of
-      GoInt n, _ | n >= 0 && n <= top -> Just Set.empty
-      _, GoInt n | n >= 0 && n <= top -> Just Set.empty
-      GoCall (GoVar "int64") [ GoInt n ], _ | n >= 0 && n <= top -> Just Set.empty
-      _, GoCall (GoVar "int64") [ GoInt n ] | n >= 0 && n <= top -> Just Set.empty
-      _, _ -> Nothing
-    _ -> Nothing
-
-  collectWrites = foldl go Map.empty
-    where
-    addW k e acc = Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) e)) k acc
-    go acc = case _ of
-      GoAssign k e | isSimpleIdent k -> addW k e acc
-      GoMutate k e | k /= "_" && isSimpleIdent k -> addW k e acc
-      GoBlock ss -> foldl go acc ss
-      GoIfElse (GoRaw { text }) yes no ->
-        case matchHoistedBoundsTop text of
-          Just (Tuple _ hV) | Set.member hV int32HoistedVars ->
-            case unwrapInt64Else no of
-              [ GoAssign slowV slowCall
-              , GoIfElse (GoSelector (GoVar slowV1) "V1") [ GoMutate _ (GoSelector (GoVar slowV2) "V0") ] defStmts
-              ] | slowV == slowV1 && slowV == slowV2 && slowPeekMaybeArrVar slowCall /= Nothing ->
-                foldl go (foldl go acc yes) defStmts
-              [ GoMutate _ slowCall ] | slowPeekMaybeArrVar slowCall /= Nothing ->
-                foldl go acc yes
-              _ -> foldl go (foldl go acc yes) no
-          _ -> foldl go (foldl go acc yes) no
-      GoIfElse _ y n -> foldl go (foldl go acc y) n
-      GoFor _ ss -> foldl go acc ss
-      GoForRange _ ss -> foldl go acc ss
-      _ -> acc
-
-  collectReferencedVars = foldl go Set.empty
-    where
-    go acc = case _ of
-      GoVar v -> Set.insert v acc
-      GoFuncBlock _ _ _ -> acc
-      GoFuncLit _ _ _ _ -> acc
-      other -> foldGoExprChildren go acc other
-
--- Return true if any variable whose root is in `roots` is passed as an argument
--- to a non-runtime function call inside `stmts`. Promoting such an STArray from
--- int32 to int64 in an outer loop would break inner callees that expect STArrayInt32s.
-int32ArraysPassedToCalls :: (String -> String) -> Set String -> Array GoExpr -> Boolean
-int32ArraysPassedToCalls resolveRoot roots = Array.any check
-  where
-  argMentionsRoot = case _ of
-    GoVar v -> Set.member (resolveRoot v) roots
-    _ -> false
-
-  isRuntimeCall = case _ of
-    GoSelector (GoVar "gopurs_runtime") _ -> true
-    GoTypeApply (GoSelector (GoVar "gopurs_runtime") _) _ -> true
-    GoVar _ -> true
-    _ -> false
-
-  check = case _ of
-    GoCall callee args ->
-      (not (isRuntimeCall callee) && Array.any argMentionsRoot args)
-        || check callee
-        || Array.any check args
-    other -> anyGoExprChild check other
-
--- Rewrite hoisted int32 slice reads/writes to promoted []int64 slices inside a committed fast loop.
-rewriteInt32ToInt64Slice :: Map String String -> GoExpr -> GoExpr
-rewriteInt32ToInt64Slice renameMap = rw
-  where
-  entries :: Array (Tuple String String)
-  entries = Map.toUnfoldable renameMap
-
-  rewriteRaw text =
-    foldl
-      (\acc (Tuple h h64) -> replaceWord h h64 (unwrapInt64SliceRead h acc))
-      text
-      entries
-
-  isWordChar ch =
-    (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
-
-  replaceWord word repl = scanWord
-    where
-    wLen = String.length word
-    scanWord rest = case String.indexOf (Pattern word) rest of
-      Nothing -> rest
-      Just idx ->
-        let
-          before = String.take idx rest
-          after = String.drop (idx + wLen) rest
-          prevOk = idx == 0 || not (isWordChar (String.drop (idx - 1) before))
-          nextOk = String.length after == 0 || not (isWordChar (String.take 1 after))
-        in
-          if prevOk && nextOk then before <> repl <> scanWord after
-          else before <> word <> scanWord after
-
-  unwrapInt64SliceRead h text =
-    let pat = "int64(" <> h <> "["
-    in case String.indexOf (Pattern pat) text of
-      Nothing -> text
-      Just idx ->
-        let
-          before = String.take idx text
-          after = String.drop (idx + 6) text
-        in case String.indexOf (Pattern "])") after of
-          Nothing -> text
-          Just closeIdx ->
-            before <> String.take (closeIdx + 1) after <> unwrapInt64SliceRead h (String.drop (closeIdx + 2) after)
-
-  rewriteLhs lhs =
-    foldl (\acc (Tuple h h64) -> replaceWord h h64 acc) lhs entries
-
-  lhsTargetsPromoted lhs =
-    Array.any (\(Tuple h _) -> String.stripPrefix (Pattern (h <> "[")) lhs /= Nothing) entries
-
-  rw = case _ of
-    GoMutate lhs (GoCall (GoVar "int32") [ val ]) | lhsTargetsPromoted lhs ->
-      GoMutate (rewriteLhs lhs) (rw val)
-    GoMutate lhs rhs -> GoMutate (rewriteLhs lhs) (rw rhs)
-    GoCall (GoVar "int64") [ GoIndex (GoVar h) i ] | Just h64 <- Map.lookup h renameMap ->
-      GoIndex (GoVar h64) (rw i)
-    GoVar h | Just h64 <- Map.lookup h renameMap -> GoVar h64
-    GoRaw r -> GoRaw (r { text = rewriteRaw r.text })
-    GoForRange hdr ss -> GoForRange (rewriteRaw hdr) (map rw ss)
-    other -> mapGoExprChildren rw other
+  goExpr = case _ of
+    GoCall (GoFuncBlock [] ss rt) [] ->
+      let r = rwRangeMulArray env ss
+      in { expr: GoCall (GoFuncBlock [] r.stmts rt) [], acc: r.acc }
+    GoCall (GoFuncLit [] ss ret rt) [] ->
+      let rs = rwRangeMulArray env ss
+          rr = goExpr ret
+      in { expr: GoCall (GoFuncLit [] rs.stmts rr.expr rt) [], acc: mergeRangeMulAcc rs.acc rr.acc }
+    GoCall fn args ->
+      let
+        ra = rwRangeMulArray env args
+        rebuilt = GoCall fn ra.stmts
+      in case matchGuardedMul rebuilt of
+        Just g | g.shift >= 32 ->
+          let checked = if g.checkedSide == "guardedLeft" then g.lhs else g.rhs
+          in case exprInt32Deps env.canInt32 env.int32Slices env.int64Subs env.invAliasMap env.maybeSubMap env.v32 checked of
+            Just deps ->
+              { expr: wrap32Mul g.lhs g.rhs
+              , acc: mergeRangeMulAcc ra.acc { used32Subs: deps, used21Subs: Set.empty, used21Invs: Set.empty, count: 1 }
+              }
+            Nothing ->
+              let rf = goExpr fn
+              in { expr: GoCall rf.expr ra.stmts, acc: mergeRangeMulAcc rf.acc ra.acc }
+        _ -> case rebuilt of
+          GoCall (GoSelector (GoVar "gopurs_runtime") "IntMul") [ a', b' ] | env.canInt21 ->
+            case exprInt21Deps env.canInt21 env.int64Subs env.invAliasMap env.maybeSubMap env.v21 a', asInt32 b' of
+              Just dA, Just dB ->
+                { expr: wrap32Mul a' b'
+                , acc: mergeRangeMulAcc ra.acc
+                    { used32Subs: dB.subs32
+                    , used21Subs: Set.union dA.subs dB.subs21
+                    , used21Invs: Set.union dA.invs dB.invs21
+                    , count: 1
+                    }
+                }
+              _, _ -> case asInt32 a', exprInt21Deps env.canInt21 env.int64Subs env.invAliasMap env.maybeSubMap env.v21 b' of
+                Just dA, Just dB ->
+                  { expr: wrap32Mul a' b'
+                  , acc: mergeRangeMulAcc ra.acc
+                      { used32Subs: dA.subs32
+                      , used21Subs: Set.union dB.subs dA.subs21
+                      , used21Invs: Set.union dB.invs dA.invs21
+                      , count: 1
+                      }
+                  }
+                _, _ -> { expr: rebuilt, acc: ra.acc }
+          _ ->
+            let rf = goExpr fn
+            in { expr: GoCall rf.expr ra.stmts, acc: mergeRangeMulAcc rf.acc ra.acc }
+    GoBlock ss ->
+      let r = rwRangeMulArray env ss
+      in { expr: GoBlock r.stmts, acc: r.acc }
+    GoIfElse c y n ->
+      let rc = goExpr c
+          ry = rwRangeMulArray env y
+          rn = rwRangeMulArray env n
+      in { expr: GoIfElse rc.expr ry.stmts rn.stmts, acc: mergeRangeMulAcc rc.acc (mergeRangeMulAcc ry.acc rn.acc) }
+    GoAssign k e ->
+      let r = goExpr e
+      in { expr: GoAssign k r.expr, acc: r.acc }
+    GoMutate k e ->
+      let r = goExpr e
+      in { expr: GoMutate k r.expr, acc: r.acc }
+    GoReturn e ->
+      let r = goExpr e
+      in { expr: GoReturn r.expr, acc: r.acc }
+    GoBinOp op l r ->
+      let rl = goExpr l
+          rr = goExpr r
+      in { expr: GoBinOp op rl.expr rr.expr, acc: mergeRangeMulAcc rl.acc rr.acc }
+    GoPrefixOp op e ->
+      let r = goExpr e
+      in { expr: GoPrefixOp op r.expr, acc: r.acc }
+    GoIndex e i ->
+      let re = goExpr e
+          ri = goExpr i
+      in { expr: GoIndex re.expr ri.expr, acc: mergeRangeMulAcc re.acc ri.acc }
+    GoSelector e f ->
+      let r = goExpr e
+      in { expr: GoSelector r.expr f, acc: r.acc }
+    GoStructAccess e f ->
+      let r = goExpr e
+      in { expr: GoStructAccess r.expr f, acc: r.acc }
+    GoStructValue n tys args ->
+      let r = rwRangeMulArray env args
+      in { expr: GoStructValue n tys r.stmts, acc: r.acc }
+    GoRecordDict ty ps ->
+      let
+        step st (Tuple k v) =
+          let rv = goExpr v
+          in { ps: Array.snoc st.ps (Tuple k rv.expr), acc: mergeRangeMulAcc st.acc rv.acc }
+        r = foldl step { ps: [], acc: emptyRangeMulAcc } ps
+      in { expr: GoRecordDict ty r.ps, acc: r.acc }
+    GoRecordUpdateNative ty o ps ->
+      let
+        ro = goExpr o
+        step st (Tuple k v) =
+          let rv = goExpr v
+          in { ps: Array.snoc st.ps (Tuple k rv.expr), acc: mergeRangeMulAcc st.acc rv.acc }
+        r = foldl step { ps: [], acc: ro.acc } ps
+      in { expr: GoRecordUpdateNative ty ro.expr r.ps, acc: r.acc }
+    -- Do not descend into nested loops or closures
+    other -> { expr: other, acc: emptyRangeMulAcc }

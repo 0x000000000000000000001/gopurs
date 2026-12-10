@@ -441,9 +441,9 @@ reuseIdentityCtor condExpr bodyExpr = case unwrapTcoExpr condExpr of
           _ -> TcoExpr an (map go syntax)
 
 -- Detect contiguous runs of 3+ pure ADT tag checks on the same scrutinee (with
--- distinct tag hashes) — including direct `v`, nested temp-bound `__t_tag_k`
+-- distinct tag hashes), including direct `v`, nested temp-bound `__t_tag_k`
 -- expressions (e.g. `Impure (GetState | PutState | EmitVal)`), and guarded-and
--- matches (e.g. `Just (Halt | Push | Add | ...)` inside a `Maybe` branch) — so
+-- matches (e.g. `Just (Halt | Push | Add | ...)` inside a `Maybe` branch), so
 -- Go emits a jump table / binary search `switch` instead of a linear `if` chain.
 data SwitchKey
   = DirectSwitch String

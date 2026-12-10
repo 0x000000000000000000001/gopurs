@@ -33,11 +33,6 @@ data OverlayMode
 
 data PushBase = PushOnTail | PushOnWhole
 
-type PushPlan =
-  { base :: PushBase
-  , emits :: GoExpr -> String -> Array GoExpr
-  }
-
 applyLifoOverlay
   :: CodegenMetadata
   -> Map String NilInitInfo
@@ -398,321 +393,344 @@ analyzePushIife consCtor v lp resVar stmts = do
   if res.pushes < 1 then Nothing
   else Just { base, pushes: res.pushes, pushedElems: res.pushedElems, otherExprs: res.otherExprs }
 
-rewriteLifoWorklist :: IterVar -> Boolean -> LifoPlan -> Array GoExpr -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
-rewriteLifoWorklist iv baseIsNil plan stmts =
+type LifoNames =
+  { ovBuf :: String
+  , ovVar :: String
+  , baseVar :: String
+  , nonEmptyVar :: String
+  , fromOvVar :: String
+  , topVar :: String
+  , tagVar :: String
+  , v0Var :: String
+  , iterDeclText :: String
+  , iterUseText :: String
+  , loopUseText :: String
+  , nonEmptyRaw :: String
+  , emptyRaw :: String
+  , headDeclSuffix :: String
+  }
+
+type LifoRewriteCtx =
+  { iv :: IterVar
+  , plan :: LifoPlan
+  , lazyPeek :: Boolean
+  , names :: LifoNames
+  , peekStmts :: Array GoExpr
+  , popStmts :: Array GoExpr
+  , topExpr :: GoExpr
+  }
+
+tag1ElemType :: String -> String
+tag1ElemType v0TyStr = "struct{ tag int64; v0 " <> v0TyStr <> " }"
+
+mkLifoNames :: IterVar -> LifoNames
+mkLifoNames iv =
   let
     v = iv.varName
     lp = iv.loopName
-    ovBuf = "__ov_buf_" <> v
-    ovVar = "__ov_" <> v
-    baseVar = "__base_" <> v
-    nonEmptyVar = "__ov_ne_" <> v
-    fromOvVar = "__ov_from_" <> v
-    topVar = "__ov_top_" <> v
-    tagVar = "__ov_tag_" <> v
-    v0Var = "__ov_v0_" <> v
+  in
+    { ovBuf: "__ov_buf_" <> v
+    , ovVar: "__ov_" <> v
+    , baseVar: "__base_" <> v
+    , nonEmptyVar: "__ov_ne_" <> v
+    , fromOvVar: "__ov_from_" <> v
+    , topVar: "__ov_top_" <> v
+    , tagVar: "__ov_tag_" <> v
+    , v0Var: "__ov_v0_" <> v
+    , iterDeclText: "var " <> v <> " " <> iv.consPtrTyStr <> " = " <> lp
+    , iterUseText: "_ = " <> v
+    , loopUseText: "_ = " <> lp
+    , nonEmptyRaw: "(" <> v <> " != nil)"
+    , emptyRaw: "(" <> v <> " == nil)"
+    , headDeclSuffix: " gopurs_runtime.Value = (" <> v <> ").V0"
+    }
 
-    iterDeclText = "var " <> v <> " " <> iv.consPtrTyStr <> " = " <> lp
-    iterUseText = "_ = " <> v
-    loopUseText = "_ = " <> lp
-    nonEmptyRaw = "(" <> v <> " != nil)"
-    emptyRaw = "(" <> v <> " == nil)"
-    headDeclSuffix = " gopurs_runtime.Value = (" <> v <> ").V0"
-
-    tag1ElemType v0TyStr = "struct{ tag int64; v0 " <> v0TyStr <> " }"
-
-    -- Lazy peek skips copying the top element on every loop iteration when
-    -- `__base` is statically nil and every `lp` update precedes no read of `v`.
-    safeLazyBlock :: Array GoExpr -> Boolean
-    safeLazyBlock xs = goBlock false xs
-      where
-      isCaseBoundary = case _ of
-        GoRaw { text } ->
-          let t = String.trim text
-          in String.indexOf (Pattern "case ") t == Just 0
-            || String.indexOf (Pattern "default:") t == Just 0
-            || t == "} }"
-            || t == "}"
-        _ -> false
-
-      goBlock mutated rest = case Array.uncons rest of
-        Nothing -> true
-        Just { head: s, tail } ->
-          if isCaseBoundary s then
-            goBlock false tail
-          else if mutated && exprMentions v s then false
-          else case s of
-            GoContinue _ -> goBlock false tail
-            GoReturn _ -> goBlock false tail
-            GoMutate target rhs | target == lp ->
-              let
-                rhsOk = case rhs of
-                  GoVar x | x == v -> true
-                  GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == iv.consCtorName -> true
-                  other -> case peelConsChain iv.consCtorName v other of
-                    Just chain -> not (Array.any (exprMentions v) chain.elems)
-                    Nothing -> false
-              in rhsOk && goBlock true tail
-            GoBlock inner ->
-              safeLazyBlock inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
-            GoIfElse c y n ->
-              (not mutated || not (exprMentions v c))
-                && safeLazyBlock y && safeLazyBlock n
-                && goBlock (mutated || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
-            GoForRange _ inner ->
-              safeLazyBlock inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
-            _ -> goBlock mutated tail
-
-      -- True if executing `arr` can fall through having mutated `lp`.
-      stmtsMutateLpOpen arr = goOpen false arr
-        where
-        goOpen m rs = case Array.uncons rs of
-          Nothing -> m
-          Just { head: s, tail } ->
-            if isCaseBoundary s then goOpen false tail
-            else case s of
-              GoContinue _ -> goOpen false tail
-              GoReturn _ -> goOpen false tail
-              GoMutate target _ | target == lp -> goOpen true tail
-              GoBlock inner -> goOpen (m || stmtsMutateLpOpen inner) tail
-              GoIfElse _ y n -> goOpen (m || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
-              GoForRange _ inner -> goOpen (m || stmtsMutateLpOpen inner) tail
-              _ -> goOpen m tail
-
+rewriteLifoWorklist :: IterVar -> Boolean -> LifoPlan -> Array GoExpr -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
+rewriteLifoWorklist iv baseIsNil plan stmts =
+  let
+    names = mkLifoNames iv
     lazyPeek = baseIsNil && not plan.alwaysPops && Set.isEmpty plan.tagVars && case plan.mode of
-      ModePlain -> safeLazyBlock stmts
+      ModePlain -> isSafeLazyBlock iv stmts
       _ -> false
-
     bufCap = if baseIsNil then "64" else "16"
-
-    preDecls = case plan.mode of
-      ModePlain ->
-        [ rawGo ("var " <> ovBuf <> " [" <> bufCap <> "]" <> iv.elemTyStr)
-        , rawGo (ovVar <> " := " <> ovBuf <> "[:0]")
-        ] <> if baseIsNil then [] else [ rawGo (baseVar <> " := " <> lp) ]
-      ModeTag1 v0TyStr _ ->
-        [ rawGo ("var " <> ovBuf <> " [" <> bufCap <> "]" <> tag1ElemType v0TyStr)
-        , rawGo (ovVar <> " := " <> ovBuf <> "[:0]")
-        ] <> if baseIsNil then [] else [ rawGo (baseVar <> " := " <> lp) ]
-
-    peekStmts =
-      if lazyPeek then []
-      else case plan.mode of
-        ModePlain ->
-          if baseIsNil then
-            if plan.alwaysPops then
-              [ rawGo ("var " <> topVar <> " " <> iv.elemTyStr)
-              , rawGo (nonEmptyVar <> " := false")
-              , rawGo ("if __ov_n := len(" <> ovVar <> "); __ov_n > 0 { " <> topVar <> " = " <> ovVar <> "[__ov_n-1]; " <> ovVar <> " = " <> ovVar <> "[:__ov_n-1]; " <> nonEmptyVar <> " = true }")
-              , rawGo ("_ = " <> topVar)
-              , rawGo ("_ = " <> nonEmptyVar)
-              ]
-            else
-              [ rawGo ("var " <> topVar <> " " <> iv.elemTyStr)
-              , rawGo (nonEmptyVar <> " := false")
-              , rawGo ("if __ov_n := len(" <> ovVar <> "); __ov_n > 0 { " <> topVar <> " = " <> ovVar <> "[__ov_n-1]; " <> nonEmptyVar <> " = true }")
-              , rawGo ("_ = " <> topVar)
-              , rawGo ("_ = " <> nonEmptyVar)
-              ]
-          else if plan.alwaysPops then
-            [ rawGo ("var " <> topVar <> " " <> iv.elemTyStr)
-            , rawGo (nonEmptyVar <> " := false")
-            , rawGo ("if __ov_n := len(" <> ovVar <> "); __ov_n > 0 { " <> topVar <> " = " <> ovVar <> "[__ov_n-1]; " <> ovVar <> " = " <> ovVar <> "[:__ov_n-1]; " <> nonEmptyVar <> " = true } else if " <> baseVar <> " != nil { " <> topVar <> " = " <> baseVar <> ".V0; " <> baseVar <> " = " <> baseVar <> ".V1; " <> nonEmptyVar <> " = true }")
-            , rawGo ("_ = " <> topVar)
-            , rawGo ("_ = " <> nonEmptyVar)
-            ]
-          else
-            [ rawGo ("var " <> topVar <> " " <> iv.elemTyStr)
-            , rawGo (nonEmptyVar <> " := false")
-            , rawGo (fromOvVar <> " := false")
-            , rawGo ("if __ov_n := len(" <> ovVar <> "); __ov_n > 0 { " <> topVar <> " = " <> ovVar <> "[__ov_n-1]; " <> nonEmptyVar <> " = true; " <> fromOvVar <> " = true } else if " <> baseVar <> " != nil { " <> topVar <> " = " <> baseVar <> ".V0; " <> nonEmptyVar <> " = true }")
-            , rawGo ("_ = " <> topVar)
-            , rawGo ("_ = " <> nonEmptyVar)
-            , rawGo ("_ = " <> fromOvVar)
-            ]
-        ModeTag1 v0TyStr ctorMap ->
-          let
-            caseArms = String.joinWith "\n" $ map
-              (\c -> "case " <> c.tagStr <> ":\n" <> tagVar <> " = " <> c.tagStr <> "\n" <> v0Var <> " = (*" <> c.structType <> ")(__ov_raw.UnsafePtr).V0")
-              (Array.fromFoldable (Map.values ctorMap))
-            ovPopLine =
-              if plan.alwaysPops then ovVar <> " = " <> ovVar <> "[:__ov_n-1]\n"
-              else if baseIsNil then ""
-              else fromOvVar <> " = true\n"
-            basePopLine = if plan.alwaysPops then baseVar <> " = " <> baseVar <> ".V1\n" else ""
-            needFrom = not plan.alwaysPops && not baseIsNil
-            fromDecl = if needFrom then [ rawGo (fromOvVar <> " := false") ] else []
-            fromUse = if needFrom then [ rawGo ("_ = " <> fromOvVar) ] else []
-            baseElse =
-              if baseIsNil then "}"
-              else
-                "} else if " <> baseVar <> " != nil {\n"
-                <> "__ov_raw := " <> baseVar <> ".V0\n"
-                <> basePopLine
-                <> "if __ov_raw.Type == 9 {\n"
-                <> "switch __ov_raw.IntVal {\n"
-                <> caseArms <> "\n"
-                <> "default:\n" <> tagVar <> " = __ov_raw.IntVal\n"
-                <> "}\n"
-                <> "} else {\n" <> tagVar <> " = -1\n}\n"
-                <> nonEmptyVar <> " = true\n"
-                <> "}"
-          in
-            [ rawGo ("var " <> tagVar <> " int64")
-            , rawGo ("var " <> v0Var <> " " <> v0TyStr)
-            , rawGo (nonEmptyVar <> " := false")
-            ]
-            <> fromDecl
-            <> [ rawGo ("if __ov_n := len(" <> ovVar <> "); __ov_n > 0 {\n"
-                <> "__ov_top := " <> ovVar <> "[__ov_n-1]\n"
-                <> ovPopLine
-                <> tagVar <> " = __ov_top.tag\n"
-                <> v0Var <> " = __ov_top.v0\n"
-                <> nonEmptyVar <> " = true\n"
-                <> baseElse)
-            , rawGo ("_ = " <> tagVar)
-            , rawGo ("_ = " <> v0Var)
-            , rawGo ("_ = " <> nonEmptyVar)
-            ]
-            <> fromUse
-
+    elemTy = case plan.mode of
+      ModePlain -> iv.elemTyStr
+      ModeTag1 v0TyStr _ -> tag1ElemType v0TyStr
+    preDecls =
+      [ rawGo ("var " <> names.ovBuf <> " [" <> bufCap <> "]" <> elemTy)
+      , rawGo (names.ovVar <> " := " <> names.ovBuf <> "[:0]")
+      ] <> if baseIsNil then [] else [ rawGo (names.baseVar <> " := " <> iv.loopName) ]
+    peekStmts = buildLifoPeekStmts iv baseIsNil plan lazyPeek names
     popStmts =
       if plan.alwaysPops then []
-      else if baseIsNil then [ rawGo (ovVar <> " = " <> ovVar <> "[:len(" <> ovVar <> ")-1]") ]
-      else [ rawGo ("if " <> fromOvVar <> " { " <> ovVar <> " = " <> ovVar <> "[:len(" <> ovVar <> ")-1] } else { " <> baseVar <> " = " <> baseVar <> ".V1 }") ]
-
-    emitPush :: GoExpr -> GoExpr
-    emitPush elemExpr = case plan.mode of
-      ModePlain ->
-        GoMutate ovVar (GoCall (GoVar "append") [ GoVar ovVar, rewriteExpr elemExpr ])
-      ModeTag1 v0TyStr _ -> case elemExpr of
-        GoBoxStructPointer tagStr (GoConstructor _ _ _ [ payload ]) ->
-          GoMutate ovVar (GoCall (GoVar "append")
-            [ GoVar ovVar
-            , rawGo (tag1ElemType v0TyStr <> "{" <> tagStr <> ", " <> printGoExpr (rewriteExpr payload) <> "}")
-            ])
-        _ ->
-          GoMutate ovVar (GoCall (GoVar "append")
-            [ GoVar ovVar
-            , rawGo (tag1ElemType v0TyStr <> "{tag: -1}")
-            ])
-
-    rewritePushUpdate :: GoExpr -> Array GoExpr
-    rewritePushUpdate = case _ of
-      GoVar x | x == v -> []
-      GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == iv.consCtorName ->
-        popStmts
-      rhs -> case peelConsChain iv.consCtorName v rhs of
-        Just chain ->
-          (case chain.base of
-            PushOnTail -> popStmts
-            PushOnWhole -> [])
-            <> map emitPush chain.elems
-        Nothing -> case rhs of
-          GoCall (GoFuncLit [] iifeStmts (GoVar resVar) _) [] ->
-            [ GoBlock (rewritePushIifeStmts resVar iifeStmts) ]
-          other ->
-            [ GoMutate lp (rewriteExpr other) ]
-
-    rewritePushIifeStmts :: String -> Array GoExpr -> Array GoExpr
-    rewritePushIifeStmts resVar xs = Array.concatMap goS xs
-      where
-      goS = case _ of
-        GoAssign k e | k == resVar ->
-          case peelConsChain iv.consCtorName v e of
-            Just chain ->
-              (case chain.base of
-                PushOnTail -> popStmts
-                PushOnWhole -> [])
-                <> map emitPush chain.elems
-            Nothing -> []
-        GoAssign k e -> [ GoAssign k (rewriteExpr e) ]
-        GoMutate "_" (GoVar x) | x == resVar -> []
-        GoMutate "_" e -> [ GoMutate "_" (rewriteExpr e) ]
-        GoIfElse cond y n -> [ GoIfElse (rewriteExpr cond) (rewritePushIifeStmts resVar y) (rewritePushIifeStmts resVar n) ]
-        GoForRange header inner -> [ GoForRange header (rewriteLoopInner resVar Nothing inner) ]
-        other -> [ rewriteExpr other ]
-
-    rewriteLoopInner :: String -> Maybe String -> Array GoExpr -> Array GoExpr
-    rewriteLoopInner resVar mbSnap xs =
-      (foldl step { snap: mbSnap, out: [] } xs).out
-      where
-      step st = case _ of
-        GoAssign snap (GoVar src) | src == resVar && st.snap == Nothing ->
-          st { snap = Just snap }
-        GoMutate "_" (GoVar x) | Just x == st.snap || x == resVar ->
-          st
-        GoAssign k e ->
-          st { out = Array.snoc st.out (GoAssign k (rewriteExpr e)) }
-        GoMutate target (GoConstructor _ sym _ [ elemExpr, _ ])
-          | target == resVar && sym.name == iv.consCtorName ->
-              st { out = Array.snoc st.out (emitPush elemExpr) }
-        other ->
-          st { out = Array.snoc st.out (rewriteExpr other) }
-
-    rewriteStmts :: Array GoExpr -> Array GoExpr
-    rewriteStmts xs = Array.concatMap rewriteStmt xs
-
-    rewriteStmt :: GoExpr -> Array GoExpr
-    rewriteStmt = case _ of
-      GoRaw { text } ->
-        if text == iterDeclText then peekStmts
-        else if text == iterUseText || text == loopUseText then []
-        else if isJust (parseTagDecl v headDeclSuffix text) || isTagVarUse plan.tagVars text then
-          case plan.mode of
-            ModeTag1 _ _ -> []
-            ModePlain -> [ rawGo (String.replaceAll (Pattern ("(" <> v <> ").V0")) (Replacement topVar) text) ]
-        else [ rewriteRaw text ]
-      GoMutate target rhs | target == lp ->
-        rewritePushUpdate rhs
-      GoMutate target rhs ->
-        [ GoMutate target (rewriteExpr rhs) ]
-      GoAssign target rhs ->
-        [ GoAssign target (rewriteExpr rhs) ]
-      GoReturn rhs ->
-        [ GoReturn (rewriteExpr rhs) ]
-      GoBlock inner ->
-        [ GoBlock (rewriteStmts inner) ]
-      GoIfElse cond yes no ->
-        [ GoIfElse (rewriteExpr cond) (rewriteStmts yes) (rewriteStmts no) ]
-      GoForRange header inner ->
-        [ GoForRange header (rewriteStmts inner) ]
-      other ->
-        [ rewriteExpr other ]
-
-    rewriteRaw :: String -> GoExpr
-    rewriteRaw text =
-      if text == nonEmptyRaw then
-        if lazyPeek then rawGo ("(len(" <> ovVar <> ") > 0)") else GoVar nonEmptyVar
-      else if text == emptyRaw then
-        if lazyPeek then rawGo ("(len(" <> ovVar <> ") == 0)") else rawGo ("(!" <> nonEmptyVar <> ")")
-      else case plan.mode, parseTagVarTest plan.tagVars text of
-        ModeTag1 _ _, Just { tagHash } -> rawGo ("(" <> tagVar <> " == " <> tagHash <> ")")
-        _, _ -> rawGo text
-
-    topExpr :: GoExpr
-    topExpr = if lazyPeek then rawGo (ovVar <> "[len(" <> ovVar <> ")-1]") else GoVar topVar
-
-    rewriteExpr :: GoExpr -> GoExpr
-    rewriteExpr = case _ of
-      GoRaw { text } -> rewriteRaw text
-      GoConstructorAccess (GoConstructorAccess (GoVar x) consSym _ 0 true) ctorSym ctorTys 0 false
-        | x == v && consSym.name == iv.consCtorName ->
-            case plan.mode of
-              ModeTag1 _ _ -> GoVar v0Var
-              ModePlain -> GoConstructorAccess topExpr ctorSym ctorTys 0 false
-      GoConstructorAccess (GoVar x) consSym _ 0 true
-        | x == v && consSym.name == iv.consCtorName ->
-            topExpr
-      GoBlock inner -> GoBlock (rewriteStmts inner)
-      GoIfElse c y n -> GoIfElse (rewriteExpr c) (rewriteStmts y) (rewriteStmts n)
-      GoForRange h inner -> GoForRange h (rewriteStmts inner)
-      GoFuncBlock ps body rt -> GoFuncBlock ps (rewriteStmts body) rt
-      GoFuncLit ps body ret rt -> GoFuncLit ps (rewriteStmts body) (rewriteExpr ret) rt
-      e@(GoFor _ _) -> e
-      other -> mapGoExprChildren rewriteExpr other
+      else if baseIsNil then [ rawGo (names.ovVar <> " = " <> names.ovVar <> "[:len(" <> names.ovVar <> ")-1]") ]
+      else [ rawGo ("if " <> names.fromOvVar <> " { " <> names.ovVar <> " = " <> names.ovVar <> "[:len(" <> names.ovVar <> ")-1] } else { " <> names.baseVar <> " = " <> names.baseVar <> ".V1 }") ]
+    topExpr = if lazyPeek then rawGo (names.ovVar <> "[len(" <> names.ovVar <> ")-1]") else GoVar names.topVar
+    ctx = { iv, plan, lazyPeek, names, peekStmts, popStmts, topExpr }
   in
-    { preDecls, stmts: rewriteStmts stmts }
+    { preDecls, stmts: rewriteLifoStmts ctx stmts }
+
+-- | Lazy peek skips copying the top element on every loop iteration when
+-- | `__base` is statically nil and every `lp` update precedes no read of `v`.
+isSafeLazyBlock :: IterVar -> Array GoExpr -> Boolean
+isSafeLazyBlock iv = goBlock false
+  where
+  v = iv.varName
+  lp = iv.loopName
+
+  isCaseBoundary = case _ of
+    GoRaw { text } ->
+      let t = String.trim text
+      in String.indexOf (Pattern "case ") t == Just 0
+        || String.indexOf (Pattern "default:") t == Just 0
+        || t == "} }"
+        || t == "}"
+    _ -> false
+
+  goBlock mutated rest = case Array.uncons rest of
+    Nothing -> true
+    Just { head: s, tail } ->
+      if isCaseBoundary s then
+        goBlock false tail
+      else if mutated && exprMentions v s then false
+      else case s of
+        GoContinue _ -> goBlock false tail
+        GoReturn _ -> goBlock false tail
+        GoMutate target rhs | target == lp ->
+          let
+            rhsOk = case rhs of
+              GoVar x | x == v -> true
+              GoConstructorAccess (GoVar x) sym _ 1 true | x == v && sym.name == iv.consCtorName -> true
+              other -> case peelConsChain iv.consCtorName v other of
+                Just chain -> not (Array.any (exprMentions v) chain.elems)
+                Nothing -> false
+          in rhsOk && goBlock true tail
+        GoBlock inner ->
+          isSafeLazyBlock iv inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
+        GoIfElse c y n ->
+          (not mutated || not (exprMentions v c))
+            && isSafeLazyBlock iv y && isSafeLazyBlock iv n
+            && goBlock (mutated || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
+        GoForRange _ inner ->
+          isSafeLazyBlock iv inner && goBlock (mutated || stmtsMutateLpOpen inner) tail
+        _ -> goBlock mutated tail
+
+  -- True if executing `arr` can fall through having mutated `lp`.
+  stmtsMutateLpOpen arr = goOpen false arr
+    where
+    goOpen m rs = case Array.uncons rs of
+      Nothing -> m
+      Just { head: s, tail } ->
+        if isCaseBoundary s then goOpen false tail
+        else case s of
+          GoContinue _ -> goOpen false tail
+          GoReturn _ -> goOpen false tail
+          GoMutate target _ | target == lp -> goOpen true tail
+          GoBlock inner -> goOpen (m || stmtsMutateLpOpen inner) tail
+          GoIfElse _ y n -> goOpen (m || stmtsMutateLpOpen y || stmtsMutateLpOpen n) tail
+          GoForRange _ inner -> goOpen (m || stmtsMutateLpOpen inner) tail
+          _ -> goOpen m tail
+
+buildLifoPeekStmts :: IterVar -> Boolean -> LifoPlan -> Boolean -> LifoNames -> Array GoExpr
+buildLifoPeekStmts iv baseIsNil plan lazyPeek names =
+  if lazyPeek then []
+  else case plan.mode of
+    ModePlain ->
+      let
+        needFrom = not baseIsNil && not plan.alwaysPops
+        bodyStmt =
+          if baseIsNil then
+            if plan.alwaysPops then
+              "if __ov_n := len(" <> names.ovVar <> "); __ov_n > 0 { " <> names.topVar <> " = " <> names.ovVar <> "[__ov_n-1]; " <> names.ovVar <> " = " <> names.ovVar <> "[:__ov_n-1]; " <> names.nonEmptyVar <> " = true }"
+            else
+              "if __ov_n := len(" <> names.ovVar <> "); __ov_n > 0 { " <> names.topVar <> " = " <> names.ovVar <> "[__ov_n-1]; " <> names.nonEmptyVar <> " = true }"
+          else if plan.alwaysPops then
+            "if __ov_n := len(" <> names.ovVar <> "); __ov_n > 0 { " <> names.topVar <> " = " <> names.ovVar <> "[__ov_n-1]; " <> names.ovVar <> " = " <> names.ovVar <> "[:__ov_n-1]; " <> names.nonEmptyVar <> " = true } else if " <> names.baseVar <> " != nil { " <> names.topVar <> " = " <> names.baseVar <> ".V0; " <> names.baseVar <> " = " <> names.baseVar <> ".V1; " <> names.nonEmptyVar <> " = true }"
+          else
+            "if __ov_n := len(" <> names.ovVar <> "); __ov_n > 0 { " <> names.topVar <> " = " <> names.ovVar <> "[__ov_n-1]; " <> names.nonEmptyVar <> " = true; " <> names.fromOvVar <> " = true } else if " <> names.baseVar <> " != nil { " <> names.topVar <> " = " <> names.baseVar <> ".V0; " <> names.nonEmptyVar <> " = true }"
+      in
+        [ rawGo ("var " <> names.topVar <> " " <> iv.elemTyStr)
+        , rawGo (names.nonEmptyVar <> " := false")
+        ]
+        <> (if needFrom then [ rawGo (names.fromOvVar <> " := false") ] else [])
+        <> [ rawGo bodyStmt
+           , rawGo ("_ = " <> names.topVar)
+           , rawGo ("_ = " <> names.nonEmptyVar)
+           ]
+        <> (if needFrom then [ rawGo ("_ = " <> names.fromOvVar) ] else [])
+    ModeTag1 v0TyStr ctorMap ->
+      let
+        caseArms = String.joinWith "\n" $ map
+          (\c -> "case " <> c.tagStr <> ":\n" <> names.tagVar <> " = " <> c.tagStr <> "\n" <> names.v0Var <> " = (*" <> c.structType <> ")(__ov_raw.UnsafePtr).V0")
+          (Array.fromFoldable (Map.values ctorMap))
+        ovPopLine =
+          if plan.alwaysPops then names.ovVar <> " = " <> names.ovVar <> "[:__ov_n-1]\n"
+          else if baseIsNil then ""
+          else names.fromOvVar <> " = true\n"
+        basePopLine = if plan.alwaysPops then names.baseVar <> " = " <> names.baseVar <> ".V1\n" else ""
+        needFrom = not plan.alwaysPops && not baseIsNil
+        fromDecl = if needFrom then [ rawGo (names.fromOvVar <> " := false") ] else []
+        fromUse = if needFrom then [ rawGo ("_ = " <> names.fromOvVar) ] else []
+        baseElse =
+          if baseIsNil then "}"
+          else
+            "} else if " <> names.baseVar <> " != nil {\n"
+            <> "__ov_raw := " <> names.baseVar <> ".V0\n"
+            <> basePopLine
+            <> "if __ov_raw.Type == 9 {\n"
+            <> "switch __ov_raw.IntVal {\n"
+            <> caseArms <> "\n"
+            <> "default:\n" <> names.tagVar <> " = __ov_raw.IntVal\n"
+            <> "}\n"
+            <> "} else {\n" <> names.tagVar <> " = -1\n}\n"
+            <> names.nonEmptyVar <> " = true\n"
+            <> "}"
+      in
+        [ rawGo ("var " <> names.tagVar <> " int64")
+        , rawGo ("var " <> names.v0Var <> " " <> v0TyStr)
+        , rawGo (names.nonEmptyVar <> " := false")
+        ]
+        <> fromDecl
+        <> [ rawGo ("if __ov_n := len(" <> names.ovVar <> "); __ov_n > 0 {\n"
+            <> "__ov_top := " <> names.ovVar <> "[__ov_n-1]\n"
+            <> ovPopLine
+            <> names.tagVar <> " = __ov_top.tag\n"
+            <> names.v0Var <> " = __ov_top.v0\n"
+            <> names.nonEmptyVar <> " = true\n"
+            <> baseElse)
+        , rawGo ("_ = " <> names.tagVar)
+        , rawGo ("_ = " <> names.v0Var)
+        , rawGo ("_ = " <> names.nonEmptyVar)
+        ]
+        <> fromUse
+
+emitLifoPush :: LifoRewriteCtx -> GoExpr -> GoExpr
+emitLifoPush ctx elemExpr = case ctx.plan.mode of
+  ModePlain ->
+    GoMutate ctx.names.ovVar (GoCall (GoVar "append") [ GoVar ctx.names.ovVar, rewriteLifoExpr ctx elemExpr ])
+  ModeTag1 v0TyStr _ -> case elemExpr of
+    GoBoxStructPointer tagStr (GoConstructor _ _ _ [ payload ]) ->
+      GoMutate ctx.names.ovVar (GoCall (GoVar "append")
+        [ GoVar ctx.names.ovVar
+        , rawGo (tag1ElemType v0TyStr <> "{" <> tagStr <> ", " <> printGoExpr (rewriteLifoExpr ctx payload) <> "}")
+        ])
+    _ ->
+      GoMutate ctx.names.ovVar (GoCall (GoVar "append")
+        [ GoVar ctx.names.ovVar
+        , rawGo (tag1ElemType v0TyStr <> "{tag: -1}")
+        ])
+
+rewriteLifoPushUpdate :: LifoRewriteCtx -> GoExpr -> Array GoExpr
+rewriteLifoPushUpdate ctx = case _ of
+  GoVar x | x == ctx.iv.varName -> []
+  GoConstructorAccess (GoVar x) sym _ 1 true | x == ctx.iv.varName && sym.name == ctx.iv.consCtorName ->
+    ctx.popStmts
+  rhs -> case peelConsChain ctx.iv.consCtorName ctx.iv.varName rhs of
+    Just chain ->
+      (case chain.base of
+        PushOnTail -> ctx.popStmts
+        PushOnWhole -> [])
+        <> map (emitLifoPush ctx) chain.elems
+    Nothing -> case rhs of
+      GoCall (GoFuncLit [] iifeStmts (GoVar resVar) _) [] ->
+        [ GoBlock (rewritePushIifeStmts resVar iifeStmts) ]
+      other ->
+        [ GoMutate ctx.iv.loopName (rewriteLifoExpr ctx other) ]
+  where
+  rewritePushIifeStmts :: String -> Array GoExpr -> Array GoExpr
+  rewritePushIifeStmts resVar = Array.concatMap goS
+    where
+    goS = case _ of
+      GoAssign k e | k == resVar ->
+        case peelConsChain ctx.iv.consCtorName ctx.iv.varName e of
+          Just chain ->
+            (case chain.base of
+              PushOnTail -> ctx.popStmts
+              PushOnWhole -> [])
+              <> map (emitLifoPush ctx) chain.elems
+          Nothing -> []
+      GoAssign k e -> [ GoAssign k (rewriteLifoExpr ctx e) ]
+      GoMutate "_" (GoVar x) | x == resVar -> []
+      GoMutate "_" e -> [ GoMutate "_" (rewriteLifoExpr ctx e) ]
+      GoIfElse cond y n -> [ GoIfElse (rewriteLifoExpr ctx cond) (rewritePushIifeStmts resVar y) (rewritePushIifeStmts resVar n) ]
+      GoForRange header inner -> [ GoForRange header (rewriteLoopInner resVar Nothing inner) ]
+      other -> [ rewriteLifoExpr ctx other ]
+
+  rewriteLoopInner :: String -> Maybe String -> Array GoExpr -> Array GoExpr
+  rewriteLoopInner resVar mbSnap xs =
+    (foldl step { snap: mbSnap, out: [] } xs).out
+    where
+    step st = case _ of
+      GoAssign snap (GoVar src) | src == resVar && st.snap == Nothing ->
+        st { snap = Just snap }
+      GoMutate "_" (GoVar x) | Just x == st.snap || x == resVar ->
+        st
+      GoAssign k e ->
+        st { out = Array.snoc st.out (GoAssign k (rewriteLifoExpr ctx e)) }
+      GoMutate target (GoConstructor _ sym _ [ elemExpr, _ ])
+        | target == resVar && sym.name == ctx.iv.consCtorName ->
+            st { out = Array.snoc st.out (emitLifoPush ctx elemExpr) }
+      other ->
+        st { out = Array.snoc st.out (rewriteLifoExpr ctx other) }
+
+rewriteLifoStmts :: LifoRewriteCtx -> Array GoExpr -> Array GoExpr
+rewriteLifoStmts ctx = Array.concatMap (rewriteLifoStmt ctx)
+
+rewriteLifoStmt :: LifoRewriteCtx -> GoExpr -> Array GoExpr
+rewriteLifoStmt ctx = case _ of
+  GoRaw { text } ->
+    if text == ctx.names.iterDeclText then ctx.peekStmts
+    else if text == ctx.names.iterUseText || text == ctx.names.loopUseText then []
+    else if isJust (parseTagDecl ctx.iv.varName ctx.names.headDeclSuffix text) || isTagVarUse ctx.plan.tagVars text then
+      case ctx.plan.mode of
+        ModeTag1 _ _ -> []
+        ModePlain -> [ rawGo (String.replaceAll (Pattern ("(" <> ctx.iv.varName <> ").V0")) (Replacement ctx.names.topVar) text) ]
+    else [ rewriteLifoRaw ctx text ]
+  GoMutate target rhs | target == ctx.iv.loopName ->
+    rewriteLifoPushUpdate ctx rhs
+  GoMutate target rhs ->
+    [ GoMutate target (rewriteLifoExpr ctx rhs) ]
+  GoAssign target rhs ->
+    [ GoAssign target (rewriteLifoExpr ctx rhs) ]
+  GoReturn rhs ->
+    [ GoReturn (rewriteLifoExpr ctx rhs) ]
+  GoBlock inner ->
+    [ GoBlock (rewriteLifoStmts ctx inner) ]
+  GoIfElse cond yes no ->
+    [ GoIfElse (rewriteLifoExpr ctx cond) (rewriteLifoStmts ctx yes) (rewriteLifoStmts ctx no) ]
+  GoForRange header inner ->
+    [ GoForRange header (rewriteLifoStmts ctx inner) ]
+  other ->
+    [ rewriteLifoExpr ctx other ]
+
+rewriteLifoRaw :: LifoRewriteCtx -> String -> GoExpr
+rewriteLifoRaw ctx text =
+  if text == ctx.names.nonEmptyRaw then
+    if ctx.lazyPeek then rawGo ("(len(" <> ctx.names.ovVar <> ") > 0)") else GoVar ctx.names.nonEmptyVar
+  else if text == ctx.names.emptyRaw then
+    if ctx.lazyPeek then rawGo ("(len(" <> ctx.names.ovVar <> ") == 0)") else rawGo ("(!" <> ctx.names.nonEmptyVar <> ")")
+  else case ctx.plan.mode, parseTagVarTest ctx.plan.tagVars text of
+    ModeTag1 _ _, Just { tagHash } -> rawGo ("(" <> ctx.names.tagVar <> " == " <> tagHash <> ")")
+    _, _ -> rawGo text
+
+rewriteLifoExpr :: LifoRewriteCtx -> GoExpr -> GoExpr
+rewriteLifoExpr ctx = case _ of
+  GoRaw { text } -> rewriteLifoRaw ctx text
+  GoConstructorAccess (GoConstructorAccess (GoVar x) consSym _ 0 true) ctorSym ctorTys 0 false
+    | x == ctx.iv.varName && consSym.name == ctx.iv.consCtorName ->
+        case ctx.plan.mode of
+          ModeTag1 _ _ -> GoVar ctx.names.v0Var
+          ModePlain -> GoConstructorAccess ctx.topExpr ctorSym ctorTys 0 false
+  GoConstructorAccess (GoVar x) consSym _ 0 true
+    | x == ctx.iv.varName && consSym.name == ctx.iv.consCtorName ->
+        ctx.topExpr
+  GoBlock inner -> GoBlock (rewriteLifoStmts ctx inner)
+  GoIfElse c y n -> GoIfElse (rewriteLifoExpr ctx c) (rewriteLifoStmts ctx y) (rewriteLifoStmts ctx n)
+  GoForRange h inner -> GoForRange h (rewriteLifoStmts ctx inner)
+  GoFuncBlock ps body rt -> GoFuncBlock ps (rewriteLifoStmts ctx body) rt
+  GoFuncLit ps body ret rt -> GoFuncLit ps (rewriteLifoStmts ctx body) (rewriteLifoExpr ctx ret) rt
+  e@(GoFor _ _) -> e
+  other -> mapGoExprChildren (rewriteLifoExpr ctx) other
 
 isDigits :: String -> Boolean
 isDigits s =

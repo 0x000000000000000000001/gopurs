@@ -7,25 +7,24 @@ import Prelude
 
 import Control.Alternative (guard)
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
-import Data.String as String
-import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
-import Gopurs.Intrinsics.ArraySort as ArraySort
-import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
+import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.Ast.GoSymbol (GoReference(..), generated)
+import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
-import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
-import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
-import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName(..))
+import Gopurs.Intrinsics.ArraySort as ArraySort
+import Gopurs.Intrinsics.ListOps.Foldl (consPtrType, emitListFoldl, extractListFilter, listInputSpec, named, namedPrefix)
+import Gopurs.Intrinsics.ListOps.Foldl as Foldl
+import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
@@ -48,21 +47,8 @@ emit translate context nextId expression fn args
               Just r -> Just r
               Nothing -> emitListFoldl translate context nextId expression fn args
 
-named :: String -> String -> TcoExpr -> Boolean
-named modName name expr = case qualifiedTarget expr of
-  Just target -> target.mbMod == Just (ModuleName modName) && target.name == name
-  Nothing -> false
-
-namedPrefix :: String -> String -> TcoExpr -> Boolean
-namedPrefix modName base expr = case qualifiedTarget expr of
-  Just target -> target.mbMod == Just (ModuleName modName)
-    && (target.name == base || String.indexOf (Pattern (base <> "__")) target.name == Just 0)
-  Nothing -> false
-
-consPtrType :: GoType -> GoType
-consPtrType elemTy =
-  let c = constructorNames "Data_List_Types" "Cons"
-  in structPointer { baseStructName: c.baseStructName, fullName: "Data.List.Types.List", structName: c.structName, symbol: c.symbol } [ elemTy ]
+fuseLetZipReverse :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
+fuseLetZipReverse = Foldl.fuseLetZipReverse
 
 nonEmptyListPtrType :: GoType -> GoType
 nonEmptyListPtrType elemTy =
@@ -87,23 +73,6 @@ orderingLtHash = hashString "Data_Data_Ordering_LT"
 
 orderingEqHash :: String
 orderingEqHash = hashString "Data_Data_Ordering_EQ"
-
--- Extract element GoType of a List expression from its GoType (preferring native
--- `*Cons[T]` to avoid any Rebox!) or its TAST type.
-listInputSpec
-  :: ExprContext
-  -> String
-  -> ExprResult
-  -> { initStmt :: GoExpr, headVar :: String, elemGoTy :: GoType }
-listInputSpec { codegenStateRef, modNameStr } varName res = case res.exprType of
-  TypeStructPointer ptr | ptr.structName == "Constructor_Data_List_Types_Cons", [ elemTy ] <- ptr.typeArgs ->
-    { initStmt: GoAssign varName res.expr, headVar: varName, elemGoTy: elemTy }
-  _ ->
-    let
-      valConsPtr = consPtrType TypeValue
-      coerced = coerceGoExpr codegenStateRef modNameStr res.expr res.exprType valConsPtr
-    in
-      { initStmt: GoAssign varName coerced, headVar: varName, elemGoTy: TypeValue }
 
 listElemExprType :: TcoExpr -> Maybe ExprType
 listElemExprType expr = case getExprType expr of
@@ -135,19 +104,10 @@ desiredElemGoType { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType }
     TypeVar _ -> false
     _ -> true
 
--- Emit a growing geometric slab allocator statements block appending `valExpr`
--- onto a singly-linked forward-tail `*Cons[outElemTy]` list.
-emitForwardSlabAppend :: String -> GoType -> GoExpr -> Array GoExpr
-emitForwardSlabAppend prefix outElemTy valExpr =
-  let
-    nodeTypeStr = consFullPath outElemTy
-    slabVar = prefix <> "_slab"
-    idxVar = prefix <> "_sidx"
-    capVar = prefix <> "_scap"
-    nodeVar = prefix <> "_node"
-    headVar = prefix <> "_head"
-    tailVar = prefix <> "_tail"
-    allocNode = GoIfElse (GoBinOp "<" (GoVar idxVar) (GoCall (GoVar "len") [ GoVar slabVar ]))
+emitSlabAlloc :: String -> String -> String -> String -> String -> Array GoExpr
+emitSlabAlloc nodeVar nodeTypeStr slabVar idxVar capVar =
+  [ rawGo ("var " <> nodeVar <> " *" <> nodeTypeStr)
+  , GoIfElse (GoBinOp "<" (GoVar idxVar) (GoCall (GoVar "len") [ GoVar slabVar ]))
       [ rawGo (nodeVar <> " = &" <> slabVar <> "[" <> idxVar <> "]")
       , rawGo (idxVar <> "++")
       ]
@@ -156,15 +116,25 @@ emitForwardSlabAppend prefix outElemTy valExpr =
       , rawGo (idxVar <> " = 1")
       , rawGo ("if " <> capVar <> " < 4096 { " <> capVar <> " <<= 1 }")
       ]
+  , rawGo (nodeVar <> ".Rc = 1")
+  ]
+
+-- Emit a growing geometric slab allocator statements block appending `valExpr`
+-- onto a singly-linked forward-tail `*Cons[outElemTy]` list.
+emitForwardSlabAppend :: String -> GoType -> GoExpr -> Array GoExpr
+emitForwardSlabAppend prefix outElemTy valExpr =
+  let
+    nodeTypeStr = consFullPath outElemTy
+    nodeVar = prefix <> "_node"
+    headVar = prefix <> "_head"
+    tailVar = prefix <> "_tail"
   in
-    [ rawGo ("var " <> nodeVar <> " *" <> nodeTypeStr)
-    , allocNode
-    , rawGo (nodeVar <> ".Rc = 1")
-    , GoMutate (nodeVar <> ".V0") valExpr
-    , GoIfElse (rawGo (tailVar <> " == nil"))
-        [ GoMutate headVar (GoVar nodeVar), GoMutate tailVar (GoVar nodeVar) ]
-        [ GoMutate (tailVar <> ".V1") (GoVar nodeVar), GoMutate tailVar (GoVar nodeVar) ]
-    ]
+    emitSlabAlloc nodeVar nodeTypeStr (prefix <> "_slab") (prefix <> "_sidx") (prefix <> "_scap")
+    <> [ GoMutate (nodeVar <> ".V0") valExpr
+       , GoIfElse (rawGo (tailVar <> " == nil"))
+           [ GoMutate headVar (GoVar nodeVar), GoMutate tailVar (GoVar nodeVar) ]
+           [ GoMutate (tailVar <> ".V1") (GoVar nodeVar), GoMutate tailVar (GoVar nodeVar) ]
+       ]
 
 emitForwardSlabDecls :: String -> GoType -> Array GoExpr
 emitForwardSlabDecls prefix outElemTy =
@@ -178,50 +148,6 @@ emitForwardSlabDecls prefix outElemTy =
     ]
 
 -- ---- 1. Data.List.Types.listMap / functorList.map (including fused map-over-filter) ----
-
-extractListFilter :: TcoExpr -> Maybe { predP :: Tuple (Maybe Ident) Level, predBody :: TcoExpr, innerXs :: TcoExpr }
-extractListFilter expr = case collectGoSpine expr of
-  Tuple fn spine
-    | namedPrefix "Data.List" "filter" fn
-    , [ predArg, innerXs ] <- getGoSpineArgs spine
-    , Abs params body <- unwrapTcoExpr predArg
-    , NEA.length params == 1 ->
-        Just { predP: NEA.head params, predBody: body, innerXs }
-  _ -> Nothing
-
-extractListMap :: TcoExpr -> Maybe { mapP :: Tuple (Maybe Ident) Level, mapBody :: TcoExpr, innerXs :: TcoExpr }
-extractListMap expr = case collectGoSpine expr of
-  Tuple fn spine ->
-    let args = getGoSpineArgs spine
-    in case unwrapTcoExpr fn, args of
-      _, [ f, innerXs ]
-        | namedPrefix "Data.List.Types" "listMap" fn
-        , Abs params body <- unwrapTcoExpr f
-        , NEA.length params == 1 ->
-            Just { mapP: NEA.head params, mapBody: body, innerXs }
-      Accessor dict (GetProp "map"), [ f, innerXs ]
-        | named "Data.List.Types" "functorList" dict
-        , Abs params body <- unwrapTcoExpr f
-        , NEA.length params == 1 ->
-            Just { mapP: NEA.head params, mapBody: body, innerXs }
-      _, [ dict, f, innerXs ]
-        | namedPrefix "Data.Functor" "map" fn && named "Data.List.Types" "functorList" dict
-        , Abs params body <- unwrapTcoExpr f
-        , NEA.length params == 1 ->
-            Just { mapP: NEA.head params, mapBody: body, innerXs }
-      _, _ -> Nothing
-
-extractListZipWith :: TcoExpr -> Maybe { aP :: Tuple (Maybe Ident) Level, bP :: Tuple (Maybe Ident) Level, zipBody :: TcoExpr, xsA :: TcoExpr, xsB :: TcoExpr }
-extractListZipWith expr = case collectGoSpine expr of
-  Tuple fn spine
-    | namedPrefix "Data.List" "zipWith" fn
-    , [ f, xsA, xsB ] <- getGoSpineArgs spine
-    , Abs params body <- unwrapTcoExpr f ->
-        let grouped = collectCurriedAbs params body
-        in case NEA.toArray grouped.args of
-          [ aP, bP ] -> Just { aP, bP, zipBody: grouped.body, xsA, xsB }
-          _ -> Nothing
-  _ -> Nothing
 
 emitListMap :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitListMap translate context@{ codegenStateRef, modNameStr } nextId expression fn args = do
@@ -531,7 +457,7 @@ emitListZipWith translate context@{ codegenStateRef, modNameStr } nextId express
     , nextId: finalNid
     }
 
--- ---- 5. Data.List.sort & Data.List.sortBy (collect -> slices.Sort / SortStableFunc -> 1-slab rebuild!) ----
+-- ---- 5. Data.List.sort & Data.List.sortBy (collect -> slices.Sort / SortStableFunc -> 1-slab rebuild) ----
 
 data ScalarOrd = SortInt | SortString | SortFloat
 
@@ -665,7 +591,7 @@ emitListSort translate context@{ codegenStateRef, modNameStr } nextId expression
     , nextId: finalNid
     }
 
--- ---- 6. Data.List.group & Data.List.groupBy (single-pass contiguous slabs!) ----
+-- ---- 6. Data.List.group & Data.List.groupBy (single-pass contiguous slabs) ----
 
 isScalarEq :: TcoExpr -> Boolean
 isScalarEq expr
@@ -765,54 +691,32 @@ emitListGroup translate context@{ codegenStateRef, modNameStr } nextId _expressi
       , rawGo ("var " <> inIdx <> " int")
       , rawGo (inCap <> " := 64")
       , GoForRange ("; " <> curVar <> " != nil;")
-          [ GoAssign headValVar (GoSelector (GoVar curVar) "V0")
-          , GoMutate curVar (GoSelector (GoVar curVar) "V1")
-          , rawGo ("var " <> gHead <> " *" <> valNodeStr)
-          , rawGo ("var " <> gTail <> " *" <> valNodeStr)
-          , GoForRange ("; " <> curVar <> " != nil;")
-              ([ GoAssign nextValVar (GoSelector (GoVar curVar) "V0") ]
-                <> eqCheckStmts
-                <> [ GoIfElse (GoPrefixOp "!" eqCondExpr) [ rawGo "break" ] []
-                   , rawGo ("var _in *" <> valNodeStr)
-                   , GoIfElse (GoBinOp "<" (GoVar inIdx) (GoCall (GoVar "len") [ GoVar inSlab ]))
-                       [ rawGo ("_in = &" <> inSlab <> "[" <> inIdx <> "]"), rawGo (inIdx <> "++") ]
-                       [ rawGo (inSlab <> " = make([]" <> valNodeStr <> ", " <> inCap <> ")")
-                       , rawGo ("_in = &" <> inSlab <> "[0]")
-                       , rawGo (inIdx <> " = 1")
-                       , rawGo ("if " <> inCap <> " < 4096 { " <> inCap <> " <<= 1 }")
-                       ]
-                   , rawGo "_in.Rc = 1"
-                   , GoMutate "_in.V0" boxInnerVal
-                   , GoIfElse (rawGo (gTail <> " == nil"))
-                       [ rawGo (gHead <> " = _in"), rawGo (gTail <> " = _in") ]
-                       [ rawGo (gTail <> ".V1 = _in"), rawGo (gTail <> " = _in") ]
-                   , GoMutate curVar (GoSelector (GoVar curVar) "V1")
-                   ])
-          , rawGo ("var _ne *" <> neNodeStr)
-          , GoIfElse (GoBinOp "<" (GoVar neIdx) (GoCall (GoVar "len") [ GoVar neSlab ]))
-              [ rawGo ("_ne = &" <> neSlab <> "[" <> neIdx <> "]"), rawGo (neIdx <> "++") ]
-              [ rawGo (neSlab <> " = make([]" <> neNodeStr <> ", " <> neCap <> ")")
-              , rawGo ("_ne = &" <> neSlab <> "[0]")
-              , rawGo (neIdx <> " = 1")
-              , rawGo ("if " <> neCap <> " < 4096 { " <> neCap <> " <<= 1 }")
+          ([ GoAssign headValVar (GoSelector (GoVar curVar) "V0")
+           , GoMutate curVar (GoSelector (GoVar curVar) "V1")
+           , rawGo ("var " <> gHead <> " *" <> valNodeStr)
+           , rawGo ("var " <> gTail <> " *" <> valNodeStr)
+           , GoForRange ("; " <> curVar <> " != nil;")
+               ([ GoAssign nextValVar (GoSelector (GoVar curVar) "V0") ]
+                 <> eqCheckStmts
+                 <> [ GoIfElse (GoPrefixOp "!" eqCondExpr) [ rawGo "break" ] [] ]
+                 <> emitSlabAlloc "_in" valNodeStr inSlab inIdx inCap
+                 <> [ GoMutate "_in.V0" boxInnerVal
+                    , GoIfElse (rawGo (gTail <> " == nil"))
+                        [ rawGo (gHead <> " = _in"), rawGo (gTail <> " = _in") ]
+                        [ rawGo (gTail <> ".V1 = _in"), rawGo (gTail <> " = _in") ]
+                    , GoMutate curVar (GoSelector (GoVar curVar) "V1")
+                    ])
+           ]
+           <> emitSlabAlloc "_ne" neNodeStr neSlab neIdx neCap
+           <> [ GoMutate "_ne.V0" (GoVar headValVar)
+              , GoMutate "_ne.V1" (GoBoxStructPointer consHash (GoVar gHead))
               ]
-          , rawGo "_ne.Rc = 1"
-          , GoMutate "_ne.V0" (GoVar headValVar)
-          , GoMutate "_ne.V1" (GoBoxStructPointer consHash (GoVar gHead))
-          , rawGo ("var _on *" <> outNodeStr)
-          , GoIfElse (GoBinOp "<" (GoVar outIdx) (GoCall (GoVar "len") [ GoVar outSlab ]))
-              [ rawGo ("_on = &" <> outSlab <> "[" <> outIdx <> "]"), rawGo (outIdx <> "++") ]
-              [ rawGo (outSlab <> " = make([]" <> outNodeStr <> ", " <> outCap <> ")")
-              , rawGo ("_on = &" <> outSlab <> "[0]")
-              , rawGo (outIdx <> " = 1")
-              , rawGo ("if " <> outCap <> " < 4096 { " <> outCap <> " <<= 1 }")
-              ]
-          , rawGo "_on.Rc = 1"
-          , rawGo "_on.V0 = _ne"
-          , GoIfElse (rawGo (outTail <> " == nil"))
-              [ rawGo (outHead <> " = _on"), rawGo (outTail <> " = _on") ]
-              [ rawGo (outTail <> ".V1 = _on"), rawGo (outTail <> " = _on") ]
-          ]
+           <> emitSlabAlloc "_on" outNodeStr outSlab outIdx outCap
+           <> [ rawGo "_on.V0 = _ne"
+              , GoIfElse (rawGo (outTail <> " == nil"))
+                  [ rawGo (outHead <> " = _on"), rawGo (outTail <> " = _on") ]
+                  [ rawGo (outTail <> ".V1 = _on"), rawGo (outTail <> " = _on") ]
+              ])
       ]
   pure
     { stmts: rXs.stmts <> preEq
@@ -820,535 +724,3 @@ emitListGroup translate context@{ codegenStateRef, modNameStr } nextId _expressi
     , exprType: outPtrTy
     , nextId: finalNid
     }
-
--- ---- 7. Data.Foldable.foldl foldableList (unboxed + fused over zipWith/map/filter/reverse!) ----
-
-extractListReverse :: TcoExpr -> Maybe TcoExpr
-extractListReverse expr = case collectGoSpine expr of
-  Tuple fn spine
-    | namedPrefix "Data.List" "reverse" fn
-    , [ inner ] <- getGoSpineArgs spine -> Just inner
-  _ -> Nothing
-
-sameLocalExpr :: TcoExpr -> TcoExpr -> Boolean
-sameLocalExpr a b = case unwrapTcoExpr a, unwrapTcoExpr b of
-  Local _ l1, Local _ l2 -> l1 == l2
-  _, _ -> false
-
-extractListFoldlCall
-  :: TcoExpr
-  -> Maybe
-      { accP :: Tuple (Maybe Ident) Level
-      , elemP :: Tuple (Maybe Ident) Level
-      , body :: TcoExpr
-      , initArg :: TcoExpr
-      , xsArg :: TcoExpr
-      }
-extractListFoldlCall expr =
-  let
-    Tuple fn spine = collectGoSpine expr
-    args = getGoSpineArgs spine
-  in do
-    { stepArg, initArg, xsArg } <- case unwrapTcoExpr fn, args of
-      Accessor dict (GetProp "foldl"), [ step, init, xs ]
-        | named "Data.List.Types" "foldableList" dict -> Just { stepArg: step, initArg: init, xsArg: xs }
-      _, [ dict, step, init, xs ]
-        | namedPrefix "Data.Foldable" "foldl" fn && named "Data.List.Types" "foldableList" dict ->
-          Just { stepArg: step, initArg: init, xsArg: xs }
-      _, _ -> Nothing
-    { accP, elemP, body } <- case unwrapTcoExpr stepArg of
-      Abs params b ->
-        let grouped = collectCurriedAbs params b
-        in case NEA.toArray grouped.args of
-          [ a, e ] -> Just { accP: a, elemP: e, body: grouped.body }
-          _ -> Nothing
-      _ -> Nothing
-    pure { accP, elemP, body, initArg, xsArg }
-
--- Fuse `let mapped = map g (filter p xs) [or map/filter] in foldl f z (zipWith h mapped (reverse mapped))`
--- into a single flat Go slice pass with ZERO intermediate Cons allocations for
--- either `mapped` or `reverse mapped`.
-fuseLetZipReverse :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
-fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbIdent lvl binding body = do
-  guard (not (Set.member "*" context.metadata.sharedRecords))
-  let
-    Tuple isEffectPure targetBody = case unwrapTcoExpr body of
-      EffectPure inner -> Tuple true inner
-      _ -> Tuple false body
-  foldCall <- extractListFoldlCall targetBody
-  zw <- extractListZipWith foldCall.xsArg
-  innerRev <- extractListReverse zw.xsB
-  guard (isTargetLocal zw.xsA && isTargetLocal innerRev)
-  guard (not (usesLevel lvl foldCall.initArg || usesLevel lvl zw.zipBody || usesLevel lvl foldCall.body))
-  -- Recognize producer: map g (filter p xs), map g xs, or filter p xs.
-  producer <- case extractListMap binding of
-    Just mp -> case extractListFilter mp.innerXs of
-      Just flt -> Just { mbPred: Just { p: flt.predP, body: flt.predBody }, mbMap: Just { p: mp.mapP, body: mp.mapBody }, srcXs: flt.innerXs }
-      Nothing -> Just { mbPred: Nothing, mbMap: Just { p: mp.mapP, body: mp.mapBody }, srcXs: mp.innerXs }
-    Nothing -> case extractListFilter binding of
-      Just flt -> Just { mbPred: Just { p: flt.predP, body: flt.predBody }, mbMap: Nothing, srcXs: flt.innerXs }
-      Nothing -> Nothing
-  let
-    rSrc = translate (childContext context Nothing) nextId producer.srcXs
-    rInit = translate (childContext context Nothing) rSrc.nextId foldCall.initArg
-    accGoTy = case rInit.exprType of
-      TypeInt64 -> TypeInt64
-      TypeFloat64 -> TypeFloat64
-      TypeString -> TypeString
-      TypeBool -> TypeBool
-      _ -> TypeValue
-    initExpr = if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
-    suffix = show rInit.nextId
-    prefix = "listFuseZipRev_" <> suffix
-    curVar = prefix <> "_cur"
-    inVar = prefix <> "_x"
-    bufVar = prefix <> "_buf"
-    vaVar = prefix <> "_va"
-    vbVar = prefix <> "_vb"
-    accVar = prefix <> "_acc"
-    snapVar = prefix <> "_snap"
-    elemVar = prefix <> "_v"
-    srcSpec = listInputSpec context curVar rSrc
-    -- Translate optional filter predicate and optional map body over srcSpec.elemGoTy.
-    Tuple predInfo nid1 = case producer.mbPred of
-      Just { p: Tuple pId pLvl, body: pBody } ->
-        let
-          pCtx = (childContext context (Just Boolean))
-            { bound = Map.insert (localId pId pLvl) { name: inVar, goType: srcSpec.elemGoTy } context.bound
-            , mbExpectedGoType = Just TypeBool
-            }
-          rP = translate pCtx (rInit.nextId + 1) pBody
-          cond = coerceGoExpr codegenStateRef modNameStr rP.expr rP.exprType TypeBool
-        in Tuple (Just { stmts: flattenStmts rP.stmts, cond }) rP.nextId
-      Nothing -> Tuple Nothing (rInit.nextId + 1)
-    Tuple mapInfo nid2 = case producer.mbMap of
-      Just { p: Tuple mId mLvl, body: mBody } ->
-        let
-          mCtx = (childContext context Nothing)
-            { bound = Map.insert (localId mId mLvl) { name: inVar, goType: srcSpec.elemGoTy } context.bound }
-          rM = translate mCtx nid1 mBody
-        in Tuple { stmts: flattenStmts rM.stmts, expr: rM.expr, elemTy: rM.exprType } rM.nextId
-      Nothing -> Tuple { stmts: [], expr: GoVar inVar, elemTy: srcSpec.elemGoTy } nid1
-    bufElemTy = mapInfo.elemTy
-    appendItemStmts = mapInfo.stmts <> [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, mapInfo.expr ]) ]
-    collectBody = case predInfo of
-      Just pi ->
-        [ GoAssign inVar (GoSelector (GoVar curVar) "V0")
-        , GoMutate "_" (GoVar inVar)
-        ] <> pi.stmts <> [ GoIfElse pi.cond appendItemStmts [] ]
-      Nothing ->
-        [ GoAssign inVar (GoSelector (GoVar curVar) "V0")
-        , GoMutate "_" (GoVar inVar)
-        ] <> appendItemStmts
-    Tuple zaId zaLvl = zw.aP
-    Tuple zbId zbLvl = zw.bP
-    zipCtx = (childContext context Nothing)
-      { bound = Map.insert (localId zbId zbLvl) { name: vbVar, goType: bufElemTy }
-          (Map.insert (localId zaId zaLvl) { name: vaVar, goType: bufElemTy } context.bound)
-      }
-    rZip = translate zipCtx nid2 zw.zipBody
-    Tuple aId aLvl = foldCall.accP
-    Tuple eId eLvl = foldCall.elemP
-    bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-      { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: rZip.exprType }
-          (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-      , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-      }
-    rBody = translate bodyCtx rZip.nextId foldCall.body
-    nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-    iVar = prefix <> "_i"
-    nVar = prefix <> "_n"
-    loopStmts =
-      [ srcSpec.initStmt
-      , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr bufElemTy), GoInt 0, GoInt 256 ])
-      , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1") collectBody
-      , GoAssign nVar (GoCall (GoVar "len") [ GoVar bufVar ])
-      , GoAssign accVar initExpr
-      , GoForRange (iVar <> " := 0; " <> iVar <> " < " <> nVar <> "; " <> iVar <> "++")
-          ([ GoAssign snapVar (GoVar accVar)
-           , GoMutate "_" (GoVar snapVar)
-           , GoAssign vaVar (rawGo (bufVar <> "[" <> iVar <> "]"))
-           , GoAssign vbVar (rawGo (bufVar <> "[" <> nVar <> "-1-" <> iVar <> "]"))
-           , GoMutate "_" (GoVar vaVar)
-           , GoMutate "_" (GoVar vbVar)
-           ] <> flattenStmts rZip.stmts
-             <> [ GoAssign elemVar rZip.expr, GoMutate "_" (GoVar elemVar) ]
-             <> flattenStmts rBody.stmts
-             <> [ GoMutate accVar nxtAcc ])
-      ]
-    foldExpr = GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-  if isEffectPure && not context.options.inEffectBlock then
-    let
-      boxedRes = boxGoExpr codegenStateRef modNameStr foldExpr accGoTy
-      thunk = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
-        [ GoFuncBlock [ Tuple "_" TypeValue ] [ GoReturn boxedRes ] TypeValue ]
-    in
-      pure { stmts: rSrc.stmts <> rInit.stmts, expr: thunk, exprType: TypeValue, nextId: rBody.nextId }
-  else
-    pure { stmts: rSrc.stmts <> rInit.stmts, expr: foldExpr, exprType: accGoTy, nextId: rBody.nextId }
-  where
-  isTargetLocal e = case unwrapTcoExpr e of
-    Local _ l -> l == lvl
-    _ -> false
-
-  usesLevel targetLvl (TcoExpr _ syn) = case syn of
-    Local _ l -> l == targetLvl
-    _ -> any (usesLevel targetLvl) syn
-
-emitListFoldl :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId _expression fn args = do
-  { stepArg, initArg, xsArg } <- case unwrapTcoExpr fn, args of
-    Accessor dict (GetProp "foldl"), [ step, init, xs ]
-      | named "Data.List.Types" "foldableList" dict -> Just { stepArg: step, initArg: init, xsArg: xs }
-    _, [ dict, step, init, xs ]
-      | namedPrefix "Data.Foldable" "foldl" fn && named "Data.List.Types" "foldableList" dict ->
-        Just { stepArg: step, initArg: init, xsArg: xs }
-    _, _ -> Nothing
-  { accP, elemP, body } <- case unwrapTcoExpr stepArg of
-    Abs params b ->
-      let grouped = collectCurriedAbs params b
-      in case NEA.toArray grouped.args of
-        [ a, e ] -> Just { accP: a, elemP: e, body: grouped.body }
-        _ -> Nothing
-    _ -> Nothing
-  let
-    rInit = translate (childContext context Nothing) nextId initArg
-    accGoTy = case rInit.exprType of
-      TypeInt64 -> TypeInt64
-      TypeFloat64 -> TypeFloat64
-      TypeString -> TypeString
-      TypeBool -> TypeBool
-      _ -> TypeValue
-    initExpr = if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
-    Tuple aId aLvl = accP
-    Tuple eId eLvl = elemP
-  case extractListZipWith xsArg of
-    Just zw -> case extractListReverse zw.xsB of
-      Just innerB | sameLocalExpr zw.xsA innerB ->
-        let
-          rA = translate (childContext context Nothing) rInit.nextId zw.xsA
-          suffix = show rA.nextId
-          prefix = "listFoldZipRev_" <> suffix
-          curA = prefix <> "_cur"
-          bufVar = prefix <> "_buf"
-          iVar = prefix <> "_i"
-          nVar = prefix <> "_n"
-          va = prefix <> "_va"
-          vb = prefix <> "_vb"
-          accVar = prefix <> "_acc"
-          snapVar = prefix <> "_snap"
-          elemVar = prefix <> "_v"
-          specA = listInputSpec context curA rA
-          Tuple zaId zaLvl = zw.aP
-          Tuple zbId zbLvl = zw.bP
-          zipCtx = (childContext context Nothing)
-            { bound = Map.insert (localId zbId zbLvl) { name: vb, goType: specA.elemGoTy }
-                (Map.insert (localId zaId zaLvl) { name: va, goType: specA.elemGoTy } context.bound)
-            }
-          rZip = translate zipCtx (rA.nextId + 1) zw.zipBody
-          bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-            { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: rZip.exprType }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-            , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-            }
-          rBody = translate bodyCtx rZip.nextId body
-          nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-          loopStmts =
-            [ specA.initStmt
-            , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr specA.elemGoTy), GoInt 0, GoInt 256 ])
-            , GoForRange ("; " <> curA <> " != nil; " <> curA <> " = " <> curA <> ".V1")
-                [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, GoSelector (GoVar curA) "V0" ]) ]
-            , GoAssign nVar (GoCall (GoVar "len") [ GoVar bufVar ])
-            , GoAssign accVar initExpr
-            , GoForRange (iVar <> " := 0; " <> iVar <> " < " <> nVar <> "; " <> iVar <> "++")
-                ([ GoAssign snapVar (GoVar accVar)
-                 , GoMutate "_" (GoVar snapVar)
-                 , GoAssign va (rawGo (bufVar <> "[" <> iVar <> "]"))
-                 , GoAssign vb (rawGo (bufVar <> "[" <> nVar <> "-1-" <> iVar <> "]"))
-                 , GoMutate "_" (GoVar va)
-                 , GoMutate "_" (GoVar vb)
-                 ] <> flattenStmts rZip.stmts
-                   <> [ GoAssign elemVar rZip.expr, GoMutate "_" (GoVar elemVar) ]
-                   <> flattenStmts rBody.stmts
-                   <> [ GoMutate accVar nxtAcc ])
-            ]
-        in
-          pure
-            { stmts: rInit.stmts <> rA.stmts
-            , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-            , exprType: accGoTy
-            , nextId: rBody.nextId
-            }
-      _ ->
-        let
-          rA = translate (childContext context Nothing) rInit.nextId zw.xsA
-          rB = translate (childContext context Nothing) rA.nextId zw.xsB
-          suffix = show rB.nextId
-          prefix = "listFoldZip_" <> suffix
-          curA = prefix <> "_a"
-          curB = prefix <> "_b"
-          va = prefix <> "_va"
-          vb = prefix <> "_vb"
-          accVar = prefix <> "_acc"
-          snapVar = prefix <> "_snap"
-          elemVar = prefix <> "_v"
-          specA = listInputSpec context curA rA
-          specB = listInputSpec context curB rB
-          Tuple zaId zaLvl = zw.aP
-          Tuple zbId zbLvl = zw.bP
-          zipCtx = (childContext context Nothing)
-            { bound = Map.insert (localId zbId zbLvl) { name: vb, goType: specB.elemGoTy }
-                (Map.insert (localId zaId zaLvl) { name: va, goType: specA.elemGoTy } context.bound)
-            }
-          rZip = translate zipCtx (rB.nextId + 1) zw.zipBody
-          bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-            { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: rZip.exprType }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-            , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-            }
-          rBody = translate bodyCtx rZip.nextId body
-          nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-          loopStmts =
-            [ specA.initStmt
-            , specB.initStmt
-            , GoAssign accVar initExpr
-            , GoForRange ("; " <> curA <> " != nil && " <> curB <> " != nil; " <> curA <> ", " <> curB <> " = " <> curA <> ".V1, " <> curB <> ".V1")
-                ([ GoAssign snapVar (GoVar accVar)
-                 , GoMutate "_" (GoVar snapVar)
-                 , GoAssign va (GoSelector (GoVar curA) "V0")
-                 , GoAssign vb (GoSelector (GoVar curB) "V0")
-                 , GoMutate "_" (GoVar va)
-                 , GoMutate "_" (GoVar vb)
-                 ] <> flattenStmts rZip.stmts
-                   <> [ GoAssign elemVar rZip.expr, GoMutate "_" (GoVar elemVar) ]
-                   <> flattenStmts rBody.stmts
-                   <> [ GoMutate accVar nxtAcc ])
-            ]
-        in
-          pure
-            { stmts: rInit.stmts <> rA.stmts <> rB.stmts
-            , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-            , exprType: accGoTy
-            , nextId: rBody.nextId
-            }
-    Nothing -> case extractListReverse xsArg of
-      Just innerXs ->
-        let
-          rXs = translate (childContext context Nothing) rInit.nextId innerXs
-          suffix = show rXs.nextId
-          prefix = "listFoldRev_" <> suffix
-          curVar = prefix <> "_cur"
-          bufVar = prefix <> "_buf"
-          iVar = prefix <> "_i"
-          accVar = prefix <> "_acc"
-          snapVar = prefix <> "_snap"
-          elemVar = prefix <> "_v"
-          inSpec = listInputSpec context curVar rXs
-          bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-            { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: inSpec.elemGoTy }
-                (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-            , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-            }
-          rBody = translate bodyCtx (rXs.nextId + 1) body
-          nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-          loopStmts =
-            [ inSpec.initStmt
-            , GoAssign bufVar (GoCall (GoVar "make") [ rawGo ("[]" <> goTypeToStr inSpec.elemGoTy), GoInt 0, GoInt 256 ])
-            , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-                [ GoMutate bufVar (GoCall (GoVar "append") [ GoVar bufVar, GoSelector (GoVar curVar) "V0" ]) ]
-            , GoAssign accVar initExpr
-            , GoForRange (iVar <> " := len(" <> bufVar <> ") - 1; " <> iVar <> " >= 0; " <> iVar <> "--")
-                ([ GoAssign snapVar (GoVar accVar)
-                 , GoMutate "_" (GoVar snapVar)
-                 , GoAssign elemVar (rawGo (bufVar <> "[" <> iVar <> "]"))
-                 , GoMutate "_" (GoVar elemVar)
-                 ] <> flattenStmts rBody.stmts
-                   <> [ GoMutate accVar nxtAcc ])
-            ]
-        in
-          pure
-            { stmts: rInit.stmts <> rXs.stmts
-            , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-            , exprType: accGoTy
-            , nextId: rBody.nextId
-            }
-      Nothing -> case extractListMap xsArg of
-        Just mp -> case extractListFilter mp.innerXs of
-          Just flt ->
-            let
-              rXs = translate (childContext context Nothing) rInit.nextId flt.innerXs
-              suffix = show rXs.nextId
-              prefix = "listFoldFiltMap_" <> suffix
-              curVar = prefix <> "_cur"
-              inVar = prefix <> "_x"
-              accVar = prefix <> "_acc"
-              snapVar = prefix <> "_snap"
-              elemVar = prefix <> "_v"
-              inSpec = listInputSpec context curVar rXs
-              Tuple pId pLvl = flt.predP
-              predCtx = (childContext context (Just Boolean))
-                { bound = Map.insert (localId pId pLvl) { name: inVar, goType: inSpec.elemGoTy } context.bound
-                , mbExpectedGoType = Just TypeBool
-                }
-              rPred = translate predCtx (rXs.nextId + 1) flt.predBody
-              condExpr = coerceGoExpr codegenStateRef modNameStr rPred.expr rPred.exprType TypeBool
-              Tuple mId mLvl = mp.mapP
-              mapCtx = (childContext context Nothing)
-                { bound = Map.insert (localId mId mLvl) { name: inVar, goType: inSpec.elemGoTy } context.bound }
-              rMap = translate mapCtx rPred.nextId mp.mapBody
-              bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-                { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: rMap.exprType }
-                    (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-                , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-                }
-              rBody = translate bodyCtx rMap.nextId body
-              nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-              loopStmts =
-                [ inSpec.initStmt
-                , GoAssign accVar initExpr
-                , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-                    ([ GoAssign inVar (GoSelector (GoVar curVar) "V0")
-                     , GoMutate "_" (GoVar inVar)
-                     ] <> flattenStmts rPred.stmts
-                       <> [ GoIfElse condExpr
-                              (flattenStmts rMap.stmts
-                                <> [ GoAssign elemVar rMap.expr
-                                   , GoMutate "_" (GoVar elemVar)
-                                   , GoAssign snapVar (GoVar accVar)
-                                   , GoMutate "_" (GoVar snapVar)
-                                   ]
-                                <> flattenStmts rBody.stmts
-                                <> [ GoMutate accVar nxtAcc ])
-                              []
-                          ])
-                ]
-            in
-              pure
-                { stmts: rInit.stmts <> rXs.stmts
-                , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-                , exprType: accGoTy
-                , nextId: rBody.nextId
-                }
-          Nothing ->
-            let
-              rXs = translate (childContext context Nothing) rInit.nextId mp.innerXs
-              suffix = show rXs.nextId
-              prefix = "listFoldMap_" <> suffix
-              curVar = prefix <> "_cur"
-              inVar = prefix <> "_x"
-              accVar = prefix <> "_acc"
-              snapVar = prefix <> "_snap"
-              elemVar = prefix <> "_v"
-              inSpec = listInputSpec context curVar rXs
-              Tuple mId mLvl = mp.mapP
-              mapCtx = (childContext context Nothing)
-                { bound = Map.insert (localId mId mLvl) { name: inVar, goType: inSpec.elemGoTy } context.bound }
-              rMap = translate mapCtx (rXs.nextId + 1) mp.mapBody
-              bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-                { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: rMap.exprType }
-                    (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-                , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-                }
-              rBody = translate bodyCtx rMap.nextId body
-              nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-              loopStmts =
-                [ inSpec.initStmt
-                , GoAssign accVar initExpr
-                , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-                    ([ GoAssign snapVar (GoVar accVar)
-                     , GoMutate "_" (GoVar snapVar)
-                     , GoAssign inVar (GoSelector (GoVar curVar) "V0")
-                     , GoMutate "_" (GoVar inVar)
-                     ] <> flattenStmts rMap.stmts
-                       <> [ GoAssign elemVar rMap.expr, GoMutate "_" (GoVar elemVar) ]
-                       <> flattenStmts rBody.stmts
-                       <> [ GoMutate accVar nxtAcc ])
-                ]
-            in
-              pure
-                { stmts: rInit.stmts <> rXs.stmts
-                , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-                , exprType: accGoTy
-                , nextId: rBody.nextId
-                }
-        Nothing -> case extractListFilter xsArg of
-          Just flt ->
-            let
-              rXs = translate (childContext context Nothing) rInit.nextId flt.innerXs
-              suffix = show rXs.nextId
-              prefix = "listFoldFilt_" <> suffix
-              curVar = prefix <> "_cur"
-              accVar = prefix <> "_acc"
-              snapVar = prefix <> "_snap"
-              elemVar = prefix <> "_v"
-              inSpec = listInputSpec context curVar rXs
-              Tuple pId pLvl = flt.predP
-              predCtx = (childContext context (Just Boolean))
-                { bound = Map.insert (localId pId pLvl) { name: elemVar, goType: inSpec.elemGoTy } context.bound
-                , mbExpectedGoType = Just TypeBool
-                }
-              rPred = translate predCtx (rXs.nextId + 1) flt.predBody
-              condExpr = coerceGoExpr codegenStateRef modNameStr rPred.expr rPred.exprType TypeBool
-              bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-                { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: inSpec.elemGoTy }
-                    (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-                , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-                }
-              rBody = translate bodyCtx rPred.nextId body
-              nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-              loopStmts =
-                [ inSpec.initStmt
-                , GoAssign accVar initExpr
-                , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-                    ([ GoAssign elemVar (GoSelector (GoVar curVar) "V0")
-                     , GoMutate "_" (GoVar elemVar)
-                     ] <> flattenStmts rPred.stmts
-                       <> [ GoIfElse condExpr
-                              ([ GoAssign snapVar (GoVar accVar), GoMutate "_" (GoVar snapVar) ]
-                                <> flattenStmts rBody.stmts
-                                <> [ GoMutate accVar nxtAcc ])
-                              []
-                          ])
-                ]
-            in
-              pure
-                { stmts: rInit.stmts <> rXs.stmts
-                , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-                , exprType: accGoTy
-                , nextId: rBody.nextId
-                }
-          Nothing ->
-            let
-              rXs = translate (childContext context Nothing) rInit.nextId xsArg
-              suffix = show rXs.nextId
-              prefix = "listFold_" <> suffix
-              curVar = prefix <> "_cur"
-              accVar = prefix <> "_acc"
-              snapVar = prefix <> "_snap"
-              elemVar = prefix <> "_v"
-              inSpec = listInputSpec context curVar rXs
-              bodyCtx = (childContext context (if accGoTy == TypeInt64 then Just Int else Nothing))
-                { bound = Map.insert (localId eId eLvl) { name: elemVar, goType: inSpec.elemGoTy }
-                    (Map.insert (localId aId aLvl) { name: snapVar, goType: accGoTy } context.bound)
-                , mbExpectedGoType = if accGoTy == TypeValue then Nothing else Just accGoTy
-                }
-              rBody = translate bodyCtx (rXs.nextId + 1) body
-              nxtAcc = coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accGoTy
-              loopStmts =
-                [ inSpec.initStmt
-                , GoAssign accVar initExpr
-                , GoForRange ("; " <> curVar <> " != nil; " <> curVar <> " = " <> curVar <> ".V1")
-                    ([ GoAssign snapVar (GoVar accVar)
-                     , GoMutate "_" (GoVar snapVar)
-                     , GoAssign elemVar (GoSelector (GoVar curVar) "V0")
-                     , GoMutate "_" (GoVar elemVar)
-                     ] <> flattenStmts rBody.stmts
-                       <> [ GoMutate accVar nxtAcc ])
-                ]
-            in
-              pure
-                { stmts: rInit.stmts <> rXs.stmts
-                , expr: GoCall (GoFuncLit [] loopStmts (GoVar accVar) accGoTy) []
-                , exprType: accGoTy
-                , nextId: rBody.nextId
-                }

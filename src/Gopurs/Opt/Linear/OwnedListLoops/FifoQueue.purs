@@ -10,25 +10,36 @@ import Data.Array as Array
 import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), isJust)
+import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
-import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo)
+import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..))
 import Gopurs.Ast.GoSymbol (GoReference(..))
-import Gopurs.Ast.Printer (printGoExpr)
-import Gopurs.Opt.Linear.OwnedListLoops.Common (exprMentions, extractConsElemType, isIgnorableBlankUse, isListReverseSym, isNilConsExpr, parseVarDeclName)
-import Gopurs.Ast.Walk (containsIdent, flattenBlocks, foldGoExprChildren, isSimpleIdent, mapGoExprChildren)
+import Gopurs.Ast.Walk (containsIdent, flattenBlocks, foldGoExprChildren, isSimpleIdent)
+import Gopurs.Opt.Linear.OwnedListLoops.Common (exprMentions, extractConsElemType, isIgnorableBlankUse, isListReverseSym, parseVarDeclName)
+import Gopurs.Opt.Linear.OwnedListLoops.FifoQueue.Rewrite (PopSource(..), QueueElemMode(..), QueueIterVar, QueueMatch, alphaEqQueueArms, inlinePoppedQueueAliases, isPoppedHeadExpr, isPoppedQueueExpr, rewriteFifoQueueLoop, unwrapFieldAccess)
 
-type QueueIterVar =
-  { varName :: String
-  , loopName :: String
-  , structTyStr :: String
-  , fieldA :: String -- unprefixed PureScript field name (e.g. "back")
-  , fieldB :: String -- unprefixed PureScript field name (e.g. "front")
-  , consPtrTyStr :: String
-  , elemTyStr :: String
+type FifoPopHelper =
+  { frontField :: String
+  , backField :: String
+  , returnsUnboxedTuple2 :: Boolean
+  }
+
+type ArmCheckState =
+  { ok :: Boolean
+  , pushCount :: Int
+  , tuple2Ok :: Boolean
+  }
+
+type QueueArmCtx =
+  { q :: String
+  , frontField :: String
+  , backField :: String
+  , popSrc :: PopSource
+  , forbidden :: Array String
   }
 
 parseQueueIterBinding :: GoExpr -> Maybe QueueIterVar
@@ -70,38 +81,7 @@ parseStructFieldLine line = do
   psField <- String.stripPrefix (Pattern "P_") goField
   if isSimpleIdent psField then Just (Tuple psField tyStr) else Nothing
 
-data QueueElemMode
-  = QModePlain String
-  | QModeTuple2 String String -- T0, T1 scalar types for *Constructor_Data_Tuple_Tuple[T0, T1]
-
-data PopSource
-  = PopInlineFront
-  | PopInlineRev String
-  | PopHelperRes String
-
-type FifoPopHelper =
-  { frontField :: String
-  , backField :: String
-  , returnsUnboxedTuple2 :: Boolean
-  }
-
-type QueueMatch =
-  { frontField :: String
-  , backField :: String
-  , prefixStmts :: Array GoExpr
-  , arm1Body :: Array GoExpr
-  , arm2NonEmpty :: Array GoExpr
-  , arm2Empty :: Array GoExpr
-  , popSrc :: PopSource
-  , elemMode :: QueueElemMode
-  , trailingStmts :: Array GoExpr
-  }
-
-applyFifoQueueRingBuffer
-  :: Map String FifoPopHelper
-  -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
-  -> QueueIterVar
-  -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
+applyFifoQueueRingBuffer :: Map String FifoPopHelper -> { preDecls :: Array GoExpr, stmts :: Array GoExpr } -> QueueIterVar -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
 applyFifoQueueRingBuffer fifoPopHelpers acc qv =
   let flatStmts = flattenBlocks acc.stmts
   in case matchFifoQueueLoop qv flatStmts of
@@ -114,13 +94,29 @@ applyFifoQueueRingBuffer fifoPopHelpers acc qv =
         in { preDecls: acc.preDecls <> rewritten.preDecls, stmts: rewritten.stmts }
       Nothing -> acc
 
+isQueuePrefixSafe :: QueueIterVar -> Array GoExpr -> Boolean
+isQueuePrefixSafe qv =
+  let
+    q = qv.varName
+    lp = qv.loopName
+    iterDeclText = "var " <> q <> " " <> qv.structTyStr <> " = " <> lp
+    iterUseText = "_ = " <> q
+    loopUseText = "_ = " <> lp
+  in
+    Array.all (\s -> case s of
+      GoRaw { text } ->
+        text == iterDeclText || text == iterUseText || text == loopUseText
+          || (not (containsIdent q text) && not (containsIdent lp text))
+      other -> not (exprMentions q other) && not (exprMentions lp other))
+
+stmtsSafeFrom :: Array String -> Array GoExpr -> Boolean
+stmtsSafeFrom vars = Array.all (\s -> Array.all (\v -> not (exprMentions v s)) vars)
+
 matchFifoQueueLoop :: QueueIterVar -> Array GoExpr -> Maybe QueueMatch
 matchFifoQueueLoop qv stmts = do
   let
     q = qv.varName
     lp = qv.loopName
-    -- Find the two consecutive queue pop blocks (either flat `rawGo "{" ... rawGo "}"`
-    -- pairs emitted by ControlExprs, or structured `GoBlock` pairs).
     findPopPair idx =
       if idx >= Array.length stmts then Nothing
       else case tryPopPairAt qv stmts idx of
@@ -130,25 +126,13 @@ matchFifoQueueLoop qv stmts = do
   let
     prefixStmts = Array.take idx stmts
     trailingStmts = Array.drop (idx + span) stmts
-    iterDeclText = "var " <> q <> " " <> qv.structTyStr <> " = " <> lp
-    iterUseText = "_ = " <> q
-    loopUseText = "_ = " <> lp
-    -- Prefix must only contain loop header / iteration bindings and not leak q or q_loop.
-    prefixSafe = Array.all (\s -> case s of
-      GoRaw { text } ->
-        text == iterDeclText || text == iterUseText || text == loopUseText
-          || (not (containsIdent q text) && not (containsIdent lp text))
-      other -> not (exprMentions q other) && not (exprMentions lp other)) prefixStmts
-    -- Trailing statements (if any) must be dead/unreachable fail or not mention q/q_loop.
-    trailingSafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s)) trailingStmts
-    emptySafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s) && not (exprMentions pair.revVar s)) pair.arm2Empty
-    -- Inline leading immutable single-use local aliases for popped head/queue
-    -- (emitted when PBO inlines an unexported `popQ` helper into the loop body).
+    prefixSafe = isQueuePrefixSafe qv prefixStmts
+    trailingSafe = stmtsSafeFrom [ q, lp ] trailingStmts
+    emptySafe = stmtsSafeFrom [ q, lp, pair.revVar ] pair.arm2Empty
     arm1Body = inlinePoppedQueueAliases qv pair.frontField pair.backField PopInlineFront pair.arm1Body
     arm2NonEmpty = inlinePoppedQueueAliases qv pair.frontField pair.backField (PopInlineRev pair.revVar) pair.arm2NonEmpty
   if not (prefixSafe && trailingSafe && emptySafe) then Nothing
   else do
-    -- Validate arm1 uses q / q_loop exclusively via pop head, thread q1, push onto back, assign q_loop.
     arm1Check <- validateQueueArm qv pair.frontField pair.backField PopInlineFront arm1Body
     arm2Check <- validateQueueArm qv pair.frontField pair.backField (PopInlineRev pair.revVar) arm2NonEmpty
     if not (arm1Check.pushCount >= 1 && arm2Check.pushCount >= 1) then Nothing
@@ -173,28 +157,34 @@ matchFifoQueueLoop qv stmts = do
           , trailingStmts
           }
 
-tryPopPairAt
-  :: QueueIterVar
-  -> Array GoExpr
-  -> Int
-  -> Maybe { span :: Int, pair :: { frontField :: String, backField :: String, arm1Body :: Array GoExpr, revVar :: String, arm2NonEmpty :: Array GoExpr, arm2Empty :: Array GoExpr } }
+type PopPairMatch =
+  { frontField :: String
+  , backField :: String
+  , arm1Body :: Array GoExpr
+  , revVar :: String
+  , arm2NonEmpty :: Array GoExpr
+  , arm2Empty :: Array GoExpr
+  }
+
+tryPopPairAt :: QueueIterVar -> Array GoExpr -> Int -> Maybe { span :: Int, pair :: PopPairMatch }
 tryPopPairAt qv stmts idx =
   case Array.slice idx (idx + 10) stmts of
     [ GoRaw l1, GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [], GoRaw r1
     , GoRaw l2, GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [], GoRaw r2
-    ] | l1.text == "{" && r1.text == "}" && l2.text == "{" && r2.text == "}" -> do
-        { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
-        matchPopPairFields qv d1.text u1.text c1.text (flattenBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
-          <#> \pair -> { span: 10, pair }
+    ] | l1.text == "{" && r1.text == "}" && l2.text == "{" && r2.text == "}" ->
+        finish 10 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
     _ ->
       case Array.index stmts idx, Array.index stmts (idx + 1) of
         Just (GoBlock [ GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [] ]),
-        Just (GoBlock [ GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [] ]) -> do
-          { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
-          matchPopPairFields qv d1.text u1.text c1.text (flattenBlocks arm1) d2.text u2.text c2.text revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
-            <#> \pair -> { span: 2, pair }
+        Just (GoBlock [ GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [] ]) ->
+          finish 2 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
         _, _ -> Nothing
   where
+  finish span d1 u1 c1 arm1 d2 u2 c2 arm2Outer = do
+    { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
+    pair <- matchPopPairFields qv d1 u1 c1 (flattenBlocks arm1) d2 u2 c2 revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
+    Just { span, pair }
+
   extractRevBranch xs = case Array.uncons xs of
     Just { head: GoAssign revVar revCall, tail: rest0 } ->
       let
@@ -221,10 +211,9 @@ tryPopPairAt qv stmts idx =
     _ -> Nothing
 
 matchPopPairFields
-  :: QueueIterVar
-  -> String -> String -> String -> Array GoExpr
+  :: QueueIterVar -> String -> String -> String -> Array GoExpr
   -> String -> String -> String -> String -> GoExpr -> String -> Array GoExpr -> Array GoExpr
-  -> Maybe { frontField :: String, backField :: String, arm1Body :: Array GoExpr, revVar :: String, arm2NonEmpty :: Array GoExpr, arm2Empty :: Array GoExpr }
+  -> Maybe PopPairMatch
 matchPopPairFields qv d1 u1 c1 arm1 d2 u2 c2 revVar revCall cRev arm2NonEmpty arm2Empty = do
   Tuple t1 f1 <- parseQueueFieldTagDecl qv d1
   Tuple t2 f2 <- parseQueueFieldTagDecl qv d2
@@ -262,161 +251,159 @@ parseScalarTuple2Ptr tyStr = do
   where
   isSimpleScalarGoType t = t == "int64" || t == "float64" || t == "bool" || t == "string"
 
-unwrapFieldAccess :: GoExpr -> Maybe (Tuple GoExpr String)
-unwrapFieldAccess = case _ of
-  GoSelector inner f -> Just (Tuple inner f)
-  GoStructAccess inner f -> Just (Tuple inner f)
-  _ -> Nothing
-
-isPoppedHeadExpr :: String -> String -> PopSource -> GoExpr -> Boolean
-isPoppedHeadExpr q frontField src e = case src, e of
-  PopInlineFront, GoConstructorAccess (GoRecordFieldAccess (GoVar x) f) sym _ 0 true ->
-    x == q && f == frontField && sym.name == "Constructor_Data_List_Types_Cons"
-  PopInlineRev rev, GoConstructorAccess (GoVar x) sym _ 0 true ->
-    x == rev && sym.name == "Constructor_Data_List_Types_Cons"
-  PopHelperRes resVar, _ ->
-    case unwrapFieldAccess e of
-      Just (Tuple mid "V0") -> case unwrapFieldAccess mid of
-        Just (Tuple (GoVar x) "V0") -> x == resVar
-        _ -> false
-      _ -> false
-  _, _ -> false
-
-isPoppedQueueExpr :: String -> String -> String -> PopSource -> GoExpr -> Boolean
-isPoppedQueueExpr q frontField backField src e = case src, e of
-  PopInlineFront, GoRecordUpdateNative _ (GoVar x) [ Tuple f (GoConstructorAccess (GoRecordFieldAccess (GoVar x2) f2) sym _ 1 true) ] ->
-    x == q && x2 == q && f == frontField && f2 == frontField && sym.name == "Constructor_Data_List_Types_Cons"
-  PopInlineRev rev, GoRecordDict (TypeRecord _) props ->
-    Array.length props == 2
-      && Array.any (\(Tuple f v) -> f == backField && isNilConsExpr v) props
-      && Array.any (\(Tuple f v) -> f == frontField && case v of
-          GoConstructorAccess (GoVar x) sym _ 1 true -> x == rev && sym.name == "Constructor_Data_List_Types_Cons"
-          _ -> false) props
-  PopHelperRes resVar, _ ->
-    case unwrapFieldAccess e of
-      Just (Tuple mid "V1") -> case unwrapFieldAccess mid of
-        Just (Tuple (GoVar x) "V0") -> x == resVar
-        _ -> false
-      _ -> false
-  _, _ -> false
-
--- Inline leading local `h := poppedHead` and `q1 := poppedQueue` alias bindings
--- produced when PBO inlines an unexported `popQ` helper into the loop body.
--- Each alias is checked independently so a safe popped-head alias unboxes Tuple2
--- fields while any alias mentioned in GoRaw or mutated stays intact in prefix.
-inlinePoppedQueueAliases :: QueueIterVar -> String -> String -> PopSource -> Array GoExpr -> Array GoExpr
-inlinePoppedQueueAliases qv frontField backField popSrc stmts =
-  let
-    q = qv.varName
-    -- Walk past contiguous leading head/queue bindings and blank discards.
-    splitLeading idx acc = case Array.index stmts idx of
-      Nothing -> acc
-      Just s -> case s of
-        GoAssign v rhs
-          | not (Map.member v acc.candidates)
-          , isPoppedQueueExpr q frontField backField popSrc rhs ->
-              splitLeading (idx + 1)
-                (acc { candidates = Map.insert v { rhs, isQueue: true, stmt: s } acc.candidates
-                     , order = Array.snoc acc.order v })
-        GoAssign v rhs
-          | not (Map.member v acc.candidates)
-          , isPoppedHeadExpr q frontField popSrc rhs ->
-              splitLeading (idx + 1)
-                (acc { candidates = Map.insert v { rhs, isQueue: false, stmt: s } acc.candidates
-                     , order = Array.snoc acc.order v })
-        other | isBlankDiscard other ->
-              splitLeading (idx + 1) (acc { blanks = Array.snoc acc.blanks other })
-        _ -> acc { rest = Array.drop idx stmts }
-
-    isBlankDiscard = case _ of
-      GoMutate "_" (GoVar _) -> true
-      GoRaw { text } -> String.stripPrefix (Pattern "_ = ") (String.trim text) /= Nothing
-      _ -> false
-
-    found = splitLeading 0 { candidates: Map.empty, order: [], blanks: [], rest: [] }
-  in
-    if Map.isEmpty found.candidates then stmts
-    else
-      let
-        isEligible v info =
-          not (varMutatedOrShadowed v found.rest)
-            && (if info.isQueue then countVarUses v found.rest <= 1 else true)
-        subs = foldl
-          (\m v -> case Map.lookup v found.candidates of
-            Just info | isEligible v info -> Map.insert v info.rhs m
-            _ -> m)
-          Map.empty
-          found.order
-        keptStmts = Array.mapMaybe
-          (\v -> if Map.member v subs then Nothing
-                 else map _.stmt (Map.lookup v found.candidates))
-          found.order
-        keptBlanks = Array.filter
-          (\b -> not (Array.any (\v -> isIgnorableBlankUse v b) (Array.fromFoldable (Map.keys subs))))
-          found.blanks
-      in
-        if Map.isEmpty subs then stmts
-        else keptStmts <> keptBlanks <> map (substAliasExpr subs) found.rest
+checkSafeQueueExpr :: QueueArmCtx -> ArmCheckState -> GoExpr -> ArmCheckState
+checkSafeQueueExpr ctx st expr
+  | not st.ok = st
+  | otherwise = case expr of
+      -- Tuple2 projection on popped head: ((head)).V0 / .V1 or popRes.V0.V0.V0 / .V1
+      GoConstructorAccess inner tSym _ idx true
+        | isPoppedHeadExpr ctx.q ctx.frontField ctx.popSrc inner && tSym.name == "Constructor_Data_Tuple_Tuple" && (idx == 0 || idx == 1) ->
+            st
+      _ | Just (Tuple inner f) <- unwrapFieldAccess expr
+        , isPoppedHeadExpr ctx.q ctx.frontField ctx.popSrc inner && (f == "V0" || f == "V1") ->
+            st
+      -- Plain popped head read
+      _ | isPoppedHeadExpr ctx.q ctx.frontField ctx.popSrc expr ->
+            st { tuple2Ok = false }
+      GoVar x | Array.elem x ctx.forbidden -> st { ok = false }
+      GoRaw { text } ->
+        if Array.any (\v -> containsIdent v text) ctx.forbidden then st { ok = false } else st
+      GoCall (GoFuncBlock [] body _) [] -> foldl (checkSafeQueueExpr ctx) st body
+      GoCall (GoFuncLit [] body ret _) [] -> checkSafeQueueExpr ctx (foldl (checkSafeQueueExpr ctx) st body) ret
+      GoFuncBlock _ body _ ->
+        if Array.any (mentionsAny ctx.forbidden) body then st { ok = false } else st
+      GoFuncLit _ body ret _ ->
+        if Array.any (mentionsAny ctx.forbidden) body || mentionsAny ctx.forbidden ret then st { ok = false } else st
+      GoFor _ _ -> st
+      GoLetRec binds body ->
+        if Array.any (\(Tuple _ b) -> mentionsAny ctx.forbidden b) binds then st { ok = false }
+        else checkSafeQueueExpr ctx st body
+      other -> foldGoExprChildren (checkSafeQueueExpr ctx) st other
   where
-  varMutatedOrShadowed v = Array.any check
-    where
-    check = case _ of
-      GoAssign k e -> k == v || check e
-      GoMutate k e -> k == v || containsIdent v k || check e
-      GoRaw { text } -> containsIdent v text
-      GoBlock ss -> Array.any check ss
-      GoIfElse c y n -> check c || Array.any check y || Array.any check n
-      GoFor _ ss -> Array.any check ss
-      GoForRange h ss -> containsIdent v h || Array.any check ss
-      GoFuncBlock ps ss _ -> Array.any (\(Tuple p _) -> p == v) ps || Array.any check ss
-      GoFuncLit ps ss r _ -> Array.any (\(Tuple p _) -> p == v) ps || Array.any check ss || check r
-      GoCall fn args -> check fn || Array.any check args
-      GoReturn e -> check e
-      GoRecordDict _ ps -> Array.any (check <<< snd) ps
-      GoRecordUpdateNative _ o ps -> check o || Array.any (check <<< snd) ps
-      GoConstructor _ _ _ args -> Array.any check args
-      GoStructValue _ _ args -> Array.any check args
-      GoBinOp _ l r -> check l || check r
-      GoPrefixOp _ e -> check e
-      GoSelector e _ -> check e
-      GoConstructorAccess e _ _ _ _ -> check e
-      GoRecordFieldAccess e _ -> check e
-      GoStructAccess e _ -> check e
-      _ -> false
+  mentionsAny vars e = Array.any (\v -> exprMentions v e) vars
 
-  countVarUses v = foldl countExpr 0
-    where
-    countExpr acc = case _ of
-      GoVar x -> if x == v then acc + 1 else acc
-      GoRecordUpdateStatic _ _ _ _ -> acc
-      GoRecordAccessStatic _ _ _ -> acc
-      GoIIFE _ _ _ -> acc
-      GoLetRec _ _ -> acc
-      GoBranch _ _ -> acc
-      other -> foldGoExprChildren countExpr acc other
+-- | Check a fold/carrier IIFE `resVar := func() RecTy { ... }()` whose
+-- | accumulator record holds the queue in field `qField`.
+checkCarrierIife :: QueueArmCtx -> Array GoExpr -> String -> Maybe { qField :: String, pushCount :: Int, tuple2Ok :: Boolean }
+checkCarrierIife ctx iifeStmts resGoVar =
+  let
+    -- Find `resGoVar := RecTy{..., qField: poppedQueue, ...}`
+    initInfo = Array.findMap (\s -> case s of
+      GoAssign dst (GoRecordDict (TypeRecord _) props) | dst == resGoVar ->
+        Array.findMap (\(Tuple f val) ->
+          if isPoppedQueueExpr ctx.q ctx.frontField ctx.backField ctx.popSrc val then Just f else Nothing) props
+      _ -> Nothing) iifeStmts
+  in case initInfo of
+    Nothing -> Nothing
+    Just qField ->
+      let
+        checkIifeStmts :: Set String -> ArmCheckState -> Array GoExpr -> ArmCheckState
+        checkIifeStmts carriers st xs = foldl (checkIifeStmt carriers) st xs
 
-  substAliasExpr subs = go
-    where
-    go = case _ of
-      GoVar x -> fromMaybe (GoVar x) (Map.lookup x subs)
-      e@(GoIIFE _ _ _) -> e
-      e@(GoLetRec _ _) -> e
-      e@(GoBranch _ _) -> e
-      other -> mapGoExprChildren go other
+        checkIifeStmt carriers st s
+          | not st.ok = st
+          | otherwise = case s of
+              GoAssign dst (GoRecordDict (TypeRecord _) props) | dst == resGoVar ->
+                foldl (\acc (Tuple f val) ->
+                  if f == qField then acc
+                  else checkSafeQueueExpr ctx acc val) st props
+              GoAssign _ (GoVar src) | Set.member src carriers ->
+                -- Handled by passing updated carrier set in GoForRange below
+                st
+              GoAssign dst rhs ->
+                if Set.member dst carriers then st { ok = false }
+                else checkSafeQueueExpr ctx st rhs
+              GoMutate target rhs | Set.member target carriers ->
+                checkCarrierRhs carriers st rhs
+              GoMutate "_" (GoVar _) -> st
+              GoMutate target rhs ->
+                if Array.any (\v -> containsIdent v target) (ctx.forbidden <> Array.fromFoldable carriers) then
+                  st { ok = false }
+                else checkSafeQueueExpr ctx st rhs
+              GoForRange header inner ->
+                if Array.any (\v -> containsIdent v header) (ctx.forbidden <> Array.fromFoldable carriers) then
+                  st { ok = false }
+                else
+                  -- Collect carrier aliases inside the loop (`accSnap := resGoVar`, `var __tN ...`)
+                  let
+                    innerCarriers = foldl (\cs is -> case is of
+                      GoAssign snap (GoVar src) | Set.member src cs -> Set.insert snap cs
+                      GoRaw { text } -> case parseVarDeclName text of
+                        Just tv -> Set.insert tv cs
+                        Nothing -> cs
+                      _ -> cs) carriers inner
+                  in checkIifeStmts innerCarriers st inner
+              GoBlock inner -> checkIifeStmts carriers st inner
+              GoIfElse cond y n ->
+                let
+                  st1 = checkSafeQueueExpr ctx st cond
+                  st2 = checkIifeStmts carriers st1 y
+                in checkIifeStmts carriers st2 n
+              GoRaw { text } ->
+                if Array.any (\v -> containsIdent v text) ctx.forbidden then st { ok = false }
+                else if text == "{" || text == "}" || String.indexOf (Pattern "var ") text == Just 0 || String.indexOf (Pattern "goto ") text == Just 0 || String.indexOf (Pattern "end_branch_") text == Just 0 || String.indexOf (Pattern "_ = ") text == Just 0 then
+                  st
+                else if Array.any (\v -> containsIdent v text) (Array.fromFoldable carriers) then
+                  st { ok = false }
+                else st
+              other -> checkSafeQueueExpr ctx st other
 
--- Validate a queue pop arm (`arm1Body` or `arm2NonEmpty`) and confirm:
---   1. `q` / `rev` ONLY appear as `poppedHead`, `poppedQueue` (initializing a
---      local carrier IIFE or direct queue var), and `q_loop = carrier.qField`.
---   2. Inside the carrier, the ONLY mutation to the queue is pushing onto
---      `backField` via `&Cons{elem, cur.backField}`.
---   3. `q`, `q_loop`, `rev`, and the queue carrier never escape.
-validateQueueArm
-  :: QueueIterVar
-  -> String
-  -> String
-  -> PopSource
-  -> Array GoExpr
-  -> Maybe { pushCount :: Int, tuple2Ok :: Boolean }
+        checkCarrierRhs carriers st rhs = case rhs of
+          GoVar x | Set.member x carriers -> st
+          GoRecordDict (TypeRecord _) props ->
+            foldl (\acc (Tuple f val) ->
+              if f == qField then checkQueueFieldPush carriers acc val
+              else checkSafeQueueExpr ctx acc val) st props
+          _ -> st { ok = false }
+
+        checkQueueFieldPush carriers st val = case val of
+          GoRecordUpdateNative _ (GoRecordFieldAccess (GoVar c) qf)
+            [ Tuple bf (GoConstructor _ sym _ [ pushedElem, GoRecordFieldAccess (GoRecordFieldAccess (GoVar c2) qf2) bf2 ]) ]
+            | Set.member c carriers && c2 == c && qf == qField && qf2 == qField && bf == ctx.backField && bf2 == ctx.backField && sym.name == "Constructor_Data_List_Types_Cons" ->
+                let
+                  st1 = checkSafeQueueExpr ctx st pushedElem
+                  isT2 = case pushedElem of
+                    GoConstructor _ tSym _ [ _, _ ] -> tSym.name == "Constructor_Data_Tuple_Tuple"
+                    _ -> false
+                in
+                  st1 { pushCount = st1.pushCount + 1, tuple2Ok = st1.tuple2Ok && isT2 }
+          GoRecordFieldAccess (GoVar c) qf | Set.member c carriers && qf == qField -> st
+          _ -> st { ok = false }
+
+        res = checkIifeStmts (Set.singleton resGoVar) { ok: true, pushCount: 0, tuple2Ok: true } iifeStmts
+      in
+        if res.ok then Just { qField, pushCount: res.pushCount, tuple2Ok: res.tuple2Ok }
+        else Nothing
+
+exprMentionsCarrierQ :: Map String String -> GoExpr -> Boolean
+exprMentionsCarrierQ carriers = go
+  where
+  go = case _ of
+    GoRecordFieldAccess (GoVar v) f -> Map.lookup v carriers == Just f
+    GoVar v -> Map.member v carriers
+    GoRaw { text } -> Array.any (\v -> containsIdent v text) (Array.fromFoldable (Map.keys carriers))
+    GoCall fn args -> go fn || Array.any go args
+    GoSelector e _ -> go e
+    GoBinOp _ l r -> go l || go r
+    GoPrefixOp _ e -> go e
+    GoRecordDict _ ps -> Array.any (go <<< snd) ps
+    GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
+    GoConstructor _ _ _ args -> Array.any go args
+    GoStructValue _ _ args -> Array.any go args
+    GoBlock xs -> Array.any go xs
+    GoIfElse c y n -> go c || Array.any go y || Array.any go n
+    GoReturn e -> go e
+    GoAssign _ e -> go e
+    GoMutate _ e -> go e
+    _ -> false
+
+-- | Validate a queue pop arm (`arm1Body` or `arm2NonEmpty`) and confirm:
+-- |   1. `q` / `rev` ONLY appear as `poppedHead`, `poppedQueue` (initializing a
+-- |      local carrier IIFE or direct queue var), and `q_loop = carrier.qField`.
+-- |   2. Inside the carrier, the ONLY mutation to the queue is pushing onto
+-- |      `backField` via `&Cons{elem, cur.backField}`.
+-- |   3. `q`, `q_loop`, `rev`, and the queue carrier never escape.
+validateQueueArm :: QueueIterVar -> String -> String -> PopSource -> Array GoExpr -> Maybe { pushCount :: Int, tuple2Ok :: Boolean }
 validateQueueArm qv frontField backField popSrc stmts =
   let
     q = qv.varName
@@ -425,137 +412,15 @@ validateQueueArm qv frontField backField popSrc stmts =
       PopInlineRev rev -> [ q, lp, rev ]
       PopInlineFront -> [ q, lp ]
       PopHelperRes resVar -> [ q, lp, resVar ]
-
-    mentionsAny vars expr = Array.any (\v -> exprMentions v expr) vars
-
-    -- Check a fold/carrier IIFE `resVar := func() RecTy { ... }()` whose
-    -- accumulator record holds the queue in field `qField`.
-    checkCarrierIife iifeStmts resGoVar =
-      let
-        -- Find `resGoVar := RecTy{..., qField: poppedQueue, ...}`
-        initInfo = Array.findMap (\s -> case s of
-          GoAssign dst (GoRecordDict (TypeRecord _) props) | dst == resGoVar ->
-            Array.findMap (\(Tuple f val) ->
-              if isPoppedQueueExpr q frontField backField popSrc val then Just f else Nothing) props
-          _ -> Nothing) iifeStmts
-      in case initInfo of
-        Nothing -> Nothing
-        Just qField ->
-          let
-            -- Walk iifeStmts ensuring resGoVar / accSnap / tmp vars never leak qField
-            -- and every update to qField is either identity or Cons-push onto backField.
-            checkIifeStmts carriers st xs = foldl (checkIifeStmt carriers) st xs
-
-            checkIifeStmt carriers st s
-              | not st.ok = st
-              | otherwise = case s of
-                  GoAssign dst (GoRecordDict (TypeRecord _) props) | dst == resGoVar ->
-                    foldl (\acc (Tuple f val) ->
-                      if f == qField then acc
-                      else checkSafeExpr acc val) st props
-                  GoAssign _ (GoVar src) | Set.member src carriers ->
-                    -- Handled by passing updated carrier set in GoForRange below
-                    st
-                  GoAssign dst rhs ->
-                    if Set.member dst carriers then st { ok = false }
-                    else checkSafeExpr st rhs
-                  GoMutate target rhs | Set.member target carriers ->
-                    checkCarrierRhs carriers st rhs
-                  GoMutate "_" (GoVar _) -> st
-                  GoMutate target rhs ->
-                    if Array.any (\v -> containsIdent v target) (forbidden <> Array.fromFoldable carriers) then
-                      st { ok = false }
-                    else checkSafeExpr st rhs
-                  GoForRange header inner ->
-                    if Array.any (\v -> containsIdent v header) (forbidden <> Array.fromFoldable carriers) then
-                      st { ok = false }
-                    else
-                      -- Collect carrier aliases inside the loop (`accSnap := resGoVar`, `var __tN ...`)
-                      let
-                        innerCarriers = foldl (\cs is -> case is of
-                          GoAssign snap (GoVar src) | Set.member src cs -> Set.insert snap cs
-                          GoRaw { text } -> case parseVarDeclName text of
-                            Just tv -> Set.insert tv cs
-                            Nothing -> cs
-                          _ -> cs) carriers inner
-                      in checkIifeStmts innerCarriers st inner
-                  GoBlock inner -> checkIifeStmts carriers st inner
-                  GoIfElse cond y n ->
-                    let
-                      st1 = checkSafeExpr st cond
-                      st2 = checkIifeStmts carriers st1 y
-                    in checkIifeStmts carriers st2 n
-                  GoRaw { text } ->
-                    if Array.any (\v -> containsIdent v text) forbidden then st { ok = false }
-                    else if text == "{" || text == "}" || String.indexOf (Pattern "var ") text == Just 0 || String.indexOf (Pattern "goto ") text == Just 0 || String.indexOf (Pattern "end_branch_") text == Just 0 || String.indexOf (Pattern "_ = ") text == Just 0 then
-                      st
-                    else if Array.any (\v -> containsIdent v text) (Array.fromFoldable carriers) then
-                      st { ok = false }
-                    else st
-                  other -> checkSafeExpr st other
-
-            checkCarrierRhs carriers st rhs = case rhs of
-              GoVar x | Set.member x carriers -> st
-              GoRecordDict (TypeRecord _) props ->
-                foldl (\acc (Tuple f val) ->
-                  if f == qField then checkQueueFieldPush carriers acc val
-                  else checkSafeExpr acc val) st props
-              _ -> st { ok = false }
-
-            checkQueueFieldPush carriers st val = case val of
-              GoRecordUpdateNative _ (GoRecordFieldAccess (GoVar c) qf)
-                [ Tuple bf (GoConstructor _ sym _ [ pushedElem, GoRecordFieldAccess (GoRecordFieldAccess (GoVar c2) qf2) bf2 ]) ]
-                | Set.member c carriers && c2 == c && qf == qField && qf2 == qField && bf == backField && bf2 == backField && sym.name == "Constructor_Data_List_Types_Cons" ->
-                    let
-                      st1 = checkSafeExpr st pushedElem
-                      isT2 = case pushedElem of
-                        GoConstructor _ tSym _ [ _, _ ] -> tSym.name == "Constructor_Data_Tuple_Tuple"
-                        _ -> false
-                    in
-                      st1 { pushCount = st1.pushCount + 1, tuple2Ok = st1.tuple2Ok && isT2 }
-              GoRecordFieldAccess (GoVar c) qf | Set.member c carriers && qf == qField -> st
-              _ -> st { ok = false }
-
-            res = checkIifeStmts (Set.singleton resGoVar) { ok: true, pushCount: 0, tuple2Ok: true } iifeStmts
-          in
-            if res.ok then Just { qField, pushCount: res.pushCount, tuple2Ok: res.tuple2Ok }
-            else Nothing
-
-    checkSafeExpr :: { ok :: Boolean, pushCount :: Int, tuple2Ok :: Boolean } -> GoExpr -> { ok :: Boolean, pushCount :: Int, tuple2Ok :: Boolean }
-    checkSafeExpr st expr
-      | not st.ok = st
-      | otherwise = case expr of
-          -- Tuple2 projection on popped head: ((head)).V0 / .V1 or popRes.V0.V0.V0 / .V1
-          GoConstructorAccess inner tSym _ idx true
-            | isPoppedHeadExpr q frontField popSrc inner && tSym.name == "Constructor_Data_Tuple_Tuple" && (idx == 0 || idx == 1) ->
-                st
-          _ | Just (Tuple inner f) <- unwrapFieldAccess expr
-            , isPoppedHeadExpr q frontField popSrc inner && (f == "V0" || f == "V1") ->
-                st
-          -- Plain popped head read
-          _ | isPoppedHeadExpr q frontField popSrc expr ->
-                st { tuple2Ok = false }
-          GoVar x | Array.elem x forbidden -> st { ok = false }
-          GoRaw { text } ->
-            if Array.any (\v -> containsIdent v text) forbidden then st { ok = false } else st
-          GoCall (GoFuncBlock [] body _) [] -> foldl checkSafeExpr st body
-          GoCall (GoFuncLit [] body ret _) [] -> checkSafeExpr (foldl checkSafeExpr st body) ret
-          GoFuncBlock _ body _ ->
-            if Array.any (\s -> mentionsAny forbidden s) body then st { ok = false } else st
-          GoFuncLit _ body ret _ ->
-            if Array.any (\s -> mentionsAny forbidden s) body || mentionsAny forbidden ret then st { ok = false } else st
-          GoFor _ _ -> st
-          GoLetRec binds body ->
-            if Array.any (\(Tuple _ b) -> mentionsAny forbidden b) binds then st { ok = false }
-            else checkSafeExpr st body
-          other -> foldGoExprChildren checkSafeExpr st other
+    ctx = { q, frontField, backField, popSrc, forbidden }
+    checkRhs t2Ok e = checkSafeQueueExpr ctx { ok: true, pushCount: 0, tuple2Ok: t2Ok } e
 
     -- Top-level arm walk: tracks carrier outer var `resOuter -> qField`.
     stepArm st stmt
       | not st.ok = st
       | otherwise = case stmt of
           GoAssign dst (GoCall (GoFuncLit [] iifeStmts (GoVar resGoVar) _) []) ->
-            case checkCarrierIife iifeStmts resGoVar of
+            case checkCarrierIife ctx iifeStmts resGoVar of
               Just info ->
                 st
                   { carriers = Map.insert dst info.qField st.carriers
@@ -563,7 +428,7 @@ validateQueueArm qv frontField backField popSrc stmts =
                   , tuple2Ok = st.tuple2Ok && info.tuple2Ok
                   }
               Nothing ->
-                let s1 = checkSafeExpr { ok: true, pushCount: 0, tuple2Ok: st.tuple2Ok } (GoCall (GoFuncLit [] iifeStmts (GoVar resGoVar) TypeValue) [])
+                let s1 = checkRhs st.tuple2Ok (GoCall (GoFuncLit [] iifeStmts (GoVar resGoVar) TypeValue) [])
                 in st { ok = s1.ok, tuple2Ok = s1.tuple2Ok }
           GoMutate target (GoRecordFieldAccess (GoVar resVar) qf)
             | target == lp && Map.lookup resVar st.carriers == Just qf ->
@@ -571,356 +436,22 @@ validateQueueArm qv frontField backField popSrc stmts =
           GoMutate target _ | target == lp ->
             st { ok = false }
           GoAssign dst rhs ->
-            let s1 = checkSafeExpr { ok: true, pushCount: 0, tuple2Ok: st.tuple2Ok } rhs
+            let s1 = checkRhs st.tuple2Ok rhs
             in st { ok = s1.ok && not (Array.elem dst forbidden) && not (exprMentionsCarrierQ st.carriers rhs), tuple2Ok = s1.tuple2Ok }
           GoMutate target rhs ->
-            let s1 = checkSafeExpr { ok: true, pushCount: 0, tuple2Ok: st.tuple2Ok } rhs
+            let s1 = checkRhs st.tuple2Ok rhs
             in st { ok = s1.ok && not (Array.any (\v -> containsIdent v target) forbidden) && not (exprMentionsCarrierQ st.carriers rhs), tuple2Ok = s1.tuple2Ok }
           GoContinue _ -> st
           GoRaw { text } ->
             if Array.any (\v -> containsIdent v text) forbidden then st { ok = false } else st
           other ->
-            let s1 = checkSafeExpr { ok: true, pushCount: 0, tuple2Ok: st.tuple2Ok } other
+            let s1 = checkRhs st.tuple2Ok other
             in st { ok = s1.ok && not (exprMentionsCarrierQ st.carriers other), tuple2Ok = s1.tuple2Ok }
-
-    exprMentionsCarrierQ :: Map String String -> GoExpr -> Boolean
-    exprMentionsCarrierQ carriers = go
-      where
-      go = case _ of
-        GoRecordFieldAccess (GoVar v) f -> Map.lookup v carriers == Just f
-        GoVar v -> Map.member v carriers
-        GoRaw { text } -> Array.any (\v -> containsIdent v text) (Array.fromFoldable (Map.keys carriers))
-        GoCall fn args -> go fn || Array.any go args
-        GoSelector e _ -> go e
-        GoBinOp _ l r -> go l || go r
-        GoPrefixOp _ e -> go e
-        GoRecordDict _ ps -> Array.any (go <<< snd) ps
-        GoRecordUpdateNative _ o ps -> go o || Array.any (go <<< snd) ps
-        GoConstructor _ _ _ args -> Array.any go args
-        GoStructValue _ _ args -> Array.any go args
-        GoBlock xs -> Array.any go xs
-        GoIfElse c y n -> go c || Array.any go y || Array.any go n
-        GoReturn e -> go e
-        GoAssign _ e -> go e
-        GoMutate _ e -> go e
-        _ -> false
 
     final = foldl stepArm { ok: true, carriers: Map.empty, pushCount: 0, tuple2Ok: true, updatedLoop: false } stmts
   in
     if final.ok && final.updatedLoop then Just { pushCount: final.pushCount, tuple2Ok: final.tuple2Ok }
     else Nothing
-
--- Structural alpha-equivalence between arm1 (`q.front != nil`) and arm2NonEmpty (`rev != nil`)
--- after replacing `poppedHead -> __CANON_HEAD` and `poppedQueue -> __CANON_Q1` and normalizing
--- locally introduced variable & branch label names in deterministic encounter order.
-alphaEqQueueArms :: QueueIterVar -> String -> String -> String -> Array GoExpr -> Array GoExpr -> Boolean
-alphaEqQueueArms qv frontField backField revVar arm1 arm2 =
-  canonicalizeQueueArm qv frontField backField Nothing arm1
-    == canonicalizeQueueArm qv frontField backField (Just revVar) arm2
-
-canonicalizeQueueArm :: QueueIterVar -> String -> String -> Maybe String -> Array GoExpr -> Array GoExpr
-canonicalizeQueueArm qv frontField backField mbRev stmts =
-  (goStmts { env: Map.empty, next: 0 } stmts).stmts
-  where
-  q = qv.varName
-  bindName st name =
-    let canon = "__c" <> show st.next
-    in { st: { env: Map.insert name canon st.env, next: st.next + 1 }, canon }
-  lookupName st name = fromMaybe name (Map.lookup name st.env)
-
-  goStmts st xs =
-    foldl
-      (\acc s ->
-        let r = goStmt acc.st s
-        in { st: r.st, stmts: Array.snoc acc.stmts r.stmt })
-      { st, stmts: [] }
-      xs
-
-  goStmt st = case _ of
-    GoAssign dst rhs ->
-      let
-        rr = goExpr st rhs
-        b = bindName rr.st dst
-      in { st: b.st, stmt: GoAssign b.canon rr.expr }
-    GoMutate dst rhs ->
-      let
-        rr = goExpr st rhs
-      in { st: rr.st, stmt: GoMutate (lookupName rr.st dst) rr.expr }
-    GoForRange header inner ->
-      let
-        -- Normalize `_, v_fl_N := range arr_go_fl_N`
-        rH = canonRangeHeader st header
-        rI = goStmts rH.st inner
-      in { st: rI.st, stmt: GoForRange rH.header rI.stmts }
-    GoBlock inner ->
-      let r = goStmts st inner
-      in { st: r.st, stmt: GoBlock r.stmts }
-    GoIfElse c y n ->
-      let
-        rc = goExpr st c
-        ry = goStmts rc.st y
-        rn = goStmts ry.st n
-      in { st: rn.st, stmt: GoIfElse rc.expr ry.stmts rn.stmts }
-    GoReturn e ->
-      let r = goExpr st e
-      in { st: r.st, stmt: GoReturn r.expr }
-    GoRaw { text } ->
-      canonRawStmt st text
-    other ->
-      let r = goExpr st other
-      in { st: r.st, stmt: r.expr }
-
-  canonRangeHeader st header = case String.indexOf (Pattern " := range ") header of
-    Just idx ->
-      let
-        lhs = String.take idx header
-        rhs = String.drop (idx + 10) header
-        parts = map String.trim (String.split (Pattern ",") lhs)
-        res = foldl (\acc p ->
-          if p == "_" then { st: acc.st, ps: Array.snoc acc.ps "_" }
-          else let b = bindName acc.st p in { st: b.st, ps: Array.snoc acc.ps b.canon }) { st, ps: [] } parts
-      in { st: res.st, header: String.joinWith ", " res.ps <> " := range " <> lookupName res.st rhs }
-    Nothing -> { st, header }
-
-  canonRawStmt st text =
-    case String.stripPrefix (Pattern "var ") text of
-      Just rest -> case String.indexOf (Pattern " ") rest of
-        Just spIdx ->
-          let
-            nm = String.take spIdx rest
-            ty = String.drop (spIdx + 1) rest
-            b = bindName st nm
-          in { st: b.st, stmt: rawGo ("var " <> b.canon <> " " <> ty) }
-        Nothing -> { st, stmt: rawGo text }
-      Nothing -> case String.stripPrefix (Pattern "goto ") text of
-        Just lbl ->
-          let
-            r = case Map.lookup lbl st.env of
-              Just c -> { st, canon: c }
-              Nothing -> bindName st lbl
-          in { st: r.st, stmt: rawGo ("goto " <> r.canon) }
-        Nothing -> case String.stripSuffix (Pattern ":") text of
-          Just lbl | isSimpleIdent lbl ->
-            let
-              r = case Map.lookup lbl st.env of
-                Just c -> { st, canon: c }
-                Nothing -> bindName st lbl
-            in { st: r.st, stmt: rawGo (r.canon <> ":") }
-          _ -> case String.stripPrefix (Pattern "_ = ") text of
-            Just nm -> { st, stmt: rawGo ("_ = " <> lookupName st nm) }
-            Nothing -> { st, stmt: rawGo text }
-
-  popSrc = case mbRev of
-    Nothing -> PopInlineFront
-    Just rev -> PopInlineRev rev
-
-  goExpr st e
-    | isPoppedHeadExpr q frontField popSrc e = { st, expr: GoVar "__CANON_HEAD" }
-    | isPoppedQueueExpr q frontField backField popSrc e = { st, expr: GoVar "__CANON_Q1" }
-    | otherwise = case e of
-        GoVar v -> { st, expr: GoVar (lookupName st v) }
-        GoRaw { text } -> { st, expr: canonRawExpr st text }
-        GoCall fn args ->
-          let
-            rf = goExpr st fn
-            ra = foldl (\acc a -> let r = goExpr acc.st a in { st: r.st, xs: Array.snoc acc.xs r.expr }) { st: rf.st, xs: [] } args
-          in { st: ra.st, expr: GoCall rf.expr ra.xs }
-        GoTypeApply fn tys ->
-          let rf = goExpr st fn in { st: rf.st, expr: GoTypeApply rf.expr tys }
-        GoSelector x f ->
-          let rx = goExpr st x in { st: rx.st, expr: GoSelector rx.expr f }
-        GoFuncBlock ps body rt ->
-          let
-            rp = foldl (\acc (Tuple p ty) -> let b = bindName acc.st p in { st: b.st, ps: Array.snoc acc.ps (Tuple b.canon ty) }) { st, ps: [] } ps
-            rb = goStmts rp.st body
-          in { st: rb.st, expr: GoFuncBlock rp.ps rb.stmts rt }
-        GoFuncLit ps body ret rt ->
-          let
-            rp = foldl (\acc (Tuple p ty) -> let b = bindName acc.st p in { st: b.st, ps: Array.snoc acc.ps (Tuple b.canon ty) }) { st, ps: [] } ps
-            rb = goStmts rp.st body
-            rr = goExpr rb.st ret
-          in { st: rr.st, expr: GoFuncLit rp.ps rb.stmts rr.expr rt }
-        GoConstructor tag sym tys args ->
-          let ra = foldl (\acc a -> let r = goExpr acc.st a in { st: r.st, xs: Array.snoc acc.xs r.expr }) { st, xs: [] } args
-          in { st: ra.st, expr: GoConstructor tag sym tys ra.xs }
-        GoConstructorAccess x sym tys i b ->
-          let rx = goExpr st x in { st: rx.st, expr: GoConstructorAccess rx.expr sym tys i b }
-        GoBoxStructPointer h x ->
-          let rx = goExpr st x in { st: rx.st, expr: GoBoxStructPointer h rx.expr }
-        GoStructValue n tys args ->
-          let ra = foldl (\acc a -> let r = goExpr acc.st a in { st: r.st, xs: Array.snoc acc.xs r.expr }) { st, xs: [] } args
-          in { st: ra.st, expr: GoStructValue n tys ra.xs }
-        GoRecordDict ty props ->
-          let rp = foldl (\acc (Tuple k v) -> let r = goExpr acc.st v in { st: r.st, ps: Array.snoc acc.ps (Tuple k r.expr) }) { st, ps: [] } props
-          in { st: rp.st, expr: GoRecordDict ty rp.ps }
-        GoRecordUpdateNative ty orig props ->
-          let
-            ro = goExpr st orig
-            rp = foldl (\acc (Tuple k v) -> let r = goExpr acc.st v in { st: r.st, ps: Array.snoc acc.ps (Tuple k r.expr) }) { st: ro.st, ps: [] } props
-          in { st: rp.st, expr: GoRecordUpdateNative ty ro.expr rp.ps }
-        GoRecordFieldAccess x f ->
-          let rx = goExpr st x in { st: rx.st, expr: GoRecordFieldAccess rx.expr f }
-        GoRecordAccess x f ->
-          let rx = goExpr st x in { st: rx.st, expr: GoRecordAccess rx.expr f }
-        GoStructAccess x f ->
-          let rx = goExpr st x in { st: rx.st, expr: GoStructAccess rx.expr f }
-        GoBinOp op l r ->
-          let
-            rl = goExpr st l
-            rr = goExpr rl.st r
-          in { st: rr.st, expr: GoBinOp op rl.expr rr.expr }
-        GoPrefixOp op x ->
-          let rx = goExpr st x in { st: rx.st, expr: GoPrefixOp op rx.expr }
-        GoBlock inner ->
-          let rb = goStmts st inner in { st: rb.st, expr: GoBlock rb.stmts }
-        GoIfElse c y n ->
-          let
-            rc = goExpr st c
-            ry = goStmts rc.st y
-            rn = goStmts ry.st n
-          in { st: rn.st, expr: GoIfElse rc.expr ry.stmts rn.stmts }
-        other -> { st, expr: other }
-
-  canonRawExpr st text = case String.stripPrefix (Pattern "(!") text >>= String.stripSuffix (Pattern ")") of
-    Just inner -> case String.indexOf (Pattern ".") inner of
-      Just dotIdx ->
-        let base = String.take dotIdx inner
-            rest = String.drop dotIdx inner
-        in rawGo ("(!" <> lookupName st base <> rest <> ")")
-      Nothing -> rawGo ("(!" <> lookupName st inner <> ")")
-    Nothing -> rawGo text
-
-rewriteFifoQueueLoop :: QueueIterVar -> QueueMatch -> { preDecls :: Array GoExpr, stmts :: Array GoExpr }
-rewriteFifoQueueLoop qv m =
-  let
-    q = qv.varName
-    lp = qv.loopName
-    qBuf = "__q_buf_" <> q
-    qData = "__q_data_" <> q
-    qHead = "__q_head_" <> q
-    qTail = "__q_tail_" <> q
-    qLen = "__q_len_" <> q
-    qCur = "__q_cur_" <> q
-    frontGo = "P_" <> m.frontField
-    backGo = "P_" <> m.backField
-
-    ringElemTyStr = case m.elemMode of
-      QModePlain t -> t
-      QModeTuple2 t0 t1 -> "struct{ V0 " <> t0 <> "; V1 " <> t1 <> " }"
-
-    unpackNodeVal nodeExpr = case m.elemMode of
-      QModePlain _ -> nodeExpr
-      QModeTuple2 _ _ -> ringElemTyStr <> "{" <> nodeExpr <> ".V0, " <> nodeExpr <> ".V1}"
-
-    emitGrow =
-      "if " <> qLen <> " == len(" <> qData <> ") {\n"
-        <> "__qn := make([]" <> ringElemTyStr <> ", len(" <> qData <> ")<<1)\n"
-        <> "__qk := copy(__qn, " <> qData <> "[" <> qHead <> ":])\n"
-        <> "copy(__qn[__qk:], " <> qData <> "[:" <> qHead <> "])\n"
-        <> qData <> " = __qn\n"
-        <> qHead <> " = 0\n"
-        <> qTail <> " = " <> qLen <> "\n"
-        <> "}"
-
-    emitEnqueueRaw valCode =
-      emitGrow <> "\n"
-        <> qData <> "[" <> qTail <> "] = " <> valCode <> "\n"
-        <> qTail <> " = (" <> qTail <> " + 1) & (len(" <> qData <> ") - 1)\n"
-        <> qLen <> "++"
-
-    isSmallScalarGoTy t = t == "int64" || t == "float64" || t == "bool" || t == "int32"
-
-    stackCapStr = case m.elemMode of
-      QModePlain t | isSmallScalarGoTy t -> "256"
-      QModeTuple2 t0 t1 | isSmallScalarGoTy t0 && isSmallScalarGoTy t1 -> "256"
-      _ -> "64"
-
-    preDecls =
-      [ rawGo ("var " <> qBuf <> " [" <> stackCapStr <> "]" <> ringElemTyStr)
-      , rawGo (qData <> " := " <> qBuf <> "[:]")
-      , rawGo (qHead <> ", " <> qTail <> ", " <> qLen <> " := 0, 0, 0")
-      , rawGo ("for __qc := " <> lp <> "." <> frontGo <> "; __qc != nil; __qc = __qc.V1 {\n" <> emitEnqueueRaw (unpackNodeVal "__qc.V0") <> "\n}")
-      , rawGo ("if " <> lp <> "." <> backGo <> " != nil {\n"
-          <> "var __qtmp [8]" <> ringElemTyStr <> "\n"
-          <> "__qb := __qtmp[:0]\n"
-          <> "for __qc := " <> lp <> "." <> backGo <> "; __qc != nil; __qc = __qc.V1 {\n"
-          <> "__qb = append(__qb, " <> unpackNodeVal "__qc.V0" <> ")\n"
-          <> "}\n"
-          <> "for __qi := len(__qb) - 1; __qi >= 0; __qi-- {\n"
-          <> emitEnqueueRaw "__qb[__qi]" <> "\n"
-          <> "}\n"
-          <> "}")
-      ]
-
-    iterDeclText = "var " <> q <> " " <> qv.structTyStr <> " = " <> lp
-    iterUseText = "_ = " <> q
-    loopUseText = "_ = " <> lp
-
-    cleanPrefix = Array.filter (\s -> case s of
-      GoRaw { text } -> text /= iterDeclText && text /= iterUseText && text /= loopUseText
-      _ -> true) m.prefixStmts
-
-    dummyQueue = rawGo (qv.structTyStr <> "{}")
-
-    rewriteArmStmts :: Array GoExpr -> Array GoExpr
-    rewriteArmStmts xs = Array.concatMap rewriteArmStmt xs
-
-    rewriteArmStmt :: GoExpr -> Array GoExpr
-    rewriteArmStmt = case _ of
-      GoMutate target _ | target == lp -> []
-      GoAssign dst rhs -> [ GoAssign dst (rewriteArmExpr rhs) ]
-      GoMutate dst rhs -> [ GoMutate dst (rewriteArmExpr rhs) ]
-      GoReturn e -> [ GoReturn (rewriteArmExpr e) ]
-      GoBlock inner -> [ GoBlock (rewriteArmStmts inner) ]
-      GoIfElse c y n -> [ GoIfElse (rewriteArmExpr c) (rewriteArmStmts y) (rewriteArmStmts n) ]
-      GoForRange h inner -> [ GoForRange h (rewriteArmStmts inner) ]
-      other -> [ rewriteArmExpr other ]
-
-    rewritePushElem :: GoExpr -> String
-    rewritePushElem elemExpr = case m.elemMode, elemExpr of
-      QModeTuple2 _ _, GoConstructor _ _ _ [ e0, e1 ] ->
-        ringElemTyStr <> "{" <> printGoExpr (rewriteArmExpr e0) <> ", " <> printGoExpr (rewriteArmExpr e1) <> "}"
-      _, _ ->
-        printGoExpr (rewriteArmExpr elemExpr)
-
-    rewriteArmExpr :: GoExpr -> GoExpr
-    rewriteArmExpr e
-      | isPoppedQueueExpr q m.frontField m.backField m.popSrc e = dummyQueue
-      | isPoppedHeadExpr q m.frontField m.popSrc e = GoVar qCur
-      | otherwise = case e of
-          GoConstructorAccess inner tSym _ idx true
-            | isPoppedHeadExpr q m.frontField m.popSrc inner && tSym.name == "Constructor_Data_Tuple_Tuple" && (idx == 0 || idx == 1) ->
-                GoSelector (GoVar qCur) ("V" <> show idx)
-          _ | Just (Tuple inner f) <- unwrapFieldAccess e
-            , isPoppedHeadExpr q m.frontField m.popSrc inner && (f == "V0" || f == "V1") ->
-                GoSelector (GoVar qCur) f
-          GoRecordUpdateNative _ (GoRecordFieldAccess (GoVar _) _)
-            [ Tuple bf (GoConstructor _ sym _ [ pushedElem, GoRecordFieldAccess (GoRecordFieldAccess (GoVar _) _) bf2 ]) ]
-            | bf == m.backField && bf2 == m.backField && sym.name == "Constructor_Data_List_Types_Cons" ->
-                GoCall (GoFuncLit [] [ rawGo (emitEnqueueRaw (rewritePushElem pushedElem)) ] dummyQueue (TypeInterface qv.structTyStr)) []
-          GoBlock inner -> GoBlock (rewriteArmStmts inner)
-          GoIfElse c y n -> GoIfElse (rewriteArmExpr c) (rewriteArmStmts y) (rewriteArmStmts n)
-          GoForRange h inner -> GoForRange h (rewriteArmStmts inner)
-          GoFuncBlock ps body rt -> GoFuncBlock ps (rewriteArmStmts body) rt
-          GoFuncLit ps body ret rt -> GoFuncLit ps (rewriteArmStmts body) (rewriteArmExpr ret) rt
-          loopExpr@(GoFor _ _) -> loopExpr
-          other -> mapGoExprChildren rewriteArmExpr other
-
-    popHeadStmts =
-      [ rawGo (qCur <> " := " <> qData <> "[" <> qHead <> "]")
-      , rawGo (qHead <> " = (" <> qHead <> " + 1) & (len(" <> qData <> ") - 1)")
-      , rawGo (qLen <> "--")
-      , rawGo ("_ = " <> qCur)
-      ]
-
-    dispatchStmt =
-      GoIfElse (rawGo (qLen <> " > 0"))
-        (popHeadStmts <> rewriteArmStmts m.arm1Body)
-        m.arm2Empty
-  in
-    { preDecls
-    , stmts: cleanPrefix <> [ dispatchStmt ] <> m.trailingStmts
-    }
 
 collectFifoPopHelpers :: Array GoDecl -> Map String FifoPopHelper
 collectFifoPopHelpers decls =
@@ -933,11 +464,7 @@ collectFifoPopHelpers decls =
       Just (Tuple fn.name.name helper)
     _ -> Nothing
 
-matchFifoPopHelperFn
-  :: Array (Tuple String GoType)
-  -> GoType
-  -> GoExpr
-  -> Maybe FifoPopHelper
+matchFifoPopHelperFn :: Array (Tuple String GoType) -> GoType -> GoExpr -> Maybe FifoPopHelper
 matchFifoPopHelperFn params result body = do
   Tuple qParam qTy <- case params of
     [ p ] -> Just p
@@ -1127,14 +654,7 @@ matchFifoPopHelperLoop helpers qv stmts =
     let
       prefixStmts = Array.take found.idx stmts <> found.keptPrefix
       trailingStmts = Array.drop (found.idx + found.span) stmts
-      iterDeclText = "var " <> q <> " " <> qv.structTyStr <> " = " <> lp
-      iterUseText = "_ = " <> q
-      loopUseText = "_ = " <> lp
-      prefixSafe = Array.all (\s -> case s of
-        GoRaw { text } ->
-          text == iterDeclText || text == iterUseText || text == loopUseText
-            || (not (containsIdent q text) && not (containsIdent lp text))
-        other -> not (exprMentions q other) && not (exprMentions lp other)) prefixStmts
+      prefixSafe = isQueuePrefixSafe qv prefixStmts
       trailingSafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s) && not (exprMentions found.popResVar s)) trailingStmts
       emptySafe = Array.all (\s -> not (exprMentions q s) && not (exprMentions lp s) && not (exprMentions found.popResVar s)) found.emptyArm
     if not (prefixSafe && trailingSafe && emptySafe) then Nothing

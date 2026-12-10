@@ -31,7 +31,7 @@ import Gopurs.Opt.Fusion.CatamorphismFusion.Rewrite (buildFusionPlan, rewriteExp
 -- | (either directly `eval (prod args)` or by destructuring a single-use `Let`
 -- | wrapper binding whose `T` payloads only flow into `eval`), synthesizes
 -- | specialized clones replacing `T` with `Int` and every `T` constructor with
--- | `eval`'s algebra — eliminating intermediate ADT allocation and traversal while
+-- | `eval`'s algebra, eliminating intermediate ADT allocation and traversal while
 -- | preserving the original producer and consumer bindings untouched.
 optimize :: BackendModule -> BackendModule
 optimize mod =
@@ -76,6 +76,7 @@ optimize mod =
               mod
             else
               mod { bindings = emittedGroups <> originalGroups }
+
 collectReachableGroups
   :: Array { recursive :: Boolean, bindings :: Array (Tuple Ident NeutralExpr) }
   -> Set Ident

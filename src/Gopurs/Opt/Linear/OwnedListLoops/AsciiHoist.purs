@@ -19,9 +19,26 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
-import Gopurs.Ast.GoSymbol (GoReference(..), GoSymbol)
+import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.Walk (anyGoExprChild, mapGoExprChildren)
+import Gopurs.Opt.Linear.OwnedListLoops.AsciiHoist.CallerSplit as CallerSplit
 import Gopurs.Opt.Linear.OwnedListLoops.Common (AsciiHoistResult)
+
+isAsciiSlicePreservingBody
+  :: Array (Tuple String GoType)
+  -> Array String
+  -> GoType
+  -> GoExpr
+  -> Boolean
+isAsciiSlicePreservingBody = CallerSplit.isAsciiSlicePreservingBody
+
+rewriteCallerAsciiSplit
+  :: Map String CallerSplit.CallerAsciiTarget
+  -> Set String
+  -> Array (Tuple String GoType)
+  -> GoExpr
+  -> Maybe { param :: String, fastBody :: GoExpr, used :: Set String }
+rewriteCallerAsciiSplit = CallerSplit.rewriteCallerAsciiSplit
 
 hoistStringIsASCIIWithInfo :: Array (Tuple String GoType) -> GoExpr -> AsciiHoistResult
 hoistStringIsASCIIWithInfo params body =
@@ -37,11 +54,11 @@ hoistStringIsASCIIWithInfo params body =
     if Array.null strParams then emptyRes
     else
       let
-        mutated :: Set String
-        mutated = collectMutatedVars body
-
         loopAssigns :: Map String (Array GoExpr)
-        loopAssigns = collectAllMutateRhs body
+        loopAssigns = CallerSplit.collectAllMutateRhs body
+
+        mutated :: Set String
+        mutated = Map.keys loopAssigns
 
         -- Collect all `var x string = src` declarations in the body so both standard
         -- TCO params (`var s_0 string = s_0_loop`) and mutual-TCO SCC params
@@ -115,31 +132,9 @@ hoistStringIsASCIIWithInfo params body =
               in
                 { hoistParams, knownAscii, preamble, bodyNoPreamble: rewrittenBody }
 
-collectMutatedVars :: GoExpr -> Set String
-collectMutatedVars = go Set.empty
-  where
-  goMany :: Set String -> Array GoExpr -> Set String
-  goMany acc xs = foldl go acc xs
-
-  go :: Set String -> GoExpr -> Set String
-  go acc = case _ of
-    GoMutate dst rhs ->
-      let acc1 = if dst /= "_" && String.indexOf (Pattern "var ") dst /= Just 0 then Set.insert dst acc else acc
-      in go acc1 rhs
-    GoBlock inner -> goMany acc inner
-    GoFor _ inner -> goMany acc inner
-    GoForRange _ inner -> goMany acc inner
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoAssign _ e -> go acc e
-    GoReturn e -> go acc e
-    GoCall fn args -> goMany (go acc fn) args
-    GoFuncBlock _ inner _ -> goMany acc inner
-    GoFuncLit _ inner ret _ -> go (goMany acc inner) ret
-    _ -> acc
-
--- Map each source var `src` to the set of local string vars `x` declared exclusively
--- via `var x string = src` (handles both standard TCO `var s string = s_loop` and
--- mutual-TCO SCC branches `var s string = __scc_p0_loop`).
+-- | Map each source var `src` to the set of local string vars `x` declared exclusively
+-- | via `var x string = src` (handles both standard TCO `var s string = s_loop` and
+-- | mutual-TCO SCC branches `var s string = __scc_p0_loop`).
 collectStringVarCopies :: GoExpr -> Map String (Set String)
 collectStringVarCopies body =
   let
@@ -231,32 +226,6 @@ collectStringLoopInits = go
     GoFuncLit _ inner ret _ -> Array.concatMap go inner <> go ret
     _ -> []
 
-collectAllMutateRhs :: GoExpr -> Map String (Array GoExpr)
-collectAllMutateRhs = go Map.empty
-  where
-  goMany :: Map String (Array GoExpr) -> Array GoExpr -> Map String (Array GoExpr)
-  goMany acc xs = foldl go acc xs
-
-  go :: Map String (Array GoExpr) -> GoExpr -> Map String (Array GoExpr)
-  go acc = case _ of
-    GoMutate dst rhs ->
-      let
-        acc1 =
-          if dst /= "_" && String.indexOf (Pattern "var ") dst /= Just 0 then
-            Map.alter (\cur -> Just (Array.snoc (fromMaybe [] cur) rhs)) dst acc
-          else acc
-      in go acc1 rhs
-    GoBlock inner -> goMany acc inner
-    GoFor _ inner -> goMany acc inner
-    GoForRange _ inner -> goMany acc inner
-    GoIfElse c y n -> goMany (goMany (go acc c) y) n
-    GoAssign _ e -> go acc e
-    GoReturn e -> go acc e
-    GoCall fn args -> goMany (go acc fn) args
-    GoFuncBlock _ inner _ -> goMany acc inner
-    GoFuncLit _ inner ret _ -> go (goMany acc inner) ret
-    _ -> acc
-
 collectCuStringVars :: Map String String -> GoExpr -> Map String String
 collectCuStringVars aliasMap = go Map.empty
   where
@@ -301,7 +270,7 @@ matchTakeOrDropCUCall = case _ of
   _ -> Nothing
 
 countCachedAsciiUses :: Boolean -> Map String String -> Map String String -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
-countCachedAsciiUses inLoop0 cuMap0 aliasMap = go Map.empty inLoop0 cuMap0
+countCachedAsciiUses inLoop0 cuMap aliasMap = go Map.empty inLoop0
   where
   addUse :: Boolean -> String -> Map String { count :: Int, inLoop :: Boolean } -> Map String { count :: Int, inLoop :: Boolean }
   addUse inLoop p m =
@@ -312,29 +281,29 @@ countCachedAsciiUses inLoop0 cuMap0 aliasMap = go Map.empty inLoop0 cuMap0
       p
       m
 
-  goMany :: Map String { count :: Int, inLoop :: Boolean } -> Boolean -> Map String String -> Array GoExpr -> Map String { count :: Int, inLoop :: Boolean }
-  goMany acc inLoop cuMap xs = foldl (\m s -> go m inLoop cuMap s) acc xs
+  goMany :: Map String { count :: Int, inLoop :: Boolean } -> Boolean -> Array GoExpr -> Map String { count :: Int, inLoop :: Boolean }
+  goMany acc inLoop xs = foldl (\m s -> go m inLoop s) acc xs
 
-  go :: Map String { count :: Int, inLoop :: Boolean } -> Boolean -> Map String String -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
-  go acc inLoop cuMap expr = case matchTakeOrDropCUCall expr of
+  go :: Map String { count :: Int, inLoop :: Boolean } -> Boolean -> GoExpr -> Map String { count :: Int, inLoop :: Boolean }
+  go acc inLoop expr = case matchTakeOrDropCUCall expr of
     Just { nExpr, sVar } ->
       let
         acc1 = case Map.lookup sVar aliasMap of
           Just p -> addUse inLoop p acc
           Nothing -> acc
-      in go acc1 inLoop cuMap nExpr
+      in go acc1 inLoop nExpr
     Nothing -> case expr of
       GoRaw { text } ->
         case parseCuCachedAsciiVar text >>= (\v -> Map.lookup v cuMap) of
           Just p -> addUse inLoop p acc
           Nothing -> acc
-      GoBlock inner -> goMany acc inLoop cuMap inner
-      GoFor _ inner -> goMany acc true cuMap inner
-      GoForRange _ inner -> goMany acc true cuMap inner
-      GoIfElse c y n -> goMany (goMany (go acc inLoop cuMap c) inLoop cuMap y) inLoop cuMap n
-      GoAssign _ e -> go acc inLoop cuMap e
-      GoMutate _ e -> go acc inLoop cuMap e
-      GoReturn e -> go acc inLoop cuMap e
+      GoBlock inner -> goMany acc inLoop inner
+      GoFor _ inner -> goMany acc true inner
+      GoForRange _ inner -> goMany acc true inner
+      GoIfElse c y n -> goMany (goMany (go acc inLoop c) inLoop y) inLoop n
+      GoAssign _ e -> go acc inLoop e
+      GoMutate _ e -> go acc inLoop e
+      GoReturn e -> go acc inLoop e
       GoCall (GoSelector (GoVar "gopurs_runtime") "StringLengthCU") [ GoVar sVar ] ->
         case Map.lookup sVar aliasMap of
           Just p -> addUse inLoop p acc
@@ -344,18 +313,18 @@ countCachedAsciiUses inLoop0 cuMap0 aliasMap = go Map.empty inLoop0 cuMap0
           acc1 = case Map.lookup sVar aliasMap of
             Just p -> addUse inLoop p acc
             Nothing -> acc
-        in go (go acc1 inLoop cuMap aExpr) inLoop cuMap bExpr
-      GoCall fn args -> goMany (go acc inLoop cuMap fn) inLoop cuMap args
-      GoBinOp _ l r -> go (go acc inLoop cuMap l) inLoop cuMap r
-      GoPrefixOp _ e -> go acc inLoop cuMap e
-      GoStructValue _ _ args -> goMany acc inLoop cuMap args
-      GoConstructor _ _ _ args -> goMany acc inLoop cuMap args
-      GoBoxStructPointer _ e -> go acc inLoop cuMap e
-      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a inLoop cuMap e) acc ps
-      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a inLoop cuMap e) (go acc inLoop cuMap o) ps
-      GoIIFE _ b e -> go (go acc inLoop cuMap b) inLoop cuMap e
-      GoFuncBlock _ inner _ -> goMany acc inLoop cuMap inner
-      GoFuncLit _ inner ret _ -> go (goMany acc inLoop cuMap inner) inLoop cuMap ret
+        in go (go acc1 inLoop aExpr) inLoop bExpr
+      GoCall fn args -> goMany (go acc inLoop fn) inLoop args
+      GoBinOp _ l r -> go (go acc inLoop l) inLoop r
+      GoPrefixOp _ e -> go acc inLoop e
+      GoStructValue _ _ args -> goMany acc inLoop args
+      GoConstructor _ _ _ args -> goMany acc inLoop args
+      GoBoxStructPointer _ e -> go acc inLoop e
+      GoRecordDict _ ps -> foldl (\a (Tuple _ e) -> go a inLoop e) acc ps
+      GoRecordUpdateNative _ o ps -> foldl (\a (Tuple _ e) -> go a inLoop e) (go acc inLoop o) ps
+      GoIIFE _ b e -> go (go acc inLoop b) inLoop e
+      GoFuncBlock _ inner _ -> goMany acc inLoop inner
+      GoFuncLit _ inner ret _ -> go (goMany acc inLoop inner) inLoop ret
       _ -> acc
 
 rewriteCachedAsciiExpr :: Map String String -> Map String String -> GoExpr -> GoExpr
@@ -479,50 +448,39 @@ optimizeAsciiCharAtConsumers = goExpr
             Nothing -> acc
 
   tryFuseAt :: Array GoExpr -> Int -> Maybe { emitted :: Array GoExpr, nextIdx :: Int }
-  tryFuseAt stmts i = do
-    Tuple iVar iExpr <- case Array.index stmts i of
-      Just (GoAssign v e) -> Just (Tuple v e)
-      _ -> Nothing
-    cuId <- String.stripPrefix (Pattern "__cu_i_") iVar
-    Tuple sVar sExpr <- case Array.index stmts (i + 1) of
-      Just (GoAssign v e) -> Just (Tuple v e)
-      _ -> Nothing
-    let cVar = "__cu_c_" <> cuId
-    let okVar = "__cu_ok_" <> cuId
-    if sVar /= "__cu_s_" <> cuId then Nothing else pure unit
-    cDecl <- case Array.index stmts (i + 2) of
-      Just (GoRaw { text }) -> Just text
-      _ -> Nothing
-    okDecl <- case Array.index stmts (i + 3) of
-      Just (GoRaw { text }) -> Just text
-      _ -> Nothing
-    cuRaw <- case Array.index stmts (i + 4) of
-      Just (GoRaw { text }) -> Just text
-      _ -> Nothing
-    if String.trim cDecl /= "var " <> cVar <> " string" || String.trim okDecl /= "var " <> okVar <> " bool" then
-      Nothing
-    else pure unit
-    parsed <- parseHoistedCuRaw cuRaw
-    if parsed.iVar /= iVar || parsed.sVar /= sVar || parsed.cVar /= cVar || parsed.okVar /= okVar then
-      Nothing
-    else pure unit
-    vVar <- case Array.index stmts (i + 5) of
-      Just (GoAssign v (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cUse, GoVar okUse ]))
-        | cUse == cVar && okUse == okVar -> Just v
-      _ -> Nothing
-    let
-      collectBridge idx acc = case Array.index stmts idx of
-        Just (GoMutate "_" (GoVar v)) | v == vVar -> collectBridge (idx + 1) acc
-        Just (GoRaw { text: t }) | String.trim t == "_ = " <> vVar -> collectBridge (idx + 1) acc
-        Just s@(GoRaw { text: t })
-          | String.stripPrefix (Pattern "var ") (String.trim t) /= Nothing
-          , not (String.contains (Pattern vVar) t) ->
-              collectBridge (idx + 1) (Array.snoc acc s)
-        _ -> { consumerIdx: idx, bridgeStmts: acc }
-      { consumerIdx, bridgeStmts } = collectBridge (i + 6) []
-    case tryMatchAsciiEq stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar of
-      Just res -> Just res
-      Nothing -> tryMatchCharCode stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar
+  tryFuseAt stmts i = case Array.slice i (i + 6) stmts of
+    [ GoAssign iVar iExpr
+    , GoAssign sVar sExpr
+    , GoRaw { text: cDecl }
+    , GoRaw { text: okDecl }
+    , GoRaw { text: cuRaw }
+    , GoAssign vVar (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoVar cUse, GoVar okUse ])
+    ] -> do
+      cuId <- String.stripPrefix (Pattern "__cu_i_") iVar
+      let cVar = "__cu_c_" <> cuId
+      let okVar = "__cu_ok_" <> cuId
+      if sVar /= "__cu_s_" <> cuId || cUse /= cVar || okUse /= okVar then Nothing else pure unit
+      if String.trim cDecl /= "var " <> cVar <> " string" || String.trim okDecl /= "var " <> okVar <> " bool" then
+        Nothing
+      else pure unit
+      parsed <- parseHoistedCuRaw cuRaw
+      if parsed.iVar /= iVar || parsed.sVar /= sVar || parsed.cVar /= cVar || parsed.okVar /= okVar then
+        Nothing
+      else pure unit
+      let
+        collectBridge idx acc = case Array.index stmts idx of
+          Just (GoMutate "_" (GoVar v)) | v == vVar -> collectBridge (idx + 1) acc
+          Just (GoRaw { text: t }) | String.trim t == "_ = " <> vVar -> collectBridge (idx + 1) acc
+          Just s@(GoRaw { text: t })
+            | String.stripPrefix (Pattern "var ") (String.trim t) /= Nothing
+            , not (String.contains (Pattern vVar) t) ->
+                collectBridge (idx + 1) (Array.snoc acc s)
+          _ -> { consumerIdx: idx, bridgeStmts: acc }
+        { consumerIdx, bridgeStmts } = collectBridge (i + 6) []
+      case tryMatchAsciiEq stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar of
+        Just res -> Just res
+        Nothing -> tryMatchCharCode stmts consumerIdx bridgeStmts cuId iVar iExpr sVar sExpr cVar okVar parsed.asciiVar vVar
+    _ -> Nothing
 
   tryMatchAsciiEq
     :: Array GoExpr -> Int -> Array GoExpr -> String -> String -> GoExpr -> String -> GoExpr
@@ -739,428 +697,3 @@ substMatchedCharStmts vVar lit stmts =
     GoLetRec binds body -> GoLetRec <$> traverse (\(Tuple k v) -> Tuple k <$> go v) binds <*> go body
     GoBranch bs d -> GoBranch <$> traverse (\(Tuple c v) -> Tuple <$> go c <*> go v) bs <*> go d
     other -> Just other
-
--- ============================================================================
--- Cross-Function ASCII Propagation for String-Splitting Drivers
--- ============================================================================
-
-isAsciiStringLit :: String -> Boolean
-isAsciiStringLit s = Array.all (\ch -> Char.toCharCode ch < 128) (CodeUnits.toCharArray s)
-
--- | Conservatively prove that a `[]string`-returning ASCII companion can only
--- | produce ASCII strings whenever its hoisted string parameters are ASCII
--- | (and any `[]string` scratch buffer parameter starts empty).
-isAsciiSlicePreservingBody
-  :: Array (Tuple String GoType)
-  -> Array String
-  -> GoType
-  -> GoExpr
-  -> Boolean
-isAsciiSlicePreservingBody params hoistParams result body
-  | result /= TypeNativeArray TypeString = false
-  | otherwise =
-      let
-        hoistSet = Set.fromFoldable hoistParams
-        sliceParams = Set.fromFoldable $ Array.mapMaybe
-          (\(Tuple p ty) -> if ty == TypeNativeArray TypeString then Just p else Nothing)
-          params
-        paramsOk = Array.all
-          (\(Tuple p ty) -> case ty of
-            TypeString -> Set.member p hoistSet
-            TypeNativeArray TypeString -> true
-            TypeInt64 -> true
-            TypeBool -> true
-            TypeFloat64 -> true
-            _ -> false)
-          params
-      in paramsOk && checkExpr sliceParams body
-  where
-  allowedRtFn = case _ of
-    "AppendGrow" -> true
-    "ArraySnoc" -> true
-    "ArraySnocString" -> true
-    "ArraySnocTyped" -> true
-    "ConcatString" -> true
-    "SpanOrBytesToString" -> true
-    "AppendStr" -> true
-    "SliceTakeASCII" -> true
-    "SliceDropASCII" -> true
-    "SliceRangeASCII" -> true
-    "StringTakeCU" -> true
-    "StringDropCU" -> true
-    "StringSliceCU" -> true
-    "StringLengthCU" -> true
-    "IntAdd" -> true
-    "IntSub" -> true
-    "IntMul" -> true
-    "IntDiv" -> true
-    "IntMod" -> true
-    "IntModPos64" -> true
-    "IntNegate" -> true
-    _ -> false
-
-  allowedBuiltin = case _ of
-    "append" -> true
-    "len" -> true
-    "byte" -> true
-    "int" -> true
-    "int64" -> true
-    "int32" -> true
-    "uint64" -> true
-    _ -> false
-
-  rawSafe text =
-    isAsciiStringLit text
-      && not (String.contains (Pattern "StringCharAtCU") text)
-      && not (String.contains (Pattern "StringFromCharCode") text)
-      && not (String.contains (Pattern "BytesToString") text)
-
-  checkExpr sliceParams = go
-    where
-    go = case _ of
-      GoString lit -> isAsciiStringLit lit
-      GoRaw { text } -> rawSafe text
-      GoIndex (GoVar arr) _ | Set.member arr sliceParams -> false
-      GoIndex e i -> go e && go i
-      GoCall (GoSelector (GoVar "gopurs_runtime") fn) args ->
-        allowedRtFn fn && Array.all go args
-      GoCall (GoRef (SymbolReference sym)) args
-        | sym.name == "Call_Data_Array_snoc" || String.indexOf (Pattern "Call_Data_Array_snoc__") sym.name == Just 0 ->
-            Array.all go args
-      GoCall (GoVar fn) args ->
-        allowedBuiltin fn && Array.all go args
-      GoCall _ _ -> false
-      GoBlock ss -> Array.all go ss
-      GoFor _ ss -> Array.all go ss
-      GoForRange h ss -> rawSafe h && Array.all go ss
-      GoIfElse c y n -> go c && Array.all go y && Array.all go n
-      GoAssign _ e -> go e
-      GoMutate _ e -> go e
-      GoReturn e -> go e
-      GoBinOp _ l r -> go l && go r
-      GoPrefixOp _ e -> go e
-      GoSelector e _ -> go e
-      GoStructAccess e _ -> go e
-      GoStructValue _ _ args -> Array.all go args
-      GoTypeAssertion e _ -> go e
-      GoFuncBlock _ ss _ -> Array.all go ss
-      GoFuncLit _ ss r _ -> Array.all go ss && go r
-      GoIIFE _ b e -> go b && go e
-      GoBranch bs d -> Array.all (\(Tuple c v) -> go c && go v) bs && go d
-      _ -> true
-
-type CallerAsciiTarget =
-  { asciiSym :: GoSymbol
-  , arity :: Int
-  , hoistParamIndices :: Array Int
-  , hoistParams :: Array String
-  }
-
-type CallerAsciiState =
-  { knownStrs :: Set String
-  , knownSlices :: Set String
-  , knownMaybes :: Set String
-  , used :: Set String
-  }
-
--- | For a function with an immutable `string` parameter that splits/iterates
--- | it and passes derived substrings (or elements of ASCII-slice-preserving
--- | helpers) into `asciiTargets`, rewrite those calls to `___gopurs_ascii`
--- | companions under a single entry `StringIsASCIIFast(param)` check.
-rewriteCallerAsciiSplit
-  :: Map String CallerAsciiTarget
-  -> Set String
-  -> Array (Tuple String GoType)
-  -> GoExpr
-  -> Maybe { param :: String, fastBody :: GoExpr, used :: Set String }
-rewriteCallerAsciiSplit targets asciiSliceTargets params body =
-  let
-    mutated = collectMutatedVars body
-    immStrParams = Array.mapMaybe
-      (\(Tuple p ty) -> case ty of
-        TypeString | p /= "_" && not (Set.member p mutated) -> Just p
-        _ -> Nothing)
-      params
-    allMutates = collectAllMutateRhs body
-  in
-    Array.findMap (tryParam allMutates) immStrParams
-  where
-  tryParam allMutates param =
-    let
-      initSt =
-        { knownStrs: Set.singleton param
-        , knownSlices: Set.empty
-        , knownMaybes: Set.empty
-        , used: Set.empty
-        }
-      res = rwExpr allMutates initSt body
-    in
-      if Set.isEmpty res.st.used then Nothing
-      else Just { param, fastBody: res.expr, used: res.st.used }
-
-  isFreshEmptySliceArg = case _ of
-    GoRaw { text } ->
-      let t = String.trim text
-      in String.stripSuffix (Pattern "[:0]") t /= Nothing || t == "[]string{}"
-    _ -> false
-
-  isSplitRemStep remVar = case _ of
-    GoRaw { text } ->
-      let t = String.trim text
-      in String.indexOf (Pattern (remVar <> "[")) t == Just 0
-        && String.stripSuffix (Pattern ":]") t /= Nothing
-    _ -> false
-
-  isSplitElemAssign remVar = case _ of
-    GoVar v -> v == remVar
-    GoRaw { text } ->
-      let t = String.trim text
-      in String.indexOf (Pattern (remVar <> "[:")) t == Just 0
-        && String.stripSuffix (Pattern "]") t /= Nothing
-    _ -> false
-
-  isAsciiZeroExpr :: GoExpr -> Boolean
-  isAsciiZeroExpr = case _ of
-    GoString lit -> isAsciiStringLit lit
-    GoRaw { text } -> String.trim text == "\"\""
-    _ -> false
-
-  isAsciiValueExpr :: CallerAsciiState -> GoExpr -> Boolean
-  isAsciiValueExpr st = case _ of
-    GoString lit -> isAsciiStringLit lit
-    GoRaw { text } | String.trim text == "\"\"" -> true
-    GoVar v -> Set.member v st.knownStrs
-    GoIndex (GoVar arr) _ -> Set.member arr st.knownSlices
-    GoSelector (GoVar m) "V0" -> Set.member m st.knownMaybes
-    GoStructAccess (GoVar m) "V0" -> Set.member m st.knownMaybes
-    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, sExpr ]
-      | fn == "SliceTakeASCII" || fn == "SliceDropASCII" || fn == "StringTakeCU" || fn == "StringDropCU" ->
-          isAsciiValueExpr st sExpr
-    GoCall (GoSelector (GoVar "gopurs_runtime") fn) [ _, _, sExpr ]
-      | fn == "SliceRangeASCII" || fn == "StringSliceCU" ->
-          isAsciiValueExpr st sExpr
-    _ -> false
-
-  allWritesAscii :: Map String (Array GoExpr) -> CallerAsciiState -> String -> Boolean
-  allWritesAscii allMutates st v =
-    case Map.lookup v allMutates of
-      Just ws | not (Array.null ws) -> Array.all (isAsciiValueExpr st) ws
-      _ -> false
-
-  matchWarmup remSet = case _ of
-    GoIfElse (GoRaw { text: condTxt }) [ GoMutate "_" (GoCall (GoSelector (GoVar "gopurs_runtime") "StringIsASCII") [ GoVar rVar ]) ] []
-      | Set.member rVar remSet && String.trim condTxt == ("len(" <> rVar <> ") >= 256") -> true
-    _ -> false
-
-  matchSplitHeader st stmts = case Array.index stmts 0, Array.index stmts 1 of
-    Just (GoRaw { text: declTxt }),
-    Just (GoIfElse (GoRaw { text: condTxt })
-      [ GoMutate e1 rhs1, GoMutate r1 rhsRem ]
-      [ GoMutate e2 rhs2, GoMutate _ (GoRaw { text: "false" }) ])
-      | Just elemVar <- String.stripPrefix (Pattern "var ") (String.trim declTxt) >>= String.stripSuffix (Pattern " string")
-      , e1 == elemVar && e2 == elemVar
-      , Set.member r1 st.knownStrs
-      , String.contains (Pattern ("StringIndex(" <> r1 <> ", ")) condTxt
-      , isSplitElemAssign r1 rhs1
-      , isSplitElemAssign r1 rhs2
-      , isSplitRemStep r1 rhsRem ->
-          Just { elemVar, remVar: r1 }
-    _, _ -> Nothing
-
-  -- Ensure a split loop's elemVar/remVar are only mutated in the recognized split header.
-  splitVarsClean allMutates elemVar remVar =
-    let
-      elemOk = case Map.lookup elemVar allMutates of
-        Just ws -> Array.all (isSplitElemAssign remVar) ws
-        Nothing -> false
-      remOk = case Map.lookup remVar allMutates of
-        Just ws -> Array.all (isSplitRemStep remVar) ws
-        Nothing -> false
-    in elemOk && remOk
-
-  rwStmts allMutates st0 ss =
-    foldl
-      (\acc stmt ->
-        if matchWarmup acc.st.knownStrs stmt then acc
-        else
-          let
-            r = rwExpr allMutates acc.st stmt
-            st1 = advanceStmt allMutates r.st r.expr
-          in { st: st1, stmts: Array.snoc acc.stmts r.expr })
-      { st: st0, stmts: [] }
-      ss
-
-  advanceStmt allMutates st stmt = case stmt of
-    GoAssign k (GoVar src) ->
-      let
-        ks = if Set.member src st.knownStrs && not (Map.member k allMutates && not (allWritesSplitRem allMutates k)) then Set.insert k st.knownStrs else Set.delete k st.knownStrs
-        ksl = if Set.member src st.knownSlices && not (Map.member k allMutates) then Set.insert k st.knownSlices else Set.delete k st.knownSlices
-        km = if Set.member src st.knownMaybes && not (Map.member k allMutates) then Set.insert k st.knownMaybes else Set.delete k st.knownMaybes
-      in st { knownStrs = ks, knownSlices = ksl, knownMaybes = km }
-    GoAssign k (GoCall (GoRef (SymbolReference sym)) args) ->
-      let
-        isAsciiSplit =
-          sym.name == "Data_String_Common_Split"
-            && not (Map.member k allMutates)
-            && case args of
-              [ _, srcExpr ] -> isAsciiValueExpr st srcExpr
-              _ -> false
-        origName = fromMaybe sym.name (String.stripSuffix (Pattern "___gopurs_ascii") sym.name)
-        isAsciiSliceCall =
-          String.stripSuffix (Pattern "___gopurs_ascii") sym.name /= Nothing
-            && Set.member origName asciiSliceTargets
-            && not (Map.member k allMutates)
-            && Array.all (\a -> case a of
-                GoRaw { text } | String.contains (Pattern "[:") text -> isFreshEmptySliceArg a
-                _ -> true) args
-      in
-        if isAsciiSplit || isAsciiSliceCall then
-          st { knownSlices = Set.insert k st.knownSlices, knownStrs = Set.delete k st.knownStrs, knownMaybes = Set.delete k st.knownMaybes }
-        else
-          st { knownStrs = Set.delete k st.knownStrs, knownSlices = Set.delete k st.knownSlices, knownMaybes = Set.delete k st.knownMaybes }
-    GoAssign k (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowStringArray") [ GoVar src ])
-      | Set.member src st.knownSlices && not (Map.member k allMutates) ->
-          st { knownSlices = Set.insert k st.knownSlices }
-    GoAssign res (GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ zeroExpr, GoRaw { text: "false" } ])
-      | isAsciiZeroExpr zeroExpr ->
-          let
-            maybesOk = case Map.lookup res allMutates of
-              Nothing -> true
-              Just ws -> Array.all (\w -> case w of
-                GoStructValue "Data.Maybe.Maybe" [ TypeString, TypeBool ] [ GoIndex (GoVar arr) _, GoRaw { text: "true" } ] ->
-                  Set.member arr st.knownSlices
-                _ -> false) ws
-          in if maybesOk then st { knownMaybes = Set.insert res st.knownMaybes } else st
-    GoAssign k _ ->
-      st { knownStrs = Set.delete k st.knownStrs, knownSlices = Set.delete k st.knownSlices, knownMaybes = Set.delete k st.knownMaybes }
-    GoRaw { text } ->
-      case String.stripPrefix (Pattern "var ") (String.trim text) >>= String.stripSuffix (Pattern " string") of
-        Just v | not (String.contains (Pattern " ") v) && allWritesAscii allMutates st v ->
-          st { knownStrs = Set.insert v st.knownStrs }
-        _ -> st
-    _ -> st
-
-  allWritesSplitRem allMutates remVar =
-    case Map.lookup remVar allMutates of
-      Just ws -> Array.all (isSplitRemStep remVar) ws
-      Nothing -> true
-
-  rwExprs allMutates st0 exprs =
-    foldl
-      (\acc e ->
-        let r = rwExpr allMutates acc.st e
-        in { st: r.st, exprs: Array.snoc acc.exprs r.expr })
-      { st: st0, exprs: [] }
-      exprs
-
-  rwExpr allMutates st expr = case expr of
-    GoCall (GoRef (SymbolReference sym)) args ->
-      let ra = rwExprs allMutates st args
-      in case Map.lookup sym.name targets of
-        Just tgt | Array.length ra.exprs == tgt.arity ->
-          let
-            allOk = Array.all
-              (\idx -> case Array.index ra.exprs idx of
-                Just arg -> isAsciiValueExpr ra.st arg
-                Nothing -> false)
-              tgt.hoistParamIndices
-          in if allOk then
-              { st: ra.st { used = Set.insert sym.name ra.st.used }
-              , expr: GoCall (GoRef (SymbolReference tgt.asciiSym)) ra.exprs
-              }
-            else
-              { st: ra.st, expr: GoCall (GoRef (SymbolReference sym)) ra.exprs }
-        _ -> { st: ra.st, expr: GoCall (GoRef (SymbolReference sym)) ra.exprs }
-    GoForRange hdr ss ->
-      let
-        rangeElem = case String.split (Pattern " := range ") (String.trim hdr) of
-          [ lhsPart, arrPart ] | Set.member (String.trim arrPart) st.knownSlices ->
-            case String.split (Pattern ",") lhsPart of
-              [ _, elemPart ] ->
-                let ev = String.trim elemPart
-                in if ev /= "" && ev /= "_" && not (Map.member ev allMutates) then Just ev else Nothing
-              _ -> Nothing
-          _ -> Nothing
-        stIn0 = case rangeElem of
-          Just ev -> st { knownStrs = Set.insert ev st.knownStrs }
-          Nothing -> st
-        stIn = case matchSplitHeader stIn0 ss of
-          Just { elemVar, remVar } | splitVarsClean allMutates elemVar remVar ->
-            stIn0 { knownStrs = Set.insert elemVar stIn0.knownStrs }
-          _ -> stIn0
-        r = rwStmts allMutates stIn ss
-      in { st: st { used = Set.union st.used r.st.used }, expr: GoForRange hdr r.stmts }
-    GoFor lbl ss ->
-      let r = rwStmts allMutates st ss
-      in { st: st { used = Set.union st.used r.st.used }, expr: GoFor lbl r.stmts }
-    GoBlock ss ->
-      let r = rwStmts allMutates st ss
-      in { st: r.st, expr: GoBlock r.stmts }
-    GoIfElse c y n ->
-      let
-        rc = rwExpr allMutates st c
-        ry = rwStmts allMutates rc.st y
-        rn = rwStmts allMutates rc.st n
-      in { st: rc.st { used = Set.union ry.st.used rn.st.used }, expr: GoIfElse rc.expr ry.stmts rn.stmts }
-    GoAssign k e ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoAssign k r.expr }
-    GoMutate k e ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoMutate k r.expr }
-    GoReturn e ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoReturn r.expr }
-    GoCall fn args ->
-      let
-        rf = rwExpr allMutates st fn
-        ra = rwExprs allMutates rf.st args
-      in { st: ra.st, expr: GoCall rf.expr ra.exprs }
-    GoTypeApply fn tys ->
-      let r = rwExpr allMutates st fn
-      in { st: r.st, expr: GoTypeApply r.expr tys }
-    GoSelector e f ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoSelector r.expr f }
-    GoFuncBlock ps ss rt ->
-      let
-        st' = foldl (\s (Tuple p _) -> s { knownStrs = Set.delete p s.knownStrs, knownSlices = Set.delete p s.knownSlices, knownMaybes = Set.delete p s.knownMaybes }) st ps
-        r = rwStmts allMutates st' ss
-      in { st: st { used = Set.union st.used r.st.used }, expr: GoFuncBlock ps r.stmts rt }
-    GoFuncLit ps ss ret rt ->
-      let
-        st' = foldl (\s (Tuple p _) -> s { knownStrs = Set.delete p s.knownStrs, knownSlices = Set.delete p s.knownSlices, knownMaybes = Set.delete p s.knownMaybes }) st ps
-        rb = rwStmts allMutates st' ss
-        rr = rwExpr allMutates rb.st ret
-      in { st: st { used = Set.union st.used rr.st.used }, expr: GoFuncLit ps rb.stmts rr.expr rt }
-    GoBinOp op l r ->
-      let
-        rl = rwExpr allMutates st l
-        rr = rwExpr allMutates rl.st r
-      in { st: rr.st, expr: GoBinOp op rl.expr rr.expr }
-    GoPrefixOp op e ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoPrefixOp op r.expr }
-    GoStructValue n tys args ->
-      let r = rwExprs allMutates st args
-      in { st: r.st, expr: GoStructValue n tys r.exprs }
-    GoConstructor t s tys args ->
-      let r = rwExprs allMutates st args
-      in { st: r.st, expr: GoConstructor t s tys r.exprs }
-    GoBoxStructPointer h e ->
-      let r = rwExpr allMutates st e
-      in { st: r.st, expr: GoBoxStructPointer h r.expr }
-    GoRecordDict ty ps ->
-      let r = foldl (\acc (Tuple k v) -> let rv = rwExpr allMutates acc.st v in { st: rv.st, ps: Array.snoc acc.ps (Tuple k rv.expr) }) { st, ps: [] } ps
-      in { st: r.st, expr: GoRecordDict ty r.ps }
-    GoRecordUpdateNative ty o ps ->
-      let
-        ro = rwExpr allMutates st o
-        rp = foldl (\acc (Tuple k v) -> let rv = rwExpr allMutates acc.st v in { st: rv.st, ps: Array.snoc acc.ps (Tuple k rv.expr) }) { st: ro.st, ps: [] } ps
-      in { st: rp.st, expr: GoRecordUpdateNative ty ro.expr rp.ps }
-    GoIndex e i ->
-      let
-        re = rwExpr allMutates st e
-        ri = rwExpr allMutates re.st i
-      in { st: ri.st, expr: GoIndex re.expr ri.expr }
-    other -> { st, expr: other }

@@ -14,6 +14,7 @@ import Gopurs.Ast.GoAst (GoExpr(..), GoDecl(..), GoBinding, GoFile, GoType(..), 
 import Gopurs.Ast.GoCode (BoundGoCode, renderBoundCode)
 import Gopurs.Ast.GoSymbol (GoSymbol, RenderContext, referenceName)
 import Gopurs.Ast.Printer.Builder (Out, emit, emitMany, withOut)
+import Gopurs.Ast.Walk (anyGoExprChild, flattenBlocks)
 import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 
@@ -47,7 +48,7 @@ writeStatements = writeStatementsWith Map.empty
 writeStatementsWith :: AliasMap -> Out -> Array GoExpr -> Out
 writeStatementsWith aliases out stmts =
   let
-    flat = flattenStmts stmts
+    flat = flattenBlocks stmts
     n = Array.length flat
     go i acc
       | i >= n = acc
@@ -68,16 +69,6 @@ writeStatementsWith aliases out stmts =
               go (i + 1) o1
   in
     go 0 out
-
-flattenStmts :: Array GoExpr -> Array GoExpr
-flattenStmts stmts =
-  if Array.any isGoBlock stmts then Array.concatMap flattenOne stmts
-  else stmts
-  where
-  isGoBlock (GoBlock _) = true
-  isGoBlock _ = false
-  flattenOne (GoBlock inner) = flattenStmts inner
-  flattenOne other = [ other ]
 
 isRawScopeBarrier :: String -> Boolean
 isRawScopeBarrier text =
@@ -122,17 +113,7 @@ varReadInExpr name = go
   where
   go = case _ of
     GoVar v -> v == name
-    GoRef _ -> false
-    GoString _ -> false
-    GoInt _ -> false
-    GoCall f args -> go f || any go args
-    GoTypeApply f _ -> go f
-    GoSelector obj _ -> go obj
-    GoBlock stmts -> varReadInStmts name (flattenStmts stmts) 0
-    GoReturn e -> go e
-    GoAssign _ e -> go e
-    GoRecordDict _ props -> any (\(Tuple _ e) -> go e) props
-    GoRecordUpdateDict orig props -> go orig || any (\(Tuple _ e) -> go e) props
+    GoBlock stmts -> varReadInStmts name (flattenBlocks stmts) 0
     GoRecordUpdateStatic orig _ updates fallback ->
       go orig
         || ( not (isStaticUpdateLocal name)
@@ -144,40 +125,21 @@ varReadInExpr name = go
     GoLetRec bindings body ->
       not (any (\(Tuple v _) -> v == name) bindings)
         && (any (\(Tuple _ e) -> go e) bindings || go body)
-    GoRecordAccess obj _ -> go obj
-    GoStructAccess obj _ -> go obj
-    GoRecordFieldAccess obj _ -> go obj
-    GoRecordAccessStatic obj _ _ -> go obj
-    GoConstructor _ _ _ args -> any go args
-    GoConstructorDict _ args -> any go args
-    GoConstructorAccess obj _ _ _ _ -> go obj
-    GoBranch branches def -> any (\(Tuple c t) -> go c || go t) branches || go def
-    GoBinOp _ l r -> go l || go r
-    GoPrefixOp _ e -> go e
-    GoTypeAssertion e _ -> go e
-    GoIndex e idx -> go e || go idx
-    GoBoxStructPointer _ e -> go e
-    GoBoxIntArray e -> go e
-    GoUnboxIntArray e -> go e
-    GoFreshFilterArray e -> go e
-    GoRaw _ -> false
-    GoFor _ stmts -> varReadInStmts name (flattenStmts stmts) 0
+    GoFor _ stmts -> varReadInStmts name (flattenBlocks stmts) 0
     GoForRange rangeStmt stmts ->
       not (String.contains (Pattern name) rangeStmt)
-        && varReadInStmts name (flattenStmts stmts) 0
-    GoContinue _ -> false
-    GoMutate _ e -> go e
+        && varReadInStmts name (flattenBlocks stmts) 0
     GoIfElse cond yes no ->
       go cond
-        || varReadInStmts name (flattenStmts yes) 0
-        || varReadInStmts name (flattenStmts no) 0
+        || varReadInStmts name (flattenBlocks yes) 0
+        || varReadInStmts name (flattenBlocks no) 0
     GoFuncBlock params stmts _ ->
       not (any (\(Tuple p _) -> p == name) params)
-        && varReadInStmts name (flattenStmts stmts) 0
+        && varReadInStmts name (flattenBlocks stmts) 0
     GoFuncLit params stmts retExpr _ ->
       not (any (\(Tuple p _) -> p == name) params)
-        && varReadInStmts name (flattenStmts (Array.snoc stmts (GoReturn retExpr))) 0
-    GoStructValue _ _ exprs -> any go exprs
+        && varReadInStmts name (flattenBlocks (Array.snoc stmts (GoReturn retExpr))) 0
+    other -> anyGoExprChild go other
 
   isStaticUpdateLocal v =
     v == "origVal" || v == "r" || v == "newVals" || v == "newR" || v == "clone" || v == "keys" || v == "v0" || v == "v1"
@@ -267,276 +229,18 @@ writeGoExprWith aliases out goExpr = case goExpr of
     emitMany out [ "\"", escapeGoString s, "\"" ]
   GoInt i ->
     emit out (show i)
+  GoRaw code ->
+    emit out code.text
   GoCall f args ->
     emit (writeExprArrayWith aliases (emit (writeGoExprWith aliases out f) "(") args) ")"
   GoTypeApply f types ->
     writeTypeArgs aliases (writeGoExprWith aliases out f) types
   GoSelector obj field ->
     emitMany (writeGoExprWith aliases out obj) [ ".", field ]
-  GoBlock stmts ->
-    writeStatementsWith aliases out stmts
-  GoReturn e ->
-    writeGoExprWith aliases (emit out "return ") e
-  GoAssign name e ->
-    let
-      out1 = emitMany out [ name, " := " ]
-      out2 = writeBindingRhsWith aliases out1 e
-    in
-      emitMany out2 [ "\n_ = ", name ]
-  GoRecordDict goType props ->
-    case goType of
-      TypeRecord _ ->
-        let
-          out1 = emit (writeGoType aliases out goType) "{"
-          out2 = writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) props)
-        in
-          emit out2 "}"
-      TypeStructPointer { structName, typeArgs } ->
-        let
-          capitalize s = String.toUpper (String.take 1 s) <> String.drop 1 s
-          out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName ]) typeArgs) "{"
-          out2 = writeJoined ", " (\o (Tuple k v) -> writeGoExprWith aliases (emitMany o [ capitalize k, ": " ]) v) out1 props
-        in
-          emit out2 "})"
-      _ ->
-        case Array.length props of
-          0 -> emit out "gopurs_runtime.RecordDict0()"
-          1 -> case Array.index props 0 of
-            Just (Tuple k0 v0) ->
-              let out1 = emitMany out [ "gopurs_runtime.RecordDict1(", quoteGoString k0, ", " ]
-              in emit (writeGoExprWith aliases out1 v0) ")"
-            Nothing -> out
-          2 -> case Tuple (Array.index props 0) (Array.index props 1) of
-            Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1)) ->
-              let out1 = emitMany out [ "gopurs_runtime.RecordDict2(", quoteGoString k0, ", ", quoteGoString k1, ", " ]
-              in emit (writeExprArrayWith aliases out1 [ v0, v1 ]) ")"
-            _ -> out
-          3 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Array.index props 2) of
-            Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Just (Tuple k2 v2)) ->
-              let out1 = emitMany out [ "gopurs_runtime.RecordDict3(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", " ]
-              in emit (writeExprArrayWith aliases out1 [ v0, v1, v2 ]) ")"
-            _ -> out
-          4 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Tuple (Array.index props 2) (Array.index props 3)) of
-            Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Tuple (Just (Tuple k2 v2)) (Just (Tuple k3 v3))) ->
-              let out1 = emitMany out [ "gopurs_runtime.RecordDict4(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", ", quoteGoString k3, ", " ]
-              in emit (writeExprArrayWith aliases out1 [ v0, v1, v2, v3 ]) ")"
-            _ -> out
-          5 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Tuple (Tuple (Array.index props 2) (Array.index props 3)) (Array.index props 4)) of
-            Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Tuple (Tuple (Just (Tuple k2 v2)) (Just (Tuple k3 v3))) (Just (Tuple k4 v4))) ->
-              let out1 = emitMany out [ "gopurs_runtime.RecordDict5(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", ", quoteGoString k3, ", ", quoteGoString k4, ", " ]
-              in emit (writeExprArrayWith aliases out1 [ v0, v1, v2, v3, v4 ]) ")"
-            _ -> out
-          _ ->
-            let
-              keysStr = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) props)
-              out1 = emitMany out [ "gopurs_runtime.RecordDictInterned([]string{", keysStr, "}, []gopurs_runtime.Value{" ]
-              out2 = writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) props)
-            in
-              emit out2 "})"
-  GoRecordUpdateDict orig props ->
-    let
-      keysStr = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) props)
-      writeGeneric o =
-        let
-          out1 = emitMany o [ "gopurs_runtime.RecordSetDict(" ]
-          out2 = writeGoExprWith aliases out1 orig
-          out3 = emitMany out2 [ ", []string{", keysStr, "}, []gopurs_runtime.Value{" ]
-          out4 = writeExprArrayWith aliases out3 (map (\(Tuple _ v) -> v) props)
-        in
-          emit out4 "})"
-    in
-      case Array.length props of
-        1 -> case props of
-          [ Tuple k v ] ->
-            let
-              out1 = emitMany out [ "gopurs_runtime.RecordUpdate1(" ]
-              out2 = writeGoExprWith aliases out1 orig
-              out3 = emitMany out2 [ ", ", quoteGoString k, ", " ]
-            in
-              emit (writeGoExprWith aliases out3 v) ")"
-          _ -> writeGeneric out
-        2 -> case props of
-          [ Tuple k1 v1, Tuple k2 v2 ] ->
-            let
-              out1 = emitMany out [ "gopurs_runtime.RecordUpdate2(" ]
-              out2 = writeGoExprWith aliases out1 orig
-              out3 = emitMany out2 [ ", ", quoteGoString k1, ", " ]
-              out4 = writeGoExprWith aliases out3 v1
-              out5 = emitMany out4 [ ", ", quoteGoString k2, ", " ]
-            in
-              emit (writeGoExprWith aliases out5 v2) ")"
-          _ -> writeGeneric out
-        3 -> case props of
-          [ Tuple k1 v1, Tuple k2 v2, Tuple k3 v3 ] ->
-            let
-              out1 = emitMany out [ "gopurs_runtime.RecordUpdate3(" ]
-              out2 = writeGoExprWith aliases out1 orig
-              out3 = emitMany out2 [ ", ", quoteGoString k1, ", " ]
-              out4 = writeGoExprWith aliases out3 v1
-              out5 = emitMany out4 [ ", ", quoteGoString k2, ", " ]
-              out6 = writeGoExprWith aliases out5 v2
-              out7 = emitMany out6 [ ", ", quoteGoString k3, ", " ]
-            in
-              emit (writeGoExprWith aliases out7 v3) ")"
-          _ -> writeGeneric out
-        _ -> writeGeneric out
-  GoRecordUpdateStatic orig size updates fallbackUpdates ->
-    let
-      structName = if size >= 6 then "gopurs_runtime.RecordData" else "gopurs_runtime.RecordData" <> show size
-      typeVal = if size >= 6 then "gopurs_runtime.TypeRecordData" else "gopurs_runtime.TypeRecord" <> show size
-      writeFallback o =
-        let
-          fallbackKeys = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) fallbackUpdates)
-          out1 = emitMany o [ "gopurs_runtime.RecordUpdateDict(origVal, []string{", fallbackKeys, "}, []gopurs_runtime.Value{" ]
-        in
-          emit (writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) fallbackUpdates)) "})"
-      writeUpdates withBracket o =
-        writeJoined "\n"
-          ( \acc (Tuple idx val) ->
-              let
-                head = if withBracket then "newVals[" else "clone.V"
-                suffix = if withBracket then "] = " else " = "
-              in
-                writeGoExprWith aliases (emitMany acc [ head, show idx, suffix ]) val
-          )
-          o
-          updates
-    in
-      if size >= 6 then
-        let
-          out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
-          out2 = writeGoExprWith aliases out1 orig
-          out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " {\nreturn " ]
-          out4 = writeFallback out3
-          out5 = emitMany out4 [ "\n}\nr := (*", structName, ")(origVal.UnsafePtr)\nnewVals := make([]gopurs_runtime.Value, len(r.Vals))\ncopy(newVals, r.Vals)\n" ]
-          out6 = emitMany (writeUpdates true out5) [ "\n" ]
-          out7 = emitMany out6 [ "newR := gopurs_runtime.RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}\nreturn gopurs_runtime.Value{Type: ", typeVal, ", UnsafePtr: unsafe.Pointer(&newR)}\n}()" ]
-        in
-          out7
-      else if size == 2 then
-        let
-          out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
-          out2 = writeGoExprWith aliases out1 orig
-          out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " && origVal.Type != gopurs_runtime.TypeRecord2Int32 {\nreturn " ]
-          out4 = writeFallback out3
-          out5 = emit out4 "\n}\nkeys, v0, v1 := gopurs_runtime.RecordFields2(origVal)\n"
-          out6 = writeJoined "\n"
-            (\o (Tuple idx value) -> writeGoExprWith aliases (emitMany o [ "v", show idx, " = " ]) value)
-            out5 updates
-        in
-          emit out6 "\nreturn gopurs_runtime.RecordShape2(keys, v0, v1)\n}()"
-      else
-        let
-          out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
-          out2 = writeGoExprWith aliases out1 orig
-          out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " {\nreturn " ]
-          out4 = writeFallback out3
-          out5 = emitMany out4 [ "\n}\nclone := *((*", structName, ")(origVal.UnsafePtr))\n" ]
-          out6 = emitMany (writeUpdates false out5) [ "\n" ]
-          out7 = emitMany out6 [ "return gopurs_runtime.Value{Type: ", typeVal, ", UnsafePtr: unsafe.Pointer(&clone)}\n}()" ]
-        in
-          out7
-  GoRecordUpdateNative goType orig updates ->
-    let
-      out1 = emit (writeGoType aliases (emit out "func() ") goType) " {\nclone := "
-      out2 = writeGoExprWith aliases out1 orig
-      out3 = writeJoined "\n" (\o (Tuple prop val) -> writeGoExprWith aliases (emitMany o [ "clone.", recordFieldName prop, " = " ]) val) (emit out2 "\n") updates
-    in
-      emit out3 "\nreturn clone\n}()"
-  GoIIFE name binding body ->
-    let
-      out1 = emit out "func() gopurs_runtime.Value {\n"
-      out2 = if name == "_" then
-        writeBindingRhsWith aliases (emitMany out1 [ name, " = " ]) binding
-      else
-        let
-          assigned = writeBindingRhsWith aliases (emitMany out1 [ name, " := " ]) binding
-        in
-          if varReadInExpr name body then assigned
-          else emitMany assigned [ "\n_ = ", name ]
-    in
-      case body of
-        GoBlock _ -> emit (writeGoExprWith aliases (emit out2 "\n") body) "\n}()"
-        _ -> emit (writeGoExprWith aliases (emit out2 "\nreturn ") body) "\n}()"
-  GoLetRec bindings body ->
-    let
-      out1 = emit out "func() gopurs_runtime.Value {\n"
-      out2 = emitMany (writeJoined "\n" (\o (Tuple name _) -> emitMany o [ "var ", name, " gopurs_runtime.Value" ]) out1 bindings) [ "\n" ]
-      unusedBindings = Array.filter
-        (\(Tuple name _) -> not (varReadInExpr name body || any (\(Tuple _ e) -> varReadInExpr name e) bindings))
-        bindings
-      out3 =
-        if Array.null unusedBindings then out2
-        else emitMany (writeJoined "\n" (\o (Tuple name _) -> emitMany o [ "_ = ", name ]) out2 unusedBindings) [ "\n" ]
-      out4 = emitMany (writeJoined "\n" (\o (Tuple name expr) -> writeGoExprWith aliases (emitMany o [ name, " = " ]) expr) out3 bindings) [ "\n" ]
-    in
-      emit (writeGoExprWith aliases (emit out4 "return ") body) "\n}()"
-  GoRecordAccess obj prop ->
-    emitMany (writeGoExprWith aliases (emit out "gopurs_runtime.RecordGet(") obj) [ ", ", quoteGoString prop, ")" ]
-  GoStructAccess obj prop ->
-    emitMany (writeGoExprWith aliases out obj) [ ".", prop ]
-  GoRecordFieldAccess obj label ->
-    emitMany (writeGoExprWith aliases out obj) [ ".", recordFieldName label ]
-  GoRecordAccessStatic obj size idx ->
-    if size >= 6 then
-      emitMany (writeGoExprWith aliases (emit out "((*gopurs_runtime.RecordData)(") obj) [ ".UnsafePtr)).Vals[", show idx, "]" ]
-    else if size == 2 then
-      emitMany (writeGoExprWith aliases (emit out "gopurs_runtime.RecordAt2(") obj) [ ", ", show idx, ")" ]
-    else
-      emitMany (writeGoExprWith aliases (emitMany out [ "((*gopurs_runtime.RecordData", show size, ")(" ]) obj) [ ".UnsafePtr)).V", show idx ]
-  GoConstructor tag structName typeArgs args ->
-    if Array.null args then
-      emit out "nil"
-    else if tag == "" then
-      let
-        out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{"
-        out2 = foldl
-          (\acc (Tuple i arg) ->
-            let acc' = if i > 0 then emit acc ", " else acc
-            in writeGoExprWith aliases (emitMany acc' [ "V", show i, ": " ]) arg)
-          out1
-          (Array.mapWithIndex Tuple args)
-      in emit out2 "})"
-    else
-      let out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{1, "
-      in emit (writeExprArrayWith aliases out1 args) "})"
-  GoConstructorDict tag args ->
-    let len = Array.length args
-    in if len <= 5 then
-      let out1 = emitMany out [ "gopurs_runtime.Constructor", show len, "(\"", tag, "\"", (if len > 0 then ", " else "") ]
-      in emit (writeExprArrayWith aliases out1 args) ")"
-    else
-      let out1 = emitMany out [ "gopurs_runtime.Constructor(\"", tag, "\", []gopurs_runtime.Value{" ]
-      in emit (writeExprArrayWith aliases out1 args) "})"
-  GoConstructorAccess obj structName typeArgs idx isNative ->
-    if isNative then
-      emitMany (writeGoExprWith aliases (emit out "(") obj) [ ").V", show idx ]
-    else
-      let out1 = emit (writeTypeArgs aliases (emitMany out [ "(*", structName.name ]) typeArgs) ")("
-      in emitMany (writeGoExprWith aliases out1 obj) [ ".UnsafePtr).V", show idx ]
-  GoBranch branches def ->
-    let
-      out1 = emit out "func() gopurs_runtime.Value {\n"
-      out2 = writeJoined "\n"
-        ( \o (Tuple cond t) ->
-            emit (writeGoExprWith aliases (emit (writeGoExprWith aliases (emitMany o [ "if (" ]) cond) ").IntVal != 0 {\nreturn ") t) "\n}"
-        )
-        out1
-        branches
-    in
-      emit (writeGoExprWith aliases (emit out2 "\nreturn ") def) "\n}()"
   GoBinOp op left right ->
-    let
-      out1 = emitMany (writeGoExprWith aliases (emit out "(") left) [ ") ", op, " (" ]
-    in
-      emit (writeGoExprWith aliases out1 right) ")"
-  -- Keep a dereferenced slice usable as a postfix operand as well as a full
-  -- expression: *(pointer)[0] indexes the pointer, while (*(pointer))[0]
-  -- indexes the slice. Some native array consumers append indexing/slicing.
-  GoPrefixOp "*" expr ->
-    emit (writeGoExprWith aliases (emit out "(*(") expr) "))"
+    writeBinOpWith aliases out op left right
   GoPrefixOp op expr ->
-    emit (writeGoExprWith aliases (emitMany out [ op, "(" ]) expr) ")"
+    writePrefixOpWith aliases out op expr
   GoTypeAssertion expr t ->
     emit (writeGoType aliases (emit (writeGoExprWith aliases out expr) ".(") t) ")"
   GoIndex expr index ->
@@ -549,43 +253,389 @@ writeGoExprWith aliases out goExpr = case goExpr of
     emit (writeGoExprWith aliases (emit out "gopurs_runtime.UnboxIntArray(") expr) ")"
   GoFreshFilterArray expr ->
     writeGoExprWith aliases out expr
-  GoRaw code ->
-    emit out code.text
+  GoRecordDict goType props ->
+    writeRecordDictWith aliases out goType props
+  GoRecordUpdateDict orig props ->
+    writeRecordUpdateDictWith aliases out orig props
+  GoRecordUpdateStatic orig size updates fallbackUpdates ->
+    writeRecordUpdateStaticWith aliases out orig size updates fallbackUpdates
+  GoRecordUpdateNative goType orig updates ->
+    writeRecordUpdateNativeWith aliases out goType orig updates
+  GoRecordAccess obj prop ->
+    emitMany (writeGoExprWith aliases (emit out "gopurs_runtime.RecordGet(") obj) [ ", ", quoteGoString prop, ")" ]
+  GoStructAccess obj prop ->
+    emitMany (writeGoExprWith aliases out obj) [ ".", prop ]
+  GoRecordFieldAccess obj label ->
+    emitMany (writeGoExprWith aliases out obj) [ ".", recordFieldName label ]
+  GoRecordAccessStatic obj size idx ->
+    writeRecordAccessStaticWith aliases out obj size idx
+  GoConstructor tag structName typeArgs args ->
+    writeConstructorWith aliases out tag structName typeArgs args
+  GoConstructorDict tag args ->
+    writeConstructorDictWith aliases out tag args
+  GoConstructorAccess obj structName typeArgs idx isNative ->
+    writeConstructorAccessWith aliases out obj structName typeArgs idx isNative
+  GoStructValue adtName fields exprs ->
+    writeStructValueWith aliases out adtName fields exprs
+  GoBlock stmts ->
+    writeStatementsWith aliases out stmts
+  GoReturn e ->
+    writeGoExprWith aliases (emit out "return ") e
+  GoAssign name e ->
+    writeAssignExprWith aliases out name e
+  GoIIFE name binding body ->
+    writeIifeWith aliases out name binding body
+  GoLetRec bindings body ->
+    writeLetRecWith aliases out bindings body
+  GoBranch branches def ->
+    writeBranchWith aliases out branches def
   GoFor label stmts ->
-    let
-      out1 =
-        if label == "" then emit out "for {\n"
-        else emitMany out [ label, ":\nfor {\nif false { continue ", label, " }\n" ]
-    in
-      emit (writeStatementsWith aliases out1 stmts) "\n}"
+    writeForWith aliases out label stmts
   GoForRange rangeStmt stmts ->
-    let out1 = emitMany out [ "for ", rangeStmt, " {\n" ]
-    in
-      emit (writeStatementsWith aliases out1 stmts) "\n}"
+    writeForRangeWith aliases out rangeStmt stmts
   GoContinue label ->
     emitMany out [ "continue ", label ]
   GoIfElse cond trueStmts falseStmts ->
-    let
-      out1 = emit (writeGoExprWith aliases (emit out "if ") cond) " {\n"
-      out2 = writeStatementsWith aliases out1 trueStmts
-    in
-      if Array.null falseStmts then emit out2 "\n}"
-      else emit (writeStatementsWith aliases (emit out2 "\n} else {\n") falseStmts) "\n}"
+    writeIfElseWith aliases out cond trueStmts falseStmts
   GoMutate name expr ->
     writeGoExprWith aliases (emitMany out [ name, " = " ]) expr
   GoFuncBlock params stmts retType ->
-    let
-      out1 = emit out "func("
-      out2 = writeParamsWith aliases out1 params
-      out3 = emit (writeGoType aliases (emit out2 ") ") retType) " {\n"
-    in
-      emit (writeStatementsWith aliases out3 stmts) "\n}"
+    writeFuncBlockWith aliases out params stmts retType
   GoFuncLit params stmts retExpr retType ->
     writeGoExprWith aliases out (GoFuncBlock params (stmts <> [ GoReturn retExpr ]) retType)
-  GoStructValue adtName fields exprs ->
-    let out1 = emit (writeGoType aliases out (TypeStructValue adtName fields)) "{"
+
+-- Operators
+
+writeBinOpWith :: AliasMap -> Out -> String -> GoExpr -> GoExpr -> Out
+writeBinOpWith aliases out op left right =
+  let
+    out1 = emitMany (writeGoExprWith aliases (emit out "(") left) [ ") ", op, " (" ]
+  in
+    emit (writeGoExprWith aliases out1 right) ")"
+
+-- Keep a dereferenced slice usable as a postfix operand as well as a full
+-- expression: *(pointer)[0] indexes the pointer, while (*(pointer))[0]
+-- indexes the slice. Some native array consumers append indexing/slicing.
+writePrefixOpWith :: AliasMap -> Out -> String -> GoExpr -> Out
+writePrefixOpWith aliases out "*" expr =
+  emit (writeGoExprWith aliases (emit out "(*(") expr) "))"
+writePrefixOpWith aliases out op expr =
+  emit (writeGoExprWith aliases (emitMany out [ op, "(" ]) expr) ")"
+
+-- Records and structs
+
+writeRecordDictWith :: AliasMap -> Out -> GoType -> Array (Tuple String GoExpr) -> Out
+writeRecordDictWith aliases out goType props = case goType of
+  TypeRecord _ ->
+    let
+      out1 = emit (writeGoType aliases out goType) "{"
+      out2 = writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) props)
     in
-      emit (writeExprArrayWith aliases out1 exprs) "}"
+      emit out2 "}"
+  TypeStructPointer { structName, typeArgs } ->
+    let
+      capitalize s = String.toUpper (String.take 1 s) <> String.drop 1 s
+      out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName ]) typeArgs) "{"
+      out2 = writeJoined ", " (\o (Tuple k v) -> writeGoExprWith aliases (emitMany o [ capitalize k, ": " ]) v) out1 props
+    in
+      emit out2 "})"
+  _ ->
+    case Array.length props of
+      0 -> emit out "gopurs_runtime.RecordDict0()"
+      1 -> case Array.index props 0 of
+        Just (Tuple k0 v0) ->
+          let out1 = emitMany out [ "gopurs_runtime.RecordDict1(", quoteGoString k0, ", " ]
+          in emit (writeGoExprWith aliases out1 v0) ")"
+        Nothing -> out
+      2 -> case Tuple (Array.index props 0) (Array.index props 1) of
+        Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1)) ->
+          let out1 = emitMany out [ "gopurs_runtime.RecordDict2(", quoteGoString k0, ", ", quoteGoString k1, ", " ]
+          in emit (writeExprArrayWith aliases out1 [ v0, v1 ]) ")"
+        _ -> out
+      3 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Array.index props 2) of
+        Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Just (Tuple k2 v2)) ->
+          let out1 = emitMany out [ "gopurs_runtime.RecordDict3(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", " ]
+          in emit (writeExprArrayWith aliases out1 [ v0, v1, v2 ]) ")"
+        _ -> out
+      4 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Tuple (Array.index props 2) (Array.index props 3)) of
+        Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Tuple (Just (Tuple k2 v2)) (Just (Tuple k3 v3))) ->
+          let out1 = emitMany out [ "gopurs_runtime.RecordDict4(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", ", quoteGoString k3, ", " ]
+          in emit (writeExprArrayWith aliases out1 [ v0, v1, v2, v3 ]) ")"
+        _ -> out
+      5 -> case Tuple (Tuple (Array.index props 0) (Array.index props 1)) (Tuple (Tuple (Array.index props 2) (Array.index props 3)) (Array.index props 4)) of
+        Tuple (Tuple (Just (Tuple k0 v0)) (Just (Tuple k1 v1))) (Tuple (Tuple (Just (Tuple k2 v2)) (Just (Tuple k3 v3))) (Just (Tuple k4 v4))) ->
+          let out1 = emitMany out [ "gopurs_runtime.RecordDict5(", quoteGoString k0, ", ", quoteGoString k1, ", ", quoteGoString k2, ", ", quoteGoString k3, ", ", quoteGoString k4, ", " ]
+          in emit (writeExprArrayWith aliases out1 [ v0, v1, v2, v3, v4 ]) ")"
+        _ -> out
+      _ ->
+        let
+          keysStr = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) props)
+          out1 = emitMany out [ "gopurs_runtime.RecordDictInterned([]string{", keysStr, "}, []gopurs_runtime.Value{" ]
+          out2 = writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) props)
+        in
+          emit out2 "})"
+
+writeRecordUpdateDictWith :: AliasMap -> Out -> GoExpr -> Array (Tuple String GoExpr) -> Out
+writeRecordUpdateDictWith aliases out orig props =
+  let
+    keysStr = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) props)
+    writeGeneric o =
+      let
+        out1 = emitMany o [ "gopurs_runtime.RecordSetDict(" ]
+        out2 = writeGoExprWith aliases out1 orig
+        out3 = emitMany out2 [ ", []string{", keysStr, "}, []gopurs_runtime.Value{" ]
+        out4 = writeExprArrayWith aliases out3 (map (\(Tuple _ v) -> v) props)
+      in
+        emit out4 "})"
+  in
+    case Array.length props of
+      1 -> case props of
+        [ Tuple k v ] ->
+          let
+            out1 = emitMany out [ "gopurs_runtime.RecordUpdate1(" ]
+            out2 = writeGoExprWith aliases out1 orig
+            out3 = emitMany out2 [ ", ", quoteGoString k, ", " ]
+          in
+            emit (writeGoExprWith aliases out3 v) ")"
+        _ -> writeGeneric out
+      2 -> case props of
+        [ Tuple k1 v1, Tuple k2 v2 ] ->
+          let
+            out1 = emitMany out [ "gopurs_runtime.RecordUpdate2(" ]
+            out2 = writeGoExprWith aliases out1 orig
+            out3 = emitMany out2 [ ", ", quoteGoString k1, ", " ]
+            out4 = writeGoExprWith aliases out3 v1
+            out5 = emitMany out4 [ ", ", quoteGoString k2, ", " ]
+          in
+            emit (writeGoExprWith aliases out5 v2) ")"
+        _ -> writeGeneric out
+      3 -> case props of
+        [ Tuple k1 v1, Tuple k2 v2, Tuple k3 v3 ] ->
+          let
+            out1 = emitMany out [ "gopurs_runtime.RecordUpdate3(" ]
+            out2 = writeGoExprWith aliases out1 orig
+            out3 = emitMany out2 [ ", ", quoteGoString k1, ", " ]
+            out4 = writeGoExprWith aliases out3 v1
+            out5 = emitMany out4 [ ", ", quoteGoString k2, ", " ]
+            out6 = writeGoExprWith aliases out5 v2
+            out7 = emitMany out6 [ ", ", quoteGoString k3, ", " ]
+          in
+            emit (writeGoExprWith aliases out7 v3) ")"
+        _ -> writeGeneric out
+      _ -> writeGeneric out
+
+writeRecordUpdateStaticWith
+  :: AliasMap
+  -> Out
+  -> GoExpr
+  -> Int
+  -> Array (Tuple Int GoExpr)
+  -> Array (Tuple String GoExpr)
+  -> Out
+writeRecordUpdateStaticWith aliases out orig size updates fallbackUpdates =
+  let
+    structName = if size >= 6 then "gopurs_runtime.RecordData" else "gopurs_runtime.RecordData" <> show size
+    typeVal = if size >= 6 then "gopurs_runtime.TypeRecordData" else "gopurs_runtime.TypeRecord" <> show size
+    writeFallback o =
+      let
+        fallbackKeys = String.joinWith ", " (map (\(Tuple k _) -> quoteGoString k) fallbackUpdates)
+        out1 = emitMany o [ "gopurs_runtime.RecordUpdateDict(origVal, []string{", fallbackKeys, "}, []gopurs_runtime.Value{" ]
+      in
+        emit (writeExprArrayWith aliases out1 (map (\(Tuple _ v) -> v) fallbackUpdates)) "})"
+    writeUpdates withBracket o =
+      writeJoined "\n"
+        ( \acc (Tuple idx val) ->
+            let
+              head = if withBracket then "newVals[" else "clone.V"
+              suffix = if withBracket then "] = " else " = "
+            in
+              writeGoExprWith aliases (emitMany acc [ head, show idx, suffix ]) val
+        )
+        o
+        updates
+  in
+    if size >= 6 then
+      let
+        out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
+        out2 = writeGoExprWith aliases out1 orig
+        out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " {\nreturn " ]
+        out4 = writeFallback out3
+        out5 = emitMany out4 [ "\n}\nr := (*", structName, ")(origVal.UnsafePtr)\nnewVals := make([]gopurs_runtime.Value, len(r.Vals))\ncopy(newVals, r.Vals)\n" ]
+        out6 = emitMany (writeUpdates true out5) [ "\n" ]
+        out7 = emitMany out6 [ "newR := gopurs_runtime.RecordData{Keys: r.Keys, Vals: newVals, Shape: r.Shape}\nreturn gopurs_runtime.Value{Type: ", typeVal, ", UnsafePtr: unsafe.Pointer(&newR)}\n}()" ]
+      in
+        out7
+    else if size == 2 then
+      let
+        out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
+        out2 = writeGoExprWith aliases out1 orig
+        out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " && origVal.Type != gopurs_runtime.TypeRecord2Int32 {\nreturn " ]
+        out4 = writeFallback out3
+        out5 = emit out4 "\n}\nkeys, v0, v1 := gopurs_runtime.RecordFields2(origVal)\n"
+        out6 = writeJoined "\n"
+          (\o (Tuple idx value) -> writeGoExprWith aliases (emitMany o [ "v", show idx, " = " ]) value)
+          out5 updates
+      in
+        emit out6 "\nreturn gopurs_runtime.RecordShape2(keys, v0, v1)\n}()"
+    else
+      let
+        out1 = emit out "func() gopurs_runtime.Value {\norigVal := "
+        out2 = writeGoExprWith aliases out1 orig
+        out3 = emitMany out2 [ "\nif origVal.Type != ", typeVal, " {\nreturn " ]
+        out4 = writeFallback out3
+        out5 = emitMany out4 [ "\n}\nclone := *((*", structName, ")(origVal.UnsafePtr))\n" ]
+        out6 = emitMany (writeUpdates false out5) [ "\n" ]
+        out7 = emitMany out6 [ "return gopurs_runtime.Value{Type: ", typeVal, ", UnsafePtr: unsafe.Pointer(&clone)}\n}()" ]
+      in
+        out7
+
+writeRecordUpdateNativeWith :: AliasMap -> Out -> GoType -> GoExpr -> Array (Tuple String GoExpr) -> Out
+writeRecordUpdateNativeWith aliases out goType orig updates =
+  let
+    out1 = emit (writeGoType aliases (emit out "func() ") goType) " {\nclone := "
+    out2 = writeGoExprWith aliases out1 orig
+    out3 = writeJoined "\n" (\o (Tuple prop val) -> writeGoExprWith aliases (emitMany o [ "clone.", recordFieldName prop, " = " ]) val) (emit out2 "\n") updates
+  in
+    emit out3 "\nreturn clone\n}()"
+
+writeRecordAccessStaticWith :: AliasMap -> Out -> GoExpr -> Int -> Int -> Out
+writeRecordAccessStaticWith aliases out obj size idx =
+  if size >= 6 then
+    emitMany (writeGoExprWith aliases (emit out "((*gopurs_runtime.RecordData)(") obj) [ ".UnsafePtr)).Vals[", show idx, "]" ]
+  else if size == 2 then
+    emitMany (writeGoExprWith aliases (emit out "gopurs_runtime.RecordAt2(") obj) [ ", ", show idx, ")" ]
+  else
+    emitMany (writeGoExprWith aliases (emitMany out [ "((*gopurs_runtime.RecordData", show size, ")(" ]) obj) [ ".UnsafePtr)).V", show idx ]
+
+-- Constructors and struct values
+
+writeConstructorWith :: AliasMap -> Out -> String -> GoSymbol -> Array GoType -> Array GoExpr -> Out
+writeConstructorWith aliases out tag structName typeArgs args =
+  if Array.null args then
+    emit out "nil"
+  else if tag == "" then
+    let
+      out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{"
+      out2 = foldl
+        (\acc (Tuple i arg) ->
+          let acc' = if i > 0 then emit acc ", " else acc
+          in writeGoExprWith aliases (emitMany acc' [ "V", show i, ": " ]) arg)
+        out1
+        (Array.mapWithIndex Tuple args)
+    in
+      emit out2 "})"
+  else
+    let out1 = emit (writeTypeArgs aliases (emitMany out [ "(&", structName.name ]) typeArgs) "{1, "
+    in emit (writeExprArrayWith aliases out1 args) "})"
+
+writeConstructorDictWith :: AliasMap -> Out -> String -> Array GoExpr -> Out
+writeConstructorDictWith aliases out tag args =
+  let len = Array.length args
+  in
+    if len <= 5 then
+      let out1 = emitMany out [ "gopurs_runtime.Constructor", show len, "(\"", tag, "\"", (if len > 0 then ", " else "") ]
+      in emit (writeExprArrayWith aliases out1 args) ")"
+    else
+      let out1 = emitMany out [ "gopurs_runtime.Constructor(\"", tag, "\", []gopurs_runtime.Value{" ]
+      in emit (writeExprArrayWith aliases out1 args) "})"
+
+writeConstructorAccessWith :: AliasMap -> Out -> GoExpr -> GoSymbol -> Array GoType -> Int -> Boolean -> Out
+writeConstructorAccessWith aliases out obj structName typeArgs idx isNative =
+  if isNative then
+    emitMany (writeGoExprWith aliases (emit out "(") obj) [ ").V", show idx ]
+  else
+    let out1 = emit (writeTypeArgs aliases (emitMany out [ "(*", structName.name ]) typeArgs) ")("
+    in emitMany (writeGoExprWith aliases out1 obj) [ ".UnsafePtr).V", show idx ]
+
+writeStructValueWith :: AliasMap -> Out -> String -> Array GoType -> Array GoExpr -> Out
+writeStructValueWith aliases out adtName fields exprs =
+  let out1 = emit (writeGoType aliases out (TypeStructValue adtName fields)) "{"
+  in emit (writeExprArrayWith aliases out1 exprs) "}"
+
+-- Control flow, bindings, and functions
+
+writeAssignExprWith :: AliasMap -> Out -> String -> GoExpr -> Out
+writeAssignExprWith aliases out name e =
+  let
+    out1 = emitMany out [ name, " := " ]
+    out2 = writeBindingRhsWith aliases out1 e
+  in
+    emitMany out2 [ "\n_ = ", name ]
+
+writeIifeWith :: AliasMap -> Out -> String -> GoExpr -> GoExpr -> Out
+writeIifeWith aliases out name binding body =
+  let
+    out1 = emit out "func() gopurs_runtime.Value {\n"
+    out2 =
+      if name == "_" then
+        writeBindingRhsWith aliases (emitMany out1 [ name, " = " ]) binding
+      else
+        let assigned = writeBindingRhsWith aliases (emitMany out1 [ name, " := " ]) binding
+        in if varReadInExpr name body then assigned else emitMany assigned [ "\n_ = ", name ]
+  in
+    case body of
+      GoBlock _ -> emit (writeGoExprWith aliases (emit out2 "\n") body) "\n}()"
+      _ -> emit (writeGoExprWith aliases (emit out2 "\nreturn ") body) "\n}()"
+
+writeLetRecWith :: AliasMap -> Out -> Array (Tuple String GoExpr) -> GoExpr -> Out
+writeLetRecWith aliases out bindings body =
+  let
+    out1 = emit out "func() gopurs_runtime.Value {\n"
+    out2 = emitMany (writeJoined "\n" (\o (Tuple name _) -> emitMany o [ "var ", name, " gopurs_runtime.Value" ]) out1 bindings) [ "\n" ]
+    unusedBindings = Array.filter
+      (\(Tuple name _) -> not (varReadInExpr name body || any (\(Tuple _ e) -> varReadInExpr name e) bindings))
+      bindings
+    out3 =
+      if Array.null unusedBindings then out2
+      else emitMany (writeJoined "\n" (\o (Tuple name _) -> emitMany o [ "_ = ", name ]) out2 unusedBindings) [ "\n" ]
+    out4 = emitMany (writeJoined "\n" (\o (Tuple name expr) -> writeGoExprWith aliases (emitMany o [ name, " = " ]) expr) out3 bindings) [ "\n" ]
+  in
+    emit (writeGoExprWith aliases (emit out4 "return ") body) "\n}()"
+
+writeBranchWith :: AliasMap -> Out -> Array (Tuple GoExpr GoExpr) -> GoExpr -> Out
+writeBranchWith aliases out branches def =
+  let
+    out1 = emit out "func() gopurs_runtime.Value {\n"
+    out2 = writeJoined "\n"
+      ( \o (Tuple cond t) ->
+          emit (writeGoExprWith aliases (emit (writeGoExprWith aliases (emitMany o [ "if (" ]) cond) ").IntVal != 0 {\nreturn ") t) "\n}"
+      )
+      out1
+      branches
+  in
+    emit (writeGoExprWith aliases (emit out2 "\nreturn ") def) "\n}()"
+
+writeForWith :: AliasMap -> Out -> String -> Array GoExpr -> Out
+writeForWith aliases out label stmts =
+  let
+    out1 =
+      if label == "" then emit out "for {\n"
+      else emitMany out [ label, ":\nfor {\nif false { continue ", label, " }\n" ]
+  in
+    emit (writeStatementsWith aliases out1 stmts) "\n}"
+
+writeForRangeWith :: AliasMap -> Out -> String -> Array GoExpr -> Out
+writeForRangeWith aliases out rangeStmt stmts =
+  let out1 = emitMany out [ "for ", rangeStmt, " {\n" ]
+  in emit (writeStatementsWith aliases out1 stmts) "\n}"
+
+writeIfElseWith :: AliasMap -> Out -> GoExpr -> Array GoExpr -> Array GoExpr -> Out
+writeIfElseWith aliases out cond trueStmts falseStmts =
+  let
+    out1 = emit (writeGoExprWith aliases (emit out "if ") cond) " {\n"
+    out2 = writeStatementsWith aliases out1 trueStmts
+  in
+    if Array.null falseStmts then emit out2 "\n}"
+    else emit (writeStatementsWith aliases (emit out2 "\n} else {\n") falseStmts) "\n}"
+
+writeFuncBlockWith :: AliasMap -> Out -> Array (Tuple String GoType) -> Array GoExpr -> GoType -> Out
+writeFuncBlockWith aliases out params stmts retType =
+  let
+    out1 = emit out "func("
+    out2 = writeParamsWith aliases out1 params
+    out3 = emit (writeGoType aliases (emit out2 ") ") retType) " {\n"
+  in
+    emit (writeStatementsWith aliases out3 stmts) "\n}"
 
 printGoDeclVar :: GoBinding -> String
 printGoDeclVar binding = withOut (\out -> writeGoDeclVar out binding)

@@ -57,7 +57,7 @@ main = do
 
 helpText :: String -> String
 helpText version = String.joinWith "\n"
-  [ "gopurs " <> version <> " — Autonomous PureScript-to-Go compiler (embedded mu + PBO + Go codegen)"
+  [ "gopurs " <> version <> " - Autonomous PureScript-to-Go compiler (embedded mu + PBO + Go codegen)"
   , ""
   , "Usage:"
   , "  gopurs [options]              Compile PureScript to Go (and optionally build executable)"

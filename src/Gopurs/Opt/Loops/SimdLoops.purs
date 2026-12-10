@@ -21,7 +21,7 @@ import Gopurs.Ast.Walk (isSimpleIdent)
 
 -- | General SIMD loop vectorization pass for canonical counted native-slice loops.
 -- |
--- | Runs after `STArrayLoops` (Pass 6C) and rewrites side-effect-free, unit-step
+-- | Runs after `STArrayLoops` and rewrites side-effect-free, unit-step
 -- | counted `GoFor` loops whose bodies match exact bit-preserving vector kernels:
 -- |   1. BLAS-1 DAXPY (`dst[i] = dst[i] + a * src[i]`) -> `AxpyFloat64`
 -- |   2. 2D Euclidean nearest-neighbor argmin -> `ArgMinDistSq2DFloat64`
@@ -30,7 +30,7 @@ import Gopurs.Ast.Walk (isSimpleIdent)
 -- |
 -- | Every rewrite emits a self-contained bounds guard and preserves the original
 -- | loop in the `else` branch so semantics are 100% preserved even if called
--- | outside Pass 6C's fast guard or with arbitrary starting indices.
+-- | outside `STArrayLoops`'s fast guard or with arbitrary starting indices.
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
 optimizeDecls _ = map optimizeDecl

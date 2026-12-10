@@ -66,7 +66,7 @@ type FusionState =
 -- | that list left-to-right, `foldl step init (f args)` is observationally
 -- | equivalent to threading `foldAcc` (seeded with `init`) directly through `go`,
 -- | updating `foldAcc` via `step foldAcc item` at every `Cons item acc`, and
--- | returning `foldAcc` at every `List.reverse acc` exit — for ANY total, pure
+-- | returning `foldAcc` at every `List.reverse acc` exit, for ANY total, pure
 -- | `step` (including non-commutative/non-associative folds and record folds).
 -- |
 -- | Synthesizes a specialized top-level helper `__gopurs_revfold_<f>_<n>` per
