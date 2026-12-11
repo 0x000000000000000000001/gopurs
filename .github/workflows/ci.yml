@@ -396,10 +396,40 @@ jobs:
         run: npm ci
 
       - name: Download freshly built candidate compiler (linux-amd64)
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ (startsWith(github.ref, 'refs/tags/') || inputs.full == true) && format('candidate-linux-amd64-attempt-{0}', github.run_attempt) || 'release-linux-amd64' }}
-          path: ${{ runner.temp }}/candidate
+        run: |
+          if [[ "$GOPURS_RELEASE_FULL" == "true" ]]; then
+            artifact_name=$(
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate \
+                --jq '.artifacts[] | {name, expired, head_sha: .workflow_run.head_sha}' \
+                | node -e '
+                  const fs = require("node:fs");
+                  const sha = process.env.GITHUB_SHA;
+                  const maxAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
+                  let best = null;
+                  for (const line of fs.readFileSync(0, "utf8").split(/\r?\n/)) {
+                    if (!line.trim()) continue;
+                    const item = JSON.parse(line);
+                    if (item.expired || item.head_sha !== sha) continue;
+                    const match = /^candidate-linux-amd64-attempt-([1-9][0-9]*)$/.exec(item.name);
+                    if (!match) continue;
+                    const attempt = Number(match[1]);
+                    if (attempt <= maxAttempt && (!best || attempt > best.attempt)) {
+                      best = { attempt, name: item.name };
+                    }
+                  }
+                  if (best) process.stdout.write(best.name);
+                '
+            )
+            if [[ -z "$artifact_name" ]]; then
+              echo "No non-expired candidate-linux-amd64-attempt-* artifact found for run $GITHUB_RUN_ID (attempt <= $GITHUB_RUN_ATTEMPT)." >&2
+              exit 1
+            fi
+          else
+            artifact_name="release-linux-amd64"
+          fi
+          echo "Downloading candidate artifact: $artifact_name"
+          mkdir -p "$RUNNER_TEMP/candidate"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact_name" --dir "$RUNNER_TEMP/candidate"
 
       - name: Verify candidate binary checksum
         id: candidate
@@ -463,7 +493,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-guard-linux-amd64
+          name: benchmark-guard-linux-amd64-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/benchmark-guard/report.json
           if-no-files-found: warn
           retention-days: 90

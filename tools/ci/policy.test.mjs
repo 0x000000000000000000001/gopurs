@@ -124,6 +124,12 @@ test("tag and explicit full runs always build all three supported targets", () =
   );
   assert.match(workflow, /matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.fixture_matrix\) \}\}/);
   assert.doesNotMatch(workflow, /GOPURS_RECOVERY|\brepackage:/);
+  assert.doesNotMatch(
+    workflow,
+    /candidate-linux-amd64-attempt-\{0\}/,
+    "benchmark-guard must resolve the latest candidate attempt instead of hardcoding github.run_attempt",
+  );
+  assert.match(workflow, /\bbenchmark-guard-linux-amd64-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /\barch-linux-arm64:/);
   for (const file of ARCH_SENSITIVE_TEST_FILES) {
     assert.ok(QUICK_TEST_FILES.includes(file), `quick CI must include ${file}`);
