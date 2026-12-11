@@ -52,10 +52,11 @@ export function loadPinnedSigstore(env = process.env) {
 
 export function createAttestor({ DSSEBundleBuilder, FulcioSigner, CIContextProvider, RekorWitness }, bundleToJSON) {
   return async (data, type) => {
-    // Sigstore 3.1.0's high-level attest hardcodes fetchOnConflict=false.
-    // Compose its public APIs to recover a POST accepted before a lost response.
-    // Keep its CI provider, DSSE format, timeout and retry defaults unchanged.
-    const request = { timeout: 5000, retry: { retries: 2 } };
+    // Sigstore 3.1.0's high-level attest hardcodes fetchOnConflict=false and
+    // only 2 retries with a 5s timeout. Compose its public APIs so transient
+    // Rekor 5xx responses retry with backoff and a POST accepted before a lost
+    // response is recovered cleanly.
+    const request = { timeout: 15_000, retry: { retries: 5, factor: 2, minTimeout: 1000, maxTimeout: 10_000 } };
     const builder = new DSSEBundleBuilder({
       signer: new FulcioSigner({ ...request, identityProvider: new CIContextProvider("sigstore") }),
       witnesses: [new RekorWitness({ ...request, entryType: "dsse", fetchOnConflict: true })],

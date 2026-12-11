@@ -11,6 +11,7 @@ import {
   githubAPI,
   githubContext,
   isSupersededMatrixPlaceholder,
+  readRunJobs,
   readVerifiedTag,
   selectLatestJobs,
   selectQualifiedInputs,
@@ -226,7 +227,7 @@ async function main(args, env = process.env) {
   assert.equal(git("status", "--porcelain", "--untracked-files=all"), "");
   const prefix = `repos/${context.repository}/actions/runs/${context.runId}`;
   const run = githubAPI(prefix, { env });
-  const jobs = flattenPages(githubAPI(`${prefix}/jobs?filter=all&per_page=100`, { env, paginate: true }), "jobs");
+  const jobs = readRunJobs(context, { env });
   const artifacts = flattenPages(githubAPI(`${prefix}/artifacts?per_page=100`, { env, paginate: true }), "artifacts");
   const tag = readVerifiedTag(context, { env, root });
   const selected = selectFinalizedInputs({ run, jobs, artifacts, tag, context });

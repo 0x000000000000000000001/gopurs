@@ -292,6 +292,50 @@ test("the pinned npm distribution provides the public Sigstore APIs used by the 
   assert.equal(typeof sigstore.verify, "function");
 });
 
+test("createAttestor configures resilient retry backoff and conflict recovery for Fulcio and Rekor", async () => {
+  const seen = {};
+  class StubSigner {
+    constructor(options) {
+      seen.signer = options;
+    }
+  }
+  class StubWitness {
+    constructor(options) {
+      seen.witness = options;
+    }
+  }
+  class StubBuilder {
+    constructor(options) {
+      seen.builder = options;
+    }
+    async create(artifact) {
+      return { artifact };
+    }
+  }
+  class StubCI {
+    constructor(audience) {
+      this.audience = audience;
+    }
+  }
+  const attest = createAttestor(
+    {
+      DSSEBundleBuilder: StubBuilder,
+      FulcioSigner: StubSigner,
+      CIContextProvider: StubCI,
+      RekorWitness: StubWitness,
+    },
+    (bundle) => bundle,
+  );
+  await attest(Buffer.from("{}"), "application/vnd.in-toto+json");
+  assert.equal(seen.signer.timeout, 15_000);
+  assert.equal(seen.signer.retry.retries, 5);
+  assert.equal(seen.signer.identityProvider.audience, "sigstore");
+  assert.equal(seen.witness.timeout, 15_000);
+  assert.equal(seen.witness.retry.retries, 5);
+  assert.equal(seen.witness.entryType, "dsse");
+  assert.equal(seen.witness.fetchOnConflict, true);
+});
+
 test(
   "Rekor conflicts fetch the existing entry and still require matching signatures, payload and identity",
   { timeout: 10_000 },

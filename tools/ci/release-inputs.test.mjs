@@ -9,6 +9,7 @@ import {
   fileSha256,
   flattenPages,
   githubContext,
+  readRunJobs,
   selectLatestJobs,
   selectQualifiedInputs,
   selectFixtureInputs,
@@ -664,6 +665,44 @@ test("paginated API responses must be complete and internally consistent", () =>
         { total_count: 3, jobs: [2] },
       ],
       "jobs",
+    ),
+  );
+});
+
+test("readRunJobs queries each attempt independently and validates attempt identity", () => {
+  const endpoints = [];
+  const pagesByEndpoint = new Map([
+    [
+      "repos/owner/gopurs/actions/runs/42/attempts/1/jobs?per_page=100",
+      [
+        { total_count: 2, jobs: [{ id: 1, run_attempt: 1 }] },
+        { total_count: 2, jobs: [{ id: 2, run_attempt: 1 }] },
+      ],
+    ],
+    [
+      "repos/owner/gopurs/actions/runs/42/attempts/2/jobs?per_page=100",
+      [{ total_count: 1, jobs: [{ id: 3, run_attempt: 2 }] }],
+    ],
+  ]);
+  const api = (endpoint, options) => {
+    endpoints.push({ endpoint, paginate: options.paginate });
+    return pagesByEndpoint.get(endpoint);
+  };
+  const jobs = readRunJobs({ repository: "owner/gopurs", runId: "42", runAttempt: "2" }, { api });
+  assert.deepEqual(endpoints, [
+    { endpoint: "repos/owner/gopurs/actions/runs/42/attempts/1/jobs?per_page=100", paginate: true },
+    { endpoint: "repos/owner/gopurs/actions/runs/42/attempts/2/jobs?per_page=100", paginate: true },
+  ]);
+  assert.deepEqual(
+    jobs.map((job) => job.id),
+    [1, 2, 3],
+  );
+  assert.throws(() =>
+    readRunJobs(
+      { repository: "owner/gopurs", runId: "42", runAttempt: "1" },
+      {
+        api: () => [{ total_count: 1, jobs: [{ id: 9, run_attempt: 2 }] }],
+      },
     ),
   );
 });

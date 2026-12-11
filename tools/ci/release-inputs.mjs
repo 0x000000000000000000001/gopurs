@@ -286,12 +286,31 @@ export function selectFixtureInputs(data, preview = false) {
   return selection(data, { preview, fixtures: true });
 }
 
+export function readRunJobs(context, { env = process.env, api = githubAPI } = {}) {
+  assert.match(context.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  const runId = id(context.runId);
+  const maxAttempt = Number(id(context.runAttempt));
+  const prefix = `repos/${context.repository}/actions/runs/${runId}`;
+  const jobs = [];
+  for (let attempt = 1; attempt <= maxAttempt; attempt++) {
+    const attemptJobs = flattenPages(
+      api(`${prefix}/attempts/${attempt}/jobs?per_page=100`, { env, paginate: true }),
+      "jobs",
+    );
+    for (const job of attemptJobs) {
+      assert.equal(job.run_attempt, attempt, "Attempt job listing returned a mismatched run_attempt");
+    }
+    jobs.push(...attemptJobs);
+  }
+  return jobs;
+}
+
 export function readRunInputs(context, env = process.env) {
   const prefix = `repos/${context.repository}/actions/runs/${context.runId}`;
   return {
     context,
     run: githubAPI(prefix, { env }),
-    jobs: flattenPages(githubAPI(`${prefix}/jobs?filter=all&per_page=100`, { env, paginate: true }), "jobs"),
+    jobs: readRunJobs(context, { env }),
     artifacts: flattenPages(githubAPI(`${prefix}/artifacts?per_page=100`, { env, paginate: true }), "artifacts"),
   };
 }
@@ -431,13 +450,22 @@ export function validateReportProducers(context, core, fixtures) {
 export function githubAPI(endpoint, { env = process.env, paginate = false } = {}) {
   assert.match(endpoint, /^repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\//);
   const args = ["api", "--hostname", "github.com", ...(paginate ? ["--paginate", "--slurp"] : []), endpoint];
-  return JSON.parse(
-    execFileSync("gh", args, {
-      env: { ...env, GH_HOST: "github.com", GH_PROMPT_DISABLED: "1" },
-      timeout: 60_000,
-      maxBuffer: 32 * 1024 ** 2,
-    }),
-  );
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return JSON.parse(
+        execFileSync("gh", args, {
+          env: { ...env, GH_HOST: "github.com", GH_PROMPT_DISABLED: "1" },
+          timeout: 60_000,
+          maxBuffer: 32 * 1024 ** 2,
+        }),
+      );
+    } catch (error) {
+      const stderr = String(error?.stderr ?? "");
+      if (attempt === 3 || !/\bHTTP 50[234]\b/.test(stderr)) throw error;
+      Atomics.wait(wait, 0, 0, attempt * 1000);
+    }
+  }
 }
 
 export function readVerifiedTag(
@@ -608,10 +636,7 @@ async function prepare(args, env = process.env) {
   assert.equal(git("status", "--porcelain", "--untracked-files=all"), "");
   const prefix = "repos/" + current.repository + "/";
   const run = githubAPI(prefix + "actions/runs/" + current.runId, { env });
-  const jobs = flattenPages(
-    githubAPI(prefix + "actions/runs/" + current.runId + "/jobs?filter=all&per_page=100", { env, paginate: true }),
-    "jobs",
-  );
+  const jobs = readRunJobs(current, { env });
   const artifacts = flattenPages(
     githubAPI(prefix + "actions/runs/" + current.runId + "/artifacts?per_page=100", { env, paginate: true }),
     "artifacts",
