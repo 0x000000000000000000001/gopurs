@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Generate dark and light SVG bar charts for gopurs README.md.
 // All numbers come from the official altbak.pub benchmark baselines.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const README_PATH = join(ROOT, "README.md");
 const OUT_DIR = join(ROOT, "docs/assets");
-mkdirSync(OUT_DIR, { recursive: true });
+const checkOnly = process.argv.includes("--check");
+if (!checkOnly) mkdirSync(OUT_DIR, { recursive: true });
 
 // Color stops (from fast green -> lime -> yellow -> orange -> slow red)
 const PALETTE = {
@@ -282,10 +285,121 @@ function renderSvg(chart, mode) {
   ].join("\n");
 }
 
+const EXTERNAL_URL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+
+function stampSvgReferences(markdown, readmePath, renderedSvgs) {
+  const baseDir = dirname(readmePath);
+  const hashCache = new Map();
+
+  const sha8For = (absPath) => {
+    if (hashCache.has(absPath)) return hashCache.get(absPath);
+    let data = renderedSvgs.get(absPath);
+    if (data === undefined) {
+      if (!existsSync(absPath)) return null;
+      data = readFileSync(absPath);
+    }
+    const sha8 = createHash("sha256").update(data).digest("hex").slice(0, 8);
+    hashCache.set(absPath, sha8);
+    return sha8;
+  };
+
+  const stampUrl = (rawUrl) => {
+    if (!rawUrl || EXTERNAL_URL.test(rawUrl)) return rawUrl;
+    const hashIdx = rawUrl.indexOf("#");
+    const beforeHash = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+    const hashPart = hashIdx >= 0 ? rawUrl.slice(hashIdx) : "";
+    const queryIdx = beforeHash.indexOf("?");
+    const cleanPath = queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash;
+    const queryPart = queryIdx >= 0 ? beforeHash.slice(queryIdx + 1) : "";
+    if (!/\.svg$/i.test(cleanPath)) return rawUrl;
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(cleanPath);
+    } catch {
+      return rawUrl;
+    }
+    const absPath = decodedPath.startsWith("/") ? join(ROOT, decodedPath.slice(1)) : resolve(baseDir, decodedPath);
+    const sha8 = sha8For(absPath);
+    if (!sha8) return rawUrl;
+    const params = queryPart ? queryPart.split("&").filter((p) => p && !p.startsWith("v=")) : [];
+    params.push(`v=${sha8}`);
+    return `${cleanPath}?${params.join("&")}${hashPart}`;
+  };
+
+  const stampHtmlAttr = (tag, attrRe, isSrcset) =>
+    tag.replace(attrRe, (full, prefix, quote, value) => {
+      if (isSrcset) {
+        const updated = value
+          .split(",")
+          .map((entry) =>
+            entry.replace(/^(\s*)(\S+)([\s\S]*)$/, (_, lead, url, rest) => `${lead}${stampUrl(url)}${rest}`),
+          )
+          .join(",");
+        return `${prefix}${quote}${updated}${quote}`;
+      }
+      return `${prefix}${quote}${stampUrl(value)}${quote}`;
+    });
+
+  const stampProse = (text) =>
+    text
+      .replace(/<source\b[^>]*>/gi, (tag) => stampHtmlAttr(tag, /(\bsrcset\s*=\s*)(["'])([^"']+)\2/gi, true))
+      .replace(/<img\b[^>]*>/gi, (tag) => stampHtmlAttr(tag, /(\bsrc\s*=\s*)(["'])([^"']+)\2/gi, false))
+      .replace(
+        /(!\[[^\]]*\]\(\s*)(<)?([^)\s>]+)(>?)((?:\s+(?:"[^"]*"|'[^']*'))?\s*\))/g,
+        (full, pre, open, url, close, post) => {
+          const next = stampUrl(url);
+          return next === url ? full : `${pre}${open || ""}${next}${close || ""}${post}`;
+        },
+      );
+
+  const codePattern = /(^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*(?:\n|$)|(`+)[^\n`]*?\3)/gm;
+  let result = "";
+  let lastIndex = 0;
+  for (const match of markdown.matchAll(codePattern)) {
+    result += stampProse(markdown.slice(lastIndex, match.index)) + match[0];
+    lastIndex = match.index + match[0].length;
+  }
+  result += stampProse(markdown.slice(lastIndex));
+  return result;
+}
+
+const renderedSvgs = new Map();
+const staleSvgs = [];
 for (const chart of CHARTS) {
   for (const mode of ["dark", "light"]) {
-    const outPath = join(OUT_DIR, `${chart.id}-${mode}.svg`);
-    writeFileSync(outPath, renderSvg(chart, mode));
+    const fileName = `${chart.id}-${mode}.svg`;
+    const outPath = join(OUT_DIR, fileName);
+    const rendered = renderSvg(chart, mode);
+    renderedSvgs.set(resolve(outPath), rendered);
+    if (checkOnly) {
+      const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
+      if (current !== rendered) staleSvgs.push(fileName);
+    } else {
+      const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : null;
+      if (current !== rendered) writeFileSync(outPath, rendered);
+    }
   }
 }
-console.log(`Generated ${CHARTS.length * 2} SVGs in ${OUT_DIR}`);
+
+const currentReadme = readFileSync(README_PATH, "utf8");
+const stampedReadme = stampSvgReferences(currentReadme, README_PATH, renderedSvgs);
+if (checkOnly) {
+  const readmeDrifted = stampedReadme !== currentReadme;
+  if (staleSvgs.length > 0 || readmeDrifted) {
+    if (staleSvgs.length > 0) {
+      console.error(
+        `README chart SVG drift detected (${staleSvgs.join(", ")}); run node tools/checks/gen-readme-charts.mjs`,
+      );
+    }
+    if (readmeDrifted) {
+      console.error(
+        "README.md SVG cache-busting query params (?v=<sha8>) are out of sync; run node tools/checks/gen-readme-charts.mjs",
+      );
+    }
+    process.exit(1);
+  }
+  console.log(`README charts: ${CHARTS.length * 2} SVGs and README.md cache-busting refs up to date.`);
+} else {
+  if (stampedReadme !== currentReadme) writeFileSync(README_PATH, stampedReadme);
+  console.log(`Generated ${CHARTS.length * 2} SVGs in ${OUT_DIR} and synced README.md cache-busting refs`);
+}
