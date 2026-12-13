@@ -37,15 +37,15 @@ capsuleCase :: Effect (Array Capsule.Fragment)
 capsuleCase = do
   let
     globals = Map.fromFoldable [ Tuple "A.present" Int, Tuple "B.new" String ]
-    -- Keep all eleven other metadata fields
-    -- concrete so the native representation is the same twelve-field record.
+    -- Keep all twelve other metadata fields
+    -- concrete so the native representation is the same thirteen-field record.
     projection :: Projection
     projection =
       { modules: List.Nil, interfaces: Map.singleton "A" "interface", mainModules: [ "A" ]
       , metadata:
           { classDeclsFields: Map.empty, ctorTypes: Map.empty, elidedCtors: Set.singleton "Elided"
           , enumAdts: Set.singleton "Enum", enumCtors: Set.singleton "Enum.Value"
-          , ffiFunctions: Map.empty, globalFunctions: Map.empty
+          , ffiFunctions: Map.empty, flatSumAdts: Map.empty, globalFunctions: Map.empty
           , globalTypes: Table.fromMap globals
           , pointerAdtLeaves: Map.empty, pointerAdtNodes: Set.singleton "Pointer", pointerAdtPaths: Map.empty
           , reboxFields: Map.empty

@@ -42,7 +42,7 @@ import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, KeyOrd(..), StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, canBoxTypedRecord, coerceGoExpr, registerRecordBoxer, registerRecordUnboxer)
-import Gopurs.Ast.GoTypes (appliedAdt, exprTypeToGoType)
+import Gopurs.Ast.GoTypes (appliedAdt, goTypeOf)
 import Gopurs.Ast.GoSymbol (generated)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
@@ -392,7 +392,7 @@ typedMapValSpecForGoType context@{ codegenStateRef, modNameStr } = case _ of
 typedMapValSpecForExprType :: ExprContext -> ExprType -> Maybe TypedMapValSpec
 typedMapValSpecForExprType context@{ metadata, modNameStr } valExprTy =
   let
-    toGo = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGo = goTypeOf metadata modNameStr
   in
     case appliedAdt valExprTy of
       Just { fullName: "Data.Tuple.Tuple", args: [ aTy, bTy ] }

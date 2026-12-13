@@ -26,7 +26,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtT
 import Gopurs.Ast.GoAst (rawGo, GoDecl(..), GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.Ast.GoConversions (coerceGoExpr, unboxGoExpr)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
@@ -37,7 +37,7 @@ failure :: ExprContext -> Int -> TcoExpr -> String -> ExprResult
 failure { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr msg =
   let
     expectedGoType = fromMaybe inferredGoType mbExpectedGoType
-    inferredGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    inferredGoType = goTypeOf metadata modNameStr
       ( case getExprType tcoExpr of
           Any -> fromMaybe Any mbExpectedExprType
           ty -> ty
@@ -72,7 +72,9 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
       Fail _ -> true
       _ -> false
 
-    allTypes = (if isFailNode then [] else [ resDef.exprType ]) <> map (\r -> r.body.exprType) computedBranches.results
+    allResults = (if isFailNode then [] else [ { expr: resDef.expr, exprType: resDef.exprType } ])
+      <> map (\r -> { expr: r.body.expr, exprType: r.body.exprType }) computedBranches.results
+    allTypes = map _.exprType allResults
 
     hasTypeValue = Array.any
       ( \t -> case t of
@@ -93,7 +95,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
           nubbed = Array.nub (map goTypeToStr allTypes)
         in
           if Array.length nubbed == 1 then fromMaybe TypeValue (Array.head allTypes)
-          else fromMaybe TypeValue (joinStructValues allTypes)
+          else fromMaybe TypeValue (joinStructValues allResults)
 
     tmpVar = "__t" <> show computedBranches.nextId
     declTmp = StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr expectedGoType))
@@ -548,15 +550,15 @@ parseSwitchArm { cond, body } =
     stmts = flattenStmts cond.stmts
   in
     case stmts, cond.expr of
-      -- Case 1: direct tag check on a local variable (`(v.Type == 9 && v.IntVal == H)` or `(uint32(v) == H)`)
-      [], GoRaw { text } -> do
-        parsed <- parseTagTestText text
+      -- Case 1: direct tag check on a local variable (`(v.Type == 9 && v.IntVal == H)`, `(uint32(v) == H)`, or flat sum `(v.Vk == uint32(H))`)
+      [], tagExpr | Just parsed <- parseTagTestExpr tagExpr ->
         Just { key: DirectSwitch parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
 
-      -- Case 1b: direct guarded `guard && (v.Type == 9 && v.IntVal == H)`
-      [], GoBinOp "&&" guard (GoRaw { text }) | isPureGuardExpr guard -> do
-        parsed <- parseTagTestText text
-        Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
+      -- Case 1b: direct guarded `guard && <tagTest>`
+      [], GoBinOp "&&" guard tagExpr
+        | isPureGuardExpr guard
+        , Just parsed <- parseTagTestExpr tagExpr ->
+            Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
 
       -- Case 2: bound temp tag check (`var __t_tag_k T = rhs; _ = __t_tag_k` + tag test on `__t_tag_k`)
       _, GoRaw { text } -> do
@@ -569,16 +571,33 @@ parseSwitchArm { cond, body } =
         | isPureGuardExpr guard
         , String.trim declAnd.text == ("var " <> andVar <> " bool = false") ->
             case Array.unsnoc inner of
-              Just { init: innerPrefix, last: GoMutate lhs (GoRaw { text }) } | lhs == andVar -> do
-                parsed <- parseTagTestText text
-                if Array.null innerPrefix then
-                  Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
-                else do
-                  bound <- matchTempTagDecl parsed.var innerPrefix
-                  Just { key: GuardedBoundSwitch guard bound.tyStr bound.rhs, isEnum: parsed.isEnum, hash: parsed.hash, body }
+              Just { init: innerPrefix, last: GoMutate lhs tagExpr }
+                | lhs == andVar
+                , Just parsed <- parseTagTestExpr tagExpr ->
+                    if Array.null innerPrefix then
+                      Just { key: GuardedDirectSwitch guard parsed.var, isEnum: parsed.isEnum, hash: parsed.hash, body }
+                    else do
+                      bound <- matchTempTagDecl parsed.var innerPrefix
+                      Just { key: GuardedBoundSwitch guard bound.tyStr bound.rhs, isEnum: parsed.isEnum, hash: parsed.hash, body }
               _ -> Nothing
 
       _, _ -> Nothing
+
+parseTagTestExpr :: GoExpr -> Maybe { var :: String, hash :: String, isEnum :: Boolean }
+parseTagTestExpr = case _ of
+  GoRaw { text } -> parseTagTestText text
+  GoBinOp "==" (GoSelector target field) (GoRaw { text })
+    | isPureSelectorPath target
+    , Just hash <- String.stripPrefix (Pattern "uint32(") text >>= String.stripSuffix (Pattern ")")
+    , not (String.contains (Pattern " ") hash) ->
+        Just { var: printGoExpr (GoSelector target field), hash, isEnum: true }
+  _ -> Nothing
+  where
+  isPureSelectorPath = case _ of
+    GoVar _ -> true
+    GoSelector inner _ -> isPureSelectorPath inner
+    GoRecordFieldAccess inner _ -> isPureSelectorPath inner
+    _ -> false
 
 parseTagTestText :: String -> Maybe { var :: String, hash :: String, isEnum :: Boolean }
 parseTagTestText text = do
@@ -658,18 +677,43 @@ isConcreteGoType = case _ of
   TypeStructValue _ args -> Array.all isConcreteGoType args
   _ -> true
 
-joinStructValues :: Array GoType -> Maybe GoType
-joinStructValues types = case Array.uncons types of
-  Just { head: first@(TypeStructValue _ _), tail: rest } -> Array.foldM joinOne first rest
+joinStructValues :: Array { expr :: GoExpr, exprType :: GoType } -> Maybe GoType
+joinStructValues results = case Array.uncons results of
+  Just { head: first@{ exprType: TypeStructValue adtName fields }, tail: rest } -> do
+    merged <- Array.foldM joinEntry (Tuple adtName (slotStates first.expr adtName fields)) rest
+    let Tuple name slots = merged
+    pure (TypeStructValue name (map (fromMaybe TypeValue) slots))
   _ -> Nothing
   where
-  joinOne (TypeStructValue n1 f1) (TypeStructValue n2 f2)
-    | n1 == n2 && Array.length f1 == Array.length f2 =
-        Just (TypeStructValue n1 (Array.zipWith joinSlot f1 f2))
-  joinOne _ _ = Nothing
-  joinSlot a b
+  -- Inactive payload slots of known sum constructors (Nothing's V0, Left's V1,
+  -- Right's V0) carry zero values and must not erase concrete sibling payloads
+  -- to Value when joining branch result types.
+  slotStates :: GoExpr -> String -> Array GoType -> Array (Maybe GoType)
+  slotStates expr adtName fields = case adtName, expr, fields of
+    "Data.Maybe.Maybe", GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw { text: "false" } ], [ _, tag ] ->
+      [ Nothing, Just tag ]
+    "Data.Either.Either", GoStructValue "Data.Either.Either" _ [ _, _, GoRaw { text: "false" } ], [ l, _, tag ] ->
+      [ Just l, Nothing, Just tag ]
+    "Data.Either.Either", GoStructValue "Data.Either.Either" _ [ _, _, GoRaw { text: "true" } ], [ _, r, tag ] ->
+      [ Nothing, Just r, Just tag ]
+    _, _, _ ->
+      map Just fields
+
+  joinEntry (Tuple n1 s1) { expr, exprType: TypeStructValue n2 f2 }
+    | n1 == n2 && Array.length s1 == Array.length f2 =
+        Just (Tuple n1 (Array.zipWith joinSlotState s1 (slotStates expr n2 f2)))
+  joinEntry _ _ = Nothing
+
+  joinSlotState Nothing b = b
+  joinSlotState a Nothing = a
+  joinSlotState (Just a) (Just b) = Just (joinSlotType a b)
+
+  joinSlotType a b
     | a == b = a
-    | otherwise = fromMaybe TypeValue (joinOne a b)
+    | otherwise = case a, b of
+        TypeStructValue n1 f1, TypeStructValue n2 f2 | n1 == n2 && Array.length f1 == Array.length f2 ->
+          TypeStructValue n1 (Array.zipWith joinSlotType f1 f2)
+        _, _ -> TypeValue
 
 hasHeavyFallback :: TcoExpr -> Boolean
 hasHeavyFallback (TcoExpr _ syntax) = case syntax of

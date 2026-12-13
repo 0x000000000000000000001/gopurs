@@ -20,7 +20,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), fst, snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, sanitizeName)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Ast.WorkerNames as WorkerNames
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Metadata.ConstructorLayout as Layout
@@ -94,7 +94,7 @@ collectListShapes metadata mod = localShapes <> importedShapes
     guard (path.ctorName == consCtor.name && path.arity == Array.length decl.vars)
     leaf <- Map.lookup emptyNames.baseStructName metadata.pointerAdtLeaves
     guard (leaf.nodeBaseStruct == consNames.baseStructName && leaf.nodeCtor == consCtor.name)
-    pointer <- case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors unit ty of
+    pointer <- case goTypeOf metadata unit ty of
       TypeStructPointer p -> Just p
       _ -> Nothing
     let goType = TypeStructPointer pointer
@@ -137,7 +137,7 @@ collectListShapes metadata mod = localShapes <> importedShapes
       else Nothing) (Map.toUnfoldable metadata.pointerAdtLeaves)
     emptyInfo <- Map.lookup (ownerUnit <> "." <> emptyCtorName) metadata.ctorTypes
     guard (Array.null emptyInfo.fields)
-    pointer <- case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors unit ty of
+    pointer <- case goTypeOf metadata unit ty of
       TypeStructPointer p -> Just p
       _ -> Nothing
     let goType = TypeStructPointer pointer

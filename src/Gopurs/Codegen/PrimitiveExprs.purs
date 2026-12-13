@@ -285,6 +285,7 @@ integerAnnotation :: TcoExpr -> Boolean
 integerAnnotation expression = case getExprType expression of
   Any -> true
   Int -> true
+  TypeVar _ -> true
   _ -> false
 
 -- Return b only when |value| <= 2^b. These operations normalize their results;

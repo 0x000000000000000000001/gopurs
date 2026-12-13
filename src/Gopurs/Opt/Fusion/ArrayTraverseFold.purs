@@ -177,8 +177,13 @@ hasNothing expression = case unwrapTcoExpr expression of
 directTraversal :: TcoExpr -> Boolean
 directTraversal function = case unwrapTcoExpr function of
   Accessor _ (GetProp "traverse") -> true
+  Accessor _ (GetProp "traverseWithIndex") -> true
+  Accessor _ (GetCtorField _ _ _ (Ident c) field idx)
+    | field == "traverse"
+    || field == "traverseWithIndex"
+    || ((c == "Traversable" || c == "Traversable$Dict" || c == "TraversableWithIndex" || c == "TraversableWithIndex$Dict") && idx == 3) -> true
   _ -> case qualifiedTarget function of
-    Just { mbMod: Just (ModuleName "Data.Traversable"), name: "traverse" } -> true
+    Just { mbMod: Just (ModuleName "Data.Traversable"), name } -> name == "traverse" || name == "traverseArrayImpl"
     Just { mbMod: Just (ModuleName "Data.TraversableWithIndex"), name } -> name == "traverseWithIndex" || name == "traverseWithIndexDefault"
     _ -> false
 

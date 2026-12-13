@@ -23,7 +23,8 @@ import Gopurs.Metadata.ConstructorMetadata as ConstructorMetadata
 import Gopurs.Ast.GoAst (GoType(..), constructorNames, structPointer)
 import Gopurs.Ast.GoConversions.NativeAdts (unboxableADTs)
 import Gopurs.Ast.GoSymbol (GoSymbol)
-import Gopurs.Ast.GoTypes (appliedAdt, exprTypeToGoType, exprTypeToGenericGoType, instantiateGenericGoType)
+import Gopurs.Ast.GoTypes (appliedAdt, goTypeOf, instantiateGenericGoType, structFieldGoTypeOf)
+import Gopurs.Metadata.AdtMetadata (lookupFlatSumByCtor)
 import Gopurs.Metadata.SharedContainerLayout (canonicalContainerArguments)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
@@ -94,7 +95,7 @@ typeArguments metadata modNameStr layoutArity vars = case _ of
       else
         let
           mapped = canonicalContainerArguments metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors name args
-            (map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) args)
+            (map (goTypeOf metadata modNameStr) args)
         in
           -- An opaque type introduced by unsafeCoerce can hide constructor
           -- parameters. Its shorter argument list cannot instantiate this layout.
@@ -113,7 +114,7 @@ constructionTypeArguments form metadata modNameStr fields ctorType
   Definition, TypeApp _ _ -> case appliedAdt ctorType of
     Just adt -> Array.take (Array.length fields.vars)
       (canonicalContainerArguments metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors adt.fullName adt.args
-        (map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) adt.args))
+        (map (goTypeOf metadata modNameStr) adt.args))
     Nothing -> map (const TypeValue) fields.vars
   _, _ -> typeArguments metadata modNameStr (Just (Array.length fields.vars)) fields.vars ctorType
 
@@ -129,7 +130,7 @@ type PreparedConstructor =
 prepare :: ConstructionForm -> CodegenMetadata -> String -> String -> String -> ExprType -> PreparedConstructor
 prepare form metadata modNameStr fallbackModule name ctorType =
   let
-    expectedType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ctorType
+    expectedType = goTypeOf metadata modNameStr ctorType
     ctorLayout = layout metadata fallbackModule name (Just expectedType)
     { identity, fields } = ctorLayout
     adtFullName = case ctorType of
@@ -140,7 +141,7 @@ prepare form metadata modNameStr fallbackModule name ctorType =
         "Data_Maybe.Nothing" -> Just "Data.Maybe.Maybe"
         "Data_Either.Left" -> Just "Data.Either.Either"
         "Data_Either.Right" -> Just "Data.Either.Either"
-        _ -> Nothing
+        _ -> map _.adtPath (lookupFlatSumByCtor metadata.flatSumAdts identity.baseStructName)
     -- Boxed-only multi-constructor sum ADTs (e.g. `Control.Monad.Rec.Class.Step`)
     -- are always represented as `gopurs_runtime.Value`, whose payloads mandate
     -- erased `Value` type arguments. Allocate them erased directly instead of
@@ -148,7 +149,9 @@ prepare form metadata modNameStr fallbackModule name ctorType =
     -- (which turns `tailRec` list accumulators quadratic).
     isBoxedOnlySum = case form, expectedType, adtFullName of
       Saturated, TypeValue, Just fullName ->
-        not (Map.member fullName unboxableADTs) && not (Set.member identity.structName metadata.elidedCtors)
+        not (Map.member fullName unboxableADTs)
+          && not (Map.member fullName metadata.flatSumAdts)
+          && not (Set.member identity.structName metadata.elidedCtors)
       _, _, _ -> false
     typeArgs =
       if isBoxedOnlySum then map (const TypeValue) fields.vars
@@ -214,7 +217,7 @@ fieldType :: CodegenMetadata -> String -> ConstructorFields -> Array GoType -> I
 fieldType metadata modNameStr info args index = case Array.index info.fields index of
   Just ty ->
     let
-      genericType = exprTypeToGenericGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr ty
+      genericType = structFieldGoTypeOf metadata info.vars modNameStr ty
       env = Map.fromFoldable (Array.zip info.vars args)
     in
       instantiateGenericGoType env genericType

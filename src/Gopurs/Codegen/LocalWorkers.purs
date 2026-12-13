@@ -41,7 +41,7 @@ import Gopurs.Opt.Loops.Int32Loops as Int32Loops
 import Gopurs.Opt.Linear.LinearOrdMapLoops as LinearOrdMapLoops
 import Gopurs.Opt.Linear.SlabLoops as SlabLoops
 import Gopurs.Opt.Loops.AffineLoops as AffineLoops
-import Gopurs.Ast.GoTypes (exprTypeToGoType, instantiateGenericGoType, structFieldGoType)
+import Gopurs.Ast.GoTypes (goTypeOf, instantiateGenericGoType, structFieldGoTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -53,7 +53,7 @@ parameters :: ExprContext -> Array String -> TcoExpr -> Parameters
 parameters { metadata, modNameStr } names value =
   let
     types = case extractExprFuncType (getExprType value) of
-      Just { fArgs } -> map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) fArgs
+      Just { fArgs } -> map (goTypeOf metadata modNameStr) fArgs
       Nothing -> []
   in
     namedParameters names types
@@ -100,7 +100,7 @@ inferCallSiteParams { metadata, modNameStr, bound } target params body =
   else
     let
       arity = Array.length params
-      toGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+      toGoTy = goTypeOf metadata modNameStr
       initEnv = map _.goType bound
 
       isSafeInferredGoType = case _ of
@@ -136,7 +136,7 @@ inferCallSiteParams { metadata, modNameStr, bound } target params body =
                       | baseStructName == ctorLayout.identity.baseStructName -> tArgs
                     _ -> map (const TypeValue) ctorInfo.vars
                   tEnv = Map.fromFoldable (Array.zip ctorInfo.vars typeArgs)
-                  genericTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors ctorInfo.vars modNameStr
+                  genericTy = structFieldGoTypeOf metadata ctorInfo.vars modNameStr
                     (fromMaybe (TypeVar "") (Array.index ctorInfo.fields idx))
                 in instantiateGenericGoType tEnv genericTy
               Nothing -> toGoTy (getExprType expr)

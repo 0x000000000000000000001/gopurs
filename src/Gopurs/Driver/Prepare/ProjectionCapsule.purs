@@ -36,7 +36,7 @@ create coverage projection = map fragment parts
   -- Construct the exact row shape explicitly. A field insertion is not a
   -- same-shape record update in the native backend.
   fragment part =
-    { schema: 1, ordinal: part.ordinal, count: part.count
+    { schema: 2, ordinal: part.ordinal, count: part.count
     , modules: part.value.modules, interfaces: part.value.interfaces
     , mainModules: part.value.mainModules
     , metadata: { classDeclsFields: part.value.metadata.classDeclsFields
@@ -44,6 +44,7 @@ create coverage projection = map fragment parts
         , elidedCtors: part.value.metadata.elidedCtors
         , enumAdts: part.value.metadata.enumAdts
         , enumCtors: part.value.metadata.enumCtors
+        , flatSumAdts: part.value.metadata.flatSumAdts
         , ffiFunctions: part.value.metadata.ffiFunctions
         , globalFunctions: part.value.metadata.globalFunctions
         , pointerAdtLeaves: part.value.metadata.pointerAdtLeaves
@@ -63,7 +64,7 @@ create coverage projection = map fragment parts
 -- key from the original full fragments after their hashes have been checked.
 open :: Array Fragment -> Lazy (Either String (Map String ExprType)) -> Maybe { projection :: Projection, coverage :: Set String }
 open fragments delayed = do
-  if Array.all (\fragment -> fragment.schema == 1) fragments then Just unit else Nothing
+  if Array.all (\fragment -> fragment.schema == 2) fragments then Just unit else Nothing
   coverage <- foldM mergeCoverage Set.empty fragments
   mapped <- Projection.mergeMaps (map toMapFragment fragments)
   globals <- LookupTable.covered coverage mapped.metadata.globalTypes delayed
@@ -85,6 +86,7 @@ open fragments delayed = do
             , elidedCtors: fragment.metadata.elidedCtors
             , enumAdts: fragment.metadata.enumAdts
             , enumCtors: fragment.metadata.enumCtors
+            , flatSumAdts: fragment.metadata.flatSumAdts
             , ffiFunctions: fragment.metadata.ffiFunctions
             , globalFunctions: fragment.metadata.globalFunctions
             , pointerAdtLeaves: fragment.metadata.pointerAdtLeaves

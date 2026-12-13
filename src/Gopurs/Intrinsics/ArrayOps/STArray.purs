@@ -18,7 +18,7 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
 import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, extractExprFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -90,7 +90,7 @@ unboxElemFn { codegenStateRef, modNameStr } elemGo =
 stArrayElemGo :: ExprContext -> TcoExpr -> TcoExpr -> Maybe GoType
 stArrayElemGo context@{ modNameStr } arrExpr justExpr =
   let
-    toGoTy = exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors modNameStr
+    toGoTy = goTypeOf context.metadata modNameStr
     fromArrType = case _ of
       ADT "Data.Array.ST.STArray" _ [ _, elem ] -> Just elem
       CoreFn.TypeApp (ADT "Data.Array.ST.STArray" _ [ _ ]) [ elem ] -> Just elem

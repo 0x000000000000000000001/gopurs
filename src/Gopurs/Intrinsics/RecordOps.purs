@@ -18,7 +18,7 @@ import Gopurs.Codegen.ExprAnalysis (unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Literal(..), ModuleName(..), Prop(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..))
@@ -48,7 +48,7 @@ namedPrefix modName base expr = case qualifiedTarget (unwrapFn expr) of
 unwrapOpaqueTyped :: CodegenMetadata -> String -> TcoExpr -> TcoExpr
 unwrapOpaqueTyped metadata modNameStr expr@(TcoExpr _ syntax) = case syntax of
   Typed ty inner
-    | exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty == TypeValue ->
+    | goTypeOf metadata modNameStr ty == TypeValue ->
         unwrapOpaqueTyped metadata modNameStr inner
   _ -> expr
 

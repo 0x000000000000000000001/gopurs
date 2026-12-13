@@ -15,7 +15,7 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, bindParameters, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -142,8 +142,7 @@ emitTotal translate context nextId callbackOffset args parameters result =
     -- The canonical Array/Maybe instance and exact Int callback prove this
     -- result even when the surrounding polymorphic annotation is residual.
     maybeType = ADT "Data.Maybe.Maybe" [ "Data", "Maybe", "Maybe" ] [ Array Int ]
-    nativeType = exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths
-      context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr maybeType
+    nativeType = goTypeOf context.metadata context.modNameStr maybeType
     requested = case context.mbExpectedGoType of
       Nothing -> Just nativeType
       Just expected | expected == nativeType -> Just nativeType

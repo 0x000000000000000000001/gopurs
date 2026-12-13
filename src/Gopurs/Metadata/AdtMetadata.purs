@@ -3,8 +3,13 @@ module Gopurs.Metadata.AdtMetadata
   , PointerAdtPaths
   , PointerAdtLeaf
   , EnumAdtMetadata
+  , FlatSumCtor
+  , FlatSumAdt
+  , FlatSumAdts
   , buildPointerAdtMetadata
   , buildEnumAdtMetadata
+  , buildFlatSumAdtMetadata
+  , lookupFlatSumByCtor
   ) where
 
 import Prelude
@@ -18,9 +23,11 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
+import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
-import Gopurs.Ast.GoAst (constructorNames)
-import PureScript.Backend.Optimizer.CoreFn (Ann, DataConstructor, DataDecl, ExprType, Module(..))
+import Gopurs.Ast.GoAst (GoType(..), constructorNames)
+import PureScript.Backend.Optimizer.CoreFn (Ann, DataConstructor, DataDecl, ExprType(..), Module(..))
+import PureScript.Backend.Optimizer.FfiSupport (hashString)
 
 -- Keys are fully qualified PureScript type names. Arity comes from the
 -- declaration, including synthetic class dictionaries.
@@ -45,6 +52,24 @@ type EnumAdtMetadata =
   { enumAdts :: Set String
   , enumCtors :: Set String
   }
+
+type FlatSumCtor =
+  { ctorName :: String
+  , baseStructName :: String
+  , structName :: String
+  , modPrefix :: String
+  , tagHash :: String
+  , fieldSlots :: Array Int
+  , fieldTypes :: Array GoType
+  }
+
+type FlatSumAdt =
+  { adtPath :: String
+  , slots :: Array GoType
+  , ctors :: Array FlatSumCtor
+  }
+
+type FlatSumAdts = Map String FlatSumAdt
 
 type PointerAdtInfo =
   { adtPath :: String
@@ -127,3 +152,98 @@ constructorStructName moduleName constructorName =
     packageName = String.replaceAll (Pattern ".") (Replacement "_") moduleName
   in
     (constructorNames packageName constructorName).baseStructName
+
+-- Monomorphic closed multi-constructor ADTs whose fields are all primitive
+-- scalars can be represented inline as tagged value structs (`TypeStructValue`)
+-- with a trailing `uint32` constructor tag hash instead of heap-allocating and
+-- boxing every constructor into `gopurs_runtime.Value`.
+buildFlatSumAdtMetadata :: Array (Module Ann) -> FlatSumAdts
+buildFlatSumAdtMetadata modules =
+  Map.fromFoldable (Array.concatMap moduleFlatSumAdts modules)
+
+lookupFlatSumByCtor :: FlatSumAdts -> String -> Maybe FlatSumAdt
+lookupFlatSumByCtor flatSumAdts baseStructName =
+  Array.find (\adt -> Array.any (\c -> c.baseStructName == baseStructName) adt.ctors)
+    (Array.fromFoldable (Map.values flatSumAdts))
+
+moduleFlatSumAdts :: Module Ann -> Array (Tuple String FlatSumAdt)
+moduleFlatSumAdts (Module mod) =
+  Array.mapMaybe (flatSumAdtInfo (unwrap mod.name)) mod.dataDecls
+
+flatSumAdtInfo :: String -> DataDecl -> Maybe (Tuple String FlatSumAdt)
+flatSumAdtInfo moduleName declaration =
+  let
+    ctorCount = Array.length declaration.constructors
+    nonEmptyCtors = Array.filter (\c -> not (Array.null c.fields)) declaration.constructors
+    isPointerAdt = Array.length nonEmptyCtors == 1 && ctorCount <= 2
+  in
+    if not (Array.null declaration.vars)
+      || ctorCount < 2
+      || ctorCount > 16
+      || Array.null nonEmptyCtors
+      || isPointerAdt then
+      Nothing
+    else do
+      typedCtors <- traverse (\c -> map (\fts -> { ctor: c, fieldTypes: fts }) (traverse scalarPrimitiveGoType c.fields)) declaration.constructors
+      let
+        countKind k fts = Array.length (Array.filter (_ == k) fts)
+        maxKind k = Array.foldl (\acc c -> max acc (countKind k c.fieldTypes)) 0 typedCtors
+        maxInt = maxKind TypeInt64
+        maxFloat = maxKind TypeFloat64
+        maxBool = maxKind TypeBool
+        maxStr = maxKind TypeString
+      if maxInt + maxFloat + maxBool + maxStr > 3 || maxStr > 1 then
+        Nothing
+      else
+        let
+          intOff = 0
+          floatOff = maxInt
+          boolOff = floatOff + maxFloat
+          strOff = boolOff + maxBool
+          slots = Array.replicate maxInt TypeInt64
+            <> Array.replicate maxFloat TypeFloat64
+            <> Array.replicate maxBool TypeBool
+            <> Array.replicate maxStr TypeString
+            <> [ TypeUint32 ]
+          modPrefix = String.replaceAll (Pattern ".") (Replacement "_") moduleName
+          assignSlots fts =
+            ( Array.foldl
+                ( \acc ft -> case ft of
+                    TypeInt64 -> acc { out = Array.snoc acc.out (intOff + acc.i), i = acc.i + 1 }
+                    TypeFloat64 -> acc { out = Array.snoc acc.out (floatOff + acc.f), f = acc.f + 1 }
+                    TypeBool -> acc { out = Array.snoc acc.out (boolOff + acc.b), b = acc.b + 1 }
+                    TypeString -> acc { out = Array.snoc acc.out (strOff + acc.s), s = acc.s + 1 }
+                    _ -> acc
+                )
+                { out: [], i: 0, f: 0, b: 0, s: 0 }
+                fts
+            ).out
+          ctors = map
+            ( \{ ctor, fieldTypes } ->
+                let
+                  names = constructorNames modPrefix ctor.name
+                in
+                  { ctorName: ctor.name
+                  , baseStructName: names.baseStructName
+                  , structName: names.structName
+                  , modPrefix
+                  , tagHash: hashString names.baseStructName
+                  , fieldSlots: assignSlots fieldTypes
+                  , fieldTypes
+                  }
+            )
+            typedCtors
+          hashes = map _.tagHash ctors
+          adtPath = moduleName <> "." <> declaration.name
+        in
+          if Array.length (Array.nub hashes) == Array.length ctors then
+            Just (Tuple adtPath { adtPath, slots, ctors })
+          else Nothing
+  where
+  scalarPrimitiveGoType = case _ of
+    Int -> Just TypeInt64
+    Number -> Just TypeFloat64
+    Boolean -> Just TypeBool
+    String -> Just TypeString
+    Char -> Just TypeString
+    _ -> Nothing

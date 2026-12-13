@@ -16,7 +16,7 @@ import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -93,10 +93,10 @@ desiredElemGoType { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType }
       elemTy
     _ -> case listElemExprType expr of
       Just et | isConcreteElem et ->
-        exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr et
+        goTypeOf metadata modNameStr et
       _ -> case mbExpectedExprType >>= elemExprTypeFromListType of
         Just et | isConcreteElem et ->
-          exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr et
+          goTypeOf metadata modNameStr et
         _ -> TypeValue
   where
   isConcreteElem = case _ of

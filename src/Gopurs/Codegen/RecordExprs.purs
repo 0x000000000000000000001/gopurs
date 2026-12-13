@@ -18,7 +18,7 @@ import Effect.Ref (Ref)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName, structPointer)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr)
-import Gopurs.Ast.GoTypes (closedRowFields, exprTypeToGoType, flattenRow, instantiateGenericGoType, structFieldGoType, visibleRecordFields)
+import Gopurs.Ast.GoTypes (closedRowFields, goTypeOf, flattenRow, instantiateGenericGoType, structFieldGoTypeOf, visibleRecordFields)
 import Gopurs.Opt.Records.RecordShapeGuard as RecordShapeGuard
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 
@@ -36,7 +36,7 @@ prepareLiteral metadata modNameStr baseExprType mbExpectedExprType =
     mbRecordType = case exprType of
       Record row -> Just (flattenRow row).fields
       _ -> Nothing
-    recordType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr exprType
+    recordType = goTypeOf metadata modNameStr exprType
     recordFields = case mbRecordType of
       Just fields -> Map.fromFoldable (visibleRecordFields fields)
       Nothing -> Map.empty
@@ -72,7 +72,7 @@ getProp metadata codegenStateRef modNameStr prop sourceExprType obj = case obj.e
           Just (Tuple idx field) ->
             let
               typeEnv = Map.fromFoldable (Array.zip info.vars typeArgs)
-              genericFieldType = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr field."type"
+              genericFieldType = structFieldGoTypeOf metadata info.vars modNameStr field."type"
               fieldGoType = instantiateGenericGoType typeEnv genericFieldType
               unboxedObj = unboxGoExpr codegenStateRef modNameStr obj.expr obj.exprType obj.exprType
               fieldExpr = GoStructAccess unboxedObj ("V" <> show idx)
@@ -82,12 +82,12 @@ getProp metadata codegenStateRef modNameStr prop sourceExprType obj = case obj.e
           Nothing -> genericGetProp codegenStateRef modNameStr prop obj
       Nothing -> genericGetProp codegenStateRef modNameStr prop obj
   TypeValue ->
-    case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr (peelClassType sourceExprType) of
+    case goTypeOf metadata modNameStr (peelClassType sourceExprType) of
       TypeStructPointer pointer ->
         case Map.lookup pointer.fullName metadata.classDeclsFields of
           Just info
             | Array.all
-                (\field -> structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr field."type" == TypeValue)
+                (\field -> structFieldGoTypeOf metadata info.vars modNameStr field."type" == TypeValue)
                 info.fields ->
                 case Array.find (\(Tuple _ field) -> field.name == prop) (Array.mapWithIndex Tuple info.fields) of
                   Just (Tuple idx _) ->

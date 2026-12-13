@@ -13,8 +13,8 @@ import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, zeroGoExpr)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
@@ -70,6 +70,8 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
           TypeFloat64 -> TypeFloat64
           TypeBool -> TypeBool
           TypeString -> TypeString
+          TypeUint32 -> TypeUint32
+          TypeStructValue _ slots | isFlatSumSlots slots -> elementType
           _ -> TypeValue
         maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
         index = coerceGoExpr codegenStateRef modNameStr (arg 1) (argType 1) TypeInt64
@@ -166,5 +168,5 @@ withoutArrayAnnotation arg = arg
 
 selectedType :: ExprContext -> TcoExpr -> GoType -> GoType
 selectedType { metadata, modNameStr } arrayArg fallback = case getExprType arrayArg of
-  Array inner -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inner
+  Array inner -> goTypeOf metadata modNameStr inner
   _ -> fallback

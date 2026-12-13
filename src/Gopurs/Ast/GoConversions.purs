@@ -25,8 +25,8 @@ import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..), StructPointer, goTypeToStr, structPointer, recordFieldName)
-import Gopurs.Ast.GoConversions.NativeAdts (UnboxedADT, unboxableADTs, getUnboxedADT, adtPayloadTypes, workerResultType) as NativeAdts
-import Gopurs.Ast.GoConversions.NativeAdts (slotType, zeroGoExpr)
+import Gopurs.Ast.GoConversions.NativeAdts (UnboxedADT, unboxableADTs, lookupUnboxedAdt, getUnboxedADT, getUnboxedADTWith, adtPayloadTypes, workerResultType) as NativeAdts
+import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, slotType, zeroGoExpr)
 import Gopurs.Ast.GoConversions.Rebox as Rebox
 import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.GoSymbol as Symbol
@@ -47,7 +47,7 @@ coerceGoExpr stateRef moduleName expr source target@(TypeStructValue adtName fie
       parts = String.split (Pattern "_") structName.name
       ctorName = fromMaybe "" (Array.last parts)
     in
-      case Map.lookup adtName NativeAdts.unboxableADTs of
+      case lookupStateUnboxedAdt stateRef adtName of
         Just adt ->
           let
             -- fieldIndex uses the canonical constructor identity; the short
@@ -63,21 +63,33 @@ coerceGoExpr stateRef moduleName expr source target@(TypeStructValue adtName fie
   _, TypeStructValue srcAdt srcFields | srcAdt == adtName && Array.length srcFields == Array.length fields ->
     case adtName, srcFields, fields of
       "Data.Either.Either", [ s0, s1, TypeBool ], [ t0, t1, TypeBool ] ->
-        GoCall (GoFuncBlock []
-          [ GoAssign "_sv" expr
-          , GoIfElse (GoSelector (GoVar "_sv") "V2")
-              [ GoReturn (GoStructValue adtName fields [ zeroGoExpr t0, coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V1") s1 t1, rawGo "true" ]) ]
-              []
-          , GoReturn (GoStructValue adtName fields [ coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V0") s0 t0, zeroGoExpr t1, rawGo "false" ])
-          ] target) []
+        case expr of
+          GoStructValue "Data.Either.Either" _ [ e0, _, GoRaw { text: "false" } ] ->
+            GoStructValue adtName fields [ coerceGoExpr stateRef moduleName e0 s0 t0, zeroGoExpr t1, rawGo "false" ]
+          GoStructValue "Data.Either.Either" _ [ _, e1, GoRaw { text: "true" } ] ->
+            GoStructValue adtName fields [ zeroGoExpr t0, coerceGoExpr stateRef moduleName e1 s1 t1, rawGo "true" ]
+          _ ->
+            GoCall (GoFuncBlock []
+              [ GoAssign "_sv" expr
+              , GoIfElse (GoSelector (GoVar "_sv") "V2")
+                  [ GoReturn (GoStructValue adtName fields [ zeroGoExpr t0, coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V1") s1 t1, rawGo "true" ]) ]
+                  []
+              , GoReturn (GoStructValue adtName fields [ coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V0") s0 t0, zeroGoExpr t1, rawGo "false" ])
+              ] target) []
       "Data.Maybe.Maybe", [ s0, TypeBool ], [ t0, TypeBool ] ->
-        GoCall (GoFuncBlock []
-          [ GoAssign "_sv" expr
-          , GoIfElse (GoSelector (GoVar "_sv") "V1")
-              [ GoReturn (GoStructValue adtName fields [ coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V0") s0 t0, rawGo "true" ]) ]
-              []
-          , GoReturn (GoStructValue adtName fields [ zeroGoExpr t0, rawGo "false" ])
-          ] target) []
+        case expr of
+          GoStructValue "Data.Maybe.Maybe" _ [ _, GoRaw { text: "false" } ] ->
+            GoStructValue adtName fields [ zeroGoExpr t0, rawGo "false" ]
+          GoStructValue "Data.Maybe.Maybe" _ [ e0, GoRaw { text: "true" } ] ->
+            GoStructValue adtName fields [ coerceGoExpr stateRef moduleName e0 s0 t0, rawGo "true" ]
+          _ ->
+            GoCall (GoFuncBlock []
+              [ GoAssign "_sv" expr
+              , GoIfElse (GoSelector (GoVar "_sv") "V1")
+                  [ GoReturn (GoStructValue adtName fields [ coerceGoExpr stateRef moduleName (GoSelector (GoVar "_sv") "V0") s0 t0, rawGo "true" ]) ]
+                  []
+              , GoReturn (GoStructValue adtName fields [ zeroGoExpr t0, rawGo "false" ])
+              ] target) []
       "Data.Tuple.Tuple", [ s0, s1 ], [ t0, t1 ] ->
         GoCall (GoFuncLit []
           [ GoAssign "_sv" expr ]
@@ -87,6 +99,20 @@ coerceGoExpr stateRef moduleName expr source target@(TypeStructValue adtName fie
             ])
           target) []
       _, _, _ -> fallback unit
+  _, TypeStructPointer { fullName: "Data.Maybe.Maybe", baseStructName: "Data_Data_Maybe_Just", typeArgs: [ s0 ] } | adtName == "Data.Maybe.Maybe" ->
+    case fields of
+      [ t0, TypeBool ] ->
+        GoCall (GoFuncBlock []
+          [ GoAssign "_mp" expr
+          , GoIfElse (GoBinOp "==" (GoVar "_mp") (rawGo "nil"))
+              [ GoReturn (zeroGoExpr target) ]
+              []
+          , GoReturn (GoStructValue adtName fields
+              [ coerceGoExpr stateRef moduleName (GoSelector (GoVar "_mp") "V0") s0 t0
+              , rawGo "true"
+              ])
+          ] target) []
+      _ -> fallback unit
   _, TypeStructPointer { fullName: "Data.Tuple.Tuple", typeArgs: [ s0, s1 ] } | adtName == "Data.Tuple.Tuple" ->
     case fields of
       [ t0, t1 ] ->
@@ -250,7 +276,7 @@ boxNativeExpr _ _ expr (TypeFunc _ _) = expr
 -- Multiple results describe declarations, never a boxed PureScript value.
 boxNativeExpr _ _ _ (TypeResults _) = rawGo "func() gopurs_runtime.Value { panic(\"cannot box multiple Go results\") }()"
 boxNativeExpr stateRef moduleName expr (TypeStructValue adtName fields) =
-  case Map.lookup adtName NativeAdts.unboxableADTs of
+  case lookupStateUnboxedAdt stateRef adtName of
     Just adt -> adt.boxExpr (boxGoExpr stateRef moduleName) fields expr
     Nothing -> rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_ = " <> printGoExpr expr <> "\n\t\t\t\tpanic(\"boxTypeStructValue not implemented yet for " <> adtName <> "\")\n\t\t\t}()")
 
@@ -317,9 +343,17 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
   TypeFunc _ _ -> expr
   TypeResults _ -> rawGo ("func() " <> goTypeToStr desiredType <> " { panic(\"cannot unbox multiple Go results\") }()")
   TypeStructValue adtName fields ->
-    case Map.lookup adtName NativeAdts.unboxableADTs of
+    case lookupStateUnboxedAdt stateRef adtName of
       Just adt -> adt.unboxExpr (\value fieldType -> unboxGoExpr stateRef moduleName value TypeValue fieldType) fields expr
       Nothing -> rawGo ("func() " <> goTypeToStr desiredType <> " {\n\t\t\t\t_ = " <> printGoExpr expr <> "\n\t\t\t\tpanic(\"unboxTypeStructValue not implemented yet for " <> adtName <> "\")\n\t\t\t}()")
+
+lookupStateUnboxedAdt :: Ref CodegenState -> String -> Maybe NativeAdts.UnboxedADT
+lookupStateUnboxedAdt stateRef adtName =
+  case Map.lookup adtName NativeAdts.unboxableADTs of
+    Just adt -> Just adt
+    Nothing -> unsafePerformEffect do
+      state <- Ref.read stateRef
+      pure (NativeAdts.lookupUnboxedAdt state.flatSumAdts adtName)
 
 -- Array/extract only changes the slice header when its operand is already a
 -- proven runtime Array. Unknown Values retain the original tag normalization.
@@ -536,6 +570,16 @@ boxArray stateRef moduleName _ expr (TypeRecord fields)
             [ srcVal, elemExpr, registerRecordBoxer stateRef moduleName fields ]
         Nothing ->
           GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ expr, registerRecordBoxer stateRef moduleName fields ]
+boxArray _ _ boxElement expr inner@(TypeStructValue _ slots)
+  | isFlatSumSlots slots && not (containsGenericParam inner) =
+      let
+        boxerFn = GoFuncLit [ Tuple "_v" inner ] [] (boxElement (GoVar "_v") inner) TypeValue
+      in
+        case matchUnboxedSnoc expr of
+          Just { srcVal, elemExpr } ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocTyped") [ srcVal, elemExpr, boxerFn ]
+          Nothing ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ expr, boxerFn ]
 boxArray _ _ boxElement expr inner =
   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxElement (GoVar "v") inner) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 
@@ -564,6 +608,10 @@ unboxArray _ moduleName coerceElement expr inner =
     recTypeStr = goTypeToStr inner
     canUseTypedSlice = case inner of
       TypeRecord fields -> Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields)
+      TypeStructValue _ slots -> isFlatSumSlots slots && not (containsGenericParam inner)
+      _ -> false
+    isTypedRecordSlice = case inner of
+      TypeRecord _ -> canUseTypedSlice
       _ -> false
     expectedBoxerName = "BoxRec_" <> moduleName <> "_" <> hashString recTypeStr
     typedFastCheck =
@@ -624,7 +672,7 @@ unboxArray _ moduleName coerceElement expr inner =
       _ -> Nothing
   in case expr of
     GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ innerExpr, GoRef (SymbolReference sym) ]
-      | canUseTypedSlice && sym.name == expectedBoxerName ->
+      | isTypedRecordSlice && sym.name == expectedBoxerName ->
           innerExpr
     _ -> case mbHoistedRecordFastPath of
       Just hoistedRecordFastPath ->

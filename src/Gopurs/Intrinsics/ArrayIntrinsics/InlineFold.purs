@@ -17,7 +17,7 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer, structTypeName)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -136,7 +136,7 @@ prepareFoldSetup translate context@{ metadata, codegenStateRef, modNameStr } nex
       Nothing -> case getExprType seedArg of
         Any -> Nothing
         ty -> Just ty
-    expectedAccGoType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) seedExprTy
+    expectedAccGoType = map (goTypeOf metadata modNameStr) seedExprTy
     safePtr = isSafePointerAdt context expectedAccGoType
     isArrayLitSeed = case unwrapTcoExpr seedArg of
       Lit (LitArray _) -> true
@@ -217,7 +217,7 @@ matchMapToUnfoldable context@{ metadata, modNameStr } elemExprTy expr =
   else
     let
       Tuple h spine = collectGoSpine expr
-      mbElemGoTy = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) elemExprTy
+      mbElemGoTy = map (goTypeOf metadata modNameStr) elemExprTy
     in case getGoSpineArgs spine of
       [ mArg ] -> case qualifiedTarget h of
         Just { mbMod, name }
@@ -762,7 +762,7 @@ emitFoldArrayZipTuple translate context@{ metadata, codegenStateRef, modNameStr 
     accTy = setup.initTy
     Tuple accIdent accLvl = setup.accParam
     Tuple elemIdent elemLvl = setup.elemParam
-    mbElemGo = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) setup.elemExprTy
+    mbElemGo = map (goTypeOf metadata modNameStr) setup.elemExprTy
     mkTuplePtr t0 t1 =
       let cn = constructorNames "Data_Tuple" "Tuple"
       in structPointer { baseStructName: cn.baseStructName, fullName: "Data.Tuple.Tuple", structName: cn.structName, symbol: cn.symbol } [ t0, t1 ]
@@ -894,18 +894,53 @@ emitFoldGenericArray translate context@{ codegenStateRef, modNameStr } setup arr
         else
           [ GoMutate "_" (GoVar vName) ]
         loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+        isScalarAcc = case accTy of
+          TypeInt64 -> true
+          TypeFloat64 -> true
+          TypeBool -> true
+          TypeString -> true
+          TypeUint32 -> true
+          _ -> false
         iifeBodyStmts =
-          [ GoAssign arrValName rArr.expr
-          , GoMutate "_" (GoVar arrValName)
-          , GoAssign resGoName setup.initExpr
-          , source.assignment
-          , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
-          ]
-        foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
+          if rArr.exprType == TypeValue && effectiveRequestedElement == Just TypeInt64 && not needsElemCoerce && isScalarAcc then
+            let
+              rBody32 = translate bodyCtx rBody.nextId setup.cbBody
+              nextAcc32 = coerceNextAcc context accTy rBody32.expr rBody32.exprType
+              i32SliceName = arrGoName <> "_i32"
+              i32OkName = arrGoName <> "_ok32"
+              v32Name = vName <> "_i32"
+              loopStmts32 = accSnapStmts
+                <> [ GoAssign vName (GoCall (GoVar "int64") [ GoVar v32Name ]), GoMutate "_" (GoVar vName) ]
+                <> flattenStmts rBody32.stmts
+                <> [ GoMutate resGoName nextAcc32 ]
+            in
+              { stmts:
+                  [ GoAssign arrValName rArr.expr
+                  , GoMutate "_" (GoVar arrValName)
+                  , GoAssign resGoName setup.initExpr
+                  , GoIfElse (rawGo (i32SliceName <> ", " <> i32OkName <> " := gopurs_runtime.BorrowInt32Slice(" <> arrValName <> "); " <> i32OkName))
+                      [ GoForRange ("_, " <> v32Name <> " := range " <> i32SliceName) loopStmts32 ]
+                      [ source.assignment
+                      , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+                      ]
+                  ]
+              , nextId: rBody32.nextId
+              }
+          else
+            { stmts:
+                [ GoAssign arrValName rArr.expr
+                , GoMutate "_" (GoVar arrValName)
+                , GoAssign resGoName setup.initExpr
+                , source.assignment
+                , GoForRange ("_, " <> vName <> " := range " <> source.target) loopStmts
+                ]
+            , nextId: rBody.nextId
+            }
+        foldExpr = GoCall (GoFuncLit [] iifeBodyStmts.stmts (GoVar resGoName) accTy) []
       in
         Just
           { stmts: setup.rInit.stmts <> rArr.stmts
           , expr: foldExpr
           , exprType: accTy
-          , nextId: rBody.nextId
+          , nextId: iifeBodyStmts.nextId
           }

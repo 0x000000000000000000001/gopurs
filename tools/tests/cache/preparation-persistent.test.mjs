@@ -935,7 +935,7 @@ test("a capsule remains lazy for covered answers and preserves disjoint fragment
   for (const mutation of [
     fragments.slice(1),
     fragments.toReversed(),
-    fragments.map((fragment, i) => (i ? fragment : { ...fragment, schema: 2 })),
+    fragments.map((fragment, i) => (i ? fragment : { ...fragment, schema: fragment.schema + 1 })),
   ]) {
     assert(Capsule.open(mutation)(delayed) instanceof Nothing);
   }

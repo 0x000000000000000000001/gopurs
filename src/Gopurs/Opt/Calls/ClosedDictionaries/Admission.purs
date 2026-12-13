@@ -20,6 +20,7 @@ import Data.Array.NonEmpty (toArray)
 import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
+import Data.Set as Set
 import Data.String as String
 import Data.Traversable (traverse)
 import Data.Tuple (Tuple(..))
@@ -131,6 +132,7 @@ normalizeTypeApp = case _ of
   CoreFn.Array item -> CoreFn.Array (normalizeTypeApp item)
   CoreFn.Func params ret -> CoreFn.Func (map normalizeTypeApp params) (normalizeTypeApp ret)
   CoreFn.ForAll vars body -> CoreFn.ForAll vars (normalizeTypeApp body)
+  CoreFn.TypeLam vars body -> CoreFn.TypeLam vars (normalizeTypeApp body)
   CoreFn.ConstrainedType cs body ->
     CoreFn.ConstrainedType (map (\(Tuple p ts) -> Tuple p (map normalizeTypeApp ts)) cs) (normalizeTypeApp body)
   CoreFn.Record row -> CoreFn.Record (normalizeTypeApp row)
@@ -139,21 +141,24 @@ normalizeTypeApp = case _ of
   other -> other
 
 monomorphic :: ExprType -> Boolean
-monomorphic = case _ of
-  CoreFn.Any -> false
-  CoreFn.TypeVar _ -> false
-  CoreFn.ForAll _ _ -> false
-  CoreFn.ConstrainedType _ _ -> false
-  CoreFn.ADT _ _ args -> Array.all monomorphic args
-  CoreFn.Array item -> monomorphic item
-  CoreFn.Func args result -> Array.all monomorphic args && monomorphic result
-  CoreFn.TypeApp fn args -> monomorphic fn && Array.all monomorphic args
-  CoreFn.Record row -> monomorphic row
-  CoreFn.Row fields tail -> Array.all (\(Tuple _ field) -> monomorphic field) fields
-    && case tail of
-      Nothing -> true
-      Just row -> monomorphic row
-  _ -> true
+monomorphic = go Set.empty
+  where
+  go bound = case _ of
+    CoreFn.Any -> false
+    CoreFn.TypeVar v -> Set.member v bound
+    CoreFn.ForAll _ _ -> false
+    CoreFn.TypeLam vars body -> go (foldl (flip Set.insert) bound vars) body
+    CoreFn.ConstrainedType _ _ -> false
+    CoreFn.ADT _ _ args -> Array.all (go bound) args
+    CoreFn.Array item -> go bound item
+    CoreFn.Func args result -> Array.all (go bound) args && go bound result
+    CoreFn.TypeApp fn args -> go bound fn && Array.all (go bound) args
+    CoreFn.Record row -> go bound row
+    CoreFn.Row fields tail -> Array.all (\(Tuple _ field) -> go bound field) fields
+      && case tail of
+        Nothing -> true
+        Just row -> go bound row
+    _ -> true
 
 -- Reject dynamic Any, higher-rank ForAll/ConstrainedType, and open Any rows,
 -- while permitting free parametric type variables (such as `s` in `Bind (StateT s Effect)`).
@@ -161,6 +166,7 @@ noHigherRankOrAny :: ExprType -> Boolean
 noHigherRankOrAny = case _ of
   CoreFn.Any -> false
   CoreFn.ForAll _ _ -> false
+  CoreFn.TypeLam _ body -> noHigherRankOrAny body
   CoreFn.ConstrainedType _ _ -> false
   CoreFn.ADT _ _ args -> Array.all noHigherRankOrAny args
   CoreFn.Array item -> noHigherRankOrAny item

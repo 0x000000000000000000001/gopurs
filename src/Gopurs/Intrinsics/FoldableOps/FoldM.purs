@@ -13,7 +13,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoSymbol (generated)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
 import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, extractFuncType, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
@@ -165,7 +165,7 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
       _ -> case extractFuncType cbArg of
         Just sig -> fromMaybe Any (Array.index sig.fArgs 1)
         Nothing -> Any
-    inElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inElemExprTy
+    inElemGoTy = goTypeOf metadata modNameStr inElemExprTy
     srcSetup = case rXs.exprType, inElemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcVar rXs.expr, elemGo: inner }
       TypeValue, TypeInt64 -> { assign: GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ rXs.expr ]), elemGo: TypeInt64 }

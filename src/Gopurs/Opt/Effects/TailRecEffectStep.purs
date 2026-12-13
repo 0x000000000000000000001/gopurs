@@ -18,7 +18,7 @@ import Gopurs.Codegen.ExprContext (ExprContext, StmtTree(..), TranslateExpr, chi
 import Gopurs.Intrinsics.FoldableOps as FoldableOps
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.Opt.Loops.IndexedAddLanes as IndexedAddLanes
@@ -63,7 +63,7 @@ recognizeWithSeed context callback seed = recognizeImpl context callback (Just s
 recognizeImpl :: ExprContext -> TcoExpr -> Maybe TcoExpr -> Maybe Plan
 recognizeImpl context@{ metadata, modNameStr } callback mbSeed =
   let
-    toGo = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGo = goTypeOf metadata modNameStr
     safeGo ty =
       let gt = toGo ty
       in if DirectEffects.isConcreteDirectType gt then gt else TypeValue
@@ -72,26 +72,39 @@ recognizeImpl context@{ metadata, modNameStr } callback mbSeed =
       TypeApp fn _ -> onlyCurried fn
       Abs _ _ -> true
       _ -> false
-    resolveArgExprType arg = case getExprType arg of
+    resolveArgExprType env arg = case getExprType arg of
       Any -> case unwrapTcoExpr arg of
-        Local aId aLvl -> fromMaybe Any (Map.lookup (localId aId aLvl) context.localExprTypes)
+        Local aId aLvl -> fromMaybe Any (Map.lookup (localId aId aLvl) env)
         _ -> Any
       ty -> ty
-    resolveSeedType = maybe Any resolveArgExprType mbSeed
-  in case unwrapTcoExpr callback of
+    resolveSeedType = maybe Any (resolveArgExprType context.localExprTypes) mbSeed
+    peelLets acc env expr = case unwrapTcoExpr expr of
+      Let ident lvl binding inner ->
+        let
+          key = localId ident lvl
+          exprType = resolveArgExprType env binding
+          nextEnv = case exprType of
+            Any -> env
+            ty -> Map.insert key ty env
+          cap = { key, exprType, goType: safeGo exprType, arg: binding }
+        in
+          peelLets (Array.snoc acc cap) nextEnv inner
+      _ -> { lets: acc, env, inner: expr }
+    peeled = peelLets [] context.localExprTypes callback
+  in case unwrapTcoExpr peeled.inner of
     Abs args body -> do
       Tuple ident level <- case NEA.toArray args of
         [ parameter ] -> Just parameter
         _ -> Nothing
       plan <- analyze true body
       let
-        state = case extractFuncType callback >>= (\sig -> Array.head sig.fArgs) of
+        state = case extractFuncType peeled.inner >>= (\sig -> Array.head sig.fArgs) of
           Just ty | ty /= Any -> ty
           _ -> resolveSeedType
         stateType = safeGo state
-      pure { captures: [], parameter: localId ident level, paramLevel: level, stateExprType: state, stateType, body: plan }
-    App _ _ | onlyCurried callback -> do
-      let Tuple fn spine = collectGoSpine callback
+      pure { captures: peeled.lets, parameter: localId ident level, paramLevel: level, stateExprType: state, stateType, body: plan }
+    App _ _ | onlyCurried peeled.inner -> do
+      let Tuple fn spine = collectGoSpine peeled.inner
           suppliedArgs = getGoSpineArgs spine
       Tuple params body <- case unwrapTcoExpr fn of
         Abs ps b ->
@@ -103,7 +116,7 @@ recognizeImpl context@{ metadata, modNameStr } callback mbSeed =
       let
         capCount = Array.length suppliedArgs
         mbFnType = extractFuncType fn
-        mbCbType = extractFuncType callback
+        mbCbType = extractFuncType peeled.inner
         stateExprType = case mbCbType >>= (\sig -> Array.head sig.fArgs) of
           Just ty | ty /= Any -> ty
           _ -> case mbFnType >>= (\sig -> Array.index sig.fArgs capCount) of
@@ -117,11 +130,11 @@ recognizeImpl context@{ metadata, modNameStr } callback mbSeed =
               Tuple pIdent pLvl = fromMaybe (Tuple Nothing (Level 0)) (Array.index params idx)
               exprType = case mbFnType >>= (\sig -> Array.index sig.fArgs idx) of
                 Just ty | ty /= Any -> ty
-                _ -> resolveArgExprType arg
+                _ -> resolveArgExprType peeled.env arg
             in { key: localId pIdent pLvl, exprType, goType: safeGo exprType, arg })
           suppliedArgs
       pure
-        { captures
+        { captures: peeled.lets <> captures
         , parameter: localId stateIdent stateLevel
         , paramLevel: stateLevel
         , stateExprType

@@ -241,6 +241,11 @@ decoderReaderBarriers = Set.fromFoldable
   , "Data.List.filter"
   , "Data.List.reverse"
   , "Data.List.Types.listMap"
+  , "Data.Array.mapMaybe"
+  , "Data.Foldable.find"
+  , "Data.Foldable.findMap"
+  , "Foreign.Object.filter"
+  , "Foreign.Object.filterWithKey"
   -- Keep Semigroupoid composition at call sites so CallExprs, RecordBuilderFusion
   -- and CodePointFold fuse them directly instead of pulling hundreds of downstream
   -- references into module #1 (Control.Semigroupoid), and avoid cloning the
@@ -327,22 +332,25 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
     pure (Tuple { globalAstMap, instantiations, bodyReads: Set.empty, rawSpecs, missedSpecs: Map.empty } (List.fromFoldable rewritten))
 
 hasUninstantiatedTypeVars :: ExprType -> Boolean
-hasUninstantiatedTypeVars = case _ of
-  TypeVar v -> String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
-  Func args ret -> Array.any hasUninstantiatedTypeVars args || hasUninstantiatedTypeVars ret
-  Array t -> hasUninstantiatedTypeVars t
-  Record row -> hasUninstantiatedTypeVars row
-  Row props tail ->
-    let tailHas = case tail of
-          Nothing -> false
-          Just t -> hasUninstantiatedTypeVars t
-    in Array.any (\(Tuple _ v) -> hasUninstantiatedTypeVars v) props || tailHas
-  TypeApp c args -> hasUninstantiatedTypeVars c || Array.any hasUninstantiatedTypeVars args
-  ForAll _ body -> hasUninstantiatedTypeVars body
-  ConstrainedType constraints body -> Array.any (\(Tuple _ a) -> Array.any hasUninstantiatedTypeVars a) constraints || hasUninstantiatedTypeVars body
-  ADT _ _ args -> Array.any hasUninstantiatedTypeVars args
-  Any -> true
-  _ -> false
+hasUninstantiatedTypeVars = go Set.empty
+  where
+  go bound = case _ of
+    TypeVar v -> not (Set.member v bound) && String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
+    Func args ret -> Array.any (go bound) args || go bound ret
+    Array t -> go bound t
+    Record row -> go bound row
+    Row props tail ->
+      let tailHas = case tail of
+            Nothing -> false
+            Just t -> go bound t
+      in Array.any (\(Tuple _ v) -> go bound v) props || tailHas
+    TypeApp c args -> go bound c || Array.any (go bound) args
+    ForAll _ body -> go bound body
+    TypeLam vars body -> go (foldl (flip Set.insert) bound vars) body
+    ConstrainedType constraints body -> Array.any (\(Tuple _ a) -> Array.any (go bound) a) constraints || go bound body
+    ADT _ _ args -> Array.any (go bound) args
+    Any -> true
+    _ -> false
 
 rawSpecHashesForInstantiations :: GlobalAstMap -> InstantiationMap -> Array String
 rawSpecHashesForInstantiations ast insts =
@@ -476,25 +484,28 @@ collectForeignForwarders = ForeignForwarders.collectForeignForwarders
 -- Value placeholder are not specialization variables. Quantifiers alone do not
 -- suffice; a variable must occur in the body, a row tail or a constraint argument.
 hasSpecializableVariables :: ExprType -> Boolean
-hasSpecializableVariables (TypeVar v) = String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
-
-hasSpecializableVariables (Func args ret) = Array.any hasSpecializableVariables args || hasSpecializableVariables ret
-hasSpecializableVariables (Array t) = hasSpecializableVariables t
-hasSpecializableVariables (Record row) = hasSpecializableVariables row
-hasSpecializableVariables (Row props tail) =
-  let tailHas = case tail of
-        Nothing -> false
-        Just t -> hasSpecializableVariables t
-  in Array.any (\(Tuple _ v) -> hasSpecializableVariables v) props || tailHas
-hasSpecializableVariables (TypeApp c args) = hasSpecializableVariables c || Array.any hasSpecializableVariables args
-hasSpecializableVariables (ForAll _ body) = hasSpecializableVariables body
-hasSpecializableVariables (ConstrainedType constraints body) = Array.any (\(Tuple _ a) -> Array.any hasSpecializableVariables a) constraints || hasSpecializableVariables body
-hasSpecializableVariables Int = false
-hasSpecializableVariables String = false
-hasSpecializableVariables Char = false
-hasSpecializableVariables Number = false
-hasSpecializableVariables Boolean = false
-hasSpecializableVariables Unit = false
-hasSpecializableVariables (TypeLevelString _) = false
-hasSpecializableVariables (ADT _ _ args) = Array.any hasSpecializableVariables args
-hasSpecializableVariables Any = false
+hasSpecializableVariables = go Set.empty
+  where
+  go bound = case _ of
+    TypeVar v -> not (Set.member v bound) && String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
+    Func args ret -> Array.any (go bound) args || go bound ret
+    Array t -> go bound t
+    Record row -> go bound row
+    Row props tail ->
+      let tailHas = case tail of
+            Nothing -> false
+            Just t -> go bound t
+      in Array.any (\(Tuple _ v) -> go bound v) props || tailHas
+    TypeApp c args -> go bound c || Array.any (go bound) args
+    ForAll _ body -> go bound body
+    TypeLam vars body -> go (foldl (flip Set.insert) bound vars) body
+    ConstrainedType constraints body -> Array.any (\(Tuple _ a) -> Array.any (go bound) a) constraints || go bound body
+    Int -> false
+    String -> false
+    Char -> false
+    Number -> false
+    Boolean -> false
+    Unit -> false
+    TypeLevelString _ -> false
+    ADT _ _ args -> Array.any (go bound) args
+    Any -> false

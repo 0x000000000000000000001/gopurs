@@ -724,6 +724,7 @@ encodeType ctx = case _ of
   C.Row a b -> two ctx "Row" a b
   C.Record a -> one ctx "Record" a
   C.ForAll a b -> two ctx "ForAll" a b
+  C.TypeLam a b -> two ctx "TypeLam" a b
   C.ConstrainedType a b -> two ctx "ConstrainedType" a b
 
 decodeType :: DecodeContext -> Int -> Maybe C.ExprType
@@ -748,6 +749,7 @@ decodeType ctx id =
       "Row", 2 -> C.Row <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
       "Record", 1 -> C.Record <$> decode ctx (decCtorArg d id 0)
       "ForAll", 2 -> C.ForAll <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
+      "TypeLam", 2 -> C.TypeLam <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
       "ConstrainedType", 2 -> C.ConstrainedType <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
       _, _ -> Nothing
 
@@ -1255,7 +1257,7 @@ instance Codec A.BackendAnalysis where
 instance Codec S.ExternImpl where
   encode ctx = case _ of
     S.ExternExpr a b -> two ctx "ExternExpr" a b
-    S.ExternDict a b -> two ctx "ExternDict" a b
+    S.ExternDict a b c -> three ctx "ExternDict" a b c
     S.ExternCtor a b c d e -> five ctx "ExternCtor" a b c d e
   decode ctx id =
     if decKind ctx.dec id /= kindCtor then Nothing
@@ -1263,7 +1265,7 @@ instance Codec S.ExternImpl where
       let d = ctx.dec
       in case decCtorTag d id, decCtorArity d id of
         "ExternExpr", 2 -> S.ExternExpr <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
-        "ExternDict", 2 -> S.ExternDict <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
+        "ExternDict", 3 -> S.ExternDict <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1) <*> decode ctx (decCtorArg d id 2)
         "ExternCtor", 5 -> S.ExternCtor <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1) <*> decode ctx (decCtorArg d id 2) <*> decode ctx (decCtorArg d id 3) <*> decode ctx (decCtorArg d id 4)
         _, _ -> Nothing
 

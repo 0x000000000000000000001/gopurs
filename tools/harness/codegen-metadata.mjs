@@ -20,6 +20,7 @@ export const withGlobalTypes = (metadata) => ({
 export const withReboxFields = (metadata) => ({
   ffiFunctions: emptyMap,
   sharedRecords: emptySet,
+  flatSumAdts: emptyMap,
   ...withGlobalTypes(metadata),
   globalFunctions: map(functorMap)((info) => ({ arrayFold: Nothing.value, codePointFold: Nothing.value, ...info }))(
     metadata.globalFunctions ?? emptyMap,

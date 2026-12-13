@@ -21,7 +21,7 @@ import Effect.Aff (Aff, attempt, throwError)
 import Effect.Class (liftEffect)
 import Effect.Exception (error)
 import Effect.Ref as Ref
-import Gopurs.Metadata.AdtMetadata (buildEnumAdtMetadata, buildPointerAdtMetadata)
+import Gopurs.Metadata.AdtMetadata (buildEnumAdtMetadata, buildFlatSumAdtMetadata, buildPointerAdtMetadata)
 import Gopurs.Metadata.ClassMetadata (addClassDataDeclarations, buildClassFields)
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Metadata.ConstructorMetadata (buildConstructorTypes, collectElidedConstructors)
@@ -212,6 +212,7 @@ sourceMetadataForProfile devMode sourceModules modulesWithClasses =
     reboxFields = buildReboxFieldIndex ctorTypes classDeclsFields
     pointerMetadata = buildPointerAdtMetadata (Array.fromFoldable modulesWithClasses)
     { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
+    flatSumAdts = if devMode then Map.empty else buildFlatSumAdtMetadata sourceModules
     { pointerAdtPaths, sharedRecords } =
       if devMode then
         -- Dev skips the Release-only shared record/tuple layout analysis (~2.1s on b8x)
@@ -234,7 +235,7 @@ sourceMetadataForProfile devMode sourceModules modulesWithClasses =
     { elidedCtors, ctorTypes, globalTypes, globalFunctions: Map.empty
     , ffiFunctions: Map.empty, classDeclsFields, reboxFields
     , pointerAdtPaths, pointerAdtNodes: pointerMetadata.pointerAdtNodes
-    , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, sharedRecords
+    , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, flatSumAdts, sharedRecords
     }
 
 sourceMetadataParallelForProfile :: Boolean -> Int -> Array (Module Ann) -> List (Module Ann) -> Aff CodegenMetadata
@@ -249,6 +250,7 @@ sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
         reboxFields = buildReboxFieldIndex ctorTypes classDeclsFields
         pointerMetadata = buildPointerAdtMetadata (Array.fromFoldable modulesWithClasses)
         { enumAdts, enumCtors } = buildEnumAdtMetadata sourceModules
+        flatSumAdts = buildFlatSumAdtMetadata sourceModules
         declarations = buildRecordShapeDeclarations pointerMetadata.pointerAdtPaths enumAdts sourceModules
       partials <- runPreparationJobs jobs (map (\mod _ -> collectSharedUsageChunk declarations [ mod ]) sourceModules)
       let
@@ -263,7 +265,7 @@ sourceMetadataParallelForProfile devMode jobs sourceModules modulesWithClasses
         { elidedCtors, ctorTypes, globalTypes, globalFunctions: Map.empty
         , ffiFunctions: Map.empty, classDeclsFields, reboxFields
         , pointerAdtPaths, pointerAdtNodes: pointerMetadata.pointerAdtNodes
-        , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, sharedRecords
+        , pointerAdtLeaves: pointerMetadata.pointerAdtLeaves, enumAdts, enumCtors, flatSumAdts, sharedRecords
         }
 
 prepareModulesDelta :: String -> Int -> Int -> Maybe String -> InlineDirectiveMap -> PreparedCache -> Aff PreparedCache

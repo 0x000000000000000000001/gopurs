@@ -48,7 +48,7 @@ import Gopurs.Opt.Calls.RecursiveEtaExpand as RecursiveEtaExpand
 import Gopurs.Intrinsics.RegexMatchProjection as RegexMatchProjection
 import Gopurs.Opt.Linear.Ownership as Ownership
 import Gopurs.Opt.Linear.LinearList as LinearList
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, generateReboxFunctions)
 import Gopurs.Codegen.PrimitiveExprs as PrimitiveExprs
@@ -89,6 +89,9 @@ import Gopurs.Opt.Calls.ClosureCoalesce as ClosureCoalesce
 import Gopurs.Opt.Loops.ValueArrayLoops as ValueArrayLoops
 import Gopurs.Opt.Calls.MultiReturn as MultiReturn
 import Gopurs.Opt.Linear.LinearOrdMapOwned as LinearOrdMapOwned
+import Gopurs.Opt.Linear.LinearLoopSlices as LinearLoopSlices
+import Gopurs.Opt.Linear.LinearLoopRecordState as LinearLoopRecordState
+import Gopurs.Opt.Loops.SliceLoopFusion as SliceLoopFusion
 import Gopurs.Opt.Linear.LinearRecordState as LinearRecordState
 import Gopurs.Opt.Linear.InterpreterArena as InterpreterArena
 import Gopurs.Opt.Linear.LinearArraySnoc as LinearArraySnoc
@@ -217,7 +220,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
 
     codegenStateRef :: Ref CodegenState
     codegenStateRef = unsafePerformEffect $
-      Ref.new { declarations: ModuleDeclarations.constructors metadata modNameStr mod, globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty }
+      Ref.new { declarations: ModuleDeclarations.constructors metadata modNameStr mod, globalId: 0, reboxPairs: Set.empty, recordUnboxers: Map.empty, recordBoxers: Map.empty, flatSumAdts: metadata.flatSumAdts }
 
     preparedBindings = ModuleBindings.prepare metadata modNameStr mod
     -- The module's FFI functions are keyed by raw identifier; local functions
@@ -272,18 +275,21 @@ translatePreparedWithFunctions sourceMetadata prepared =
                 (OwnedListLoops.versionAsciiLoops
                   (SliceProducerFusion.optimizeDecls modNameStr
                     (InterpreterArena.optimizeDecls modNameStr
-                      (LinearRecordState.optimizeDecls modNameStr
-                        (LinearOrdMapOwned.optimizeDecls modNameStr
-                          (LinearStringBuilder.optimizeDecls modNameStr
-                            (LinearArraySnoc.optimizeDecls modNameStr
-                              (MultiReturn.optimizeDecls modNameStr
-                                (CharCodeLoops.optimizeDecls modNameStr
-                                  (ValueArrayLoops.optimizeDecls modNameStr
-                                  (ClosureCoalesce.optimizeDecls modNameStr
-                                    (SlabLoops.optimizeDecls modNameStr
-                                      (ClosedAdtHoist.optimizeDecls modNameStr
-                                        (ListProducerFusion.optimizeDecls modNameStr
-                                          (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations))))))))))))))))))))
+                      (SliceLoopFusion.optimizeDecls modNameStr
+                        (LinearLoopRecordState.optimizeDecls modNameStr
+                          (LinearLoopSlices.optimizeDecls modNameStr
+                            (LinearRecordState.optimizeDecls modNameStr
+                              (LinearOrdMapOwned.optimizeDecls modNameStr
+                                (LinearStringBuilder.optimizeDecls modNameStr
+                                  (LinearArraySnoc.optimizeDecls modNameStr
+                                    (MultiReturn.optimizeDecls modNameStr
+                                      (CharCodeLoops.optimizeDecls modNameStr
+                                        (ValueArrayLoops.optimizeDecls modNameStr
+                                          (ClosureCoalesce.optimizeDecls modNameStr
+                                            (SlabLoops.optimizeDecls modNameStr
+                                              (ClosedAdtHoist.optimizeDecls modNameStr
+                                                (ListProducerFusion.optimizeDecls modNameStr
+                                                  (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))))))))))))))
     declarationGroups = map (Int32Loops.collapseDecls <<< map RecordReadGroups.declaration)
       [ allModuleDecls
       , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
@@ -322,7 +328,7 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
                   modStr = unwrap mn
                 in
                   case LookupTable.lookup (modStr <> "." <> i) metadata.globalTypes of
-                    Just ty -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty
+                    Just ty -> goTypeOf metadata modNameStr ty
                     Nothing -> TypeValue
               Nothing -> TypeValue
           in
@@ -428,7 +434,7 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
               )
               { stmts: StmtEmpty, exprs: [], exprType: TypeValue, nextId: resObj.nextId }
               props
-            resultType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) mbExpectedExprType
+            resultType = map (goTypeOf metadata modNameStr) mbExpectedExprType
             result = RecordExprs.update codegenStateRef modNameStr (getExprType obj) resultType { expr: resObj.expr, exprType: resObj.exprType } accProps.exprs
           in
             { stmts: resObj.stmts <> accProps.stmts, expr: result.expr, exprType: result.exprType, nextId: accProps.nextId }
@@ -459,14 +465,15 @@ translateExprWith proofs context@{ metadata, codegenStateRef, modNameStr, bound,
               | Just fastOrd <- NumericOps.emitOrderingTagTest recur context nextId tag e -> fastOrd
             _ ->
               let
-                -- A pointer ADT's tag is independent of its type arguments. Keep
-                -- the operand's representation: coercing a boxed List here would
-                -- copy its entire tail merely to distinguish Nil from Cons.
+                -- An ADT's tag is independent of its unboxed representation:
+                -- coercing a boxed List or flat scalar sum here would traverse
+                -- or unbox its payload merely to inspect its constructor tag.
                 recurOperand expected operand@(TcoExpr _ syntax) =
                   case syntax of
-                    Typed type_ inner
-                      | TypeStructPointer _ <- exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr type_ ->
-                          recurOperand (Just type_) inner
+                    Typed type_ inner -> case goTypeOf metadata modNameStr type_ of
+                      TypeStructPointer _ -> recurOperand (Just type_) inner
+                      TypeStructValue _ _ -> recurOperand (Just type_) inner
+                      _ -> recur (child { mbExpectedExprType = expected }) nextId operand
                     _ ->
                       recur (child { mbExpectedExprType = expected }) nextId operand
                 resE = recurOperand Nothing e

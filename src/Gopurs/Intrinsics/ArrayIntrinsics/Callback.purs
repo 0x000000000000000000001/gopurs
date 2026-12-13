@@ -16,7 +16,7 @@ import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Codegen.ExprAnalysis (extractFuncType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, bindParameters, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..))
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -37,7 +37,7 @@ nativeLambdaWithHints translate context@{ metadata, modNameStr } nextId arity hi
       mbSig = extractFuncType expression
       rawTypes = case mbSig of
         Just sig | Array.length sig.fArgs == arity ->
-          map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) sig.fArgs
+          map (goTypeOf metadata modNameStr) sig.fArgs
         _ -> Array.replicate arity TypeValue
       types = Array.mapWithIndex (\i ty -> case ty, Array.index hints i of
         TypeValue, Just (Just hintTy) -> hintTy

@@ -15,7 +15,7 @@ import Data.Set (Set)
 import Data.Set as Set
 import Data.Tuple (Tuple)
 import Gopurs.Cache.LookupTable (LookupTable)
-import Gopurs.Metadata.AdtMetadata (PointerAdtLeaf, PointerAdtPaths)
+import Gopurs.Metadata.AdtMetadata (FlatSumAdts, PointerAdtLeaf, PointerAdtPaths)
 import Gopurs.Metadata.ClassMetadata (ClassFields)
 import Gopurs.Metadata.ConstructorMetadata (ConstructorTypes)
 import Gopurs.Ast.GoAst (GoDecl, GoType)
@@ -55,6 +55,7 @@ type SharedMetadataRow =
   , pointerAdtLeaves :: Map String PointerAdtLeaf
   , enumAdts :: Set.Set String
   , enumCtors :: Set.Set String
+  , flatSumAdts :: FlatSumAdts
   , globalFunctions :: Map String FunctionInfo
   -- | Native call metadata for the current module's FFI (key: raw identifier).
   , ffiFunctions :: Map String FunctionInfo
@@ -75,4 +76,5 @@ type CodegenState =
   , reboxPairs :: Set.Set (Tuple GoType GoType)
   , recordUnboxers :: Map String (Array (Tuple String GoType))
   , recordBoxers :: Map String (Array (Tuple String GoType))
+  , flatSumAdts :: FlatSumAdts
   }

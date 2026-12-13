@@ -23,7 +23,7 @@ import Gopurs.Codegen.ExprAnalysis (extractExprFuncType, extractFuncType, getExp
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -53,7 +53,7 @@ emitFoldableFind translate context@{ metadata, codegenStateRef, modNameStr } nex
       _ -> case getExprType expression of
         ADT _ [ "Data", "Maybe", "Maybe" ] [ t ] -> t
         _ -> Any
-    elemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elemExprTy
+    elemGoTy = goTypeOf metadata modNameStr elemExprTy
     resXs = translate (childContext context Nothing) nextId xsArg
     suffix = show resXs.nextId
     inName = "findArr_in_" <> suffix
@@ -163,7 +163,7 @@ emitFoldMapString translate context@{ metadata, codegenStateRef, modNameStr } ne
       _ -> case extractFuncType cbArg of
         Just sig -> fromMaybe Any (Array.index sig.fArgs 0)
         Nothing -> Any
-    elemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elemExprTy
+    elemGoTy = goTypeOf metadata modNameStr elemExprTy
     resXs = translate (childContext context Nothing) nextId xsArg
     suffix = show resXs.nextId
     srcName = "foldMapStr_src_" <> suffix
@@ -313,7 +313,7 @@ emitInlineFoldlWithIndex translate context@{ metadata, modNameStr, codegenStateR
     -- Only specialize when we have a native typed array or a scalar accumulator
     -- where avoiding Apply3/boxing pays off cleanly.
     accExprTy = getExprType expression
-    accGoFromExpr = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr accExprTy
+    accGoFromExpr = goTypeOf metadata modNameStr accExprTy
     accGoTy = case accGoFromExpr of
       TypeValue -> resSeed.exprType
       t -> t
@@ -400,7 +400,7 @@ emitIntFnChainFold translate context@{ metadata, codegenStateRef, modNameStr } n
                 rArr = translate (childContext context Nothing) nextId arrArg
                 arrValVar = "intFnChain_arrVal_" <> show rArr.nextId
                 arrSrc = arraySource arrValVar ("intFnChain_arrGo_" <> show rArr.nextId) rArr.exprType
-                elGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elExprTy
+                elGoTy = goTypeOf metadata modNameStr elExprTy
                 suffix = show rArr.nextId
                 rawElVar = "intFnChain_v_" <> suffix
                 elVar = "intFnChain_el_" <> suffix

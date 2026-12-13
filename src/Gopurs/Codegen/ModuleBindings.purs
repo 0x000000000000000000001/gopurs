@@ -30,7 +30,7 @@ import Gopurs.Codegen.ExprContext (LocalEqTarget(..), ModuleFunctions, Translate
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, workerResultType)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Intrinsics.MapOps as MapOps
 import Gopurs.Codegen.ModuleWorkers as ModuleWorkers
 import Gopurs.Opt.Calls.MutualTailRec as MutualTailRec
@@ -196,7 +196,7 @@ bindingSignature :: CodegenMetadata -> String -> Tuple Ident TcoExpr -> Tuple St
 bindingSignature metadata modNameStr (Tuple (Ident name) value) =
   let
     fallback = boxedSignature modNameStr name
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGoType = goTypeOf metadata modNameStr
     signature = case extractModuleAbs value of
       Just { args, body } ->
         let
@@ -243,22 +243,47 @@ isScalarGoType = case _ of
   TypeString -> true
   _ -> false
 
--- Unbox monomorphic unary scalar->scalar function parameters (`Int -> Int`,
--- `Number -> Number`, `String -> Boolean`, etc.) to native Go `func(A) R`,
--- preserving FunctionFusion's `[ Int, Value, Int ] -> Int` counted-iterator ABI.
+-- Concrete record fields without type parameters or typed generic ADT pointers
+-- stay safe across `TypeFunc` boundaries without triggering recursive Rebox chains.
+isConcreteFnField :: GoType -> Boolean
+isConcreteFnField = case _ of
+  TypeGenericParam _ -> false
+  TypeResults _ -> false
+  TypeInterface _ -> false
+  TypeStructPointer { typeArgs } -> Array.all (\ta -> ta == TypeValue) typeArgs
+  TypeStructValue _ fs -> Array.all isConcreteFnField fs
+  TypeRecord fs -> Array.all (\(Tuple _ ft) -> isConcreteFnField ft) fs
+  TypeNativeArray inner -> isConcreteFnField inner
+  TypeFunc as r -> Array.all isConcreteFnField as && isConcreteFnField r
+  _ -> true
+
+isNativeFnParamSlot :: GoType -> Boolean
+isNativeFnParamSlot = case _ of
+  TypeRecord fs -> Array.all (\(Tuple _ ft) -> isConcreteFnField ft) fs
+  other -> isScalarGoType other
+
+isNativeFnRetSlot :: GoType -> Boolean
+isNativeFnRetSlot = case _ of
+  TypeStructValue _ slots -> Array.all isNativeFnParamSlot slots
+  other -> isNativeFnParamSlot other
+
+-- Unbox monomorphic unary function parameters (`Int -> Int`, `Record -> Record`,
+-- `Record -> Int`, `Int -> Maybe Int`, `Record -> Maybe Record`, etc.) to native
+-- Go `func(A) R`, preserving FunctionFusion's `[ Int, Value, Int ] -> Int`
+-- counted-iterator ABI.
 scalarFnParam :: (ExprType -> GoType) -> Array ExprType -> ExprType -> Int -> ExprType -> Maybe GoType
 scalarFnParam toGoType allArgs retTy idx paramTy = case paramTy of
   Func [ a ] r ->
     let
       aGo = toGoType a
-      rGo = toGoType r
+      rGo = workerResultType toGoType r
       isCountedIter = Array.length allArgs == 3 && idx == 1
         && map toGoType (Array.index allArgs 0) == Just TypeInt64
         && map toGoType (Array.index allArgs 2) == Just TypeInt64
         && aGo == TypeInt64 && rGo == TypeInt64
         && (toGoType retTy == TypeInt64 || toGoType retTy == TypeValue)
     in
-      if isScalarGoType aGo && isScalarGoType rGo && not isCountedIter then
+      if isNativeFnParamSlot aGo && isNativeFnRetSlot rGo && not isCountedIter then
         Just (TypeFunc [ aGo ] rGo)
       else Nothing
   _ -> Nothing

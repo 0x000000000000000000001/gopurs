@@ -21,7 +21,7 @@ import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.AdtExprs as AdtExprs
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, curriedTarget, getGoSpineArgs)
 import Gopurs.Codegen.CallArguments (applyBoxed)
@@ -37,9 +37,9 @@ import Gopurs.Opt.Fusion.ClosedIndexedFolds (validDescriptor)
 import Gopurs.Opt.Loops.IndexedAddLanes as IndexedAddLanes
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.Codegen.Tco as Tco
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName(..), Prop(..))
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendSyntax(..), Level)
 
 type TraverseLoopVars =
   { indexed :: Boolean
@@ -72,14 +72,28 @@ type ScalarRefFoldCallback =
   , foldFallback :: { expr :: GoExpr, nextId :: Int, isContrib :: Boolean }
   }
 
+isTraverseField :: BackendAccessor -> Boolean
+isTraverseField = case _ of
+  GetProp "traverse" -> true
+  GetCtorField _ _ _ (Ident c) field idx ->
+    field == "traverse" || ((c == "Traversable" || c == "Traversable$Dict") && idx == 3)
+  _ -> false
+
+isTraverseWithIndexField :: BackendAccessor -> Boolean
+isTraverseWithIndexField = case _ of
+  GetProp "traverseWithIndex" -> true
+  GetCtorField _ _ _ (Ident c) field idx ->
+    field == "traverseWithIndex" || ((c == "TraversableWithIndex" || c == "TraversableWithIndex$Dict") && idx == 3)
+  _ -> false
+
 emitTraverseEffect :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } nextId expression fn args = do
   { indexed, cbArg, xsArg } <- case unwrapTcoExpr fn, args of
-    Accessor dict (GetProp "traverse"), [ appDict, cb, xs ]
-      | named "Data.Traversable" "traversableArray" dict && named "Effect" "applicativeEffect" appDict ->
+    Accessor dict acc, [ appDict, cb, xs ]
+      | isTraverseField acc && named "Data.Traversable" "traversableArray" dict && named "Effect" "applicativeEffect" appDict ->
         Just { indexed: false, cbArg: cb, xsArg: xs }
-    Accessor dict (GetProp "traverseWithIndex"), [ appDict, cb, xs ]
-      | named "Data.TraversableWithIndex" "traversableWithIndexArray" dict && named "Effect" "applicativeEffect" appDict ->
+    Accessor dict acc, [ appDict, cb, xs ]
+      | isTraverseWithIndexField acc && named "Data.TraversableWithIndex" "traversableWithIndexArray" dict && named "Effect" "applicativeEffect" appDict ->
         Just { indexed: true, cbArg: cb, xsArg: xs }
     _, [ dict, appDict, cb, xs ]
       | namedPrefix "Data.Traversable" "traverse" fn
@@ -105,7 +119,7 @@ emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } n
       _ -> case cbSig of
         Just sig -> fromMaybe Any (Array.index sig.fArgs (if indexed then 1 else 0))
         Nothing -> Any
-    inElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inElemExprTy
+    inElemGoTy = goTypeOf metadata modNameStr inElemExprTy
     outElemExprTy = case getExprType expression of
       ADT _ [ "Effect", "Effect" ] [ Array t ] -> t
       _ -> case cbSig of
@@ -113,7 +127,7 @@ emitTraverseEffect translate context@{ metadata, codegenStateRef, modNameStr } n
           ADT _ [ "Effect", "Effect" ] [ t ] -> t
           _ -> Any
         Nothing -> Any
-    outElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr outElemExprTy
+    outElemGoTy = goTypeOf metadata modNameStr outElemExprTy
     outIsInt = outElemGoTy == TypeInt64
     srcSetup = case resXs.exprType, inElemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcName resXs.expr, elemGo: inner }
@@ -391,11 +405,11 @@ matchScalarRefTraversePlan context@{ metadata, modNameStr, moduleFunctions } nex
     Tuple travFn travSpine = collectGoSpine (stripDeferExpr travBinding)
     travArgs = getGoSpineArgs travSpine
   { indexed, cbArg, xsArg } <- case unwrapTcoExpr travFn, travArgs of
-    Accessor dict (GetProp "traverse"), [ appDict, cb, xs ]
-      | named "Data.Traversable" "traversableArray" dict && named "Effect" "applicativeEffect" appDict ->
+    Accessor dict acc, [ appDict, cb, xs ]
+      | isTraverseField acc && named "Data.Traversable" "traversableArray" dict && named "Effect" "applicativeEffect" appDict ->
         Just { indexed: false, cbArg: cb, xsArg: xs }
-    Accessor dict (GetProp "traverseWithIndex"), [ appDict, cb, xs ]
-      | named "Data.TraversableWithIndex" "traversableWithIndexArray" dict && named "Effect" "applicativeEffect" appDict ->
+    Accessor dict acc, [ appDict, cb, xs ]
+      | isTraverseWithIndexField acc && named "Data.TraversableWithIndex" "traversableWithIndexArray" dict && named "Effect" "applicativeEffect" appDict ->
         Just { indexed: true, cbArg: cb, xsArg: xs }
     _, [ dict, appDict, cb, xs ]
       | namedPrefix "Data.Traversable" "traverse" travFn
@@ -832,7 +846,7 @@ emitForeachE immediate translate context@{ metadata, modNameStr } nextId fn args
       _ -> case extractFuncType cbArg of
         Just sig -> fromMaybe Any (Array.index sig.fArgs 0)
         Nothing -> Any
-    inElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inElemExprTy
+    inElemGoTy = goTypeOf metadata modNameStr inElemExprTy
     srcSetup = case rXs.exprType, inElemGoTy of
       TypeNativeArray inner, _ -> { assign: GoAssign srcVar rXs.expr, elemGo: inner }
       TypeValue, TypeInt64 -> { assign: GoAssign srcVar (GoCall (GoSelector (GoVar "gopurs_runtime") "BorrowIntArray") [ rXs.expr ]), elemGo: TypeInt64 }

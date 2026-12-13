@@ -96,6 +96,7 @@ splitMaps projection = map fragment (Array.range 0 (count - 1))
             , pointerAdtLeaves: table ordinal projection.metadata.pointerAdtLeaves
             , enumAdts: keys ordinal projection.metadata.enumAdts
             , enumCtors: keys ordinal projection.metadata.enumCtors
+            , flatSumAdts: table ordinal projection.metadata.flatSumAdts
             , globalTypes: table ordinal projection.metadata.globalTypes
             , globalFunctions: table ordinal projection.metadata.globalFunctions
             , ffiFunctions: table ordinal projection.metadata.ffiFunctions
@@ -125,13 +126,14 @@ mergeMetadata left right = do
   pointerAdtLeaves <- mergeTable left.pointerAdtLeaves right.pointerAdtLeaves
   enumAdts <- mergeKeys left.enumAdts right.enumAdts
   enumCtors <- mergeKeys left.enumCtors right.enumCtors
+  flatSumAdts <- mergeTable left.flatSumAdts right.flatSumAdts
   globalTypes <- mergeTable left.globalTypes right.globalTypes
   globalFunctions <- mergeTable left.globalFunctions right.globalFunctions
   ffiFunctions <- mergeTable left.ffiFunctions right.ffiFunctions
   classDeclsFields <- mergeTable left.classDeclsFields right.classDeclsFields
   reboxFields <- mergeTable left.reboxFields right.reboxFields
   pure { sharedRecords, elidedCtors, ctorTypes, pointerAdtPaths, pointerAdtNodes, pointerAdtLeaves
-       , enumAdts, enumCtors, globalTypes, globalFunctions, ffiFunctions, classDeclsFields, reboxFields }
+       , enumAdts, enumCtors, flatSumAdts, globalTypes, globalFunctions, ffiFunctions, classDeclsFields, reboxFields }
 
 mergeMaps :: Array MapFragment -> Maybe MapProjection
 mergeMaps fragments = do

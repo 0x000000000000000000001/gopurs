@@ -5,6 +5,8 @@ module Gopurs.Codegen.AdtExprs
   , prepareSaturated
   , prepareSaturatedAs
   , saturatedFieldType
+  , isRefinableUnboxedField
+  , refineSaturatedField
   , saturated
   , getField
   , isTag
@@ -24,9 +26,9 @@ import Effect.Ref (Ref)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState)
 import Gopurs.Codegen.ExprContext (ExprResult, LocalEnv, StmtTree(..))
 import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoType(..), goTypeToStr, sanitizeName, getStructName)
-import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr, unboxableADTs)
-import Gopurs.Ast.GoConversions.NativeAdts (adtPayloadTypes)
-import Gopurs.Ast.GoTypes (exprTypeToGoType, instantiateGenericGoType, structFieldGoType)
+import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr, unboxGoExpr)
+import Gopurs.Ast.GoConversions.NativeAdts (adtPayloadTypes, flatSumToUnboxedAdt, lookupUnboxedAdt, nativeSlot)
+import Gopurs.Ast.GoTypes (goTypeOf, instantiateGenericGoType, structFieldGoTypeOf)
 import Gopurs.Metadata.ConstructorLayout (PreparedConstructor)
 import Gopurs.Metadata.ConstructorLayout as ConstructorLayout
 import Gopurs.Ast.Printer (printGoExpr)
@@ -53,25 +55,35 @@ definition metadata codegenStateRef modNameStr name fields ctorType =
       fields
     isElided = Set.member structName metadata.elidedCtors
     isEnum = Set.member baseStructName metadata.enumCtors
+    mbFlatSumNullary =
+      if Array.null fields then
+        prepared.adtFullName >>= flip Map.lookup metadata.flatSumAdts
+      else Nothing
     boxedCtor = boxGoExpr codegenStateRef modNameStr
       (GoConstructor (hashString baseStructName) identity.symbol typeArgs coercedFields) prepared.pointerType
-    finalExprType =
-      if isEnum then TypeUint32
-      else case prepared.leafPointerType of
-        Just pointer -> pointer
-        Nothing -> if Array.null fields then prepared.pointerType else TypeValue
+    finalExprType = case mbFlatSumNullary of
+      Just flatSum -> TypeStructValue flatSum.adtPath flatSum.slots
+      Nothing ->
+        if isEnum then TypeUint32
+        else case prepared.leafPointerType of
+          Just pointer -> pointer
+          Nothing -> if Array.null fields then prepared.pointerType else TypeValue
 
-    funcExpr =
-      if isElided then
-        case Array.head fields of
-          Just f -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] (coerceGoExpr codegenStateRef modNameStr (GoVar (sanitizeName f)) TypeValue TypeValue) TypeValue ]
-          Nothing -> Array.foldr (\f inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] inner TypeValue ]) boxedCtor fields
-      else case prepared.leafPointerType of
-        Just pointer -> rawGo ("(" <> goTypeToStr pointer <> ")(nil)")
-        Nothing ->
-          if isEnum then rawGo (hashString baseStructName)
-          else if Array.null fields then GoConstructor (hashString baseStructName) identity.symbol typeArgs coercedFields
-          else Array.foldr (\f inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] inner TypeValue ]) boxedCtor fields
+    funcExpr = case mbFlatSumNullary of
+      Just flatSum ->
+        let adt = flatSumToUnboxedAdt flatSum
+        in GoStructValue flatSum.adtPath flatSum.slots (adt.mapConstructor flatSum.slots name [])
+      Nothing ->
+        if isElided then
+          case Array.head fields of
+            Just f -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] (coerceGoExpr codegenStateRef modNameStr (GoVar (sanitizeName f)) TypeValue TypeValue) TypeValue ]
+            Nothing -> Array.foldr (\f inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] inner TypeValue ]) boxedCtor fields
+        else case prepared.leafPointerType of
+          Just pointer -> rawGo ("(" <> goTypeToStr pointer <> ")(nil)")
+          Nothing ->
+            if isEnum then rawGo (hashString baseStructName)
+            else if Array.null fields then GoConstructor (hashString baseStructName) identity.symbol typeArgs coercedFields
+            else Array.foldr (\f inner -> GoCall (GoSelector (GoVar "gopurs_runtime") "Func") [ GoFuncLit [ Tuple (sanitizeName f) TypeValue ] [] inner TypeValue ]) boxedCtor fields
 
   in
     { expr: funcExpr, exprType: finalExprType }
@@ -126,8 +138,8 @@ prepareSaturatedAs metadata modNameStr mbMod name ctorType expected =
           && source.fullName == target.fullName
           && source.typeArgs == target.typeArgs
       _, _ -> false
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
-    unboxedSignature = case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs >>= \adt -> Just (Tuple fn adt) of
+    toGoType = goTypeOf metadata modNameStr
+    unboxedSignature = case prepared.adtFullName >>= \fn -> lookupUnboxedAdt metadata.flatSumAdts fn >>= \adt -> Just (Tuple fn adt) of
       Just (Tuple fn adt) -> Just case expected of
         Just (TypeStructValue targetAdt targetSig) | targetAdt == fn -> targetSig
         Nothing ->
@@ -147,7 +159,7 @@ saturatedFieldType (SaturatedConstructor { metadata, modNameStr, prepared, nativ
   let
     expectedExprType = fromMaybe Any (Array.index prepared.layout.fields.fields fieldIdx)
     fallbackType = ConstructorLayout.fieldType metadata modNameStr prepared.layout.fields prepared.fieldTypeArgs fieldIdx
-    expectedType = if nativeTuplePointer || nativeArrayMaybePointer then fallbackType else case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs of
+    expectedType = if nativeTuplePointer || nativeArrayMaybePointer then fallbackType else case prepared.adtFullName >>= lookupUnboxedAdt metadata.flatSumAdts of
       Just adt ->
         let
           signature = fromMaybe (adt.signature prepared.typeArgs) unboxedSignature
@@ -158,6 +170,42 @@ saturatedFieldType (SaturatedConstructor { metadata, modNameStr, prepared, nativ
       Nothing -> fallbackType
   in
     { exprType: expectedExprType, goType: expectedType }
+
+isRefinableUnboxedField :: SaturatedConstructor -> Int -> Boolean
+isRefinableUnboxedField (SaturatedConstructor r) fieldIdx =
+  not r.nativeTuplePointer
+    && not r.nativeArrayMaybePointer
+    && not (Set.member r.prepared.layout.identity.structName r.metadata.elidedCtors)
+    && case r.unboxedSignature, r.prepared.adtFullName >>= lookupUnboxedAdt r.metadata.flatSumAdts of
+      Just sig, Just adt -> case adt.fieldIndex r.prepared.layout.identity.baseStructName fieldIdx >>= Array.index sig of
+        Just TypeValue -> true
+        _ -> false
+      _, _ -> false
+
+refineSaturatedField :: SaturatedConstructor -> Int -> GoType -> Maybe { prepared :: SaturatedConstructor, goType :: GoType }
+refineSaturatedField (SaturatedConstructor r) fieldIdx actualGoType = do
+  guard (not r.nativeTuplePointer && not r.nativeArrayMaybePointer)
+  guard (not (Set.member r.prepared.layout.identity.structName r.metadata.elidedCtors))
+  sig <- r.unboxedSignature
+  adtName <- r.prepared.adtFullName
+  adt <- lookupUnboxedAdt r.metadata.flatSumAdts adtName
+  slotIdx <- adt.fieldIndex r.prepared.layout.identity.baseStructName fieldIdx
+  guard (Array.index sig slotIdx == Just TypeValue)
+  let slot = nativeSlot actualGoType
+  guard (slot /= TypeValue && not (hasGenericParam slot))
+  updatedSig <- Array.updateAt slotIdx slot sig
+  pure { prepared: SaturatedConstructor (r { unboxedSignature = Just updatedSig }), goType: slot }
+  where
+  hasGenericParam = case _ of
+    TypeGenericParam _ -> true
+    TypeStructPointer { typeArgs } -> Array.any hasGenericParam typeArgs
+    TypeRecord fields -> Array.any (\(Tuple _ t) -> hasGenericParam t) fields
+    TypePointer inner -> hasGenericParam inner
+    TypeNativeArray inner -> hasGenericParam inner
+    TypeFunc args ret -> Array.any hasGenericParam args || hasGenericParam ret
+    TypeResults types -> Array.any hasGenericParam types
+    TypeStructValue _ fields -> Array.any hasGenericParam fields
+    _ -> false
 
 -- Fields arrive in source order, already translated and immediately coerced.
 -- ConstructorExprs owns reuse and statement assembly after field translation.
@@ -179,7 +227,7 @@ saturated codegenStateRef (SaturatedConstructor { metadata, modNameStr, name, pr
     else if nativeArrayMaybePointer then case prepared.leafPointerType of
       Just pointer -> { expr: rawGo ("(" <> goTypeToStr pointer <> ")(nil)"), exprType: pointer }
       Nothing -> native
-    else case prepared.adtFullName >>= \fn -> Map.lookup fn unboxableADTs >>= \adt -> Just (Tuple fn adt) of
+    else case prepared.adtFullName >>= \fn -> lookupUnboxedAdt metadata.flatSumAdts fn >>= \adt -> Just (Tuple fn adt) of
       Just (Tuple fn adt) ->
         let
           signature = fromMaybe (adt.signature prepared.typeArgs) unboxedSignature
@@ -205,7 +253,7 @@ getField metadata codegenStateRef modNameStr { moduleName: mbMod, ctorName, inde
   let
     nativeField = case object.exprType of
       TypeStructValue adtName signature -> do
-        adt <- Map.lookup adtName unboxableADTs
+        adt <- lookupUnboxedAdt metadata.flatSumAdts adtName
         slot <- adt.fieldIndex (getStructName modNameStr mbMod ctorName) idx
         fieldType <- Array.index signature slot
         pure { expr: GoSelector object.expr ("V" <> show slot), exprType: fieldType }
@@ -230,7 +278,7 @@ getField metadata codegenStateRef modNameStr { moduleName: mbMod, ctorName, inde
         monoStructName = ctorLayout.identity.symbol
 
         expectedType = case Array.index fields idx of
-          Just ty -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr ty
+          Just ty -> goTypeOf metadata modNameStr ty
           Nothing -> TypeValue
 
         isNative = case object.exprType of
@@ -249,7 +297,7 @@ getField metadata codegenStateRef modNameStr { moduleName: mbMod, ctorName, inde
           Just ctorInfo ->
             let
               env = Map.fromFoldable (Array.zip ctorInfo.vars typeArgs)
-              genericTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors ctorInfo.vars modNameStr (fromMaybe (TypeVar "") (Array.index fields idx))
+              genericTy = structFieldGoTypeOf metadata ctorInfo.vars modNameStr (fromMaybe (TypeVar "") (Array.index fields idx))
             in
               instantiateGenericGoType env genericTy
           Nothing -> expectedType
@@ -312,7 +360,7 @@ isTag metadata codegenStateRef modNameStr mbMod tag resE =
     baseStructName = getStructName modNameStr mbMod tag
     hashStr = hashString baseStructName
     nativeTagTest = case resE.exprType of
-      TypeStructValue adtName _ -> map (\adt -> adt.isConstructor baseStructName) (Map.lookup adtName unboxableADTs)
+      TypeStructValue adtName _ -> map (\adt -> adt.isConstructor baseStructName) (lookupUnboxedAdt metadata.flatSumAdts adtName)
       _ -> Nothing
 
     isNativePointer = case resE.exprType of
@@ -323,56 +371,64 @@ isTag metadata codegenStateRef modNameStr mbMod tag resE =
               Nothing -> false
           )
       _ -> false
+    isPureTagPath = case _ of
+      GoVar _ -> true
+      GoRecordFieldAccess inner _ -> isPureTagPath inner
+      GoSelector inner _ -> isPureTagPath inner
+      _ -> false
   in
-    case resE.expr of
-      GoVar _ ->
+    case nativeTagTest of
+      Just test | isPureTagPath resE.expr ->
+        { stmts: resE.stmts, expr: test resE.expr, exprType: TypeBool, nextId: resE.nextId }
+      _ | isNativePointer && isPureTagPath resE.expr ->
         let
-          exprStr = case nativeTagTest of
-            Just test -> printGoExpr (test resE.expr)
-            Nothing ->
-              if isNativePointer then
-                case Map.lookup baseStructName metadata.pointerAdtLeaves of
-                  Just _ -> "(" <> printGoExpr resE.expr <> " == nil)"
-                  Nothing -> "(" <> printGoExpr resE.expr <> " != nil)"
-              else case Map.lookup baseStructName metadata.pointerAdtLeaves of
-                Just nodeInfo -> "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashString nodeInfo.nodeBaseStruct <> " && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".UnsafePtr == nil)"
-                Nothing ->
-                  if Set.member baseStructName metadata.pointerAdtNodes then
-                    "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashStr <> " && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".UnsafePtr != nil)"
-                  else if Set.member baseStructName metadata.enumCtors then
-                    "(" <> printGoExpr (unboxGoExpr codegenStateRef modNameStr resE.expr resE.exprType TypeUint32) <> " == " <> hashStr <> ")"
-                  else
-                    "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashStr <> ")"
+          exprStr = case Map.lookup baseStructName metadata.pointerAdtLeaves of
+            Just _ -> "(" <> printGoExpr resE.expr <> " == nil)"
+            Nothing -> "(" <> printGoExpr resE.expr <> " != nil)"
         in
           { stmts: resE.stmts, expr: rawGo exprStr, exprType: TypeBool, nextId: resE.nextId }
-      _ ->
-        let
-          tmpVar = "__t_tag_" <> show resE.nextId
-          declTmp =
-            if isNativePointer || resE.exprType /= TypeValue then
-              StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr resE.exprType <> " = " <> printGoExpr resE.expr))
-            else
-              StmtLeaf (rawGo ("var " <> tmpVar <> " gopurs_runtime.Value = " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType)))
+      _ -> case resE.expr of
+        GoVar _ ->
+          let
+            exprStr = case Map.lookup baseStructName metadata.pointerAdtLeaves of
+              Just nodeInfo -> "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashString nodeInfo.nodeBaseStruct <> " && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".UnsafePtr == nil)"
+              Nothing ->
+                if Set.member baseStructName metadata.pointerAdtNodes then
+                  "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashStr <> " && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".UnsafePtr != nil)"
+                else if Set.member baseStructName metadata.enumCtors then
+                  "(" <> printGoExpr (unboxGoExpr codegenStateRef modNameStr resE.expr resE.exprType TypeUint32) <> " == " <> hashStr <> ")"
+                else
+                  "(" <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".Type == 9 && " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType) <> ".IntVal == " <> hashStr <> ")"
+          in
+            { stmts: resE.stmts, expr: rawGo exprStr, exprType: TypeBool, nextId: resE.nextId }
+        _ ->
+          let
+            tmpVar = "__t_tag_" <> show resE.nextId
+            declTmp =
+              if isNativePointer || resE.exprType /= TypeValue then
+                StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr resE.exprType <> " = " <> printGoExpr resE.expr))
+              else
+                StmtLeaf (rawGo ("var " <> tmpVar <> " gopurs_runtime.Value = " <> printGoExpr (boxGoExpr codegenStateRef modNameStr resE.expr resE.exprType)))
 
-          exprStr = case nativeTagTest of
-            Just test -> printGoExpr (test (GoVar tmpVar))
-            Nothing ->
-              if isNativePointer then
-                case Map.lookup baseStructName metadata.pointerAdtLeaves of
-                  Just _ -> "(" <> tmpVar <> " == nil)"
-                  Nothing -> "(" <> tmpVar <> " != nil)"
-              else if resE.exprType /= TypeValue then
-                "(uint32(" <> tmpVar <> ") == " <> hashStr <> ")"
-              else case Map.lookup baseStructName metadata.pointerAdtLeaves of
-                Just nodeInfo -> "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashString nodeInfo.nodeBaseStruct <> " && " <> tmpVar <> ".UnsafePtr == nil)"
-                Nothing ->
-                  if Set.member baseStructName metadata.pointerAdtNodes then
-                    "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashStr <> " && " <> tmpVar <> ".UnsafePtr != nil)"
-                  else if Set.member baseStructName metadata.enumCtors then
-                    "(" <> printGoExpr (unboxGoExpr codegenStateRef modNameStr (GoVar tmpVar) TypeValue TypeUint32) <> " == " <> hashStr <> ")"
-                  else
-                    "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashStr <> ")"
-        in
-          -- A single-constructor native value has a constant test,
-          -- but its operand must still be evaluated exactly once.
-          { stmts: resE.stmts <> declTmp <> StmtLeaf (rawGo ("_ = " <> tmpVar)), expr: rawGo exprStr, exprType: TypeBool, nextId: resE.nextId + 1 }
+            exprStr = case nativeTagTest of
+              Just test -> printGoExpr (test (GoVar tmpVar))
+              Nothing ->
+                if isNativePointer then
+                  case Map.lookup baseStructName metadata.pointerAdtLeaves of
+                    Just _ -> "(" <> tmpVar <> " == nil)"
+                    Nothing -> "(" <> tmpVar <> " != nil)"
+                else if resE.exprType /= TypeValue then
+                  "(uint32(" <> tmpVar <> ") == " <> hashStr <> ")"
+                else case Map.lookup baseStructName metadata.pointerAdtLeaves of
+                  Just nodeInfo -> "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashString nodeInfo.nodeBaseStruct <> " && " <> tmpVar <> ".UnsafePtr == nil)"
+                  Nothing ->
+                    if Set.member baseStructName metadata.pointerAdtNodes then
+                      "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashStr <> " && " <> tmpVar <> ".UnsafePtr != nil)"
+                    else if Set.member baseStructName metadata.enumCtors then
+                      "(" <> printGoExpr (unboxGoExpr codegenStateRef modNameStr (GoVar tmpVar) TypeValue TypeUint32) <> " == " <> hashStr <> ")"
+                    else
+                      "(" <> tmpVar <> ".Type == 9 && " <> tmpVar <> ".IntVal == " <> hashStr <> ")"
+          in
+            -- A single-constructor native value has a constant test,
+            -- but its operand must still be evaluated exactly once.
+            { stmts: resE.stmts <> declTmp <> StmtLeaf (rawGo ("_ = " <> tmpVar)), expr: rawGo exprStr, exprType: TypeBool, nextId: resE.nextId + 1 }

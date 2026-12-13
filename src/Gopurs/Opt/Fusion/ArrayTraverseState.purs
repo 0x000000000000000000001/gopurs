@@ -22,11 +22,11 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (appliedAdt, exprTypeToGoType)
+import Gopurs.Ast.GoTypes (appliedAdt, goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Prop(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(Abs, Accessor, CtorSaturated, EffectBind, EffectDefer, EffectPure, Let, Lit, Local, PrimEffect, UncurriedAbs, UncurriedEffectApp), Level)
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendSyntax(Abs, Accessor, CtorSaturated, EffectBind, EffectDefer, EffectPure, Let, Lit, Local, PrimEffect, UncurriedAbs, UncurriedEffectApp), Level)
 
 type StateTraversal =
   { indexed :: Boolean
@@ -70,11 +70,16 @@ recognize modNameStr localStateDicts fn args = do
 
 recognizeForm :: String -> Map.Map String ExprType -> TcoExpr -> Array TcoExpr -> Maybe StateTraversal
 recognizeForm modNameStr localStateDicts fn args = case unwrapTcoExpr fn of
-  Accessor dictionary (GetProp "traverse") -> do
+  Accessor dictionary acc | isTraverseField acc -> do
     guard (isNamed "Data.Traversable" "traversableArray" dictionary)
     applicative <- Array.index args 0
     stateExprTy <- matchStateIdentityApplicative modNameStr localStateDicts applicative
     pure { indexed: false, callbackOffset: 1, stateExprTy, args }
+  Accessor dictionary acc | isTraverseWithIndexField acc -> do
+    guard (isNamed "Data.TraversableWithIndex" "traversableWithIndexArray" dictionary)
+    applicative <- Array.index args 0
+    stateExprTy <- matchStateIdentityApplicative modNameStr localStateDicts applicative
+    pure { indexed: true, callbackOffset: 1, stateExprTy, args }
   _ -> do
     { mbMod, name } <- qualifiedTarget fn
     let indexed = mbMod == Just (ModuleName "Data.TraversableWithIndex")
@@ -86,6 +91,17 @@ recognizeForm modNameStr localStateDicts fn args = case unwrapTcoExpr fn of
       else isNamed "Data.Traversable" "traversableArray" dictionary)
     stateExprTy <- matchStateIdentityApplicative modNameStr localStateDicts applicative
     pure { indexed, callbackOffset: 2, stateExprTy, args }
+  where
+  isTraverseField = case _ of
+    GetProp "traverse" -> true
+    GetCtorField _ _ _ (Ident c) field idx ->
+      field == "traverse" || ((c == "Traversable" || c == "Traversable$Dict") && idx == 3)
+    _ -> false
+  isTraverseWithIndexField = case _ of
+    GetProp "traverseWithIndex" -> true
+    GetCtorField _ _ _ (Ident c) field idx ->
+      field == "traverseWithIndex" || ((c == "TraversableWithIndex" || c == "TraversableWithIndex$Dict") && idx == 3)
+    _ -> false
 
 isNamed :: String -> String -> TcoExpr -> Boolean
 isNamed mod name expr = case qualifiedTarget expr of
@@ -197,6 +213,7 @@ extractStateType = case _ of
   _ -> Nothing
   where
   extractStateFromM = case _ of
+    TypeLam _ inner -> extractStateFromM inner
     TypeApp f _ -> extractStateFromM f
     ADT "Control.Monad.State.Trans.StateT" _ [ stTy, ADT "Data.Identity.Identity" _ _ ] -> Just stTy
     Func [ stTy ] (ADT "Data.Tuple.Tuple" _ [ _, _ ]) -> Just stTy
@@ -326,7 +343,7 @@ emitLoop
   -> ExprResult
 emitLoop translate context@{ metadata, codegenStateRef, modNameStr } nextId { indexed, stateExprTy } cbArg arrArg mbInitStateArg =
   let
-    toGo = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGo = goTypeOf metadata modNameStr
     rArr = translate (childContext context Nothing) nextId arrArg
     inputIsInt = getExprType arrArg == Array Int
     source = case rArr.exprType of

@@ -16,7 +16,7 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, structTypeName)
 import Gopurs.Ast.GoSymbol (GoSymbol)
-import Gopurs.Ast.GoTypes (structFieldGoType)
+import Gopurs.Ast.GoTypes (structFieldGoTypeOf)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import Gopurs.Opt.Linear.OwnedListLoops.Common (IterVar, NilInitInfo, exprMentions, stmtsMentionIdent)
@@ -237,7 +237,7 @@ resolveField0GoType metadata sym ctorTys = do
     [ single ] -> Just single
     _ -> Nothing
   let
-    rawTy = structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars ownerMod f0
+    rawTy = structFieldGoTypeOf metadata info.vars ownerMod f0
     substMap = Map.fromFoldable (Array.zip info.vars ctorTys)
     resolved = case rawTy of
       TypeGenericParam p -> Map.lookup p substMap

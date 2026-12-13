@@ -11,18 +11,18 @@ import Data.Tuple (Tuple(..))
 import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.Ast.GoAst (GoDecl(..), GoType(..), constructorNames, rawGo, sanitizeName)
 import Gopurs.Ast.GoSymbol (generated)
-import Gopurs.Ast.GoTypes (structFieldGoType)
+import Gopurs.Ast.GoTypes (structFieldGoTypeOf)
 import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 
 -- Constructor structs and class getter registration share their source order.
 constructors :: CodegenMetadata -> String -> BackendModule -> Array GoDecl
-constructors { sharedRecords, pointerAdtPaths, enumAdts, elidedCtors, classDeclsFields } modNameStr mod =
+constructors metadata@{ classDeclsFields } modNameStr mod =
   Array.concatMap
     (\decl -> Array.concatMap
       (\ctor ->
         let
-          goFieldTypes = map (structFieldGoType sharedRecords pointerAdtPaths enumAdts elidedCtors decl.vars modNameStr) ctor.fields
+          goFieldTypes = map (structFieldGoTypeOf metadata decl.vars modNameStr) ctor.fields
           structName = (constructorNames modNameStr ctor.name).structName
           structDecl = GoStructDecl
             { name: (constructorNames modNameStr ctor.name).symbol

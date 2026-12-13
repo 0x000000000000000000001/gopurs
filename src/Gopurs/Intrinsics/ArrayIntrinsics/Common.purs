@@ -29,7 +29,7 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), StructPointer, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, canBoxTypedRecord, registerRecordUnboxer)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
@@ -127,7 +127,7 @@ canUnboxCurriedFold context args = case args of
           _ -> false
       scalarArr = scalarArrayElement context arr /= Nothing
       nativeRecordArr = case getExprType arr of
-        Array element -> case exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr element of
+        Array element -> case goTypeOf context.metadata context.modNameStr element of
           TypeRecord _ -> true
           TypeStructPointer _ -> true
           _ -> false
@@ -140,7 +140,7 @@ unwrapTcoExprExpr expr@(TcoExpr _ syntax) = case syntax of
   _ -> expr
 scalarGoTypeOf :: ExprContext -> ExprType -> Maybe GoType
 scalarGoTypeOf { metadata, modNameStr } element =
-  let scalar = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr element
+  let scalar = goTypeOf metadata modNameStr element
   in case scalar of
     TypeInt64 -> Just scalar
     TypeFloat64 -> Just scalar
@@ -159,7 +159,7 @@ recordUnboxerFor { codegenStateRef, modNameStr } fields =
   else Nothing
 typedRecordGoTypeOf :: ExprContext -> ExprType -> Maybe GoType
 typedRecordGoTypeOf { metadata, modNameStr } element =
-  case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr element of
+  case goTypeOf metadata modNameStr element of
     ty@(TypeRecord fields) | canBoxTypedRecord fields -> Just ty
     _ -> Nothing
 typedRecordArrayElement :: ExprContext -> TcoExpr -> Maybe GoType

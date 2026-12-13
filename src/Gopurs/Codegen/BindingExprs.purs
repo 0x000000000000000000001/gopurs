@@ -27,11 +27,12 @@ import Gopurs.Ast.GoAst (rawGo, GoDecl(..), GoExpr(..), GoType(..), goTypeToStr)
 import Gopurs.Ast.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoFunctions (Parameters)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Ast.GoTypes (exprTypeToGoType, isCompositeGoType, structFieldGoType)
+import Gopurs.Ast.GoTypes (goTypeOf, isCompositeGoType, structFieldGoTypeOf)
 import Gopurs.Codegen.LocalWorkers as LocalWorkers
 import Gopurs.Opt.Effects.ImmediateFfiEffects as ImmediateFfiEffects
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Opt.Effects.ImmediateEffectCombinators as ImmediateEffectCombinators
+import Gopurs.Opt.Fusion.ArrayTraverseConst as ArrayTraverseConst
 import Gopurs.Opt.Fusion.ArrayTraverseFold as ArrayTraverseFold
 import Gopurs.Opt.Fusion.StringSplitFold as StringSplitFold
 import Gopurs.Intrinsics.StringOps as StringOps
@@ -48,6 +49,12 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..), Pair(.
 
 nonRecursive :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 nonRecursive translate context nextId mbIdent lvl binding body =
+  case ArrayTraverseConst.emitLet translate context nextId mbIdent lvl binding body of
+    Just result -> result
+    Nothing -> nonRecursiveAfterConst translate context nextId mbIdent lvl binding body
+
+nonRecursiveAfterConst :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
+nonRecursiveAfterConst translate context nextId mbIdent lvl binding body =
   case ArrayTraverseFold.emit translate context nextId mbIdent lvl binding body of
     Just result -> result
     Nothing -> case StringSplitFold.emit translate context nextId mbIdent lvl binding body of
@@ -232,7 +239,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
   let
     originalName = localId mbIdent lvl
     name = originalName <> "_" <> show nextId
-    expectedGoTypeFromAst = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr (getExprType binding)
+    expectedGoTypeFromAst = goTypeOf metadata modNameStr (getExprType binding)
 
     mbFunc = extractUncurriedAbs binding
   in
@@ -240,7 +247,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
       Just abs | Array.length abs.args > 0 ->
         let
           params0 = LocalWorkers.parameters context abs.args binding
-          toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+          toGoType = goTypeOf metadata modNameStr
           annotatedRetExpected = case extractExprFuncType (getExprType binding) of
             Just sig ->
               let retExprTy = functionResultAfter (Array.length abs.args) sig
@@ -296,6 +303,9 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
                     in
                       { stmts: foldMap StmtLeaf (worker.declarations <> worker.assignments) <> resBodyOuter.stmts, expr: resBodyOuter.expr, exprType: resBodyOuter.exprType, nextId: resBodyOuter.nextId }
 
+      _ | not (DirectEffects.usesLocal mbIdent lvl body) && isDeadPurePartialApp context binding ->
+        translate (context { depth = (depth + 1), tcoIdent = Nothing }) nextId body
+
       _ ->
         let
           -- An identity continuation consumes this binding as the enclosing
@@ -314,7 +324,7 @@ nonRecursiveBinding translate context@{ metadata, codegenStateRef, depth, modNam
             TypeStructPointer { fullName } ->
               case Map.lookup fullName metadata.classDeclsFields of
                 Just info -> Array.all
-                  (\field -> structFieldGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors info.vars modNameStr field."type" == TypeValue)
+                  (\field -> structFieldGoTypeOf metadata info.vars modNameStr field."type" == TypeValue)
                   info.fields
                 Nothing -> false
             _ -> false
@@ -706,3 +716,33 @@ replaceSaturatedApp targetIdent targetLvl expectedArity mkReplacement = go
         if Array.any (\(Tuple i _) -> same (Just i) l) (NEA.toArray binds) then expr
         else TcoExpr analysis (LetRec l (map (\(Tuple i v) -> Tuple i (go v)) binds) (go inner))
       _ -> TcoExpr analysis (map go syntax)
+
+-- An unused binding whose RHS is an under-saturated application of a known
+-- local multi-argument function to trivial pure arguments only builds a
+-- partial closure and cannot diverge or perform effects.
+isDeadPurePartialApp :: ExprContext -> TcoExpr -> Boolean
+isDeadPurePartialApp { modNameStr, moduleFunctions } expr =
+  let
+    Tuple fn spine = collectGoSpine expr
+    args = getGoSpineArgs spine
+  in
+    not (Array.null args)
+      && Array.all isTrivialArg args
+      && case qualifiedTarget fn of
+          Just { mbMod, name } ->
+            let
+              isLocal = case mbMod of
+                Nothing -> true
+                Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m == modNameStr
+            in
+              if isLocal then case Map.lookup name moduleFunctions of
+                Just info -> Array.length args < Array.length info.fArgs
+                Nothing -> false
+              else false
+          Nothing -> false
+  where
+  isTrivialArg e = case unwrapTcoExpr e of
+    Local _ _ -> true
+    Var _ -> true
+    Lit _ -> true
+    _ -> false

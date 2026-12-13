@@ -54,7 +54,7 @@ import Gopurs.Ast.GoSymbol (GoReference(..))
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoConversions.NativeAdts (zeroGoExpr)
 import Gopurs.Ast.GoFunctions (hasNativeRecordArgument, nativeCallbackCall)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -66,22 +66,25 @@ application translate context nextId expression =
     Tuple fn spine = collectGoSpine expression
     args = getGoSpineArgs spine
   in
-    -- Curried calls give a tail jump priority over intrinsic recognition.
-    case tailTarget context fn of
-      Just target -> tailCall translate context nextId expression args target
-      Nothing -> case eraseCoerce fn args of
-        Just result -> result
-        Nothing -> case ObjectTraverse.emit translate context nextId (qualifiedTarget fn) args of
+    if Array.null args then
+      translate context nextId fn
+    else
+      -- Curried calls give a tail jump priority over intrinsic recognition.
+      case tailTarget context fn of
+        Just target -> tailCall translate context nextId expression args target
+        Nothing -> case eraseCoerce fn args of
           Just result -> result
-          Nothing -> case TailRecEffect.emit translate context nextId fn args of
+          Nothing -> case ObjectTraverse.emit translate context nextId (qualifiedTarget fn) args of
             Just result -> result
-            Nothing -> case TailRecPure.emit translate context nextId fn args of
+            Nothing -> case TailRecEffect.emit translate context nextId fn args of
               Just result -> result
-              Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
+              Nothing -> case TailRecPure.emit translate context nextId fn args of
                 Just result -> result
-                Nothing -> case emitDirectSTRun fn args of
+                Nothing -> case PrivateSTRegions.emit translate context nextId fn args of
                   Just result -> result
-                  Nothing -> regularApplication fn args
+                  Nothing -> case emitDirectSTRun fn args of
+                    Just result -> result
+                    Nothing -> regularApplication fn args
   where
   emitDirectSTRun fn args = case qualifiedTarget fn, args of
     Just { mbMod: Just modName, name: "run" }, [ action ] | unwrap modName == "Control.Monad.ST.Internal" ->
@@ -639,7 +642,7 @@ curriedCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -
 curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId fn args =
   let
     resFn = translate (childContext context Nothing) nextId fn
-    argumentTypes = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr <<< getExprType) args
+    argumentTypes = map (goTypeOf metadata modNameStr <<< getExprType) args
   in
     case resFn.exprType of
       TypeFunc fArgs fRet | Array.length args >= Array.length fArgs ->
@@ -867,7 +870,7 @@ tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedEx
       if context.options.inEffectBlock then
         fromMaybe TypeValue context.mbExpectedGoType
       else
-        exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+        goTypeOf metadata modNameStr
           (case getExprType expression of
             Any -> fromMaybe Any mbExpectedExprType
             ty -> ty)

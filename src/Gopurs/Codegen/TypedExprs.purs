@@ -15,8 +15,8 @@ import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (bindFieldFunctionParameters, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), StructPointer)
-import Gopurs.Ast.GoConversions (coerceGoExpr, getUnboxedADT)
-import Gopurs.Ast.GoTypes (exprTypeToGenericGoType, exprTypeToGoType, instantiateGenericGoType, isCompositeGoType)
+import Gopurs.Ast.GoConversions (coerceGoExpr, getUnboxedADTWith)
+import Gopurs.Ast.GoTypes (goTypeOf, instantiateGenericGoType, isCompositeGoType, structFieldGoTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Prop(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
@@ -25,7 +25,7 @@ import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, Br
 annotated :: TranslateExpr -> ExprContext -> Int -> ExprType -> TcoExpr -> ExprResult
 annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId rawType expression =
   let
-    annotatedGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr type_
+    annotatedGoType = goTypeOf metadata modNameStr type_
     expectedGoType = fromMaybe annotatedGoType mbExpectedGoType
   in
     case unwrapTcoExpr expression, annotatedGoType of
@@ -50,7 +50,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
             _, _, _ -> false
           -- An annotation describes the value, not its allocation. A native
           -- sum stays native unless a more precise pointer layout is required.
-          preserveNativeSum = expectedGoType == TypeValue && case result.exprType, getUnboxedADT type_ of
+          preserveNativeSum = expectedGoType == TypeValue && case result.exprType, getUnboxedADTWith metadata.flatSumAdts type_ of
             TypeStructValue actual _, Just (Tuple expected _) -> actual == expected
             _, _ -> false
           -- An erased/uninstantiated TAST annotation (`TypeVar`, `Any`, `TypeApp`)
@@ -171,7 +171,7 @@ classDictionary :: TranslateExpr -> ExprContext -> Int -> ExprType -> StructPoin
 classDictionary translate context@{ metadata, codegenStateRef, modNameStr, bound } nextId type_ pointer props = do
   classInfo <- Map.lookup pointer.fullName metadata.classDeclsFields
   let
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGoType = goTypeOf metadata modNameStr
     typeArgs =
       if Set.member "*" metadata.sharedRecords then pointer.typeArgs
       else case type_ of
@@ -189,7 +189,7 @@ classDictionary translate context@{ metadata, codegenStateRef, modNameStr, bound
     fields = Array.mapMaybe (\field -> map (\value -> { field, value }) (Map.lookup field.name properties)) classInfo.fields
     translateField acc { field, value } =
       let
-        genericType = exprTypeToGenericGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors classInfo.vars modNameStr field."type"
+        genericType = structFieldGoTypeOf metadata classInfo.vars modNameStr field."type"
         expectedType = instantiateGenericGoType instantiations genericType
         memoThunk = expectedType == TypeValue && isNonTrivialSuperclassThunk field.name value
         fieldContext = (childContext context Nothing)

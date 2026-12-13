@@ -24,7 +24,7 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, StmtTree(..), childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, canBoxTypedRecord, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -393,7 +393,7 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
       Nothing -> case getExprType seedArg of
         Any -> Nothing
         ty -> Just ty
-    expectedAccGoType = map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr) seedExprTy
+    expectedAccGoType = map (goTypeOf metadata modNameStr) seedExprTy
     isSafePointerAdt ty = case ty of
       TypeStructPointer ptr ->
         isWholePointerAdt metadata.pointerAdtPaths ptr

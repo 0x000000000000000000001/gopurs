@@ -14,7 +14,7 @@ import Gopurs.Codegen.ExprAnalysis (extractFuncType, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -81,7 +81,7 @@ recognizePlan { metadata, modNameStr } mode callback seed = case unwrapTcoExpr c
     plan <- analyze mode body
     let
       stateExprType = fromMaybe (getExprType seed) (extractFuncType callback >>= (\fnType -> Array.head fnType.fArgs))
-      stateType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr stateExprType
+      stateType = goTypeOf metadata modNameStr stateExprType
     pure { mode, parameter: localId ident level, stateType, body: plan }
   _ -> Nothing
 

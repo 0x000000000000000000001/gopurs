@@ -32,7 +32,7 @@ import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Any, Array, Boolean, Int), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -76,7 +76,7 @@ emitPartition translate context@{ codegenStateRef, metadata, modNameStr } nextId
     noVar = "part_no_" <> suffix
     hintedElemTy = case getExprType xsArg of
       Array inner ->
-        let gt = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inner
+        let gt = goTypeOf metadata modNameStr inner
         in case gt of
           TypeInt64 -> Just TypeInt64
           TypeFloat64 -> Just TypeFloat64
@@ -328,17 +328,17 @@ emitMapMaybe translate context@{ metadata, modNameStr } nextId expression fn arg
     outElemExprTy = case getExprType expression of
       Array t -> t
       _ -> Any
-    outElemGoTy = case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr outElemExprTy of
+    outElemGoTy = case goTypeOf metadata modNameStr outElemExprTy of
       TypeValue -> case context.mbExpectedGoType of
         Just (TypeNativeArray t) -> t
         _ -> case firstJustType bodyPlan of
-          Just t -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr t
+          Just t -> goTypeOf metadata modNameStr t
           Nothing -> TypeValue
       t -> t
     inElemExprTy = case getExprType arrArg of
       Array t -> t
       _ -> Any
-    inElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr inElemExprTy
+    inElemGoTy = goTypeOf metadata modNameStr inElemExprTy
     resArr = translate (childContext context Nothing) nextId arrArg
     suffix = show resArr.nextId
     inName = "mapMaybe_in_" <> suffix
@@ -400,8 +400,8 @@ emitUnzipZip translate context@{ metadata, codegenStateRef, modNameStr } nextId 
     rightElemExprTy = case rightFromExpr, getExprType ysExpr of
       Any, Array r -> r
       r, _ -> r
-    leftElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr leftElemExprTy
-    rightElemGoTy = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr rightElemExprTy
+    leftElemGoTy = goTypeOf metadata modNameStr leftElemExprTy
+    rightElemGoTy = goTypeOf metadata modNameStr rightElemExprTy
     resX = translate (childContext context Nothing) nextId xsExpr
     resY = translate (childContext context Nothing) resX.nextId ysExpr
     suffix = show resY.nextId
@@ -620,11 +620,11 @@ emitUnfoldr translate context@{ metadata, modNameStr } nextId expression fn args
     elemExprTy = case getExprType expression of
       Array t -> t
       _ -> Any
-    elemGoTy = case exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr elemExprTy of
+    elemGoTy = case goTypeOf metadata modNameStr elemExprTy of
       TypeValue -> case context.mbExpectedGoType of
         Just (TypeNativeArray t) -> t
         _ -> case firstYieldType plan of
-          Just t -> exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr t
+          Just t -> goTypeOf metadata modNameStr t
           Nothing -> TypeValue
       t -> t
     resInit = translate (childContext context Nothing) nextId initArg

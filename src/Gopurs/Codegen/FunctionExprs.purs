@@ -25,7 +25,7 @@ import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
 import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..))
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoFunctions (Parameters, curriedFunction, hasNativeRecordArgument)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -106,7 +106,7 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
     -- box, and escaping uses receive ordinary immutable values as usual.
     nativeTypes = case mbFuncTy of
       Just signature | consumed <= Array.length signature.fArgs ->
-        map (exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr)
+        map (goTypeOf metadata modNameStr)
           (Array.take consumed signature.fArgs)
       _ -> []
   in

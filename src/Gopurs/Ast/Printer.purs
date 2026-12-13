@@ -492,11 +492,73 @@ writeRecordUpdateStaticWith aliases out orig size updates fallbackUpdates =
 writeRecordUpdateNativeWith :: AliasMap -> Out -> GoType -> GoExpr -> Array (Tuple String GoExpr) -> Out
 writeRecordUpdateNativeWith aliases out goType orig updates =
   let
+    flatUpdates = flattenNativeRecordUpdates orig updates
     out1 = emit (writeGoType aliases (emit out "func() ") goType) " {\nclone := "
     out2 = writeGoExprWith aliases out1 orig
-    out3 = writeJoined "\n" (\o (Tuple prop val) -> writeGoExprWith aliases (emitMany o [ "clone.", recordFieldName prop, " = " ]) val) (emit out2 "\n") updates
+    out3 = writeJoined "\n" (\o (Tuple path val) -> writeGoExprWith aliases (emitMany o [ "clone.", path, " = " ]) val) (emit out2 "\n") flatUpdates
   in
     emit out3 "\nreturn clone\n}()"
+
+flattenNativeRecordUpdates :: GoExpr -> Array (Tuple String GoExpr) -> Array (Tuple String GoExpr)
+flattenNativeRecordUpdates orig updates =
+  if not (isPureRecordPath orig) then
+    map (\(Tuple prop val) -> Tuple (recordFieldName prop) val) updates
+  else
+    (foldl step { seen: Set.empty, out: [] } updates).out
+  where
+  isPureRecordPath = case _ of
+    GoVar _ -> true
+    GoRecordFieldAccess inner _ -> isPureRecordPath inner
+    GoSelector inner _ -> isPureRecordPath inner
+    GoStructAccess inner _ -> isPureRecordPath inner
+    _ -> false
+
+  step acc (Tuple prop val) =
+    let
+      canFlatten = not (Set.member prop acc.seen)
+      seen' = Set.insert prop acc.seen
+    in
+      if canFlatten then
+        { seen: seen', out: acc.out <> expand (GoRecordFieldAccess orig prop) (recordFieldName prop) val }
+      else
+        { seen: seen', out: Array.snoc acc.out (Tuple (recordFieldName prop) val) }
+
+  hasMatchingSlotUpdate expectedOrig args =
+    Array.any identity
+      (Array.mapWithIndex
+        (\k arg ->
+          let slotOrig = GoSelector expectedOrig ("V" <> show k)
+          in case arg of
+            GoRecordUpdateNative _ innerOrig _ -> innerOrig == slotOrig
+            GoStructValue _ _ innerArgs -> hasMatchingSlotUpdate slotOrig innerArgs
+            _ -> arg == slotOrig)
+        args)
+
+  expand expectedOrig prefix = case _ of
+    GoRecordUpdateNative _ innerOrig innerUpdates | innerOrig == expectedOrig ->
+      (foldl
+        (\a (Tuple p v) ->
+          let
+            pField = prefix <> "." <> recordFieldName p
+          in
+            if not (Set.member p a.seen) then
+              { seen: Set.insert p a.seen, out: a.out <> expand (GoRecordFieldAccess expectedOrig p) pField v }
+            else
+              { seen: a.seen, out: Array.snoc a.out (Tuple pField v) })
+        { seen: Set.empty, out: [] }
+        innerUpdates).out
+    GoStructValue _ _ args | hasMatchingSlotUpdate expectedOrig args ->
+      Array.concat $ Array.mapWithIndex
+        (\k arg ->
+          let
+            slotName = "V" <> show k
+            slotOrig = GoSelector expectedOrig slotName
+            slotPath = prefix <> "." <> slotName
+          in
+            if arg == slotOrig then []
+            else expand slotOrig slotPath arg)
+        args
+    other -> [ Tuple prefix other ]
 
 writeRecordAccessStaticWith :: AliasMap -> Out -> GoExpr -> Int -> Int -> Out
 writeRecordAccessStaticWith aliases out obj size idx =

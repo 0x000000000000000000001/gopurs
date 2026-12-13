@@ -13,7 +13,7 @@ import Gopurs.Codegen.ExprAnalysis (bindFieldFunctionParameters, extractExprFunc
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Literal(..), ModuleName)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(CtorDef, CtorSaturated, Lit))
@@ -37,26 +37,32 @@ saturated translateExpr context@{ metadata, codegenStateRef, modNameStr, bound, 
     ctorType = saturatedResultType (getExprType node) mbExpectedExprType
     prepared = AdtExprs.prepareSaturatedAs metadata modNameStr moduleName name ctorType mbExpectedGoType
     child = childContext context Nothing
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGoType = goTypeOf metadata modNameStr
     fields = Array.foldl
       (\acc (Tuple _ value) ->
         let
-          expected = AdtExprs.saturatedFieldType prepared acc.fieldIdx
+          expected = AdtExprs.saturatedFieldType acc.prepared acc.fieldIdx
           fieldBound = bindFieldFunctionParameters toGoType bound expected.exprType value
-          valueResult = translateExpr (child { bound = fieldBound, mbExpectedGoType = Just expected.goType }) acc.nextId value
-          coerced = coerceGoExpr codegenStateRef modNameStr valueResult.expr valueResult.exprType expected.goType
-          constant = isReusableConstant expected.goType valueResult.exprType value
+          canRefine = mbExpectedGoType == Nothing && AdtExprs.isRefinableUnboxedField acc.prepared acc.fieldIdx
+          fieldExpectedGo = if canRefine then Nothing else Just expected.goType
+          valueResult = translateExpr (child { bound = fieldBound, mbExpectedGoType = fieldExpectedGo }) acc.nextId value
+          Tuple nextPrepared targetGoType = case if canRefine then AdtExprs.refineSaturatedField acc.prepared acc.fieldIdx valueResult.exprType else Nothing of
+            Just refined -> Tuple refined.prepared refined.goType
+            Nothing -> Tuple acc.prepared expected.goType
+          coerced = coerceGoExpr codegenStateRef modNameStr valueResult.expr valueResult.exprType targetGoType
+          constant = isReusableConstant targetGoType valueResult.exprType value
         in
           { stmts: acc.stmts <> valueResult.stmts
           , exprs: Array.snoc acc.exprs coerced
-          , exprTypes: Array.snoc acc.exprTypes expected.goType
+          , exprTypes: Array.snoc acc.exprTypes targetGoType
           , nextId: valueResult.nextId
           , fieldIdx: acc.fieldIdx + 1
           , constants: Array.snoc acc.constants constant
+          , prepared: nextPrepared
           })
-      { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId, fieldIdx: 0, constants: [] }
+      { stmts: StmtEmpty, exprs: [], exprTypes: [], nextId, fieldIdx: 0, constants: [], prepared }
       props
-    result = AdtExprs.saturated codegenStateRef prepared { exprs: fields.exprs, exprTypes: fields.exprTypes }
+    result = AdtExprs.saturated codegenStateRef fields.prepared { exprs: fields.exprs, exprTypes: fields.exprTypes }
   in
     reuseConstructor bound fields.constants
       { stmts: fields.stmts, expr: result.expr, exprType: result.exprType, nextId: fields.nextId }

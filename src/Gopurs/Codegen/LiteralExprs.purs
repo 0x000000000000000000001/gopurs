@@ -14,7 +14,7 @@ import Gopurs.Codegen.ExprAnalysis (bindFieldFunctionParameters)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGenericGoType, exprTypeToGoType)
+import Gopurs.Ast.GoTypes (genericGoTypeOf, goTypeOf)
 import Gopurs.Ast.Printer (printGoExpr)
 import Gopurs.Codegen.RecordExprs as RecordExprs
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
@@ -73,7 +73,7 @@ nativeElementType { metadata, modNameStr, mbExpectedExprType } elementTypes =
     first = Array.head elementTypes
     uniform = Array.all (\ty -> Just ty == first) elementTypes
     expected = case mbExpectedExprType of
-      Just ty -> case exprTypeToGenericGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors [] modNameStr ty of
+      Just ty -> case genericGoTypeOf metadata [] modNameStr ty of
         TypeNativeArray elementType -> Just elementType
         _ -> Nothing
       Nothing -> Nothing
@@ -92,7 +92,7 @@ record :: TranslateExpr -> ExprContext -> Int -> ExprType -> Array (Prop TcoExpr
 record translateExpr context@{ metadata, codegenStateRef, modNameStr, bound, mbExpectedExprType, mbExpectedGoType } nextId baseType props =
   let
     child = childContext context Nothing
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGoType = goTypeOf metadata modNameStr
     sourceInfo = RecordExprs.prepareLiteral metadata modNameStr baseType mbExpectedExprType
     recordType = case mbExpectedGoType of
       Just TypeValue -> TypeValue

@@ -17,7 +17,7 @@ import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, 
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Opt.Effects.ImmediateEffectCombinators as Combinators
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.FreeVars (localId)
@@ -204,7 +204,7 @@ resolveTargetGoType context expression =
       String -> Just TypeString
       ADT "Data.Maybe.Maybe" _ [ elem ] ->
         let
-          toGoTy = exprTypeToGoType context.metadata.sharedRecords context.metadata.pointerAdtPaths context.metadata.enumAdts context.metadata.elidedCtors context.modNameStr
+          toGoTy = goTypeOf context.metadata context.modNameStr
           slotTy = case toGoTy elem of
             TypeInt64 -> TypeInt64
             TypeFloat64 -> TypeFloat64

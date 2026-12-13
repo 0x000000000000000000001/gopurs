@@ -38,7 +38,8 @@ emitInline translate context@{ codegenStateRef, modNameStr } nextId dictionary s
     capFold = foldl
       (\acc cap ->
         let
-          r = translate (childContext context Nothing) acc.nextId cap.arg
+          capCtx = childContext (context { bound = acc.bound, localExprTypes = acc.localExprTypes }) Nothing
+          r = translate capCtx acc.nextId cap.arg
           coerced = coerceGoExpr codegenStateRef modNameStr r.expr r.exprType cap.goType
           capName = "tailRecEffect_cap_" <> show acc.nextId
           typedExpr = case cap.goType, coerced of

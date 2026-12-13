@@ -21,7 +21,7 @@ import Gopurs.Codegen.CodegenState (CodegenMetadata)
 import Gopurs.DecoderSchemas.Types (Program(..), Schema(..), complete)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo, recordFieldName)
 import Gopurs.Ast.GoSymbol as Symbol
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Ast.Printer (printGoExpr)
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
@@ -246,7 +246,7 @@ classifySlot metadata owner returnKeys optionalKeys index read =
           Nothing -> SlotValue
           Just rawFields ->
             let
-              elemGo = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors owner (recordExprType rawFields)
+              elemGo = goTypeOf metadata owner (recordExprType rawFields)
             in case elemGo of
               TypeRecord sortedGoFields -> SlotRecordArray rawFields sortedGoFields
               _ -> SlotValue

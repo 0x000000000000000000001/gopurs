@@ -25,6 +25,7 @@ const emptyMeta = {
   pointerAdtNodes: DataMap.empty,
   enumAdts: DataSet.empty,
   enumCtors: DataSet.empty,
+  flatSumAdts: DataMap.empty,
   sharedRecords: DataSet.empty,
 };
 

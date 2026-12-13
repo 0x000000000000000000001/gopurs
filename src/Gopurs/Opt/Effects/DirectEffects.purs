@@ -41,7 +41,7 @@ import Gopurs.Codegen.ExprContext (DirectEffectInfo, ExprContext, ExprResult, Lo
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), goTypeToStr, rawGo, sanitizeName)
 import Gopurs.Ast.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoSymbol (GoReference(..))
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..)) as CoreFn
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT), Ident(..), Literal(LitRecord), ModuleName(..), Qualified(..))
@@ -91,7 +91,7 @@ directEffectReturnType metadata modNameStr retExprType = do
   inner <- effectInnerType retExprType
   guard (not (isJust (effectInnerType inner)))
   let
-    toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+    toGoType = goTypeOf metadata modNameStr
     goRet = workerResultType toGoType inner
     safeRet = case goRet of
       TypeInt64 -> TypeInt64

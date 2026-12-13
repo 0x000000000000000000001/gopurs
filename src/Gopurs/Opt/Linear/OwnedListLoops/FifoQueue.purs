@@ -168,18 +168,55 @@ type PopPairMatch =
 
 tryPopPairAt :: QueueIterVar -> Array GoExpr -> Int -> Maybe { span :: Int, pair :: PopPairMatch }
 tryPopPairAt qv stmts idx =
-  case Array.slice idx (idx + 10) stmts of
-    [ GoRaw l1, GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [], GoRaw r1
-    , GoRaw l2, GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [], GoRaw r2
-    ] | l1.text == "{" && r1.text == "}" && l2.text == "{" && r2.text == "}" ->
-        finish 10 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
+  case Array.index stmts idx of
+    Just (GoIfElse (GoRaw c1) arm1 arm2Outer)
+      | not (Array.null arm2Outer)
+      , Just f1 <- parseDirectQueueFieldNotNil qv c1.text ->
+          finishDirect 1 f1 arm1 arm2Outer
+    Just (GoIfElse (GoRaw c1) arm1 [])
+      | Just f1 <- parseDirectQueueFieldNotNil qv c1.text
+      , Just (GoIfElse (GoRaw c2) arm2Outer []) <- Array.index stmts (idx + 1)
+      , c2.text == ("(" <> qv.varName <> ".P_" <> f1 <> " == nil)") ->
+          finishDirect 2 f1 arm1 arm2Outer
     _ ->
-      case Array.index stmts idx, Array.index stmts (idx + 1) of
-        Just (GoBlock [ GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [] ]),
-        Just (GoBlock [ GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [] ]) ->
-          finish 2 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
-        _, _ -> Nothing
+      case Array.slice idx (idx + 10) stmts of
+        [ GoRaw l1, GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [], GoRaw r1
+        , GoRaw l2, GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [], GoRaw r2
+        ] | l1.text == "{" && r1.text == "}" && l2.text == "{" && r2.text == "}" ->
+            finish 10 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
+        _ ->
+          case Array.index stmts idx, Array.index stmts (idx + 1) of
+            Just (GoBlock [ GoRaw d1, GoRaw u1, GoIfElse (GoRaw c1) arm1 [] ]),
+            Just (GoBlock [ GoRaw d2, GoRaw u2, GoIfElse (GoRaw c2) arm2Outer [] ]) ->
+              finish 2 d1.text u1.text c1.text arm1 d2.text u2.text c2.text arm2Outer
+            _, _ -> Nothing
   where
+  parseDirectQueueFieldNotNil qv' text
+    | text == ("(" <> qv'.varName <> ".P_" <> qv'.fieldA <> " != nil)") = Just qv'.fieldA
+    | text == ("(" <> qv'.varName <> ".P_" <> qv'.fieldB <> " != nil)") = Just qv'.fieldB
+    | otherwise = Nothing
+
+  finishDirect span f1 arm1 arm2Outer = do
+    { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
+    if cRev /= ("(" <> revVar <> " != nil)") then Nothing
+    else
+      let backField = if f1 == qv.fieldA then qv.fieldB else qv.fieldA
+      in case revCall of
+        GoCall (GoRef (SymbolReference sym)) [ GoRecordFieldAccess (GoVar qvName) bf ]
+          | isListReverseSym sym.name && qvName == qv.varName && bf == backField ->
+              Just
+                { span
+                , pair:
+                    { frontField: f1
+                    , backField
+                    , arm1Body: flattenBlocks arm1
+                    , revVar
+                    , arm2NonEmpty: flattenBlocks arm2NonEmpty
+                    , arm2Empty: flattenBlocks arm2Empty
+                    }
+                }
+        _ -> Nothing
+
   finish span d1 u1 c1 arm1 d2 u2 c2 arm2Outer = do
     { revVar, revCall, cRev, arm2NonEmpty, arm2Empty } <- extractRevBranch (flattenBlocks arm2Outer)
     pair <- matchPopPairFields qv d1 u1 c1 (flattenBlocks arm1) d2 u2 c2 revVar revCall cRev (flattenBlocks arm2NonEmpty) (flattenBlocks arm2Empty)
@@ -194,6 +231,12 @@ tryPopPairAt qv stmts idx =
       in case rest1 of
         [ GoIfElse (GoRaw cRev) arm2NonEmpty arm2Empty ] ->
           Just { revVar, revCall, cRev: cRev.text, arm2NonEmpty, arm2Empty }
+        [ GoRaw declInner, GoIfElse (GoRaw cRev) arm2NonEmpty arm2Empty, GoMutate outerTmp (GoVar innerTmp) ]
+          | parseVarDeclName declInner.text == Just innerTmp ->
+            Just
+              { revVar, revCall, cRev: cRev.text, arm2NonEmpty
+              , arm2Empty: [ GoRaw declInner ] <> arm2Empty <> [ GoMutate outerTmp (GoVar innerTmp) ]
+              }
         [ GoRaw declInner, GoIfElse (GoRaw cRev) arm2NonEmpty arm2Empty, GoMutate outerTmp (GoVar innerTmp), GoRaw gotoStmt ]
           | parseVarDeclName declInner.text == Just innerTmp
           , String.indexOf (Pattern "goto ") gotoStmt.text == Just 0 ->

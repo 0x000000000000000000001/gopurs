@@ -23,7 +23,7 @@ import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), goTypeToStr, rawGo,
 import Gopurs.Ast.GoConversions (coerceGoExpr, workerResultType)
 import Gopurs.Ast.GoFunctions (Parameters, iterationBindings, loopParameters)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated)
-import Gopurs.Ast.GoTypes (exprTypeToGoType)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.Codegen.CodegenState (CodegenState)
 import Gopurs.Codegen.ExprAnalysis (FunctionType, extractExprFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
@@ -159,7 +159,7 @@ prepareWorkers context@{ metadata, modNameStr } lvl allocated =
       -- argument list. Only consume the worker's actual binders:
       -- a recursive lookup may return a function still to apply.
       expectedReturn = map (functionResultAfter (Array.length fn.args)) (extractExprFuncType (getExprType fn.val))
-      toGoType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr
+      toGoType = goTypeOf metadata modNameStr
       resultType = case expectedReturn of
         Just ty -> workerResultType toGoType ty
         Nothing -> TypeValue
@@ -623,7 +623,7 @@ allocateRecursive { metadata, codegenStateRef, modNameStr, bound } nextId lvl =
           Ref.modify_ (\current -> current { globalId = current.globalId + 1 }) codegenStateRef
           pure state.globalId
         newName = oldName <> "_" <> show acc.nextId <> "_" <> show globalId
-        goType = exprTypeToGoType metadata.sharedRecords metadata.pointerAdtPaths metadata.enumAdts metadata.elidedCtors modNameStr (getExprType value)
+        goType = goTypeOf metadata modNameStr (getExprType value)
       in
         { newBound: Map.insert oldName { name: newName, goType } acc.newBound
         , newNames: Array.snoc acc.newNames { oldName, newName }
