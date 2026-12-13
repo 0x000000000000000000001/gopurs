@@ -24,7 +24,8 @@ import Effect.Ref (Ref)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState)
-import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..), StructPointer, goTypeToStr, structPointer, recordFieldName)
+import Gopurs.Ast.ChurchSum as ChurchSum
+import Gopurs.Ast.GoAst (rawGo, GoExpr(..), GoDecl(..), GoType(..), StructPointer, goTypeIdentity, goTypeToStr, structPointer, recordFieldName)
 import Gopurs.Ast.GoConversions.NativeAdts (UnboxedADT, unboxableADTs, lookupUnboxedAdt, getUnboxedADT, getUnboxedADTWith, adtPayloadTypes, workerResultType) as NativeAdts
 import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, slotType, zeroGoExpr)
 import Gopurs.Ast.GoConversions.Rebox as Rebox
@@ -279,6 +280,8 @@ boxNativeExpr stateRef moduleName expr (TypeStructValue adtName fields) =
   case lookupStateUnboxedAdt stateRef adtName of
     Just adt -> adt.boxExpr (boxGoExpr stateRef moduleName) fields expr
     Nothing -> rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t_ = " <> printGoExpr expr <> "\n\t\t\t\tpanic(\"boxTypeStructValue not implemented yet for " <> adtName <> "\")\n\t\t\t}()")
+boxNativeExpr stateRef moduleName expr (TypeChurchSum variants slots) =
+  GoCall (registerChurchBoxer stateRef moduleName variants slots) [ expr ]
 
 -- These identity conversions retain optional immutable string metadata. A
 -- genuinely native string still uses the ordinary constant-time Str box.
@@ -346,6 +349,8 @@ unboxValue stateRef moduleName expr desiredType = case desiredType of
     case lookupStateUnboxedAdt stateRef adtName of
       Just adt -> adt.unboxExpr (\value fieldType -> unboxGoExpr stateRef moduleName value TypeValue fieldType) fields expr
       Nothing -> rawGo ("func() " <> goTypeToStr desiredType <> " {\n\t\t\t\t_ = " <> printGoExpr expr <> "\n\t\t\t\tpanic(\"unboxTypeStructValue not implemented yet for " <> adtName <> "\")\n\t\t\t}()")
+  TypeChurchSum variants slots ->
+    GoCall (registerChurchUnboxer stateRef moduleName variants slots) [ expr ]
 
 lookupStateUnboxedAdt :: Ref CodegenState -> String -> Maybe NativeAdts.UnboxedADT
 lookupStateUnboxedAdt stateRef adtName =
@@ -409,6 +414,7 @@ containsGenericParam = case _ of
   TypeFunc args ret -> Array.any containsGenericParam args || containsGenericParam ret
   TypeResults types -> Array.any containsGenericParam types
   TypeStructValue _ fields -> Array.any containsGenericParam fields
+  TypeChurchSum variants slots -> Array.any (\(Tuple _ t) -> containsGenericParam t) variants || Array.any containsGenericParam slots
   _ -> false
 
 -- Records and arrays capture their operand once, then adapt fields/elements in
@@ -437,6 +443,58 @@ registerRecordBoxer stateRef moduleName fields =
       unless (Map.member name state.recordBoxers) $
         Ref.modify_ (\s -> s { recordBoxers = Map.insert name fields s.recordBoxers }) stateRef
       pure (GoRef (SymbolReference (Symbol.generated moduleName name)))
+
+registerChurchBoxer :: Ref CodegenState -> String -> Array (Tuple String GoType) -> Array GoType -> GoExpr
+registerChurchBoxer stateRef moduleName variants slots =
+  let
+    csType = TypeChurchSum variants slots
+    name = "BoxChurch_" <> moduleName <> "_" <> hashString (goTypeIdentity csType)
+    sym = Symbol.generated moduleName name
+  in
+    unsafePerformEffect do
+      state <- Ref.read stateRef
+      let exists = Array.any (\d -> case d of
+            GoFunctionDecl f -> f.name.name == name
+            _ -> false) state.declarations
+      unless exists do
+        let
+          bodyExpr = case ChurchSum.boxChurchExpr (boxGoExpr stateRef moduleName) variants slots (GoVar "_cs") of
+            GoCall (GoFuncBlock _ stmts _) _ -> GoBlock stmts
+            other -> GoReturn other
+          decl = GoFunctionDecl
+            { name: sym
+            , params: [ Tuple "_cs" csType ]
+            , result: TypeValue
+            , body: bodyExpr
+            }
+        Ref.modify_ (\s -> s { declarations = Array.snoc s.declarations decl }) stateRef
+      pure (GoRef (SymbolReference sym))
+
+registerChurchUnboxer :: Ref CodegenState -> String -> Array (Tuple String GoType) -> Array GoType -> GoExpr
+registerChurchUnboxer stateRef moduleName variants slots =
+  let
+    csType = TypeChurchSum variants slots
+    name = "UnboxChurch_" <> moduleName <> "_" <> hashString (goTypeIdentity csType)
+    sym = Symbol.generated moduleName name
+  in
+    unsafePerformEffect do
+      state <- Ref.read stateRef
+      let exists = Array.any (\d -> case d of
+            GoFunctionDecl f -> f.name.name == name
+            _ -> false) state.declarations
+      unless exists do
+        let
+          bodyExpr = case ChurchSum.unboxChurchExpr variants slots (GoVar "_v") of
+            GoCall (GoFuncBlock _ stmts _) _ -> GoBlock stmts
+            other -> GoReturn other
+          decl = GoFunctionDecl
+            { name: sym
+            , params: [ Tuple "_v" TypeValue ]
+            , result: csType
+            , body: bodyExpr
+            }
+        Ref.modify_ (\s -> s { declarations = Array.snoc s.declarations decl }) stateRef
+      pure (GoRef (SymbolReference sym))
 
 boxRecord :: Ref CodegenState -> String -> (GoExpr -> GoType -> GoExpr) -> GoExpr -> Array (Tuple String GoType) -> GoExpr
 boxRecord stateRef moduleName boxField expr fields
@@ -580,6 +638,16 @@ boxArray _ _ boxElement expr inner@(TypeStructValue _ slots)
             GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocTyped") [ srcVal, elemExpr, boxerFn ]
           Nothing ->
             GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ expr, boxerFn ]
+boxArray stateRef moduleName _ expr inner@(TypeChurchSum variants slots)
+  | not (containsGenericParam inner) =
+      let
+        boxerFn = registerChurchBoxer stateRef moduleName variants slots
+      in
+        case matchUnboxedSnoc expr of
+          Just { srcVal, elemExpr } ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "ArraySnocTyped") [ srcVal, elemExpr, boxerFn ]
+          Nothing ->
+            GoCall (GoSelector (GoVar "gopurs_runtime") "BoxTypedSlice") [ expr, boxerFn ]
 boxArray _ _ boxElement expr inner =
   rawGo ("func() gopurs_runtime.Value {\n\t\t\t\t\tarr := " <> printGoExpr expr <> "\n\t\t\t\t\tboxed := make([]gopurs_runtime.Value, len(arr))\n\t\t\t\t\tfor i, v := range arr { boxed[i] = " <> printGoExpr (boxElement (GoVar "v") inner) <> " }\n\t\t\t\t\treturn gopurs_runtime.Array(boxed)\n\t\t\t\t}()")
 
@@ -609,6 +677,7 @@ unboxArray _ moduleName coerceElement expr inner =
     canUseTypedSlice = case inner of
       TypeRecord fields -> Array.length fields >= 2 && not (Array.any (\(Tuple _ t) -> containsGenericParam t) fields)
       TypeStructValue _ slots -> isFlatSumSlots slots && not (containsGenericParam inner)
+      TypeChurchSum _ _ -> not (containsGenericParam inner)
       _ -> false
     isTypedRecordSlice = case inner of
       TypeRecord _ -> canUseTypedSlice

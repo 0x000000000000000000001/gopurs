@@ -159,10 +159,11 @@ optimizeLoopRecordParam stLoop body = do
   else if not (Array.all (mutationPointDead stLoop finalState.env stepStmts) finalState.mutationPoints) then Nothing
   else
     let
+      promoted = promoteLinearFieldTemps stLoop finalState.nextTempId finalState.rewritten
       wrappedStep = case wrapStyle of
-        WrapRawBraces -> [ rawGo "{" ] <> finalState.rewritten <> [ rawGo "}" ]
-        WrapGoBlock -> [ GoBlock finalState.rewritten ]
-        WrapFlat -> finalState.rewritten
+        WrapRawBraces -> [ rawGo "{" ] <> promoted <> [ rawGo "}" ]
+        WrapGoBlock -> [ GoBlock promoted ]
+        WrapFlat -> promoted
       newLoop = GoFor loopLabel (hdr.rewrittenHeader <> wrappedStep)
     in
       Just (if Array.null prefix then newLoop else GoBlock (Array.snoc prefix newLoop))
@@ -573,44 +574,43 @@ emitInPlaceRecordUpdate stLoop aliasSet tempId updates =
     subst = substExpr stLoop aliasSet
     substUpdates = map (\(Tuple k v) -> Tuple k (subst v)) updates
     flat = flattenNativeRecordUpdates (GoVar stLoop) substUpdates
-  in
-    case flat of
-      -- Special clean lowering: single-field in-place slice loop IIFE
+    emitFieldUpdate (Tuple path rhs) = case rhs of
+      -- In-place slice loop IIFE:
       -- `stLoop.P_f = func() []T { vals := stLoop.P_f; for ... {}; return vals }()`
       -- mutates the slice elements in place and returns the exact same slice header.
-      [ Tuple fieldPath (GoCall (GoFuncLit [] [ a0@(GoAssign valsVar (GoRecordFieldAccess (GoVar s) f)), loop@(GoForRange _ _) ] (GoVar valsVar2) _) []) ]
-        | s == stLoop && valsVar2 == valsVar && recordFieldName f == fieldPath ->
-            { stmts: [ a0, loop ], nextTempId: tempId }
+      GoCall (GoFuncLit [] [ a0@(GoAssign valsVar (GoRecordFieldAccess (GoVar s) f)), loop@(GoForRange _ _) ] (GoVar valsVar2) _) []
+        | s == stLoop && valsVar2 == valsVar && recordFieldName f == path ->
+            [ a0, loop ]
       _ ->
-        let
-          anyLaterReadsSt = Array.any (\p -> exprMentionsIdent stLoop (snd p)) (Array.drop 1 flat)
-        in
-          if Array.length flat <= 1 || not anyLaterReadsSt then
-            { stmts: map (\(Tuple path rhs) -> GoMutate (stLoop <> "." <> path) rhs) flat
-            , nextTempId: tempId
-            }
-          else
-            -- Evaluate every non-trivial / stLoop-reading RHS in left-to-right order
-            -- into local temps BEFORE mutating any field of `stLoop`.
-            let
-              prep = foldl
-                (\acc (Tuple path rhs) ->
-                  if isSimpleIndependentRhs stLoop rhs then
-                    acc { writes = Array.snoc acc.writes (GoMutate (stLoop <> "." <> path) rhs) }
-                  else
-                    let
-                      tName = "__ru_" <> show tempId <> "_" <> show acc.k
-                    in
-                      { k: acc.k + 1
-                      , pre: Array.snoc acc.pre (GoAssign tName rhs)
-                      , writes: Array.snoc acc.writes (GoMutate (stLoop <> "." <> path) (GoVar tName))
-                      })
-                { k: 0, pre: [], writes: [] }
-                flat
-            in
-              { stmts: prep.pre <> prep.writes
-              , nextTempId: tempId + 1
-              }
+        [ GoMutate (stLoop <> "." <> path) rhs ]
+    anyLaterReadsSt = Array.any (\p -> exprMentionsIdent stLoop (snd p)) (Array.drop 1 flat)
+  in
+    if Array.length flat <= 1 || not anyLaterReadsSt then
+      { stmts: Array.concatMap emitFieldUpdate flat
+      , nextTempId: tempId
+      }
+    else
+      -- Evaluate every non-trivial / stLoop-reading RHS in left-to-right order
+      -- into local temps BEFORE mutating any field of `stLoop`.
+      let
+        prep = foldl
+          (\acc (Tuple path rhs) ->
+            if isSimpleIndependentRhs stLoop rhs then
+              acc { writes = Array.snoc acc.writes (GoMutate (stLoop <> "." <> path) rhs) }
+            else
+              let
+                tName = "__ru_" <> show tempId <> "_" <> show acc.k
+              in
+                { k: acc.k + 1
+                , pre: Array.snoc acc.pre (GoAssign tName rhs)
+                , writes: Array.snoc acc.writes (GoMutate (stLoop <> "." <> path) (GoVar tName))
+                })
+          { k: 0, pre: [], writes: [] }
+          flat
+      in
+        { stmts: prep.pre <> prep.writes
+        , nextTempId: tempId + 1
+        }
 
 isSimpleIndependentRhs :: String -> GoExpr -> Boolean
 isSimpleIndependentRhs stLoop = case _ of
@@ -802,3 +802,199 @@ mentionsAny idents expr =
     GoForRange hdr ss -> containsAnyIdent idents hdr || Array.any (mentionsAny idents) ss
     GoMutate lhs rhs -> containsAnyIdent idents lhs || mentionsAny idents rhs
     _ -> anyGoExprChild (mentionsAny idents) expr
+
+--------------------------------------------------------------------------------
+-- 6. Linear Field-Temporary In-Place Promotion
+--------------------------------------------------------------------------------
+
+-- | When a loop computes a replacement value for a field `stLoop.P_f` via a
+-- | temporary branch (`var tmp T; if cond { ... tmp = rhs1 } else { ... tmp = rhs2 }`),
+-- | optionally aliases it (`alias := tmp`), reads only `alias`/`tmp` (never
+-- | `stLoop.P_f`), writes `stLoop.P_f = alias`, and never uses `tmp`/`alias`
+-- | afterwards, mutate `stLoop.P_f` directly inside the branch arms and read
+-- | `stLoop.P_f` in the intervening statements. This eliminates intermediate
+-- | struct temporaries and full-struct copies for large record/ADT fields.
+promoteLinearFieldTemps :: String -> Int -> Array GoExpr -> Array GoExpr
+promoteLinearFieldTemps stLoop initTempId stmts0 = go 0 initTempId stmts0
+  where
+  go idx tid stmts
+    | idx >= Array.length stmts = stmts
+    | otherwise = case tryPromoteAt stLoop tid stmts idx of
+        Just { nextStmts, nextTid } -> go idx nextTid nextStmts
+        Nothing -> go (idx + 1) tid stmts
+
+tryPromoteAt :: String -> Int -> Array GoExpr -> Int -> Maybe { nextStmts :: Array GoExpr, nextTid :: Int }
+tryPromoteAt stLoop tid stmts declIdx = do
+  first <- Array.index stmts declIdx
+  tmpVar <- case first of
+    GoRaw r -> parseUninitVarDecl r.text
+    _ -> Nothing
+  guardBool (tmpVar /= stLoop)
+  second <- Array.index stmts (declIdx + 1)
+  { cond, yesStmts, noStmts } <- case second of
+    GoIfElse cond yesStmts noStmts -> Just { cond, yesStmts, noStmts }
+    _ -> Nothing
+  guardBool (not (exprMentionsIdent tmpVar cond))
+  let
+    Tuple afterAliases aliases = collectAliases (declIdx + 2) (Set.singleton tmpVar)
+  { writeIdx, fieldProp } <- findFieldWrite afterAliases aliases
+  let
+    midStmts = Array.slice afterAliases writeIdx stmts
+    postStmts = Array.drop (writeIdx + 1) stmts
+  -- Fail-closed safety checks:
+  -- 1. `stLoop.P_<fieldProp>` and whole `stLoop` are untouched in `midStmts`.
+  guardBool (Array.all (stmtDisjointFromField stLoop fieldProp) midStmts)
+  -- 2. No variable in `aliases` is mutated, address-taken, or captured in `midStmts`.
+  guardBool (Array.all (stmtNoCaptureOrMutate aliases) midStmts)
+  -- 3. No `GoRaw` statement in `midStmts` hides a reference to `aliases`.
+  guardBool (Array.all (rawFreeOfAliases aliases) midStmts)
+  -- 4. No variable in `aliases` is read strictly after `writeIdx`.
+  guardBool (Array.all (stmtDeadOrDiscard aliases) postStmts)
+  -- 5. Rewrite the tail `tmpVar = rhs` in both arms into in-place `stLoop.P_f` updates.
+  yesRes <- rewriteFieldArm stLoop fieldProp tmpVar tid yesStmts
+  noRes <- rewriteFieldArm stLoop fieldProp tmpVar yesRes.nextTid noStmts
+  let
+    fieldExpr = GoRecordFieldAccess (GoVar stLoop) fieldProp
+    rewrittenIf = GoIfElse cond yesRes.stmts noRes.stmts
+    rewrittenMid = Array.mapMaybe (substAliasToField aliases fieldExpr) midStmts
+    rewrittenPost = Array.filter (not <<< isAliasDiscard aliases) postStmts
+    nextStmts = Array.take declIdx stmts <> [ rewrittenIf ] <> rewrittenMid <> rewrittenPost
+  pure { nextStmts, nextTid: noRes.nextTid }
+  where
+  n = Array.length stmts
+
+  collectAliases idx aliases
+    | idx >= n = Tuple idx aliases
+    | otherwise = case Array.index stmts idx of
+        Just (GoMutate "_" (GoVar v)) | Set.member v aliases ->
+          collectAliases (idx + 1) aliases
+        Just (GoRaw r) | Just v <- parseDiscardVar r.text, Set.member v aliases ->
+          collectAliases (idx + 1) aliases
+        Just (GoAssign alias (GoVar v))
+          | isSimpleIdent alias && alias /= stLoop && Set.member v aliases ->
+              collectAliases (idx + 1) (Set.insert alias aliases)
+        _ -> Tuple idx aliases
+
+  findFieldWrite idx aliases
+    | idx >= n = Nothing
+    | otherwise = case Array.index stmts idx of
+        Just (GoMutate lhs (GoVar rhs))
+          | Set.member rhs aliases
+          , Just prop <- String.stripPrefix (Pattern (stLoop <> ".P_")) lhs
+          , isSimpleIdent prop ->
+              Just { writeIdx: idx, fieldProp: prop }
+        _ -> findFieldWrite (idx + 1) aliases
+
+  isAliasDiscard aliases = case _ of
+    GoMutate "_" (GoVar v) -> Set.member v aliases
+    GoRaw r -> case parseDiscardVar r.text of
+      Just v -> Set.member v aliases
+      Nothing -> false
+    _ -> false
+
+  stmtDeadOrDiscard aliases stmt =
+    isAliasDiscard aliases stmt || not (mentionsAny aliases stmt)
+
+  rawFreeOfAliases aliases = case _ of
+    GoRaw r -> case parseDiscardVar r.text of
+      Just v | Set.member v aliases -> true
+      _ -> not (containsAnyIdent aliases r.text)
+    GoForRange hdr ss -> not (containsAnyIdent aliases hdr) && Array.all (rawFreeOfAliases aliases) ss
+    GoMutate lhs rhs -> not (containsAnyIdent aliases lhs) && rawFreeOfAliases aliases rhs
+    other -> allGoExprChildren (rawFreeOfAliases aliases) other
+
+  substAliasToField aliases fieldExpr stmt
+    | isAliasDiscard aliases stmt = Nothing
+    | otherwise = Just (substToExpr aliases fieldExpr stmt)
+
+rewriteFieldArm
+  :: String
+  -> String
+  -> String
+  -> Int
+  -> Array GoExpr
+  -> Maybe { stmts :: Array GoExpr, nextTid :: Int }
+rewriteFieldArm stLoop fieldProp tmpVar tid armStmts = do
+  { init, last } <- Array.unsnoc armStmts
+  guardBool (Array.all (not <<< exprMentionsIdent tmpVar) init)
+  case last of
+    GoMutate lhs rhs
+      | lhs == tmpVar
+      , not (exprMentionsIdent tmpVar rhs)
+      , exprNoCaptureOrMutate (Set.singleton stLoop) rhs ->
+          let
+            upd = emitInPlaceRecordUpdate stLoop Set.empty tid [ Tuple fieldProp rhs ]
+          in
+            Just { stmts: init <> upd.stmts, nextTid: upd.nextTempId }
+    _ -> Nothing
+
+stmtDisjointFromField :: String -> String -> GoExpr -> Boolean
+stmtDisjointFromField stLoop fieldProp = checkStmt
+  where
+  targetField = recordFieldName fieldProp
+  targetPath = stLoop <> "." <> targetField
+
+  lhsDisjoint lhs
+    | not (containsIdent stLoop lhs) = true
+    | Just rest <- String.stripPrefix (Pattern (stLoop <> ".")) lhs =
+        lhs /= targetPath
+          && String.indexOf (Pattern (targetPath <> ".")) lhs /= Just 0
+          && not (containsIdent stLoop rest)
+    | otherwise = false
+
+  checkStmt = case _ of
+    GoRaw r -> not (containsIdent stLoop r.text)
+    GoMutate lhs rhs -> lhsDisjoint lhs && checkExpr rhs
+    GoAssign lhs rhs -> lhs /= stLoop && checkExpr rhs
+    GoBlock ss -> Array.all checkStmt ss
+    GoIfElse c y n -> checkExpr c && Array.all checkStmt y && Array.all checkStmt n
+    GoForRange hdr ss -> not (containsIdent stLoop hdr) && Array.all checkStmt ss
+    GoFor _ ss -> Array.all checkStmt ss
+    GoReturn e -> checkExpr e
+    GoContinue _ -> true
+    other -> checkExpr other
+
+  checkExpr expr
+    | not (exprMentionsIdent stLoop expr) = true
+    | otherwise = case expr of
+        GoRecordFieldAccess (GoVar v) prop | v == stLoop ->
+          recordFieldName prop /= targetField
+        GoVar v -> v /= stLoop
+        GoRef (LocalReference v) -> v /= stLoop
+        GoCall (GoFuncLit [] ss ret _) [] ->
+          Array.all checkStmt ss && checkExpr ret
+        GoCall (GoFuncBlock [] ss _) [] ->
+          Array.all checkStmt ss
+        GoFuncLit _ _ _ _ -> false
+        GoFuncBlock _ _ _ -> false
+        GoRaw r -> not (containsIdent stLoop r.text)
+        GoMutate lhs rhs -> lhsDisjoint lhs && checkExpr rhs
+        GoAssign lhs rhs -> lhs /= stLoop && checkExpr rhs
+        GoForRange hdr ss -> not (containsIdent stLoop hdr) && Array.all checkStmt ss
+        GoBlock ss -> Array.all checkStmt ss
+        other -> allGoExprChildren checkExpr other
+
+substToExpr :: Set String -> GoExpr -> GoExpr -> GoExpr
+substToExpr aliases repl = go
+  where
+  go = case _ of
+    GoVar v | Set.member v aliases -> repl
+    GoRef (LocalReference v) | Set.member v aliases -> repl
+    GoFuncLit ps ss ret ty ->
+      let
+        shadowed = Set.fromFoldable (map fst ps)
+        rem = Set.difference aliases shadowed
+      in
+        if Set.isEmpty rem then GoFuncLit ps ss ret ty
+        else GoFuncLit ps (map (substToExpr rem repl) ss) (substToExpr rem repl ret) ty
+    GoFuncBlock ps ss ty ->
+      let
+        shadowed = Set.fromFoldable (map fst ps)
+        rem = Set.difference aliases shadowed
+      in
+        if Set.isEmpty rem then GoFuncBlock ps ss ty
+        else GoFuncBlock ps (map (substToExpr rem repl) ss) ty
+    GoIIFE bv e b ->
+      let rem = Set.delete bv aliases
+      in GoIIFE bv (go e) (if Set.isEmpty rem then b else substToExpr rem repl b)
+    other -> mapGoExprChildren go other

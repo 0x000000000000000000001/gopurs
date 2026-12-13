@@ -1,6 +1,6 @@
 {
   "name": "gopurs",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "PureScript-to-Go backend",
   "license": "MIT",
   "type": "module",
@@ -104,7 +104,7 @@
     "tools/wasm_exec.js"
   ],
   "scripts": {
-    "build": "npm run build:runtime && spago build && spago bundle --module Main --platform node --outfile bin/gopurs.js --bundle-type app",
+    "build": "npm run build:runtime && spago build && spago bundle --module Main --platform node --outfile bin/gopurs.js --bundle-type app --minify",
     "build:runtime": "node tools/build/embed-runtime.mjs",
     "build:native": "node tools/build/build-native.mjs",
     "build:ffi": "node tools/build/build-ffi.mjs",

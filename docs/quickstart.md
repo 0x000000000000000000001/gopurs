@@ -7,7 +7,7 @@ Spago**.
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.4.0`.
+`gopurs@1.5.0`.
 <!-- gopurs:source-version:end -->
 
 ## Prerequisites
@@ -38,8 +38,8 @@ its `SHA256SUMS`, verifies the SHA-256 checksum, and installs `gopurs` into
 # Latest published release
 curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | sh
 
-# Or pin v1.4.0
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.4.0 sh
+# Or pin v1.5.0
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.5.0 sh
 
 gopurs --version
 ```
@@ -130,11 +130,11 @@ Clone the pinned revisions for this release:
 ```bash
 cd ..
 git clone https://github.com/0x000000000000000000001/gopurs-prelude.git
-git -C gopurs-prelude checkout --detach 9fd353f32beb1b9ec59efca22dabe61e4baf4189
+git -C gopurs-prelude checkout --detach 0e1a4c232ab4640f0ba004dc6026daa9ebaee4e0
 git clone https://github.com/0x000000000000000000001/gopurs-effect.git
-git -C gopurs-effect checkout --detach bdf88ffa1235112c712946663e18b6d19527dd98
+git -C gopurs-effect checkout --detach 13ac74b17d6b7951c197108203f5478b0a3f5b00
 git clone https://github.com/0x000000000000000000001/gopurs-console.git
-git -C gopurs-console checkout --detach d4931b94e7731581e761131c56844cf65c4d0b6d
+git -C gopurs-console checkout --detach 11a83f655258911dc2df6af6df1b7eaf3c64f883
 cd hello
 ```
 <!-- gopurs:libraries:end -->

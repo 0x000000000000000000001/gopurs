@@ -46,7 +46,10 @@ test("native Array.sortBy preserves equal-key order and matches its JS implement
   mkdirSync(join(directory, "gopurs_runtime"));
   writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeCanonicalRuntime(join(directory, "gopurs_runtime"), { includeSimd: true });
-  writeFileSync(join(directory, "array.go"), "package main\n" + readFileSync(new URL("Array.go", arrays), "utf8"));
+  writeFileSync(
+    join(directory, "array.go"),
+    "package main\n" + readFileSync(new URL("Array.go", arrays), "utf8").replace(/^package\s+\w+\s*\n/m, ""),
+  );
   writeFileSync(join(directory, "cases.json"), JSON.stringify(cases));
   writeFileSync(
     join(directory, "main.go"),

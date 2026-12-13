@@ -24,78 +24,78 @@ import (
 	"unicode"
 )
 
-type ReadResult struct {
+type MuHostReadResult struct {
 	Error string
 	Ok    bool
 	Value string
 }
 
-type ReadFileItem struct {
+type MuHostReadFileItem struct {
 	Error string
 	Ok    bool
 	Path  string
 	Value string
 }
 
-type WriteResult struct {
+type MuHostWriteResult struct {
 	Error string
 	Ok    bool
 }
 
-type WriteOutputItem struct {
+type MuHostWriteOutputItem struct {
 	Json    string
 	ModName string
 }
 
-type WriteFileItem struct {
+type MuHostWriteFileItem struct {
 	Content string
 	Path    string
 }
 
-type StatItem struct {
+type MuHostStatItem struct {
 	Exists  bool
 	MtimeNs string
 	Path    string
 	Size    int64
 }
 
-type NumberResult struct {
+type MuHostNumberResult struct {
 	Ok    bool
 	Value float64
 }
 
-type IntResult struct {
+type MuHostIntResult struct {
 	Ok    bool
 	Value int64
 }
 
-type DagPlan struct {
+type MuHostDagPlan struct {
 	DepFlat    []int64
 	DepOffsets []int64
 	Order      []int64
 }
 
-func ReadTextFile(path string) ReadResult {
+func ReadTextFile(path string) MuHostReadResult {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ReadResult{Ok: false, Value: "", Error: err.Error()}
+		return MuHostReadResult{Ok: false, Value: "", Error: err.Error()}
 	}
-	return ReadResult{Ok: true, Value: string(data), Error: ""}
+	return MuHostReadResult{Ok: true, Value: string(data), Error: ""}
 }
 
-func ReadTextFilesPar(paths []string) []ReadFileItem {
+func ReadTextFilesPar(paths []string) []MuHostReadFileItem {
 	n := len(paths)
 	if n == 0 {
-		return []ReadFileItem{}
+		return []MuHostReadFileItem{}
 	}
-	out := make([]ReadFileItem, n)
+	out := make([]MuHostReadFileItem, n)
 	if n <= 4 {
 		for i, p := range paths {
 			data, err := os.ReadFile(p)
 			if err != nil {
-				out[i] = ReadFileItem{Path: p, Ok: false, Error: err.Error()}
+				out[i] = MuHostReadFileItem{Path: p, Ok: false, Error: err.Error()}
 			} else {
-				out[i] = ReadFileItem{Path: p, Ok: true, Value: string(data)}
+				out[i] = MuHostReadFileItem{Path: p, Ok: true, Value: string(data)}
 			}
 		}
 		return out
@@ -121,9 +121,9 @@ func ReadTextFilesPar(paths []string) []ReadFileItem {
 				p := paths[i]
 				data, err := os.ReadFile(p)
 				if err != nil {
-					out[i] = ReadFileItem{Path: p, Ok: false, Error: err.Error()}
+					out[i] = MuHostReadFileItem{Path: p, Ok: false, Error: err.Error()}
 				} else {
-					out[i] = ReadFileItem{Path: p, Ok: true, Value: string(data)}
+					out[i] = MuHostReadFileItem{Path: p, Ok: true, Value: string(data)}
 				}
 			}
 		}()
@@ -132,27 +132,27 @@ func ReadTextFilesPar(paths []string) []ReadFileItem {
 	return out
 }
 
-func WriteTextFile(path string, content string) WriteResult {
+func WriteTextFile(path string, content string) MuHostWriteResult {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return WriteResult{Ok: false, Error: err.Error()}
+		return MuHostWriteResult{Ok: false, Error: err.Error()}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
-func StatFilesPar(paths []string) []StatItem {
+func StatFilesPar(paths []string) []MuHostStatItem {
 	n := len(paths)
 	if n == 0 {
-		return []StatItem{}
+		return []MuHostStatItem{}
 	}
-	out := make([]StatItem, n)
+	out := make([]MuHostStatItem, n)
 	statOne := func(i int) {
 		p := paths[i]
 		info, err := os.Stat(p)
 		if err != nil {
-			out[i] = StatItem{Path: p, Exists: false, MtimeNs: "", Size: 0}
+			out[i] = MuHostStatItem{Path: p, Exists: false, MtimeNs: "", Size: 0}
 			return
 		}
-		out[i] = StatItem{
+		out[i] = MuHostStatItem{
 			Path:    p,
 			Exists:  true,
 			MtimeNs: strconv.FormatInt(info.ModTime().UnixNano(), 10),
@@ -191,10 +191,10 @@ func StatFilesPar(paths []string) []StatItem {
 	return out
 }
 
-func WriteFilesPar(items []WriteFileItem) WriteResult {
+func WriteFilesPar(items []MuHostWriteFileItem) MuHostWriteResult {
 	n := len(items)
 	if n == 0 {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	dirs := make(map[string]struct{}, 8)
 	for _, it := range items {
@@ -202,17 +202,17 @@ func WriteFilesPar(items []WriteFileItem) WriteResult {
 		if _, ok := dirs[d]; !ok {
 			dirs[d] = struct{}{}
 			if err := os.MkdirAll(d, 0o755); err != nil {
-				return WriteResult{Ok: false, Error: "mu: failed to create " + d + ": " + err.Error()}
+				return MuHostWriteResult{Ok: false, Error: "mu: failed to create " + d + ": " + err.Error()}
 			}
 		}
 	}
 	if n <= 4 {
 		for _, it := range items {
 			if err := os.WriteFile(it.Path, []byte(it.Content), 0o644); err != nil {
-				return WriteResult{Ok: false, Error: "mu: failed to write " + it.Path + ": " + err.Error()}
+				return MuHostWriteResult{Ok: false, Error: "mu: failed to write " + it.Path + ": " + err.Error()}
 			}
 		}
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	errs := make([]string, n)
 	workers := runtime.GOMAXPROCS(0) * 2
@@ -243,19 +243,19 @@ func WriteFilesPar(items []WriteFileItem) WriteResult {
 	wg.Wait()
 	for i := 0; i < n; i++ {
 		if errs[i] != "" {
-			return WriteResult{Ok: false, Error: errs[i]}
+			return MuHostWriteResult{Ok: false, Error: errs[i]}
 		}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
-func WriteOutputsPar(outputDir string, quiet bool, items []WriteOutputItem) WriteResult {
+func WriteOutputsPar(outputDir string, quiet bool, items []MuHostWriteOutputItem) MuHostWriteResult {
 	n := len(items)
 	if n == 0 {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to create " + outputDir + ": " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to create " + outputDir + ": " + err.Error()}
 	}
 	errs := make([]string, n)
 	workers := runtime.GOMAXPROCS(0) * 2
@@ -292,7 +292,7 @@ func WriteOutputsPar(outputDir string, quiet bool, items []WriteOutputItem) Writ
 	wg.Wait()
 	for i := 0; i < n; i++ {
 		if errs[i] != "" {
-			return WriteResult{Ok: false, Error: errs[i]}
+			return MuHostWriteResult{Ok: false, Error: errs[i]}
 		}
 	}
 	PrintCompiledSummary(outputDir, quiet, func() []string {
@@ -302,14 +302,14 @@ func WriteOutputsPar(outputDir string, quiet bool, items []WriteOutputItem) Writ
 		}
 		return names
 	}())
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
-func MkdirAll(path string) WriteResult {
+func MkdirAll(path string) MuHostWriteResult {
 	if err := os.MkdirAll(path, 0o755); err != nil {
-		return WriteResult{Ok: false, Error: err.Error()}
+		return MuHostWriteResult{Ok: false, Error: err.Error()}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
 func FileExists(path string) bool {
@@ -402,7 +402,7 @@ func parseGoModRequires(content string) map[string]string {
 	return reqs
 }
 
-func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths []string) WriteResult {
+func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths []string) MuHostWriteResult {
 	type pinnedDep struct {
 		version string
 		srcPath string
@@ -411,7 +411,7 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 	seenDir := make(map[string]struct{}, len(pkgDirs))
 	for _, dir := range pkgDirs {
 		if dir == "" {
-			continue
+			dir = "."
 		}
 		cleanDir := filepath.Clean(dir)
 		if _, ok := seenDir[cleanDir]; ok {
@@ -425,20 +425,20 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 		}
 		var m goDepsManifest
 		if err := json.Unmarshal(data, &m); err != nil {
-			return WriteResult{Ok: false, Error: "invalid go-dependencies.json " + manifestPath + ": " + err.Error()}
+			return MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json " + manifestPath + ": " + err.Error()}
 		}
 		if m.Schema != 1 || m.Require == nil {
-			return WriteResult{Ok: false, Error: "invalid go-dependencies.json schema: " + manifestPath}
+			return MuHostWriteResult{Ok: false, Error: "invalid go-dependencies.json schema: " + manifestPath}
 		}
 		for mod, ver := range m.Require {
 			if prev, exists := reqs[mod]; exists && prev.version != ver {
-				return WriteResult{Ok: false, Error: fmt.Sprintf("conflicting Go dependency %s: %s (%s) vs %s (%s)", mod, prev.version, prev.srcPath, ver, manifestPath)}
+				return MuHostWriteResult{Ok: false, Error: fmt.Sprintf("conflicting Go dependency %s: %s (%s) vs %s (%s)", mod, prev.version, prev.srcPath, ver, manifestPath)}
 			}
 			reqs[mod] = pinnedDep{version: ver, srcPath: manifestPath}
 		}
 	}
 	if len(reqs) == 0 {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 
 	modPath := filepath.Join(outputDir, "go.mod")
@@ -460,14 +460,14 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 		dep := reqs[mod]
 		if curVer, ok := existing[mod]; ok {
 			if curVer != dep.version {
-				return WriteResult{Ok: false, Error: fmt.Sprintf("Go dependency %s: output/go.mod pins %s, but %s requires %s", mod, curVer, dep.srcPath, dep.version)}
+				return MuHostWriteResult{Ok: false, Error: fmt.Sprintf("Go dependency %s: output/go.mod pins %s, but %s requires %s", mod, curVer, dep.srcPath, dep.version)}
 			}
 		} else {
 			missingMods = append(missingMods, mod)
 		}
 	}
 	if len(missingMods) == 0 && modErr == nil {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 
 	// Only run `go get` for missing modules actually imported by a reachable Go FFI file.
@@ -508,17 +508,17 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 	if len(missing) == 0 {
 		if modErr != nil {
 			if err := os.MkdirAll(outputDir, 0o755); err != nil {
-				return WriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
+				return MuHostWriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
 			}
 			if err := os.WriteFile(modPath, []byte("module gopurs/output\n\ngo 1.24.0\n"), 0o644); err != nil {
-				return WriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
+				return MuHostWriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
 			}
 		}
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return WriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "failed to create " + outputDir + ": " + err.Error()}
 	}
 	rollback := func() {
 		if modErr != nil {
@@ -534,7 +534,7 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 	}
 	if modErr != nil {
 		if err := os.WriteFile(modPath, []byte("module gopurs/output\n\ngo 1.24.0\n"), 0o644); err != nil {
-			return WriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
+			return MuHostWriteResult{Ok: false, Error: "failed to write " + modPath + ": " + err.Error()}
 		}
 	}
 	cmdArgs := append([]string{"get"}, missing...)
@@ -551,9 +551,9 @@ func EnsureGoDependencies(outputDir string, pkgDirs []string, reachablePursPaths
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		rollback()
-		return WriteResult{Ok: false, Error: fmt.Sprintf("go %s failed: %v\n%s", strings.Join(cmdArgs, " "), err, strings.TrimSpace(string(out)))}
+		return MuHostWriteResult{Ok: false, Error: fmt.Sprintf("go %s failed: %v\n%s", strings.Join(cmdArgs, " "), err, strings.TrimSpace(string(out)))}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
 func PrintLine(message string) {
@@ -585,21 +585,21 @@ func PrintCompiledSummary(outputDir string, quiet bool, modNames []string) {
 }
 
 var (
-	packCacheMu    sync.Mutex
-	packCachePath  string
-	packCacheBytes []byte
-	packCacheIndex map[string][2]int
+	muHostPackCacheMu    sync.Mutex
+	muHostPackCachePath  string
+	muHostPackCacheBytes []byte
+	muHostPackCacheIndex map[string][2]int
 )
 
-func loadPackLocked(packPath string) {
-	if packCachePath == packPath && packCacheIndex != nil {
+func muHostLoadPackLocked(packPath string) {
+	if muHostPackCachePath == packPath && muHostPackCacheIndex != nil {
 		return
 	}
 	data, err := os.ReadFile(packPath)
 	if err != nil {
-		packCachePath = packPath
-		packCacheBytes = nil
-		packCacheIndex = map[string][2]int{}
+		muHostPackCachePath = packPath
+		muHostPackCacheBytes = nil
+		muHostPackCacheIndex = map[string][2]int{}
 		return
 	}
 	idx := make(map[string][2]int, 512)
@@ -618,50 +618,50 @@ func loadPackLocked(packPath string) {
 		idx[k] = [2]int{vStart, vEnd}
 		pos = vEnd
 	}
-	packCachePath = packPath
-	packCacheBytes = data
-	packCacheIndex = idx
+	muHostPackCachePath = packPath
+	muHostPackCacheBytes = data
+	muHostPackCacheIndex = idx
 }
 
 func PackExistingKeys(packPath string) []string {
-	packCacheMu.Lock()
-	defer packCacheMu.Unlock()
-	loadPackLocked(packPath)
-	out := make([]string, 0, len(packCacheIndex))
-	for k := range packCacheIndex {
+	muHostPackCacheMu.Lock()
+	defer muHostPackCacheMu.Unlock()
+	muHostLoadPackLocked(packPath)
+	out := make([]string, 0, len(muHostPackCacheIndex))
+	for k := range muHostPackCacheIndex {
 		out = append(out, k)
 	}
 	return out
 }
 
-func ReadPackEntries(packPath string, keys []string) []ReadFileItem {
-	packCacheMu.Lock()
-	defer packCacheMu.Unlock()
-	loadPackLocked(packPath)
-	out := make([]ReadFileItem, len(keys))
+func ReadPackEntries(packPath string, keys []string) []MuHostReadFileItem {
+	muHostPackCacheMu.Lock()
+	defer muHostPackCacheMu.Unlock()
+	muHostLoadPackLocked(packPath)
+	out := make([]MuHostReadFileItem, len(keys))
 	for i, k := range keys {
-		span, ok := packCacheIndex[k]
+		span, ok := muHostPackCacheIndex[k]
 		if !ok {
-			out[i] = ReadFileItem{Path: k, Ok: false, Error: "missing pack entry: " + k}
+			out[i] = MuHostReadFileItem{Path: k, Ok: false, Error: "missing pack entry: " + k}
 		} else {
-			out[i] = ReadFileItem{Path: k, Ok: true, Value: string(packCacheBytes[span[0]:span[1]])}
+			out[i] = MuHostReadFileItem{Path: k, Ok: true, Value: string(muHostPackCacheBytes[span[0]:span[1]])}
 		}
 	}
 	return out
 }
 
-func WritePackEntries(packPath string, reset bool, items []WriteFileItem) WriteResult {
-	packCacheMu.Lock()
-	defer packCacheMu.Unlock()
-	packCachePath = ""
-	packCacheBytes = nil
-	packCacheIndex = nil
+func WritePackEntries(packPath string, reset bool, items []MuHostWriteFileItem) MuHostWriteResult {
+	muHostPackCacheMu.Lock()
+	defer muHostPackCacheMu.Unlock()
+	muHostPackCachePath = ""
+	muHostPackCacheBytes = nil
+	muHostPackCacheIndex = nil
 	if len(items) == 0 && !reset {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	dir := filepath.Dir(packPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
 	}
 	total := 0
 	for _, it := range items {
@@ -680,29 +680,29 @@ func WritePackEntries(packPath string, reset bool, items []WriteFileItem) WriteR
 	}
 	if reset {
 		if err := os.WriteFile(packPath, buf, 0o644); err != nil {
-			return WriteResult{Ok: false, Error: "mu: failed to write " + packPath + ": " + err.Error()}
+			return MuHostWriteResult{Ok: false, Error: "mu: failed to write " + packPath + ": " + err.Error()}
 		}
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	f, err := os.OpenFile(packPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to open " + packPath + ": " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to open " + packPath + ": " + err.Error()}
 	}
 	_, werr := f.Write(buf)
 	cerr := f.Close()
 	if werr != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to append " + packPath + ": " + werr.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to append " + packPath + ": " + werr.Error()}
 	}
 	if cerr != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to close " + packPath + ": " + cerr.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to close " + packPath + ": " + cerr.Error()}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
-func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifaceStrs []string, instsStrs []string, manifestEntries []string) WriteResult {
+func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifaceStrs []string, instsStrs []string, manifestEntries []string) MuHostWriteResult {
 	dir := filepath.Dir(packPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return WriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "mu: failed to create " + dir + ": " + err.Error()}
 	}
 	n := len(modKeys)
 	var wg sync.WaitGroup
@@ -746,11 +746,11 @@ func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifac
 				pos += len(ins)
 			}
 		}
-		packCacheMu.Lock()
-		packCachePath = ""
-		packCacheBytes = nil
-		packCacheIndex = nil
-		packCacheMu.Unlock()
+		muHostPackCacheMu.Lock()
+		muHostPackCachePath = ""
+		muHostPackCacheBytes = nil
+		muHostPackCacheIndex = nil
+		muHostPackCacheMu.Unlock()
 		if err := os.WriteFile(packPath, buf, 0o644); err != nil {
 			packErr = "mu: failed to write " + packPath + ": " + err.Error()
 		}
@@ -780,25 +780,25 @@ func WriteColdCache(packPath string, manifestPath string, modKeys []string, ifac
 	}()
 	wg.Wait()
 	if packErr != "" {
-		return WriteResult{Ok: false, Error: packErr}
+		return MuHostWriteResult{Ok: false, Error: packErr}
 	}
 	if manErr != "" {
-		return WriteResult{Ok: false, Error: manErr}
+		return MuHostWriteResult{Ok: false, Error: manErr}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
-type asyncWriteJob struct {
+type muHostAsyncWriteJob struct {
 	modName string
 	jsonStr string
 }
 
 var (
-	asyncOutMu  sync.Mutex
-	asyncOutDir string
-	asyncOutCh  chan asyncWriteJob
-	asyncOutWg  sync.WaitGroup
-	asyncOutErr string
+	muHostAsyncOutMu  sync.Mutex
+	muHostAsyncOutDir string
+	muHostAsyncOutCh  chan muHostAsyncWriteJob
+	muHostAsyncOutWg  sync.WaitGroup
+	muHostAsyncOutErr string
 )
 
 func writeOutputFileSync(outputDir string, modName string, jsonStr string) string {
@@ -816,25 +816,25 @@ func writeOutputFileSync(outputDir string, modName string, jsonStr string) strin
 }
 
 func StartAsyncOutputWriter(outputDir string) int64 {
-	asyncOutMu.Lock()
-	asyncOutDir = outputDir
-	asyncOutErr = ""
-	asyncOutCh = make(chan asyncWriteJob, 256)
-	ch := asyncOutCh
-	asyncOutMu.Unlock()
+	muHostAsyncOutMu.Lock()
+	muHostAsyncOutDir = outputDir
+	muHostAsyncOutErr = ""
+	muHostAsyncOutCh = make(chan muHostAsyncWriteJob, 256)
+	ch := muHostAsyncOutCh
+	muHostAsyncOutMu.Unlock()
 	_ = os.MkdirAll(outputDir, 0o755)
 	writers := 8
-	asyncOutWg.Add(writers)
+	muHostAsyncOutWg.Add(writers)
 	for w := 0; w < writers; w++ {
 		go func() {
-			defer asyncOutWg.Done()
+			defer muHostAsyncOutWg.Done()
 			for job := range ch {
 				if err := writeOutputFileSync(outputDir, job.modName, job.jsonStr); err != "" {
-					asyncOutMu.Lock()
-					if asyncOutErr == "" {
-						asyncOutErr = err
+					muHostAsyncOutMu.Lock()
+					if muHostAsyncOutErr == "" {
+						muHostAsyncOutErr = err
 					}
-					asyncOutMu.Unlock()
+					muHostAsyncOutMu.Unlock()
 				}
 			}
 		}()
@@ -843,31 +843,31 @@ func StartAsyncOutputWriter(outputDir string) int64 {
 }
 
 func EnqueueOutputFile(_ int64, modName string, jsonStr string) string {
-	ch := asyncOutCh
+	ch := muHostAsyncOutCh
 	if ch == nil {
-		return writeOutputFileSync(asyncOutDir, modName, jsonStr)
+		return writeOutputFileSync(muHostAsyncOutDir, modName, jsonStr)
 	}
-	ch <- asyncWriteJob{modName: modName, jsonStr: jsonStr}
+	ch <- muHostAsyncWriteJob{modName: modName, jsonStr: jsonStr}
 	return ""
 }
 
-func FlushAsyncOutputWriter[A any](_ A) WriteResult {
-	asyncOutMu.Lock()
-	ch := asyncOutCh
-	asyncOutCh = nil
-	asyncOutMu.Unlock()
+func FlushAsyncOutputWriter[A any](_ A) MuHostWriteResult {
+	muHostAsyncOutMu.Lock()
+	ch := muHostAsyncOutCh
+	muHostAsyncOutCh = nil
+	muHostAsyncOutMu.Unlock()
 	if ch != nil {
 		close(ch)
-		asyncOutWg.Wait()
+		muHostAsyncOutWg.Wait()
 	}
-	asyncOutMu.Lock()
-	err := asyncOutErr
-	asyncOutErr = ""
-	asyncOutMu.Unlock()
+	muHostAsyncOutMu.Lock()
+	err := muHostAsyncOutErr
+	muHostAsyncOutErr = ""
+	muHostAsyncOutMu.Unlock()
 	if err != "" {
-		return WriteResult{Ok: false, Error: err}
+		return MuHostWriteResult{Ok: false, Error: err}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
 func Sha256Hex(s string) string {
@@ -875,7 +875,7 @@ func Sha256Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func expandOneGlob(pat string) []string {
+func muHostExpandOneGlob(pat string) []string {
 	if !strings.ContainsAny(pat, "*?[") {
 		return []string{pat}
 	}
@@ -946,7 +946,7 @@ func ExpandGlobs(patterns []string) []string {
 	perPat := make([][]string, n)
 	if n <= 2 {
 		for i, pat := range patterns {
-			perPat[i] = expandOneGlob(pat)
+			perPat[i] = muHostExpandOneGlob(pat)
 		}
 	} else {
 		workers := runtime.GOMAXPROCS(0) * 2
@@ -967,7 +967,7 @@ func ExpandGlobs(patterns []string) []string {
 					if i >= n {
 						return
 					}
-					perPat[i] = expandOneGlob(patterns[i])
+					perPat[i] = muHostExpandOneGlob(patterns[i])
 				}
 			}()
 		}
@@ -1400,33 +1400,50 @@ func SplitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-func ParseNumberImpl(s string) NumberResult {
+func ParseNumberImpl(s string) MuHostNumberResult {
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return NumberResult{Ok: false, Value: 0}
+		return MuHostNumberResult{Ok: false, Value: 0}
 	}
-	return NumberResult{Ok: true, Value: v}
+	return MuHostNumberResult{Ok: true, Value: v}
 }
 
-func ParseHexIntImpl(s string) IntResult {
+func ParseHexIntImpl(s string) MuHostIntResult {
 	v, err := strconv.ParseInt(s, 16, 64)
 	if err != nil {
-		return IntResult{Ok: false, Value: 0}
+		return MuHostIntResult{Ok: false, Value: 0}
 	}
-	return IntResult{Ok: true, Value: v}
+	return MuHostIntResult{Ok: true, Value: v}
+}
+
+func muHostWriteWTF8CodePoint(b *strings.Builder, cp int64) {
+	if cp >= 0xD800 && cp <= 0xDFFF {
+		b.WriteByte(byte(0xE0 | (cp >> 12)))
+		b.WriteByte(byte(0x80 | ((cp >> 6) & 0x3F)))
+		b.WriteByte(byte(0x80 | (cp & 0x3F)))
+		return
+	}
+	b.WriteRune(rune(cp))
 }
 
 func CharFromCode(code int64) string {
+	if code >= 0xD800 && code <= 0xDFFF {
+		return string([]byte{
+			byte(0xE0 | (code >> 12)),
+			byte(0x80 | ((code >> 6) & 0x3F)),
+			byte(0x80 | (code & 0x3F)),
+		})
+	}
 	return string(rune(code))
 }
 
-type NativeCodePoints struct {
+type MuHostCodePoints struct {
 	src     string
 	isASCII bool
 	runes   []rune
 }
 
-func NewNativeCodePoints(s string) *NativeCodePoints {
+func NewNativeCodePoints(s string) *MuHostCodePoints {
 	isASCII := true
 	for i := 0; i < len(s); i++ {
 		if s[i] >= 0x80 {
@@ -1435,12 +1452,12 @@ func NewNativeCodePoints(s string) *NativeCodePoints {
 		}
 	}
 	if isASCII {
-		return &NativeCodePoints{src: s, isASCII: true}
+		return &MuHostCodePoints{src: s, isASCII: true}
 	}
-	return &NativeCodePoints{src: s, isASCII: false, runes: []rune(s)}
+	return &MuHostCodePoints{src: s, isASCII: false, runes: []rune(s)}
 }
 
-func NativeCodePointsArray(ncp *NativeCodePoints) []int64 {
+func NativeCodePointsArray(ncp *MuHostCodePoints) []int64 {
 	if ncp.isASCII {
 		s := ncp.src
 		out := make([]int64, len(s))
@@ -1457,7 +1474,7 @@ func NativeCodePointsArray(ncp *NativeCodePoints) []int64 {
 	return out
 }
 
-func NativeCodePointsSlice(ncp *NativeCodePoints, start int64, end int64) string {
+func NativeCodePointsSlice(ncp *MuHostCodePoints, start int64, end int64) string {
 	if ncp.isASCII {
 		n := int64(len(ncp.src))
 		if start < 0 {
@@ -1504,8 +1521,17 @@ func CodePointsToString(cps []int64) string {
 	}
 	var b strings.Builder
 	b.Grow(len(cps) * 2)
-	for _, cp := range cps {
-		b.WriteRune(rune(cp))
+	for i := 0; i < len(cps); i++ {
+		cp := cps[i]
+		if cp >= 0xD800 && cp <= 0xDBFF && i+1 < len(cps) {
+			next := cps[i+1]
+			if next >= 0xDC00 && next <= 0xDFFF {
+				b.WriteRune(rune(0x10000 + ((cp - 0xD800) << 10) + (next - 0xDC00)))
+				i++
+				continue
+			}
+		}
+		muHostWriteWTF8CodePoint(&b, cp)
 	}
 	return b.String()
 }
@@ -1525,10 +1551,10 @@ func IsUnicodeOp(cp int64) bool {
 	return unicode.IsSymbol(r) || unicode.IsPunct(r)
 }
 
-func BuildDagPlan(names []string, depCsvs []string) DagPlan {
+func BuildDagPlan(names []string, depCsvs []string) MuHostDagPlan {
 	n := len(names)
 	if n == 0 {
-		return DagPlan{Order: []int64{}, DepOffsets: []int64{0}, DepFlat: []int64{}}
+		return MuHostDagPlan{Order: []int64{}, DepOffsets: []int64{0}, DepFlat: []int64{}}
 	}
 	nameToIdx := make(map[string]int, n)
 	for i, name := range names {
@@ -1634,7 +1660,7 @@ func BuildDagPlan(names []string, depCsvs []string) DagPlan {
 		}
 	}
 	if len(order) < n {
-		return DagPlan{Order: []int64{-1}, DepOffsets: []int64{0}, DepFlat: []int64{}}
+		return MuHostDagPlan{Order: []int64{-1}, DepOffsets: []int64{0}, DepFlat: []int64{}}
 	}
 	dagOffs := make([]int64, n+1)
 	dagFlat := make([]int64, 0, len(localDeps))
@@ -1645,7 +1671,7 @@ func BuildDagPlan(names []string, depCsvs []string) DagPlan {
 		}
 		dagOffs[newIdx+1] = int64(len(dagFlat))
 	}
-	return DagPlan{Order: order, DepOffsets: dagOffs, DepFlat: dagFlat}
+	return MuHostDagPlan{Order: order, DepOffsets: dagOffs, DepFlat: dagFlat}
 }
 
 func ComputeAncestors(depOffsets []int64, depFlat []int64, seeds []int64) []bool {
@@ -1966,13 +1992,13 @@ func goBuildParallelFlag() string {
 	return goBuildPFlag
 }
 
-func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
+func RunGoBuild(outputDir string, outBin string, devMode bool) MuHostWriteResult {
 	absOut, err := filepath.Abs(outBin)
 	if err != nil {
-		return WriteResult{Ok: false, Error: "invalid output binary path: " + err.Error()}
+		return MuHostWriteResult{Ok: false, Error: "invalid output binary path: " + err.Error()}
 	}
 	if mkErr := os.MkdirAll(filepath.Dir(absOut), 0o755); mkErr != nil {
-		return WriteResult{Ok: false, Error: "failed to create output binary directory: " + mkErr.Error()}
+		return MuHostWriteResult{Ok: false, Error: "failed to create output binary directory: " + mkErr.Error()}
 	}
 	stampPath := filepath.Join(outputDir, ".gopurs-cache", "go-build-stamp-v1.json")
 	buildKey := computeGoBuildKey(outputDir, absOut, devMode)
@@ -1985,7 +2011,7 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 					if os.Getenv("GOPURS_QUIET") != "1" {
 						fmt.Fprintf(os.Stderr, "[gopurs] go build: 0 ms (cached binary)\n")
 					}
-					return WriteResult{Ok: true, Error: ""}
+					return MuHostWriteResult{Ok: true, Error: ""}
 				}
 			}
 		}
@@ -2010,7 +2036,7 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 		if msg == "" {
 			msg = runErr.Error()
 		}
-		return WriteResult{Ok: false, Error: "go build failed:\n" + msg}
+		return MuHostWriteResult{Ok: false, Error: "go build failed:\n" + msg}
 	}
 	if buildKey != "" {
 		if info, sErr := os.Stat(absOut); sErr == nil && info.Mode().IsRegular() {
@@ -2024,7 +2050,7 @@ func RunGoBuild(outputDir string, outBin string, devMode bool) WriteResult {
 			}
 		}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }
 
 type FastSpagoResult struct {
@@ -2095,14 +2121,14 @@ func TryFastSpagoScope(cachePath, scopePath, scopeKey, spagoYaml, spagoLock, goM
 	}
 }
 
-func SaveFastSpagoScope(cachePath, scopeKey, spagoYaml, spagoLock, goModPath string, includeTests bool, pkgName string, packageDirs, censorWarnings, files []string) WriteResult {
+func SaveFastSpagoScope(cachePath, scopeKey, spagoYaml, spagoLock, goModPath string, includeTests bool, pkgName string, packageDirs, censorWarnings, files []string) MuHostWriteResult {
 	if scopeKey == "" || len(files) == 0 {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	yStamp := fileStampToken(spagoYaml)
 	lStamp := fileStampToken(spagoLock)
 	if yStamp == "" || lStamp == "" {
-		return WriteResult{Ok: true, Error: ""}
+		return MuHostWriteResult{Ok: true, Error: ""}
 	}
 	disk := fastSpagoDisk{
 		Schema:         1,
@@ -2118,11 +2144,11 @@ func SaveFastSpagoScope(cachePath, scopeKey, spagoYaml, spagoLock, goModPath str
 	}
 	raw, err := json.Marshal(disk)
 	if err != nil {
-		return WriteResult{Ok: false, Error: err.Error()}
+		return MuHostWriteResult{Ok: false, Error: err.Error()}
 	}
 	_ = os.MkdirAll(filepath.Dir(cachePath), 0o755)
 	if err := os.WriteFile(cachePath, raw, 0o644); err != nil {
-		return WriteResult{Ok: false, Error: err.Error()}
+		return MuHostWriteResult{Ok: false, Error: err.Error()}
 	}
-	return WriteResult{Ok: true, Error: ""}
+	return MuHostWriteResult{Ok: true, Error: ""}
 }

@@ -290,6 +290,7 @@ collectTypeImports ty acc = case ty of
   TypeFunc args ret -> collectTypeImports ret (foldl (flip collectTypeImports) acc args)
   TypeResults results -> foldl (flip collectTypeImports) acc results
   TypeStructValue _ fields -> foldl (flip collectTypeImports) acc fields
+  TypeChurchSum _ slots -> foldl (flip collectTypeImports) acc slots
   _ -> acc
 
 maxCoalesceNodes :: Int

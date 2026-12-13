@@ -598,7 +598,8 @@ function checkEmitted(result, testCode, constructors = "") {
       join(work, "record/record.go"),
       readFileSync(
         new URL("../../../../gopurs-argonaut-codecs/src/Data/Argonaut/Decode/Internal/Record.go", import.meta.url),
-      ),
+        "utf8",
+      ).replace(/^package\s+\w+/m, "package Record"),
     );
     for (const [name, path] of [
       ["parser", "../../../../gopurs-argonaut-core/src/Data/Argonaut/Parser.go"],
@@ -606,11 +607,14 @@ function checkEmitted(result, testCode, constructors = "") {
     ])
       writeFileSync(
         join(work, `record/${name}.go`),
-        readFileSync(new URL(path, import.meta.url), "utf8").replace("package Parser", "package Record"),
+        readFileSync(new URL(path, import.meta.url), "utf8").replace(/^package\s+\w+/m, "package Record"),
       );
     writeFileSync(
       join(work, "record/record_test.go"),
-      readFileSync(new URL("../../../../gopurs-argonaut-codecs/test/record-plan_test.go", import.meta.url)),
+      readFileSync(
+        new URL("../../../../gopurs-argonaut-codecs/test/record-plan_test.go", import.meta.url),
+        "utf8",
+      ).replace(/^package\s+\w+/m, "package Record"),
     );
     writeFileSync(
       join(work, "record/workers.go"),

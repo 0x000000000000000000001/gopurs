@@ -59,19 +59,20 @@ emit translate context@{ codegenStateRef, modNameStr } nextId fn args = do
     slicesEqual = GoRaw { text: "slices.Equal", imports: [ "slices" ] }
     equalIntSlices = GoSelector (GoVar "gopurs_runtime") "EqualIntArray"
     nativeEqual = if scalarType == TypeInt64 then equalIntSlices else slicesEqual
+    leftIsValue = argType 0 == TypeValue
+    rightIsValue = argType 1 == TypeValue
     intArrayFastPath = if scalarType == TypeInt64 && not bothNative then
-      case left.elementType, right.elementType of
-        TypeInt64, TypeValue ->
-          [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayWithValue") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
-        TypeValue, TypeInt64 ->
-          [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayWithValue") [ GoVar "arrayEq_rightValue", GoVar "arrayEq_leftValue" ]) ]
-        TypeValue, TypeValue ->
-          [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeInt32Array && arrayEq_rightValue.Type == gopurs_runtime.TypeInt32Array")
-              [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualInt32Array")
-                  [ rawGo "gopurs_runtime.Int32Slice(arrayEq_leftValue)", rawGo "gopurs_runtime.Int32Slice(arrayEq_rightValue)" ]) ]
-              [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayValues") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
-          ]
-        _, _ -> []
+      if left.elementType == TypeInt64 && rightIsValue && right.elementType == TypeValue then
+        [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayWithValue") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
+      else if leftIsValue && left.elementType == TypeValue && right.elementType == TypeInt64 then
+        [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayWithValue") [ GoVar "arrayEq_rightValue", GoVar "arrayEq_leftValue" ]) ]
+      else if leftIsValue && rightIsValue && left.elementType == TypeValue && right.elementType == TypeValue then
+        [ GoIfElse (rawGo "arrayEq_leftValue.Type == gopurs_runtime.TypeInt32Array && arrayEq_rightValue.Type == gopurs_runtime.TypeInt32Array")
+            [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualInt32Array")
+                [ rawGo "gopurs_runtime.Int32Slice(arrayEq_leftValue)", rawGo "gopurs_runtime.Int32Slice(arrayEq_rightValue)" ]) ]
+            [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "EqualIntArrayValues") [ GoVar "arrayEq_leftValue", GoVar "arrayEq_rightValue" ]) ]
+        ]
+      else []
       else []
     compareBody = if bothNative then
       [ left.assignment

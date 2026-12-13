@@ -189,7 +189,7 @@ test("generated Maybe loops preserve strict callbacks, failures, replay and fres
     readFileSync(
       new URL("../../../../gopurs-foldable-traversable/src/Data/Traversable.go", import.meta.url),
       "utf8",
-    ).replace("package Data_Traversable", "package main"),
+    ).replace(/^package\s+\w+/m, "package main"),
   );
   writeFileSync(
     join(directory, "main.go"),

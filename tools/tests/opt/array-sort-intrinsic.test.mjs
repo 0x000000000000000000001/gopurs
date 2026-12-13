@@ -111,7 +111,11 @@ test("native sort preserves the library algorithm, conversion calls, strict capt
   writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
   writeFileSync(
     join(directory, "array.go"),
-    "package main\n" + readFileSync(new URL("../../../../gopurs-arrays/src/Data/Array.go", import.meta.url), "utf8"),
+    "package main\n" +
+      readFileSync(new URL("../../../../gopurs-arrays/src/Data/Array.go", import.meta.url), "utf8").replace(
+        /^package\s+\w+\s*\n/m,
+        "",
+      ),
   );
   writeFileSync(
     join(directory, "main.go"),

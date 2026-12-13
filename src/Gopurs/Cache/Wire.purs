@@ -1334,6 +1334,7 @@ instance Codec GoType where
     TypeFunc a b -> two ctx "TypeFunc" a b
     TypeResults a -> one ctx "TypeResults" a
     TypeStructValue a b -> two ctx "TypeStructValue" a b
+    TypeChurchSum a b -> two ctx "TypeChurchSum" a b
   decode ctx id =
     if decKind ctx.dec id /= kindCtor then Nothing
     else
@@ -1355,6 +1356,7 @@ instance Codec GoType where
         "TypeFunc", 2 -> TypeFunc <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
         "TypeResults", 1 -> TypeResults <$> decode ctx (decCtorArg d id 0)
         "TypeStructValue", 2 -> TypeStructValue <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
+        "TypeChurchSum", 2 -> TypeChurchSum <$> decode ctx (decCtorArg d id 0) <*> decode ctx (decCtorArg d id 1)
         _, _ -> Nothing
 
 instance Codec GoReference where

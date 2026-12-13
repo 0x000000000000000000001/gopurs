@@ -110,8 +110,8 @@ export const hasCorefnOutput = (outputDir) => () => {
 
 export const ensureGoDependencies = (outputDir) => (pkgDirs) => (reachablePursPaths) => () => {
   const reqs = new Map();
-  for (const dir of pkgDirs) {
-    if (!dir) continue;
+  for (const rawDir of pkgDirs) {
+    const dir = rawDir || ".";
     const mp = path.join(dir, "go-dependencies.json");
     if (!fs.existsSync(mp)) continue;
     let m;

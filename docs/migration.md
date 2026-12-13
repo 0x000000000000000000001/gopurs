@@ -8,7 +8,7 @@ already uses gopurs and you are changing compiler versions, see
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.4.0`.
+`gopurs@1.5.0`.
 <!-- gopurs:source-version:end -->
 
 ## From a JavaScript project
@@ -74,7 +74,7 @@ Install the standalone native binary (only Go `1.27+` is needed alongside it):
 
 <!-- gopurs:install:start -->
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.4.0 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.5.0 sh
 gopurs --version
 ```
 <!-- gopurs:install:end -->
@@ -85,22 +85,22 @@ Add `extraPackages` overrides for libraries whose JavaScript FFI your
 application reaches inside the `workspace` section of `spago.yaml`:
 
 <!-- gopurs:libraries:start -->
-These revisions come from the [source manifest for `v1.4.0`](https://github.com/0x000000000000000000001/gopurs/blob/v1.4.0/bootstrap-sources.json).
+These revisions come from the [source manifest for `v1.5.0`](https://github.com/0x000000000000000000001/gopurs/blob/v1.5.0/bootstrap-sources.json).
 
 ```yaml
   extraPackages:
     prelude:
       git: https://github.com/0x000000000000000000001/gopurs-prelude.git
-      ref: 9fd353f32beb1b9ec59efca22dabe61e4baf4189
+      ref: 0e1a4c232ab4640f0ba004dc6026daa9ebaee4e0
     console:
       git: https://github.com/0x000000000000000000001/gopurs-console.git
-      ref: d4931b94e7731581e761131c56844cf65c4d0b6d
+      ref: 11a83f655258911dc2df6af6df1b7eaf3c64f883
     arrays:
       git: https://github.com/0x000000000000000000001/gopurs-arrays.git
-      ref: af7449525585efa2608bbf63214806aec22b41ba
+      ref: 720a909dcd1b1fd4eb66006f45cc9bb499637ff4
     strings:
       git: https://github.com/0x000000000000000000001/gopurs-strings.git
-      ref: efc93c628982b8aa97ed3c468297e4807871f105
+      ref: a6b50760b7f03eda6e566fbff5cd823eeb9f9c8f
 ```
 <!-- gopurs:libraries:end -->
 

@@ -74,6 +74,13 @@ type SingleFieldInfo =
   , fieldGoTy :: GoType
   }
 
+type TailSplitCollapse =
+  { splitStart :: Int
+  , resVar :: String
+  , oldRecVar :: String
+  , noStmts :: Array GoExpr
+  }
+
 type ScratchTraverseStep =
   { stmtIdx :: Int
   , inputGen :: Int
@@ -81,6 +88,7 @@ type ScratchTraverseStep =
   , mergedAt :: Maybe Int
   , liftInfo :: Maybe { liftStart :: Int, liftEnd :: Int, liftTmpVar :: String, resVar :: String, oldRecVar :: String, fieldName :: String }
   , mergeCollapse :: Maybe { liftStart :: Int, mergeEnd :: Int, resVar :: String, oldRecVar :: String, fieldName :: String, mergeTmpVar :: String }
+  , tailSplitCollapse :: Maybe TailSplitCollapse
   , singleField :: Maybe SingleFieldInfo
   }
 
@@ -343,6 +351,11 @@ splitLoopBody loopLabel loopStmts = case Array.unsnoc loopStmts of
   where
   endsWithContinue lbl ss = case Array.last ss of
     Just (GoContinue l) -> l == lbl
+    Just (GoRaw { text: "}" }) -> case Array.unsnoc ss of
+      Just { init } -> case findMatchingOpenBrace init of
+        Just openIdx -> endsWithContinue lbl (Array.drop (openIdx + 1) init)
+        Nothing -> false
+      Nothing -> false
     _ -> false
 
   findMatchingOpenBrace arr = go (Array.length arr - 1) 1
@@ -491,12 +504,162 @@ analyzeStepStmts readOnlyFns slot stmts initState = go 0 initState
     | otherwise = case Array.index stmts idx of
         Nothing -> Just st
         Just stmt ->
-          -- 1. Check multi-statement branch blocks (`var __t ...; { if ... }; ...; end_branch_...:`).
-          case tryBranchGroup readOnlyFns slot stmts idx st of
-            Just { nextIdx, nextState } -> go nextIdx nextState
-            Nothing -> case stepSingle readOnlyFns slot idx stmt st of
-              Just st' -> go (idx + 1) st'
-              Nothing -> Nothing
+          -- 1. Check trailing tail-split Maybe rollback continuation
+          --    `{ if mb.V1 { ...; loopVar = upd; continue } } { ...; loopVar = old; continue }`.
+          case tryTailSplitRollback readOnlyFns slot stmts idx st of
+            Just finalSt -> Just finalSt
+            Nothing ->
+              -- 2. Check multi-statement branch blocks (`var __t ...; { if ... }; ...; end_branch_...:`).
+              case tryBranchGroup readOnlyFns slot stmts idx st of
+                Just { nextIdx, nextState } -> go nextIdx nextState
+                Nothing -> case stepSingle readOnlyFns slot idx stmt st of
+                  Just st' -> go (idx + 1) st'
+                  Nothing -> Nothing
+
+-- Handle a trailing tail-split Maybe rollback branch where PBO floated the
+-- recursive tail call into both arms of `case traverseMaybe of Just ... -> ...; Nothing -> ...`.
+tryTailSplitRollback
+  :: ReadOnlyFns
+  -> LoopSlot
+  -> Array GoExpr
+  -> Int
+  -> FlowState
+  -> Maybe FlowState
+tryTailSplitRollback readOnlyFns slot stmts idx st = do
+  let n = Array.length stmts
+  { inner: yesGroup, nextIdx: midIdx } <- takeBracedGroup idx stmts
+  { inner: noStmts, nextIdx: endIdx } <- takeBracedGroup midIdx stmts
+  if endIdx /= n then Nothing
+  else case yesGroup of
+    [ GoIfElse cond yesStmts [] ] -> do
+      mbVar <- matchSelectorField "V1" cond
+      let loopVar = slotLoopVar slot
+      Tuple inG outG <- case Map.lookup mbVar st.env of
+        Just (TrackedMaybeSlice g1 g2) -> Just (Tuple g1 g2)
+        Just (TrackedMaybeRec g1 g2) -> Just (Tuple g1 g2)
+        _ -> Nothing
+      let mergedGen = st.nextGen
+      -- Validate yesStmts: must bind/produce the updated value from mbVar.V0,
+      -- assign it to loopVar, perform only read-only work on it, never mention
+      -- mbVar again, and end with GoContinue.
+      yesInfo <- checkTailYesArm readOnlyFns slot loopVar mbVar inG mergedGen st.env yesStmts
+      -- Validate noStmts: must not reference mbVar, assign an `inG` value to
+      -- loopVar, perform only read-only work, and end with GoContinue.
+      noOk <- checkTailNoArm readOnlyFns slot loopVar mbVar inG st.env noStmts
+      if yesInfo.ok && noOk then
+        let
+          collapseInfo = case yesInfo.oldRecVar of
+            Just oldRecVar
+              | stmtsAlphaEq (Map.singleton yesInfo.updVar oldRecVar) yesInfo.yesRest noStmts ->
+                  Just { splitStart: idx, resVar: mbVar, oldRecVar, noStmts }
+            _ -> Nothing
+          updatedTraverses = map
+            (\sc -> if sc.inputGen == inG && sc.outputGen == outG && sc.mergedAt == Nothing then
+              sc { mergedAt = Just (n - 1), tailSplitCollapse = collapseInfo }
+            else sc)
+            st.scratchTraverses
+        in
+          Just (st
+            { nextGen = mergedGen + 1
+            , scratchTraverses = updatedTraverses
+            , loopBackEdge = Just mergedGen
+            })
+      else Nothing
+    _ -> Nothing
+
+checkTailYesArm
+  :: ReadOnlyFns
+  -> LoopSlot
+  -> String
+  -> String
+  -> Int
+  -> Int
+  -> Map String TrackedKind
+  -> Array GoExpr
+  -> Maybe { ok :: Boolean, updVar :: String, oldRecVar :: Maybe String, yesRest :: Array GoExpr }
+checkTailYesArm readOnlyFns slot loopVar mbVar inG mergedGen baseEnv yesStmts = do
+  { init: bodyStmts, last } <- Array.unsnoc yesStmts
+  case last of
+    GoContinue _ -> do
+      { yesEnv, updVar, oldRecVar, restStmts } <- case slot, Array.uncons bodyStmts of
+        RecordFieldSlice _ fieldName _, Just { head: GoAssign updVar (GoRecordUpdateNative _ (GoVar oldRec) [ Tuple updField valExpr ]), tail }
+          | isSimpleIdent updVar
+          , normField updField == normField fieldName
+          , matchSelectorField "V0" valExpr == Just mbVar
+          , Map.lookup oldRec baseEnv == Just (TrackedRec inG) ->
+              Just { yesEnv: Map.insert updVar (TrackedRec mergedGen) baseEnv, updVar, oldRecVar: Just oldRec, restStmts: tail }
+        RecordFieldSlice _ _ _, Just { head: GoAssign updVar valExpr, tail }
+          | isSimpleIdent updVar
+          , matchSelectorField "V0" valExpr == Just mbVar
+          , Just (TrackedMaybeRec _ _) <- Map.lookup mbVar baseEnv ->
+              Just { yesEnv: Map.insert updVar (TrackedRec mergedGen) baseEnv, updVar, oldRecVar: Nothing, restStmts: tail }
+        DirectSlice _ _, Just { head: GoAssign updVar valExpr, tail }
+          | isSimpleIdent updVar
+          , matchSelectorField "V0" valExpr == Just mbVar ->
+              Just { yesEnv: Map.insert updVar (TrackedSlice mergedGen) baseEnv, updVar, oldRecVar: Nothing, restStmts: tail }
+        _, _ -> Nothing
+      let
+        deadInG = Set.fromFoldable $ Array.mapMaybe
+          (\(Tuple v k) -> if trackedGen k <= inG || v == mbVar then Just v else Nothing)
+          (Map.toUnfoldable baseEnv :: Array (Tuple String TrackedKind))
+        trimmedRest = case Array.uncons restStmts of
+          Just { head: GoMutate "_" (GoVar v), tail } | v == updVar -> tail
+          Just { head: GoRaw r, tail } | String.trim r.text == ("_ = " <> updVar) -> tail
+          _ -> restStmts
+      ok <- checkRest yesEnv deadInG false restStmts
+      Just { ok, updVar, oldRecVar, yesRest: Array.snoc trimmedRest last }
+    _ -> Nothing
+  where
+  checkRest yesEnv deadVars sawBackEdge ss = case Array.uncons ss of
+    Nothing -> Just sawBackEdge
+    Just { head: stmt, tail } -> case stmt of
+      GoMutate lhs (GoVar rhs) | lhs == loopVar ->
+        case Map.lookup rhs yesEnv of
+          Just k | trackedGen k == mergedGen -> checkRest yesEnv deadVars true tail
+          _ -> Nothing
+      GoMutate lhs rhs | not (Map.member lhs yesEnv) ->
+        if not (mentionsAny deadVars rhs) && exprIsReadOnly readOnlyFns slot yesEnv rhs then
+          checkRest yesEnv deadVars sawBackEdge tail
+        else Nothing
+      GoMutate "_" (GoVar v) | Map.member v yesEnv -> checkRest yesEnv deadVars sawBackEdge tail
+      GoRaw r | isDiscardStmt yesEnv r.text -> checkRest yesEnv deadVars sawBackEdge tail
+      other ->
+        if not (mentionsAny deadVars other) && stmtIsReadOnly readOnlyFns slot yesEnv other then
+          checkRest yesEnv deadVars sawBackEdge tail
+        else Nothing
+
+checkTailNoArm
+  :: ReadOnlyFns
+  -> LoopSlot
+  -> String
+  -> String
+  -> Int
+  -> Map String TrackedKind
+  -> Array GoExpr
+  -> Maybe Boolean
+checkTailNoArm readOnlyFns slot loopVar mbVar inG baseEnv noStmts = do
+  { init: bodyStmts, last } <- Array.unsnoc noStmts
+  case last of
+    GoContinue _ -> checkRest false bodyStmts
+    _ -> Nothing
+  where
+  checkRest sawBackEdge ss = case Array.uncons ss of
+    Nothing -> Just sawBackEdge
+    Just { head: stmt, tail } ->
+      if exprMentionsIdent mbVar stmt then Nothing
+      else case stmt of
+        GoMutate lhs (GoVar rhs) | lhs == loopVar ->
+          case Map.lookup rhs baseEnv of
+            Just k | trackedGen k == inG -> checkRest true tail
+            _ -> Nothing
+        GoMutate lhs rhs | not (Map.member lhs baseEnv) ->
+          if exprIsReadOnly readOnlyFns slot baseEnv rhs then checkRest sawBackEdge tail
+          else Nothing
+        GoMutate "_" (GoVar v) | Map.member v baseEnv -> checkRest sawBackEdge tail
+        GoRaw r | isDiscardStmt baseEnv r.text -> checkRest sawBackEdge tail
+        other ->
+          if stmtIsReadOnly readOnlyFns slot baseEnv other then checkRest sawBackEdge tail
+          else Nothing
 
 -- Handle `var tmp ...` followed by branch blocks writing `tmp` (either
 -- preserving other-field record updates, lifting Maybe []T -> Maybe GRec,
@@ -582,38 +745,75 @@ tryBranchGroup readOnlyFns slot stmts startIdx st = do
       in do
         endIdx <- findEnd (startIdx + 1)
         let groupStmts = Array.slice (startIdx + 1) endIdx stmts
-        -- Subcase B1: Lifting `Maybe []T` to `Maybe GRec` (`if res.V1 { y := res.V0; tmp = Just(upd(old, f=y)) } else { tmp = Nothing }`).
-        case matchMaybeLiftBranch slot st.env tmpVar groupStmts of
-          Just { inputGen, outputGen, resVar, oldRecVar, fieldName } ->
+        -- Subcase B0: Label-terminated rollback merge
+        --   `{ if res.V1 { tmp = upd(old, f=res.V0); goto end_branch } } { tmp = old }`
+        case matchLabelledRollbackMerge slot st.env tmpVar groupStmts of
+          Just { inputGen, outputGen, newKind, resVar, oldRecVar, fieldName } ->
             let
+              mergedGen = st.nextGen
+              assignedKind = case newKind of
+                TrackedRec _ -> TrackedRec mergedGen
+                TrackedSlice _ -> TrackedSlice mergedGen
+                other -> other
               updatedTraverses = map
-                (\sc -> if sc.inputGen == inputGen && sc.outputGen == outputGen && sc.liftInfo == Nothing then
-                  sc { liftInfo = Just { liftStart: startIdx, liftEnd: endIdx, liftTmpVar: tmpVar, resVar, oldRecVar, fieldName } }
+                (\sc -> if sc.inputGen == inputGen && sc.outputGen == outputGen && sc.mergedAt == Nothing then
+                  let
+                    collapse = case oldRecVar, fieldName of
+                      Just oRec, Just fName ->
+                        Just
+                          { liftStart: startIdx
+                          , mergeEnd: endIdx
+                          , resVar
+                          , oldRecVar: oRec
+                          , fieldName: fName
+                          , mergeTmpVar: tmpVar
+                          }
+                      _, _ -> Nothing
+                  in sc { mergedAt = Just endIdx, mergeCollapse = collapse }
                 else sc)
                 st.scratchTraverses
             in
               Just
                 { nextIdx: endIdx + 1
                 , nextState: st
-                    { env = Map.insert tmpVar (TrackedMaybeRec inputGen outputGen) st.env
+                    { env = Map.insert tmpVar assignedKind st.env
+                    , nextGen = mergedGen + 1
                     , scratchTraverses = updatedTraverses
                     }
                 }
           Nothing ->
-            -- Subcase B2: Preserving branch where every write to `tmpVar` produces
-            -- the same generation `TrackedRec g` (or `Fail`), and all other expressions
-            -- in the branch are strictly read-only on `st.env`.
-            case matchPreservingBranch readOnlyFns slot st.env tmpVar groupStmts of
-              Just kind ->
-                Just
-                  { nextIdx: endIdx + 1
-                  , nextState: st { env = Map.insert tmpVar kind st.env }
-                  }
+            -- Subcase B1: Lifting `Maybe []T` to `Maybe GRec` (`if res.V1 { y := res.V0; tmp = Just(upd(old, f=y)) } else { tmp = Nothing }`).
+            case matchMaybeLiftBranch slot st.env tmpVar groupStmts of
+              Just { inputGen, outputGen, resVar, oldRecVar, fieldName } ->
+                let
+                  updatedTraverses = map
+                    (\sc -> if sc.inputGen == inputGen && sc.outputGen == outputGen && sc.liftInfo == Nothing then
+                      sc { liftInfo = Just { liftStart: startIdx, liftEnd: endIdx, liftTmpVar: tmpVar, resVar, oldRecVar, fieldName } }
+                    else sc)
+                    st.scratchTraverses
+                in
+                  Just
+                    { nextIdx: endIdx + 1
+                    , nextState: st
+                        { env = Map.insert tmpVar (TrackedMaybeRec inputGen outputGen) st.env
+                        , scratchTraverses = updatedTraverses
+                        }
+                    }
               Nothing ->
-                -- Subcase B3: Pure scalar/unrelated branch that only reads `st.env` read-only.
-                if Array.all (stmtIsReadOnly readOnlyFns slot st.env) groupStmts then
-                  Just { nextIdx: endIdx + 1, nextState: st }
-                else Nothing
+                -- Subcase B2: Preserving branch where every write to `tmpVar` produces
+                -- the same generation `TrackedRec g` (or `Fail`), and all other expressions
+                -- in the branch are strictly read-only on `st.env`.
+                case matchPreservingBranch readOnlyFns slot st.env tmpVar groupStmts of
+                  Just kind ->
+                    Just
+                      { nextIdx: endIdx + 1
+                      , nextState: st { env = Map.insert tmpVar kind st.env }
+                      }
+                  Nothing ->
+                    -- Subcase B3: Pure scalar/unrelated branch that only reads `st.env` read-only.
+                    if Array.all (stmtIsReadOnly readOnlyFns slot st.env) groupStmts then
+                      Just { nextIdx: endIdx + 1, nextState: st }
+                    else Nothing
 
 matchRollbackMerge
   :: LoopSlot
@@ -657,6 +857,38 @@ matchRollbackMerge slot env cond yesStmts noStmts tmpVar = case matchSelectorFie
         _, _, _ -> Nothing
     _ -> Nothing
   Nothing -> Nothing
+
+matchLabelledRollbackMerge
+  :: LoopSlot
+  -> Map String TrackedKind
+  -> String
+  -> Array GoExpr
+  -> Maybe { inputGen :: Int, outputGen :: Int, newKind :: TrackedKind, resVar :: String, oldRecVar :: Maybe String, fieldName :: Maybe String }
+matchLabelledRollbackMerge slot env tmpVar groupStmts = case splitTopBracedGroups groupStmts of
+  Just [ [ GoIfElse condExpr yesStmts [] ], noStmts ]
+    | Just mbVar <- matchSelectorField "V1" condExpr ->
+        let
+          stripTrailingGoto ss = case Array.unsnoc ss of
+            Just { init, last: GoRaw r } | String.indexOf (Pattern "goto ") (String.trim r.text) == Just 0 -> init
+            _ -> ss
+          isDiscard = case _ of
+            GoMutate "_" (GoVar _) -> true
+            GoRaw r -> String.indexOf (Pattern "_ = ") (String.trim r.text) == Just 0
+            _ -> false
+          yesClean = Array.filter (not <<< isDiscard) (stripTrailingGoto yesStmts)
+          noClean = Array.filter (not <<< isDiscard) (stripTrailingGoto noStmts)
+        in
+          case matchRollbackMerge slot env condExpr yesClean noClean tmpVar of
+            Just { inputGen, outputGen, newKind } ->
+              let
+                Tuple oldRecVar fieldName = case slot, noClean of
+                  RecordFieldSlice _ fName _, [ GoMutate _ (GoVar oldVar) ] ->
+                    Tuple (Just oldVar) (Just fName)
+                  _, _ -> Tuple Nothing Nothing
+              in
+                Just { inputGen, outputGen, newKind, resVar: mbVar, oldRecVar, fieldName }
+            Nothing -> Nothing
+  _ -> Nothing
 
 matchMaybeLiftBranch
   :: LoopSlot
@@ -798,12 +1030,15 @@ stepSingle readOnlyFns slot stmtIdx stmt st =
             , normField prop == normField fieldName
             , Just (TrackedRec g) <- Map.lookup src st.env ->
                 Just (st { env = Map.insert dst (TrackedSlice g) st.env })
-          -- 4. Record update with in-place pointwise map on `fieldName`:
-          --    `dst := GoRecordUpdateNative recTy src [ Tuple fieldName mapIIFE ]`
-          GoRecordUpdateNative _ (GoVar src) [ Tuple updField mapExpr ]
+          -- 4. Record update with in-place pointwise map on `fieldName` (single- or multi-field):
+          --    `dst := GoRecordUpdateNative recTy src updates` where `fieldName` maps
+          --    its slice pointwise and all sibling updated fields are read-only.
+          GoRecordUpdateNative _ (GoVar src) updates
             | RecordFieldSlice _ fieldName elemTy <- slot
-            , normField updField == normField fieldName
             , Just (TrackedRec g) <- Map.lookup src st.env
+            , [ Tuple _ mapExpr ] <- Array.filter (\(Tuple u _) -> normField u == normField fieldName) updates
+            , otherUpdates <- Array.filter (\(Tuple u _) -> normField u /= normField fieldName) updates
+            , Array.all (\(Tuple _ rhsExpr) -> exprIsReadOnly readOnlyFns slot st.env rhsExpr) otherUpdates
             , Just srcSliceExpr <- matchPointwiseMapIIFE st.env st.cleanLocals elemTy mapExpr
             , exprMatchesSliceGen slot st.env g srcSliceExpr ->
                 let
@@ -836,7 +1071,7 @@ stepSingle readOnlyFns slot stmtIdx stmt st =
                   Just (st
                     { env = Map.insert dst (TrackedMaybeSlice g outG) st.env
                     , nextGen = outG + 1
-                    , scratchTraverses = Array.snoc st.scratchTraverses { stmtIdx, inputGen: g, outputGen: outG, mergedAt: Nothing, liftInfo: Nothing, mergeCollapse: Nothing, singleField: sf }
+                    , scratchTraverses = Array.snoc st.scratchTraverses { stmtIdx, inputGen: g, outputGen: outG, mergedAt: Nothing, liftInfo: Nothing, mergeCollapse: Nothing, tailSplitCollapse: Nothing, singleField: sf }
                     })
           -- 7. Record update preserving `fieldName`
           _ | RecordFieldSlice _ fieldName _ <- slot
@@ -1021,14 +1256,93 @@ exprIsReadOnly readOnlyFns slot env expr
       -- Recurse into pure structural expressions (never into GoFuncLit/GoFuncBlock closures
       -- that capture a tracked var unless it's an immediate IIFE `GoCall (GoFuncLit [] ...) []`!).
       GoCall (GoFuncLit [] stmts ret _) [] ->
-        Array.all (stmtIsReadOnly readOnlyFns slot env) stmts && exprIsReadOnly readOnlyFns slot env ret
+        readOnlyBlockWithSliceFolds readOnlyFns slot env (Array.snoc stmts (GoReturn ret))
       GoCall (GoFuncBlock [] stmts _) [] ->
-        Array.all (stmtIsReadOnly readOnlyFns slot env) stmts
+        readOnlyBlockWithSliceFolds readOnlyFns slot env stmts
       GoFuncLit _ _ _ _ -> false
       GoFuncBlock _ _ _ -> false
       GoVar v -> not (Map.member v env)
       GoRaw r -> not (containsAnyIdent (Map.keys env) r.text)
       other -> allGoExprChildren (exprIsReadOnly readOnlyFns slot env) other
+
+-- Verify an immediate IIFE block is strictly read-only on `env`, additionally
+-- permitting local read-only `for range` folds that borrow the tracked slice
+-- (`vals := v.P_field` or `vals := v`) without mutating or escaping it.
+readOnlyBlockWithSliceFolds :: ReadOnlyFns -> LoopSlot -> Map String TrackedKind -> Array GoExpr -> Boolean
+readOnlyBlockWithSliceFolds readOnlyFns slot env = go Set.empty
+  where
+  go roSlices ss = case Array.uncons ss of
+    Nothing -> true
+    Just { head: stmt, tail } -> case stmt of
+      GoAssign sVar rhs
+        | isSimpleIdent sVar
+        , isJust (sliceExprGen slot env rhs) ->
+            go (Set.insert sVar roSlices) tail
+      GoMutate "_" (GoVar v) | Set.member v roSlices || Map.member v env ->
+        go roSlices tail
+      GoRaw r | isDiscardStmt env r.text || isDiscardSet roSlices r.text ->
+        go roSlices tail
+      GoForRange hdr body
+        | Just { idxVar, valVar, rangeVar } <- parseRangeHeader hdr
+        , Set.member rangeVar roSlices ->
+            let
+              forbidden = Set.union (Map.keys env) roSlices
+              roPtrs = case Array.head body of
+                Just (GoAssign pVar (GoPrefixOp "&" (GoIndex (GoVar rVar) (GoVar iVar))))
+                  | isSimpleIdent pVar && rVar == rangeVar && iVar == idxVar -> Set.singleton pVar
+                _ -> Set.empty
+              bodyToCheck = if Set.isEmpty roPtrs then body else Array.drop 1 body
+              roElems = case valVar of
+                Just v -> Set.insert v roPtrs
+                Nothing -> roPtrs
+            in
+              Array.all (rangeStmtIsReadOnly readOnlyFns slot env forbidden roSlices roElems) bodyToCheck
+                && go roSlices tail
+      GoReturn retExpr ->
+        not (mentionsAny roSlices retExpr) && exprIsReadOnly readOnlyFns slot env retExpr && go roSlices tail
+      other ->
+        not (mentionsAny roSlices other) && stmtIsReadOnly readOnlyFns slot env other && go roSlices tail
+
+  isDiscardSet s text = case String.stripPrefix (Pattern "_ = ") (String.trim text) of
+    Just v -> Set.member (String.trim v) s
+    Nothing -> false
+
+rangeStmtIsReadOnly :: ReadOnlyFns -> LoopSlot -> Map String TrackedKind -> Set String -> Set String -> Set String -> GoExpr -> Boolean
+rangeStmtIsReadOnly readOnlyFns slot env forbidden roSlices roElems = checkStmt
+  where
+  checkStmt = case _ of
+    GoMutate lhs rhs
+      | not (containsAnyIdent (Set.union forbidden roElems) lhs) -> checkExpr rhs
+      | otherwise -> false
+    GoAssign lhs rhs
+      | isSimpleIdent lhs && not (Set.member lhs forbidden) -> checkExpr rhs
+      | otherwise -> false
+    GoIfElse c y n -> checkExpr c && Array.all checkStmt y && Array.all checkStmt n
+    GoBlock ss -> Array.all checkStmt ss
+    GoRaw r -> not (containsAnyIdent (Set.union forbidden roElems) r.text)
+    other -> checkExpr other
+
+  checkExpr = case _ of
+    GoIndex (GoVar s) idx | Set.member s roSlices -> checkExpr idx
+    GoRecordFieldAccess base _ | isRoElemRef base -> true
+    GoSelector base _ | isRoElemRef base -> true
+    GoStructAccess base _ | isRoElemRef base -> true
+    GoCall (GoVar "len") [ GoVar s ] | Set.member s roSlices -> true
+    GoVar v -> not (Set.member v forbidden) && not (Set.member v roElems)
+    GoFuncLit _ _ _ _ -> false
+    GoFuncBlock _ _ _ -> false
+    GoRaw r -> not (containsAnyIdent (Set.union forbidden roElems) r.text)
+    other ->
+      if mentionsAny roElems other || mentionsAny roSlices other then
+        allGoExprChildren checkExpr other
+      else exprIsReadOnly readOnlyFns slot env other
+
+  isRoElemRef = case _ of
+    GoVar v -> Set.member v roElems
+    GoRecordFieldAccess inner _ -> isRoElemRef inner
+    GoSelector inner _ -> isRoElemRef inner
+    GoStructAccess inner _ -> isRoElemRef inner
+    _ -> false
 
 rawRhsIsReadOnlyFieldRead :: LoopSlot -> Map String TrackedKind -> String -> Boolean
 rawRhsIsReadOnlyFieldRead slot env rhs = case slot of
@@ -1076,6 +1390,11 @@ stmtNoReadOf loopVar deadVars = case _ of
   GoRaw r
     | Just v <- String.stripPrefix (Pattern "_ = ") (String.trim r.text)
     , Set.member (String.trim v) deadVars -> true
+  GoBlock ss -> Array.all (stmtNoReadOf loopVar deadVars) ss
+  GoIfElse cond yes no ->
+    not (mentionsAny deadVars cond)
+      && Array.all (stmtNoReadOf loopVar deadVars) yes
+      && Array.all (stmtNoReadOf loopVar deadVars) no
   other -> not (mentionsAny deadVars other)
 
 --------------------------------------------------------------------------------
@@ -1238,6 +1557,12 @@ rewriteStepStmts scratchVar elemTy plan stmts =
       stmts
   in
     case Array.head plan.scratchTraverses of
+      Just sc | Just ts <- sc.tailSplitCollapse, Just sf <- sc.singleField
+        , sc.stmtIdx < ts.splitStart
+        , Array.all (isDiscardOfVar ts.resVar) (Array.slice (sc.stmtIdx + 1) ts.splitStart stmts)
+        , Just originalTraverse <- Array.index stmts sc.stmtIdx
+        , Just inlinedBlock <- inlineSingleFieldTraverseBlock scratchVar sf originalTraverse ->
+            Array.take sc.stmtIdx step1 <> [ inlinedBlock ] <> ts.noStmts
       Just sc | Just c <- sc.mergeCollapse ->
         case sc.singleField of
           Just sf
@@ -1677,3 +2002,147 @@ mentionsAny idents expr =
     GoForRange hdr ss -> containsAnyIdent idents hdr || Array.any (mentionsAny idents) ss
     GoMutate lhs rhs -> containsAnyIdent idents lhs || mentionsAny idents rhs
     _ -> anyGoExprChild (mentionsAny idents) expr
+
+-- Fail-closed alpha-equivalence check on two Go statement sequences under an
+-- initial variable renaming `ren` (e.g. `updVar -> oldRecVar`). Used to prove
+-- that both arms of a tail-split rollback execute the exact same continuation.
+stmtsAlphaEq :: Map String String -> Array GoExpr -> Array GoExpr -> Boolean
+stmtsAlphaEq initRen xs ys = go initRen 0
+  where
+  n = Array.length xs
+  go ren i
+    | n /= Array.length ys = false
+    | i >= n = true
+    | otherwise = case Array.index xs i, Array.index ys i of
+        Just sx, Just sy -> case stepStmt ren sx sy of
+          Just ren' -> go ren' (i + 1)
+          Nothing -> false
+        _, _ -> false
+
+  lookupRen ren v = case Map.lookup v ren of
+    Just v' -> v'
+    Nothing -> v
+
+  bindVar ren v1 v2 =
+    let
+      base = Map.insert v1 v2 ren
+    in
+      case String.stripPrefix (Pattern "__t") v1, String.stripPrefix (Pattern "__t") v2 of
+        Just s1, Just s2 -> Map.insert ("end_branch_" <> s1) ("end_branch_" <> s2) base
+        _, _ -> base
+
+  parseUninitDeclWithType text = do
+    let t = String.trim text
+    if String.contains (Pattern "=") t then Nothing
+    else do
+      rest <- String.stripPrefix (Pattern "var ") t
+      spaceIdx <- String.indexOf (Pattern " ") rest
+      let
+        dst = String.trim (String.take spaceIdx rest)
+        tyStr = String.trim (String.drop (spaceIdx + 1) rest)
+      if isSimpleIdent dst && not (String.null tyStr) then Just { dst, tyStr }
+      else Nothing
+
+  stepStmt ren sx sy = case sx, sy of
+    GoRaw r1, GoRaw r2
+      | Just d1 <- parseUninitDeclWithType r1.text
+      , Just d2 <- parseUninitDeclWithType r2.text
+      , d1.tyStr == d2.tyStr ->
+          Just (bindVar ren d1.dst d2.dst)
+      | Just v1 <- String.stripPrefix (Pattern "_ = ") (String.trim r1.text)
+      , Just v2 <- String.stripPrefix (Pattern "_ = ") (String.trim r2.text)
+      , lookupRen ren (String.trim v1) == String.trim v2 ->
+          Just ren
+      | Just l1 <- String.stripPrefix (Pattern "goto ") (String.trim r1.text)
+      , Just l2 <- String.stripPrefix (Pattern "goto ") (String.trim r2.text)
+      , lookupRen ren (String.trim l1) == String.trim l2 ->
+          Just ren
+      | Just l1 <- String.stripSuffix (Pattern ":") (String.trim r1.text)
+      , Just l2 <- String.stripSuffix (Pattern ":") (String.trim r2.text)
+      , lookupRen ren (String.trim l1) == String.trim l2 ->
+          Just ren
+      | r1.text == r2.text && not (containsAnyIdent (Map.keys ren) r1.text) ->
+          Just ren
+    GoAssign l1 r1, GoAssign l2 r2
+      | isSimpleIdent l1 && isSimpleIdent l2 && exprAlphaEq ren r1 r2 ->
+          Just (bindVar ren l1 l2)
+    GoMutate l1 r1, GoMutate l2 r2
+      | lhsAlphaEq ren l1 l2 && exprAlphaEq ren r1 r2 ->
+          Just ren
+    GoIfElse c1 y1 n1, GoIfElse c2 y2 n2
+      | exprAlphaEq ren c1 c2 && stmtsAlphaEq ren y1 y2 && stmtsAlphaEq ren n1 n2 ->
+          Just ren
+    GoBlock s1, GoBlock s2
+      | stmtsAlphaEq ren s1 s2 ->
+          Just ren
+    GoForRange h1 b1, GoForRange h2 b2
+      | Just p1 <- parseRangeHeader h1
+      , Just p2 <- parseRangeHeader h2
+      , lookupRen ren p1.rangeVar == p2.rangeVar ->
+          let
+            ren1 = bindVar ren p1.idxVar p2.idxVar
+            mbRen2 = case p1.valVar, p2.valVar of
+              Nothing, Nothing -> Just ren1
+              Just v1, Just v2 -> Just (bindVar ren1 v1 v2)
+              _, _ -> Nothing
+          in
+            case mbRen2 of
+              Just ren2 | stmtsAlphaEq ren2 b1 b2 -> Just ren
+              _ -> Nothing
+    GoReturn e1, GoReturn e2 | exprAlphaEq ren e1 e2 -> Just ren
+    GoContinue l1, GoContinue l2 | l1 == l2 -> Just ren
+    _, _ | exprAlphaEq ren sx sy -> Just ren
+    _, _ -> Nothing
+
+  lhsAlphaEq ren l1 l2
+    | l1 == "_" && l2 == "_" = true
+    | isSimpleIdent l1 && isSimpleIdent l2 = lookupRen ren l1 == l2
+    | otherwise = l1 == l2 && not (containsAnyIdent (Map.keys ren) l1)
+
+  arrayAlphaEq ren a1 a2 =
+    Array.length a1 == Array.length a2
+      && Array.all identity (Array.zipWith (exprAlphaEq ren) a1 a2)
+
+  paramsBind ren ps1 ps2
+    | Array.length ps1 /= Array.length ps2 = Nothing
+    | otherwise =
+        foldl
+          (\mbR (Tuple (Tuple n1 t1) (Tuple n2 t2)) -> do
+            r <- mbR
+            if goTypeToStr t1 == goTypeToStr t2 then Just (bindVar r n1 n2) else Nothing)
+          (Just ren)
+          (Array.zip ps1 ps2)
+
+  exprAlphaEq ren e1 e2 = case e1, e2 of
+    GoVar v1, GoVar v2 -> lookupRen ren v1 == v2
+    GoRef (LocalReference v1), GoRef (LocalReference v2) -> lookupRen ren v1 == v2
+    GoRef r1, GoRef r2 -> r1 == r2
+    GoInt a, GoInt b -> a == b
+    GoString a, GoString b -> a == b
+    GoBinOp op1 l1 r1, GoBinOp op2 l2 r2 -> op1 == op2 && exprAlphaEq ren l1 l2 && exprAlphaEq ren r1 r2
+    GoPrefixOp op1 a1, GoPrefixOp op2 a2 -> op1 == op2 && exprAlphaEq ren a1 a2
+    GoCall f1 a1, GoCall f2 a2 -> exprAlphaEq ren f1 f2 && arrayAlphaEq ren a1 a2
+    GoRecordFieldAccess b1 f1, GoRecordFieldAccess b2 f2 -> normField f1 == normField f2 && exprAlphaEq ren b1 b2
+    GoSelector b1 f1, GoSelector b2 f2 -> f1 == f2 && exprAlphaEq ren b1 b2
+    GoStructAccess b1 i1, GoStructAccess b2 i2 -> i1 == i2 && exprAlphaEq ren b1 b2
+    GoIndex b1 i1, GoIndex b2 i2 -> exprAlphaEq ren b1 b2 && exprAlphaEq ren i1 i2
+    GoStructValue n1 ts1 as1, GoStructValue n2 ts2 as2 ->
+      n1 == n2 && map goTypeToStr ts1 == map goTypeToStr ts2 && arrayAlphaEq ren as1 as2
+    GoRecordUpdateNative t1 b1 u1, GoRecordUpdateNative t2 b2 u2 ->
+      goTypeToStr t1 == goTypeToStr t2
+        && exprAlphaEq ren b1 b2
+        && Array.length u1 == Array.length u2
+        && Array.all identity (Array.zipWith (\(Tuple k1 v1) (Tuple k2 v2) -> normField k1 == normField k2 && exprAlphaEq ren v1 v2) u1 u2)
+    GoTypeApply f1 ts1, GoTypeApply f2 ts2 ->
+      exprAlphaEq ren f1 f2 && map goTypeToStr ts1 == map goTypeToStr ts2
+    GoFuncLit ps1 s1 ret1 ty1, GoFuncLit ps2 s2 ret2 ty2
+      | goTypeToStr ty1 == goTypeToStr ty2
+      , Just ren' <- paramsBind ren ps1 ps2 ->
+          stmtsAlphaEq ren' (Array.snoc s1 (GoReturn ret1)) (Array.snoc s2 (GoReturn ret2))
+    GoFuncBlock ps1 s1 ty1, GoFuncBlock ps2 s2 ty2
+      | goTypeToStr ty1 == goTypeToStr ty2
+      , Just ren' <- paramsBind ren ps1 ps2 ->
+          stmtsAlphaEq ren' s1 s2
+    GoRaw r1, GoRaw r2 ->
+      r1.text == r2.text && not (containsAnyIdent (Map.keys ren) r1.text)
+    _, _ -> false

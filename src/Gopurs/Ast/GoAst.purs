@@ -143,6 +143,7 @@ data GoType
   -- Valid only in a function result position; Go has no first-class tuples.
   | TypeResults (Array GoType)
   | TypeStructValue String (Array GoType)
+  | TypeChurchSum (Array (Tuple String GoType)) (Array GoType)
 
 derive instance eqGoType :: Eq GoType
 derive instance ordGoType :: Ord GoType
@@ -163,6 +164,7 @@ goTypeToStr (TypeGenericParam name) = "T_" <> sanitizeName name
 goTypeToStr (TypeFunc args ret) = "func(" <> String.joinWith ", " (map goTypeToStr args) <> ") " <> goTypeToStr ret
 goTypeToStr (TypeResults results) = "(" <> String.joinWith ", " (map goTypeToStr results) <> ")"
 goTypeToStr (TypeStructValue _ fields) = "struct{" <> String.joinWith "; " (Array.mapWithIndex (\i t -> "V" <> show i <> " " <> goTypeToStr t) fields) <> "}"
+goTypeToStr (TypeChurchSum _ slots) = "struct{" <> String.joinWith "; " (Array.mapWithIndex (\i t -> "V" <> show i <> " " <> goTypeToStr t) slots) <> "}"
 goTypeToStr (TypeRecord fields) = goRecordStructName fields
 goTypeToStr _ = "gopurs_runtime.Value"
 
@@ -178,6 +180,9 @@ goTypeIdentity (TypeNativeArray inner) = "[]" <> goTypeIdentity inner
 goTypeIdentity (TypeFunc args ret) = "func(" <> String.joinWith ", " (map goTypeIdentity args) <> ") " <> goTypeIdentity ret
 goTypeIdentity (TypeResults results) = "(" <> String.joinWith ", " (map goTypeIdentity results) <> ")"
 goTypeIdentity (TypeStructValue _ fields) = "struct{" <> String.joinWith "; " (Array.mapWithIndex (\i t -> "V" <> show i <> " " <> goTypeIdentity t) fields) <> "}"
+goTypeIdentity (TypeChurchSum variants slots) =
+  "church{" <> String.joinWith "; " (map (\(Tuple k t) -> k <> ":" <> goTypeIdentity t) variants) <> "}|"
+    <> String.joinWith ";" (map goTypeIdentity slots)
 goTypeIdentity (TypeRecord fields) =
   "struct{\n" <> String.joinWith "\n" (map (\(Tuple k v) -> "\t" <> recordFieldName k <> " " <> goTypeIdentity v) fields) <> "\n}"
 goTypeIdentity ty = goTypeToStr ty

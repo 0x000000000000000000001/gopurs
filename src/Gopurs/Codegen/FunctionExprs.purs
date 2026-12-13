@@ -19,6 +19,7 @@ import Data.Tuple (Tuple(..), fst)
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs)
+import Gopurs.Codegen.ChurchSumExprs as ChurchSumExprs
 import Gopurs.Codegen.ExprAnalysis (FunctionType, extractExprFuncType, extractFuncType, functionResultAfter, getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, LocalEnv, TranslateExpr, StmtTree(..), bindParameters, childContext, flattenStmts, isDeferredCellName)
 import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
@@ -48,26 +49,28 @@ abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType,
     paramsWithTypes = boxedParameters (toArray grouped.args)
     params = map fst paramsWithTypes
   in
-    case mbExpectedGoType of
-      Just targetTy@(TypeFunc expectedArgs expectedRet) | consumed == Array.length expectedArgs ->
-        let
-          nativeParams = Array.zipWith Tuple params expectedArgs
-          hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
-          nativeRes = translate
-            ((closureContext (context { bound = hoisted.bound }) nativeParams mbBodyType) { mbExpectedGoType = Just expectedRet })
-            hoisted.nextId hoisted.body
-          retExpr = coerceGoExpr codegenStateRef modNameStr nativeRes.expr nativeRes.exprType expectedRet
-        in
-          { stmts: hoisted.stmts
-          , expr: GoFuncLit nativeParams (flattenStmts nativeRes.stmts) retExpr expectedRet
-          , exprType: targetTy
-          , nextId: nativeRes.nextId
-          }
-      _ ->
-        let
-          hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
-          res = boxedAbstraction translate (context { bound = hoisted.bound }) hoisted.nextId (grouped { body = hoisted.body }) consumed mbFuncTy mbBodyType paramsWithTypes params
-        in res { stmts = hoisted.stmts <> res.stmts }
+    case ChurchSumExprs.tryInjection translate context nextId tcoExpr grouped.args grouped.body of
+      Just injected -> injected
+      Nothing -> case mbExpectedGoType of
+        Just targetTy@(TypeFunc expectedArgs expectedRet) | consumed == Array.length expectedArgs ->
+          let
+            nativeParams = Array.zipWith Tuple params expectedArgs
+            hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
+            nativeRes = translate
+              ((closureContext (context { bound = hoisted.bound }) nativeParams mbBodyType) { mbExpectedGoType = Just expectedRet })
+              hoisted.nextId hoisted.body
+            retExpr = coerceGoExpr codegenStateRef modNameStr nativeRes.expr nativeRes.exprType expectedRet
+          in
+            { stmts: hoisted.stmts
+            , expr: GoFuncLit nativeParams (flattenStmts nativeRes.stmts) retExpr expectedRet
+            , exprType: targetTy
+            , nextId: nativeRes.nextId
+            }
+        _ ->
+          let
+            hoisted = hoistFieldCaptures translate context nextId (Set.fromFoldable params) grouped.body
+            res = boxedAbstraction translate (context { bound = hoisted.bound }) hoisted.nextId (grouped { body = hoisted.body }) consumed mbFuncTy mbBodyType paramsWithTypes params
+          in res { stmts = hoisted.stmts <> res.stmts }
 
 boxedAbstraction :: TranslateExpr -> ExprContext -> Int -> { args :: NonEmptyArray (Tuple (Maybe Ident) Level), body :: TcoExpr } -> Int -> Maybe FunctionType -> Maybe ExprType -> Parameters -> Array String -> ExprResult
 boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params =
@@ -221,7 +224,13 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
       { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
 
 uncurriedAbstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
-uncurriedAbstraction translate context@{ codegenStateRef, modNameStr, tcoIdent, mbExpectedExprType } nextId tcoExpr args body =
+uncurriedAbstraction translate context nextId tcoExpr args body =
+  case ChurchSumExprs.tryUncurriedInjection translate context nextId tcoExpr args body of
+    Just injected -> injected
+    Nothing -> uncurriedAbstractionDefault translate context nextId tcoExpr args body
+
+uncurriedAbstractionDefault :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
+uncurriedAbstractionDefault translate context@{ codegenStateRef, modNameStr, tcoIdent, mbExpectedExprType } nextId tcoExpr args body =
   let
     mbFuncTy = functionTypeOrExpected (extractExprFuncType (getExprType tcoExpr)) mbExpectedExprType
     paramsWithTypes = boxedParameters args

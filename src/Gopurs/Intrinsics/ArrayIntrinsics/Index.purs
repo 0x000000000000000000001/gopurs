@@ -72,6 +72,7 @@ emitSafeIndex translate context@{ codegenStateRef, modNameStr } nextId { justArg
           TypeString -> TypeString
           TypeUint32 -> TypeUint32
           TypeStructValue _ slots | isFlatSumSlots slots -> elementType
+          TypeChurchSum _ _ -> elementType
           _ -> TypeValue
         maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ slotTy, TypeBool ]
         index = coerceGoExpr codegenStateRef modNameStr (arg 1) (argType 1) TypeInt64

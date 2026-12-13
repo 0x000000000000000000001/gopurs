@@ -675,6 +675,7 @@ isConcreteGoType = case _ of
   TypeRecord fields -> Array.all (isConcreteGoType <<< snd) fields
   TypeFunc args ret -> Array.all isConcreteGoType args && isConcreteGoType ret
   TypeStructValue _ args -> Array.all isConcreteGoType args
+  TypeChurchSum variants slots -> Array.all (isConcreteGoType <<< snd) variants && Array.all isConcreteGoType slots
   _ -> true
 
 joinStructValues :: Array { expr :: GoExpr, exprType :: GoType } -> Maybe GoType

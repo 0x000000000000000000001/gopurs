@@ -43,23 +43,23 @@ test("integer primitives and FFI match JavaScript at 32-bit boundaries", (t) => 
   }
   const operations = [
     ["negate", S.OpIntNegate.value, 1, (a) => intSub(0)(a), "purescript.IntSub(0, left(a))"],
-    ["complement", S.OpIntBitNot.value, 1, Bits.complement, "int64(purescript.Complement(int(left(a))))"],
+    ["complement", S.OpIntBitNot.value, 1, Bits.complement, "purescript.Complement(left(a))"],
     ["add", new S.OpIntNum(S.OpAdd.value), 2, intAdd, "purescript.IntAdd(left(a), right(b))"],
     ["subtract", new S.OpIntNum(S.OpSubtract.value), 2, intSub, "purescript.IntSub(left(a), right(b))"],
     ["multiply", new S.OpIntNum(S.OpMultiply.value), 2, intMul, "purescript.IntMul(left(a), right(b))"],
     ["divide", new S.OpIntNum(S.OpDivide.value), 2, intDiv, "purescript.IntDiv(left(a), right(b))"],
     ["modulo", new S.OpIntNum(S.OpMod.value), 2, intMod, "purescript.IntMod(left(a), right(b))"],
-    ["and", S.OpIntBitAnd.value, 2, Bits.and, "int64(purescript.And(int(left(a)), int(right(b))))"],
-    ["or", S.OpIntBitOr.value, 2, Bits.or, "int64(purescript.Or(int(left(a)), int(right(b))))"],
-    ["xor", S.OpIntBitXor.value, 2, Bits.xor, "int64(purescript.Xor(int(left(a)), int(right(b))))"],
-    ["shl", S.OpIntBitShiftLeft.value, 2, Bits.shl, "int64(purescript.Shl(int(left(a)), int(right(b))))"],
-    ["shr", S.OpIntBitShiftRight.value, 2, Bits.shr, "int64(purescript.Shr(int(left(a)), int(right(b))))"],
+    ["and", S.OpIntBitAnd.value, 2, Bits.and, "purescript.And(left(a), right(b))"],
+    ["or", S.OpIntBitOr.value, 2, Bits.or, "purescript.Or(left(a), right(b))"],
+    ["xor", S.OpIntBitXor.value, 2, Bits.xor, "purescript.Xor(left(a), right(b))"],
+    ["shl", S.OpIntBitShiftLeft.value, 2, Bits.shl, "purescript.Shl(left(a), right(b))"],
+    ["shr", S.OpIntBitShiftRight.value, 2, Bits.shr, "purescript.Shr(left(a), right(b))"],
     [
       "zshr",
       S.OpIntBitZeroFillShiftRight.value,
       2,
       (a) => (b) => Bits.zshr(a)(b) | 0,
-      "int64(purescript.Zshr(int(left(a)), int(right(b))))",
+      "purescript.Zshr(left(a), right(b))",
     ],
   ];
   const directory = mkdtempSync(join(tmpdir(), "gopurs-integer-boundaries-"));
@@ -76,7 +76,8 @@ test("integer primitives and FFI match JavaScript at 32-bit boundaries", (t) => 
   ])
     writeFileSync(
       join(directory, `purescript/${file}.go`),
-      "package purescript\n" + readFileSync(new URL(source, import.meta.url), "utf8"),
+      "package purescript\n" +
+        readFileSync(new URL(source, import.meta.url), "utf8").replace(/^package\s+\w+\s*\n/m, ""),
     );
   writeFileSync(
     join(directory, "boundaries_test.go"),

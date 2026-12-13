@@ -189,6 +189,60 @@ extractModuleAbs root = go root
     EffectBind _ (Level n) v b -> max n (max (maxTcoLevel v) (maxTcoLevel b))
     other -> foldl (\m child -> max m (maxTcoLevel child)) 0 other
 
+extractModuleAbsFor :: CodegenMetadata -> String -> TcoExpr -> Maybe { args :: Array String, body :: TcoExpr }
+extractModuleAbsFor metadata modNameStr root =
+  let
+    toGoType = goTypeOf metadata modNameStr
+  in
+    case toGoType (getExprType root) of
+      TypeChurchSum _ _ -> Nothing
+      _ -> case extractModuleAbs root of
+        Just extracted ->
+          case extractFuncType root of
+            Just { fArgs, fRet }
+              | Array.length extracted.args > Array.length fArgs
+              , not (Array.null fArgs) ->
+                  case toGoType fRet of
+                    TypeChurchSum _ _ ->
+                      fromMaybe (Just extracted) (map Just (splitChurchSumAbs (Array.length fArgs) fRet root))
+                    _ -> Just extracted
+            _ -> Just extracted
+        Nothing -> Nothing
+
+splitChurchSumAbs :: Int -> ExprType -> TcoExpr -> Maybe { args :: Array String, body :: TcoExpr }
+splitChurchSumAbs targetArity retTy = go [] targetArity
+  where
+  go acc remaining (TcoExpr an syn) = case syn of
+    Typed _ inner -> go acc remaining inner
+    Abs params body ->
+      let
+        arr = NEA.toArray params
+        n = Array.length arr
+      in
+        if n == remaining then
+          Just { args: acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) arr, body: TcoExpr an (Typed retTy body) }
+        else if n > remaining then do
+          rest <- NEA.fromArray (Array.drop remaining arr)
+          let taken = Array.take remaining arr
+          pure { args: acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) taken, body: TcoExpr an (Typed retTy (TcoExpr an (Abs rest body))) }
+        else
+          go (acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) arr) (remaining - n) body
+    UncurriedAbs params body ->
+      let
+        n = Array.length params
+      in
+        if n == remaining then
+          Just { args: acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) params, body: TcoExpr an (Typed retTy body) }
+        else if n > remaining then
+          let
+            taken = Array.take remaining params
+            rest = Array.drop remaining params
+          in
+            Just { args: acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) taken, body: TcoExpr an (Typed retTy (TcoExpr an (UncurriedAbs rest body))) }
+        else
+          go (acc <> map (\(Tuple mbI lvl) -> localId mbI lvl) params) (remaining - n) body
+    _ -> Nothing
+
 -- Syntax fixes worker arity. A computation between lambdas leaves a boxed
 -- function result; fully consumed native sums use their specialized ABI.
 -- Read-only record projections are selected here and reused by ModuleWorkers.
@@ -197,7 +251,7 @@ bindingSignature metadata modNameStr (Tuple (Ident name) value) =
   let
     fallback = boxedSignature modNameStr name
     toGoType = goTypeOf metadata modNameStr
-    signature = case extractModuleAbs value of
+    signature = case extractModuleAbsFor metadata modNameStr value of
       Just { args, body } ->
         let
           annotation = extractFuncType value
@@ -252,6 +306,7 @@ isConcreteFnField = case _ of
   TypeInterface _ -> false
   TypeStructPointer { typeArgs } -> Array.all (\ta -> ta == TypeValue) typeArgs
   TypeStructValue _ fs -> Array.all isConcreteFnField fs
+  TypeChurchSum variants slots -> Array.all (\(Tuple _ ft) -> isConcreteFnField ft) variants && Array.all isConcreteFnField slots
   TypeRecord fs -> Array.all (\(Tuple _ ft) -> isConcreteFnField ft) fs
   TypeNativeArray inner -> isConcreteFnField inner
   TypeFunc as r -> Array.all isConcreteFnField as && isConcreteFnField r
@@ -260,11 +315,13 @@ isConcreteFnField = case _ of
 isNativeFnParamSlot :: GoType -> Boolean
 isNativeFnParamSlot = case _ of
   TypeRecord fs -> Array.all (\(Tuple _ ft) -> isConcreteFnField ft) fs
+  TypeChurchSum _ _ -> true
   other -> isScalarGoType other
 
 isNativeFnRetSlot :: GoType -> Boolean
 isNativeFnRetSlot = case _ of
   TypeStructValue _ slots -> Array.all isNativeFnParamSlot slots
+  TypeChurchSum _ _ -> true
   other -> isNativeFnParamSlot other
 
 -- Unbox monomorphic unary function parameters (`Int -> Int`, `Record -> Record`,
@@ -321,7 +378,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
     localEqDicts = Map.union (map DirectEq baseEqDicts) arrayEqDicts
     localInsertWithOrd = MapOps.analyzeLocalInsertWithOrd modNameStr groups
     unusedModuleArgs = Map.fromFoldable $ Array.mapMaybe
-      (\(Tuple (Ident name) val) -> case extractModuleAbs val of
+      (\(Tuple (Ident name) val) -> case extractModuleAbsFor metadata modNameStr val of
         Just { args, body } ->
           let
             used = ControlExprs.freeLocals Set.empty body
@@ -337,7 +394,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
           (\(Tuple (Ident name) val) ->
             let
               ident = sanitizeName name
-              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbs
+              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbsFor metadata modNameStr
             in case extractor val, Map.lookup ident moduleFunctions, extractFuncType val of
               Just { args, body }, Just info, Just { fArgs, fRet }
                 | Array.length args >= 1
@@ -371,7 +428,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =
             let
-              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbs
+              extractor = if group.recursive then extractUncurriedAbs else extractModuleAbsFor metadata modNameStr
               mutRecBinds = traverse (\(Tuple (Ident name) val) -> map (\abs -> { ident: sanitizeName name, args: abs.args, body: abs.body, val: val }) (extractor val)) binds
             in
               case mutRecBinds of

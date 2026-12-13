@@ -56,7 +56,10 @@ test("generated and Prelude string concatenation match JavaScript UTF-16 boundar
   writeFileSync(join(directory, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeFileSync(join(directory, "gopurs_runtime/runtime.go"), runtimeGoCode);
   const prelude = readFileSync(new URL("../../../../gopurs-prelude/src/Data/Semigroup.go", import.meta.url), "utf8");
-  writeFileSync(join(directory, "purescript/semigroup.go"), "package purescript\n\n" + prelude);
+  writeFileSync(
+    join(directory, "purescript/semigroup.go"),
+    "package purescript\n\n" + prelude.replace(/^package\s+\w+\s*\n/m, ""),
+  );
   writeFileSync(
     join(directory, "concat_test.go"),
     `package concat_test

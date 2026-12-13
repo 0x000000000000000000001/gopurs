@@ -9,7 +9,7 @@ import Prelude
 
 import Data.Argonaut.Core (Json)
 import Data.Argonaut.Decode (decodeJson, getField, getFieldOptional)
-import Data.Argonaut.Decode.Error (printJsonDecodeError)
+import Data.Argonaut.Decode.Error (JsonDecodeError(..), printJsonDecodeError)
 import Data.Argonaut.Parser (jsonParser)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -172,8 +172,9 @@ discoverSpagoProject opts = do
               let
                 depGlobs = map _.glob depEntries
                 depDirs = map _.root depEntries
+                normDir d = if d == "" then "." else d
               files <- Host.expandGlobs (wsGlobs <> depGlobs)
-              pure (Right { files, packageDirs: wsRoots <> depDirs, censorWarnings })
+              pure (Right { files, packageDirs: map normDir (wsRoots <> depDirs), censorWarnings })
 
 resolveDepEntry
   :: String
@@ -274,6 +275,20 @@ decodeLockFile text = do
     pkgs <- traverse decodeLockPkg pkgsRaw
     pure { workspacePackages: wsPkgs, packages: pkgs }
 
+  decodeDepName :: Json -> Either JsonDecodeError String
+  decodeDepName j = case decodeJson j :: _ String of
+    Right s -> Right s
+    Left _ -> case decodeJson j :: _ (Object Json) of
+      Right o -> case Array.head (Object.keys o) of
+        Just k -> Right k
+        Nothing -> Left (TypeMismatch "String or single-key dependency object")
+      Left err -> Left err
+
+  decodeDepArray :: Maybe (Array Json) -> Either JsonDecodeError (Array String)
+  decodeDepArray = case _ of
+    Nothing -> Right []
+    Just arr -> traverse decodeDepName arr
+
   decodeWsPkg json = do
     obj <- decodeJson json :: _ (Object Json)
     path <- fromMaybe "./" <$> (getFieldOptional obj "path" :: _ (Maybe String))
@@ -282,15 +297,17 @@ decodeLockFile text = do
       Nothing -> pure []
       Just co -> do
         bp <- fromMaybe [] <$> (getFieldOptional co "build_plan" :: _ (Maybe (Array String)))
-        ds <- fromMaybe [] <$> (getFieldOptional co "dependencies" :: _ (Maybe (Array String)))
-        pure (if Array.null bp then ds else bp)
+        if Array.null bp then
+          decodeDepArray =<< (getFieldOptional co "dependencies" :: _ (Maybe (Array Json)))
+        else pure bp
     testObj <- getFieldOptional obj "test" :: _ (Maybe (Object Json))
     testDeps <- case testObj of
       Nothing -> pure []
       Just to -> do
         bp <- fromMaybe [] <$> (getFieldOptional to "build_plan" :: _ (Maybe (Array String)))
-        ds <- fromMaybe [] <$> (getFieldOptional to "dependencies" :: _ (Maybe (Array String)))
-        pure (if Array.null bp then ds else bp)
+        if Array.null bp then
+          decodeDepArray =<< (getFieldOptional to "dependencies" :: _ (Maybe (Array Json)))
+        else pure bp
     pure { path, coreDeps, testDeps }
 
   decodeLockPkg json = do
@@ -300,7 +317,7 @@ decodeLockFile text = do
     rev <- getFieldOptional obj "rev" :: _ (Maybe String)
     path <- getFieldOptional obj "path" :: _ (Maybe String)
     subdir <- getFieldOptional obj "subdir" :: _ (Maybe String)
-    dependencies <- fromMaybe [] <$> (getFieldOptional obj "dependencies" :: _ (Maybe (Array String)))
+    dependencies <- decodeDepArray =<< (getFieldOptional obj "dependencies" :: _ (Maybe (Array Json)))
     pure { pkgType, version, rev, path, subdir, dependencies }
 
 -- | Minimal line-oriented extractor for `package.dependencies` (and `package.test.dependencies`) in `spago.yaml`.

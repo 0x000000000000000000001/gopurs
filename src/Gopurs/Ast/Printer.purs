@@ -182,6 +182,8 @@ writeGoType aliases out ty = case ty of
               in go (i + 1) (writeGoType aliases (emitMany o0 [ "V", show i, " " ]) fty)
     in
       emit (go 0 (emit out "struct{")) "}"
+  TypeChurchSum _ slots ->
+    writeGoType aliases out (TypeStructValue "" slots)
   _ ->
     emit out (goTypeToStr ty)
 
@@ -881,6 +883,7 @@ collectRecordAliases groups =
     TypeFunc args ret -> hasGenericParam ret || any hasGenericParam args
     TypeResults results -> any hasGenericParam results
     TypeStructValue _ fields -> any hasGenericParam fields
+    TypeChurchSum variants slots -> any (hasGenericParam <<< snd) variants || any hasGenericParam slots
     _ -> false
 
   recordDepth = case _ of
@@ -891,6 +894,7 @@ collectRecordAliases groups =
     TypeFunc args ret -> max (recordDepth ret) (foldl (\acc ty -> max acc (recordDepth ty)) 0 args)
     TypeResults results -> foldl (\acc ty -> max acc (recordDepth ty)) 0 results
     TypeStructValue _ fields -> foldl (\acc ty -> max acc (recordDepth ty)) 0 fields
+    TypeChurchSum _ slots -> foldl (\acc ty -> max acc (recordDepth ty)) 0 slots
     _ -> 0
 
   addTopRecords :: Int -> GoType -> Map.Map GoType Int -> Map.Map GoType Int
@@ -906,6 +910,7 @@ collectRecordAliases groups =
     TypeFunc args ret -> addTopRecords delta ret (foldl (\m a -> addTopRecords delta a m) acc args)
     TypeResults results -> foldl (\m a -> addTopRecords delta a m) acc results
     TypeStructValue _ fields -> foldl (\m a -> addTopRecords delta a m) acc fields
+    TypeChurchSum _ slots -> foldl (\m a -> addTopRecords delta a m) acc slots
     _ -> acc
 
   addChildRecords :: Int -> GoType -> Map.Map GoType Int -> Map.Map GoType Int

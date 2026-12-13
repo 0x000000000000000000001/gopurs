@@ -77,7 +77,11 @@ test("Go Show Number matches the JavaScript Prelude across binary64 boundaries",
   writeFileSync(join(directory, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
   writeFileSync(
     join(directory, "show.go"),
-    "package show\n" + readFileSync(new URL("../../../../gopurs-prelude/src/Data/Show.go", import.meta.url), "utf8"),
+    "package show\n" +
+      readFileSync(new URL("../../../../gopurs-prelude/src/Data/Show.go", import.meta.url), "utf8").replace(
+        /^package\s+\w+\s*\n/m,
+        "",
+      ),
   );
   writeFileSync(join(directory, "cases.json"), JSON.stringify(cases));
   writeFileSync(

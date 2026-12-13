@@ -29,6 +29,7 @@ import Data.String as String
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Metadata.AdtMetadata (FlatSumAdts, PointerAdtPaths)
+import Gopurs.Ast.ChurchSum as ChurchSum
 import Gopurs.Ast.GoAst (GoType(..), constructorNames, structPointer)
 import Gopurs.Ast.GoConversions.NativeAdts (isFlatSumSlots, nativeSlot)
 import Gopurs.Ast.GoSymbol (GoSymbol)
@@ -144,6 +145,10 @@ exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameS
   TypeNativeArray (exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr ty)
 exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr (Record row) | Just fields <- closedRowFields row =
   recordGoType sharedRecords elided (exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr) fields
+exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr ty@(ForAll _ _)
+  | not (Set.member "*" sharedRecords)
+  , Just churchTy <- ChurchSum.churchSumGoType (exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr) ty =
+      churchTy
 exprTypeToGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elided modNameStr ty = case appliedAdt ty of
   Just { fullName, path, args } ->
     let
@@ -266,6 +271,7 @@ containsGenericParam = case _ of
   TypeFunc args ret -> Array.any containsGenericParam args || containsGenericParam ret
   TypeResults types -> Array.any containsGenericParam types
   TypeStructValue _ fields -> Array.any containsGenericParam fields
+  TypeChurchSum variants slots -> Array.any (\(Tuple _ t) -> containsGenericParam t) variants || Array.any containsGenericParam slots
   _ -> false
 
 lookupPointerAdt :: String -> PointerAdtPaths -> Maybe { ctorName :: String, arity :: Int, sharedPairs :: Array (Array ExprType) }
@@ -320,6 +326,7 @@ structFieldGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elidedCtors ty
   case exprTypeToGenericGoTypeWith flatSumAdts sharedRecords ptrPaths enumAdts elidedCtors typeVars modStr ty of
     TypeInterface _ -> TypeValue
     TypeStructValue _ _ -> TypeValue
+    TypeChurchSum _ _ -> TypeValue
     other -> other
 
 instantiateGenericGoType :: Map.Map String GoType -> GoType -> GoType
@@ -331,4 +338,6 @@ instantiateGenericGoType env (TypeStructPointer pointer) =
 instantiateGenericGoType env (TypeFunc args ret) = TypeFunc (map (instantiateGenericGoType env) args) (instantiateGenericGoType env ret)
 instantiateGenericGoType env (TypeResults results) = TypeResults (map (instantiateGenericGoType env) results)
 instantiateGenericGoType env (TypeStructValue name fields) = TypeStructValue name (map (instantiateGenericGoType env) fields)
+instantiateGenericGoType env (TypeChurchSum variants slots) =
+  TypeChurchSum (map (\(Tuple k v) -> Tuple k (instantiateGenericGoType env v)) variants) (map (instantiateGenericGoType env) slots)
 instantiateGenericGoType _ t = t

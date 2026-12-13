@@ -321,16 +321,22 @@ function checkEmitted(result, testCode, constructorCode = "", includePortTests =
     ])
       writeFileSync(
         join(work, `record/${name}.go`),
-        readFileSync(new URL(path, import.meta.url), "utf8").replace("package Parser", "package Record"),
+        readFileSync(new URL(path, import.meta.url), "utf8").replace(/^package\s+\w+/m, "package Record"),
       );
     writeFileSync(
       join(work, "record/record_test.go"),
-      readFileSync(new URL("../../../../gopurs-argonaut-codecs/test/record-plan_test.go", import.meta.url)),
+      readFileSync(
+        new URL("../../../../gopurs-argonaut-codecs/test/record-plan_test.go", import.meta.url),
+        "utf8",
+      ).replace(/^package\s+\w+/m, "package Record"),
     );
     if (includePortTests)
       writeFileSync(
         join(work, "record/stream_owned_test.go"),
-        readFileSync(new URL("../../../../gopurs-argonaut-codecs/test/stream-owned_test.go", import.meta.url)),
+        readFileSync(
+          new URL("../../../../gopurs-argonaut-codecs/test/stream-owned_test.go", import.meta.url),
+          "utf8",
+        ).replace(/^package\s+\w+/m, "package Record"),
       );
     writeFileSync(
       join(work, "record/workers.go"),
@@ -515,7 +521,8 @@ func TestEmittedStreamABI2(t *testing.T){
  cases:=[]struct{text string;accepted bool}{
   {\`{"seed":0,"tags":[],"scores":[],"ids":[]}\`,true},
   {\`{"seed":-0,"tags":["x","y\\nz"],"scores":[1,-0,2.25],"ids":[-5,0,42]}\`,true},
-  {\`{"seed":1e2,"tags":["only"],"scores":[3.5],"ids":[1.0,2e1,34359738368]}\`,true},
+  {\`{"seed":1e2,"tags":["only"],"scores":[3.5],"ids":[1.0,2e1,2147483647]}\`,true},
+  {\`{"seed":1e2,"tags":["only"],"scores":[3.5],"ids":[1.0,2e1,34359738368]}\`,false},
   {\`{"seed":7,"tags":[\`+bigStr20+\`],"scores":[\`+big20+\`],"ids":[\`+bigInt20+\`]}\`,true},
   {\`{"seed":01,"tags":[],"scores":[],"ids":[]}\`,false},
   {\`{"seed":1.5,"tags":[],"scores":[],"ids":[]}\`,false},

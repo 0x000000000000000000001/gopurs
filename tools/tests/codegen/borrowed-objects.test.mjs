@@ -376,7 +376,7 @@ test("native identity borrowing and owned-copy fallback preserve containers and 
   ])
     writeFileSync(
       join(work, "record", name),
-      readFileSync(new URL(source, import.meta.url), "utf8").replace("package Parser", "package Record"),
+      readFileSync(new URL(source, import.meta.url), "utf8").replace(/^package\s+\w+/m, "package Record"),
     );
   const checked = spawnSync(
     "go",

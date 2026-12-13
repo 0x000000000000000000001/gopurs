@@ -67,6 +67,7 @@ typeImports ty imports = case ty of
   TypeFunc args ret -> imports # many typeImports args # typeImports ret
   TypeResults results -> many typeImports results imports
   TypeStructValue _ fields -> many typeImports fields imports
+  TypeChurchSum _ slots -> many typeImports slots imports
   _ -> imports
 
 exprImports :: GoExpr -> Imports -> Imports

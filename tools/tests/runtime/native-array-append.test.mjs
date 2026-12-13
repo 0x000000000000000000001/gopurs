@@ -12,10 +12,8 @@ test("native array append preserves order, values and independent nonempty outpu
   mkdirSync(join(dir, "gopurs_runtime"));
   writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeFileSync(join(dir, "gopurs_runtime/runtime.go"), canonicalRuntimeSource());
-  writeFileSync(
-    join(dir, "append.go"),
-    "package appendtest\n" + readFileSync(new URL("../../../../gopurs-prelude/src/Data/Semigroup.go", import.meta.url)),
-  );
+  const source = readFileSync(new URL("../../../../gopurs-prelude/src/Data/Semigroup.go", import.meta.url), "utf8");
+  writeFileSync(join(dir, "append.go"), "package appendtest\n" + source.replace(/^package\s+\w+\s*\n/m, ""));
   writeFileSync(
     join(dir, "append_test.go"),
     `package appendtest

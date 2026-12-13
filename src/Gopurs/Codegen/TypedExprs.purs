@@ -14,9 +14,10 @@ import Gopurs.Codegen.CallAnalysis (isClosureNode)
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (bindFieldFunctionParameters, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
+import Gopurs.Ast.ChurchSum as ChurchSum
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), StructPointer)
 import Gopurs.Ast.GoConversions (coerceGoExpr, getUnboxedADTWith)
-import Gopurs.Ast.GoTypes (goTypeOf, instantiateGenericGoType, isCompositeGoType, structFieldGoTypeOf)
+import Gopurs.Ast.GoTypes (closedRowFields, goTypeOf, instantiateGenericGoType, isCompositeGoType, structFieldGoTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), TcoRef(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), Prop(..))
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
@@ -60,6 +61,7 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           preserveErasedNative = mbExpectedGoType == Nothing && expectedGoType == TypeValue && isErasedType type_ && case result.exprType of
             TypeRecord _ -> true
             TypeStructValue _ _ -> true
+            TypeChurchSum _ _ -> true
             TypeInt64 -> true
             TypeFloat64 -> true
             TypeBool -> true
@@ -98,6 +100,8 @@ annotated translate context@{ metadata, modNameStr, mbExpectedExprType, mbExpect
           | pointer.fullName == "Data.Tuple.Tuple" -> Just expectedGoType
         CtorSaturated _ _ _ _ _, TypeStructValue _ _ -> Just expectedGoType
         Branch _ _, TypeInt64 -> Just TypeInt64
+        _, TypeChurchSum _ _ -> Just expectedGoType
+        _, TypeNativeArray (TypeChurchSum _ _) -> Just expectedGoType
         _, _ -> mbExpectedGoType
       nextExpectedExprType = Just effectiveType
     in
@@ -113,28 +117,32 @@ annotate :: ExprType -> TcoExpr -> TcoExpr
 annotate type_ expression@(TcoExpr annotation _) = TcoExpr annotation (Typed type_ expression)
 
 isErasedType :: ExprType -> Boolean
-isErasedType = case _ of
+isErasedType ty = case ty of
   Any -> true
   TypeVar _ -> true
   TypeApp _ _ -> true
-  Record (Row _ (Just _)) -> true
+  Record row -> case closedRowFields row of
+    Nothing -> true
+    Just _ -> false
+  ForAll _ _ -> not (ChurchSum.isConcreteChurchSumExprType ty)
+  ConstrainedType _ _ -> true
   _ -> false
 
 -- Detect polymorphic/erased/unnormalized inner type annotations (such as
 -- `Effect b` left behind after inlining `bind`/`pure`) so an inner uninstantiated
 -- annotation never overwrites an already-concrete outer `mbExpectedExprType`.
 containsImpreciseType :: ExprType -> Boolean
-containsImpreciseType = case _ of
+containsImpreciseType ty = case ty of
   Any -> true
   TypeVar _ -> true
   TypeApp _ _ -> true
-  ForAll _ _ -> true
+  ForAll _ _ -> not (ChurchSum.isConcreteChurchSumExprType ty)
   ConstrainedType _ _ -> true
   ADT _ _ args -> any containsImpreciseType args
   Array inner -> containsImpreciseType inner
   Func args ret -> any containsImpreciseType args || containsImpreciseType ret
   Record row -> containsImpreciseType row
-  Row fields tail -> isJust tail || any (\(Tuple _ ty) -> containsImpreciseType ty) fields
+  Row fields tail -> isJust tail || any (\(Tuple _ fieldTy) -> containsImpreciseType fieldTy) fields
   _ -> false
 
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult

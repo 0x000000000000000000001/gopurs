@@ -43,6 +43,7 @@ import Gopurs.Opt.Calls.TailRecPure as TailRecPure
 import Gopurs.Opt.Effects.ImmediateEffectBranches as ImmediateEffectBranches
 import Gopurs.Opt.Linear.PrivateSTRegions as PrivateSTRegions
 import Gopurs.Codegen.CallAnalysis (CallTarget, collectGoSpine, getGoSpineArgs, curriedTarget, qualifiedTarget)
+import Gopurs.Codegen.ChurchSumExprs as ChurchSumExprs
 import Gopurs.Codegen.CallArguments (Arguments, applyBoxed, applyBoxedIter)
 import Gopurs.Codegen.CallArguments as CallArguments
 import Gopurs.Opt.Fusion.FunctionFusion as FunctionFusion
@@ -596,6 +597,7 @@ directArgumentsWithUnused translate context@{ codegenStateRef, modNameStr } next
               _, _ -> false
             argExpectedGo = case Array.index expected index of
               Just t@(TypeFunc _ _) -> Just t
+              Just t@(TypeChurchSum _ _) -> Just t
               Just TypeValue | isConstructedComposite arg -> Just TypeValue
               Just t@(TypeStructPointer _) | isConstructedComposite arg -> Just t
               _ -> if preserveBoxedString then Just TypeValue else Nothing
@@ -645,6 +647,8 @@ curriedCall translate context@{ codegenStateRef, metadata, modNameStr } nextId f
     argumentTypes = map (goTypeOf metadata modNameStr <<< getExprType) args
   in
     case resFn.exprType of
+      TypeChurchSum variants slots ->
+        ChurchSumExprs.eliminate translate context resFn variants slots args
       TypeFunc fArgs fRet | Array.length args >= Array.length fArgs ->
         let translated = directArguments translate context resFn.nextId fArgs args
             arity = Array.length fArgs

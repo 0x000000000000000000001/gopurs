@@ -71,6 +71,7 @@ nativeSlot t = case t of
   TypeStructValue "Data.Tuple.Tuple" [ a, b ] ->
     TypeStructValue "Data.Tuple.Tuple" [ nativeSlot a, nativeSlot b ]
   TypeStructValue _ slots | isFlatSumSlots slots -> t
+  TypeChurchSum _ _ -> t
   TypeFunc [ a ] r | a /= TypeValue && r /= TypeValue && isConcreteSlot a && isConcreteSlot r -> t
   _ -> TypeValue
   where
@@ -82,6 +83,7 @@ nativeSlot t = case t of
     TypeRecord fields -> Array.all (\(Tuple _ ft) -> isConcreteSlot ft) fields
     TypeFunc args ret -> Array.all isConcreteSlot args && isConcreteSlot ret
     TypeStructValue _ args -> Array.all isConcreteSlot args
+    TypeChurchSum variants slots -> Array.all (\(Tuple _ ft) -> isConcreteSlot ft) variants && Array.all isConcreteSlot slots
     _ -> true
 
 slotExprToGoType :: (ExprType -> GoType) -> ExprType -> GoType
@@ -129,6 +131,7 @@ zeroGoExpr t = case t of
   TypeStructPointer _ -> rawGo ("(" <> goTypeToStr t <> ")(nil)")
   TypeRecord _ -> rawGo (goTypeToStr t <> "{}")
   TypeStructValue _ _ -> rawGo (goTypeToStr t <> "{}")
+  TypeChurchSum _ _ -> rawGo (goTypeToStr t <> "{}")
   TypeNativeArray _ -> rawGo "nil"
   TypeInterface _ -> rawGo "nil"
   TypePointer _ -> rawGo "nil"

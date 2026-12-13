@@ -409,7 +409,20 @@ rewriteRecUses env recVars localClosures = go 0
                   let fullExpr = rebuildApp rBeta.expr (map _.expr rExtras)
                   Just { expr: fullExpr, recCounts: recAll, clsCounts: clsAll }
                 Nothing ->
-                  goChildren depth orig
+                  case matchDirectSiteWithExtras env.modName env.origName env.origArity env.target orig of
+                    Just { callArgs, initArg, extraArgs }
+                      | not (any (mentionsAnyLevel trackedKeys) callArgs)
+                      , not (any hasImpureOrFail callArgs) -> do
+                          rArg <- go (depth + 1) initArg
+                          rExtras <- traverse (go (depth + 1)) extraArgs
+                          let recAll = foldl (\c r -> mergeCounts c r.recCounts) rArg.recCounts rExtras
+                          let clsAll = foldl (\c r -> mergeCounts c r.clsCounts) rArg.clsCounts rExtras
+                          let baseCall = rebuildApp env.workerVar (callArgs <> [ rArg.expr ])
+                          let typedBase = wrapRetType env.retType baseCall
+                          let fullCall = rebuildApp typedBase (map _.expr rExtras)
+                          Just { expr: fullCall, recCounts: recAll, clsCounts: clsAll }
+                    _ ->
+                      goChildren depth orig
         _ ->
           goChildren depth orig
 
@@ -607,6 +620,30 @@ matchAnyDirectSite modName workers expr = do
             Nothing -> Nothing
         _ -> Nothing
 
+matchDirectSiteWithExtras
+  :: ModuleName
+  -> Ident
+  -> Int
+  -> EndoTarget
+  -> NeutralExpr
+  -> Maybe { callArgs :: Array NeutralExpr, initArg :: NeutralExpr, extraArgs :: Array NeutralExpr }
+matchDirectSiteWithExtras modName origName k target expr = do
+  { head, args } <- collectCoercedApp expr
+  case target of
+    ProductFieldEndo { ctorQual, fieldIndex } -> case strip head of
+      Accessor base (GetCtorField q _ _ _ _ idx) | q == ctorQual && idx == fieldIndex -> do
+        { head: initArg, tail: extraArgs } <- Array.uncons args
+        callArgs <- matchSelfCall modName origName k base
+        Just { callArgs, initArg, extraArgs }
+      _ -> Nothing
+    DirectEndo -> do
+      name <- matchModVar modName head
+      if name == origName && Array.length args >= k + 1 then do
+        let callArgs = Array.take k args
+        { head: initArg, tail: extraArgs } <- Array.uncons (Array.drop k args)
+        Just { callArgs, initArg, extraArgs }
+      else Nothing
+
 matchDirectSite
   :: ModuleName
   -> Ident
@@ -614,21 +651,8 @@ matchDirectSite
   -> EndoTarget
   -> NeutralExpr
   -> Maybe { callArgs :: Array NeutralExpr, initArg :: NeutralExpr }
-matchDirectSite modName origName k target expr = do
-  { head, args } <- collectCoercedApp expr
-  case target of
-    ProductFieldEndo { ctorQual, fieldIndex } -> case strip head of
-      Accessor base (GetCtorField q _ _ _ _ idx) | q == ctorQual && idx == fieldIndex -> do
-        initArg <- Array.head args
-        callArgs <- matchSelfCall modName origName k base
-        Just { callArgs, initArg }
-      _ -> Nothing
-    DirectEndo -> do
-      name <- matchModVar modName head
-      if name == origName && Array.length args >= k + 1 then do
-        initArg <- Array.index args k
-        Just { callArgs: Array.take k args, initArg }
-      else Nothing
+matchDirectSite modName origName k target expr =
+  map (\r -> { callArgs: r.callArgs, initArg: r.initArg }) (matchDirectSiteWithExtras modName origName k target expr)
 
 isSingleUseProjectedSite :: EndoTarget -> Level -> NeutralExpr -> Boolean
 isSingleUseProjectedSite target lvl expr =

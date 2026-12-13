@@ -6,6 +6,30 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0]
+
+Minor release on top of `1.4.0` adding general-purpose Church-encoded sum unboxing, `let rec` product unboxing, linear loop record-field promotion, autonomous `mu` / PBO / FFI compatibility fixes across all 54 `gopurs-*` libraries, and updated library pins covering the full 54-repository CI and Go FFI overhaul.
+
+### Compiler & Optimizer
+
+- **Church-encoded sum & `let rec` unboxing (`Gopurs.Ast.ChurchSum`, `Gopurs.Codegen.ChurchSumExprs`, `Gopurs.Opt.Loops.LetRecProductUnbox`):**
+  - Lower closed Church-encoded sums (open variants, tagless final / MTL interpreters, profunctor optics, existential folds) to compact tagged Go structs with direct switch dispatch.
+  - Unbox `let rec` product/record accumulators and promote loop-carried record fields cleanly in `LinearLoopRecordState`, `LinearLoopSlices`, and `SliceLoopFusion`.
+- **Frontend (`mu` `4051117cf37670c4fe1bc85041226e8bfc96eb27`) & PBO (`d1b09609e8cc8ae725f6a6605ed2c87bd2b5baad`):**
+  - Generalize built-in `Reflectable` synthesis (`Prim.Boolean`, `Prim.Ordering`, `Prim.Int`), `Prim.Row.Union` field unification, local wildcard type signatures, and canonical WTF-8 lone-surrogate handling in `mu`.
+  - Fix lexical shadowing in `PureScript.Backend.Optimizer.Monomorphize` (`ExprAbs`, `ExprLet`, `ExprCase` binders) and add branch/dict/let passes.
+- **Autonomous build, FFI, and codegen fixes:**
+  - Guard `TypeValue` fast paths in `Gopurs.Intrinsics.ArrayEquality` when array operands are typed Go slices.
+  - Thread `nextId` across `TypeInt32Array` / fallback branches in `Gopurs.Intrinsics.ArrayIntrinsics.Uncurried` (`emitInlineFoldrLambda`) to prevent duplicate Go `end_branch_N:` labels.
+  - Normalize root package paths (`""` -> `"."`) and decode version-range dependency objects in `Gopurs.Frontend.SpagoSources`, and rename internal Go structs/helpers in `Gopurs.Frontend.MuHost` to avoid collisions with `Mu.FFI.Host`.
+  - Update runtime/codegen/opt unit tests to accept standard Go `package` declarations across all refactored `gopurs-*` FFI files.
+
+### Libraries & Ecosystem Pins
+
+- Updated `bootstrap-sources.json` (all 51 core libraries plus `support.argonaut-codecs`) and `spago.yaml` (`backend-optimizer`, `mu`, `st`, `unsafe-coerce`) to the refactored library revisions with idiomatic `gofmt`-clean Go FFI, standalone tests, and GitHub Actions CI across all 54 `gopurs-*` repositories.
+- Pinned TAST compiler revision: `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`.
+- Verified locally on `darwin-arm64`: 2-stage self-hosted fixed-point bootstrap (`0 bytes diff`), `test:runner`, `test:ffi`, `test:cli` (33/33 JS/native byte-identical), runtime/codegen/opt suites, `check:docs`, `format:check`, and `benchmark-guard` (143/143 oracles, 0.99x total heap allocations vs baseline).
+
 ## [1.4.0]
 
 Minor release on top of `1.3.0` delivering broad general-purpose codegen,

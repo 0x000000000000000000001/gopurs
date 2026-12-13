@@ -251,12 +251,44 @@ fusePointwiseLoops stmts = go 0 []
     Just (GoRaw r) | String.indexOf (Pattern "_ = ") (String.trim r.text) == Just 0 -> skipDiscards (idx + 1)
     _ -> idx
 
+  isDiscardStmt = case _ of
+    GoMutate "_" (GoVar _) -> true
+    GoRaw r -> String.indexOf (Pattern "_ = ") (String.trim r.text) == Just 0
+    _ -> false
+
+  -- Collect up to 8 pure mutations to strictly disjoint sibling fields of the
+  -- same root record (`root.P_other = rhs`, where `P_other /= P_sliceField` and
+  -- `rhs` is pure and independent of `root`/`valsA`) sitting between two
+  -- same-slice loops so they can be placed right after the fused loop.
+  collectIntervening sliceExpr valsA startIdx = case sliceExpr of
+    GoRecordFieldAccess (GoVar root) field ->
+      let
+        slicePath = root <> "." <> recordFieldName field
+        isSafe s = case s of
+          GoMutate lhs rhs
+            | not (exprMentionsIdent valsA rhs)
+            , not (exprMentionsIdent root rhs)
+            , not (containsIdent valsA lhs)
+            , lhs /= root && lhs /= slicePath
+            , String.indexOf (Pattern (slicePath <> ".")) lhs /= Just 0
+            , String.indexOf (Pattern (root <> ".")) lhs == Just 0
+            , isPureTotalExpr Set.empty rhs -> true
+          _ -> false
+        goInter idx acc
+          | idx >= n || Array.length acc >= 8 = Tuple idx acc
+          | otherwise = case Array.index stmts idx of
+              Just s | isDiscardStmt s -> goInter (idx + 1) acc
+              Just s | isSafe s -> goInter (idx + 1) (Array.snoc acc s)
+              _ -> Tuple idx acc
+      in goInter startIdx []
+    _ -> Tuple (skipDiscards startIdx) []
+
   tryFuseAt i = do
     a0 <- Array.index stmts i
     let loopAIdx = skipDiscards (i + 1)
     a1 <- Array.index stmts loopAIdx
     loopA <- matchSimplePointwiseLoop a0 a1
-    let b0Idx = skipDiscards (loopAIdx + 1)
+    let Tuple b0Idx intervening = collectIntervening loopA.sliceExpr loopA.valsVar (loopAIdx + 1)
     b0 <- Array.index stmts b0Idx
     let b1Idx = skipDiscards (b0Idx + 1)
     b1 <- Array.index stmts b1Idx
@@ -270,6 +302,7 @@ fusePointwiseLoops stmts = go 0 []
         , pathsDisjoint loopA.fieldPath loopB.fieldPath
         , rhsDisjointFromPath loopA.elemVar loopB.fieldPath loopA.rhs
         , rhsDisjointFromPath loopB.elemVar loopA.fieldPath loopB.rhs
+        , Array.null intervening || (not (exprMentionsSliceRoot loopA.sliceExpr loopB.rhs) && Array.all (not <<< exprMentionsIdent loopB.valsVar) intervening)
         , Array.all (not <<< exprMentionsIdent loopB.valsVar) restAfterB ->
             let
               rhsB' = renameVar loopB.elemVar loopA.elemVar loopB.rhs
@@ -279,7 +312,7 @@ fusePointwiseLoops stmts = go 0 []
                 , GoMutate (loopA.elemVar <> "." <> loopB.fieldPath) rhsB'
                 ]
             in
-              Just { nextIdx: b1Idx + 1, fused: [ a0, fusedLoop ] }
+              Just { nextIdx: b1Idx + 1, fused: [ a0, fusedLoop ] <> intervening }
       _ ->
         -- Case 2: Second statement is `valsB := sliceExpr; if invCond { for iB := range valsB { ... } } else { slowStmts }`
         case b0, b1 of
@@ -291,6 +324,10 @@ fusePointwiseLoops stmts = go 0 []
             , rhsDisjointFromPath loopB.elemVar loopA.fieldPath loopB.rhs
             , isPureTotalExpr Set.empty invCond
             , not (exprMentionsSliceRoot loopA.sliceExpr invCond)
+            , Array.null intervening
+                || (not (exprMentionsSliceRoot loopA.sliceExpr loopB.rhs)
+                    && Array.all (not <<< exprMentionsSliceRoot loopA.sliceExpr) slowStmts
+                    && Array.all (not <<< exprMentionsIdent valsB) intervening)
             , Array.all (not <<< exprMentionsIdent valsB) restAfterB ->
                 let
                   rhsB' = renameVar loopB.elemVar loopA.elemVar loopB.rhs
@@ -301,7 +338,7 @@ fusePointwiseLoops stmts = go 0 []
                     ]
                   slowWithA = [ a1, GoAssign valsB (GoVar loopA.valsVar) ] <> slowStmts
                 in
-                  Just { nextIdx: b1Idx + 1, fused: [ a0, GoIfElse invCond [ fusedFastLoop ] slowWithA ] }
+                  Just { nextIdx: b1Idx + 1, fused: [ a0, GoIfElse invCond [ fusedFastLoop ] slowWithA ] <> intervening }
           _, _ -> Nothing
 
 exprMentionsSliceRoot :: GoExpr -> GoExpr -> Boolean

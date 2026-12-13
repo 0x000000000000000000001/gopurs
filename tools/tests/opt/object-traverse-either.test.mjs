@@ -174,7 +174,7 @@ test("generated Object loops preserve strict callbacks, Go key order, first erro
   writeFileSync(
     join(directory, "object.go"),
     readFileSync(new URL("../../../../gopurs-foreign-object/src/Foreign/Object.go", import.meta.url), "utf8").replace(
-      "package Object",
+      /^package\s+\w+/m,
       "package main",
     ),
   );

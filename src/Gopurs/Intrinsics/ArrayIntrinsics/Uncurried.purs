@@ -9,6 +9,7 @@ module Gopurs.Intrinsics.ArrayIntrinsics.Uncurried
 import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
+import Data.Foldable as Foldable
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
@@ -28,7 +29,7 @@ import Gopurs.Ast.GoTypes (goTypeOf)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator2(..), BackendSyntax(..), Level(..))
 import Gopurs.Intrinsics.ArrayIntrinsics.Common (ArrayIntrinsic(..), isNullaryPointerAdtSeed, isWholePointerAdt, loopNames, recordUnboxerFor, scalarArrayElement, scalarGoTypeOf, typedRecordArrayElement, typedRecordGoTypeOf, unwrapTcoExprExpr)
 
 type LoopVarNames =
@@ -466,16 +467,16 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
         if not compatible then Nothing
         else
           let
-            nextAccExpr = if accTy == TypeValue then
-              boxGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType
-            else
-              coerceGoExpr codegenStateRef modNameStr rBody.expr rBody.exprType accTy
             accSnapStmts =
               [ GoAssign accSnapName (GoVar resGoName)
               , GoMutate "_" (GoVar accSnapName)
               ]
-            mkLoop target elemRead =
+            mkLoop bodyRes target elemRead =
               let
+                nextAcc = if accTy == TypeValue then
+                  boxGoExpr codegenStateRef modNameStr bodyRes.expr bodyRes.exprType
+                else
+                  coerceGoExpr codegenStateRef modNameStr bodyRes.expr bodyRes.exprType accTy
                 elemBindStmts =
                   [ GoAssign vName (rawGo elemRead) ]
                   <> if needsElemCoerce then
@@ -484,39 +485,47 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
                     ]
                   else
                     [ GoMutate "_" (GoVar vName) ]
-                loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts rBody.stmts <> [ GoMutate resGoName nextAccExpr ]
+                loopStmts = accSnapStmts <> elemBindStmts <> flattenStmts bodyRes.stmts <> [ GoMutate resGoName nextAcc ]
               in
                 GoForRange (iName <> " := len(" <> target <> ") - 1; " <> iName <> " >= 0; " <> iName <> "--") loopStmts
-            iifeBodyStmts =
+            Tuple iifeBodyStmts finalNextId =
               if requestedElement == Just TypeInt64 && rArr.exprType == TypeValue then
-                let arr32Name = arrGoName <> "_32"
+                let
+                  arr32Name = arrGoName <> "_32"
+                  -- Translate the fallback arm with a fresh nextId so branch labels
+                  -- (`end_branch_N`) stay unique within the enclosing Go function.
+                  rBodyFallback = translate bodyCtx rBody.nextId cbBody
                 in
+                  Tuple
+                    [ GoAssign arrValName rArr.expr
+                    , GoMutate "_" (GoVar arrValName)
+                    , GoAssign resGoName initExpr
+                    , GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                        [ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
+                        , GoMutate "_" (GoVar arr32Name)
+                        , mkLoop rBody arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])")
+                        ]
+                        [ source.assignment
+                        , mkLoop rBodyFallback source.target (source.target <> "[" <> iName <> "]")
+                        ]
+                    ]
+                    rBodyFallback.nextId
+              else
+                Tuple
                   [ GoAssign arrValName rArr.expr
                   , GoMutate "_" (GoVar arrValName)
                   , GoAssign resGoName initExpr
-                  , GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
-                      [ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
-                      , GoMutate "_" (GoVar arr32Name)
-                      , mkLoop arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])")
-                      ]
-                      [ source.assignment
-                      , mkLoop source.target (source.target <> "[" <> iName <> "]")
-                      ]
+                  , source.assignment
+                  , mkLoop rBody source.target (source.target <> "[" <> iName <> "]")
                   ]
-              else
-                [ GoAssign arrValName rArr.expr
-                , GoMutate "_" (GoVar arrValName)
-                , GoAssign resGoName initExpr
-                , source.assignment
-                , mkLoop source.target (source.target <> "[" <> iName <> "]")
-                ]
+                  rBody.nextId
             foldExpr = GoCall (GoFuncLit [] iifeBodyStmts (GoVar resGoName) accTy) []
           in
             Just
               { stmts: rInit.stmts <> rArr.stmts
               , expr: foldExpr
               , exprType: accTy
-              , nextId: rBody.nextId
+              , nextId: finalNextId
               }
   let
     Tuple initTy initExpr = case rInit.exprType of
@@ -530,9 +539,153 @@ emitInlineFoldrLambda translate context@{ metadata, codegenStateRef, modNameStr 
             Tuple ptrTy (coerceGoExpr codegenStateRef modNameStr rInit.expr TypeValue ptrTy)
         _ -> Tuple rInit.exprType rInit.expr
       _ -> Tuple rInit.exprType rInit.expr
-  case tryAccType initTy initExpr of
-    Just r -> Just r
-    Nothing -> tryAccType TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
+  -- When a right fold concatenates per-element strings onto the right-hand
+  -- accumulator (`foldr (\x acc -> p1 <> p2 <> acc) init xs`, including inlined
+  -- `foldMap` for `Monoid String`), string-append associativity lets us stream
+  -- forward into a single `strings.Builder` in O(N) instead of O(N^2) copies.
+  let
+    tryStringBuilderFold =
+      if initTy /= TypeString then Nothing
+      else do
+        prefixPieces <- extractRightStringAppendPieces accParam cbBody
+        let
+          sbName = "foldrStr_sb_" <> suffix
+          bufName = "foldrStr_buf_" <> suffix
+          bodyBound = Map.insert (localId elemIdent elemLvl) { name: elemBindName, goType: inputType } context.bound
+          bodyCtx = childContext (context { bound = bodyBound }) (Just String)
+          isNamedQual modN fnN e = case unwrapTcoExpr e of
+            Var (Qualified (Just (ModuleName m)) (Ident n)) -> m == modN && n == fnN
+            _ -> false
+          emitPiece expr nid = case unwrapTcoExpr expr of
+            PrimOp (Op2 OpStringAppend l r) ->
+              let
+                a = emitPiece l nid
+                b = emitPiece r a.nextId
+              in { stmts: a.stmts <> b.stmts, usesBuf: a.usesBuf || b.usesBuf, nextId: b.nextId }
+            App _ _ ->
+              let Tuple f sp = collectGoSpine expr
+              in case getGoSpineArgs sp of
+                [ l, r ] | isNamedQual "Data.Semigroup" "concatString" f ->
+                  let
+                    a = emitPiece l nid
+                    b = emitPiece r a.nextId
+                  in { stmts: a.stmts <> b.stmts, usesBuf: a.usesBuf || b.usesBuf, nextId: b.nextId }
+                [ nArg ] | isNamedQual "Data.Show" "showIntImpl" f ->
+                  let
+                    rn = translate (childContext bodyCtx (Just Int)) nid nArg
+                    nv = coerceGoExpr codegenStateRef modNameStr rn.expr rn.exprType TypeInt64
+                    writeCall = GoCall (GoSelector (GoVar sbName) "Write")
+                      [ GoCall (GoRaw { text: "strconv.AppendInt", imports: [ "strconv" ] })
+                          [ rawGo (bufName <> "[:0]"), nv, GoInt 10 ]
+                      ]
+                  in { stmts: flattenStmts rn.stmts <> [ writeCall ], usesBuf: true, nextId: rn.nextId }
+                _ -> fallbackPiece expr nid
+            _ -> fallbackPiece expr nid
+          fallbackPiece expr nid =
+            let
+              re = translate bodyCtx nid expr
+              sv = coerceGoExpr codegenStateRef modNameStr re.expr re.exprType TypeString
+            in
+              { stmts: flattenStmts re.stmts <> [ GoCall (GoSelector (GoVar sbName) "WriteString") [ sv ] ]
+              , usesBuf: false
+              , nextId: re.nextId
+              }
+          emitPieces startId = Foldable.foldl
+            (\acc p ->
+              let r = emitPiece p acc.nextId
+              in { stmts: acc.stmts <> r.stmts, usesBuf: acc.usesBuf || r.usesBuf, nextId: r.nextId })
+            { stmts: [], usesBuf: false, nextId: startId }
+            prefixPieces
+          emitted = emitPieces (rArr.nextId + 1)
+          seedVarName = "foldrStr_seed_" <> suffix
+          Tuple seedDecl tailSeedStmt = case initExpr of
+            GoString "" -> Tuple [] []
+            _ -> Tuple [ GoAssign seedVarName initExpr ] [ GoCall (GoSelector (GoVar sbName) "WriteString") [ GoVar seedVarName ] ]
+          mkFwdLoop bodyStmts target elemRead =
+            let
+              elemBindStmts =
+                [ GoAssign vName (rawGo elemRead) ]
+                <> if needsElemCoerce then
+                  [ GoAssign elemVar (coerceGoExpr codegenStateRef modNameStr (GoVar vName) elemType inputType)
+                  , GoMutate "_" (GoVar elemVar)
+                  ]
+                else
+                  [ GoMutate "_" (GoVar vName) ]
+            in
+              [ GoCall (GoSelector (GoVar sbName) "Grow") [ GoBinOp "*" (GoCall (GoVar "len") [ GoVar target ]) (GoInt 4) ]
+              , GoForRange (iName <> " := 0; " <> iName <> " < len(" <> target <> "); " <> iName <> "++") (elemBindStmts <> bodyStmts)
+              ]
+          Tuple iifeBodyStmts finalNextId =
+            if requestedElement == Just TypeInt64 && rArr.exprType == TypeValue then
+              let
+                arr32Name = arrGoName <> "_32"
+                emittedFallback = emitPieces emitted.nextId
+                bufDecl = if emitted.usesBuf || emittedFallback.usesBuf then [ rawGo ("var " <> bufName <> " [24]byte") ] else []
+              in
+                Tuple
+                  (seedDecl <>
+                    [ GoAssign arrValName rArr.expr
+                    , GoMutate "_" (GoVar arrValName)
+                    , GoRaw { text: "var " <> sbName <> " strings.Builder", imports: [ "strings" ] }
+                    ] <> bufDecl <>
+                    [ GoIfElse (rawGo (arrValName <> ".Type == gopurs_runtime.TypeInt32Array"))
+                        ([ GoAssign arr32Name (GoCall (GoSelector (GoVar "gopurs_runtime") "Int32Slice") [ GoVar arrValName ])
+                         , GoMutate "_" (GoVar arr32Name)
+                         ] <> mkFwdLoop emitted.stmts arr32Name ("int64(" <> arr32Name <> "[" <> iName <> "])"))
+                        ([ source.assignment ] <> mkFwdLoop emittedFallback.stmts source.target (source.target <> "[" <> iName <> "]"))
+                    ] <> tailSeedStmt)
+                  emittedFallback.nextId
+            else
+              let bufDecl = if emitted.usesBuf then [ rawGo ("var " <> bufName <> " [24]byte") ] else []
+              in
+                Tuple
+                  (seedDecl <>
+                    [ GoAssign arrValName rArr.expr
+                    , GoMutate "_" (GoVar arrValName)
+                    , GoRaw { text: "var " <> sbName <> " strings.Builder", imports: [ "strings" ] }
+                    ] <> bufDecl <>
+                    [ source.assignment ] <> mkFwdLoop emitted.stmts source.target (source.target <> "[" <> iName <> "]") <> tailSeedStmt)
+                  emitted.nextId
+        pure
+          { stmts: rInit.stmts <> rArr.stmts
+          , expr: GoCall (GoFuncLit [] iifeBodyStmts (GoCall (GoSelector (GoVar sbName) "String") []) TypeString) []
+          , exprType: TypeString
+          , nextId: finalNextId
+          }
+  case tryStringBuilderFold of
+    Just sbRes -> Just sbRes
+    Nothing -> case tryAccType initTy initExpr of
+      Just r -> Just r
+      Nothing -> tryAccType TypeValue (boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType)
+
+extractRightStringAppendPieces :: Tuple (Maybe Ident) Level -> TcoExpr -> Maybe (Array TcoExpr)
+extractRightStringAppendPieces (Tuple _ accLvl) = go
+  where
+  mentionsAcc (TcoExpr _ syn) = case syn of
+    Local _ l -> l == accLvl
+    other -> Foldable.any mentionsAcc other
+
+  isAccLocal e = case unwrapTcoExpr e of
+    Local _ l -> l == accLvl
+    _ -> false
+
+  isConcatString f = case unwrapTcoExpr f of
+    Var (Qualified (Just (ModuleName "Data.Semigroup")) (Ident "concatString")) -> true
+    _ -> false
+
+  splitPair l r
+    | mentionsAcc l = Nothing
+    | isAccLocal r = Just [ l ]
+    | otherwise = map (\rest -> Array.cons l rest) (go r)
+
+  go expr = case unwrapTcoExpr expr of
+    PrimOp (Op2 OpStringAppend l r) -> splitPair l r
+    App _ _ ->
+      let Tuple f sp = collectGoSpine expr
+      in case getGoSpineArgs sp of
+        [ l, r ] | isConcatString f -> splitPair l r
+        _ -> Nothing
+    _ -> Nothing
 
 emitUncurriedDefault :: TranslateExpr -> ExprContext -> Int -> Array TcoExpr -> ArrayIntrinsic -> ExprResult
 emitUncurriedDefault translate context nextId args intrinsic =
