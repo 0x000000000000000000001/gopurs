@@ -191,4 +191,4 @@ mentionsAnyLevel targets (NeutralExpr syn) = case syn of
   LetRec lvl bindings body ->
     let next = Set.delete lvl targets
     in not (Set.isEmpty next) && (any (mentionsAnyLevel next <<< snd) bindings || mentionsAnyLevel next body)
-  _ -> any (mentionsAnyLevel targets) syn
+  _ -> Syn.anySyntaxChild (mentionsAnyLevel targets) syn

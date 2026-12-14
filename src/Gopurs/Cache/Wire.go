@@ -223,7 +223,7 @@ func (e *wireEncoder) internStr(s string) int32 {
 	return idx
 }
 
-func EncUnit(e *wireEncoder, _ any) int64 {
+func EncUnit(e *wireEncoder) int64 {
 	if e.unitIdx >= 0 {
 		return int64(e.unitIdx)
 	}
@@ -233,7 +233,7 @@ func EncUnit(e *wireEncoder, _ any) int64 {
 	return int64(idx)
 }
 
-func EncBool(e *wireEncoder, v bool, _ any) int64 {
+func EncBool(e *wireEncoder, v bool) int64 {
 	if v {
 		if e.trueIdx >= 0 {
 			return int64(e.trueIdx)
@@ -252,7 +252,7 @@ func EncBool(e *wireEncoder, v bool, _ any) int64 {
 	return int64(idx)
 }
 
-func EncInt(e *wireEncoder, v int64, _ any) int64 {
+func EncInt(e *wireEncoder, v int64) int64 {
 	if idx, ok := e.intIndex[v]; ok {
 		return int64(idx)
 	}
@@ -262,7 +262,7 @@ func EncInt(e *wireEncoder, v int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncNumber(e *wireEncoder, v float64, _ any) int64 {
+func EncNumber(e *wireEncoder, v float64) int64 {
 	bits := math.Float64bits(v)
 	if idx, ok := e.numIndex[bits]; ok {
 		return int64(idx)
@@ -273,7 +273,7 @@ func EncNumber(e *wireEncoder, v float64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncString(e *wireEncoder, s string, _ any) int64 {
+func EncString(e *wireEncoder, s string) int64 {
 	sIdx := e.internStr(s)
 	if nodeIdx := e.strNodes[sIdx]; nodeIdx >= 0 {
 		return int64(nodeIdx)
@@ -284,7 +284,7 @@ func EncString(e *wireEncoder, s string, _ any) int64 {
 	return int64(idx)
 }
 
-func EncArray(e *wireEncoder, elems []int64, _ any) int64 {
+func EncArray(e *wireEncoder, elems []int64) int64 {
 	e.keyBuf = e.keyBuf[:0]
 	e.keyBuf = append(e.keyBuf, wireKindArray)
 	var b4 [4]byte
@@ -307,7 +307,7 @@ func EncArray(e *wireEncoder, elems []int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncCtor0(e *wireEncoder, tag string, _ any) int64 {
+func EncCtor0(e *wireEncoder, tag string) int64 {
 	tIdx := e.internStr(tag)
 	if idx, ok := e.ctor0Index[tIdx]; ok {
 		return int64(idx)
@@ -318,7 +318,7 @@ func EncCtor0(e *wireEncoder, tag string, _ any) int64 {
 	return int64(idx)
 }
 
-func EncCtor1(e *wireEncoder, tag string, a int64, _ any) int64 {
+func EncCtor1(e *wireEncoder, tag string, a int64) int64 {
 	tIdx := e.internStr(tag)
 	k := uint64(uint32(tIdx))<<32 | uint64(uint32(a))
 	if idx, ok := e.ctor1Index[k]; ok {
@@ -332,7 +332,7 @@ func EncCtor1(e *wireEncoder, tag string, a int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncCtor2(e *wireEncoder, tag string, a, b int64, _ any) int64 {
+func EncCtor2(e *wireEncoder, tag string, a, b int64) int64 {
 	tIdx := e.internStr(tag)
 	k := wireKey3{tIdx, int32(a), int32(b)}
 	if idx, ok := e.ctor2Index[k]; ok {
@@ -346,7 +346,7 @@ func EncCtor2(e *wireEncoder, tag string, a, b int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncCtor3(e *wireEncoder, tag string, a, b, c int64, _ any) int64 {
+func EncCtor3(e *wireEncoder, tag string, a, b, c int64) int64 {
 	tIdx := e.internStr(tag)
 	k := wireKey4{tIdx, int32(a), int32(b), int32(c)}
 	if idx, ok := e.ctor3Index[k]; ok {
@@ -360,24 +360,24 @@ func EncCtor3(e *wireEncoder, tag string, a, b, c int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncCtor4(e *wireEncoder, tag string, a, b, c, d int64, _ any) int64 {
+func EncCtor4(e *wireEncoder, tag string, a, b, c, d int64) int64 {
 	return e.internCtorVar(tag, []int32{int32(a), int32(b), int32(c), int32(d)})
 }
 
-func EncCtor5(e *wireEncoder, tag string, a, b, c, d, f int64, _ any) int64 {
+func EncCtor5(e *wireEncoder, tag string, a, b, c, d, f int64) int64 {
 	return e.internCtorVar(tag, []int32{int32(a), int32(b), int32(c), int32(d), int32(f)})
 }
 
-func EncCtorN(e *wireEncoder, tag string, args []int64, _ any) int64 {
+func EncCtorN(e *wireEncoder, tag string, args []int64) int64 {
 	switch len(args) {
 	case 0:
-		return EncCtor0(e, tag, nil)
+		return EncCtor0(e, tag)
 	case 1:
-		return EncCtor1(e, tag, args[0], nil)
+		return EncCtor1(e, tag, args[0])
 	case 2:
-		return EncCtor2(e, tag, args[0], args[1], nil)
+		return EncCtor2(e, tag, args[0], args[1])
 	case 3:
-		return EncCtor3(e, tag, args[0], args[1], args[2], nil)
+		return EncCtor3(e, tag, args[0], args[1], args[2])
 	}
 	tmp := make([]int32, len(args))
 	for i, v := range args {
@@ -410,7 +410,7 @@ func (e *wireEncoder) internCtorVar(tag string, args []int32) int64 {
 	return int64(idx)
 }
 
-func EncRecord(e *wireEncoder, fields []string, vals []int64, _ any) int64 {
+func EncRecord(e *wireEncoder, fields []string, vals []int64) int64 {
 	e.keyBuf = e.keyBuf[:0]
 	e.keyBuf = append(e.keyBuf, wireKindRecord)
 	var b4 [4]byte
@@ -436,25 +436,25 @@ func EncRecord(e *wireEncoder, fields []string, vals []int64, _ any) int64 {
 	return int64(idx)
 }
 
-func EncRecord2(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, _ any) int64 {
+func EncRecord2(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64) int64 {
 	fields := [2]string{k0, k1}
 	vals := [2]int64{v0, v1}
-	return EncRecord(e, fields[:], vals[:], nil)
+	return EncRecord(e, fields[:], vals[:])
 }
 
-func EncRecord3(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64, _ any) int64 {
+func EncRecord3(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64) int64 {
 	fields := [3]string{k0, k1, k2}
 	vals := [3]int64{v0, v1, v2}
-	return EncRecord(e, fields[:], vals[:], nil)
+	return EncRecord(e, fields[:], vals[:])
 }
 
-func EncRecord4(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64, k3 string, v3 int64, _ any) int64 {
+func EncRecord4(e *wireEncoder, k0 string, v0 int64, k1 string, v1 int64, k2 string, v2 int64, k3 string, v3 int64) int64 {
 	fields := [4]string{k0, k1, k2, k3}
 	vals := [4]int64{v0, v1, v2, v3}
-	return EncRecord(e, fields[:], vals[:], nil)
+	return EncRecord(e, fields[:], vals[:])
 }
 
-func EncType(e *wireEncoder, nodeId int64, _ any) int64 {
+func EncType(e *wireEncoder, nodeId int64) int64 {
 	nid := int32(nodeId)
 	if idx, ok := e.typeIndex[nid]; ok {
 		return int64(idx)
@@ -534,11 +534,11 @@ func (e *wireEncoder) buildV2Bytes(root int64) []byte {
 	return out
 }
 
-func EncFinishV2(e *wireEncoder, root int64, _ any) string {
+func EncFinishV2(e *wireEncoder, root int64) string {
 	return string(e.buildV2Bytes(root))
 }
 
-func EncHashV2(e *wireEncoder, root int64, _ any) string {
+func EncHashV2(e *wireEncoder, root int64) string {
 	sum := sha256.Sum256(e.buildV2Bytes(root))
 	return hex.EncodeToString(sum[:])
 }
@@ -549,7 +549,7 @@ func appendV1Ref(dst []byte, id int32) []byte {
 	return append(dst, '"', ']')
 }
 
-func EncFinishV1(e *wireEncoder, root int64, _ any) string {
+func EncFinishV1(e *wireEncoder, root int64) string {
 	var out bytes.Buffer
 	out.Grow(64 + len(e.nodes)*24)
 	buf := make([]byte, 0, 64)

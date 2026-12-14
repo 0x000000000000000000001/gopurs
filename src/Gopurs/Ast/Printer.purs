@@ -778,6 +778,8 @@ writeGoDeclWith aliases out = case _ of
 returnsLoopClosure :: GoExpr -> Boolean
 returnsLoopClosure = case _ of
   GoBlock [ GoReturn expr ] -> exprReturnsComplexClosure expr
+  GoBlock [ GoAssign _ rhs, GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") _) ] ->
+    exprReturnsComplexClosure rhs
   GoReturn expr -> exprReturnsComplexClosure expr
   _ -> false
 

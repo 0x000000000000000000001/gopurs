@@ -3,6 +3,7 @@ module Gopurs.Opt.Calls.ClosedDictionaries.Scope (closedConstruction, safeModule
 import Prelude
 
 import Data.Foldable (class Foldable, foldl)
+import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
@@ -20,12 +21,12 @@ closedConstruction = closedIn Set.empty
 -- non-recursive binding in the current module. Passing Set.empty enforces
 -- strictly imported-only references, which cannot deadlock even when lifted
 -- out of recursive binding groups or LetRec expressions.
-safeModuleRefs :: ModuleName -> Set.Set String -> NeutralExpr -> Boolean
+safeModuleRefs :: forall v. ModuleName -> Map.Map String v -> NeutralExpr -> Boolean
 safeModuleRefs current allowedLocals = go
   where
   go (NeutralExpr syn) = case syn of
-    Var (Qualified (Just m) (Ident name)) -> m /= current || Set.member name allowedLocals
-    Var (Qualified Nothing (Ident name)) -> Set.member name allowedLocals
+    Var (Qualified (Just m) (Ident name)) -> m /= current || Map.member name allowedLocals
+    Var (Qualified Nothing (Ident name)) -> Map.member name allowedLocals
     _ -> foldl (\valid child -> valid && go child) true syn
 
 -- Carry the lexical environment down instead of allocating and merging every

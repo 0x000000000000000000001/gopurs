@@ -117,7 +117,7 @@ hasTagTestOn target (NeutralExpr syn) = case syn of
   Let _ l val inner -> hasTagTestOn target val || (l /= target && hasTagTestOn target inner)
   EffectBind _ l val inner -> hasTagTestOn target val || (l /= target && hasTagTestOn target inner)
   LetRec l bindings inner -> l /= target && (any (hasTagTestOn target <<< snd) bindings || hasTagTestOn target inner)
-  _ -> any (hasTagTestOn target) syn
+  _ -> Syn.anySyntaxChild (hasTagTestOn target) syn
 simplifyLet :: NeutralExpr -> Maybe Ident -> Level -> NeutralExpr -> NeutralExpr -> State Int NeutralExpr
 simplifyLet original mbIdent lvl rhs body = do
   current <- get

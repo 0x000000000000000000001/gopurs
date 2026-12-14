@@ -7,14 +7,20 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Foldable (any)
 import Data.Map as Map
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Newtype (unwrap)
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
-import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..))
-import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs)
+import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), ModuleName)
+import Gopurs.Codegen.CallAnalysis (collectGoSpine, getGoSpineArgs, qualifiedTarget)
+import Gopurs.Codegen.CallArguments as Arguments
+import Gopurs.Codegen.CodegenState (FunctionInfo)
 import Gopurs.Codegen.ControlExprs as ControlExprs
 import Gopurs.Opt.Effects.DirectEffects as DirectEffects
 import Gopurs.Codegen.ExprAnalysis (executeIfOpaque, getExprType, isEffectNode, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, StmtTree(..), TranslateExpr, childContext)
+import Gopurs.FfiBridge.ImmediateEffects as FfiWorkers
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
 import Gopurs.Ast.GoTypes (goTypeOf)
@@ -161,7 +167,9 @@ emit translate context nextId expression = case unwrapTcoExpr expression of
         Just result -> Just result
         Nothing -> case DirectEffects.emitDeferredDirectCall (executeInnerEffect translate) context nextId expression of
           Just result -> Just result
-          Nothing -> Combinators.emitWith (emit translate) translate context nextId expression
+          Nothing -> case emitDirectFfiEffect translate context nextId expression of
+            Just result -> Just result
+            Nothing -> Combinators.emitWith (emit translate) translate context nextId expression
   where
   isLocalRef ident lvl e = case unwrapTcoExpr e of
     Local i l -> i == ident && l == lvl
@@ -270,6 +278,7 @@ benefits context expression = case unwrapTcoExpr expression of
     isEffectNode expression
       || DirectEffects.isDirectCall context expression
       || isDeferredEffectRef context expression
+      || isDirectFfiEffect context expression
       || isImmediateAppliedAbs expression
       || isTailEffectCall context expression
       || Combinators.isCombinator context.modNameStr expression
@@ -281,6 +290,9 @@ benefits context expression = case unwrapTcoExpr expression of
         Nothing -> false
       Nothing -> false
     _ -> false
+  isDirectFfiEffect ctx expr = case lookupDirectFfiEffect ctx expr of
+    Just _ -> true
+    Nothing -> false
   isImmediateAppliedAbs expr = case matchImmediateAppliedAbs expr of
     Just _ -> true
     Nothing -> false
@@ -343,3 +355,60 @@ execute targetGoType translate context nextId expression =
         else
           translated { expr = coerceGoExpr context.codegenStateRef context.modNameStr valueResult TypeValue targetGoType, exprType = targetGoType }
       else translated { expr = valueResult, exprType = TypeValue }
+
+onlyCurriedFfiApps :: TcoExpr -> Boolean
+onlyCurriedFfiApps expr = case unwrapTcoExpr expr of
+  App target _ -> onlyCurriedFfiApps target
+  Var _ -> true
+  _ -> false
+
+lookupFfiEffectInfo :: ExprContext -> (String -> String) -> { mbMod :: Maybe ModuleName, name :: String } -> Maybe FunctionInfo
+lookupFfiEffectInfo context keyFn foreignTarget =
+  let
+    workerKey = keyFn foreignTarget.name
+    localOwner owner = String.replaceAll (Pattern ".") (Replacement "_") (unwrap owner) == context.modNameStr
+  in
+    case foreignTarget.mbMod of
+      Just owner | not (localOwner owner) -> Map.lookup (unwrap owner <> "." <> workerKey) context.metadata.globalFunctions
+      _ -> Map.lookup workerKey context.metadata.ffiFunctions
+
+lookupDirectFfiEffect :: ExprContext -> TcoExpr -> Maybe { info :: FunctionInfo, args :: Array TcoExpr, isFactory :: Boolean, retTy :: GoType }
+lookupDirectFfiEffect context expression = do
+  guard (onlyCurriedFfiApps expression)
+  let Tuple target spine = collectGoSpine expression
+  foreignTarget <- qualifiedTarget target
+  let args = getGoSpineArgs spine
+  case lookupFfiEffectInfo context FfiWorkers.factoryKey foreignTarget of
+    Just info | Array.length args == info.arity -> case info.fRet of
+      TypeFunc [] retTy -> Just { info, args, isFactory: true, retTy }
+      _ -> Nothing
+    _ -> do
+      info <- lookupFfiEffectInfo context FfiWorkers.key foreignTarget
+      guard (Array.length args == info.arity)
+      pure { info, args, isFactory: false, retTy: info.fRet }
+
+emitDirectFfiEffect :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Maybe ExprResult
+emitDirectFfiEffect translate context nextId expression = do
+  guard context.options.inEffectBlock
+  { info, args, isFactory, retTy } <- lookupDirectFfiEffect context expression
+  let
+    captured = Arguments.capture { prefix: "__ffi_effect_arg_", markUsed: false }
+      (\index argId arg ->
+        let
+          argRes = translate (childContext context Nothing) argId arg
+          expected = fromMaybe TypeValue (Array.index info.fArgs index)
+          prepared =
+            if argRes.exprType == expected then argRes.expr
+            else case expected of
+              TypeInterface name -> GoCall (GoVar name) [ boxGoExpr context.codegenStateRef context.modNameStr argRes.expr argRes.exprType ]
+              TypeValue -> boxGoExpr context.codegenStateRef context.modNameStr argRes.expr argRes.exprType
+              _ -> coerceGoExpr context.codegenStateRef context.modNameStr argRes.expr argRes.exprType expected
+        in argRes { expr = prepared, exprType = expected })
+      (nextId + 1) args
+    rawCall =
+      if isFactory then GoCall (GoCall (GoRef info.reference) captured.exprs) []
+      else GoCall (GoRef info.reference) captured.exprs
+    adapted = case retTy of
+      TypeInterface _ -> { expr: GoCall (GoSelector (GoVar "gopurs_runtime") "Box") [ rawCall ], exprType: TypeValue }
+      _ -> { expr: rawCall, exprType: retTy }
+  pure { stmts: captured.stmts, expr: adapted.expr, exprType: adapted.exprType, nextId: captured.nextId }

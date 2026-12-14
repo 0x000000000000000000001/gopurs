@@ -543,7 +543,7 @@ hasMatchingCallSite modName origName k target mod =
           case matchSelfCall modName origName k rhs of
             Just _ | isSingleUseProjectedSite target lvl body -> true
             _ -> scan rhs || scan body
-        _ -> any scan syn
+        _ -> Syn.anySyntaxChild scan syn
 
 rewriteCallSites :: ModuleName -> Map Ident PromotedEndo -> NeutralExpr -> NeutralExpr
 rewriteCallSites modName workers = go
@@ -840,7 +840,7 @@ mentionsModVar modName target = go
   where
   go (NeutralExpr syn) = case syn of
     Var (Qualified mbMod name) -> name == target && (mbMod == Nothing || mbMod == Just modName)
-    _ -> any go syn
+    _ -> Syn.anySyntaxChild go syn
 
 mentionsAnyLevel :: Set Level -> NeutralExpr -> Boolean
 mentionsAnyLevel targets (NeutralExpr syn) = case syn of
@@ -861,7 +861,7 @@ mentionsAnyLevel targets (NeutralExpr syn) = case syn of
   LetRec lvl bindings body ->
     let next = Set.delete lvl targets
     in not (Set.isEmpty next) && (any (mentionsAnyLevel next <<< snd) bindings || mentionsAnyLevel next body)
-  _ -> any (mentionsAnyLevel targets) syn
+  _ -> Syn.anySyntaxChild (mentionsAnyLevel targets) syn
 
 hasImpureSyntax :: NeutralExpr -> Boolean
 hasImpureSyntax (NeutralExpr syn) = case syn of
@@ -871,7 +871,7 @@ hasImpureSyntax (NeutralExpr syn) = case syn of
   PrimEffect _ -> true
   UncurriedEffectApp _ _ -> true
   UncurriedEffectAbs _ _ -> true
-  _ -> any hasImpureSyntax syn
+  _ -> Syn.anySyntaxChild hasImpureSyntax syn
 
 hasImpureOrFail :: NeutralExpr -> Boolean
 hasImpureOrFail (NeutralExpr syn) = case syn of
@@ -882,7 +882,7 @@ hasImpureOrFail (NeutralExpr syn) = case syn of
   UncurriedEffectApp _ _ -> true
   UncurriedEffectAbs _ _ -> true
   Fail _ -> true
-  _ -> any hasImpureOrFail syn
+  _ -> Syn.anySyntaxChild hasImpureOrFail syn
 
 collectProductLeaves :: NeutralExpr -> Maybe { ctorQual :: Qualified Ident, arity :: Int, leaves :: Array (Array (Tuple String NeutralExpr)) }
 collectProductLeaves root = do

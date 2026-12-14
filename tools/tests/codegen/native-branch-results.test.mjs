@@ -245,3 +245,59 @@ func main() {
       "success 55 kept [101 55]\nfailure selected failure [100]\n",
   );
 });
+
+test("nested cold-branch outlining translates each fallback once (O(N) not O(2^N))", () => {
+  const depth = 14;
+  const node = (syntax) => new TcoExpr(null, syntax);
+  const cond = node(new S.Lit(new C.LitBoolean(false)));
+  const fastLeaf = node(new S.Lit(new C.LitInt(1)));
+  // Innermost heavy fallback (an App node triggers hasHeavyFallback)
+  let expr = node(new S.App(node(new S.Var(new C.Qualified(new Just("Mod"), "heavy"))), [fastLeaf]));
+  for (let i = 0; i < depth; i++) {
+    expr = node(new S.Branch([new S.Pair(cond, fastLeaf)], expr));
+  }
+
+  const stateRef = Ref.new({
+    declarations: [],
+    globalId: 0,
+    reboxPairs: emptySet,
+    recordUnboxers: emptyMap,
+    recordBoxers: emptyMap,
+  })();
+  const context = {
+    metadata,
+    codegenStateRef: stateRef,
+    depth: 0,
+    modNameStr: "ColdChain",
+    recVars: [],
+    moduleFunctions: emptyMap,
+    bound: emptyMap,
+    liftedLocals: emptyMap,
+    inlineLoops: emptyMap,
+    directEffects: emptyMap,
+    tcoIdent: Nothing.value,
+    loopCtx: [],
+    options: { isTail: false, inEffectBlock: false },
+    mbExpectedExprType: Nothing.value,
+    mbExpectedGoType: new Just(Go.TypeInt64.value),
+  };
+
+  let translateCalls = 0;
+  const translate = (ctx) => (nextId) => (e) => {
+    translateCalls++;
+    if (e.value1 instanceof S.Branch) {
+      return Control.branch(translate)(ctx)(nextId)(e.value1.value0)(e.value1.value1);
+    }
+    return { stmts: StmtEmpty.value, expr: new Go.GoInt(1), exprType: Go.TypeInt64.value, nextId };
+  };
+
+  Control.branch(translate)(context)(0)(expr.value1.value0)(expr.value1.value1);
+  const finalState = Ref.read(stateRef)();
+  assert.equal(
+    finalState.declarations.length,
+    depth,
+    `expected exactly ${depth} cold branch helpers (no dead duplicates), got ${finalState.declarations.length}`,
+  );
+  // Each level translates 1 cond + 1 fastLeaf + 1 nested branch (plus 1 innermost heavy leaf) => 3 * depth + 1
+  assert.ok(translateCalls <= 4 * depth, `expected O(N) translations (<= ${4 * depth}), got ${translateCalls}`);
+});

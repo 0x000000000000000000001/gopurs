@@ -49,6 +49,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), Literal(..), Mo
 import PureScript.Backend.Optimizer.FfiSupport (hashString)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp, GetCtorField), BackendOperator(Op1), BackendOperator1(OpIsTag), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 isPureAdtMap :: ExprContext -> Boolean
 isPureAdtMap context =
@@ -453,7 +454,7 @@ ordCmpClosure =
 usesLevel :: Level -> TcoExpr -> Boolean
 usesLevel target expr = case unwrapTcoExpr expr of
   Local _ lvl -> lvl == target
-  syntax -> Foldable.any (usesLevel target) syntax
+  syntax -> Syn.anySyntaxChild (usesLevel target) syntax
 -- Extract an inline Ord dictionary's `compare` lambda directly (stripping
 -- unused outer lets such as Eq superclass dictionaries) so Map/Set operations
 -- avoid allocating Ord$Dict/Eq$Dict/Rebox and calling RecordGet + Apply2.

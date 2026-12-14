@@ -35,6 +35,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Literal(..), ModuleName)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(Abs, Accessor, App, EffectBind, Let, LetRec, Lit, Local, UncurriedAbs, UncurriedEffectAbs, Var), Level(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 -- A directly adjacent bind is the only permitted consumer. In particular, a
 -- captured, replayed or saved action keeps the existing boxed representation
@@ -74,17 +75,8 @@ direct translateExpr context nextId resultIdent resultLevel factory continuation
       guard (Array.length args == info.arity)
       let
         captured = captureArguments translateExpr context info (nextId + 1) args
-        originalName = localId resultIdent resultLevel
-        resultName = originalName <> "_" <> show nextId
-        bound = Map.insert originalName { name: resultName, goType: TypeValue } context.bound
-        bodyContext = context { depth = context.depth + 1, bound = bound, tcoIdent = Nothing }
-        cont = translateContinuation translateExpr bodyContext captured.nextId continuation
-      pure
-        { stmts: captured.stmts <> StmtLeaf (GoAssign resultName (GoCall (GoRef info.reference) captured.exprs)) <> cont.stmts
-        , expr: cont.expr
-        , exprType: cont.exprType
-        , nextId: cont.nextId
-        }
+        rawCall = GoCall (GoRef info.reference) captured.exprs
+      pure (finishEffectCall translateExpr context nextId resultIdent resultLevel captured.stmts captured.nextId rawCall info.fRet continuation)
 
 -- A Let-bound FFI Effect factory whose local is consumed strictly as an
 -- EffectBind action (never escaped, returned, aliased or stored) can keep its
@@ -355,7 +347,7 @@ cacheArgument context native value = unsafePerformEffect do
 usesLocal :: Maybe Ident -> Level -> TcoExpr -> Boolean
 usesLocal ident level (TcoExpr _ syntax) = case syntax of
   Local otherIdent otherLevel -> ident == otherIdent && level == otherLevel
-  _ -> any (usesLocal ident level) syntax
+  _ -> Syn.anySyntaxChild (usesLocal ident level) syntax
 
 usedOnlyAsEffectBindAction :: Maybe Ident -> Level -> TcoExpr -> Boolean
 usedOnlyAsEffectBindAction actionIdent actionLevel body =

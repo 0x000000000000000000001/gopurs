@@ -10,7 +10,6 @@ import Control.Alternative (guard)
 import Control.Monad.State (evalState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
@@ -34,6 +33,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 data SeedMode
   = SeedLength
@@ -280,7 +280,7 @@ isLocalLevel expected expression = case unwrapTcoExpr expression of
 usesLevel :: Level -> TcoExpr -> Boolean
 usesLevel target (TcoExpr _ syntax) = case syntax of
   Local _ level -> level == target
-  _ -> any (usesLevel target) syntax
+  _ -> Syn.anySyntaxChild (usesLevel target) syntax
 
 neutral :: TcoExpr -> NeutralExpr
 neutral (TcoExpr _ syntax) = NeutralExpr (map neutral syntax)

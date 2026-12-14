@@ -26,6 +26,7 @@ import Gopurs.Opt.Linear.Ownership.Types (Argument(..), Candidate, Candidates, C
 import PureScript.Backend.Optimizer.CoreFn (Ident, ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.IrSyntax (strip)
 
 type KnownCell = { name :: String, origin :: Path }
@@ -146,7 +147,7 @@ hasCandidateCall context (NeutralExpr syn) = case syn of
   Var qualified -> case qualify context.moduleName qualified of
     Qualified (Just mod) name -> mod == context.moduleName && Map.member name context.candidates
     _ -> false
-  _ -> any (hasCandidateCall context) syn
+  _ -> Syn.anySyntaxChild (hasCandidateCall context) syn
 
 -- Check whether an expression contains any call to a known owned candidate.
 -- Note: we check Var references directly against candidate names in the same module.

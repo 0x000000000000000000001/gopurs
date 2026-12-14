@@ -11,7 +11,7 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all, any)
+import Data.Foldable (all)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
@@ -59,6 +59,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendOperator(..), BackendOperator1(OpBooleanNot), BackendOperator2(..), BackendOperatorNum(OpMod), BackendOperatorOrd(OpEq, OpNotEq), BackendSyntax(Branch, Let, LetRec, Lit, Local, PrimOp, Var), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 modulePrefix :: ModuleName -> String
 modulePrefix = String.replaceAll (Pattern ".") (Replacement "_") <<< unwrap
@@ -225,7 +226,7 @@ mentionsBareLocal current shape ref expr
   | isField current shape ref 0 expr = false
   | otherwise = case expr of
       NeutralExpr (Local _ l) -> l == snd ref
-      NeutralExpr syn -> any (mentionsBareLocal current shape ref) syn
+      NeutralExpr syn -> Syn.anySyntaxChild (mentionsBareLocal current shape ref) syn
 
 replaceHeadAccess :: ModuleName -> ListShape -> LocalRef -> NeutralExpr -> NeutralExpr
 replaceHeadAccess current shape ref expr@(NeutralExpr syn)

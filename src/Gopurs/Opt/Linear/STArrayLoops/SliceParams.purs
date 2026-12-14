@@ -144,7 +144,16 @@ collectInitialValidFactories analyses safeByKind =
 
 -- Compute transitive closure of `(fnName, rootVar)` reached by a set of factory roots.
 reachableFromRoots :: Map String FnAnalysis -> Set (Tuple String String) -> Set (Tuple String String)
-reachableFromRoots analyses seeds = expand seeds seeds
+reachableFromRoots = reachableFromRootsWith true
+
+-- Compute transitive closure following only `passedTo` call edges (not `swappedWith`).
+-- Used to prove that every swapped parameter is actually supplied by a valid factory,
+-- rather than merely reachable from its own swap partner.
+reachableDirectFromRoots :: Map String FnAnalysis -> Set (Tuple String String) -> Set (Tuple String String)
+reachableDirectFromRoots = reachableFromRootsWith false
+
+reachableFromRootsWith :: Boolean -> Map String FnAnalysis -> Set (Tuple String String) -> Set (Tuple String String)
+reachableFromRootsWith includeSwaps analyses seeds = expand seeds seeds
   where
   expand visited frontier
     | Set.isEmpty frontier = visited
@@ -158,7 +167,9 @@ reachableFromRoots analyses seeds = expand seeds seeds
                     fromCalls = Array.mapMaybe
                       (\e -> map (\pName -> Tuple e.callee pName) (Map.lookup e.callee analyses >>= \ca -> Map.lookup e.paramIdx ca.paramIdxToName))
                       u.passedTo
-                    fromSwaps = map (\sw -> Tuple fnName sw) (Set.toUnfoldable u.swappedWith :: Array String)
+                    fromSwaps =
+                      if includeSwaps then map (\sw -> Tuple fnName sw) (Set.toUnfoldable u.swappedWith :: Array String)
+                      else []
                   in foldl (\s n -> if Set.member n visited then s else Set.insert n s) acc (fromCalls <> fromSwaps)
                 Nothing -> acc)
             Set.empty
@@ -198,11 +209,12 @@ swapPartnersOf reachByFac swapNodes allRawFacKeys k =
 filterUnsoundSwapFactories
   :: Map String FnAnalysis
   -> Map (Tuple String String) (Set (Tuple String String))
+  -> Map (Tuple String String) (Set (Tuple String String))
   -> Set (Tuple String String)
   -> Array (Tuple String String)
   -> Map (Tuple String String) FactoryEntry
   -> Map (Tuple String String) FactoryEntry
-filterUnsoundSwapFactories analyses reachByFac swapNodes allRawFacKeys = go
+filterUnsoundSwapFactories analyses reachByFac directReachByFac swapNodes allRawFacKeys = go
   where
   go cur =
     let
@@ -218,7 +230,7 @@ filterUnsoundSwapFactories analyses reachByFac swapNodes allRawFacKeys = go
                 Just u ->
                   Array.all
                     (\swP ->
-                      Array.any (\k2 -> Set.member (Tuple sFn swP) (fromMaybe Set.empty (Map.lookup k2 reachByFac)))
+                      Array.any (\k2 -> Set.member (Tuple sFn swP) (fromMaybe Set.empty (Map.lookup k2 directReachByFac)))
                         (Set.toUnfoldable (Map.keys cur) :: Array (Tuple String String)))
                     (Set.toUnfoldable u.swappedWith :: Array String)
                 Nothing -> false)
@@ -344,8 +356,9 @@ runCaseA modNameStr decls =
           (Map.toUnfoldable allAnalyzedFns :: Array (Tuple String FnDeclRec))
         rawFacKeys = Set.toUnfoldable (Map.keys rawValidFacs) :: Array (Tuple String String)
         reachByFac = Map.fromFoldable (map (\k -> Tuple k (reachableFromRoots analyses (Set.singleton k))) rawFacKeys)
+        directReachByFac = Map.fromFoldable (map (\k -> Tuple k (reachableDirectFromRoots analyses (Set.singleton k))) rawFacKeys)
         swapNodes = collectSwapNodes analyses
-        rawValidFacs1 = filterUnsoundSwapFactories analyses reachByFac swapNodes rawFacKeys rawValidFacs
+        rawValidFacs1 = filterUnsoundSwapFactories analyses reachByFac directReachByFac swapNodes rawFacKeys rawValidFacs
         int32Candidates0 = Set.fromFoldable $ Array.mapMaybe
           (\(Tuple k entry) -> if entry.kind == ElemInt32 then Just k else Nothing)
           (Map.toUnfoldable rawValidFacs1 :: Array (Tuple (Tuple String String) FactoryEntry))
@@ -386,6 +399,7 @@ computeTransitiveAccessForKind analyses kind safeSet = fixAcc seed
                 case Map.lookup edge.callee analyses >>= \ca -> Map.lookup edge.paramIdx ca.paramIdxToName of
                   Just pName -> Set.member (Tuple edge.callee pName) cur
                   Nothing -> false) u.passedTo
+                || Array.any (\sw -> Set.member (Tuple fnName sw) cur) (Set.toUnfoldable u.swappedWith :: Array String)
             Nothing -> false)
         safeSet
     in if Set.size next == Set.size cur then cur else fixAcc next
@@ -419,6 +433,7 @@ computeInt32SafeCaseB modNameStr moduleFns analyses fnDataMap = fixNoPromote s0
                 case Map.lookup edge.callee analyses >>= \ca -> Map.lookup edge.paramIdx ca.paramIdxToName of
                   Just pName -> Set.member (Tuple edge.callee pName) cur
                   Nothing -> false) u.passedTo
+                && Array.all (\sw -> Set.member (Tuple fnName sw) cur) (Set.toUnfoldable u.swappedWith :: Array String)
             Nothing -> false)
         cur
     in if Set.size next == Set.size cur then cur else fixNoPromote next

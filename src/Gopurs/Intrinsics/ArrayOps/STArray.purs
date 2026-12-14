@@ -9,7 +9,6 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
@@ -30,6 +29,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..)) as CoreFn
 import PureScript.Backend.Optimizer.CoreFn (ExprType(ADT, Boolean, Int, Number), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetCtorField, GetProp), BackendOperator(Op1), BackendOperator1(OpIsTag), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 named :: String -> String -> TcoExpr -> Boolean
 named modName name expr = case qualifiedTarget expr of
@@ -419,31 +419,53 @@ runSTContinuation translate context@{ codegenStateRef, depth, modNameStr, option
     { stmts: resBody.stmts, expr: bodyExpr, exprType: bodyType, nextId: resBody.nextId }
 
 emitLetBindST :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
-emitLetBindST translate context nextId actionIdent actionLevel factory body = case unwrapTcoExpr body of
-  EffectBind resIdent resLevel action continuation -> do
-    guard context.options.inEffectBlock
-    case unwrapTcoExpr action of
-      Local ident level | ident == actionIdent && level == actionLevel -> do
-        guard (not (usesLocalST actionIdent actionLevel continuation))
-        emitBindST translate context nextId resIdent resLevel factory continuation
-      UncurriedEffectApp thawFn [ arg ]
-        | named "Data.Array.ST" "thawImpl" thawFn
-        , case unwrapTcoExpr arg of
-            Local ident level -> ident == actionIdent && level == actionLevel
-            _ -> false
-        , not (usesLocalST actionIdent actionLevel continuation) ->
-            case matchReplicate factory of
-              Just (Tuple countArg valArg) ->
-                emitBindSTReplicate translate context nextId resIdent resLevel (getExprType action) countArg valArg continuation
-              Nothing -> do
-                Tuple loArg hiArg <- matchRange factory
-                emitBindSTRange translate context nextId resIdent resLevel (getExprType action) loArg hiArg continuation
-      _ -> Nothing
-  _ -> Nothing
+emitLetBindST translate context nextId actionIdent actionLevel factory body =
+  case matchTargetEffectBind body of
+    Just { resIdent, resLevel, action, continuation, targetCtx } ->
+      case unwrapDefer action of
+        Local ident level | ident == actionIdent && level == actionLevel -> do
+          guard (not (usesLocalST actionIdent actionLevel continuation))
+          emitBindST translate targetCtx nextId resIdent resLevel factory continuation
+        UncurriedEffectApp thawFn [ arg ]
+          | named "Data.Array.ST" "thawImpl" thawFn
+          , case unwrapTcoExpr arg of
+              Local ident level -> ident == actionIdent && level == actionLevel
+              _ -> false
+          , not (usesLocalST actionIdent actionLevel continuation) ->
+              case matchReplicate factory of
+                Just (Tuple countArg valArg) ->
+                  emitBindSTReplicate translate targetCtx nextId resIdent resLevel (getExprType action) countArg valArg continuation
+                Nothing -> do
+                  Tuple loArg hiArg <- matchRange factory
+                  emitBindSTRange translate targetCtx nextId resIdent resLevel (getExprType action) loArg hiArg continuation
+        _ -> Nothing
+    Nothing -> Nothing
   where
+  unwrapDefer e = case unwrapTcoExpr e of
+    EffectDefer inner -> unwrapDefer inner
+    other -> other
+
+  matchTargetEffectBind expr = case unwrapTcoExpr expr of
+    EffectBind resIdent resLevel action continuation ->
+      Just { resIdent, resLevel, action, continuation, targetCtx: context }
+    _ ->
+      let Tuple fn spine = collectGoSpine expr
+      in case getGoSpineArgs spine of
+        [ stAction ] | named "Control.Monad.ST.Internal" "run" fn ->
+          case unwrapDefer stAction of
+            EffectBind resIdent resLevel action continuation ->
+              let
+                runCtx = (childContext context Nothing)
+                  { options = { isTail: false, inEffectBlock: true }
+                  , mbExpectedGoType = context.mbExpectedGoType
+                  }
+              in Just { resIdent, resLevel, action, continuation, targetCtx: runCtx }
+            _ -> Nothing
+        _ -> Nothing
+
   usesLocalST ident level (TcoExpr _ syntax) = case syntax of
     Local otherIdent otherLevel -> ident == otherIdent && level == otherLevel
-    _ -> any (usesLocalST ident level) syntax
+    _ -> Syn.anySyntaxChild (usesLocalST ident level) syntax
 
 emitBindSTRange :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> CoreFn.ExprType -> TcoExpr -> TcoExpr -> TcoExpr -> Maybe ExprResult
 emitBindSTRange translate context@{ codegenStateRef, modNameStr, bound } nextId mbIdent lvl actionExprTy loArg hiArg continuation =
@@ -488,7 +510,6 @@ emitBindSTReplicate translate context@{ codegenStateRef, modNameStr, bound } nex
 
 emitBindST :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> Maybe ExprResult
 emitBindST translate context nextId mbIdent lvl binding continuation = do
-  guard context.options.inEffectBlock
   case emitBindPeekFromMaybe translate context nextId mbIdent lvl binding continuation of
     Just r -> Just r
     Nothing -> emitBindSTGeneral translate context nextId mbIdent lvl binding continuation

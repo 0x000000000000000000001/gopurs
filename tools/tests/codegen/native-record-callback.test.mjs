@@ -341,3 +341,74 @@ func main() {
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(result.stdout, "ok\n");
 });
+
+test("empty record parameters skip WithFunctionData while nested record and Int->Int lambdas translate linearly", () => {
+  const emptyRecord = new Core.Record(new Core.Row([], Maybe.Nothing.value));
+  const emptyCb = callback(1, emptyRecord);
+  assert.doesNotMatch(emptyCb.source, /WithFunctionData/, "empty record {} must not emit WithFunctionData");
+  assert.equal(emptyCb.seen.length, 1, "empty record callback translates once");
+
+  // Nested chain of 5 non-empty record lambdas separated by calls (as in do-blocks)
+  // must translate linearly (<= 10 translations, not 2^5 = 32).
+  let depth = 5;
+  let body = variable("leaf");
+  let curTy = Core.Int.value;
+  for (let i = depth - 1; i >= 0; i--) {
+    const fnTy = new Core.Func([record], curTy);
+    const lam = typed(
+      fnTy,
+      new Tco.TcoExpr(emptyAnalysis, new Syntax.Abs([new Tuple(new Maybe.Just(`r${i}`), i)], body)),
+    );
+    body = i === 0 ? lam : new Tco.TcoExpr(emptyAnalysis, new Syntax.App(variable("bindStep"), [lam]));
+    curTy = Core.Int.value;
+  }
+  const ctx = context();
+  let translations = 0;
+  const translateNested = (child) => (nextId) => (node) => {
+    const syn = node.value1;
+    if (syn instanceof Syntax.Typed) {
+      const inner = syn.value1.value1;
+      if (inner instanceof Syntax.Abs) {
+        translations++;
+        return Functions.abstraction(translateNested)(child)(nextId)(node)(inner.value0)(inner.value1);
+      }
+    }
+    if (syn instanceof Syntax.App) {
+      return translateNested(child)(nextId)(syn.value1[0]);
+    }
+    translations++;
+    return {
+      stmts: Statements.StmtEmpty.value,
+      expr: new Go.GoInt(1),
+      exprType: Go.TypeInt64.value,
+      nextId: nextId + 1,
+    };
+  };
+  const outerAbs = body.value1.value1.value1;
+  const nestedRes = Functions.abstraction(translateNested)(ctx)(0)(body)(outerAbs.value0)(outerAbs.value1);
+  assert.ok(translations <= 10, `expected linear translation count, got ${translations}`);
+  assert.match(printGoExpr(nestedRes.expr), /WithFunctionData/);
+  assert.match(printGoExpr(nestedRes.expr), /__native_fn_/);
+
+  // Int -> Int lambda translates once into a shared __native_fn_ binding.
+  const intCtx = context();
+  let intTranslations = 0;
+  const intParams = [new Tuple(new Maybe.Just("n"), 0)];
+  const intBody = variable("n");
+  const intExpr = typed(
+    new Core.Func([Core.Int.value], Core.Int.value),
+    new Tco.TcoExpr(emptyAnalysis, new Syntax.Abs(intParams, intBody)),
+  );
+  const intRes = Functions.abstraction(() => (nextId) => () => {
+    intTranslations++;
+    return {
+      stmts: Statements.StmtEmpty.value,
+      expr: new Go.GoVar("n_0"),
+      exprType: Go.TypeInt64.value,
+      nextId: nextId + 1,
+    };
+  })(intCtx)(0)(intExpr)(intParams)(intBody);
+  assert.equal(intTranslations, 1, "Int -> Int callback must translate once");
+  assert.match(printGoExpr(intRes.expr), /WithFunctionData/);
+  assert.match(printGoExpr(intRes.expr), /__native_fn_/);
+});

@@ -46,6 +46,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 -- Local workers use annotation slots directly. Module workers have a separate
 -- ABI policy, including read-only record projections and native sum results.
@@ -83,12 +84,12 @@ needsWrapper target arity expression =
         args = getGoSpineArgs spine
       in case unwrapTcoExpr fn of
         Local ident level | localId ident level == target && arity > 0 && Array.length args >= arity && onlyCurriedApplications expression -> any visit args
-        _ -> any visit syntax
+        _ -> Syn.anySyntaxChild visit syntax
     UncurriedApp fn args ->
       case unwrapTcoExpr fn of
         Local ident level | localId ident level == target && arity > 0 && Array.length args == arity -> any visit args
-        _ -> any visit syntax
-    _ -> any visit syntax
+        _ -> Syn.anySyntaxChild visit syntax
+    _ -> Syn.anySyntaxChild visit syntax
 
 -- When a non-escaping local function (such as a PBO-synthesized uncurried join
 -- point) lacks type annotations on some parameters, infer concrete Go types

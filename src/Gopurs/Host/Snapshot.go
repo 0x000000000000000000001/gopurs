@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-func WithSnapshot(run func(), _ any) {
+func WithSnapshot(run func()) {
 	if err := gopurs_build_cache.FreezeNativeCompiler(); err != nil {
 		fmt.Fprintln(os.Stderr, "[gopurs] compiler snapshot:", err)
 		os.Exit(1)

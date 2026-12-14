@@ -129,8 +129,8 @@ zeroGoExpr t = case t of
   TypeBool -> rawGo "false"
   TypeUint32 -> rawGo "uint32(0)"
   TypeStructPointer _ -> rawGo ("(" <> goTypeToStr t <> ")(nil)")
-  TypeRecord _ -> rawGo (goTypeToStr t <> "{}")
-  TypeStructValue _ _ -> rawGo (goTypeToStr t <> "{}")
+  TypeRecord _ -> GoRecordDict t []
+  TypeStructValue adtName slots -> GoStructValue adtName slots []
   TypeChurchSum _ _ -> rawGo (goTypeToStr t <> "{}")
   TypeNativeArray _ -> rawGo "nil"
   TypeInterface _ -> rawGo "nil"

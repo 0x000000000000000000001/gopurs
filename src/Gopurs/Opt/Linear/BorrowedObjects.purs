@@ -6,7 +6,7 @@ import Gopurs.Cache.LookupTable as LookupTable
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all, foldl)
+import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
@@ -20,6 +20,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType, Ident(..), ModuleName(..),
 import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.IrSyntax (strip)
 
 type BorrowContext =
@@ -198,7 +199,7 @@ readOnlyUses scope@{ result, objects } original@(NeutralExpr syn) = case syn of
     && (if level == result then independentScope scope body else readOnlyUses (scope { objects = Set.delete level objects }) body)
   App fn args | fieldReader fn -> case NEA.toArray args of
     [ decoder, object, key ] | objectSource scope object -> readOnlyUses scope decoder && readOnlyUses scope key
-    _ -> all (readOnlyUses scope) syn
+    _ -> Syn.allSyntaxChild (readOnlyUses scope) syn
   Abs _ _ -> independentScope scope original
   UncurriedAbs _ _ -> independentScope scope original
   UncurriedEffectAbs _ _ -> independentScope scope original
@@ -208,7 +209,7 @@ readOnlyUses scope@{ result, objects } original@(NeutralExpr syn) = case syn of
   EffectPure _ -> independentScope scope original
   PrimEffect _ -> independentScope scope original
   UncurriedEffectApp _ _ -> independentScope scope original
-  _ -> all (readOnlyUses scope) syn
+  _ -> Syn.allSyntaxChild (readOnlyUses scope) syn
 
 -- Conservative: even a shadowed occurrence in a deferred/recursive scope
 -- rejects borrowing. False negatives cannot introduce a captured borrowed map.

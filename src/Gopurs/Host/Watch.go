@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func WaitForSourceChange(paths []string, pollMs int64, _ any) bool {
+func WaitForSourceChange(paths []string, pollMs int64) bool {
 	if pollMs < 50 {
 		pollMs = 50
 	}

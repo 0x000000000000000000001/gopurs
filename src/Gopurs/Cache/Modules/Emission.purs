@@ -453,7 +453,7 @@ prepareModuleForEmission resolver cache metadata modBackend available inputWorke
     liftEffect $ for_ cache.metadataDemands \record ->
       record inputDemands
     pure
-      { preparedModule: { module: modBackend, declarations: [], functions: Map.empty, workers: inputWorkers }
+      { preparedModule: { devMode: true, module: modBackend, declarations: [], functions: Map.empty, workers: inputWorkers }
       , combinedDemands: inputDemands
       , contained: true
       }

@@ -31,6 +31,7 @@ import Gopurs.Opt.Linear.Ownership.Types (Argument(..), Candidate, Candidates, C
 import PureScript.Backend.Optimizer.CoreFn (Ident, ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type RotationCase =
   { childSlot :: Int
@@ -77,7 +78,7 @@ hasCandidateCall context (NeutralExpr syn) = case syn of
   Var qualified -> case qualify context.moduleName qualified of
     Qualified (Just mod) name -> mod == context.moduleName && Map.member name context.candidates
     _ -> false
-  _ -> any (hasCandidateCall context) syn
+  _ -> Syn.anySyntaxChild (hasCandidateCall context) syn
 
 -- ============================================================================
 -- Step A: Recognize a 2-color binary tree rebalancer

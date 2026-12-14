@@ -272,16 +272,24 @@ analyzeMapMaybe expr = case unwrapTcoExpr expr of
   Fail msg -> Just (MMFail msg)
   _ -> Nothing
 
-firstJustType :: MapMaybePlan -> Maybe ExprType
-firstJustType = case _ of
+firstJustType :: Map.Map String ExprType -> MapMaybePlan -> Maybe ExprType
+firstJustType env = case _ of
   MMJust val -> case getExprType val of
-    Any -> Nothing
+    Any -> case unwrapTcoExpr val of
+      Local ident lvl -> Map.lookup (localId ident lvl) env
+      _ -> Nothing
     t -> Just t
-  MMLet _ _ _ body -> firstJustType body
+  MMLet ident lvl val body ->
+    let
+      env' = case getExprType val of
+        Any -> env
+        t -> Map.insert (localId ident lvl) t env
+    in
+      firstJustType env' body
   MMBranch branches def ->
-    case Array.findMap (\(Tuple _ b) -> firstJustType b) branches of
+    case Array.findMap (\(Tuple _ b) -> firstJustType env b) branches of
       Just t -> Just t
-      Nothing -> firstJustType def
+      Nothing -> firstJustType env def
   _ -> Nothing
 
 emitMapMaybePlan :: TranslateExpr -> ExprContext -> Int -> String -> GoType -> MapMaybePlan -> { stmts :: Array GoExpr, nextId :: Int }
@@ -331,7 +339,7 @@ emitMapMaybe translate context@{ metadata, modNameStr } nextId expression fn arg
     outElemGoTy = case goTypeOf metadata modNameStr outElemExprTy of
       TypeValue -> case context.mbExpectedGoType of
         Just (TypeNativeArray t) -> t
-        _ -> case firstJustType bodyPlan of
+        _ -> case firstJustType context.localExprTypes bodyPlan of
           Just t -> goTypeOf metadata modNameStr t
           Nothing -> TypeValue
       t -> t

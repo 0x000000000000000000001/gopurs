@@ -332,7 +332,7 @@ func extractSimdInfo(simdSources [][]byte) (map[string]bool, []string, []string)
 		if len(src) == 0 {
 			continue
 		}
-		file, err := parser.ParseFile(fset, "simd.go", src, 0)
+		file, err := parser.ParseFile(fset, "simd.go", src, parser.SkipObjectResolution)
 		if err != nil {
 			continue
 		}
@@ -403,7 +403,7 @@ func buildRuntimeIndex(runtimeSrc []byte, simdSources [][]byte) (*runtimeIndex, 
 	}
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "runtime.go", runtimeSrc, parser.ParseComments)
+	file, err := parser.ParseFile(fset, "runtime.go", runtimeSrc, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}

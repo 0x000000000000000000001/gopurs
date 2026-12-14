@@ -29,6 +29,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type ContSite =
   { contId :: Int
@@ -283,7 +284,7 @@ isSelf owner name expr = case unwrapTcoExpr expr of
 mentionsLocal :: String -> TcoExpr -> Boolean
 mentionsLocal target (TcoExpr _ syntax) = case syntax of
   Local ident lvl -> localId ident lvl == target
-  _ -> Foldable.any (mentionsLocal target) syntax
+  _ -> Syn.anySyntaxChild (mentionsLocal target) syntax
 
 freeLocalsAllowed :: Set.Set String -> TcoExpr -> Boolean
 freeLocalsAllowed allowed (TcoExpr _ syntax) = case syntax of
@@ -298,4 +299,4 @@ freeLocalsAllowed allowed (TcoExpr _ syntax) = case syntax of
     in Array.all (\(Tuple _ val) -> freeLocalsAllowed allowed' val) (NEA.toArray bindings) && freeLocalsAllowed allowed' body
   EffectBind ident lvl val body ->
     freeLocalsAllowed allowed val && freeLocalsAllowed (Set.insert (localId ident lvl) allowed) body
-  _ -> Foldable.all (freeLocalsAllowed allowed) syntax
+  _ -> Syn.allSyntaxChild (freeLocalsAllowed allowed) syntax

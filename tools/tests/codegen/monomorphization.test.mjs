@@ -446,3 +446,87 @@ test("pure class-method dictionary accessors are barrier-protected while non-tri
   assert.deepEqual(specialized(result, "ClassMod.method"), [], "pure 1-arg dict accessor must not be monomorphized");
   assert.ok(specialized(result, "ClassMod.applyTwice").length > 0);
 });
+
+test("typeclass dict factories and Generic-constrained wrappers are barrier-protected while ordinary constrained helpers specialize", () => {
+  const clsAdt = new C.ADT("DictMod.Codec", ["DictMod", "Codec"], [variable]);
+  const clsInt = new C.ADT("DictMod.Codec", ["DictMod", "Codec"], [int]);
+  const dictCtorAnn = {
+    span: C.emptySpan,
+    meta: new Just(C.IsTypeClassConstructor.value),
+    type: new Just(
+      new C.Func(
+        [new C.Record(new C.Row([new Tuple("decode", new C.Func([variable], variable))], Nothing.value))],
+        clsAdt,
+      ),
+    ),
+    sourceUsage: Nothing.value,
+  };
+  const factoryType = new C.ForAll(["a"], new C.ConstrainedType([new Tuple(["DictMod", "Codec"], [variable])], clsAdt));
+  const factoryBody = lambda(
+    "d",
+    app(
+      new C.ExprVar(dictCtorAnn, new C.Qualified(new Just("DictMod"), "Codec$Dict")),
+      new C.ExprLit(
+        ann(new C.Record(new C.Row([new Tuple("decode", new C.Func([variable], variable))], Nothing.value))),
+        new C.LitRecord([
+          new C.Prop("decode", lambda("x", ref(null, "x", variable), new C.Func([variable], variable))),
+        ]),
+      ),
+      clsAdt,
+    ),
+    factoryType,
+  );
+  const genericFnType = new C.ForAll(
+    ["a", "rep"],
+    new C.ConstrainedType(
+      [new Tuple(["Data", "Generic", "Rep", "Generic"], [variable, new C.TypeVar("rep")])],
+      new C.Func([variable], variable),
+    ),
+  );
+  const genericFn = nonrec(
+    "genericHelper",
+    genericFnType,
+    lambda("gdict", lambda("x", ref(null, "x", variable), new C.Func([variable], variable)), genericFnType),
+  );
+  const ordinaryConstrainedType = new C.ForAll(
+    ["a"],
+    new C.ConstrainedType([new Tuple(["DictMod", "Codec"], [variable])], new C.Func([variable], variable)),
+  );
+  const ordinaryConstrained = nonrec(
+    "decodeValue",
+    ordinaryConstrainedType,
+    lambda("d", lambda("x", ref(null, "x", variable), new C.Func([variable], variable)), ordinaryConstrainedType),
+  );
+  const concreteDict = new C.ExprLit(
+    ann(clsInt),
+    new C.LitRecord([new C.Prop("decode", lambda("y", ref(null, "y", int), mono))]),
+  );
+  const modules = [
+    moduleOf("DictMod", [nonrec("inst_Codec_1", factoryType, factoryBody), genericFn, ordinaryConstrained]),
+    moduleOf("Caller", [
+      nonrec("useFactory", clsInt, app(ref("DictMod", "inst_Codec_1", factoryType), concreteDict, clsInt)),
+      nonrec(
+        "useGeneric",
+        int,
+        app(app(ref("DictMod", "genericHelper", genericFnType), concreteDict, mono), literal(1), int),
+      ),
+      nonrec(
+        "useOrdinary",
+        int,
+        app(app(ref("DictMod", "decodeValue", ordinaryConstrainedType), concreteDict, mono), literal(2), int),
+      ),
+    ]),
+  ];
+  const result = run(modules, buildGlobalTypes(modules), (ast) => (raw) => PBO.transitiveCollect(ast)(raw));
+  assert.deepEqual(
+    specialized(result, "DictMod.inst_Codec_1"),
+    [],
+    "parameterized dict factory must not be monomorphized",
+  );
+  assert.deepEqual(
+    specialized(result, "DictMod.genericHelper"),
+    [],
+    "Generic-constrained helper must not be monomorphized",
+  );
+  assert.ok(specialized(result, "DictMod.decodeValue").length > 0, "ordinary constrained helper must still specialize");
+});

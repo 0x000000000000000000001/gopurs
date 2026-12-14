@@ -266,6 +266,7 @@ reportParallelStats stats = liftEffect $ Metrics.logVerbose $
     <> ", waitingPeak=" <> show stats.waitingPeak
     <> ", attemptMillis=" <> show (Int.round stats.attemptMillis)
     <> ", attemptMaxMillis=" <> show (Int.round stats.attemptMaxMillis)
+    <> (if stats.attemptMaxModule == "" then "" else " (" <> stats.attemptMaxModule <> ")")
     <> ", coordinatorMillis=" <> show (Int.round stats.coordinatorMillis)
     <> ", awaitMillis=" <> show (Int.round stats.awaitMillis)
     <> ", emitMillis=" <> show (Int.round stats.emitMillis)

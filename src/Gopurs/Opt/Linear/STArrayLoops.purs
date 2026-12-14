@@ -1,5 +1,6 @@
 module Gopurs.Opt.Linear.STArrayLoops
   ( optimizeDecls
+  , optimizeDeclsWith
   ) where
 
 import Prelude
@@ -18,36 +19,111 @@ import Gopurs.Opt.Calls.TailReturnPass as TailReturnPass
 import Gopurs.Opt.Linear.STArrayLoops.AllInt32Hoist as AllInt32Hoist
 import Gopurs.Opt.Linear.STArrayLoops.Common (bodyIsResizeFree)
 import Gopurs.Opt.Linear.STArrayLoops.Hoist (bodyIsKindStable, rewriteExpr, unboxDeadLocalMaybe)
+import Gopurs.Opt.Linear.STArrayLoops.Hoist.RecordAccum (optimizeLoopRecordUpdates)
+import Gopurs.Ast.Walk (mapGoExprChildren)
 import Gopurs.Opt.Linear.STArrayLoops.Int32Range (simplifyProvenInt32Muls)
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams as SliceParams
 import Gopurs.Opt.Linear.STArrayLoops.SliceParams.Analysis (computeProvenInt32Params)
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
-optimizeDecls modNameStr decls0 =
-  let
-    declsPre = map
-      (\d -> case d of
-        GoFunctionDecl fn ->
-          let paramNames = Set.fromFoldable (map fst fn.params)
-          in GoFunctionDecl (fn { body = TailReturnPass.optimizeWithParams paramNames fn.body })
-        other -> other)
+optimizeDecls = optimizeDeclsWith
+  { hasSTArray: true
+  , hasLoopRecord: true
+  , hasGuardedMul: true
+  , hasBoxMaybeRaw: true
+  , hasAllInt32: true
+  }
+
+type STArrayHints =
+  { hasSTArray :: Boolean
+  , hasLoopRecord :: Boolean
+  , hasGuardedMul :: Boolean
+  , hasBoxMaybeRaw :: Boolean
+  , hasAllInt32 :: Boolean
+  }
+
+optimizeDeclsWith :: STArrayHints -> String -> Array GoDecl -> Array GoDecl
+optimizeDeclsWith hints modNameStr decls0
+  | not hints.hasSTArray && not hints.hasLoopRecord && not hints.hasGuardedMul && not hints.hasBoxMaybeRaw && not hints.hasAllInt32 =
       decls0
-    decls = SliceParams.optimizeDecls modNameStr declsPre
-    provenParams = computeProvenInt32Params modNameStr decls
-    rf0 = computeResizeFreeFns modNameStr Set.empty decls
-    ks0 = computeKindStableFns modNameStr false Set.empty decls
-    ks640 = computeKindStableFns modNameStr true Set.empty decls
-    decls1 = map (optimizeDecl provenParams rf0 ks0 ks640) decls
-    promoting = Set.fromFoldable (Array.mapMaybe declHasEnsureInt64s decls1)
-  in
-    AllInt32Hoist.optimizeDecls modNameStr $
-      if Set.isEmpty promoting then decls1
-      else
-        let
-          rf1 = computeResizeFreeFns modNameStr promoting decls
-          ks1 = computeKindStableFns modNameStr false promoting decls
-          ks641 = computeKindStableFns modNameStr true promoting decls
-        in map (optimizeDecl provenParams rf1 ks1 ks641) decls
+  | not hints.hasSTArray =
+      let
+        provenParams =
+          if hints.hasGuardedMul then computeProvenInt32Params modNameStr decls0
+          else Map.empty
+        decls1 =
+          if not hints.hasLoopRecord && not hints.hasGuardedMul && not hints.hasBoxMaybeRaw then decls0
+          else map (optimizeDeclLight hints provenParams) decls0
+      in
+        if hints.hasAllInt32 then AllInt32Hoist.optimizeDecls modNameStr decls1
+        else decls1
+  | otherwise =
+      let
+        declsPre = map
+          (\d -> case d of
+            GoFunctionDecl fn ->
+              let paramNames = Set.fromFoldable (map fst fn.params)
+              in GoFunctionDecl (fn { body = TailReturnPass.optimizeWithParams paramNames fn.body })
+            other -> other)
+          decls0
+        decls = SliceParams.optimizeDecls modNameStr declsPre
+        provenParams = computeProvenInt32Params modNameStr decls
+        rf0 = computeResizeFreeFns modNameStr Set.empty decls
+        ks0 = computeKindStableFns modNameStr false Set.empty decls
+        ks640 = computeKindStableFns modNameStr true Set.empty decls
+        decls1 = map (optimizeDecl provenParams rf0 ks0 ks640) decls
+        promoting = Set.fromFoldable (Array.mapMaybe declHasEnsureInt64s decls1)
+      in
+        AllInt32Hoist.optimizeDecls modNameStr $
+          if Set.isEmpty promoting then decls1
+          else
+            let
+              rf1 = computeResizeFreeFns modNameStr promoting decls
+              ks1 = computeKindStableFns modNameStr false promoting decls
+              ks641 = computeKindStableFns modNameStr true promoting decls
+            in map (optimizeDecl provenParams rf1 ks1 ks641) decls
+
+rewriteLoopRecordOnly :: GoExpr -> GoExpr
+rewriteLoopRecordOnly = go
+  where
+  go = case _ of
+    GoFor label stmts -> GoFor label (map go (optimizeLoopRecordUpdates label stmts))
+    other -> mapGoExprChildren go other
+
+optimizeDeclLight :: STArrayHints -> Map String (Set String) -> GoDecl -> GoDecl
+optimizeDeclLight hints provenParams = case _ of
+  GoFunctionDecl fn ->
+    let
+      paramNames = Set.fromFoldable (map fst fn.params)
+      body0 =
+        if hints.hasGuardedMul || hints.hasLoopRecord then TailReturnPass.optimizeWithParams paramNames fn.body
+        else fn.body
+      body1 =
+        if hints.hasGuardedMul then
+          let
+            nativeSlices = collectNativeSlices fn.params body0
+            int32Slices = Set.fromFoldable $ Array.mapMaybe
+              (\(Tuple k v) -> if v == "gopurs_runtime.STArrayInt32s" then Just k else Nothing)
+              (Map.toUnfoldable nativeSlices :: Array (Tuple String String))
+            myProvenParams = case Map.lookup fn.name.name provenParams of
+              Just ps -> ps
+              Nothing -> Set.empty
+          in simplifyProvenInt32Muls paramNames myProvenParams int32Slices body0
+        else body0
+      body2 = if hints.hasLoopRecord then rewriteLoopRecordOnly body1 else body1
+      body3 = if hints.hasBoxMaybeRaw then unboxDeadLocalMaybe body2 else body2
+    in GoFunctionDecl (fn { body = body3 })
+  GoCachedValue b ->
+    let
+      e1 = if hints.hasGuardedMul then simplifyProvenInt32Muls Set.empty Set.empty Set.empty b.expression else b.expression
+      e2 = if hints.hasLoopRecord then rewriteLoopRecordOnly e1 else e1
+    in GoCachedValue (b { expression = e2 })
+  GoInitDecl sym e ->
+    let
+      e1 = if hints.hasGuardedMul then simplifyProvenInt32Muls Set.empty Set.empty Set.empty e else e
+      e2 = if hints.hasLoopRecord then rewriteLoopRecordOnly e1 else e1
+    in GoInitDecl sym e2
+  other -> other
 
 declHasEnsureInt64s :: GoDecl -> Maybe String
 declHasEnsureInt64s = case _ of

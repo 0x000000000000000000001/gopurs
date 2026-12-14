@@ -70,7 +70,7 @@ test("JS and directly linked Go bridges exchange a content-verified persistent m
     "native/main.go",
     `package main
 import ("fmt"; "io"; "os"; "gopurs/output/bridge")
-func main() { b, err := io.ReadAll(os.Stdin); if err != nil { panic(err) }; fmt.Print(bridge.Exchange(string(b), nil)) }
+func main() { b, err := io.ReadAll(os.Stdin); if err != nil { panic(err) }; fmt.Print(bridge.Exchange(string(b))) }
 `,
   );
   const native = join(workspace, "linked-cache");

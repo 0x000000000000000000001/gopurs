@@ -186,7 +186,7 @@ func TestMetrics(t *testing.T) {
 	}
 	rate := runtime.MemProfileRate
 	defer func() { runtime.MemProfileRate = rate }()
-	SetMemProfileRate(12345, nil)
+	SetMemProfileRate(12345)
 	if runtime.MemProfileRate != 12345 {
 		t.Fatal("profile rate was not applied")
 	}
@@ -194,10 +194,10 @@ func TestMetrics(t *testing.T) {
 
 func TestNativeBridge(t *testing.T) {
 	source := "func Identity(value string) string { return value }"
-	if got := ExtractFfiAstImpl(source, nil); !json.Valid([]byte(got)) || !strings.Contains(got, `"Identity"`) {
+	if got := ExtractFfiAstImpl(source); !json.Valid([]byte(got)) || !strings.Contains(got, `"Identity"`) {
 		t.Fatalf("invalid declarations: %s", got)
 	}
-	got := PrepareFfiAstImpl("Fixture_", source, nil)
+	got := PrepareFfiAstImpl("Fixture_", source)
 	if !json.Valid([]byte(got)) || !strings.Contains(got, "Fixture_Identity") {
 		t.Fatalf("invalid module: %s", got)
 	}
@@ -207,5 +207,5 @@ func TestNativeBridge(t *testing.T) {
 			t.Fatalf("missing parse error: %v", failure)
 		}
 	}()
-	ExtractFfiAstImpl("func Broken(", nil)
+	ExtractFfiAstImpl("func Broken(")
 }

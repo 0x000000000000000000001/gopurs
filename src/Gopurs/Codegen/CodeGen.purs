@@ -30,7 +30,9 @@ import Effect.Ref as Ref
 import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Map as Map
 import Data.Set as Set
+import Data.Int.Bits ((.|.))
 import Data.Foldable (foldl)
+import Gopurs.Codegen.DeclFeatures as DeclFeatures
 import Gopurs.Ast.GoAst (GoExpr(..), GoDecl(..), GoType(..), GoFile, capitalize, sanitizeName)
 import Gopurs.Ast.GoSymbol (GoReference(..), generated, foreignSymbol)
 import Gopurs.Ast.Printer (printGoFile)
@@ -112,7 +114,8 @@ translateWithFunctions :: CodegenMetadata -> BackendModule -> { code :: String, 
 translateWithFunctions metadata inputMod = translatePreparedWithFunctions metadata (prepareModule metadata inputMod)
 
 type PreparedModule =
-  { module :: BackendModule
+  { devMode :: Boolean
+  , module :: BackendModule
   , declarations :: Array GoDecl
   , functions :: ModuleFunctions
   , workers :: Map.Map String (Maybe FunctionInfo)
@@ -127,7 +130,8 @@ prepareModule = prepareModuleWithProfile false
 prepareModuleWithProfile :: Boolean -> CodegenMetadata -> BackendModule -> PreparedModule
 prepareModuleWithProfile devMode metadata inputMod
   | devMode =
-      { module: inputMod
+      { devMode: true
+      , module: inputMod
       , declarations: []
       , functions: Map.empty
       , workers: workerInputs metadata.globalFunctions inputMod
@@ -141,7 +145,8 @@ prepareModuleWithProfile devMode metadata inputMod
         owned = Ownership.prepare metadata schemas.module
         linear = LinearList.prepare metadata owned.module
       in
-        { module: linear.module
+        { devMode: false
+        , module: linear.module
         , declarations: linear.declarations <> owned.declarations <> schemas.declarations
         , functions: Map.union linear.functions owned.functions
         , workers: workerInputs metadata.globalFunctions linear.module
@@ -231,14 +236,19 @@ translatePreparedWithFunctions sourceMetadata prepared =
     ffiLocalFunctions = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) _) -> map (Tuple (sanitizeName name)) (Map.lookup name metadata.ffiFunctions))
       (Map.toUnfoldable mod.foreign)
-    foldDescriptors = Map.fromFoldable (Array.concatMap (\group -> if group.recursive then [] else
-      map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (ClosedIndexedFolds.describe value)) group.bindings) mod.bindings)
-    codePointDescriptors = Map.fromFoldable (Array.concatMap (\group -> if group.recursive then [] else
-      map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (CodePointFold.describe value)) group.bindings) mod.bindings)
-    describedFunctions = Map.fromFoldable (map (\(Tuple name info) -> Tuple name (info
-      { arrayFold = if info.fArgs == [ TypeNativeArray TypeInt64 ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name foldDescriptors) else Nothing
-      , codePointFold = if info.fArgs == [ TypeString ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name codePointDescriptors) else Nothing
-      })) (Map.toUnfoldable preparedBindings.functions :: Array (Tuple String FunctionInfo)))
+    describedFunctions =
+      if prepared.devMode then preparedBindings.functions
+      else
+        let
+          foldDescriptors = Map.fromFoldable (Array.concatMap (\group -> if group.recursive then [] else
+            map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (ClosedIndexedFolds.describe value)) group.bindings) mod.bindings)
+          codePointDescriptors = Map.fromFoldable (Array.concatMap (\group -> if group.recursive then [] else
+            map (\(Tuple (Ident name) value) -> Tuple (sanitizeName name) (CodePointFold.describe value)) group.bindings) mod.bindings)
+        in
+          Map.fromFoldable (map (\(Tuple name info) -> Tuple name (info
+            { arrayFold = if info.fArgs == [ TypeNativeArray TypeInt64 ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name foldDescriptors) else Nothing
+            , codePointFold = if info.fArgs == [ TypeString ] && info.fRet == TypeInt64 && info.arity == 1 then fromMaybe Nothing (Map.lookup name codePointDescriptors) else Nothing
+            })) (Map.toUnfoldable preparedBindings.functions :: Array (Tuple String FunctionInfo)))
     moduleFunctions = Map.union (Map.union prepared.functions describedFunctions) ffiLocalFunctions
     normalFunctions = Map.fromFoldable $ Array.concatMap
       (\group -> Array.mapMaybe
@@ -255,7 +265,7 @@ translatePreparedWithFunctions sourceMetadata prepared =
 
     Tuple allDeclsAst helpers = unsafePerformEffect do
       let
-        proofs = RecordConsumer.prepare modNameStr moduleFunctions preparedBindings.bindings
+        proofs = if prepared.devMode then Map.empty else RecordConsumer.prepare modNameStr moduleFunctions preparedBindings.bindings
         translator = if Map.isEmpty proofs then translateExpr else translateExprWith proofs
         d = ModuleBindings.declarations translator metadata codegenStateRef modNameStr moduleFunctions preparedBindings.bindings
       h <- Ref.read codegenStateRef
@@ -267,35 +277,67 @@ translatePreparedWithFunctions sourceMetadata prepared =
         , value: foreignSymbol modNameStr ("_Gopurs_" <> modNameStr <> "_" <> capitalize (sanitizeName name))
         })
       (Map.toUnfoldable mod.foreign)
-    allModuleDecls =
-      AdtMicroOpts.optimizeDecls modNameStr
-        (SimdLoops.optimizeDecls modNameStr
-          (STArrayLoops.optimizeDecls modNameStr
-            (StringWriterSpec.optimizeDecls modNameStr
-              (LinearOrdMapOwned.hoistShortStrMemberDecls
-                (OwnedListLoops.versionAsciiLoops
-                  (SliceProducerFusion.optimizeDecls modNameStr
-                    (InterpreterArena.optimizeDecls modNameStr
-                      (SliceLoopFusion.optimizeDecls modNameStr
-                        (LinearLoopRecordState.optimizeDecls modNameStr
-                          (LinearLoopSlices.optimizeDecls modNameStr
-                            (LinearRecordState.optimizeDecls modNameStr
-                              (LinearOrdMapOwned.optimizeDecls modNameStr
-                                (LinearStringBuilder.optimizeDecls modNameStr
-                                  (LinearArraySnoc.optimizeDecls modNameStr
-                                    (MultiReturn.optimizeDecls modNameStr
-                                      (CharCodeLoops.optimizeDecls modNameStr
-                                        (ValueArrayLoops.optimizeDecls modNameStr
-                                          (ClosureCoalesce.optimizeDecls modNameStr
-                                            (SlabLoops.optimizeDecls modNameStr
-                                              (ClosedAdtHoist.optimizeDecls modNameStr
-                                                (ListProducerFusion.optimizeDecls modNameStr
-                                                  (OwnedListLoops.optimizeDecls metadata (allDeclsAst <> prepared.declarations <> helpers.declarations)))))))))))))))))))))))
-    declarationGroups = map (Int32Loops.collapseDecls <<< map RecordReadGroups.declaration)
-      [ allModuleDecls
-      , unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
-      , foreignGetters
-      ]
+    rawModuleDecls = allDeclsAst <> prepared.declarations <> helpers.declarations
+    reboxDecls = unsafePerformEffect (generateReboxFunctions metadata codegenStateRef modNameStr)
+    declarationGroups =
+      if prepared.devMode then
+        [ rawModuleDecls
+        , reboxDecls
+        , foreignGetters
+        ]
+      else
+        let
+          feats = DeclFeatures.scanDecls rawModuleDecls
+          has = DeclFeatures.hasFeature feats
+          hasAny = DeclFeatures.hasAnyFeature feats
+          hasLoop = hasAny (DeclFeatures.bitGoFor .|. DeclFeatures.bitGoForRange)
+          runWhen cond pass ds = if cond then pass ds else ds
+          allModuleDecls =
+            rawModuleDecls
+              # runWhen (hasLoop || hasAny (DeclFeatures.bitOrdMap .|. DeclFeatures.bitCharCode)) (OwnedListLoops.optimizeDecls metadata)
+              # runWhen (has DeclFeatures.bitGoFor) (ListProducerFusion.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitBoxedCtor) (ClosedAdtHoist.optimizeDecls modNameStr)
+              # runWhen (hasAny (DeclFeatures.bitGoFor .|. DeclFeatures.bitConstructor .|. DeclFeatures.bitNativeArray)) (SlabLoops.optimizeDecls modNameStr)
+              # runWhen (hasAny (DeclFeatures.bitFuncLit .|. DeclFeatures.bitConstructor))
+                  (ClosureCoalesce.optimizeDeclsWith
+                    { hasFuncLit: has DeclFeatures.bitFuncLit
+                    , hasConstructor: has DeclFeatures.bitConstructor
+                    } modNameStr)
+              # runWhen (has DeclFeatures.bitGoForRange) (ValueArrayLoops.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitCharCode) (CharCodeLoops.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitStructValueReturn) (MultiReturn.optimizeDecls modNameStr)
+              # runWhen hasLoop (LinearArraySnoc.optimizeDecls modNameStr)
+              # runWhen (hasLoop && has DeclFeatures.bitConcatString) (LinearStringBuilder.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitOrdMap) (LinearOrdMapOwned.optimizeDecls modNameStr)
+              # runWhen (hasLoop && has DeclFeatures.bitRecord) (LinearRecordState.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitGoFor && has DeclFeatures.bitNativeArray) (LinearLoopSlices.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitGoFor && has DeclFeatures.bitRecord) (LinearLoopRecordState.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitGoForRange) (SliceLoopFusion.optimizeDecls modNameStr)
+              # runWhen (has DeclFeatures.bitGoFor && has DeclFeatures.bitApply) (InterpreterArena.optimizeDecls modNameStr)
+              # runWhen (hasAny (DeclFeatures.bitGoForRange .|. DeclFeatures.bitNativeArrayReturn)) (SliceProducerFusion.optimizeDecls modNameStr)
+              # runWhen (hasLoop || has DeclFeatures.bitCharCode) OwnedListLoops.versionAsciiLoops
+              # runWhen (has DeclFeatures.bitOrdMap) LinearOrdMapOwned.hoistShortStrMemberDecls
+              # runWhen (hasAny (DeclFeatures.bitStringReturn .|. DeclFeatures.bitJoinWith)) (StringWriterSpec.optimizeDecls modNameStr)
+              # STArrayLoops.optimizeDeclsWith
+                  { hasSTArray: has DeclFeatures.bitSTArray
+                  , hasLoopRecord: hasLoop && has DeclFeatures.bitRecord
+                  , hasGuardedMul: has DeclFeatures.bitGuardedMul
+                  , hasBoxMaybeRaw: has DeclFeatures.bitBoxMaybeRaw
+                  , hasAllInt32: hasAny (DeclFeatures.bitAllInt32 .|. DeclFeatures.bitSTArray)
+                  } modNameStr
+              # runWhen hasLoop (SimdLoops.optimizeDecls modNameStr)
+              # AdtMicroOpts.optimizeDeclsWith
+                  { hasLoop
+                  , hasEqOrOpt: hasAny (DeclFeatures.bitEqFn .|. DeclFeatures.bitStructDecl .|. DeclFeatures.bitStructValue .|. DeclFeatures.bitSTArray)
+                  } modNameStr
+          finalizeDecls =
+            if has DeclFeatures.bitRecord then Int32Loops.collapseDecls <<< map RecordReadGroups.declaration
+            else Int32Loops.collapseDecls
+        in
+          [ finalizeDecls allModuleDecls
+          , Int32Loops.collapseDecls (map RecordReadGroups.declaration reboxDecls)
+          , foreignGetters
+          ]
     goFile = { packageName: "purescript", imports: collectImports declarationGroups, declarationGroups }
 
   in

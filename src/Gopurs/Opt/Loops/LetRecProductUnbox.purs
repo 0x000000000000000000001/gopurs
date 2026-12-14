@@ -159,7 +159,7 @@ allUsesSaturatedCall target arity = go
       Array.length args == arity && all go args
     _ -> case strip expr of
       Local _ l -> l /= target
-      syn -> all go syn
+      syn -> Syn.allSyntaxChild go syn
 
 isLocal :: Level -> NeutralExpr -> Boolean
 isLocal target expr = case strip expr of
@@ -399,7 +399,7 @@ hasProjectedUse paramLvl shape = go
   go expr = case matchProjectionPath paramLvl shape expr of
     Just _ -> true
     Nothing -> case expr of
-      NeutralExpr syn -> any go syn
+      NeutralExpr syn -> Syn.anySyntaxChild go syn
 
 --------------------------------------------------------------------------------
 -- 2. Leaf Type Inference
@@ -637,7 +637,7 @@ allScopeResultsOnlyProjected recLvl arity shape = go
       Nothing -> case collectApp expr of
         Just { head } | isLocal recLvl head -> false
         _ -> case expr of
-          NeutralExpr syn -> all go syn
+          NeutralExpr syn -> Syn.allSyntaxChild go syn
 
 onlyProjected :: Level -> ProductShape -> NeutralExpr -> Boolean
 onlyProjected targetLvl shape = go
@@ -646,7 +646,7 @@ onlyProjected targetLvl shape = go
     Just _ -> true
     Nothing -> case strip expr of
       Local _ l -> l /= targetLvl
-      syn -> all go syn
+      syn -> Syn.allSyntaxChild go syn
 
 --------------------------------------------------------------------------------
 -- 4. Path Matching & Projection Rewriting

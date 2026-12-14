@@ -6,7 +6,6 @@ import Control.Alternative (guard)
 import Control.Monad.State (evalState)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.String as String
@@ -35,6 +34,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Array, Boolean, Int, T
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendOperator(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 compatibleIntArray :: TcoExpr -> Boolean
 compatibleIntArray expr = case getExprType expr of
@@ -266,7 +266,7 @@ recognizeLinearUnfold stateLvl = case _ of
     _ -> false
   absentState (TcoExpr _ syntax) = case syntax of
     Local _ lvl -> lvl /= stateLvl
-    _ -> all absentState syntax
+    _ -> Syn.allSyntaxChild absentState syntax
   isLit n expr = case unwrapTcoExpr expr of
     Lit (LitInt v) -> v == n
     _ -> false

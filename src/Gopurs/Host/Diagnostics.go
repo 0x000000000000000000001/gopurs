@@ -5,5 +5,5 @@ import "sync/atomic"
 
 var observed atomic.Bool
 
-func Mark(_ any) any      { observed.Store(true); return nil }
-func Recorded(_ any) bool { return observed.Load() }
+func Mark()          { observed.Store(true) }
+func Recorded() bool { return observed.Load() }

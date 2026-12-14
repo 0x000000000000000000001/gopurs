@@ -9,7 +9,7 @@ import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty (NonEmptyArray, toArray)
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldl)
+import Data.Foldable (foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -138,7 +138,7 @@ matchHandlerProp hLvl expr = case unwrapTcoExpr expr of
 mentionsLevel :: Level -> TcoExpr -> Boolean
 mentionsLevel target (TcoExpr _ syn) = case syn of
   Local _ lvl -> lvl == target
-  _ -> any (mentionsLevel target) syn
+  _ -> Syn.anySyntaxChild (mentionsLevel target) syn
 
 -- | Conservative purity and termination check for evaluating a Church-sum
 -- | payload eagerly at injection time instead of lazily at elimination time.

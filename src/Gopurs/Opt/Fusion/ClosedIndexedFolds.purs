@@ -5,7 +5,7 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all, foldM)
+import Data.Foldable (foldM)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Tuple (Tuple(..), snd)
@@ -19,6 +19,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Array, Func, Int, ADT, TypeVar), Ident(..), Literal(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.IrSyntax (strip)
 
 -- A closed primitive callback and a literal seed have no observable capture
@@ -90,7 +91,7 @@ closed locals expression = case strip expression of
   Abs parameters body -> closed (locals <> map (\(Tuple _ level) -> level) (NEA.toArray parameters)) body
   Let _ level value body -> closed locals value && closed (Array.snoc locals level) body
   LetRec _ _ _ -> false
-  syntax -> all (closed locals) syntax
+  syntax -> Syn.allSyntaxChild (closed locals) syntax
 
 -- Export only the same closed primitive fold accepted by the native emitter.
 -- Local names remain inside the callback lambda; the consumer captures no locals.
@@ -146,7 +147,7 @@ scalarConsistent locals value@(NeutralExpr syntax) = isJust (scalarType locals (
   Let _ level initial body -> case scalarType locals (Tco.analyze [] initial) of
     Just ty -> scalarConsistent locals initial && scalarConsistent (Map.insert level ty locals) body
     Nothing -> false
-  _ -> all (scalarConsistent locals) syntax
+  _ -> Syn.allSyntaxChild (scalarConsistent locals) syntax
 
 isInput :: Level -> NeutralExpr -> Boolean
 isInput expected value = case strip value of

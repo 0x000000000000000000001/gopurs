@@ -545,12 +545,14 @@ func optimizeNativeCallbacksParsed(source string, set *token.FileSet, file *ast.
 	}
 	workers := map[*ast.Object]*callbackWorker{}
 	names := map[string]bool{}
-	ast.Inspect(file, func(node ast.Node) bool {
-		if id, ok := node.(*ast.Ident); ok {
-			names[id.Name] = true
-		}
-		return true
-	})
+	if strings.Contains(source, "GopursNativeCallback_") || strings.Contains(source, "__gopurs_callback_arg_") {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if id, ok := node.(*ast.Ident); ok {
+				names[id.Name] = true
+			}
+			return true
+		})
+	}
 	for _, declaration := range file.Decls {
 		fn, ok := declaration.(*ast.FuncDecl)
 		if !ok || fn.Name.Obj == nil {
@@ -564,6 +566,9 @@ func optimizeNativeCallbacksParsed(source string, set *token.FileSet, file *ast.
 		if plan := s.worker(fn, 0, name); plan != nil {
 			workers[fn.Name.Obj], names[name] = plan, true
 		}
+	}
+	if len(workers) == 0 {
+		return source, nil
 	}
 	getters := map[*ast.Object]*callbackWorker{}
 	for _, declaration := range file.Decls {

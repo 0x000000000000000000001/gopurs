@@ -52,11 +52,12 @@ curriedFunction params result body = case Array.uncons params of
     in
       GoCall (GoSelector (GoVar "gopurs_runtime") name) [ GoFuncBlock args stmts result ]
 
--- Record arguments are the allocating boundary this entry point avoids. Keep
--- scalar-only callbacks on their existing representation.
+-- Non-empty record arguments are the allocating boundary this entry point
+-- avoids. Empty records (`{}` / `struct{}`) box via a zero-alloc runtime tag,
+-- and scalar-only callbacks stay on their existing representation.
 hasNativeRecordArgument :: Array GoType -> Boolean
 hasNativeRecordArgument = any case _ of
-  TypeRecord _ -> true
+  TypeRecord fields -> not (Array.null fields)
   _ -> false
 
 -- The metadata describes one complete call. A different instantiation, arity,

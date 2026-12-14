@@ -7,7 +7,6 @@ module Gopurs.Opt.Effects.ImmediateEffectCombinators
 import Prelude
 
 import Control.Alternative (guard)
-import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Tuple (Tuple(..))
@@ -21,6 +20,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 data Combinator
   = VoidEffect TcoExpr
@@ -402,4 +402,4 @@ discardExpr expr =
 usesLocal :: Maybe Ident -> Level -> TcoExpr -> Boolean
 usesLocal ident level (TcoExpr _ syntax) = case syntax of
   Local otherIdent otherLevel -> ident == otherIdent && level == otherLevel
-  _ -> any (usesLocal ident level) syntax
+  _ -> Syn.anySyntaxChild (usesLocal ident level) syntax

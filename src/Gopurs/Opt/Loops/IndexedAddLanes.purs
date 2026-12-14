@@ -14,7 +14,7 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all, sum)
+import Data.Foldable (sum)
 import Data.Int.Bits as Bits
 import Data.Map (Map)
 import Data.Map as Map
@@ -67,7 +67,7 @@ extractContribution folder = case unwrapTcoExpr folder of
 absent :: Level -> TcoExpr -> Boolean
 absent excluded (TcoExpr _ syntax) = case syntax of
   Local _ level -> level /= excluded
-  _ -> all (absent excluded) syntax
+  _ -> Syn.allSyntaxChild (absent excluded) syntax
 
 countLocalUses :: Level -> TcoExpr -> Int
 countLocalUses target (TcoExpr _ syntax) = case syntax of
@@ -77,7 +77,7 @@ countLocalUses target (TcoExpr _ syntax) = case syntax of
 -- Keep the proof deliberately small: division and dynamic modulo stay on the
 -- original loop. Positive literal modulo is total and includes indexed masks.
 total :: TcoExpr -> Boolean
-total (TcoExpr _ syntax) = all total syntax && case syntax of
+total (TcoExpr _ syntax) = Syn.allSyntaxChild total syntax && case syntax of
   PrimOp (Op2 (OpIntNum OpDivide) _ _) -> false
   PrimOp (Op2 (OpIntNum OpMod) _ divisor) -> case unwrapTcoExpr divisor of
     Lit (LitInt value) -> value > 0

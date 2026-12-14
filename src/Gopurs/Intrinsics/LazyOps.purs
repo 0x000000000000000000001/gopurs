@@ -25,6 +25,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId _expression fn args =
@@ -175,7 +176,7 @@ mentionsLevel target expr = case unwrapTcoExpr expr of
   Abs params inner -> not (Foldable.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
   UncurriedAbs params inner -> not (Array.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
   UncurriedEffectAbs params inner -> not (Array.any (\(Tuple _ l) -> l == target) params) && mentionsLevel target inner
-  syntax -> Foldable.any (mentionsLevel target) syntax
+  syntax -> Syn.anySyntaxChild (mentionsLevel target) syntax
 
 substLazyLocal :: Level -> TcoExpr -> TcoExpr -> TcoExpr
 substLazyLocal target replacement expr@(TcoExpr ann syntax) = case syntax of

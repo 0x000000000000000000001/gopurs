@@ -166,7 +166,7 @@ fallibleTotalMapper arity callback = do
 usesLevel :: Level -> TcoExpr -> Boolean
 usesLevel target (TcoExpr _ syntax) = case syntax of
   Local _ level -> level == target
-  _ -> any (usesLevel target) syntax
+  _ -> Syntax.anySyntaxChild (usesLevel target) syntax
 
 hasNothing :: TcoExpr -> Boolean
 hasNothing expression = case unwrapTcoExpr expression of

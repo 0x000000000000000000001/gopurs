@@ -184,7 +184,7 @@ func collectRuntimeRefsAST(filename string, src []byte) (RuntimeRefsResult, erro
 		return RuntimeRefsResult{}, nil
 	}
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filename, src, 0)
+	file, err := parser.ParseFile(fset, filename, src, parser.SkipObjectResolution)
 	if err != nil {
 		return RuntimeRefsResult{Unsafe: true}, err
 	}

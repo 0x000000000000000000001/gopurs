@@ -6,7 +6,7 @@ import (
 	"gopurs/output/gopurs_ffi_parser"
 )
 
-func ExtractFfiAstImpl(content string, _ any) string {
+func ExtractFfiAstImpl(content string) string {
 	result, err := gopurs_ffi_parser.Extract(content)
 	if err != nil {
 		panic(fmt.Errorf("Go FFI parse failed: %w", err))
@@ -14,7 +14,7 @@ func ExtractFfiAstImpl(content string, _ any) string {
 	return result
 }
 
-func PrepareFfiAstImpl(prefix string, content string, _ any) string {
+func PrepareFfiAstImpl(prefix string, content string) string {
 	result, err := gopurs_ffi_parser.Prepare(prefix, content)
 	if err != nil {
 		panic(fmt.Errorf("Go FFI parse failed: %w", err))
@@ -22,7 +22,7 @@ func PrepareFfiAstImpl(prefix string, content string, _ any) string {
 	return result
 }
 
-func BindGoSourceImpl(content string, _ any) string {
+func BindGoSourceImpl(content string) string {
 	result, err := gopurs_ffi_parser.Bind(content)
 	if err != nil {
 		panic(fmt.Errorf("Go FFI parse failed: %w", err))
@@ -30,7 +30,7 @@ func BindGoSourceImpl(content string, _ any) string {
 	return result
 }
 
-func PackageGoSourceImpl(content string, _ any) string {
+func PackageGoSourceImpl(content string) string {
 	result, err := gopurs_ffi_parser.Packages(content)
 	if err != nil {
 		panic(fmt.Errorf("Go FFI parse failed: %w", err))
@@ -38,7 +38,7 @@ func PackageGoSourceImpl(content string, _ any) string {
 	return result
 }
 
-func PackageGoFilesImpl(content string, _ any) string {
+func PackageGoFilesImpl(content string) string {
 	result, err := gopurs_ffi_parser.PackageFiles(content)
 	if err != nil {
 		panic(fmt.Errorf("Go package emission failed: %w", err))
@@ -46,7 +46,7 @@ func PackageGoFilesImpl(content string, _ any) string {
 	return result
 }
 
-func ShareRecordShapesImpl(prefix string, content string, _ any) string {
+func ShareRecordShapesImpl(prefix string, content string) string {
 	result, err := gopurs_ffi_parser.ShareRecordShapes(prefix, content)
 	if err != nil {
 		panic(fmt.Errorf("Go record shape emission failed: %w", err))
@@ -54,7 +54,7 @@ func ShareRecordShapesImpl(prefix string, content string, _ any) string {
 	return result
 }
 
-func OptimizeGeneratedSourceImpl(prefix string, content string, _ any) string {
+func OptimizeGeneratedSourceImpl(prefix string, content string) string {
 	result, err := gopurs_ffi_parser.OptimizeGeneratedSource(prefix, content)
 	if err != nil {
 		panic(fmt.Errorf("Go generated source optimization failed: %w", err))

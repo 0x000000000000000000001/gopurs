@@ -1,5 +1,6 @@
 module Gopurs.Opt.Calls.AdtMicroOpts
   ( optimizeDecls
+  , optimizeDeclsWith
   ) where
 
 import Prelude
@@ -39,29 +40,42 @@ import Gopurs.Opt.Calls.SmallLoopClean (cleanSmallLoopDecl)
 type StructCatalog = Map String { typeParams :: Array (Tuple String GoType), fields :: Array (Tuple String GoType) }
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
-optimizeDecls _modNameStr decls =
-  let
-    structs :: StructCatalog
-    structs = Map.fromFoldable $ Array.mapMaybe
-      (\d -> case d of
-        GoStructDecl s -> Just (Tuple s.name.name { typeParams: s.typeParams, fields: s.fields })
-        _ -> Nothing)
-      decls
+optimizeDecls = optimizeDeclsWith { hasLoop: true, hasEqOrOpt: true }
 
-    reflexiveEqFns :: Set String
-    reflexiveEqFns = Set.fromFoldable $ Array.mapMaybe
-      (\d -> case d of
-        GoFunctionDecl fn
-          | [ Tuple x TypeValue, Tuple y TypeValue ] <- fn.params
-          , fn.result == TypeBool
-          , x /= "_", y /= "_"
-          , String.stripSuffix (Pattern "___eq") fn.name.name /= Nothing
-          , isPureReflexiveAdtEq fn.name.name x y fn.body ->
-              Just fn.name.name
-        _ -> Nothing)
-      decls
-  in
-    map (cleanSmallLoopDecl <<< optDecl structs reflexiveEqFns) decls
+optimizeDeclsWith :: { hasLoop :: Boolean, hasEqOrOpt :: Boolean } -> String -> Array GoDecl -> Array GoDecl
+optimizeDeclsWith hints _modNameStr decls
+  | not hints.hasLoop && not hints.hasEqOrOpt = decls
+  | otherwise =
+      let
+        structs :: StructCatalog
+        structs =
+          if not hints.hasEqOrOpt then Map.empty
+          else Map.fromFoldable $ Array.mapMaybe
+            (\d -> case d of
+              GoStructDecl s -> Just (Tuple s.name.name { typeParams: s.typeParams, fields: s.fields })
+              _ -> Nothing)
+            decls
+
+        reflexiveEqFns :: Set String
+        reflexiveEqFns =
+          if not hints.hasEqOrOpt then Set.empty
+          else Set.fromFoldable $ Array.mapMaybe
+            (\d -> case d of
+              GoFunctionDecl fn
+                | [ Tuple x TypeValue, Tuple y TypeValue ] <- fn.params
+                , fn.result == TypeBool
+                , x /= "_", y /= "_"
+                , String.stripSuffix (Pattern "___eq") fn.name.name /= Nothing
+                , isPureReflexiveAdtEq fn.name.name x y fn.body ->
+                    Just fn.name.name
+              _ -> Nothing)
+            decls
+      in
+        map
+          (\d ->
+            let d1 = if hints.hasEqOrOpt then optDecl structs reflexiveEqFns d else d
+            in if hints.hasLoop then cleanSmallLoopDecl d1 else d1)
+          decls
 
 optDecl :: StructCatalog -> Set String -> GoDecl -> GoDecl
 optDecl structs reflexiveEqFns = case _ of

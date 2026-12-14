@@ -1,5 +1,6 @@
 module Gopurs.Opt.Calls.ClosureCoalesce
   ( optimizeDecls
+  , optimizeDeclsWith
   ) where
 
 import Prelude
@@ -41,10 +42,14 @@ import Gopurs.Opt.Calls.ClosureCoalesce.Hoist (LiftState, Scope, addNonInt64Loca
 -- |    k separate `runtime.mallocgc` calls into 1.
 
 optimizeDecls :: String -> Array GoDecl -> Array GoDecl
-optimizeDecls modNameStr decls =
-  decls
-    # liftScalarClosures modNameStr
-    # coalesceAdtDecls
+optimizeDecls = optimizeDeclsWith { hasFuncLit: true, hasConstructor: true }
+
+optimizeDeclsWith :: { hasFuncLit :: Boolean, hasConstructor :: Boolean } -> String -> Array GoDecl -> Array GoDecl
+optimizeDeclsWith hints modNameStr decls =
+  let
+    d1 = if hints.hasFuncLit then liftScalarClosures modNameStr decls else decls
+  in
+    if hints.hasConstructor then coalesceAdtDecls d1 else d1
 
 --------------------------------------------------------------------------------
 -- Scalar-Capture Closure Lifting Traversal

@@ -7,7 +7,6 @@ module Gopurs.Metadata.NativeRecordArgs
 import Prelude
 
 import Data.Array as Array
-import Data.Foldable (all, any)
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Tuple (fst)
 import Gopurs.Ast.GoAst (GoType)
@@ -17,6 +16,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ann, Binding, ExprType)
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(Abs, Accessor, EffectDefer, Local, Typed, UncurriedAbs, UncurriedEffectAbs))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 -- This is a projection for a proven read-only parameter, not a representation
 -- for arbitrary open records. Its tail must never be returned or reconstructed.
@@ -50,7 +50,7 @@ isTarget target (TcoExpr _ syntax) = case syntax of
 
 containsTarget :: String -> TcoExpr -> Boolean
 containsTarget target expr@(TcoExpr _ syntax) =
-  isTarget target expr || any (containsTarget target) syntax
+  isTarget target expr || Syn.anySyntaxChild (containsTarget target) syntax
 
 -- TCO identities use the emitter's localId (sanitized name and level), rather
 -- than source lexical shadowing. Deferred reads must be entirely independent.
@@ -62,4 +62,4 @@ readOnlyUses target fields (TcoExpr _ syntax) = case syntax of
   UncurriedAbs _ body -> not (containsTarget target body)
   UncurriedEffectAbs _ body -> not (containsTarget target body)
   EffectDefer body -> not (containsTarget target body)
-  _ -> all (readOnlyUses target fields) syntax
+  _ -> Syn.allSyntaxChild (readOnlyUses target fields) syntax

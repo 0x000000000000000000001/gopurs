@@ -18,7 +18,7 @@ func init() {
 	metricsVerbose.Store(os.Getenv("GOPURS_VERBOSE") == "1")
 }
 
-func SetMemProfileRate(rate int64, _ any) {
+func SetMemProfileRate(rate int64) {
 	runtime.MemProfileRate = int(rate)
 }
 

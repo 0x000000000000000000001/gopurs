@@ -22,6 +22,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.Calls.RecursiveEtaExpand.CaseFusion (applyIntoLetLambda, isConcreteType, isTagMatchOn)
 import Gopurs.Opt.Calls.RecursiveEtaExpand.Common (PromotedWorker, collectApp, exprSizeExceeds, freshLevel, isPureHoistable, isPureRhs, isPureTrivial, mapBindings, mentionsAnyLevel, peelOuterAbs, rebuildApp, rewrapTyped)
 import Gopurs.Opt.IrSyntax (annotation, strip)
@@ -102,7 +103,7 @@ extractTrailingTypes needed expr =
 mentionsGroupMember :: ModuleName -> Set.Set Ident -> NeutralExpr -> Boolean
 mentionsGroupMember modName targets (NeutralExpr syn) = case syn of
   Var (Qualified (Just m) ident) -> m == modName && Set.member ident targets
-  _ -> any (mentionsGroupMember modName targets) syn
+  _ -> Syn.anySyntaxChild (mentionsGroupMember modName targets) syn
 peelExactFuncArgs :: Int -> ExprType -> { argTypes :: Array ExprType, restType :: ExprType }
 peelExactFuncArgs n ty
   | n <= 0 = { argTypes: [], restType: ty }
@@ -433,7 +434,7 @@ allLocalUsesSaturated target minExtra = go
         Let _ l val inner -> go val && (l == target || go inner)
         EffectBind _ l val inner -> go val && (l == target || go inner)
         LetRec l bindings inner -> l == target || (all (go <<< snd) bindings && go inner)
-        _ -> all go syn
+        _ -> Syn.allSyntaxChild go syn
 rewritePartialAlias :: Level -> Ident -> ExprType -> Int -> ModuleName -> Array NeutralExpr -> NeutralExpr -> NeutralExpr
 rewritePartialAlias target targetName targetType extraArity modName partialArgs = go
   where

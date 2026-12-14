@@ -44,6 +44,7 @@ import Gopurs.Intrinsics.MapOps as MapOps
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type Worker =
   { ident :: String
@@ -354,7 +355,7 @@ isEffectTailLoop fnIdent arity root =
 
   mentionsSelf expr = case unwrapTcoExpr expr of
     Var _ -> isSelfVar expr
-    syn -> any mentionsSelf syn
+    syn -> Syn.anySyntaxChild mentionsSelf syn
 
   checkTail inBind expr = case unwrapTcoExpr expr of
     EffectPure val ->

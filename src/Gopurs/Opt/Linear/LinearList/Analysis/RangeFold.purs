@@ -29,7 +29,7 @@ import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.Either (Either(..))
-import Data.Foldable (all, any, foldl)
+import Data.Foldable (all, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (unwrap)
@@ -41,6 +41,7 @@ import Gopurs.Opt.Linear.LinearList.Types (FoldLoop, FreshProducer, LinearCandid
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), Literal(..), ModuleName, Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type ScalarVal = { expr :: GoExpr, goType :: GoType }
 
@@ -115,7 +116,7 @@ listCases current shape ref expr = case strip expr of
 mentionsLevel :: Level -> NeutralExpr -> Boolean
 mentionsLevel target (NeutralExpr syn) = case syn of
   Local _ lvl -> lvl == target
-  _ -> any (mentionsLevel target) syn
+  _ -> Syn.anySyntaxChild (mentionsLevel target) syn
 
 -- Compile pure total Int/Boolean scalar expressions. Any call, effect,
 -- closure, or reference to the input list spine itself is rejected.

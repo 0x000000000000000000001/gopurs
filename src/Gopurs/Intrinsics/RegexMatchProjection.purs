@@ -5,7 +5,6 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all)
 import Data.Maybe (Maybe(..))
 import Data.String as String
 import Data.String.CodeUnits as CU
@@ -88,7 +87,7 @@ onlyTagTested level expression@(NeutralExpr syntax)
   | justTest level expression || nothingTest level expression = true
   | otherwise = case strip expression of
       Local _ found | found == level -> false
-      _ -> all (onlyTagTested level) syntax
+      _ -> Syn.allSyntaxChild (onlyTagTested level) syntax
 
 replaceTagTests :: Maybe Ident -> Level -> NeutralExpr -> NeutralExpr
 replaceTagTests ident level expression@(NeutralExpr syntax)
@@ -252,7 +251,7 @@ replacePayload level value expression@(NeutralExpr syntax)
 independent :: Array Level -> NeutralExpr -> Boolean
 independent levels (NeutralExpr syntax) = case syntax of
   Local _ level -> not (Array.elem level levels)
-  _ -> all (independent levels) syntax
+  _ -> Syn.allSyntaxChild (independent levels) syntax
 
 local :: Level -> NeutralExpr -> Boolean
 local level expression = case strip expression of

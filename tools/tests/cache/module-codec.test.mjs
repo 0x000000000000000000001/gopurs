@@ -358,14 +358,14 @@ func TestIdentity(t *testing.T) {
     return gopurs_runtime.Value{Type: gopurs_runtime.TypeConstructor, IntVal: 42, UnsafePtr: unsafe.Pointer(&payload{1, 123})}
   }
   m, a, b := Create[gopurs_runtime.Value](), key(), key()
-  if Lookup(m, a, nil) != -1 { t.Fatal("unexpected entry") }
-  Insert(m, a, 7, nil)
-  if Lookup(m, a, nil) != 7 || Lookup(m, b, nil) != -1 { t.Fatal("identity conflated") }
-  if Lookup(Create[gopurs_runtime.Value](), a, nil) != -1 { t.Fatal("artifact leaked") }
+  if Lookup(m, a) != -1 { t.Fatal("unexpected entry") }
+  Insert(m, a, 7)
+  if Lookup(m, a) != 7 || Lookup(m, b) != -1 { t.Fatal("identity conflated") }
+  if Lookup(Create[gopurs_runtime.Value](), a) != -1 { t.Fatal("artifact leaked") }
   for tag := int64(1); tag <= 2; tag++ {
     v := gopurs_runtime.Value{Type: gopurs_runtime.TypeConstructor, IntVal: tag}
-    Insert(m, v, tag, nil)
-    if Lookup(m, v, nil) != tag { t.Fatal("nullary tag conflated") }
+    Insert(m, v, tag)
+    if Lookup(m, v) != tag { t.Fatal("nullary tag conflated") }
   }
   a = gopurs_runtime.Value{}
   runtime.GC()
@@ -373,7 +373,7 @@ func TestIdentity(t *testing.T) {
   for v, index := range m.indices.(map[gopurs_runtime.Value]int64) {
     if index == 7 {
       retained = (*payload)(v.UnsafePtr).value == 123
-      if Lookup(m, v, nil) != 7 { t.Fatal("entry lost after GC") }
+      if Lookup(m, v) != 7 { t.Fatal("entry lost after GC") }
     }
   }
   if !retained { t.Fatal("owner not retained") }
@@ -436,21 +436,21 @@ import (
 )
 func TestGW2Parity(t *testing.T) {
   e := EncCreate()
-  u := EncUnit(e, nil)
-  bf := EncBool(e, false, nil)
-  bt := EncBool(e, true, nil)
-  i0 := EncInt(e, -2147483648, nil)
-  i1 := EncInt(e, 2147483647, nil)
-  i2 := EncInt(e, 46, nil)
-  n0 := EncNumber(e, math.Copysign(0, -1), nil)
-  s0 := EncString(e, "ascii-key", nil)
-  s1 := EncString(e, UnitsString("d83ddcbbd800"), nil)
-  a0 := EncArray(e, []int64{u, bf, bt, i0, i1, i2, n0, s0, s1}, nil)
-  r0 := EncRecord(e, []string{"alpha", "beta"}, []int64{s0, a0}, nil)
-  c0 := EncCtor2(e, "Pair", r0, s1, nil)
-  if EncType(e, c0, nil) != 0 { t.Fatal("type index mismatch") }
-  goV2 := EncFinishV2(e, c0, nil)
-  goHash := EncHashV2(e, c0, nil)
+  u := EncUnit(e)
+  bf := EncBool(e, false)
+  bt := EncBool(e, true)
+  i0 := EncInt(e, -2147483648)
+  i1 := EncInt(e, 2147483647)
+  i2 := EncInt(e, 46)
+  n0 := EncNumber(e, math.Copysign(0, -1))
+  s0 := EncString(e, "ascii-key")
+  s1 := EncString(e, UnitsString("d83ddcbbd800"))
+  a0 := EncArray(e, []int64{u, bf, bt, i0, i1, i2, n0, s0, s1})
+  r0 := EncRecord(e, []string{"alpha", "beta"}, []int64{s0, a0})
+  c0 := EncCtor2(e, "Pair", r0, s1)
+  if EncType(e, c0) != 0 { t.Fatal("type index mismatch") }
+  goV2 := EncFinishV2(e, c0)
+  goHash := EncHashV2(e, c0)
   wantV2 := ${JSON.stringify(jsV2)}
   wantHash := ${JSON.stringify(jsHash)}
   if goV2 != wantV2 { t.Fatalf("GW2 bytes differ:\\n got: %q\\nwant: %q", goV2, wantV2) }

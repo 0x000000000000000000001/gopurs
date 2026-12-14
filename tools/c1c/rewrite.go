@@ -31,7 +31,7 @@ func RewritePackageReferencesAs(source, oldPath, newPath, alias string, symbols 
 		alias = "c1c_overlay"
 	}
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "package.go", source, parser.ParseComments)
+	file, err := parser.ParseFile(fset, "package.go", source, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return "", false, err
 	}
@@ -131,7 +131,7 @@ func RewritePackageReferencesAs(source, oldPath, newPath, alias string, symbols 
 }
 
 func ValidateRewritten(source string) error {
-	_, err := parser.ParseFile(token.NewFileSet(), "rewritten.go", source, parser.AllErrors)
+	_, err := parser.ParseFile(token.NewFileSet(), "rewritten.go", source, parser.AllErrors|parser.SkipObjectResolution)
 	if err != nil {
 		return err
 	}

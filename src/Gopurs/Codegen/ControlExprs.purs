@@ -32,6 +32,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendSyntax(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 failure :: ExprContext -> Int -> TcoExpr -> String -> ExprResult
 failure { metadata, modNameStr, mbExpectedExprType, mbExpectedGoType } nextId tcoExpr msg =
@@ -54,8 +55,6 @@ branch translate = branchWith translate translate
 branchWith :: TranslateExpr -> TranslateExpr -> ExprContext -> Int -> NonEmptyArray (Pair TcoExpr) -> TcoExpr -> ExprResult
 branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr, mbExpectedGoType, options: { isTail } } nextId branches def =
   let
-    resDef = translateBody (context { depth = (depth + 1), tcoIdent = Nothing, options = { isTail, inEffectBlock: false } }) nextId def
-
     computedBranches = foldl
       ( \acc (Pair condExpr bodyExpr) ->
           let
@@ -65,41 +64,95 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
           in
             { nextId: resBody.nextId, results: acc.results <> [ { cond: resCond, body: resBody } ] }
       )
-      { nextId: resDef.nextId, results: [] }
+      { nextId, results: [] }
       (toArray branches)
 
     isFailNode = case unwrapTcoExpr def of
       Fail _ -> true
       _ -> false
 
-    allResults = (if isFailNode then [] else [ { expr: resDef.expr, exprType: resDef.exprType } ])
-      <> map (\r -> { expr: r.body.expr, exprType: r.body.exprType }) computedBranches.results
-    allTypes = map _.exprType allResults
+    branchResults = map (\r -> { expr: r.body.expr, exprType: r.body.exprType }) computedBranches.results
 
-    hasTypeValue = Array.any
-      ( \t -> case t of
-          TypeValue -> true
-          _ -> false
-      )
-      allTypes
+    inferGoType mbDefResult =
+      let
+        allResults = (case mbDefResult of
+          Just defRes | not isFailNode -> [ defRes ]
+          _ -> []) <> branchResults
+        allTypes = map _.exprType allResults
+        hasTypeValue = Array.any
+          ( \t -> case t of
+              TypeValue -> true
+              _ -> false
+          )
+          allTypes
+      in
+        if hasTypeValue then TypeValue
+        else
+          let
+            nubbed = Array.nub (map goTypeToStr allTypes)
+          in
+            if Array.length nubbed == 1 then fromMaybe TypeValue (Array.head allTypes)
+            else fromMaybe TypeValue (joinStructValues allResults)
 
-    -- The consumer fixes the join representation when its ABI is known.
-    -- Generic branches adapt at their exit; native branches then avoid a
-    -- structural box/unbox round trip through the shared result slot.
-    expectedGoType = fromMaybe inferredGoType mbExpectedGoType
+    -- Resolve cold-branch outlining eligibility BEFORE translating `def` so
+    -- nested if/else chains translate each fallback at most once (O(N)) rather
+    -- than translating both `resDef` and `outlineColdBranch` at every level (O(2^N)).
+    outlineResolved = case toArray branches of
+      [ Pair _ fastBody ]
+        | not isFailNode
+        , isNothing context.tcoIdent
+        , Array.null context.loopCtx
+        , Array.null context.recVars
+        , hasHeavyFallback def
+        , not (hasHeavyFallback fastBody)
+        , not (isTrivialStatePassThrough fastBody) ->
+            resolveColdBranchLocals context def
+      _ -> Nothing
 
-    inferredGoType =
-      if hasTypeValue then TypeValue
-      else
+    defOutcome = case outlineResolved of
+      Just resolved ->
         let
-          nubbed = Array.nub (map goTypeToStr allTypes)
+          cold = translateColdBranch translateBody context def resolved
+          -- The consumer fixes the join representation when its ABI is known.
+          -- Generic branches adapt at their exit; native branches then avoid a
+          -- structural box/unbox round trip through the shared result slot.
+          resolvedGoType = fromMaybe (inferGoType (Just { expr: cold.result.expr, exprType: cold.result.exprType })) mbExpectedGoType
         in
-          if Array.length nubbed == 1 then fromMaybe TypeValue (Array.head allTypes)
-          else fromMaybe TypeValue (joinStructValues allResults)
+          if isConcreteGoType resolvedGoType then
+            let
+              callExpr = emitColdBranchDecl context cold.params cold.args cold.result resolvedGoType
+            in
+              { expectedGoType: resolvedGoType
+              , defNextId: computedBranches.nextId
+              , outlined: Just callExpr
+              , inlineDef: Nothing
+              }
+          else
+            let
+              resDef = translateBody (context { depth = (depth + 1), tcoIdent = Nothing, options = { isTail, inEffectBlock: false } }) computedBranches.nextId def
+            in
+              { expectedGoType: resolvedGoType
+              , defNextId: resDef.nextId
+              , outlined: Nothing
+              , inlineDef: Just resDef
+              }
+      Nothing ->
+        let
+          resDef = translateBody (context { depth = (depth + 1), tcoIdent = Nothing, options = { isTail, inEffectBlock: false } }) computedBranches.nextId def
+          resolvedGoType = fromMaybe (inferGoType (Just { expr: resDef.expr, exprType: resDef.exprType })) mbExpectedGoType
+        in
+          { expectedGoType: resolvedGoType
+          , defNextId: resDef.nextId
+          , outlined: Nothing
+          , inlineDef: Just resDef
+          }
 
-    tmpVar = "__t" <> show computedBranches.nextId
+    expectedGoType = defOutcome.expectedGoType
+    defNextId = defOutcome.defNextId
+
+    tmpVar = "__t" <> show defNextId
     declTmp = StmtLeaf (rawGo ("var " <> tmpVar <> " " <> goTypeToStr expectedGoType))
-    labelName = "end_branch_" <> show computedBranches.nextId
+    labelName = "end_branch_" <> show defNextId
 
     endsWithContinue stmts = case Array.last stmts of
       Just (GoContinue _) -> true
@@ -120,33 +173,25 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
       in
         StmtLeaf (rawGo "{") <> r.cond.stmts <> StmtLeaf goIf <> StmtLeaf (rawGo "}")
 
-    buildIfs = emitBranchRuns emitSingleArm armStmts tmpVar labelName computedBranches.nextId computedBranches.results
+    buildIfs = emitBranchRuns emitSingleArm armStmts tmpVar labelName defNextId computedBranches.results
 
     usedGoto = Array.any (\r -> not (endsWithContinue (flattenStmts r.body.stmts))) computedBranches.results
     endLabelStmt = if usedGoto then StmtLeaf (rawGo (labelName <> ":")) else StmtEmpty
 
-    outlinedDef = case toArray branches of
-      [ Pair _ fastBody ]
-        | not isFailNode
-        , isNothing context.tcoIdent
-        , Array.null context.loopCtx
-        , Array.null context.recVars
-        , isConcreteGoType expectedGoType
-        , hasHeavyFallback def
-        , not (hasHeavyFallback fastBody)
-        , not (isTrivialStatePassThrough fastBody) ->
-            outlineColdBranch translateBody context def expectedGoType
-      _ -> Nothing
+    defEndsWithContinue = case defOutcome.inlineDef of
+      Just resDef -> endsWithContinue (flattenStmts resDef.stmts)
+      Nothing -> false
 
-    defStmts = case outlinedDef of
+    defStmts = case defOutcome.outlined of
       Just callExpr ->
         StmtLeaf (GoMutate tmpVar callExpr)
-      Nothing ->
-        let flatDef = flattenStmts resDef.stmts
-        in if endsWithContinue flatDef then
+      Nothing -> case defOutcome.inlineDef of
+        Just resDef ->
+          if defEndsWithContinue then
             StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (rawGo "}")
           else
             StmtLeaf (rawGo "{") <> resDef.stmts <> StmtLeaf (GoMutate tmpVar (coerceGoExpr codegenStateRef modNameStr resDef.expr resDef.exprType expectedGoType)) <> StmtLeaf (rawGo "}")
+        Nothing -> StmtEmpty
 
     complementaryPair =
       if not isFailNode then Nothing
@@ -168,7 +213,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
                     { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse c1 s1 s2)
                     , expr: GoVar tmpVar
                     , exprType: expectedGoType
-                    , nextId: computedBranches.nextId + 1
+                    , nextId: defNextId + 1
                     }
               else Nothing
           _ -> Nothing
@@ -212,7 +257,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
                                   { stmts: b1.cond.stmts
                                   , expr: liftedExpr
                                   , exprType: expectedGoType
-                                  , nextId: computedBranches.nextId
+                                  , nextId: defNextId
                                   }
                               Nothing ->
                                 if sameLT_EQ then
@@ -226,7 +271,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
                                       { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<=" o1.lhs o1.rhs) armYes armNo)
                                       , expr: GoVar tmpVar
                                       , exprType: expectedGoType
-                                      , nextId: computedBranches.nextId + 1
+                                      , nextId: defNextId + 1
                                       }
                                 else if sameEQ_GT then
                                   let
@@ -239,7 +284,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
                                       { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<" o1.lhs o1.rhs) armYes armNo)
                                       , expr: GoVar tmpVar
                                       , exprType: expectedGoType
-                                      , nextId: computedBranches.nextId + 1
+                                      , nextId: defNextId + 1
                                       }
                                 else
                                   let
@@ -253,7 +298,7 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
                                       { stmts: declTmp <> keepTmp <> b1.cond.stmts <> StmtLeaf (GoIfElse (GoBinOp "<" o1.lhs o1.rhs) armLT [ GoIfElse (GoBinOp "==" o1.lhs o1.rhs) armEQ armGT ])
                                       , expr: GoVar tmpVar
                                       , exprType: expectedGoType
-                                      , nextId: computedBranches.nextId + 1
+                                      , nextId: defNextId + 1
                                       }
                         _, _, _ -> Nothing
                 _, _, _ -> Nothing
@@ -265,10 +310,10 @@ branchWith translate translateBody context@{ codegenStateRef, depth, modNameStr,
         Just res -> res
         Nothing ->
           let
-            allCont = not usedGoto && endsWithContinue (flattenStmts resDef.stmts)
+            allCont = not usedGoto && defEndsWithContinue
             keepTmp = if allCont then StmtLeaf (rawGo ("_ = " <> tmpVar)) else StmtEmpty
           in
-            { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: computedBranches.nextId + 1 }
+            { stmts: declTmp <> keepTmp <> buildIfs <> defStmts <> endLabelStmt, expr: GoVar tmpVar, exprType: expectedGoType, nextId: defNextId + 1 }
 
 areComplementaryConds :: GoExpr -> GoExpr -> Boolean
 areComplementaryConds c1 c2 = case c1, c2 of
@@ -728,7 +773,7 @@ hasHeavyFallback (TcoExpr _ syntax) = case syntax of
   UncurriedAbs _ _ -> true
   UncurriedEffectAbs _ _ -> true
   LetRec _ _ _ -> true
-  _ -> any hasHeavyFallback syntax
+  _ -> Syn.anySyntaxChild hasHeavyFallback syntax
 
 -- | Guards like `if skip then acc else <main update>` or
 -- | `if invalid then st { rejected = st.rejected + 1 } else <main update>`
@@ -764,8 +809,10 @@ freeLocals bound (TcoExpr _ syntax) = case syntax of
       foldMap (\(Tuple _ val) -> freeLocals bound' val) bindings <> freeLocals bound' body
   _ -> foldMap (freeLocals bound) syntax
 
-outlineColdBranch :: TranslateExpr -> ExprContext -> TcoExpr -> GoType -> Maybe GoExpr
-outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, moduleFunctions } def expectedGoType =
+type ColdBranchLocal = { key :: String, binding :: { name :: String, goType :: GoType } }
+
+resolveColdBranchLocals :: ExprContext -> TcoExpr -> Maybe (Array ColdBranchLocal)
+resolveColdBranchLocals context@{ bound, moduleFunctions } def =
   let
     keys = Array.fromFoldable (freeLocals Set.empty def)
     hasThunkBinding key =
@@ -785,49 +832,69 @@ outlineColdBranch translateBody context@{ codegenStateRef, modNameStr, bound, mo
     resolved = Array.mapMaybe resolve keys
   in
     if Array.length keys > 6 || Array.length resolved /= Array.length keys then Nothing
-    else
-      let
-        params = Array.mapWithIndex (\index entry -> Tuple ("cold_arg_" <> show index) entry.binding.goType) resolved
-        coldBound = Array.foldl
-          (\acc (Tuple index entry) -> Map.insert entry.key { name: "cold_arg_" <> show index, goType: entry.binding.goType } acc)
-          Map.empty
-          (Array.mapWithIndex Tuple resolved)
-        coldModuleFunctions = Map.filter (\info -> case info.reference of
+    else Just resolved
+
+translateColdBranch
+  :: TranslateExpr
+  -> ExprContext
+  -> TcoExpr
+  -> Array ColdBranchLocal
+  -> { params :: Array (Tuple String GoType), args :: Array GoExpr, result :: ExprResult }
+translateColdBranch translateBody context@{ moduleFunctions } def resolved =
+  let
+    params = Array.mapWithIndex (\index entry -> Tuple ("cold_arg_" <> show index) entry.binding.goType) resolved
+    coldBound = Array.foldl
+      (\acc (Tuple index entry) -> Map.insert entry.key { name: "cold_arg_" <> show index, goType: entry.binding.goType } acc)
+      Map.empty
+      (Array.mapWithIndex Tuple resolved)
+    coldModuleFunctions = Map.filter (\info -> case info.reference of
+      LocalReference _ -> false
+      _ -> true) moduleFunctions
+    coldContext = context
+      { bound = coldBound
+      , moduleFunctions = coldModuleFunctions
+      , liftedLocals = Map.empty
+      , inlineLoops = Map.empty
+      , directEffects = Map.filter (\info -> case info.reference of
           LocalReference _ -> false
-          _ -> true) moduleFunctions
-        coldContext = context
-          { bound = coldBound
-          , moduleFunctions = coldModuleFunctions
-          , liftedLocals = Map.empty
-          , inlineLoops = Map.empty
-          , directEffects = Map.filter (\info -> case info.reference of
-              LocalReference _ -> false
-              _ -> true) context.directEffects
-          , depth = 0
-          , tcoIdent = Nothing
-          , loopCtx = []
-          , recVars = []
-          , options = { isTail: false, inEffectBlock: false }
+          _ -> true) context.directEffects
+      , depth = 0
+      , tcoIdent = Nothing
+      , loopCtx = []
+      , recVars = []
+      , options = { isTail: false, inEffectBlock: false }
+      }
+    coldResult = translateBody coldContext 0 def
+    args = map (\entry -> GoVar entry.binding.name) resolved
+  in
+    { params, args, result: coldResult }
+
+emitColdBranchDecl
+  :: ExprContext
+  -> Array (Tuple String GoType)
+  -> Array GoExpr
+  -> ExprResult
+  -> GoType
+  -> GoExpr
+emitColdBranchDecl { codegenStateRef, modNameStr } params args coldResult expectedGoType =
+  let
+    coldReturn = coerceGoExpr codegenStateRef modNameStr coldResult.expr coldResult.exprType expectedGoType
+  in
+    unsafePerformEffect do
+      state <- Ref.read codegenStateRef
+      let
+        coldName = "Call_" <> modNameStr <> "___gopurs_cold_branch_" <> show state.globalId
+        decl = GoFunctionDecl
+          { name: generated modNameStr coldName
+          , params
+          , result: expectedGoType
+          , body: GoBlock (flattenStmts coldResult.stmts <> [ GoReturn coldReturn ])
           }
-        coldResult = translateBody coldContext 0 def
-        coldReturn = coerceGoExpr codegenStateRef modNameStr coldResult.expr coldResult.exprType expectedGoType
-        args = map (\entry -> GoVar entry.binding.name) resolved
-      in
-        Just (unsafePerformEffect do
-          state <- Ref.read codegenStateRef
-          let
-            coldName = "Call_" <> modNameStr <> "___gopurs_cold_branch_" <> show state.globalId
-            decl = GoFunctionDecl
-              { name: generated modNameStr coldName
-              , params
-              , result: expectedGoType
-              , body: GoBlock (flattenStmts coldResult.stmts <> [ GoReturn coldReturn ])
-              }
-          Ref.modify_ (\current -> current
-            { globalId = current.globalId + 1
-            , declarations = current.declarations <> [ decl ]
-            }) codegenStateRef
-          pure (GoCall (GoRef (SymbolReference (generated modNameStr coldName))) args))
+      Ref.modify_ (\current -> current
+        { globalId = current.globalId + 1
+        , declarations = current.declarations <> [ decl ]
+        }) codegenStateRef
+      pure (GoCall (GoRef (SymbolReference (generated modNameStr coldName))) args)
 
 booleanAnd :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> ExprResult
 booleanAnd translate context@{ codegenStateRef, depth, modNameStr } nextId e1 e2 =

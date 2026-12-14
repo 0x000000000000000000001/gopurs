@@ -51,7 +51,7 @@ func OverlaySource(packageName, oldPackagePath, oldSource, newSource string) (st
 	}
 
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "new.go", newSource, parser.ParseComments)
+	file, err := parser.ParseFile(fset, "new.go", newSource, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return "", err
 	}
@@ -141,7 +141,7 @@ func CompileCheck(packageName, source string) error {
 	file := fset.AddFile("overlay.go", -1, len(source))
 	_ = scan
 	_ = file
-	_, err := parser.ParseFile(fset, "overlay.go", source, parser.AllErrors)
+	_, err := parser.ParseFile(fset, "overlay.go", source, parser.AllErrors|parser.SkipObjectResolution)
 	if err != nil {
 		return err
 	}

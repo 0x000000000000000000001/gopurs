@@ -9,6 +9,7 @@ module Gopurs.Codegen.EffectExprs
 
 import Prelude
 import Control.Alternative (guard)
+import Data.Array as Array
 import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
 import Data.Tuple (Tuple(..))
@@ -27,15 +28,15 @@ import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(Abs
 
 bindEffect :: TranslateExpr -> ExprContext -> Int -> Maybe Ident -> Level -> TcoExpr -> TcoExpr -> ExprResult
 bindEffect translate context nextId mbIdent lvl binding body =
-  case ImmediateFfiEffects.direct translate context nextId mbIdent lvl binding body of
+  case ArrayOps.emitBindST translate context nextId mbIdent lvl binding body of
     Just result -> result
-    Nothing -> case ImmediateFfiEffects.invokeBoundThunk translate context nextId mbIdent lvl binding body of
+    Nothing -> case FoldableOps.emitScalarRefTraverseFold translate context nextId mbIdent lvl binding body of
       Just result -> result
-      Nothing -> case ArrayOps.emitBindST translate context nextId mbIdent lvl binding body of
+      Nothing -> case FoldableOps.emitImmediateEffect translate context nextId mbIdent lvl binding body of
         Just result -> result
-        Nothing -> case FoldableOps.emitScalarRefTraverseFold translate context nextId mbIdent lvl binding body of
+        Nothing -> case ImmediateFfiEffects.direct translate context nextId mbIdent lvl binding body of
           Just result -> result
-          Nothing -> case FoldableOps.emitImmediateEffect translate context nextId mbIdent lvl binding body of
+          Nothing -> case ImmediateFfiEffects.invokeBoundThunk translate context nextId mbIdent lvl binding body of
             Just result -> result
             Nothing -> ordinaryBind translate context nextId mbIdent lvl binding body
 
@@ -215,14 +216,45 @@ wrapIntAction translate context nextId expression =
       TypeInt64, value -> Just value
       TypeValue, GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ value ] -> Just value
       _, _ -> Nothing
-    action = case nativeResult of
-      Just value ->
-        let native = GoFuncBlock [] (flattenStmts result.stmts <> [ GoReturn value ]) TypeInt64
-        in GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedAction context result, native ]
+    flatStmts = flattenStmts result.stmts
+    canInlineDual = Array.length flatStmts <= 4 && not (Array.any stmtHasNestedClosure flatStmts)
+  in
+    case nativeResult of
+      Just value
+        | canInlineDual ->
+            let
+              native = GoFuncBlock [] (flatStmts <> [ GoReturn value ]) TypeInt64
+              action = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedAction context result, native ]
+            in
+              { stmts: StmtEmpty, expr: action, exprType: TypeValue, nextId: result.nextId }
+        | otherwise ->
+            let
+              nativeVar = "__native_act_" <> show result.nextId
+              native = GoFuncBlock [] (flatStmts <> [ GoReturn value ]) TypeInt64
+              boxed = GoCall (GoSelector (GoVar "gopurs_runtime") "Func")
+                [ GoFuncBlock [ Tuple "_" TypeValue ]
+                    [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int") [ GoCall (GoVar nativeVar) [] ]) ]
+                    TypeValue
+                ]
+              action = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxed, GoVar nativeVar ]
+            in
+              { stmts: StmtLeaf (GoAssign nativeVar native), expr: action, exprType: TypeValue, nextId: result.nextId + 1 }
       -- Boxed dynamic results retain the FFI's complete Unbox semantics.
       -- Reuse this translation even when it cannot provide a native entry.
-      Nothing -> boxedAction context result
-  in { stmts: StmtEmpty, expr: action, exprType: TypeValue, nextId: result.nextId }
+      Nothing -> { stmts: StmtEmpty, expr: boxedAction context result, exprType: TypeValue, nextId: result.nextId }
+  where
+  stmtHasNestedClosure = case _ of
+    GoFuncBlock _ _ _ -> true
+    GoFuncLit _ _ _ _ -> true
+    GoAssign _ rhs -> stmtHasNestedClosure rhs
+    GoMutate _ rhs -> stmtHasNestedClosure rhs
+    GoReturn rhs -> stmtHasNestedClosure rhs
+    GoCall fn args -> stmtHasNestedClosure fn || Array.any stmtHasNestedClosure args
+    GoBlock inner -> Array.any stmtHasNestedClosure inner
+    GoIfElse cond y n -> stmtHasNestedClosure cond || Array.any stmtHasNestedClosure y || Array.any stmtHasNestedClosure n
+    GoFor _ inner -> Array.any stmtHasNestedClosure inner
+    GoForRange _ inner -> Array.any stmtHasNestedClosure inner
+    _ -> false
 
 boxedAction :: ExprContext -> ExprResult -> GoExpr
 boxedAction { codegenStateRef, modNameStr } result =

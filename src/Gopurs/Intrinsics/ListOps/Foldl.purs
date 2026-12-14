@@ -12,7 +12,6 @@ import Prelude
 
 import Control.Alternative (guard)
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
@@ -21,13 +20,15 @@ import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), constructorNames, goTypeToStr, rawGo, structPointer)
 import Gopurs.Ast.GoConversions (boxGoExpr, coerceGoExpr)
+import Gopurs.Ast.GoTypes (goTypeOf)
 import Gopurs.Codegen.CallAnalysis (collectCurriedAbs, collectGoSpine, getGoSpineArgs, qualifiedTarget)
-import Gopurs.Codegen.ExprAnalysis (unwrapTcoExpr)
+import Gopurs.Codegen.ExprAnalysis (getExprType, unwrapTcoExpr)
 import Gopurs.Codegen.ExprContext (ExprContext, ExprResult, TranslateExpr, childContext, flattenStmts)
 import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type ListFilterMatch =
   { predP :: Tuple (Maybe Ident) Level
@@ -202,9 +203,20 @@ fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbId
       Nothing -> Nothing
   let
     rSrc = translate (childContext context Nothing) nextId producer.srcXs
-    rInit = translate (childContext context Nothing) rSrc.nextId foldCall.initArg
-    accGoTy = scalarFoldAccType rInit.exprType
-    initExpr = if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
+    accExprTy = getExprType targetBody
+    accGoFromExpr = foldAccType (goTypeOf context.metadata modNameStr accExprTy)
+    initHint = case accGoFromExpr of
+      TypeValue -> context.mbExpectedGoType
+      t -> Just t
+    rInit = translate ((childContext context (if accExprTy == Any then Nothing else Just accExprTy)) { mbExpectedGoType = initHint }) rSrc.nextId foldCall.initArg
+    accGoTy = case accGoFromExpr of
+      TypeValue -> case foldAccType rInit.exprType of
+        TypeValue -> case context.mbExpectedGoType of
+          Just expTy -> foldAccType expTy
+          Nothing -> TypeValue
+        t -> t
+      t -> t
+    initExpr = coerceGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType accGoTy
     suffix = show rInit.nextId
     prefix = "listFuseZipRev_" <> suffix
     curVar = prefix <> "_cur"
@@ -300,20 +312,26 @@ fuseLetZipReverse translate context@{ codegenStateRef, modNameStr } nextId _mbId
 
   usesLevel targetLvl (TcoExpr _ syn) = case syn of
     Local _ l -> l == targetLvl
-    _ -> any (usesLevel targetLvl) syn
+    _ -> Syn.anySyntaxChild (usesLevel targetLvl) syn
 
-scalarFoldAccType :: GoType -> GoType
-scalarFoldAccType = case _ of
+foldAccType :: GoType -> GoType
+foldAccType = case _ of
   TypeInt64 -> TypeInt64
   TypeFloat64 -> TypeFloat64
   TypeString -> TypeString
   TypeBool -> TypeBool
+  TypeUint32 -> TypeUint32
+  t@(TypeStructPointer _) -> t
+  t@(TypeRecord _) -> t
+  t@(TypeNamed _) -> t
+  t@(TypeNativeArray _) -> t
+  t@(TypeStructValue _ _) -> t
   _ -> TypeValue
 
 -- ---- Data.Foldable.foldl foldableList (unboxed + fused over zipWith/map/filter/reverse) ----
 
 emitListFoldl :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
-emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId _expression fn args = do
+emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId expression fn args = do
   { stepArg, initArg, xsArg } <- case unwrapTcoExpr fn, args of
     Accessor dict (GetProp "foldl"), [ step, init, xs ]
       | named "Data.List.Types" "foldableList" dict -> Just { stepArg: step, initArg: init, xsArg: xs }
@@ -329,9 +347,20 @@ emitListFoldl translate context@{ codegenStateRef, modNameStr } nextId _expressi
         _ -> Nothing
     _ -> Nothing
   let
-    rInit = translate (childContext context Nothing) nextId initArg
-    accGoTy = scalarFoldAccType rInit.exprType
-    initExpr = if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
+    accExprTy = getExprType expression
+    accGoFromExpr = foldAccType (goTypeOf context.metadata modNameStr accExprTy)
+    initHint = case accGoFromExpr of
+      TypeValue -> context.mbExpectedGoType
+      t -> Just t
+    rInit = translate ((childContext context (if accExprTy == Any then Nothing else Just accExprTy)) { mbExpectedGoType = initHint }) nextId initArg
+    accGoTy = case accGoFromExpr of
+      TypeValue -> case foldAccType rInit.exprType of
+        TypeValue -> case context.mbExpectedGoType of
+          Just expTy -> foldAccType expTy
+          Nothing -> TypeValue
+        t -> t
+      t -> t
+    initExpr = coerceGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType accGoTy
     setup = { accP, elemP, body, rInit, accGoTy, initExpr }
   case extractListZipWith xsArg of
     Just zw -> case extractListReverse zw.xsB of

@@ -1,4 +1,4 @@
-module Gopurs.Cache.TypeMemo (TypeMemo, create, lookup, insert) where
+module Gopurs.Cache.TypeMemo (TypeMemo, create, lookup, insert, markBit) where
 
 import Data.Unit (Unit)
 import Effect (Effect)
@@ -11,3 +11,7 @@ foreign import data TypeMemo :: Type
 foreign import create :: Effect TypeMemo
 foreign import lookup :: TypeMemo -> ExprType -> Effect Int
 foreign import insert :: TypeMemo -> ExprType -> Int -> Effect Unit
+-- Atomically test and set a bitmask flag on a private per-pass TypeMemo handle.
+-- Returns true if the bit was already set. Only use on a handle confined to one
+-- synchronous traversal.
+foreign import markBit :: TypeMemo -> ExprType -> Int -> Boolean

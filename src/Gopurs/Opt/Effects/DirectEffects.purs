@@ -438,12 +438,17 @@ emitTailEffectCall translate context@{ codegenStateRef, modNameStr } nextId expr
     }
 
 findTailTarget :: ExprContext -> TcoExpr -> Maybe LoopTarget
-findTailTarget { bound, loopCtx } fn = case unwrapTcoExpr fn of
+findTailTarget { bound, loopCtx, modNameStr } fn = case unwrapTcoExpr fn of
   Local mbIdent lvl ->
     let binding = fromMaybe { name: localId mbIdent lvl, goType: TypeValue } (Map.lookup (localId mbIdent lvl) bound)
     in Array.find (\target -> target.ident == binding.name) loopCtx
-  Var (Qualified _ (Ident name)) -> Array.find (\target -> target.ident == sanitizeName name) loopCtx
+  Var (Qualified mbMod (Ident name)) | sameModule mbMod ->
+    Array.find (\target -> target.ident == sanitizeName name) loopCtx
   _ -> Nothing
+  where
+  sameModule = case _ of
+    Nothing -> true
+    Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m == modNameStr
 
 isConstructedComposite :: TcoExpr -> Boolean
 isConstructedComposite arg = case unwrapTcoExpr arg of
@@ -454,7 +459,7 @@ isConstructedComposite arg = case unwrapTcoExpr arg of
 usesLocal :: Maybe Ident -> Level -> TcoExpr -> Boolean
 usesLocal ident level (TcoExpr _ syntax) = case syntax of
   Local otherIdent otherLevel -> ident == otherIdent && level == otherLevel
-  _ -> any (usesLocal ident level) syntax
+  _ -> Syn.anySyntaxChild (usesLocal ident level) syntax
 
 -- True iff every reference to `(mbIdent, lvl)` in `expr` occurs directly as
 -- an executed effect action (never returned or passed as a thunk value).
@@ -571,7 +576,7 @@ usedOnlyInImmediateEffectPositionsDepth depth initialImm target arity = go initi
           false
         else
           go false fn && all (go false) args
-    syn -> all (go false) syn
+    syn -> Syn.allSyntaxChild (go false) syn
 
   isLocalRef ident lvl e = case unwrapTcoExpr e of
     Local i l -> i == ident && l == lvl

@@ -12,9 +12,8 @@ import (
 
 // Main calls this after compilation cleanup and the synchronous Go diagnostic.
 // The native entry point does not read Node.Process's stored exit code.
-func ExitFailure(_ any) any {
+func ExitFailure() {
 	os.Exit(1)
-	return nil
 }
 
 // CliArgs returns command-line arguments without the executable name,

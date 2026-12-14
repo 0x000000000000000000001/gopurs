@@ -119,7 +119,6 @@ withDagEmitter options emit produce
     doneRef <- Ref.new (Map.empty :: Map.Map ModuleName (AVar.AVar (Either Error Unit)))
     allDonesRef <- Ref.new ([] :: Array (AVar.AVar (Either Error Unit)))
     workerSem <- makeSem options.jobs
-    slotSem <- makeSem (max 64 (options.jobs * 16))
     cancelled <- Ref.new false
     failure <- Ref.new (Nothing :: Maybe Error)
     let
@@ -134,52 +133,40 @@ withDagEmitter options emit produce
         case stored of
           Just err -> throwError err
           Nothing -> do
-            slotSem.acquire
-            stoppedAfter <- liftEffect (Ref.read cancelled)
-            storedAfter <- liftEffect (Ref.read failure)
-            if stoppedAfter then do
-              slotSem.release
-              throwError (error "Go emission cancelled")
-            else case storedAfter of
-              Just err -> do
-                slotSem.release
-                throwError err
-              Nothing -> do
-                dones <- liftEffect (Ref.read doneRef)
-                let
-                  depDones = Array.mapMaybe
-                    (\dep -> if dep == entry.name then Nothing else Map.lookup dep dones)
-                    (Array.fromFoldable entry.imports)
-                invincible do
-                  done <- AVar.empty
-                  outcomeRef <- liftEffect (Ref.new (Nothing :: Maybe (Either Error Unit)))
-                  liftEffect do
-                    Ref.modify_ (Map.insert entry.name done) doneRef
-                    Ref.modify_ (flip Array.snoc done) allDonesRef
-                  void $ forkAff $
-                    bracket (pure unit)
-                      (\_ -> do
-                        out <- liftEffect (Ref.read outcomeRef)
-                        let
-                          final = case out of
-                            Just r -> r
-                            Nothing -> Left (error "Go emission cancelled")
-                        void (AVar.tryPut final done)
-                        slotSem.release
-                      )
-                      \_ -> do
-                        result <- attempt do
-                          traverse_ waitDone depDones
-                          errBefore <- liftEffect (Ref.read failure)
-                          case errBefore of
-                            Just err -> throwError err
-                            Nothing -> bracket workerSem.acquire (const workerSem.release) \_ -> emit entry.value
-                        case result of
-                          Left err -> liftEffect (Ref.modify_ (\prev -> case prev of
-                            Nothing -> Just err
-                            Just existing -> Just existing) failure)
-                          Right _ -> pure unit
-                        liftEffect (Ref.write (Just result) outcomeRef)
+            dones <- liftEffect (Ref.read doneRef)
+            let
+              depDones = Array.mapMaybe
+                (\dep -> if dep == entry.name then Nothing else Map.lookup dep dones)
+                (Array.fromFoldable entry.imports)
+            invincible do
+              done <- AVar.empty
+              outcomeRef <- liftEffect (Ref.new (Nothing :: Maybe (Either Error Unit)))
+              liftEffect do
+                Ref.modify_ (Map.insert entry.name done) doneRef
+                Ref.modify_ (flip Array.snoc done) allDonesRef
+              void $ forkAff $
+                bracket (pure unit)
+                  (\_ -> do
+                    out <- liftEffect (Ref.read outcomeRef)
+                    let
+                      final = case out of
+                        Just r -> r
+                        Nothing -> Left (error "Go emission cancelled")
+                    void (AVar.tryPut final done)
+                  )
+                  \_ -> do
+                    result <- attempt do
+                      traverse_ waitDone depDones
+                      errBefore <- liftEffect (Ref.read failure)
+                      case errBefore of
+                        Just err -> throwError err
+                        Nothing -> bracket workerSem.acquire (const workerSem.release) \_ -> emit entry.value
+                    case result of
+                      Left err -> liftEffect (Ref.modify_ (\prev -> case prev of
+                        Nothing -> Just err
+                        Just existing -> Just existing) failure)
+                      Right _ -> pure unit
+                    liftEffect (Ref.write (Just result) outcomeRef)
 
       joinAll :: Aff Unit
       joinAll = do

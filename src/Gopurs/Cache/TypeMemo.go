@@ -12,13 +12,23 @@ func Create[T comparable]() *memo {
 	return &memo{indices: make(map[T]int64)}
 }
 
-func Lookup[T comparable](handle *memo, value T, _ any) int64 {
+func Lookup[T comparable](handle *memo, value T) int64 {
 	if index, found := handle.indices.(map[T]int64)[value]; found {
 		return index
 	}
 	return -1
 }
 
-func Insert[T comparable](handle *memo, value T, index int64, _ any) {
+func Insert[T comparable](handle *memo, value T, index int64) {
 	handle.indices.(map[T]int64)[value] = index
+}
+
+func MarkBit[T comparable](handle *memo, value T, bit int64) bool {
+	m := handle.indices.(map[T]int64)
+	prev := m[value]
+	if prev&bit != 0 {
+		return true
+	}
+	m[value] = prev | bit
+	return false
 }

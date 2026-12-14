@@ -8,6 +8,8 @@ import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.Set as Set
 import Data.Tuple (Tuple(..))
+import Effect.Unsafe (unsafePerformEffect)
+import Gopurs.Cache.TypeMemo as TypeMemo
 import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Guard(..), Module(..), Prop(..), exprAnn)
 
 type Pairs = Set.Set (Array ExprType)
@@ -34,81 +36,98 @@ foldFunctionTypes
   -> a
   -> Array (Module Ann)
   -> a
-foldFunctionTypes visitors initial = foldl collectModule initial
+foldFunctionTypes visitors initial modules = unsafePerformEffect do
+  memo <- TypeMemo.create
+  pure (foldl (collectModule memo) initial modules)
   where
-  collectModule result (Module mod) =
+  collectModule memo result (Module mod) =
     foldl (\acc ty -> case ty of
-      Just value -> collectType false value acc
+      Just value -> collectType memo false value acc
       Nothing -> acc)
-      (foldl collectBind result mod.decls)
+      (foldl (collectBind memo) result mod.decls)
       (Map.values mod.foreign)
 
-  collectBind result = case _ of
-    NonRec binding -> collectBinding result binding
-    Rec bindings -> foldl collectRecursiveBinding result bindings
+  collectBind memo result = case _ of
+    NonRec binding -> collectBinding memo result binding
+    Rec bindings -> foldl (collectRecursiveBinding memo) result bindings
 
-  collectRecursiveBinding result binding@(Binding (Ann ann) _ _) =
+  collectRecursiveBinding memo result binding@(Binding (Ann ann) _ _) =
     let
       withSignature = case ann.type of
-        Just ty -> visitors.recursive ty result
+        Just ty ->
+          if TypeMemo.markBit memo ty 4 then result
+          else visitors.recursive ty result
         Nothing -> result
-    in collectBinding withSignature binding
+    in collectBinding memo withSignature binding
 
-  collectBinding result (Binding ann _ body) =
+  collectBinding memo result (Binding ann _ body) =
     let value = not (leadingLambda body)
-    in collectExpr value body (collectAnn value ann result)
+    in collectExpr memo value body (collectAnn memo value ann result)
 
   leadingLambda (ExprAbs _ _ _) = true
   leadingLambda (ExprTypeApp _ body _) = leadingLambda body
   leadingLambda _ = false
 
-  collectAnn value (Ann ann) result = case ann.type of
-    Just ty -> collectType value ty result
+  collectAnn memo value (Ann ann) result = case ann.type of
+    Just ty -> collectType memo value ty result
     Nothing -> result
 
-  collectExpr value expression result =
-    let withType = collectAnn value (exprAnn expression) result
+  collectExpr memo value expression result =
+    let withType = collectAnn memo value (exprAnn expression) result
     in case expression of
-      ExprLit _ literal -> foldl (flip (collectExpr true)) withType literal
-      ExprApp _ fn argument -> collectExpr true argument (collectExpr false fn withType)
-      ExprAbs _ _ body -> collectExpr (not (leadingLambda body)) body withType
-      ExprLet _ bindings body -> collectExpr value body (foldl collectBind withType bindings)
-      ExprTypeApp _ body _ -> collectExpr value body withType
-      ExprCase _ scrutinees alternatives -> foldl (collectAlternative value)
-        (foldl (flip (collectExpr true)) withType scrutinees) alternatives
-      ExprAccessor _ record _ -> collectExpr true record withType
-      ExprUpdate _ record props -> foldl (\acc (Prop _ field) -> collectExpr true field acc)
-        (collectExpr true record withType) props
+      ExprLit _ literal -> foldl (flip (collectExpr memo true)) withType literal
+      ExprApp _ fn argument -> collectExpr memo true argument (collectExpr memo false fn withType)
+      ExprAbs _ _ body -> collectExpr memo (not (leadingLambda body)) body withType
+      ExprLet _ bindings body -> collectExpr memo value body (foldl (collectBind memo) withType bindings)
+      ExprTypeApp _ body _ -> collectExpr memo value body withType
+      ExprCase _ scrutinees alternatives -> foldl (collectAlternative memo value)
+        (foldl (flip (collectExpr memo true)) withType scrutinees) alternatives
+      ExprAccessor _ record _ -> collectExpr memo true record withType
+      ExprUpdate _ record props -> foldl (\acc (Prop _ field) -> collectExpr memo true field acc)
+        (collectExpr memo true record withType) props
       ExprVar _ _ -> withType
       ExprConstructor _ _ _ _ -> withType
 
-  collectAlternative value result (CaseAlternative _ alternative) = case alternative of
-    Unconditional body -> collectExpr value body result
-    Guarded guards -> foldl (\acc (Guard condition body) -> collectExpr value body (collectExpr true condition acc)) result guards
+  collectAlternative memo value result (CaseAlternative _ alternative) = case alternative of
+    Unconditional body -> collectExpr memo value body result
+    Guarded guards -> foldl (\acc (Guard condition body) -> collectExpr memo value body (collectExpr memo true condition acc)) result guards
 
   -- Ordinary curried arrows describe one direct function. A function in an
   -- argument/container slot is a value; returned functions are also observed
   -- at their expression uses.
-  collectType value ty result = case ty of
-    ForAll _ body -> collectType value body result
-    ConstrainedType _ body -> collectType value body result
-    Func _ _ | value -> visitors.value ty result
-    Func args output -> collectDirectResult output (foldl (flip (collectType true)) result args)
-    Array element -> collectType true element result
-    Record row -> collectType true row result
-    Row fields _ -> foldl (\acc (Tuple _ field) -> collectType true field acc) result fields
-    ADT _ _ args -> foldl (flip (collectType true)) result args
-    TypeApp fn extra | isAdtHead fn -> foldl (flip (collectType true)) (collectType true fn result) extra
-    _ -> result
+  collectType memo value ty result = case ty of
+    Int -> result
+    Number -> result
+    String -> result
+    Char -> result
+    Boolean -> result
+    Unit -> result
+    Any -> result
+    TypeVar _ -> result
+    TypeLevelString _ -> result
+    _ ->
+      let bit = if value then 2 else 1
+      in if TypeMemo.markBit memo ty bit then result
+         else case ty of
+           ForAll _ body -> collectType memo value body result
+           ConstrainedType _ body -> collectType memo value body result
+           Func _ _ | value -> visitors.value ty result
+           Func args output -> collectDirectResult memo output (foldl (flip (collectType memo true)) result args)
+           Array element -> collectType memo true element result
+           Record row -> collectType memo true row result
+           Row fields _ -> foldl (\acc (Tuple _ field) -> collectType memo true field acc) result fields
+           ADT _ _ args -> foldl (flip (collectType memo true)) result args
+           TypeApp fn extra | isAdtHead fn -> foldl (flip (collectType memo true)) (collectType memo true fn result) extra
+           _ -> result
 
   isAdtHead (ADT _ _ _) = true
   isAdtHead (TypeApp fn _) = isAdtHead fn
   isAdtHead _ = false
 
-  collectDirectResult (Func args output) result = collectDirectResult output (foldl (flip (collectType true)) result args)
-  collectDirectResult (ForAll _ body) result = collectDirectResult body result
-  collectDirectResult (ConstrainedType _ body) result = collectDirectResult body result
-  collectDirectResult output result = collectType true output result
+  collectDirectResult memo (Func args output) result = collectDirectResult memo output (foldl (flip (collectType memo true)) result args)
+  collectDirectResult memo (ForAll _ body) result = collectDirectResult memo body result
+  collectDirectResult memo (ConstrainedType _ body) result = collectDirectResult memo body result
+  collectDirectResult memo output result = collectType memo true output result
 
 -- Once a function value is observed, retain concrete product arguments nested
 -- in its inputs/results. Unknown, open or polymorphic products are excluded.

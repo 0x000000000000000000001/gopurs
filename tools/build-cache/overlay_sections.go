@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -16,14 +17,91 @@ import (
 	"gopurs/c1c"
 )
 
+// isSimpleTypedUnexportedVar reports whether decl is a single-name unexported
+// explicitly-typed var with a simple (no FuncLit, no fixed-length ArrayType)
+// initializer whose scalar literals can be updated in place without affecting
+// package graph, types, exports, or initialization order.
+func isSimpleTypedUnexportedVar(d *ast.GenDecl) bool {
+	if d.Tok != token.VAR || d.Lparen != token.NoPos || len(d.Specs) != 1 {
+		return false
+	}
+	vs, ok := d.Specs[0].(*ast.ValueSpec)
+	if !ok || len(vs.Names) != 1 || ast.IsExported(vs.Names[0].Name) || vs.Type == nil || len(vs.Values) != 1 {
+		return false
+	}
+	simple := true
+	ast.Inspect(vs.Values[0], func(n ast.Node) bool {
+		if !simple || n == nil {
+			return false
+		}
+		switch node := n.(type) {
+		case *ast.FuncLit:
+			simple = false
+			return false
+		case *ast.ArrayType:
+			if node.Len != nil {
+				simple = false
+				return false
+			}
+		}
+		return true
+	})
+	return simple
+}
+
+func normalizeTypedVarDeclSource(declSrc string) string {
+	fset := token.NewFileSet()
+	tf := fset.AddFile("var.go", 1, len(declSrc))
+	var s scanner.Scanner
+	s.Init(tf, []byte(declSrc), nil, scanner.ScanComments)
+	var out strings.Builder
+	out.Grow(len(declSrc))
+	braceDepth, parenDepth, bracketDepth := 0, 0, 0
+	inInit := false
+	for {
+		_, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		atTop := braceDepth == 0 && parenDepth == 0 && bracketDepth == 0
+		if !inInit && atTop && tok == token.ASSIGN {
+			inInit = true
+		}
+		switch tok {
+		case token.LBRACE:
+			braceDepth++
+		case token.RBRACE:
+			braceDepth--
+		case token.LPAREN:
+			parenDepth++
+		case token.RPAREN:
+			parenDepth--
+		case token.LBRACK:
+			bracketDepth++
+		case token.RBRACK:
+			bracketDepth--
+		}
+		out.WriteString(tok.String())
+		out.WriteByte(':')
+		if inInit && (tok == token.STRING || tok == token.FLOAT || tok == token.IMAG || tok == token.CHAR || (tok == token.INT && bracketDepth == 0)) {
+			// Normalize scalar literal values inside typed unexported var initializers.
+		} else if lit != "" {
+			out.WriteString(lit)
+		}
+		out.WriteByte('\n')
+	}
+	return out.String()
+}
+
 // nonFuncDeclsUnchanged verifies that any type, method, init, or initialized
 // package variable in an in-place updated section has byte-identical source
-// between the published and rewritten versions. When true, only ordinary
-// function bodies changed, preserving package graph, types, and init order.
+// between the published and rewritten versions (allowing pure scalar literal
+// updates inside single-name unexported explicitly-typed package caches).
+// When true, package graph, types, exports, and init order are preserved.
 func nonFuncDeclsUnchanged(oldSection, newSection string) bool {
 	extract := func(src string) ([]string, bool) {
 		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, "section.go", src, 0)
+		file, err := parser.ParseFile(fset, "section.go", src, parser.SkipObjectResolution)
 		if err != nil {
 			return nil, false
 		}
@@ -31,6 +109,7 @@ func nonFuncDeclsUnchanged(oldSection, newSection string) bool {
 		var items []string
 		for _, decl := range file.Decls {
 			keep := false
+			normalizeVar := false
 			switch d := decl.(type) {
 			case *ast.FuncDecl:
 				if d.Recv != nil || d.Name.Name == "init" {
@@ -43,6 +122,7 @@ func nonFuncDeclsUnchanged(oldSection, newSection string) bool {
 					for _, sp := range d.Specs {
 						if vs, ok := sp.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
 							keep = true
+							normalizeVar = isSimpleTypedUnexportedVar(d)
 							break
 						}
 					}
@@ -53,7 +133,11 @@ func nonFuncDeclsUnchanged(oldSection, newSection string) bool {
 				if start < 0 || end > len(src) || end < start {
 					return nil, false
 				}
-				items = append(items, strings.TrimSpace(src[start:end]))
+				chunk := strings.TrimSpace(src[start:end])
+				if normalizeVar {
+					chunk = normalizeTypedVarDeclSource(chunk)
+				}
+				items = append(items, chunk)
 			}
 		}
 		return items, true

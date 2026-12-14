@@ -32,6 +32,7 @@ import Data.Newtype (unwrap)
 import Data.Set (Set)
 import Data.Set as Set
 import Data.String as String
+import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
 import Effect.Ref as Ref
 import Effect.Unsafe (unsafePerformEffect)
@@ -39,7 +40,7 @@ import Gopurs.Cache.Wire as Wire
 import Gopurs.Metadata.GlobalTypes (buildGlobalTypes)
 import Gopurs.Codegen.Monomorphization.ForeignForwarders as ForeignForwarders
 import Gopurs.Metadata.NativeRecordArgs (candidateToShare)
-import PureScript.Backend.Optimizer.CoreFn (Ann, Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Ident(..), Module(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Ident(..), Literal(..), Meta(..), Module(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
 import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations)
 import PureScript.Backend.Optimizer.Monomorphize as PBOMono
@@ -65,6 +66,9 @@ type SpecializationBarriers =
   { foreignGlobals :: Set String
   , foreignForwarders :: Set String
   , classMethodAccessors :: Set String
+  , trivialConstructors :: Set String
+  , dictFactories :: Set String
+  , genericConstrained :: Set String
   , sharedRecordWorkers :: Set String
   , decoderReaders :: Set String
   }
@@ -288,6 +292,9 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
       { foreignGlobals: Set.union intrinsicGlobals (collectForeignGlobals modules)
       , foreignForwarders: collectForeignForwarders modules
       , classMethodAccessors: collectClassMethodAccessors modules
+      , trivialConstructors: collectTrivialConstructors modules
+      , dictFactories: collectDictFactories modules
+      , genericConstrained: collectGenericConstrained modules
       , sharedRecordWorkers: Map.keys (Map.filter candidateToShare globalAstMap)
       -- These canonical Argonaut wrappers expose the actual decoder dictionary
       -- to PBO, BorrowedObjects and DecoderSchemas. Cloning them embeds closed
@@ -367,18 +374,24 @@ rawSpecHashesForInstantiations ast insts =
 -- Per-module specialization barrier summary for exported bindings: if an
 -- exported binding enters or leaves foreignForwarders/sharedRecordWorkers,
 -- callers in other modules could change eligibility.
-moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, classAccessors :: Array String, sharedWorkers :: Array String }
+moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, classAccessors :: Array String, trivialConstructors :: Array String, dictFactories :: Array String, genericConstrained :: Array String, sharedWorkers :: Array String }
 moduleExportedBarriers mod@(Module m) =
   let
     exported = Set.fromFoldable (map (\ident -> unwrap m.name <> "." <> unwrap ident) m.exports)
     single = List.singleton mod
     forwarders = Set.intersection exported (collectForeignForwarders single)
     classAccessors = Set.intersection exported (collectClassMethodAccessors single)
+    trivialConstructors = Set.intersection exported (collectTrivialConstructors single)
+    dictFactories = Set.intersection exported (collectDictFactories single)
+    genericConstrained = Set.intersection exported (collectGenericConstrained single)
     ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap single)
     sharedWorkers = Set.intersection exported (Map.keys (Map.filter candidateToShare ast))
   in
     { forwarders: Set.toUnfoldable forwarders
     , classAccessors: Set.toUnfoldable classAccessors
+    , trivialConstructors: Set.toUnfoldable trivialConstructors
+    , dictFactories: Set.toUnfoldable dictFactories
+    , genericConstrained: Set.toUnfoldable genericConstrained
     , sharedWorkers: Set.toUnfoldable sharedWorkers
     }
 
@@ -394,12 +407,18 @@ isEligibleInModule mod name =
     foreignGlobals = Set.insert "Data.Ring.negate" (collectForeignGlobals single)
     foreignForwarders = collectForeignForwarders single
     classMethodAccessors = collectClassMethodAccessors single
+    trivialConstructors = collectTrivialConstructors single
+    dictFactories = collectDictFactories single
+    genericConstrained = collectGenericConstrained single
     sharedRecordWorkers = Map.keys (Map.filter candidateToShare ast)
   in
     not (Set.member name sharedRecordWorkers)
       && not (Set.member name decoderReaderBarriers)
       && not (Set.member name foreignForwarders)
       && not (Set.member name classMethodAccessors)
+      && not (Set.member name trivialConstructors)
+      && not (Set.member name dictFactories)
+      && not (Set.member name genericConstrained)
       && not (Set.member name foreignGlobals)
       && case Map.lookup name modTypes of
         Just ty -> hasSpecializableVariables ty
@@ -443,10 +462,105 @@ eligible globalTypes barriers name =
     && not (Set.member name barriers.decoderReaders)
     && not (Set.member name barriers.foreignForwarders)
     && not (Set.member name barriers.classMethodAccessors)
+    && not (Set.member name barriers.trivialConstructors)
+    && not (Set.member name barriers.dictFactories)
+    && not (Set.member name barriers.genericConstrained)
     && not (Set.member name barriers.foreignGlobals)
     && case Map.lookup name globalTypes of
       Just ty -> hasSpecializableVariables ty
       Nothing -> false
+
+collectTrivialConstructors :: List (Module Ann) -> Set String
+collectTrivialConstructors = foldl addModule Set.empty
+  where
+  addModule acc (Module mod) =
+    let modName = unwrap mod.name
+    in Array.foldl (addBind' modName) acc mod.decls
+  addBind' modName acc = case _ of
+    NonRec b -> addBinding' modName acc b
+    Rec bs -> Array.foldl (addBinding' modName) acc bs
+  addBinding' modName acc b@(Binding _ (Ident name) _) =
+    if PBOMono.isPureConstructorOrNewtype b then Set.insert (modName <> "." <> name) acc else acc
+
+-- Parameterized typeclass dictionary factories (`instance (C1, ...) => D (T ...)`)
+-- construct a dictionary record from constraint arguments. Cloning them into
+-- their upstream owner module pulls downstream dictionaries backward across the
+-- module DAG and multiplies inductive instances (`Sum`, `Constructor`, `Cons`)
+-- by O(constructors * types). Callers already materialize concrete dictionaries
+-- locally and PBO/ClosedDictionaries specialize dictionary projections directly.
+collectDictFactories :: List (Module Ann) -> Set String
+collectDictFactories = foldl addModule Set.empty
+  where
+  addModule acc (Module mod) =
+    let modName = unwrap mod.name
+    in Array.foldl (addBind' modName) acc mod.decls
+  addBind' modName acc = case _ of
+    NonRec b -> addBinding' modName acc b
+    Rec bs -> Array.foldl (addBinding' modName) acc bs
+  addBinding' modName acc b@(Binding _ (Ident name) _) =
+    if isDictFactory b then Set.insert (modName <> "." <> name) acc else acc
+
+isDictFactory :: Binding Ann -> Boolean
+isDictFactory (Binding (Ann bAnn) _ expr) = case bAnn.type of
+  Nothing -> false
+  Just ty -> case peelConstrainedAdt ty of
+    Just nConstraints | nConstraints > 0 -> returnsDictLiteral nConstraints expr
+    _ -> false
+  where
+  peelConstrainedAdt = case _ of
+    ForAll _ inner -> peelConstrainedAdt inner
+    ConstrainedType cs ret -> case ret of
+      ADT _ _ _ -> Just (Array.length cs)
+      TypeApp (ADT _ _ _) _ -> Just (Array.length cs)
+      _ -> Nothing
+    _ -> Nothing
+
+  returnsDictLiteral 0 e = isDictCtorExpr e
+  returnsDictLiteral n e = case e of
+    ExprTypeApp _ inner _ -> returnsDictLiteral n inner
+    ExprAbs _ _ body -> returnsDictLiteral (n - 1) body
+    ExprLet _ _ body -> returnsDictLiteral n body
+    _ -> false
+
+  isDictCtorExpr = case _ of
+    ExprTypeApp _ inner _ -> isDictCtorExpr inner
+    ExprLet _ _ body -> isDictCtorExpr body
+    ExprLit _ (LitRecord _) -> true
+    ExprApp _ head (ExprLit _ (LitRecord _)) -> isDictConstructorHead head
+    _ -> false
+
+  isDictConstructorHead = case _ of
+    ExprTypeApp _ inner _ -> isDictConstructorHead inner
+    ExprConstructor _ _ _ _ -> true
+    ExprVar (Ann hAnn) (Qualified _ (Ident n)) ->
+      hAnn.meta == Just IsTypeClassConstructor || String.contains (Pattern "$Dict") n
+    _ -> false
+
+-- Functions constrained by `Data.Generic.Rep.Generic` receive inductive sum/product
+-- representations (`Sum (Constructor ...) ...`). Keeping them at call sites
+-- preserves visibility for GenericFusion and avoids pulling caller-specific
+-- Generic trees backward into upstream library modules.
+collectGenericConstrained :: List (Module Ann) -> Set String
+collectGenericConstrained = foldl addModule Set.empty
+  where
+  addModule acc (Module mod) =
+    let modName = unwrap mod.name
+    in Array.foldl (addBind' modName) acc mod.decls
+  addBind' modName acc = case _ of
+    NonRec b -> addBinding' modName acc b
+    Rec bs -> Array.foldl (addBinding' modName) acc bs
+  addBinding' modName acc b@(Binding _ (Ident name) _) =
+    if hasGenericConstraint b then Set.insert (modName <> "." <> name) acc else acc
+
+hasGenericConstraint :: Binding Ann -> Boolean
+hasGenericConstraint (Binding (Ann bAnn) _ _) = case bAnn.type of
+  Just ty -> go ty
+  Nothing -> false
+  where
+  go = case _ of
+    ForAll _ inner -> go inner
+    ConstrainedType cs _ -> Array.any (\(Tuple path _) -> path == [ "Data", "Generic", "Rep", "Generic" ]) cs
+    _ -> false
 
 -- Pure single-dictionary class-method accessors (`\dict -> dict.m` or
 -- `\dict -> case dict of Dict r -> r.m`) are always inlined by PBO directly to
@@ -488,18 +602,18 @@ hasSpecializableVariables = go Set.empty
   where
   go bound = case _ of
     TypeVar v -> not (Set.member v bound) && String.take 1 v == String.toLower (String.take 1 v) && v /= "gopurs_runtime.Value"
-    Func args ret -> Array.any (go bound) args || go bound ret
+    Func args ret -> anyTy bound args || go bound ret
     Array t -> go bound t
     Record row -> go bound row
     Row props tail ->
       let tailHas = case tail of
             Nothing -> false
             Just t -> go bound t
-      in Array.any (\(Tuple _ v) -> go bound v) props || tailHas
-    TypeApp c args -> go bound c || Array.any (go bound) args
+      in anyProp bound props || tailHas
+    TypeApp c args -> go bound c || anyTy bound args
     ForAll _ body -> go bound body
     TypeLam vars body -> go (foldl (flip Set.insert) bound vars) body
-    ConstrainedType constraints body -> Array.any (\(Tuple _ a) -> Array.any (go bound) a) constraints || go bound body
+    ConstrainedType constraints body -> anyCon bound constraints || go bound body
     Int -> false
     String -> false
     Char -> false
@@ -507,5 +621,32 @@ hasSpecializableVariables = go Set.empty
     Boolean -> false
     Unit -> false
     TypeLevelString _ -> false
-    ADT _ _ args -> Array.any (go bound) args
+    ADT _ _ args -> anyTy bound args
     Any -> false
+
+  anyTy bound xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just x -> if go bound x then true else loop (i + 1)
+
+  anyProp bound xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just (Tuple _ v) -> if go bound v then true else loop (i + 1)
+
+  anyCon bound xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just (Tuple _ a) -> if anyTy bound a then true else loop (i + 1)

@@ -214,10 +214,9 @@ saturatedDictionaryClass = case _ of
 -- must be strictly imported or in `allowedLocals`.
 liftable :: CodegenMetadata -> ModuleName -> Map.Map String ExprType -> Boolean -> NeutralExpr -> Maybe ExprType
 liftable metadata current allowedLocalTypes strictRefs expr = do
-  let allowedLocals = Map.keys allowedLocalTypes
   guard (isApplication expr)
   guard (closedConstruction expr)
-  guard (not strictRefs || safeModuleRefs current allowedLocals expr)
+  guard (not strictRefs || safeModuleRefs current allowedLocalTypes expr)
   case annotatedType expr of
     Just annotated -> do
       className <- dictionaryClass annotated
@@ -245,16 +244,15 @@ liftableMethodPrefix
   -> Maybe { prefixCount :: Int }
 liftableMethodPrefix metadata current allowedLocalTypes strictRefs fn args = do
   guard (Array.length args >= 2)
-  let allowedLocals = Map.keys allowedLocalTypes
   case strip fn of
     Accessor target (GetProp prop) -> do
       guard (not (isScalarEqArray target) && not (isShowRecord target))
       guard (not (isSpecializedArrayMethod target prop))
-      guard (closedConstruction fn && (not strictRefs || safeModuleRefs current allowedLocals fn))
+      guard (closedConstruction fn && (not strictRefs || safeModuleRefs current allowedLocalTypes fn))
       let
         isClosedDictArg arg =
           closedConstruction arg
-            && (not strictRefs || safeModuleRefs current allowedLocals arg)
+            && (not strictRefs || safeModuleRefs current allowedLocalTypes arg)
             && isDictValue arg
         prefixCount = Array.length (Array.takeWhile isClosedDictArg args)
       guard (prefixCount > 0 && prefixCount < Array.length args)

@@ -60,6 +60,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ConstructorType(..), ExprType(..), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 application :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> ExprResult
 application translate context nextId expression =
@@ -71,7 +72,7 @@ application translate context nextId expression =
       translate context nextId fn
     else
       -- Curried calls give a tail jump priority over intrinsic recognition.
-      case tailTarget context fn of
+      case tailTarget context fn (Array.length args) of
         Just target -> tailCall translate context nextId expression args target
         Nothing -> case eraseCoerce fn args of
           Just result -> result
@@ -90,8 +91,20 @@ application translate context nextId expression =
   emitDirectSTRun fn args = case qualifiedTarget fn, args of
     Just { mbMod: Just modName, name: "run" }, [ action ] | unwrap modName == "Control.Monad.ST.Internal" ->
       let
-        stripOneDefer expr = case unwrapTcoExpr expr of
+        stripOneDefer expr@(TcoExpr a syn) = case syn of
+          Typed ty inner ->
+            let Tuple stripped inner' = stripOneDefer inner
+            in Tuple stripped (TcoExpr a (Typed ty inner'))
+          Syn.TypeApp inner ty ->
+            let Tuple stripped inner' = stripOneDefer inner
+            in Tuple stripped (TcoExpr a (Syn.TypeApp inner' ty))
           EffectDefer inner -> Tuple true inner
+          Let ident lvl val body ->
+            let Tuple stripped body' = stripOneDefer body
+            in Tuple stripped (TcoExpr a (Let ident lvl val body'))
+          LetRec lvl bindings body ->
+            let Tuple stripped body' = stripOneDefer body
+            in Tuple stripped (TcoExpr a (LetRec lvl bindings body'))
           _ -> Tuple false expr
         Tuple stripped realAction = stripOneDefer action
         runCtx = (childContext context Nothing)
@@ -760,7 +773,7 @@ uncurriedArrayApplication translate context nextId expression fn args =
               Local _ _ -> curriedTarget context.bound fn
               _ -> Nothing
           in
-            case tailTarget context flatFn of
+            case tailTarget context flatFn (Array.length flatArgs) of
               Just target -> tailCall translate context nextId expression flatArgs target
               Nothing -> case inlineLoopFunction context localTarget (Array.length args) of
                 Just il ->
@@ -830,15 +843,21 @@ uncurriedCall translate context@{ codegenStateRef, modNameStr } maxArity nextId 
   in
     { stmts: translated.stmts, expr, exprType: TypeValue, nextId: translated.nextId }
 
-tailTarget :: ExprContext -> TcoExpr -> Maybe LoopTarget
-tailTarget { bound, loopCtx, options: { isTail } } fn =
+tailTarget :: ExprContext -> TcoExpr -> Int -> Maybe LoopTarget
+tailTarget { bound, loopCtx, modNameStr, options: { isTail } } fn argCount =
   if isTail then case unwrapTcoExpr fn of
     Local mbIdent lvl ->
       let binding = fromMaybe { name: localId mbIdent lvl, goType: TypeValue } (Map.lookup (localId mbIdent lvl) bound)
-      in Array.find (\target -> target.ident == binding.name) loopCtx
-    Var (Qualified _ (Ident name)) -> Array.find (\target -> target.ident == sanitizeName name) loopCtx
+      in Array.find (\target -> target.ident == binding.name && Array.length target.loopParams == argCount) loopCtx
+    Var (Qualified mbMod (Ident name))
+      | sameModule mbMod ->
+        Array.find (\target -> target.ident == sanitizeName name && Array.length target.loopParams == argCount) loopCtx
     _ -> Nothing
   else Nothing
+  where
+  sameModule = case _ of
+    Nothing -> true
+    Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m == modNameStr
 
 tailCall :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> LoopTarget -> ExprResult
 tailCall translate context@{ metadata, codegenStateRef, modNameStr, mbExpectedExprType } nextId expression args target =

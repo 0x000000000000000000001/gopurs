@@ -108,7 +108,7 @@ safeCondition shape loop = go
         Syn.Local name level ->
           let id = localId name level
           in id /= loop.self && id /= loop.acc && id /= loop.input
-        _ -> all go syn
+        _ -> Syn.allSyntaxChild go syn
 
 builderInline :: TranslateExpr -> ExprContext -> InlineFilter -> ExprResult
 builderInline translate context { source, inputVar, pointer, condition } =

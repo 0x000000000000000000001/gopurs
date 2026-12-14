@@ -48,7 +48,7 @@ func OptimizeGeneratedSource(prefix, source string) (string, error) {
 			set, file = nil, nil
 		}
 	}
-	if strings.Contains(output, "Func") && strings.Contains(output, "Apply") {
+	if hasRuntimeFuncCall(output) && strings.Contains(output, ".Apply") {
 		if err := parseOnce(); err != nil {
 			return "", err
 		}
@@ -62,7 +62,7 @@ func OptimizeGeneratedSource(prefix, source string) (string, error) {
 			set, file = nil, nil
 		}
 	}
-	if strings.Contains(output, "RecordDict") {
+	if hasShareableRecordDict(output) {
 		if err := parseOnce(); err != nil {
 			return "", err
 		}
@@ -74,6 +74,49 @@ func OptimizeGeneratedSource(prefix, source string) (string, error) {
 		}
 	}
 	return output, nil
+}
+
+func hasRuntimeFuncCall(source string) bool {
+	if strings.Contains(source, ".Func(") {
+		return true
+	}
+	for i := 0; i < len(source); {
+		idx := strings.Index(source[i:], ".Func")
+		if idx < 0 {
+			return false
+		}
+		pos := i + idx + len(".Func")
+		if pos < len(source) {
+			c := source[pos]
+			if c >= '2' && c <= '9' {
+				if pos+1 < len(source) && source[pos+1] == '(' {
+					return true
+				}
+			} else if c == '1' && pos+2 < len(source) && (source[pos+1] == '0' || source[pos+1] == '1') && source[pos+2] == '(' {
+				return true
+			}
+		}
+		i = pos
+	}
+	return false
+}
+
+func hasShareableRecordDict(source string) bool {
+	if strings.Contains(source, "RecordDictInterned(") {
+		return true
+	}
+	for i := 0; i < len(source); {
+		idx := strings.Index(source[i:], "RecordDict")
+		if idx < 0 {
+			return false
+		}
+		pos := i + idx + len("RecordDict")
+		if pos+1 < len(source) && source[pos] >= '1' && source[pos] <= '5' && source[pos+1] == '(' {
+			return true
+		}
+		i = pos
+	}
+	return false
 }
 
 type localFunctionCandidate struct {
@@ -150,27 +193,93 @@ func optimizeNativeLocalFunctionsParsed(source string, set *token.FileSet, file 
 		return call, arity, err == nil && arity >= 2 && arity <= 11 && name == stem+strconv.Itoa(arity)
 	}
 
+	// Fast pre-scan: skip building file-wide parent, use, assignment and label
+	// maps when no local binding assigns a runtime Func*(func(...)) literal.
+	hasCandidateAssign := false
+	for _, declaration := range file.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
+		}
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			if hasCandidateAssign {
+				return false
+			}
+			assign, ok := node.(*ast.AssignStmt)
+			if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+				return true
+			}
+			ident, ok := assign.Lhs[0].(*ast.Ident)
+			if !ok || ident.Obj == nil || ident.Name == "_" || ident.Obj.Pos() < function.Body.Pos() || ident.Obj.Pos() >= function.Body.End() {
+				return true
+			}
+			call, _, ok := runtimeCall(assign.Rhs[0], "Func")
+			if !ok || len(call.Args) != 1 {
+				return true
+			}
+			if _, ok := call.Args[0].(*ast.FuncLit); ok {
+				hasCandidateAssign = true
+				return false
+			}
+			return true
+		})
+		if hasCandidateAssign {
+			break
+		}
+	}
+	if !hasCandidateAssign {
+		return source, nil
+	}
+
 	parents := map[ast.Node]ast.Node{}
 	uses := map[*ast.Object][]*ast.Ident{}
 	assignments := map[*ast.Object]int{}
+	labels := map[ast.Node]map[string]*ast.LabeledStmt{}
+	jumps := map[ast.Node][]*ast.BranchStmt{}
 	var stack []ast.Node
+	var funcStack []ast.Node
 	ast.Inspect(file, func(node ast.Node) bool {
 		if node == nil {
+			popped := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
+			if len(funcStack) > 0 && funcStack[len(funcStack)-1] == popped {
+				funcStack = funcStack[:len(funcStack)-1]
+			}
 			return true
 		}
 		if len(stack) > 0 {
 			parents[node] = stack[len(stack)-1]
 		}
 		stack = append(stack, node)
-		if ident, ok := node.(*ast.Ident); ok && ident.Obj != nil {
-			uses[ident.Obj] = append(uses[ident.Obj], ident)
-		}
-		if assign, ok := node.(*ast.AssignStmt); ok {
-			for _, left := range assign.Lhs {
+		switch value := node.(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			funcStack = append(funcStack, value)
+		case *ast.Ident:
+			if value.Obj != nil {
+				uses[value.Obj] = append(uses[value.Obj], value)
+			}
+		case *ast.AssignStmt:
+			for _, left := range value.Lhs {
 				if ident, ok := left.(*ast.Ident); ok && ident.Obj != nil {
 					assignments[ident.Obj]++
 				}
+			}
+		case *ast.LabeledStmt:
+			var function ast.Node
+			if len(funcStack) > 0 {
+				function = funcStack[len(funcStack)-1]
+			}
+			if labels[function] == nil {
+				labels[function] = map[string]*ast.LabeledStmt{}
+			}
+			labels[function][value.Label.Name] = value
+		case *ast.BranchStmt:
+			if value.Tok == token.GOTO {
+				var function ast.Node
+				if len(funcStack) > 0 {
+					function = funcStack[len(funcStack)-1]
+				}
+				jumps[function] = append(jumps[function], value)
 			}
 		}
 		return true
@@ -185,24 +294,6 @@ func optimizeNativeLocalFunctionsParsed(source string, set *token.FileSet, file 
 		}
 		return nil
 	}
-	labels := map[ast.Node]map[string]*ast.LabeledStmt{}
-	jumps := map[ast.Node][]*ast.BranchStmt{}
-	ast.Inspect(file, func(node ast.Node) bool {
-		switch value := node.(type) {
-		case *ast.LabeledStmt:
-			function := functionOf(value)
-			if labels[function] == nil {
-				labels[function] = map[string]*ast.LabeledStmt{}
-			}
-			labels[function][value.Label.Name] = value
-		case *ast.BranchStmt:
-			if value.Tok == token.GOTO {
-				function := functionOf(value)
-				jumps[function] = append(jumps[function], value)
-			}
-		}
-		return true
-	})
 
 	var candidates []localFunctionCandidate
 	for _, declaration := range file.Decls {

@@ -7,7 +7,7 @@ import Prelude
 import Control.Monad.State (State, evalState, get, put)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldl, foldr)
+import Data.Foldable (foldl, foldr)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set as Set
@@ -19,6 +19,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Any, Boolean, Char, ConstrainedType, ForAll, Func, Int, Number, Record, Row, String), Ident(..), Literal(..), ModuleName(..), Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 -- Fuse linear `Record.Builder` pipelines (`copyRecord` followed by any chain of
 -- `unsafeInsert`, `unsafeModify`, `unsafeDelete`, `unsafeRename`, and closed
@@ -46,7 +47,7 @@ containsRecordBuilderOp (NeutralExpr syn) = case syn of
     (m == "Record.Builder" && (n == "copyRecord" || n == "unsafeInsert" || n == "unsafeModify" || n == "unsafeDelete" || n == "unsafeRename"))
     || (m == "Record.Unsafe" && (n == "unsafeSet" || n == "unsafeDelete"))
     || (m == "Record.Unsafe.Union" && (n == "unsafeUnionFn" || n == "_unsafeUnionFn"))
-  _ -> any containsRecordBuilderOp syn
+  _ -> Syn.anySyntaxChild containsRecordBuilderOp syn
 
 type TypeEnv = Map.Map Level ExprType
 

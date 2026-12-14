@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Any), Ident(..), Literal(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator1(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 -- A syntactic lambda is an inert value. All of its terminal action paths must
 -- expose the canonical Step constructor before any translation is attempted.
@@ -204,7 +205,7 @@ analyzeAt depth stepEnv isAction expression = case unwrapTcoExpr expression of
     _ -> false
   absentLvl target (TcoExpr _ syn) = case syn of
     Local _ lvl -> lvl /= target
-    _ -> all (absentLvl target) syn
+    _ -> Syn.allSyntaxChild (absentLvl target) syn
   onlyTerminalStepUses act target e = case unwrapTcoExpr e of
     Branch branches fallback ->
       all (\(Pair c b) -> absentLvl target c && onlyTerminalStepUses act target b) branches
@@ -410,7 +411,7 @@ emitFastSTLoop translate context@{ codegenStateRef, modNameStr } nextId stateNam
     _ -> false
   absent target (TcoExpr _ syntax) = case syntax of
     Local _ lvl -> lvl /= target
-    _ -> all (absent target) syntax
+    _ -> Syn.allSyntaxChild (absent target) syntax
   isLit n expr = case unwrapTcoExpr expr of
     Lit (LitInt v) -> v == n
     _ -> false

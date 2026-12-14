@@ -633,4 +633,33 @@ func Get_Test_Main_main() string { return "hello" }
 	if nonFuncDeclsUnchanged(withInit, withInitEdit) {
 		t.Fatal("expected init body edit to be rejected")
 	}
+
+	// Single-name unexported explicitly-typed cache var scalar literal edits are
+	// allowed in place (and keep sourceSignature stable), while structural or
+	// type changes inside the same var remain rejected.
+	withCache := base + "var cache_Mod___const_adt_0 r.Value = r.Value{Type: 9, IntVal: 42, UnsafePtr: unsafe.Pointer((&Err{V0: \"old\"}))}\n"
+	withCacheLitEdit := strings.Replace(withCache, `"old"`, `"new"`, 1)
+	withCacheTypeEdit := strings.Replace(withCache, "r.Value =", "r.Other =", 1)
+	withCacheSymEdit := strings.Replace(withCache, "&Err{", "&OtherErr{", 1)
+	if !nonFuncDeclsUnchanged(withCache, withCacheLitEdit) {
+		t.Fatal("expected scalar literal edit inside typed unexported var to be accepted")
+	}
+	if nonFuncDeclsUnchanged(withCache, withCacheTypeEdit) {
+		t.Fatal("expected explicit type edit on unexported var to be rejected")
+	}
+	if nonFuncDeclsUnchanged(withCache, withCacheSymEdit) {
+		t.Fatal("expected symbol reference edit inside unexported var to be rejected")
+	}
+	sigCache, _, _, err := sourceSignatureAndImports("c.go", []byte(withCache))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sigCacheLit, _, _, err := sourceSignatureAndImports("c.go", []byte(withCacheLitEdit))
+	if err != nil || sigCache != sigCacheLit {
+		t.Fatalf("typed unexported var scalar literal edit changed signature: err=%v %s vs %s", err, sigCache, sigCacheLit)
+	}
+	sigCacheSym, _, _, err := sourceSignatureAndImports("c.go", []byte(withCacheSymEdit))
+	if err != nil || sigCache == sigCacheSym {
+		t.Fatalf("typed unexported var symbol edit must change signature: err=%v same=%v", err, sigCache == sigCacheSym)
+	}
 }

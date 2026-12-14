@@ -25,27 +25,67 @@ type literalSource struct {
 	literals map[string][]bodyLiteral
 }
 
+func isSimpleTypedVarInit(expr ast.Expr) bool {
+	ok := true
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if !ok || n == nil {
+			return false
+		}
+		switch node := n.(type) {
+		case *ast.FuncLit:
+			ok = false
+			return false
+		case *ast.ArrayType:
+			if node.Len != nil {
+				ok = false
+				return false
+			}
+		}
+		return true
+	})
+	return ok
+}
+
 func scanLiteralSource(source string) (*literalSource, error) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "literals.go", source, 0)
+	file, err := parser.ParseFile(fset, "literals.go", source, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
 	result := &literalSource{literals: map[string][]bodyLiteral{}}
 	for _, declaration := range file.Decls {
-		function, ok := declaration.(*ast.FuncDecl)
-		if !ok || function.Body == nil {
-			continue
+		switch d := declaration.(type) {
+		case *ast.FuncDecl:
+			if d.Body == nil {
+				continue
+			}
+			if d.Recv != nil || d.Name.Name == "init" {
+				return nil, fmt.Errorf("method or init body")
+			}
+			name := d.Name.Name
+			if _, exists := result.literals[name]; exists {
+				return nil, fmt.Errorf("duplicate function %s", name)
+			}
+			result.literals[name] = nil
+			result.bodies = append(result.bodies, bodyRange{name, fset.Position(d.Body.Pos()).Offset, fset.Position(d.Body.End()).Offset})
+		case *ast.GenDecl:
+			if d.Tok != token.VAR || d.Lparen != token.NoPos || len(d.Specs) != 1 {
+				continue
+			}
+			vs, ok := d.Specs[0].(*ast.ValueSpec)
+			if !ok || len(vs.Names) != 1 || ast.IsExported(vs.Names[0].Name) || vs.Type == nil || len(vs.Values) != 1 {
+				continue
+			}
+			if !isSimpleTypedVarInit(vs.Values[0]) {
+				continue
+			}
+			key := "var:" + vs.Names[0].Name
+			if _, exists := result.literals[key]; exists {
+				return nil, fmt.Errorf("duplicate var %s", vs.Names[0].Name)
+			}
+			result.literals[key] = nil
+			result.bodies = append(result.bodies, bodyRange{key, fset.Position(vs.Values[0].Pos()).Offset, fset.Position(vs.Values[0].End()).Offset})
 		}
-		if function.Recv != nil || function.Name.Name == "init" {
-			return nil, fmt.Errorf("method or init body")
-		}
-		name := function.Name.Name
-		if _, exists := result.literals[name]; exists {
-			return nil, fmt.Errorf("duplicate function %s", name)
-		}
-		result.literals[name] = nil
-		result.bodies = append(result.bodies, bodyRange{name, fset.Position(function.Body.Pos()).Offset, fset.Position(function.Body.End()).Offset})
 	}
 	var scan scanner.Scanner
 	scanFile := token.NewFileSet().AddFile("tokens.go", -1, len(source))

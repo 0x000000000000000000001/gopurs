@@ -4,7 +4,7 @@ import Prelude
 
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldl)
+import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Set as Set
@@ -138,12 +138,30 @@ containsImpreciseType ty = case ty of
   TypeApp _ _ -> true
   ForAll _ _ -> not (ChurchSum.isConcreteChurchSumExprType ty)
   ConstrainedType _ _ -> true
-  ADT _ _ args -> any containsImpreciseType args
+  ADT _ _ args -> anyImpreciseExprType args
   Array inner -> containsImpreciseType inner
-  Func args ret -> any containsImpreciseType args || containsImpreciseType ret
+  Func args ret -> anyImpreciseExprType args || containsImpreciseType ret
   Record row -> containsImpreciseType row
-  Row fields tail -> isJust tail || any (\(Tuple _ fieldTy) -> containsImpreciseType fieldTy) fields
+  Row fields tail -> isJust tail || anyImpreciseField fields
   _ -> false
+  where
+  anyImpreciseExprType xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just x -> if containsImpreciseType x then true else loop (i + 1)
+
+  anyImpreciseField xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just (Tuple _ fieldTy) -> if containsImpreciseType fieldTy then true else loop (i + 1)
 
 coerceResult :: ExprContext -> TcoExpr -> GoType -> ExprResult -> ExprResult
 coerceResult { metadata, codegenStateRef, modNameStr, mbExpectedGoType } expression expected result =

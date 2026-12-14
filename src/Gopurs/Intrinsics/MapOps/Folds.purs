@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..), ModuleName(..), ProperName(..), Qualified(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 emitArrayFoldBatch :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emitArrayFoldBatch = ArrayBatch.emitArrayFoldBatch
@@ -212,7 +213,7 @@ tcoMentionsLevel target (TcoExpr _ syn) = case syn of
   Let _ lvl val body -> tcoMentionsLevel target val || (lvl /= target && tcoMentionsLevel target body)
   EffectBind _ lvl val body -> tcoMentionsLevel target val || (lvl /= target && tcoMentionsLevel target body)
   LetRec lvl binds body -> lvl /= target && (Foldable.any (\(Tuple _ v) -> tcoMentionsLevel target v) binds || tcoMentionsLevel target body)
-  _ -> Foldable.any (tcoMentionsLevel target) syn
+  _ -> Syn.anySyntaxChild (tcoMentionsLevel target) syn
 
 emitFoldl2
   :: TranslateExpr

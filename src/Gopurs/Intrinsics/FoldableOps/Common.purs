@@ -20,7 +20,7 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldl)
+import Data.Foldable (foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
 import Data.String as String
@@ -37,6 +37,7 @@ import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident, Literal(..), Mo
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(GetProp), BackendOperator(..), BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 named :: String -> String -> TcoExpr -> Boolean
 named modName name expr = case qualifiedTarget expr of
@@ -188,7 +189,7 @@ isPureScalarGoType = case _ of
 usesLevel :: Level -> TcoExpr -> Boolean
 usesLevel target (TcoExpr _ syntax) = case syntax of
   Local _ lvl -> lvl == target
-  _ -> any (usesLevel target) syntax
+  _ -> Syn.anySyntaxChild (usesLevel target) syntax
 neutralExpr :: TcoExpr -> NeutralExpr
 neutralExpr (TcoExpr _ syntax) = NeutralExpr (map neutralExpr syntax)
 -- Shared pure loop-invariant Effect.Ref.modify_/modify/modifyImpl extractor

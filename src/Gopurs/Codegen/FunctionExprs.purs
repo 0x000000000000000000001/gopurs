@@ -75,8 +75,6 @@ abstraction translate context@{ codegenStateRef, modNameStr, mbExpectedExprType,
 boxedAbstraction :: TranslateExpr -> ExprContext -> Int -> { args :: NonEmptyArray (Tuple (Maybe Ident) Level), body :: TcoExpr } -> Int -> Maybe FunctionType -> Maybe ExprType -> Parameters -> Array String -> ExprResult
 boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nextId grouped consumed mbFuncTy mbBodyType paramsWithTypes params =
   let
-    resBody = translate (closureContext context paramsWithTypes mbBodyType) nextId grouped.body
-
     -- Anonymous curried closures group by five. Do not substitute the module
     -- wrapper's ten-argument policy or cross a computation between lambdas.
     buildFunc :: Array String -> GoExpr -> GoExpr
@@ -101,12 +99,19 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
           in
             buildFunc chunk (buildFunc rest innerExpr)
 
-    funcExpr = buildFunc params (GoBlock (flattenStmts resBody.stmts <> [ GoReturn (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) ]))
+    emitBoxedBody :: Unit -> { resBody :: ExprResult, funcExpr :: GoExpr }
+    emitBoxedBody _ =
+      let
+        resBody = translate (closureContext context paramsWithTypes mbBodyType) nextId grouped.body
+        funcExpr = buildFunc params (GoBlock (flattenStmts resBody.stmts <> [ GoReturn (boxGoExpr codegenStateRef modNameStr resBody.expr resBody.exprType) ]))
+      in
+        { resBody, funcExpr }
 
     -- A second entry point uses the exact TAST argument representation. Its
     -- result stays Value so consumers polymorphic in that result can use it.
-    -- Generate the body with native bindings: projections need no whole-record
-    -- box, and escaping uses receive ordinary immutable values as usual.
+    -- Small leaf bodies emit independent boxed and native bodies; larger or
+    -- nested abstractions translate once into a shared native function so
+    -- nested lambdas stay linear instead of blowing up as 2^depth.
     nativeTypes = case mbFuncTy of
       Just signature | consumed <= Array.length signature.fArgs ->
         map (goTypeOf metadata modNameStr)
@@ -114,35 +119,55 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
       _ -> []
   in
     if consumed <= 5 && hasNativeRecordArgument nativeTypes then
-      let
-        nativeParams = Array.zipWith Tuple params nativeTypes
-        nativeBody = translate (closureContext context nativeParams mbBodyType) resBody.nextId grouped.body
-        nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
-          (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
-        expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
-      in
-        { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
+      if isSmallLeafTcoExpr 20 grouped.body then
+        let
+          { resBody, funcExpr } = emitBoxedBody unit
+          nativeParams = Array.zipWith Tuple params nativeTypes
+          nativeBody = translate (closureContext context nativeParams mbBodyType) resBody.nextId grouped.body
+          nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+            (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
+          expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
+        in
+          { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
+      else
+        let
+          nativeParams = Array.zipWith Tuple params nativeTypes
+          nativeBody = translate (closureContext context nativeParams mbBodyType) nextId grouped.body
+          nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
+            (boxGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType) TypeValue
+          nativeVar = "__native_fn_" <> show nativeBody.nextId
+          unboxedArgs = Array.zipWith (\p ty -> coerceGoExpr codegenStateRef modNameStr (GoVar p) TypeValue ty) params nativeTypes
+          boxedWrapper = buildFunc params (GoBlock [ GoReturn (GoCall (GoVar nativeVar) unboxedArgs) ])
+          expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar nativeVar ]
+        in
+          { stmts: StmtLeaf (GoAssign nativeVar nativeFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
     else if consumed == 1 && nativeTypes == [ TypeInt64 ] && mbBodyType == Just Int then
       case Array.index params 0 >>= \p -> FunctionFusion.intAddFuncDelta context p grouped.body of
         Just deltaExpr ->
           { stmts: StmtEmpty
           , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "IntAddFunc") [ deltaExpr ]
           , exprType: TypeValue
-          , nextId: resBody.nextId
+          , nextId
           }
         Nothing ->
           let
             nativeParams = Array.zipWith Tuple params nativeTypes
-            nativeBody = translate ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just TypeInt64 }) resBody.nextId grouped.body
+            nativeBody = translate ((closureContext context nativeParams mbBodyType) { mbExpectedGoType = Just TypeInt64 }) nextId grouped.body
             nativeFunction = GoFuncLit nativeParams (flattenStmts nativeBody.stmts)
               (coerceGoExpr codegenStateRef modNameStr nativeBody.expr nativeBody.exprType TypeInt64) TypeInt64
-            expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ funcExpr, nativeFunction ]
+            p0 = fromMaybe "_" (Array.index params 0)
+            nativeVar = "__native_fn_" <> show nativeBody.nextId
+            boxedWrapper = buildFunc params
+              (GoBlock [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "Int")
+                [ GoCall (GoVar nativeVar) [ coerceGoExpr codegenStateRef modNameStr (GoVar p0) TypeValue TypeInt64 ] ]) ])
+            expr = GoCall (GoSelector (GoVar "gopurs_runtime") "WithFunctionData") [ boxedWrapper, GoVar nativeVar ]
           in
-            { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: nativeBody.nextId }
+            { stmts: StmtLeaf (GoAssign nativeVar nativeFunction), expr, exprType: TypeValue, nextId: nativeBody.nextId + 1 }
     else if consumed == 2 && FunctionFusion.isEndoIteratorType mbFuncTy then
       case FunctionFusion.countedWorkerCallCount context params grouped.body of
         Just countExpr ->
           let
+            { resBody, funcExpr } = emitBoxedBody unit
             expr = GoCall (GoFuncBlock []
               [ GoIfElse (GoBinOp ">=" countExpr (GoCall (GoVar "int64") [ GoInt 0 ]))
                   [ GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ countExpr ]) ]
@@ -156,13 +181,13 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
             { stmts: StmtEmpty
             , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 0 ] ]
             , exprType: TypeValue
-            , nextId: resBody.nextId
+            , nextId
             }
           else if FunctionFusion.isOneIterator params grouped.body then
             { stmts: StmtEmpty
             , expr: GoCall (GoSelector (GoVar "gopurs_runtime") "CountedIntIteratorValue") [ GoCall (GoVar "int64") [ GoInt 1 ] ]
             , exprType: TypeValue
-            , nextId: resBody.nextId
+            , nextId
             }
           else case FunctionFusion.countedSuccOperand context params grouped.body of
             Just (Tuple nExpr outerFirst) ->
@@ -179,7 +204,7 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
                   , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") slowName) [ nExpr ])
                   ] TypeValue) []
               in
-                { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+                { stmts: StmtEmpty, expr, exprType: TypeValue, nextId }
             Nothing -> case FunctionFusion.countedCompositionOperands context params grouped.body of
               Just (Tuple mExpr nExpr) ->
                 let
@@ -198,7 +223,7 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
                     , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "ComposeCountedIntIteratorsSlow") [ mExpr, nExpr ])
                     ] TypeValue) []
                 in
-                  { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+                  { stmts: StmtEmpty, expr, exprType: TypeValue, nextId }
               Nothing -> case FunctionFusion.countedAdditionOperands context params grouped.body of
                 Just (Tuple mExpr nExpr) ->
                   let
@@ -217,11 +242,25 @@ boxedAbstraction translate context@{ codegenStateRef, metadata, modNameStr } nex
                       , GoReturn (GoCall (GoSelector (GoVar "gopurs_runtime") "AddCountedIntIteratorsSlow") [ mExpr, nExpr ])
                       ] TypeValue) []
                   in
-                    { stmts: StmtEmpty, expr, exprType: TypeValue, nextId: resBody.nextId }
+                    { stmts: StmtEmpty, expr, exprType: TypeValue, nextId }
                 Nothing ->
-                  { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
+                  let { resBody, funcExpr } = emitBoxedBody unit
+                  in { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
     else
-      { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
+      let { resBody, funcExpr } = emitBoxedBody unit
+      in { stmts: StmtEmpty, expr: funcExpr, exprType: TypeValue, nextId: resBody.nextId }
+
+isSmallLeafTcoExpr :: Int -> TcoExpr -> Boolean
+isSmallLeafTcoExpr limit root = go 0 root <= limit
+  where
+  go acc (TcoExpr _ syn)
+    | acc > limit = acc
+    | otherwise = case syn of
+        Abs _ _ -> limit + 1
+        UncurriedAbs _ _ -> limit + 1
+        UncurriedEffectAbs _ _ -> limit + 1
+        EffectDefer _ -> limit + 1
+        _ -> foldl (\a child -> if a > limit then a else go a child) (acc + 1) syn
 
 uncurriedAbstraction :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array (Tuple (Maybe Ident) Level) -> TcoExpr -> ExprResult
 uncurriedAbstraction translate context nextId tcoExpr args body =

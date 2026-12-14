@@ -51,15 +51,21 @@ optimizeWith mbMetadata mod =
   let bindings = Array.concatMap _.bindings mod.bindings
       folders = Map.fromFoldable $ Array.mapMaybe (\(Tuple name value) ->
         map (Tuple name) (recognizeFolder mbMetadata mod name value)) bindings
-      filters = Map.fromFoldable $ Array.mapMaybe (\(Tuple name value) ->
-        map (Tuple name) (recognizeFilter mbMetadata mod name value)) bindings
-      mappers = Map.fromFoldable $ Array.mapMaybe (\(Tuple name value) ->
-        map (Tuple name) (recognizeMapper mbMetadata mod name value)) bindings
-      ctx = { current: mod.name, folders, filters, mappers }
-  in mod { bindings = map (\group -> group { bindings = map (\(Tuple name value) ->
-    Tuple name (unsafePerformEffect do
-      levelRef <- ERef.new (maximumLevel value + 1)
-      rewrite levelRef ctx Set.empty value)) group.bindings }) mod.bindings }
+      hasStdRange = Set.member (ModuleName "Data.List") mod.imports
+  in if Map.isEmpty folders && not hasStdRange then mod
+     else
+       let
+         filters = if Map.isEmpty folders then Map.empty
+           else Map.fromFoldable $ Array.mapMaybe (\(Tuple name value) ->
+             map (Tuple name) (recognizeFilter mbMetadata mod name value)) bindings
+         mappers = if Map.isEmpty folders then Map.empty
+           else Map.fromFoldable $ Array.mapMaybe (\(Tuple name value) ->
+             map (Tuple name) (recognizeMapper mbMetadata mod name value)) bindings
+         ctx = { current: mod.name, folders, filters, mappers }
+       in mod { bindings = map (\group -> group { bindings = map (\(Tuple name value) ->
+         Tuple name (unsafePerformEffect do
+           levelRef <- ERef.new (maximumLevel value + 1)
+           rewrite levelRef ctx Set.empty value)) group.bindings }) mod.bindings }
 
 type FusionCtx =
   { current :: ModuleName
@@ -216,14 +222,23 @@ single :: forall a. Array a -> Maybe a
 single [ value ] = Just value
 single _ = Nothing
 
+isIntUnaryAdt :: ExprType -> Boolean
+isIntUnaryAdt = case _ of
+  ADT _ _ [ Int ] -> true
+  _ -> false
+
 -- | Recognize a local additive/counting left-fold worker over a list shape:
 -- | `foldl _ acc Nil = acc; foldl f acc (Cons x xs) = foldl f (acc + expr(x)) xs`
 -- | where `expr(x)` is a pure scalar Int expression in `x` (including `x` or `1`).
 recognizeFolder :: Maybe CodegenMetadata -> BackendModule -> Ident -> NeutralExpr -> Maybe Folder
 recognizeFolder mbMetadata mod name value = do
-  signature <- arrow <$> annotation value
+  ann <- annotation value
+  case ann of
+    Func _ _ -> pure unit
+    _ -> Nothing
+  let signature = arrow ann
   shape <- case signature.args, signature.result of
-    [ Func [ Int, Int ] Int, Int, ty ], Int -> listShape mbMetadata mod ty
+    [ Func [ Int, Int ] Int, Int, ty ], Int | isIntUnaryAdt ty -> listShape mbMetadata mod ty
     _, _ -> Nothing
   let lambda = abstractions value
   args <- case lambda.args of
@@ -276,9 +291,13 @@ selfCall loop value = do
 
 recognizeFilter :: Maybe CodegenMetadata -> BackendModule -> Ident -> NeutralExpr -> Maybe Filter
 recognizeFilter mbMetadata mod name value = do
-  signature <- arrow <$> annotation value
+  ann <- annotation value
+  case ann of
+    Func _ _ -> pure unit
+    _ -> Nothing
+  let signature = arrow ann
   ty <- single signature.args
-  guard (ty == signature.result)
+  guard (isIntUnaryAdt ty && ty == signature.result)
   shape <- listShape mbMetadata mod ty
   let lambda = abstractions value
   input <- single lambda.args
@@ -311,9 +330,13 @@ recognizeFilterLoop shape name loop = do
 
 recognizeMapper :: Maybe CodegenMetadata -> BackendModule -> Ident -> NeutralExpr -> Maybe Mapper
 recognizeMapper mbMetadata mod name value = do
-  signature <- arrow <$> annotation value
+  ann <- annotation value
+  case ann of
+    Func _ _ -> pure unit
+    _ -> Nothing
+  let signature = arrow ann
   ty <- single signature.args
-  guard (ty == signature.result)
+  guard (isIntUnaryAdt ty && ty == signature.result)
   shape <- listShape mbMetadata mod ty
   let lambda = abstractions value
   input <- single lambda.args

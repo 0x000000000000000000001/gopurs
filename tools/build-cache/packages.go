@@ -510,6 +510,14 @@ func sourceSignatureAndImports(path string, data []byte) (string, []string, bool
 	skipFuncBody := false
 	inImportDecl := false
 	inImportGroup := false
+	const (
+		varNone = iota
+		varExpectName
+		varExpectType
+		varInType
+		varInInit
+	)
+	varState := varNone
 	prevTok := token.SEMICOLON
 	prevLit := ""
 
@@ -564,6 +572,37 @@ func sourceSignatureAndImports(path string, data []byte) (string, []string, bool
 			}
 		}
 
+		// Track top-level single-name unexported explicitly-typed var declarations
+		// (`var cache_X T = <expr>`) so pure scalar literal edits inside hoisted
+		// or constant package caches do not invalidate the Go package plan.
+		if atTop && tok == token.VAR && (prevTok == token.SEMICOLON || prevTok == token.RBRACE) {
+			varState = varExpectName
+		} else if varState == varExpectName {
+			if tok == token.IDENT && len(lit) > 0 && !ast.IsExported(lit) {
+				varState = varExpectType
+			} else {
+				varState = varNone
+			}
+		} else if varState == varExpectType {
+			if atTop && (tok == token.ASSIGN || tok == token.COMMA || tok == token.SEMICOLON) {
+				varState = varNone
+			} else {
+				varState = varInType
+			}
+		} else if varState == varInType {
+			if atTop && tok == token.ASSIGN {
+				varState = varInInit
+			} else if atTop && (tok == token.SEMICOLON || tok == token.COMMA) {
+				varState = varNone
+			}
+		} else if varState == varInInit {
+			if atTop && tok == token.SEMICOLON {
+				varState = varNone
+			} else if tok == token.FUNC {
+				varState = varNone
+			}
+		}
+
 		// Detect top-level func declaration header and skip its body block.
 		if atTop && tok == token.FUNC && (prevTok == token.SEMICOLON || prevTok == token.RBRACE) {
 			inFuncHeader = true
@@ -607,7 +646,11 @@ func sourceSignatureAndImports(path string, data []byte) (string, []string, bool
 		// Skip automatic/explicit semicolons at top level right after a skipped
 		// func body or between decls so formatting doesn't drift.
 		if !(tok == token.SEMICOLON && atTop && (prevTok == token.RBRACE || prevTok == token.SEMICOLON)) {
-			writeTok(tok, lit)
+			hashLit := lit
+			if varState == varInInit && (tok == token.STRING || tok == token.FLOAT || tok == token.IMAG || tok == token.CHAR || (tok == token.INT && bracketDepth == 0)) {
+				hashLit = ""
+			}
+			writeTok(tok, hashLit)
 		}
 		prevTok = tok
 		prevLit = lit
@@ -650,6 +693,14 @@ func sourceSignatureAST(path string, data []byte) (string, error) {
 		case *ast.GenDecl:
 			clone := *value
 			clone.Doc = nil
+			if clone.Tok == token.VAR && clone.Lparen == token.NoPos && len(clone.Specs) == 1 {
+				if vs, ok := clone.Specs[0].(*ast.ValueSpec); ok && len(vs.Names) == 1 && !ast.IsExported(vs.Names[0].Name) && vs.Type != nil && len(vs.Values) == 1 {
+					normSpec := *vs
+					normVals := []ast.Expr{normalizeTypedVarInitAST(vs.Values[0])}
+					normSpec.Values = normVals
+					clone.Specs = []ast.Spec{&normSpec}
+				}
+			}
 			if err := printer.Fprint(&out, fset, &clone); err != nil {
 				return "", err
 			}
@@ -658,4 +709,84 @@ func sourceSignatureAST(path string, data []byte) (string, error) {
 	}
 	sum := sha256.Sum256(out.Bytes())
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// normalizeTypedVarInitAST replaces scalar BasicLit values with canonical
+// placeholders inside a simple (no FuncLit, no fixed-length ArrayType)
+// initializer expression so sourceSignatureAST matches sourceSignatureAndImports.
+func normalizeTypedVarInitAST(expr ast.Expr) ast.Expr {
+	simple := true
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if !simple || n == nil {
+			return false
+		}
+		switch node := n.(type) {
+		case *ast.FuncLit:
+			simple = false
+			return false
+		case *ast.ArrayType:
+			if node.Len != nil {
+				simple = false
+				return false
+			}
+		}
+		return true
+	})
+	if !simple {
+		return expr
+	}
+	var rewrite func(ast.Expr) ast.Expr
+	rewrite = func(e ast.Expr) ast.Expr {
+		if e == nil {
+			return nil
+		}
+		switch v := e.(type) {
+		case *ast.BasicLit:
+			cp := *v
+			switch v.Kind {
+			case token.STRING:
+				cp.Value = `""`
+			case token.CHAR:
+				cp.Value = `' '`
+			case token.INT, token.FLOAT, token.IMAG:
+				cp.Value = "0"
+			}
+			return &cp
+		case *ast.UnaryExpr:
+			cp := *v
+			cp.X = rewrite(v.X)
+			return &cp
+		case *ast.BinaryExpr:
+			cp := *v
+			cp.X = rewrite(v.X)
+			cp.Y = rewrite(v.Y)
+			return &cp
+		case *ast.ParenExpr:
+			cp := *v
+			cp.X = rewrite(v.X)
+			return &cp
+		case *ast.CompositeLit:
+			cp := *v
+			cp.Elts = make([]ast.Expr, len(v.Elts))
+			for i, el := range v.Elts {
+				cp.Elts[i] = rewrite(el)
+			}
+			return &cp
+		case *ast.KeyValueExpr:
+			cp := *v
+			cp.Value = rewrite(v.Value)
+			return &cp
+		case *ast.CallExpr:
+			cp := *v
+			cp.Fun = rewrite(v.Fun)
+			cp.Args = make([]ast.Expr, len(v.Args))
+			for i, a := range v.Args {
+				cp.Args[i] = rewrite(a)
+			}
+			return &cp
+		default:
+			return e
+		}
+	}
+	return rewrite(expr)
 }

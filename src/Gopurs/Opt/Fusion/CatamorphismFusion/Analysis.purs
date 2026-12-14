@@ -373,7 +373,7 @@ canStripParam modName allBindings fnName arity paramIdx =
     App _ _ -> checkCall expr
     UncurriedApp _ _ -> checkCall expr
     Var _ -> not (isTargetVar expr)
-    _ -> all go syntax
+    _ -> Syn.allSyntaxChild go syntax
 
   checkCall expr =
     let call = application expr

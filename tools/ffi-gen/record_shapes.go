@@ -44,15 +44,21 @@ func shareRecordShapesParsed(prefix, source string, fset *token.FileSet, file *a
 	if len(aliases) == 0 {
 		return source, nil
 	}
-	// Include local identifiers: a new package variable must not be shadowed at
-	// any rewritten call site. Hex encoding makes arbitrary file prefixes unique.
+	// Include local identifiers when the generated prefix already exists in the
+	// source: a new package variable must not be shadowed at any rewritten call
+	// site. Hex encoding makes arbitrary file prefixes unique.
+	hexPrefix := hex.EncodeToString([]byte(prefix))
+	namePrefix := "GopursRecordKeys_" + hexPrefix + "_"
+	shapePrefix := "GopursRecordShape_" + hexPrefix + "_"
 	used := map[string]bool{}
-	ast.Inspect(file, func(node ast.Node) bool {
-		if ident, ok := node.(*ast.Ident); ok {
-			used[ident.Name] = true
-		}
-		return true
-	})
+	if strings.Contains(source, namePrefix) || strings.Contains(source, shapePrefix) {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if ident, ok := node.(*ast.Ident); ok {
+				used[ident.Name] = true
+			}
+			return true
+		})
+	}
 	type edit struct {
 		start, end int
 		text       string
@@ -63,9 +69,6 @@ func shareRecordShapesParsed(prefix, source string, fset *token.FileSet, file *a
 	largeShapes := map[string]string{}
 	serial := 0
 	largeSerial := 0
-	hexPrefix := hex.EncodeToString([]byte(prefix))
-	namePrefix := "GopursRecordKeys_" + hexPrefix + "_"
-	shapePrefix := "GopursRecordShape_" + hexPrefix + "_"
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok || call.Ellipsis.IsValid() {

@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.CoreFn as CoreFn
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.IrSyntax (strip)
 
 -- Expose only a closed primitive fold composed with the canonical conversion.
@@ -361,7 +362,7 @@ closed locals expression = case strip expression of
   Abs parameters body -> closed (locals <> map (\(Tuple _ level) -> level) (NEA.toArray parameters)) body
   Let _ level value body -> closed locals value && closed (Array.snoc locals level) body
   LetRec _ _ _ -> false
-  syntax -> all (closed locals) syntax
+  syntax -> Syn.allSyntaxChild (closed locals) syntax
 
 -- Cache descriptors are stricter than immediate folds: a replayed worker must
 -- neither capture another scope nor move any callback/seed creation effects.
@@ -434,4 +435,4 @@ scalarAnnotations locals value@(Tco.TcoExpr _ syntax) = isJust (scalarType local
   Let _ level initial body -> case scalarType locals initial of
     Just ty -> scalarAnnotations locals initial && scalarAnnotations (Map.insert level ty locals) body
     Nothing -> false
-  _ -> all (scalarAnnotations locals) syntax
+  _ -> Syn.allSyntaxChild (scalarAnnotations locals) syntax

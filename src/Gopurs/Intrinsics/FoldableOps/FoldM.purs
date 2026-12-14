@@ -158,6 +158,12 @@ emitFoldM immediate translate context@{ metadata, codegenStateRef, modNameStr } 
       TypeFloat64 -> TypeFloat64
       TypeString -> TypeString
       TypeBool -> TypeBool
+      TypeUint32 -> TypeUint32
+      t@(TypeStructPointer _) -> t
+      t@(TypeRecord _) -> t
+      t@(TypeNamed _) -> t
+      t@(TypeNativeArray _) -> t
+      t@(TypeStructValue _ _) -> t
       _ -> TypeValue
     initExpr = if accGoTy == TypeValue then boxGoExpr codegenStateRef modNameStr rInit.expr rInit.exprType else rInit.expr
     inElemExprTy = case getExprType xsArg of
@@ -276,10 +282,10 @@ emitFoldMEither translate context@{ codegenStateRef, modNameStr } s =
 emitFoldMMaybe :: TranslateExpr -> ExprContext -> FoldMSetup -> ExprResult
 emitFoldMMaybe translate context@{ codegenStateRef, modNameStr } s =
   let
-    maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
+    maybeStructTy = TypeStructValue "Data.Maybe.Maybe" [ s.accGoTy, TypeBool ]
     isJustVar = "foldM_ok_" <> s.suffix
-    retVal = GoStructValue "Data.Maybe.Maybe" [ TypeValue, TypeBool ]
-      [ boxGoExpr codegenStateRef modNameStr (GoVar s.accVar) s.accGoTy
+    retVal = GoStructValue "Data.Maybe.Maybe" [ s.accGoTy, TypeBool ]
+      [ GoVar s.accVar
       , GoVar isJustVar
       ]
     finish preCb stepStmts finalNid =

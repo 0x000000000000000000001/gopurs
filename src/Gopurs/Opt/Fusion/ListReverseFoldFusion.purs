@@ -763,17 +763,17 @@ hasEffectSyntax (NeutralExpr syn) = case syn of
   PrimEffect _ -> true
   UncurriedEffectApp _ _ -> true
   UncurriedEffectAbs _ _ -> true
-  _ -> any hasEffectSyntax syn
+  _ -> Syn.anySyntaxChild hasEffectSyntax syn
 
 hasFailSyntax :: NeutralExpr -> Boolean
 hasFailSyntax (NeutralExpr syn) = case syn of
   Fail _ -> true
-  _ -> any hasFailSyntax syn
+  _ -> Syn.anySyntaxChild hasFailSyntax syn
 
 hasNestedLetRec :: NeutralExpr -> Boolean
 hasNestedLetRec (NeutralExpr syn) = case syn of
   LetRec _ _ _ -> true
-  _ -> any hasNestedLetRec syn
+  _ -> Syn.anySyntaxChild hasNestedLetRec syn
 
 mentionsLevel :: Level -> NeutralExpr -> Boolean
 mentionsLevel target = go
@@ -794,7 +794,7 @@ mentionsLevel target = go
         Level t = target
       in if t >= base && t < base + n then false
          else any (go <<< snd) bs || go b
-    _ -> any go syn
+    _ -> Syn.anySyntaxChild go syn
 
 -- Strict totality + purity proof for `step`: admits only expressions guaranteed
 -- not to perform Effects, throw Fail, or diverge, so evaluating `step` eagerly

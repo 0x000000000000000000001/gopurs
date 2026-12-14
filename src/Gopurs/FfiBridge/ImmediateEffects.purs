@@ -36,7 +36,7 @@ factoryKey name = "$gopursEffectFactory$" <> name
 statelessFactoryKey :: String -> String
 statelessFactoryKey name = "$gopursStatelessEffectFactory$" <> name
 
-type Candidate = { result :: ExprType, nativeResult :: Maybe TypeNode }
+type Candidate = { result :: ExprType, nativeResult :: Maybe TypeNode, isFactory :: Boolean }
 
 candidate :: FfiDecl -> ExprType -> Maybe Candidate
 candidate declaration tast = do
@@ -45,7 +45,9 @@ candidate declaration tast = do
   guard (Array.length declaration.args > 0 && Array.length declaration.args == Array.length contract.args)
   guard (Effects.problem declaration tast == Nothing)
   case declaration.ret, declaration.results of
-    Just (TFunc [] result), [ _ ] -> Just { result: contract.result, nativeResult: result }
+    Just (TFunc [] result), [ _ ] -> Just { result: contract.result, nativeResult: result, isFactory: true }
+    ret, results | not (Effects.isLegacy declaration) && Array.length results <= 1 ->
+      Just { result: contract.result, nativeResult: ret, isFactory: false }
     _, _ -> Nothing
 
 workerName :: FfiDecl -> String
@@ -54,10 +56,30 @@ workerName declaration = declaration.name <> "_runEffectWorker"
 -- A polymorphic argument already crosses this native interface as Value.
 -- Let the caller retain that conversion; Foreign and structured arguments
 -- still need their ordinary bridge adaptation inside the worker.
-argumentType :: ExprType -> Int -> TypeNode -> GoType
-argumentType tast index native = case native, getTastArgType tast index of
-  TNamed name, Just (TypeVar _) | name == "any" || name == "interface{}" -> TypeInterface "interface{}"
-  _, _ -> TypeValue
+argumentType :: Boolean -> ExprType -> Int -> TypeNode -> GoType
+argumentType isFactory tast index native
+  | not isFactory = case native, getTastArgType tast index of
+      TNamed "gopurs_runtime.Value", _ -> TypeValue
+      TNamed "int64", Just Int -> TypeInt64
+      TNamed "float64", Just Number -> TypeFloat64
+      TNamed "bool", Just Boolean -> TypeBool
+      TNamed "string", Just String -> TypeString
+      TNamed name, Just (TypeVar _) | name == "any" || name == "interface{}" -> TypeInterface "interface{}"
+      _, _ -> TypeValue
+  | otherwise = case native, getTastArgType tast index of
+      TNamed name, Just (TypeVar _) | name == "any" || name == "interface{}" -> TypeInterface "interface{}"
+      _, _ -> TypeValue
+
+workerReturnType :: Candidate -> GoType
+workerReturnType c
+  | c.isFactory = TypeValue
+  | otherwise = case c.nativeResult, c.result of
+      Just (TNamed "gopurs_runtime.Value"), _ -> TypeValue
+      Just (TNamed "int64"), Int -> TypeInt64
+      Just (TNamed "float64"), Number -> TypeFloat64
+      Just (TNamed "bool"), Boolean -> TypeBool
+      Just (TNamed "string"), String -> TypeString
+      _, _ -> TypeValue
 
 directArgumentType :: ExprType -> Int -> TypeNode -> Maybe GoType
 directArgumentType tast index native = case native, getTastArgType tast index of
@@ -93,18 +115,19 @@ directReturnType native result = case native, result of
 
 signature :: String -> FfiDecl -> ExprType -> Maybe FunctionInfo
 signature owner declaration tast = do
-  _ <- candidate declaration tast
+  c <- candidate declaration tast
   let callTast = fromMaybe tast (tastForArity (Array.length declaration.args) tast)
   pure
     { arrayFold: Nothing, codePointFold: Nothing, reference: SymbolReference (foreignSymbol owner (workerName declaration))
-    , fArgs: Array.mapWithIndex (argumentType callTast) declaration.args
-    , fRet: TypeValue
+    , fArgs: Array.mapWithIndex (argumentType c.isFactory callTast) declaration.args
+    , fRet: workerReturnType c
     , arity: Array.length declaration.args
     }
 
 factorySignature :: String -> FfiDecl -> ExprType -> Maybe FunctionInfo
 factorySignature owner declaration tast = do
   c <- candidate declaration tast
+  guard c.isFactory
   let callTast = fromMaybe tast (tastForArity (Array.length declaration.args) tast)
   fArgs <- traverse (\(Tuple index native) -> directArgumentType callTast index native) (Array.mapWithIndex Tuple declaration.args)
   ret <- directReturnType c.nativeResult c.result
@@ -129,14 +152,40 @@ worker dataDecls declaration tast = do
   c <- candidate declaration tast
   let
     callTast = fromMaybe tast (tastForArity (Array.length declaration.args) tast)
-    params = String.joinWith ", " (Array.mapWithIndex (\i native -> "arg" <> show i <> " " <> goTypeToStr (argumentType callTast i native)) declaration.args)
-    convert i native = case argumentType callTast i native of
+    retGoTy = workerReturnType c
+    params = String.joinWith ", " (Array.mapWithIndex (\i native -> "arg" <> show i <> " " <> goTypeToStr (argumentType c.isFactory callTast i native)) declaration.args)
+    convert i native = case argumentType c.isFactory callTast i native of
       TypeInterface _ -> [ "go_arg" <> show i <> " := arg" <> show i ]
+      TypeInt64 -> [ "go_arg" <> show i <> " := arg" <> show i ]
+      TypeFloat64 -> [ "go_arg" <> show i <> " := arg" <> show i ]
+      TypeBool -> [ "go_arg" <> show i <> " := arg" <> show i ]
+      TypeString -> [ "go_arg" <> show i <> " := arg" <> show i ]
       _ -> Values.boxedArgument dataDecls (Just callTast) i native
     conversions = String.joinWith "\n" (Array.concat (Array.mapWithIndex convert declaration.args))
     args = String.joinWith ", " (Array.mapWithIndex (\i _ -> "go_arg" <> show i) declaration.args)
-    result = case c.nativeResult of
-      Nothing -> "go_action()\nreturn gopurs_runtime.Value{}"
-      Just native -> "go_result := go_action()\nreturn " <> Values.toValue dataDecls native (Just c.result) "go_result"
-  pure ("func " <> workerName declaration <> "(" <> params <> ") gopurs_runtime.Value {\n"
-    <> conversions <> "\ngo_action := " <> declaration.name <> "(" <> args <> ")\n" <> result <> "\n}\n")
+    body =
+      if c.isFactory then
+        let
+          result = case c.nativeResult of
+            Nothing -> "go_action()\nreturn gopurs_runtime.Value{}"
+            Just native -> "go_result := go_action()\nreturn " <> Values.toValue dataDecls native (Just c.result) "go_result"
+        in
+          "go_action := " <> declaration.name <> "(" <> args <> ")\n" <> result
+      else
+        case c.nativeResult, retGoTy of
+          Nothing, _ ->
+            declaration.name <> "(" <> args <> ")\nreturn gopurs_runtime.Value{}"
+          Just _, TypeInt64 ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just _, TypeFloat64 ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just _, TypeBool ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just _, TypeString ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just (TNamed "gopurs_runtime.Value"), TypeValue ->
+            "return " <> declaration.name <> "(" <> args <> ")"
+          Just native, _ ->
+            "go_result := " <> declaration.name <> "(" <> args <> ")\nreturn " <> Values.toValue dataDecls native (Just c.result) "go_result"
+  pure ("func " <> workerName declaration <> "(" <> params <> ") " <> goTypeToStr retGoTy <> " {\n"
+    <> conversions <> "\n" <> body <> "\n}\n")

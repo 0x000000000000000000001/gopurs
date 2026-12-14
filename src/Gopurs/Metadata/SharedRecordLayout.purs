@@ -79,23 +79,59 @@ collectShapes declarations = collect
 
   fieldAllowed (Tuple _ (Record (Row fields Nothing))) =
     let visible = visibleFields fields
-    in not (Array.null visible) && Array.all (\(Tuple _ ty) -> isJust (leaf ty)) visible
+    in not (Array.null visible) && allVisibleLeaf visible
   fieldAllowed (Tuple _ ty) = isJust (leaf ty)
 
+  allVisibleLeaf xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = true
+      | otherwise = case Array.index xs i of
+          Nothing -> true
+          Just (Tuple _ ty) -> if isJust (leaf ty) then loop (i + 1) else false
+
+  anyVisibleBoxedLeaf xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just (Tuple _ ty) -> if leaf ty == Just true then true else loop (i + 1)
+
   hasBoxedNestedField (Tuple _ (Record (Row fields Nothing))) =
-    Array.any (\(Tuple _ ty) -> leaf ty == Just true) (visibleFields fields)
+    anyVisibleBoxedLeaf (visibleFields fields)
   hasBoxedNestedField _ = false
+
+  allFieldsAllowed xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = true
+      | otherwise = case Array.index xs i of
+          Nothing -> true
+          Just f -> if fieldAllowed f then loop (i + 1) else false
+
+  anyBoxedNestedField xs = loop 0
+    where
+    n = Array.length xs
+    loop i
+      | i >= n = false
+      | otherwise = case Array.index xs i of
+          Nothing -> false
+          Just f -> if hasBoxedNestedField f then true else loop (i + 1)
 
   selectVisible visible selected
     | not (hasClosedRecordField visible) = selected
-    | Array.all fieldAllowed visible && Array.any hasBoxedNestedField visible =
+    | allFieldsAllowed visible && anyBoxedNestedField visible =
         case recordKeyVisible visible of
           Just key -> Set.insert key selected
           Nothing -> selected
     | otherwise = selected
 
   collect ty selected = case ty of
-    Func args result -> collect result (foldl (flip collect) selected args)
+    Func args result -> collect result (foldExprTypes args selected)
     ForAll _ body -> collect body selected
     ConstrainedType _ body -> collect body selected
     Array element -> collect element selected
@@ -109,9 +145,18 @@ collectShapes declarations = collect
     Row fields _ ->
       if hasNoNestedType fields then selected
       else collectFieldsNoSort fields selected
-    ADT _ _ args -> foldl (flip collect) selected args
-    TypeApp fn extra | isAdtHead fn -> foldl (flip collect) (collect fn selected) extra
+    ADT _ _ args -> foldExprTypes args selected
+    TypeApp fn extra | isAdtHead fn -> foldExprTypes extra (collect fn selected)
     _ -> selected
+
+  foldExprTypes xs acc0 = loop 0 acc0
+    where
+    n = Array.length xs
+    loop i acc
+      | i >= n = acc
+      | otherwise = case Array.index xs i of
+          Nothing -> acc
+          Just x -> loop (i + 1) (collect x acc)
 
   isAdtHead (ADT _ _ _) = true
   isAdtHead (TypeApp fn _) = isAdtHead fn
@@ -121,7 +166,14 @@ collectShapes declarations = collect
     if hasNoDuplicateLabels fields then collectFieldsVisible fields selected
     else collectFieldsVisible (visibleFields fields) selected
 
-  collectFieldsVisible visible selected = foldl (\acc (Tuple _ ty) -> collect ty acc) selected visible
+  collectFieldsVisible visible selected = loop 0 selected
+    where
+    n = Array.length visible
+    loop i acc
+      | i >= n = acc
+      | otherwise = case Array.index visible i of
+          Nothing -> acc
+          Just (Tuple _ ty) -> loop (i + 1) (collect ty acc)
 
 -- A recursive worker carrying both a scalar control/state parameter and a
 -- direct record argument may perform many native updates after one callback.
@@ -234,9 +286,15 @@ atom :: String -> String
 atom value = show (String.length value) <> ":" <> value
 
 hasClosedRecordField :: Fields -> Boolean
-hasClosedRecordField = Array.any case _ of
-  Tuple _ (Record (Row _ Nothing)) -> true
-  _ -> false
+hasClosedRecordField fields = loop 0
+  where
+  n = Array.length fields
+  loop i
+    | i >= n = false
+    | otherwise = case Array.index fields i of
+        Nothing -> false
+        Just (Tuple _ (Record (Row _ Nothing))) -> true
+        Just _ -> loop (i + 1)
 
 isLeafWithoutRecords :: ExprType -> Boolean
 isLeafWithoutRecords = case _ of

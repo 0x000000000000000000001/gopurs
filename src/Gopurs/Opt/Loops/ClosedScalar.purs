@@ -11,7 +11,7 @@ import Control.Monad.State (StateT, get, put, runStateT)
 import Control.Monad.Trans.Class (lift)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldr)
+import Data.Foldable (foldr)
 import Data.Int.Bits as Bits
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
@@ -26,6 +26,7 @@ import PureScript.Backend.Optimizer.Convert (BackendModule)
 import PureScript.Backend.Optimizer.CoreFn (ExprType(Int, Func), Ident, Literal(..), ModuleName, Prop(..), Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
 import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendOperator(..), BackendOperator2(..), BackendOperatorNum(..), BackendOperatorOrd(..), BackendSyntax(..), Level(..), Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 import Gopurs.Opt.IrSyntax (isLeafSyntax)
 
 type Ref = Tuple (Maybe Ident) Level
@@ -76,7 +77,7 @@ hasIntCandidate depth (NeutralExpr syntax)
       Typed Int _ -> true
       PrimOp (Op2 (OpIntNum _) _ _) -> true
       _ | isLeafSyntax syntax -> false
-      _ -> any (hasIntCandidate (depth + 1)) syntax
+      _ -> Syn.anySyntaxChild (hasIntCandidate (depth + 1)) syntax
 
 rewrite :: ERef.Ref (Maybe Int) -> Context -> NeutralExpr -> NeutralExpr -> Effect NeutralExpr
 rewrite levelRef context root original = rewriteCandidate levelRef context root original original

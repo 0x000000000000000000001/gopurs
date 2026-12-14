@@ -675,7 +675,7 @@ instance Codec C.Ann where
     meta <- encode ctx rec.meta
     sourceUsage <- encodeMaybeWith ctx encodeSourceUsage rec.sourceUsage
     span <- encodeSourceSpan ctx rec.span
-    ty <- encode ctx rec."type"
+    ty <- encodeMaybeExprType ctx rec."type"
     r <- encRecord4 ctx.enc "meta" meta "sourceUsage" sourceUsage "span" span "type" ty
     encCtor1 ctx.enc "Ann" r
   decode ctx id =
@@ -691,20 +691,126 @@ instance Codec C.SourceBindingId where
     else Nothing
 
 instance Codec C.ExprType where
-  encode ctx value = do
-    known <- TypeMemo.lookup ctx.typeMemo value
-    index <- if known >= 0 then pure known else do
-      encoded <- encodeType ctx value
-      index <- encType ctx.enc encoded
-      TypeMemo.insert ctx.typeMemo value index
-      pure index
-    encodedIdx <- encInt ctx.enc index
-    encCtor1 ctx.enc "TypeRef" encodedIdx
+  encode = encodeExprType
   decode ctx id =
     if decKind ctx.dec id == kindCtor && decCtorTag ctx.dec id == "TypeRef" && decCtorArity ctx.dec id == 1 then do
       index <- decode ctx (decCtorArg ctx.dec id 0)
       Array.index ctx.types index
     else Nothing
+
+encodeExprType :: EncodeContext -> C.ExprType -> Effect Int
+encodeExprType ctx value = do
+  known <- TypeMemo.lookup ctx.typeMemo value
+  index <- if known >= 0 then pure known else do
+    encoded <- encodeType ctx value
+    index <- encType ctx.enc encoded
+    TypeMemo.insert ctx.typeMemo value index
+    pure index
+  encodedIdx <- encInt ctx.enc index
+  encCtor1 ctx.enc "TypeRef" encodedIdx
+
+encodeMaybeExprType :: EncodeContext -> Maybe C.ExprType -> Effect Int
+encodeMaybeExprType ctx = case _ of
+  Nothing -> encCtor0 ctx.enc "Nothing"
+  Just ty -> do
+    id <- encodeExprType ctx ty
+    encCtor1 ctx.enc "Just" id
+
+encodeStringArray :: EncodeContext -> Array String -> Effect Int
+encodeStringArray ctx values = do
+  let n = Array.length values
+  if n == 0 then encArray ctx.enc []
+  else if n == 1 then case Array.index values 0 of
+    Just s0 -> do
+      id0 <- encString ctx.enc s0
+      encArray ctx.enc [ id0 ]
+    Nothing -> encArray ctx.enc []
+  else if n == 2 then case Array.index values 0, Array.index values 1 of
+    Just s0, Just s1 -> do
+      id0 <- encString ctx.enc s0
+      id1 <- encString ctx.enc s1
+      encArray ctx.enc [ id0, id1 ]
+    _, _ -> encArray ctx.enc []
+  else do
+    arr <- STGlobal.toEffect STArray.new
+    forE 0 n \i -> case Array.index values i of
+      Just s -> do
+        id <- encString ctx.enc s
+        void (STGlobal.toEffect (STArray.push id arr))
+      Nothing -> pure unit
+    encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
+    encArray ctx.enc encoded
+
+encodeExprTypeArray :: EncodeContext -> Array C.ExprType -> Effect Int
+encodeExprTypeArray ctx values = do
+  let n = Array.length values
+  if n == 0 then encArray ctx.enc []
+  else if n == 1 then case Array.index values 0 of
+    Just v0 -> do
+      id0 <- encodeExprType ctx v0
+      encArray ctx.enc [ id0 ]
+    Nothing -> encArray ctx.enc []
+  else if n == 2 then case Array.index values 0, Array.index values 1 of
+    Just v0, Just v1 -> do
+      id0 <- encodeExprType ctx v0
+      id1 <- encodeExprType ctx v1
+      encArray ctx.enc [ id0, id1 ]
+    _, _ -> encArray ctx.enc []
+  else do
+    arr <- STGlobal.toEffect STArray.new
+    forE 0 n \i -> case Array.index values i of
+      Just v -> do
+        id <- encodeExprType ctx v
+        void (STGlobal.toEffect (STArray.push id arr))
+      Nothing -> pure unit
+    encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
+    encArray ctx.enc encoded
+
+encodeRowFields :: EncodeContext -> Array (Tuple String C.ExprType) -> Effect Int
+encodeRowFields ctx values = do
+  let n = Array.length values
+  if n == 0 then encArray ctx.enc []
+  else if n == 1 then case Array.index values 0 of
+    Just (Tuple k0 v0) -> do
+      ek0 <- encString ctx.enc k0
+      ev0 <- encodeExprType ctx v0
+      id0 <- encCtor2 ctx.enc "Tuple" ek0 ev0
+      encArray ctx.enc [ id0 ]
+    Nothing -> encArray ctx.enc []
+  else do
+    arr <- STGlobal.toEffect STArray.new
+    forE 0 n \i -> case Array.index values i of
+      Just (Tuple k v) -> do
+        ek <- encString ctx.enc k
+        ev <- encodeExprType ctx v
+        id <- encCtor2 ctx.enc "Tuple" ek ev
+        void (STGlobal.toEffect (STArray.push id arr))
+      Nothing -> pure unit
+    encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
+    encArray ctx.enc encoded
+
+encodeConstraints :: EncodeContext -> Array (Tuple (Array String) (Array C.ExprType)) -> Effect Int
+encodeConstraints ctx values = do
+  let n = Array.length values
+  if n == 0 then encArray ctx.enc []
+  else if n == 1 then case Array.index values 0 of
+    Just (Tuple c0 a0) -> do
+      ec0 <- encodeStringArray ctx c0
+      ea0 <- encodeExprTypeArray ctx a0
+      id0 <- encCtor2 ctx.enc "Tuple" ec0 ea0
+      encArray ctx.enc [ id0 ]
+    Nothing -> encArray ctx.enc []
+  else do
+    arr <- STGlobal.toEffect STArray.new
+    forE 0 n \i -> case Array.index values i of
+      Just (Tuple c a) -> do
+        ec <- encodeStringArray ctx c
+        ea <- encodeExprTypeArray ctx a
+        id <- encCtor2 ctx.enc "Tuple" ec ea
+        void (STGlobal.toEffect (STArray.push id arr))
+      Nothing -> pure unit
+    encoded <- STGlobal.toEffect (STArray.unsafeFreeze arr)
+    encArray ctx.enc encoded
 
 encodeType :: EncodeContext -> C.ExprType -> Effect Int
 encodeType ctx = case _ of
@@ -715,17 +821,47 @@ encodeType ctx = case _ of
   C.Boolean -> encCtor0 ctx.enc "Boolean"
   C.Unit -> encCtor0 ctx.enc "Unit"
   C.Any -> encCtor0 ctx.enc "Any"
-  C.TypeLevelString a -> one ctx "TypeLevelString" a
-  C.Array a -> one ctx "Array" a
-  C.TypeVar a -> one ctx "TypeVar" a
-  C.ADT a b c -> three ctx "ADT" a b c
-  C.TypeApp a b -> two ctx "TypeApp" a b
-  C.Func a b -> two ctx "Func" a b
-  C.Row a b -> two ctx "Row" a b
-  C.Record a -> one ctx "Record" a
-  C.ForAll a b -> two ctx "ForAll" a b
-  C.TypeLam a b -> two ctx "TypeLam" a b
-  C.ConstrainedType a b -> two ctx "ConstrainedType" a b
+  C.TypeLevelString a -> do
+    a' <- encString ctx.enc a
+    encCtor1 ctx.enc "TypeLevelString" a'
+  C.Array a -> do
+    a' <- encodeExprType ctx a
+    encCtor1 ctx.enc "Array" a'
+  C.TypeVar a -> do
+    a' <- encString ctx.enc a
+    encCtor1 ctx.enc "TypeVar" a'
+  C.ADT a b c -> do
+    a' <- encString ctx.enc a
+    b' <- encodeStringArray ctx b
+    c' <- encodeExprTypeArray ctx c
+    encCtor3 ctx.enc "ADT" a' b' c'
+  C.TypeApp a b -> do
+    a' <- encodeExprType ctx a
+    b' <- encodeExprTypeArray ctx b
+    encCtor2 ctx.enc "TypeApp" a' b'
+  C.Func a b -> do
+    a' <- encodeExprTypeArray ctx a
+    b' <- encodeExprType ctx b
+    encCtor2 ctx.enc "Func" a' b'
+  C.Row a b -> do
+    a' <- encodeRowFields ctx a
+    b' <- encodeMaybeExprType ctx b
+    encCtor2 ctx.enc "Row" a' b'
+  C.Record a -> do
+    a' <- encodeExprType ctx a
+    encCtor1 ctx.enc "Record" a'
+  C.ForAll a b -> do
+    a' <- encodeStringArray ctx a
+    b' <- encodeExprType ctx b
+    encCtor2 ctx.enc "ForAll" a' b'
+  C.TypeLam a b -> do
+    a' <- encodeStringArray ctx a
+    b' <- encodeExprType ctx b
+    encCtor2 ctx.enc "TypeLam" a' b'
+  C.ConstrainedType a b -> do
+    a' <- encodeConstraints ctx a
+    b' <- encodeExprType ctx b
+    encCtor2 ctx.enc "ConstrainedType" a' b'
 
 decodeType :: DecodeContext -> Int -> Maybe C.ExprType
 decodeType ctx id =

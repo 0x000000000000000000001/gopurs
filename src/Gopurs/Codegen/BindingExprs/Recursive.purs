@@ -7,7 +7,7 @@ import Prelude
 import Data.Array as Array
 import Data.Array.NonEmpty (NonEmptyArray, toArray)
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any, foldMap, foldl)
+import Data.Foldable (foldMap, foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
@@ -37,6 +37,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoAnalysis(..), TcoExpr(..), T
 import PureScript.Backend.Optimizer.CoreFn (ExprType(..), Ident(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..), Level)
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 type RunDirectEffectBody = TranslateExpr -> GoType -> ExprContext -> Int -> TcoExpr -> ExprResult
 
@@ -608,7 +609,7 @@ pruneUnreachablePeers lvl fns body
   where
   mentionsLocal target (TcoExpr _ syntax) = case syntax of
     Local ident level -> localId ident level == target
-    _ -> any (mentionsLocal target) syntax
+    _ -> Syn.anySyntaxChild (mentionsLocal target) syntax
 
 -- Reserve both local and module-wide identifiers before inspecting the group.
 -- Every initializer receives the same complete set of renamed bindings.

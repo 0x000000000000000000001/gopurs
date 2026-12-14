@@ -5,7 +5,7 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (all, any, foldl)
+import Data.Foldable (any, foldl)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), isJust)
 import Data.Traversable (traverse)
@@ -20,6 +20,7 @@ import PureScript.Backend.Optimizer.Codegen.Tco (TcoExpr(..))
 import PureScript.Backend.Optimizer.CoreFn (Ident, Literal(..), ModuleName(..))
 import PureScript.Backend.Optimizer.FreeVars (localId)
 import PureScript.Backend.Optimizer.Syntax (BackendEffect(..), BackendSyntax(..), Level, Pair(..))
+import PureScript.Backend.Optimizer.Syntax as Syn
 
 data Handle = RefHandle | ArrayHandle
 derive instance Eq Handle
@@ -159,7 +160,7 @@ handle scope kind expression = case unwrapTcoExpr expression of
 independent :: Scope -> TcoExpr -> Boolean
 independent scope (TcoExpr _ syntax) = case syntax of
   Local _ level -> not (Map.member level scope)
-  _ -> all (independent scope) syntax
+  _ -> Syn.allSyntaxChild (independent scope) syntax
 
 named :: String -> String -> TcoExpr -> Boolean
 named owner name expression = case qualifiedTarget expression of
