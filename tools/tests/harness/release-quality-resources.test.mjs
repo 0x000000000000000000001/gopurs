@@ -495,7 +495,7 @@ test("four shards preserve every original batch and only their verified union is
   assert(inventory.nodeTests.includes("harness/check-docs.test.mjs"));
   assert(inventory.nodeTests.includes("harness/check-output-identity.test.mjs"));
   assert.equal(inventory.targets.length, 412);
-  assert.equal(inventory.modules.length, 51);
+  assert.equal(inventory.modules.length, 52);
   assert.equal(core.full, false);
   assert(fixtures.every((report) => report.full === false));
   assert.deepEqual(
@@ -524,7 +524,7 @@ test("four shards preserve every original batch and only their verified union is
     expectedGates,
   );
   assert.deepEqual(merged.fixtures.passed, { release: 412, dev: 412 });
-  assert.deepEqual(merged.modules, { selectedPerProfile: 51, passed: { release: 51, dev: 51 } });
+  assert.deepEqual(merged.modules, { selectedPerProfile: 52, passed: { release: 52, dev: 52 } });
   assert.deepEqual(
     merged.gates.map((gate) => gate.index),
     Array.from({ length: expectedGates.length }, (_, index) => index + 1),

@@ -93,8 +93,8 @@ Both modes require freshly bootstrapped native output so native probes cannot
 silently skip. Host-parity tests explicitly select JavaScript, native sequential
 and native parallel modes. Experimental Rust tests remain disabled.
 
-The full core phase runs each of the 51 libraries pinned in
-`bootstrap-sources.json` separately in each profile: 102 module gates. It
+The full core phase runs each of the 52 libraries pinned in
+`bootstrap-sources.json` separately in each profile: 104 module gates. It
 reuses the freshly built native compiler without rebuilding it between
 libraries. Before and after these gates, the installed library selection,
 Git revisions and clean working trees must match the pins. Each library runs
