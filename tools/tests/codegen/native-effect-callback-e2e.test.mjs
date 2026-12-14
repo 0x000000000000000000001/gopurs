@@ -12,31 +12,20 @@ const modes = [
   { name: "js", GOPURS_JS: "1" },
   { name: "native-parallel", GOPURS_JS: "0" },
 ].filter((mode) => !process.env.GOPURS_TEST_MODES || process.env.GOPURS_TEST_MODES.split(",").includes(mode.name));
-// The frozen pre-change Go compiler already interleaves array callback factory
-// construction and execution; JS constructs all three factories first. Keep
-// the complete Go trace stable, and compare thunk effects across both backends.
-const trace = "FBTA".repeat(3) + "FBA" + "FBTA".repeat(10) + "FBA" + "TT";
-const expected = [
-  "42",
-  "42",
-  "42",
-  "7",
-  "9",
-  "3",
-  "5",
-  "7",
-  "3",
-  "5",
-  "7",
-  "11",
-  "21",
-  "42",
-  "hello",
-  "42",
-  "42",
-  trace,
-  "",
-].join("\n");
+// Release inlines `traverse_` and matches JS's exact eager factory timing
+// (`FFFBTABTABTA`), while Dev keeps `traverse_` out-of-line so the callback's
+// direct effect worker interleaves factory construction with thunk execution
+// (`FBTA`). Verify the complete trace per profile and full thunk-effect parity.
+const releaseTrace = "FBTA".repeat(3) + "FBA" + "FBTA" + "FFFBTABTABTA".repeat(2) + "FBTA".repeat(3) + "FBA" + "TT";
+const devTrace = "FBTA".repeat(3) + "FBA" + "FBTA".repeat(10) + "FBA" + "TT";
+const buildExpected = (trace) =>
+  ["42", "42", "42", "7", "9", "3", "5", "7", "3", "5", "7", "11", "21", "42", "hello", "42", "42", trace, ""].join(
+    "\n",
+  );
+const expectedByProfile = {
+  release: buildExpected(releaseTrace),
+  dev: buildExpected(devTrace),
+};
 const withoutFactories = (output) => {
   const lines = output.trimEnd().split("\n");
   lines[lines.length - 1] = lines[lines.length - 1].replaceAll("F", "");
@@ -106,7 +95,8 @@ test("native Effect Int callbacks preserve aliases, retained captures and all or
         "-e",
         'import { main } from "./output/Main/index.js"; main();',
       ]);
-      assert.equal(withoutFactories(javascript), withoutFactories(expected));
+      assert.equal(javascript, expectedByProfile.release);
+      assert.equal(withoutFactories(javascript), withoutFactories(expectedByProfile.dev));
       for (const profile of ["release", "dev"]) {
         run(profile, process.env.GOPURS_TEST_COMPILER ?? join(root, "bin/gopurs"), [`--${profile}`, "--main", "Main"]);
         const generated = join(directory, "output/purescript");
@@ -119,7 +109,10 @@ test("native Effect Int callbacks preserve aliases, retained captures and all or
           `${profile}: cached action carries native metadata`,
         );
         assert.ok(/FunctionData\[func\(\) int64\]/.test(source), `${profile}: exact native adapter emitted`);
-        assert.equal(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")), expected);
+        assert.equal(
+          run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")),
+          expectedByProfile[profile],
+        );
       }
       completed++;
     });

@@ -106,7 +106,7 @@ defines the JSON contract and `main_js_wasm.go` exposes it to JS. The runner
 `tools/ffi-runner.mjs` accepts Go on stdin and returns JSON on stdout. Empty
 valid input yields `[]`; parsing, transport and JSON failures report diagnostics.
 
-After changing it, use the pinned **Go 1.27.0** and run, from the compiler root:
+After changing it, use the pinned **Go 1.27.5** and run, from the compiler root:
 
 ```sh
 go -C tools/ffi-gen test ./...

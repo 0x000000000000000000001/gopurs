@@ -14,21 +14,26 @@ import Gopurs.DecoderSchemas.Source (DictionaryContext, erased, resolve, standar
 import Gopurs.DecoderSchemas.Types (Schema(..), tagged, weight)
 import PureScript.Backend.Optimizer.CoreFn (Qualified(..))
 import PureScript.Backend.Optimizer.Semantics (NeutralExpr(..))
-import PureScript.Backend.Optimizer.Syntax (BackendSyntax(..))
+import PureScript.Backend.Optimizer.Syntax (BackendAccessor(..), BackendSyntax(..))
 import Gopurs.Opt.IrSyntax (strip)
 
 -- Only actual standard dictionary applications justify a worker. Types alone
 -- do not identify a decoder, and scalar/opaque roots do not warrant a worker.
+-- Accept both uninlined `decodeJson dict` and inlined `dict.decodeJson`
+-- projections, since `decoder` still proves `dict` is a genuine DecodeJson
+-- dictionary.
 admitSchema :: DictionaryContext -> NeutralExpr -> Maybe Schema
-admitSchema context expr = case strip expr of
-  App fn args | standard "decodeJson" fn && closed expr -> case NEA.toArray args of
-    [ dictionary ] -> do
-      schema <- decoder context 64 dictionary
-      let size = weight schema
-      guard (size > 1 && size <= 128 && tagged schema)
-      pure schema
+admitSchema context expr = do
+  dictionary <- case strip expr of
+    App fn args | standard "decodeJson" fn && closed expr -> case NEA.toArray args of
+      [ dict ] -> Just dict
+      _ -> Nothing
+    Accessor dict (GetProp "decodeJson") | closed expr -> Just dict
     _ -> Nothing
-  _ -> Nothing
+  schema <- decoder context 64 dictionary
+  let size = weight schema
+  guard (size > 1 && size <= 128 && tagged schema)
+  pure schema
 
 -- This proof excludes every local, even a bound one: it is a closed dictionary
 -- construction, not general lexical closure analysis. Effects also stop admission.

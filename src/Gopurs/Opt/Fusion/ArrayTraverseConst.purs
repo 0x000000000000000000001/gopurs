@@ -1,5 +1,6 @@
 module Gopurs.Opt.Fusion.ArrayTraverseConst
-  ( emit
+  ( analyzeLocalConstDicts
+  , emit
   , emitLet
   ) where
 
@@ -8,12 +9,14 @@ import Prelude
 import Control.Alternative (guard)
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
-import Data.Foldable (any)
+import Data.Foldable (any, foldl)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
+import Data.String as String
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoExpr(..), GoType(..), rawGo)
 import Gopurs.Ast.GoConversions (coerceGoExpr)
@@ -55,6 +58,18 @@ type ConstTraversal =
   , input :: TcoExpr
   }
 
+-- | Collect pure top-level dictionary bindings (`Functor` / `Apply` / `Applicative`
+-- | records or constructors) defined in the current module so constant-functor
+-- | traversals resolve local dictionaries identically on both Haskell `purs` and `mu`.
+analyzeLocalConstDicts :: forall r. Array { bindings :: Array (Tuple Ident TcoExpr) | r } -> Map String TcoExpr
+analyzeLocalConstDicts groups =
+  foldl
+    ( \acc (Tuple (Ident name) val) ->
+        if isPureDictBinding val then Map.insert name val acc else acc
+    )
+    Map.empty
+    (Array.concatMap _.bindings groups)
+
 -- | Peel leading pure dictionary `Let` bindings (`Apply` / `Applicative` / `Functor`)
 -- | that are only consumed by an adjacent constant-functor array traversal,
 -- | lowering the entire dictionary construction + traversal into a zero-allocation
@@ -65,7 +80,7 @@ emitLet translate context nextId _ lvl binding body = do
   let
     peeled = collectDictLets (Map.singleton lvl binding) body
     peeledLevels = Map.keys peeled.env
-  traversal <- recognizeCall context.modNameStr context.metadata peeled.env peeled.body
+  traversal <- recognizeCall context.modNameStr context.metadata context.localConstDicts peeled.env peeled.body
   guard (not (usesAnyLevel peeledLevels traversal.callback))
   guard (not (usesAnyLevel peeledLevels traversal.input))
   pure (emitFold translate context nextId traversal)
@@ -73,7 +88,7 @@ emitLet translate context nextId _ lvl binding body = do
 -- | Direct recognition at a call site when no enclosing dictionary `Let` is present.
 emit :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> Array TcoExpr -> Maybe ExprResult
 emit translate context nextId fn args = do
-  traversal <- recognizeApp context.modNameStr context.metadata Map.empty fn args
+  traversal <- recognizeApp context.modNameStr context.metadata context.localConstDicts Map.empty fn args
   pure (emitFold translate context nextId traversal)
 
 isPureDictBinding :: TcoExpr -> Boolean
@@ -113,21 +128,30 @@ usesAnyLevel targets = go
     EffectBind _ lvl val body -> go val || (if Set.member lvl targets then false else go body)
     other -> any go other
 
-resolveLocal :: Map Level TcoExpr -> TcoExpr -> TcoExpr
-resolveLocal env expr = case unwrapSyntax expr of
+isSameModule :: String -> Maybe ModuleName -> Boolean
+isSameModule modNameStr = case _ of
+  Nothing -> true
+  Just (ModuleName m) -> String.replaceAll (Pattern ".") (Replacement "_") m == modNameStr
+
+resolveDict :: String -> Map String TcoExpr -> Map Level TcoExpr -> TcoExpr -> TcoExpr
+resolveDict modNameStr localDicts env expr = case unwrapSyntax expr of
   Local _ lvl -> case Map.lookup lvl env of
-    Just bound -> resolveLocal env bound
+    Just bound -> resolveDict modNameStr localDicts (Map.delete lvl env) bound
     Nothing -> expr
+  Var (Qualified mbMod (Ident name)) | isSameModule modNameStr mbMod ->
+    case Map.lookup name localDicts of
+      Just bound -> resolveDict modNameStr (Map.delete name localDicts) env bound
+      Nothing -> expr
   _ -> expr
 
-recognizeCall :: String -> CodegenMetadata -> Map Level TcoExpr -> TcoExpr -> Maybe ConstTraversal
-recognizeCall modNameStr metadata env expr =
+recognizeCall :: String -> CodegenMetadata -> Map String TcoExpr -> Map Level TcoExpr -> TcoExpr -> Maybe ConstTraversal
+recognizeCall modNameStr metadata localDicts env expr =
   let
     Tuple fn spine = collectGoSpine expr
     args = getGoSpineArgs spine
   in
     if Array.null args then Nothing
-    else recognizeApp modNameStr metadata env fn args
+    else recognizeApp modNameStr metadata localDicts env fn args
 
 isTraverseField :: BackendAccessor -> Boolean
 isTraverseField = case _ of
@@ -143,15 +167,15 @@ isTraverseWithIndexField = case _ of
     field == "traverseWithIndex" || ((c == "TraversableWithIndex" || c == "TraversableWithIndex$Dict") && idx == 3)
   _ -> false
 
-recognizeApp :: String -> CodegenMetadata -> Map Level TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ConstTraversal
-recognizeApp modNameStr metadata env fn args = case unwrapSyntax fn of
+recognizeApp :: String -> CodegenMetadata -> Map String TcoExpr -> Map Level TcoExpr -> TcoExpr -> Array TcoExpr -> Maybe ConstTraversal
+recognizeApp modNameStr metadata localDicts env fn args = case unwrapSyntax fn of
   Accessor dictionary acc | isTraverseField acc -> do
     guard (isNamed "Data.Traversable" "traversableArray" dictionary)
     guard (Array.length args == 3)
     appDict <- Array.index args 0
     callback <- Array.index args 1
     input <- Array.index args 2
-    monoid <- matchConstApplicative modNameStr metadata env appDict
+    monoid <- matchConstApplicative modNameStr metadata localDicts env appDict
     pure { indexed: false, monoid, callback, input }
   Accessor dictionary acc | isTraverseWithIndexField acc -> do
     guard (isNamed "Data.TraversableWithIndex" "traversableWithIndexArray" dictionary)
@@ -159,7 +183,7 @@ recognizeApp modNameStr metadata env fn args = case unwrapSyntax fn of
     appDict <- Array.index args 0
     callback <- Array.index args 1
     input <- Array.index args 2
-    monoid <- matchConstApplicative modNameStr metadata env appDict
+    monoid <- matchConstApplicative modNameStr metadata localDicts env appDict
     pure { indexed: true, monoid, callback, input }
   _ -> do
     { mbMod, name } <- qualifiedTarget fn
@@ -186,7 +210,7 @@ recognizeApp modNameStr metadata env fn args = case unwrapSyntax fn of
       input <- Array.index args 3
       guard (if indexed then isNamed "Data.TraversableWithIndex" "traversableWithIndexArray" dictionary
         else isNamed "Data.Traversable" "traversableArray" dictionary)
-      monoid <- matchConstApplicative modNameStr metadata env appDict
+      monoid <- matchConstApplicative modNameStr metadata localDicts env appDict
       pure { indexed, monoid, callback, input }
 
 isNamed :: String -> String -> TcoExpr -> Boolean
@@ -204,16 +228,16 @@ isArrayAppend expr =
          [ dict ] -> isNamed "Data.Semigroup" "semigroupArray" dict
          _ -> false
 
-matchConstApplicative :: String -> CodegenMetadata -> Map Level TcoExpr -> TcoExpr -> Maybe ConstMonoid
-matchConstApplicative modNameStr metadata env0 rawDict = do
+matchConstApplicative :: String -> CodegenMetadata -> Map String TcoExpr -> Map Level TcoExpr -> TcoExpr -> Maybe ConstMonoid
+matchConstApplicative modNameStr metadata localDicts env0 rawDict = do
   let peeled = collectDictLets env0 rawDict
-  { apply0Thunk, pureFn } <- extractApplicativeFields (resolveLocal peeled.env peeled.body)
+  { apply0Thunk, pureFn } <- extractApplicativeFields (resolveDict modNameStr localDicts peeled.env peeled.body)
   applyDict <- extractThunkBody apply0Thunk
   let peeledApply = collectDictLets peeled.env applyDict
-  { functor0Thunk, applyFn } <- extractApplyFields (resolveLocal peeledApply.env peeledApply.body)
+  { functor0Thunk, applyFn } <- extractApplyFields (resolveDict modNameStr localDicts peeledApply.env peeledApply.body)
   functorDict <- extractThunkBody functor0Thunk
   let peeledFunc = collectDictLets peeledApply.env functorDict
-  guard (isConstFunctor modNameStr metadata peeledFunc.env (resolveLocal peeledFunc.env peeledFunc.body))
+  guard (isConstFunctor modNameStr metadata localDicts peeledFunc.env (resolveDict modNameStr localDicts peeledFunc.env peeledFunc.body))
   matchMonoidOps applyFn pureFn
 
 extractApplicativeFields :: TcoExpr -> Maybe { apply0Thunk :: TcoExpr, pureFn :: TcoExpr }
@@ -259,8 +283,8 @@ extractThunkBody expr = case unwrapSyntax expr of
 -- | 3. Its polymorphic TAST signature is unconstrained `forall a. Functor (\b -> a)`
 -- |    (a phantom type lambda returning a quantified variable, where parametricity
 -- |    forces `map _ x = x`).
-isConstFunctor :: String -> CodegenMetadata -> Map Level TcoExpr -> TcoExpr -> Boolean
-isConstFunctor modNameStr metadata env expr = case unwrapSyntax expr of
+isConstFunctor :: String -> CodegenMetadata -> Map String TcoExpr -> Map Level TcoExpr -> TcoExpr -> Boolean
+isConstFunctor modNameStr metadata localDicts env expr = case unwrapSyntax expr of
   CtorSaturated (Qualified (Just (ModuleName "Data.Functor")) (Ident c)) _ _ _ [ Tuple _ mapFn ]
     | c == "Functor" || c == "Functor$Dict" ->
         isConstMapFn mapFn
@@ -272,13 +296,21 @@ isConstFunctor modNameStr metadata env expr = case unwrapSyntax expr of
       resolvedMod = case mbMod of
         Just (ModuleName m) -> m
         Nothing -> modNameStr
+      fromLocal =
+        if isSameModule modNameStr mbMod then
+          case Map.lookup name localDicts of
+            Just bound -> isConstFunctor modNameStr metadata (Map.delete name localDicts) env bound
+            Nothing -> false
+        else
+          false
     in
       (resolvedMod == "Data.Const" && name == "functorConst")
+        || fromLocal
         || case LookupTable.lookup (resolvedMod <> "." <> name) metadata.globalTypes of
             Just ty -> isParametricConstFunctorType ty
             Nothing -> false
   Local _ lvl -> case Map.lookup lvl env of
-    Just bound -> isConstFunctor modNameStr metadata (Map.delete lvl env) bound
+    Just bound -> isConstFunctor modNameStr metadata localDicts (Map.delete lvl env) bound
     Nothing -> false
   _ -> false
 

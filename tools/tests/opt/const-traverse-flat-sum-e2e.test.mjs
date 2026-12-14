@@ -118,7 +118,7 @@ test("Const/Identity/Maybe/Either traversals, FlatSumAdts, unboxed record sums, 
 
       if (process.env.GOPURS_TEST_FRONTEND_ONLY !== "1") {
         const gopursBin = join(root, "bin/gopurs");
-        run("gopurs-release", gopursBin, ["--spago", "--main", "Main", "-o", "app"]);
+        run("gopurs-release", gopursBin, ["--main", "Main", "-o", "app"]);
         const goOut = run("go-run", join(directory, "app"), []);
         assert.equal(goOut, jsOracle, `Go output must match JS oracle bit-for-bit (${mode.name})`);
 

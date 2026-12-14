@@ -20,6 +20,7 @@ import Data.Tuple (Tuple(..), snd)
 import Effect.Ref (Ref)
 import Gopurs.Codegen.CallAnalysis (collectGoSpine, extractUncurriedAbs, getGoSpineArgs)
 import Gopurs.Codegen.CodegenState (CodegenMetadata, CodegenState, FunctionInfo)
+import Gopurs.Opt.Fusion.ArrayTraverseConst as ArrayTraverseConst
 import Gopurs.Opt.Fusion.ArrayTraverseState as ArrayTraverseState
 import Gopurs.Metadata.ConstructorLayout as ConstructorLayout
 import Gopurs.Codegen.ControlExprs as ControlExprs
@@ -354,6 +355,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
     moduleBindingNames = Set.fromFoldable (map (\(Tuple (Ident name) _) -> sanitizeName name) (Array.concatMap _.bindings groups))
     localOrdKinds = MapOps.analyzeLocalOrdKinds modNameStr groups
     localStateIdentityDicts = ArrayTraverseState.analyzeLocalStateIdentityDicts modNameStr groups
+    localConstDicts = ArrayTraverseConst.analyzeLocalConstDicts groups
     baseEqDicts = Map.fromFoldable $ Array.mapMaybe
       (\(Tuple (Ident name) val) ->
         let
@@ -423,7 +425,7 @@ declarations translate metadata codegenStateRef modNameStr moduleFunctions group
         let
           recVars = if group.recursive then map (\(Tuple (Ident name) _) -> sanitizeName name) group.bindings else []
 
-          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localEqDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
+          context = { metadata, codegenStateRef, depth: 0, modNameStr, recVars, moduleFunctions, localOrdKinds, localStateIdentityDicts, localConstDicts, localEqDicts, localExprTypes: Map.empty, unusedModuleArgs, liftedLocals: Map.empty, inlineLoops: Map.empty, directEffects: moduleDirectEffects, bound: Map.empty, tcoIdent: Nothing, loopCtx: [], options: { isTail: false, inEffectBlock: false }, mbExpectedExprType: Nothing, mbExpectedGoType: Nothing }
 
           processBindingGroup :: Array (Tuple Ident TcoExpr) -> Array GoDecl
           processBindingGroup binds =

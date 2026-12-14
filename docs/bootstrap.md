@@ -39,7 +39,7 @@ inventory; see
 | Artifact | Built by | Required |
 | --- | --- | --- |
 | `bin/gopurs.js` | `npm ci` → `npm run build` | Yes |
-| `tools/ffi_gen.wasm` | Checked in; `npm run build:ffi` with Go 1.27.0 | Yes |
+| `tools/ffi_gen.wasm` | Checked in; `npm run build:ffi` with Go 1.27.5 | Yes |
 | `tools/wasm_exec.js` | Checked in with the FFI parser | Yes |
 | `bin/gopurs-native` | `npm run build:native` | Native self-hosted compiler |
 

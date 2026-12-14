@@ -155,6 +155,7 @@ type ExprContext =
   , moduleFunctions :: ModuleFunctions
   , localOrdKinds :: Map String KeyOrd
   , localStateIdentityDicts :: Map String ExprType
+  , localConstDicts :: Map String TcoExpr
   , localEqDicts :: Map String LocalEqTarget
   , localExprTypes :: Map String ExprType
   , unusedModuleArgs :: Map String (Array Boolean)

@@ -1144,6 +1144,9 @@ test("installed library runners limit direct cleanup to their own checkout", asy
         }
         writeFileSync(join(base, name, "spago.go.yaml"), "package: {}\n");
         mkdirSync(join(base, "mockbin"));
+        writeFileSync(join(base, "mockbin/gopurs"), "#!/usr/bin/env bash\nexit 0\n", {
+          mode: 0o755,
+        });
         writeFileSync(join(base, "mockbin/spago"), "#!/usr/bin/env bash\necho reached-spago\nexit 23\n", {
           mode: 0o755,
         });

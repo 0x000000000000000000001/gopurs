@@ -75,6 +75,23 @@ test("resolved standard dictionaries emit direct workers and one original source
   assert.equal(result.module.bindings.at(-1).bindings.length, 1);
   assert.ok(JSON.stringify(result.module.bindings.at(-1)).includes("decodeJsonInt"));
 });
+test("inlined decodeJson record projections admit standard dictionaries and reject unrelated records", () => {
+  const dict = record(field("x", int, field("y", app(cls("decodeArray"), str))));
+  const projected = new E(new S.Accessor(dict, new S.GetProp("decodeJson")));
+  const mod = { name: "Probe", bindings: [{ recursive: false, bindings: [new Tuple("decode", projected)] }] };
+  const result = specializeDecoderSchemas(withGlobalTypes(metadata))(mod);
+  const code = result.declarations.map(printGoDecl).join("\n");
+  assert.match(code, /object\.Lookup\("x"\)/);
+  assert.match(code, /argonautCompileSchema/);
+  const unrelated = new E(
+    new S.Accessor(new E(new S.Lit(new C.LitRecord([new C.Prop("decodeJson", erased)]))), new S.GetProp("decodeJson")),
+  );
+  const rejected = specializeDecoderSchemas(withGlobalTypes(metadata))({
+    name: "Probe",
+    bindings: [{ recursive: false, bindings: [new Tuple("decode", unrelated)] }],
+  });
+  assert.equal(rejected.declarations.length, 0);
+});
 test("text workers require their ABI and share the original schema proof and constructor sources", () => {
   const dict = record(field("rows", app(cls("decodeArray"), record(field("text", str)))));
   assert.doesNotMatch(run(dict).code, /argonautCompileTextSchema|argonautTextCursor/);

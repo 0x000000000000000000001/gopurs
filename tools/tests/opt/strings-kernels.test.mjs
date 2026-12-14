@@ -18,13 +18,10 @@ test("SWAR CodePoints.Length and adaptive CodeUnits.indexOf match exact scalar r
   writeFileSync(join(dir, "go.mod"), "module gopurs/output\n\ngo 1.22\n");
   writeCanonicalRuntime(join(dir, "gopurs_runtime"), { includeSimd: true });
   copyFileSync(new URL("CodePoints.go", stringsDir), join(dir, "codepoints/CodePoints.go"));
-  writeFileSync(
-    join(dir, "codeunits/CodeUnits.go"),
-    "package codeunits\n" + readFileSync(new URL("CodeUnits.go", stringsDir), "utf8"),
-  );
+  copyFileSync(new URL("CodeUnits.go", stringsDir), join(dir, "codeunits/CodeUnits.go"));
   writeFileSync(
     join(dir, "codepoints/oracle_test.go"),
-    `package CodePoints
+    `package codepoints
 
 import (
 	"math/rand"
