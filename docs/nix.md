@@ -61,7 +61,7 @@ nix develop /path/to/gopurs#application
 ```
 
 This shell provides the pinned TAST frontend, Spago `1.0.3`, Node.js `24.8.0`,
-Go `1.27.0` and Git. Follow the [quickstart](quickstart.md) to install the npm
+Go `1.27.5` and Git. Follow the [quickstart](quickstart.md) to install the npm
 backend and configure the application. The default `nix develop` shell also
 provides editor servers, formatters and compiler development tools.
 
@@ -81,7 +81,7 @@ nix run .#purs -- --version
 nix develop
 ```
 
-The shell provides the pinned TAST-capable `purs`, Go `1.27.0`, Node `24.8.0`
+The shell provides the pinned TAST-capable `purs`, Go `1.27.5`, Node `24.8.0`
 and application Spago `1.0.3`. It exports `GOPURS_PURS` to the Nix-built frontend
 and disables automatic Go toolchain downloads with `GOTOOLCHAIN=local`.
 

@@ -6,7 +6,7 @@
   },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "d1b09609e8cc8ae725f6a6605ed2c87bd2b5baad"
+    "rev": "80ed917732801338b8d2cce5126145f0c911de75"
   },
   "libraries": {
     "aff": {
@@ -131,7 +131,7 @@
     },
     "node-streams": {
       "url": "https://github.com/0x000000000000000000001/gopurs-node-streams.git",
-      "rev": "c0b9cf80940bd86de1a34d1c399a304881538dfc"
+      "rev": "da006588dd67e5940990145b87579bc59ec91fa4"
     },
     "now": {
       "url": "https://github.com/0x000000000000000000001/gopurs-now.git",

@@ -15,10 +15,11 @@ Minor release on top of `1.4.0` adding general-purpose Church-encoded sum unboxi
 - **Church-encoded sum & `let rec` unboxing (`Gopurs.Ast.ChurchSum`, `Gopurs.Codegen.ChurchSumExprs`, `Gopurs.Opt.Loops.LetRecProductUnbox`):**
   - Lower closed Church-encoded sums (open variants, tagless final / MTL interpreters, profunctor optics, existential folds) to compact tagged Go structs with direct switch dispatch.
   - Unbox `let rec` product/record accumulators and promote loop-carried record fields cleanly in `LinearLoopRecordState`, `LinearLoopSlices`, and `SliceLoopFusion`.
-- **Frontend (`mu` `4051117cf37670c4fe1bc85041226e8bfc96eb27`) & PBO (`d1b09609e8cc8ae725f6a6605ed2c87bd2b5baad`):**
-  - Generalize built-in `Reflectable` synthesis (`Prim.Boolean`, `Prim.Ordering`, `Prim.Int`), `Prim.Row.Union` field unification, local wildcard type signatures, and canonical WTF-8 lone-surrogate handling in `mu`.
-  - Fix lexical shadowing in `PureScript.Backend.Optimizer.Monomorphize` (`ExprAbs`, `ExprLet`, `ExprCase` binders) and add branch/dict/let passes.
-- **Autonomous build, FFI, and codegen fixes:**
+- **Frontend (`mu` `61f95749c55d4bbe56d04cb8d2e28e1028e19fbd`) & PBO (`80ed917732801338b8d2cce5126145f0c911de75`):**
+  - Generalize built-in `Reflectable` synthesis (`Prim.Boolean`, `Prim.Ordering`, `Prim.Int`), `Prim.Row.Union` field unification, `Prim.Int.{ToString,Add,Mul,Compare}` functional-dependency improvement, local wildcard type signatures, and canonical WTF-8 lone-surrogate handling in `mu`.
+  - Fix lexical shadowing in `PureScript.Backend.Optimizer.Monomorphize` (`ExprAbs`, `ExprLet`, `ExprCase` binders), add branch/dict/let passes, and preserve materialized `deps` across pending `ExprRewrite` nodes in `PureScript.Backend.Optimizer.Semantics.freeze` and `Convert.toExternImpl` (fixing missing local `$cse_*`/`$dict_*` bindings on `> 2000`-node modules in `--dev` and `--release`).
+- **Autonomous build, FFI, toolchain, and codegen fixes:**
+  - Bump the pinned Nix Go toolchain in `nix/toolchains.nix` from `1.27.0` to `1.27.5` so `go/internal/gcimporter` decodes Go 1.27.5 export data (version 5) on CI and user hosts.
   - Guard `TypeValue` fast paths in `Gopurs.Intrinsics.ArrayEquality` when array operands are typed Go slices.
   - Thread `nextId` across `TypeInt32Array` / fallback branches in `Gopurs.Intrinsics.ArrayIntrinsics.Uncurried` (`emitInlineFoldrLambda`) to prevent duplicate Go `end_branch_N:` labels.
   - Normalize root package paths (`""` -> `"."`) and decode version-range dependency objects in `Gopurs.Frontend.SpagoSources`, and rename internal Go structs/helpers in `Gopurs.Frontend.MuHost` to avoid collisions with `Mu.FFI.Host`.

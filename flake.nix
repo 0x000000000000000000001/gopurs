@@ -79,7 +79,7 @@
             GOPURS_PURS = "${self.packages.${system}.purs-tast}/bin/purs";
             GOTOOLCHAIN = "local";
             shellHook = ''
-              echo "gopurs application: pinned TAST frontend, Go 1.27.0, Node 24.8.0, Spago 1.0.3"
+              echo "gopurs application: pinned TAST frontend, Go 1.27.5, Node 24.8.0, Spago 1.0.3"
             '';
           };
           default = pkgs.mkShell {
@@ -101,7 +101,7 @@
             GOPURS_OFFICIAL_PURS = "${self.packages.${system}.purs-official}/bin/purs";
             GOTOOLCHAIN = "local";
             shellHook = ''
-              echo "gopurs: pinned TAST frontend, Go 1.27.0, Node 24.8.0, Spago 1.0.3"
+              echo "gopurs: pinned TAST frontend, Go 1.27.5, Node 24.8.0, Spago 1.0.3"
               echo "npm ci builds the JS backend with its separate purs/Spago lockfile."
             '';
           };
