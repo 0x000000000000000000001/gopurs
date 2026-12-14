@@ -61,10 +61,10 @@ func Call_Main_length__1126613660(__eta_norm_0_0 []int64) int64 {
 		_ = acc_2_loop
 		var arr_3_loop []int64 = __eta_norm_0_0
 		_ = arr_3_loop
-	go__go_1_0_2:
+	go__go_1_0_1:
 		for {
 			if false {
-				continue go__go_1_0_2
+				continue go__go_1_0_1
 			}
 			var acc_2 int64 = acc_2_loop
 			_ = acc_2
@@ -78,7 +78,7 @@ func Call_Main_length__1126613660(__eta_norm_0_0 []int64) int64 {
 			{
 				acc_2_loop = gopurs_runtime.IntAdd(acc_2, int64(1))
 				arr_3_loop = gopurs_runtime.UnboxIntArray(gopurs_runtime.UncurriedApp3(Get_Data_Array_sliceImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(len(arr_3))), gopurs_runtime.IntArray(arr_3)))
-				continue go__go_1_0_2
+				continue go__go_1_0_1
 			}
 		}
 	}

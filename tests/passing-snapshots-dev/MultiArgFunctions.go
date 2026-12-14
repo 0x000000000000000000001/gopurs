@@ -60,31 +60,7 @@ __scc_loop_g:
 			var __local_var_1 gopurs_runtime.Value = __scc_p1_loop
 			_ = __local_var_1
 			{
-				var __t_tag_1 uint32 = func(ordCmp_x_0 float64, ordCmp_y_0 float64) uint32 {
-					if (ordCmp_x_0) < (ordCmp_y_0) {
-						return uint32(1527465420)
-					}
-					if (ordCmp_x_0) == (ordCmp_y_0) {
-						return uint32(902936544)
-					}
-					return uint32(380165415)
-				}(__local_var_0.FloatVal(), 0.0)
-				_ = __t_tag_1
-				var __t_or_4 bool = true
-				if !((uint32(__t_tag_1) == 380165415) != (true)) {
-					var __t_tag_3 uint32 = func(ordCmp_x_2 float64, ordCmp_y_2 float64) uint32 {
-						if (ordCmp_x_2) < (ordCmp_y_2) {
-							return uint32(1527465420)
-						}
-						if (ordCmp_x_2) == (ordCmp_y_2) {
-							return uint32(902936544)
-						}
-						return uint32(380165415)
-					}(__local_var_1.FloatVal(), 0.0)
-					_ = __t_tag_3
-					__t_or_4 = (uint32(__t_tag_3) == 380165415) != (true)
-				}
-				if __t_or_4 {
+				if ((__local_var_0.FloatVal()) <= (0.0)) || ((__local_var_1.FloatVal()) <= (0.0)) {
 					return __local_var_1
 				}
 			}

@@ -74,9 +74,7 @@ func Get_Main_sequenceList_prime_() gopurs_runtime.Value {
 			}
 			{
 				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr != nil {
-					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_6 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.Apply(Get_Main_sequenceList_prime_(), dictMonad_6)
-					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
+					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(Get_Main_sequenceList_prime_(), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
 					goto end_branch_4
 				}
 			}
@@ -110,9 +108,7 @@ func Get_Main_sequenceList_prime__prime__prime_() gopurs_runtime.Value {
 			}
 			{
 				if val_5.Type == 9 && val_5.IntVal == 322902991 && val_5.UnsafePtr != nil {
-					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(gopurs_runtime.Func(func(dictMonad_6 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.Apply(Get_Main_sequenceList_prime__prime__prime_(), dictMonad_6)
-					}), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
+					__t4 = gopurs_runtime.Apply2(Call_Control_Apply_apply(Apply0_3_2), gopurs_runtime.Apply2(Call_Data_Functor_go__map(Functor0_4_3), Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V0), gopurs_runtime.Apply2(Get_Main_sequenceList_prime__prime__prime_(), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(val_5.UnsafePtr).V1)}))
 					goto end_branch_4
 				}
 			}

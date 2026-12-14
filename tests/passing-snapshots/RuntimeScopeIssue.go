@@ -124,7 +124,7 @@ func Get_Main_bNumber() gopurs_runtime.Value {
 				}
 			}
 			{
-				__t0 = gopurs_runtime.Apply(Rebox_Main_3943979371_2868984691(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber())).V0, gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
+				__t0 = gopurs_runtime.Apply(Call_Main_a(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber())), gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
 			}
 		end_branch_0:
 			return __t0
@@ -147,7 +147,7 @@ func Get_Main_aNumber() gopurs_runtime.Value {
 				}
 			}
 			{
-				__t0 = gopurs_runtime.Apply(Rebox_Main_3159052616_2084057936(gopurs_runtime.CoerceToStruct[Constructor_Main_B[gopurs_runtime.Value]](Get_Main_bNumber())).V0, gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
+				__t0 = gopurs_runtime.Apply(Call_Main_b(gopurs_runtime.CoerceToStruct[Constructor_Main_B[gopurs_runtime.Value]](Get_Main_bNumber())), gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
 			}
 		end_branch_0:
 			return __t0
@@ -158,9 +158,20 @@ func Get_Main_aNumber() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.Apply(Rebox_Main_3943979371_2868984691(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber())).V0, gopurs_runtime.Float(8.0)).IntVal) != (0)))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
+		var __t1 string
+		{
+			if (gopurs_runtime.Apply(Rebox_Main_3943979371_2868984691(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber())).V0, gopurs_runtime.Float(8.0)).IntVal) != (0) {
+				__t1 = "true"
+				goto end_branch_1
+			}
+		}
+		{
+			__t1 = "false"
+		}
+	end_branch_1:
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t1))
+		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_2
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -231,13 +242,6 @@ func Call_Main_b(dict_0 *Constructor_Main_B[gopurs_runtime.Value]) gopurs_runtim
 
 func Call_Main_a(dict_0 *Constructor_Main_A[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
-}
-
-func Rebox_Main_1386611502_2735895690(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[bool] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[bool])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_2084057936_3159052616(in *Constructor_Main_B[float64]) *Constructor_Main_B[gopurs_runtime.Value] {

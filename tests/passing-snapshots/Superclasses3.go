@@ -72,7 +72,17 @@ var once_Main_functorMTrace sync.Once
 
 func Get_Main_functorMTrace() gopurs_runtime.Value {
 	once_Main_functorMTrace.Do(func() {
-		cache_Main_functorMTrace = gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, Call_Control_Monad_liftM1(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace()))}))}
+		cache_Main_functorMTrace = func() gopurs_runtime.Value {
+			var Bind1_0_0 *Constructor_Control_Bind_Bind[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Bind_Bind[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace()).V1, gopurs_runtime.Value{}))
+			_ = Bind1_0_0
+			var Applicative0_1_1 *Constructor_Control_Applicative_Applicative[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace()).V0, gopurs_runtime.Value{}))
+			_ = Applicative0_1_1
+			return gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(f_2 gopurs_runtime.Value, a_3 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Apply2(Bind1_0_0.V1, a_3, gopurs_runtime.Func(func(a_prime__4 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Apply(Applicative0_1_1.V1, gopurs_runtime.Apply(f_2, a_prime__4))
+				}))
+			})}))}
+		}()
 	})
 	return cache_Main_functorMTrace
 }
@@ -90,7 +100,7 @@ func Get_Main_bindMTrace() gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 				__local_var_2_0 := m_0
 				x_3_1 := gopurs_runtime.Apply(__local_var_2_0, gopurs_runtime.Value{})
-				return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(f_1, x_3_1)), gopurs_runtime.Value{})
+				return gopurs_runtime.Apply2(f_1, x_3_1, gopurs_runtime.Value{})
 			})
 		})}))}
 	})
@@ -158,8 +168,8 @@ func Get_Main_writerMTrace() gopurs_runtime.Value {
 }
 
 func Get_Main_test__4038528480() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test__4038528480(__eta_norm_0_0_box.StrVal())
+	return gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test__4038528480(__eta0_0_box.StrVal())
 	})
 }
 
@@ -225,23 +235,15 @@ func Call_Main_runMTrace(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
 }
 
-//go:noinline
-func Call_Main_test__4038528480(__eta_norm_0_0 string) gopurs_runtime.Value {
+func Call_Main_test__4038528480(__eta0_0 string) gopurs_runtime.Value {
+	__local_var_1_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__eta0_0))
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_1_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__eta_norm_0_0))
 		x_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
 		_ = x_2_1
-		return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			__local_var_3_2 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__eta_norm_0_0))
-			x_4_3 := gopurs_runtime.Apply(__local_var_3_2, gopurs_runtime.Value{})
-			_ = x_4_3
-			return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__eta_norm_0_0))), gopurs_runtime.Value{})
-		})), gopurs_runtime.Value{})
+		x_3_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__eta0_0), gopurs_runtime.Value{})
+		_ = x_3_2
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__eta0_0), gopurs_runtime.Value{})
 	})
-}
-
-func Exec_Main_runMTrace__1016380029(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(v_0, gopurs_runtime.Value{})
 }
 
 func Call_Main_runMTrace__1016380029(v_0 gopurs_runtime.Value) gopurs_runtime.Value {

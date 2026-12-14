@@ -58,7 +58,7 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys3 {
 
 func Call_Main_callUse(n_0 int64) int64 {
 	v_1_0 := Call_Worker_useSummary(n_0)
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return int64(-1)
 	} else {
 		return func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
@@ -75,7 +75,7 @@ func Call_Main_callUse(n_0 int64) int64 {
 
 func Call_Main_callRun(n_0 int64) int64 {
 	v_1_0 := Call_Worker_runSummary(n_0)
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return int64(-1)
 	} else {
 		return func(_rec gopurs_runtime.Value) gopurs_runtime.Value {

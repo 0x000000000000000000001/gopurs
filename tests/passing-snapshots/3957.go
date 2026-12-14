@@ -6,11 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
-
 var cache_Main_Nothing gopurs_runtime.Value
 var once_Main_Nothing sync.Once
 
@@ -60,33 +55,91 @@ func Get_Main_f() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_f(int64(99999)), int64(0)})
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_g(int64(100000)), int64(0)}), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_weirdsum(int64(0), gopurs_runtime.Func(func(x_3 gopurs_runtime.Value) gopurs_runtime.Value {
-			var __t4 gopurs_runtime.Value
+		__local_var_0_0 := Call_Main_f(int64(99999))
+		result_1_1 := (__local_var_0_0) == (int64(0))
+		_ = result_1_1
+		message_2_2 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_0_0))
+		__local_var_3_3 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_2_2))
+		_ = __local_var_3_3
+		var __t5 gopurs_runtime.Value
+		if (result_1_1) != (true) {
+			__t5 = __local_var_3_3
+		} else {
+			__t5 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				return Get_Data_Unit_unit()
+			})
+		}
+		__local_var_4_4 := __t5
+		_dollar___unused_5_7 := gopurs_runtime.Apply(__local_var_4_4, gopurs_runtime.Value{})
+		_ = _dollar___unused_5_7
+		_dollar___unused_5_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_2_2), gopurs_runtime.Bool(result_1_1), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_6
+		__local_var_6_8 := Call_Main_g(int64(100000))
+		result_7_9 := (__local_var_6_8) == (int64(0))
+		_ = result_7_9
+		message_8_10 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_6_8))
+		__local_var_9_11 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_8_10))
+		_ = __local_var_9_11
+		var __t14 gopurs_runtime.Value
+		if (result_7_9) != (true) {
+			__t14 = gopurs_runtime.Apply(__local_var_9_11, gopurs_runtime.Value{})
+		} else {
+			__t14 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_10_13 := __t14
+		_ = _dollar___unused_10_13
+		_dollar___unused_10_12 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_8_10), gopurs_runtime.Bool(result_7_9), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_12
+		__local_var_11_15 := Call_Main_weirdsum(int64(0), gopurs_runtime.Func(func(x_11 gopurs_runtime.Value) gopurs_runtime.Value {
+			var __t16 gopurs_runtime.Value
 			{
-				if (x_3.IntVal) < (int64(5)) {
-					__t4 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((&Constructor_Main_Just[gopurs_runtime.Value]{1, gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
+				if (x_11.IntVal) < (int64(5)) {
+					__t16 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((&Constructor_Main_Just[gopurs_runtime.Value]{1, gopurs_runtime.Int(func(guardedLeft int64, guardedRight int64) int64 {
 						if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
 							return int64(int32((guardedLeft) * (guardedRight)))
 						}
 						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(int64(2), x_3.IntVal))}))}
-					goto end_branch_4
+					}(int64(2), x_11.IntVal))}))}
+					goto end_branch_16
 				}
 			}
 			{
-				__t4 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((*Constructor_Main_Just[gopurs_runtime.Value])(nil))}
+				__t16 = gopurs_runtime.Value{Type: 9, IntVal: 3271839782, UnsafePtr: unsafe.Pointer((*Constructor_Main_Just[gopurs_runtime.Value])(nil))}
 			}
-		end_branch_4:
-			return __t4
-		}), int64(100000)), int64(20)}), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", GRec_Main_3451133678{Call_Main_tricksyinners(int64(0), int64(100000)), int64(200009)}), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_5
+		end_branch_16:
+			return __t16
+		}), int64(100000))
+		result_12_17 := (__local_var_11_15) == (int64(20))
+		_ = result_12_17
+		message_13_18 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(20)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_11_15))
+		__local_var_14_19 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_13_18))
+		_ = __local_var_14_19
+		var __t22 gopurs_runtime.Value
+		if (result_12_17) != (true) {
+			__t22 = gopurs_runtime.Apply(__local_var_14_19, gopurs_runtime.Value{})
+		} else {
+			__t22 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_15_21 := __t22
+		_ = _dollar___unused_15_21
+		_dollar___unused_15_20 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_13_18), gopurs_runtime.Bool(result_12_17), gopurs_runtime.Value{})
+		_ = _dollar___unused_15_20
+		__local_var_16_23 := Call_Main_tricksyinners(int64(0), int64(100000))
+		result_17_24 := (__local_var_16_23) == (int64(200009))
+		_ = result_17_24
+		message_18_25 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(200009)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_16_23))
+		__local_var_19_26 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_18_25))
+		_ = __local_var_19_26
+		var __t29 gopurs_runtime.Value
+		if (result_17_24) != (true) {
+			__t29 = gopurs_runtime.Apply(__local_var_19_26, gopurs_runtime.Value{})
+		} else {
+			__t29 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_20_28 := __t29
+		_ = _dollar___unused_20_28
+		_dollar___unused_20_27 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_18_25), gopurs_runtime.Bool(result_17_24), gopurs_runtime.Value{})
+		_ = _dollar___unused_20_27
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

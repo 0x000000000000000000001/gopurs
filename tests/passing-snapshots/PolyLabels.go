@@ -115,8 +115,8 @@ func Get_Main_lens() gopurs_runtime.Value {
 }
 
 func Get_Main_fooLens() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dictFunctor_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_fooLens(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0_box))
+	return gopurs_runtime.Func3(func(dictFunctor_0_box gopurs_runtime.Value, f_1_box gopurs_runtime.Value, r_2_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_fooLens(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0_box), f_1_box, r_2_box)
 	})
 }
 
@@ -146,25 +146,26 @@ func Get_Main_fooLens__1149046356() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_0_0 := gopurs_runtime.Apply(Call_Main_lens(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()), gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()), uint32(513803634), gopurs_runtime.Apply(Get_Effect_Console_logShow(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(int64(1)))), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
-		__callback_fn_1 := Get_Main_unsafeGet()
-		__callback_arg_2 := "foo"
-		__callback_fn_3 := Get_Main_unsafeSet()
-		__callback_arg_4 := "foo"
-		__callback_arg_5 := "Done"
-		__callback_arg_6 := GRec_Main_4064043045{int64(1)}
-		__callback_arg_7 := func(__native_callback func(string, string, GRec_Main_4064043045) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+		__local_var_0_0 := Call_Main_fooLens__1149046356(gopurs_runtime.Value{}, GRec_Main_4064043045{int64(1)})
+		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_ = _dollar___unused_1_1
+		__callback_fn_2 := Get_Main_unsafeGet()
+		__callback_arg_3 := "foo"
+		__callback_fn_4 := Get_Main_unsafeSet()
+		__callback_arg_5 := "foo"
+		__callback_arg_6 := "Done"
+		__callback_arg_7 := GRec_Main_4064043045{int64(1)}
+		__callback_arg_8 := func(__native_callback func(string, string, GRec_Main_4064043045) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
 			if __native_callback_ok {
-				return __native_callback(__callback_arg_4, __callback_arg_5, __callback_arg_6)
+				return __native_callback(__callback_arg_5, __callback_arg_6, __callback_arg_7)
 			}
-			return gopurs_runtime.Apply3(__callback_fn_3, gopurs_runtime.Str(__callback_arg_4), gopurs_runtime.Str(__callback_arg_5), func() gopurs_runtime.Value {
-				orig := __callback_arg_6
+			return gopurs_runtime.Apply3(__callback_fn_4, gopurs_runtime.Str(__callback_arg_5), gopurs_runtime.Str(__callback_arg_6), func() gopurs_runtime.Value {
+				orig := __callback_arg_7
 				_ = orig
 				return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_foo))
 			}())
-		}(gopurs_runtime.FunctionData[func(string, string, GRec_Main_4064043045) gopurs_runtime.Value](__callback_fn_3))
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply2(__callback_fn_1, gopurs_runtime.Str(__callback_arg_2), __callback_arg_7)), gopurs_runtime.Value{})
+		}(gopurs_runtime.FunctionData[func(string, string, GRec_Main_4064043045) gopurs_runtime.Value](__callback_fn_4))
+		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply2(__callback_fn_2, gopurs_runtime.Str(__callback_arg_3), __callback_arg_8)), gopurs_runtime.Value{})
 	})
 }
 
@@ -240,50 +241,33 @@ func Call_Main_lens(dictIsSymbol_0 *Constructor_Data_Symbol_IsSymbol[gopurs_runt
 	}), gopurs_runtime.Apply(f_5, gopurs_runtime.Apply2(Get_Main_unsafeGet(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(dictIsSymbol_0.V0, gopurs_runtime.Value{Type: 9, IntVal: int64(l_4), UnsafePtr: nil})), r_6)))
 }
 
-func Call_Main_fooLens(dictFunctor_0 *Constructor_Data_Functor_Functor[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return gopurs_runtime.Apply5(Get_Main_lens(), gopurs_runtime.Value{Type: 9, IntVal: 2134024384, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()))}, gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer(dictFunctor_0)}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil})
+func Call_Main_fooLens(dictFunctor_0 *Constructor_Data_Functor_Functor[gopurs_runtime.Value], f_1 gopurs_runtime.Value, r_2 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply2(dictFunctor_0.V0, gopurs_runtime.Func(func(a_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply3(Get_Main_unsafeSet(), gopurs_runtime.StrWithCodeUnits("foo", 3), a_3, r_2)
+	}), gopurs_runtime.Apply(f_1, gopurs_runtime.Apply2(Get_Main_unsafeGet(), gopurs_runtime.StrWithCodeUnits("foo", 3), r_2)))
 }
 
-func Exec_Main_fooLens__1149046356(__eta_norm_1_unused_0 gopurs_runtime.Value, __eta_norm_0_1 GRec_Main_4064043045) struct {
-	P_foo gopurs_runtime.Value
-} {
-	return func() struct {
-		P_foo gopurs_runtime.Value
-	} {
-		orig := gopurs_runtime.Apply(Call_Main_lens(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()), gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()), uint32(513803634), gopurs_runtime.Apply(Get_Effect_Console_logShow(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), func() gopurs_runtime.Value {
+//go:noinline
+func Call_Main_fooLens__1149046356(__eta_norm_1_unused_0 gopurs_runtime.Value, __eta_norm_0_1 GRec_Main_4064043045) gopurs_runtime.Value {
+	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_2_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Apply3(Get_Main_unsafeSet(), gopurs_runtime.StrWithCodeUnits("foo", 3), a_2, func() gopurs_runtime.Value {
+					orig := __eta_norm_0_1
+					_ = orig
+					return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_foo))
+				}())
+			})
+		}
+		__local_var_3_1 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(gopurs_runtime.Apply2(Get_Main_unsafeGet(), gopurs_runtime.StrWithCodeUnits("foo", 3), func() gopurs_runtime.Value {
 			orig := __eta_norm_0_1
 			_ = orig
 			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_foo))
-		}()), gopurs_runtime.Value{})
-		_ = orig
-		clone := struct {
-			P_foo gopurs_runtime.Value
-		}{}
-		if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-			recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-			if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "foo" {
-				clone.P_foo = recordProjection_data.V0
-				return clone
-			}
-		}
-		clone.P_foo = gopurs_runtime.RecordGet(orig, "foo")
-		return clone
-	}()
-}
-
-func Call_Main_fooLens__1149046356(__eta_norm_1_unused_0 gopurs_runtime.Value, __eta_norm_0_1 GRec_Main_4064043045) gopurs_runtime.Value {
-	return Call_Main_lens(gopurs_runtime.CoerceToStruct[Constructor_Data_Symbol_IsSymbol[gopurs_runtime.Value]](Get_Main_fooIsSymbol()), gopurs_runtime.Value{}, gopurs_runtime.Value{}, gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Effect_functorEffect()), uint32(513803634), gopurs_runtime.Apply(Get_Effect_Console_logShow(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), func() gopurs_runtime.Value {
-		orig := __eta_norm_0_1
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Int(orig.P_foo))
-	}())
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
+		}()).IntVal)))
+		f_prime__4_2 := __local_var_2_0(gopurs_runtime.Value{})
+		a_prime__5_3 := gopurs_runtime.Apply(__local_var_3_1, gopurs_runtime.Value{})
+		return gopurs_runtime.Apply(f_prime__4_2, a_prime__5_3)
+	})
 }
 
 func Get_Main_unsafeGet() gopurs_runtime.Value {

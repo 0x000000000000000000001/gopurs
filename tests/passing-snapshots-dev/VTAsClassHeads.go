@@ -168,19 +168,35 @@ func Get_Main_singleton() gopurs_runtime.Value {
 
 func Get_Main_singletonWorks() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t1 gopurs_runtime.Value
+		var __t1 struct {
+			V0 string
+			V1 bool
+		}
 		{
-			if ((gopurs_runtime.StrWithCodeUnits("int", 3).StrVal()) == (gopurs_runtime.StrWithCodeUnits("string", 6).StrVal())) != (true) {
-				__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+			if (("int") == ("string")) != (true) {
+				__t1 = struct {
+					V0 string
+					V1 bool
+				}{"", false}
 				goto end_branch_1
 			}
 		}
 		{
-			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("Singleton failed", 16)}))}
+			__t1 = struct {
+				V0 string
+				V1 bool
+			}{"Singleton failed", true}
 		}
 	end_branch_1:
 		__local_var_0_0 := __t1
-		return __local_var_0_0
+		_ = __local_var_0_0
+		return func() gopurs_runtime.Value {
+			_v := __local_var_0_0
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Str(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
 	})
 }
 
@@ -206,19 +222,35 @@ func Get_Main_multiWithBidiFDsLeftWorks() gopurs_runtime.Value {
 
 func Get_Main_multiWithBidiFDsRightWorks() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t1 gopurs_runtime.Value
+		var __t1 struct {
+			V0 string
+			V1 bool
+		}
 		{
-			if ((gopurs_runtime.Int(int64(0)).IntVal) == (gopurs_runtime.Int(int64(1)).IntVal)) != (true) {
-				__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+			if ((int64(0)) == (int64(1))) != (true) {
+				__t1 = struct {
+					V0 string
+					V1 bool
+				}{"", false}
 				goto end_branch_1
 			}
 		}
 		{
-			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("MultiWithFds failed", 19)}))}
+			__t1 = struct {
+				V0 string
+				V1 bool
+			}{"MultiWithFds failed", true}
 		}
 	end_branch_1:
 		__local_var_0_0 := __t1
-		return __local_var_0_0
+		_ = __local_var_0_0
+		return func() gopurs_runtime.Value {
+			_v := __local_var_0_0
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Str(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
 	})
 }
 
@@ -228,19 +260,35 @@ func Get_Main_multiNoFds() gopurs_runtime.Value {
 
 func Get_Main_multiNoFdsWorks() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t1 gopurs_runtime.Value
+		var __t1 struct {
+			V0 string
+			V1 bool
+		}
 		{
-			if ((gopurs_runtime.Int(int64(0)).IntVal) == (gopurs_runtime.Int(int64(1)).IntVal)) != (true) {
-				__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+			if ((int64(0)) == (int64(1))) != (true) {
+				__t1 = struct {
+					V0 string
+					V1 bool
+				}{"", false}
 				goto end_branch_1
 			}
 		}
 		{
-			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("MultiNoFDs failed", 17)}))}
+			__t1 = struct {
+				V0 string
+				V1 bool
+			}{"MultiNoFDs failed", true}
 		}
 	end_branch_1:
 		__local_var_0_0 := __t1
-		return __local_var_0_0
+		_ = __local_var_0_0
+		return func() gopurs_runtime.Value {
+			_v := __local_var_0_0
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Str(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
 	})
 }
 
@@ -250,19 +298,35 @@ func Get_Main_mainClassInt() gopurs_runtime.Value {
 
 func Get_Main_mainClassWorks() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t1 gopurs_runtime.Value
+		var __t1 struct {
+			V0 string
+			V1 bool
+		}
 		{
-			if (int64(0)) == (gopurs_runtime.Int(int64(0)).IntVal) {
-				__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+			if (int64(0)) == (int64(0)) {
+				__t1 = struct {
+					V0 string
+					V1 bool
+				}{"", false}
 				goto end_branch_1
 			}
 		}
 		{
-			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("MainClass failed", 16)}))}
+			__t1 = struct {
+				V0 string
+				V1 bool
+			}{"MainClass failed", true}
 		}
 	end_branch_1:
 		__local_var_0_0 := __t1
-		return __local_var_0_0
+		_ = __local_var_0_0
+		return func() gopurs_runtime.Value {
+			_v := __local_var_0_0
+			if _v.V1 {
+				return gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer(&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{Rc: 1, V0: gopurs_runtime.Str(_v.V0)})}
+			}
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}()
 	})
 }
 
@@ -272,24 +336,9 @@ func Get_Main_conflictingIdentSynonym() gopurs_runtime.Value {
 	})
 }
 
-//go:noinline
 func Get_Main_conflictingIdentSynonymWorks() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t1 gopurs_runtime.Value
-		{
-			if (int64(1)) == (func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Int(int64(1))
-			}(gopurs_runtime.Int(int64(4))).IntVal) {
-				__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136}
-				goto end_branch_1
-			}
-		}
-		{
-			__t1 = gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.StrWithCodeUnits("ConflictingIdentSynonym failed", 30)}))}
-		}
-	end_branch_1:
-		__local_var_0_0 := __t1
-		return __local_var_0_0
+		return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
 	})
 }
 
@@ -307,19 +356,21 @@ func Get_Main_conflictingIdentWorks() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Call_Data_Traversable_sequenceDefault(gopurs_runtime.CoerceToStruct[Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]](Get_Data_Traversable_traversableArray()), gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect())), gopurs_runtime.Array([]gopurs_runtime.Value{Get_Main_singletonWorks(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply2(gopurs_runtime.CoerceToStruct[Constructor_Data_Traversable_Traversable[gopurs_runtime.Value]](Get_Data_Traversable_traversableArray()).V2, gopurs_runtime.Value{Type: 9, IntVal: 1459134221, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Effect_applicativeEffect()))}, gopurs_runtime.Array([]gopurs_runtime.Value{Get_Main_singletonWorks(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
-		}), Get_Main_conflictingIdentSynonymWorks(), Get_Main_multiNoFdsWorks(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		}), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
+		}), Get_Main_multiNoFdsWorks(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
 		}), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 930809136}
 		}), Get_Main_multiWithBidiFDsRightWorks(), Get_Main_mainClassWorks()}))
 		arr_prime__1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		v_2_2 := Call_Data_Array_NonEmpty_fromArray(gopurs_runtime.ArrayValues(gopurs_runtime.Apply(Get_Data_Array_catMaybes(), arr_prime__1_1)))
-		_ = v_2_2
+		__local_var_2_2 := Call_Data_Array_NonEmpty_fromArray(gopurs_runtime.ArrayValues(gopurs_runtime.Apply(Get_Data_Array_catMaybes(), arr_prime__1_1)))
+		_ = __local_var_2_2
 		var __t3 gopurs_runtime.Value
-		if v_2_2.V1 {
-			__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), v_2_2.V0).StrVal())))
+		if __local_var_2_2.V1 {
+			__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), __local_var_2_2.V0).StrVal())))
 		} else {
 			__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 		}

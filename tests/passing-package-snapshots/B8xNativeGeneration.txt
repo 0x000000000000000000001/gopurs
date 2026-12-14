@@ -44,11 +44,6 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
-
 //go:noinline
 func Get_Main_sumEleven() r.Value {
 	return r.Func(func(a_0_box r.Value) r.Value {
@@ -93,6 +88,8 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	g07b3d5 "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -105,18 +102,46 @@ func Get_Main_main() r.Value {
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
 		first_2_1 := refRd_val_2
-		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Call_Main_sumEleven(first_2_1.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11)), int64(66)}), r.Value{})
-		_ = _dollar___unused_3_3
-		fnRef_4_4 := r.NewEffectRef(g286d37.Get_Main_sumEleven())
-		refRd_st_6 := r.AsEffectRef(fnRef_4_4)
-		refRd_st_6.Mu.Lock()
-		refRd_val_6 := refRd_st_6.Val
-		refRd_st_6.Mu.Unlock()
-		fn_5_5 := refRd_val_6
-		_dollar___unused_6_7 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(r.Apply10(fn_5_5, r.Int(first_2_1.IntVal), r.Int(int64(2)), r.Int(int64(3)), r.Int(int64(4)), r.Int(int64(5)), r.Int(int64(6)), r.Int(int64(7)), r.Int(int64(8)), r.Int(int64(9)), r.Int(int64(10))), r.Int(int64(11))).IntVal, int64(66)}), r.Value{})
-		_ = _dollar___unused_6_7
-		_dollar___unused_7_8 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{int64(44), int64(44)}), r.Value{})
+		__local_var_3_3 := g286d37.Call_Main_sumEleven(first_2_1.IntVal, int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9), int64(10), int64(11))
+		result_4_4 := (__local_var_3_3) == (int64(66))
+		_ = result_4_4
+		message_5_5 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(66)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_3_3))
+		__local_var_6_6 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_5_5))
+		_ = __local_var_6_6
+		var __t9 r.Value
+		if (result_4_4) != (true) {
+			__t9 = r.Apply(__local_var_6_6, r.Value{})
+		} else {
+			__t9 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_7_8 := __t9
 		_ = _dollar___unused_7_8
+		_dollar___unused_7_7 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_5_5), r.Bool(result_4_4), r.Value{})
+		_ = _dollar___unused_7_7
+		fnRef_8_10 := r.NewEffectRef(g286d37.Get_Main_sumEleven())
+		refRd_st_12 := r.AsEffectRef(fnRef_8_10)
+		refRd_st_12.Mu.Lock()
+		refRd_val_12 := refRd_st_12.Val
+		refRd_st_12.Mu.Unlock()
+		fn_9_11 := refRd_val_12
+		__local_var_10_13 := r.Apply(r.Apply10(fn_9_11, r.Int(first_2_1.IntVal), r.Int(int64(2)), r.Int(int64(3)), r.Int(int64(4)), r.Int(int64(5)), r.Int(int64(6)), r.Int(int64(7)), r.Int(int64(8)), r.Int(int64(9)), r.Int(int64(10))), r.Int(int64(11))).IntVal
+		result_11_14 := (__local_var_10_13) == (int64(66))
+		_ = result_11_14
+		message_12_15 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(66)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_10_13))
+		__local_var_13_16 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_12_15))
+		_ = __local_var_13_16
+		var __t19 r.Value
+		if (result_11_14) != (true) {
+			__t19 = r.Apply(__local_var_13_16, r.Value{})
+		} else {
+			__t19 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_14_18 := __t19
+		_ = _dollar___unused_14_18
+		_dollar___unused_14_17 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_12_15), r.Bool(result_11_14), r.Value{})
+		_ = _dollar___unused_14_17
+		_dollar___unused_15_20 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(44)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(int64(44)))), r.Bool(true), r.Value{})
+		_ = _dollar___unused_15_20
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
 }
@@ -130,5 +155,7 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
 )
 

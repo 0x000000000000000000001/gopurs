@@ -225,7 +225,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		v_17_23 := Call_Main_consume(factory_16_21, input_2_1)
 		_ = v_17_23
 		var __t29 gopurs_runtime.Value
-		if !v_17_23.V1 {
+		if !(v_17_23.V1) {
 			__t29 = gopurs_runtime.Apply(gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Bool(false), gopurs_runtime.Bool(true))), gopurs_runtime.Value{})
 		} else {
 			closureRef_18_25 := gopurs_runtime.NewEffectRef(v_17_23.V0)

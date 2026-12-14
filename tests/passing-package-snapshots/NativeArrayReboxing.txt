@@ -18,9 +18,7 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
-	_ "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-package-file: purescript/init_external/init.go
@@ -44,10 +42,6 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	gfea759 "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
-	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-	sync "sync"
-	unsafe "unsafe"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -55,28 +49,6 @@ import (
 type GRec_Main_539514162 = struct {
 	P_label string
 	P_line  int64
-}
-
-var cache_Main_eqArray r.Value
-
-var once_Main_eqArray sync.Once
-
-func Get_Main_eqArray() r.Value {
-	once_Main_eqArray.Do(func() {
-		cache_Main_eqArray = gfea759.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gfea759.Constructor_Data_Eq_Eq[r.Value]](gfea759.Get_Data_Eq_eqString()))})
-	})
-	return cache_Main_eqArray
-}
-
-var cache_Main_showArray r.Value
-
-var once_Main_showArray sync.Once
-
-func Get_Main_showArray() r.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1953100407_1386611502((&g7949ad.Constructor_Data_Show_Show[[]string]{1, r.Apply(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl())})))}
-	})
-	return cache_Main_showArray
 }
 
 func Get_Main_describe() r.Value {
@@ -154,13 +126,6 @@ func Rebox_Main_1274856246_4122662347(in *Constructor_Main_Binding[GRec_Main_539
 	return out
 }
 
-func Rebox_Main_1953100407_1386611502(in *g7949ad.Constructor_Data_Show_Show[[]string]) *g7949ad.Constructor_Data_Show_Show[r.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*g7949ad.Constructor_Data_Show_Show[r.Value])(unsafe.Pointer(in))
-}
-
 func Rebox_Main_4122662347_1274856246(in *Constructor_Main_Binding[r.Value]) *Constructor_Main_Binding[GRec_Main_539514162] {
 	if in == nil {
 		return nil
@@ -205,11 +170,6 @@ var GopursRecordKeys_4d61696e_0 = r.InternRecordKeys2("label", "line")
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
 package p_2ebadc6dc670c07f42d43139e179a5fd
 
-import (
-	_ "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-)
-
 // gopurs-package-file: purescript/p_4e7e97e8fdc1dd95fa2ebf24a72517e7/0_gopurs_package.go
 package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
@@ -218,6 +178,9 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	g07b3d5 "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
+	slices "slices"
 	unsafe "unsafe"
 )
 
@@ -226,39 +189,75 @@ import (
 //go:noinline
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		input_1_0 := r.NewEffectRef(r.Value{Type: 9, IntVal: 3480592549, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_NonRec[r.Value]{1, (&g286d37.Constructor_Main_Binding[r.Value]{1, r.RecordShape2(g286d37.GopursRecordKeys_4d61696e_0, r.StrWithCodeUnits("typed", 5), r.Int(int64(42))), "x"})}))})
-		refRd_st_2 := r.AsEffectRef(input_1_0)
+		input_0_0 := r.NewEffectRef(r.Value{Type: 9, IntVal: 3480592549, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_NonRec[r.Value]{1, (&g286d37.Constructor_Main_Binding[r.Value]{1, r.RecordShape2(g286d37.GopursRecordKeys_4d61696e_0, r.StrWithCodeUnits("typed", 5), r.Int(int64(42))), "x"})}))})
+		refRd_st_2 := r.AsEffectRef(input_0_0)
 		refRd_st_2.Mu.Lock()
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
-		value_2_1 := refRd_val_2
-		arrayIntrinsic_arg_4 := g286d37.Get_Main_describe()
-		_ = arrayIntrinsic_arg_4
-		arrayIntrinsic_arg_5 := g286d37.Call_Main_flatten(value_2_1)
+		value_1_1 := refRd_val_2
+		__local_var_2_3 := []string{"x:typed:42"}
+		arrayIntrinsic_arg_5 := g286d37.Get_Main_describe()
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___4294120134("", struct {
-			P_actual   []string
-			P_expected []string
-		}{func() []string {
-			arr_val_arrayMap5 := arrayIntrinsic_arg_5
-			_ = arr_val_arrayMap5
-			arr_go_arrayMap5 := arr_val_arrayMap5
-			_ = arr_go_arrayMap5
-			res_go_arrayMap5 := make([]string, len(arr_go_arrayMap5))
-			for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-				res_go_arrayMap5[i_arrayMap5] = g286d37.Call_Main_describe(v_arrayMap5)
+		arrayIntrinsic_arg_6 := g286d37.Call_Main_flatten(value_1_1)
+		_ = arrayIntrinsic_arg_6
+		__local_var_3_4 := func() []string {
+			arr_val_arrayMap4 := arrayIntrinsic_arg_6
+			_ = arr_val_arrayMap4
+			arr_go_arrayMap4 := arr_val_arrayMap4
+			_ = arr_go_arrayMap4
+			res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
+			for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
+				res_go_arrayMap4[i_arrayMap4] = g286d37.Call_Main_describe(v_arrayMap4)
 			}
-			return res_go_arrayMap5
-		}(), []string{"x:typed:42"}}), r.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_6 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", struct {
-			P_actual   int64
-			P_expected int64
-		}{int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.BoxReboxedStructPtrSlice([]*g286d37.Constructor_Main_Binding[struct {
+			return res_go_arrayMap4
+		}()
+		arrayEq_arg_8 := __local_var_3_4
+		_ = arrayEq_arg_8
+		arrayEq_arg_9 := __local_var_2_3
+		_ = arrayEq_arg_9
+		result_4_7 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_8
+			arrayEq_rightValue := arrayEq_arg_9
+			arrayEq_left_10 := arrayEq_leftValue
+			_ = arrayEq_left_10
+			arrayEq_right_10 := arrayEq_rightValue
+			_ = arrayEq_right_10
+			return slices.Equal(arrayEq_left_10, arrayEq_right_10)
+			return true
+		}()
+		_ = result_4_7
+		message_5_10 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_2_3)).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_3_4)).StrVal())
+		__local_var_6_11 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_5_10))
+		_ = __local_var_6_11
+		var __t14 r.Value
+		if (result_4_7) != (true) {
+			__t14 = r.Apply(__local_var_6_11, r.Value{})
+		} else {
+			__t14 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_7_13 := __t14
+		_ = _dollar___unused_7_13
+		_dollar___unused_7_12 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_5_10), r.Bool(result_4_7), r.Value{})
+		_ = _dollar___unused_7_12
+		__local_var_8_15 := int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.BoxReboxedStructPtrSlice([]*g286d37.Constructor_Main_Binding[struct {
 			P_label string
 			P_line  int64
-		}]{}, 3177043775, g286d37.Rebox_Main_1274856246_4122662347))}))}))), int64(0)}), r.Value{})
-		_ = _dollar___unused_4_6
+		}]{}, 3177043775, g286d37.Rebox_Main_1274856246_4122662347))}))})))
+		result_9_16 := (__local_var_8_15) == (int64(0))
+		_ = result_9_16
+		message_10_17 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_8_15))
+		__local_var_11_18 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_10_17))
+		_ = __local_var_11_18
+		var __t21 r.Value
+		if (result_9_16) != (true) {
+			__t21 = r.Apply(__local_var_11_18, r.Value{})
+		} else {
+			__t21 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_12_20 := __t21
+		_ = _dollar___unused_12_20
+		_dollar___unused_12_19 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_10_17), r.Bool(result_9_16), r.Value{})
+		_ = _dollar___unused_12_19
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
 }
@@ -272,5 +271,7 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
 )
 

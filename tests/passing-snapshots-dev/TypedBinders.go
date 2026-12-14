@@ -173,7 +173,7 @@ func Get_Main_test() gopurs_runtime.Value {
 							return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, s_5, s_5}))}
 						}))
 						__local_var_6_3 := (v_5_2).V1
-						return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Call_Main_runState((v_5_2).V0, gopurs_runtime.Func(func(s_7 gopurs_runtime.Value) gopurs_runtime.Value {
+						return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer(Call_Main_runState(gopurs_runtime.NormalizeStringValue((v_5_2).V0), gopurs_runtime.Func(func(s_7 gopurs_runtime.Value) gopurs_runtime.Value {
 							return gopurs_runtime.Value{Type: 9, IntVal: 3562159846, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, s_7, __local_var_6_3}))}
 						})))}
 					})))}

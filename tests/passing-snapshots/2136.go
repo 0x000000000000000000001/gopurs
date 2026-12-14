@@ -123,15 +123,23 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_5_5
 		_dollar___unused_6_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("folded shift masks the count", 28), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Main_check1("runtime negation of bottom", func(__local_var_7 int64) int64 {
-			return gopurs_runtime.IntNegate(__local_var_7)
-		}, Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		ref_7_8 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal))
+		refRd_st_10 := gopurs_runtime.AsEffectRef(ref_7_8)
+		refRd_st_10.Mu.Lock()
+		refRd_val_10 := refRd_st_10.Val
+		refRd_st_10.Mu.Unlock()
+		a_8_9 := refRd_val_10
+		_dollar___unused_7_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("runtime negation of bottom", 26), gopurs_runtime.Bool((gopurs_runtime.IntNegate(a_8_9.IntVal)) == (Get_Data_Bounded_bottomInt().IntVal)), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := gopurs_runtime.Apply(Call_Main_check1("runtime negation of top", func(__local_var_8 int64) int64 {
-			return gopurs_runtime.IntNegate(__local_var_8)
-		}, Get_Data_Bounded_topInt().IntVal, int64(-2147483647)), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := gopurs_runtime.Apply(Call_Main_check1("runtime complement", func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+		ref_8_12 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_topInt().IntVal))
+		refRd_st_14 := gopurs_runtime.AsEffectRef(ref_8_12)
+		refRd_st_14.Mu.Lock()
+		refRd_val_14 := refRd_st_14.Val
+		refRd_st_14.Mu.Unlock()
+		a_9_13 := refRd_val_14
+		_dollar___unused_8_11 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("runtime negation of top", 23), gopurs_runtime.Bool((gopurs_runtime.IntNegate(a_9_13.IntVal)) == (int64(-2147483647))), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_11
+		_dollar___unused_9_15 := gopurs_runtime.Apply(Call_Main_check1("runtime complement", func(boxedFn gopurs_runtime.Value) func(int64) int64 {
 			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
 				return _native
 			}
@@ -139,47 +147,47 @@ func Get_Main_main() gopurs_runtime.Value {
 				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
 			}
 		}(Get_Data_Int_Bits_complement()), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := gopurs_runtime.Apply(Call_Main_check2("runtime addition", Get_Data_Semiring_intAdd(), Get_Data_Bounded_topInt().IntVal, int64(1), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_10
-		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Main_check2("runtime subtraction", Get_Data_Ring_intSub(), Get_Data_Bounded_bottomInt().IntVal, int64(1), Get_Data_Bounded_topInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_11_11
-		_dollar___unused_12_12 := gopurs_runtime.Apply(Call_Main_check2("runtime multiplication", Get_Data_Semiring_intMul(), Get_Data_Bounded_topInt().IntVal, int64(2), int64(-2)), gopurs_runtime.Value{})
-		_ = _dollar___unused_12_12
-		_dollar___unused_13_13 := gopurs_runtime.Apply(Call_Main_check2("runtime multiplication with Number rounding", Get_Data_Semiring_intMul(), Get_Data_Bounded_topInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_13_13
-		_dollar___unused_14_14 := gopurs_runtime.Apply(Call_Main_check2("runtime shift overflow", Get_Data_Int_Bits_shl(), int64(1), int64(31), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_14_14
-		_dollar___unused_15_15 := gopurs_runtime.Apply(Call_Main_check2("runtime shift count 32", Get_Data_Int_Bits_shl(), int64(1), int64(32), int64(1)), gopurs_runtime.Value{})
-		_ = _dollar___unused_15_15
-		_dollar___unused_16_16 := gopurs_runtime.Apply(Call_Main_check2("runtime negative shift count", Get_Data_Int_Bits_shl(), int64(1), int64(-1), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_16_16
-		_dollar___unused_17_17 := gopurs_runtime.Apply(Call_Main_check2("runtime arithmetic shift", Get_Data_Int_Bits_shr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_17_17
-		_dollar___unused_18_18 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(1), int64(1073741824)), gopurs_runtime.Value{})
-		_ = _dollar___unused_18_18
-		_dollar___unused_19_19 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 0", Get_Data_Int_Bits_zshr(), int64(-8), int64(0), int64(-8)), gopurs_runtime.Value{})
-		_ = _dollar___unused_19_19
-		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_20_20
-		_dollar___unused_21_21 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count -32", Get_Data_Int_Bits_zshr(), int64(-8), int64(-32), int64(-8)), gopurs_runtime.Value{})
-		_ = _dollar___unused_21_21
-		divLeftRef_22_22 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal))
-		divRightRef_23_23 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(-1)))
-		refRd_st_25 := gopurs_runtime.AsEffectRef(divLeftRef_22_22)
-		refRd_st_25.Mu.Lock()
-		refRd_val_25 := refRd_st_25.Val
-		refRd_st_25.Mu.Unlock()
-		divLeft_24_24 := refRd_val_25
-		refRd_st_27 := gopurs_runtime.AsEffectRef(divRightRef_23_23)
-		refRd_st_27.Mu.Lock()
-		refRd_val_27 := refRd_st_27.Val
-		refRd_st_27.Mu.Unlock()
-		divRight_25_26 := refRd_val_27
-		_dollar___unused_26_28 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("runtime Euclidean division boundary", 35), gopurs_runtime.Bool((Data_Show_ShowIntImpl(gopurs_runtime.IntDiv(divLeft_24_24.IntVal, divRight_25_26.IntVal))) == ("2147483648")), gopurs_runtime.Value{})
-		_ = _dollar___unused_26_28
-		_dollar___unused_27_29 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
-		_ = _dollar___unused_27_29
+		_ = _dollar___unused_9_15
+		_dollar___unused_10_16 := gopurs_runtime.Apply(Call_Main_check2("runtime addition", Get_Data_Semiring_intAdd(), Get_Data_Bounded_topInt().IntVal, int64(1), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_16
+		_dollar___unused_11_17 := gopurs_runtime.Apply(Call_Main_check2("runtime subtraction", Get_Data_Ring_intSub(), Get_Data_Bounded_bottomInt().IntVal, int64(1), Get_Data_Bounded_topInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_11_17
+		_dollar___unused_12_18 := gopurs_runtime.Apply(Call_Main_check2("runtime multiplication", Get_Data_Semiring_intMul(), Get_Data_Bounded_topInt().IntVal, int64(2), int64(-2)), gopurs_runtime.Value{})
+		_ = _dollar___unused_12_18
+		_dollar___unused_13_19 := gopurs_runtime.Apply(Call_Main_check2("runtime multiplication with Number rounding", Get_Data_Semiring_intMul(), Get_Data_Bounded_topInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_13_19
+		_dollar___unused_14_20 := gopurs_runtime.Apply(Call_Main_check2("runtime shift overflow", Get_Data_Int_Bits_shl(), int64(1), int64(31), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_14_20
+		_dollar___unused_15_21 := gopurs_runtime.Apply(Call_Main_check2("runtime shift count 32", Get_Data_Int_Bits_shl(), int64(1), int64(32), int64(1)), gopurs_runtime.Value{})
+		_ = _dollar___unused_15_21
+		_dollar___unused_16_22 := gopurs_runtime.Apply(Call_Main_check2("runtime negative shift count", Get_Data_Int_Bits_shl(), int64(1), int64(-1), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_16_22
+		_dollar___unused_17_23 := gopurs_runtime.Apply(Call_Main_check2("runtime arithmetic shift", Get_Data_Int_Bits_shr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_17_23
+		_dollar___unused_18_24 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(1), int64(1073741824)), gopurs_runtime.Value{})
+		_ = _dollar___unused_18_24
+		_dollar___unused_19_25 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 0", Get_Data_Int_Bits_zshr(), int64(-8), int64(0), int64(-8)), gopurs_runtime.Value{})
+		_ = _dollar___unused_19_25
+		_dollar___unused_20_26 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count 32", Get_Data_Int_Bits_zshr(), Get_Data_Bounded_bottomInt().IntVal, int64(32), Get_Data_Bounded_bottomInt().IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_20_26
+		_dollar___unused_21_27 := gopurs_runtime.Apply(Call_Main_check2("runtime unsigned shift with count -32", Get_Data_Int_Bits_zshr(), int64(-8), int64(-32), int64(-8)), gopurs_runtime.Value{})
+		_ = _dollar___unused_21_27
+		divLeftRef_22_28 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(Get_Data_Bounded_bottomInt().IntVal))
+		divRightRef_23_29 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(-1)))
+		refRd_st_31 := gopurs_runtime.AsEffectRef(divLeftRef_22_28)
+		refRd_st_31.Mu.Lock()
+		refRd_val_31 := refRd_st_31.Val
+		refRd_st_31.Mu.Unlock()
+		divLeft_24_30 := refRd_val_31
+		refRd_st_33 := gopurs_runtime.AsEffectRef(divRightRef_23_29)
+		refRd_st_33.Mu.Lock()
+		refRd_val_33 := refRd_st_33.Val
+		refRd_st_33.Mu.Unlock()
+		divRight_25_32 := refRd_val_33
+		_dollar___unused_26_34 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("runtime Euclidean division boundary", 35), gopurs_runtime.Bool((Data_Show_ShowIntImpl(gopurs_runtime.IntDiv(divLeft_24_30.IntVal, divRight_25_32.IntVal))) == ("2147483648")), gopurs_runtime.Value{})
+		_ = _dollar___unused_26_34
+		_dollar___unused_27_35 := gopurs_runtime.Apply(Call_Main_check2("runtime modulo boundary", Get_Data_EuclideanRing_intMod(), Get_Data_Bounded_bottomInt().IntVal, Get_Data_Bounded_topInt().IntVal, int64(2147483646)), gopurs_runtime.Value{})
+		_ = _dollar___unused_27_35
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }

@@ -51,7 +51,10 @@ import (
 	g38a89c "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g99a73d "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
+	g418211 "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
+	g755870 "gopurs/output/purescript/p_ef26c5d688967f0066d9cceaffdb6e37"
 	g1d9169 "gopurs/output/purescript/p_efde9613f043a9ed3772bb8c854f72bd"
+	gf0d42e "gopurs/output/purescript/p_f374b16d5aa3640e415e6ae6e6d28c42"
 	sync "sync"
 	unsafe "unsafe"
 )
@@ -157,42 +160,13 @@ func Get_Main_eqEither4() r.Value {
 	return cache_Main_eqEither4
 }
 
-// gopurs-source-end-v1
-
-// gopurs-package-file: purescript/p_0097611d87345276ba0b5e21a9f03988/zz_gopurs_order.go
-package p_0097611d87345276ba0b5e21a9f03988
-
-import (
-	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
-	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
-	_ "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
-	_ "gopurs/output/purescript/p_efde9613f043a9ed3772bb8c854f72bd"
-)
-
-// gopurs-package-file: purescript/p_20bef1b2585cdea6ef4304a6ca835d61/0_gopurs_package.go
-package p_20bef1b2585cdea6ef4304a6ca835d61
-
-import (
-	r "gopurs/output/gopurs_runtime"
-	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
-	g3ce393 "gopurs/output/purescript/p_8ac5d622ff242fe793dff86c0a4d559f"
-	g418211 "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
-	g755870 "gopurs/output/purescript/p_ef26c5d688967f0066d9cceaffdb6e37"
-	g1d9169 "gopurs/output/purescript/p_efde9613f043a9ed3772bb8c854f72bd"
-	gf0d42e "gopurs/output/purescript/p_f374b16d5aa3640e415e6ae6e6d28c42"
-	sync "sync"
-	unsafe "unsafe"
-)
-
-// gopurs-source-v1: 4d61696e2e676f
-
 var cache_Main_decodeTracked r.Value
 
 var once_Main_decodeTracked sync.Once
 
 func Get_Main_decodeTracked() r.Value {
 	once_Main_decodeTracked.Do(func() {
-		cache_Main_decodeTracked = g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_cIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{})))
+		cache_Main_decodeTracked = g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](g755870.Get_Main_decodeProbe()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_cIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{})))
 	})
 	return cache_Main_decodeTracked
 }
@@ -206,12 +180,18 @@ func Call_Main_decodeCustom(value_0 r.Value) struct {
 		V0 r.Value
 		V1 r.Value
 		V2 bool
-	} { _v := r.Apply2(g418211.Call_Data_Argonaut_Decode_Class_gDecodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](g286d37.Get_Main_customTailDecoder()))}, g286d37.Get_Main_headIsSymbol(), r.Value{}, r.Value{}))), value_0, r.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil}); if _v.Type == 9 && _v.IntVal == 2465973597 && _v.UnsafePtr != nil {
+	} { _v := r.Apply2(g418211.Call_Data_Argonaut_Decode_Class_gDecodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](g286d37.Get_Main_customTailDecoder()))}, g286d37.Get_Main_headIsSymbol(), r.Value{}, r.Value{}))), value_0, r.Value{Type: 9, IntVal: int64(uint32(513803634)), UnsafePtr: nil}); if _v.Type == 9 && _v.IntVal == 2465973597 && _v.UnsafePtr != nil {
 		return struct {
 			V0 r.Value
 			V1 r.Value
 			V2 bool
 		}{V0: r.Value{}, V1: (*(*g418211.Constructor_Data_Either_Right[r.Value, r.Value])(_v.UnsafePtr)).V0, V2: true}
+	}; if _v.UnsafePtr == nil {
+		return struct {
+			V0 r.Value
+			V1 r.Value
+			V2 bool
+		}{}
 	}; return struct {
 		V0 r.Value
 		V1 r.Value
@@ -221,12 +201,13 @@ func Call_Main_decodeCustom(value_0 r.Value) struct {
 
 // gopurs-source-end-v1
 
-// gopurs-package-file: purescript/p_20bef1b2585cdea6ef4304a6ca835d61/zz_gopurs_order.go
-package p_20bef1b2585cdea6ef4304a6ca835d61
+// gopurs-package-file: purescript/p_0097611d87345276ba0b5e21a9f03988/zz_gopurs_order.go
+package p_0097611d87345276ba0b5e21a9f03988
 
 import (
+	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
-	_ "gopurs/output/purescript/p_8ac5d622ff242fe793dff86c0a4d559f"
+	_ "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
 	_ "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
 	_ "gopurs/output/purescript/p_ef26c5d688967f0066d9cceaffdb6e37"
 	_ "gopurs/output/purescript/p_efde9613f043a9ed3772bb8c854f72bd"
@@ -480,9 +461,7 @@ import (
 	r "gopurs/output/gopurs_runtime"
 	g228aa8 "gopurs/output/purescript/p_0097611d87345276ba0b5e21a9f03988"
 	g38a89c "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
-	g8e94f8 "gopurs/output/purescript/p_20bef1b2585cdea6ef4304a6ca835d61"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
-	g3ce393 "gopurs/output/purescript/p_8ac5d622ff242fe793dff86c0a4d559f"
 	g99a73d "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
 	g418211 "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
@@ -500,7 +479,7 @@ func Get_Main_main() r.Value {
 		refWr_st_1.Mu.Lock()
 		refWr_st_1.Val = r.IntArray([]int64{})
 		refWr_st_1.Mu.Unlock()
-		_dollar___unused_2_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g8e94f8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict3("a", "b", "c", r.Int(int64(1)), r.Int(int64(2)), r.Int(int64(3)))}))}), r.Value{})
+		_dollar___unused_2_2 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g228aa8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict3("a", "b", "c", r.Int(int64(1)), r.Int(int64(2)), r.Int(int64(3)))}))}), r.Value{})
 		_ = _dollar___unused_2_2
 		refRd_st_5 := r.AsEffectRef(g286d37.Get_Main_calls())
 		refRd_st_5.Mu.Lock()
@@ -513,7 +492,7 @@ func Get_Main_main() r.Value {
 		refWr_st_7.Mu.Lock()
 		refWr_st_7.Val = r.IntArray([]int64{})
 		refWr_st_7.Mu.Unlock()
-		_dollar___unused_5_8 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g8e94f8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-2.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-3.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 2887704423, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch{1, "negative probe"}))}}))}}))}), r.Value{})
+		_dollar___unused_5_8 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g228aa8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-2.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-3.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 2887704423, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch{1, "negative probe"}))}}))}}))}), r.Value{})
 		_ = _dollar___unused_5_8
 		refRd_st_11 := r.AsEffectRef(g286d37.Get_Main_calls())
 		refRd_st_11.Mu.Lock()
@@ -526,7 +505,7 @@ func Get_Main_main() r.Value {
 		refWr_st_13.Mu.Lock()
 		refWr_st_13.Val = r.IntArray([]int64{})
 		refWr_st_13.Mu.Unlock()
-		_dollar___unused_8_14 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g8e94f8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}), r.Value{})
+		_dollar___unused_8_14 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither4()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither4())), r.RecordDict2("actual", "expected", r.Apply(g228aa8.Get_Main_decodeTracked(), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("c", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}), r.Value{})
 		_ = _dollar___unused_8_14
 		refRd_st_17 := r.AsEffectRef(g286d37.Get_Main_calls())
 		refRd_st_17.Mu.Lock()
@@ -535,25 +514,25 @@ func Get_Main_main() r.Value {
 		actual_9_16 := refRd_val_17
 		_dollar___unused_9_15 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g1d9169.Get_Data_Eq_eqInt()))})), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g286d37.Get_Main_showArray())), r.RecordDict2("actual", "expected", actual_9_16, r.IntArray([]int64{int64(1)})), r.Value{})
 		_ = _dollar___unused_9_15
-		_dollar___unused_10_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither1()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither1())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeFieldMaybe(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict2("a", "b", r.Int(int64(7)), r.Value{Type: 9, IntVal: 930809136})}))}), r.Value{})
+		_dollar___unused_10_18 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither1()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither1())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeFieldMaybe(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict2("a", "b", r.Int(int64(7)), r.Value{Type: 9, IntVal: 930809136})}))}), r.Value{})
 		_ = _dollar___unused_10_18
-		_dollar___unused_11_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither1()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither1())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeFieldMaybe(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Get_Data_Argonaut_Core_jsonNull()})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict2("a", "b", r.Int(int64(7)), r.Value{Type: 9, IntVal: 930809136})}))}), r.Value{})
+		_dollar___unused_11_19 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither1()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither1())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeFieldMaybe(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_bIsSymbol(), r.Value{}, r.Value{}), g286d37.Get_Main_aIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("a", 1), gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("b", 1), gf7c1c4.Get_Data_Argonaut_Core_jsonNull()})}, 2339352186))), r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: r.RecordDict2("a", "b", r.Int(int64(7)), r.Value{Type: 9, IntVal: 930809136})}))}), r.Value{})
 		_ = _dollar___unused_11_19
-		_dollar___unused_12_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither2()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither2())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g3ce393.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_requiredIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_outerIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("outer", 5), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{}, 2339352186))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "outer", r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "required", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}}))}), r.Value{})
+		_dollar___unused_12_20 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither2()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither2())), r.RecordDict2("actual", "expected", r.Apply(g418211.Call_Data_Argonaut_Decode_Class_decodeJson(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Apply(gf0d42e.Call_Data_Argonaut_Decode_Class_decodeRecord(r.Apply4(g99a73d.Call_Data_Argonaut_Decode_Class_gDecodeJsonCons(g1d9169.Call_Data_Argonaut_Decode_Class_decodeFieldId(r.Value{Type: 9, IntVal: 1358001017, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_decodeJsonInt()))})), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_requiredIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Value{Type: 9, IntVal: 2727814238, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Argonaut_Decode_Class_GDecodeJson[r.Value, r.Value]](gf0d42e.Get_Data_Argonaut_Decode_Class_gDecodeJsonNil()))}, g286d37.Get_Main_outerIsSymbol(), r.Value{}, r.Value{})), r.Value{}))), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{1, r.StrWithCodeUnits("outer", 5), r.Apply(g286d37.Get_Main_object(), r.BoxStructPtrSlice([]*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{}, 2339352186))})}, 2339352186))), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "outer", r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "required", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}}))}), r.Value{})
 		_ = _dollar___unused_12_20
 		refWr_st_22 := r.AsEffectRef(g286d37.Get_Main_calls())
 		refWr_st_22.Mu.Lock()
 		refWr_st_22.Val = r.IntArray([]int64{})
 		refWr_st_22.Mu.Unlock()
 		first_14_23 := r.NewEffectRef(func() r.Value {
-			_v := g8e94f8.Call_Main_decodeCustom(g38a89c.Call_Foreign_Object_singleton("head", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))))
+			_v := g228aa8.Call_Main_decodeCustom(g38a89c.Call_Foreign_Object_singleton("head", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))))
 			if _v.V2 {
 				return r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: _v.V1})}
 			}
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		second_15_24 := r.NewEffectRef(func() r.Value {
-			_v := g8e94f8.Call_Main_decodeCustom(g38a89c.Call_Foreign_Object_singleton("head", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))))
+			_v := g228aa8.Call_Main_decodeCustom(g38a89c.Call_Foreign_Object_singleton("head", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))))
 			if _v.V2 {
 				return r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: _v.V1})}
 			}
@@ -589,7 +568,7 @@ func Get_Main_main() r.Value {
 		refWr_st_37.Val = r.IntArray([]int64{})
 		refWr_st_37.Mu.Unlock()
 		_dollar___unused_22_38 := r.Apply2(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[g1d9169.Constructor_Data_Eq_Eq[r.Value]](g228aa8.Get_Main_eqEither3()), r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g228aa8.Get_Main_showEither3())), r.RecordDict2("actual", "expected", func() r.Value {
-			_v := g8e94f8.Call_Main_decodeCustom(g38a89c.Get_Foreign_Object_empty())
+			_v := g228aa8.Call_Main_decodeCustom(g38a89c.Get_Foreign_Object_empty())
 			if _v.V2 {
 				return r.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Right[r.Value, r.Value]{V0: _v.V1})}
 			}
@@ -615,9 +594,7 @@ package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 import (
 	_ "gopurs/output/purescript/p_0097611d87345276ba0b5e21a9f03988"
 	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
-	_ "gopurs/output/purescript/p_20bef1b2585cdea6ef4304a6ca835d61"
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
-	_ "gopurs/output/purescript/p_8ac5d622ff242fe793dff86c0a4d559f"
 	_ "gopurs/output/purescript/p_907cae8c2148d35d1653a75648ccae85"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
 	_ "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"

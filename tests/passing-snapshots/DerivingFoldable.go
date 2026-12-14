@@ -10,11 +10,6 @@ type GRec_Main_1408298119 = struct {
 	P_nested GRec_Main_2562909917
 }
 
-type GRec_Main_220637390 = struct {
-	P_actual   string
-	P_expected string
-}
-
 type GRec_Main_2562909917 = struct {
 	P_a           gopurs_runtime.Value
 	P_arrayIgnore []int64
@@ -655,77 +650,415 @@ func Get_Main_foldMapStr__612506675() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := Call_Test_Assert_assertEqual_prime___2399920497("foldl - M0", GRec_Main_220637390{Call_Main_foldlStr__3382394260(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}), "Start"})
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M1", GRec_Main_220637390{Call_Main_foldlStr__358604661(gopurs_runtime.Value{}), "Start<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M2", GRec_Main_220637390{Call_Main_foldlStr__329977814(gopurs_runtime.Value{}), "Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M3", GRec_Main_220637390{Call_Main_foldlStr__4182110391(gopurs_runtime.Value{}), "Start<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M4", GRec_Main_220637390{Call_Main_foldlStr__4107757840(gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
+		__local_var_0_0 := Call_Main_foldlStr__3382394260(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)})
+		result_1_1 := (__local_var_0_0) == ("Start")
+		_ = result_1_1
+		message_2_2 := gopurs_runtime.ConcatString4("foldl - M0\x0aExpected: ", Data_Show_ShowStringImpl("Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_0_0))
+		__local_var_3_3 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_2_2))
+		_ = __local_var_3_3
+		var __t5 gopurs_runtime.Value
+		if (result_1_1) != (true) {
+			__t5 = __local_var_3_3
+		} else {
+			__t5 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				return Get_Data_Unit_unit()
+			})
+		}
+		__local_var_4_4 := __t5
+		_dollar___unused_5_7 := gopurs_runtime.Apply(__local_var_4_4, gopurs_runtime.Value{})
+		_ = _dollar___unused_5_7
+		_dollar___unused_5_6 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_2_2), gopurs_runtime.Bool(result_1_1), gopurs_runtime.Value{})
+		_ = _dollar___unused_5_6
+		__local_var_6_8 := Call_Main_foldlStr__358604661(gopurs_runtime.Value{})
+		result_7_9 := (__local_var_6_8) == ("Start<a<b<c")
+		_ = result_7_9
+		message_8_10 := gopurs_runtime.ConcatString4("foldl - M1\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_6_8))
+		__local_var_9_11 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_8_10))
+		_ = __local_var_9_11
+		var __t14 gopurs_runtime.Value
+		if (result_7_9) != (true) {
+			__t14 = gopurs_runtime.Apply(__local_var_9_11, gopurs_runtime.Value{})
+		} else {
+			__t14 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_10_13 := __t14
+		_ = _dollar___unused_10_13
+		_dollar___unused_10_12 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_8_10), gopurs_runtime.Bool(result_7_9), gopurs_runtime.Value{})
+		_ = _dollar___unused_10_12
+		__local_var_11_15 := Call_Main_foldlStr__329977814(gopurs_runtime.Value{})
+		result_12_16 := (__local_var_11_15) == ("Start")
+		_ = result_12_16
+		message_13_17 := gopurs_runtime.ConcatString4("foldl - M2\x0aExpected: ", Data_Show_ShowStringImpl("Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_11_15))
+		__local_var_14_18 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_13_17))
+		_ = __local_var_14_18
+		var __t21 gopurs_runtime.Value
+		if (result_12_16) != (true) {
+			__t21 = gopurs_runtime.Apply(__local_var_14_18, gopurs_runtime.Value{})
+		} else {
+			__t21 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_15_20 := __t21
+		_ = _dollar___unused_15_20
+		_dollar___unused_15_19 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_13_17), gopurs_runtime.Bool(result_12_16), gopurs_runtime.Value{})
+		_ = _dollar___unused_15_19
+		__local_var_16_22 := Call_Main_foldlStr__4182110391(gopurs_runtime.Value{})
+		result_17_23 := (__local_var_16_22) == ("Start<a<b<c")
+		_ = result_17_23
+		message_18_24 := gopurs_runtime.ConcatString4("foldl - M3\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_16_22))
+		__local_var_19_25 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_18_24))
+		_ = __local_var_19_25
+		var __t28 gopurs_runtime.Value
+		if (result_17_23) != (true) {
+			__t28 = gopurs_runtime.Apply(__local_var_19_25, gopurs_runtime.Value{})
+		} else {
+			__t28 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_20_27 := __t28
+		_ = _dollar___unused_20_27
+		_dollar___unused_20_26 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_18_24), gopurs_runtime.Bool(result_17_23), gopurs_runtime.Value{})
+		_ = _dollar___unused_20_26
+		__local_var_21_29 := Call_Main_foldlStr__4107757840(gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
 			return GRec_Main_2562909917{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
-		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))}), "Start<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M5", GRec_Main_220637390{Call_Main_foldlStr__1083968241(gopurs_runtime.Value{}), "Start<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M6", GRec_Main_220637390{Call_Main_foldlStr__1055341394(gopurs_runtime.Value{}), "Start<a<b<c<a<b<c<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldl - M7", GRec_Main_220637390{Call_Main_foldlStr__612506675(gopurs_runtime.Value{}), "Start<a<b<c"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M0", GRec_Main_220637390{Call_Main_foldrStr__3382394260(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}), "Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M1", GRec_Main_220637390{Call_Main_foldrStr__358604661(gopurs_runtime.Value{}), "a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_10_10
-		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M2", GRec_Main_220637390{Call_Main_foldrStr__329977814(gopurs_runtime.Value{}), "Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_11_11
-		_dollar___unused_12_12 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M3", GRec_Main_220637390{Call_Main_foldrStr__4182110391(gopurs_runtime.Value{}), "a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_12_12
-		_dollar___unused_13_13 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M4", GRec_Main_220637390{Call_Main_foldrStr__4107757840(gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
+		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))})
+		result_22_30 := (__local_var_21_29) == ("Start<a<b<c")
+		_ = result_22_30
+		message_23_31 := gopurs_runtime.ConcatString4("foldl - M4\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_21_29))
+		__local_var_24_32 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_23_31))
+		_ = __local_var_24_32
+		var __t35 gopurs_runtime.Value
+		if (result_22_30) != (true) {
+			__t35 = gopurs_runtime.Apply(__local_var_24_32, gopurs_runtime.Value{})
+		} else {
+			__t35 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_25_34 := __t35
+		_ = _dollar___unused_25_34
+		_dollar___unused_25_33 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_23_31), gopurs_runtime.Bool(result_22_30), gopurs_runtime.Value{})
+		_ = _dollar___unused_25_33
+		__local_var_26_36 := Call_Main_foldlStr__1083968241(gopurs_runtime.Value{})
+		result_27_37 := (__local_var_26_36) == ("Start<a<b<c")
+		_ = result_27_37
+		message_28_38 := gopurs_runtime.ConcatString4("foldl - M5\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_26_36))
+		__local_var_29_39 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_28_38))
+		_ = __local_var_29_39
+		var __t42 gopurs_runtime.Value
+		if (result_27_37) != (true) {
+			__t42 = gopurs_runtime.Apply(__local_var_29_39, gopurs_runtime.Value{})
+		} else {
+			__t42 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_30_41 := __t42
+		_ = _dollar___unused_30_41
+		_dollar___unused_30_40 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_28_38), gopurs_runtime.Bool(result_27_37), gopurs_runtime.Value{})
+		_ = _dollar___unused_30_40
+		__local_var_31_43 := Call_Main_foldlStr__1055341394(gopurs_runtime.Value{})
+		result_32_44 := (__local_var_31_43) == ("Start<a<b<c<a<b<c<a<b<c")
+		_ = result_32_44
+		message_33_45 := gopurs_runtime.ConcatString4("foldl - M6\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c<a<b<c<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_31_43))
+		__local_var_34_46 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_33_45))
+		_ = __local_var_34_46
+		var __t49 gopurs_runtime.Value
+		if (result_32_44) != (true) {
+			__t49 = gopurs_runtime.Apply(__local_var_34_46, gopurs_runtime.Value{})
+		} else {
+			__t49 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_35_48 := __t49
+		_ = _dollar___unused_35_48
+		_dollar___unused_35_47 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_33_45), gopurs_runtime.Bool(result_32_44), gopurs_runtime.Value{})
+		_ = _dollar___unused_35_47
+		__local_var_36_50 := Call_Main_foldlStr__612506675(gopurs_runtime.Value{})
+		result_37_51 := (__local_var_36_50) == ("Start<a<b<c")
+		_ = result_37_51
+		message_38_52 := gopurs_runtime.ConcatString4("foldl - M7\x0aExpected: ", Data_Show_ShowStringImpl("Start<a<b<c"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_36_50))
+		__local_var_39_53 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_38_52))
+		_ = __local_var_39_53
+		var __t56 gopurs_runtime.Value
+		if (result_37_51) != (true) {
+			__t56 = gopurs_runtime.Apply(__local_var_39_53, gopurs_runtime.Value{})
+		} else {
+			__t56 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_40_55 := __t56
+		_ = _dollar___unused_40_55
+		_dollar___unused_40_54 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_38_52), gopurs_runtime.Bool(result_37_51), gopurs_runtime.Value{})
+		_ = _dollar___unused_40_54
+		__local_var_41_57 := Call_Main_foldrStr__3382394260(gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)})
+		result_42_58 := (__local_var_41_57) == ("Start")
+		_ = result_42_58
+		message_43_59 := gopurs_runtime.ConcatString4("foldr - M0\x0aExpected: ", Data_Show_ShowStringImpl("Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_41_57))
+		__local_var_44_60 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_43_59))
+		_ = __local_var_44_60
+		var __t63 gopurs_runtime.Value
+		if (result_42_58) != (true) {
+			__t63 = gopurs_runtime.Apply(__local_var_44_60, gopurs_runtime.Value{})
+		} else {
+			__t63 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_45_62 := __t63
+		_ = _dollar___unused_45_62
+		_dollar___unused_45_61 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_43_59), gopurs_runtime.Bool(result_42_58), gopurs_runtime.Value{})
+		_ = _dollar___unused_45_61
+		__local_var_46_64 := Call_Main_foldrStr__358604661(gopurs_runtime.Value{})
+		result_47_65 := (__local_var_46_64) == ("a>b>c>Start")
+		_ = result_47_65
+		message_48_66 := gopurs_runtime.ConcatString4("foldr - M1\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_46_64))
+		__local_var_49_67 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_48_66))
+		_ = __local_var_49_67
+		var __t70 gopurs_runtime.Value
+		if (result_47_65) != (true) {
+			__t70 = gopurs_runtime.Apply(__local_var_49_67, gopurs_runtime.Value{})
+		} else {
+			__t70 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_50_69 := __t70
+		_ = _dollar___unused_50_69
+		_dollar___unused_50_68 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_48_66), gopurs_runtime.Bool(result_47_65), gopurs_runtime.Value{})
+		_ = _dollar___unused_50_68
+		__local_var_51_71 := Call_Main_foldrStr__329977814(gopurs_runtime.Value{})
+		result_52_72 := (__local_var_51_71) == ("Start")
+		_ = result_52_72
+		message_53_73 := gopurs_runtime.ConcatString4("foldr - M2\x0aExpected: ", Data_Show_ShowStringImpl("Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_51_71))
+		__local_var_54_74 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_53_73))
+		_ = __local_var_54_74
+		var __t77 gopurs_runtime.Value
+		if (result_52_72) != (true) {
+			__t77 = gopurs_runtime.Apply(__local_var_54_74, gopurs_runtime.Value{})
+		} else {
+			__t77 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_55_76 := __t77
+		_ = _dollar___unused_55_76
+		_dollar___unused_55_75 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_53_73), gopurs_runtime.Bool(result_52_72), gopurs_runtime.Value{})
+		_ = _dollar___unused_55_75
+		__local_var_56_78 := Call_Main_foldrStr__4182110391(gopurs_runtime.Value{})
+		result_57_79 := (__local_var_56_78) == ("a>b>c>Start")
+		_ = result_57_79
+		message_58_80 := gopurs_runtime.ConcatString4("foldr - M3\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_56_78))
+		__local_var_59_81 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_58_80))
+		_ = __local_var_59_81
+		var __t84 gopurs_runtime.Value
+		if (result_57_79) != (true) {
+			__t84 = gopurs_runtime.Apply(__local_var_59_81, gopurs_runtime.Value{})
+		} else {
+			__t84 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_60_83 := __t84
+		_ = _dollar___unused_60_83
+		_dollar___unused_60_82 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_58_80), gopurs_runtime.Bool(result_57_79), gopurs_runtime.Value{})
+		_ = _dollar___unused_60_82
+		__local_var_61_85 := Call_Main_foldrStr__4107757840(gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
 			return GRec_Main_2562909917{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
-		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))}), "a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_13_13
-		_dollar___unused_14_14 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M5", GRec_Main_220637390{Call_Main_foldrStr__1083968241(gopurs_runtime.Value{}), "a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_14_14
-		_dollar___unused_15_15 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M6", GRec_Main_220637390{Call_Main_foldrStr__1055341394(gopurs_runtime.Value{}), "a>b>c>a>b>c>a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_15_15
-		_dollar___unused_16_16 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldr - M7", GRec_Main_220637390{Call_Main_foldrStr__612506675(gopurs_runtime.Value{}), "a>b>c>Start"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_16_16
-		_dollar___unused_17_17 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M0", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_9(), gopurs_runtime.Func(func(x_17 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_17
-		}), gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}).StrVal(), ""}), gopurs_runtime.Value{})
-		_ = _dollar___unused_17_17
-		_dollar___unused_18_18 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M1", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_10(), gopurs_runtime.Func(func(x_18 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_18
-		}), Get_Main_m1()).StrVal(), "abc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_18_18
-		_dollar___unused_19_19 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M2", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_11(), gopurs_runtime.Func(func(x_19 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_19
-		}), Get_Main_m2()).StrVal(), ""}), gopurs_runtime.Value{})
-		_ = _dollar___unused_19_19
-		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M3", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_12(), gopurs_runtime.Func(func(x_20 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_20
-		}), Get_Main_m3()).StrVal(), "abc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_20_20
-		_dollar___unused_21_21 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M4", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_13(), gopurs_runtime.Func(func(x_21 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_21
+		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))})
+		result_62_86 := (__local_var_61_85) == ("a>b>c>Start")
+		_ = result_62_86
+		message_63_87 := gopurs_runtime.ConcatString4("foldr - M4\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_61_85))
+		__local_var_64_88 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_63_87))
+		_ = __local_var_64_88
+		var __t91 gopurs_runtime.Value
+		if (result_62_86) != (true) {
+			__t91 = gopurs_runtime.Apply(__local_var_64_88, gopurs_runtime.Value{})
+		} else {
+			__t91 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_65_90 := __t91
+		_ = _dollar___unused_65_90
+		_dollar___unused_65_89 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_63_87), gopurs_runtime.Bool(result_62_86), gopurs_runtime.Value{})
+		_ = _dollar___unused_65_89
+		__local_var_66_92 := Call_Main_foldrStr__1083968241(gopurs_runtime.Value{})
+		result_67_93 := (__local_var_66_92) == ("a>b>c>Start")
+		_ = result_67_93
+		message_68_94 := gopurs_runtime.ConcatString4("foldr - M5\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_66_92))
+		__local_var_69_95 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_68_94))
+		_ = __local_var_69_95
+		var __t98 gopurs_runtime.Value
+		if (result_67_93) != (true) {
+			__t98 = gopurs_runtime.Apply(__local_var_69_95, gopurs_runtime.Value{})
+		} else {
+			__t98 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_70_97 := __t98
+		_ = _dollar___unused_70_97
+		_dollar___unused_70_96 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_68_94), gopurs_runtime.Bool(result_67_93), gopurs_runtime.Value{})
+		_ = _dollar___unused_70_96
+		__local_var_71_99 := Call_Main_foldrStr__1055341394(gopurs_runtime.Value{})
+		result_72_100 := (__local_var_71_99) == ("a>b>c>a>b>c>a>b>c>Start")
+		_ = result_72_100
+		message_73_101 := gopurs_runtime.ConcatString4("foldr - M6\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>a>b>c>a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_71_99))
+		__local_var_74_102 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_73_101))
+		_ = __local_var_74_102
+		var __t105 gopurs_runtime.Value
+		if (result_72_100) != (true) {
+			__t105 = gopurs_runtime.Apply(__local_var_74_102, gopurs_runtime.Value{})
+		} else {
+			__t105 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_75_104 := __t105
+		_ = _dollar___unused_75_104
+		_dollar___unused_75_103 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_73_101), gopurs_runtime.Bool(result_72_100), gopurs_runtime.Value{})
+		_ = _dollar___unused_75_103
+		__local_var_76_106 := Call_Main_foldrStr__612506675(gopurs_runtime.Value{})
+		result_77_107 := (__local_var_76_106) == ("a>b>c>Start")
+		_ = result_77_107
+		message_78_108 := gopurs_runtime.ConcatString4("foldr - M7\x0aExpected: ", Data_Show_ShowStringImpl("a>b>c>Start"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_76_106))
+		__local_var_79_109 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_78_108))
+		_ = __local_var_79_109
+		var __t112 gopurs_runtime.Value
+		if (result_77_107) != (true) {
+			__t112 = gopurs_runtime.Apply(__local_var_79_109, gopurs_runtime.Value{})
+		} else {
+			__t112 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_80_111 := __t112
+		_ = _dollar___unused_80_111
+		_dollar___unused_80_110 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_78_108), gopurs_runtime.Bool(result_77_107), gopurs_runtime.Value{})
+		_ = _dollar___unused_80_110
+		__local_var_81_113 := gopurs_runtime.Apply2(Get_Main___cached_dict_9(), gopurs_runtime.Func(func(x_81 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_81
+		}), gopurs_runtime.Value{Type: 9, IntVal: 3852365315, UnsafePtr: unsafe.Pointer(nil)}).StrVal()
+		result_82_114 := (__local_var_81_113) == ("")
+		_ = result_82_114
+		message_83_115 := gopurs_runtime.ConcatString4("foldMap - M0\x0aExpected: ", Data_Show_ShowStringImpl(""), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_81_113))
+		__local_var_84_116 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_83_115))
+		_ = __local_var_84_116
+		var __t119 gopurs_runtime.Value
+		if (result_82_114) != (true) {
+			__t119 = gopurs_runtime.Apply(__local_var_84_116, gopurs_runtime.Value{})
+		} else {
+			__t119 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_85_118 := __t119
+		_ = _dollar___unused_85_118
+		_dollar___unused_85_117 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_83_115), gopurs_runtime.Bool(result_82_114), gopurs_runtime.Value{})
+		_ = _dollar___unused_85_117
+		__local_var_86_120 := gopurs_runtime.Apply2(Get_Main___cached_dict_10(), gopurs_runtime.Func(func(x_86 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_86
+		}), Get_Main_m1()).StrVal()
+		result_87_121 := (__local_var_86_120) == ("abc")
+		_ = result_87_121
+		message_88_122 := gopurs_runtime.ConcatString4("foldMap - M1\x0aExpected: ", Data_Show_ShowStringImpl("abc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_86_120))
+		__local_var_89_123 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_88_122))
+		_ = __local_var_89_123
+		var __t126 gopurs_runtime.Value
+		if (result_87_121) != (true) {
+			__t126 = gopurs_runtime.Apply(__local_var_89_123, gopurs_runtime.Value{})
+		} else {
+			__t126 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_90_125 := __t126
+		_ = _dollar___unused_90_125
+		_dollar___unused_90_124 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_88_122), gopurs_runtime.Bool(result_87_121), gopurs_runtime.Value{})
+		_ = _dollar___unused_90_124
+		__local_var_91_127 := gopurs_runtime.Apply2(Get_Main___cached_dict_11(), gopurs_runtime.Func(func(x_91 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_91
+		}), Get_Main_m2()).StrVal()
+		result_92_128 := (__local_var_91_127) == ("")
+		_ = result_92_128
+		message_93_129 := gopurs_runtime.ConcatString4("foldMap - M2\x0aExpected: ", Data_Show_ShowStringImpl(""), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_91_127))
+		__local_var_94_130 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_93_129))
+		_ = __local_var_94_130
+		var __t133 gopurs_runtime.Value
+		if (result_92_128) != (true) {
+			__t133 = gopurs_runtime.Apply(__local_var_94_130, gopurs_runtime.Value{})
+		} else {
+			__t133 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_95_132 := __t133
+		_ = _dollar___unused_95_132
+		_dollar___unused_95_131 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_93_129), gopurs_runtime.Bool(result_92_128), gopurs_runtime.Value{})
+		_ = _dollar___unused_95_131
+		__local_var_96_134 := gopurs_runtime.Apply2(Get_Main___cached_dict_12(), gopurs_runtime.Func(func(x_96 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_96
+		}), Get_Main_m3()).StrVal()
+		result_97_135 := (__local_var_96_134) == ("abc")
+		_ = result_97_135
+		message_98_136 := gopurs_runtime.ConcatString4("foldMap - M3\x0aExpected: ", Data_Show_ShowStringImpl("abc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_96_134))
+		__local_var_99_137 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_98_136))
+		_ = __local_var_99_137
+		var __t140 gopurs_runtime.Value
+		if (result_97_135) != (true) {
+			__t140 = gopurs_runtime.Apply(__local_var_99_137, gopurs_runtime.Value{})
+		} else {
+			__t140 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_100_139 := __t140
+		_ = _dollar___unused_100_139
+		_dollar___unused_100_138 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_98_136), gopurs_runtime.Bool(result_97_135), gopurs_runtime.Value{})
+		_ = _dollar___unused_100_138
+		__local_var_101_141 := gopurs_runtime.Apply2(Get_Main___cached_dict_13(), gopurs_runtime.Func(func(x_101 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_101
 		}), gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, func(record GRec_Main_2827508889) GRec_Main_2562909917 {
 			return GRec_Main_2562909917{gopurs_runtime.Str(record.P_a), record.P_arrayIgnore, gopurs_runtime.IntArray(record.P_fIgnore), gopurs_runtime.StringArray(record.P_fa), record.P_ignore, gopurs_runtime.ArrayValues(gopurs_runtime.StringArray(record.P_zArrayA))}
-		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))}).StrVal(), "abc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_21_21
-		_dollar___unused_22_22 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M5", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_14(), gopurs_runtime.Func(func(x_22 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_22
-		}), Get_Main_m5()).StrVal(), "abc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_22_22
-		_dollar___unused_23_23 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M6", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_15(), gopurs_runtime.Func(func(x_23 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_23
-		}), Get_Main_m6()).StrVal(), "abcabcabc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_23_23
-		_dollar___unused_24_24 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("foldMap - M7", GRec_Main_220637390{gopurs_runtime.Apply2(Get_Main___cached_dict_16(), gopurs_runtime.Func(func(x_24 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_24
-		}), Get_Main_m7()).StrVal(), "abc"}), gopurs_runtime.Value{})
-		_ = _dollar___unused_24_24
+		}(UnboxRec_Main_2827508889(Get_Main_recordValue()))}))}).StrVal()
+		result_102_142 := (__local_var_101_141) == ("abc")
+		_ = result_102_142
+		message_103_143 := gopurs_runtime.ConcatString4("foldMap - M4\x0aExpected: ", Data_Show_ShowStringImpl("abc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_101_141))
+		__local_var_104_144 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_103_143))
+		_ = __local_var_104_144
+		var __t147 gopurs_runtime.Value
+		if (result_102_142) != (true) {
+			__t147 = gopurs_runtime.Apply(__local_var_104_144, gopurs_runtime.Value{})
+		} else {
+			__t147 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_105_146 := __t147
+		_ = _dollar___unused_105_146
+		_dollar___unused_105_145 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_103_143), gopurs_runtime.Bool(result_102_142), gopurs_runtime.Value{})
+		_ = _dollar___unused_105_145
+		__local_var_106_148 := gopurs_runtime.Apply2(Get_Main___cached_dict_14(), gopurs_runtime.Func(func(x_106 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_106
+		}), Get_Main_m5()).StrVal()
+		result_107_149 := (__local_var_106_148) == ("abc")
+		_ = result_107_149
+		message_108_150 := gopurs_runtime.ConcatString4("foldMap - M5\x0aExpected: ", Data_Show_ShowStringImpl("abc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_106_148))
+		__local_var_109_151 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_108_150))
+		_ = __local_var_109_151
+		var __t154 gopurs_runtime.Value
+		if (result_107_149) != (true) {
+			__t154 = gopurs_runtime.Apply(__local_var_109_151, gopurs_runtime.Value{})
+		} else {
+			__t154 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_110_153 := __t154
+		_ = _dollar___unused_110_153
+		_dollar___unused_110_152 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_108_150), gopurs_runtime.Bool(result_107_149), gopurs_runtime.Value{})
+		_ = _dollar___unused_110_152
+		__local_var_111_155 := gopurs_runtime.Apply2(Get_Main___cached_dict_15(), gopurs_runtime.Func(func(x_111 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_111
+		}), Get_Main_m6()).StrVal()
+		result_112_156 := (__local_var_111_155) == ("abcabcabc")
+		_ = result_112_156
+		message_113_157 := gopurs_runtime.ConcatString4("foldMap - M6\x0aExpected: ", Data_Show_ShowStringImpl("abcabcabc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_111_155))
+		__local_var_114_158 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_113_157))
+		_ = __local_var_114_158
+		var __t161 gopurs_runtime.Value
+		if (result_112_156) != (true) {
+			__t161 = gopurs_runtime.Apply(__local_var_114_158, gopurs_runtime.Value{})
+		} else {
+			__t161 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_115_160 := __t161
+		_ = _dollar___unused_115_160
+		_dollar___unused_115_159 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_113_157), gopurs_runtime.Bool(result_112_156), gopurs_runtime.Value{})
+		_ = _dollar___unused_115_159
+		__local_var_116_162 := gopurs_runtime.Apply2(Get_Main___cached_dict_16(), gopurs_runtime.Func(func(x_116 gopurs_runtime.Value) gopurs_runtime.Value {
+			return x_116
+		}), Get_Main_m7()).StrVal()
+		result_117_163 := (__local_var_116_162) == ("abc")
+		_ = result_117_163
+		message_118_164 := gopurs_runtime.ConcatString4("foldMap - M7\x0aExpected: ", Data_Show_ShowStringImpl("abc"), "\x0aActual:   ", Data_Show_ShowStringImpl(__local_var_116_162))
+		__local_var_119_165 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_118_164))
+		_ = __local_var_119_165
+		var __t168 gopurs_runtime.Value
+		if (result_117_163) != (true) {
+			__t168 = gopurs_runtime.Apply(__local_var_119_165, gopurs_runtime.Value{})
+		} else {
+			__t168 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_120_167 := __t168
+		_ = _dollar___unused_120_167
+		_dollar___unused_120_166 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_118_164), gopurs_runtime.Bool(result_117_163), gopurs_runtime.Value{})
+		_ = _dollar___unused_120_166
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -1052,7 +1385,7 @@ func Call_Main_foldrStr(dictFoldable_0 *Constructor_Data_Foldable_Foldable[gopur
 
 func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 4280266298, UnsafePtr: unsafe.Pointer((&Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(dictMonoid_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		mempty_2_0 := Call_Data_Monoid_mempty(dictMonoid_1)
+		mempty_2_0 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
 		_ = mempty_2_0
 		var Semigroup0_3_1 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
 		_ = Semigroup0_3_1
@@ -1062,22 +1395,150 @@ func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Val
 				case 3852365315:
 					return mempty_2_0
 				case 769986722:
-					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V1)))
+					var Semigroup0_6_2 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_2
+					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0), func() gopurs_runtime.Value {
+						arr_val_fr_3 := (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V1
+						_ = arr_val_fr_3
+						res_go_fr_3 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_3 := arr_val_fr_3
+						_ = arr_go_fr_3
+						for i_fr_3 := len(arr_go_fr_3) - 1; i_fr_3 >= 0; i_fr_3-- {
+							acc_fr_3 := res_go_fr_3
+							_ = acc_fr_3
+							v_fr_3 := arr_go_fr_3[i_fr_3]
+							_ = v_fr_3
+							res_go_fr_3 = gopurs_runtime.Apply2(Semigroup0_6_2.V0, gopurs_runtime.Apply(f_4, v_fr_3), acc_fr_3)
+						}
+						return res_go_fr_3
+					}())
 				case 2727978561:
 					return mempty_2_0
 				case 1830062304:
 					return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0)
 				case 3190619783:
-					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_fa), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_zArrayA))))
+					var Semigroup0_6_4 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_4
+					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_fa), func() gopurs_runtime.Value {
+						arr_val_fr_5 := (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_zArrayA
+						_ = arr_val_fr_5
+						res_go_fr_5 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_5 := arr_val_fr_5
+						_ = arr_go_fr_5
+						for i_fr_5 := len(arr_go_fr_5) - 1; i_fr_5 >= 0; i_fr_5-- {
+							acc_fr_5 := res_go_fr_5
+							_ = acc_fr_5
+							v_fr_5 := arr_go_fr_5[i_fr_5]
+							_ = v_fr_5
+							res_go_fr_5 = gopurs_runtime.Apply2(Semigroup0_6_4.V0, gopurs_runtime.Apply(f_4, v_fr_5), acc_fr_5)
+						}
+						return res_go_fr_5
+					}()))
 				case 108241190:
-					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_fa), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_zArrayA))))
+					var Semigroup0_6_6 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_6
+					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_fa), func() gopurs_runtime.Value {
+						arr_val_fr_7 := (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0.P_nested.P_zArrayA
+						_ = arr_val_fr_7
+						res_go_fr_7 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_7 := arr_val_fr_7
+						_ = arr_go_fr_7
+						for i_fr_7 := len(arr_go_fr_7) - 1; i_fr_7 >= 0; i_fr_7-- {
+							acc_fr_7 := res_go_fr_7
+							_ = acc_fr_7
+							v_fr_7 := arr_go_fr_7[i_fr_7]
+							_ = v_fr_7
+							res_go_fr_7 = gopurs_runtime.Apply2(Semigroup0_6_6.V0, gopurs_runtime.Apply(f_4, v_fr_7), acc_fr_7)
+						}
+						return res_go_fr_7
+					}()))
 				case 2066233029:
-					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V1), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V3)), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V4), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_fa), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_zArrayA)), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_fa), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_zArrayA))))))))))
+					var Semigroup0_6_8 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_8
+					var Semigroup0_6_10 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_10
+					var Semigroup0_6_12 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+					_ = Semigroup0_6_12
+					return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V1), gopurs_runtime.Apply2(Semigroup0_3_1.V0, func() gopurs_runtime.Value {
+						arr_val_fr_9 := (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V3
+						_ = arr_val_fr_9
+						res_go_fr_9 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_9 := arr_val_fr_9
+						_ = arr_go_fr_9
+						for i_fr_9 := len(arr_go_fr_9) - 1; i_fr_9 >= 0; i_fr_9-- {
+							acc_fr_9 := res_go_fr_9
+							_ = acc_fr_9
+							v_fr_9 := arr_go_fr_9[i_fr_9]
+							_ = v_fr_9
+							res_go_fr_9 = gopurs_runtime.Apply2(Semigroup0_6_8.V0, gopurs_runtime.Apply(f_4, v_fr_9), acc_fr_9)
+						}
+						return res_go_fr_9
+					}(), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V4), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_fa), gopurs_runtime.Apply2(Semigroup0_3_1.V0, func() gopurs_runtime.Value {
+						arr_val_fr_11 := (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V6.P_zArrayA
+						_ = arr_val_fr_11
+						res_go_fr_11 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_11 := arr_val_fr_11
+						_ = arr_go_fr_11
+						for i_fr_11 := len(arr_go_fr_11) - 1; i_fr_11 >= 0; i_fr_11-- {
+							acc_fr_11 := res_go_fr_11
+							_ = acc_fr_11
+							v_fr_11 := arr_go_fr_11[i_fr_11]
+							_ = v_fr_11
+							res_go_fr_11 = gopurs_runtime.Apply2(Semigroup0_6_10.V0, gopurs_runtime.Apply(f_4, v_fr_11), acc_fr_11)
+						}
+						return res_go_fr_11
+					}(), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_fa), func() gopurs_runtime.Value {
+						arr_val_fr_13 := (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V7.P_nested.P_zArrayA
+						_ = arr_val_fr_13
+						res_go_fr_13 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+						arr_go_fr_13 := arr_val_fr_13
+						_ = arr_go_fr_13
+						for i_fr_13 := len(arr_go_fr_13) - 1; i_fr_13 >= 0; i_fr_13-- {
+							acc_fr_13 := res_go_fr_13
+							_ = acc_fr_13
+							v_fr_13 := arr_go_fr_13[i_fr_13]
+							_ = v_fr_13
+							res_go_fr_13 = gopurs_runtime.Apply2(Semigroup0_6_12.V0, gopurs_runtime.Apply(f_4, v_fr_13), acc_fr_13)
+						}
+						return res_go_fr_13
+					}()))))))))
 				case 1168316772:
 					return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(v1_6 gopurs_runtime.Value) gopurs_runtime.Value {
-						return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "a")), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "fa")), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "zArrayA"))))
+						var Semigroup0_7_14 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+						_ = Semigroup0_7_14
+						return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "a")), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "fa")), func() gopurs_runtime.Value {
+							arr_val_fr_15 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_6, "nested"), "zArrayA")
+							_ = arr_val_fr_15
+							res_go_fr_15 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+							arr_go_fr_15 := gopurs_runtime.ArrayValues(arr_val_fr_15)
+							_ = arr_go_fr_15
+							for i_fr_15 := len(arr_go_fr_15) - 1; i_fr_15 >= 0; i_fr_15-- {
+								acc_fr_15 := res_go_fr_15
+								_ = acc_fr_15
+								v_fr_15 := arr_go_fr_15[i_fr_15]
+								_ = v_fr_15
+								res_go_fr_15 = gopurs_runtime.Apply2(Semigroup0_7_14.V0, gopurs_runtime.Apply(f_4, v_fr_15), acc_fr_15)
+							}
+							return res_go_fr_15
+						}()))
 					}), func(v1_6 GRec_Main_1408298119) gopurs_runtime.Value {
-						return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, v1_6.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, v1_6.P_nested.P_fa), gopurs_runtime.Apply2(Call_Data_Foldable_foldMapDefaultR(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Data_Foldable_foldableArray()), gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](dictMonoid_1)), f_4, gopurs_runtime.Array(v1_6.P_nested.P_zArrayA))))
+						var Semigroup0_7_16 *Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value] = gopurs_runtime.CoerceToStruct[Constructor_Data_Semigroup_Semigroup[gopurs_runtime.Value]](gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictMonoid_1, "Semigroup0"), gopurs_runtime.Value{}))
+						_ = Semigroup0_7_16
+						return gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply(f_4, v1_6.P_nested.P_a), gopurs_runtime.Apply2(Semigroup0_3_1.V0, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldMap"), dictMonoid_1, f_4, v1_6.P_nested.P_fa), func() gopurs_runtime.Value {
+							arr_val_fr_17 := v1_6.P_nested.P_zArrayA
+							_ = arr_val_fr_17
+							res_go_fr_17 := gopurs_runtime.RecordGet(dictMonoid_1, "mempty")
+							arr_go_fr_17 := arr_val_fr_17
+							_ = arr_go_fr_17
+							for i_fr_17 := len(arr_go_fr_17) - 1; i_fr_17 >= 0; i_fr_17-- {
+								acc_fr_17 := res_go_fr_17
+								_ = acc_fr_17
+								v_fr_17 := arr_go_fr_17[i_fr_17]
+								_ = v_fr_17
+								res_go_fr_17 = gopurs_runtime.Apply2(Semigroup0_7_16.V0, gopurs_runtime.Apply(f_4, v_fr_17), acc_fr_17)
+							}
+							return res_go_fr_17
+						}()))
 					})), (*Constructor_Main_M7[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0)
 				}
 			}
@@ -1091,16 +1552,16 @@ func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Val
 			case 3852365315:
 				return z_2
 			case 769986722:
-				arrayIntrinsic_arg_3 := f_1
-				arrayIntrinsic_arg_4 := gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0)
-				arrayIntrinsic_arg_5 := gopurs_runtime.Array((*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
+				arrayIntrinsic_arg_19 := f_1
+				arrayIntrinsic_arg_20 := gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0)
+				arrayIntrinsic_arg_21 := gopurs_runtime.Array((*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
 				return func() gopurs_runtime.Value {
-					arr_val_foldlArray3 := arrayIntrinsic_arg_5
-					res_go_foldlArray3 := arrayIntrinsic_arg_4
+					arr_val_foldlArray3 := arrayIntrinsic_arg_21
+					res_go_foldlArray3 := arrayIntrinsic_arg_20
 					arr_go_foldlArray3 := gopurs_runtime.ArrayValues(arr_val_foldlArray3)
 					_ = arr_go_foldlArray3
 					for _, v_foldlArray3 := range arr_go_foldlArray3 {
-						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_3, res_go_foldlArray3, v_foldlArray3)
+						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_19, res_go_foldlArray3, v_foldlArray3)
 					}
 					return res_go_foldlArray3
 				}()
@@ -1109,97 +1570,97 @@ func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Val
 			case 1830062304:
 				return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, z_2, (*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0)
 			case 3190619783:
-				arrayIntrinsic_arg_6 := f_1
-				arrayIntrinsic_arg_7 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_a), (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_fa)
-				arrayIntrinsic_arg_8 := gopurs_runtime.Array((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_zArrayA)
+				arrayIntrinsic_arg_22 := f_1
+				arrayIntrinsic_arg_23 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_a), (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_fa)
+				arrayIntrinsic_arg_24 := gopurs_runtime.Array((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_zArrayA)
 				return func() gopurs_runtime.Value {
-					arr_val_foldlArray3 := arrayIntrinsic_arg_8
-					res_go_foldlArray3 := arrayIntrinsic_arg_7
+					arr_val_foldlArray3 := arrayIntrinsic_arg_24
+					res_go_foldlArray3 := arrayIntrinsic_arg_23
 					arr_go_foldlArray3 := gopurs_runtime.ArrayValues(arr_val_foldlArray3)
 					_ = arr_go_foldlArray3
 					for _, v_foldlArray3 := range arr_go_foldlArray3 {
-						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_6, res_go_foldlArray3, v_foldlArray3)
+						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_22, res_go_foldlArray3, v_foldlArray3)
 					}
 					return res_go_foldlArray3
 				}()
 			case 108241190:
-				arrayIntrinsic_arg_9 := f_1
-				arrayIntrinsic_arg_10 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_a), (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_fa)
-				arrayIntrinsic_arg_11 := gopurs_runtime.Array((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_zArrayA)
+				arrayIntrinsic_arg_25 := f_1
+				arrayIntrinsic_arg_26 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_a), (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_fa)
+				arrayIntrinsic_arg_27 := gopurs_runtime.Array((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_zArrayA)
 				return func() gopurs_runtime.Value {
-					arr_val_foldlArray3 := arrayIntrinsic_arg_11
-					res_go_foldlArray3 := arrayIntrinsic_arg_10
+					arr_val_foldlArray3 := arrayIntrinsic_arg_27
+					res_go_foldlArray3 := arrayIntrinsic_arg_26
 					arr_go_foldlArray3 := gopurs_runtime.ArrayValues(arr_val_foldlArray3)
 					_ = arr_go_foldlArray3
 					for _, v_foldlArray3 := range arr_go_foldlArray3 {
-						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_9, res_go_foldlArray3, v_foldlArray3)
+						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_25, res_go_foldlArray3, v_foldlArray3)
 					}
 					return res_go_foldlArray3
 				}()
 			case 2066233029:
-				arrayIntrinsic_arg_12 := f_1
-				arrayIntrinsic_arg_13 := f_1
-				arrayIntrinsic_arg_14 := f_1
-				arrayIntrinsic_arg_15 := gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
-				arrayIntrinsic_arg_16 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V3)
-				arrayIntrinsic_arg_17 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, func() gopurs_runtime.Value {
-					arr_val_foldlArray10 := arrayIntrinsic_arg_16
-					res_go_foldlArray10 := arrayIntrinsic_arg_15
+				arrayIntrinsic_arg_28 := f_1
+				arrayIntrinsic_arg_29 := f_1
+				arrayIntrinsic_arg_30 := f_1
+				arrayIntrinsic_arg_31 := gopurs_runtime.Apply2(f_1, z_2, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
+				arrayIntrinsic_arg_32 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V3)
+				arrayIntrinsic_arg_33 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, func() gopurs_runtime.Value {
+					arr_val_foldlArray10 := arrayIntrinsic_arg_32
+					res_go_foldlArray10 := arrayIntrinsic_arg_31
 					arr_go_foldlArray10 := gopurs_runtime.ArrayValues(arr_val_foldlArray10)
 					_ = arr_go_foldlArray10
 					for _, v_foldlArray10 := range arr_go_foldlArray10 {
-						res_go_foldlArray10 = gopurs_runtime.Apply2(arrayIntrinsic_arg_14, res_go_foldlArray10, v_foldlArray10)
+						res_go_foldlArray10 = gopurs_runtime.Apply2(arrayIntrinsic_arg_30, res_go_foldlArray10, v_foldlArray10)
 					}
 					return res_go_foldlArray10
 				}(), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V4), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_a), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_fa)
-				arrayIntrinsic_arg_18 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_zArrayA)
-				arrayIntrinsic_arg_19 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, func() gopurs_runtime.Value {
-					arr_val_foldlArray6 := arrayIntrinsic_arg_18
-					res_go_foldlArray6 := arrayIntrinsic_arg_17
+				arrayIntrinsic_arg_34 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_zArrayA)
+				arrayIntrinsic_arg_35 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, func() gopurs_runtime.Value {
+					arr_val_foldlArray6 := arrayIntrinsic_arg_34
+					res_go_foldlArray6 := arrayIntrinsic_arg_33
 					arr_go_foldlArray6 := gopurs_runtime.ArrayValues(arr_val_foldlArray6)
 					_ = arr_go_foldlArray6
 					for _, v_foldlArray6 := range arr_go_foldlArray6 {
-						res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_13, res_go_foldlArray6, v_foldlArray6)
+						res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_29, res_go_foldlArray6, v_foldlArray6)
 					}
 					return res_go_foldlArray6
 				}(), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_a), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_fa)
-				arrayIntrinsic_arg_20 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_zArrayA)
+				arrayIntrinsic_arg_36 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_zArrayA)
 				return func() gopurs_runtime.Value {
-					arr_val_foldlArray3 := arrayIntrinsic_arg_20
-					res_go_foldlArray3 := arrayIntrinsic_arg_19
+					arr_val_foldlArray3 := arrayIntrinsic_arg_36
+					res_go_foldlArray3 := arrayIntrinsic_arg_35
 					arr_go_foldlArray3 := gopurs_runtime.ArrayValues(arr_val_foldlArray3)
 					_ = arr_go_foldlArray3
 					for _, v_foldlArray3 := range arr_go_foldlArray3 {
-						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_12, res_go_foldlArray3, v_foldlArray3)
+						res_go_foldlArray3 = gopurs_runtime.Apply2(arrayIntrinsic_arg_28, res_go_foldlArray3, v_foldlArray3)
 					}
 					return res_go_foldlArray3
 				}()
 			case 1168316772:
 				return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(func(v1_4 gopurs_runtime.Value, v2_5 gopurs_runtime.Value) gopurs_runtime.Value {
-					arrayIntrinsic_arg_21 := f_1
-					arrayIntrinsic_arg_22 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, v1_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "a")), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "fa"))
-					arrayIntrinsic_arg_23 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "zArrayA")
+					arrayIntrinsic_arg_37 := f_1
+					arrayIntrinsic_arg_38 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, v1_4, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "a")), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "fa"))
+					arrayIntrinsic_arg_39 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v2_5, "nested"), "zArrayA")
 					return func() gopurs_runtime.Value {
-						arr_val_foldlArray6 := arrayIntrinsic_arg_23
-						res_go_foldlArray6 := arrayIntrinsic_arg_22
+						arr_val_foldlArray6 := arrayIntrinsic_arg_39
+						res_go_foldlArray6 := arrayIntrinsic_arg_38
 						arr_go_foldlArray6 := gopurs_runtime.ArrayValues(arr_val_foldlArray6)
 						_ = arr_go_foldlArray6
 						for _, v_foldlArray6 := range arr_go_foldlArray6 {
-							res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_21, res_go_foldlArray6, v_foldlArray6)
+							res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_37, res_go_foldlArray6, v_foldlArray6)
 						}
 						return res_go_foldlArray6
 					}()
 				}), func(v1_4 gopurs_runtime.Value, v2_5 GRec_Main_1408298119) gopurs_runtime.Value {
-					arrayIntrinsic_arg_24 := f_1
-					arrayIntrinsic_arg_25 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, v1_4, v2_5.P_nested.P_a), v2_5.P_nested.P_fa)
-					arrayIntrinsic_arg_26 := gopurs_runtime.Array(v2_5.P_nested.P_zArrayA)
+					arrayIntrinsic_arg_40 := f_1
+					arrayIntrinsic_arg_41 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldl"), f_1, gopurs_runtime.Apply2(f_1, v1_4, v2_5.P_nested.P_a), v2_5.P_nested.P_fa)
+					arrayIntrinsic_arg_42 := gopurs_runtime.Array(v2_5.P_nested.P_zArrayA)
 					return func() gopurs_runtime.Value {
-						arr_val_foldlArray6 := arrayIntrinsic_arg_26
-						res_go_foldlArray6 := arrayIntrinsic_arg_25
+						arr_val_foldlArray6 := arrayIntrinsic_arg_42
+						res_go_foldlArray6 := arrayIntrinsic_arg_41
 						arr_go_foldlArray6 := gopurs_runtime.ArrayValues(arr_val_foldlArray6)
 						_ = arr_go_foldlArray6
 						for _, v_foldlArray6 := range arr_go_foldlArray6 {
-							res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_24, res_go_foldlArray6, v_foldlArray6)
+							res_go_foldlArray6 = gopurs_runtime.Apply2(arrayIntrinsic_arg_40, res_go_foldlArray6, v_foldlArray6)
 						}
 						return res_go_foldlArray6
 					}()
@@ -1215,16 +1676,16 @@ func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Val
 			case 3852365315:
 				return z_2
 			case 769986722:
-				arrayIntrinsic_arg_28 := f_1
-				arrayIntrinsic_arg_29 := z_2
-				arrayIntrinsic_arg_30 := gopurs_runtime.Array((*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
+				arrayIntrinsic_arg_44 := f_1
+				arrayIntrinsic_arg_45 := z_2
+				arrayIntrinsic_arg_46 := gopurs_runtime.Array((*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1)
 				return gopurs_runtime.Apply2(f_1, (*Constructor_Main_M1[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0, func() gopurs_runtime.Value {
-					arr_val_foldrArray4 := arrayIntrinsic_arg_30
-					res_go_foldrArray4 := arrayIntrinsic_arg_29
+					arr_val_foldrArray4 := arrayIntrinsic_arg_46
+					res_go_foldrArray4 := arrayIntrinsic_arg_45
 					arr_go_foldrArray4 := gopurs_runtime.ArrayValues(arr_val_foldrArray4)
 					_ = arr_go_foldrArray4
 					for i_foldrArray4 := len(arr_go_foldrArray4) - 1; i_foldrArray4 >= 0; i_foldrArray4-- {
-						res_go_foldrArray4 = gopurs_runtime.Apply2(arrayIntrinsic_arg_28, arr_go_foldrArray4[i_foldrArray4], res_go_foldrArray4)
+						res_go_foldrArray4 = gopurs_runtime.Apply2(arrayIntrinsic_arg_44, arr_go_foldrArray4[i_foldrArray4], res_go_foldrArray4)
 					}
 					return res_go_foldrArray4
 				}())
@@ -1233,103 +1694,103 @@ func Call_Main_foldableM(dictFoldable_0 gopurs_runtime.Value) gopurs_runtime.Val
 			case 1830062304:
 				return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, z_2, (*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0)
 			case 3190619783:
-				arrayIntrinsic_arg_31 := f_1
-				arrayIntrinsic_arg_32 := z_2
-				arrayIntrinsic_arg_33 := gopurs_runtime.Array((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_zArrayA)
+				arrayIntrinsic_arg_47 := f_1
+				arrayIntrinsic_arg_48 := z_2
+				arrayIntrinsic_arg_49 := gopurs_runtime.Array((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_zArrayA)
 				return gopurs_runtime.Apply2(f_1, (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-					arr_val_foldrArray5 := arrayIntrinsic_arg_33
-					res_go_foldrArray5 := arrayIntrinsic_arg_32
+					arr_val_foldrArray5 := arrayIntrinsic_arg_49
+					res_go_foldrArray5 := arrayIntrinsic_arg_48
 					arr_go_foldrArray5 := gopurs_runtime.ArrayValues(arr_val_foldrArray5)
 					_ = arr_go_foldrArray5
 					for i_foldrArray5 := len(arr_go_foldrArray5) - 1; i_foldrArray5 >= 0; i_foldrArray5-- {
-						res_go_foldrArray5 = gopurs_runtime.Apply2(arrayIntrinsic_arg_31, arr_go_foldrArray5[i_foldrArray5], res_go_foldrArray5)
+						res_go_foldrArray5 = gopurs_runtime.Apply2(arrayIntrinsic_arg_47, arr_go_foldrArray5[i_foldrArray5], res_go_foldrArray5)
 					}
 					return res_go_foldrArray5
 				}(), (*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_fa))
 			case 108241190:
-				arrayIntrinsic_arg_34 := f_1
-				arrayIntrinsic_arg_35 := z_2
-				arrayIntrinsic_arg_36 := gopurs_runtime.Array((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_zArrayA)
+				arrayIntrinsic_arg_50 := f_1
+				arrayIntrinsic_arg_51 := z_2
+				arrayIntrinsic_arg_52 := gopurs_runtime.Array((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_zArrayA)
 				return gopurs_runtime.Apply2(f_1, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-					arr_val_foldrArray5 := arrayIntrinsic_arg_36
-					res_go_foldrArray5 := arrayIntrinsic_arg_35
+					arr_val_foldrArray5 := arrayIntrinsic_arg_52
+					res_go_foldrArray5 := arrayIntrinsic_arg_51
 					arr_go_foldrArray5 := gopurs_runtime.ArrayValues(arr_val_foldrArray5)
 					_ = arr_go_foldrArray5
 					for i_foldrArray5 := len(arr_go_foldrArray5) - 1; i_foldrArray5 >= 0; i_foldrArray5-- {
-						res_go_foldrArray5 = gopurs_runtime.Apply2(arrayIntrinsic_arg_34, arr_go_foldrArray5[i_foldrArray5], res_go_foldrArray5)
+						res_go_foldrArray5 = gopurs_runtime.Apply2(arrayIntrinsic_arg_50, arr_go_foldrArray5[i_foldrArray5], res_go_foldrArray5)
 					}
 					return res_go_foldrArray5
 				}(), (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0.P_nested.P_fa))
 			case 2066233029:
-				arrayIntrinsic_arg_37 := f_1
-				arrayIntrinsic_arg_38 := f_1
-				arrayIntrinsic_arg_39 := f_1
-				arrayIntrinsic_arg_40 := z_2
-				arrayIntrinsic_arg_41 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_zArrayA)
-				arrayIntrinsic_arg_42 := gopurs_runtime.Apply2(f_1, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-					arr_val_foldrArray11 := arrayIntrinsic_arg_41
-					res_go_foldrArray11 := arrayIntrinsic_arg_40
+				arrayIntrinsic_arg_53 := f_1
+				arrayIntrinsic_arg_54 := f_1
+				arrayIntrinsic_arg_55 := f_1
+				arrayIntrinsic_arg_56 := z_2
+				arrayIntrinsic_arg_57 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_zArrayA)
+				arrayIntrinsic_arg_58 := gopurs_runtime.Apply2(f_1, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
+					arr_val_foldrArray11 := arrayIntrinsic_arg_57
+					res_go_foldrArray11 := arrayIntrinsic_arg_56
 					arr_go_foldrArray11 := gopurs_runtime.ArrayValues(arr_val_foldrArray11)
 					_ = arr_go_foldrArray11
 					for i_foldrArray11 := len(arr_go_foldrArray11) - 1; i_foldrArray11 >= 0; i_foldrArray11-- {
-						res_go_foldrArray11 = gopurs_runtime.Apply2(arrayIntrinsic_arg_39, arr_go_foldrArray11[i_foldrArray11], res_go_foldrArray11)
+						res_go_foldrArray11 = gopurs_runtime.Apply2(arrayIntrinsic_arg_55, arr_go_foldrArray11[i_foldrArray11], res_go_foldrArray11)
 					}
 					return res_go_foldrArray11
 				}(), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V7.P_nested.P_fa))
-				arrayIntrinsic_arg_43 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_zArrayA)
-				arrayIntrinsic_arg_44 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, gopurs_runtime.Apply2(f_1, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-					arr_val_foldrArray8 := arrayIntrinsic_arg_43
-					res_go_foldrArray8 := arrayIntrinsic_arg_42
+				arrayIntrinsic_arg_59 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_zArrayA)
+				arrayIntrinsic_arg_60 := gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, gopurs_runtime.Apply2(f_1, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
+					arr_val_foldrArray8 := arrayIntrinsic_arg_59
+					res_go_foldrArray8 := arrayIntrinsic_arg_58
 					arr_go_foldrArray8 := gopurs_runtime.ArrayValues(arr_val_foldrArray8)
 					_ = arr_go_foldrArray8
 					for i_foldrArray8 := len(arr_go_foldrArray8) - 1; i_foldrArray8 >= 0; i_foldrArray8-- {
-						res_go_foldrArray8 = gopurs_runtime.Apply2(arrayIntrinsic_arg_38, arr_go_foldrArray8[i_foldrArray8], res_go_foldrArray8)
+						res_go_foldrArray8 = gopurs_runtime.Apply2(arrayIntrinsic_arg_54, arr_go_foldrArray8[i_foldrArray8], res_go_foldrArray8)
 					}
 					return res_go_foldrArray8
 				}(), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V6.P_fa)), (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V4)
-				arrayIntrinsic_arg_45 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V3)
+				arrayIntrinsic_arg_61 := gopurs_runtime.Array((*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V3)
 				return gopurs_runtime.Apply2(f_1, (*Constructor_Main_M6[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V1, func() gopurs_runtime.Value {
-					arr_val_foldrArray4 := arrayIntrinsic_arg_45
-					res_go_foldrArray4 := arrayIntrinsic_arg_44
+					arr_val_foldrArray4 := arrayIntrinsic_arg_61
+					res_go_foldrArray4 := arrayIntrinsic_arg_60
 					arr_go_foldrArray4 := gopurs_runtime.ArrayValues(arr_val_foldrArray4)
 					_ = arr_go_foldrArray4
 					for i_foldrArray4 := len(arr_go_foldrArray4) - 1; i_foldrArray4 >= 0; i_foldrArray4-- {
-						res_go_foldrArray4 = gopurs_runtime.Apply2(arrayIntrinsic_arg_37, arr_go_foldrArray4[i_foldrArray4], res_go_foldrArray4)
+						res_go_foldrArray4 = gopurs_runtime.Apply2(arrayIntrinsic_arg_53, arr_go_foldrArray4[i_foldrArray4], res_go_foldrArray4)
 					}
 					return res_go_foldrArray4
 				}())
 			case 1168316772:
-				__local_var_4_46 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(func(v1_4 gopurs_runtime.Value, v2_5 gopurs_runtime.Value) gopurs_runtime.Value {
-					arrayIntrinsic_arg_47 := f_1
-					arrayIntrinsic_arg_48 := v2_5
-					arrayIntrinsic_arg_49 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_4, "nested"), "zArrayA")
+				__local_var_4_62 := gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(func(v1_4 gopurs_runtime.Value, v2_5 gopurs_runtime.Value) gopurs_runtime.Value {
+					arrayIntrinsic_arg_63 := f_1
+					arrayIntrinsic_arg_64 := v2_5
+					arrayIntrinsic_arg_65 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_4, "nested"), "zArrayA")
 					return gopurs_runtime.Apply2(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_4, "nested"), "a"), gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-						arr_val_foldrArray9 := arrayIntrinsic_arg_49
-						res_go_foldrArray9 := arrayIntrinsic_arg_48
+						arr_val_foldrArray9 := arrayIntrinsic_arg_65
+						res_go_foldrArray9 := arrayIntrinsic_arg_64
 						arr_go_foldrArray9 := gopurs_runtime.ArrayValues(arr_val_foldrArray9)
 						_ = arr_go_foldrArray9
 						for i_foldrArray9 := len(arr_go_foldrArray9) - 1; i_foldrArray9 >= 0; i_foldrArray9-- {
-							res_go_foldrArray9 = gopurs_runtime.Apply2(arrayIntrinsic_arg_47, arr_go_foldrArray9[i_foldrArray9], res_go_foldrArray9)
+							res_go_foldrArray9 = gopurs_runtime.Apply2(arrayIntrinsic_arg_63, arr_go_foldrArray9[i_foldrArray9], res_go_foldrArray9)
 						}
 						return res_go_foldrArray9
 					}(), gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_4, "nested"), "fa")))
 				}), func(v1_4 GRec_Main_1408298119, v2_5 gopurs_runtime.Value) gopurs_runtime.Value {
-					arrayIntrinsic_arg_50 := f_1
-					arrayIntrinsic_arg_51 := v2_5
-					arrayIntrinsic_arg_52 := gopurs_runtime.Array(v1_4.P_nested.P_zArrayA)
+					arrayIntrinsic_arg_66 := f_1
+					arrayIntrinsic_arg_67 := v2_5
+					arrayIntrinsic_arg_68 := gopurs_runtime.Array(v1_4.P_nested.P_zArrayA)
 					return gopurs_runtime.Apply2(f_1, v1_4.P_nested.P_a, gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), f_1, func() gopurs_runtime.Value {
-						arr_val_foldrArray9 := arrayIntrinsic_arg_52
-						res_go_foldrArray9 := arrayIntrinsic_arg_51
+						arr_val_foldrArray9 := arrayIntrinsic_arg_68
+						res_go_foldrArray9 := arrayIntrinsic_arg_67
 						arr_go_foldrArray9 := gopurs_runtime.ArrayValues(arr_val_foldrArray9)
 						_ = arr_go_foldrArray9
 						for i_foldrArray9 := len(arr_go_foldrArray9) - 1; i_foldrArray9 >= 0; i_foldrArray9-- {
-							res_go_foldrArray9 = gopurs_runtime.Apply2(arrayIntrinsic_arg_50, arr_go_foldrArray9[i_foldrArray9], res_go_foldrArray9)
+							res_go_foldrArray9 = gopurs_runtime.Apply2(arrayIntrinsic_arg_66, arr_go_foldrArray9[i_foldrArray9], res_go_foldrArray9)
 						}
 						return res_go_foldrArray9
 					}(), v1_4.P_nested.P_fa))
 				}))
 				return gopurs_runtime.Apply3(gopurs_runtime.RecordGet(dictFoldable_0, "foldr"), gopurs_runtime.Func2(func(b_5 gopurs_runtime.Value, a_6 gopurs_runtime.Value) gopurs_runtime.Value {
-					return gopurs_runtime.Apply2(__local_var_4_46, a_6, b_5)
+					return gopurs_runtime.Apply2(__local_var_4_62, a_6, b_5)
 				}), z_2, (*Constructor_Main_M7[gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0)
 			}
 		}

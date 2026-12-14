@@ -395,7 +395,7 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 			if traverseEither_result_6.V2 {
 				traverseEither_output_6[traverseEither_index_6] = traverseEither_result_6.V1
 			} else {
-				if !traverseEither_result_6.V2 {
+				if !(traverseEither_result_6.V2) {
 					if !(traverseEither_failed_6) {
 						traverseEither_firstError_6 = func() gopurs_runtime.Value {
 							_v := traverseEither_result_6
@@ -421,6 +421,12 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 			V1 gopurs_runtime.Value
 			V2 bool
 		}{V0: "", V1: (*(*Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(_v.UnsafePtr)).V0, V2: true}
+	}; if _v.UnsafePtr == nil {
+		return struct {
+			V0 string
+			V1 gopurs_runtime.Value
+			V2 bool
+		}{}
 	}; return struct {
 		V0 string
 		V1 gopurs_runtime.Value

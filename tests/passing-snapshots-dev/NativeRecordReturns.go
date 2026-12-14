@@ -220,8 +220,7 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys3 {
 
 func Call_Main_runC(n_0 int64) int64 {
 	v_1_0 := Call_Worker_decode(UnboxRec_Main_1632667294(gopurs_runtime.RecordDictInterned([]string{"active", "id", "name", "tail", "values", "z"}, []gopurs_runtime.Value{gopurs_runtime.Bool(true), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("alpha", 5), gopurs_runtime.Bool(false), gopurs_runtime.IntArray([]int64{int64(1), int64(2), int64(3)}), gopurs_runtime.StrWithCodeUnits("last", 4)})))
-	_ = v_1_0
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return int64(-1)
 	} else {
 		var __t1 int64
@@ -266,8 +265,7 @@ func Call_Main_makeB(n_0 int64) gopurs_runtime.Value {
 
 func Call_Main_runB(n_0 int64) int64 {
 	v_1_0 := Call_Worker_decode(UnboxRec_Main_1632667294(gopurs_runtime.RecordDict5("active", "before", "id", "name", "nested", gopurs_runtime.Bool(false), gopurs_runtime.Float(1.25), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("beta", 4), gopurs_runtime.RecordDict1("retained", gopurs_runtime.StrWithCodeUnits("keep", 4)))))
-	_ = v_1_0
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return int64(-1)
 	} else {
 		var __t1 int64
@@ -312,8 +310,7 @@ func Call_Main_makeA(n_0 int64) gopurs_runtime.Value {
 
 func Call_Main_runA(n_0 int64) int64 {
 	v_1_0 := Call_Worker_decode(UnboxRec_Main_1632667294(gopurs_runtime.RecordDict4("active", "extra", "id", "name", gopurs_runtime.Bool(true), gopurs_runtime.Int(int64(42)), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("alpha", 5))))
-	_ = v_1_0
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return int64(-1)
 	} else {
 		var __t1 int64
@@ -354,7 +351,7 @@ func Call_Main_runA(n_0 int64) int64 {
 
 func Call_Main_firstSummary(n_0 int64) gopurs_runtime.Value {
 	v_1_0 := Call_Worker_decode(UnboxRec_Main_1632667294(gopurs_runtime.RecordDict4("active", "extra", "id", "name", gopurs_runtime.Bool(true), gopurs_runtime.Int(int64(42)), gopurs_runtime.Int(n_0), gopurs_runtime.StrWithCodeUnits("alpha", 5))))
-	if !v_1_0.V2 {
+	if !(v_1_0.V2) {
 		return gopurs_runtime.RecordDict3("active", "id", "name", gopurs_runtime.Bool(false), gopurs_runtime.Int(int64(-1)), gopurs_runtime.StrWithCodeUnits("", 0))
 	} else {
 		return v_1_0.V1

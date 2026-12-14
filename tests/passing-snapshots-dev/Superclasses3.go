@@ -117,7 +117,17 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = Call_Main_runMTrace(gopurs_runtime.Apply2(Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Control_Monad_Monad[gopurs_runtime.Value]](Get_Main_monadMTrace())), gopurs_runtime.Value{Type: 9, IntVal: 2544837208, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_MonadWriter[gopurs_runtime.Value, gopurs_runtime.Value]](Get_Main_writerMTrace()))}, gopurs_runtime.StrWithCodeUnits("Done", 4)))
+		cache_Main_main = Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+			x_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+			_ = x_1_1
+			return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				__local_var_2_2 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+				x_3_3 := gopurs_runtime.Apply(__local_var_2_2, gopurs_runtime.Value{})
+				_ = x_3_3
+				return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))), gopurs_runtime.Value{})
+			})), gopurs_runtime.Value{})
+		}))
 	})
 	return cache_Main_main
 }

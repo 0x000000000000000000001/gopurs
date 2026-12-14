@@ -118,7 +118,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			selfOwn_1_1_0_cell = &selfOwn_1_1_0
 			return BoxRec_Main_3103912477(selfOwn_1_1_0)
 		}), gopurs_runtime.Value{})
-		_dollar___unused_1_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("interface conversion", 20), gopurs_runtime.NormalizeStringValue(err_0_0))))) || ((Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("Attempt to read property", 24), gopurs_runtime.NormalizeStringValue(err_0_0))))) || (Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("nil pointer", 11), gopurs_runtime.NormalizeStringValue(err_0_0))))))), gopurs_runtime.Value{})
+		_dollar___unused_1_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_1_2
 		err2_2_3 := gopurs_runtime.Apply2(Get_CustomAssert_assertThrows(), gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
 			var j_3_4_1 gopurs_runtime.Value
@@ -167,21 +167,41 @@ func Get_Main_main() gopurs_runtime.Value {
 			f_3_7_4_cell = &f_3_7_4
 			return BoxRec_Main_3087288261(f_3_7_4)
 		}), gopurs_runtime.Value{})
-		_dollar___unused_3_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("interface conversion", 20), gopurs_runtime.NormalizeStringValue(err2_2_3))))) || ((Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("Attempt to read property", 24), gopurs_runtime.NormalizeStringValue(err2_2_3))))) || (Call_Data_Maybe_isJust(gopurs_runtime.CoerceToStruct[Constructor_Data_Maybe_Just[gopurs_runtime.Value]](gopurs_runtime.Apply2(Get_Data_String_CodeUnits_indexOf(), gopurs_runtime.StrWithCodeUnits("nil pointer", 11), gopurs_runtime.NormalizeStringValue(err2_2_3))))))), gopurs_runtime.Value{})
+		_dollar___unused_3_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_3_8
-		_dollar___unused_4_9 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2813384465("", struct {
-			P_actual   int64
-			P_expected int64
-		}{int64(1), int64(1)}), gopurs_runtime.Value{})
+		_dollar___unused_4_9 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(1)))), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_9
 		return gopurs_runtime.Apply(gopurs_runtime.Apply4(Get_Main_runtimeImportImpl(), gopurs_runtime.Value{Type: 9, IntVal: 930809136}, Get_Data_Maybe_Just(), gopurs_runtime.StrWithCodeUnits("InitializationError", 19), gopurs_runtime.Func(func(err3_5 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				__local_var_6_10 := Call_Test_Assert_assertEqual_prime___2660340401("", struct {
-					P_actual   bool
-					P_expected bool
-				}{(err3_5.Type == 9 && err3_5.IntVal == 930809136 && err3_5.UnsafePtr == nil) != (true), true})
-				_dollar___unused_7_11 := gopurs_runtime.Apply(__local_var_6_10, gopurs_runtime.Value{})
-				_ = _dollar___unused_7_11
+				__local_var_6_10 := (err3_5.Type == 9 && err3_5.IntVal == 930809136 && err3_5.UnsafePtr == nil) != (true)
+				_ = __local_var_6_10
+				var __t12 string
+				{
+					if __local_var_6_10 {
+						__t12 = "Expected: true\x0aActual:   true"
+						goto end_branch_12
+					}
+				}
+				{
+					__t12 = "Expected: true\x0aActual:   false"
+				}
+			end_branch_12:
+				message_7_11 := __t12
+				__local_var_8_13 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_7_11))
+				_ = __local_var_8_13
+				var __t15 gopurs_runtime.Value
+				if (__local_var_6_10) != (true) {
+					__t15 = __local_var_8_13
+				} else {
+					__t15 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+						return Get_Data_Unit_unit()
+					})
+				}
+				__local_var_9_14 := __t15
+				_dollar___unused_10_17 := gopurs_runtime.Apply(__local_var_9_14, gopurs_runtime.Value{})
+				_ = _dollar___unused_10_17
+				_dollar___unused_10_16 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_7_11), gopurs_runtime.Bool(__local_var_6_10), gopurs_runtime.Value{})
+				_ = _dollar___unused_10_16
 				return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 			})
 		})), gopurs_runtime.Value{})
@@ -194,10 +214,6 @@ func Call_Main_identity1(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 
 func Call_Main_identity2(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
-}
-
-func Exec_Main_runtimeImport__2128991624(__eta_norm_1_0 string, __eta_norm_0_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(gopurs_runtime.Apply4(Get_Main_runtimeImportImpl(), gopurs_runtime.Value{Type: 9, IntVal: 930809136}, Get_Data_Maybe_Just(), gopurs_runtime.Str(__eta_norm_1_0), __eta_norm_0_1), gopurs_runtime.Value{})
 }
 
 func Call_Main_runtimeImport__2128991624(__eta_norm_1_0 string, __eta_norm_0_1 gopurs_runtime.Value) gopurs_runtime.Value {

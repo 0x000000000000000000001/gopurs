@@ -22,7 +22,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		a_prime__3_7 := refRd_val_8
 		f_prime__2_3 := gopurs_runtime.Apply(f_prime__2_4, a_prime__3_7)
 		f_prime__2_2 := gopurs_runtime.Apply(f_prime__2_3, gopurs_runtime.StrWithCodeUnits("o", 1))
-		__local_var_2_1 := gopurs_runtime.Apply(f_prime__2_2, gopurs_runtime.StrWithCodeUnits("e", 1))
+		__local_var_2_1 := gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(f_prime__2_2, gopurs_runtime.StrWithCodeUnits("e", 1)))
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), __local_var_2_1, gopurs_runtime.Value{})
 	})
 }

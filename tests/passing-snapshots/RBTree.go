@@ -94,7 +94,7 @@ var once_Main_act sync.Once
 
 func Get_Main_act() gopurs_runtime.Value {
 	once_Main_act.Do(func() {
-		cache_Main_act = Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(Call_Main_depth(Call_Main_buildTree(int64(100000), (*Constructor_Main_T)(nil)))))
+		cache_Main_act = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main_depth(Call_Main_buildTree(int64(100000), (*Constructor_Main_T)(nil))))))
 	})
 	return cache_Main_act
 }
@@ -382,18 +382,14 @@ func Call_Main_depth(v_0 *Constructor_Main_T) int64 {
 		if __nc___local_var_2_1 := (v_0).V3; __nc___local_var_2_1 != nil {
 			__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
 		}
-		var __t2 int64
 		{
 			if (__local_var_1_0) > (__local_var_2_1) {
-				__t2 = __local_var_1_0
-				goto end_branch_2
+				return gopurs_runtime.IntAdd(int64(1), __local_var_1_0)
 			}
 		}
 		{
-			__t2 = __local_var_2_1
+			return gopurs_runtime.IntAdd(int64(1), __local_var_2_1)
 		}
-	end_branch_2:
-		return gopurs_runtime.IntAdd(int64(1), __t2)
 	}
 }
 
@@ -3270,11 +3266,4 @@ buildTree:
 			continue buildTree
 		}
 	}
-}
-
-func Rebox_Main_1386611502_1636311157(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[int64] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[int64])(unsafe.Pointer(in))
 }

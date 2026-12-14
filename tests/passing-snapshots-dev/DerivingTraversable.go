@@ -11,7 +11,7 @@ var once_Main_pure sync.Once
 
 func Get_Main_pure() gopurs_runtime.Value {
 	once_Main_pure.Do(func() {
-		cache_Main_pure = gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Control_Applicative_applicativeArray()).V1
+		cache_Main_pure = Call_Control_Applicative_pure(gopurs_runtime.CoerceToStruct[Constructor_Control_Applicative_Applicative[gopurs_runtime.Value]](Get_Control_Applicative_applicativeArray()))
 	})
 	return cache_Main_pure
 }

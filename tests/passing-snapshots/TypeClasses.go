@@ -40,7 +40,7 @@ type Constructor_Main_Data[T_a any] struct {
 }
 
 func Call_Main_test7(dictShow_0 *Constructor_Data_Show_Show[gopurs_runtime.Value]) gopurs_runtime.Value {
-	return Call_Data_Show_show(dictShow_0)
+	return dictShow_0.V0
 }
 
 func Call_Main_test7__3412550526(__eta_norm_0_0 string) string {

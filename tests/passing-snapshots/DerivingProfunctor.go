@@ -125,9 +125,31 @@ func Get_Main_Test3() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Test3__1021096369() gopurs_runtime.Value {
+//go:noinline
+func Get_Main_Test3__3355011674() gopurs_runtime.Value {
 	return gopurs_runtime.Func4(func(__eta_norm_3_0_box gopurs_runtime.Value, __eta_norm_2_1_box gopurs_runtime.Value, __eta_norm_1_2_box gopurs_runtime.Value, __eta_norm_0_3_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_Test3__1021096369(__eta_norm_3_0_box.IntVal, __eta_norm_2_1_box, __eta_norm_1_2_box, __eta_norm_0_3_box)
+		return Call_Main_Test3__3355011674(__eta_norm_3_0_box.IntVal, func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
+				return _native
+			}
+			return func(fnArg0 int64) int64 {
+				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
+			}
+		}(__eta_norm_2_1_box), func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
+				return _native
+			}
+			return func(fnArg0 int64) int64 {
+				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
+			}
+		}(__eta_norm_1_2_box), func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
+				return _native
+			}
+			return func(fnArg0 int64) int64 {
+				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
+			}
+		}(__eta_norm_0_3_box))
 	})
 }
 
@@ -232,9 +254,9 @@ func Get_Main_Test5() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Test5__3610793529() gopurs_runtime.Value {
+func Get_Main_Test5__2584205746() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_Test5__3610793529(func() struct {
+		return Call_Main_Test5__2584205746(func() struct {
 			P_nested []struct {
 				P_x gopurs_runtime.Value
 			}
@@ -590,15 +612,27 @@ func Call_Main_Test2__119649216(__eta_norm_1_0 int64, __eta_norm_0_unused_1 gopu
 	})}))}
 }
 
-func Call_Main_Test3__1021096369(__eta_norm_3_0 int64, __eta_norm_2_1 gopurs_runtime.Value, __eta_norm_1_2 gopurs_runtime.Value, __eta_norm_0_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 227416251, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test3[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, __eta_norm_3_0, __eta_norm_2_1, __eta_norm_1_2, __eta_norm_0_3}))}
+func Call_Main_Test3__3355011674(__eta_norm_3_0 int64, __eta_norm_2_1 func(int64) int64, __eta_norm_1_2 func(int64) int64, __eta_norm_0_3 func(int64) int64) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 227416251, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test3[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, __eta_norm_3_0, func(nativeFn func(int64) int64) gopurs_runtime.Value {
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(boxFnArg0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(nativeFn(boxFnArg0.IntVal))
+		}), nativeFn)
+	}(__eta_norm_2_1), func(nativeFn func(int64) int64) gopurs_runtime.Value {
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(boxFnArg0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(nativeFn(boxFnArg0.IntVal))
+		}), nativeFn)
+	}(__eta_norm_1_2), func(nativeFn func(int64) int64) gopurs_runtime.Value {
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(boxFnArg0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(nativeFn(boxFnArg0.IntVal))
+		}), nativeFn)
+	}(__eta_norm_0_3)}))}
 }
 
 func Call_Main_Test4__712350935(__eta_norm_1_0 []gopurs_runtime.Value, __eta_norm_0_1 *Constructor_Data_Tuple_Tuple[int64, int64]) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 3712677948, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test4[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, __eta_norm_1_0, Rebox_Main_3363075976_3415943795(__eta_norm_0_1)}))}
 }
 
-func Call_Main_Test5__3610793529(__eta_norm_0_0 GRec_Main_2452553212) gopurs_runtime.Value {
+func Call_Main_Test5__2584205746(__eta_norm_0_0 GRec_Main_2452553212) gopurs_runtime.Value {
 	return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, __eta_norm_0_0}))}
 }
 
@@ -697,94 +731,17 @@ func Call_Main_profunctorTest(dictProfunctor_0 gopurs_runtime.Value) gopurs_runt
 				return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, func() GRec_Main_2452553212 {
 					clone := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_3.UnsafePtr).V0
 					clone.P_nested = func() []GRec_Main_4130603904 {
-						_ua_src := gopurs_runtime.Array(gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-							arr := func() []struct {
-								P_x gopurs_runtime.Value
-							} {
-								arr_val_arrayMap5 := arrayIntrinsic_arg_3
-								_ = arr_val_arrayMap5
-								arr_go_arrayMap5 := arr_val_arrayMap5
-								_ = arr_go_arrayMap5
-								res_go_arrayMap5 := make([]struct {
-									P_x gopurs_runtime.Value
-								}, len(arr_go_arrayMap5))
-								for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-									res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_2(v_arrayMap5)
-								}
-								return res_go_arrayMap5
-							}()
-							boxed := make([]gopurs_runtime.Value, len(arr))
-							for i, v := range arr {
-								boxed[i] = func() gopurs_runtime.Value {
-									orig := v
-									_ = orig
-									return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_2, orig.P_x)
-								}()
-							}
-							return gopurs_runtime.Array(boxed)
-						}()))
-						_ua_arr := gopurs_runtime.ArrayValues(_ua_src)
-						_ = _ua_arr
-						_ua_out := make([]struct {
+						arr_val_arrayMap5 := arrayIntrinsic_arg_3
+						_ = arr_val_arrayMap5
+						arr_go_arrayMap5 := arr_val_arrayMap5
+						_ = arr_go_arrayMap5
+						res_go_arrayMap5 := make([]struct {
 							P_x gopurs_runtime.Value
-						}, len(_ua_arr))
-						if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord1 && _ua_arr[0].UnsafePtr != nil {
-							_keys0 := (*gopurs_runtime.RecordData1)(_ua_arr[0].UnsafePtr).RecordKeys1
-							if _keys0 != nil && _keys0.K0 == "x" {
-								for _ua_i, _ua_v := range _ua_arr {
-									if _ua_v.Type == gopurs_runtime.TypeRecord1 && _ua_v.UnsafePtr != nil {
-										_d := (*gopurs_runtime.RecordData1)(_ua_v.UnsafePtr)
-										if _d.RecordKeys1 == _keys0 {
-											_ua_out[_ua_i] = struct {
-												P_x gopurs_runtime.Value
-											}{_d.V0}
-											continue
-										}
-									}
-									_ua_out[_ua_i] = func() struct {
-										P_x gopurs_runtime.Value
-									} {
-										orig := _ua_v
-										_ = orig
-										clone := struct {
-											P_x gopurs_runtime.Value
-										}{}
-										if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-											recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-											if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-												clone.P_x = recordProjection_data.V0
-												return clone
-											}
-										}
-										clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-										return clone
-									}()
-								}
-								return _ua_out
-							}
+						}, len(arr_go_arrayMap5))
+						for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+							res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_2(v_arrayMap5)
 						}
-
-						for _ua_i, _ua_v := range _ua_arr {
-							_ua_out[_ua_i] = func() struct {
-								P_x gopurs_runtime.Value
-							} {
-								orig := _ua_v
-								_ = orig
-								clone := struct {
-									P_x gopurs_runtime.Value
-								}{}
-								if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-									recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-									if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-										clone.P_x = recordProjection_data.V0
-										return clone
-									}
-								}
-								clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-								return clone
-							}()
-						}
-						return _ua_out
+						return res_go_arrayMap5
 					}()
 					return clone
 				}()}))}
@@ -862,94 +819,17 @@ func Call_Main_adapt(m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 1063363133, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value]{1, func() GRec_Main_2452553212 {
 				clone := (*Constructor_Main_Test5[gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V0
 				clone.P_nested = func() []GRec_Main_4130603904 {
-					_ua_src := gopurs_runtime.Array(gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-						arr := func() []struct {
-							P_x gopurs_runtime.Value
-						} {
-							arr_val_arrayMap3 := arrayIntrinsic_arg_5
-							_ = arr_val_arrayMap3
-							arr_go_arrayMap3 := arr_val_arrayMap3
-							_ = arr_go_arrayMap3
-							res_go_arrayMap3 := make([]struct {
-								P_x gopurs_runtime.Value
-							}, len(arr_go_arrayMap3))
-							for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
-								res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_4(v_arrayMap3)
-							}
-							return res_go_arrayMap3
-						}()
-						boxed := make([]gopurs_runtime.Value, len(arr))
-						for i, v := range arr {
-							boxed[i] = func() gopurs_runtime.Value {
-								orig := v
-								_ = orig
-								return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_2, orig.P_x)
-							}()
-						}
-						return gopurs_runtime.Array(boxed)
-					}()))
-					_ua_arr := gopurs_runtime.ArrayValues(_ua_src)
-					_ = _ua_arr
-					_ua_out := make([]struct {
+					arr_val_arrayMap3 := arrayIntrinsic_arg_5
+					_ = arr_val_arrayMap3
+					arr_go_arrayMap3 := arr_val_arrayMap3
+					_ = arr_go_arrayMap3
+					res_go_arrayMap3 := make([]struct {
 						P_x gopurs_runtime.Value
-					}, len(_ua_arr))
-					if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord1 && _ua_arr[0].UnsafePtr != nil {
-						_keys0 := (*gopurs_runtime.RecordData1)(_ua_arr[0].UnsafePtr).RecordKeys1
-						if _keys0 != nil && _keys0.K0 == "x" {
-							for _ua_i, _ua_v := range _ua_arr {
-								if _ua_v.Type == gopurs_runtime.TypeRecord1 && _ua_v.UnsafePtr != nil {
-									_d := (*gopurs_runtime.RecordData1)(_ua_v.UnsafePtr)
-									if _d.RecordKeys1 == _keys0 {
-										_ua_out[_ua_i] = struct {
-											P_x gopurs_runtime.Value
-										}{_d.V0}
-										continue
-									}
-								}
-								_ua_out[_ua_i] = func() struct {
-									P_x gopurs_runtime.Value
-								} {
-									orig := _ua_v
-									_ = orig
-									clone := struct {
-										P_x gopurs_runtime.Value
-									}{}
-									if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-										recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-										if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-											clone.P_x = recordProjection_data.V0
-											return clone
-										}
-									}
-									clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-									return clone
-								}()
-							}
-							return _ua_out
-						}
+					}, len(arr_go_arrayMap3))
+					for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
+						res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_4(v_arrayMap3)
 					}
-
-					for _ua_i, _ua_v := range _ua_arr {
-						_ua_out[_ua_i] = func() struct {
-							P_x gopurs_runtime.Value
-						} {
-							orig := _ua_v
-							_ = orig
-							clone := struct {
-								P_x gopurs_runtime.Value
-							}{}
-							if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-								recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-								if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-									clone.P_x = recordProjection_data.V0
-									return clone
-								}
-							}
-							clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-							return clone
-						}()
-					}
-					return _ua_out
+					return res_go_arrayMap3
 				}()
 				return clone
 			}()}))}

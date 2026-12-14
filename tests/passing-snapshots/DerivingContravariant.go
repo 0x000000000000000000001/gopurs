@@ -616,94 +616,17 @@ func Call_Main_contravariantTest(dictContravariant_0 gopurs_runtime.Value) gopur
 				return gopurs_runtime.Value{Type: 9, IntVal: 4013407934, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() GRec_Main_2452553212 {
 					clone := (*Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0
 					clone.P_nested = func() []GRec_Main_4130603904 {
-						_ua_src := gopurs_runtime.Array(gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-							arr := func() []struct {
-								P_x gopurs_runtime.Value
-							} {
-								arr_val_arrayMap5 := arrayIntrinsic_arg_3
-								_ = arr_val_arrayMap5
-								arr_go_arrayMap5 := arr_val_arrayMap5
-								_ = arr_go_arrayMap5
-								res_go_arrayMap5 := make([]struct {
-									P_x gopurs_runtime.Value
-								}, len(arr_go_arrayMap5))
-								for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
-									res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_2(v_arrayMap5)
-								}
-								return res_go_arrayMap5
-							}()
-							boxed := make([]gopurs_runtime.Value, len(arr))
-							for i, v := range arr {
-								boxed[i] = func() gopurs_runtime.Value {
-									orig := v
-									_ = orig
-									return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, orig.P_x)
-								}()
-							}
-							return gopurs_runtime.Array(boxed)
-						}()))
-						_ua_arr := gopurs_runtime.ArrayValues(_ua_src)
-						_ = _ua_arr
-						_ua_out := make([]struct {
+						arr_val_arrayMap5 := arrayIntrinsic_arg_3
+						_ = arr_val_arrayMap5
+						arr_go_arrayMap5 := arr_val_arrayMap5
+						_ = arr_go_arrayMap5
+						res_go_arrayMap5 := make([]struct {
 							P_x gopurs_runtime.Value
-						}, len(_ua_arr))
-						if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord1 && _ua_arr[0].UnsafePtr != nil {
-							_keys0 := (*gopurs_runtime.RecordData1)(_ua_arr[0].UnsafePtr).RecordKeys1
-							if _keys0 != nil && _keys0.K0 == "x" {
-								for _ua_i, _ua_v := range _ua_arr {
-									if _ua_v.Type == gopurs_runtime.TypeRecord1 && _ua_v.UnsafePtr != nil {
-										_d := (*gopurs_runtime.RecordData1)(_ua_v.UnsafePtr)
-										if _d.RecordKeys1 == _keys0 {
-											_ua_out[_ua_i] = struct {
-												P_x gopurs_runtime.Value
-											}{_d.V0}
-											continue
-										}
-									}
-									_ua_out[_ua_i] = func() struct {
-										P_x gopurs_runtime.Value
-									} {
-										orig := _ua_v
-										_ = orig
-										clone := struct {
-											P_x gopurs_runtime.Value
-										}{}
-										if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-											recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-											if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-												clone.P_x = recordProjection_data.V0
-												return clone
-											}
-										}
-										clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-										return clone
-									}()
-								}
-								return _ua_out
-							}
+						}, len(arr_go_arrayMap5))
+						for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+							res_go_arrayMap5[i_arrayMap5] = arrayIntrinsic_arg_2(v_arrayMap5)
 						}
-
-						for _ua_i, _ua_v := range _ua_arr {
-							_ua_out[_ua_i] = func() struct {
-								P_x gopurs_runtime.Value
-							} {
-								orig := _ua_v
-								_ = orig
-								clone := struct {
-									P_x gopurs_runtime.Value
-								}{}
-								if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-									recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-									if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-										clone.P_x = recordProjection_data.V0
-										return clone
-									}
-								}
-								clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-								return clone
-							}()
-						}
-						return _ua_out
+						return res_go_arrayMap5
 					}()
 					return clone
 				}()}))}
@@ -786,94 +709,17 @@ func Call_Main_adapt(m_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 4013407934, UnsafePtr: unsafe.Pointer((&Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value]{1, func() GRec_Main_2452553212 {
 				clone := (*Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value])(m_0.UnsafePtr).V0
 				clone.P_nested = func() []GRec_Main_4130603904 {
-					_ua_src := gopurs_runtime.Array(gopurs_runtime.ArrayValues(func() gopurs_runtime.Value {
-						arr := func() []struct {
-							P_x gopurs_runtime.Value
-						} {
-							arr_val_arrayMap3 := arrayIntrinsic_arg_4
-							_ = arr_val_arrayMap3
-							arr_go_arrayMap3 := arr_val_arrayMap3
-							_ = arr_go_arrayMap3
-							res_go_arrayMap3 := make([]struct {
-								P_x gopurs_runtime.Value
-							}, len(arr_go_arrayMap3))
-							for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
-								res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_3(v_arrayMap3)
-							}
-							return res_go_arrayMap3
-						}()
-						boxed := make([]gopurs_runtime.Value, len(arr))
-						for i, v := range arr {
-							boxed[i] = func() gopurs_runtime.Value {
-								orig := v
-								_ = orig
-								return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, orig.P_x)
-							}()
-						}
-						return gopurs_runtime.Array(boxed)
-					}()))
-					_ua_arr := gopurs_runtime.ArrayValues(_ua_src)
-					_ = _ua_arr
-					_ua_out := make([]struct {
+					arr_val_arrayMap3 := arrayIntrinsic_arg_4
+					_ = arr_val_arrayMap3
+					arr_go_arrayMap3 := arr_val_arrayMap3
+					_ = arr_go_arrayMap3
+					res_go_arrayMap3 := make([]struct {
 						P_x gopurs_runtime.Value
-					}, len(_ua_arr))
-					if len(_ua_arr) > 0 && _ua_arr[0].Type == gopurs_runtime.TypeRecord1 && _ua_arr[0].UnsafePtr != nil {
-						_keys0 := (*gopurs_runtime.RecordData1)(_ua_arr[0].UnsafePtr).RecordKeys1
-						if _keys0 != nil && _keys0.K0 == "x" {
-							for _ua_i, _ua_v := range _ua_arr {
-								if _ua_v.Type == gopurs_runtime.TypeRecord1 && _ua_v.UnsafePtr != nil {
-									_d := (*gopurs_runtime.RecordData1)(_ua_v.UnsafePtr)
-									if _d.RecordKeys1 == _keys0 {
-										_ua_out[_ua_i] = struct {
-											P_x gopurs_runtime.Value
-										}{_d.V0}
-										continue
-									}
-								}
-								_ua_out[_ua_i] = func() struct {
-									P_x gopurs_runtime.Value
-								} {
-									orig := _ua_v
-									_ = orig
-									clone := struct {
-										P_x gopurs_runtime.Value
-									}{}
-									if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-										recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-										if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-											clone.P_x = recordProjection_data.V0
-											return clone
-										}
-									}
-									clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-									return clone
-								}()
-							}
-							return _ua_out
-						}
+					}, len(arr_go_arrayMap3))
+					for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
+						res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_3(v_arrayMap3)
 					}
-
-					for _ua_i, _ua_v := range _ua_arr {
-						_ua_out[_ua_i] = func() struct {
-							P_x gopurs_runtime.Value
-						} {
-							orig := _ua_v
-							_ = orig
-							clone := struct {
-								P_x gopurs_runtime.Value
-							}{}
-							if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-								recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-								if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "x" {
-									clone.P_x = recordProjection_data.V0
-									return clone
-								}
-							}
-							clone.P_x = gopurs_runtime.RecordGet(orig, "x")
-							return clone
-						}()
-					}
-					return _ua_out
+					return res_go_arrayMap3
 				}()
 				return clone
 			}()}))}

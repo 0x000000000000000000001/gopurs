@@ -177,7 +177,9 @@ func Call_Main_newtypeRecordNewtype(dictTypeEquals_0 gopurs_runtime.Value) gopur
 				return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Str(orig.P_x))
 			}())
 		}(gopurs_runtime.FunctionData[func(GRec_Main_3373686271) gopurs_runtime.Value](__callback_fn_2))
-	}), Call_Main_coerce(gopurs_runtime.CoerceToStruct[Constructor_Main_TypeEquals[gopurs_runtime.Value, gopurs_runtime.Value]](dictTypeEquals_0))})))}
+	}), gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictTypeEquals_0, "coerce"), x_1)
+	})})))}
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("coerce", "coerceBack")

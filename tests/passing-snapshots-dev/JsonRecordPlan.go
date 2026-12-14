@@ -536,6 +536,12 @@ func Call_Main_decodeCustom(value_0 gopurs_runtime.Value) struct {
 			V1 gopurs_runtime.Value
 			V2 bool
 		}{V0: gopurs_runtime.Value{}, V1: (*(*Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value])(_v.UnsafePtr)).V0, V2: true}
+	}; if _v.UnsafePtr == nil {
+		return struct {
+			V0 gopurs_runtime.Value
+			V1 gopurs_runtime.Value
+			V2 bool
+		}{}
 	}; return struct {
 		V0 gopurs_runtime.Value
 		V1 gopurs_runtime.Value

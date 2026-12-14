@@ -2,32 +2,15 @@ package purescript
 
 import (
 	gopurs_runtime "gopurs/output/gopurs_runtime"
-	sync "sync"
 	unsafe "unsafe"
 )
 
-type GRec_Main_1726508566 = struct {
-	P_append gopurs_runtime.Value
-}
-
-var cache_Main_coerce gopurs_runtime.Value
-var once_Main_coerce sync.Once
-
 func Get_Main_coerce() gopurs_runtime.Value {
-	once_Main_coerce.Do(func() {
-		cache_Main_coerce = Call_Safe_Coerce_coerce(gopurs_runtime.Value{})
-	})
-	return cache_Main_coerce
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
-
-var cache_Main_coerce1 gopurs_runtime.Value
-var once_Main_coerce1 sync.Once
 
 func Get_Main_coerce1() gopurs_runtime.Value {
-	once_Main_coerce1.Do(func() {
-		cache_Main_coerce1 = Call_Safe_Coerce_coerce(gopurs_runtime.Value{})
-	})
-	return cache_Main_coerce1
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
 
 //go:noinline
@@ -55,14 +38,8 @@ func Get_Main_wrap() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_wrap1 gopurs_runtime.Value
-var once_Main_wrap1 sync.Once
-
 func Get_Main_wrap1() gopurs_runtime.Value {
-	once_Main_wrap1.Do(func() {
-		cache_Main_wrap1 = Call_Main_wrap(gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{}))
-	})
-	return cache_Main_wrap1
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
 
 func Get_Main_unwrap() gopurs_runtime.Value {
@@ -71,14 +48,8 @@ func Get_Main_unwrap() gopurs_runtime.Value {
 	})
 }
 
-var cache_Main_unwrap1 gopurs_runtime.Value
-var once_Main_unwrap1 sync.Once
-
 func Get_Main_unwrap1() gopurs_runtime.Value {
-	once_Main_unwrap1.Do(func() {
-		cache_Main_unwrap1 = Call_Main_unwrap(gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{}))
-	})
-	return cache_Main_unwrap1
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
 
 func Get_Main_semiringMultiplicative() gopurs_runtime.Value {
@@ -98,8 +69,8 @@ func Get_Main_ala() gopurs_runtime.Value {
 }
 
 func Get_Main_test() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(dictSemiring_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]](dictSemiring_0_box))
+	return gopurs_runtime.Func2(func(dictSemiring_0_box gopurs_runtime.Value, v_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_test(gopurs_runtime.CoerceToStruct[Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]](dictSemiring_0_box), gopurs_runtime.CoerceToStruct[Constructor_Main_Pair[gopurs_runtime.Value]](v_1_box))
 	})
 }
 
@@ -111,7 +82,7 @@ func Get_Main_test__2116427537() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main_test__2116427537((&Constructor_Main_Pair[int64]{1, int64(2), int64(3)})))))
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(int64(6))))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
@@ -143,11 +114,11 @@ func Call_Main_Multiplicative(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 }
 
 func Call_Main_wrap(_dollar___unused_0 *Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return Call_Safe_Coerce_coerce(gopurs_runtime.Value{})
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
 
 func Call_Main_unwrap(_dollar___unused_0 *Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
-	return Call_Safe_Coerce_coerce(gopurs_runtime.Value{})
+	return Get_Unsafe_Coerce_unsafeCoerce()
 }
 
 func Call_Main_semiringMultiplicative(dictSemiring_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -161,41 +132,15 @@ func Call_Main_foldPair(dictSemigroup_0 *Constructor_Data_Semigroup_Semigroup[go
 }
 
 func Call_Main_ala(dictFunctor_0 *Constructor_Data_Functor_Functor[gopurs_runtime.Value], _dollar___unused_1 *Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value], v_2 gopurs_runtime.Value, f_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply2(dictFunctor_0.V0, Call_Main_unwrap(gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{})), gopurs_runtime.Apply(f_3, Call_Main_wrap(gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{}))))
+	return gopurs_runtime.Apply2(dictFunctor_0.V0, Get_Unsafe_Coerce_unsafeCoerce(), gopurs_runtime.Apply(f_3, Get_Unsafe_Coerce_unsafeCoerce()))
 }
 
-func Call_Main_test(dictSemiring_0 *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value]) gopurs_runtime.Value {
-	__callback_fn_0 := Get_Main_foldPair()
-	__callback_arg_1 := GRec_Main_1726508566{gopurs_runtime.Func2(func(v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply2(dictSemiring_0.V1, v_1, v1_2)
-	})}
-	return Call_Main_ala(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Data_Functor_functorFn()), gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{}), gopurs_runtime.Value{}, func(__native_callback func(GRec_Main_1726508566) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-		if __native_callback_ok {
-			return __native_callback(__callback_arg_1)
-		}
-		return gopurs_runtime.Apply(__callback_fn_0, func() gopurs_runtime.Value {
-			orig := __callback_arg_1
-			_ = orig
-			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_append)
-		}())
-	}(gopurs_runtime.FunctionData[func(GRec_Main_1726508566) gopurs_runtime.Value](__callback_fn_0)))
+func Call_Main_test(dictSemiring_0 *Constructor_Data_Semiring_Semiring[gopurs_runtime.Value], v_1 *Constructor_Main_Pair[gopurs_runtime.Value]) gopurs_runtime.Value {
+	return gopurs_runtime.Apply2(dictSemiring_0.V1, (v_1).V0, (v_1).V1)
 }
 
 func Call_Main_test__2116427537(__eta_norm_0_0 *Constructor_Main_Pair[int64]) int64 {
-	__callback_fn_0 := Get_Main_foldPair()
-	__callback_arg_1 := GRec_Main_1726508566{gopurs_runtime.Func2(func(v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(gopurs_runtime.IntMul(v_1.IntVal, v1_2.IntVal))
-	})}
-	return gopurs_runtime.Apply(Call_Main_ala(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](Get_Data_Functor_functorFn()), gopurs_runtime.CoerceToStruct[Constructor_Main_Newtype[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Value{}), gopurs_runtime.Value{}, func(__native_callback func(GRec_Main_1726508566) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-		if __native_callback_ok {
-			return __native_callback(__callback_arg_1)
-		}
-		return gopurs_runtime.Apply(__callback_fn_0, func() gopurs_runtime.Value {
-			orig := __callback_arg_1
-			_ = orig
-			return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_append)
-		}())
-	}(gopurs_runtime.FunctionData[func(GRec_Main_1726508566) gopurs_runtime.Value](__callback_fn_0))), gopurs_runtime.Value{Type: 9, IntVal: 893478516, UnsafePtr: unsafe.Pointer(Rebox_Main_1557125915_791404512(__eta_norm_0_0))}).IntVal
+	return gopurs_runtime.IntMul((__eta_norm_0_0).V0, (__eta_norm_0_0).V1)
 }
 
 func Rebox_Main_1557125915_791404512(in *Constructor_Main_Pair[int64]) *Constructor_Main_Pair[gopurs_runtime.Value] {
@@ -217,5 +162,3 @@ func Rebox_Main_791404512_1557125915(in *Constructor_Main_Pair[gopurs_runtime.Va
 	out.V1 = in.V1.IntVal
 	return out
 }
-
-var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys1("append")

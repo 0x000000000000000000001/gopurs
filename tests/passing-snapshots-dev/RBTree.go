@@ -152,18 +152,14 @@ func Call_Main_depth(v_0 *Constructor_Main_T) int64 {
 		if __nc___local_var_2_1 := (v_0).V3; __nc___local_var_2_1 != nil {
 			__local_var_2_1 = Call_Main_depth(__nc___local_var_2_1)
 		}
-		var __t2 int64
 		{
 			if (__local_var_1_0) > (__local_var_2_1) {
-				__t2 = __local_var_1_0
-				goto end_branch_2
+				return gopurs_runtime.IntAdd(int64(1), __local_var_1_0)
 			}
 		}
 		{
-			__t2 = __local_var_2_1
+			return gopurs_runtime.IntAdd(int64(1), __local_var_2_1)
 		}
-	end_branch_2:
-		return gopurs_runtime.IntAdd(int64(1), __t2)
 	}
 }
 

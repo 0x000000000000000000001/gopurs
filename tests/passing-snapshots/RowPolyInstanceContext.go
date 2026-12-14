@@ -105,7 +105,7 @@ func Call_Main_state(dict_0 *Constructor_Main_T[gopurs_runtime.Value, gopurs_run
 }
 
 func Call_Main_test2(dictT_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Call_Main_state(gopurs_runtime.CoerceToStruct[Constructor_Main_T[gopurs_runtime.Value, gopurs_runtime.Value]](dictT_0)), gopurs_runtime.Func(func(o_1 gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(gopurs_runtime.RecordGet(dictT_0, "state"), gopurs_runtime.Func(func(o_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.RecordUpdate1(o_1, "foo", gopurs_runtime.Str(gopurs_runtime.ConcatString(gopurs_runtime.RecordGet(o_1, "foo").StrVal(), "!")))
 	}))
 }

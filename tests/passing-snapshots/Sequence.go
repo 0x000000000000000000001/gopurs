@@ -84,7 +84,7 @@ func Get_Main_sequenceList() gopurs_runtime.Value {
 				}
 				{
 					if v_5.Type == 9 && v_5.IntVal == 322902991 && v_5.UnsafePtr != nil {
-						__t4 = gopurs_runtime.Apply2(Apply0_3_2.V1, gopurs_runtime.Apply2(Functor0_4_3.V0, Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V0), gopurs_runtime.Apply2(Rebox_Main_916613845_2264881643(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList())).V0, dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V1)}))
+						__t4 = gopurs_runtime.Apply2(Apply0_3_2.V1, gopurs_runtime.Apply2(Functor0_4_3.V0, Get_Main_Cons(), (*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V0), gopurs_runtime.Apply2(Call_Main_sequence(gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](Get_Main_sequenceList())), dictMonad_0, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(v_5.UnsafePtr).V1)}))
 						goto end_branch_4
 					}
 				}
@@ -102,18 +102,15 @@ func Get_Main_sequenceList() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_1 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-		__local_var_0_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-			a_prime__1_2 := gopurs_runtime.Apply(__local_var_0_1, gopurs_runtime.Value{})
-			__pctor_app_3_0 := a_prime__1_2
-			return gopurs_runtime.Func(func(__pa_3_900003 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, __pctor_app_3_0, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__pa_3_900003)}))}
-			})
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Main___cached_dict_0(), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
+		__local_var_1_1 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+		a_prime__2_3 := gopurs_runtime.Apply(__local_var_1_1, gopurs_runtime.Value{})
+		__pctor_app_4_0 := a_prime__2_3
+		f_prime__2_2 := func(__pa_4_900004 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((&Constructor_Main_Cons[gopurs_runtime.Value]{1, __pctor_app_4_0, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__pa_4_900004)}))}
 		}
-		__local_var_1_4 := gopurs_runtime.Apply(Get_Main___cached_dict_0(), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(nil))})
-		f_prime__2_5 := __local_var_0_0(gopurs_runtime.Value{})
-		a_prime__3_6 := gopurs_runtime.Apply(__local_var_1_4, gopurs_runtime.Value{})
-		return gopurs_runtime.Apply(f_prime__2_5, a_prime__3_6)
+		a_prime__3_5 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		return f_prime__2_2(a_prime__3_5)
 	})
 }
 

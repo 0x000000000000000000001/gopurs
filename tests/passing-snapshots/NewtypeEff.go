@@ -78,11 +78,10 @@ func Get_Main_bindT() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-		x_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		x_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		_ = x_0_0
+		x_1_1 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 		_ = x_1_1
-		x_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
-		_ = x_2_2
 		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
 	})
 }
@@ -91,20 +90,12 @@ func Call_Main_T(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
-func Exec_Main_T__3985564026(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(x_0, gopurs_runtime.Value{})
-}
-
 func Call_Main_T__3985564026(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
 }
 
 func Call_Main_runT(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return v_0
-}
-
-func Exec_Main_runT__3985564026(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(v_0, gopurs_runtime.Value{})
 }
 
 func Call_Main_runT__3985564026(v_0 gopurs_runtime.Value) gopurs_runtime.Value {

@@ -19,8 +19,6 @@ package init_all
 import (
 	_ "gopurs/output/purescript/init_external"
 	_ "gopurs/output/purescript/p_bcffbf9680abd396150a0a0acf0d9cce"
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-	_ "gopurs/output/purescript/p_root"
 )
 
 // gopurs-package-file: purescript/init_external/init.go
@@ -43,57 +41,9 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-	gf7c1c4 "gopurs/output/purescript/p_root"
-	sync "sync"
-	unsafe "unsafe"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
-
-type GRec_Main_3451133678 = struct {
-	P_actual   int64
-	P_expected int64
-}
-
-type GRec_Main_4106090606 = struct {
-	P_actual   bool
-	P_expected bool
-}
-
-type GRec_Main_885756974 = struct {
-	P_actual   []int64
-	P_expected []int64
-}
-
-var cache_Main_eqArray r.Value
-
-var once_Main_eqArray sync.Once
-
-func Get_Main_eqArray() r.Value {
-	once_Main_eqArray.Do(func() {
-		cache_Main_eqArray = gf7c1c4.Call_Data_Eq_eqArray(r.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqInt()))})
-	})
-	return cache_Main_eqArray
-}
-
-var cache_Main_showArray r.Value
-
-var once_Main_showArray sync.Once
-
-func Get_Main_showArray() r.Value {
-	once_Main_showArray.Do(func() {
-		cache_Main_showArray = r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(Rebox_Main_1469227923_1386611502((&g7949ad.Constructor_Data_Show_Show[[]int64]{1, r.Apply(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl())})))}
-	})
-	return cache_Main_showArray
-}
-
-func Rebox_Main_1469227923_1386611502(in *g7949ad.Constructor_Data_Show_Show[[]int64]) *g7949ad.Constructor_Data_Show_Show[r.Value] {
-	if in == nil {
-		return nil
-	}
-	return (*g7949ad.Constructor_Data_Show_Show[r.Value])(unsafe.Pointer(in))
-}
 
 func Get_Main_dynamicInt() r.Value {
 	return _Gopurs_Main_DynamicInt
@@ -201,11 +151,6 @@ func Main_DynamicString_nativeWorker(arg0 string) r.Value {
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
 package p_2ebadc6dc670c07f42d43139e179a5fd
 
-import (
-	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
-	_ "gopurs/output/purescript/p_root"
-)
-
 // gopurs-package-file: purescript/p_7e6d8ae713c75a8a41d834b7b38e6a0b/0_gopurs_package.go
 package p_7e6d8ae713c75a8a41d834b7b38e6a0b
 
@@ -214,6 +159,8 @@ import (
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g211179 "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	gf72fed "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	g07b3d5 "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -221,91 +168,538 @@ import (
 //go:noinline
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_0_0 := gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(0)), int64(0)})
-		_dollar___unused_1_1 := r.Apply(__local_var_0_0, r.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-7)), int64(-7)}), r.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(42)), int64(42)}), r.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(-2147483648)), int64(-2147483648)}), r.Value{})
-		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_ReturnInt64(int64(2147483647)), int64(2147483647)}), r.Value{})
-		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(0))).IntVal, int64(0)}), r.Value{})
-		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
-		_ = _dollar___unused_7_7
-		_dollar___unused_8_8 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(42))).IntVal, int64(42)}), r.Value{})
-		_ = _dollar___unused_8_8
-		_dollar___unused_9_9 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
-		_ = _dollar___unused_9_9
-		_dollar___unused_10_10 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
-		_ = _dollar___unused_10_10
-		nativeArray_arg_12 := []int64{}
-		_dollar___unused_11_11 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_12), []int64{}}), r.Value{})
-		_ = _dollar___unused_11_11
-		nativeArray_arg_14 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
-		_dollar___unused_12_13 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{g286d37.Main_ReturnInt64Array(nativeArray_arg_14), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
-		_ = _dollar___unused_12_13
-		_dollar___unused_13_15 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{}))), []int64{}}), r.Value{})
-		_ = _dollar___unused_13_15
-		_dollar___unused_14_16 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___3927875206("", g286d37.GRec_Main_885756974{r.UnboxIntArray(r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}))), []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}}), r.Value{})
-		_ = _dollar___unused_14_16
-		_dollar___unused_15_17 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(0)).IntVal, int64(0)}), r.Value{})
-		_ = _dollar___unused_15_17
-		_dollar___unused_16_18 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(-2147483648)).IntVal, int64(-2147483648)}), r.Value{})
-		_ = _dollar___unused_16_18
-		_dollar___unused_17_19 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{g286d37.Main_DynamicInt64_nativeWorker(int64(2147483647)).IntVal, int64(2147483647)}), r.Value{})
-		_ = _dollar___unused_17_19
-		_dollar___unused_18_20 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-7))).IntVal, int64(-7)}), r.Value{})
-		_ = _dollar___unused_18_20
-		_dollar___unused_19_21 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-2147483648))).IntVal, int64(-2147483648)}), r.Value{})
-		_ = _dollar___unused_19_21
-		_dollar___unused_20_22 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(2147483647))).IntVal, int64(2147483647)}), r.Value{})
-		_ = _dollar___unused_20_22
-		_dollar___unused_21_23 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2399920497("", struct {
-			P_actual   string
-			P_expected string
-		}{g286d37.Main_DynamicString_nativeWorker("fallback").StrVal(), "fallback"}), r.Value{})
-		_ = _dollar___unused_21_23
-		_dollar___unused_22_24 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2660340401("", g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(false).IntVal) != (0), false}), r.Value{})
-		_ = _dollar___unused_22_24
-		_dollar___unused_23_25 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2660340401("", g286d37.GRec_Main_4106090606{(g286d37.Main_DynamicBoolean_nativeWorker(true).IntVal) != (0), true}), r.Value{})
-		_ = _dollar___unused_23_25
-		consumerRef_24_26 := r.NewEffectRef(r.WithFunctionData(r.Func(func(value_24 r.Value) r.Value {
-			return r.Int(r.IntAdd(r.IntMul(value_24.IntVal, value_24.IntVal), int64(1)))
-		}), func(value_24 int64) int64 {
-			return r.IntAdd(r.IntMul(value_24, value_24), int64(1))
+		__local_var_0_0 := g286d37.Main_ReturnInt64(int64(0))
+		result_1_1 := (__local_var_0_0) == (int64(0))
+		_ = result_1_1
+		message_2_2 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_0_0))
+		__local_var_3_3 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_2_2))
+		_ = __local_var_3_3
+		var __t5 r.Value
+		if (result_1_1) != (true) {
+			__t5 = __local_var_3_3
+		} else {
+			__t5 = r.Func(func(_ r.Value) r.Value {
+				return g07b3d5.Get_Data_Unit_unit()
+			})
+		}
+		__local_var_4_4 := __t5
+		_dollar___unused_5_7 := r.Apply(__local_var_4_4, r.Value{})
+		_ = _dollar___unused_5_7
+		_dollar___unused_5_6 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_2_2), r.Bool(result_1_1), r.Value{})
+		_ = _dollar___unused_5_6
+		__local_var_6_8 := g286d37.Main_ReturnInt64(int64(-7))
+		result_7_9 := (__local_var_6_8) == (int64(-7))
+		_ = result_7_9
+		message_8_10 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-7)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_6_8))
+		__local_var_9_11 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_8_10))
+		_ = __local_var_9_11
+		var __t14 r.Value
+		if (result_7_9) != (true) {
+			__t14 = r.Apply(__local_var_9_11, r.Value{})
+		} else {
+			__t14 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_10_13 := __t14
+		_ = _dollar___unused_10_13
+		_dollar___unused_10_12 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_8_10), r.Bool(result_7_9), r.Value{})
+		_ = _dollar___unused_10_12
+		__local_var_11_15 := g286d37.Main_ReturnInt64(int64(42))
+		result_12_16 := (__local_var_11_15) == (int64(42))
+		_ = result_12_16
+		message_13_17 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(42)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_11_15))
+		__local_var_14_18 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_13_17))
+		_ = __local_var_14_18
+		var __t21 r.Value
+		if (result_12_16) != (true) {
+			__t21 = r.Apply(__local_var_14_18, r.Value{})
+		} else {
+			__t21 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_15_20 := __t21
+		_ = _dollar___unused_15_20
+		_dollar___unused_15_19 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_13_17), r.Bool(result_12_16), r.Value{})
+		_ = _dollar___unused_15_19
+		__local_var_16_22 := g286d37.Main_ReturnInt64(int64(-2147483648))
+		result_17_23 := (__local_var_16_22) == (int64(-2147483648))
+		_ = result_17_23
+		message_18_24 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-2147483648)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_16_22))
+		__local_var_19_25 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_18_24))
+		_ = __local_var_19_25
+		var __t28 r.Value
+		if (result_17_23) != (true) {
+			__t28 = r.Apply(__local_var_19_25, r.Value{})
+		} else {
+			__t28 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_20_27 := __t28
+		_ = _dollar___unused_20_27
+		_dollar___unused_20_26 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_18_24), r.Bool(result_17_23), r.Value{})
+		_ = _dollar___unused_20_26
+		__local_var_21_29 := g286d37.Main_ReturnInt64(int64(2147483647))
+		result_22_30 := (__local_var_21_29) == (int64(2147483647))
+		_ = result_22_30
+		message_23_31 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(2147483647)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_21_29))
+		__local_var_24_32 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_23_31))
+		_ = __local_var_24_32
+		var __t35 r.Value
+		if (result_22_30) != (true) {
+			__t35 = r.Apply(__local_var_24_32, r.Value{})
+		} else {
+			__t35 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_25_34 := __t35
+		_ = _dollar___unused_25_34
+		_dollar___unused_25_33 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_23_31), r.Bool(result_22_30), r.Value{})
+		_ = _dollar___unused_25_33
+		__local_var_26_36 := r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(0))).IntVal
+		result_27_37 := (__local_var_26_36) == (int64(0))
+		_ = result_27_37
+		message_28_38 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_26_36))
+		__local_var_29_39 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_28_38))
+		_ = __local_var_29_39
+		var __t42 r.Value
+		if (result_27_37) != (true) {
+			__t42 = r.Apply(__local_var_29_39, r.Value{})
+		} else {
+			__t42 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_30_41 := __t42
+		_ = _dollar___unused_30_41
+		_dollar___unused_30_40 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_28_38), r.Bool(result_27_37), r.Value{})
+		_ = _dollar___unused_30_40
+		__local_var_31_43 := r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-7))).IntVal
+		result_32_44 := (__local_var_31_43) == (int64(-7))
+		_ = result_32_44
+		message_33_45 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-7)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_31_43))
+		__local_var_34_46 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_33_45))
+		_ = __local_var_34_46
+		var __t49 r.Value
+		if (result_32_44) != (true) {
+			__t49 = r.Apply(__local_var_34_46, r.Value{})
+		} else {
+			__t49 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_35_48 := __t49
+		_ = _dollar___unused_35_48
+		_dollar___unused_35_47 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_33_45), r.Bool(result_32_44), r.Value{})
+		_ = _dollar___unused_35_47
+		__local_var_36_50 := r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(42))).IntVal
+		result_37_51 := (__local_var_36_50) == (int64(42))
+		_ = result_37_51
+		message_38_52 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(42)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_36_50))
+		__local_var_39_53 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_38_52))
+		_ = __local_var_39_53
+		var __t56 r.Value
+		if (result_37_51) != (true) {
+			__t56 = r.Apply(__local_var_39_53, r.Value{})
+		} else {
+			__t56 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_40_55 := __t56
+		_ = _dollar___unused_40_55
+		_dollar___unused_40_54 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_38_52), r.Bool(result_37_51), r.Value{})
+		_ = _dollar___unused_40_54
+		__local_var_41_57 := r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(-2147483648))).IntVal
+		result_42_58 := (__local_var_41_57) == (int64(-2147483648))
+		_ = result_42_58
+		message_43_59 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-2147483648)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_41_57))
+		__local_var_44_60 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_43_59))
+		_ = __local_var_44_60
+		var __t63 r.Value
+		if (result_42_58) != (true) {
+			__t63 = r.Apply(__local_var_44_60, r.Value{})
+		} else {
+			__t63 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_45_62 := __t63
+		_ = _dollar___unused_45_62
+		_dollar___unused_45_61 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_43_59), r.Bool(result_42_58), r.Value{})
+		_ = _dollar___unused_45_61
+		__local_var_46_64 := r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(2147483647))).IntVal
+		result_47_65 := (__local_var_46_64) == (int64(2147483647))
+		_ = result_47_65
+		message_48_66 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(2147483647)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_46_64))
+		__local_var_49_67 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_48_66))
+		_ = __local_var_49_67
+		var __t70 r.Value
+		if (result_47_65) != (true) {
+			__t70 = r.Apply(__local_var_49_67, r.Value{})
+		} else {
+			__t70 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_50_69 := __t70
+		_ = _dollar___unused_50_69
+		_dollar___unused_50_68 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_48_66), r.Bool(result_47_65), r.Value{})
+		_ = _dollar___unused_50_68
+		nativeArray_arg_72 := []int64{}
+		__local_var_51_71 := g286d37.Main_ReturnInt64Array(nativeArray_arg_72)
+		arrayEq_arg_74 := __local_var_51_71
+		_ = arrayEq_arg_74
+		arrayEq_arg_75 := []int64{}
+		_ = arrayEq_arg_75
+		result_52_73 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_74
+			arrayEq_rightValue := arrayEq_arg_75
+			arrayEq_left_76 := arrayEq_leftValue
+			_ = arrayEq_left_76
+			arrayEq_right_76 := arrayEq_rightValue
+			_ = arrayEq_right_76
+			return r.EqualIntArray(arrayEq_left_76, arrayEq_right_76)
+			return true
+		}()
+		_ = result_52_73
+		message_53_76 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray([]int64{})).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_51_71)).StrVal())
+		__local_var_54_77 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_53_76))
+		_ = __local_var_54_77
+		var __t80 r.Value
+		if (result_52_73) != (true) {
+			__t80 = r.Apply(__local_var_54_77, r.Value{})
+		} else {
+			__t80 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_55_79 := __t80
+		_ = _dollar___unused_55_79
+		_dollar___unused_55_78 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_53_76), r.Bool(result_52_73), r.Value{})
+		_ = _dollar___unused_55_78
+		__local_var_56_81 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
+		nativeArray_arg_83 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
+		__local_var_57_82 := g286d37.Main_ReturnInt64Array(nativeArray_arg_83)
+		arrayEq_arg_85 := __local_var_57_82
+		_ = arrayEq_arg_85
+		arrayEq_arg_86 := __local_var_56_81
+		_ = arrayEq_arg_86
+		result_58_84 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_85
+			arrayEq_rightValue := arrayEq_arg_86
+			arrayEq_left_87 := arrayEq_leftValue
+			_ = arrayEq_left_87
+			arrayEq_right_87 := arrayEq_rightValue
+			_ = arrayEq_right_87
+			return r.EqualIntArray(arrayEq_left_87, arrayEq_right_87)
+			return true
+		}()
+		_ = result_58_84
+		message_59_87 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_56_81)).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_57_82)).StrVal())
+		__local_var_60_88 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_59_87))
+		_ = __local_var_60_88
+		var __t91 r.Value
+		if (result_58_84) != (true) {
+			__t91 = r.Apply(__local_var_60_88, r.Value{})
+		} else {
+			__t91 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_61_90 := __t91
+		_ = _dollar___unused_61_90
+		_dollar___unused_61_89 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_59_87), r.Bool(result_58_84), r.Value{})
+		_ = _dollar___unused_61_89
+		__local_var_62_92 := r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{}))
+		arrayEq_arg_94 := __local_var_62_92
+		_ = arrayEq_arg_94
+		arrayEq_arg_95 := []int64{}
+		_ = arrayEq_arg_95
+		result_63_93 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_94
+			arrayEq_rightValue := arrayEq_arg_95
+			return r.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
+			return true
+		}()
+		_ = result_63_93
+		message_64_96 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray([]int64{})).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), __local_var_62_92).StrVal())
+		__local_var_65_97 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_64_96))
+		_ = __local_var_65_97
+		var __t100 r.Value
+		if (result_63_93) != (true) {
+			__t100 = r.Apply(__local_var_65_97, r.Value{})
+		} else {
+			__t100 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_66_99 := __t100
+		_ = _dollar___unused_66_99
+		_dollar___unused_66_98 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_64_96), r.Bool(result_63_93), r.Value{})
+		_ = _dollar___unused_66_98
+		__local_var_67_101 := []int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}
+		__local_var_68_102 := r.Apply(g286d37.Get_Main_returnIntArray(), r.IntArray([]int64{int64(0), int64(-7), int64(42), int64(-2147483648), int64(2147483647)}))
+		arrayEq_arg_104 := __local_var_68_102
+		_ = arrayEq_arg_104
+		arrayEq_arg_105 := __local_var_67_101
+		_ = arrayEq_arg_105
+		result_69_103 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_104
+			arrayEq_rightValue := arrayEq_arg_105
+			return r.EqualIntArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
+			return true
+		}()
+		_ = result_69_103
+		message_70_106 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_67_101)).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showIntImpl(), __local_var_68_102).StrVal())
+		__local_var_71_107 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_70_106))
+		_ = __local_var_71_107
+		var __t110 r.Value
+		if (result_69_103) != (true) {
+			__t110 = r.Apply(__local_var_71_107, r.Value{})
+		} else {
+			__t110 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_72_109 := __t110
+		_ = _dollar___unused_72_109
+		_dollar___unused_72_108 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_70_106), r.Bool(result_69_103), r.Value{})
+		_ = _dollar___unused_72_108
+		__local_var_73_111 := g286d37.Main_DynamicInt64_nativeWorker(int64(0)).IntVal
+		result_74_112 := (__local_var_73_111) == (int64(0))
+		_ = result_74_112
+		message_75_113 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_73_111))
+		__local_var_76_114 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_75_113))
+		_ = __local_var_76_114
+		var __t117 r.Value
+		if (result_74_112) != (true) {
+			__t117 = r.Apply(__local_var_76_114, r.Value{})
+		} else {
+			__t117 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_77_116 := __t117
+		_ = _dollar___unused_77_116
+		_dollar___unused_77_115 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_75_113), r.Bool(result_74_112), r.Value{})
+		_ = _dollar___unused_77_115
+		__local_var_78_118 := g286d37.Main_DynamicInt64_nativeWorker(int64(-2147483648)).IntVal
+		result_79_119 := (__local_var_78_118) == (int64(-2147483648))
+		_ = result_79_119
+		message_80_120 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-2147483648)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_78_118))
+		__local_var_81_121 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_80_120))
+		_ = __local_var_81_121
+		var __t124 r.Value
+		if (result_79_119) != (true) {
+			__t124 = r.Apply(__local_var_81_121, r.Value{})
+		} else {
+			__t124 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_82_123 := __t124
+		_ = _dollar___unused_82_123
+		_dollar___unused_82_122 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_80_120), r.Bool(result_79_119), r.Value{})
+		_ = _dollar___unused_82_122
+		__local_var_83_125 := g286d37.Main_DynamicInt64_nativeWorker(int64(2147483647)).IntVal
+		result_84_126 := (__local_var_83_125) == (int64(2147483647))
+		_ = result_84_126
+		message_85_127 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(2147483647)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_83_125))
+		__local_var_86_128 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_85_127))
+		_ = __local_var_86_128
+		var __t131 r.Value
+		if (result_84_126) != (true) {
+			__t131 = r.Apply(__local_var_86_128, r.Value{})
+		} else {
+			__t131 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_87_130 := __t131
+		_ = _dollar___unused_87_130
+		_dollar___unused_87_129 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_85_127), r.Bool(result_84_126), r.Value{})
+		_ = _dollar___unused_87_129
+		__local_var_88_132 := r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-7))).IntVal
+		result_89_133 := (__local_var_88_132) == (int64(-7))
+		_ = result_89_133
+		message_90_134 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-7)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_88_132))
+		__local_var_91_135 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_90_134))
+		_ = __local_var_91_135
+		var __t138 r.Value
+		if (result_89_133) != (true) {
+			__t138 = r.Apply(__local_var_91_135, r.Value{})
+		} else {
+			__t138 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_92_137 := __t138
+		_ = _dollar___unused_92_137
+		_dollar___unused_92_136 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_90_134), r.Bool(result_89_133), r.Value{})
+		_ = _dollar___unused_92_136
+		__local_var_93_139 := r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(-2147483648))).IntVal
+		result_94_140 := (__local_var_93_139) == (int64(-2147483648))
+		_ = result_94_140
+		message_95_141 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(-2147483648)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_93_139))
+		__local_var_96_142 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_95_141))
+		_ = __local_var_96_142
+		var __t145 r.Value
+		if (result_94_140) != (true) {
+			__t145 = r.Apply(__local_var_96_142, r.Value{})
+		} else {
+			__t145 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_97_144 := __t145
+		_ = _dollar___unused_97_144
+		_dollar___unused_97_143 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_95_141), r.Bool(result_94_140), r.Value{})
+		_ = _dollar___unused_97_143
+		__local_var_98_146 := r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(2147483647))).IntVal
+		result_99_147 := (__local_var_98_146) == (int64(2147483647))
+		_ = result_99_147
+		message_100_148 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(2147483647)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_98_146))
+		__local_var_101_149 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_100_148))
+		_ = __local_var_101_149
+		var __t152 r.Value
+		if (result_99_147) != (true) {
+			__t152 = r.Apply(__local_var_101_149, r.Value{})
+		} else {
+			__t152 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_102_151 := __t152
+		_ = _dollar___unused_102_151
+		_dollar___unused_102_150 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_100_148), r.Bool(result_99_147), r.Value{})
+		_ = _dollar___unused_102_150
+		__local_var_103_153 := g286d37.Main_DynamicString_nativeWorker("fallback").StrVal()
+		result_104_154 := (__local_var_103_153) == ("fallback")
+		_ = result_104_154
+		message_105_155 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowStringImpl("fallback"), "\x0aActual:   ", g7949ad.Data_Show_ShowStringImpl(__local_var_103_153))
+		__local_var_106_156 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_105_155))
+		_ = __local_var_106_156
+		var __t159 r.Value
+		if (result_104_154) != (true) {
+			__t159 = r.Apply(__local_var_106_156, r.Value{})
+		} else {
+			__t159 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_107_158 := __t159
+		_ = _dollar___unused_107_158
+		_dollar___unused_107_157 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_105_155), r.Bool(result_104_154), r.Value{})
+		_ = _dollar___unused_107_157
+		__local_var_108_160 := (g286d37.Main_DynamicBoolean_nativeWorker(false).IntVal) != (0)
+		result_109_161 := (__local_var_108_160) != (true)
+		_ = result_109_161
+		var __t163 string
+		{
+			if __local_var_108_160 {
+				__t163 = "Expected: false\x0aActual:   true"
+				goto end_branch_163
+			}
+		}
+		{
+			__t163 = "Expected: false\x0aActual:   false"
+		}
+	end_branch_163:
+		message_110_162 := __t163
+		__local_var_111_164 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_110_162))
+		_ = __local_var_111_164
+		var __t167 r.Value
+		if (result_109_161) != (true) {
+			__t167 = r.Apply(__local_var_111_164, r.Value{})
+		} else {
+			__t167 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_112_166 := __t167
+		_ = _dollar___unused_112_166
+		_dollar___unused_112_165 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_110_162), r.Bool(result_109_161), r.Value{})
+		_ = _dollar___unused_112_165
+		__local_var_113_168 := (g286d37.Main_DynamicBoolean_nativeWorker(true).IntVal) != (0)
+		_ = __local_var_113_168
+		var __t170 string
+		{
+			if __local_var_113_168 {
+				__t170 = "Expected: true\x0aActual:   true"
+				goto end_branch_170
+			}
+		}
+		{
+			__t170 = "Expected: true\x0aActual:   false"
+		}
+	end_branch_170:
+		message_114_169 := __t170
+		__local_var_115_171 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_114_169))
+		_ = __local_var_115_171
+		var __t174 r.Value
+		if (__local_var_113_168) != (true) {
+			__t174 = r.Apply(__local_var_115_171, r.Value{})
+		} else {
+			__t174 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_116_173 := __t174
+		_ = _dollar___unused_116_173
+		_dollar___unused_116_172 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_114_169), r.Bool(__local_var_113_168), r.Value{})
+		_ = _dollar___unused_116_172
+		consumerRef_117_175 := r.NewEffectRef(r.WithFunctionData(r.Func(func(value_117 r.Value) r.Value {
+			return r.Int(r.IntAdd(r.IntMul(value_117.IntVal, value_117.IntVal), int64(1)))
+		}), func(value_117 int64) int64 {
+			return r.IntAdd(r.IntMul(value_117, value_117), int64(1))
 		}))
-		refRd_st_28 := r.AsEffectRef(consumerRef_24_26)
-		refRd_st_28.Mu.Lock()
-		refRd_val_28 := refRd_st_28.Val
-		refRd_st_28.Mu.Unlock()
-		consumer_25_27 := refRd_val_28
-		_dollar___unused_26_29 := r.Apply(Call_Main_checkConsumer(func(boxedFn r.Value) func(int64) int64 {
+		refRd_st_177 := r.AsEffectRef(consumerRef_117_175)
+		refRd_st_177.Mu.Lock()
+		refRd_val_177 := refRd_st_177.Val
+		refRd_st_177.Mu.Unlock()
+		consumer_118_176 := refRd_val_177
+		_dollar___unused_119_178 := r.Apply(Call_Main_checkConsumer(func(boxedFn r.Value) func(int64) int64 {
 			if _native, _ok := r.FunctionData[func(int64) int64](boxedFn); _ok {
 				return _native
 			}
 			return func(fnArg0 int64) int64 {
 				return r.Apply(boxedFn, r.Int(fnArg0)).IntVal
 			}
-		}(consumer_25_27)), r.Value{})
-		_ = _dollar___unused_26_29
+		}(consumer_118_176)), r.Value{})
+		_ = _dollar___unused_119_178
 		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
 	})
 }
 
+//go:noinline
 func Call_Main_checkConsumer(consume_0 func(int64) int64) r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		__local_var_1_0 := gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_ReturnInt64(int64(-7))), int64(50)})
-		_dollar___unused_2_1 := r.Apply(__local_var_1_0, r.Value{})
-		_ = _dollar___unused_2_1
-		_dollar___unused_3_2 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(5))).IntVal), int64(26)}), r.Value{})
-		_ = _dollar___unused_3_2
-		_dollar___unused_4_3 := r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(g286d37.Main_DynamicInt64_nativeWorker(int64(-3)).IntVal), int64(10)}), r.Value{})
-		_ = _dollar___unused_4_3
-		return r.Apply(gf72fed.Call_Test_Assert_assertEqual_prime___2813384465("", g286d37.GRec_Main_3451133678{consume_0(r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(0))).IntVal), int64(1)}), r.Value{})
+		__local_var_1_0 := consume_0(g286d37.Main_ReturnInt64(int64(-7)))
+		result_2_1 := (__local_var_1_0) == (int64(50))
+		_ = result_2_1
+		message_3_2 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(50)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_1_0))
+		__local_var_4_3 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_3_2))
+		_ = __local_var_4_3
+		var __t5 r.Value
+		if (result_2_1) != (true) {
+			__t5 = __local_var_4_3
+		} else {
+			__t5 = r.Func(func(_ r.Value) r.Value {
+				return g07b3d5.Get_Data_Unit_unit()
+			})
+		}
+		__local_var_5_4 := __t5
+		_dollar___unused_6_7 := r.Apply(__local_var_5_4, r.Value{})
+		_ = _dollar___unused_6_7
+		_dollar___unused_6_6 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_3_2), r.Bool(result_2_1), r.Value{})
+		_ = _dollar___unused_6_6
+		__local_var_7_8 := consume_0(r.Apply(g286d37.Get_Main_returnInt(), r.Int(int64(5))).IntVal)
+		result_8_9 := (__local_var_7_8) == (int64(26))
+		_ = result_8_9
+		message_9_10 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(26)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_7_8))
+		__local_var_10_11 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_9_10))
+		_ = __local_var_10_11
+		var __t14 r.Value
+		if (result_8_9) != (true) {
+			__t14 = r.Apply(__local_var_10_11, r.Value{})
+		} else {
+			__t14 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_11_13 := __t14
+		_ = _dollar___unused_11_13
+		_dollar___unused_11_12 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_9_10), r.Bool(result_8_9), r.Value{})
+		_ = _dollar___unused_11_12
+		__local_var_12_15 := consume_0(g286d37.Main_DynamicInt64_nativeWorker(int64(-3)).IntVal)
+		result_13_16 := (__local_var_12_15) == (int64(10))
+		_ = result_13_16
+		message_14_17 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(10)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_12_15))
+		__local_var_15_18 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_14_17))
+		_ = __local_var_15_18
+		var __t21 r.Value
+		if (result_13_16) != (true) {
+			__t21 = r.Apply(__local_var_15_18, r.Value{})
+		} else {
+			__t21 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_16_20 := __t21
+		_ = _dollar___unused_16_20
+		_dollar___unused_16_19 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_14_17), r.Bool(result_13_16), r.Value{})
+		_ = _dollar___unused_16_19
+		__local_var_17_22 := consume_0(r.Apply(g286d37.Get_Main_dynamicInt(), r.Int(int64(0))).IntVal)
+		result_18_23 := (__local_var_17_22) == (int64(1))
+		_ = result_18_23
+		message_19_24 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_17_22))
+		__local_var_20_25 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_19_24))
+		_ = __local_var_20_25
+		var __t27 r.Value
+		if (result_18_23) != (true) {
+			__t27 = r.Apply(__local_var_20_25, r.Value{})
+		} else {
+			__t27 = g07b3d5.Get_Data_Unit_unit()
+		}
+		_dollar___unused_21_26 := __t27
+		_ = _dollar___unused_21_26
+		return r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_19_24), r.Bool(result_18_23), r.Value{})
 	})
 }
 
@@ -318,5 +712,7 @@ import (
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_4daeaef8f69b41609978c858d8001e0b"
 	_ "gopurs/output/purescript/p_bbe9b4c95c7e29d40e6b45da808f82e1"
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+	_ "gopurs/output/purescript/p_f143afaeb540673fe270d2c1054ebd49"
 )
 

@@ -296,21 +296,19 @@ func Call_Main_makeUncurriedBoundary(count_0 int64) gopurs_runtime.Value {
 
 func Call_Main_makeTypeAppBoundary(count_0 int64) gopurs_runtime.Value {
 	previous_1_0 := Call_Main_repeatApply(count_0)
-	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.RecordDict2("left", "right", func() gopurs_runtime.Value {
-				__fn := previous_1_0
-				__delta := int64(1)
-				__seed := gopurs_runtime.Int(a_2.IntVal)
-				if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
-					if (__fn.IntVal) == (int64(0)) {
-						return __seed
-					}
-					return gopurs_runtime.Int(int64(int32((uint32(__seed.IntVal)) + ((uint32(__fn.IntVal)) * (uint32(__delta))))))
+	return gopurs_runtime.Func2(func(a_2 gopurs_runtime.Value, b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.RecordDict2("left", "right", func() gopurs_runtime.Value {
+			__fn := previous_1_0
+			__delta := int64(1)
+			__seed := gopurs_runtime.Int(a_2.IntVal)
+			if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
+				if (__fn.IntVal) == (int64(0)) {
+					return __seed
 				}
-				return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
-			}(), b_3)
-		})
+				return gopurs_runtime.Int(int64(int32((uint32(__seed.IntVal)) + ((uint32(__fn.IntVal)) * (uint32(__delta))))))
+			}
+			return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
+		}(), b_3)
 	})
 }
 

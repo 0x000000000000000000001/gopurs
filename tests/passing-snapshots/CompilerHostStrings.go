@@ -47,9 +47,19 @@ func Call_Main_check(expected_0 string) gopurs_runtime.Value {
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
 		actual_3_1 := refRd_val_2
-		return gopurs_runtime.Apply(Call_Test_Assert_assertEqual_prime___2399920497("", struct {
-			P_actual   string
-			P_expected string
-		}{actual_3_1.StrVal(), expected_0}), gopurs_runtime.Value{})
+		result_4_3 := (actual_3_1.StrVal()) == (expected_0)
+		_ = result_4_3
+		message_5_4 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowStringImpl(expected_0), "\x0aActual:   ", Data_Show_ShowStringImpl(actual_3_1.StrVal()))
+		__local_var_6_5 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_5_4))
+		_ = __local_var_6_5
+		var __t7 gopurs_runtime.Value
+		if (result_4_3) != (true) {
+			__t7 = gopurs_runtime.Apply(__local_var_6_5, gopurs_runtime.Value{})
+		} else {
+			__t7 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_7_6 := __t7
+		_ = _dollar___unused_7_6
+		return gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_5_4), gopurs_runtime.Bool(result_4_3), gopurs_runtime.Value{})
 	})
 }

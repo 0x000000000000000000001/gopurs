@@ -15,39 +15,38 @@ var once_Main_ordRecord sync.Once
 
 func Get_Main_ordRecord() gopurs_runtime.Value {
 	once_Main_ordRecord.Do(func() {
-		cache_Main_ordRecord = func() gopurs_runtime.Value {
-			eqRec1_0_0 := (&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(ra_0 gopurs_runtime.Value, rb_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Bool((gopurs_runtime.RecordGet(ra_0, "foo").IntVal) == (gopurs_runtime.RecordGet(rb_1, "foo").IntVal))
-			})})
-			return gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_2117574404_4177771502((&Constructor_Data_Ord_Ord[GRec_Main_4064043045]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(eqRec1_0_0)}
-			}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
-				return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(eqRec1_0_0)}
-			}), gopurs_runtime.Func2(func(ra_1 gopurs_runtime.Value, rb_2 gopurs_runtime.Value) gopurs_runtime.Value {
-				left_3_1 := func(ordCmp_x_2 int64, ordCmp_y_2 int64) uint32 {
-					if (ordCmp_x_2) < (ordCmp_y_2) {
-						return uint32(1527465420)
-					}
-					if (ordCmp_x_2) == (ordCmp_y_2) {
-						return uint32(902936544)
-					}
-					return uint32(380165415)
-				}(gopurs_runtime.RecordGet(ra_1, "foo").IntVal, gopurs_runtime.RecordGet(rb_2, "foo").IntVal)
-				_ = left_3_1
-				var __t3 gopurs_runtime.Value
-				{
-					if (left_3_1 == 902936544) != (true) {
-						__t3 = gopurs_runtime.Value{Type: 9, IntVal: int64(left_3_1), UnsafePtr: nil}
-						goto end_branch_3
-					}
+		cache_Main_ordRecord = gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_2117574404_4177771502((&Constructor_Data_Ord_Ord[GRec_Main_4064043045]{1, gopurs_runtime.MemoSuperclassThunk(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(ra_1 gopurs_runtime.Value, rb_2 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Bool((gopurs_runtime.RecordGet(ra_1, "foo").IntVal) == (gopurs_runtime.RecordGet(rb_2, "foo").IntVal))
+			})}))}
+		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+			return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(ra_1 gopurs_runtime.Value, rb_2 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Bool((gopurs_runtime.RecordGet(ra_1, "foo").IntVal) == (gopurs_runtime.RecordGet(rb_2, "foo").IntVal))
+			})}))}
+		})), gopurs_runtime.Func2(func(ra_0 gopurs_runtime.Value, rb_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			left_2_0 := func(ordCmp_x_1 int64, ordCmp_y_1 int64) uint32 {
+				if (ordCmp_x_1) < (ordCmp_y_1) {
+					return uint32(1527465420)
 				}
-				{
-					__t3 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
+				if (ordCmp_x_1) == (ordCmp_y_1) {
+					return uint32(902936544)
 				}
-			end_branch_3:
-				return __t3
-			})})))}
-		}()
+				return uint32(380165415)
+			}(gopurs_runtime.RecordGet(ra_0, "foo").IntVal, gopurs_runtime.RecordGet(rb_1, "foo").IntVal)
+			_ = left_2_0
+			var __t2 gopurs_runtime.Value
+			{
+				if (left_2_0 == 1527465420) || ((left_2_0 == 380165415) || ((left_2_0 == 902936544) != (true))) {
+					__t2 = gopurs_runtime.Value{Type: 9, IntVal: int64(left_2_0), UnsafePtr: nil}
+					goto end_branch_2
+				}
+			}
+			{
+				__t2 = gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}
+			}
+		end_branch_2:
+			return __t2
+		})})))}
 	})
 	return cache_Main_ordRecord
 }
@@ -106,7 +105,7 @@ looper:
 				return uint32(380165415)
 			}(x_0.P_foo, int64(0))
 			_ = left_1_0
-			if (((left_1_0 == 902936544) != (true)) && (left_1_0 == 380165415)) != (true) {
+			if (((left_1_0 == 1527465420) || ((left_1_0 == 380165415) || ((left_1_0 == 902936544) != (true)))) && (left_1_0 == 380165415)) != (true) {
 				return "Done"
 			}
 		}

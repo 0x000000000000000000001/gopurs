@@ -159,7 +159,7 @@ func Get_Main_foldableList() gopurs_runtime.Value {
 				}
 				{
 					if m_4.Type == 9 && m_4.IntVal == 322902991 && m_4.UnsafePtr != nil {
-						__t2 = gopurs_runtime.Apply2(Call_Data_Semigroup_go__append(Semigroup0_2_1), gopurs_runtime.Apply(f_3, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_4.UnsafePtr).V0), gopurs_runtime.Apply3(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList()).V0, dictMonoid_0, f_3, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))
+						__t2 = gopurs_runtime.Apply2(Call_Data_Semigroup_go__append(Semigroup0_2_1), gopurs_runtime.Apply(f_3, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_4.UnsafePtr).V0), gopurs_runtime.Apply3(Call_Data_Foldable_foldMap(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList())), dictMonoid_0, f_3, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))
 						goto end_branch_2
 					}
 				}
@@ -179,7 +179,7 @@ func Get_Main_foldableList() gopurs_runtime.Value {
 			}
 			{
 				if m_2.Type == 9 && m_2.IntVal == 322902991 && m_2.UnsafePtr != nil {
-					__t3 = gopurs_runtime.Apply3(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList()).V1, f_0, gopurs_runtime.Apply2(f_0, z_1, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V0), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V1)})
+					__t3 = gopurs_runtime.Apply3(Call_Data_Foldable_foldl(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList())), f_0, gopurs_runtime.Apply2(f_0, z_1, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V0), gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V1)})
 					goto end_branch_3
 				}
 			}
@@ -198,7 +198,7 @@ func Get_Main_foldableList() gopurs_runtime.Value {
 			}
 			{
 				if m_2.Type == 9 && m_2.IntVal == 322902991 && m_2.UnsafePtr != nil {
-					__t4 = gopurs_runtime.Apply2(f_0, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V0, gopurs_runtime.Apply3(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList()).V2, f_0, z_1, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V1)}))
+					__t4 = gopurs_runtime.Apply2(f_0, (*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V0, gopurs_runtime.Apply3(Call_Data_Foldable_foldr(gopurs_runtime.CoerceToStruct[Constructor_Data_Foldable_Foldable[gopurs_runtime.Value]](Get_Main_foldableList())), f_0, z_1, gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer((*Constructor_Main_Cons[gopurs_runtime.Value])(m_2.UnsafePtr).V1)}))
 					goto end_branch_4
 				}
 			}

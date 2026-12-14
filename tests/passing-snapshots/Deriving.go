@@ -6,9 +6,17 @@ import (
 	unsafe "unsafe"
 )
 
-type GRec_Main_3087288261 = struct {
-	P_left  gopurs_runtime.Value
-	P_right gopurs_runtime.Value
+type GRec_Main_3692914181 = struct {
+	P_left struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	}
+	P_right struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	}
 }
 
 func Get_Main_X() gopurs_runtime.Value {
@@ -25,7 +33,7 @@ func Get_Main_Y() gopurs_runtime.Value {
 
 func Get_Main_Z() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return BoxRec_Main_3087288261(Call_Main_Z(UnboxRec_Main_3087288261(x_0_box)))
+		return BoxRec_Main_3692914181(Call_Main_Z(UnboxRec_Main_3692914181(x_0_box)))
 	})
 }
 
@@ -126,7 +134,11 @@ var once_Main_ordX sync.Once
 
 func Get_Main_ordX() gopurs_runtime.Value {
 	once_Main_ordX.Do(func() {
-		cache_Main_ordX = gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer((&Constructor_Data_Ord_Ord[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		cache_Main_ordX = gopurs_runtime.Value{Type: 9, IntVal: 1435789946, UnsafePtr: unsafe.Pointer(Rebox_Main_87831955_4177771502((&Constructor_Data_Ord_Ord[struct {
+			V0 int64
+			V1 string
+			V2 uint32
+		}]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_eqX()))}
 		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_eqX()))}
@@ -182,7 +194,7 @@ func Get_Main_ordX() gopurs_runtime.Value {
 			}
 		end_branch_3:
 			return __t3
-		})}))}
+		})})))}
 	})
 	return cache_Main_ordX
 }
@@ -202,7 +214,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_5_5
 		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_6
-		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(("Bar") < ("Baz")), gopurs_runtime.Value{})
+		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
 		_dollar___unused_8_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_8
@@ -220,7 +232,7 @@ type Constructor_Main_Y struct {
 	V0 string
 }
 
-func Call_Main_Z(x_0 GRec_Main_3087288261) GRec_Main_3087288261 {
+func Call_Main_Z(x_0 GRec_Main_3692914181) GRec_Main_3692914181 {
 	return x_0
 }
 
@@ -230,28 +242,128 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func UnboxRec_Main_3087288261(orig gopurs_runtime.Value) GRec_Main_3087288261 {
+func Rebox_Main_3790796878_3346062259(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[struct {
+	V0 int64
+	V1 string
+	V2 uint32
+}] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Eq_Eq[struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	}])(unsafe.Pointer(in))
+}
+
+func Rebox_Main_87831955_4177771502(in *Constructor_Data_Ord_Ord[struct {
+	V0 int64
+	V1 string
+	V2 uint32
+}]) *Constructor_Data_Ord_Ord[gopurs_runtime.Value] {
+	if in == nil {
+		return nil
+	}
+	return (*Constructor_Data_Ord_Ord[gopurs_runtime.Value])(unsafe.Pointer(in))
+}
+
+func UnboxRec_Main_3692914181(orig gopurs_runtime.Value) GRec_Main_3692914181 {
 	_ = orig
 	clone := struct {
-		P_left  gopurs_runtime.Value
-		P_right gopurs_runtime.Value
-	}{}
-	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
-		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "left" && recordProjection_keys.K1 == "right") {
-			clone.P_left = recordProjection_value0
-			clone.P_right = recordProjection_value1
-			return clone
+		P_left struct {
+			V0 int64
+			V1 string
+			V2 uint32
 		}
-	}
-	clone.P_left = gopurs_runtime.RecordGet(orig, "left")
-	clone.P_right = gopurs_runtime.RecordGet(orig, "right")
+		P_right struct {
+			V0 int64
+			V1 string
+			V2 uint32
+		}
+	}{}
+	clone.P_left = func() struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	} { _fv := gopurs_runtime.RecordGet(orig, "left"); switch _fv.IntVal {
+	case 1409933510:
+		if _fv.UnsafePtr != nil {
+			_fc := (*Constructor_Main_X)(_fv.UnsafePtr)
+			return struct {
+				V0 int64
+				V1 string
+				V2 uint32
+			}{V0: _fc.V0, V2: uint32(1409933510)}
+		}
+	case 1682951303:
+		if _fv.UnsafePtr != nil {
+			_fc := (*Constructor_Main_Y)(_fv.UnsafePtr)
+			return struct {
+				V0 int64
+				V1 string
+				V2 uint32
+			}{V1: _fc.V0, V2: uint32(1682951303)}
+		}
+	}; return struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	}{V2: uint32(_fv.IntVal)} }()
+	clone.P_right = func() struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	} { _fv := gopurs_runtime.RecordGet(orig, "right"); switch _fv.IntVal {
+	case 1409933510:
+		if _fv.UnsafePtr != nil {
+			_fc := (*Constructor_Main_X)(_fv.UnsafePtr)
+			return struct {
+				V0 int64
+				V1 string
+				V2 uint32
+			}{V0: _fc.V0, V2: uint32(1409933510)}
+		}
+	case 1682951303:
+		if _fv.UnsafePtr != nil {
+			_fc := (*Constructor_Main_Y)(_fv.UnsafePtr)
+			return struct {
+				V0 int64
+				V1 string
+				V2 uint32
+			}{V1: _fc.V0, V2: uint32(1682951303)}
+		}
+	}; return struct {
+		V0 int64
+		V1 string
+		V2 uint32
+	}{V2: uint32(_fv.IntVal)} }()
 	return clone
 }
 
-func BoxRec_Main_3087288261(orig GRec_Main_3087288261) gopurs_runtime.Value {
+func BoxRec_Main_3692914181(orig GRec_Main_3692914181) gopurs_runtime.Value {
 	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, orig.P_left, orig.P_right)
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, func() gopurs_runtime.Value {
+		_fv := orig.P_left
+		switch _fv.V2 {
+		case 1409933510:
+			return gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer(&Constructor_Main_X{Rc: 1, V0: _fv.V0})}
+		case 1682951303:
+			return gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer(&Constructor_Main_Y{Rc: 1, V0: _fv.V1})}
+		default:
+			return gopurs_runtime.Value{Type: 9, IntVal: int64(_fv.V2)}
+		}
+	}(), func() gopurs_runtime.Value {
+		_fv := orig.P_right
+		switch _fv.V2 {
+		case 1409933510:
+			return gopurs_runtime.Value{Type: 9, IntVal: 1409933510, UnsafePtr: unsafe.Pointer(&Constructor_Main_X{Rc: 1, V0: _fv.V0})}
+		case 1682951303:
+			return gopurs_runtime.Value{Type: 9, IntVal: 1682951303, UnsafePtr: unsafe.Pointer(&Constructor_Main_Y{Rc: 1, V0: _fv.V1})}
+		default:
+			return gopurs_runtime.Value{Type: 9, IntVal: int64(_fv.V2)}
+		}
+	}())
 }
 
 var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys2("left", "right")

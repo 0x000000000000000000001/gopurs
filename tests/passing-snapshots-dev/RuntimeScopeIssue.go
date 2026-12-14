@@ -32,7 +32,7 @@ func Get_Main_bNumber() gopurs_runtime.Value {
 				}
 			}
 			{
-				__t0 = gopurs_runtime.Apply(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber()).V0, gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
+				__t0 = gopurs_runtime.Apply(Call_Main_a(gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](Get_Main_aNumber())), gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
 			}
 		end_branch_0:
 			return __t0
@@ -55,7 +55,7 @@ func Get_Main_aNumber() gopurs_runtime.Value {
 				}
 			}
 			{
-				__t0 = gopurs_runtime.Apply(gopurs_runtime.CoerceToStruct[Constructor_Main_B[gopurs_runtime.Value]](Get_Main_bNumber()).V0, gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
+				__t0 = gopurs_runtime.Apply(Call_Main_b(gopurs_runtime.CoerceToStruct[Constructor_Main_B[gopurs_runtime.Value]](Get_Main_bNumber())), gopurs_runtime.Float((v_0.FloatVal())-(1.0)))
 			}
 		end_branch_0:
 			return __t0

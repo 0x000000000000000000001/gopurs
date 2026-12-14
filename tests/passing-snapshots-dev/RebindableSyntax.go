@@ -26,13 +26,9 @@ func Get_Main_functorConst() gopurs_runtime.Value {
 	return cache_Main_functorConst
 }
 
-var cache_Main_example1 gopurs_runtime.Value
-var once_Main_example1 sync.Once
+var cache_Main_example1 gopurs_runtime.Value = gopurs_runtime.StrWithCodeUnits("Do notation for Semigroup", 25)
 
 func Get_Main_example1() gopurs_runtime.Value {
-	once_Main_example1.Do(func() {
-		cache_Main_example1 = gopurs_runtime.Str(gopurs_runtime.ConcatString("Do notation", " for Semigroup"))
-	})
 	return cache_Main_example1
 }
 
@@ -68,7 +64,7 @@ func Get_Main_example2() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example1()))
+		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Do notation for Semigroup", 25))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
 		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example2()), gopurs_runtime.Value{})
