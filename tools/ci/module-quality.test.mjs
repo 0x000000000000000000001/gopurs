@@ -81,14 +81,24 @@ function captured(t, profile = "release") {
 test("module inventory is sorted and retains the exact manifest pins", (t) => {
   const root = temporary(t),
     file = join(root, "bootstrap-sources.json");
-  const manifest = { schema: 1, libraries: { beta: { rev: "b".repeat(40) }, alpha: { rev: "a".repeat(40) } } };
+  const manifest = {
+    schema: 1,
+    libraries: { beta: { rev: "b".repeat(40) }, alpha: { rev: "a".repeat(40) } },
+    support: { "argonaut-codecs": { rev: "c".repeat(40) } },
+  };
   writeFileSync(file, JSON.stringify(manifest));
-  assert.deepEqual(moduleInventory(root), [...pinned, { name: "gopurs-beta", rev: "b".repeat(40) }]);
+  assert.deepEqual(moduleInventory(root), [
+    ...pinned,
+    { name: "gopurs-argonaut-codecs", rev: "c".repeat(40) },
+    { name: "gopurs-beta", rev: "b".repeat(40) },
+  ]);
   for (const invalid of [
     { ...manifest, schema: 2 },
     { schema: 1, libraries: {} },
     { schema: 1, libraries: { alpha: { rev: "main" } } },
     { schema: 1, libraries: { "../escape": { rev: "a".repeat(40) } } },
+    { schema: 1, libraries: { alpha: { rev: "a".repeat(40) } }, support: [] },
+    { schema: 1, libraries: { alpha: { rev: "a".repeat(40) } }, support: { alpha: { rev: "a".repeat(40) } } },
   ]) {
     writeFileSync(file, JSON.stringify(invalid));
     assert.throws(() => moduleInventory(root));

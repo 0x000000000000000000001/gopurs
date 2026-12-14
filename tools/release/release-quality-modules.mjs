@@ -19,11 +19,20 @@ export function moduleInventory(root) {
   const manifest = JSON.parse(readFileSync(join(root, "bootstrap-sources.json"), "utf8"));
   assert.equal(manifest.schema, 1);
   assert.ok(manifest.libraries && typeof manifest.libraries === "object" && !Array.isArray(manifest.libraries));
-  const inventory = Object.keys(manifest.libraries)
+  assert.ok(
+    manifest.support === undefined ||
+      (manifest.support && typeof manifest.support === "object" && !Array.isArray(manifest.support)),
+  );
+  const support = manifest.support ?? {};
+  for (const name of Object.keys(support)) {
+    assert.ok(!(name in manifest.libraries), `Duplicate module pin in libraries and support: ${name}`);
+  }
+  const entries = { ...support, ...manifest.libraries };
+  const inventory = Object.keys(entries)
     .sort()
     .map((name) => {
       assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-      return { name: "gopurs-" + name, rev: manifest.libraries[name].rev };
+      return { name: "gopurs-" + name, rev: entries[name].rev };
     });
   validateInventory(inventory);
   return inventory;

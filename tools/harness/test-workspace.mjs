@@ -129,7 +129,8 @@ export function prepareModule(root, directory, name, { dev = false } = {}) {
   {
     ensureDirectory(join(compiler, "bin"));
     const runtimeDir = join(root, "runtime");
-    const synthesizeRuntime = existsSync(runtimeDir) && runtimeCoreFiles(runtimeDir).length > 0;
+    const coreRuntimeFiles = existsSync(runtimeDir) ? runtimeCoreFiles(runtimeDir) : [];
+    const synthesizeRuntime = coreRuntimeFiles.length > 0;
     const toolsDir = join(root, "tools");
     const harnessWorkspace = join(toolsDir, "harness/test-workspace.mjs");
     const synthesizeTools =
@@ -141,11 +142,16 @@ export function prepareModule(root, directory, name, { dev = false } = {}) {
       symlinkSync(join(root, entry), join(compiler, entry));
     }
     if (synthesizeRuntime) {
-      // Pinned sibling library test suites copy ../gopurs/runtime/runtime.go
-      // as a single standalone file; materialize it from the modular runtime/*.go sources.
+      // Pinned sibling library test suites either copy ../gopurs/runtime/runtime.go
+      // as a single standalone file or copy all non-test *.go/*.s files from
+      // ../gopurs/runtime. Materialize runtime.go from the modular core sources
+      // and omit those core source files so compiler/runtime remains a valid Go package.
+      const coreRuntimeSet = new Set(coreRuntimeFiles);
       ensureDirectory(join(compiler, "runtime"));
       for (const entry of readdirSync(runtimeDir)) {
-        if (entry !== "runtime.go") symlinkSync(join(runtimeDir, entry), join(compiler, "runtime", entry));
+        if (entry !== "runtime.go" && !coreRuntimeSet.has(entry)) {
+          symlinkSync(join(runtimeDir, entry), join(compiler, "runtime", entry));
+        }
       }
       writeFileSync(join(compiler, "runtime/runtime.go"), assembleRuntimeSource(runtimeDir));
     }

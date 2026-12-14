@@ -1100,6 +1100,36 @@ ${name === "alpha" ? "exit 7" : "exit 0"}
   assert.equal(resume.output, "gopurs-alpha\n");
 });
 
+test("module workspace synthesizes runtime.go without duplicate modular core files", async (t) => {
+  const f = fixture(t);
+  const runtimeDir = join(f.root, "runtime");
+  mkdirSync(runtimeDir, { recursive: true });
+  writeFileSync(join(runtimeDir, "value.go"), "package gopurs_runtime\n\ntype Value struct{}\n");
+  writeFileSync(
+    join(runtimeDir, "primitives.go"),
+    "package gopurs_runtime\n\nfunc IntAdd(a, b int) int { return a + b }\n",
+  );
+  writeFileSync(join(runtimeDir, "simd_generic.go"), "package gopurs_runtime\n\nfunc SimdStub() {}\n");
+  writeFileSync(join(runtimeDir, "simd_arm64.s"), "// arm64 stub\n");
+  const bin = moduleBin(f, "alpha");
+  writeFileSync(
+    join(bin, "test"),
+    `#!/usr/bin/env bash
+set -e
+test -f ../gopurs/runtime/runtime.go
+test -e ../gopurs/runtime/simd_generic.go
+test -e ../gopurs/runtime/simd_arm64.s
+test ! -e ../gopurs/runtime/value.go
+test ! -e ../gopurs/runtime/primitives.go
+grep -q "type Value struct{}" ../gopurs/runtime/runtime.go
+grep -q "func IntAdd" ../gopurs/runtime/runtime.go
+`,
+    { mode: 0o755 },
+  );
+  const run = await f.run(["alpha"], {}, "modtest");
+  assert.equal(run.code, 0, run.output);
+});
+
 test("installed library runners limit direct cleanup to their own checkout", async (t) => {
   const libraries = selectModules(repository, parseOptions([], { modules: true }));
   assert(libraries.length, "requires the local library checkouts used by the runners");
