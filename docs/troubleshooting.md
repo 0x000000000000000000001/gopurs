@@ -25,7 +25,8 @@ symbol, and expected `.go` source file.
   the [Go FFI guide](ffi-idiomatic.md).
 - **Library foreign import:** override that package in
   `workspace.extraPackages` with its `gopurs-*` Go port (including transitive
-  dependencies such as `prelude` when sorting strings calls `ordStringImpl`).
+  dependencies such as `prelude` when sorting strings calls `ordStringImpl`; see
+  the [Libraries guide](libraries.md) for all pinned ports).
   Functions implemented by compiler intrinsics and unreachable foreign imports
   do not need a port.
 
@@ -175,7 +176,8 @@ coverage with your application's test suite.
 
 Pure PureScript libraries (no `foreign import`, or only unused/intrinsic
 foreign imports) work out of the box. Libraries with JavaScript FFI need their
-corresponding `gopurs-*` Go port listed in `workspace.extraPackages` (see
+corresponding `gopurs-*` Go port listed in `workspace.extraPackages` (see the
+[Libraries guide](libraries.md) and
 [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
 
 ### Does gopurs support Windows, Intel Macs, or 32-bit targets?

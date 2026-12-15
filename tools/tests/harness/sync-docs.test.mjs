@@ -9,7 +9,8 @@ import test from "node:test";
 const tool = fileURLToPath(new URL("../../checks/sync-docs.mjs", import.meta.url));
 const names = {
   "README.md": ["source-version", "install"],
-  "docs/quickstart.md": ["source-version", "install", "libraries"],
+  "docs/quickstart.md": ["source-version", "install", "libraries", "libraries-spago"],
+  "docs/libraries.md": ["source-version", "libraries-catalog"],
   "docs/migration.md": ["source-version", "install", "libraries"],
   "docs/publication-scope.md": ["identity"],
 };
@@ -104,6 +105,11 @@ test("library pin changes update their exact install references", (t) => {
   assert(f.read("docs/quickstart.md").includes(`git -C gopurs-prelude checkout --detach ${"2".repeat(40)}`));
   assert(f.read("docs/quickstart.md").includes(`git -C gopurs-effect checkout --detach ${"3".repeat(40)}`));
   assert(f.read("docs/quickstart.md").includes(`git -C gopurs-console checkout --detach ${"1".repeat(40)}`));
+  assert(f.read("docs/quickstart.md").includes(`ref: ${"2".repeat(40)}`));
+  assert(f.read("docs/quickstart.md").includes(`ref: ${"3".repeat(40)}`));
+  assert(f.read("docs/quickstart.md").includes(`ref: ${"1".repeat(40)}`));
+  assert(f.read("docs/libraries.md").includes(`ref: ${"2".repeat(40)}`));
+  assert(f.read("docs/libraries.md").includes(`ref: ${"1".repeat(40)}`));
   assert(f.read("docs/migration.md").includes(`ref: ${"2".repeat(40)}`));
   assert(f.read("docs/migration.md").includes(`ref: ${"1".repeat(40)}`));
   assert.equal(f.run().status, 0);

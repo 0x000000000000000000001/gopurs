@@ -108,9 +108,11 @@ gopurs --main Main
 ## 3. Add PureScript libraries
 
 PureScript libraries whose modules use JavaScript FFI (such as `prelude`,
-`effect`, and `console`) need their corresponding `gopurs-*` Go port (listed in
-[`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
-There are two ways to wire them up:
+`effect`, and `console`) need their corresponding `gopurs-*` Go port (see the
+[Libraries guide](libraries.md) for all 52 ports and copy-pasteable
+`extraPackages` snippets, or [`bootstrap-sources.json`](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json)).
+Pure PureScript packages (with no JavaScript FFI) work directly from the
+PureScript Registry with no override. There are two ways to wire FFI ports up:
 
 ### Option A: Pure standalone (still zero Node.js and zero Spago)
 
@@ -184,11 +186,21 @@ gopurs --main Main -o hello && ./hello
 Hello from gopurs
 ```
 
+> **Note on transitive dependencies without `spago.lock`:** `prelude`, `effect`,
+> and `console` have no external PureScript dependencies, so cloning just those
+> three works standalone. If you add a port that depends on pure PureScript
+> packages (such as `maybe`, `either`, or `tuples`) without a `spago.lock`, you
+> must also clone and list those pure dependencies under
+> `workspace.extraPackages.*.path`. For larger dependency graphs, use Option B
+> below so `spago fetch` resolves pure Registry packages automatically.
+
 ### Option B: Standard Spago workspace (PureScript Registry + `gopurs-*` ports)
 
 If your project pulls packages from the PureScript Registry alongside `gopurs-*`
-overrides, declare them in `spago.yaml` as usual:
+overrides, declare them in `spago.yaml` using the pinned revisions from the
+[Libraries guide](libraries.md):
 
+<!-- gopurs:libraries-spago:start -->
 ```yaml
 package:
   name: hello
@@ -203,14 +215,15 @@ workspace:
   extraPackages:
     prelude:
       git: https://github.com/0x000000000000000000001/gopurs-prelude.git
-      ref: 9fd353f32beb1b9ec59efca22dabe61e4baf4189
+      ref: 0e1a4c232ab4640f0ba004dc6026daa9ebaee4e0
     effect:
       git: https://github.com/0x000000000000000000001/gopurs-effect.git
-      ref: bdf88ffa1235112c712946663e18b6d19527dd98
+      ref: 13ac74b17d6b7951c197108203f5478b0a3f5b00
     console:
       git: https://github.com/0x000000000000000000001/gopurs-console.git
-      ref: d4931b94e7731581e761131c56844cf65c4d0b6d
+      ref: 11a83f655258911dc2df6af6df1b7eaf3c64f883
 ```
+<!-- gopurs:libraries-spago:end -->
 
 Populate `.spago/` and `spago.lock` once with `spago fetch` (or `spago install`).
 You do **not** need a `purs` fork or `spago build`: once `spago.lock` exists,
@@ -246,6 +259,8 @@ gopurs --sources "src/**/*.purs" --main Main -o hello && ./hello
 
 ## Next steps
 
+- Browse all 52 `gopurs-*` Go library ports and copy-pasteable `extraPackages`
+  snippets: [Libraries guide](libraries.md)
 - Write ordinary Go FFI (errors, `context.Context`, structs, callbacks, `Aff`):
   [Go FFI guide](ffi-idiomatic.md)
 - Port an existing JavaScript PureScript application:

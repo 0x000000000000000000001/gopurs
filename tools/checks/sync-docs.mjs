@@ -34,6 +34,38 @@ function blocks({ version, tag, sources }) {
   const installLatest = `curl -fsSL ${installerUrl} | sh`;
   const installPinned = `curl -fsSL ${installerUrl} | GOPURS_VERSION=${version} sh`;
   const sourceVersion = `For installation, start with the [latest published release](${repository}/releases/latest)\nand the guides at its tag. This guide targets the version in this checkout:\n\`gopurs@${version}\`.`;
+  const libraryEntries = (src) =>
+    Object.entries({ ...(src.libraries ?? {}), ...(src.support ?? {}) }).sort(([a], [b]) => a.localeCompare(b));
+  const extraPackagesYaml = (entries) =>
+    fence("yaml", [
+      "workspace:",
+      "  packageSet:",
+      "    registry: 77.10.1",
+      "  extraPackages:",
+      ...entries.flatMap(([name, pin]) => [`    ${name}:`, `      git: ${pin.url}`, `      ref: ${pin.rev}`]),
+    ]);
+  const allEntries = libraryEntries(sources);
+  const catalogTable = [
+    "| Package | Repository | Pinned commit |",
+    "| --- | --- | --- |",
+    ...allEntries.map(([name, pin]) => {
+      const repoUrl = pin.url.replace(/\.git$/, "");
+      const repoName = repoUrl.split("/").pop();
+      return `| \`${name}\` | [${repoName}](${repoUrl}) | \`${pin.rev.slice(0, 12)}\` |`;
+    }),
+  ].join("\n");
+  const catalogBlock = [
+    `Pinned revisions for \`${tag}\` from [\`bootstrap-sources.json\`](${repository}/blob/${tag}/bootstrap-sources.json) (${allEntries.length} ports):`,
+    "",
+    "<details>",
+    `<summary>Copy-pasteable <code>workspace.extraPackages</code> snippet (all ${allEntries.length} ports)</summary>`,
+    "",
+    extraPackagesYaml(allEntries),
+    "",
+    "</details>",
+    "",
+    catalogTable,
+  ].join("\n");
   return {
     "README.md": {
       "source-version": sourceVersion,
@@ -76,6 +108,28 @@ function blocks({ version, tag, sources }) {
         ]),
         "cd hello",
       ]),
+      "libraries-spago": fence("yaml", [
+        "package:",
+        "  name: hello",
+        "  dependencies:",
+        "    - prelude",
+        "    - effect",
+        "    - console",
+        "",
+        "workspace:",
+        "  packageSet:",
+        "    registry: 77.10.1",
+        "  extraPackages:",
+        ...["prelude", "effect", "console"].flatMap((name) => [
+          `    ${name}:`,
+          `      git: ${sources.libraries[name].url}`,
+          `      ref: ${sources.libraries[name].rev}`,
+        ]),
+      ]),
+    },
+    "docs/libraries.md": {
+      "source-version": sourceVersion,
+      "libraries-catalog": catalogBlock,
     },
     "docs/migration.md": {
       "source-version": sourceVersion,

@@ -82,7 +82,9 @@ gopurs --version
 ### 3. Configure the Go library ports
 
 Add `extraPackages` overrides for libraries whose JavaScript FFI your
-application reaches inside the `workspace` section of `spago.yaml`:
+application reaches inside the `workspace` section of `spago.yaml` (see the
+[Libraries guide](libraries.md) for all 52 pinned ports and a copy-pasteable
+`extraPackages` block):
 
 <!-- gopurs:libraries:start -->
 These revisions come from the [source manifest for `v1.6.0`](https://github.com/0x000000000000000000001/gopurs/blob/v1.6.0/bootstrap-sources.json).
@@ -249,9 +251,10 @@ Treat generated Go under `output/` as a build artifact:
 
 The `gopurs-*` libraries are separate packages. A compiler release does not
 automatically replace JavaScript FFI in stock PureScript libraries. Use the
-library revisions associated with the release's `bootstrap-sources.json`. With
-`--main`, `gopurs` reports missing Go FFI upfront before publishing output;
-always run your application's tests to exercise FFI behavior.
+library revisions listed in the [Libraries guide](libraries.md) and the
+release's `bootstrap-sources.json`. With `--main`, `gopurs` reports missing Go
+FFI upfront before publishing output; always run your application's tests to
+exercise FFI behavior.
 
 ## Toolchain pins
 

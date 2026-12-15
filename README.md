@@ -66,12 +66,19 @@ gopurs init hello && cd hello
 gopurs --main Main -o hello && ./hello
 ```
 
-Or in an existing [Spago](https://github.com/purescript/spago) project (after `spago fetch` populates `.spago/` and `spago.lock`, or using local `path:` overrides; note that libraries using JavaScript FFI such as `prelude`, `console`, or `arrays` need their `gopurs-*` Go port in `workspace.extraPackages`; see the [Migration guide](docs/migration.md#from-a-javascript-project)):
+Or in an existing [Spago](https://github.com/purescript/spago) project:
 
 ```bash
+spago fetch                              # Once, to populate .spago/ and spago.lock
 gopurs --main Main -o app && ./app       # Release build (default)
 gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
 ```
+
+### Using PureScript libraries (`gopurs-*`)
+
+- **Pure PureScript libraries** (no JavaScript FFI) work directly from the PureScript Registry with no override.
+- **Libraries with JavaScript FFI** (`prelude`, `effect`, `console`, `arrays`, `strings`, `aff`, `argonaut-core`, `node-*`, ...) use their official `gopurs-*` Go port under `workspace.extraPackages` in `spago.yaml`, then `spago fetch` once (or local `path:` checkouts with zero Spago).
+- Compiling with `--main <Module>` reports any missing Go FFI bindings upfront before building. See the **[Libraries guide](docs/libraries.md)** for all 52 pinned ports and a copy-pasteable `extraPackages` snippet.
 
 Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
 
@@ -98,7 +105,7 @@ git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && 
 - **Manual binary:** download `gopurs-1.6.0-<target>` and its `-SHA256SUMS` from [release `v1.6.0`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.6.0) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 <!-- gopurs:install:end -->
 
-- **Adding PureScript libraries (`prelude`, `effect`, `console`, …):** see the [Quickstart](docs/quickstart.md).
+- **Adding PureScript libraries (`prelude`, `effect`, `console`, `aff`, ...):** see the [Libraries guide](docs/libraries.md) and [Quickstart](docs/quickstart.md#3-add-purescript-libraries).
 - **Nix guide:** see [docs/nix.md](docs/nix.md) for development shells and `nix build`.
 
 <!-- gopurs:source-version:start -->
@@ -267,6 +274,7 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 | I want to… | Read |
 | --- | --- |
 | Build my first app (zero-dep and with libraries) | [Quickstart](docs/quickstart.md) |
+| Use PureScript libraries (`gopurs-*` ports & `extraPackages`) | [Libraries guide](docs/libraries.md) |
 | Migrate an existing JS PureScript project | [Migration guide](docs/migration.md#from-a-javascript-project) |
 | Call Go libraries from PureScript | [Go FFI guide](docs/ffi-idiomatic.md) |
 | Browse runnable examples | [Hello World](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-world/README.md) · [Hello FFI](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/hello-ffi/README.md) · [Task list API](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/task-list-api/README.md) ([all](https://github.com/0x000000000000000000001/gopurs/blob/main/examples/README.md)) |
