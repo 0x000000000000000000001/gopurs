@@ -72,15 +72,15 @@ fn call1(
     f: unsafe extern "C" fn(*const u8, usize, *mut *mut u8, *mut usize) -> i32,
     content: &str,
     err_prefix: &str,
-) -> String {
+) -> Result<String, String> {
     let mut out_ptr: *mut u8 = std::ptr::null_mut();
     let mut out_len: usize = 0;
     let rc = unsafe { f(content.as_ptr(), content.len(), &mut out_ptr, &mut out_len) };
     let text = unsafe { take_go_string(out_ptr, out_len) };
     if rc != 0 {
-        panic!("{err_prefix}: {text}");
+        return Err(format!("{err_prefix}: {text}"));
     }
-    text
+    Ok(text)
 }
 
 fn call2(
@@ -88,7 +88,7 @@ fn call2(
     prefix: &str,
     content: &str,
     err_prefix: &str,
-) -> String {
+) -> Result<String, String> {
     let mut out_ptr: *mut u8 = std::ptr::null_mut();
     let mut out_len: usize = 0;
     let rc = unsafe {
@@ -103,32 +103,32 @@ fn call2(
     };
     let text = unsafe { take_go_string(out_ptr, out_len) };
     if rc != 0 {
-        panic!("{err_prefix}: {text}");
+        return Err(format!("{err_prefix}: {text}"));
     }
-    text
+    Ok(text)
 }
 
-pub fn extractFfiAstImpl(content: &str) -> String {
+pub fn extractFfiAstImpl(content: &str) -> Result<String, String> {
     call1(gopurs_ffi_extract, content, "Go FFI parse failed")
 }
 
-pub fn prepareFfiAstImpl(prefix: &str, content: &str) -> String {
+pub fn prepareFfiAstImpl(prefix: &str, content: &str) -> Result<String, String> {
     call2(gopurs_ffi_prepare, prefix, content, "Go FFI parse failed")
 }
 
-pub fn bindGoSourceImpl(content: &str) -> String {
+pub fn bindGoSourceImpl(content: &str) -> Result<String, String> {
     call1(gopurs_ffi_bind, content, "Go FFI parse failed")
 }
 
-pub fn packageGoSourceImpl(content: &str) -> String {
+pub fn packageGoSourceImpl(content: &str) -> Result<String, String> {
     call1(gopurs_ffi_packages, content, "Go FFI parse failed")
 }
 
-pub fn packageGoFilesImpl(content: &str) -> String {
+pub fn packageGoFilesImpl(content: &str) -> Result<String, String> {
     call1(gopurs_ffi_package_files, content, "Go package emission failed")
 }
 
-pub fn shareRecordShapesImpl(prefix: &str, content: &str) -> String {
+pub fn shareRecordShapesImpl(prefix: &str, content: &str) -> Result<String, String> {
     call2(
         gopurs_ffi_share_record_shapes,
         prefix,
@@ -137,7 +137,7 @@ pub fn shareRecordShapesImpl(prefix: &str, content: &str) -> String {
     )
 }
 
-pub fn optimizeGeneratedSourceImpl(prefix: &str, content: &str) -> String {
+pub fn optimizeGeneratedSourceImpl(prefix: &str, content: &str) -> Result<String, String> {
     call2(
         gopurs_ffi_optimize_generated_source,
         prefix,

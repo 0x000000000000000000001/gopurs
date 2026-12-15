@@ -196,7 +196,7 @@ func lookupCachedTastHeader(sha string) (tastHeaderEntry, bool) {
 	return entry, ok
 }
 
-func startBackgroundBinaryDigest(path string) {
+func startBackgroundBinaryDigest(path string, sourcePath string) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return
@@ -222,6 +222,21 @@ func startBackgroundBinaryDigest(path string) {
 		largeBinaryDigests.mu.Unlock()
 		return
 	}
+	// When target is a kernel-verified CoW clone or hardlink of the running
+	// executable, reuse the persistent digest cache keyed by the stable source
+	// executable stat stamp rather than re-hashing hundreds of MB per process.
+	var srcInfo os.FileInfo
+	if sourcePath != "" && sameRunningBinary(sourcePath) {
+		if si, serr := os.Stat(sourcePath); serr == nil && si.Mode().IsRegular() && si.Size() == info.Size() {
+			srcInfo = si
+			if cached, hit := lookupToolBinaryDigest(sourcePath, si); hit {
+				largeBinaryDigests.mu.Lock()
+				largeBinaryDigests.entries[stamp] = cached
+				largeBinaryDigests.mu.Unlock()
+				return
+			}
+		}
+	}
 	p := &pendingBinaryDigest{done: make(chan struct{}), stamp: stamp}
 	largeBinaryDigests.mu.Lock()
 	largeBinaryDigests.pending[resolved] = p
@@ -243,7 +258,11 @@ func startBackgroundBinaryDigest(path string) {
 		largeBinaryDigests.entries[stamp] = h
 		delete(largeBinaryDigests.pending, resolved)
 		largeBinaryDigests.mu.Unlock()
-		storeToolBinaryDigest(resolved, info, h)
+		if srcInfo != nil && sameRunningBinary(sourcePath) {
+			storeToolBinaryDigest(sourcePath, srcInfo, h)
+		} else {
+			storeToolBinaryDigest(resolved, info, h)
+		}
 	}()
 }
 

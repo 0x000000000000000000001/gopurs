@@ -231,7 +231,7 @@ func FreezeCompiler(host string) error {
 			os.RemoveAll(root)
 			return err
 		}
-		startBackgroundBinaryDigest(target)
+		startBackgroundBinaryDigest(target, executable)
 		return nil
 	}
 	// The generated entry point may start PPROF before reaching Main. Its
