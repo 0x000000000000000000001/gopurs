@@ -62,12 +62,12 @@ const CHARTS = [
     maxVal: 350,
     ticks: [0, 50, 100, 150, 200, 250, 300, 350],
     rows: [
-      { label: "gopurs", value: 23.24, color: "green", bold: true },
-      { label: "C -O3", value: 25.03, color: "green", bold: false },
-      { label: "googoo (143/151)", value: 37.97, color: "lime", bold: false },
-      { label: "JS FFI (106/151)", value: 62.86, color: "yellow", bold: false },
-      { label: "backend-es (106/151)", value: 166.18, color: "orange", bold: false },
-      { label: "purs JS", value: 340.71, color: "red", bold: false },
+      { label: "gopurs", value: 23.24, bold: true },
+      { label: "C -O3", value: 25.03, bold: false },
+      { label: "googoo (143/151)", value: 37.97, bold: false },
+      { label: "JS FFI (106/151)", value: 62.86, bold: false },
+      { label: "backend-es (106/151)", value: 166.18, bold: false },
+      { label: "purs JS", value: 340.71, bold: false },
     ],
   },
   {
@@ -80,12 +80,12 @@ const CHARTS = [
     maxVal: 14,
     ticks: [0, 2, 4, 6, 8, 10, 12, 14],
     rows: [
-      { label: "gopurs", value: 0.93, display: "0.93x", color: "green", bold: true },
-      { label: "C -O3", value: 1.0, display: "1.00x", color: "green", bold: false },
-      { label: "JS FFI (106/151)", value: 2.69, display: "2.69x", color: "lime", bold: false },
-      { label: "googoo (143/151)", value: 5.11, display: "5.11x", color: "yellow", bold: false },
-      { label: "backend-es (106/151)", value: 7.12, display: "7.12x", color: "orange", bold: false },
-      { label: "purs JS", value: 13.61, display: "13.61x", color: "red", bold: false },
+      { label: "gopurs", value: 0.93, display: "0.93x", bold: true },
+      { label: "C -O3", value: 1.0, display: "1.00x", bold: false },
+      { label: "JS FFI (106/151)", value: 2.69, display: "2.69x", bold: false },
+      { label: "googoo (143/151)", value: 5.11, display: "5.11x", bold: false },
+      { label: "backend-es (106/151)", value: 7.12, display: "7.12x", bold: false },
+      { label: "purs JS", value: 13.61, display: "13.61x", bold: false },
     ],
   },
   {
@@ -98,12 +98,12 @@ const CHARTS = [
     maxVal: 1.2,
     ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
-      { label: "gopurs", value: 0.068, display: "0.068x", color: "green", bold: true },
-      { label: "C -O3", value: 0.073, display: "0.073x", color: "green", bold: false },
-      { label: "googoo (143/151)", value: 0.18, display: "0.18x", color: "lime", bold: false },
-      { label: "JS FFI (106/151)", value: 0.25, display: "0.25x", color: "yellow", bold: false },
-      { label: "backend-es (106/151)", value: 0.66, display: "0.66x", color: "orange", bold: false },
-      { label: "purs JS", value: 1.0, display: "1.00x", color: "red", bold: false },
+      { label: "gopurs", value: 0.068, display: "0.068x", bold: true },
+      { label: "C -O3", value: 0.073, display: "0.073x", bold: false },
+      { label: "googoo (143/151)", value: 0.18, display: "0.18x", bold: false },
+      { label: "JS FFI (106/151)", value: 0.25, display: "0.25x", bold: false },
+      { label: "backend-es (106/151)", value: 0.66, display: "0.66x", bold: false },
+      { label: "purs JS", value: 1.0, display: "1.00x", bold: false },
     ],
   },
   {
@@ -113,11 +113,11 @@ const CHARTS = [
     maxVal: 60,
     ticks: [0, 10, 20, 30, 40, 50, 60],
     rows: [
-      { label: "PS → IR, mu", value: 4.16, color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 9.31, color: "green", bold: true },
-      { label: "PS → JS, iris", value: 9.8, color: "green", bold: false },
-      { label: "PS → Go, gopurs", value: 22.29, color: "lime", bold: true },
-      { label: "PS → JS, purs", value: 48.21, color: "yellow", bold: false },
+      { label: "PS → IR, mu", value: 4.16, bold: false },
+      { label: "PS → Go, gopurs --dev", value: 9.31, bold: true },
+      { label: "PS → JS, iris", value: 9.8, bold: false },
+      { label: "PS → Go, gopurs", value: 22.29, bold: true },
+      { label: "PS → JS, purs", value: 48.21, bold: false },
     ],
   },
   {
@@ -131,11 +131,11 @@ const CHARTS = [
     maxVal: 1.2,
     ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
-      { label: "PS → IR, mu", value: 0.09, display: "0.09x", color: "green", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 0.19, display: "0.19x", color: "green", bold: true },
-      { label: "PS → JS, iris", value: 0.2, display: "0.20x", color: "green", bold: false },
-      { label: "PS → Go, gopurs", value: 0.46, display: "0.46x", color: "lime", bold: true },
-      { label: "PS → JS, purs", value: 1.0, display: "1.00x", color: "yellow", bold: false },
+      { label: "PS → IR, mu", value: 0.09, display: "0.09x", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 0.19, display: "0.19x", bold: true },
+      { label: "PS → JS, iris", value: 0.2, display: "0.20x", bold: false },
+      { label: "PS → Go, gopurs", value: 0.46, display: "0.46x", bold: true },
+      { label: "PS → JS, purs", value: 1.0, display: "1.00x", bold: false },
     ],
   },
   {
@@ -145,9 +145,9 @@ const CHARTS = [
     maxVal: 6,
     ticks: [0, 1, 2, 3, 4, 5, 6],
     rows: [
-      { label: "gopurs --dev", value: 3.84, color: "green", bold: true },
-      { label: "googoo", value: 4.73, color: "lime", bold: false },
-      { label: "gopurs", value: 4.89, color: "lime", bold: false },
+      { label: "gopurs --dev", value: 3.84, bold: true },
+      { label: "googoo", value: 4.73, bold: false },
+      { label: "gopurs", value: 4.89, bold: false },
     ],
   },
   {
@@ -160,18 +160,37 @@ const CHARTS = [
     maxVal: 1.25,
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25],
     rows: [
-      { label: "gopurs --dev", value: 0.81, display: "0.81x", color: "green", bold: true },
-      { label: "googoo", value: 1.0, display: "1.00x", color: "lime", bold: false },
-      { label: "gopurs", value: 1.03, display: "1.03x", color: "lime", bold: false },
+      { label: "gopurs --dev", value: 0.81, display: "0.81x", bold: true },
+      { label: "googoo", value: 1.0, display: "1.00x", bold: false },
+      { label: "gopurs", value: 1.03, display: "1.03x", bold: false },
     ],
   },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+function assignColor(v, minVal, maxVal, isLog = false) {
+  if (maxVal <= minVal) return "green";
+  const t =
+    isLog && minVal > 0 && v > 0
+      ? (Math.log10(v) - Math.log10(minVal)) / (Math.log10(maxVal) - Math.log10(minVal))
+      : (v - minVal) / (maxVal - minVal);
+  if (t < 0.2) return "green";
+  if (t < 0.4) return "lime";
+  if (t < 0.6) return "yellow";
+  if (t < 0.8) return "orange";
+  return "red";
+}
+
 function renderSvg(chart, mode) {
   const th = THEMES[mode];
   const isRatio = chart.unit === "x";
+  const minVal = Math.min(...chart.rows.map((r) => r.value));
+  const maxVal = Math.max(...chart.rows.map((r) => r.value));
+  const coloredRows = chart.rows.map((r) => ({
+    ...r,
+    color: assignColor(r.value, minVal, maxVal, Boolean(chart.isLog)),
+  }));
   const width = 860;
   const padTop = chart.title ? 36 : 24;
   const padBottom = 38;
@@ -179,7 +198,7 @@ function renderSvg(chart, mode) {
   const barHeight = 24;
   const plotLeft = 176;
   const plotWidth = 656;
-  const rowsHeight = chart.rows.length * rowPitch;
+  const rowsHeight = coloredRows.length * rowPitch;
   const height = padTop + rowsHeight + padBottom;
   const axisY = padTop + rowsHeight + 4;
 
@@ -187,7 +206,7 @@ function renderSvg(chart, mode) {
   const mono = `ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace`;
 
   const defs = [];
-  const usedColors = [...new Set(chart.rows.map((r) => r.color))];
+  const usedColors = [...new Set(coloredRows.map((r) => r.color))];
   for (const c of usedColors) {
     const [c0, c1] = PALETTE[c][mode];
     defs.push(
@@ -234,10 +253,10 @@ function renderSvg(chart, mode) {
     }
   }
 
-  const firstBoldIdx = chart.rows.findIndex((r) => r.bold);
+  const firstBoldIdx = coloredRows.findIndex((r) => r.bold);
   const bars = [];
   const rowTexts = [];
-  chart.rows.forEach((row, i) => {
+  coloredRows.forEach((row, i) => {
     const isBold = i === firstBoldIdx;
     const rowTop = padTop + i * rowPitch;
     const barY = rowTop + (rowPitch - barHeight) / 2;
