@@ -170,11 +170,12 @@ const CHARTS = [
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function assignColor(v, minVal, maxVal, isLog = false) {
-  if (maxVal <= minVal) return "green";
+  if (maxVal <= minVal || maxVal <= 0) return "green";
+  const span = (maxVal - minVal) / maxVal;
   const t =
     isLog && minVal > 0 && v > 0
-      ? (Math.log10(v) - Math.log10(minVal)) / (Math.log10(maxVal) - Math.log10(minVal))
-      : (v - minVal) / (maxVal - minVal);
+      ? ((Math.log10(v) - Math.log10(minVal)) / (Math.log10(maxVal) - Math.log10(minVal))) * span
+      : (v - minVal) / maxVal;
   if (t < 0.2) return "green";
   if (t < 0.4) return "lime";
   if (t < 0.6) return "yellow";
