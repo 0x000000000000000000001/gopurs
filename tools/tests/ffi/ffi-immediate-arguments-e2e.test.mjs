@@ -221,14 +221,11 @@ test("cached FFI arguments preserve repeated effects, captures, structured value
             return [name, body];
           }),
         );
-        for (const name of ["literalInt", "literalText", "changingWithContinuation", "nested"]) {
+        for (const name of ["literalInt", "literalText", "changing", "changingWithContinuation", "nested"]) {
           const caller = callers[name];
           assert.match(caller, /Main_Identity\(/, `${profile}: ${name} must invoke the direct immediate FFI factory`);
           assert.doesNotMatch(caller, /Get_Main_identity\(/, `${profile}: ${name} must bypass the boxed wrapper`);
         }
-        // PBO turns this final bind/pure into a terminal action invocation,
-        // outside the adjacent EffectBind specialization checked above.
-        assert.match(callers.changing, /Get_Main_identity\(\)/, `${profile}: terminal action retains its generic path`);
         writeFileSync(join(directory, "logs", `${profile}-callers.json`), JSON.stringify(callers, null, 2) + "\n");
         assert.equal(run(`${profile}-go`, "go", ["run", "./main"], join(directory, "output")), expected);
       }
