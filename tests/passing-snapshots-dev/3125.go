@@ -24,7 +24,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		__local_var_1_1 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Eq_eqArray(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqUnit()))}), "eq"), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_0.UnsafePtr).V0, gopurs_runtime.Int(int64(0))), gopurs_runtime.Apply((*Constructor_Main_B[gopurs_runtime.Value])(v_0_0.UnsafePtr).V1, gopurs_runtime.Int(int64(0)))).IntVal) != (0)))
 		_dollar___unused_2_2 := gopurs_runtime.Apply(__local_var_1_1, gopurs_runtime.Value{})
 		_ = _dollar___unused_2_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_4 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
 }
 

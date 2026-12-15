@@ -28,24 +28,24 @@ func Get_Main_Safe() gopurs_runtime.Value {
 
 func Call_Main_eqPriority___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
 	{
-		var __t_tag_3 uint32 = uint32(x_0.IntVal)
-		_ = __t_tag_3
-		if uint32(__t_tag_3) == 4067170750 {
-			var __t_tag_4 uint32 = uint32(y_1.IntVal)
-			_ = __t_tag_4
-			return (uint32(__t_tag_4) == 4067170750)
+		var __t_tag_0 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_0
+		if uint32(__t_tag_0) == 4067170750 {
+			var __t_tag_1 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_1
+			return (uint32(__t_tag_1) == 4067170750)
 		}
 	}
 	{
-		var __t_tag_0 uint32 = uint32(x_0.IntVal)
-		_ = __t_tag_0
-		var __t_and_2 bool = false
-		if uint32(__t_tag_0) == 1097047119 {
-			var __t_tag_1 uint32 = uint32(y_1.IntVal)
-			_ = __t_tag_1
-			__t_and_2 = (uint32(__t_tag_1) == 1097047119)
+		var __t_tag_2 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_2
+		var __t_and_4 bool = false
+		if uint32(__t_tag_2) == 1097047119 {
+			var __t_tag_3 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_3
+			__t_and_4 = (uint32(__t_tag_3) == 1097047119)
 		}
-		return __t_and_2
+		return __t_and_4
 	}
 }
 
@@ -96,7 +96,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_1_1
 		_dollar___unused_2_2 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", Call_Main_isSafe(gopurs_runtime.Value{Type: 9, IntVal: 2242194644, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Protected[gopurs_runtime.Value]](Get_Main_protectedString()))}), gopurs_runtime.Bool(false)), gopurs_runtime.Value{})
 		_ = _dollar___unused_2_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_4 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
 }
 

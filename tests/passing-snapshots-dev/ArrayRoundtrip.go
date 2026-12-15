@@ -117,7 +117,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_27_27
 		_dollar___unused_28_28 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=900", int64(202950), int64(900)), gopurs_runtime.Value{})
 		_ = _dollar___unused_28_28
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_30 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_30)
 	})
 }
 
@@ -282,7 +283,8 @@ func Call_Main_check(label_0 string, expected_1 int64, actual_2 int64) gopurs_ru
 		__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(actual_2), gopurs_runtime.Int(expected_1)))
 		_dollar___unused_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_4_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))), gopurs_runtime.Value{})
+		__ffi_effect_arg_3 := gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 

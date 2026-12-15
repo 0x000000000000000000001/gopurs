@@ -24,13 +24,14 @@ func Get_Main_getValue() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_0_0 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("true", 4), gopurs_runtime.Value{})
-		_ = _dollar___unused_0_0
-		_dollar___unused_1_1 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)).P_bar), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := "true"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		_dollar___unused_1_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_1_2
+		_dollar___unused_2_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_3
+		__ffi_effect_arg_5 := Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)).P_bar.StrVal()
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
 	})
 }
 

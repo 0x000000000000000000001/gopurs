@@ -102,7 +102,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_40_40
 		_dollar___unused_41_41 := gopurs_runtime.Apply(Call_Main_test("NaN", math.NaN()), gopurs_runtime.Value{})
 		_ = _dollar___unused_41_41
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_43 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_43)
 	})
 }
 

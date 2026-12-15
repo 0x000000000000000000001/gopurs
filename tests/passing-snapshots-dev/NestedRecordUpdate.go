@@ -20,7 +20,7 @@ var once_Main_updated sync.Once
 
 func Get_Main_updated() gopurs_runtime.Value {
 	once_Main_updated.Do(func() {
-		cache_Main_updated = gopurs_runtime.RecordUpdate2(Get_Main_go__init(), "foo", gopurs_runtime.Int(int64(10)), "bar", gopurs_runtime.RecordUpdate2(gopurs_runtime.RecordGet(Get_Main_go__init(), "bar"), "baz", gopurs_runtime.Int(int64(20)), "qux", gopurs_runtime.RecordUpdate2(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_go__init(), "bar"), "qux"), "lhs", gopurs_runtime.Int(int64(30)), "rhs", gopurs_runtime.Int(int64(40)))))
+		cache_Main_updated = gopurs_runtime.RecordUpdate2(Get_Main_go__init(), "foo", gopurs_runtime.Int(int64(10)), "bar", gopurs_runtime.RecordDict2("baz", "qux", gopurs_runtime.Int(int64(20)), gopurs_runtime.RecordDict2("lhs", "rhs", gopurs_runtime.Int(int64(30)), gopurs_runtime.Int(int64(40)))))
 	})
 	return cache_Main_updated
 }
@@ -51,7 +51,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if ((gopurs_runtime.RecordGet(Get_Main_updated(), "foo").IntVal) == (int64(10))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "baz").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "baz").IntVal)) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "lhs").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "qux"), "lhs").IntVal)) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "rhs").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "qux"), "rhs").IntVal)))) {
+				if ((gopurs_runtime.RecordGet(Get_Main_updated(), "foo").IntVal) == (int64(10))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "baz").IntVal) == (int64(20))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "lhs").IntVal) == (int64(30))) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_updated(), "bar"), "qux"), "rhs").IntVal) == (int64(40))))) {
 					__t1 = __local_var_0_0
 					goto end_branch_1
 				}

@@ -27,7 +27,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		cache_Main_main = func() gopurs_runtime.Value {
 			var __t0 gopurs_runtime.Value
 			{
-				if (gopurs_runtime.IntAdd(Call_Main_fn(Get_Main_a()).IntVal, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_a(), "b"), "c"), "d").IntVal)) == (int64(4)) {
+				if (gopurs_runtime.IntAdd(Call_Main_fn(Get_Main_a()).IntVal, int64(2))) == (int64(4)) {
 					__t0 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
 					goto end_branch_0
 				}

@@ -27,6 +27,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_9_9
 		_dollar___unused_10_10 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_10_10
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_12 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_12)
 	})
 }

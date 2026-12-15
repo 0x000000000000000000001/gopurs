@@ -55,7 +55,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if ((gopurs_runtime.RecordGet(Get_Main_after(), "foo").IntVal) == (int64(10))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_after(), "bar"), "baz").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "baz").IntVal)) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_after(), "bar"), "qux").IntVal) == (gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_expected(), "bar"), "qux").IntVal))) {
+				if ((gopurs_runtime.RecordGet(Get_Main_after(), "foo").IntVal) == (int64(10))) && (((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_after(), "bar"), "baz").IntVal) == (int64(20))) && ((gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(Get_Main_after(), "bar"), "qux").IntVal) == (int64(30)))) {
 					__t1 = __local_var_0_0
 					goto end_branch_1
 				}

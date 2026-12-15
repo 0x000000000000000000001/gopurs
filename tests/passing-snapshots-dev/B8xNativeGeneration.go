@@ -77,7 +77,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_6_7
 		_dollar___unused_7_8 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(44)), gopurs_runtime.Int(int64(44))), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_8
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_10 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_10)
 	})
 }
 
@@ -97,7 +98,7 @@ func init() {
 }
 
 func Call_Main_sumEleven(a_0 int64, b_1 int64, c_2 int64, d_3 int64, e_4 int64, f_5 int64, g_6 int64, h_7 int64, i_8 int64, j_9 int64, k_10 int64) int64 {
-	return int64(((((((((((int32(a_0)) + (int32(b_1))) + (int32(c_2))) + (int32(d_3))) + (int32(e_4))) + (int32(f_5))) + (int32(g_6))) + (int32(h_7))) + (int32(i_8))) + (int32(j_9))) + (int32(k_10)))
+	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_0, b_1), c_2), d_3), e_4), f_5), g_6), h_7), i_8), j_9), k_10)
 }
 
 func Call_Main_runErased(v_0 gopurs_runtime.Value) gopurs_runtime.Value {

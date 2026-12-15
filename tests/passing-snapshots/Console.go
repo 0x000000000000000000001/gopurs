@@ -18,19 +18,17 @@ func Get_Main_replicateM_() gopurs_runtime.Value {
 }
 
 func Get_Main_replicateM___919591297() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_replicateM___919591297(__eta_norm_1_0_box.FloatVal(), __eta_norm_0_1_box)
+	return gopurs_runtime.Func2(func(__eta0_0_box gopurs_runtime.Value, __eta1_1_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return Call_Main_replicateM___919591297(__eta0_0_box.FloatVal(), __eta1_1_box)
 	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Hello World!", 12))
-		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
-		_dollar___unused_1_1 := Exec_Main_replicateM___919591297(9.0, __local_var_0_0)
-		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		_dollar___unused_1_0 := Exec_Main_replicateM___919591297(10.0, gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Hello World!", 12)))
+		_ = _dollar___unused_1_0
+		__ffi_effect_arg_2 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
 	})
 }
 
@@ -55,29 +53,29 @@ func Call_Main_replicateM_(dictMonad_8 *Constructor_Control_Monad_Monad[gopurs_r
 	return Call_Main_replicateM___gopurs_eta_0(gopurs_runtime.Value{Type: 9, IntVal: 778916621, UnsafePtr: unsafe.Pointer(dictMonad_8)}, __eta_0_9, __eta_1_10)
 }
 
-func Exec_Main_replicateM___919591297(__eta_norm_1_0_loop float64, __eta_norm_0_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
+func Exec_Main_replicateM___919591297(__eta0_0_loop float64, __eta1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
 replicateM___919591297:
 	for {
 		if false {
 			continue replicateM___919591297
 		}
-		if (__eta_norm_1_0_loop) == (0.0) {
+		if (__eta0_0_loop) == (0.0) {
 			return Get_Data_Unit_unit()
 		}
-		_dollar___unused_2_0 := gopurs_runtime.Apply(__eta_norm_0_1_loop, gopurs_runtime.Value{})
+		_dollar___unused_2_0 := gopurs_runtime.Apply(__eta1_1_loop, gopurs_runtime.Value{})
 		_ = _dollar___unused_2_0
-		__eta_norm_1_0_loop = (__eta_norm_1_0_loop) - (1.0)
+		__eta0_0_loop = (__eta0_0_loop) - (1.0)
 		continue replicateM___919591297
 	}
 }
 
 //go:noinline
-func Call_Main_replicateM___919591297(__eta_norm_1_0_loop float64, __eta_norm_0_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_replicateM___919591297(__eta0_0_loop float64, __eta1_1_loop gopurs_runtime.Value) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__eff_lp_0 := __eta_norm_1_0_loop
+		__eff_lp_0 := __eta0_0_loop
 		_ = __eff_lp_0
-		var __eta_norm_0_1 gopurs_runtime.Value = __eta_norm_0_1_loop
-		_ = __eta_norm_0_1
+		var __eta1_1 gopurs_runtime.Value = __eta1_1_loop
+		_ = __eta1_1
 	replicateM___919591297:
 		for {
 			if false {
@@ -86,17 +84,17 @@ func Call_Main_replicateM___919591297(__eta_norm_1_0_loop float64, __eta_norm_0_
 			if false {
 				continue replicateM___919591297
 			}
-			var __eta_norm_1_0 float64 = __eff_lp_0
-			_ = __eta_norm_1_0
+			var __eta0_0 float64 = __eff_lp_0
+			_ = __eta0_0
 			{
-				if (__eta_norm_1_0) == (0.0) {
+				if (__eta0_0) == (0.0) {
 					return Get_Data_Unit_unit()
 				}
 			}
 			{
-				_dollar___unused_2_0 := gopurs_runtime.Apply(__eta_norm_0_1, gopurs_runtime.Value{})
+				_dollar___unused_2_0 := gopurs_runtime.Apply(__eta1_1, gopurs_runtime.Value{})
 				_ = _dollar___unused_2_0
-				__eff_lp_0 = (__eta_norm_1_0) - (1.0)
+				__eff_lp_0 = (__eta0_0) - (1.0)
 				continue replicateM___919591297
 			}
 		}

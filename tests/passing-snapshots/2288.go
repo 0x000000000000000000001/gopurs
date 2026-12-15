@@ -11,18 +11,18 @@ func Get_Main_length() gopurs_runtime.Value {
 }
 
 func Get_Main_length__1126613660() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Int(Call_Main_length__1126613660(gopurs_runtime.UnboxIntArray(__eta_norm_0_0_box)))
+	return gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(Call_Main_length__1126613660(gopurs_runtime.UnboxIntArray(__eta0_0_box)))
 	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 		nativeArray_arg_1 := gopurs_runtime.UncurriedApp2(Get_Data_Array_rangeImpl(), gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(10000)))
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(Call_Main_length__1126613660(gopurs_runtime.BorrowIntArray(nativeArray_arg_1)))))
-		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_2 := Data_Show_ShowIntImpl(Call_Main_length__1126613660(gopurs_runtime.BorrowIntArray(nativeArray_arg_1)))
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
+		__ffi_effect_arg_4 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
 }
 
@@ -55,11 +55,11 @@ func Call_Main_length(__eta_0_3 []gopurs_runtime.Value) int64 {
 	}
 }
 
-func Call_Main_length__1126613660(__eta_norm_0_0 []int64) int64 {
+func Call_Main_length__1126613660(__eta0_0 []int64) int64 {
 	{
 		var acc_2_loop int64 = int64(0)
 		_ = acc_2_loop
-		var arr_3_loop []int64 = __eta_norm_0_0
+		var arr_3_loop []int64 = __eta0_0
 		_ = arr_3_loop
 	go__go_1_0_1:
 		for {

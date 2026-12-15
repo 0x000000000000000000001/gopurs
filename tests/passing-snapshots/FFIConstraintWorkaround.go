@@ -47,18 +47,54 @@ func Get_Main_showFFI__3412550526() gopurs_runtime.Value {
 	})
 }
 
+//go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Call_Main_showFFI__2174916592(GRec_Main_4150657539{int64(1), true, "d", 4.0})))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("Showing Int is correct", 22), gopurs_runtime.Bool((gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.Int(int64(4))).StrVal()) == ("4")), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("Showing String is correct", 25), gopurs_runtime.Bool((gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StrWithCodeUnits("string", 6)).StrVal()) == ("\"string\"")), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.StrWithCodeUnits("Showing Record is correct", 25), gopurs_runtime.Bool((Call_Main_showFFI__2174916592(GRec_Main_4150657539{int64(1), true, "d", 4.0})) == ("{ a: 1, b: true, c: 'd', e: 4.0 }")), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_4
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__callback_fn_1 := Get_Main_showImpl()
+		__callback_arg_2 := gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("a", 1)
+		})), Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("b", 1)
+		})), Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("c", 1)
+		})), Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("e", 1)
+		})), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showChar()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))})), "show")
+		__callback_arg_3 := GRec_Main_4150657539{int64(1), true, "d", 4.0}
+		__ffi_effect_arg_4 := func(__native_callback func(gopurs_runtime.Value, GRec_Main_4150657539) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			if __native_callback_ok {
+				return __native_callback(__callback_arg_2, __callback_arg_3)
+			}
+			return gopurs_runtime.Apply2(__callback_fn_1, __callback_arg_2, BoxRec_Main_4150657539(__callback_arg_3))
+		}(gopurs_runtime.FunctionData[func(gopurs_runtime.Value, GRec_Main_4150657539) gopurs_runtime.Value](__callback_fn_1)).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
+		__ffi_effect_arg_6 := "Showing Int is correct"
+		__ffi_effect_arg_7 := (gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.Int(int64(4))).StrVal()) == ("4")
+		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_6, __ffi_effect_arg_7)
+		__ffi_effect_arg_9 := "Showing String is correct"
+		__ffi_effect_arg_10 := (gopurs_runtime.Apply2(Get_Main_showImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StrWithCodeUnits("string", 6)).StrVal()) == ("\"string\"")
+		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_9, __ffi_effect_arg_10)
+		__ffi_effect_arg_12 := "Showing Record is correct"
+		__callback_fn_13 := Get_Main_showImpl()
+		__callback_arg_14 := gopurs_runtime.RecordGet(Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("a", 1)
+		})), Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("b", 1)
+		})), Call_Data_Show_showRecordFieldsCons(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("c", 1)
+		})), Call_Data_Show_showRecordFieldsConsNil(gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, gopurs_runtime.Func(func(_dollar___unused_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.StrWithCodeUnits("e", 1)
+		})), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showChar()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))})), "show")
+		__callback_arg_15 := GRec_Main_4150657539{int64(1), true, "d", 4.0}
+		__ffi_effect_arg_16 := (func(__native_callback func(gopurs_runtime.Value, GRec_Main_4150657539) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
+			if __native_callback_ok {
+				return __native_callback(__callback_arg_14, __callback_arg_15)
+			}
+			return gopurs_runtime.Apply2(__callback_fn_13, __callback_arg_14, BoxRec_Main_4150657539(__callback_arg_15))
+		}(gopurs_runtime.FunctionData[func(gopurs_runtime.Value, GRec_Main_4150657539) gopurs_runtime.Value](__callback_fn_13)).StrVal()) == ("{ a: 1, b: true, c: 'd', e: 4.0 }")
+		_ = Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_12, __ffi_effect_arg_16)
+		__ffi_effect_arg_18 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
 	})
 }
 

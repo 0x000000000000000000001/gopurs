@@ -95,7 +95,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_13_13
 		_dollar___unused_14_14 := gopurs_runtime.Apply(Call_Main_checkConcat("", "\xed\xbc\x86", "\xed\xbc\x86"), gopurs_runtime.Value{})
 		_ = _dollar___unused_14_14
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_16 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
 	})
 }
 

@@ -33,9 +33,12 @@ func Get_Main_main() gopurs_runtime.Value {
 		}
 		_dollar___unused_5_8 := __t9
 		_ = _dollar___unused_5_8
-		_dollar___unused_5_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_3_4), gopurs_runtime.Bool(delivered_2_2), gopurs_runtime.Value{})
+		__ffi_effect_arg_11 := message_3_4
+		__ffi_effect_arg_12 := delivered_2_2
+		_dollar___unused_5_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
 		_ = _dollar___unused_5_7
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_14 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
 	})
 }
 

@@ -34,7 +34,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool((gopurs_runtime.RecordGet(point_3_3, "y").FloatVal()) == (1.0)), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.RecordGet(Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)), "bar")), gopurs_runtime.Value{})
+		__ffi_effect_arg_7 := gopurs_runtime.RecordGet(Call_Main_mkRecord(gopurs_runtime.Float(1.0), gopurs_runtime.StrWithCodeUnits("Done", 4)), "bar").StrVal()
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
 	})
 }
 

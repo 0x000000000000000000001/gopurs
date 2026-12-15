@@ -47,6 +47,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_19_19
 		_dollar___unused_20_20 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()), gopurs_runtime.Bool(false)), gopurs_runtime.Value{})
 		_ = _dollar___unused_20_20
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_22 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_22)
 	})
 }

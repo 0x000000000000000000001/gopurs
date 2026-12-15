@@ -126,7 +126,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_27_27
 		_dollar___unused_28_28 := gopurs_runtime.Apply(Call_Main_checkBenchmark("benchmark n=900", int64(202950), int64(900)), gopurs_runtime.Value{})
 		_ = _dollar___unused_28_28
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_30 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_30)
 	})
 }
 
@@ -405,9 +406,12 @@ func Call_Main_check(label_0 string, expected_1 int64, actual_2 int64) gopurs_ru
 		__local_var_6_3 := __t4
 		_dollar___unused_7_6 := gopurs_runtime.Apply(__local_var_6_3, gopurs_runtime.Value{})
 		_ = _dollar___unused_7_6
-		_dollar___unused_7_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_4_1), gopurs_runtime.Bool(result_3_0), gopurs_runtime.Value{})
+		__ffi_effect_arg_8 := message_4_1
+		__ffi_effect_arg_9 := result_3_0
+		_dollar___unused_7_5 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_8, __ffi_effect_arg_9)
 		_ = _dollar___unused_7_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))), gopurs_runtime.Value{})
+		__ffi_effect_arg_11 := gopurs_runtime.ConcatString3(label_0, ": ", Data_Show_ShowIntImpl(actual_2))
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
 	})
 }
 
@@ -438,13 +442,13 @@ func Call_Main_checkBenchmark(label_0 string, expected_1 int64, n_2 int64) gopur
 
 func Call_Main_checkRange(label_0 string, expected_1 int64, start_2 int64, end_3 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		inputRef_4_0 := gopurs_runtime.NewEffectRef(BoxRec_Main_3436753617(GRec_Main_3436753617{end_3, start_2}))
-		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_4_0)
+		inputRef_5_0 := gopurs_runtime.NewEffectRef(BoxRec_Main_3436753617(GRec_Main_3436753617{end_3, start_2}))
+		refRd_st_2 := gopurs_runtime.AsEffectRef(inputRef_5_0)
 		refRd_st_2.Mu.Lock()
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
-		input_5_1 := refRd_val_2
-		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_5_1, "start").IntVal, gopurs_runtime.RecordGet(input_5_1, "end").IntVal)), gopurs_runtime.Value{})
+		input_6_1 := refRd_val_2
+		return gopurs_runtime.Apply(Call_Main_check(label_0, expected_1, Call_Main_sumRangeEvens(gopurs_runtime.RecordGet(input_6_1, "start").IntVal, gopurs_runtime.RecordGet(input_6_1, "end").IntVal)), gopurs_runtime.Value{})
 	})
 }
 

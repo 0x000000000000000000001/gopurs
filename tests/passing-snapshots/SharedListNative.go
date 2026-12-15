@@ -81,41 +81,48 @@ func Get_Main_main() gopurs_runtime.Value {
 		}
 		_dollar___unused_7_8 := __t9
 		_ = _dollar___unused_7_8
-		_dollar___unused_7_7 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_5_5), gopurs_runtime.Bool(result_4_4), gopurs_runtime.Value{})
+		__ffi_effect_arg_11 := message_5_5
+		__ffi_effect_arg_12 := result_4_4
+		_dollar___unused_7_7 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_11, __ffi_effect_arg_12)
 		_ = _dollar___unused_7_7
-		__local_var_8_10 := Call_Main_sumStack(Call_Main_makeStack(int64(0), seed_2_1.IntVal))
-		result_9_11 := (__local_var_8_10) == (int64(0))
-		_ = result_9_11
-		message_10_12 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_8_10))
-		__local_var_11_13 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_10_12))
-		_ = __local_var_11_13
-		var __t16 gopurs_runtime.Value
-		if (result_9_11) != (true) {
-			__t16 = gopurs_runtime.Apply(__local_var_11_13, gopurs_runtime.Value{})
+		__local_var_8_13 := Call_Main_sumStack(Call_Main_makeStack(int64(0), seed_2_1.IntVal))
+		result_9_14 := (__local_var_8_13) == (int64(0))
+		_ = result_9_14
+		message_10_15 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_8_13))
+		__local_var_11_16 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_10_15))
+		_ = __local_var_11_16
+		var __t19 gopurs_runtime.Value
+		if (result_9_14) != (true) {
+			__t19 = gopurs_runtime.Apply(__local_var_11_16, gopurs_runtime.Value{})
 		} else {
-			__t16 = Get_Data_Unit_unit()
+			__t19 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_12_15 := __t16
-		_ = _dollar___unused_12_15
-		_dollar___unused_12_14 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_10_12), gopurs_runtime.Bool(result_9_11), gopurs_runtime.Value{})
-		_ = _dollar___unused_12_14
-		__local_var_13_17 := Call_Main_run(seed_2_1.IntVal, int64(2))
-		result_14_18 := (__local_var_13_17) == (int64(30))
-		_ = result_14_18
-		message_15_19 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(30)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_13_17))
-		__local_var_16_20 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_15_19))
-		_ = __local_var_16_20
-		var __t23 gopurs_runtime.Value
-		if (result_14_18) != (true) {
-			__t23 = gopurs_runtime.Apply(__local_var_16_20, gopurs_runtime.Value{})
+		_dollar___unused_12_18 := __t19
+		_ = _dollar___unused_12_18
+		__ffi_effect_arg_21 := message_10_15
+		__ffi_effect_arg_22 := result_9_14
+		_dollar___unused_12_17 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_21, __ffi_effect_arg_22)
+		_ = _dollar___unused_12_17
+		__local_var_13_23 := Call_Main_run(seed_2_1.IntVal, int64(2))
+		result_14_24 := (__local_var_13_23) == (int64(30))
+		_ = result_14_24
+		message_15_25 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(30)), "\x0aActual:   ", Data_Show_ShowIntImpl(__local_var_13_23))
+		__local_var_16_26 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_15_25))
+		_ = __local_var_16_26
+		var __t29 gopurs_runtime.Value
+		if (result_14_24) != (true) {
+			__t29 = gopurs_runtime.Apply(__local_var_16_26, gopurs_runtime.Value{})
 		} else {
-			__t23 = Get_Data_Unit_unit()
+			__t29 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_17_22 := __t23
-		_ = _dollar___unused_17_22
-		_dollar___unused_17_21 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_15_19), gopurs_runtime.Bool(result_14_18), gopurs_runtime.Value{})
-		_ = _dollar___unused_17_21
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		_dollar___unused_17_28 := __t29
+		_ = _dollar___unused_17_28
+		__ffi_effect_arg_31 := message_15_25
+		__ffi_effect_arg_32 := result_14_24
+		_dollar___unused_17_27 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_31, __ffi_effect_arg_32)
+		_ = _dollar___unused_17_27
+		__ffi_effect_arg_34 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_34)
 	})
 }
 

@@ -112,7 +112,8 @@ func Get_Main_main() gopurs_runtime.Value {
 				__local_var_7_11 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Bool(((gopurs_runtime.Apply2(gopurs_runtime.RecordGet(Call_Data_Maybe_eqMaybe(gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()))}), "eq"), err3_6, gopurs_runtime.Value{Type: 9, IntVal: 930809136}).IntVal) != (0)) != (true)), gopurs_runtime.Bool(true)))
 				_dollar___unused_8_12 := gopurs_runtime.Apply(__local_var_7_11, gopurs_runtime.Value{})
 				_ = _dollar___unused_8_12
-				return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+				__ffi_effect_arg_14 := "Done"
+				return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
 			})
 		}), gopurs_runtime.Value{})
 	})

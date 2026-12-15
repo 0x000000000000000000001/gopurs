@@ -6,11 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-type GRec_Main_141284472 = struct {
-	P_WithArgEmpty0        gopurs_runtime.Value
-	P_withArgHasEmptySuper uint32
-}
-
 type GRec_Main_4142378326 = struct {
 	P_EmptyClass0   gopurs_runtime.Value
 	P_hasEmptySuper uint32
@@ -24,12 +19,6 @@ type GRec_Main_962474261 = struct {
 func Get_Main_WithArgHasEmptySuper_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Call_Main_WithArgHasEmptySuper_dollar_Dict(UnboxRec_Main_962474261(x_0_box)))}
-	})
-}
-
-func Get_Main_WithArgHasEmptySuper_dollar_Dict__2442956343() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722(Call_Main_WithArgHasEmptySuper_dollar_Dict__2442956343(UnboxRec_Main_141284472(x_0_box))))}
 	})
 }
 
@@ -77,9 +66,7 @@ var once_Main_withArgHasEmptySuperCheck sync.Once
 
 func Get_Main_withArgHasEmptySuperCheck() gopurs_runtime.Value {
 	once_Main_withArgHasEmptySuperCheck.Do(func() {
-		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722((&Constructor_Main_WithArgHasEmptySuper[uint32]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_withArgHasEmptySuperCheck = gopurs_runtime.Value{Type: 9, IntVal: 785089286, UnsafePtr: unsafe.Pointer(Rebox_Main_761192255_1292520722((&Constructor_Main_WithArgHasEmptySuper[uint32]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{}
 		}), uint32(60647608)})))}
 	})
@@ -121,9 +108,7 @@ var once_Main_hasEmptySuperInst sync.Once
 
 func Get_Main_hasEmptySuperInst() gopurs_runtime.Value {
 	once_Main_hasEmptySuperInst.Do(func() {
-		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_hasEmptySuperInst = gopurs_runtime.Value{Type: 9, IntVal: 2786347248, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{}
 		}), uint32(60647608)}))}
 	})
@@ -259,10 +244,6 @@ func Call_Main_WithArgHasEmptySuper_dollar_Dict(x_0 GRec_Main_962474261) *Constr
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_WithArgHasEmptySuper[gopurs_runtime.Value]](BoxRec_Main_962474261(x_0))
 }
 
-func Call_Main_WithArgHasEmptySuper_dollar_Dict__2442956343(x_0 GRec_Main_141284472) *Constructor_Main_WithArgHasEmptySuper[uint32] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_WithArgHasEmptySuper[uint32]](BoxRec_Main_141284472(x_0))
-}
-
 func Call_Main_HasEmptySuper_dollar_Dict(x_0 GRec_Main_4142378326) *Constructor_Main_HasEmptySuper {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_HasEmptySuper](BoxRec_Main_4142378326(x_0))
 }
@@ -278,20 +259,18 @@ func Call_Main_HasNonEmptySuper_dollar_Dict(x_0 struct {
 }
 
 func Call_Main_hasNonEmptySuperInst(dictHasEmptySuper_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 3506164383, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasNonEmptySuper{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return dictHasEmptySuper_0
-	}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 3506164383, UnsafePtr: unsafe.Pointer((&Constructor_Main_HasNonEmptySuper{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return dictHasEmptySuper_0
 	})}))}
 }
 
-var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")
+var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("EmptyClass0", "hasEmptySuper")
 
 func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("EmptyClass0", "hasEmptySuper")
+var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")
 
 func Get___gopurs_record_keys_Main_1() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_1
@@ -307,25 +286,6 @@ func Rebox_Main_761192255_1292520722(in *Constructor_Main_WithArgHasEmptySuper[u
 	return out
 }
 
-func UnboxRec_Main_141284472(orig gopurs_runtime.Value) GRec_Main_141284472 {
-	_ = orig
-	clone := struct {
-		P_WithArgEmpty0        gopurs_runtime.Value
-		P_withArgHasEmptySuper uint32
-	}{}
-	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
-		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper") {
-			clone.P_WithArgEmpty0 = recordProjection_value0
-			clone.P_withArgHasEmptySuper = uint32(recordProjection_value1.IntVal)
-			return clone
-		}
-	}
-	clone.P_WithArgEmpty0 = gopurs_runtime.RecordGet(orig, "WithArgEmpty0")
-	clone.P_withArgHasEmptySuper = uint32(gopurs_runtime.RecordGet(orig, "withArgHasEmptySuper").IntVal)
-	return clone
-}
-
 func UnboxRec_Main_4142378326(orig gopurs_runtime.Value) GRec_Main_4142378326 {
 	_ = orig
 	clone := struct {
@@ -334,7 +294,7 @@ func UnboxRec_Main_4142378326(orig gopurs_runtime.Value) GRec_Main_4142378326 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "EmptyClass0" && recordProjection_keys.K1 == "hasEmptySuper") {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "EmptyClass0" && recordProjection_keys.K1 == "hasEmptySuper") {
 			clone.P_EmptyClass0 = recordProjection_value0
 			clone.P_hasEmptySuper = uint32(recordProjection_value1.IntVal)
 			return clone
@@ -353,7 +313,7 @@ func UnboxRec_Main_962474261(orig gopurs_runtime.Value) GRec_Main_962474261 {
 	}{}
 	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
 		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper") {
+		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "WithArgEmpty0" && recordProjection_keys.K1 == "withArgHasEmptySuper") {
 			clone.P_WithArgEmpty0 = recordProjection_value0
 			clone.P_withArgHasEmptySuper = recordProjection_value1
 			return clone
@@ -364,23 +324,18 @@ func UnboxRec_Main_962474261(orig gopurs_runtime.Value) GRec_Main_962474261 {
 	return clone
 }
 
-func BoxRec_Main_141284472(orig GRec_Main_141284472) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_1, orig.P_WithArgEmpty0, gopurs_runtime.Value{Type: 9, IntVal: int64(orig.P_withArgHasEmptySuper), UnsafePtr: nil})
-}
-
 func BoxRec_Main_4142378326(orig GRec_Main_4142378326) gopurs_runtime.Value {
 	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_2, orig.P_EmptyClass0, gopurs_runtime.Value{Type: 9, IntVal: int64(orig.P_hasEmptySuper), UnsafePtr: nil})
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_1, orig.P_EmptyClass0, gopurs_runtime.Value{Type: 9, IntVal: int64(orig.P_hasEmptySuper), UnsafePtr: nil})
 }
 
 func BoxRec_Main_962474261(orig GRec_Main_962474261) gopurs_runtime.Value {
 	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_1, orig.P_WithArgEmpty0, orig.P_withArgHasEmptySuper)
+	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_2, orig.P_WithArgEmpty0, orig.P_withArgHasEmptySuper)
 }
 
 var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys1("HasEmptySuper0")
 
-var GopursRecordKeys_4d61696e_1 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")
+var GopursRecordKeys_4d61696e_1 = gopurs_runtime.InternRecordKeys2("EmptyClass0", "hasEmptySuper")
 
-var GopursRecordKeys_4d61696e_2 = gopurs_runtime.InternRecordKeys2("EmptyClass0", "hasEmptySuper")
+var GopursRecordKeys_4d61696e_2 = gopurs_runtime.InternRecordKeys2("WithArgEmpty0", "withArgHasEmptySuper")

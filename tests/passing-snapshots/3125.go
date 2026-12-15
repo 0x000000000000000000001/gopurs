@@ -32,10 +32,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t1 = "false"
 		}
 	end_branch_1:
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t1))
-		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_2 := __t1
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
+		__ffi_effect_arg_4 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
 }
 

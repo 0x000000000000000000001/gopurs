@@ -198,7 +198,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			}
 		}(consume_2_1), UnboxRec_Main_3554445535(savedLabel_18_21))), gopurs_runtime.Value{})
 		_ = _dollar___unused_21_25
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_27 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
 	})
 }
 
@@ -242,9 +243,12 @@ func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_
 		__local_var_6_3 := __t4
 		_dollar___unused_7_6 := gopurs_runtime.Apply(__local_var_6_3, gopurs_runtime.Value{})
 		_ = _dollar___unused_7_6
-		_dollar___unused_7_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_4_1), gopurs_runtime.Bool(result_3_0), gopurs_runtime.Value{})
+		__ffi_effect_arg_8 := message_4_1
+		__ffi_effect_arg_9 := result_3_0
+		_dollar___unused_7_5 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_8, __ffi_effect_arg_9)
 		_ = _dollar___unused_7_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", actual_2)), gopurs_runtime.Value{})
+		__ffi_effect_arg_11 := gopurs_runtime.ConcatString3(label_0, ": ", actual_2)
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
 	})
 }
 

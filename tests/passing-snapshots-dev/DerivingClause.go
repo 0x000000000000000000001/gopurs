@@ -234,33 +234,33 @@ func Get_Main_eqEither2() gopurs_runtime.Value {
 
 func Call_Main_eqColor___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
 	{
-		var __t_tag_3 uint32 = uint32(x_0.IntVal)
-		_ = __t_tag_3
-		if uint32(__t_tag_3) == 1227005933 {
-			var __t_tag_4 uint32 = uint32(y_1.IntVal)
-			_ = __t_tag_4
-			return (uint32(__t_tag_4) == 1227005933)
-		}
-	}
-	{
-		var __t_tag_5 uint32 = uint32(x_0.IntVal)
-		_ = __t_tag_5
-		if uint32(__t_tag_5) == 3772422949 {
-			var __t_tag_6 uint32 = uint32(y_1.IntVal)
-			_ = __t_tag_6
-			return (uint32(__t_tag_6) == 3772422949)
-		}
-	}
-	{
 		var __t_tag_0 uint32 = uint32(x_0.IntVal)
 		_ = __t_tag_0
-		var __t_and_2 bool = false
-		if uint32(__t_tag_0) == 3944123360 {
+		if uint32(__t_tag_0) == 1227005933 {
 			var __t_tag_1 uint32 = uint32(y_1.IntVal)
 			_ = __t_tag_1
-			__t_and_2 = (uint32(__t_tag_1) == 3944123360)
+			return (uint32(__t_tag_1) == 1227005933)
 		}
-		return __t_and_2
+	}
+	{
+		var __t_tag_2 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_2
+		if uint32(__t_tag_2) == 3772422949 {
+			var __t_tag_3 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_3
+			return (uint32(__t_tag_3) == 3772422949)
+		}
+	}
+	{
+		var __t_tag_4 uint32 = uint32(x_0.IntVal)
+		_ = __t_tag_4
+		var __t_and_6 bool = false
+		if uint32(__t_tag_4) == 3944123360 {
+			var __t_tag_5 uint32 = uint32(y_1.IntVal)
+			_ = __t_tag_5
+			__t_and_6 = (uint32(__t_tag_5) == 3944123360)
+		}
+		return __t_and_6
 	}
 }
 
@@ -417,7 +417,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_6_6
 		_dollar___unused_7_7 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_9 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
 	})
 }
 

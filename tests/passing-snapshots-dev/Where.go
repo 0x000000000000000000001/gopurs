@@ -121,7 +121,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		;
 		_dollar___unused_7_7 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showNumber()), gopurs_runtime.Float(__loop_res_10)), gopurs_runtime.Value{})
 		_ = _dollar___unused_7_7
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_12 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_12)
 	})
 }
 

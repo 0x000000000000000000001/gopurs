@@ -189,18 +189,18 @@ import (
 //go:noinline
 func Get_Main_main() r.Value {
 	return r.Func(func(_ r.Value) r.Value {
-		input_0_0 := r.NewEffectRef(r.Value{Type: 9, IntVal: 3480592549, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_NonRec[r.Value]{1, (&g286d37.Constructor_Main_Binding[r.Value]{1, r.RecordShape2(g286d37.GopursRecordKeys_4d61696e_0, r.StrWithCodeUnits("typed", 5), r.Int(int64(42))), "x"})}))})
-		refRd_st_2 := r.AsEffectRef(input_0_0)
+		input_1_0 := r.NewEffectRef(r.Value{Type: 9, IntVal: 3480592549, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_NonRec[r.Value]{1, (&g286d37.Constructor_Main_Binding[r.Value]{1, r.RecordShape2(g286d37.GopursRecordKeys_4d61696e_0, r.StrWithCodeUnits("typed", 5), r.Int(int64(42))), "x"})}))})
+		refRd_st_2 := r.AsEffectRef(input_1_0)
 		refRd_st_2.Mu.Lock()
 		refRd_val_2 := refRd_st_2.Val
 		refRd_st_2.Mu.Unlock()
-		value_1_1 := refRd_val_2
-		__local_var_2_3 := []string{"x:typed:42"}
+		value_2_1 := refRd_val_2
+		__local_var_3_3 := []string{"x:typed:42"}
 		arrayIntrinsic_arg_5 := g286d37.Get_Main_describe()
 		_ = arrayIntrinsic_arg_5
-		arrayIntrinsic_arg_6 := g286d37.Call_Main_flatten(value_1_1)
+		arrayIntrinsic_arg_6 := g286d37.Call_Main_flatten(value_2_1)
 		_ = arrayIntrinsic_arg_6
-		__local_var_3_4 := func() []string {
+		__local_var_4_4 := func() []string {
 			arr_val_arrayMap4 := arrayIntrinsic_arg_6
 			_ = arr_val_arrayMap4
 			arr_go_arrayMap4 := arr_val_arrayMap4
@@ -211,11 +211,11 @@ func Get_Main_main() r.Value {
 			}
 			return res_go_arrayMap4
 		}()
-		arrayEq_arg_8 := __local_var_3_4
+		arrayEq_arg_8 := __local_var_4_4
 		_ = arrayEq_arg_8
-		arrayEq_arg_9 := __local_var_2_3
+		arrayEq_arg_9 := __local_var_3_3
 		_ = arrayEq_arg_9
-		result_4_7 := func() bool {
+		result_5_7 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_8
 			arrayEq_rightValue := arrayEq_arg_9
 			arrayEq_left_10 := arrayEq_leftValue
@@ -225,40 +225,45 @@ func Get_Main_main() r.Value {
 			return slices.Equal(arrayEq_left_10, arrayEq_right_10)
 			return true
 		}()
-		_ = result_4_7
-		message_5_10 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_2_3)).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_3_4)).StrVal())
-		__local_var_6_11 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_5_10))
-		_ = __local_var_6_11
+		_ = result_5_7
+		message_6_10 := r.ConcatString4("Expected: ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_3_3)).StrVal(), "\x0aActual:   ", r.Apply2(g7949ad.Get_Data_Show_showArrayImpl(), g7949ad.Get_Data_Show_showStringImpl(), r.StringArray(__local_var_4_4)).StrVal())
+		__local_var_7_11 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_6_10))
+		_ = __local_var_7_11
 		var __t14 r.Value
-		if (result_4_7) != (true) {
-			__t14 = r.Apply(__local_var_6_11, r.Value{})
+		if (result_5_7) != (true) {
+			__t14 = r.Apply(__local_var_7_11, r.Value{})
 		} else {
 			__t14 = g07b3d5.Get_Data_Unit_unit()
 		}
-		_dollar___unused_7_13 := __t14
-		_ = _dollar___unused_7_13
-		_dollar___unused_7_12 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_5_10), r.Bool(result_4_7), r.Value{})
-		_ = _dollar___unused_7_12
-		__local_var_8_15 := int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.BoxReboxedStructPtrSlice([]*g286d37.Constructor_Main_Binding[struct {
+		_dollar___unused_8_13 := __t14
+		_ = _dollar___unused_8_13
+		__ffi_effect_arg_16 := message_6_10
+		__ffi_effect_arg_17 := result_5_7
+		_dollar___unused_8_12 := gf72fed.Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_16, __ffi_effect_arg_17)
+		_ = _dollar___unused_8_12
+		__local_var_9_18 := int64(len(g286d37.Call_Main_flatten(r.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&g286d37.Constructor_Main_Rec[r.Value]{1, r.UnboxStructPtrSlice[g286d37.Constructor_Main_Binding[r.Value]](r.BoxReboxedStructPtrSlice([]*g286d37.Constructor_Main_Binding[struct {
 			P_label string
 			P_line  int64
 		}]{}, 3177043775, g286d37.Rebox_Main_1274856246_4122662347))}))})))
-		result_9_16 := (__local_var_8_15) == (int64(0))
-		_ = result_9_16
-		message_10_17 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_8_15))
-		__local_var_11_18 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_10_17))
-		_ = __local_var_11_18
-		var __t21 r.Value
-		if (result_9_16) != (true) {
-			__t21 = r.Apply(__local_var_11_18, r.Value{})
+		result_10_19 := (__local_var_9_18) == (int64(0))
+		_ = result_10_19
+		message_11_20 := r.ConcatString4("Expected: ", g7949ad.Data_Show_ShowIntImpl(int64(0)), "\x0aActual:   ", g7949ad.Data_Show_ShowIntImpl(__local_var_9_18))
+		__local_var_12_21 := r.Apply(g211179.Get_Effect_Console_error(), r.Str(message_11_20))
+		_ = __local_var_12_21
+		var __t24 r.Value
+		if (result_10_19) != (true) {
+			__t24 = r.Apply(__local_var_12_21, r.Value{})
 		} else {
-			__t21 = g07b3d5.Get_Data_Unit_unit()
+			__t24 = g07b3d5.Get_Data_Unit_unit()
 		}
-		_dollar___unused_12_20 := __t21
-		_ = _dollar___unused_12_20
-		_dollar___unused_12_19 := r.Apply3(gf72fed.Get_Test_Assert_assertImpl(), r.Str(message_10_17), r.Bool(result_9_16), r.Value{})
-		_ = _dollar___unused_12_19
-		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
+		_dollar___unused_13_23 := __t24
+		_ = _dollar___unused_13_23
+		__ffi_effect_arg_26 := message_11_20
+		__ffi_effect_arg_27 := result_10_19
+		_dollar___unused_13_22 := gf72fed.Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_26, __ffi_effect_arg_27)
+		_ = _dollar___unused_13_22
+		__ffi_effect_arg_29 := "Done"
+		return g211179.Effect_Console_Log_runEffectWorker(__ffi_effect_arg_29)
 	})
 }
 

@@ -36,7 +36,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		__local_var_0_0 := gopurs_runtime.Apply2(Get_Test_Assert_assert_prime_(), gopurs_runtime.StrWithCodeUnits("Incorrect result!", 17), gopurs_runtime.Bool((Call_Main_match2((&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(1.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(2.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(3.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(4.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(5.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(6.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(7.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(8.0), (&Constructor_Main_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Float(9.0), (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})})})})})})})})}))) == (100.0)))
 		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_3 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 

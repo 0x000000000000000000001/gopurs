@@ -22,12 +22,6 @@ func Get_Main_Pair() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Pair__1394429419() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 893478516, UnsafePtr: unsafe.Pointer(Rebox_Main_1557125915_791404512(Call_Main_Pair__1394429419(__eta_norm_1_0_box.IntVal, __eta_norm_0_1_box.IntVal)))}
-	})
-}
-
 func Get_Main_Multiplicative() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Multiplicative)
 }
@@ -82,10 +76,10 @@ func Get_Main_test__2116427537() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowIntImpl(int64(6))))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := Data_Show_ShowIntImpl(int64(6))
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
@@ -103,10 +97,6 @@ type Constructor_Main_Newtype[T_t any, T_a any] struct {
 //gopurs:init-v1:00670065006e006500720061007400650064002f004d00610069006e:00720065006700690073007400650072002f0043006f006e007300740072007500630074006f0072005f004d00610069006e005f004e006500770074007900700065
 func init() {
 	gopurs_runtime.RegisterValueDict(1443761658, "Constructor_Main_Newtype", "Coercible0")
-}
-
-func Call_Main_Pair__1394429419(__eta_norm_1_0 int64, __eta_norm_0_1 int64) *Constructor_Main_Pair[int64] {
-	return (&Constructor_Main_Pair[int64]{1, __eta_norm_1_0, __eta_norm_0_1})
 }
 
 func Call_Main_Multiplicative(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -141,16 +131,6 @@ func Call_Main_test(dictSemiring_0 *Constructor_Data_Semiring_Semiring[gopurs_ru
 
 func Call_Main_test__2116427537(__eta_norm_0_0 *Constructor_Main_Pair[int64]) int64 {
 	return gopurs_runtime.IntMul((__eta_norm_0_0).V0, (__eta_norm_0_0).V1)
-}
-
-func Rebox_Main_1557125915_791404512(in *Constructor_Main_Pair[int64]) *Constructor_Main_Pair[gopurs_runtime.Value] {
-	if in == nil {
-		return nil
-	}
-	out := &Constructor_Main_Pair[gopurs_runtime.Value]{}
-	out.V0 = gopurs_runtime.Int(in.V0)
-	out.V1 = gopurs_runtime.Int(in.V1)
-	return out
 }
 
 func Rebox_Main_791404512_1557125915(in *Constructor_Main_Pair[gopurs_runtime.Value]) *Constructor_Main_Pair[int64] {

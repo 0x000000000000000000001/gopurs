@@ -188,7 +188,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.RecordGet(_rec, "nested")
 		}((*Constructor_Main_Test6[gopurs_runtime.Value, gopurs_runtime.Value])(v_13_22.UnsafePtr).V0), 0), "x"), gopurs_runtime.RecordDict1("a", gopurs_runtime.RecordDict1("value", gopurs_runtime.Int(int64(0))))).IntVal) != (0)) != (true))))), gopurs_runtime.Value{})
 		_ = _dollar___unused_14_23
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_25 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_25)
 	})
 }
 

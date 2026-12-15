@@ -39,7 +39,7 @@ const dictForeign = qvar("Data.Maybe", "functorMaybe");
 
 const context = () => ({
   modNameStr: "CombinatorTest",
-  metadata: {},
+  metadata: { globalFunctions: emptyMap, ffiFunctions: emptyMap },
   depth: 0,
   bound: emptyMap,
   directEffects: emptyMap,

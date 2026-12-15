@@ -29,29 +29,6 @@ func Get_Main_Convert_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Convert_dollar_Dict__1108481452() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 3639075177, UnsafePtr: unsafe.Pointer(Rebox_Main_1758696223_1198875995(Call_Main_Convert_dollar_Dict__1108481452(func() struct {
-			P_convert gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_convert gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "convert" {
-					clone.P_convert = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_convert = gopurs_runtime.RecordGet(orig, "convert")
-			return clone
-		}())))}
-	})
-}
-
 var cache_Main_convertSB gopurs_runtime.Value
 var once_Main_convertSB sync.Once
 
@@ -105,16 +82,6 @@ func Call_Main_Convert_dollar_Dict(x_0 struct {
 	P_convert gopurs_runtime.Value
 }) *Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_Convert[gopurs_runtime.Value, gopurs_runtime.Value]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_convert)
-	}())
-}
-
-func Call_Main_Convert_dollar_Dict__1108481452(x_0 struct {
-	P_convert gopurs_runtime.Value
-}) *Constructor_Main_Convert[int64, string] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Convert[int64, string]](func() gopurs_runtime.Value {
 		orig := x_0
 		_ = orig
 		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_convert)

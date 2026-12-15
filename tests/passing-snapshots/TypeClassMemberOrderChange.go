@@ -11,20 +11,9 @@ type GRec_Main_1230294989 = struct {
 	P_val gopurs_runtime.Value
 }
 
-type GRec_Main_3714484201 = struct {
-	P_fn  gopurs_runtime.Value
-	P_val bool
-}
-
 func Get_Main_Test_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 3423238824, UnsafePtr: unsafe.Pointer(Call_Main_Test_dollar_Dict(UnboxRec_Main_1230294989(x_0_box)))}
-	})
-}
-
-func Get_Main_Test_dollar_Dict__1170844877() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 3423238824, UnsafePtr: unsafe.Pointer(Rebox_Main_1531651672_2549914428(Call_Main_Test_dollar_Dict__1170844877(UnboxRec_Main_3714484201(x_0_box))))}
 	})
 }
 
@@ -52,10 +41,10 @@ func Get_Main_fn() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("true", 4))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := "true"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
@@ -72,10 +61,6 @@ func init() {
 
 func Call_Main_Test_dollar_Dict(x_0 GRec_Main_1230294989) *Constructor_Main_Test[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_Test[gopurs_runtime.Value]](BoxRec_Main_1230294989(x_0))
-}
-
-func Call_Main_Test_dollar_Dict__1170844877(x_0 GRec_Main_3714484201) *Constructor_Main_Test[bool] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Test[bool]](BoxRec_Main_3714484201(x_0))
 }
 
 func Call_Main_val(dict_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -121,33 +106,9 @@ func UnboxRec_Main_1230294989(orig gopurs_runtime.Value) GRec_Main_1230294989 {
 	return clone
 }
 
-func UnboxRec_Main_3714484201(orig gopurs_runtime.Value) GRec_Main_3714484201 {
-	_ = orig
-	clone := struct {
-		P_fn  gopurs_runtime.Value
-		P_val bool
-	}{}
-	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
-		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
-		if recordProjection_keys == Get___gopurs_record_keys_Main_0() || (recordProjection_keys != nil && recordProjection_keys.K0 == "fn" && recordProjection_keys.K1 == "val") {
-			clone.P_fn = recordProjection_value0
-			clone.P_val = (recordProjection_value1.IntVal) != (0)
-			return clone
-		}
-	}
-	clone.P_fn = gopurs_runtime.RecordGet(orig, "fn")
-	clone.P_val = (gopurs_runtime.RecordGet(orig, "val").IntVal) != (0)
-	return clone
-}
-
 func BoxRec_Main_1230294989(orig GRec_Main_1230294989) gopurs_runtime.Value {
 	_ = orig
 	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, orig.P_fn, orig.P_val)
-}
-
-func BoxRec_Main_3714484201(orig GRec_Main_3714484201) gopurs_runtime.Value {
-	_ = orig
-	return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, orig.P_fn, gopurs_runtime.Bool(orig.P_val))
 }
 
 var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys2("fn", "val")

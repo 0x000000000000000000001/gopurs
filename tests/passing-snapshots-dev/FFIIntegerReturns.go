@@ -82,26 +82,28 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_22_24
 		_dollar___unused_23_25 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", Main_DynamicBoolean_nativeWorker(true), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
 		_ = _dollar___unused_23_25
-		consumerRef_24_26 := gopurs_runtime.NewEffectRef(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_24 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntMul(value_24.IntVal, value_24.IntVal), int64(1)))
-		}), func(value_24 int64) int64 {
+		__native_fn_27 := func(value_24 int64) int64 {
 			return gopurs_runtime.IntAdd(gopurs_runtime.IntMul(value_24, value_24), int64(1))
-		}))
-		refRd_st_28 := gopurs_runtime.AsEffectRef(consumerRef_24_26)
-		refRd_st_28.Mu.Lock()
-		refRd_val_28 := refRd_st_28.Val
-		refRd_st_28.Mu.Unlock()
-		consumer_25_27 := refRd_val_28
-		_dollar___unused_26_29 := gopurs_runtime.Apply(Call_Main_checkConsumer(func(boxedFn gopurs_runtime.Value) func(int64) int64 {
+		}
+		consumerRef_24_26 := gopurs_runtime.NewEffectRef(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_24 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_27(value_24.IntVal))
+		}), __native_fn_27))
+		refRd_st_29 := gopurs_runtime.AsEffectRef(consumerRef_24_26)
+		refRd_st_29.Mu.Lock()
+		refRd_val_29 := refRd_st_29.Val
+		refRd_st_29.Mu.Unlock()
+		consumer_25_28 := refRd_val_29
+		_dollar___unused_26_30 := gopurs_runtime.Apply(Call_Main_checkConsumer(func(boxedFn gopurs_runtime.Value) func(int64) int64 {
 			if _native, _ok := gopurs_runtime.FunctionData[func(int64) int64](boxedFn); _ok {
 				return _native
 			}
 			return func(fnArg0 int64) int64 {
 				return gopurs_runtime.Apply(boxedFn, gopurs_runtime.Int(fnArg0)).IntVal
 			}
-		}(consumer_25_27)), gopurs_runtime.Value{})
-		_ = _dollar___unused_26_29
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		}(consumer_25_28)), gopurs_runtime.Value{})
+		_ = _dollar___unused_26_30
+		__ffi_effect_arg_32 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_32)
 	})
 }
 

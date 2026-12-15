@@ -45,7 +45,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_15_15
 		_dollar___unused_16_16 := gopurs_runtime.Apply(gopurs_runtime.Apply3(Call_Main_checkOrdering(gopurs_runtime.CoerceToStruct[Constructor_Data_Ord_Ord[gopurs_runtime.Value]](Get_Data_Ord_ordString())), gopurs_runtime.StrWithCodeUnits("😁", 2), gopurs_runtime.StrWithCodeUnits("😀", 2), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}), gopurs_runtime.Value{})
 		_ = _dollar___unused_16_16
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_18 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
 	})
 }
 

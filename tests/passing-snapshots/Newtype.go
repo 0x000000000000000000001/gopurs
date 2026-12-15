@@ -16,12 +16,6 @@ func Get_Main_Box() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Box)
 }
 
-func Get_Main_Box__75739034() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_Box__75739034(x_0_box.FloatVal()))
-	})
-}
-
 var cache_Main_showThing gopurs_runtime.Value
 var once_Main_showThing sync.Once
 
@@ -56,14 +50,14 @@ func Get_Main_apply() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Thing ", Data_Show_ShowStringImpl("hello"))))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(42.0))), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(Call_Main_apply(Get_Main_Box(), gopurs_runtime.Float(9000.0)).FloatVal()))), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := gopurs_runtime.ConcatString("Thing ", Data_Show_ShowStringImpl("hello"))
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(42.0))
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		__ffi_effect_arg_5 := gopurs_runtime.ConcatString("Box ", Data_Show_ShowNumberImpl(Call_Main_apply(Get_Main_Box(), gopurs_runtime.Float(9000.0)).FloatVal()))
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
+		__ffi_effect_arg_7 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
 	})
 }
 
@@ -72,10 +66,6 @@ func Call_Main_Thing(x_0 string) string {
 }
 
 func Call_Main_Box(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
-func Call_Main_Box__75739034(x_0 float64) float64 {
 	return x_0
 }
 

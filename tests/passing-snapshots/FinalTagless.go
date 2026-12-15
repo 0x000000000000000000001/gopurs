@@ -17,21 +17,9 @@ func Get_Main_Id() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Id__3670367442() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_Id__3670367442(__eta_norm_0_0_box.FloatVal())
-	})
-}
-
 func Get_Main_E_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer(Call_Main_E_dollar_Dict(UnboxRec_Main_879484937(x_0_box)))}
-	})
-}
-
-func Get_Main_E_dollar_Dict__3879561812() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 1955825563, UnsafePtr: unsafe.Pointer(Call_Main_E_dollar_Dict__3879561812(UnboxRec_Main_879484937(x_0_box)))}
 	})
 }
 
@@ -69,10 +57,10 @@ func Get_Main_three() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Call_Main_runId(gopurs_runtime.Float(3.0)).FloatVal())))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := Data_Show_ShowNumberImpl(Call_Main_runId(gopurs_runtime.Float(3.0)).FloatVal())
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
@@ -92,15 +80,7 @@ func init() {
 	gopurs_runtime.RegisterValueDict(1955825563, "Constructor_Main_E", "add", "num")
 }
 
-func Call_Main_Id__3670367442(__eta_norm_0_0 float64) gopurs_runtime.Value {
-	return gopurs_runtime.Float(__eta_norm_0_0)
-}
-
 func Call_Main_E_dollar_Dict(x_0 GRec_Main_879484937) *Constructor_Main_E[gopurs_runtime.Value] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](BoxRec_Main_879484937(x_0))
-}
-
-func Call_Main_E_dollar_Dict__3879561812(x_0 GRec_Main_879484937) *Constructor_Main_E[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_E[gopurs_runtime.Value]](BoxRec_Main_879484937(x_0))
 }
 

@@ -243,229 +243,214 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_21_27
 		_dollar___unused_22_28 := gopurs_runtime.Apply(Call_Main_check("shape 6", "generic6:child|count|flag|label|number|values", Call_Main_shapeSix(UnboxRec_Main_1092951475(six_15_20))), gopurs_runtime.Value{})
 		_ = _dollar___unused_22_28
-		__callback_fn_30 := Get_Main_nativeMap()
-		__callback_arg_31 := struct{}{}
-		_dollar___unused_23_29 := gopurs_runtime.Apply(Call_Main_check("map 0", "{}", func(__native_callback func(struct{}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-			if __native_callback_ok {
-				return __native_callback(__callback_arg_31)
-			}
-			return gopurs_runtime.Apply(__callback_fn_30, func() gopurs_runtime.Value {
-				orig := __callback_arg_31
-				_ = orig
-				return gopurs_runtime.RecordDict0()
-			}())
-		}(gopurs_runtime.FunctionData[func(struct{}) gopurs_runtime.Value](__callback_fn_30)).StrVal()), gopurs_runtime.Value{})
+		_dollar___unused_23_29 := gopurs_runtime.Apply(Call_Main_check("map 0", "{}", gopurs_runtime.Apply(Get_Main_nativeMap(), gopurs_runtime.RecordDict0()).StrVal()), gopurs_runtime.Value{})
 		_ = _dollar___unused_23_29
-		__callback_fn_33 := Get_Main_nativeMap()
-		__callback_arg_34 := one_10_10
-		_dollar___unused_24_32 := gopurs_runtime.Apply(Call_Main_check("map 1", "{count=i:5}", gopurs_runtime.Apply(__callback_fn_33, __callback_arg_34).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_24_32
-		__callback_fn_36 := Get_Main_nativeMap()
-		__callback_arg_37 := two_11_12
-		_dollar___unused_25_35 := gopurs_runtime.Apply(Call_Main_check("map 2", "{count=i:5,label=s:alpha}", gopurs_runtime.Apply(__callback_fn_36, __callback_arg_37).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_25_35
-		__callback_fn_39 := Get_Main_nativeMap()
-		__callback_arg_40 := three_12_14
-		_dollar___unused_26_38 := gopurs_runtime.Apply(Call_Main_check("map 3", "{count=i:5,flag=b:true,number=n:-1.25}", gopurs_runtime.Apply(__callback_fn_39, __callback_arg_40).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_26_38
-		__callback_fn_42 := Get_Main_nativeMap()
-		__callback_arg_43 := four_13_16
-		_dollar___unused_27_41 := gopurs_runtime.Apply(Call_Main_check("map 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_42, __callback_arg_43).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_27_41
-		__callback_fn_45 := Get_Main_nativeMap()
-		__callback_arg_46 := five_14_18
-		_dollar___unused_28_44 := gopurs_runtime.Apply(Call_Main_check("map 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_45, __callback_arg_46).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_28_44
-		__callback_fn_48 := Get_Main_nativeMap()
-		__callback_arg_49 := six_15_20
-		_dollar___unused_29_47 := gopurs_runtime.Apply(Call_Main_check("map 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:six,number=n:-1.25,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_48, __callback_arg_49).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_29_47
-		__callback_fn_51 := Get_Main_nativeMap()
-		__callback_arg_52 := gopurs_runtime.RecordUpdate1(one_10_10, "count", gopurs_runtime.Int(int64(-7)))
-		_dollar___unused_30_50 := gopurs_runtime.Apply(Call_Main_check("update 1", "{count=i:-7}", gopurs_runtime.Apply(__callback_fn_51, __callback_arg_52).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_30_50
-		__callback_fn_54 := Get_Main_nativeMap()
-		__callback_arg_55 := gopurs_runtime.RecordUpdate1(two_11_12, "label", gopurs_runtime.StrWithCodeUnits("", 0))
-		_dollar___unused_31_53 := gopurs_runtime.Apply(Call_Main_check("update 2", "{count=i:5,label=s:}", gopurs_runtime.Apply(__callback_fn_54, __callback_arg_55).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_31_53
-		__callback_fn_57 := Get_Main_nativeMap()
-		__callback_arg_58 := gopurs_runtime.RecordUpdate2(three_12_14, "flag", gopurs_runtime.Bool(false), "number", gopurs_runtime.Float(2.5))
-		_dollar___unused_32_56 := gopurs_runtime.Apply(Call_Main_check("update 3", "{count=i:5,flag=b:false,number=n:2.5}", gopurs_runtime.Apply(__callback_fn_57, __callback_arg_58).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_32_56
-		__callback_fn_60 := Get_Main_nativeMap()
-		__callback_arg_61 := gopurs_runtime.RecordUpdate1(four_13_16, "values", gopurs_runtime.Array(nil))
-		_dollar___unused_33_59 := gopurs_runtime.Apply(Call_Main_check("update 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[]}", gopurs_runtime.Apply(__callback_fn_60, __callback_arg_61).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_33_59
-		__callback_fn_63 := Get_Main_nativeMap()
-		__callback_arg_64 := gopurs_runtime.RecordUpdate1(five_14_18, "flag", gopurs_runtime.Bool(false))
-		_dollar___unused_34_62 := gopurs_runtime.Apply(Call_Main_check("update 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:false,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_63, __callback_arg_64).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_34_62
-		__callback_fn_66 := Get_Main_nativeMap()
-		__callback_arg_67 := gopurs_runtime.RecordUpdate2(six_15_20, "label", gopurs_runtime.StrWithCodeUnits("", 0), "number", gopurs_runtime.Float(2.5))
-		_dollar___unused_35_65 := gopurs_runtime.Apply(Call_Main_check("update 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:,number=n:2.5,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_66, __callback_arg_67).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_35_65
-		refRd_st_69 := gopurs_runtime.AsEffectRef(oneRef_4_4)
+		__callback_fn_31 := Get_Main_nativeMap()
+		__callback_arg_32 := one_10_10
+		_dollar___unused_24_30 := gopurs_runtime.Apply(Call_Main_check("map 1", "{count=i:5}", gopurs_runtime.Apply(__callback_fn_31, __callback_arg_32).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_24_30
+		__callback_fn_34 := Get_Main_nativeMap()
+		__callback_arg_35 := two_11_12
+		_dollar___unused_25_33 := gopurs_runtime.Apply(Call_Main_check("map 2", "{count=i:5,label=s:alpha}", gopurs_runtime.Apply(__callback_fn_34, __callback_arg_35).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_25_33
+		__callback_fn_37 := Get_Main_nativeMap()
+		__callback_arg_38 := three_12_14
+		_dollar___unused_26_36 := gopurs_runtime.Apply(Call_Main_check("map 3", "{count=i:5,flag=b:true,number=n:-1.25}", gopurs_runtime.Apply(__callback_fn_37, __callback_arg_38).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_26_36
+		__callback_fn_40 := Get_Main_nativeMap()
+		__callback_arg_41 := four_13_16
+		_dollar___unused_27_39 := gopurs_runtime.Apply(Call_Main_check("map 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_40, __callback_arg_41).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_27_39
+		__callback_fn_43 := Get_Main_nativeMap()
+		__callback_arg_44 := five_14_18
+		_dollar___unused_28_42 := gopurs_runtime.Apply(Call_Main_check("map 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_43, __callback_arg_44).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_28_42
+		__callback_fn_46 := Get_Main_nativeMap()
+		__callback_arg_47 := six_15_20
+		_dollar___unused_29_45 := gopurs_runtime.Apply(Call_Main_check("map 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:six,number=n:-1.25,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_46, __callback_arg_47).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_29_45
+		__callback_fn_49 := Get_Main_nativeMap()
+		__callback_arg_50 := gopurs_runtime.RecordUpdate1(one_10_10, "count", gopurs_runtime.Int(int64(-7)))
+		_dollar___unused_30_48 := gopurs_runtime.Apply(Call_Main_check("update 1", "{count=i:-7}", gopurs_runtime.Apply(__callback_fn_49, __callback_arg_50).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_30_48
+		__callback_fn_52 := Get_Main_nativeMap()
+		__callback_arg_53 := gopurs_runtime.RecordUpdate1(two_11_12, "label", gopurs_runtime.StrWithCodeUnits("", 0))
+		_dollar___unused_31_51 := gopurs_runtime.Apply(Call_Main_check("update 2", "{count=i:5,label=s:}", gopurs_runtime.Apply(__callback_fn_52, __callback_arg_53).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_31_51
+		__callback_fn_55 := Get_Main_nativeMap()
+		__callback_arg_56 := gopurs_runtime.RecordUpdate2(three_12_14, "flag", gopurs_runtime.Bool(false), "number", gopurs_runtime.Float(2.5))
+		_dollar___unused_32_54 := gopurs_runtime.Apply(Call_Main_check("update 3", "{count=i:5,flag=b:false,number=n:2.5}", gopurs_runtime.Apply(__callback_fn_55, __callback_arg_56).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_32_54
+		__callback_fn_58 := Get_Main_nativeMap()
+		__callback_arg_59 := gopurs_runtime.RecordUpdate1(four_13_16, "values", gopurs_runtime.Array(nil))
+		_dollar___unused_33_57 := gopurs_runtime.Apply(Call_Main_check("update 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[]}", gopurs_runtime.Apply(__callback_fn_58, __callback_arg_59).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_33_57
+		__callback_fn_61 := Get_Main_nativeMap()
+		__callback_arg_62 := gopurs_runtime.RecordUpdate1(five_14_18, "flag", gopurs_runtime.Bool(false))
+		_dollar___unused_34_60 := gopurs_runtime.Apply(Call_Main_check("update 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:false,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_61, __callback_arg_62).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_34_60
+		__callback_fn_64 := Get_Main_nativeMap()
+		__callback_arg_65 := gopurs_runtime.RecordUpdate2(six_15_20, "label", gopurs_runtime.StrWithCodeUnits("", 0), "number", gopurs_runtime.Float(2.5))
+		_dollar___unused_35_63 := gopurs_runtime.Apply(Call_Main_check("update 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:,number=n:2.5,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_64, __callback_arg_65).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_35_63
+		refRd_st_67 := gopurs_runtime.AsEffectRef(oneRef_4_4)
+		refRd_st_67.Mu.Lock()
+		refRd_val_67 := refRd_st_67.Val
+		refRd_st_67.Mu.Unlock()
+		savedOne_36_66 := refRd_val_67
+		refRd_st_69 := gopurs_runtime.AsEffectRef(twoRef_5_5)
 		refRd_st_69.Mu.Lock()
 		refRd_val_69 := refRd_st_69.Val
 		refRd_st_69.Mu.Unlock()
-		savedOne_36_68 := refRd_val_69
-		refRd_st_71 := gopurs_runtime.AsEffectRef(twoRef_5_5)
+		savedTwo_37_68 := refRd_val_69
+		refRd_st_71 := gopurs_runtime.AsEffectRef(threeRef_6_6)
 		refRd_st_71.Mu.Lock()
 		refRd_val_71 := refRd_st_71.Val
 		refRd_st_71.Mu.Unlock()
-		savedTwo_37_70 := refRd_val_71
-		refRd_st_73 := gopurs_runtime.AsEffectRef(threeRef_6_6)
+		savedThree_38_70 := refRd_val_71
+		refRd_st_73 := gopurs_runtime.AsEffectRef(fourRef_7_7)
 		refRd_st_73.Mu.Lock()
 		refRd_val_73 := refRd_st_73.Val
 		refRd_st_73.Mu.Unlock()
-		savedThree_38_72 := refRd_val_73
-		refRd_st_75 := gopurs_runtime.AsEffectRef(fourRef_7_7)
+		savedFour_39_72 := refRd_val_73
+		refRd_st_75 := gopurs_runtime.AsEffectRef(fiveRef_8_8)
 		refRd_st_75.Mu.Lock()
 		refRd_val_75 := refRd_st_75.Val
 		refRd_st_75.Mu.Unlock()
-		savedFour_39_74 := refRd_val_75
-		refRd_st_77 := gopurs_runtime.AsEffectRef(fiveRef_8_8)
+		savedFive_40_74 := refRd_val_75
+		refRd_st_77 := gopurs_runtime.AsEffectRef(sixRef_9_9)
 		refRd_st_77.Mu.Lock()
 		refRd_val_77 := refRd_st_77.Val
 		refRd_st_77.Mu.Unlock()
-		savedFive_40_76 := refRd_val_77
-		refRd_st_79 := gopurs_runtime.AsEffectRef(sixRef_9_9)
-		refRd_st_79.Mu.Lock()
-		refRd_val_79 := refRd_st_79.Val
-		refRd_st_79.Mu.Unlock()
-		savedSix_41_78 := refRd_val_79
-		__callback_fn_81 := Get_Main_nativeMap()
-		__callback_arg_82 := savedOne_36_68
-		_dollar___unused_42_80 := gopurs_runtime.Apply(Call_Main_check("retained 1", "{count=i:5}", gopurs_runtime.Apply(__callback_fn_81, __callback_arg_82).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_42_80
-		__callback_fn_84 := Get_Main_nativeMap()
-		__callback_arg_85 := savedTwo_37_70
-		_dollar___unused_43_83 := gopurs_runtime.Apply(Call_Main_check("retained 2", "{count=i:5,label=s:alpha}", gopurs_runtime.Apply(__callback_fn_84, __callback_arg_85).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_43_83
-		__callback_fn_87 := Get_Main_nativeMap()
-		__callback_arg_88 := savedThree_38_72
-		_dollar___unused_44_86 := gopurs_runtime.Apply(Call_Main_check("retained 3", "{count=i:5,flag=b:true,number=n:-1.25}", gopurs_runtime.Apply(__callback_fn_87, __callback_arg_88).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_44_86
-		__callback_fn_90 := Get_Main_nativeMap()
-		__callback_arg_91 := savedFour_39_74
-		_dollar___unused_45_89 := gopurs_runtime.Apply(Call_Main_check("retained 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_90, __callback_arg_91).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_45_89
-		__callback_fn_93 := Get_Main_nativeMap()
-		__callback_arg_94 := savedFive_40_76
-		_dollar___unused_46_92 := gopurs_runtime.Apply(Call_Main_check("retained 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_93, __callback_arg_94).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_46_92
-		__callback_fn_96 := Get_Main_nativeMap()
-		__callback_arg_97 := savedSix_41_78
-		_dollar___unused_47_95 := gopurs_runtime.Apply(Call_Main_check("retained 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:six,number=n:-1.25,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_96, __callback_arg_97).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_47_95
-		var __t99 string
+		savedSix_41_76 := refRd_val_77
+		__callback_fn_79 := Get_Main_nativeMap()
+		__callback_arg_80 := savedOne_36_66
+		_dollar___unused_42_78 := gopurs_runtime.Apply(Call_Main_check("retained 1", "{count=i:5}", gopurs_runtime.Apply(__callback_fn_79, __callback_arg_80).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_42_78
+		__callback_fn_82 := Get_Main_nativeMap()
+		__callback_arg_83 := savedTwo_37_68
+		_dollar___unused_43_81 := gopurs_runtime.Apply(Call_Main_check("retained 2", "{count=i:5,label=s:alpha}", gopurs_runtime.Apply(__callback_fn_82, __callback_arg_83).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_43_81
+		__callback_fn_85 := Get_Main_nativeMap()
+		__callback_arg_86 := savedThree_38_70
+		_dollar___unused_44_84 := gopurs_runtime.Apply(Call_Main_check("retained 3", "{count=i:5,flag=b:true,number=n:-1.25}", gopurs_runtime.Apply(__callback_fn_85, __callback_arg_86).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_44_84
+		__callback_fn_88 := Get_Main_nativeMap()
+		__callback_arg_89 := savedFour_39_72
+		_dollar___unused_45_87 := gopurs_runtime.Apply(Call_Main_check("retained 4", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_88, __callback_arg_89).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_45_87
+		__callback_fn_91 := Get_Main_nativeMap()
+		__callback_arg_92 := savedFive_40_74
+		_dollar___unused_46_90 := gopurs_runtime.Apply(Call_Main_check("retained 5", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:five,payload=s:opaque}", gopurs_runtime.Apply(__callback_fn_91, __callback_arg_92).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_46_90
+		__callback_fn_94 := Get_Main_nativeMap()
+		__callback_arg_95 := savedSix_41_76
+		_dollar___unused_47_93 := gopurs_runtime.Apply(Call_Main_check("retained 6", "{child={count=i:2,label=s:nested},count=i:5,flag=b:true,label=s:six,number=n:-1.25,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_94, __callback_arg_95).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_47_93
+		var __t97 string
 		{
 			if (gopurs_runtime.RecordGet(three_12_14, "flag").IntVal) != (0) {
-				__t99 = "true"
-				goto end_branch_99
+				__t97 = "true"
+				goto end_branch_97
 			}
 		}
 		{
-			__t99 = "false"
+			__t97 = "false"
 		}
-	end_branch_99:
-		_dollar___unused_48_98 := gopurs_runtime.Apply(Call_Main_check("native field access", "5:true:-1.25:nested:[-3,0,7]", gopurs_runtime.ConcatString3(gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(three_12_14, "count").IntVal), ":", __t99, ":"), Data_Show_ShowNumberImpl(gopurs_runtime.RecordGet(three_12_14, "number").FloatVal()), ":", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(four_13_16, "child"), "label").StrVal()), ":", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.RecordGet(four_13_16, "values")).StrVal())), gopurs_runtime.Value{})
-		_ = _dollar___unused_48_98
-		__callback_fn_101 := Get_Main_nativeMap()
-		__callback_arg_102 := gopurs_runtime.RecordUpdate1(four_13_16, "child", gopurs_runtime.RecordUpdate1(gopurs_runtime.RecordGet(four_13_16, "child"), "label", gopurs_runtime.StrWithCodeUnits("changed", 7)))
-		_dollar___unused_49_100 := gopurs_runtime.Apply(Call_Main_check("nested update", "{child={count=i:2,label=s:changed},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_101, __callback_arg_102).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_49_100
-		__callback_fn_104 := Get_Main_nativeMap()
-		__callback_arg_105 := four_13_16
-		_dollar___unused_50_103 := gopurs_runtime.Apply(Call_Main_check("nested original", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_104, __callback_arg_105).StrVal()), gopurs_runtime.Value{})
-		_ = _dollar___unused_50_103
-		trace_51_106 := gopurs_runtime.NewEffectRef(gopurs_runtime.StringArray([]string{}))
-		refMod_ref_108 := trace_51_106
-		refMod_st_108 := gopurs_runtime.AsEffectRef(refMod_ref_108)
-		refMod_st_108.Mu.Lock()
-		refMod_cur_108 := refMod_st_108.Val
-		refMod_st_108.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_108, gopurs_runtime.StringArray([]string{"before"}))
-		refMod_val_108 := gopurs_runtime.Value{}
-		_ = refMod_val_108
-		refMod_st_108.Mu.Unlock()
-		produced_53_109 := gopurs_runtime.Apply(Call_Main_produceFour(trace_51_106, seed_2_1.IntVal), gopurs_runtime.Value{})
-		_ = produced_53_109
-		refMod_ref_111 := trace_51_106
+	end_branch_97:
+		_dollar___unused_48_96 := gopurs_runtime.Apply(Call_Main_check("native field access", "5:true:-1.25:nested:[-3,0,7]", gopurs_runtime.ConcatString3(gopurs_runtime.ConcatString4(gopurs_runtime.ConcatString4(Data_Show_ShowIntImpl(gopurs_runtime.RecordGet(three_12_14, "count").IntVal), ":", __t97, ":"), Data_Show_ShowNumberImpl(gopurs_runtime.RecordGet(three_12_14, "number").FloatVal()), ":", gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(four_13_16, "child"), "label").StrVal()), ":", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showIntImpl(), gopurs_runtime.RecordGet(four_13_16, "values")).StrVal())), gopurs_runtime.Value{})
+		_ = _dollar___unused_48_96
+		__callback_fn_99 := Get_Main_nativeMap()
+		__callback_arg_100 := gopurs_runtime.RecordUpdate1(four_13_16, "child", gopurs_runtime.RecordUpdate1(gopurs_runtime.RecordGet(four_13_16, "child"), "label", gopurs_runtime.StrWithCodeUnits("changed", 7)))
+		_dollar___unused_49_98 := gopurs_runtime.Apply(Call_Main_check("nested update", "{child={count=i:2,label=s:changed},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_99, __callback_arg_100).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_49_98
+		__callback_fn_102 := Get_Main_nativeMap()
+		__callback_arg_103 := four_13_16
+		_dollar___unused_50_101 := gopurs_runtime.Apply(Call_Main_check("nested original", "{child={count=i:2,label=s:nested},count=i:5,label=s:four,values=[i:-3,i:0,i:7]}", gopurs_runtime.Apply(__callback_fn_102, __callback_arg_103).StrVal()), gopurs_runtime.Value{})
+		_ = _dollar___unused_50_101
+		trace_51_104 := gopurs_runtime.NewEffectRef(gopurs_runtime.StringArray([]string{}))
+		refMod_ref_106 := trace_51_104
+		refMod_st_106 := gopurs_runtime.AsEffectRef(refMod_ref_106)
+		refMod_st_106.Mu.Lock()
+		refMod_cur_106 := refMod_st_106.Val
+		refMod_st_106.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_106, gopurs_runtime.StringArray([]string{"before"}))
+		refMod_val_106 := gopurs_runtime.Value{}
+		_ = refMod_val_106
+		refMod_st_106.Mu.Unlock()
+		produced_53_107 := gopurs_runtime.Apply(Call_Main_produceFour(trace_51_104, seed_2_1.IntVal), gopurs_runtime.Value{})
+		_ = produced_53_107
+		refMod_ref_109 := trace_51_104
+		refMod_st_109 := gopurs_runtime.AsEffectRef(refMod_ref_109)
+		refMod_st_109.Mu.Lock()
+		refMod_cur_109 := refMod_st_109.Val
+		refMod_st_109.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_109, gopurs_runtime.StringArray([]string{gopurs_runtime.ConcatString("consume:", Call_Main_shapeFour(UnboxRec_Main_742945504(produced_53_107)))}))
+		refMod_val_109 := gopurs_runtime.Value{}
+		_ = refMod_val_109
+		refMod_st_109.Mu.Unlock()
+		refMod_ref_111 := trace_51_104
 		refMod_st_111 := gopurs_runtime.AsEffectRef(refMod_ref_111)
 		refMod_st_111.Mu.Lock()
 		refMod_cur_111 := refMod_st_111.Val
-		refMod_st_111.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_111, gopurs_runtime.StringArray([]string{gopurs_runtime.ConcatString("consume:", Call_Main_shapeFour(UnboxRec_Main_742945504(produced_53_109)))}))
+		refMod_st_111.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_111, gopurs_runtime.StringArray([]string{"after"}))
 		refMod_val_111 := gopurs_runtime.Value{}
 		_ = refMod_val_111
 		refMod_st_111.Mu.Unlock()
-		refMod_ref_113 := trace_51_106
-		refMod_st_113 := gopurs_runtime.AsEffectRef(refMod_ref_113)
-		refMod_st_113.Mu.Lock()
-		refMod_cur_113 := refMod_st_113.Val
-		refMod_st_113.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_113, gopurs_runtime.StringArray([]string{"after"}))
-		refMod_val_113 := gopurs_runtime.Value{}
-		_ = refMod_val_113
-		refMod_st_113.Mu.Unlock()
-		refRd_st_115 := gopurs_runtime.AsEffectRef(trace_51_106)
-		refRd_st_115.Mu.Lock()
-		refRd_val_115 := refRd_st_115.Val
-		refRd_st_115.Mu.Unlock()
-		actualTrace_56_114 := refRd_val_115
-		__local_var_57_116 := []string{"before", "produce", "consume:compact4:child|count|label|values", "after"}
-		arrayEq_arg_118 := actualTrace_56_114
-		_ = arrayEq_arg_118
-		arrayEq_arg_119 := __local_var_57_116
-		_ = arrayEq_arg_119
-		result_58_117 := func() bool {
-			arrayEq_leftValue := arrayEq_arg_118
-			arrayEq_rightValue := arrayEq_arg_119
-			arrayEq_left_120 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_120
-			arrayEq_right_120 := arrayEq_rightValue
-			_ = arrayEq_right_120
-			if (len(arrayEq_left_120)) != (len(arrayEq_right_120)) {
+		refRd_st_113 := gopurs_runtime.AsEffectRef(trace_51_104)
+		refRd_st_113.Mu.Lock()
+		refRd_val_113 := refRd_st_113.Val
+		refRd_st_113.Mu.Unlock()
+		actualTrace_56_112 := refRd_val_113
+		__local_var_57_114 := []string{"before", "produce", "consume:compact4:child|count|label|values", "after"}
+		arrayEq_arg_116 := actualTrace_56_112
+		_ = arrayEq_arg_116
+		arrayEq_arg_117 := __local_var_57_114
+		_ = arrayEq_arg_117
+		result_58_115 := func() bool {
+			arrayEq_leftValue := arrayEq_arg_116
+			arrayEq_rightValue := arrayEq_arg_117
+			arrayEq_left_118 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
+			_ = arrayEq_left_118
+			arrayEq_right_118 := arrayEq_rightValue
+			_ = arrayEq_right_118
+			if (len(arrayEq_left_118)) != (len(arrayEq_right_118)) {
 				return false
 			}
-			for arrayEq_index_120 := range arrayEq_left_120 {
-				if ((arrayEq_left_120)[arrayEq_index_120].StrVal()) != ((arrayEq_right_120)[arrayEq_index_120]) {
+			for arrayEq_index_118 := range arrayEq_left_118 {
+				if ((arrayEq_left_118)[arrayEq_index_118].StrVal()) != ((arrayEq_right_118)[arrayEq_index_118]) {
 					return false
 				}
 			}
 			return true
 		}()
-		_ = result_58_117
-		message_59_120 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_57_116)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), actualTrace_56_114).StrVal())
-		__local_var_60_121 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_59_120))
-		_ = __local_var_60_121
-		var __t124 gopurs_runtime.Value
-		if (result_58_117) != (true) {
-			__t124 = gopurs_runtime.Apply(__local_var_60_121, gopurs_runtime.Value{})
+		_ = result_58_115
+		message_59_118 := gopurs_runtime.ConcatString4("Expected: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(__local_var_57_114)).StrVal(), "\x0aActual:   ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), actualTrace_56_112).StrVal())
+		__local_var_60_119 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_59_118))
+		_ = __local_var_60_119
+		var __t122 gopurs_runtime.Value
+		if (result_58_115) != (true) {
+			__t122 = gopurs_runtime.Apply(__local_var_60_119, gopurs_runtime.Value{})
 		} else {
-			__t124 = Get_Data_Unit_unit()
+			__t122 = Get_Data_Unit_unit()
 		}
-		_dollar___unused_61_123 := __t124
-		_ = _dollar___unused_61_123
-		_dollar___unused_61_122 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_59_120), gopurs_runtime.Bool(result_58_117), gopurs_runtime.Value{})
-		_ = _dollar___unused_61_122
-		_dollar___unused_62_125 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), actualTrace_56_114).StrVal())), gopurs_runtime.Value{})
-		_ = _dollar___unused_62_125
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		_dollar___unused_61_121 := __t122
+		_ = _dollar___unused_61_121
+		__ffi_effect_arg_124 := message_59_118
+		__ffi_effect_arg_125 := result_58_115
+		_dollar___unused_61_120 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_124, __ffi_effect_arg_125)
+		_ = _dollar___unused_61_120
+		__ffi_effect_arg_127 := gopurs_runtime.ConcatString("effect order: ", gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), actualTrace_56_112).StrVal())
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_127)
+		__ffi_effect_arg_129 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_129)
 	})
 }
 
 func Call_Main_shapeZero(row_0 struct{}) string {
-	__callback_fn_0 := Get_Main_nativeShape()
-	__callback_arg_1 := row_0
-	return func(__native_callback func(struct{}) gopurs_runtime.Value, __native_callback_ok bool) gopurs_runtime.Value {
-		if __native_callback_ok {
-			return __native_callback(__callback_arg_1)
-		}
-		return gopurs_runtime.Apply(__callback_fn_0, func() gopurs_runtime.Value {
-			orig := __callback_arg_1
-			_ = orig
-			return gopurs_runtime.RecordDict0()
-		}())
-	}(gopurs_runtime.FunctionData[func(struct{}) gopurs_runtime.Value](__callback_fn_0)).StrVal()
+	return gopurs_runtime.Apply(Get_Main_nativeShape(), func() gopurs_runtime.Value {
+		orig := row_0
+		_ = orig
+		return gopurs_runtime.RecordDict0()
+	}()).StrVal()
 }
 
 func Call_Main_shapeTwo(row_0 GRec_Main_3554445535) string {
@@ -575,9 +560,12 @@ func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_
 		__local_var_6_3 := __t4
 		_dollar___unused_7_6 := gopurs_runtime.Apply(__local_var_6_3, gopurs_runtime.Value{})
 		_ = _dollar___unused_7_6
-		_dollar___unused_7_5 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_4_1), gopurs_runtime.Bool(result_3_0), gopurs_runtime.Value{})
+		__ffi_effect_arg_8 := message_4_1
+		__ffi_effect_arg_9 := result_3_0
+		_dollar___unused_7_5 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_8, __ffi_effect_arg_9)
 		_ = _dollar___unused_7_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", actual_2)), gopurs_runtime.Value{})
+		__ffi_effect_arg_11 := gopurs_runtime.ConcatString3(label_0, ": ", actual_2)
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
 	})
 }
 

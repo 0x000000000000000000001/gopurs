@@ -43,12 +43,6 @@ func Get_Main_Nil() gopurs_runtime.Value {
 	return cache_Main_Nil
 }
 
-func Get_Main_Cons__1817392478() gopurs_runtime.Value {
-	return gopurs_runtime.Func2(func(__eta_norm_1_0_box gopurs_runtime.Value, __eta_norm_0_unused_1_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 322902991, UnsafePtr: unsafe.Pointer(Call_Main_Cons__1817392478(__eta_norm_1_0_box, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_norm_0_unused_1_box)))}
-	})
-}
-
 func Get_Main_sequenceListSeq__gopurs_eta_0() gopurs_runtime.Value {
 	return gopurs_runtime.Func2(func(dictMonad_0_box gopurs_runtime.Value, __eta_0_6_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return Call_Main_sequenceListSeq__gopurs_eta_0(dictMonad_0_box, gopurs_runtime.CoerceToStruct[Constructor_Main_Cons[gopurs_runtime.Value]](__eta_0_6_box))
@@ -195,10 +189,6 @@ type Constructor_Main_Cons[T_a any] struct {
 
 type Constructor_Main_Nil[T_a any] struct {
 	Rc uint32
-}
-
-func Call_Main_Cons__1817392478(__eta_norm_1_0 gopurs_runtime.Value, __eta_norm_0_unused_1 *Constructor_Main_Cons[gopurs_runtime.Value]) *Constructor_Main_Cons[gopurs_runtime.Value] {
-	return (&Constructor_Main_Cons[gopurs_runtime.Value]{1, __eta_norm_1_0, (*Constructor_Main_Cons[gopurs_runtime.Value])(nil)})
 }
 
 func Call_Main_sequenceListSeq__gopurs_eta_0(dictMonad_0 gopurs_runtime.Value, __eta_0_6 *Constructor_Main_Cons[gopurs_runtime.Value]) gopurs_runtime.Value {

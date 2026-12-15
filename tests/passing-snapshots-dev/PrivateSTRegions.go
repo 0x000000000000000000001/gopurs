@@ -360,7 +360,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_17_58
 		_dollar___unused_18_61 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(Call_Main_snapshotRead(input_13_53.IntVal), gopurs_runtime.Int(int64(5))), gopurs_runtime.Int(int64(15))), gopurs_runtime.Value{})
 		_ = _dollar___unused_18_61
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_63 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_63)
 	})
 }
 
@@ -386,7 +387,9 @@ func Call_Main_snapshotRead(initial_0 int64) gopurs_runtime.Value {
 	__st_ref0 = gopurs_runtime.IntAdd(initial_0, int64(1))
 	__st_value2 := int64(__st_ref0)
 	_ = __st_value2
-	return gopurs_runtime.FuncCapInt(Cap1_Main_0, __st_value1)
+	return gopurs_runtime.Func(func(offset_4 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(gopurs_runtime.IntAdd(__st_value1, offset_4.IntVal))
+	})
 }
 
 func Call_Main_skipLoop(initial_0 int64) int64 {
@@ -494,8 +497,4 @@ func Call_Main_aliasRead(initial_0 int64) int64 {
 	__st_value1 := int64(__st_ref0)
 	_ = __st_value1
 	return __st_ref0
-}
-
-func Cap1_Main_0(__st_value1 int64, offset_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(gopurs_runtime.IntAdd(__st_value1, offset_4.IntVal))
 }

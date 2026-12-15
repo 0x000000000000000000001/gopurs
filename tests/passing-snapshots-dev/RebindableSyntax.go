@@ -64,12 +64,12 @@ func Get_Main_example2() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Do notation for Semigroup", 25))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example2()), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := "Do notation for Semigroup"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := Get_Main_example2().StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		__ffi_effect_arg_5 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
 	})
 }
 

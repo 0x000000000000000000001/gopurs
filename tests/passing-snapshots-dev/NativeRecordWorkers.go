@@ -307,7 +307,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.RecordGet(_rec, "z")
 		}(c2_14_17), gopurs_runtime.StrWithCodeUnits("last", 4)), gopurs_runtime.Value{})
 		_ = _dollar___unused_28_34
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_36 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_36)
 	})
 }
 

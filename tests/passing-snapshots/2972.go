@@ -10,12 +10,6 @@ func Get_Main_Id() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Id)
 }
 
-func Get_Main_Id__4002761690() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Str(Call_Main_Id__4002761690(x_0_box.StrVal()))
-	})
-}
-
 func Get_Main_foo() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_foo)
 }
@@ -31,10 +25,6 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_Id(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
-func Call_Main_Id__4002761690(x_0 string) string {
 	return x_0
 }
 

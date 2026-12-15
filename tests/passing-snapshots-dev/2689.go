@@ -43,11 +43,12 @@ func Get_Main_sumTCObug_prime_() gopurs_runtime.Value {
 			go__go_0_0_0 = gopurs_runtime.Func2(func(v_1_loop_val gopurs_runtime.Value, v1_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
 				return Call_local_Main_go__go_0_0_0(v_1_loop_val, v1_2_loop_val.IntVal)
 			})
+			__native_fn_2 := func(x_1 int64) int64 {
+				return x_1
+			}
 			return gopurs_runtime.Apply(go__go_0_0_0, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return x_1
-			}), func(x_1 int64) int64 {
-				return x_1
-			}))
+				return gopurs_runtime.Int(__native_fn_2(x_1.IntVal))
+			}), __native_fn_2))
 		}()
 	})
 	return cache_Main_sumTCObug_prime_
@@ -91,11 +92,12 @@ func Get_Main_sumTCObug() gopurs_runtime.Value {
 			go__go_0_0_1 = gopurs_runtime.Func2(func(v_1_loop_val gopurs_runtime.Value, v1_2_loop_val gopurs_runtime.Value) gopurs_runtime.Value {
 				return Call_local_Main_go__go_0_0_1(v_1_loop_val, v1_2_loop_val.IntVal)
 			})
+			__native_fn_2 := func(x_1 int64) int64 {
+				return x_1
+			}
 			return gopurs_runtime.Apply(go__go_0_0_1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_1 gopurs_runtime.Value) gopurs_runtime.Value {
-				return x_1
-			}), func(x_1 int64) int64 {
-				return x_1
-			}))
+				return gopurs_runtime.Int(__native_fn_2(x_1.IntVal))
+			}), __native_fn_2))
 		}()
 	})
 	return cache_Main_sumTCObug
@@ -111,35 +113,39 @@ func Get_Main_main() gopurs_runtime.Value {
 		z_0_0 := gopurs_runtime.Apply(Call_Main_count(gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Bool((v_0.IntVal) > (int64(0)))
 		})), gopurs_runtime.IntArray([]int64{int64(-1), int64(0), int64(1)})).IntVal
+		__native_fn_4 := func(x_2 int64) int64 {
+			return x_2
+		}
 		y_2_3 := gopurs_runtime.Apply(Call_Main___gopurs_localrec_4(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			return x_2
-		}), func(x_2 int64) int64 {
-			return x_2
-		}), int64(7)), gopurs_runtime.Int(int64(3))).IntVal
-		x_4_6 := gopurs_runtime.Apply(Call_Main___gopurs_localrec_6(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_4(x_2.IntVal))
+		}), __native_fn_4), int64(7)), gopurs_runtime.Int(int64(3))).IntVal
+		__native_fn_8 := func(x_4 int64) int64 {
 			return x_4
-		}), func(x_4 int64) int64 {
-			return x_4
-		}), int64(7)), gopurs_runtime.Int(int64(3))).IntVal
-		__local_var_5_7 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(x_4_6))
-		_dollar___unused_6_8 := gopurs_runtime.Apply(__local_var_5_7, gopurs_runtime.Value{})
-		_ = _dollar___unused_6_8
-		_dollar___unused_7_9 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(y_2_3)), gopurs_runtime.Value{})
-		_ = _dollar___unused_7_9
-		_dollar___unused_8_10 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(z_0_0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_10
-		var __t11 gopurs_runtime.Value
+		}
+		x_4_7 := gopurs_runtime.Apply(Call_Main___gopurs_localrec_6(gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_8(x_4.IntVal))
+		}), __native_fn_8), int64(7)), gopurs_runtime.Int(int64(3))).IntVal
+		__local_var_5_9 := Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(x_4_7))
+		_dollar___unused_6_10 := gopurs_runtime.Apply(__local_var_5_9, gopurs_runtime.Value{})
+		_ = _dollar___unused_6_10
+		_dollar___unused_7_11 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(y_2_3)), gopurs_runtime.Value{})
+		_ = _dollar___unused_7_11
+		_dollar___unused_8_12 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(z_0_0)), gopurs_runtime.Value{})
+		_ = _dollar___unused_8_12
+		var __t17 gopurs_runtime.Value
 		{
-			if ((x_4_6) == (int64(10))) && (((y_2_3) == (int64(10))) && ((z_0_0) == (int64(1)))) {
-				__t11 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-				goto end_branch_11
+			if ((x_4_7) == (int64(10))) && (((y_2_3) == (int64(10))) && ((z_0_0) == (int64(1)))) {
+				__ffi_effect_arg_14 := "Done"
+				__t17 = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
+				goto end_branch_17
 			}
 		}
 		{
-			__t11 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Fail", 4))
+			__ffi_effect_arg_16 := "Fail"
+			__t17 = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
 		}
-	end_branch_11:
-		return gopurs_runtime.Apply(__t11, gopurs_runtime.Value{})
+	end_branch_17:
+		return __t17
 	})
 }
 
@@ -214,10 +220,10 @@ go__go_1_1_3:
 }
 
 func Call_Main___gopurs_localrec_6(v_4_loop gopurs_runtime.Value, v1_5_loop int64) gopurs_runtime.Value {
-go__go_3_4_5:
+go__go_3_5_5:
 	for {
 		if false {
-			continue go__go_3_4_5
+			continue go__go_3_5_5
 		}
 		var v_4 gopurs_runtime.Value = v_4_loop
 		_ = v_4
@@ -231,7 +237,7 @@ go__go_3_4_5:
 		{
 			v_4_loop = gopurs_runtime.IntAddFunc(v1_5)
 			v1_5_loop = int64(0)
-			continue go__go_3_4_5
+			continue go__go_3_5_5
 		}
 	}
 }

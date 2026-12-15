@@ -77,7 +77,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_5_6
 		_dollar___unused_6_7 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(Call_Main_run(callback_4_4, int64(0), seed_2_1.IntVal)), gopurs_runtime.Int(int64(0))), gopurs_runtime.Value{})
 		_ = _dollar___unused_6_7
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_9 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
 	})
 }
 
@@ -229,7 +230,7 @@ end_branch_2:
 		__t6 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 	}
 end_branch_6:
-	return int64(((((((int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -237,7 +238,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "left")
-	}(packet_0), "column").IntVal)) + (int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}(packet_0), "column").IntVal, gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -245,7 +246,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "left")
-	}(packet_0), "line").IntVal))) + (int32(gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}(packet_0), "line").IntVal), gopurs_runtime.RecordGet(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if _rec.Type == gopurs_runtime.TypeRecord4 && _rec.UnsafePtr != nil {
 			_d := (*gopurs_runtime.RecordData4)(_rec.UnsafePtr)
 			if (_d.RecordKeys4) == (Get___gopurs_record_keys_Main_0()) {
@@ -253,7 +254,7 @@ end_branch_6:
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "right")
-	}(packet_0), "score").IntVal))) + (int32(__t0))) + (int32(__t1))) + (int32(__t2))) + (int32(__t6)))
+	}(packet_0), "score").IntVal), __t0), __t1), __t2), __t6)
 }
 
 func Call_Main_rareIdentity(packet_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -272,7 +273,7 @@ func Call_Main_makePacket(seed_0 int64) gopurs_runtime.Value {
 		var __t0 gopurs_runtime.Value
 		{
 			if (seed_0) == (int64(0)) {
-				__t0 = Get_Main___const_adt_0()
+				__t0 = gopurs_runtime.Value{Type: 9, IntVal: 2502599306, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tagged[gopurs_runtime.Value]{1, "zero", gopurs_runtime.Int(int64(0))}))}
 				goto end_branch_0
 			}
 		}
@@ -368,10 +369,4 @@ func Call_Main_run(callback_0 gopurs_runtime.Value, count_1 int64, seed_2 int64)
 			}
 		}
 	}
-}
-
-var cache_Main___const_adt_0 gopurs_runtime.Value = gopurs_runtime.Value{Type: 9, IntVal: 2502599306, UnsafePtr: unsafe.Pointer((&Constructor_Main_Tagged[gopurs_runtime.Value]{V0: "zero", V1: gopurs_runtime.Int(int64(0))}))}
-
-func Get_Main___const_adt_0() gopurs_runtime.Value {
-	return cache_Main___const_adt_0
 }

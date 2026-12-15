@@ -100,7 +100,8 @@ func Get_Main_checkRecordReturns() gopurs_runtime.Value {
 		partial_9_11 := refRd_val_12
 		_dollar___unused_10_13 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_eqRec1()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Call_Data_Show_showRecord(gopurs_runtime.Value{}, gopurs_runtime.Value{}, Call_Data_Show_showRecordFieldsCons(Get_Main_keepIsSymbol(), Call_Data_Show_showRecordFieldsConsNil(Get_Main_valueIsSymbol(), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()))}), gopurs_runtime.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean()))})))), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(partial_9_11, gopurs_runtime.Int(int64(3))), gopurs_runtime.RecordDict2("keep", "value", gopurs_runtime.Bool(true), gopurs_runtime.Int(int64(45)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_10_13
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("local record returns", 20), gopurs_runtime.Value{})
+		__ffi_effect_arg_15 := "local record returns"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
 	})
 }
 
@@ -121,7 +122,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_3_3
 		_dollar___unused_4_4 := gopurs_runtime.Apply(Get_Main_checkRecordReturns(), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_4
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_6 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
 	})
 }
 
@@ -131,9 +133,6 @@ func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[gopurs_runt
 		_ = acc_1_loop
 		var v_2_loop *Constructor_Data_List_Types_Cons[gopurs_runtime.Value] = __eta_0_3
 		_ = v_2_loop
-		var __slab_0 []Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-		var __slab_idx_0 int
-		__slab_cap_0 := 1
 	go__go_0_0_0:
 		for {
 			if false {
@@ -146,27 +145,7 @@ func Call_Main_keepItems(__eta_0_3 *Constructor_Data_List_Types_Cons[gopurs_runt
 			if v_2 != nil {
 				{
 					if (gopurs_runtime.RecordGet((v_2).V0, "keep").IntVal) != (0) {
-						var __slab_ptr_0 *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-						if (__slab_idx_0) < (len(__slab_0)) {
-							__slab_ptr_0 = &__slab_0[__slab_idx_0]
-							__slab_idx_0++
-						} else {
-							if (__slab_cap_0) == (1) {
-								__slab_ptr_0 = new(Constructor_Data_List_Types_Cons[gopurs_runtime.Value])
-								__slab_cap_0 = 4
-							} else {
-								__slab_0 = make([]Constructor_Data_List_Types_Cons[gopurs_runtime.Value], __slab_cap_0)
-								__slab_ptr_0 = &__slab_0[0]
-								__slab_idx_0 = 1
-								if __slab_cap_0 < 4096 {
-									__slab_cap_0 <<= 1
-								}
-							}
-						}
-						__slab_ptr_0.Rc = 1
-						__slab_ptr_0.V0 = (v_2).V0
-						__slab_ptr_0.V1 = acc_1
-						acc_1_loop = __slab_ptr_0
+						acc_1_loop = (&Constructor_Data_List_Types_Cons[gopurs_runtime.Value]{1, (v_2).V0, acc_1})
 						v_2_loop = (v_2).V1
 						continue go__go_0_0_0
 					}
@@ -200,6 +179,7 @@ func Call_Main_checkItems(label_0 string, expected_1 *Constructor_Data_List_Type
 		preserved_7_4 := refRd_val_5
 		_dollar___unused_8_6 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_eqList()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showList())), gopurs_runtime.RecordDict2("actual", "expected", preserved_7_4, gopurs_runtime.Value{Type: 9, IntVal: 1358893437, UnsafePtr: unsafe.Pointer(original_2)}), gopurs_runtime.Value{})
 		_ = _dollar___unused_8_6
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(label_0), gopurs_runtime.Value{})
+		__ffi_effect_arg_8 := label_0
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_8)
 	})
 }

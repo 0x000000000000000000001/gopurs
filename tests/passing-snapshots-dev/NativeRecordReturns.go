@@ -204,7 +204,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			return gopurs_runtime.RecordGet(_rec, "active")
 		}(missing_23_25), gopurs_runtime.Bool(false)), gopurs_runtime.Value{})
 		_ = _dollar___unused_25_27
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_29 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_29)
 	})
 }
 

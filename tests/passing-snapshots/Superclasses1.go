@@ -34,38 +34,9 @@ func Get_Main_Su_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Su_dollar_Dict__229017040() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(Rebox_Main_673865076_3110518380(Call_Main_Su_dollar_Dict__229017040(func() struct {
-			P_su gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_su gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "su" {
-					clone.P_su = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_su = gopurs_runtime.RecordGet(orig, "su")
-			return clone
-		}())))}
-	})
-}
-
 func Get_Main_Cl_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer(Call_Main_Cl_dollar_Dict(UnboxRec_Main_1720119495(x_0_box)))}
-	})
-}
-
-func Get_Main_Cl_dollar_Dict__3543401801() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer(Rebox_Main_203979197_636750501(Call_Main_Cl_dollar_Dict__3543401801(UnboxRec_Main_1720119495(x_0_box))))}
 	})
 }
 
@@ -92,9 +63,7 @@ var once_Main_clNumber sync.Once
 
 func Get_Main_clNumber() gopurs_runtime.Value {
 	once_Main_clNumber.Do(func() {
-		cache_Main_clNumber = gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer(Rebox_Main_203979197_636750501((&Constructor_Main_Cl[float64]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](Get_Main_suNumber()))}
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_clNumber = gopurs_runtime.Value{Type: 9, IntVal: 2792887505, UnsafePtr: unsafe.Pointer(Rebox_Main_203979197_636750501((&Constructor_Main_Cl[float64]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 999349368, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Main_Su[gopurs_runtime.Value]](Get_Main_suNumber()))}
 		}), gopurs_runtime.Func2(func(n_0 gopurs_runtime.Value, m_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Float((n_0.FloatVal()) + (m_1.FloatVal()))
@@ -116,17 +85,17 @@ func Get_Main_test() gopurs_runtime.Value {
 }
 
 func Get_Main_test__1154581071() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(__eta_norm_0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Float(Call_Main_test__1154581071(__eta_norm_0_0_box.FloatVal()))
+	return gopurs_runtime.Func(func(__eta0_0_box gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Float(Call_Main_test__1154581071(__eta0_0_box.FloatVal()))
 	})
 }
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(21.0)))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := Data_Show_ShowNumberImpl(21.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
@@ -161,22 +130,8 @@ func Call_Main_Su_dollar_Dict(x_0 struct {
 	}())
 }
 
-func Call_Main_Su_dollar_Dict__229017040(x_0 struct {
-	P_su gopurs_runtime.Value
-}) *Constructor_Main_Su[float64] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Su[float64]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_su)
-	}())
-}
-
 func Call_Main_Cl_dollar_Dict(x_0 GRec_Main_1720119495) *Constructor_Main_Cl[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[gopurs_runtime.Value]](BoxRec_Main_1720119495(x_0))
-}
-
-func Call_Main_Cl_dollar_Dict__3543401801(x_0 GRec_Main_1720119495) *Constructor_Main_Cl[float64] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Cl[float64]](BoxRec_Main_1720119495(x_0))
 }
 
 func Call_Main_su(dict_0 *Constructor_Main_Su[gopurs_runtime.Value]) gopurs_runtime.Value {
@@ -195,8 +150,8 @@ func Call_Main_test(dictCl_0 *Constructor_Main_Cl[gopurs_runtime.Value]) gopurs_
 	})
 }
 
-func Call_Main_test__1154581071(__eta_norm_0_0 float64) float64 {
-	return ((__eta_norm_0_0) + (__eta_norm_0_0)) + (1.0)
+func Call_Main_test__1154581071(__eta0_0 float64) float64 {
+	return ((__eta0_0) + (__eta0_0)) + (1.0)
 }
 
 var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("Su0", "cl")

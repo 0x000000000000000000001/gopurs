@@ -68,9 +68,6 @@ type Constructor_Main_More struct {
 }
 
 func Call_Main___gopurs_localrec_1(v_1_loop float64, v1_2_loop *Constructor_Main_More) *Constructor_Main_More {
-	var __slab_0 []Constructor_Main_More
-	var __slab_idx_0 int
-	__slab_cap_0 := 1
 to_0_0_0:
 	for {
 		if false {
@@ -87,26 +84,7 @@ to_0_0_0:
 		}
 		{
 			v_1_loop = (v_1) - (1.0)
-			var __slab_ptr_0 *Constructor_Main_More
-			if (__slab_idx_0) < (len(__slab_0)) {
-				__slab_ptr_0 = &__slab_0[__slab_idx_0]
-				__slab_idx_0++
-			} else {
-				if (__slab_cap_0) == (1) {
-					__slab_ptr_0 = new(Constructor_Main_More)
-					__slab_cap_0 = 4
-				} else {
-					__slab_0 = make([]Constructor_Main_More, __slab_cap_0)
-					__slab_ptr_0 = &__slab_0[0]
-					__slab_idx_0 = 1
-					if __slab_cap_0 < 4096 {
-						__slab_cap_0 <<= 1
-					}
-				}
-			}
-			__slab_ptr_0.Rc = 1
-			__slab_ptr_0.V0 = v1_2
-			v1_2_loop = __slab_ptr_0
+			v1_2_loop = (&Constructor_Main_More{1, v1_2})
 			continue to_0_0_0
 		}
 	}

@@ -68,7 +68,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_4_4
 		_dollar___unused_5_5 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(Call_Main_run(seed_2_1.IntVal, int64(2))), gopurs_runtime.Int(int64(30))), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_5
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_7 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
 	})
 }
 
@@ -131,7 +132,7 @@ func Call_Main_sumStack(stack_0 *Constructor_Data_List_Types_Cons[gopurs_runtime
 					__t4 = gopurs_runtime.Fail[gopurs_runtime.Value]("Failed pattern match").IntVal
 				}
 			end_branch_4:
-				total_2_loop = int64((((int32(total_2)) + (int32(gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "offset").IntVal))) + (int32(gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "row").IntVal))) + (int32(__t4)))
+				total_2_loop = gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(total_2, gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "offset").IntVal), gopurs_runtime.RecordGet((*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])((v_3).V0.UnsafePtr).V0, "row").IntVal), __t4)
 				v_3_loop = (v_3).V1
 				continue go__go_1_0_0
 			}
@@ -145,28 +146,6 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 		_ = n_3_loop
 		var rest_4_loop *Constructor_Data_List_Types_Cons[gopurs_runtime.Value] = (*Constructor_Data_List_Types_Cons[gopurs_runtime.Value])(nil)
 		_ = rest_4_loop
-		var __slab_0 []Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]
-		var __slab_idx_0 int
-		__slab_cap_0 := 1
-		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
-			if __scN := uint64(__scHi - __scLo); __scN > 1 {
-				if __scN > 65536 {
-					__scN = 65536
-				}
-				__slab_cap_0 = int(__scN)
-			}
-		}
-		var __slab_1 []Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-		var __slab_idx_1 int
-		__slab_cap_1 := 1
-		if __scLo, __scHi := int64(0), n_3_loop; __scHi > __scLo {
-			if __scN := uint64(__scHi - __scLo); __scN > 1 {
-				if __scN > 65536 {
-					__scN = 65536
-				}
-				__slab_cap_1 = int(__scN)
-			}
-		}
 	go__go_2_0_1:
 		for {
 			if false {
@@ -205,47 +184,7 @@ func Call_Main_makeStack(size_0 int64, seed_1 int64) *Constructor_Data_List_Type
 				}
 			end_branch_2:
 				n_3_loop = gopurs_runtime.IntSub(n_3, int64(1))
-				var __slab_ptr_0 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]
-				if (__slab_idx_0) < (len(__slab_0)) {
-					__slab_ptr_0 = &__slab_0[__slab_idx_0]
-					__slab_idx_0++
-				} else {
-					if (__slab_cap_0) == (1) {
-						__slab_ptr_0 = new(Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])
-						__slab_cap_0 = 4
-					} else {
-						__slab_0 = make([]Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], __slab_cap_0)
-						__slab_ptr_0 = &__slab_0[0]
-						__slab_idx_0 = 1
-						if __slab_cap_0 < 4096 {
-							__slab_cap_0 <<= 1
-						}
-					}
-				}
-				__slab_ptr_0.Rc = 1
-				__slab_ptr_0.V0 = gopurs_runtime.RecordDict2("offset", "row", gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_1, n_3)), gopurs_runtime.Int(n_3))
-				__slab_ptr_0.V1 = __t2
-				var __slab_ptr_1 *Constructor_Data_List_Types_Cons[gopurs_runtime.Value]
-				if (__slab_idx_1) < (len(__slab_1)) {
-					__slab_ptr_1 = &__slab_1[__slab_idx_1]
-					__slab_idx_1++
-				} else {
-					if (__slab_cap_1) == (1) {
-						__slab_ptr_1 = new(Constructor_Data_List_Types_Cons[gopurs_runtime.Value])
-						__slab_cap_1 = 4
-					} else {
-						__slab_1 = make([]Constructor_Data_List_Types_Cons[gopurs_runtime.Value], __slab_cap_1)
-						__slab_ptr_1 = &__slab_1[0]
-						__slab_idx_1 = 1
-						if __slab_cap_1 < 4096 {
-							__slab_cap_1 <<= 1
-						}
-					}
-				}
-				__slab_ptr_1.Rc = 1
-				__slab_ptr_1.V0 = gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer(__slab_ptr_0)}
-				__slab_ptr_1.V1 = rest_4
-				rest_4_loop = __slab_ptr_1
+				rest_4_loop = (&Constructor_Data_List_Types_Cons[gopurs_runtime.Value]{1, gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordDict2("offset", "row", gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_1, n_3)), gopurs_runtime.Int(n_3)), __t2}))}, rest_4})
 				continue go__go_2_0_1
 			}
 		}

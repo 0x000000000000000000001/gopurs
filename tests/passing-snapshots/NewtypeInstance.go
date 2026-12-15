@@ -45,12 +45,6 @@ func Get_Main_MyArray() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_MyArray__4020493786() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.IntArray(Call_Main_MyArray__4020493786(gopurs_runtime.UnboxIntArray(x_0_box)))
-	})
-}
-
 var cache_Main_singletonArray gopurs_runtime.Value
 var once_Main_singletonArray sync.Once
 
@@ -120,28 +114,28 @@ func Get_Main_functorMyArray() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowStringImpl("test")))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.Apply(Call_Main_singleton(gopurs_runtime.CoerceToStruct[Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]](Get_Main_singletonY())), gopurs_runtime.StrWithCodeUnits("test", 4)))), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		arrayIntrinsic_arg_4 := Get_Data_Show_showIntImpl()
-		_ = arrayIntrinsic_arg_4
-		arrayIntrinsic_arg_5 := []int64{int64(1), int64(2), int64(3)}
+		__ffi_effect_arg_1 := Data_Show_ShowStringImpl("test")
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.Apply(Call_Main_singleton(gopurs_runtime.CoerceToStruct[Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]](Get_Main_singletonY())), gopurs_runtime.StrWithCodeUnits("test", 4))).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		arrayIntrinsic_arg_5 := Get_Data_Show_showIntImpl()
 		_ = arrayIntrinsic_arg_5
-		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(gopurs_runtime.Apply(Call_Data_Show_show(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showMyArray1())), gopurs_runtime.StringArray(func() []string {
-			arr_val_arrayMap6 := arrayIntrinsic_arg_5
-			_ = arr_val_arrayMap6
-			arr_go_arrayMap6 := arr_val_arrayMap6
-			_ = arr_go_arrayMap6
-			res_go_arrayMap6 := make([]string, len(arr_go_arrayMap6))
-			for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
-				res_go_arrayMap6[i_arrayMap6] = Data_Show_ShowIntImpl(v_arrayMap6)
+		arrayIntrinsic_arg_6 := []int64{int64(1), int64(2), int64(3)}
+		_ = arrayIntrinsic_arg_6
+		__ffi_effect_arg_7 := gopurs_runtime.Apply2(Get_Data_Show_showArrayImpl(), Get_Data_Show_showStringImpl(), gopurs_runtime.StringArray(func() []string {
+			arr_val_arrayMap4 := arrayIntrinsic_arg_6
+			_ = arr_val_arrayMap4
+			arr_go_arrayMap4 := arr_val_arrayMap4
+			_ = arr_go_arrayMap4
+			res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
+			for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
+				res_go_arrayMap4[i_arrayMap4] = Data_Show_ShowIntImpl(v_arrayMap4)
 			}
-			return res_go_arrayMap6
-		}()))), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+			return res_go_arrayMap4
+		}())).StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
+		__ffi_effect_arg_9 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
 	})
 }
 
@@ -189,10 +183,6 @@ func Call_Main_MyArray(x_0 []gopurs_runtime.Value) []gopurs_runtime.Value {
 	return x_0
 }
 
-func Call_Main_MyArray__4020493786(x_0 []int64) []int64 {
-	return x_0
-}
-
 func Call_Main_singleton(dict_0 *Constructor_Main_Singleton[gopurs_runtime.Value, gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
 }
@@ -213,13 +203,6 @@ func Rebox_Main_1386611502_1514099793(in *Constructor_Data_Show_Show[gopurs_runt
 		return nil
 	}
 	return (*Constructor_Data_Show_Show[string])(unsafe.Pointer(in))
-}
-
-func Rebox_Main_1386611502_1953100407(in *Constructor_Data_Show_Show[gopurs_runtime.Value]) *Constructor_Data_Show_Show[[]string] {
-	if in == nil {
-		return nil
-	}
-	return (*Constructor_Data_Show_Show[[]string])(unsafe.Pointer(in))
 }
 
 func Rebox_Main_1953100407_1386611502(in *Constructor_Data_Show_Show[[]string]) *Constructor_Data_Show_Show[gopurs_runtime.Value] {

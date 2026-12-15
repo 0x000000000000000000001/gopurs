@@ -38,17 +38,7 @@ func Get_Main_updated() gopurs_runtime.Value {
 		cache_Main_updated = BoxRec_Main_3556008242(func() GRec_Main_3556008242 {
 			clone := UnboxRec_Main_3556008242(Get_Main_go__init())
 			clone.P_foo = int64(10)
-			clone.P_bar = func() GRec_Main_264675791 {
-				clone := UnboxRec_Main_3556008242(Get_Main_go__init()).P_bar
-				clone.P_baz = int64(20)
-				clone.P_qux = func() GRec_Main_1002279808 {
-					clone := UnboxRec_Main_3556008242(Get_Main_go__init()).P_bar.P_qux
-					clone.P_lhs = int64(30)
-					clone.P_rhs = int64(40)
-					return clone
-				}()
-				return clone
-			}()
+			clone.P_bar = GRec_Main_264675791{int64(20), GRec_Main_1002279808{int64(30), int64(40)}}
 			return clone
 		}())
 	})
@@ -87,25 +77,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if Call_Main_check__1859319239(struct {
-					P_bar struct {
-						P_baz int64
-						P_qux struct {
-							P_lhs int64
-							P_rhs int64
-						}
-					}
-					P_foo int64
-				}{}, struct {
-					P_bar struct {
-						P_baz int64
-						P_qux struct {
-							P_lhs int64
-							P_rhs int64
-						}
-					}
-					P_foo int64
-				}{}) {
+				if Call_Main_check__1859319239(GRec_Main_3556008242{}, GRec_Main_3556008242{}) {
 					__t1 = __local_var_0_0
 					goto end_branch_1
 				}

@@ -99,7 +99,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			}(gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(x_5, "a"), "value").IntVal, int64(2)))
 		})).IntVal) == (int64(16)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_5_7
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_9 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
 	})
 }
 

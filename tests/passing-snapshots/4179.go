@@ -102,7 +102,7 @@ func Get_Main_alpha() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		err_0_0 := gopurs_runtime.Apply3(Get_CustomAssert_assertThrowsImpl(), Get_Data_Unit_unit(), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
+		__local_var_0_0 := gopurs_runtime.Apply2(Get_CustomAssert_assertThrowsImpl(), Get_Data_Unit_unit(), gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			var selfOwn_1_1_0 struct {
 				P_a int64
 				P_b int64
@@ -117,92 +117,111 @@ func Get_Main_main() gopurs_runtime.Value {
 			selfOwn_1_1_0 = GRec_Main_3103912477{int64(1), (*selfOwn_1_1_0_cell).P_a}
 			selfOwn_1_1_0_cell = &selfOwn_1_1_0
 			return BoxRec_Main_3103912477(selfOwn_1_1_0)
-		}), gopurs_runtime.Value{})
-		_dollar___unused_1_2 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err_0_0)).IntVal) != (0)))), gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
-		err2_2_3 := gopurs_runtime.Apply2(Get_CustomAssert_assertThrows(), gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-			var j_3_4_1 gopurs_runtime.Value
-			_ = j_3_4_1
-			var j_3_4_1_cell *gopurs_runtime.Value
-			_ = j_3_4_1_cell
+		}))
+		err_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
+		_dollar___unused_2_3 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err_1_2)).IntVal) != (0)))), gopurs_runtime.Value{})
+		_ = _dollar___unused_2_3
+		err2_3_4 := gopurs_runtime.Apply2(Get_CustomAssert_assertThrows(), gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+			var j_4_5_1 gopurs_runtime.Value
+			_ = j_4_5_1
+			var j_4_5_1_cell *gopurs_runtime.Value
+			_ = j_4_5_1_cell
 			// FALLBACK TCO: isLoop=false len=4
-			var h_3_5_2 gopurs_runtime.Value
-			_ = h_3_5_2
-			var h_3_5_2_cell *gopurs_runtime.Value
-			_ = h_3_5_2_cell
+			var h_4_6_2 gopurs_runtime.Value
+			_ = h_4_6_2
+			var h_4_6_2_cell *gopurs_runtime.Value
+			_ = h_4_6_2_cell
 			// FALLBACK TCO: isLoop=false len=4
-			var g_3_6_3 gopurs_runtime.Value
-			_ = g_3_6_3
-			var g_3_6_3_cell *gopurs_runtime.Value
-			_ = g_3_6_3_cell
+			var g_4_7_3 gopurs_runtime.Value
+			_ = g_4_7_3
+			var g_4_7_3_cell *gopurs_runtime.Value
+			_ = g_4_7_3_cell
 			// FALLBACK TCO: isLoop=false len=4
-			var f_3_7_4 struct {
+			var f_4_8_4 struct {
 				P_left  gopurs_runtime.Value
 				P_right gopurs_runtime.Value
 			}
-			_ = f_3_7_4
-			var f_3_7_4_cell *struct {
+			_ = f_4_8_4
+			var f_4_8_4_cell *struct {
 				P_left  gopurs_runtime.Value
 				P_right gopurs_runtime.Value
 			}
-			_ = f_3_7_4_cell
+			_ = f_4_8_4_cell
 			// FALLBACK TCO: isLoop=false len=4
-			j_3_4_1 = gopurs_runtime.Func3(func(x_4 gopurs_runtime.Value, y_5 gopurs_runtime.Value, z_6 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, gopurs_runtime.Apply2(x_4, y_5, z_6), (*f_3_7_4_cell).P_left)
+			j_4_5_1 = gopurs_runtime.Func3(func(x_5 gopurs_runtime.Value, y_6 gopurs_runtime.Value, z_7 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.RecordShape2(GopursRecordKeys_4d61696e_0, gopurs_runtime.Apply2(x_5, y_6, z_7), (*f_4_8_4_cell).P_left)
 			})
-			j_3_4_1_cell = &j_3_4_1
-			h_3_5_2 = gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.Apply2((*j_3_4_1_cell), x_4, x_4)
+			j_4_5_1_cell = &j_4_5_1
+			h_4_6_2 = gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Apply2((*j_4_5_1_cell), x_5, x_5)
 			})
-			h_3_5_2_cell = &h_3_5_2
-			g_3_6_3 = gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.RecordGet(gopurs_runtime.Apply3((*j_3_4_1_cell), x_4, x_4, x_4), "right")
+			h_4_6_2_cell = &h_4_6_2
+			g_4_7_3 = gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.RecordGet(gopurs_runtime.Apply3((*j_4_5_1_cell), x_5, x_5, x_5), "right")
 			})
-			g_3_6_3_cell = &g_3_6_3
-			f_3_7_4 = GRec_Main_3087288261{gopurs_runtime.Apply((*g_3_6_3_cell), gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-				return x_4
-			})), gopurs_runtime.Apply((*h_3_5_2_cell), gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
-				return x_4
+			g_4_7_3_cell = &g_4_7_3
+			f_4_8_4 = GRec_Main_3087288261{gopurs_runtime.Apply((*g_4_7_3_cell), gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
+				return x_5
+			})), gopurs_runtime.Apply((*h_4_6_2_cell), gopurs_runtime.Func(func(x_5 gopurs_runtime.Value) gopurs_runtime.Value {
+				return x_5
 			}))}
-			f_3_7_4_cell = &f_3_7_4
-			return BoxRec_Main_3087288261(f_3_7_4)
+			f_4_8_4_cell = &f_4_8_4
+			return BoxRec_Main_3087288261(f_4_8_4)
 		}), gopurs_runtime.Value{})
-		_dollar___unused_3_8 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err2_2_3)).IntVal) != (0)))), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_8
-		_dollar___unused_4_9 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(1)))), gopurs_runtime.Bool(true), gopurs_runtime.Value{})
+		_dollar___unused_4_9 := gopurs_runtime.Apply2(Get_Test_Assert_assert(), gopurs_runtime.Bool(((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("interface conversion"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)) || (((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("Attempt to read property"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)) || ((gopurs_runtime.Apply(Call_Data_String_CodeUnits_contains("nil pointer"), gopurs_runtime.NormalizeStringValue(err2_3_4)).IntVal) != (0)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_9
-		return gopurs_runtime.Apply(gopurs_runtime.Apply4(Get_Main_runtimeImportImpl(), gopurs_runtime.Value{Type: 9, IntVal: 930809136}, Get_Data_Maybe_Just(), gopurs_runtime.StrWithCodeUnits("InitializationError", 19), gopurs_runtime.Func(func(err3_5 gopurs_runtime.Value) gopurs_runtime.Value {
+		result_5_10 := (int64(1)) == (int64(1))
+		_ = result_5_10
+		message_6_11 := gopurs_runtime.ConcatString4("Expected: ", Data_Show_ShowIntImpl(int64(1)), "\x0aActual:   ", Data_Show_ShowIntImpl(int64(1)))
+		__local_var_7_12 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_6_11))
+		_ = __local_var_7_12
+		var __t15 gopurs_runtime.Value
+		if (result_5_10) != (true) {
+			__t15 = gopurs_runtime.Apply(__local_var_7_12, gopurs_runtime.Value{})
+		} else {
+			__t15 = Get_Data_Unit_unit()
+		}
+		_dollar___unused_8_14 := __t15
+		_ = _dollar___unused_8_14
+		__ffi_effect_arg_17 := message_6_11
+		__ffi_effect_arg_18 := result_5_10
+		_dollar___unused_8_13 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_17, __ffi_effect_arg_18)
+		_ = _dollar___unused_8_13
+		return gopurs_runtime.Apply(gopurs_runtime.Apply4(Get_Main_runtimeImportImpl(), gopurs_runtime.Value{Type: 9, IntVal: 930809136}, Get_Data_Maybe_Just(), gopurs_runtime.StrWithCodeUnits("InitializationError", 19), gopurs_runtime.Func(func(err3_9 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				__local_var_6_10 := (err3_5.Type == 9 && err3_5.IntVal == 930809136 && err3_5.UnsafePtr == nil) != (true)
-				_ = __local_var_6_10
-				var __t12 string
+				__local_var_10_19 := (err3_9.Type == 9 && err3_9.IntVal == 930809136 && err3_9.UnsafePtr == nil) != (true)
+				_ = __local_var_10_19
+				var __t21 string
 				{
-					if __local_var_6_10 {
-						__t12 = "Expected: true\x0aActual:   true"
-						goto end_branch_12
+					if __local_var_10_19 {
+						__t21 = "Expected: true\x0aActual:   true"
+						goto end_branch_21
 					}
 				}
 				{
-					__t12 = "Expected: true\x0aActual:   false"
+					__t21 = "Expected: true\x0aActual:   false"
 				}
-			end_branch_12:
-				message_7_11 := __t12
-				__local_var_8_13 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_7_11))
-				_ = __local_var_8_13
-				var __t15 gopurs_runtime.Value
-				if (__local_var_6_10) != (true) {
-					__t15 = __local_var_8_13
+			end_branch_21:
+				message_11_20 := __t21
+				__local_var_12_22 := gopurs_runtime.Apply(Get_Effect_Console_error(), gopurs_runtime.Str(message_11_20))
+				_ = __local_var_12_22
+				var __t24 gopurs_runtime.Value
+				if (__local_var_10_19) != (true) {
+					__t24 = __local_var_12_22
 				} else {
-					__t15 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+					__t24 = gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
 						return Get_Data_Unit_unit()
 					})
 				}
-				__local_var_9_14 := __t15
-				_dollar___unused_10_17 := gopurs_runtime.Apply(__local_var_9_14, gopurs_runtime.Value{})
-				_ = _dollar___unused_10_17
-				_dollar___unused_10_16 := gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_7_11), gopurs_runtime.Bool(__local_var_6_10), gopurs_runtime.Value{})
-				_ = _dollar___unused_10_16
-				return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+				__local_var_13_23 := __t24
+				_dollar___unused_14_26 := gopurs_runtime.Apply(__local_var_13_23, gopurs_runtime.Value{})
+				_ = _dollar___unused_14_26
+				__ffi_effect_arg_28 := message_11_20
+				__ffi_effect_arg_29 := __local_var_10_19
+				_dollar___unused_14_25 := Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_28, __ffi_effect_arg_29)
+				_ = _dollar___unused_14_25
+				__ffi_effect_arg_31 := "Done"
+				return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_31)
 			})
 		})), gopurs_runtime.Value{})
 	})

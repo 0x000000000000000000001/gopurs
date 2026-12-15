@@ -81,7 +81,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_20_24
 		_dollar___unused_21_25 := gopurs_runtime.Apply(Call_Main_check("retained label version", "-7:beta", Call_Main_consumeEntry(consume_2_1, savedLabel_18_21)), gopurs_runtime.Value{})
 		_ = _dollar___unused_21_25
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_27 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
 	})
 }
 
@@ -95,8 +96,8 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Write_Main_describeEntry(__wsb *gopurs_runtime.StringBuilder, entry_0 gopurs_runtime.Value) {
-	__wsb.WriteInt(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_describeEntry(entry_0 gopurs_runtime.Value) string {
+	return gopurs_runtime.ConcatString3(Data_Show_ShowIntImpl(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -104,9 +105,7 @@ func Write_Main_describeEntry(__wsb *gopurs_runtime.StringBuilder, entry_0 gopur
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "count")
-	}(entry_0).IntVal)
-	__wsb.WriteByte(byte(58))
-	__wsb.WriteString(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}(entry_0).IntVal), ":", func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _, _v := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -115,13 +114,6 @@ func Write_Main_describeEntry(__wsb *gopurs_runtime.StringBuilder, entry_0 gopur
 		}
 		return gopurs_runtime.RecordGet(_rec, "label")
 	}(entry_0).StrVal())
-	return
-}
-
-func Call_Main_describeEntry(entry_0 gopurs_runtime.Value) string {
-	var __wsb gopurs_runtime.StringBuilder
-	Write_Main_describeEntry(&__wsb, entry_0)
-	return __wsb.Finish()
 }
 
 func Call_Main_consumeEntry(consume_0 gopurs_runtime.Value, entry_1 gopurs_runtime.Value) string {
@@ -133,6 +125,7 @@ func Call_Main_check(label_0 string, expected_1 string, actual_2 string) gopurs_
 		__local_var_3_0 := gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqString()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showString())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Str(actual_2), gopurs_runtime.Str(expected_1)))
 		_dollar___unused_4_1 := gopurs_runtime.Apply(__local_var_3_0, gopurs_runtime.Value{})
 		_ = _dollar___unused_4_1
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString3(label_0, ": ", actual_2)), gopurs_runtime.Value{})
+		__ffi_effect_arg_3 := gopurs_runtime.ConcatString3(label_0, ": ", actual_2)
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }

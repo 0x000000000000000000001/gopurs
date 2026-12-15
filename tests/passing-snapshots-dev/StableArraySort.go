@@ -60,15 +60,15 @@ func Get_Main_main() gopurs_runtime.Value {
 			arrayIntrinsic_arg_2 := gopurs_runtime.Apply(Get_Main_sortEntries(), gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5))))
 			_ = arrayIntrinsic_arg_2
 			arrayEq_arg_3 := func() []string {
-				arr_val_arrayMap4 := arrayIntrinsic_arg_2
-				_ = arr_val_arrayMap4
-				arr_go_arrayMap4 := gopurs_runtime.ArrayValues(arr_val_arrayMap4)
-				_ = arr_go_arrayMap4
-				res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
-				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_1(v_arrayMap4)
+				arr_val_arrayMap3 := arrayIntrinsic_arg_2
+				_ = arr_val_arrayMap3
+				arr_go_arrayMap3 := gopurs_runtime.ArrayValues(arr_val_arrayMap3)
+				_ = arr_go_arrayMap3
+				res_go_arrayMap3 := make([]string, len(arr_go_arrayMap3))
+				for i_arrayMap3, v_arrayMap3 := range arr_go_arrayMap3 {
+					res_go_arrayMap3[i_arrayMap3] = arrayIntrinsic_arg_1(v_arrayMap3)
 				}
-				return res_go_arrayMap4
+				return res_go_arrayMap3
 			}()
 			_ = arrayEq_arg_3
 			arrayEq_arg_4 := []string{"first", "new", "old"}
@@ -91,9 +91,8 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t5 = "Fail: stable duplicate keys"
 		}
 	end_branch_5:
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t5))
-		_dollar___unused_1_6 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_6
+		__ffi_effect_arg_6 := __t5
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
 		var __t12 string
 		{
 			arrayIntrinsic_arg_8 := func(v_2 gopurs_runtime.Value) string {
@@ -103,15 +102,15 @@ func Get_Main_main() gopurs_runtime.Value {
 			arrayIntrinsic_arg_9 := gopurs_runtime.Array3(gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("new", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(2)), gopurs_runtime.StrWithCodeUnits("old", 3)), gopurs_runtime.RecordDict2("key", "name", gopurs_runtime.Int(int64(1)), gopurs_runtime.StrWithCodeUnits("first", 5)))
 			_ = arrayIntrinsic_arg_9
 			arrayEq_arg_10 := func() []string {
-				arr_val_arrayMap6 := arrayIntrinsic_arg_9
-				_ = arr_val_arrayMap6
-				arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
-				_ = arr_go_arrayMap6
-				res_go_arrayMap6 := make([]string, len(arr_go_arrayMap6))
-				for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
-					res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_8(v_arrayMap6)
+				arr_val_arrayMap4 := arrayIntrinsic_arg_9
+				_ = arr_val_arrayMap4
+				arr_go_arrayMap4 := gopurs_runtime.ArrayValues(arr_val_arrayMap4)
+				_ = arr_go_arrayMap4
+				res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
+				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
+					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_8(v_arrayMap4)
 				}
-				return res_go_arrayMap6
+				return res_go_arrayMap4
 			}()
 			_ = arrayEq_arg_10
 			arrayEq_arg_11 := []string{"new", "old", "first"}
@@ -134,11 +133,12 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t12 = "Fail: persistent input"
 		}
 	end_branch_12:
-		_dollar___unused_2_7 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(__t12), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_7
-		_dollar___unused_3_13 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("constant record updates", 23), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_13
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_13 := __t12
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
+		__ffi_effect_arg_15 := "constant record updates"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
+		__ffi_effect_arg_17 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_17)
 	})
 }
 

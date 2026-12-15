@@ -79,51 +79,51 @@ func Get_Main_test1() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(2.0)))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(5.0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		_dollar___unused_3_3 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(6.0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_3_3
-		_dollar___unused_4_4 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(3.0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_4_4
-		_dollar___unused_5_5 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(Get_Main_test5().FloatVal())), gopurs_runtime.Value{})
-		_ = _dollar___unused_5_5
-		_dollar___unused_6_6 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(1.0)), gopurs_runtime.Value{})
-		_ = _dollar___unused_6_6
-		var __loop_res_9 float64
+		__ffi_effect_arg_1 := Data_Show_ShowNumberImpl(2.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := Data_Show_ShowNumberImpl(5.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		__ffi_effect_arg_5 := Data_Show_ShowNumberImpl(6.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
+		__ffi_effect_arg_7 := Data_Show_ShowNumberImpl(3.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
+		__ffi_effect_arg_9 := Data_Show_ShowNumberImpl(Get_Main_test5().FloatVal())
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_9)
+		__ffi_effect_arg_11 := Data_Show_ShowNumberImpl(1.0)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_11)
+		var __loop_res_14 float64
 		{
 			var v_8_loop float64 = 100.0
 			_ = v_8_loop
-		go__go_7_7_3:
+		go__go_7_12_3:
 			for {
 				if false {
-					continue go__go_7_7_3
+					continue go__go_7_12_3
 				}
 				var v_8 float64 = v_8_loop
 				_ = v_8
-				var __t8 float64
+				var __t13 float64
 				{
 					if ((99.9) < ((v_8) * (v_8))) && (((v_8) * (v_8)) < (100.1)) {
-						__t8 = v_8
-						goto end_branch_8
+						__t13 = v_8
+						goto end_branch_13
 					}
 				}
 				{
 					v_8_loop = ((v_8) + ((100.0) / (v_8))) / (2.0)
-					continue go__go_7_7_3
+					continue go__go_7_12_3
 				}
-			end_branch_8:
-				__loop_res_9 = __t8
-				goto __loop_done_9
+			end_branch_13:
+				__loop_res_14 = __t13
+				goto __loop_done_14
 			}
 		}
-	__loop_done_9:
+	__loop_done_14:
 		;
-		_dollar___unused_8_10 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.Str(Data_Show_ShowNumberImpl(__loop_res_9)), gopurs_runtime.Value{})
-		_ = _dollar___unused_8_10
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_16 := Data_Show_ShowNumberImpl(__loop_res_14)
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
+		__ffi_effect_arg_18 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
 	})
 }
 

@@ -35,7 +35,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_10_10
 		_dollar___unused_11_11 := gopurs_runtime.Apply(Call_Main_check("/* sync.Once */ // unsafe.Pointer\x0a\"math.Abs\""), gopurs_runtime.Value{})
 		_ = _dollar___unused_11_11
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_13 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
 	})
 }
 
@@ -60,6 +61,8 @@ func Call_Main_check(expected_0 string) gopurs_runtime.Value {
 		}
 		_dollar___unused_7_6 := __t7
 		_ = _dollar___unused_7_6
-		return gopurs_runtime.Apply3(Get_Test_Assert_assertImpl(), gopurs_runtime.Str(message_5_4), gopurs_runtime.Bool(result_4_3), gopurs_runtime.Value{})
+		__ffi_effect_arg_9 := message_5_4
+		__ffi_effect_arg_10 := result_4_3
+		return Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_9, __ffi_effect_arg_10)
 	})
 }

@@ -286,7 +286,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_43_49
 		_dollar___unused_44_50 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", after_41_46, gopurs_runtime.Int(int64(2))), gopurs_runtime.Value{})
 		_ = _dollar___unused_44_50
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_52 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_52)
 	})
 }
 
@@ -360,7 +361,9 @@ suspendOverwrite:
 		}
 		{
 			v_0_loop = gopurs_runtime.IntSub(v_0, int64(1))
-			v1_1_loop = gopurs_runtime.FuncCapInt(Cap1_Main_0, v_0)
+			v1_1_loop = gopurs_runtime.Func(func(v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Int(v_0)
+			})
 			continue suspendOverwrite
 		}
 	}
@@ -550,11 +553,15 @@ scheduleEffects:
 }
 
 func Call_Main_runVary(depth_0 int64, seed_1 int64, step_2 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendVary(depth_0, step_2, gopurs_runtime.FuncCapInt(Cap1_Main_1, seed_1)), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply(Call_Main_suspendVary(depth_0, step_2, gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_runTwice(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendTwice(depth_0, gopurs_runtime.FuncCapInt(Cap1_Main_2, seed_1)), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply(Call_Main_suspendTwice(depth_0, gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main___gopurs_localrec_1(__cap_0 int64, n_3 int64) int64 {
@@ -569,13 +576,17 @@ func Call_Main___gopurs_localrec_1(__cap_0 int64, n_3 int64) int64 {
 }
 
 func Call_Main_runRecursiveBody(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(seed_1, depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_3, seed_1)), Get_Data_Unit_unit()).IntVal)
+	return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(seed_1, depth_0), gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal)
 }
 
 func Call_Main___gopurs_localrec_3(__cap_0 int64, __cap_1 int64, n_3 int64) int64 {
 	{
 		if (n_3) == (int64(0)) {
-			return gopurs_runtime.Apply(Call_Main_suspendAdds(__cap_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_4, __cap_1)), Get_Data_Unit_unit()).IntVal
+			return gopurs_runtime.Apply(Call_Main_suspendAdds(__cap_0, int64(2), gopurs_runtime.Func(func(v_4 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Int(__cap_1)
+			})), Get_Data_Unit_unit()).IntVal
 		}
 	}
 	{
@@ -594,7 +605,9 @@ func Call_Main_runOverwriteTotal(depth_0 int64, seed_1 int64) int64 {
 		}
 	}
 	{
-		return gopurs_runtime.Apply(Call_Main_suspendOverwrite(gopurs_runtime.IntSub(depth_0, int64(1)), gopurs_runtime.FuncCapInt(Cap1_Main_5, depth_0)), Get_Data_Unit_unit()).IntVal
+		return gopurs_runtime.Apply(Call_Main_suspendOverwrite(gopurs_runtime.IntSub(depth_0, int64(1)), gopurs_runtime.Func(func(v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(depth_0)
+		})), Get_Data_Unit_unit()).IntVal
 	}
 }
 
@@ -605,16 +618,22 @@ func Call_Main_runOverwrite(depth_0 int64) int64 {
 		}
 	}
 	{
-		return gopurs_runtime.Apply(Call_Main_suspendOverwrite(gopurs_runtime.IntSub(depth_0, int64(1)), gopurs_runtime.FuncCapInt(Cap1_Main_6, depth_0)), Get_Data_Unit_unit()).IntVal
+		return gopurs_runtime.Apply(Call_Main_suspendOverwrite(gopurs_runtime.IntSub(depth_0, int64(1)), gopurs_runtime.Func(func(v2_1 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(depth_0)
+		})), Get_Data_Unit_unit()).IntVal
 	}
 }
 
 func Call_Main_runOrder(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendOrder(depth_0, gopurs_runtime.FuncCapInt(Cap1_Main_7, seed_1)), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply(Call_Main_suspendOrder(depth_0, gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_runConditionalInt(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendConditionalInt(depth_0, gopurs_runtime.FuncCapInt(Cap1_Main_8, seed_1)), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply(Call_Main_suspendConditionalInt(depth_0, gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_runConditional(depth_0 int64, demand_1 bool) int64 {
@@ -624,69 +643,25 @@ func Call_Main_runConditional(depth_0 int64, demand_1 bool) int64 {
 }
 
 func Call_Main_runClash(depth_0 int64, seed_1 int64) int64 {
-	return gopurs_runtime.Apply3(Get_Main_suspendClash_prime_(), gopurs_runtime.Int(depth_0), gopurs_runtime.FuncCapInt(Cap1_Main_9, seed_1), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply3(Get_Main_suspendClash_prime_(), gopurs_runtime.Int(depth_0), gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	}), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_runAdds(depth_0 int64, seed_1 int64, step_2 int64) int64 {
-	return gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.FuncCapInt(Cap1_Main_10, seed_1)), Get_Data_Unit_unit()).IntVal
+	return gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()).IntVal
 }
 
 func Call_Main_keepSuspended(depth_0 int64, seed_1 int64) gopurs_runtime.Value {
-	return Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.FuncCapInt(Cap1_Main_11, seed_1))
+	return Call_Main_suspendAdds(depth_0, int64(2), gopurs_runtime.Func(func(v_2 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	}))
 }
 
 func Call_Main_checkAdds(depth_0 int64, seed_1 int64, step_2 int64) gopurs_runtime.Value {
-	return gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.FuncCapInt(Cap1_Main_12, seed_1)), Get_Data_Unit_unit()), gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_1, gopurs_runtime.IntMul(depth_0, step_2)))))
-}
-
-func Cap1_Main_0(v_0 int64, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(v_0)
-}
-
-func Cap1_Main_1(seed_1 int64, v_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_2(seed_1 int64, v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_3(seed_1 int64, v_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_4(__cap_1 int64, v_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(__cap_1)
-}
-
-func Cap1_Main_5(depth_0 int64, v2_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(depth_0)
-}
-
-func Cap1_Main_6(depth_0 int64, v2_1 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(depth_0)
-}
-
-func Cap1_Main_7(seed_1 int64, v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_8(seed_1 int64, v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_9(seed_1 int64, v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_10(seed_1 int64, v_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_11(seed_1 int64, v_2 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
-}
-
-func Cap1_Main_12(seed_1 int64, v_3 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(seed_1)
+	return gopurs_runtime.Apply(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(Call_Main_suspendAdds(depth_0, step_2, gopurs_runtime.Func(func(v_3 gopurs_runtime.Value) gopurs_runtime.Value {
+		return gopurs_runtime.Int(seed_1)
+	})), Get_Data_Unit_unit()), gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_1, gopurs_runtime.IntMul(depth_0, step_2)))))
 }

@@ -60,7 +60,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_12_12
 		_dollar___unused_13_13 := gopurs_runtime.Apply(Call_Effect_Console_logShow(gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt()), gopurs_runtime.Int(gopurs_runtime.RecordGet(gopurs_runtime.Apply2(Get_Main_mergeImpl(), gopurs_runtime.RecordDict2("x", "y", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(2))), gopurs_runtime.RecordDict2("y", "z", gopurs_runtime.Int(int64(1)), gopurs_runtime.Int(int64(1)))), "z").IntVal)), gopurs_runtime.Value{})
 		_ = _dollar___unused_13_13
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_15 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
 	})
 }
 

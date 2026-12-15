@@ -368,13 +368,15 @@ func Get_Main_main() gopurs_runtime.Value {
 		arr_prime__1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
 		__local_var_2_2 := Call_Data_Array_NonEmpty_fromArray(gopurs_runtime.ArrayValues(gopurs_runtime.Apply(Get_Data_Array_catMaybes(), arr_prime__1_1)))
 		_ = __local_var_2_2
-		var __t3 gopurs_runtime.Value
+		var __t7 gopurs_runtime.Value
 		if __local_var_2_2.V1 {
-			__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), __local_var_2_2.V0).StrVal())))
+			__ffi_effect_arg_4 := gopurs_runtime.ConcatString("Errors...", gopurs_runtime.Apply2(Call_Data_Array_intercalate(gopurs_runtime.CoerceToStruct[Constructor_Data_Monoid_Monoid[gopurs_runtime.Value]](Get_Data_Monoid_monoidString())), gopurs_runtime.StrWithCodeUnits("\x0a", 1), __local_var_2_2.V0).StrVal())
+			__t7 = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 		} else {
-			__t3 = gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
+			__ffi_effect_arg_6 := "Done"
+			__t7 = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
 		}
-		return gopurs_runtime.Apply(__t3, gopurs_runtime.Value{})
+		return __t7
 	})
 }
 

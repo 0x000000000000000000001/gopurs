@@ -14,7 +14,8 @@ func Get_Main_bind__863466554() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
 	})
 }
 

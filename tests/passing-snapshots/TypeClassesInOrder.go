@@ -29,29 +29,6 @@ func Get_Main_Foo_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_Foo_dollar_Dict__1164380134() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 2763139640, UnsafePtr: unsafe.Pointer(Rebox_Main_752630355_3584142444(Call_Main_Foo_dollar_Dict__1164380134(func() struct {
-			P_foo gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_foo gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "foo" {
-					clone.P_foo = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_foo = gopurs_runtime.RecordGet(orig, "foo")
-			return clone
-		}())))}
-	})
-}
-
 var cache_Main_fooString gopurs_runtime.Value
 var once_Main_fooString sync.Once
 
@@ -94,16 +71,6 @@ func Call_Main_Foo_dollar_Dict(x_0 struct {
 	P_foo gopurs_runtime.Value
 }) *Constructor_Main_Foo[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_Foo[gopurs_runtime.Value]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_foo)
-	}())
-}
-
-func Call_Main_Foo_dollar_Dict__1164380134(x_0 struct {
-	P_foo gopurs_runtime.Value
-}) *Constructor_Main_Foo[string] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Foo[string]](func() gopurs_runtime.Value {
 		orig := x_0
 		_ = orig
 		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_foo)

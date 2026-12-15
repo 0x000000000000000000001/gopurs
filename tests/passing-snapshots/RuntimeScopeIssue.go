@@ -29,29 +29,6 @@ func Get_Main_B_dollar_Dict() gopurs_runtime.Value {
 	})
 }
 
-func Get_Main_B_dollar_Dict__313467447() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 4250879068, UnsafePtr: unsafe.Pointer(Rebox_Main_2084057936_3159052616(Call_Main_B_dollar_Dict__313467447(func() struct {
-			P_b gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_b gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "b" {
-					clone.P_b = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_b = gopurs_runtime.RecordGet(orig, "b")
-			return clone
-		}())))}
-	})
-}
-
 func Get_Main_A_dollar_Dict() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Value{Type: 9, IntVal: 4219254943, UnsafePtr: unsafe.Pointer(Call_Main_A_dollar_Dict(func() struct {
@@ -72,29 +49,6 @@ func Get_Main_A_dollar_Dict() gopurs_runtime.Value {
 			clone.P_a = gopurs_runtime.RecordGet(orig, "a")
 			return clone
 		}()))}
-	})
-}
-
-func Get_Main_A_dollar_Dict__3954613399() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 4219254943, UnsafePtr: unsafe.Pointer(Rebox_Main_2868984691_3943979371(Call_Main_A_dollar_Dict__3954613399(func() struct {
-			P_a gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_a gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "a" {
-					clone.P_a = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_a = gopurs_runtime.RecordGet(orig, "a")
-			return clone
-		}())))}
 	})
 }
 
@@ -169,10 +123,10 @@ func Get_Main_main() gopurs_runtime.Value {
 			__t1 = "false"
 		}
 	end_branch_1:
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.Str(__t1))
-		_dollar___unused_1_2 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_2 := __t1
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_2)
+		__ffi_effect_arg_4 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_4)
 	})
 }
 
@@ -206,30 +160,10 @@ func Call_Main_B_dollar_Dict(x_0 struct {
 	}())
 }
 
-func Call_Main_B_dollar_Dict__313467447(x_0 struct {
-	P_b gopurs_runtime.Value
-}) *Constructor_Main_B[float64] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_B[float64]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_b)
-	}())
-}
-
 func Call_Main_A_dollar_Dict(x_0 struct {
 	P_a gopurs_runtime.Value
 }) *Constructor_Main_A[gopurs_runtime.Value] {
 	return gopurs_runtime.CoerceToStruct[Constructor_Main_A[gopurs_runtime.Value]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, orig.P_a)
-	}())
-}
-
-func Call_Main_A_dollar_Dict__3954613399(x_0 struct {
-	P_a gopurs_runtime.Value
-}) *Constructor_Main_A[float64] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_A[float64]](func() gopurs_runtime.Value {
 		orig := x_0
 		_ = orig
 		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, orig.P_a)

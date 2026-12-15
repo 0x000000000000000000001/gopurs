@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { empty as emptyMap } from "../../../output/Data.Map/index.js";
 import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
-import { empty as emptySet } from "../../../output/Data.Set/index.js";
+import { empty as emptySet, singleton as singletonSet } from "../../../output/Data.Set/index.js";
 import { Tuple } from "../../../output/Data.Tuple/index.js";
 import { optimize } from "../../../output/Gopurs.Opt.Fusion.ListFusion/index.js";
 import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
@@ -345,7 +345,7 @@ test("generalized fusion lowers Data.List range/filter/map/foldl pipelines into 
     implementations: emptyMap,
     directives: emptyMap,
     comments: [],
-    imports: emptySet,
+    imports: singletonSet("Data.List"),
     exports: emptySet,
     reExports: emptySet,
   };

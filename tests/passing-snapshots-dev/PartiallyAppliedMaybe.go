@@ -72,7 +72,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		negativePartial_9_10 := refRd_val_11
 		_dollar___unused_10_12 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Main_eqMaybe()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Main_showMaybe())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(negativePartial_9_10, gopurs_runtime.Int(int64(3))), gopurs_runtime.Value{Type: 9, IntVal: 930809136, UnsafePtr: unsafe.Pointer((&Constructor_Data_Maybe_Just[gopurs_runtime.Value]{1, gopurs_runtime.Int(int64(23))}))}), gopurs_runtime.Value{})
 		_ = _dollar___unused_10_12
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_14 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
 	})
 }
 

@@ -57,6 +57,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_20_24
 		_dollar___unused_21_25 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqBoolean()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showBoolean())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Bool((gopurs_runtime.IntZshr(neg_14_14.IntVal, negThirtyTwo_17_20.IntVal)) == (int64(-8))), gopurs_runtime.Bool(true)), gopurs_runtime.Value{})
 		_ = _dollar___unused_21_25
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_27 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
 	})
 }

@@ -76,7 +76,8 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_3_3
 		_dollar___unused_4_6 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Int(int64(len(Call_Main_flatten(gopurs_runtime.Value{Type: 9, IntVal: 4196596074, UnsafePtr: unsafe.Pointer((&Constructor_Main_Rec[gopurs_runtime.Value]{1, []*Constructor_Main_Binding[gopurs_runtime.Value]{}}))})))), gopurs_runtime.Int(int64(0))), gopurs_runtime.Value{})
 		_ = _dollar___unused_4_6
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_8 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_8)
 	})
 }
 
@@ -118,10 +119,8 @@ func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) {
-	__wsb.WriteString((v_0).V1)
-	__wsb.WriteByte(byte(58))
-	__wsb.WriteString(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) string {
+	return gopurs_runtime.ConcatString(gopurs_runtime.ConcatString4((v_0).V1, ":", func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _v, _ := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -129,9 +128,7 @@ func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_M
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "label")
-	}((v_0).V0).StrVal())
-	__wsb.WriteByte(byte(58))
-	__wsb.WriteInt(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
+	}((v_0).V0).StrVal(), ":"), Data_Show_ShowIntImpl(func(_rec gopurs_runtime.Value) gopurs_runtime.Value {
 		if (_rec.Type == gopurs_runtime.TypeRecord2 || _rec.Type == gopurs_runtime.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _, _v := gopurs_runtime.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -139,12 +136,5 @@ func Write_Main_describe(__wsb *gopurs_runtime.StringBuilder, v_0 *Constructor_M
 			}
 		}
 		return gopurs_runtime.RecordGet(_rec, "line")
-	}((v_0).V0).IntVal)
-	return
-}
-
-func Call_Main_describe(v_0 *Constructor_Main_Binding[gopurs_runtime.Value]) string {
-	var __wsb gopurs_runtime.StringBuilder
-	Write_Main_describe(&__wsb, v_0)
-	return __wsb.Finish()
+	}((v_0).V0).IntVal))
 }

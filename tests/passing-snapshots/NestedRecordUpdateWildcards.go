@@ -71,19 +71,7 @@ func Get_Main_main() gopurs_runtime.Value {
 			_ = __local_var_0_0
 			var __t1 gopurs_runtime.Value
 			{
-				if Call_Main_check__754877583(struct {
-					P_bar struct {
-						P_baz int64
-						P_qux int64
-					}
-					P_foo int64
-				}{}, struct {
-					P_bar struct {
-						P_baz int64
-						P_qux int64
-					}
-					P_foo int64
-				}{}) {
+				if Call_Main_check__754877583(GRec_Main_612891430{}, GRec_Main_612891430{}) {
 					__t1 = __local_var_0_0
 					goto end_branch_1
 				}

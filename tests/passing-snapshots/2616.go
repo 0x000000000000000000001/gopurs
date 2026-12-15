@@ -15,12 +15,6 @@ func Get_Main_F() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_F)
 }
 
-func Get_Main_F__153731162() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return BoxRec_Main_1516408859(Call_Main_F__153731162(UnboxRec_Main_1516408859(x_0_box)))
-	})
-}
-
 func Get_Main_unF() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_unF)
 }
@@ -54,10 +48,6 @@ func Get_Main_main() gopurs_runtime.Value {
 }
 
 func Call_Main_F(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return x_0
-}
-
-func Call_Main_F__153731162(x_0 GRec_Main_1516408859) GRec_Main_1516408859 {
 	return x_0
 }
 

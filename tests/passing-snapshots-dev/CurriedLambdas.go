@@ -189,35 +189,38 @@ func Get_Main_main() gopurs_runtime.Value {
 		_ = _dollar___unused_12_14
 		_dollar___unused_13_15 := gopurs_runtime.Apply(Call_Main_checkRepeat(int64(3), int64(2), int64(-4)), gopurs_runtime.Value{})
 		_ = _dollar___unused_13_15
-		_dollar___unused_14_16 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply2(Call_Main_composeRepeats(depth_4_3.IntVal, int64(2)), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_14 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(gopurs_runtime.IntAdd(value_14.IntVal, step_6_7.IntVal))
-		}), func(value_14 int64) int64 {
+		__native_fn_17 := func(value_14 int64) int64 {
 			return gopurs_runtime.IntAdd(value_14, step_6_7.IntVal)
-		}), gopurs_runtime.Int(seed_5_5.IntVal)), gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_5_5.IntVal, gopurs_runtime.IntMul(gopurs_runtime.IntAdd(depth_4_3.IntVal, int64(2)), step_6_7.IntVal)))), gopurs_runtime.Value{})
+		}
+		_dollar___unused_14_16 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply2(Call_Main_composeRepeats(depth_4_3.IntVal, int64(2)), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_14 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_17(value_14.IntVal))
+		}), __native_fn_17), gopurs_runtime.Int(seed_5_5.IntVal)), gopurs_runtime.Int(gopurs_runtime.IntAdd(seed_5_5.IntVal, gopurs_runtime.IntMul(gopurs_runtime.IntAdd(depth_4_3.IntVal, int64(2)), step_6_7.IntVal)))), gopurs_runtime.Value{})
 		_ = _dollar___unused_14_16
-		_dollar___unused_15_17 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply2(Call_Main_composeRepeats(int64(0), int64(0)), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_15 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(gopurs_runtime.IntAdd(value_15.IntVal, step_6_7.IntVal))
-		}), func(value_15 int64) int64 {
+		__native_fn_19 := func(value_15 int64) int64 {
 			return gopurs_runtime.IntAdd(value_15, step_6_7.IntVal)
-		}), gopurs_runtime.Int(seed_5_5.IntVal)), seed_5_5), gopurs_runtime.Value{})
-		_ = _dollar___unused_15_17
-		smallDepthRef_16_18 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(3)))
-		refRd_st_20 := gopurs_runtime.AsEffectRef(smallDepthRef_16_18)
-		refRd_st_20.Mu.Lock()
-		refRd_val_20 := refRd_st_20.Val
-		refRd_st_20.Mu.Unlock()
-		smallDepth_17_19 := refRd_val_20
-		_dollar___unused_18_21 := gopurs_runtime.Apply(Call_Main_checkPartialApplications(smallDepth_17_19.IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_18_21
-		_dollar___unused_19_22 := gopurs_runtime.Apply(Call_Main_checkEffectOrder(smallDepth_17_19.IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_19_22
-		_dollar___unused_20_23 := gopurs_runtime.Apply(Call_Main_checkArities(smallDepth_17_19.IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_20_23
-		_dollar___unused_21_24 := gopurs_runtime.Apply(Call_Main_checkBoundaries(smallDepth_17_19.IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_21_24
-		_dollar___unused_22_25 := gopurs_runtime.Apply(Call_Main_checkEffectBoundary(smallDepth_17_19.IntVal), gopurs_runtime.Value{})
-		_ = _dollar___unused_22_25
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		}
+		_dollar___unused_15_18 := gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply2(Call_Main_composeRepeats(int64(0), int64(0)), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(value_15 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_19(value_15.IntVal))
+		}), __native_fn_19), gopurs_runtime.Int(seed_5_5.IntVal)), seed_5_5), gopurs_runtime.Value{})
+		_ = _dollar___unused_15_18
+		smallDepthRef_16_20 := gopurs_runtime.NewEffectRef(gopurs_runtime.Int(int64(3)))
+		refRd_st_22 := gopurs_runtime.AsEffectRef(smallDepthRef_16_20)
+		refRd_st_22.Mu.Lock()
+		refRd_val_22 := refRd_st_22.Val
+		refRd_st_22.Mu.Unlock()
+		smallDepth_17_21 := refRd_val_22
+		_dollar___unused_18_23 := gopurs_runtime.Apply(Call_Main_checkPartialApplications(smallDepth_17_21.IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_18_23
+		_dollar___unused_19_24 := gopurs_runtime.Apply(Call_Main_checkEffectOrder(smallDepth_17_21.IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_19_24
+		_dollar___unused_20_25 := gopurs_runtime.Apply(Call_Main_checkArities(smallDepth_17_21.IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_20_25
+		_dollar___unused_21_26 := gopurs_runtime.Apply(Call_Main_checkBoundaries(smallDepth_17_21.IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_21_26
+		_dollar___unused_22_27 := gopurs_runtime.Apply(Call_Main_checkEffectBoundary(smallDepth_17_21.IntVal), gopurs_runtime.Value{})
+		_ = _dollar___unused_22_27
+		__ffi_effect_arg_29 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_29)
 	})
 }
 
@@ -271,17 +274,17 @@ func Call_Main_makeUncurriedBoundary(count_0 int64) gopurs_runtime.Value {
 			return func() gopurs_runtime.Value {
 				__fn := previous_1_0
 				__delta := int64(1)
-				__seed := gopurs_runtime.Int(int64(((int32(a_2.IntVal)) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				__seed := gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2.IntVal, func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(10), b_3.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				}(int64(10), b_3.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(100), c_4.IntVal)))))
+				}(int64(100), c_4.IntVal)))
 				if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
 					if (__fn.IntVal) == (int64(0)) {
 						return __seed
@@ -318,17 +321,17 @@ func Call_Main_makeThree(count_0 int64) gopurs_runtime.Value {
 		return func() gopurs_runtime.Value {
 			__fn := previous_1_0
 			__delta := int64(1)
-			__seed := gopurs_runtime.Int(int64(((int32(a_2.IntVal)) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+			__seed := gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2.IntVal, func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
 				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(10), b_3.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+			}(int64(10), b_3.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 				if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
 				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(100), c_4.IntVal)))))
+			}(int64(100), c_4.IntVal)))
 			if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
 				if (__fn.IntVal) == (int64(0)) {
 					return __seed
@@ -347,32 +350,32 @@ func Call_Main_makeSix(count_0 int64) gopurs_runtime.Value {
 			return func() gopurs_runtime.Value {
 				__fn := previous_1_0
 				__delta := int64(1)
-				__seed := gopurs_runtime.Int(int64((((((int32(a_2.IntVal)) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				__seed := gopurs_runtime.Int(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(a_2.IntVal, func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (49)))) <= ((uint64(2)) << (49)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(10), b_3.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				}(int64(10), b_3.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (46)))) <= ((uint64(2)) << (46)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(100), c_4.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				}(int64(100), c_4.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (43)))) <= ((uint64(2)) << (43)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(1000), d_5.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				}(int64(1000), d_5.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (39)))) <= ((uint64(2)) << (39)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(10000), e_6.IntVal)))) + (int32(func(guardedLeft int64, guardedRight int64) int64 {
+				}(int64(10000), e_6.IntVal)), func(guardedLeft int64, guardedRight int64) int64 {
 					if (uint64((guardedRight) + ((int64(1)) << (36)))) <= ((uint64(2)) << (36)) {
 						return int64(int32((guardedLeft) * (guardedRight)))
 					}
 					return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-				}(int64(100000), f_7.IntVal)))))
+				}(int64(100000), f_7.IntVal)))
 				if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
 					if (__fn.IntVal) == (int64(0)) {
 						return __seed
@@ -410,11 +413,12 @@ func Call_Main___gopurs_localrec_1(__cap_0 gopurs_runtime.Value, __cap_1 gopurs_
 func Call_Main_makeRecursiveBoundary(count_0 int64) gopurs_runtime.Value {
 	previous_1_0 := Call_Main_repeatApply(count_0)
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Int(gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(a_2, previous_1_0, b_4.IntVal), Call_Main___gopurs_localrec_1(a_2, previous_1_0, gopurs_runtime.IntAdd(b_4.IntVal, int64(1)))))
-		}), func(b_4 int64) int64 {
+		__native_fn_3 := func(b_4 int64) int64 {
 			return gopurs_runtime.IntAdd(Call_Main___gopurs_localrec_1(a_2, previous_1_0, b_4), Call_Main___gopurs_localrec_1(a_2, previous_1_0, gopurs_runtime.IntAdd(b_4, int64(1))))
-		})
+		}
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_3(b_4.IntVal))
+		}), __native_fn_3)
 	})
 }
 
@@ -422,9 +426,12 @@ func Call_Main_makeLetBoundary(count_0 int64) gopurs_runtime.Value {
 	previous_1_0 := Call_Main_repeatApply(count_0)
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		cached_3_1 := gopurs_runtime.Apply2(previous_1_0, Get_Main_squarePlusOne(), gopurs_runtime.Int(a_2.IntVal)).IntVal
-		return gopurs_runtime.WithFunctionData(gopurs_runtime.FuncCapInt(Cap1_Main_0, cached_3_1), func(b_4 int64) int64 {
-			return int64(((int32(cached_3_1)) + (int32(cached_3_1))) + (int32(b_4)))
-		})
+		__native_fn_2 := func(b_4 int64) int64 {
+			return gopurs_runtime.IntAdd(gopurs_runtime.IntAdd(cached_3_1, cached_3_1), b_4)
+		}
+		return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_4 gopurs_runtime.Value) gopurs_runtime.Value {
+			return gopurs_runtime.Int(__native_fn_2(b_4.IntVal))
+		}), __native_fn_2)
 	})
 }
 
@@ -483,20 +490,7 @@ func Call_Main_makeBranchBoundary(count_0 int64) gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(a_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		{
 			if (a_2.IntVal) < (int64(0)) {
-				return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-					return func() gopurs_runtime.Value {
-						__fn := previous_1_0
-						__delta := int64(1)
-						__seed := gopurs_runtime.Int(gopurs_runtime.IntSub(a_2.IntVal, b_3.IntVal))
-						if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
-							if (__fn.IntVal) == (int64(0)) {
-								return __seed
-							}
-							return gopurs_runtime.Int(int64(int32((uint32(__seed.IntVal)) + ((uint32(__fn.IntVal)) * (uint32(__delta))))))
-						}
-						return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
-					}()
-				}), func(b_3 int64) int64 {
+				__native_fn_1 := func(b_3 int64) int64 {
 					return func() gopurs_runtime.Value {
 						__fn := previous_1_0
 						__delta := int64(1)
@@ -509,29 +503,14 @@ func Call_Main_makeBranchBoundary(count_0 int64) gopurs_runtime.Value {
 						}
 						return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
 					}().IntVal
-				})
+				}
+				return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Int(__native_fn_1(b_3.IntVal))
+				}), __native_fn_1)
 			}
 		}
 		{
-			return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
-				return func() gopurs_runtime.Value {
-					__fn := previous_1_0
-					__delta := int64(1)
-					__seed := gopurs_runtime.Int(gopurs_runtime.IntAdd(a_2.IntVal, func(guardedLeft int64, guardedRight int64) int64 {
-						if (uint64((guardedRight) + ((int64(1)) << (52)))) <= ((uint64(2)) << (52)) {
-							return int64(int32((guardedLeft) * (guardedRight)))
-						}
-						return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-					}(int64(2), b_3.IntVal)))
-					if (__fn.Type) == (gopurs_runtime.TypeCountedIntIter) {
-						if (__fn.IntVal) == (int64(0)) {
-							return __seed
-						}
-						return gopurs_runtime.Int(int64(int32((uint32(__seed.IntVal)) + ((uint32(__fn.IntVal)) * (uint32(__delta))))))
-					}
-					return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
-				}()
-			}), func(b_3 int64) int64 {
+			__native_fn_2 := func(b_3 int64) int64 {
 				return func() gopurs_runtime.Value {
 					__fn := previous_1_0
 					__delta := int64(1)
@@ -549,7 +528,10 @@ func Call_Main_makeBranchBoundary(count_0 int64) gopurs_runtime.Value {
 					}
 					return gopurs_runtime.Apply2(__fn, gopurs_runtime.IntAddFunc(__delta), __seed)
 				}().IntVal
-			})
+			}
+			return gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(b_3 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Int(__native_fn_2(b_3.IntVal))
+			}), __native_fn_2)
 		}
 	})
 }
@@ -913,8 +895,4 @@ func Call_Main_checkArities(count_0 int64) gopurs_runtime.Value {
 		_ = _dollar___unused_18_21
 		return gopurs_runtime.Apply2(Call_Test_Assert_assertEqual(gopurs_runtime.CoerceToStruct[Constructor_Data_Eq_Eq[gopurs_runtime.Value]](Get_Data_Eq_eqInt()), gopurs_runtime.CoerceToStruct[Constructor_Data_Show_Show[gopurs_runtime.Value]](Get_Data_Show_showInt())), gopurs_runtime.RecordDict2("actual", "expected", gopurs_runtime.Apply(five_17_19, gopurs_runtime.Int(int64(9))), gopurs_runtime.Int(gopurs_runtime.IntAdd(count_0, int64(954321)))), gopurs_runtime.Value{})
 	})
-}
-
-func Cap1_Main_0(cached_3_1 int64, b_4 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Int(int64(((int32(cached_3_1)) + (int32(cached_3_1))) + (int32(b_4.IntVal))))
 }

@@ -105,7 +105,8 @@ func Get_Main_main() r.Value {
 		_ = _dollar___unused_20_24
 		_dollar___unused_21_25 := r.Apply(Call_Main_check("retained label version", "-7:beta", g286d37.Call_Main_consumeEntry(consume_2_1, savedLabel_18_21)), r.Value{})
 		_ = _dollar___unused_21_25
-		return r.Apply2(g211179.Get_Effect_Console_log(), r.StrWithCodeUnits("Done", 4), r.Value{})
+		__ffi_effect_arg_27 := "Done"
+		return g211179.Effect_Console_Log_runEffectWorker(__ffi_effect_arg_27)
 	})
 }
 
@@ -114,7 +115,8 @@ func Call_Main_check(label_0 string, expected_1 string, actual_2 string) r.Value
 		__local_var_3_0 := r.Apply(gf72fed.Call_Test_Assert_assertEqual(r.CoerceToStruct[gf7c1c4.Constructor_Data_Eq_Eq[r.Value]](gf7c1c4.Get_Data_Eq_eqString()), r.CoerceToStruct[g7949ad.Constructor_Data_Show_Show[r.Value]](g7949ad.Get_Data_Show_showString())), r.RecordDict2("actual", "expected", r.Str(actual_2), r.Str(expected_1)))
 		_dollar___unused_4_1 := r.Apply(__local_var_3_0, r.Value{})
 		_ = _dollar___unused_4_1
-		return r.Apply2(g211179.Get_Effect_Console_log(), r.Str(r.ConcatString3(label_0, ": ", actual_2)), r.Value{})
+		__ffi_effect_arg_3 := r.ConcatString3(label_0, ": ", actual_2)
+		return g211179.Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
 	})
 }
 
@@ -136,6 +138,7 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
+	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 )
 
 // gopurs-source-v1: 4d61696e2e676f
@@ -156,8 +159,8 @@ func Get___gopurs_record_keys_Main_0() *r.RecordKeys2 {
 	return cache___gopurs_record_keys_Main_0
 }
 
-func Write_Main_describeEntry(__wsb *r.StringBuilder, entry_0 r.Value) {
-	__wsb.WriteInt(func(_rec r.Value) r.Value {
+func Call_Main_describeEntry(entry_0 r.Value) string {
+	return r.ConcatString3(g7949ad.Data_Show_ShowIntImpl(func(_rec r.Value) r.Value {
 		if (_rec.Type == r.TypeRecord2 || _rec.Type == r.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _v, _ := r.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -165,9 +168,7 @@ func Write_Main_describeEntry(__wsb *r.StringBuilder, entry_0 r.Value) {
 			}
 		}
 		return r.RecordGet(_rec, "count")
-	}(entry_0).IntVal)
-	__wsb.WriteByte(byte(58))
-	__wsb.WriteString(func(_rec r.Value) r.Value {
+	}(entry_0).IntVal), ":", func(_rec r.Value) r.Value {
 		if (_rec.Type == r.TypeRecord2 || _rec.Type == r.TypeRecord2Int32) && _rec.UnsafePtr != nil {
 			_k, _, _v := r.RecordFields2(_rec)
 			if (_k) == (Get___gopurs_record_keys_Main_0()) {
@@ -176,13 +177,6 @@ func Write_Main_describeEntry(__wsb *r.StringBuilder, entry_0 r.Value) {
 		}
 		return r.RecordGet(_rec, "label")
 	}(entry_0).StrVal())
-	return
-}
-
-func Call_Main_describeEntry(entry_0 r.Value) string {
-	var __wsb r.StringBuilder
-	Write_Main_describeEntry(&__wsb, entry_0)
-	return __wsb.Finish()
 }
 
 func Call_Main_consumeEntry(consume_0 r.Value, entry_1 r.Value) string {
@@ -193,4 +187,8 @@ func Call_Main_consumeEntry(consume_0 r.Value, entry_1 r.Value) string {
 
 // gopurs-package-file: purescript/p_2ebadc6dc670c07f42d43139e179a5fd/zz_gopurs_order.go
 package p_2ebadc6dc670c07f42d43139e179a5fd
+
+import (
+	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
+)
 

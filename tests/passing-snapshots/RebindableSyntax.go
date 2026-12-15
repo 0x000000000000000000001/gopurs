@@ -10,12 +10,6 @@ func Get_Main_Const() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_Const)
 }
 
-func Get_Main_Const__3270746063() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return Call_Main_Const__3270746063(x_0_box.StrVal())
-	})
-}
-
 func Get_Main_runConst() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_runConst)
 }
@@ -53,9 +47,7 @@ var once_Main_applyConst1 sync.Once
 
 func Get_Main_applyConst1() gopurs_runtime.Value {
 	once_Main_applyConst1.Do(func() {
-		cache_Main_applyConst1 = gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return Get_Main_functorConst()
-		}), func(_dollar___unused_0 struct{}) gopurs_runtime.Value {
+		cache_Main_applyConst1 = gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return Get_Main_functorConst()
 		}), gopurs_runtime.Func2(func(v_0 gopurs_runtime.Value, v1_1 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Str(gopurs_runtime.ConcatString(v_0.StrVal(), v1_1.StrVal()))
@@ -76,21 +68,17 @@ func Get_Main_example2() gopurs_runtime.Value {
 
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Do notation for Semigroup", 25))
-		_dollar___unused_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-		_ = _dollar___unused_1_1
-		_dollar___unused_2_2 := gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.NormalizeStringValue(Get_Main_example2()), gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
-		return gopurs_runtime.Apply2(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4), gopurs_runtime.Value{})
+		__ffi_effect_arg_1 := "Do notation for Semigroup"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+		__ffi_effect_arg_3 := Get_Main_example2().StrVal()
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+		__ffi_effect_arg_5 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_5)
 	})
 }
 
 func Call_Main_Const(x_0 gopurs_runtime.Value) gopurs_runtime.Value {
 	return x_0
-}
-
-func Call_Main_Const__3270746063(x_0 string) gopurs_runtime.Value {
-	return gopurs_runtime.Str(x_0)
 }
 
 func Call_Main_runConst(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -108,9 +96,7 @@ func Call_Main_applySecond(dictApply_0 *Constructor_Control_Apply_Apply[gopurs_r
 }
 
 func Call_Main_applyConst(dictSemigroup_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
-		return Get_Main_functorConst()
-	}), func(_dollar___unused_1 struct{}) gopurs_runtime.Value {
+	return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer((&Constructor_Control_Apply_Apply[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_1 gopurs_runtime.Value) gopurs_runtime.Value {
 		return Get_Main_functorConst()
 	}), gopurs_runtime.Func2(func(v_1 gopurs_runtime.Value, v1_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Apply2(gopurs_runtime.RecordGet(dictSemigroup_0, "append"), v_1, v1_2)

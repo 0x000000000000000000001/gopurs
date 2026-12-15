@@ -6,6 +6,37 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0]
+
+Minor release on top of `1.5.0` delivering major end-to-end compile-time improvements in both Release and `--dev` profiles without sacrificing runtime or allocation performance, strict JS/native/parallel PBO cache parity, and updated `purescript-backend-optimizer` and `mu` pins. On the 2,711-module `b8x` compilation benchmark (`Test.Main`, 3-round median), Release total time drops from `28.17 s` (`0.58x JS`) to **`22.29 s` (`0.46x JS`, `-20.9%`)** with backend compilation cut `-42.2%` (`13.77 s` -> `7.96 s`), `--dev` improves to **`9.31 s` (`0.19x JS`)**, self-hosted 597-module backend compilation drops from `57.8 s` to **`32.6 s`**, and `altbak.pub` `AppWip` (143 benchmarks) keeps zero regressions (`44/148` zero-allocation cases, `21.33 MB/op` total heap allocations, Release cold `3.35 s`, `--dev` cold `1.63 s`).
+
+### Compilation Performance & Codegen
+
+- **Eliminate `O(2^D)` `WithFunctionData` codegen blowup (`Gopurs.Ast.GoFunctions`, `Gopurs.Codegen.FunctionExprs`, `Gopurs.Codegen.EffectExprs`, `Gopurs.Ast.Printer`):**
+  - Exclude empty `{}` records from native-record dual emission and share a single `__native_fn_*` / `__native_act_*` implementation across boxed and native entries for non-leaf closures and actions, reducing emitted Go on `b8x` from `20.76 MiB` to `15.45 MiB`.
+- **Single-pass Go-AST feature gating and `--dev` fast-path (`Gopurs.Codegen.DeclFeatures`, `Gopurs.Codegen.CodeGen`, `Gopurs.Cache.Modules.Emission`):**
+  - Compute a single conservative bitmask over module Go declarations so inapplicable Go-AST passes skip in `O(1)`.
+  - Thread `devMode` through `PreparedModule` to skip Release-only Go-AST optimization passes, `RecordConsumer`, `ClosedIndexedFolds`, `CodePointFold`, `RecordReadGroups`, and `Int32Loops.collapseDecls` in `--dev` (`-28%` cumulative `--dev` codegen time, Release output bit-for-bit unchanged).
+- **General monomorphization barriers (`Gopurs.Codegen.Monomorphization`):**
+  - Exclude parameterized typeclass dictionary factories (`collectDictFactories`) and `Data.Generic.Rep.Generic`-constrained helpers (`collectGenericConstrained`) from upstream cross-module cloning while preserving full higher-order specialization for profunctor optics, MTL, and streams.
+- **Compiler pipeline, cache, and Go tooling speedups:**
+  - Optimize `tools/c1c`, `tools/build-cache`, and `tools/ffi-gen` (and rebuild `tools/ffi_gen.wasm` with Go 1.27.5), plus `Gopurs.Cache.{TypeMemo,Wire}`, `Gopurs.Metadata.{SharedContainerUsage,SharedRecordLayout}`, and `Gopurs.Codegen.Emission`.
+  - Support native non-scalar accumulators in `ListOps.Foldl` and `FoldableOps.FoldM`, tighten `STArrayLoops.SliceParams` ping-pong swap soundness, propagate `MMLet` in `ArrayOps.firstJustType`, and preserve strict GHC `purs` guard syntax in `DirectEffects` and `CallExprs`.
+
+### Frontend (`mu`) & Optimizer (`purescript-backend-optimizer`) Pins
+
+- **PBO (`aee8b148deaa926895aa241a9960d3a7f60b8d04`):**
+  - Fix parallel vs sequential `reads.directives` observation parity in `Semantics.addStop`, `Observation.directive`, and `Builder.combinedDirectiveLookup` (verified bit-for-bit across `js`, `native-sequential`, and `native-parallel`).
+  - Add monotonic `Analysis.capture`, directed inline-weight budgeting in `Semantics`, `isCheapPartialApp`, `coreForeignArity`, `isPureConstructorOrNewtype`, `TypeSubstitution` / `typeSubst` scoping fixes, and absolute `ffiDir` resolution in `FfiSupport.go`.
+- **Frontend (`mu` `59d4d522a363f07b1869dabd1fdd9c0f4c054479`):**
+  - Subtract right-hand `Prim.Row.Union` fields from the right in `Mu.Type.Entailment` to preserve duplicate-label ordering.
+- Pinned TAST compiler revision: `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`.
+
+### Qualification & Documentation
+
+- Refreshed `README.md` charts (`docs/assets/bench-*.svg`, 151 runtime benchmarks and updated `b8x` compilation figures) and `docs/internals/module-map.md` (`289` modules).
+- Verified locally on `darwin-arm64` (Go 1.27.5): 2-stage self-hosted fixed-point bootstrap (`0 bytes diff`), `runtime` (38/38 incl. `simd-kernels`), `codegen`, `opt`, `cache`, `ffi`, `harness`, and `cli` test suites, `test:package`, `test:ffi:package`, all 412 Release + 412 `--dev` passing fixtures and 9 Release + 9 `--dev` package fixtures, `go test -race ./...` across `tools/{ffi-gen,build-cache,c1c}`, `check:docs`, `gen-readme-charts.mjs --check`, `format:check`, and `altbak.pub` `ci_guard.py` (`143/143` oracles PASS in Release and `--dev`).
+
 ## [1.5.0]
 
 Minor release on top of `1.4.0` adding general-purpose Church-encoded sum unboxing, `let rec` product unboxing, linear loop record-field promotion, autonomous `mu` / PBO / FFI compatibility fixes across all 54 `gopurs-*` libraries, and updated library pins covering the full 54-repository CI and Go FFI overhaul.
