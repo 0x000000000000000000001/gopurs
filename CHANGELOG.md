@@ -27,10 +27,10 @@ Minor release on top of `1.5.0` delivering major end-to-end compile-time improve
 
 ### Frontend (`mu`) & Optimizer (`purescript-backend-optimizer`) Pins
 
-- **PBO (`8b657f4fbc7a11a5ea4cc62f746ed83b1cc56a8c`):**
+- **PBO (`15eee6b5932724737a50764109f8db8162c08ef8`):**
   - Fix parallel vs sequential `reads.directives` observation parity in `Semantics.addStop`, `Observation.directive`, and `Builder.combinedDirectiveLookup` (verified bit-for-bit across `js`, `native-sequential`, and `native-parallel`).
   - Add monotonic `Analysis.capture`, directed inline-weight budgeting in `Semantics`, `isCheapPartialApp`, `coreForeignArity`, `isPureConstructorOrNewtype`, `TypeSubstitution` / `typeSubst` scoping fixes, and absolute `ffiDir` resolution in `FfiSupport.go`.
-  - Remove unsound `SemLet` floating across `SemRef` first arguments in `Semantics.evalApp` (preserving `ST.run` region containment and local producer scoping) and align multi-app spine inlining with `shouldInlineExternApp` for small local-`LetRec` helpers.
+  - Remove unsound `SemLet` floating across `SemRef` first arguments in `Semantics.evalApp` (preserving `ST.run` region containment and local producer scoping), align multi-app spine inlining with `shouldInlineExternApp` for small local-`LetRec` helpers, and prevent `shouldInlineLet` from duplicating multi-use non-call effect abstractions (`UncurriedEffectAbs` and `EffectDefer`, preserving callback reference identity across `EventEmitter.on`/`off`).
 - **Frontend (`mu` `59d4d522a363f07b1869dabd1fdd9c0f4c054479`):**
   - Subtract right-hand `Prim.Row.Union` fields from the right in `Mu.Type.Entailment` to preserve duplicate-label ordering.
 - Pinned TAST compiler revision: `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`.

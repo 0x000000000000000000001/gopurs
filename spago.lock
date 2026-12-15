@@ -760,7 +760,7 @@
     "extra_packages": {
       "backend-optimizer": {
         "git": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-        "ref": "8b657f4fbc7a11a5ea4cc62f746ed83b1cc56a8c"
+        "ref": "15eee6b5932724737a50764109f8db8162c08ef8"
       },
       "mu": {
         "git": "https://github.com/0x000000000000000000001/mu.git",
@@ -923,7 +923,7 @@
     "backend-optimizer": {
       "type": "git",
       "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-      "rev": "8b657f4fbc7a11a5ea4cc62f746ed83b1cc56a8c",
+      "rev": "15eee6b5932724737a50764109f8db8162c08ef8",
       "dependencies": [
         "argonaut",
         "arrays",
