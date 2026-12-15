@@ -6,29 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_Sequence_dollar_Dict() gopurs_runtime.Value {
-	return gopurs_runtime.Func(func(x_0_box gopurs_runtime.Value) gopurs_runtime.Value {
-		return gopurs_runtime.Value{Type: 9, IntVal: 3858394017, UnsafePtr: unsafe.Pointer(Call_Main_Sequence_dollar_Dict(func() struct {
-			P_sequence gopurs_runtime.Value
-		} {
-			orig := x_0_box
-			_ = orig
-			clone := struct {
-				P_sequence gopurs_runtime.Value
-			}{}
-			if orig.Type == gopurs_runtime.TypeRecord1 && orig.UnsafePtr != nil {
-				recordProjection_data := (*gopurs_runtime.RecordData1)(orig.UnsafePtr)
-				if recordProjection_data.RecordKeys1 != nil && recordProjection_data.RecordKeys1.K0 == "sequence" {
-					clone.P_sequence = recordProjection_data.V0
-					return clone
-				}
-			}
-			clone.P_sequence = gopurs_runtime.RecordGet(orig, "sequence")
-			return clone
-		}()))}
-	})
-}
-
 //go:noinline
 func Get_Main_Cons() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -138,16 +115,6 @@ func init() {
 	gopurs_runtime.RegisterValueDict(3858394017, "Constructor_Main_Sequence", "sequence")
 }
 
-func Call_Main_Sequence_dollar_Dict(x_0 struct {
-	P_sequence gopurs_runtime.Value
-}) *Constructor_Main_Sequence[gopurs_runtime.Value] {
-	return gopurs_runtime.CoerceToStruct[Constructor_Main_Sequence[gopurs_runtime.Value]](func() gopurs_runtime.Value {
-		orig := x_0
-		_ = orig
-		return gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_0, orig.P_sequence)
-	}())
-}
-
 func Call_Main_sequence(dict_0 *Constructor_Main_Sequence[gopurs_runtime.Value]) gopurs_runtime.Value {
 	return dict_0.V0
 }
@@ -165,5 +132,3 @@ func Rebox_Main_916613845_2264881643(in *Constructor_Main_Sequence[gopurs_runtim
 	}
 	return (*Constructor_Main_Sequence[*Constructor_Main_Cons[gopurs_runtime.Value]])(unsafe.Pointer(in))
 }
-
-var GopursRecordKeys_4d61696e_0 = gopurs_runtime.InternRecordKeys1("sequence")

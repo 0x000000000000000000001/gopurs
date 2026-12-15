@@ -1151,7 +1151,7 @@ func Call_Main_snapshotRead(initial_0 int64) gopurs_runtime.Value {
 	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
 	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
 	value_3_2 := gopurs_runtime.ReadSTRef(cell_2_1)
-	_dollar___unused_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1))))
+	_dollar___unused_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
 	_ = _dollar___unused_4_3
 	return gopurs_runtime.Func(func(offset_5 gopurs_runtime.Value) gopurs_runtime.Value {
 		return gopurs_runtime.Int(gopurs_runtime.IntAdd(value_3_2.IntVal, offset_5.IntVal))
@@ -1177,8 +1177,8 @@ func Call_Main_operationResults(initial_0 int64) []int64 {
 	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
 	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
 	values_3_2 := gopurs_runtime.STArrayNew()
-	assigned_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1))))
-	count_5_4 := gopurs_runtime.STArrayPush(values_3_2, assigned_4_3)
+	assigned_4_3 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
+	count_5_4 := gopurs_runtime.STArrayPushInt(values_3_2, assigned_4_3)
 	current_6_5 := gopurs_runtime.ReadSTRef(cell_2_1)
 	_dollar___unused_7_6 := gopurs_runtime.STArrayPushInt(values_3_2, gopurs_runtime.IntAdd(current_6_5.IntVal, count_5_4))
 	_ = _dollar___unused_7_6
@@ -1433,7 +1433,7 @@ func Call_Main_collect__1788204577(step_0 gopurs_runtime.Value, start_1 int64) G
 func Call_Main_aliasRead(initial_0 int64) int64 {
 	__local_var_1_0 := gopurs_runtime.Apply(Get_Control_Monad_ST_Internal_newImpl(), gopurs_runtime.Int(initial_0))
 	cell_2_1 := gopurs_runtime.Apply(__local_var_1_0, gopurs_runtime.Value{})
-	_dollar___unused_3_2 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1))))
+	_dollar___unused_3_2 := gopurs_runtime.WriteSTRef(cell_2_1, gopurs_runtime.Int(gopurs_runtime.IntAdd(initial_0, int64(1)))).IntVal
 	_ = _dollar___unused_3_2
 	return gopurs_runtime.ReadSTRef(cell_2_1).IntVal
 }

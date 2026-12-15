@@ -1199,19 +1199,15 @@ func Call_Main___gopurs_cold_branch_1(cold_arg_0 *Constructor_Data_Eq_Eq[[]int64
 }
 
 func Call_Main_track(calls_0 gopurs_runtime.Value, value_1 int64) int64 {
-	refMod_ref_1 := calls_0
-	__local_var_2_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		refMod_ref_1 := calls_0
 		refMod_st_1 := gopurs_runtime.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
 		refMod_st_1.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_1, gopurs_runtime.IntArray([]int64{value_1}))
 		refMod_val_1 := gopurs_runtime.Value{}
+		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
-		return refMod_val_1
-	}
-	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_3_2 := __local_var_2_0(gopurs_runtime.Value{})
-		_ = _dollar___unused_3_2
 		return gopurs_runtime.Int(value_1)
 	})).IntVal
 }
@@ -1314,19 +1310,15 @@ func Call_Main_run(calls_0 gopurs_runtime.Value, values_1 []int64) struct {
 }
 
 func Call_Main_produced(calls_0 gopurs_runtime.Value) gopurs_runtime.Value {
-	refMod_ref_1 := calls_0
-	__local_var_1_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		refMod_ref_1 := calls_0
 		refMod_st_1 := gopurs_runtime.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
 		refMod_st_1.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_1, gopurs_runtime.IntArray([]int64{int64(200)}))
 		refMod_val_1 := gopurs_runtime.Value{}
+		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
-		return refMod_val_1
-	}
-	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_2_2 := __local_var_1_0(gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
 		return gopurs_runtime.Func(func(value_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 2465973597, UnsafePtr: unsafe.Pointer((&Constructor_Data_Either_Right[gopurs_runtime.Value, gopurs_runtime.Value]{V0: gopurs_runtime.RecordShape1(GopursRecordKeys_4d61696e_1, gopurs_runtime.Int(Call_Main_track(calls_0, value_3.IntVal)))}))}
 		})
@@ -1334,19 +1326,15 @@ func Call_Main_produced(calls_0 gopurs_runtime.Value) gopurs_runtime.Value {
 }
 
 func Call_Main_input(calls_0 gopurs_runtime.Value) []int64 {
-	refMod_ref_1 := calls_0
-	__local_var_1_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.UnboxIntArray(gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		refMod_ref_1 := calls_0
 		refMod_st_1 := gopurs_runtime.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
 		refMod_st_1.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_1, gopurs_runtime.IntArray([]int64{int64(300)}))
 		refMod_val_1 := gopurs_runtime.Value{}
+		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
-		return refMod_val_1
-	}
-	return gopurs_runtime.UnboxIntArray(gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_2_2 := __local_var_1_0(gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
 		return gopurs_runtime.IntArray([]int64{int64(4), int64(5)})
 	})))
 }

@@ -81,8 +81,8 @@ func Get_Main_bindMTrace() gopurs_runtime.Value {
 		cache_Main_bindMTrace = gopurs_runtime.Value{Type: 9, IntVal: 4032919565, UnsafePtr: unsafe.Pointer((&Constructor_Control_Bind_Bind[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Main_applyMTrace()))}
 		}), gopurs_runtime.Func2(func(m_0 gopurs_runtime.Value, f_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			__local_var_2_0 := m_0
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				__local_var_2_0 := m_0
 				x_3_1 := gopurs_runtime.Apply(__local_var_2_0, gopurs_runtime.Value{})
 				return gopurs_runtime.Apply2(f_1, x_3_1, gopurs_runtime.Value{})
 			})

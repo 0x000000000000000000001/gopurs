@@ -482,6 +482,63 @@ test("ClosureCoalesce lifts 1- and 2-int64 immutable closures, coalesces nested 
   );
   assert.doesNotMatch(mutOut, /FuncCapInt/, "mutated int64 capture must fail closed");
   assert.doesNotMatch(negMiscOut, /FuncCapInt/, "3-int64, string, and raw-expr captures must fail closed");
+
+  // 6. Non-escaping Apply-only local closure MUST stay unlifted so native_local_functions unboxes it,
+  //    while an escaping inner closure inside it STILL lifts to FuncCapInt2.
+  const applyOnlyFn = new Go.GoFunctionDecl({
+    name: generated("M")("Call_M_applyOnly"),
+    params: [new Tuple("a", Go.TypeInt64.value), new Tuple("b", Go.TypeInt64.value)],
+    result: Go.TypeValue.value,
+    body: new Go.GoBlock([
+      new Go.GoAssign(
+        "localThunk",
+        new Go.GoCall(rt("Func"), [
+          new Go.GoFuncBlock(
+            [new Tuple("_", Go.TypeValue.value)],
+            [
+              new Go.GoReturn(
+                new Go.GoCall(rt("Func"), [
+                  new Go.GoFuncBlock(
+                    [new Tuple("z", Go.TypeValue.value)],
+                    [
+                      new Go.GoReturn(
+                        new Go.GoCall(rt("Int"), [
+                          new Go.GoBinOp(
+                            "+",
+                            new Go.GoVar("a"),
+                            new Go.GoBinOp("+", new Go.GoVar("b"), new Go.GoStructAccess(new Go.GoVar("z"), "IntVal")),
+                          ),
+                        ]),
+                      ),
+                    ],
+                    Go.TypeValue.value,
+                  ),
+                ]),
+              ),
+            ],
+            Go.TypeValue.value,
+          ),
+        ]),
+      ),
+      new Go.GoAssign(
+        "res",
+        new Go.GoCall(rt("Apply"), [new Go.GoVar("localThunk"), Go.rawGo("gopurs_runtime.Value{}")]),
+      ),
+      new Go.GoReturn(new Go.GoVar("res")),
+    ]),
+  });
+  const applyOnlyOut = printAll(ClosureCoalesce.optimizeDecls("M")([applyOnlyFn]));
+  const applyOnlyBody = applyOnlyOut.split("func Call_M_applyOnly(")[1].split("func Cap")[0];
+  assert.match(
+    applyOnlyBody,
+    /localThunk := gopurs_runtime\.Func\(func\(_ gopurs_runtime\.Value\) gopurs_runtime\.Value/,
+    "non-escaping Apply-only local closure must remain plain gopurs_runtime.Func",
+  );
+  assert.match(
+    applyOnlyBody,
+    /return gopurs_runtime\.FuncCapInt2\(Cap2P_M_\d+, Cap2_M_\d+, a, b\)/,
+    "escaping inner closure returned from non-escaping local closure must still lift to FuncCapInt2",
+  );
 });
 
 test("SliceProducerFusion promotes linear loop slice producers to stack-backed ___gopurs_into at non-escaping sites and fails closed on escape or aliased producers", () => {

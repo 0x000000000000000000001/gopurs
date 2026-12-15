@@ -17,7 +17,7 @@ import Data.Tuple (Tuple(..), snd)
 import Gopurs.Ast.GoAst (GoDecl(..), GoExpr(..), GoType(..), rawGo, structTypeName)
 import Gopurs.Ast.GoCode (referencedImports)
 import Gopurs.Ast.GoSymbol (GoSymbol)
-import Gopurs.Opt.Calls.ClosureCoalesce.Hoist (LiftState, Scope, addNonInt64Local, addTypedLocal, addTypedParams, collectMutatedVars, emptyScope, hasGenericParam, isGuaranteedInt64Expr, isRuntimeFuncCall, parseRawShortDecl, parseRawVarDecl, scopeForRangeHeader, tryLiftFunc)
+import Gopurs.Opt.Calls.ClosureCoalesce.Hoist (LiftState, Scope, addNonInt64Local, addTypedLocal, addTypedParams, collectMutatedVars, collectNonEscapingApplyOnlyVars, emptyScope, hasGenericParam, isGuaranteedInt64Expr, isRuntimeFuncCall, parseRawShortDecl, parseRawVarDecl, scopeForRangeHeader, tryLiftFunc)
 
 -- | General scalar-capture closure lifting and nested ADT
 -- | constructor coalescing.
@@ -59,6 +59,7 @@ type LiftCtx =
   { modNameStr :: String
   , fnRetMap :: Map String GoType
   , mutated :: Set String
+  , nonEscapingApplyOnly :: Set String
   }
 
 liftScalarClosures :: String -> Array GoDecl -> Array GoDecl
@@ -77,8 +78,9 @@ liftScalarClosures modNameStr decls =
         , not (hasGenericParam fn.result) ->
             let
               mutated = collectMutatedVars fn.body
+              nonEscapingApplyOnly = collectNonEscapingApplyOnlyVars fn.params fn.body
               initScope = addTypedParams mutated fn.params emptyScope
-              ctx = { modNameStr, fnRetMap, mutated }
+              ctx = { modNameStr, fnRetMap, mutated, nonEscapingApplyOnly }
               rewritten = rewriteClosureExpr ctx initScope acc.st fn.body
             in
               { st: rewritten.st, out: Array.snoc acc.out (GoFunctionDecl (fn { body = rewritten.expr })) }
@@ -123,7 +125,7 @@ rewriteClosureStmts ctx stack st ss = foldl step { stack, st, ss: [] } ss
           in { stack: r.stack, st: r.st, stmt: GoBlock r.ss }
         GoAssign name rhs ->
           let
-            r = rewriteClosureExpr ctx curScope acc.st rhs
+            r = rewriteAssignRhs ctx curScope acc.st name rhs
             isInt = isGuaranteedInt64Expr ctx.fnRetMap curScope.int64Locals r.expr
             nextSc = if isInt then addTypedLocal ctx.mutated name TypeInt64 curScope else addNonInt64Local name curScope
           in { stack: setTopScope acc.stack nextSc, st: r.st, stmt: GoAssign name r.expr }
@@ -161,6 +163,13 @@ rewriteClosurePairs ctx sc st = foldl
     in { st: r.st, xs: Array.snoc acc.xs (Tuple k r.expr) })
   { st, xs: [] }
 
+rewriteAssignRhs :: LiftCtx -> Scope -> LiftState -> String -> GoExpr -> { st :: LiftState, expr :: GoExpr }
+rewriteAssignRhs ctx sc st name rhs = case rhs of
+  GoCall fn [ arg ] | isRuntimeFuncCall fn && Set.member name ctx.nonEscapingApplyOnly ->
+    let ra = rewriteClosureExpr ctx sc st arg
+    in { st: ra.st, expr: GoCall fn [ ra.expr ] }
+  _ -> rewriteClosureExpr ctx sc st rhs
+
 rewriteClosureExpr :: LiftCtx -> Scope -> LiftState -> GoExpr -> { st :: LiftState, expr :: GoExpr }
 rewriteClosureExpr ctx sc st expr = case expr of
   GoCall fn [ arg ] | isRuntimeFuncCall fn ->
@@ -188,7 +197,9 @@ rewriteClosureExpr ctx sc st expr = case expr of
   GoTypeApply fn tys -> wrap1 (\f -> GoTypeApply f tys) fn
   GoSelector o f -> wrap1 (\x -> GoSelector x f) o
   GoReturn e -> wrap1 GoReturn e
-  GoAssign k e -> wrap1 (GoAssign k) e
+  GoAssign k e ->
+    let r = rewriteAssignRhs ctx sc st k e
+    in { st: r.st, expr: GoAssign k r.expr }
   GoMutate k e -> wrap1 (GoMutate k) e
   GoIfElse c y n ->
     let

@@ -45,15 +45,15 @@ func Call_Main_collatz(n_0 int64) int64 {
 		__local_var_4_4 := gopurs_runtime.ReadSTRef(r_2_1).IntVal
 		return gopurs_runtime.Bool(((__local_var_4_4) == (int64(1))) != (true))
 	}), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		__local_var_4_5 := gopurs_runtime.ReadSTRef(count_3_2)
-		_dollar___unused_5_6 := gopurs_runtime.WriteSTRef(count_3_2, gopurs_runtime.Int(gopurs_runtime.IntAdd(__local_var_4_5.IntVal, int64(1))))
-		_ = _dollar___unused_5_6
-		m_6_7 := gopurs_runtime.ReadSTRef(r_2_1)
-		_ = m_6_7
+		__local_var_4_6 := gopurs_runtime.ReadSTRef(count_3_2)
+		_dollar___unused_4_5 := gopurs_runtime.WriteSTRef(count_3_2, gopurs_runtime.Int(gopurs_runtime.IntAdd(__local_var_4_6.IntVal, int64(1))))
+		_ = _dollar___unused_4_5
+		m_5_7 := gopurs_runtime.ReadSTRef(r_2_1)
+		_ = m_5_7
 		var __t9 int64
 		{
-			if ((m_6_7.IntVal) & (1)) == (0) {
-				__t9 = (m_6_7.IntVal) >> (1)
+			if ((m_5_7.IntVal) & (1)) == (0) {
+				__t9 = (m_5_7.IntVal) >> (1)
 				goto end_branch_9
 			}
 		}
@@ -63,11 +63,11 @@ func Call_Main_collatz(n_0 int64) int64 {
 					return int64(int32((guardedLeft) * (guardedRight)))
 				}
 				return gopurs_runtime.IntMulSlow(guardedLeft, guardedRight)
-			}(int64(3), m_6_7.IntVal), int64(1))
+			}(int64(3), m_5_7.IntVal), int64(1))
 		}
 	end_branch_9:
-		__local_var_7_8 := gopurs_runtime.WriteSTRef(r_2_1, gopurs_runtime.Int(__t9)).IntVal
-		_ = __local_var_7_8
+		__local_var_6_8 := gopurs_runtime.WriteSTRef(r_2_1, gopurs_runtime.Int(__t9)).IntVal
+		_ = __local_var_6_8
 		return Get_Data_Unit_unit()
 	}), gopurs_runtime.Value{})
 	_ = _dollar___unused_4_3

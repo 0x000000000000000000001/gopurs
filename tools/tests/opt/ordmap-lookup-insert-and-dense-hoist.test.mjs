@@ -5,6 +5,13 @@ import * as Go from "../../../output/Gopurs.Ast.GoAst/index.js";
 import * as GoSymbol from "../../../output/Gopurs.Ast.GoSymbol/index.js";
 import { printGoDecl } from "../../../output/Gopurs.Ast.Printer/index.js";
 import * as LinearOrdMapOwned from "../../../output/Gopurs.Opt.Linear.LinearOrdMapOwned/index.js";
+import * as OrdHelpers from "../../../output/Gopurs.Intrinsics.MapOps.OrdHelpers/index.js";
+import * as ExprContext from "../../../output/Gopurs.Codegen.ExprContext/index.js";
+import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js";
+import * as Syn from "../../../output/PureScript.Backend.Optimizer.Syntax/index.js";
+import * as Tco from "../../../output/PureScript.Backend.Optimizer.Codegen.Tco/index.js";
+import { Just, Nothing } from "../../../output/Data.Maybe/index.js";
+import * as DataMap from "../../../output/Data.Map/index.js";
 
 const { Tuple } = DataTuple;
 
@@ -196,4 +203,135 @@ test("ShortStrHoist hoists OrdMapBorrowIntDense out of read-only loops and fails
   );
   const negOut = printGoDecl(LinearOrdMapOwned.hoistShortStrMemberDecls([negDecl])[0]);
   assert.doesNotMatch(negOut, /OrdMapBorrowIntDense/);
+});
+
+test("OrdHelpers unwraps identity Ordering case branches for inline Tuple Int/Int and Tuple Int/String comparators, and rejects reversed Ordering", () => {
+  const emptyTcoAn = new Tco.TcoAnalysis({
+    usages: DataMap.empty,
+    tailCalls: DataMap.empty,
+    isTail: false,
+  });
+  const te = (syn) => new Tco.TcoExpr(emptyTcoAn, syn);
+  const q = (mod, name) => new C.Qualified(new Just(mod), name);
+  const orderingCtor = (name) =>
+    te(new Syn.CtorSaturated(q("Data.Ordering", name), C.SumType.value, "Ordering", name, []));
+  const isOrdTag = (name, lvl) =>
+    te(new Syn.PrimOp(new Syn.Op1(new Syn.OpIsTag(q("Data.Ordering", name)), te(new Syn.Local(Nothing.value, lvl)))));
+  const tupleField = (lvl, idx) =>
+    te(
+      new Syn.Accessor(
+        te(new Syn.Local(Nothing.value, lvl)),
+        new Syn.GetCtorField(q("Data.Tuple", "Tuple"), C.ProductType.value, "Tuple", "Tuple", `value${idx}`, idx),
+      ),
+    );
+  const scalarCmp = (implName, idx, xLvl, yLvl) =>
+    te(
+      new Syn.App(te(new Syn.Var(q("Data.Ord", implName))), [
+        orderingCtor("LT"),
+        orderingCtor("EQ"),
+        orderingCtor("GT"),
+        tupleField(xLvl, idx),
+        tupleField(yLvl, idx),
+      ]),
+    );
+  const wrapOrdDict = (body) =>
+    te(
+      new Syn.Lit(
+        new C.LitRecord([
+          new C.Prop("compare", te(new Syn.Abs([new Tuple(new Just("a"), 0), new Tuple(new Just("b"), 1)], body))),
+        ]),
+      ),
+    );
+  const mkTupleCompare = (secondKindImpl, wrapSecond) =>
+    wrapOrdDict(
+      te(
+        new Syn.Let(
+          Nothing.value,
+          2,
+          scalarCmp("ordIntImpl", 0, 0, 1),
+          te(
+            new Syn.Branch(
+              [new Syn.Pair(isOrdTag("EQ", 2), wrapSecond(scalarCmp(secondKindImpl, 1, 0, 1)))],
+              te(new Syn.Local(Nothing.value, 2)),
+            ),
+          ),
+        ),
+      ),
+    );
+
+  // 1. Single-branch identity Ordering case: `let c = cmp1 in case c of EQ -> EQ; _ -> c`
+  const wrapEqId = (cmp) =>
+    te(
+      new Syn.Let(
+        Nothing.value,
+        3,
+        cmp,
+        te(new Syn.Branch([new Syn.Pair(isOrdTag("EQ", 3), orderingCtor("EQ"))], te(new Syn.Local(Nothing.value, 3)))),
+      ),
+    );
+  // 2. Two-branch identity Ordering case: `let c = cmp1 in case c of LT -> LT; GT -> GT; _ -> EQ`
+  const wrapLtGtId = (cmp) =>
+    te(
+      new Syn.Let(
+        Nothing.value,
+        3,
+        cmp,
+        te(
+          new Syn.Branch(
+            [new Syn.Pair(isOrdTag("LT", 3), orderingCtor("LT")), new Syn.Pair(isOrdTag("GT", 3), orderingCtor("GT"))],
+            orderingCtor("EQ"),
+          ),
+        ),
+      ),
+    );
+  // 3. Three-branch exhaustive identity Ordering case: `LT -> LT; EQ -> EQ; GT -> GT; _ -> fail`
+  const wrapThreeId = (cmp) =>
+    te(
+      new Syn.Let(
+        Nothing.value,
+        3,
+        cmp,
+        te(
+          new Syn.Branch(
+            [
+              new Syn.Pair(isOrdTag("LT", 3), orderingCtor("LT")),
+              new Syn.Pair(isOrdTag("EQ", 3), orderingCtor("EQ")),
+              new Syn.Pair(isOrdTag("GT", 3), orderingCtor("GT")),
+            ],
+            te(new Syn.Fail("Failed pattern match")),
+          ),
+        ),
+      ),
+    );
+  // 4. Negative: reversed Ordering (`LT -> GT; GT -> LT; _ -> EQ`) is NOT identity and MUST NOT match
+  const wrapReversed = (cmp) =>
+    te(
+      new Syn.Let(
+        Nothing.value,
+        3,
+        cmp,
+        te(
+          new Syn.Branch(
+            [new Syn.Pair(isOrdTag("LT", 3), orderingCtor("GT")), new Syn.Pair(isOrdTag("GT", 3), orderingCtor("LT"))],
+            orderingCtor("EQ"),
+          ),
+        ),
+      ),
+    );
+
+  for (const [label, wrap] of [
+    ["EQ->EQ; _->c", wrapEqId],
+    ["LT->LT; GT->GT; _->EQ", wrapLtGtId],
+    ["LT/EQ/GT exhaustive", wrapThreeId],
+  ]) {
+    const ii = OrdHelpers.extractOrdKind(mkTupleCompare("ordIntImpl", wrap));
+    assert.ok(ii instanceof Just && ii.value0 === ExprContext.OrdTupleIntInt.value, `Tuple Int Int (${label})`);
+    const is = OrdHelpers.extractOrdKind(mkTupleCompare("ordStringImpl", wrap));
+    assert.ok(is instanceof Just && is.value0 === ExprContext.OrdTupleIntStr.value, `Tuple Int String (${label})`);
+  }
+
+  const revII = OrdHelpers.extractOrdKind(mkTupleCompare("ordIntImpl", wrapReversed));
+  assert.equal(revII, Nothing.value, "reversed Tuple Int Int comparator must not match canonical OrdTupleIntInt");
+  const revIS = OrdHelpers.extractOrdKind(mkTupleCompare("ordStringImpl", wrapReversed));
+  assert.equal(revIS, Nothing.value, "reversed Tuple Int String comparator must not match canonical OrdTupleIntStr");
 });

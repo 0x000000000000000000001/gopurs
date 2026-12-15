@@ -28,7 +28,7 @@ var once_Main_test sync.Once
 
 func Get_Main_test() gopurs_runtime.Value {
 	once_Main_test.Do(func() {
-		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Data_Function_on__4055272161(gopurs_runtime.Apply3(Get_Data_Ord_ordBooleanImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}), Get_Main_null(), []float64{1.0, 2.0, 3.0}, []float64{4.0, 5.0, 6.0})), UnsafePtr: nil}
+		cache_Main_test = gopurs_runtime.Value{Type: 9, IntVal: int64(Call_Main_comparing__3462002636(gopurs_runtime.Value{}, []float64{1.0, 2.0, 3.0}, []float64{4.0, 5.0, 6.0})), UnsafePtr: nil}
 	})
 	return cache_Main_test
 }
@@ -80,5 +80,13 @@ func Call_Main_comparing(dictOrd_0 *Constructor_Data_Ord_Ord[gopurs_runtime.Valu
 }
 
 func Call_Main_comparing__3462002636(__eta0_0 gopurs_runtime.Value, __eta1_1 []float64, __eta2_2 []float64) uint32 {
-	return Call_Data_Function_on__4055272161(gopurs_runtime.Apply3(Get_Data_Ord_ordBooleanImpl(), gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(1527465420)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(902936544)), UnsafePtr: nil}, gopurs_runtime.Value{Type: 9, IntVal: int64(uint32(380165415)), UnsafePtr: nil}), Get_Main_null(), __eta1_1, __eta2_2)
+	return func(ordCmp_x_0 bool, ordCmp_y_0 bool) uint32 {
+		if (!(ordCmp_x_0)) && (ordCmp_y_0) {
+			return uint32(1527465420)
+		}
+		if (ordCmp_x_0) == (ordCmp_y_0) {
+			return uint32(902936544)
+		}
+		return uint32(380165415)
+	}((int64(len(__eta1_1))) == (int64(0)), (int64(len(__eta2_2))) == (int64(0)))
 }

@@ -40,11 +40,14 @@ import Gopurs.Cache.Wire as Wire
 import Gopurs.Metadata.GlobalTypes (buildGlobalTypes)
 import Gopurs.Codegen.Monomorphization.ForeignForwarders as ForeignForwarders
 import Gopurs.Metadata.NativeRecordArgs (candidateToShare)
-import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Ident(..), Literal(..), Meta(..), Module(..), Qualified(..))
+import PureScript.Backend.Optimizer.CoreFn (Ann(..), Bind(..), Binder(..), Binding(..), CaseAlternative(..), CaseGuard(..), Expr(..), ExprType(..), Ident(..), Literal(..), Meta(..), Module(..), ModuleName(..), Qualified(..))
 import PureScript.Backend.Optimizer.CoreFn.Usage (invalidateSourceUsageModule)
+import PureScript.Backend.Optimizer.Directives as Directives
+import PureScript.Backend.Optimizer.Directives.Defaults as DefaultDirectives
 import PureScript.Backend.Optimizer.Monomorphize (Instantiation, InstantiationMap, SpecializationLookup, collectInstantiations)
 import PureScript.Backend.Optimizer.Monomorphize as PBOMono
 import PureScript.Backend.Optimizer.NativeMaps (insertStringImpl, stringCompare, unionWithStringImpl)
+import PureScript.Backend.Optimizer.Semantics (EvalRef(..), InlineAccessor(..), InlineDirective(..))
 
 type GlobalAstMap = Map String (Binding Ann)
 
@@ -69,6 +72,7 @@ type SpecializationBarriers =
   , trivialConstructors :: Set String
   , dictFactories :: Set String
   , genericConstrained :: Set String
+  , inlineExports :: Set String
   , sharedRecordWorkers :: Set String
   , decoderReaders :: Set String
   }
@@ -170,8 +174,32 @@ trackMissedLookup isEligible ast baseLookup ownInstantiations mod = unsafePerfor
       missed <- Ref.read missedRef
       pure { mod: result, bodyReads, missed: Set.toUnfoldable missed }
 
+positiveInlineRefNames :: Map EvalRef (Map InlineAccessor InlineDirective) -> Set String
+positiveInlineRefNames = foldlWithIndex addRef Set.empty
+  where
+  addRef ref acc accMap = case ref, Map.lookup InlineRef accMap of
+    EvalExtern (Qualified (Just (ModuleName mn)) (Ident name)), Just InlineAlways ->
+      Set.insert (mn <> "." <> name) acc
+    EvalExtern (Qualified (Just (ModuleName mn)) (Ident name)), Just (InlineArity _) ->
+      Set.insert (mn <> "." <> name) acc
+    _, _ -> acc
+
+-- Bindings with positive PBO @inline directives (always / arity=N) must remain
+-- un-cloned so PBO retains their directive key and inlines them at call sites
+-- rather than pulling downstream caller dictionaries backward into upstream modules.
+defaultInlineDirectiveBarriers :: Set String
+defaultInlineDirectiveBarriers =
+  positiveInlineRefNames (Directives.parseDirectiveFile DefaultDirectives.defaultDirectives).directives
+
+collectInlineExportBarriers :: List (Module Ann) -> Set String
+collectInlineExportBarriers = foldl addMod Set.empty
+  where
+  addMod acc (Module mod) =
+    let parsed = Directives.parseDirectiveHeader mod.name mod.comments
+    in Set.union acc (positiveInlineRefNames parsed.exports)
+
 decoderReaderBarriers :: Set String
-decoderReaderBarriers = Set.fromFoldable
+decoderReaderBarriers = Set.union defaultInlineDirectiveBarriers $ Set.fromFoldable
   [ "Data.Argonaut.Decode.Combinators.getField"
   , "Data.Argonaut.Decode.Combinators.getFieldOptional"
   , "Data.Argonaut.Decode.Combinators.getFieldOptional'"
@@ -295,6 +323,7 @@ monomorphizeModulesUsing collectTransitive dispatch rewrite unchanged globalType
       , trivialConstructors: collectTrivialConstructors modules
       , dictFactories: collectDictFactories modules
       , genericConstrained: collectGenericConstrained modules
+      , inlineExports: collectInlineExportBarriers modules
       , sharedRecordWorkers: Map.keys (Map.filter candidateToShare globalAstMap)
       -- These canonical Argonaut wrappers expose the actual decoder dictionary
       -- to PBO, BorrowedObjects and DecoderSchemas. Cloning them embeds closed
@@ -374,7 +403,7 @@ rawSpecHashesForInstantiations ast insts =
 -- Per-module specialization barrier summary for exported bindings: if an
 -- exported binding enters or leaves foreignForwarders/sharedRecordWorkers,
 -- callers in other modules could change eligibility.
-moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, classAccessors :: Array String, trivialConstructors :: Array String, dictFactories :: Array String, genericConstrained :: Array String, sharedWorkers :: Array String }
+moduleExportedBarriers :: Module Ann -> { forwarders :: Array String, classAccessors :: Array String, trivialConstructors :: Array String, dictFactories :: Array String, genericConstrained :: Array String, inlineExports :: Array String, sharedWorkers :: Array String }
 moduleExportedBarriers mod@(Module m) =
   let
     exported = Set.fromFoldable (map (\ident -> unwrap m.name <> "." <> unwrap ident) m.exports)
@@ -384,6 +413,7 @@ moduleExportedBarriers mod@(Module m) =
     trivialConstructors = Set.intersection exported (collectTrivialConstructors single)
     dictFactories = Set.intersection exported (collectDictFactories single)
     genericConstrained = Set.intersection exported (collectGenericConstrained single)
+    inlineExports = Set.intersection exported (collectInlineExportBarriers single)
     ast = Map.delete "Data.Ring.negate" (buildGlobalAstMap single)
     sharedWorkers = Set.intersection exported (Map.keys (Map.filter candidateToShare ast))
   in
@@ -392,6 +422,7 @@ moduleExportedBarriers mod@(Module m) =
     , trivialConstructors: Set.toUnfoldable trivialConstructors
     , dictFactories: Set.toUnfoldable dictFactories
     , genericConstrained: Set.toUnfoldable genericConstrained
+    , inlineExports: Set.toUnfoldable inlineExports
     , sharedWorkers: Set.toUnfoldable sharedWorkers
     }
 
@@ -410,6 +441,7 @@ isEligibleInModule mod name =
     trivialConstructors = collectTrivialConstructors single
     dictFactories = collectDictFactories single
     genericConstrained = collectGenericConstrained single
+    inlineExports = collectInlineExportBarriers single
     sharedRecordWorkers = Map.keys (Map.filter candidateToShare ast)
   in
     not (Set.member name sharedRecordWorkers)
@@ -419,6 +451,7 @@ isEligibleInModule mod name =
       && not (Set.member name trivialConstructors)
       && not (Set.member name dictFactories)
       && not (Set.member name genericConstrained)
+      && not (Set.member name inlineExports)
       && not (Set.member name foreignGlobals)
       && case Map.lookup name modTypes of
         Just ty -> hasSpecializableVariables ty
@@ -465,6 +498,7 @@ eligible globalTypes barriers name =
     && not (Set.member name barriers.trivialConstructors)
     && not (Set.member name barriers.dictFactories)
     && not (Set.member name barriers.genericConstrained)
+    && not (Set.member name barriers.inlineExports)
     && not (Set.member name barriers.foreignGlobals)
     && case Map.lookup name globalTypes of
       Just ty -> hasSpecializableVariables ty

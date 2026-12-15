@@ -638,9 +638,9 @@ func Call_Main_functorFun3(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Va
 	return gopurs_runtime.Value{Type: 9, IntVal: 929368378, UnsafePtr: unsafe.Pointer((&Constructor_Data_Functor_Functor[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(f_1 gopurs_runtime.Value, m_2 gopurs_runtime.Value) gopurs_runtime.Value {
 		__local_var_3_0 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), gopurs_runtime.Apply(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), gopurs_runtime.Func(func(v1_3 gopurs_runtime.Value) gopurs_runtime.Value {
 			__local_var_4_1 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), f_1)
-			arrayIntrinsic_arg_2 := func(m_5 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-				return (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (m_5).V0, gopurs_runtime.Apply(__local_var_4_1, (m_5).V1)})
-			}
+			arrayIntrinsic_arg_2 := gopurs_runtime.Func(func(m_5 gopurs_runtime.Value) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V0, gopurs_runtime.Apply(__local_var_4_1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_5.UnsafePtr).V1)}))}
+			})
 			_ = arrayIntrinsic_arg_2
 			arrayIntrinsic_arg_3 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "recursiveA")
 			_ = arrayIntrinsic_arg_3
@@ -648,27 +648,28 @@ func Call_Main_functorFun3(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Va
 			_ = arrayIntrinsic_arg_4
 			arrayIntrinsic_arg_5 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "zArrayA")
 			_ = arrayIntrinsic_arg_5
-			return gopurs_runtime.RecordUpdate1(v1_3, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet(v1_3, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(func() []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
+			return gopurs_runtime.RecordUpdate1(v1_3, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet(v1_3, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet(v1_3, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(gopurs_runtime.UnboxStructPtrSlice[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Array(func() []gopurs_runtime.Value {
 				arr_val_arrayMap10 := arrayIntrinsic_arg_3
 				_ = arr_val_arrayMap10
+				arrayIntrinsic_callback_4 := arrayIntrinsic_arg_2
 				arr_go_arrayMap10 := gopurs_runtime.ArrayValues(arr_val_arrayMap10)
 				_ = arr_go_arrayMap10
-				res_go_arrayMap10 := make([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], len(arr_go_arrayMap10))
+				res_go_arrayMap10 := make([]gopurs_runtime.Value, len(arr_go_arrayMap10))
 				for i_arrayMap10, v_arrayMap10 := range arr_go_arrayMap10 {
-					res_go_arrayMap10[i_arrayMap10] = arrayIntrinsic_arg_2(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_arrayMap10))
+					res_go_arrayMap10[i_arrayMap10] = gopurs_runtime.Apply(arrayIntrinsic_callback_4, v_arrayMap10)
 				}
 				return res_go_arrayMap10
-			}(), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
-				arr_val_arrayMap9 := arrayIntrinsic_arg_5
-				_ = arr_val_arrayMap9
+			}())), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
+				arr_val_arrayMap10 := arrayIntrinsic_arg_5
+				_ = arr_val_arrayMap10
 				arrayIntrinsic_callback_6 := arrayIntrinsic_arg_4
-				arr_go_arrayMap9 := gopurs_runtime.ArrayValues(arr_val_arrayMap9)
-				_ = arr_go_arrayMap9
-				res_go_arrayMap9 := make([]gopurs_runtime.Value, len(arr_go_arrayMap9))
-				for i_arrayMap9, v_arrayMap9 := range arr_go_arrayMap9 {
-					res_go_arrayMap9[i_arrayMap9] = gopurs_runtime.Apply(arrayIntrinsic_callback_6, v_arrayMap9)
+				arr_go_arrayMap10 := gopurs_runtime.ArrayValues(arr_val_arrayMap10)
+				_ = arr_go_arrayMap10
+				res_go_arrayMap10 := make([]gopurs_runtime.Value, len(arr_go_arrayMap10))
+				for i_arrayMap10, v_arrayMap10 := range arr_go_arrayMap10 {
+					res_go_arrayMap10[i_arrayMap10] = gopurs_runtime.Apply(arrayIntrinsic_callback_6, v_arrayMap10)
 				}
-				return res_go_arrayMap9
+				return res_go_arrayMap10
 			}())}))
 		}))))
 		return gopurs_runtime.Func(func(x_4 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -704,9 +705,9 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				return gopurs_runtime.Value{Type: 9, IntVal: 2727978561, UnsafePtr: unsafe.Pointer((&Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, (*Constructor_Main_M2[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0)}))}
 			case 1830062304:
 				__local_var_3_2 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), f_1)
-				arrayIntrinsic_arg_3 := func(m_4 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					return (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (m_4).V0, gopurs_runtime.Apply(__local_var_3_2, (m_4).V1)})
-				}
+				arrayIntrinsic_arg_3 := gopurs_runtime.Func(func(m_4 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V0, gopurs_runtime.Apply(__local_var_3_2, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))}
+				})
 				_ = arrayIntrinsic_arg_3
 				arrayIntrinsic_arg_4 := gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "recursiveA")
 				_ = arrayIntrinsic_arg_4
@@ -714,17 +715,18 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				_ = arrayIntrinsic_arg_5
 				arrayIntrinsic_arg_6 := gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "zArrayA")
 				_ = arrayIntrinsic_arg_6
-				return gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer((&Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordSetDict((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "fa")), gopurs_runtime.BoxStructPtrSlice(func() []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					arr_val_arrayMap6 := arrayIntrinsic_arg_4
-					_ = arr_val_arrayMap6
-					arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
-					_ = arr_go_arrayMap6
-					res_go_arrayMap6 := make([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], len(arr_go_arrayMap6))
-					for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
-						res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_3(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_arrayMap6))
+				return gopurs_runtime.Value{Type: 9, IntVal: 1830062304, UnsafePtr: unsafe.Pointer((&Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordSetDict((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet((*Constructor_Main_M3[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "fa")), gopurs_runtime.BoxStructPtrSlice(gopurs_runtime.UnboxStructPtrSlice[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					arr_val_arrayMap5 := arrayIntrinsic_arg_4
+					_ = arr_val_arrayMap5
+					arrayIntrinsic_callback_5 := arrayIntrinsic_arg_3
+					arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
+					_ = arr_go_arrayMap5
+					res_go_arrayMap5 := make([]gopurs_runtime.Value, len(arr_go_arrayMap5))
+					for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+						res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.Apply(arrayIntrinsic_callback_5, v_arrayMap5)
 					}
-					return res_go_arrayMap6
-				}(), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					return res_go_arrayMap5
+				}())), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
 					arr_val_arrayMap5 := arrayIntrinsic_arg_6
 					_ = arr_val_arrayMap5
 					arrayIntrinsic_callback_7 := arrayIntrinsic_arg_5
@@ -738,9 +740,9 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				}())})}))}
 			case 3190619783:
 				__local_var_3_7 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), f_1)
-				arrayIntrinsic_arg_8 := func(m_4 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					return (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (m_4).V0, gopurs_runtime.Apply(__local_var_3_7, (m_4).V1)})
-				}
+				arrayIntrinsic_arg_8 := gopurs_runtime.Func(func(m_4 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V0, gopurs_runtime.Apply(__local_var_3_7, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))}
+				})
 				_ = arrayIntrinsic_arg_8
 				arrayIntrinsic_arg_9 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "recursiveA")
 				_ = arrayIntrinsic_arg_9
@@ -748,17 +750,18 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				_ = arrayIntrinsic_arg_10
 				arrayIntrinsic_arg_11 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "zArrayA")
 				_ = arrayIntrinsic_arg_11
-				return gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordUpdate1((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(func() []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					arr_val_arrayMap7 := arrayIntrinsic_arg_9
-					_ = arr_val_arrayMap7
-					arr_go_arrayMap7 := gopurs_runtime.ArrayValues(arr_val_arrayMap7)
-					_ = arr_go_arrayMap7
-					res_go_arrayMap7 := make([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], len(arr_go_arrayMap7))
-					for i_arrayMap7, v_arrayMap7 := range arr_go_arrayMap7 {
-						res_go_arrayMap7[i_arrayMap7] = arrayIntrinsic_arg_8(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_arrayMap7))
+				return gopurs_runtime.Value{Type: 9, IntVal: 3190619783, UnsafePtr: unsafe.Pointer((&Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value]{1, gopurs_runtime.RecordUpdate1((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M4[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V0, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(gopurs_runtime.UnboxStructPtrSlice[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					arr_val_arrayMap6 := arrayIntrinsic_arg_9
+					_ = arr_val_arrayMap6
+					arrayIntrinsic_callback_10 := arrayIntrinsic_arg_8
+					arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
+					_ = arr_go_arrayMap6
+					res_go_arrayMap6 := make([]gopurs_runtime.Value, len(arr_go_arrayMap6))
+					for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
+						res_go_arrayMap6[i_arrayMap6] = gopurs_runtime.Apply(arrayIntrinsic_callback_10, v_arrayMap6)
 					}
-					return res_go_arrayMap7
-				}(), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					return res_go_arrayMap6
+				}())), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
 					arr_val_arrayMap6 := arrayIntrinsic_arg_11
 					_ = arr_val_arrayMap6
 					arrayIntrinsic_callback_12 := arrayIntrinsic_arg_10
@@ -776,9 +779,9 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				arrayIntrinsic_arg_13 := (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V3
 				_ = arrayIntrinsic_arg_13
 				__local_var_3_14 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), f_1)
-				arrayIntrinsic_arg_15 := func(m_4 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					return (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (m_4).V0, gopurs_runtime.Apply(__local_var_3_14, (m_4).V1)})
-				}
+				arrayIntrinsic_arg_15 := gopurs_runtime.Func(func(m_4 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V0, gopurs_runtime.Apply(__local_var_3_14, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))}
+				})
 				_ = arrayIntrinsic_arg_15
 				arrayIntrinsic_arg_16 := gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "recursiveA")
 				_ = arrayIntrinsic_arg_16
@@ -787,9 +790,9 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 				arrayIntrinsic_arg_18 := gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "zArrayA")
 				_ = arrayIntrinsic_arg_18
 				__local_var_3_19 := gopurs_runtime.Apply(Get_Data_Functor_arrayMap(), f_1)
-				arrayIntrinsic_arg_20 := func(m_4 *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]) *Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					return (&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (m_4).V0, gopurs_runtime.Apply(__local_var_3_19, (m_4).V1)})
-				}
+				arrayIntrinsic_arg_20 := gopurs_runtime.Func(func(m_4 gopurs_runtime.Value) gopurs_runtime.Value {
+					return gopurs_runtime.Value{Type: 9, IntVal: 2339352186, UnsafePtr: unsafe.Pointer((&Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]{1, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V0, gopurs_runtime.Apply(__local_var_3_19, (*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value])(m_4.UnsafePtr).V1)}))}
+				})
 				_ = arrayIntrinsic_arg_20
 				arrayIntrinsic_arg_21 := gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), "recursiveA")
 				_ = arrayIntrinsic_arg_21
@@ -808,17 +811,18 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 						res_go_arrayMap4[i_arrayMap4] = gopurs_runtime.Apply(arrayIntrinsic_callback_14, v_arrayMap4)
 					}
 					return res_go_arrayMap4
-				}(), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V4), (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V5, gopurs_runtime.RecordSetDict((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "fa")), gopurs_runtime.BoxStructPtrSlice(func() []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					arr_val_arrayMap6 := arrayIntrinsic_arg_16
-					_ = arr_val_arrayMap6
-					arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
-					_ = arr_go_arrayMap6
-					res_go_arrayMap6 := make([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], len(arr_go_arrayMap6))
-					for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
-						res_go_arrayMap6[i_arrayMap6] = arrayIntrinsic_arg_15(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_arrayMap6))
+				}(), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V4), (*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V5, gopurs_runtime.RecordSetDict((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V6, "fa")), gopurs_runtime.BoxStructPtrSlice(gopurs_runtime.UnboxStructPtrSlice[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					arr_val_arrayMap5 := arrayIntrinsic_arg_16
+					_ = arr_val_arrayMap5
+					arrayIntrinsic_callback_17 := arrayIntrinsic_arg_15
+					arr_go_arrayMap5 := gopurs_runtime.ArrayValues(arr_val_arrayMap5)
+					_ = arr_go_arrayMap5
+					res_go_arrayMap5 := make([]gopurs_runtime.Value, len(arr_go_arrayMap5))
+					for i_arrayMap5, v_arrayMap5 := range arr_go_arrayMap5 {
+						res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.Apply(arrayIntrinsic_callback_17, v_arrayMap5)
 					}
-					return res_go_arrayMap6
-				}(), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					return res_go_arrayMap5
+				}())), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
 					arr_val_arrayMap5 := arrayIntrinsic_arg_18
 					_ = arr_val_arrayMap5
 					arrayIntrinsic_callback_19 := arrayIntrinsic_arg_17
@@ -829,17 +833,18 @@ func Call_Main_functorM(dictFunctor_0 gopurs_runtime.Value) gopurs_runtime.Value
 						res_go_arrayMap5[i_arrayMap5] = gopurs_runtime.Apply(arrayIntrinsic_callback_19, v_arrayMap5)
 					}
 					return res_go_arrayMap5
-				}())}), gopurs_runtime.RecordUpdate1((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(func() []*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value] {
-					arr_val_arrayMap7 := arrayIntrinsic_arg_21
-					_ = arr_val_arrayMap7
-					arr_go_arrayMap7 := gopurs_runtime.ArrayValues(arr_val_arrayMap7)
-					_ = arr_go_arrayMap7
-					res_go_arrayMap7 := make([]*Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value], len(arr_go_arrayMap7))
-					for i_arrayMap7, v_arrayMap7 := range arr_go_arrayMap7 {
-						res_go_arrayMap7[i_arrayMap7] = arrayIntrinsic_arg_20(gopurs_runtime.CoerceToStruct[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](v_arrayMap7))
+				}())}), gopurs_runtime.RecordUpdate1((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested", gopurs_runtime.RecordSetDict(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), []string{"a", "fa", "recursiveA", "zArrayA"}, []gopurs_runtime.Value{gopurs_runtime.Apply(f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), "a")), gopurs_runtime.Apply2(Call_Data_Functor_go__map(gopurs_runtime.CoerceToStruct[Constructor_Data_Functor_Functor[gopurs_runtime.Value]](dictFunctor_0)), f_1, gopurs_runtime.RecordGet(gopurs_runtime.RecordGet((*Constructor_Main_M5[gopurs_runtime.Value, gopurs_runtime.Value])(m_2.UnsafePtr).V7, "nested"), "fa")), gopurs_runtime.BoxStructPtrSlice(gopurs_runtime.UnboxStructPtrSlice[Constructor_Data_Tuple_Tuple[gopurs_runtime.Value, gopurs_runtime.Value]](gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					arr_val_arrayMap6 := arrayIntrinsic_arg_21
+					_ = arr_val_arrayMap6
+					arrayIntrinsic_callback_22 := arrayIntrinsic_arg_20
+					arr_go_arrayMap6 := gopurs_runtime.ArrayValues(arr_val_arrayMap6)
+					_ = arr_go_arrayMap6
+					res_go_arrayMap6 := make([]gopurs_runtime.Value, len(arr_go_arrayMap6))
+					for i_arrayMap6, v_arrayMap6 := range arr_go_arrayMap6 {
+						res_go_arrayMap6[i_arrayMap6] = gopurs_runtime.Apply(arrayIntrinsic_callback_22, v_arrayMap6)
 					}
-					return res_go_arrayMap7
-				}(), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
+					return res_go_arrayMap6
+				}())), 2339352186), gopurs_runtime.Array(func() []gopurs_runtime.Value {
 					arr_val_arrayMap6 := arrayIntrinsic_arg_23
 					_ = arr_val_arrayMap6
 					arrayIntrinsic_callback_24 := arrayIntrinsic_arg_22

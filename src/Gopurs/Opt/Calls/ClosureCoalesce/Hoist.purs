@@ -5,6 +5,7 @@ module Gopurs.Opt.Calls.ClosureCoalesce.Hoist
   , addTypedLocal
   , addTypedParams
   , collectMutatedVars
+  , collectNonEscapingApplyOnlyVars
   , emptyScope
   , hasGenericParam
   , isGuaranteedInt64Expr
@@ -134,6 +135,100 @@ collectMutatedVars = go Set.empty
     GoPrefixOp "&" (GoVar v) -> Set.insert v acc
     GoForRange hdr ss -> foldl go (collectRawMutations hdr acc) ss
     other -> foldGoExprChildren go acc other
+
+-- | Collect local variables uniquely declared in a function body whose sole
+-- | runtime observations are saturated 1-arg `gopurs_runtime.Apply(v, arg)`
+-- | calls (and optional `_ = v` discards). Keeping such non-escaping bindings
+-- | as plain `gopurs_runtime.Func(func(...) ...)` lets the Go-AST native local
+-- | function pass unbox them into direct Go calls that Go can inline and
+-- | stack-allocate, whereas lifting them to `FuncCapInt`/`FuncCapInt2` hides
+-- | the closure behind an indirect runtime dispatch.
+collectNonEscapingApplyOnlyVars :: Array (Tuple String GoType) -> GoExpr -> Set String
+collectNonEscapingApplyOnlyVars params body =
+  let
+    initDecls = foldl (\m (Tuple p _) -> bump p m) Map.empty params
+    final = walk { decls: initDecls, applies: Map.empty, bad: Set.empty } body
+  in
+    Map.keys $ Map.filterWithKey
+      (\name count ->
+        count == 1
+          && not (Set.member name final.bad)
+          && fromMaybe 0 (Map.lookup name final.applies) >= 1)
+      final.decls
+  where
+  bump name m
+    | name == "" || name == "_" = m
+    | otherwise = Map.alter (\prev -> Just (fromMaybe 0 prev + 1)) name m
+
+  markBad name st
+    | name == "" || name == "_" = st
+    | otherwise = st { bad = Set.insert name st.bad }
+
+  markIdents text st = foldl (flip markBad) st (extractIdents text)
+
+  isRuntimeApply = case _ of
+    GoSelector (GoVar "gopurs_runtime") "Apply" -> true
+    GoVar "gopurs_runtime.Apply" -> true
+    _ -> false
+
+  walkRaw text st =
+    foldl checkLine st (String.split (Pattern "\n") text)
+    where
+    checkLine acc rawLine =
+      let t = String.trim rawLine
+      in
+        if t == "" || t == "{" || t == "}" then acc
+        else case String.stripPrefix (Pattern "_ = ") t of
+          Just rest | isSimpleIdent (String.trim rest) -> acc
+          _ -> case parseRawVarDecl t of
+            Just { name, rhs } ->
+              markIdents rhs (acc { decls = bump name acc.decls })
+            Nothing -> case parseRawShortDecl t of
+              Just name ->
+                let rhs = case String.indexOf (Pattern ":=") t of
+                      Just idx -> String.drop (idx + 2) t
+                      Nothing -> ""
+                in markIdents rhs (acc { decls = bump name acc.decls })
+              Nothing -> markIdents t acc
+
+  walk st = case _ of
+    GoAssign name rhs ->
+      walk (st { decls = bump name st.decls }) rhs
+    GoMutate "_" (GoVar _) -> st
+    GoMutate lhs rhs ->
+      walk (markBad lhs st) rhs
+    GoCall fn [ GoVar callee, arg ] | isRuntimeApply fn ->
+      walk (st { applies = bump callee st.applies }) arg
+    GoVar v -> markBad v st
+    GoRaw code -> walkRaw code.text st
+    GoFuncBlock ps ss _ ->
+      let st1 = foldl (\acc (Tuple p _) -> acc { decls = bump p acc.decls }) st ps
+      in foldl walk st1 ss
+    GoFuncLit ps ss ret _ ->
+      let
+        st1 = foldl (\acc (Tuple p _) -> acc { decls = bump p acc.decls }) st ps
+        st2 = foldl walk st1 ss
+      in walk st2 ret
+    GoIIFE k b inner ->
+      let st1 = walk st b
+      in walk (st1 { decls = bump k st1.decls }) inner
+    GoLetRec bs inner ->
+      let
+        st1 = foldl (\acc (Tuple k _) -> acc { decls = bump k acc.decls }) st bs
+        st2 = foldl (\acc (Tuple _ v) -> walk acc v) st1 bs
+      in walk st2 inner
+    GoForRange hdr ss ->
+      let
+        st1 = case String.indexOf (Pattern ":=") hdr of
+          Just idx ->
+            let
+              lhsVars = extractIdents (String.take idx hdr)
+              rhsPart = String.drop (idx + 2) hdr
+              withDecls = foldl (\acc v -> acc { decls = bump v acc.decls }) st lhsVars
+            in markIdents rhsPart withDecls
+          Nothing -> markIdents hdr st
+      in foldl walk st1 ss
+    other -> foldGoExprChildren walk st other
 
 collectRawMutations :: String -> Set String -> Set String
 collectRawMutations text acc =

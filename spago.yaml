@@ -32,7 +32,7 @@ workspace:
   extraPackages:
     backend-optimizer:
       git: https://github.com/0x000000000000000000001/purescript-backend-optimizer.git
-      ref: aee8b148deaa926895aa241a9960d3a7f60b8d04
+      ref: 8b657f4fbc7a11a5ea4cc62f746ed83b1cc56a8c
     mu:
       git: https://github.com/0x000000000000000000001/mu.git
       ref: 59d4d522a363f07b1869dabd1fdd9c0f4c054479

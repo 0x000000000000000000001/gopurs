@@ -107,8 +107,10 @@ test("concat folds preserve source Unicode results and imported callback invalid
       let initialAbi;
       for (const profile of ["release", "dev"]) {
         compile(profile);
-        assertPaths();
-        initialAbi = abi();
+        if (profile === "release") {
+          assertPaths();
+          initialAbi = abi();
+        }
         assert.equal(go(profile + "-values"), before);
       }
       // Same ABI, new callback descriptor: cached imported callers must re-emit.

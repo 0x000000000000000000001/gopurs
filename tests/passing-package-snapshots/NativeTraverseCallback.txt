@@ -140,19 +140,15 @@ func Get_Main___cached_dict_4() r.Value {
 }
 
 func Call_Main_track(calls_0 r.Value, marker_1 int64, value_2 int64) int64 {
-	refMod_ref_1 := calls_0
-	__local_var_3_0 := func(_ r.Value) r.Value {
+	return r.Apply(gad7e33.Get_Effect_Unsafe_unsafePerformEffect(), r.Func(func(_ r.Value) r.Value {
+		refMod_ref_1 := calls_0
 		refMod_st_1 := r.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
 		refMod_st_1.Val = r.Apply2(g25ca2a.Get_Data_Semigroup_concatArray(), refMod_cur_1, r.IntArray([]int64{marker_1}))
 		refMod_val_1 := r.Value{}
+		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
-		return refMod_val_1
-	}
-	return r.Apply(gad7e33.Get_Effect_Unsafe_unsafePerformEffect(), r.Func(func(_ r.Value) r.Value {
-		_dollar___unused_4_2 := __local_var_3_0(r.Value{})
-		_ = _dollar___unused_4_2
 		return r.Int(value_2)
 	})).IntVal
 }

@@ -13,10 +13,14 @@ import * as C from "../../../output/PureScript.Backend.Optimizer.CoreFn/index.js
 import * as PBO from "../../../output/PureScript.Backend.Optimizer.Monomorphize/index.js";
 import { buildGlobalTypes } from "../../../output/Gopurs.Metadata.GlobalTypes/index.js";
 import {
+  decoderReaderBarriers,
+  isEligibleInModule,
+  moduleExportedBarriers,
   monomorphizeModules,
   monomorphizeModulesWith,
   monomorphizeModulesWithDispatch,
 } from "../../../output/Gopurs.Codegen.Monomorphization/index.js";
+import * as DataSet from "../../../output/Data.Set/index.js";
 import { runPreparationJobs } from "../../../output/Gopurs.Driver.Preparation/index.js";
 
 const mapOf = (entries) => entries.reduce((map, [key, value]) => Map.insert(ordString)(key)(value)(map), Map.empty);
@@ -529,4 +533,58 @@ test("typeclass dict factories and Generic-constrained wrappers are barrier-prot
     "Generic-constrained helper must not be monomorphized",
   );
   assert.ok(specialized(result, "DictMod.decodeValue").length > 0, "ordinary constrained helper must still specialize");
+});
+
+test("positive @inline default directives and module export directives are barrier-protected while @inline never stays eligible", () => {
+  const inBarriers = (name) => DataSet.member(ordString)(name)(decoderReaderBarriers);
+  for (const name of [
+    "Control.Apply.applySecond",
+    "Control.Apply.applyFirst",
+    "Control.Bind.discard",
+    "Control.Monad.State.Trans.evalStateT",
+    "Record.get",
+  ]) {
+    assert.equal(inBarriers(name), true, `positive default directive ${name} must be in decoderReaderBarriers`);
+  }
+  for (const name of ["Data.Eq.eqArray", "Data.Show.showRecord"]) {
+    assert.equal(inBarriers(name), false, `InlineNever directive ${name} must not enter default positive barriers`);
+  }
+
+  const inlineMod = {
+    ...moduleOf("InlineMod", [
+      nonrec("keepAlways", poly, lambda("x", ref(null, "x", variable))),
+      nonrec("keepArity", poly, lambda("x", ref(null, "x", variable))),
+      nonrec("allowNever", poly, lambda("x", ref(null, "x", variable))),
+      nonrec("ordinaryPoly", poly, lambda("x", ref(null, "x", variable))),
+    ]),
+    comments: [
+      new C.LineComment(" @inline export keepAlways always"),
+      new C.LineComment(" @inline export keepArity arity=1"),
+      new C.LineComment(" @inline export allowNever never"),
+    ],
+  };
+  const caller = moduleOf("InlineCaller", [
+    nonrec("c1", int, app(ref("InlineMod", "keepAlways"), literal(1))),
+    nonrec("c2", int, app(ref("InlineMod", "keepArity"), literal(2))),
+    nonrec("c3", int, app(ref("InlineMod", "allowNever"), literal(3))),
+    nonrec("c4", int, app(ref("InlineMod", "ordinaryPoly"), literal(4))),
+  ]);
+
+  const exported = moduleExportedBarriers(inlineMod);
+  assert.deepEqual(
+    [...exported.inlineExports].sort(),
+    ["InlineMod.keepAlways", "InlineMod.keepArity"],
+    "moduleExportedBarriers must track positive @inline export directives only",
+  );
+  assert.equal(isEligibleInModule(inlineMod)("InlineMod.keepAlways"), false);
+  assert.equal(isEligibleInModule(inlineMod)("InlineMod.keepArity"), false);
+  assert.equal(isEligibleInModule(inlineMod)("InlineMod.allowNever"), true);
+  assert.equal(isEligibleInModule(inlineMod)("InlineMod.ordinaryPoly"), true);
+
+  const modules = [inlineMod, caller];
+  const result = run(modules, buildGlobalTypes(modules), (ast) => (raw) => PBO.transitiveCollect(ast)(raw));
+  assert.deepEqual(specialized(result, "InlineMod.keepAlways"), []);
+  assert.deepEqual(specialized(result, "InlineMod.keepArity"), []);
+  assert.ok(specialized(result, "InlineMod.allowNever").length > 0);
+  assert.ok(specialized(result, "InlineMod.ordinaryPoly").length > 0);
 });

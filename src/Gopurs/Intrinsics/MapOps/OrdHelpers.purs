@@ -96,10 +96,47 @@ isTupleFieldAccess fieldIdx targetLvl expr = case unwrapTcoExpr expr of
   Accessor base (GetCtorField (Qualified (Just (ModuleName "Data.Tuple")) _) _ _ (Ident "Tuple") _ idx) ->
     idx == fieldIdx && isLocalLevel targetLvl base
   _ -> false
+-- Unwrap identity Ordering case wrappers emitted by inlined Ord combinators,
+-- such as `let c = cmp in case c of EQ -> EQ; _ -> c` or `LT -> LT; GT -> GT; _ -> EQ`.
+unwrapIdentityOrderingCase :: TcoExpr -> TcoExpr
+unwrapIdentityOrderingCase expr = case unwrapTcoExpr expr of
+  Let _ vLvl scrut rest | isIdentityOrderingBranch vLvl rest ->
+    unwrapIdentityOrderingCase scrut
+  _ -> expr
+  where
+  matchIdentityArm vLvl (Pair cond body) =
+    if isOrderingTagCheck "LT" vLvl cond && isOrderingCtor "LT" body then Just "LT"
+    else if isOrderingTagCheck "EQ" vLvl cond && isOrderingCtor "EQ" body then Just "EQ"
+    else if isOrderingTagCheck "GT" vLvl cond && isOrderingCtor "GT" body then Just "GT"
+    else Nothing
+
+  remainingTag a b
+    | (a == "LT" && b == "EQ") || (a == "EQ" && b == "LT") = Just "GT"
+    | (a == "LT" && b == "GT") || (a == "GT" && b == "LT") = Just "EQ"
+    | (a == "EQ" && b == "GT") || (a == "GT" && b == "EQ") = Just "LT"
+    | otherwise = Nothing
+
+  isIdentityOrderingBranch vLvl body = case unwrapTcoExpr body of
+    Branch branches fallback -> case NEA.toArray branches of
+      [ b1 ] -> case matchIdentityArm vLvl b1 of
+        Just _ -> isLocalLevel vLvl fallback
+        Nothing -> false
+      [ b1, b2 ] -> case matchIdentityArm vLvl b1, matchIdentityArm vLvl b2 of
+        Just t1, Just t2 | t1 /= t2 ->
+          isLocalLevel vLvl fallback
+            || case remainingTag t1 t2 of
+              Just t3 -> isOrderingCtor t3 fallback
+              Nothing -> false
+        _, _ -> false
+      [ b1, b2, b3 ] -> case matchIdentityArm vLvl b1, matchIdentityArm vLvl b2, matchIdentityArm vLvl b3 of
+        Just t1, Just t2, Just t3 -> t1 /= t2 && t1 /= t3 && t2 /= t3
+        _, _, _ -> false
+      _ -> false
+    _ -> false
 matchScalarOrdCompareOn :: KeyOrd -> Int -> Level -> Level -> TcoExpr -> Boolean
 matchScalarOrdCompareOn expectedKind fieldIdx xLvl yLvl expr =
   let
-    Tuple fn spine = collectGoSpine expr
+    Tuple fn spine = collectGoSpine (unwrapIdentityOrderingCase expr)
     args = getGoSpineArgs spine
     checkPair a b = isTupleFieldAccess fieldIdx xLvl a && isTupleFieldAccess fieldIdx yLvl b
     implName = case expectedKind of
@@ -130,7 +167,7 @@ isInlineOrdTupleIntInt expr = case extractInlineOrdCompare expr of
     | Array.null lets -> matchTupleIntIntBody xLvl yLvl body
   _ -> false
 matchTupleIntIntBody :: Level -> Level -> TcoExpr -> Boolean
-matchTupleIntIntBody xLvl yLvl body = case unwrapTcoExpr body of
+matchTupleIntIntBody xLvl yLvl body = case unwrapTcoExpr (unwrapIdentityOrderingCase body) of
   Let _ vLvl cmp0 rest | matchScalarOrdCompareOn OrdInt 0 xLvl yLvl cmp0 ->
     case unwrapTcoExpr rest of
       Branch branches fallback -> case NEA.toArray branches of
@@ -146,7 +183,7 @@ matchTupleIntIntBody xLvl yLvl body = case unwrapTcoExpr body of
       _ -> false
   _ -> false
 matchTupleIntStrBody :: Level -> Level -> TcoExpr -> Boolean
-matchTupleIntStrBody xLvl yLvl body = case unwrapTcoExpr body of
+matchTupleIntStrBody xLvl yLvl body = case unwrapTcoExpr (unwrapIdentityOrderingCase body) of
   Let _ vLvl cmp0 rest | matchScalarOrdCompareOn OrdInt 0 xLvl yLvl cmp0 ->
     case unwrapTcoExpr rest of
       Branch branches fallback -> case NEA.toArray branches of
@@ -164,7 +201,7 @@ matchTupleIntStrBody xLvl yLvl body = case unwrapTcoExpr body of
 matchDirectScalarOrd :: KeyOrd -> Level -> Level -> TcoExpr -> Boolean
 matchDirectScalarOrd expectedKind xLvl yLvl expr =
   let
-    Tuple fn spine = collectGoSpine expr
+    Tuple fn spine = collectGoSpine (unwrapIdentityOrderingCase expr)
     args = getGoSpineArgs spine
     checkPair a b = isLocalLevel xLvl a && isLocalLevel yLvl b
     implName = case expectedKind of

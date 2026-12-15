@@ -60,8 +60,8 @@ func Get_Main_bindMTrace() gopurs_runtime.Value {
 		cache_Main_bindMTrace = gopurs_runtime.Value{Type: 9, IntVal: 4032919565, UnsafePtr: unsafe.Pointer((&Constructor_Control_Bind_Bind[gopurs_runtime.Value]{1, gopurs_runtime.Func(func(_dollar___unused_0 gopurs_runtime.Value) gopurs_runtime.Value {
 			return gopurs_runtime.Value{Type: 9, IntVal: 3032403085, UnsafePtr: unsafe.Pointer(gopurs_runtime.CoerceToStruct[Constructor_Control_Apply_Apply[gopurs_runtime.Value]](Get_Main_applyMTrace()))}
 		}), gopurs_runtime.Func2(func(m_0 gopurs_runtime.Value, f_1 gopurs_runtime.Value) gopurs_runtime.Value {
-			__local_var_2_0 := m_0
 			return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				__local_var_2_0 := m_0
 				x_3_1 := gopurs_runtime.Apply(__local_var_2_0, gopurs_runtime.Value{})
 				return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(f_1, x_3_1)), gopurs_runtime.Value{})
 			})
@@ -117,19 +117,15 @@ var once_Main_main sync.Once
 
 func Get_Main_main() gopurs_runtime.Value {
 	once_Main_main.Do(func() {
-		cache_Main_main = func() gopurs_runtime.Value {
-			__local_var_0_0 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-			return Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-				x_1_1 := gopurs_runtime.Apply(__local_var_0_0, gopurs_runtime.Value{})
-				_ = x_1_1
-				__local_var_2_2 := gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))
-				return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-					x_3_3 := gopurs_runtime.Apply(__local_var_2_2, gopurs_runtime.Value{})
-					_ = x_3_3
-					return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))), gopurs_runtime.Value{})
-				})), gopurs_runtime.Value{})
-			}))
-		}()
+		cache_Main_main = Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+			__ffi_effect_arg_1 := "Done"
+			_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_1)
+			return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+				__ffi_effect_arg_3 := "Done"
+				_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_3)
+				return gopurs_runtime.Apply(Call_Main_runMTrace(gopurs_runtime.Apply(Get_Effect_Console_log(), gopurs_runtime.StrWithCodeUnits("Done", 4))), gopurs_runtime.Value{})
+			})), gopurs_runtime.Value{})
+		}))
 	})
 	return cache_Main_main
 }

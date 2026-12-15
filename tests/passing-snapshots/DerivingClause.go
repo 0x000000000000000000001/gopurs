@@ -6,10 +6,6 @@ import (
 	unsafe "unsafe"
 )
 
-func Get_Main_show() gopurs_runtime.Value {
-	return Get_Data_Show_showIntImpl()
-}
-
 //go:noinline
 func Get_Main_Pair() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(value0 gopurs_runtime.Value) gopurs_runtime.Value {
@@ -236,32 +232,6 @@ func Get_Main_eqEither2() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_eqEither2)
 }
 
-func Call_Main_eqEither21___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
-	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
-		return true
-	}
-	{
-		if x_0.Type == 9 && x_0.IntVal == 3583471031 {
-			return (y_1.Type == 9 && y_1.IntVal == 3583471031) && (((*Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Main_Left2[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V0.IntVal))
-		}
-	}
-	{
-		return (x_0.Type == 9 && x_0.IntVal == 4276485804) && ((y_1.Type == 9 && y_1.IntVal == 4276485804) && (((*Constructor_Main_Right2[gopurs_runtime.Value, gopurs_runtime.Value])(x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Main_Right2[gopurs_runtime.Value, gopurs_runtime.Value])(y_1.UnsafePtr).V0.IntVal)))
-	}
-}
-
-var cache_Main_eqEither21 gopurs_runtime.Value
-var once_Main_eqEither21 sync.Once
-
-func Get_Main_eqEither21() gopurs_runtime.Value {
-	once_Main_eqEither21.Do(func() {
-		cache_Main_eqEither21 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_eqEither21___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_eqEither21
-}
-
 func Call_Main_eqColor___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
 	{
 		var __t_tag_0 uint32 = uint32(x_0.IntVal)
@@ -399,32 +369,6 @@ func Get_Main_ordColor() gopurs_runtime.Value {
 
 func Get_Main_eqBox() gopurs_runtime.Value {
 	return gopurs_runtime.Func(Call_Main_eqBox)
-}
-
-func Call_Main_eqBox1___eq(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) bool {
-	if x_0.Type == 9 && y_1.Type == 9 && x_0.IntVal == y_1.IntVal && x_0.UnsafePtr == y_1.UnsafePtr {
-		return true
-	}
-	{
-		if x_0.Type == 9 && x_0.IntVal == 1145268909 && x_0.UnsafePtr == nil {
-			return (y_1.Type == 9 && y_1.IntVal == 1145268909 && y_1.UnsafePtr == nil)
-		}
-	}
-	{
-		return (x_0.Type == 9 && x_0.IntVal == 1145268909 && x_0.UnsafePtr != nil) && ((y_1.Type == 9 && y_1.IntVal == 1145268909 && y_1.UnsafePtr != nil) && (((*Constructor_Main_Full[gopurs_runtime.Value])(x_0.UnsafePtr).V0.IntVal) == ((*Constructor_Main_Full[gopurs_runtime.Value])(y_1.UnsafePtr).V0.IntVal)))
-	}
-}
-
-var cache_Main_eqBox1 gopurs_runtime.Value
-var once_Main_eqBox1 sync.Once
-
-func Get_Main_eqBox1() gopurs_runtime.Value {
-	once_Main_eqBox1.Do(func() {
-		cache_Main_eqBox1 = gopurs_runtime.Value{Type: 9, IntVal: 1012063514, UnsafePtr: unsafe.Pointer((&Constructor_Data_Eq_Eq[gopurs_runtime.Value]{1, gopurs_runtime.Func2(func(_eq_x gopurs_runtime.Value, _eq_y gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.Bool(Call_Main_eqBox1___eq(_eq_x, _eq_y))
-		})}))}
-	})
-	return cache_Main_eqBox1
 }
 
 var cache_Main_bifunctorEither2 gopurs_runtime.Value

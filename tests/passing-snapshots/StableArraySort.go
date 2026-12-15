@@ -38,11 +38,22 @@ var once_Main_sortEntries sync.Once
 
 func Get_Main_sortEntries() gopurs_runtime.Value {
 	once_Main_sortEntries.Do(func() {
-		cache_Main_sortEntries = gopurs_runtime.Apply(Get_Data_Array_sortBy__485191994(), gopurs_runtime.Apply(Get_Data_Ord_comparing__2664643817(), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-			return gopurs_runtime.RecordGet(v_0, "key")
-		}), func(v_0 GRec_Main_679682570) gopurs_runtime.Value {
-			return gopurs_runtime.Int(v_0.P_key)
-		})))
+		cache_Main_sortEntries = func() gopurs_runtime.Value {
+			__native_fn_1 := func(x_0 GRec_Main_679682570, y_1 GRec_Main_679682570) gopurs_runtime.Value {
+				return gopurs_runtime.Value{Type: 9, IntVal: int64(func(ordCmp_x_0 int64, ordCmp_y_0 int64) uint32 {
+					if (ordCmp_x_0) < (ordCmp_y_0) {
+						return uint32(1527465420)
+					}
+					if (ordCmp_x_0) == (ordCmp_y_0) {
+						return uint32(902936544)
+					}
+					return uint32(380165415)
+				}(x_0.P_key, y_1.P_key)), UnsafePtr: nil}
+			}
+			return gopurs_runtime.Apply(Get_Data_Array_sortBy__485191994(), gopurs_runtime.WithFunctionData(gopurs_runtime.Func2(func(x_0 gopurs_runtime.Value, y_1 gopurs_runtime.Value) gopurs_runtime.Value {
+				return __native_fn_1(UnboxRec_Main_679682570(x_0), UnboxRec_Main_679682570(y_1))
+			}), __native_fn_1))
+		}()
 	})
 	return cache_Main_sortEntries
 }
@@ -72,17 +83,100 @@ func Get_Main_check() gopurs_runtime.Value {
 //go:noinline
 func Get_Main_main() gopurs_runtime.Value {
 	return gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		var __t5 string
+		var __t6 string
 		{
 			arrayIntrinsic_arg_1 := func(v_0 GRec_Main_679682570) string {
 				return v_0.P_name
 			}
 			_ = arrayIntrinsic_arg_1
-			arrayIntrinsic_arg_2 := Call_Data_Array_sortBy__485191994(gopurs_runtime.Apply(Get_Data_Ord_comparing__2664643817(), gopurs_runtime.WithFunctionData(gopurs_runtime.Func(func(v_0 gopurs_runtime.Value) gopurs_runtime.Value {
-				return gopurs_runtime.RecordGet(v_0, "key")
-			}), func(v_0 GRec_Main_679682570) gopurs_runtime.Value {
-				return gopurs_runtime.Int(v_0.P_key)
-			})), []struct {
+			arrayIntrinsic_arg_3 := func(_in []GRec_Main_679682570) []GRec_Main_679682570 {
+				_src := _in
+				_out := make([]struct {
+					P_key  int64
+					P_name string
+				}, len(_src))
+				copy(_out, _src)
+				if len(_out) >= 2 {
+					_ms_le := func(sortBy_a_2 GRec_Main_679682570, sortBy_b_2 GRec_Main_679682570) bool {
+						_ = sortBy_a_2
+						_ = sortBy_b_2
+						return (sortBy_a_2.P_key) <= (sortBy_b_2.P_key)
+					}
+					_ = _ms_le
+					_ms_n := len(_out)
+					if _ms_n <= 24 {
+						for _ms_i := 1; _ms_i < _ms_n; _ms_i++ {
+							_ms_v := _out[_ms_i]
+							_ms_j := _ms_i - 1
+							for _ms_j >= 0 && !_ms_le(_out[_ms_j], _ms_v) {
+								_out[_ms_j+1] = _out[_ms_j]
+								_ms_j--
+							}
+							_out[_ms_j+1] = _ms_v
+						}
+					} else {
+						_ms_buf := make([]struct {
+							P_key  int64
+							P_name string
+						}, _ms_n)
+						_ = _ms_buf
+						for _ms_st := 0; _ms_st < _ms_n; _ms_st += 24 {
+							_ms_en := _ms_st + 24
+							if _ms_en > _ms_n {
+								_ms_en = _ms_n
+							}
+							for _ms_i := _ms_st + 1; _ms_i < _ms_en; _ms_i++ {
+								_ms_v := _out[_ms_i]
+								_ms_j := _ms_i - 1
+								for _ms_j >= _ms_st && !_ms_le(_out[_ms_j], _ms_v) {
+									_out[_ms_j+1] = _out[_ms_j]
+									_ms_j--
+								}
+								_out[_ms_j+1] = _ms_v
+							}
+						}
+						_ms_src, _ms_dst := _out, _ms_buf
+						for _ms_w := 24; _ms_w < _ms_n; _ms_w <<= 1 {
+							for _ms_l := 0; _ms_l < _ms_n; _ms_l += _ms_w << 1 {
+								_ms_m := _ms_l + _ms_w
+								if _ms_m >= _ms_n {
+									copy(_ms_dst[_ms_l:_ms_n], _ms_src[_ms_l:_ms_n])
+									break
+								}
+								_ms_r := _ms_m + _ms_w
+								if _ms_r > _ms_n {
+									_ms_r = _ms_n
+								}
+								if _ms_le(_ms_src[_ms_m-1], _ms_src[_ms_m]) {
+									copy(_ms_dst[_ms_l:_ms_r], _ms_src[_ms_l:_ms_r])
+									continue
+								}
+								_ms_i, _ms_j, _ms_k := _ms_l, _ms_m, _ms_l
+								for _ms_i < _ms_m && _ms_j < _ms_r {
+									if _ms_le(_ms_src[_ms_i], _ms_src[_ms_j]) {
+										_ms_dst[_ms_k] = _ms_src[_ms_i]
+										_ms_i++
+									} else {
+										_ms_dst[_ms_k] = _ms_src[_ms_j]
+										_ms_j++
+									}
+									_ms_k++
+								}
+								if _ms_i < _ms_m {
+									copy(_ms_dst[_ms_k:_ms_r], _ms_src[_ms_i:_ms_m])
+								} else if _ms_j < _ms_r {
+									copy(_ms_dst[_ms_k:_ms_r], _ms_src[_ms_j:_ms_r])
+								}
+							}
+							_ms_src, _ms_dst = _ms_dst, _ms_src
+						}
+						if &_ms_src[0] != &_out[0] {
+							copy(_out, _ms_src)
+						}
+					}
+				}
+				return _out
+			}([]struct {
 				P_key  int64
 				P_name string
 			}{struct {
@@ -95,9 +189,9 @@ func Get_Main_main() gopurs_runtime.Value {
 				P_key  int64
 				P_name string
 			}{int64(1), "first"}})
-			_ = arrayIntrinsic_arg_2
-			arrayEq_arg_3 := func() []string {
-				arr_val_arrayMap3 := arrayIntrinsic_arg_2
+			_ = arrayIntrinsic_arg_3
+			arrayEq_arg_4 := func() []string {
+				arr_val_arrayMap3 := arrayIntrinsic_arg_3
 				_ = arr_val_arrayMap3
 				arr_go_arrayMap3 := arr_val_arrayMap3
 				_ = arr_go_arrayMap3
@@ -107,36 +201,36 @@ func Get_Main_main() gopurs_runtime.Value {
 				}
 				return res_go_arrayMap3
 			}()
-			_ = arrayEq_arg_3
-			arrayEq_arg_4 := []string{"first", "new", "old"}
 			_ = arrayEq_arg_4
+			arrayEq_arg_5 := []string{"first", "new", "old"}
+			_ = arrayEq_arg_5
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_3
-				arrayEq_rightValue := arrayEq_arg_4
-				arrayEq_left_5 := arrayEq_leftValue
-				_ = arrayEq_left_5
-				arrayEq_right_5 := arrayEq_rightValue
-				_ = arrayEq_right_5
-				return slices.Equal(arrayEq_left_5, arrayEq_right_5)
+				arrayEq_leftValue := arrayEq_arg_4
+				arrayEq_rightValue := arrayEq_arg_5
+				arrayEq_left_6 := arrayEq_leftValue
+				_ = arrayEq_left_6
+				arrayEq_right_6 := arrayEq_rightValue
+				_ = arrayEq_right_6
+				return slices.Equal(arrayEq_left_6, arrayEq_right_6)
 				return true
 			}() {
-				__t5 = "stable duplicate keys"
-				goto end_branch_5
+				__t6 = "stable duplicate keys"
+				goto end_branch_6
 			}
 		}
 		{
-			__t5 = "Fail: stable duplicate keys"
+			__t6 = "Fail: stable duplicate keys"
 		}
-	end_branch_5:
-		__ffi_effect_arg_6 := __t5
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_6)
-		var __t12 string
+	end_branch_6:
+		__ffi_effect_arg_7 := __t6
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_7)
+		var __t13 string
 		{
-			arrayIntrinsic_arg_8 := func(v_2 GRec_Main_679682570) string {
+			arrayIntrinsic_arg_9 := func(v_2 GRec_Main_679682570) string {
 				return v_2.P_name
 			}
-			_ = arrayIntrinsic_arg_8
-			arrayIntrinsic_arg_9 := []struct {
+			_ = arrayIntrinsic_arg_9
+			arrayIntrinsic_arg_10 := []struct {
 				P_key  int64
 				P_name string
 			}{struct {
@@ -149,45 +243,45 @@ func Get_Main_main() gopurs_runtime.Value {
 				P_key  int64
 				P_name string
 			}{int64(1), "first"}}
-			_ = arrayIntrinsic_arg_9
-			arrayEq_arg_10 := func() []string {
-				arr_val_arrayMap4 := arrayIntrinsic_arg_9
+			_ = arrayIntrinsic_arg_10
+			arrayEq_arg_11 := func() []string {
+				arr_val_arrayMap4 := arrayIntrinsic_arg_10
 				_ = arr_val_arrayMap4
 				arr_go_arrayMap4 := arr_val_arrayMap4
 				_ = arr_go_arrayMap4
 				res_go_arrayMap4 := make([]string, len(arr_go_arrayMap4))
 				for i_arrayMap4, v_arrayMap4 := range arr_go_arrayMap4 {
-					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_8(v_arrayMap4)
+					res_go_arrayMap4[i_arrayMap4] = arrayIntrinsic_arg_9(v_arrayMap4)
 				}
 				return res_go_arrayMap4
 			}()
-			_ = arrayEq_arg_10
-			arrayEq_arg_11 := []string{"new", "old", "first"}
 			_ = arrayEq_arg_11
+			arrayEq_arg_12 := []string{"new", "old", "first"}
+			_ = arrayEq_arg_12
 			if func() bool {
-				arrayEq_leftValue := arrayEq_arg_10
-				arrayEq_rightValue := arrayEq_arg_11
-				arrayEq_left_12 := arrayEq_leftValue
-				_ = arrayEq_left_12
-				arrayEq_right_12 := arrayEq_rightValue
-				_ = arrayEq_right_12
-				return slices.Equal(arrayEq_left_12, arrayEq_right_12)
+				arrayEq_leftValue := arrayEq_arg_11
+				arrayEq_rightValue := arrayEq_arg_12
+				arrayEq_left_13 := arrayEq_leftValue
+				_ = arrayEq_left_13
+				arrayEq_right_13 := arrayEq_rightValue
+				_ = arrayEq_right_13
+				return slices.Equal(arrayEq_left_13, arrayEq_right_13)
 				return true
 			}() {
-				__t12 = "persistent input"
-				goto end_branch_12
+				__t13 = "persistent input"
+				goto end_branch_13
 			}
 		}
 		{
-			__t12 = "Fail: persistent input"
+			__t13 = "Fail: persistent input"
 		}
-	end_branch_12:
-		__ffi_effect_arg_13 := __t12
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_13)
-		__ffi_effect_arg_15 := "constant record updates"
-		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_15)
-		__ffi_effect_arg_17 := "Done"
-		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_17)
+	end_branch_13:
+		__ffi_effect_arg_14 := __t13
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_14)
+		__ffi_effect_arg_16 := "constant record updates"
+		_ = Effect_Console_Log_runEffectWorker(__ffi_effect_arg_16)
+		__ffi_effect_arg_18 := "Done"
+		return Effect_Console_Log_runEffectWorker(__ffi_effect_arg_18)
 	})
 }
 
@@ -220,6 +314,12 @@ var cache___gopurs_record_keys_Main_0 *gopurs_runtime.RecordKeys4 = gopurs_runti
 
 func Get___gopurs_record_keys_Main_0() *gopurs_runtime.RecordKeys4 {
 	return cache___gopurs_record_keys_Main_0
+}
+
+var cache___gopurs_record_keys_Main_1 *gopurs_runtime.RecordKeys2 = gopurs_runtime.InternRecordKeys2("key", "name")
+
+func Get___gopurs_record_keys_Main_1() *gopurs_runtime.RecordKeys2 {
+	return cache___gopurs_record_keys_Main_1
 }
 
 func Rebox_Main_3790796878_1140313009(in *Constructor_Data_Eq_Eq[gopurs_runtime.Value]) *Constructor_Data_Eq_Eq[string] {
@@ -260,6 +360,25 @@ func UnboxRec_Main_2573906630(orig gopurs_runtime.Value) GRec_Main_2573906630 {
 		return clone
 	}()
 	clone.P_tcoIdent = (gopurs_runtime.RecordGet(orig, "tcoIdent").IntVal) != (0)
+	return clone
+}
+
+func UnboxRec_Main_679682570(orig gopurs_runtime.Value) GRec_Main_679682570 {
+	_ = orig
+	clone := struct {
+		P_key  int64
+		P_name string
+	}{}
+	if (orig.Type == gopurs_runtime.TypeRecord2 || orig.Type == gopurs_runtime.TypeRecord2Int32) && orig.UnsafePtr != nil {
+		recordProjection_keys, recordProjection_value0, recordProjection_value1 := gopurs_runtime.RecordFields2(orig)
+		if recordProjection_keys == Get___gopurs_record_keys_Main_1() || (recordProjection_keys != nil && recordProjection_keys.K0 == "key" && recordProjection_keys.K1 == "name") {
+			clone.P_key = recordProjection_value0.IntVal
+			clone.P_name = recordProjection_value1.StrVal()
+			return clone
+		}
+	}
+	clone.P_key = gopurs_runtime.RecordGet(orig, "key").IntVal
+	clone.P_name = gopurs_runtime.RecordGet(orig, "name").StrVal()
 	return clone
 }
 

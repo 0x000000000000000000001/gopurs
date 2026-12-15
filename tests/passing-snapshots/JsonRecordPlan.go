@@ -2946,19 +2946,15 @@ func Call_Main_object(x_0 []*Constructor_Data_Tuple_Tuple[string, gopurs_runtime
 }
 
 func Call_Main_observe(value_0 int64) int64 {
-	refMod_ref_1 := Get_Main_calls()
-	__local_var_1_0 := func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
+		refMod_ref_1 := Get_Main_calls()
 		refMod_st_1 := gopurs_runtime.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
 		refMod_st_1.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_1, gopurs_runtime.IntArray([]int64{value_0}))
 		refMod_val_1 := gopurs_runtime.Value{}
+		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
-		return refMod_val_1
-	}
-	return gopurs_runtime.Apply(Get_Effect_Unsafe_unsafePerformEffect(), gopurs_runtime.Func(func(_ gopurs_runtime.Value) gopurs_runtime.Value {
-		_dollar___unused_2_2 := __local_var_1_0(gopurs_runtime.Value{})
-		_ = _dollar___unused_2_2
 		return gopurs_runtime.Int(value_0)
 	})).IntVal
 }
