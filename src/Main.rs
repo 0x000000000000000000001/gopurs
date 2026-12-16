@@ -1,8 +1,14 @@
 // Handwritten FFI for Main; keep in sync with the .purs foreign imports.
-use std::process::Command;
-
 unsafe extern "C" {
     fn gopurs_go_setenv(k: *const u8, k_len: usize, v: *const u8, v_len: usize);
+    #[cfg(target_os = "macos")]
+    fn sysctlbyname(
+        name: *const std::ffi::c_char,
+        oldp: *mut std::ffi::c_void,
+        oldlenp: *mut usize,
+        newp: *mut std::ffi::c_void,
+        newlen: usize,
+    ) -> std::ffi::c_int;
 }
 
 fn set_env_synced(key: &str, value: &str) {
@@ -13,7 +19,17 @@ fn set_env_synced(key: &str, value: &str) {
 }
 
 pub fn exitFailure() {
+    use std::io::Write as _;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
     std::process::exit(1);
+}
+
+pub fn exitSuccess() {
+    use std::io::Write as _;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    std::process::exit(0);
 }
 
 pub fn cliArgs() -> Vec<String> {
@@ -23,17 +39,19 @@ pub fn cliArgs() -> Vec<String> {
 fn detect_total_memory_bytes() -> i64 {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(out) = Command::new("/usr/sbin/sysctl")
-            .args(["-n", "hw.memsize"])
-            .output()
-        {
-            if let Ok(s) = std::str::from_utf8(&out.stdout) {
-                if let Ok(n) = s.trim().parse::<i64>() {
-                    if n > 0 {
-                        return n;
-                    }
-                }
-            }
+        let mut mem: u64 = 0;
+        let mut size = std::mem::size_of::<u64>();
+        let rc = unsafe {
+            sysctlbyname(
+                b"hw.memsize\0".as_ptr() as *const std::ffi::c_char,
+                (&mut mem as *mut u64).cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if rc == 0 && mem > 0 {
+            return mem as i64;
         }
         0
     }

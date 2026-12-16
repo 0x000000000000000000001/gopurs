@@ -22,6 +22,7 @@ module Gopurs.Frontend.MuHost
   , printLine
   , printErrLine
   , newPtrMemo
+  , enableBatchMode
   ) where
 
 import Prelude
@@ -65,6 +66,7 @@ foreign import data NativeStrInterner :: Type
 foreign import data NativeCodePoints :: Type
 
 foreign import expandGlobs :: Array String -> Effect (Array String)
+foreign import enableBatchMode :: Effect Unit
 foreign import readTextFile :: String -> Effect ReadResult
 foreign import readTextFilesPar :: Array String -> Effect (Array ReadFileItem)
 foreign import statFilesPar :: Array String -> Effect (Array StatItem)

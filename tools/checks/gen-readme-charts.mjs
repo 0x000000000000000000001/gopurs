@@ -113,10 +113,10 @@ const CHARTS = [
     maxVal: 60,
     ticks: [0, 10, 20, 30, 40, 50, 60],
     rows: [
-      { label: "PS → IR, mu", value: 4.16, bold: false },
-      { label: "PS → Go, gopurs --dev", value: 9.31, bold: true },
-      { label: "PS → JS, iris", value: 9.8, bold: false },
-      { label: "PS → Go, gopurs", value: 22.29, bold: true },
+      { label: "PS → IR, mu", value: 2.68, bold: false },
+      { label: "PS → Go, gopurs --dev", value: 7.67, bold: true },
+      { label: "PS → JS, iris", value: 9.79, bold: false },
+      { label: "PS → Go, gopurs", value: 17.62, bold: true },
       { label: "PS → JS, purs", value: 48.21, bold: false },
     ],
   },
@@ -131,10 +131,46 @@ const CHARTS = [
     maxVal: 1.2,
     ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
     rows: [
-      { label: "PS → IR, mu", value: 0.09, display: "0.09x", bold: false },
-      { label: "PS → Go, gopurs --dev", value: 0.19, display: "0.19x", bold: true },
+      { label: "PS → IR, mu", value: 0.06, display: "0.06x", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 0.16, display: "0.16x", bold: true },
       { label: "PS → JS, iris", value: 0.2, display: "0.20x", bold: false },
-      { label: "PS → Go, gopurs", value: 0.46, display: "0.46x", bold: true },
+      { label: "PS → Go, gopurs", value: 0.37, display: "0.37x", bold: true },
+      { label: "PS → JS, purs", value: 1.0, display: "1.00x", bold: false },
+    ],
+  },
+  {
+    id: "bench-b8x-inc",
+    ariaLabel:
+      "Incremental b8x compilation (3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
+    unit: "s",
+    title: "Incremental",
+    caption: "2,711 modules · 3 inc",
+    maxVal: 30,
+    ticks: [0, 5, 10, 15, 20, 25, 30],
+    rows: [
+      { label: "PS → IR, mu", value: 0.35, bold: false },
+      { label: "PS → Go, gopurs --dev", value: 1.71, bold: true },
+      { label: "PS → Go, gopurs", value: 3.42, bold: true },
+      { label: "PS → JS, iris", value: 7.07, bold: false },
+      { label: "PS → JS, purs", value: 22.29, bold: false },
+    ],
+  },
+  {
+    id: "bench-b8x-inc-ratio-js",
+    ariaLabel:
+      "Incremental b8x compilation ratio vs purs JS (3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)",
+    unit: "x",
+    title: "Ratio /JS",
+    caption: "2,711 modules · 3 inc",
+    refValue: 1,
+    refLabel: "1× JS",
+    maxVal: 1.2,
+    ticks: [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2],
+    rows: [
+      { label: "PS → IR, mu", value: 0.016, display: "0.016x", bold: false },
+      { label: "PS → Go, gopurs --dev", value: 0.077, display: "0.077x", bold: true },
+      { label: "PS → Go, gopurs", value: 0.15, display: "0.15x", bold: true },
+      { label: "PS → JS, iris", value: 0.32, display: "0.32x", bold: false },
       { label: "PS → JS, purs", value: 1.0, display: "1.00x", bold: false },
     ],
   },
@@ -145,9 +181,9 @@ const CHARTS = [
     maxVal: 6,
     ticks: [0, 1, 2, 3, 4, 5, 6],
     rows: [
-      { label: "gopurs --dev", value: 3.84, bold: true },
-      { label: "googoo", value: 4.73, bold: false },
-      { label: "gopurs", value: 4.89, bold: false },
+      { label: "gopurs --dev", value: 3.63, bold: true },
+      { label: "gopurs", value: 4.71, bold: false },
+      { label: "googoo", value: 4.9, bold: false },
     ],
   },
   {
@@ -160,9 +196,9 @@ const CHARTS = [
     maxVal: 1.25,
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25],
     rows: [
-      { label: "gopurs --dev", value: 0.81, display: "0.81x", bold: true },
+      { label: "gopurs --dev", value: 0.74, display: "0.74x", bold: true },
+      { label: "gopurs", value: 0.96, display: "0.96x", bold: false },
       { label: "googoo", value: 1.0, display: "1.00x", bold: false },
-      { label: "gopurs", value: 1.03, display: "1.03x", bold: false },
     ],
   },
 ];
@@ -229,6 +265,12 @@ function renderSvg(chart, mode) {
     gridLines.push(
       `  <line x1="${x.toFixed(1)}" y1="${padTop - 4}" x2="${x.toFixed(1)}" y2="${axisY}" stroke="${th.grid}" stroke-width="1"${tick > 0 ? ' stroke-dasharray="3 4"' : ""}/>`,
       `  <text x="${x.toFixed(1)}" y="${axisY + 18}" text-anchor="${anchor}" font-family="${font}" font-size="11.5" fill="${th.axisText}">${tickLabel}</text>`,
+    );
+  }
+
+  if (chart.caption) {
+    gridLines.push(
+      `  <text x="${plotLeft - 14}" y="${axisY + 18}" text-anchor="end" font-family="${font}" font-size="11" fill="${th.axisText}">${esc(chart.caption)}</text>`,
     );
   }
 

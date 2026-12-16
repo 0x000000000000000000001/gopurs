@@ -12,9 +12,9 @@ import (
 // ============================================================================
 
 const (
-	ordMaxItems = 11
-	ordMinItems = 5
-	ordSplitMid = (ordMaxItems + 1) / 2 // 6: left=6, promoted=1, right=5
+	ordMaxItems = 5
+	ordMinItems = 2
+	ordSplitMid = (ordMaxItems + 1) / 2 // 3: left=3, promoted=1, right=2
 )
 
 var ordMapTxSeq atomic.Uint64
@@ -54,7 +54,7 @@ type ordIntFlat struct {
 }
 
 func ordPow2Slots(capHint int) int {
-	sz := 16
+	sz := 8
 	target := capHint * 2
 	for sz < target {
 		sz <<= 1

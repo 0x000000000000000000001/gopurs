@@ -1286,6 +1286,234 @@ func EqualIntArrayValues(left, right Value) bool {
 	}
 }
 
+func EqualStrArrayWithValue(native []string, boxed Value) bool {
+	if boxed.Type == TypeStringArray {
+		return slices.Equal(native, StringSlice(boxed))
+	}
+	rhs := ValueSlice(boxed)
+	if len(native) != len(rhs) {
+		return false
+	}
+	for i, v := range rhs {
+		if native[i] != StrValue(v) {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualStrArrayValues(left, right Value) bool {
+	if left.Type == TypeStringArray {
+		return EqualStrArrayWithValue(StringSlice(left), right)
+	}
+	if right.Type == TypeStringArray {
+		return EqualStrArrayWithValue(StringSlice(right), left)
+	}
+	lhs := ValueSlice(left)
+	rhs := ValueSlice(right)
+	if len(lhs) != len(rhs) {
+		return false
+	}
+	for i := range lhs {
+		if StrValue(lhs[i]) != StrValue(rhs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualFloatArrayWithValue(native []float64, boxed Value) bool {
+	if boxed.Type == TypeFloatArray {
+		rhs := Float64Slice(boxed)
+		if len(native) != len(rhs) {
+			return false
+		}
+		for i, v := range native {
+			if v != rhs[i] {
+				return false
+			}
+		}
+		return true
+	}
+	rhs := ValueSlice(boxed)
+	if len(native) != len(rhs) {
+		return false
+	}
+	for i, v := range rhs {
+		if native[i] != v.FloatVal() {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualFloatArrayValues(left, right Value) bool {
+	if left.Type == TypeFloatArray {
+		return EqualFloatArrayWithValue(Float64Slice(left), right)
+	}
+	if right.Type == TypeFloatArray {
+		return EqualFloatArrayWithValue(Float64Slice(right), left)
+	}
+	lhs := ValueSlice(left)
+	rhs := ValueSlice(right)
+	if len(lhs) != len(rhs) {
+		return false
+	}
+	for i := range lhs {
+		if lhs[i].FloatVal() != rhs[i].FloatVal() {
+			return false
+		}
+	}
+	return true
+}
+
+var (
+	EqualStrArrayFunc   = Func2(func(a, b Value) Value { return Bool(EqualStrArrayValues(a, b)) })
+	EqualIntArrayFunc   = Func2(func(a, b Value) Value { return Bool(EqualIntArrayValues(a, b)) })
+	EqualFloatArrayFunc = Func2(func(a, b Value) Value { return Bool(EqualFloatArrayValues(a, b)) })
+)
+
+func EqualArrayFunc(eqFn Value) Value {
+	return Func2(func(a, b Value) Value { return Bool(EqualArrayWith(eqFn, a, b)) })
+}
+
+// EqualArrayWith compares two arrays using eqFn without allocating intermediate
+// []Value slices for homogeneous unboxed arrays (string, int32, int64, float64).
+func EqualArrayWith(eqFn, left, right Value) bool {
+	if left.Type == TypeStringArray && right.Type == TypeStringArray {
+		lhs := StringSlice(left)
+		rhs := StringSlice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Str(lhs[i]), Str(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeArray && right.Type == TypeArray {
+		lhs := ArrayValues(left)
+		rhs := ArrayValues(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, lhs[i], rhs[i]).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
+		lhs := Int32Slice(left)
+		rhs := Int32Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Int(int64(lhs[i])), Int(int64(rhs[i]))).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeIntArray && right.Type == TypeIntArray {
+		lhs := Int64Slice(left)
+		rhs := Int64Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Int(lhs[i]), Int(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeFloatArray && right.Type == TypeFloatArray {
+		lhs := Float64Slice(left)
+		rhs := Float64Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Float(lhs[i]), Float(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	n := ArrayLength(left)
+	if n != ArrayLength(right) {
+		return false
+	}
+	if n == 0 {
+		return true
+	}
+	lhs := ArrayValues(left)
+	rhs := ArrayValues(right)
+	for i := range lhs {
+		if !Apply2(eqFn, lhs[i], rhs[i]).BoolVal() {
+			return false
+		}
+	}
+	return true
+}
+
+// ConcatArrayPair concatenates two arrays while preserving homogeneous unboxed
+// representations (string, int32, int64, float64) and returning in O(1) when
+// either operand is empty.
+func ConcatArrayPair(left, right Value) Value {
+	ln := ArrayLength(left)
+	if ln == 0 {
+		return right
+	}
+	rn := ArrayLength(right)
+	if rn == 0 {
+		return left
+	}
+	if left.Type == TypeStringArray && right.Type == TypeStringArray {
+		ls := StringSlice(left)
+		rs := StringSlice(right)
+		out := make([]string, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return StringArray(out)
+	}
+	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
+		ls := Int32Slice(left)
+		rs := Int32Slice(right)
+		out := make([]int32, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return Int32Array(out)
+	}
+	if left.Type == TypeIntArray && right.Type == TypeIntArray {
+		ls := Int64Slice(left)
+		rs := Int64Slice(right)
+		out := make([]int64, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return IntArray(out)
+	}
+	if left.Type == TypeFloatArray && right.Type == TypeFloatArray {
+		ls := Float64Slice(left)
+		rs := Float64Slice(right)
+		out := make([]float64, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return FloatArray(out)
+	}
+	ls := ArrayValues(left)
+	rs := ArrayValues(right)
+	out := make([]Value, len(ls)+len(rs))
+	copy(out, ls)
+	copy(out[len(ls):], rs)
+	return Array(out)
+}
+
 func ArrayValues(arr Value) []Value {
 	if arr.Type == TypeArray {
 		if arr.UnsafePtr == nil {
@@ -10073,9 +10301,9 @@ func LazyForce(v Value) Value {
 // ============================================================================
 
 const (
-	ordMaxItems = 11
-	ordMinItems = 5
-	ordSplitMid = (ordMaxItems + 1) / 2 // 6: left=6, promoted=1, right=5
+	ordMaxItems = 5
+	ordMinItems = 2
+	ordSplitMid = (ordMaxItems + 1) / 2 // 3: left=3, promoted=1, right=2
 )
 
 var ordMapTxSeq atomic.Uint64
@@ -10115,7 +10343,7 @@ type ordIntFlat struct {
 }
 
 func ordPow2Slots(capHint int) int {
-	sz := 16
+	sz := 8
 	target := capHint * 2
 	for sz < target {
 		sz <<= 1
@@ -11975,7 +12203,7 @@ func (m *ordStrShortMap) materializeSkeys() {
 }
 
 func newOrdStrShortMap(capPow2 int, valKind uint8) *ordStrShortMap {
-	n := 16
+	n := 8
 	for n < capPow2 {
 		n <<= 1
 	}
@@ -15546,14 +15774,16 @@ type OrdMap struct {
 	strOA       *ordStrOAMap
 	strShort    *ordStrShortMap
 	tupleIS     *ordTupleISOAMap
-	typedOA     typedOAOps
-	boxTupleII  func(int64, int64) Value
-	tx          uint64
-	size        int
-	setOnly     bool
-	orderedUsed bool
-	freshOnly   bool
-	typedKind   uint8
+	typedOA       typedOAOps
+	boxTupleII    func(int64, int64) Value
+	cachedValRoot atomic.Pointer[ordValNode]
+	cachedIntRoot atomic.Pointer[ordIntNode]
+	tx            uint64
+	size          int
+	setOnly       bool
+	orderedUsed   bool
+	freshOnly     bool
+	typedKind     uint8
 }
 
 func (m *OrdMap) promoteIntOAToBTree() {
@@ -15601,10 +15831,44 @@ func ordTupleIIKeyVal(orig Value, k ordTupleIIKey, box func(int64, int64) Value)
 	return orig
 }
 
+func (om *OrdMap) getOrCacheValRoot(m Value) *ordValNode {
+	if root := om.cachedValRoot.Load(); root != nil {
+		return root
+	}
+	var root *ordValNode
+	if om.strOA != nil {
+		root = om.materializeValRoot()
+	} else {
+		root = AsOrdMap(m).materializeValRoot()
+	}
+	if root != nil {
+		om.cachedValRoot.Store(root)
+	}
+	return root
+}
+
+func (om *OrdMap) getOrCacheIntRoot(m Value) *ordIntNode {
+	if root := om.cachedIntRoot.Load(); root != nil {
+		return root
+	}
+	var root *ordIntNode
+	if om.typedOA == nil {
+		root = om.materializeIntRoot(0)
+	} else {
+		root = AsOrdMap(m).materializeIntRoot(0)
+	}
+	if root != nil {
+		om.cachedIntRoot.Store(root)
+	}
+	return root
+}
+
 // OrdMapEnterOwned starts a linear owned mutation session on a fresh OrdMap
 // header with a unique tx token. The caller's original OrdMap is never mutated;
-// shared B-tree nodes copy on first write (COW) and mutate in place afterward,
-// while string OA maps clone once on entry and mutate in O(1) in place.
+// shared B-tree nodes copy on first write (COW) and mutate in place afterward.
+// Persistent OA maps of size >= 32 promote once (lazily cached on the snapshot)
+// to a COW B-tree so repeated persistent extensions stay O(log N) instead of
+// copying the entire flat hash table on every transaction.
 func OrdMapEnterOwned(m Value) Value {
 	tx := nextOrdMapTx()
 	if m.Type == TypeOrdMapTinyStrInt && m.UnsafePtr != nil && m.IntVal > 0 {
@@ -15615,9 +15879,51 @@ func OrdMapEnterOwned(m Value) Value {
 	if om.size == 0 {
 		return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{tx: tx, freshOnly: true})}
 	}
-	cp := *om
-	cp.tx = tx
-	cp.freshOnly = false
+	if om.tx == 0 && om.size >= 32 {
+		if om.strOA != nil || om.strShort != nil || (om.typedOA != nil && (om.typedKind == ordTypedStrOA || om.typedKind == ordTypedStrShort)) {
+			if root := om.getOrCacheValRoot(m); root != nil {
+				return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{
+					valRoot:     root,
+					tx:          tx,
+					size:        om.size,
+					setOnly:     om.setOnly,
+					orderedUsed: om.orderedUsed,
+				})}
+			}
+		}
+		if om.intOA != nil || om.intIntOA != nil || om.intIntDense != nil || (om.typedOA != nil && (om.typedKind == ordTypedIntOA || om.typedKind == ordTypedIntDense || om.typedKind == ordTypedIntBitDense)) {
+			if root := om.getOrCacheIntRoot(m); root != nil {
+				return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{
+					intRoot:     root,
+					tx:          tx,
+					size:        om.size,
+					setOnly:     om.setOnly,
+					orderedUsed: om.orderedUsed,
+				})}
+			}
+		}
+	}
+	cp := OrdMap{
+		intRoot:     om.intRoot,
+		valRoot:     om.valRoot,
+		tupleIIRoot: om.tupleIIRoot,
+		intFlat:     om.intFlat,
+		intOA:       om.intOA,
+		intIntOA:    om.intIntOA,
+		intIntDense: om.intIntDense,
+		tupleIIOA:   om.tupleIIOA,
+		strOA:       om.strOA,
+		strShort:    om.strShort,
+		tupleIS:     om.tupleIS,
+		typedOA:     om.typedOA,
+		boxTupleII:  om.boxTupleII,
+		tx:          tx,
+		size:        om.size,
+		setOnly:     om.setOnly,
+		orderedUsed: om.orderedUsed,
+		freshOnly:   false,
+		typedKind:   om.typedKind,
+	}
 	if cp.typedOA != nil {
 		cp.typedOA = cp.typedOA.clone()
 	}
@@ -15659,7 +15965,7 @@ func OrdMapEnterOwned(m Value) Value {
 				} else if allInt {
 					vk = ordStrShortValInt
 				}
-				ss := newOrdStrShortMap(16, vk)
+				ss := newOrdStrShortMap(8, vk)
 				for i := range cp.strOA.entries {
 					e := &cp.strOA.entries[i]
 					if e.hash != 0 {
@@ -18901,18 +19207,30 @@ func OrdMapBeginInt(m Value) OrdMapIntTx {
 			}
 		}
 		tx := nextOrdMapTx()
+		var root *ordIntNode
+		if om.tx == 0 {
+			root = om.getOrCacheIntRoot(m)
+		} else {
+			root = om.materializeIntRoot(tx)
+		}
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
-			intRoot: om.materializeIntRoot(tx),
+			intRoot: root,
 			size:    om.size,
 			tx:      tx,
 		}
 	}
 	if om.intOA != nil {
 		tx := nextOrdMapTx()
+		var root *ordIntNode
+		if om.tx == 0 {
+			root = om.getOrCacheIntRoot(m)
+		} else {
+			root = om.materializeIntRoot(tx)
+		}
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
-			intRoot: om.materializeIntRoot(tx),
+			intRoot: root,
 			size:    om.size,
 			tx:      tx,
 		}
@@ -19345,7 +19663,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 				return m
 			}
 			if !om.orderedUsed {
-				oa := newOrdIntOAMap(16)
+				oa := newOrdIntOAMap(4)
 				oa.insert(k, v)
 				om.intOA = oa
 				om.intIntDense = nil
@@ -19391,7 +19709,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		if om.valRoot != nil {
 			if om.size == 1 && om.valRoot.leaf {
 				if !om.orderedUsed {
-					oa := newOrdIntOAMap(16)
+					oa := newOrdIntOAMap(4)
 					oa.insert(om.valRoot.items[0].Key.IntVal, om.valRoot.items[0].Val)
 					oa.insert(k, v)
 					om.intOA = oa
@@ -19423,7 +19741,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		return OrdMapVal(&OrdMap{intRoot: root, size: 1})
 	}
 	if om.intOA != nil {
-		root := om.materializeIntRoot(0)
+		root := om.getOrCacheIntRoot(m)
 		nr, ns := ordIntRootInsert(root, om.size, k, v, 0)
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
@@ -19432,7 +19750,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
 	if om.intFlat != nil {
-		root := om.materializeIntRoot(0)
+		root := om.getOrCacheIntRoot(m)
 		nr, ns := ordIntRootInsert(root, om.size, k, v, 0)
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
@@ -19812,7 +20130,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 					} else if v.Type == TypeInt {
 						vk = ordStrShortValInt
 					}
-					ss := newOrdStrShortMap(16, vk)
+					ss := newOrdStrShortMap(8, vk)
 					ss.insert(k, v)
 					om.strShort = ss
 					om.strOA = nil
@@ -19829,7 +20147,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 					om.setOnly = vk == ordStrShortValUnit
 					return m, true
 				}
-				oa := newOrdStrOAMap(16)
+				oa := newOrdStrOAMap(4)
 				oa.putIfAbsent(k, v)
 				om.strOA = oa
 				om.intRoot = nil
@@ -19897,7 +20215,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 				} else if v.Type == TypeInt {
 					vk = ordStrShortValInt
 				}
-				ss := newOrdStrShortMap(16, vk)
+				ss := newOrdStrShortMap(8, vk)
 				ss.insert(k, v)
 				om.strShort = ss
 				om.strOA = nil
@@ -19914,7 +20232,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 				om.setOnly = vk == ordStrShortValUnit
 				return m
 			}
-			oa := newOrdStrOAMap(16)
+			oa := newOrdStrOAMap(4)
 			oa.putRaw(k, v, ordStrHash32(k))
 			om.strOA = oa
 			om.intRoot = nil
@@ -19935,7 +20253,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 			om.setOnly = false
 			return m
 		}
-		oa := newOrdStrOAMap(16)
+		oa := newOrdStrOAMap(4)
 		oa.putRaw(k, v, ordStrHash32(k))
 		om.strOA = oa
 		om.size = oa.size
@@ -19965,7 +20283,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 			tmp[len(src)] = ordStrEntry{hash: ordStrHash32(k), key: k, val: v}
 			return makeOrdMapSmallStr(tmp[:len(src)+1])
 		}
-		root := om.materializeValRoot()
+		root := om.getOrCacheValRoot(m)
 		nr, ns := ordValRootInsertStr(root, om.size, k, Str(k), v, 0)
 		return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
 	}

@@ -3,6 +3,7 @@ package gopurs_runtime
 import (
 	"bytes"
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -261,6 +262,234 @@ func EqualIntArrayValues(left, right Value) bool {
 			return true
 		}
 	}
+}
+
+func EqualStrArrayWithValue(native []string, boxed Value) bool {
+	if boxed.Type == TypeStringArray {
+		return slices.Equal(native, StringSlice(boxed))
+	}
+	rhs := ValueSlice(boxed)
+	if len(native) != len(rhs) {
+		return false
+	}
+	for i, v := range rhs {
+		if native[i] != StrValue(v) {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualStrArrayValues(left, right Value) bool {
+	if left.Type == TypeStringArray {
+		return EqualStrArrayWithValue(StringSlice(left), right)
+	}
+	if right.Type == TypeStringArray {
+		return EqualStrArrayWithValue(StringSlice(right), left)
+	}
+	lhs := ValueSlice(left)
+	rhs := ValueSlice(right)
+	if len(lhs) != len(rhs) {
+		return false
+	}
+	for i := range lhs {
+		if StrValue(lhs[i]) != StrValue(rhs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualFloatArrayWithValue(native []float64, boxed Value) bool {
+	if boxed.Type == TypeFloatArray {
+		rhs := Float64Slice(boxed)
+		if len(native) != len(rhs) {
+			return false
+		}
+		for i, v := range native {
+			if v != rhs[i] {
+				return false
+			}
+		}
+		return true
+	}
+	rhs := ValueSlice(boxed)
+	if len(native) != len(rhs) {
+		return false
+	}
+	for i, v := range rhs {
+		if native[i] != v.FloatVal() {
+			return false
+		}
+	}
+	return true
+}
+
+func EqualFloatArrayValues(left, right Value) bool {
+	if left.Type == TypeFloatArray {
+		return EqualFloatArrayWithValue(Float64Slice(left), right)
+	}
+	if right.Type == TypeFloatArray {
+		return EqualFloatArrayWithValue(Float64Slice(right), left)
+	}
+	lhs := ValueSlice(left)
+	rhs := ValueSlice(right)
+	if len(lhs) != len(rhs) {
+		return false
+	}
+	for i := range lhs {
+		if lhs[i].FloatVal() != rhs[i].FloatVal() {
+			return false
+		}
+	}
+	return true
+}
+
+var (
+	EqualStrArrayFunc   = Func2(func(a, b Value) Value { return Bool(EqualStrArrayValues(a, b)) })
+	EqualIntArrayFunc   = Func2(func(a, b Value) Value { return Bool(EqualIntArrayValues(a, b)) })
+	EqualFloatArrayFunc = Func2(func(a, b Value) Value { return Bool(EqualFloatArrayValues(a, b)) })
+)
+
+func EqualArrayFunc(eqFn Value) Value {
+	return Func2(func(a, b Value) Value { return Bool(EqualArrayWith(eqFn, a, b)) })
+}
+
+// EqualArrayWith compares two arrays using eqFn without allocating intermediate
+// []Value slices for homogeneous unboxed arrays (string, int32, int64, float64).
+func EqualArrayWith(eqFn, left, right Value) bool {
+	if left.Type == TypeStringArray && right.Type == TypeStringArray {
+		lhs := StringSlice(left)
+		rhs := StringSlice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Str(lhs[i]), Str(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeArray && right.Type == TypeArray {
+		lhs := ArrayValues(left)
+		rhs := ArrayValues(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, lhs[i], rhs[i]).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
+		lhs := Int32Slice(left)
+		rhs := Int32Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Int(int64(lhs[i])), Int(int64(rhs[i]))).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeIntArray && right.Type == TypeIntArray {
+		lhs := Int64Slice(left)
+		rhs := Int64Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Int(lhs[i]), Int(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	if left.Type == TypeFloatArray && right.Type == TypeFloatArray {
+		lhs := Float64Slice(left)
+		rhs := Float64Slice(right)
+		if len(lhs) != len(rhs) {
+			return false
+		}
+		for i := range lhs {
+			if !Apply2(eqFn, Float(lhs[i]), Float(rhs[i])).BoolVal() {
+				return false
+			}
+		}
+		return true
+	}
+	n := ArrayLength(left)
+	if n != ArrayLength(right) {
+		return false
+	}
+	if n == 0 {
+		return true
+	}
+	lhs := ArrayValues(left)
+	rhs := ArrayValues(right)
+	for i := range lhs {
+		if !Apply2(eqFn, lhs[i], rhs[i]).BoolVal() {
+			return false
+		}
+	}
+	return true
+}
+
+// ConcatArrayPair concatenates two arrays while preserving homogeneous unboxed
+// representations (string, int32, int64, float64) and returning in O(1) when
+// either operand is empty.
+func ConcatArrayPair(left, right Value) Value {
+	ln := ArrayLength(left)
+	if ln == 0 {
+		return right
+	}
+	rn := ArrayLength(right)
+	if rn == 0 {
+		return left
+	}
+	if left.Type == TypeStringArray && right.Type == TypeStringArray {
+		ls := StringSlice(left)
+		rs := StringSlice(right)
+		out := make([]string, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return StringArray(out)
+	}
+	if left.Type == TypeInt32Array && right.Type == TypeInt32Array {
+		ls := Int32Slice(left)
+		rs := Int32Slice(right)
+		out := make([]int32, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return Int32Array(out)
+	}
+	if left.Type == TypeIntArray && right.Type == TypeIntArray {
+		ls := Int64Slice(left)
+		rs := Int64Slice(right)
+		out := make([]int64, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return IntArray(out)
+	}
+	if left.Type == TypeFloatArray && right.Type == TypeFloatArray {
+		ls := Float64Slice(left)
+		rs := Float64Slice(right)
+		out := make([]float64, len(ls)+len(rs))
+		copy(out, ls)
+		copy(out[len(ls):], rs)
+		return FloatArray(out)
+	}
+	ls := ArrayValues(left)
+	rs := ArrayValues(right)
+	out := make([]Value, len(ls)+len(rs))
+	copy(out, ls)
+	copy(out[len(ls):], rs)
+	return Array(out)
 }
 
 func ArrayValues(arr Value) []Value {

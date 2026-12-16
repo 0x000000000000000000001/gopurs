@@ -564,3 +564,5 @@ export const saveFastSpagoScope = () => () => () => () => () => () => () => () =
   ok: true,
   error: "",
 });
+
+export const enableBatchMode = () => {};

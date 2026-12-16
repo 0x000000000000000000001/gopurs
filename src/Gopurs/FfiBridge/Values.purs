@@ -45,6 +45,8 @@ boxedArgument dataDecls mbTast i t =
         , "\t\tgo_arg" <> show i <> " = *(*" <> typStr <> ")(arg" <> show i <> ".UnsafePtr)"
         , "\t}"
         ]
+      TArray _ | typStr == "[]gopurs_runtime.Value" ->
+        [ "\tgo_arg" <> show i <> " := gopurs_runtime.ArrayValues(arg" <> show i <> ")" ]
       TArray _ | typStr /= "[]gopurs_runtime.Value" ->
         [ "\tgo_arg" <> show i <> " := " <> fromValue dataDecls t tastArg ("arg" <> show i) 0 ]
       TNamed "any" -> [ "\tgo_arg" <> show i <> " := arg" <> show i ]

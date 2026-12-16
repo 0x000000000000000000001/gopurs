@@ -1,6 +1,9 @@
 package gopurs_runtime
 
-import "unsafe"
+import (
+	"sync/atomic"
+	"unsafe"
+)
 
 const (
 	ordTypedNone uint8 = iota
@@ -25,14 +28,16 @@ type OrdMap struct {
 	strOA       *ordStrOAMap
 	strShort    *ordStrShortMap
 	tupleIS     *ordTupleISOAMap
-	typedOA     typedOAOps
-	boxTupleII  func(int64, int64) Value
-	tx          uint64
-	size        int
-	setOnly     bool
-	orderedUsed bool
-	freshOnly   bool
-	typedKind   uint8
+	typedOA       typedOAOps
+	boxTupleII    func(int64, int64) Value
+	cachedValRoot atomic.Pointer[ordValNode]
+	cachedIntRoot atomic.Pointer[ordIntNode]
+	tx            uint64
+	size          int
+	setOnly       bool
+	orderedUsed   bool
+	freshOnly     bool
+	typedKind     uint8
 }
 
 func (m *OrdMap) promoteIntOAToBTree() {
@@ -80,10 +85,44 @@ func ordTupleIIKeyVal(orig Value, k ordTupleIIKey, box func(int64, int64) Value)
 	return orig
 }
 
+func (om *OrdMap) getOrCacheValRoot(m Value) *ordValNode {
+	if root := om.cachedValRoot.Load(); root != nil {
+		return root
+	}
+	var root *ordValNode
+	if om.strOA != nil {
+		root = om.materializeValRoot()
+	} else {
+		root = AsOrdMap(m).materializeValRoot()
+	}
+	if root != nil {
+		om.cachedValRoot.Store(root)
+	}
+	return root
+}
+
+func (om *OrdMap) getOrCacheIntRoot(m Value) *ordIntNode {
+	if root := om.cachedIntRoot.Load(); root != nil {
+		return root
+	}
+	var root *ordIntNode
+	if om.typedOA == nil {
+		root = om.materializeIntRoot(0)
+	} else {
+		root = AsOrdMap(m).materializeIntRoot(0)
+	}
+	if root != nil {
+		om.cachedIntRoot.Store(root)
+	}
+	return root
+}
+
 // OrdMapEnterOwned starts a linear owned mutation session on a fresh OrdMap
 // header with a unique tx token. The caller's original OrdMap is never mutated;
-// shared B-tree nodes copy on first write (COW) and mutate in place afterward,
-// while string OA maps clone once on entry and mutate in O(1) in place.
+// shared B-tree nodes copy on first write (COW) and mutate in place afterward.
+// Persistent OA maps of size >= 32 promote once (lazily cached on the snapshot)
+// to a COW B-tree so repeated persistent extensions stay O(log N) instead of
+// copying the entire flat hash table on every transaction.
 func OrdMapEnterOwned(m Value) Value {
 	tx := nextOrdMapTx()
 	if m.Type == TypeOrdMapTinyStrInt && m.UnsafePtr != nil && m.IntVal > 0 {
@@ -94,9 +133,51 @@ func OrdMapEnterOwned(m Value) Value {
 	if om.size == 0 {
 		return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{tx: tx, freshOnly: true})}
 	}
-	cp := *om
-	cp.tx = tx
-	cp.freshOnly = false
+	if om.tx == 0 && om.size >= 32 {
+		if om.strOA != nil || om.strShort != nil || (om.typedOA != nil && (om.typedKind == ordTypedStrOA || om.typedKind == ordTypedStrShort)) {
+			if root := om.getOrCacheValRoot(m); root != nil {
+				return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{
+					valRoot:     root,
+					tx:          tx,
+					size:        om.size,
+					setOnly:     om.setOnly,
+					orderedUsed: om.orderedUsed,
+				})}
+			}
+		}
+		if om.intOA != nil || om.intIntOA != nil || om.intIntDense != nil || (om.typedOA != nil && (om.typedKind == ordTypedIntOA || om.typedKind == ordTypedIntDense || om.typedKind == ordTypedIntBitDense)) {
+			if root := om.getOrCacheIntRoot(m); root != nil {
+				return Value{Type: TypeOrdMap, UnsafePtr: unsafe.Pointer(&OrdMap{
+					intRoot:     root,
+					tx:          tx,
+					size:        om.size,
+					setOnly:     om.setOnly,
+					orderedUsed: om.orderedUsed,
+				})}
+			}
+		}
+	}
+	cp := OrdMap{
+		intRoot:     om.intRoot,
+		valRoot:     om.valRoot,
+		tupleIIRoot: om.tupleIIRoot,
+		intFlat:     om.intFlat,
+		intOA:       om.intOA,
+		intIntOA:    om.intIntOA,
+		intIntDense: om.intIntDense,
+		tupleIIOA:   om.tupleIIOA,
+		strOA:       om.strOA,
+		strShort:    om.strShort,
+		tupleIS:     om.tupleIS,
+		typedOA:     om.typedOA,
+		boxTupleII:  om.boxTupleII,
+		tx:          tx,
+		size:        om.size,
+		setOnly:     om.setOnly,
+		orderedUsed: om.orderedUsed,
+		freshOnly:   false,
+		typedKind:   om.typedKind,
+	}
 	if cp.typedOA != nil {
 		cp.typedOA = cp.typedOA.clone()
 	}
@@ -138,7 +219,7 @@ func OrdMapEnterOwned(m Value) Value {
 				} else if allInt {
 					vk = ordStrShortValInt
 				}
-				ss := newOrdStrShortMap(16, vk)
+				ss := newOrdStrShortMap(8, vk)
 				for i := range cp.strOA.entries {
 					e := &cp.strOA.entries[i]
 					if e.hash != 0 {

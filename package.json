@@ -107,7 +107,9 @@
   "scripts": {
     "build": "npm run build:runtime && spago build && spago bundle --module Main --platform node --outfile bin/gopurs.js --bundle-type app --minify",
     "build:runtime": "node tools/build/embed-runtime.mjs",
-    "build:native": "node tools/build/build-native.mjs",
+    "build:native": "bash tools/build/build-native-rust.sh",
+    "build:native:rust": "bash tools/build/build-native-rust.sh",
+    "build:native:go": "node tools/build/build-native.mjs",
     "build:ffi": "node tools/build/build-ffi.mjs",
     "checksums": "node tools/checks/bootstrap-checksums.mjs",
     "release": "node tools/release/release-flow.mjs",

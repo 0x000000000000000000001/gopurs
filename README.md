@@ -18,7 +18,7 @@
 
 ---
 
-`gopurs` is a **self-hosted binary** embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
+`gopurs` is an **autonomous native binary** (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)) embedding the [mu](https://github.com/0x000000000000000000001/mu) micro-compiler,
 [`purescript-backend-optimizer`](https://github.com/aristanetworks/purescript-backend-optimizer), and Go codegen.
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
@@ -73,12 +73,6 @@ spago fetch                              # Once, to populate .spago/ and spago.l
 gopurs --main Main -o app && ./app       # Release build (default)
 gopurs --dev --watch --main Main -o app  # Fast incremental dev loop
 ```
-
-### Using PureScript libraries (`gopurs-*`)
-
-- **Pure PureScript libraries** (no JavaScript FFI) work directly from the PureScript Registry with no override.
-- **Libraries with JavaScript FFI** (`prelude`, `effect`, `console`, `arrays`, `strings`, `aff`, `argonaut-core`, `node-*`, ...) use their official `gopurs-*` Go port under `workspace.extraPackages` in `spago.yaml`, then `spago fetch` once (or local `path:` checkouts with zero Spago).
-- Compiling with `--main <Module>` reports any missing Go FFI bindings upfront before building. See the **[Libraries guide](docs/libraries.md)** for all 52 pinned ports and a copy-pasteable `extraPackages` snippet.
 
 Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-lsp)).
 
@@ -146,37 +140,57 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Compilation
 
-**Near-[Iris](https://github.com/purefunctor/purescript-iris) speed: faster end-to-end than `purs → JS` as you know it, in both `--dev` (opt-in) and release. (Even with its additional AOT compilation steps, compared to JIT JS backends.)**
+**Faster than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`, and faster end-to-end than `purs → JS` in both `--dev` (opt-in) and release (even with its additional AOT compilation steps compared to JIT JS backends; cold + 3 incremental scenarios across 2,711 modules).**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg?v=06f30345">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-light.svg?v=f0f079f0">
-  <img alt="End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-light.svg?v=f0f079f0">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg?v=c3123ad1">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-light.svg?v=e474c3fe">
+  <img alt="End-to-end b8x compilation: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-light.svg?v=e474c3fe">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-ratio-js-dark.svg?v=371fa6ce">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-ratio-js-light.svg?v=79d421a4">
-  <img alt="End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg?v=79d421a4">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-ratio-js-dark.svg?v=1147392b">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-ratio-js-light.svg?v=fb07614c">
+  <img alt="End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg?v=fb07614c">
+</picture>
+
+**Incremental rebuilds (3 single-file edits across 2,711 modules: entry literal, entry structural export, and shared utility):** over 4× faster than [Iris](https://github.com/purefunctor/purescript-iris) and 13× faster than `purs → JS` in `--dev` (and over 2× faster than Iris, over 6× faster than `purs → JS` in release).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-inc-dark.svg?v=f9837034">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-inc-light.svg?v=19ffaf51">
+  <img alt="Incremental b8x compilation (3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)" src="docs/assets/bench-b8x-inc-light.svg?v=19ffaf51">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-inc-ratio-js-dark.svg?v=05927bbb">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-b8x-inc-ratio-js-light.svg?v=66c57c05">
+  <img alt="Incremental b8x compilation ratio vs purs JS (3 single-file edits across 2,711 modules): PS to IR (mu), Go (gopurs), and JS (iris, purs) (lower is better)" src="docs/assets/bench-b8x-inc-ratio-js-light.svg?v=66c57c05">
 </picture>
 
 <sub>Source table: [`b8x` JS vs Go vs PHP vs Rust](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-vs-php-vs-rust-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
-**Written in PureScript (self-compiled to Go). Faster in `--dev` and on par in release with [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
+**Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)). Faster in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=2b714b00">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg?v=0a1c46ec">
-  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg?v=0a1c46ec">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=5de9c365">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg?v=295cc478">
+  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg?v=295cc478">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg?v=f7a6f089">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg?v=5133868e">
-  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg?v=5133868e">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg?v=c67c020b">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg?v=84c3627c">
+  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg?v=84c3627c">
 </picture>
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
+
+## Using PureScript libraries (`gopurs-*`)
+
+- **Pure PureScript libraries** (no JavaScript FFI) work directly from the PureScript Registry with no override.
+- **Libraries with JavaScript FFI** (`prelude`, `effect`, `console`, `arrays`, `strings`, `aff`, `argonaut-core`, `node-*`, ...) use their official `gopurs-*` Go port under `workspace.extraPackages` in `spago.yaml`, then `spago fetch` once (or local `path:` checkouts with zero Spago).
+- Compiling with `--main <Module>` reports any missing Go FFI bindings upfront before building. See the **[Libraries guide](docs/libraries.md)** for all 52 pinned ports and a copy-pasteable `extraPackages` snippet.
 
 ## Why gopurs?
 
@@ -184,7 +198,7 @@ Compiling PureScript to JavaScript remains essential for the web, but server, CL
 
 - **Near-C runtime speed**: far faster than `purs` JS and on par with hand-written C (`-O3`) across the full benchmark suite.
 - **True multicore parallelism behind `Aff`**: `forkAff` and `ParAff` (`gopurs-aff`) run on real Go goroutines with `context.Context` cancellation, while shared state primitives (`Effect.Ref`, `AVar`, `Data.Lazy`) stay **data-race-free** (`go test -race`). The same PureScript async code scales across CPU cores instead of JavaScript's single-threaded event loop ([Parallelism results](https://github.com/0x000000000000000000001/altbak.pub#extended-results)).
-- **Near-[Iris](https://github.com/purefunctor/purescript-iris) compilation speed**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
+- **Faster than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`**: faster end-to-end than `purs → JS` in both `--dev` and release, even with AOT native compilation.
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
@@ -301,7 +315,8 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 ```bash
 git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
 # git checkout <tag-or-commit>                # Optional: pin a specific version
-bash tools/build/bootstrap-selfhosted.sh --install  # Self-hosted native Go (2-stage fixed point)
+npm run build:native                                # Native binary (compiled to Rust via purust)
+bash tools/build/bootstrap-selfhosted.sh --install  # Alternative self-hosted native Go (2-stage fixed point)
 npm ci                                        # Or build the JS host (bin/gopurs.js)
 npm run check:bench-guard                     # Verify compile-time, code-size, alloc & runtime guardrails
 ```

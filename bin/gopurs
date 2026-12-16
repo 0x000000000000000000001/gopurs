@@ -45,7 +45,7 @@ if [[ -z "${GOPURS_PBO_JOBS:-}" || -z "${GOPURS_PREPARE_JOBS:-}" || "$_need_gc" 
       export GOPURS_PREPARE_JOBS=8
     fi
 
-    # Bounded-memory GC policy belongs to the Go host only.
+    # Tune GC headroom for the native Go runtime (and embedded Go c-archive / child `go build`).
     if [[ "$_need_gc" == "1" ]]; then
       export GOGC=800
       export GOMEMLIMIT=10GiB

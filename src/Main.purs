@@ -23,6 +23,7 @@ import Gopurs.Runtime.Source (gopursVersion)
 import Node.Process as Process
 
 foreign import exitFailure :: Effect Unit
+foreign import exitSuccess :: Effect Unit
 foreign import cliArgs :: Effect (Array String)
 foreign import initNativeDefaults :: Effect Unit
 
@@ -43,14 +44,16 @@ main = do
         resident <- liftEffect (Process.lookupEnv "GOPURS_RESIDENT")
         if resident == Just "1" then Resident.run config
         else if config.watchMode then Watch.run config
-        else compileWithConfig config
+        else do
+          liftEffect MuHost.enableBatchMode
+          compileWithConfig config
   where
   -- Observe the result only after the driver's brackets and supervision have
   -- finished. A discarded Aff fiber does not report failure to the native CLI.
   onComplete result = do
     Snapshot.release
     case result of
-      Right _ -> pure unit
+      Right _ -> exitSuccess
       Left err -> do
         Console.error ("[gopurs] error: " <> message err)
         exitFailure

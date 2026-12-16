@@ -250,7 +250,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 					} else if v.Type == TypeInt {
 						vk = ordStrShortValInt
 					}
-					ss := newOrdStrShortMap(16, vk)
+					ss := newOrdStrShortMap(8, vk)
 					ss.insert(k, v)
 					om.strShort = ss
 					om.strOA = nil
@@ -267,7 +267,7 @@ func ordMapInsertStrIfAbsentSlow(k string, v Value, m Value) (Value, bool) {
 					om.setOnly = vk == ordStrShortValUnit
 					return m, true
 				}
-				oa := newOrdStrOAMap(16)
+				oa := newOrdStrOAMap(4)
 				oa.putIfAbsent(k, v)
 				om.strOA = oa
 				om.intRoot = nil
@@ -335,7 +335,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 				} else if v.Type == TypeInt {
 					vk = ordStrShortValInt
 				}
-				ss := newOrdStrShortMap(16, vk)
+				ss := newOrdStrShortMap(8, vk)
 				ss.insert(k, v)
 				om.strShort = ss
 				om.strOA = nil
@@ -352,7 +352,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 				om.setOnly = vk == ordStrShortValUnit
 				return m
 			}
-			oa := newOrdStrOAMap(16)
+			oa := newOrdStrOAMap(4)
 			oa.putRaw(k, v, ordStrHash32(k))
 			om.strOA = oa
 			om.intRoot = nil
@@ -373,7 +373,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 			om.setOnly = false
 			return m
 		}
-		oa := newOrdStrOAMap(16)
+		oa := newOrdStrOAMap(4)
 		oa.putRaw(k, v, ordStrHash32(k))
 		om.strOA = oa
 		om.size = oa.size
@@ -403,7 +403,7 @@ func ordMapInsertStrSlow(k string, v Value, m Value) Value {
 			tmp[len(src)] = ordStrEntry{hash: ordStrHash32(k), key: k, val: v}
 			return makeOrdMapSmallStr(tmp[:len(src)+1])
 		}
-		root := om.materializeValRoot()
+		root := om.getOrCacheValRoot(m)
 		nr, ns := ordValRootInsertStr(root, om.size, k, Str(k), v, 0)
 		return OrdMapVal(&OrdMap{valRoot: nr, size: ns})
 	}

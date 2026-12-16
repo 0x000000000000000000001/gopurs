@@ -301,7 +301,11 @@ application translate context nextId expression =
 
   arrayApplication fn args = case ArrayEquality.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> case ArrayTraverse.emit translate context nextId fn args of
+    Nothing -> case ArrayConcat.emit translate context nextId fn args of
+      Just result -> result
+      Nothing -> arrayApplicationRest fn args
+
+  arrayApplicationRest fn args = case ArrayTraverse.emit translate context nextId fn args of
         Just result -> result
         Nothing ->
           let target = curriedTarget context.bound fn
@@ -760,7 +764,13 @@ uncurriedArrayApplication :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> T
 uncurriedArrayApplication translate context nextId expression fn args =
   case ArrayEquality.emit translate context nextId fn args of
     Just result -> result
-    Nothing -> case ArrayIntrinsics.safeIndex translate context nextId (qualifiedTarget fn) args of
+    Nothing -> case ArrayConcat.emit translate context nextId fn args of
+      Just result -> result
+      Nothing -> uncurriedArrayApplicationRest translate context nextId expression fn args
+
+uncurriedArrayApplicationRest :: TranslateExpr -> ExprContext -> Int -> TcoExpr -> TcoExpr -> Array TcoExpr -> ExprResult
+uncurriedArrayApplicationRest translate context nextId expression fn args =
+  case ArrayIntrinsics.safeIndex translate context nextId (qualifiedTarget fn) args of
       Just result -> result
       Nothing -> case ArrayIntrinsics.recognize ArrayIntrinsics.Uncurried context.modNameStr (qualifiedTarget fn) (Array.length args) of
         Just intrinsic ->

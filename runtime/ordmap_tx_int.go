@@ -121,18 +121,30 @@ func OrdMapBeginInt(m Value) OrdMapIntTx {
 			}
 		}
 		tx := nextOrdMapTx()
+		var root *ordIntNode
+		if om.tx == 0 {
+			root = om.getOrCacheIntRoot(m)
+		} else {
+			root = om.materializeIntRoot(tx)
+		}
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
-			intRoot: om.materializeIntRoot(tx),
+			intRoot: root,
 			size:    om.size,
 			tx:      tx,
 		}
 	}
 	if om.intOA != nil {
 		tx := nextOrdMapTx()
+		var root *ordIntNode
+		if om.tx == 0 {
+			root = om.getOrCacheIntRoot(m)
+		} else {
+			root = om.materializeIntRoot(tx)
+		}
 		return OrdMapIntTx{
 			mode:    ordIntTxTree,
-			intRoot: om.materializeIntRoot(tx),
+			intRoot: root,
 			size:    om.size,
 			tx:      tx,
 		}
@@ -565,7 +577,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 				return m
 			}
 			if !om.orderedUsed {
-				oa := newOrdIntOAMap(16)
+				oa := newOrdIntOAMap(4)
 				oa.insert(k, v)
 				om.intOA = oa
 				om.intIntDense = nil
@@ -611,7 +623,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		if om.valRoot != nil {
 			if om.size == 1 && om.valRoot.leaf {
 				if !om.orderedUsed {
-					oa := newOrdIntOAMap(16)
+					oa := newOrdIntOAMap(4)
 					oa.insert(om.valRoot.items[0].Key.IntVal, om.valRoot.items[0].Val)
 					oa.insert(k, v)
 					om.intOA = oa
@@ -643,7 +655,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		return OrdMapVal(&OrdMap{intRoot: root, size: 1})
 	}
 	if om.intOA != nil {
-		root := om.materializeIntRoot(0)
+		root := om.getOrCacheIntRoot(m)
 		nr, ns := ordIntRootInsert(root, om.size, k, v, 0)
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
@@ -652,7 +664,7 @@ func ordMapInsertIntSlow(k int64, v Value, m Value) Value {
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}
 	if om.intFlat != nil {
-		root := om.materializeIntRoot(0)
+		root := om.getOrCacheIntRoot(m)
 		nr, ns := ordIntRootInsert(root, om.size, k, v, 0)
 		return OrdMapVal(&OrdMap{intRoot: nr, size: ns})
 	}

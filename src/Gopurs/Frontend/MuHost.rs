@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::time::{Instant, UNIX_EPOCH};
 use unicode_general_category::{get_general_category, GeneralCategory};
@@ -71,6 +71,188 @@ pub struct FastSpagoResult {
     pub packageDirs: Vec<String>,
 }
 
+fn perf_core_count() -> usize {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn sysctlbyname(
+                name: *const i8,
+                oldp: *mut std::ffi::c_void,
+                oldlenp: *mut usize,
+                newp: *const std::ffi::c_void,
+                newlen: usize,
+            ) -> i32;
+        }
+        let mut val: u32 = 0;
+        let mut len = std::mem::size_of::<u32>();
+        let rc = unsafe {
+            sysctlbyname(
+                b"hw.perflevel0.physicalcpu\0".as_ptr() as *const i8,
+                (&mut val as *mut u32).cast(),
+                &mut len,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if rc == 0 && val > 0 {
+            return val as usize;
+        }
+    }
+    std::thread::available_parallelism()
+        .map(|p| p.get())
+        .unwrap_or(1)
+}
+
+struct PoolJob {
+    func: *const (dyn Fn(usize) + Sync),
+    workers: usize,
+    done_lock: *const Mutex<usize>,
+    done_cv: *const Condvar,
+    panic: *const Mutex<Option<Box<dyn std::any::Any + Send>>>,
+}
+
+unsafe impl Send for PoolJob {}
+
+struct PoolState {
+    epoch: u64,
+    job: Option<PoolJob>,
+}
+
+struct MuWorkerPool {
+    num_workers: usize,
+    dispatch_lock: Mutex<()>,
+    state: Arc<(Mutex<PoolState>, Condvar)>,
+}
+
+std::thread_local! {
+    static IN_MU_POOL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+static MU_POOL: OnceLock<MuWorkerPool> = OnceLock::new();
+static BATCH_IMMORTAL: AtomicBool = AtomicBool::new(false);
+
+pub fn enableBatchMode() {
+    let enabled = std::env::var("MU_NO_IMMORTAL").ok().as_deref() != Some("1");
+    BATCH_IMMORTAL.store(enabled, Ordering::Relaxed);
+}
+
+impl MuWorkerPool {
+    fn global() -> &'static Self {
+        MU_POOL.get_or_init(|| {
+            let num_workers = std::env::var("MU_WORKERS")
+                .ok()
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&n| n >= 1)
+                .unwrap_or_else(perf_core_count);
+            let state = Arc::new((
+                Mutex::new(PoolState { epoch: 0, job: None }),
+                Condvar::new(),
+            ));
+            for wid in 0..num_workers {
+                let st = Arc::clone(&state);
+                std::thread::Builder::new()
+                    .name(format!("gopurs-mu-{wid}"))
+                    .stack_size(32 * 1024 * 1024)
+                    .spawn(move || {
+                        IN_MU_POOL.with(|c| c.set(true));
+                        let mut seen_epoch = 0u64;
+                        let (lock, cv) = &*st;
+                        loop {
+                            let job = {
+                                let mut g = lock.lock().unwrap();
+                                while g.epoch == seen_epoch {
+                                    g = cv.wait(g).unwrap();
+                                }
+                                seen_epoch = g.epoch;
+                                match g.job.as_ref() {
+                                    Some(j) if wid < j.workers => Some(PoolJob {
+                                        func: j.func,
+                                        workers: j.workers,
+                                        done_lock: j.done_lock,
+                                        done_cv: j.done_cv,
+                                        panic: j.panic,
+                                    }),
+                                    _ => None,
+                                }
+                            };
+                            if let Some(j) = job {
+                                let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                                    || unsafe { (&*j.func)(wid) },
+                                ));
+                                if let Err(p) = res {
+                                    let mut pg = unsafe { (&*j.panic).lock().unwrap() };
+                                    if pg.is_none() {
+                                        *pg = Some(p);
+                                    }
+                                }
+                                let mut rem = unsafe { (&*j.done_lock).lock().unwrap() };
+                                *rem -= 1;
+                                if *rem == 0 {
+                                    unsafe { (&*j.done_cv).notify_one() };
+                                }
+                            }
+                        }
+                    })
+                    .expect("spawn gopurs mu worker");
+            }
+            MuWorkerPool {
+                num_workers,
+                dispatch_lock: Mutex::new(()),
+                state,
+            }
+        })
+    }
+
+    fn run<F: Fn(usize) + Sync>(&self, workers: usize, f: F) {
+        let w = workers.min(self.num_workers);
+        if w <= 1 {
+            f(0);
+            return;
+        }
+        if IN_MU_POOL.with(|c| c.get()) {
+            std::thread::scope(|s| {
+                for wid in 0..w {
+                    let f_ref = &f;
+                    s.spawn(move || f_ref(wid));
+                }
+            });
+            return;
+        }
+        let _dispatch = self.dispatch_lock.lock().unwrap();
+        let f_dyn: &(dyn Fn(usize) + Sync) = &f;
+        let f_ptr: *const (dyn Fn(usize) + Sync) = unsafe { std::mem::transmute(f_dyn) };
+        let done_lock = Mutex::new(w);
+        let done_cv = Condvar::new();
+        let panic_slot: Mutex<Option<Box<dyn std::any::Any + Send>>> = Mutex::new(None);
+        {
+            let (lock, cv) = &*self.state;
+            let mut g = lock.lock().unwrap();
+            g.job = Some(PoolJob {
+                func: f_ptr,
+                workers: w,
+                done_lock: &done_lock,
+                done_cv: &done_cv,
+                panic: &panic_slot,
+            });
+            g.epoch += 1;
+            cv.notify_all();
+        }
+        {
+            let mut rem = done_lock.lock().unwrap();
+            while *rem > 0 {
+                rem = done_cv.wait(rem).unwrap();
+            }
+        }
+        {
+            let (lock, _) = &*self.state;
+            lock.lock().unwrap().job = None;
+        }
+        if let Some(p) = panic_slot.into_inner().unwrap() {
+            std::panic::resume_unwind(p);
+        }
+    }
+}
+
 fn parallel_for<F: Fn(usize) + Sync>(n: usize, seq_threshold: usize, f: F) {
     if n == 0 {
         return;
@@ -81,25 +263,15 @@ fn parallel_for<F: Fn(usize) + Sync>(n: usize, seq_threshold: usize, f: F) {
         }
         return;
     }
-    let workers = (std::thread::available_parallelism()
-        .map(|p| p.get())
-        .unwrap_or(1)
-        * 2)
-        .min(32)
-        .min(n);
+    let pool = MuWorkerPool::global();
+    let workers = pool.num_workers.min(8).min(n);
     let next = AtomicUsize::new(0);
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            let next_ref = &next;
-            let f_ref = &f;
-            s.spawn(move || loop {
-                let i = next_ref.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
-                    return;
-                }
-                f_ref(i);
-            });
+    pool.run(workers, |_wid| loop {
+        let i = next.fetch_add(1, Ordering::Relaxed);
+        if i >= n {
+            return;
         }
+        f(i);
     });
 }
 
@@ -916,31 +1088,30 @@ pub fn parMap(f: Func1<Value, Value>, xs: &[Value]) -> Vec<Value> {
     if n == 1 {
         return vec![f(xs[0].clone())];
     }
-    let workers = std::thread::available_parallelism()
-        .map(|p| p.get())
-        .unwrap_or(1)
-        .min(n);
+    let pool = MuWorkerPool::global();
+    let workers = pool.num_workers.min(n);
     let next = AtomicUsize::new(0);
-    let out: Vec<Mutex<Option<Value>>> = (0..n).map(|_| Mutex::new(None)).collect();
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            let f_ref = &f;
-            let next_ref = &next;
-            let out_ref = &out;
-            std::thread::Builder::new()
-                .stack_size(32 * 1024 * 1024)
-                .spawn_scoped(s, move || loop {
-                    let i = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if i >= n {
-                        return;
-                    }
-                    let v = f_ref(xs[i].clone());
-                    *out_ref[i].lock().unwrap() = Some(v);
-                })
-                .expect("spawn parMap worker");
+    let buckets: Vec<Mutex<Vec<(usize, Value)>>> = (0..workers)
+        .map(|_| Mutex::new(Vec::with_capacity(n / workers + 8)))
+        .collect();
+    pool.run(workers, |wid| {
+        let mut local = Vec::with_capacity(n / workers + 8);
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            if i >= n {
+                break;
+            }
+            local.push((i, f(xs[i].clone())));
         }
+        *buckets[wid].lock().unwrap() = local;
     });
-    out.into_iter().map(|slot| slot.into_inner().unwrap().unwrap()).collect()
+    let mut slots: Vec<Option<Value>> = (0..n).map(|_| None).collect();
+    for b in buckets {
+        for (i, val) in b.into_inner().unwrap() {
+            slots[i] = Some(val);
+        }
+    }
+    slots.into_iter().map(|s| s.unwrap()).collect()
 }
 
 fn alloc_reverse_csr(rev_count: &[i32]) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
@@ -1037,18 +1208,16 @@ pub fn runDag(
         return Vec::new();
     }
     let (indegree, rev_offs, rev_flat) = build_reverse_from_64(n, dep_offsets, dep_flat);
-    let mut cp_height = vec![0i64; n];
     let mut cp_weight = vec![0i64; n];
     for i in (0..n).rev() {
-        let mut max_h = 0i64;
+        let mut max_w = 0i64;
         for k in rev_offs[i]..rev_offs[i + 1] {
-            let h = cp_height[rev_flat[k as usize] as usize];
-            if h > max_h {
-                max_h = h;
+            let w = cp_weight[rev_flat[k as usize] as usize];
+            if w > max_w {
+                max_w = w;
             }
         }
-        cp_height[i] = max_h + 1;
-        cp_weight[i] = cp_height[i] * 10_000_000 + priorities[i];
+        cp_weight[i] = priorities[i].max(256) + max_w;
     }
     let higher = |a: usize, b: usize| cp_weight[a] > cp_weight[b];
     let mut ready = Vec::with_capacity(n);
@@ -1056,6 +1225,10 @@ pub fn runDag(
         if indegree[i] == 0 {
             heap_push(&mut ready, i, &higher);
         }
+    }
+    let immortal = BATCH_IMMORTAL.load(Ordering::Relaxed);
+    if immortal {
+        purust_core::freeze_immortal(&init_env);
     }
     struct State {
         ready: Vec<usize>,
@@ -1076,70 +1249,56 @@ pub fn runDag(
         first_err: None,
     });
     let cond = Condvar::new();
-    let workers = std::thread::available_parallelism()
-        .map(|p| p.get())
-        .unwrap_or(1)
-        .min(n);
+    let pool = MuWorkerPool::global();
+    let workers = pool.num_workers.min(n);
 
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            let state_ref = &state;
-            let cond_ref = &cond;
-            let rev_offs_ref = &rev_offs;
-            let rev_flat_ref = &rev_flat;
-            let cp_weight_ref = &cp_weight;
-            let worker_ref = &worker_fn;
-            let commit_ref = &commit_fn;
-            let is_err_ref = &is_err_fn;
-            std::thread::Builder::new()
-                .stack_size(32 * 1024 * 1024)
-                .spawn_scoped(s, move || {
-                    let higher_w = |a: usize, b: usize| cp_weight_ref[a] > cp_weight_ref[b];
-                    loop {
-                        let (node, snap) = {
-                            let mut g = state_ref.lock().unwrap();
-                            while g.ready.is_empty() && g.remaining > 0 && !g.had_err {
-                                g = cond_ref.wait(g).unwrap();
-                            }
-                            if g.had_err || g.remaining == 0 {
-                                return;
-                            }
-                            let node = heap_pop(&mut g.ready, &higher_w);
-                            let snap = g.shared_env.clone();
-                            (node, snap)
-                        };
-                        let res = worker_ref(snap, node as i64);
-                        let is_err = is_err_ref(res.clone());
-                        let mut g = state_ref.lock().unwrap();
-                        if is_err {
-                            if !g.had_err {
-                                g.had_err = true;
-                                g.first_err = Some(res);
-                            }
-                            cond_ref.notify_all();
-                            return;
-                        }
-                        g.results[node] = Some(res.clone());
-                        let prev_env = std::mem::replace(&mut g.shared_env, Value::Unit);
-                        g.shared_env = commit_ref(res, prev_env);
-                        g.remaining -= 1;
-                        let mut pushed = 0usize;
-                        for k in rev_offs_ref[node]..rev_offs_ref[node + 1] {
-                            let dep = rev_flat_ref[k as usize] as usize;
-                            g.indegree[dep] -= 1;
-                            if g.indegree[dep] == 0 {
-                                heap_push(&mut g.ready, dep, &higher_w);
-                                pushed += 1;
-                            }
-                        }
-                        if g.remaining == 0 || pushed > 1 {
-                            cond_ref.notify_all();
-                        } else if pushed == 1 {
-                            cond_ref.notify_one();
-                        }
-                    }
-                })
-                .expect("spawn runDag worker");
+    pool.run(workers, |_wid| {
+        let higher_w = |a: usize, b: usize| cp_weight[a] > cp_weight[b];
+        loop {
+            let (node, snap) = {
+                let mut g = state.lock().unwrap();
+                while g.ready.is_empty() && g.remaining > 0 && !g.had_err {
+                    g = cond.wait(g).unwrap();
+                }
+                if g.had_err || g.remaining == 0 {
+                    return;
+                }
+                let node = heap_pop(&mut g.ready, &higher_w);
+                let snap = g.shared_env.clone();
+                (node, snap)
+            };
+            let res = worker_fn(snap, node as i64);
+            let is_err = is_err_fn(res.clone());
+            let mut g = state.lock().unwrap();
+            if is_err {
+                if !g.had_err {
+                    g.had_err = true;
+                    g.first_err = Some(res);
+                }
+                cond.notify_all();
+                return;
+            }
+            g.results[node] = Some(res.clone());
+            let prev_env = std::mem::replace(&mut g.shared_env, Value::Unit);
+            g.shared_env = commit_fn(res, prev_env);
+            if immortal {
+                purust_core::freeze_immortal(&g.shared_env);
+            }
+            g.remaining -= 1;
+            let mut pushed = 0usize;
+            for k in rev_offs[node]..rev_offs[node + 1] {
+                let dep = rev_flat[k as usize] as usize;
+                g.indegree[dep] -= 1;
+                if g.indegree[dep] == 0 {
+                    heap_push(&mut g.ready, dep, &higher_w);
+                    pushed += 1;
+                }
+            }
+            if g.remaining == 0 || pushed > 1 {
+                cond.notify_all();
+            } else if pushed == 1 {
+                cond.notify_one();
+            }
         }
     });
 

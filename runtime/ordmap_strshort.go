@@ -111,7 +111,7 @@ func (m *ordStrShortMap) materializeSkeys() {
 }
 
 func newOrdStrShortMap(capPow2 int, valKind uint8) *ordStrShortMap {
-	n := 16
+	n := 8
 	for n < capPow2 {
 		n <<= 1
 	}

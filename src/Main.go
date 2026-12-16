@@ -16,6 +16,10 @@ func ExitFailure() {
 	os.Exit(1)
 }
 
+func ExitSuccess() {
+	os.Exit(0)
+}
+
 // CliArgs returns command-line arguments without the executable name,
 // matching Node.js process.argv.slice(2).
 func CliArgs() []string {
