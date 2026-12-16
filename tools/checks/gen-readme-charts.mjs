@@ -181,9 +181,9 @@ const CHARTS = [
     maxVal: 6,
     ticks: [0, 1, 2, 3, 4, 5, 6],
     rows: [
-      { label: "gopurs --dev", value: 3.63, bold: true },
-      { label: "gopurs", value: 4.71, bold: false },
-      { label: "googoo", value: 4.9, bold: false },
+      { label: "gopurs --dev", value: 3.74, bold: true },
+      { label: "gopurs", value: 4.79, bold: false },
+      { label: "googoo", value: 5.12, bold: false },
     ],
   },
   {
@@ -196,8 +196,8 @@ const CHARTS = [
     maxVal: 1.25,
     ticks: [0, 0.25, 0.5, 0.75, 1, 1.25],
     rows: [
-      { label: "gopurs --dev", value: 0.74, display: "0.74x", bold: true },
-      { label: "gopurs", value: 0.96, display: "0.96x", bold: false },
+      { label: "gopurs --dev", value: 0.73, display: "0.73x", bold: true },
+      { label: "gopurs", value: 0.94, display: "0.94x", bold: false },
       { label: "googoo", value: 1.0, display: "1.00x", bold: false },
     ],
   },

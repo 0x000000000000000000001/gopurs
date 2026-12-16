@@ -343,6 +343,14 @@ func DecodeStringCodePoint(s string) (rune, int) {
 
 // CountStringCodeUnits scans a native string using PureScript UTF-16 semantics.
 func CountStringCodeUnits(s string) int {
+	if len(s) >= cuIndexMinBytes {
+		if stringInCachedASCII(s) {
+			return len(s)
+		}
+		if idx := lookupCUIndex(s); idx != nil {
+			return int(idx.cuLen)
+		}
+	}
 	// Count ASCII runs a word at a time. The width table avoids trying every
 	// UTF-8 sequence width for each non-ASCII character. Invalid sequences
 	// still consume one byte, matching the UTF-8/WTF-8 decoder.
@@ -8785,15 +8793,206 @@ func firstNonASCIIPrefix(s string) int {
 	return len(s)
 }
 
+const (
+	cuIndexMinBytes = 64
+	cuIndexMaxBytes = 1 << 24 // 16 MiB: keeps bounded 8-slot cache memory modest; (byteOff << 1) fits in uint32
+	cuIndexShift    = 8       // checkpoint every 256 UTF-16 code units
+	cuIndexStride   = 1 << cuIndexShift
+)
+
+type stringCUIndex struct {
+	s           string   // keeps backing buffer valid without requiring Go 1.24 weak.Pointer
+	ptr         *byte    // cached unsafe.StringData(s) for O(1) identity check
+	byteLen     int
+	cuLen       int64
+	firstNonAS  int
+	checkpoints []uint32 // (byteOffset << 1) | splitSurrogateBit at every 256 code units
+}
+
+var (
+	cuIndexCache  [8]atomic.Pointer[stringCUIndex]
+	cuIndexCursor atomic.Uint32
+)
+
+func cuIndexSlot(ptr *byte, byteLen int) uintptr {
+	p := uintptr(unsafe.Pointer(ptr))
+	return ((p >> 6) ^ (p >> 13) ^ (p >> 20) ^ uintptr(byteLen)) & 7
+}
+
+func lookupCUIndex(s string) *stringCUIndex {
+	n := len(s)
+	if n < cuIndexMinBytes || n > cuIndexMaxBytes {
+		return nil
+	}
+	ptr := unsafe.StringData(s)
+	h := cuIndexSlot(ptr, n)
+	if idx := cuIndexCache[h].Load(); idx != nil && idx.byteLen == n && idx.ptr == ptr {
+		return idx
+	}
+	for k := uintptr(1); k < 8; k++ {
+		if idx := cuIndexCache[(h+k)&7].Load(); idx != nil && idx.byteLen == n && idx.ptr == ptr {
+			return idx
+		}
+	}
+	return nil
+}
+
+func storeCUIndex(h uintptr, idx *stringCUIndex) {
+	if cuIndexCache[h].Load() == nil {
+		cuIndexCache[h].Store(idx)
+		return
+	}
+	for k := uintptr(1); k < 8; k++ {
+		slot := (h + k) & 7
+		if cuIndexCache[slot].Load() == nil {
+			cuIndexCache[slot].Store(idx)
+			return
+		}
+	}
+	cuIndexCache[cuIndexCursor.Add(1)&7].Store(idx)
+}
+
+func getOrBuildCUIndex(s string) *stringCUIndex {
+	n := len(s)
+	if n < cuIndexMinBytes || n > cuIndexMaxBytes {
+		return nil
+	}
+	if idx := lookupCUIndex(s); idx != nil {
+		return idx
+	}
+	ptr := unsafe.StringData(s)
+	h := cuIndexSlot(ptr, n)
+	ascii := stringASCIIUnitPrefix(s)
+	if ascii == n {
+		cacheASCIIString(s)
+		idx := &stringCUIndex{
+			s:          s,
+			ptr:        ptr,
+			byteLen:    n,
+			cuLen:      int64(n),
+			firstNonAS: n,
+		}
+		storeCUIndex(h, idx)
+		return idx
+	}
+	nASCII := (ascii >> cuIndexShift) + 1
+	cps := make([]uint32, nASCII, (n>>cuIndexShift)+2)
+	for k := 0; k < nASCII; k++ {
+		cps[k] = uint32((k << cuIndexShift) << 1)
+	}
+	nextCP := int64(nASCII) << cuIndexShift
+	unit := int64(ascii)
+	for i := ascii; i < n; {
+		if unit == nextCP {
+			cps = append(cps, uint32(i<<1))
+			nextCP += cuIndexStride
+		}
+		if s[i] < 0x80 {
+			run := stringASCIIUnitPrefix(s[i:])
+			endUnit := unit + int64(run)
+			for nextCP <= endUnit {
+				off := i + int(nextCP-unit)
+				if off < n {
+					cps = append(cps, uint32(off<<1))
+				}
+				nextCP += cuIndexStride
+			}
+			i += run
+			unit = endUnit
+			continue
+		}
+		var r rune
+		var size int
+		if n-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			r, size = rune(s[i]&0x0f)<<12|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f), 3
+		} else {
+			r, size = utf8.DecodeRuneInString(s[i:])
+		}
+		if r > 0xffff {
+			if unit+1 == nextCP {
+				cps = append(cps, uint32(i<<1)|1)
+				nextCP += cuIndexStride
+			}
+			unit += 2
+		} else {
+			unit++
+		}
+		i += size
+	}
+	idx := &stringCUIndex{
+		s:           s,
+		ptr:         ptr,
+		byteLen:     n,
+		cuLen:       unit,
+		firstNonAS:  ascii,
+		checkpoints: cps,
+	}
+	storeCUIndex(h, idx)
+	return idx
+}
+
+func (idx *stringCUIndex) unitBoundary(s string, index int64) (int, bool) {
+	if index <= 0 {
+		return 0, false
+	}
+	if index >= idx.cuLen {
+		return len(s), false
+	}
+	if index <= int64(idx.firstNonAS) {
+		return int(index), false
+	}
+	cp := idx.checkpoints[index>>cuIndexShift]
+	i := int(cp >> 1)
+	split := (cp & 1) != 0
+	unit := index &^ (cuIndexStride - 1)
+	if unit == index {
+		return i, split
+	}
+	if split {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		unit++
+	}
+	for i < len(s) {
+		if unit == index {
+			return i, false
+		}
+		if s[i] < 0x80 {
+			i++
+			unit++
+			continue
+		}
+		var r rune
+		var size int
+		if len(s)-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			r, size = rune(s[i]&0x0f)<<12|rune(s[i+1]&0x3f)<<6|rune(s[i+2]&0x3f), 3
+		} else {
+			r, size = utf8.DecodeRuneInString(s[i:])
+		}
+		if r > 0xffff {
+			if unit+1 == index {
+				return i, true
+			}
+			unit++
+		}
+		unit++
+		i += size
+	}
+	return len(s), false
+}
+
 func stringUnitBoundaryCU(s string, index int64) (int, bool) {
 	if index <= 0 {
 		return 0, false
+	}
+	if idx := getOrBuildCUIndex(s); idx != nil {
+		return idx.unitBoundary(s, index)
 	}
 	limit := int(index)
 	if limit > len(s) {
 		limit = len(s)
 	}
-	ascii := firstNonASCIIPrefix(s[:limit])
+	ascii := stringASCIIUnitPrefix(s[:limit])
 	if ascii >= int(index) {
 		return int(index), false
 	}
@@ -8825,13 +9024,21 @@ func StringTakeCU(idx int64, s string) string {
 		return ""
 	}
 	if idx <= int64(len(s)) {
-		n := int(idx)
-		for i := 0; i < n; i++ {
-			if s[i] >= 0x80 {
-				return stringTakeCUSlow(idx, s)
-			}
+		if stringInCachedASCII(s) {
+			return s[:int(idx)]
 		}
-		return s[:n]
+		n := int(idx)
+		if n <= 64 {
+			for i := 0; i < n; i++ {
+				if s[i] >= 0x80 {
+					return stringTakeCUSlow(idx, s)
+				}
+			}
+			return s[:n]
+		}
+		if ci := lookupCUIndex(s); ci != nil && n <= ci.firstNonAS {
+			return s[:n]
+		}
 	}
 	return stringTakeCUSlow(idx, s)
 }
@@ -8855,13 +9062,21 @@ func StringDropCU(idx int64, s string) string {
 		return s
 	}
 	if idx <= int64(len(s)) {
-		n := int(idx)
-		for i := 0; i < n; i++ {
-			if s[i] >= 0x80 {
-				return stringDropCUSlow(idx, s)
-			}
+		if stringInCachedASCII(s) {
+			return s[int(idx):]
 		}
-		return s[n:]
+		n := int(idx)
+		if n <= 64 {
+			for i := 0; i < n; i++ {
+				if s[i] >= 0x80 {
+					return stringDropCUSlow(idx, s)
+				}
+			}
+			return s[n:]
+		}
+		if ci := lookupCUIndex(s); ci != nil && n <= ci.firstNonAS {
+			return s[n:]
+		}
 	}
 	return stringDropCUSlow(idx, s)
 }
@@ -8921,15 +9136,73 @@ func StringSliceCU(start, end int64, s string) string {
 			return ""
 		}
 		n := int64(len(s))
-		if end <= n && (StringIsCachedASCII(s) || isASCIIPrefix(s, int(end))) {
-			return s[start:end]
+		if end <= n {
+			if stringInCachedASCII(s) {
+				return s[start:end]
+			}
+			if ci := lookupCUIndex(s); ci != nil {
+				if end <= int64(ci.firstNonAS) {
+					return s[start:end]
+				}
+				return stringSliceCUIndexed(start, end, s, ci)
+			}
+			if end <= 64 && isASCIIPrefix(s, int(end)) {
+				return s[start:end]
+			}
 		}
 	}
 	return stringSliceCUSlow(start, end, s)
 }
 
+func stringSliceCUIndexed(start, end int64, s string, ci *stringCUIndex) string {
+	length := ci.cuLen
+	if start < 0 {
+		start += length
+	}
+	if end < 0 {
+		end += length
+	}
+	if start < 0 {
+		start = 0
+	}
+	if end < 0 {
+		end = 0
+	}
+	if start > length {
+		start = length
+	}
+	if end > length {
+		end = length
+	}
+	if start >= end {
+		return ""
+	}
+	begin, splitBegin := ci.unitBoundary(s, start)
+	finish, splitEnd := ci.unitBoundary(s, end)
+	if !splitBegin && !splitEnd {
+		return s[begin:finish]
+	}
+	var b strings.Builder
+	if splitBegin {
+		r, size := utf8.DecodeRuneInString(s[begin:])
+		lo := uint16(0xDC00 + ((r - 0x10000) & 0x3FF))
+		b.Write([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)})
+		begin += size
+	}
+	b.WriteString(s[begin:finish])
+	if splitEnd {
+		r, _ := utf8.DecodeRuneInString(s[finish:])
+		hi := uint16(0xD800 + ((r - 0x10000) >> 10))
+		b.Write([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)})
+	}
+	return b.String()
+}
+
 //go:noinline
 func stringSliceCUSlow(start, end int64, s string) string {
+	if ci := getOrBuildCUIndex(s); ci != nil {
+		return stringSliceCUIndexed(start, end, s, ci)
+	}
 	length := int64(CountStringCodeUnits(s))
 	if start < 0 {
 		start += length
@@ -9038,7 +9311,7 @@ func cacheASCIIString(s string) {
 	if n >= 256 && n <= 1<<20 {
 		cp := s
 		lastDocASCII.Store(&cp)
-	} else if n >= 128 && n < 256 {
+	} else if n >= 32 && n < 256 {
 		cp := s
 		lastRecentASCII.Store(&cp)
 	}
@@ -9135,7 +9408,17 @@ func StringCharAtCU(idx int64, s string) (string, bool) {
 
 //go:noinline
 func stringCharAtCUCacheMiss(n int, s string) (string, bool) {
-	if n > 0 && len(s) >= 32 && len(s) <= 1<<20 && isASCIIPrefix(s, len(s)) {
+	if len(s) >= cuIndexMinBytes && len(s) <= cuIndexMaxBytes {
+		if idx := getOrBuildCUIndex(s); idx != nil {
+			if n < idx.firstNonAS {
+				return s[n : n+1], true
+			}
+			return stringCharAtCUIndexed(int64(n), s, idx)
+		}
+		// Pure ASCII string was just cached by getOrBuildCUIndex.
+		return s[n : n+1], true
+	}
+	if n > 0 && len(s) >= 32 && len(s) < cuIndexMinBytes && isASCIIPrefix(s, len(s)) {
 		cacheASCIIString(s)
 		return s[n : n+1], true
 	}
@@ -9143,6 +9426,33 @@ func stringCharAtCUCacheMiss(n int, s string) (string, bool) {
 		return s[n : n+1], true
 	}
 	return stringCharAtCUSlow(int64(n), s)
+}
+
+func stringCharAtCUIndexed(idx int64, s string, ci *stringCUIndex) (string, bool) {
+	offset, split := ci.unitBoundary(s, idx)
+	if offset >= len(s) {
+		return "", false
+	}
+	if !split && s[offset] < 0x80 {
+		return s[offset : offset+1], true
+	}
+	var r rune
+	var size int
+	if len(s)-offset >= 3 && s[offset] == 0xed && s[offset+1] >= 0xa0 && s[offset+1] <= 0xbf && s[offset+2]&0xc0 == 0x80 {
+		r, size = rune(s[offset]&0x0f)<<12|rune(s[offset+1]&0x3f)<<6|rune(s[offset+2]&0x3f), 3
+	} else {
+		r, size = utf8.DecodeRuneInString(s[offset:])
+	}
+	if r > 0xffff {
+		u := r - 0x10000
+		if split {
+			lo := uint16(0xDC00 + (u & 0x3FF))
+			return string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)}), true
+		}
+		hi := uint16(0xD800 + (u >> 10))
+		return string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)}), true
+	}
+	return s[offset : offset+size], true
 }
 
 //go:noinline
@@ -9649,7 +9959,8 @@ func showNumberLengthSlow(n, absN float64) int64 {
 // Reset keeps allocated capacity for subsequent fields; String returns a safe
 // copy when the buffer may be reused; Finish transfers ownership with zero copy.
 type StringBuilder struct {
-	buf []byte
+	buf    []byte
+	single string
 }
 
 func AppendStr(b []byte, s string) []byte {
@@ -9723,24 +10034,71 @@ func BytesToString(b []byte) string {
 }
 
 func (b *StringBuilder) Len() int {
-	return len(b.buf)
+	return len(b.buf) + len(b.single)
 }
 
 func (b *StringBuilder) Reset() {
 	b.buf = b.buf[:0]
+	b.single = ""
+}
+
+//go:noinline
+func (b *StringBuilder) flushSingle(extra int) {
+	s := b.single
+	b.single = ""
+	need := len(s) + extra
+	if cap(b.buf) < need {
+		b.buf = make([]byte, len(s), need)
+		copy(b.buf, s)
+	} else {
+		b.buf = append(b.buf[:0], s...)
+	}
+}
+
+//go:noinline
+func (b *StringBuilder) writeSecondString(s string) {
+	first := b.single
+	b.single = ""
+	need := len(first) + len(s)
+	if cap(b.buf) < need {
+		buf := make([]byte, need)
+		copy(buf, first)
+		copy(buf[len(first):], s)
+		b.buf = buf
+		return
+	}
+	b.buf = append(b.buf[:0], first...)
+	b.buf = append(b.buf, s...)
 }
 
 func (b *StringBuilder) WriteString(s string) (int, error) {
-	b.buf = append(b.buf, s...)
+	if len(s) == 0 {
+		return 0, nil
+	}
+	if len(b.buf) != 0 {
+		b.buf = append(b.buf, s...)
+		return len(s), nil
+	}
+	if len(b.single) == 0 {
+		b.single = s
+		return len(s), nil
+	}
+	b.writeSecondString(s)
 	return len(s), nil
 }
 
 func (b *StringBuilder) WriteByte(c byte) error {
+	if len(b.single) != 0 {
+		b.flushSingle(1)
+	}
 	b.buf = append(b.buf, c)
 	return nil
 }
 
 func (b *StringBuilder) WriteInt(n int64) {
+	if len(b.single) != 0 {
+		b.flushSingle(20)
+	}
 	if uint64(n) < 10 {
 		b.buf = append(b.buf, byte('0'+n))
 		return
@@ -9753,6 +10111,12 @@ func (b *StringBuilder) WriteInt(n int64) {
 }
 
 func (b *StringBuilder) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(len(p))
+	}
 	b.buf = append(b.buf, p...)
 	return len(p), nil
 }
@@ -9760,6 +10124,10 @@ func (b *StringBuilder) Write(p []byte) (int, error) {
 func (b *StringBuilder) Grow(n int) {
 	if n < 0 {
 		panic("gopurs_runtime.StringBuilder.Grow: negative count")
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(n)
+		return
 	}
 	if cap(b.buf)-len(b.buf) < n {
 		buf := make([]byte, len(b.buf), 2*cap(b.buf)+n)
@@ -9769,6 +10137,9 @@ func (b *StringBuilder) Grow(n int) {
 }
 
 func (b *StringBuilder) String() string {
+	if len(b.single) != 0 {
+		return b.single
+	}
 	if len(b.buf) == 0 {
 		return ""
 	}
@@ -9779,6 +10150,11 @@ func (b *StringBuilder) String() string {
 }
 
 func (b *StringBuilder) Finish() string {
+	if len(b.single) != 0 {
+		s := b.single
+		b.single = ""
+		return s
+	}
 	if len(b.buf) == 0 {
 		return ""
 	}

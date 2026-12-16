@@ -97,7 +97,8 @@ func showNumberLengthSlow(n, absN float64) int64 {
 // Reset keeps allocated capacity for subsequent fields; String returns a safe
 // copy when the buffer may be reused; Finish transfers ownership with zero copy.
 type StringBuilder struct {
-	buf []byte
+	buf    []byte
+	single string
 }
 
 func AppendStr(b []byte, s string) []byte {
@@ -171,24 +172,71 @@ func BytesToString(b []byte) string {
 }
 
 func (b *StringBuilder) Len() int {
-	return len(b.buf)
+	return len(b.buf) + len(b.single)
 }
 
 func (b *StringBuilder) Reset() {
 	b.buf = b.buf[:0]
+	b.single = ""
+}
+
+//go:noinline
+func (b *StringBuilder) flushSingle(extra int) {
+	s := b.single
+	b.single = ""
+	need := len(s) + extra
+	if cap(b.buf) < need {
+		b.buf = make([]byte, len(s), need)
+		copy(b.buf, s)
+	} else {
+		b.buf = append(b.buf[:0], s...)
+	}
+}
+
+//go:noinline
+func (b *StringBuilder) writeSecondString(s string) {
+	first := b.single
+	b.single = ""
+	need := len(first) + len(s)
+	if cap(b.buf) < need {
+		buf := make([]byte, need)
+		copy(buf, first)
+		copy(buf[len(first):], s)
+		b.buf = buf
+		return
+	}
+	b.buf = append(b.buf[:0], first...)
+	b.buf = append(b.buf, s...)
 }
 
 func (b *StringBuilder) WriteString(s string) (int, error) {
-	b.buf = append(b.buf, s...)
+	if len(s) == 0 {
+		return 0, nil
+	}
+	if len(b.buf) != 0 {
+		b.buf = append(b.buf, s...)
+		return len(s), nil
+	}
+	if len(b.single) == 0 {
+		b.single = s
+		return len(s), nil
+	}
+	b.writeSecondString(s)
 	return len(s), nil
 }
 
 func (b *StringBuilder) WriteByte(c byte) error {
+	if len(b.single) != 0 {
+		b.flushSingle(1)
+	}
 	b.buf = append(b.buf, c)
 	return nil
 }
 
 func (b *StringBuilder) WriteInt(n int64) {
+	if len(b.single) != 0 {
+		b.flushSingle(20)
+	}
 	if uint64(n) < 10 {
 		b.buf = append(b.buf, byte('0'+n))
 		return
@@ -201,6 +249,12 @@ func (b *StringBuilder) WriteInt(n int64) {
 }
 
 func (b *StringBuilder) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(len(p))
+	}
 	b.buf = append(b.buf, p...)
 	return len(p), nil
 }
@@ -208,6 +262,10 @@ func (b *StringBuilder) Write(p []byte) (int, error) {
 func (b *StringBuilder) Grow(n int) {
 	if n < 0 {
 		panic("gopurs_runtime.StringBuilder.Grow: negative count")
+	}
+	if len(b.single) != 0 {
+		b.flushSingle(n)
+		return
 	}
 	if cap(b.buf)-len(b.buf) < n {
 		buf := make([]byte, len(b.buf), 2*cap(b.buf)+n)
@@ -217,6 +275,9 @@ func (b *StringBuilder) Grow(n int) {
 }
 
 func (b *StringBuilder) String() string {
+	if len(b.single) != 0 {
+		return b.single
+	}
 	if len(b.buf) == 0 {
 		return ""
 	}
@@ -227,6 +288,11 @@ func (b *StringBuilder) String() string {
 }
 
 func (b *StringBuilder) Finish() string {
+	if len(b.single) != 0 {
+		s := b.single
+		b.single = ""
+		return s
+	}
 	if len(b.buf) == 0 {
 		return ""
 	}

@@ -332,6 +332,14 @@ func DecodeStringCodePoint(s string) (rune, int) {
 
 // CountStringCodeUnits scans a native string using PureScript UTF-16 semantics.
 func CountStringCodeUnits(s string) int {
+	if len(s) >= cuIndexMinBytes {
+		if stringInCachedASCII(s) {
+			return len(s)
+		}
+		if idx := lookupCUIndex(s); idx != nil {
+			return int(idx.cuLen)
+		}
+	}
 	// Count ASCII runs a word at a time. The width table avoids trying every
 	// UTF-8 sequence width for each non-ASCII character. Invalid sequences
 	// still consume one byte, matching the UTF-8/WTF-8 decoder.

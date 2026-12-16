@@ -3,8 +3,11 @@ package gopurs_runtime
 import (
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
+	"unsafe"
 )
 
 func TestOrdMapEnterOwnedPersistentPromotionAndConcurrency(t *testing.T) {
@@ -154,4 +157,158 @@ func TestEqualArrayAndConcatArrayPairMultiType(t *testing.T) {
 		t.Fatalf("ConcatArrayPair mixed failed")
 	}
 }
+
+func TestStringCUIndexUnicodeSurrogatesAndLargeASCII(t *testing.T) {
+	// 1. Non-ASCII string with BMP, astral (2-CU emoji) straddling 256-CU checkpoints,
+	//    and isolated WTF-8 surrogates: verify StringCharAtCU, StringSliceCU, and
+	//    CountStringCodeUnits match naive reference decoding at every index.
+	var sb strings.Builder
+	for i := 0; i < 255; i++ {
+		sb.WriteByte(byte('a' + (i % 26)))
+	}
+	sb.WriteString("😀") // straddles CU 255 (hi) and CU 256 (lo)!
+	for i := 0; i < 120; i++ {
+		sb.WriteString("é")
+	}
+	sb.WriteString("🚀✨—αβγ")
+	// Isolated WTF-8 high surrogate U+D800: 0xED 0xA0 0x80
+	sb.Write([]byte{0xed, 0xa0, 0x80})
+	for i := 0; i < 400; i++ {
+		sb.WriteByte(byte('0' + (i % 10)))
+	}
+	sb.WriteString("🎉")
+	s := sb.String()
+
+	// Reference UTF-16 code units via uncached stringCharAtCUSlow on fresh copy?
+	// Compute reference units directly.
+	var refUnits []string
+	for i := 0; i < len(s); {
+		if len(s)-i >= 3 && s[i] == 0xed && s[i+1] >= 0xa0 && s[i+1] <= 0xbf && s[i+2]&0xc0 == 0x80 {
+			refUnits = append(refUnits, s[i:i+3])
+			i += 3
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		if r > 0xffff {
+			u := r - 0x10000
+			hi := uint16(0xD800 + (u >> 10))
+			lo := uint16(0xDC00 + (u & 0x3FF))
+			refUnits = append(refUnits,
+				string([]byte{0xed, 0x80 | byte(hi>>6&0x3f), 0x80 | byte(hi&0x3f)}),
+				string([]byte{0xed, 0x80 | byte(lo>>6&0x3f), 0x80 | byte(lo&0x3f)}),
+			)
+		} else {
+			refUnits = append(refUnits, s[i:i+sz])
+		}
+		i += sz
+	}
+
+	if gotLen := CountStringCodeUnits(s); gotLen != len(refUnits) {
+		t.Fatalf("CountStringCodeUnits=%d, want %d", gotLen, len(refUnits))
+	}
+	for i, want := range refUnits {
+		got, ok := StringCharAtCU(int64(i), s)
+		if !ok || got != want {
+			t.Fatalf("StringCharAtCU(%d) = (%q, %v), want (%q, true)", i, got, ok, want)
+		}
+	}
+	if _, ok := StringCharAtCU(int64(len(refUnits)), s); ok {
+		t.Fatalf("StringCharAtCU at cuLen must return false")
+	}
+	// Verify slicing across the split surrogate at CU 256.
+	if got := StringSliceCU(255, 257, s); got != "😀" {
+		t.Fatalf("StringSliceCU(255,257) = %q, want 😀", got)
+	}
+	if got := StringSliceCU(256, 258, s); got != refUnits[256]+refUnits[257] {
+		t.Fatalf("StringSliceCU(256,258) = %q, want %q", got, refUnits[256]+refUnits[257])
+	}
+
+	// 2. Large (>1 MiB) pure ASCII and non-ASCII strings under concurrent readers (-race).
+	bigASCII := strings.Repeat("abcdef0123456789", 80000) // 1.28 MiB
+	bigUni := "/* — */\n" + bigASCII
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for k := 0; k < 2000; k++ {
+				pos := int64((id*997 + k*503) % len(bigASCII))
+				c1, ok1 := StringCharAtCU(pos, bigASCII)
+				if !ok1 || len(c1) != 1 || c1[0] != bigASCII[pos] {
+					t.Errorf("bigASCII mismatch at %d", pos)
+					return
+				}
+				c2, ok2 := StringCharAtCU(pos+8, bigUni)
+				if !ok2 || len(c2) != 1 || c2[0] != bigASCII[pos] {
+					t.Errorf("bigUni mismatch at %d: got %q (%v)", pos+8, c2, ok2)
+					return
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+}
+
+func TestStringBuilderSingleStringZeroCopy(t *testing.T) {
+	input := "Purust_CodeGen_TypeRepr_Names_localIdentOfPure"
+	var sb StringBuilder
+	sb.WriteString(input)
+	if sb.Len() != len(input) {
+		t.Fatalf("Len=%d, want %d", sb.Len(), len(input))
+	}
+	if sb.String() != input {
+		t.Fatalf("String()=%q, want %q", sb.String(), input)
+	}
+	got := sb.Finish()
+	if got != input {
+		t.Fatalf("Finish()=%q, want %q", got, input)
+	}
+	if unsafe.StringData(got) != unsafe.StringData(input) {
+		t.Fatalf("single WriteString+Finish must reuse backing pointer with zero copy")
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		var b StringBuilder
+		b.WriteString(input)
+		if b.Finish() != input {
+			t.Fatal("mismatch")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("single WriteString+Finish allocs=%v, want 0", allocs)
+	}
+
+	// Transition from single string to multi-write via WriteString, WriteInt, WriteByte, Write, Grow, Reset.
+	sb.Reset()
+	sb.WriteString("hello")
+	sb.WriteString(" ")
+	sb.WriteString("world")
+	if got := sb.Finish(); got != "hello world" {
+		t.Fatalf("multi WriteString=%q", got)
+	}
+
+	sb.Reset()
+	sb.WriteString("lvl_")
+	sb.WriteInt(42)
+	if got := sb.Finish(); got != "lvl_42" {
+		t.Fatalf("WriteString+WriteInt=%q", got)
+	}
+
+	sb.Reset()
+	sb.WriteString("abc")
+	sb.WriteByte('!')
+	sb.Write([]byte("?"))
+	if sb.Len() != 5 || sb.String() != "abc!?" || sb.Finish() != "abc!?" {
+		t.Fatalf("WriteByte+Write mismatch")
+	}
+
+	sb.Reset()
+	sb.WriteString("pre")
+	sb.Grow(16)
+	sb.WriteString("_post")
+	if got := sb.Finish(); got != "pre_post" {
+		t.Fatalf("Grow after single=%q", got)
+	}
+}
+
+
 

@@ -23,6 +23,8 @@
 It emits Go source code and invokes your **Go 1.27+** toolchain (`go build`) to produce standalone native binaries (which run with zero dependencies).
 Targets **Linux amd64**, **Linux arm64**, and **macOS arm64**.
 
+![gopurs single-binary pipeline: PureScript source through gopurs and go build into a standalone native binary, with zero Node.js and zero purs](docs/assets/gopurs-funnel.png)
+
 ## Try it and delete it (no global install)
 
 Install in a temporary folder without touching `~/.local/bin` or your `PATH`:
@@ -173,15 +175,15 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 **Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)). Faster in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=5de9c365">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg?v=295cc478">
-  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg?v=295cc478">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=e8ce72a4">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-light.svg?v=9008640a">
+  <img alt="Go backend compilation: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-light.svg?v=9008640a">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg?v=c67c020b">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg?v=84c3627c">
-  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg?v=84c3627c">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-ratio-googoo-dark.svg?v=385e4ba2">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-googoo-ratio-googoo-light.svg?v=0a29ad1b">
+  <img alt="Go backend compilation ratio vs googoo: googoo vs gopurs (lower is better)" src="docs/assets/bench-googoo-ratio-googoo-light.svg?v=0a29ad1b">
 </picture>
 
 <sub>Source table: [`gopurs` & `googoo`](https://github.com/0x000000000000000000001/altbak.pub#focus-on-gopurs--googoo-where-compilation-works-on-both-sides)</sub>
@@ -203,6 +205,8 @@ Compiling PureScript to JavaScript remains essential for the web, but server, CL
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
 - **Thoroughly tested (public beta, `v1.6.0`)**: verified through a fixed-point self-hosted bootstrap, the upstream PureScript fixture suite in both Release and Dev profiles, unit/codegen/FFI and Go `-race` suites, CI benchmark guardrails, `gopurs-*` library ports, and runnable example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) · [Publication scope](docs/publication-scope.md)).
+
+![gopurs true multicore parallelism: same PureScript Aff running on single-threaded JS event loop vs multicore Go goroutines verified data-race-free](docs/assets/gopurs-parallel.png)
 
 ## Idiomatic Go FFI
 
