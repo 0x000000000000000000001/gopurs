@@ -100,9 +100,7 @@ const simdSources = [
   [
     "Runtime/Simd.rs",
     simdHeader +
-      simdEntries
-        .map(({ jsName, content }) => `pub const ${jsName}: &str = ${toRustString(content)};\n`)
-        .join(""),
+      simdEntries.map(({ jsName, content }) => `pub const ${jsName}: &str = ${toRustString(content)};\n`).join(""),
   ],
 ];
 

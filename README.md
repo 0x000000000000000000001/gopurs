@@ -82,23 +82,23 @@ Keep your existing PureScript IDE/LSP setup (see [Editor and LSP](#editor-and-ls
 <summary>Pin a version, download manually, or use Nix / npm</summary>
 
 <!-- gopurs:install:start -->
-Pin a specific version (`1.6.0`; `install.sh` verifies SHA-256 automatically):
+Pin a specific version (`1.7.0`; `install.sh` verifies SHA-256 automatically):
 
 ```bash
 # Installer script
-curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.6.0 sh
+curl -fsSL https://raw.githubusercontent.com/0x000000000000000000001/gopurs/main/install.sh | GOPURS_VERSION=1.7.0 sh
 
 # Optional npm package (JS host on Node.js 24.8.0, for Spago/npm workspaces)
-npm install --save-dev --save-exact --ignore-scripts gopurs@1.6.0
+npm install --save-dev --save-exact --ignore-scripts gopurs@1.7.0
 
 # Nix flake (see docs/nix.md)
-nix run github:0x000000000000000000001/gopurs/v1.6.0 -- --version
+nix run github:0x000000000000000000001/gopurs/v1.7.0 -- --version
 
 # Source checkout
-git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && git checkout v1.6.0
+git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && git checkout v1.7.0
 ```
 
-- **Manual binary:** download `gopurs-1.6.0-<target>` and its `-SHA256SUMS` from [release `v1.6.0`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.6.0) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
+- **Manual binary:** download `gopurs-1.7.0-<target>` and its `-SHA256SUMS` from [release `v1.7.0`](https://github.com/0x000000000000000000001/gopurs/releases/tag/v1.7.0) (or [all releases](https://github.com/0x000000000000000000001/gopurs/releases)), verify, `chmod +x`, and place on `PATH` as `gopurs`.
 <!-- gopurs:install:end -->
 
 - **Adding PureScript libraries (`prelude`, `effect`, `console`, `aff`, ...):** see the [Libraries guide](docs/libraries.md) and [Quickstart](docs/quickstart.md#3-add-purescript-libraries).
@@ -107,7 +107,7 @@ git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs && 
 <!-- gopurs:source-version:start -->
 For installation, start with the [latest published release](https://github.com/0x000000000000000000001/gopurs/releases/latest)
 and the guides at its tag. This guide targets the version in this checkout:
-`gopurs@1.6.0`.
+`gopurs@1.7.0`.
 <!-- gopurs:source-version:end -->
 
 </details>
@@ -204,7 +204,7 @@ Compiling PureScript to JavaScript remains essential for the web, but server, CL
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
-- **Thoroughly tested (public beta, `v1.6.0`)**: verified through a fixed-point self-hosted bootstrap, the upstream PureScript fixture suite in both Release and Dev profiles, unit/codegen/FFI and Go `-race` suites, CI benchmark guardrails, `gopurs-*` library ports, and runnable example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) · [Publication scope](docs/publication-scope.md)).
+- **Thoroughly tested (public beta, `v1.7.0`)**: verified through a fixed-point self-hosted bootstrap, the upstream PureScript fixture suite in both Release and Dev profiles, unit/codegen/FFI and Go `-race` suites, CI benchmark guardrails, `gopurs-*` library ports, and runnable example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) · [Publication scope](docs/publication-scope.md)).
 
 ![gopurs true multicore parallelism: same PureScript Aff running on single-threaded JS event loop vs multicore Go goroutines verified data-race-free](docs/assets/gopurs-parallel.png)
 

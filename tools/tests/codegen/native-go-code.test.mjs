@@ -98,6 +98,7 @@ test(
     const directory = mkdtempSync(join(tmpdir(), "gopurs-native-go-code-"));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const upstreamMod = existsSync(join(outputRoot, "go.mod")) ? readFileSync(join(outputRoot, "go.mod"), "utf8") : "";
+    const upstreamGoLine = upstreamMod.match(/^\s*go\s+\S+/m)?.[0]?.trim() ?? "go 1.22";
     const extraRequires = upstreamMod
       .split("\n")
       .filter((line) => /^\s*require\s+/.test(line))
@@ -106,7 +107,7 @@ test(
       join(directory, "go.mod"),
       `module scannerprobe
 
-go 1.22
+${upstreamGoLine}
 
 require gopurs/output v0.0.0
 ${extraRequires}

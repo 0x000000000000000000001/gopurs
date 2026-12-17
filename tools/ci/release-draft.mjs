@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repository = "0x000000000000000000001/gopurs";
-const maxAssetBytes = 512 * 1024 ** 2;
+const maxAssetBytes = 1024 ** 3;
 const safeName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const shaPattern = /^sha256:[a-f0-9]{64}$/;
 

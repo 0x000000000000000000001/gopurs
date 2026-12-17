@@ -212,10 +212,11 @@ function main() {
   }
   for (const [name, source] of Object.entries({
     "purs-tast": sources.compiler,
+    ...(sources.rustHost?.purust ? { purust: sources.rustHost.purust } : {}),
     ...Object.fromEntries(Object.entries(sources.libraries).map(([name, source]) => [`gopurs-${name}`, source])),
   })) {
     const component = {
-      type: name === "purs-tast" ? "application" : "library",
+      type: name === "purs-tast" || name === "purust" ? "application" : "library",
       "bom-ref": `bootstrap:${name}`,
       name,
       version: source.rev ?? source.sha256 ?? "vendored",

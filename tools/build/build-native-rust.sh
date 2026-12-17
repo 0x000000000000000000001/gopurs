@@ -1,32 +1,29 @@
 #!/usr/bin/env bash
 # Autonomous Rust native build for gopurs = mu + pbo + gopurs (+ Go c-archive helpers).
-# Requires purust (native binary), cargo/rustc, and go (for c-archive helper packages).
+# Requires purust (native binary or bin/purust.js + node), cargo/rustc, and go (for c-archive helper packages).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HTDOCS="$(cd "$ROOT/../.." && pwd)"
 PURUST_BIN="${PURUST_BIN:-$HTDOCS/purust/purust/bin/purust}"
-if [[ -z "${GOPURS_PBO_DIR:-}" && -d "$HTDOCS/purescript-backend-optimizer-purust" ]]; then
-  PBO_DIR="$HTDOCS/purescript-backend-optimizer-purust"
-else
-  PBO_DIR="${GOPURS_PBO_DIR:-$HTDOCS/purescript-backend-optimizer}"
-fi
-if [[ -z "${GOPURS_MU_DIR:-}" && -d "$HTDOCS/mu-purust" ]]; then
-  MU_DIR="$HTDOCS/mu-purust"
-else
-  MU_DIR="${GOPURS_MU_DIR:-$HTDOCS/mu}"
-fi
 LIB_ROOT="${PURUST_LIBRARY_ROOT:-$HTDOCS/purust}"
 SPAGO_CACHE="${GOPURS_SPAGO_CACHE:-$ROOT/.spago}"
-WORK="${GOPURS_NATIVE_WORK:-/tmp/gopurs-rust-native-build}"
-OUT_BIN="${GOPURS_NATIVE_OUTPUT:-$ROOT/bin/gopurs-native}"
+OUT_BIN="${GOPURS_NATIVE_BIN:-$ROOT/bin/gopurs-native}"
 LTO_MODE="${GOPURS_NATIVE_LTO:-thin}"
 TARGET="${GOPURS_NATIVE_TARGET:-}"
+CARGO_JOBS="${GOPURS_NATIVE_JOBS:-}"
 PROFILE_FLAG=""
 KEEP_WORKSPACE=0
 RUST_ONLY=0
 tmp_bin=""
 work_created=0
+
+if [[ -n "${GOPURS_NATIVE_WORK:-}" ]]; then
+  WORK="$GOPURS_NATIVE_WORK"
+else
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gopurs-rust-native-build.XXXXXX")"
+  work_created=1
+fi
 
 cleanup() {
   if [[ -n "$tmp_bin" ]]; then
@@ -51,17 +48,81 @@ while [[ $# -gt 0 ]]; do
     --output)
       [[ $# -ge 2 ]] || { echo "Error: --output requires a path" >&2; exit 1; }
       OUT_BIN="$2"; shift 2 ;;
+    --jobs)
+      [[ $# -ge 2 ]] || { echo "Error: --jobs requires a positive integer" >&2; exit 1; }
+      CARGO_JOBS="$2"; shift 2 ;;
     -h|--help)
-      echo "Usage: build-native-rust.sh [--dev] [--keep-workspace] [--rust-only] [--target <triple>] [--output <path>]"
+      echo "Usage: build-native-rust.sh [--dev] [--keep-workspace] [--rust-only] [--target <triple>] [--output <path>] [--jobs <n>]"
       exit 0
       ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
 
-if [[ ! -x "$PURUST_BIN" ]]; then
-  echo "Error: purust executable not found: $PURUST_BIN" >&2
+resolve_locked_pkg() {
+  local pkg="$1"
+  node -e '
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const [root, spagoCache, pkg] = process.argv.slice(1);
+    const lockPath = path.join(root, "spago.lock");
+    if (!fs.existsSync(lockPath)) process.exit(0);
+    const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    const entry = lock.packages?.[pkg];
+    if (entry?.type === "local" && entry.path) {
+      const p = path.resolve(root, entry.path);
+      if (fs.existsSync(path.join(p, "spago.yaml"))) process.stdout.write(p);
+    } else if (entry?.type === "git" && entry.rev) {
+      const p = path.join(spagoCache, "p", pkg, entry.rev);
+      if (fs.existsSync(path.join(p, "spago.yaml"))) process.stdout.write(p);
+    }
+  ' "$ROOT" "$SPAGO_CACHE" "$pkg"
+}
+
+if [[ -n "${GOPURS_PBO_DIR:-}" ]]; then
+  PBO_DIR="$GOPURS_PBO_DIR"
+else
+  PBO_DIR="$(resolve_locked_pkg backend-optimizer)"
+  if [[ -z "$PBO_DIR" && -d "$HTDOCS/purescript-backend-optimizer-purust" ]]; then
+    PBO_DIR="$HTDOCS/purescript-backend-optimizer-purust"
+  elif [[ -z "$PBO_DIR" ]]; then
+    PBO_DIR="$HTDOCS/purescript-backend-optimizer"
+  fi
+fi
+
+if [[ -n "${GOPURS_MU_DIR:-}" ]]; then
+  MU_DIR="$GOPURS_MU_DIR"
+else
+  MU_DIR="$(resolve_locked_pkg mu)"
+  if [[ -z "$MU_DIR" && -d "$HTDOCS/mu-purust" ]]; then
+    MU_DIR="$HTDOCS/mu-purust"
+  elif [[ -z "$MU_DIR" ]]; then
+    MU_DIR="$HTDOCS/mu"
+  fi
+fi
+
+if [[ ! -f "$PBO_DIR/spago.yaml" ]]; then
+  echo "Error: backend-optimizer checkout not found: $PBO_DIR" >&2
   exit 1
+fi
+if [[ ! -f "$MU_DIR/spago.yaml" ]]; then
+  echo "Error: mu checkout not found: $MU_DIR" >&2
+  exit 1
+fi
+
+PURUST_CMD=()
+if [[ "$PURUST_BIN" == *.js ]]; then
+  if [[ ! -f "$PURUST_BIN" ]]; then
+    echo "Error: purust JS bundle not found: $PURUST_BIN" >&2
+    exit 1
+  fi
+  PURUST_CMD=(node --expose-gc --stack-size=65536 --max-old-space-size=16384 "$PURUST_BIN")
+else
+  if [[ ! -x "$PURUST_BIN" ]]; then
+    echo "Error: purust executable not found: $PURUST_BIN" >&2
+    exit 1
+  fi
+  PURUST_CMD=("$PURUST_BIN")
 fi
 
 registry="$(awk '/^[[:space:]]*registry:[[:space:]]*/ { print $2; exit }' "$ROOT/spago.yaml")"
@@ -80,6 +141,7 @@ ln -s "$SPAGO_CACHE" "$WORK/.spago"
 cp "$ROOT/spago.lock" "$WORK/spago.lock"
 cp "$ROOT/Cargo.toml" "$WORK/Cargo.toml"
 
+purust_lib_count=0
 {
   awk '
     /^package:/ { in_pkg = 1 }
@@ -104,14 +166,24 @@ cp "$ROOT/Cargo.toml" "$WORK/Cargo.toml"
       pkg="${base#purust-}"
       echo "    $pkg:"
       echo "      path: \"$d\""
+      purust_lib_count=$((purust_lib_count + 1))
     fi
   done
 } > "$WORK/spago.yaml"
+
+if [[ "$purust_lib_count" -eq 0 ]]; then
+  echo "Error: no purust-* libraries found in $LIB_ROOT (set PURUST_LIBRARY_ROOT or run setup-rust-bootstrap.mjs)" >&2
+  exit 1
+fi
 
 echo "=== Building libgopurs_go_helpers.a (Go c-archive) ==="
 node "$ROOT/tools/build/prepare-go-carchive.mjs" "$WORK"
 
 echo "=== Building gopurs-native (mu + pbo + gopurs -> Rust) ==="
+echo "  purust: ${PURUST_CMD[*]}"
+echo "  pbo:    $PBO_DIR"
+echo "  mu:     $MU_DIR"
+echo "  libs:   $LIB_ROOT ($purust_lib_count purust-* packages)"
 flags=(--rust-only --output "$WORK/output" --main Main)
 if [[ -n "$PROFILE_FLAG" ]]; then
   flags=("$PROFILE_FLAG" "${flags[@]}")
@@ -119,7 +191,7 @@ fi
 
 (
   cd "$WORK"
-  "$PURUST_BIN" "${flags[@]}"
+  "${PURUST_CMD[@]}" "${flags[@]}"
 )
 
 cf_count="$(find "$WORK/output" -name 'corefn.json' | wc -l | tr -d ' ')"
@@ -143,6 +215,9 @@ if [[ -n "$PROFILE_FLAG" ]]; then
   BUILT_SUBDIR="debug"
 else
   CARGO_ARGS+=(--release)
+fi
+if [[ -n "$CARGO_JOBS" ]]; then
+  CARGO_ARGS+=(-j "$CARGO_JOBS")
 fi
 if [[ -n "$TARGET" ]]; then
   CARGO_ARGS+=(--target "$TARGET")

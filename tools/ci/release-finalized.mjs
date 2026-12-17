@@ -20,7 +20,7 @@ import {
 } from "./release-inputs.mjs";
 
 const targets = ["linux-amd64", "linux-arm64", "darwin-arm64"];
-const limit = 1024 ** 3;
+const limit = 2 * 1024 ** 3;
 const timestamp = (value) => {
   assert.equal(typeof value, "string");
   assert.match(value, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);

@@ -37,8 +37,8 @@ const digest = (value) => assert.match(value, /^[a-f0-9]{64}$/);
 const positive = (value) => assert.match(value, /^[1-9][0-9]*$/);
 const canonical = (value) => JSON.stringify(value);
 const offline = ["--offline", "--no-substitute", "--max-jobs", "0", "--builders", ""];
-// The downstream acquisition has a shared 1 GiB extraction budget. Reserve
-// 128 MiB for the tested candidate beside the compressed runtime cache.
+// The downstream acquisition has a shared 2 GiB extraction budget. Cap the
+// compressed runtime cache at 896 MiB so the native candidate always fits alongside it.
 export const environmentBudget = 896 * 1024 ** 2;
 
 function command(program, args, { timeout = 600_000, cwd = root } = {}) {

@@ -209,9 +209,30 @@ jobs:
       - name: Install the pinned Go library sources
         run: nix develop --profile "$RUNNER_TEMP/gopurs-dev-profile" --no-update-lock-file --command ./bin/setup --locked --all
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pinned purust compiler and Rust FFI libraries
+        run: >-
+          nix develop --profile "$RUNNER_TEMP/gopurs-dev-profile" --no-update-lock-file --command
+          node tools/build/setup-rust-bootstrap.mjs
+          --purust-dir "$RUNNER_TEMP/purust"
+          --libs-dir "$RUNNER_TEMP/purust-libs"
+
       - name: Bootstrap a fresh native compiler
         run: |
-          nix develop --profile "$RUNNER_TEMP/gopurs-dev-profile" --no-update-lock-file --command npm run build:native -- --keep-workspace | tee "$RUNNER_TEMP/native-bootstrap.log"
+          go_pkg=$(nix build .#go --out-link "$RUNNER_TEMP/gopurs-go" --print-out-paths --no-update-lock-file)
+          node_pkg=$(nix build .#nodejs --out-link "$RUNNER_TEMP/gopurs-node" --print-out-paths --no-update-lock-file)
+          PATH="$go_pkg/bin:$node_pkg/bin:$HOME/.cargo/bin:$PATH" \
+          GOTOOLCHAIN=local \
+          PURUST_BIN="$RUNNER_TEMP/purust/bin/purust.js" \
+          PURUST_LIBRARY_ROOT="$RUNNER_TEMP/purust-libs" \
+          GOPURS_NATIVE_JOBS=2 \
+          GOPURS_NATIVE_WORK="$RUNNER_TEMP/gopurs-rust-build" \
+          npm run build:native | tee "$RUNNER_TEMP/native-bootstrap.log"
+          rm -rf "$RUNNER_TEMP/gopurs-rust-build"
+          nix develop --profile "$RUNNER_TEMP/gopurs-dev-profile" --no-update-lock-file --command \
+            node tools/build/emit-go-probe-output.mjs --workspace "$RUNNER_TEMP/go-probe-workspace" | tee -a "$RUNNER_TEMP/native-bootstrap.log"
           bootstrap_workspace=$(sed -n 's/^Native bootstrap workspace: //p' "$RUNNER_TEMP/native-bootstrap.log")
           test -n "$bootstrap_workspace"
           test -d "$bootstrap_workspace/output/purescript"

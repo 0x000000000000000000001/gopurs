@@ -6,6 +6,38 @@ All notable changes to gopurs are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0]
+
+Minor release on top of `1.6.0` transitioning the shipped standalone `gopurs` native compiler binary to the Rust-compiled host (built with `purust` and linked in-process with the Go `c-archive` helpers), adding persistent array/HAMT map and string rope/builder runtime optimizations, saturated `ArrayConcat` and `ArrayEquality` codegen intrinsics, CoW/hardlink compiler binary digest caching, updated `mu` and `purescript-backend-optimizer` pins, and 3-platform Rust-hosted CI qualification.
+
+### Rust-Hosted Native Compiler & Build Pipeline
+
+- **Rust native compiler build via `purust` (`Cargo.toml`, `src/**/*.rs`, `tools/build/build-native-rust.sh`, `tools/build/prepare-go-carchive.mjs`, `tools/build/setup-rust-bootstrap.mjs`):**
+  - Compile the unified `mu + purescript-backend-optimizer + gopurs` compiler to a standalone native Rust binary while linking the existing `tools/ffi-gen`, `tools/build-cache`, and `tools/c1c` Go helper packages in-process via `go build -trimpath -buildmode=c-archive` (`libgopurs_go_helpers.a`).
+  - Switch `npm run build:native` to `tools/build/build-native-rust.sh` (retaining `npm run build:native:go` for the Go self-hosted path), update `tools/build/embed-runtime.mjs` to emit `Source.rs` and `Simd.rs` alongside the JS and Go runtime bundles, and untrack generated `src/Gopurs/Runtime/Source.rs` consistently with `Source.js` and `Source.go`.
+  - Wire 3-platform Rust-hosted builds (`linux-amd64`, `linux-arm64`, `darwin-arm64`) into `.github/workflows/ci.yml` with pinned `purust` (`452b964c0b0734d6df9750a32c0dfcaea2aebd30`) and `purust-*` libraries, plus `tools/build/emit-go-probe-output.mjs` so Go `-race` probes (`preparation-native`, `native-go-code`, and `TestPipelineNative`) run directly against Go emitted by the Rust-hosted binary.
+  - Enable single-shot batch mode (`MuHost.enableBatchMode`) and fast clean exit (`Main.exitSuccess`) in one-shot compilations, and cache running-executable SHA-256 digests across CoW clones and hardlinks in `tools/build-cache/{compiler,store_digests}.go` to avoid re-hashing the native binary on every build.
+
+### Runtime & Codegen Optimizations
+
+- **Persistent arrays, ordered maps, and string rope/builder runtime (`runtime/array.go`, `runtime/ordmap_{core,oa_int,strshort,tx_int,tx_str}.go`, `runtime/string.go`, `runtime/string_builder.go`, `runtime/value.go`):**
+  - Add persistent array, ordered-map, and string rope/builder fast paths with full Go `-race` coverage in `runtime/persistent_map_and_array_test.go`.
+- **Saturated array intrinsics & FFI bridge (`src/Gopurs/Intrinsics/ArrayConcat.purs`, `src/Gopurs/Intrinsics/ArrayEquality.purs`, `src/Gopurs/Codegen/CallExprs.purs`, `src/Gopurs/FfiBridge/Values.purs`):**
+  - Lower saturated `Data.Semigroup.concatArray` directly to native homogeneous slice appends or `gopurs_runtime.ConcatArrayPair` (preserving specialized `TypeStringArray`/`TypeInt32Array`/`TypeIntArray`/`TypeFloatArray` carriers without boxing into `[]Value`).
+  - Expand `ArrayEquality` fast paths for specialized scalar array carriers and lower `[]gopurs_runtime.Value` FFI arguments via `gopurs_runtime.ArrayValues`.
+
+### Ecosystem Pins & Documentation
+
+- **Frontend (`mu` `2b38143ba5d95d2684376741d33b8b290f35f020`):**
+  - Add Rust host FFI (`Cargo.toml`, `src/Mu/FFI/Host.rs`, `scripts/build-rust.sh`) and capture-avoiding `CFForAll` substitution fixes in `Mu.Check`, `Mu.CoreFn.Types`, and `Mu.Type.Types`.
+- **Optimizer (`purescript-backend-optimizer` `b3244b25810a4cb96c377eae5949c5d946c5518f`):**
+  - Update Rust host FFI modules (`BoundedMemo.rs`, `Cache.rs`, `CoreFn/Json*.rs`, `CoreFn/Usage.rs`, `FfiSupport.rs`, `Monomorphize.rs`, `NativeMaps.rs`) with zero semantic changes to the PureScript optimizer passes.
+- **Rust bootstrap host (`purust` `452b964c0b0734d6df9750a32c0dfcaea2aebd30`):**
+  - Pinned in `bootstrap-sources.json` alongside its pinned `purust-*` FFI library manifest.
+- Pinned TAST compiler revision: `ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080`.
+- Updated `README.md` with Rust-hosted `b8x` cold and incremental charts (`docs/assets/bench-b8x-inc-*.svg`), `googoo` comparison charts, and pipeline/parallelism diagrams (`docs/assets/gopurs-funnel.png`, `docs/assets/gopurs-parallel.png`).
+- Verified locally on `darwin-arm64` (Go 1.27.5, Rust-hosted `bin/gopurs-native`): `altbak.pub` `benchmark-guard` (`143/143` oracles PASS, `0` failures, `49/143` zero-allocation cases, `16,461,113 B/op` = `0.99x` baseline, Release cold `2.41 s` backend / `5.64 s` total, Release warm `0.96 s` backend / `1.08 s` total, `--dev` cold `1.27 s` backend / `2.85 s` total, `G/C 2.02x`, `mu/C 2.18x`, `Q4/C 5.17x`), `tools/ci` (`69/69`), `runtime` (`38/38` incl. `simd-kernels` and `persistent_map_and_array_test.go` with `-race`), `test:cli` (`33/33`), `test:profiles`, `test:ffi` (`39/39`), `test:ffi:package`, `ffi-immediate-arguments-e2e`, `test:cache`, `test:cache-codecs`, `test:launcher`, `test:runner` (`92/92`), `test:identity` (`8/8`), `bootstrap-inputs` + `build-native` (`19/19`), `preparation-native` + `native-go-code` (`-race`), `go test -race ./...` across `tools/{build-cache,c1c,ffi-gen}`, `check:docs`, `test:package`, `gen-readme-charts.mjs --check`, `format:check`, and `release-smoke.mjs` (`javascript` and `native` hosts).
+
 ## [1.6.0]
 
 Minor release on top of `1.5.0` delivering major end-to-end compile-time improvements in both Release and `--dev` profiles without sacrificing runtime or allocation performance, strict JS/native/parallel PBO cache parity, and updated `purescript-backend-optimizer` and `mu` pins. On the 2,711-module `b8x` compilation benchmark (`Test.Main`, 3-round median), Release total time drops from `28.17 s` (`0.58x JS`) to **`22.29 s` (`0.46x JS`, `-20.9%`)** with backend compilation cut `-42.2%` (`13.77 s` -> `7.96 s`), `--dev` improves to **`9.31 s` (`0.19x JS`)**, self-hosted 597-module backend compilation drops from `57.8 s` to **`32.6 s`**, and `altbak.pub` `AppWip` (143 benchmarks) passes `benchmark-guard` with zero regressions (`49/143` zero-allocation cases, `16.44 MB/op` total heap allocations, `G/C 1.85x`, `mu/C 1.99x`, `Q4/C 4.63x`, Release cold `3.26 s`, `--dev` cold `1.51 s`).

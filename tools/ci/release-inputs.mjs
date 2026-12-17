@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const targets = ["linux-amd64", "linux-arm64", "darwin-arm64"];
 const workflow = ".github/workflows/ci.yml";
-const limit = 1024 ** 3;
+const limit = 2 * 1024 ** 3;
 const sha = (value) => assert.match(value, /^[a-f0-9]{40}$/);
 const positive = (value) => assert.ok(Number.isSafeInteger(value) && value > 0, "Expected a positive safe integer");
 const id = (value) => {
@@ -144,7 +144,7 @@ export function selectLatestJobs(jobs, context) {
 function validateArtifact(artifact) {
   positive(artifact.id);
   positive(artifact.size);
-  assert.ok(artifact.size <= limit, "Artifact exceeds 1 GiB");
+  assert.ok(artifact.size <= limit, "Artifact exceeds 2 GiB");
   assert.match(artifact.digest, /^sha256:[a-f0-9]{64}$/);
 }
 

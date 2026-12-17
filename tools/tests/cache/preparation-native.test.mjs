@@ -44,13 +44,14 @@ test(
       assert.ok(prepPkg, "bootstrap must include Gopurs.Driver.Preparation");
       assert.ok(affPkg, "bootstrap must include Effect.Aff");
       const upstreamMod = existsSync(join(output, "go.mod")) ? readFileSync(join(output, "go.mod"), "utf8") : "";
+      const upstreamGoLine = upstreamMod.match(/^\s*go\s+\S+/m)?.[0]?.trim() ?? "go 1.22";
       const extraRequires = upstreamMod
         .split("\n")
         .filter((line) => /^\s*require\s+/.test(line))
         .join("\n");
       writeFileSync(
         join(directory, "go.mod"),
-        `module prepprobe\n\ngo 1.22\n\nrequire gopurs/output v0.0.0\n${extraRequires}\nreplace gopurs/output => ${JSON.stringify(output)}\n`,
+        `module prepprobe\n\n${upstreamGoLine}\n\nrequire gopurs/output v0.0.0\n${extraRequires}\nreplace gopurs/output => ${JSON.stringify(output)}\n`,
       );
       if (existsSync(join(output, "go.sum"))) {
         writeFileSync(join(directory, "go.sum"), readFileSync(join(output, "go.sum")));

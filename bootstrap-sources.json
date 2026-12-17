@@ -4,9 +4,19 @@
     "url": "https://github.com/0x000000000000000000001/purescript.git",
     "rev": "ae6a6f644502bafcfa4fa94d8f81a1a1a1ca5080"
   },
+  "frontend": {
+    "url": "https://github.com/0x000000000000000000001/mu.git",
+    "rev": "2b38143ba5d95d2684376741d33b8b290f35f020"
+  },
   "optimizer": {
     "url": "https://github.com/0x000000000000000000001/purescript-backend-optimizer.git",
-    "rev": "15eee6b5932724737a50764109f8db8162c08ef8"
+    "rev": "b3244b25810a4cb96c377eae5949c5d946c5518f"
+  },
+  "rustHost": {
+    "purust": {
+      "url": "https://github.com/0x000000000000000000001/purust.git",
+      "rev": "452b964c0b0734d6df9750a32c0dfcaea2aebd30"
+    }
   },
   "libraries": {
     "aff": {

@@ -75,7 +75,13 @@ const modRoot = join(outDir, "go_helpers_mod");
 const modName = "gopurs_go_helpers";
 
 const groups = [
-  { directory: "ffi-gen", packageName: "gopurs_ffi_parser", destination: "gopurs_ffi_parser", sourcePackage: "main", files: ffiGen },
+  {
+    directory: "ffi-gen",
+    packageName: "gopurs_ffi_parser",
+    destination: "gopurs_ffi_parser",
+    sourcePackage: "main",
+    files: ffiGen,
+  },
   {
     directory: "build-cache",
     packageName: "gopurs_build_cache",
@@ -392,7 +398,7 @@ func main() {}
 writeFileSync(join(modRoot, "main.go"), mainGo);
 
 const archivePath = join(outDir, "libgopurs_go_helpers.a");
-execFileSync("go", ["build", "-buildmode=c-archive", "-o", archivePath, "."], {
+execFileSync("go", ["build", "-trimpath", "-buildmode=c-archive", "-o", archivePath, "."], {
   cwd: modRoot,
   env: { ...process.env, CGO_ENABLED: "1", GOWORK: "off", GOTOOLCHAIN: "local" },
   stdio: "inherit",
