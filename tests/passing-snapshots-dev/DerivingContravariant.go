@@ -128,18 +128,7 @@ func Get_Main_main() gopurs_runtime.Value {
 					__t_and_15 = func() bool {
 						arrayEq_leftValue := arrayEq_arg_13
 						arrayEq_rightValue := arrayEq_arg_14
-						arrayEq_left_15 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-						_ = arrayEq_left_15
-						arrayEq_right_15 := arrayEq_rightValue
-						_ = arrayEq_right_15
-						if (len(arrayEq_left_15)) != (len(arrayEq_right_15)) {
-							return false
-						}
-						for arrayEq_index_15 := range arrayEq_left_15 {
-							if ((arrayEq_left_15)[arrayEq_index_15].StrVal()) != ((arrayEq_right_15)[arrayEq_index_15]) {
-								return false
-							}
-						}
+						return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 						return true
 					}()
 				}

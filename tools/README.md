@@ -56,11 +56,15 @@ the scripts behind those procedures and the helpers to reuse when changing them.
 | Script | Purpose |
 | --- | --- |
 | `build/bootstrap-selfhosted.sh` | pure-Go 2-stage fixed-point self-hosted bootstrap (`mu + PBO + gopurs`) |
-| `build/build-native.mjs` | build the Go-hosted compiler |
+| `build/build-native.mjs` | build the Go-hosted native compiler |
+| `build/build-native-rust.sh` | build the Rust-hosted native compiler linked with Go `c-archive` helpers |
 | `build/build-ffi.mjs` | rebuild the FFI parser WASM |
 | `build/embed-runtime.mjs` | assemble and embed `runtime/*.go` into the Go and JS hosts |
+| `build/emit-go-probe-output.mjs` | emit compiler CoreFn/Go probe output for Rust-hosted bootstrap checks |
+| `build/prepare-go-carchive.mjs` | build `libgopurs_go_helpers.a` (`-buildmode=c-archive`) for the Rust-hosted binary |
 | `build/prepare-native-output.mjs`, `build/native-workspace.mjs` | prepare a native test workspace |
 | `build/setup-libraries.mjs` | fetch and pin the sibling Go library checkouts |
+| `build/setup-rust-bootstrap.mjs` | fetch and pin `purust` and `purust-*` libraries for Rust-hosted bootstrap |
 | `library-go-dependencies.mjs` | collect and link Go dependencies declared by pinned libraries |
 | `go-packages.mjs` | package-layout experiments and transport |
 

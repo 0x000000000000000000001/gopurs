@@ -18,7 +18,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { corePackages, createWorkspace, prepareFixture } from "../../harness/test-workspace.mjs";
@@ -68,6 +68,13 @@ function generated(output) {
   visit(output);
   return files;
 }
+function isGoHostedNative(compilerPath) {
+  const binary = basename(compilerPath) === "gopurs" ? join(dirname(compilerPath), "gopurs-native") : compilerPath;
+  if (!existsSync(binary)) return false;
+  const info = spawnSync("go", ["version", "-m", binary], { encoding: "utf8" });
+  return info.status === 0 && !info.stdout.includes("-buildmode=c-archive");
+}
+
 function timestamps(output, files = generated(output)) {
   return Object.fromEntries(
     Object.keys(files).map((name) => [name, String(statSync(join(output, name), { bigint: true }).mtimeNs)]),
@@ -506,7 +513,7 @@ test("driver cache transitions equal clean generation in every supported host mo
 
       const profile = join(workspace, `${mode.name}.alloc`);
       assert.match(invoke("profile", ffiArgs, { GOPURS_ALLOC_PROFILE: profile }).stderr, /cache miss: forced/);
-      if (mode.js === "0" && !mode.rust) assert.ok(existsSync(profile));
+      if (mode.js === "0" && !mode.rust && isGoHostedNative(compiler)) assert.ok(existsSync(profile));
       // Disposable metadata is repairable without losing the ownership journal.
       writeFileSync(join(output, ".gopurs-cache/recipe.json"), "broken");
       invoke("recipe-recovery", ffiArgs);

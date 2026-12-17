@@ -283,6 +283,6 @@ test("array representation demand stays within unary calls, including surplus ar
   for (const name of ["multiCaller", "surplusCaller"]) {
     const worker = code.slice(code.indexOf(`func Call_IntermediateFixture_${name}(`)).split("\nfunc ")[0];
     assert.doesNotMatch(worker, /concatInt_|nativeArray_arg_/);
-    assert.match(worker, /Get_Data_Semigroup_concatArray/);
+    assert.match(worker, /gopurs_runtime\.ConcatArrayPair|Get_Data_Semigroup_concatArray/);
   }
 });

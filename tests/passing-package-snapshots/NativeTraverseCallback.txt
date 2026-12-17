@@ -46,7 +46,6 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g25ca2a "gopurs/output/purescript/p_32da0e47b90fc81beaa8b8bffe3b0afd"
 	gfea759 "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	g7949ad "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	gad7e33 "gopurs/output/purescript/p_e1096bbf7cba34a5e23c5998f7213e26"
@@ -145,7 +144,9 @@ func Call_Main_track(calls_0 r.Value, marker_1 int64, value_2 int64) int64 {
 		refMod_st_1 := r.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
-		refMod_st_1.Val = r.Apply2(g25ca2a.Get_Data_Semigroup_concatArray(), refMod_cur_1, r.IntArray([]int64{marker_1}))
+		concatArr_arg_2 := refMod_cur_1
+		concatArr_arg_3 := []int64{marker_1}
+		refMod_st_1.Val = r.ConcatArrayPair(concatArr_arg_2, r.IntArray(concatArr_arg_3))
 		refMod_val_1 := r.Value{}
 		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
@@ -422,7 +423,6 @@ var GopursRecordKeys_4d61696e_2 = r.InternRecordKeys2("index", "value")
 package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
-	_ "gopurs/output/purescript/p_32da0e47b90fc81beaa8b8bffe3b0afd"
 	_ "gopurs/output/purescript/p_38aad72841aafee46ba2b3d311ea399b"
 	_ "gopurs/output/purescript/p_ddb10256bf5de520a9cc336a51467dd6"
 	_ "gopurs/output/purescript/p_e1096bbf7cba34a5e23c5998f7213e26"

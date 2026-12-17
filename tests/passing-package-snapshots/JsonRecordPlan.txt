@@ -18,7 +18,6 @@ package init_all
 
 import (
 	_ "gopurs/output/purescript/init_external"
-	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	_ "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
 	_ "gopurs/output/purescript/p_efde9613f043a9ed3772bb8c854f72bd"
 )
@@ -48,7 +47,6 @@ package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g38a89c "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	g418211 "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
 	gf7c1c4 "gopurs/output/purescript/p_root"
 	sync "sync"
@@ -1169,7 +1167,7 @@ var once_Main_calls sync.Once
 
 func Get_Main_calls() r.Value {
 	once_Main_calls.Do(func() {
-		cache_Main_calls = r.Apply(g38a89c.Get_Effect_Unsafe_unsafePerformEffect(), r.Apply(g38a89c.Get_Effect_Ref__new(), r.IntArray([]int64{})))
+		cache_Main_calls = r.Apply(g418211.Get_Effect_Unsafe_unsafePerformEffect(), r.Apply(g418211.Get_Effect_Ref__new(), r.IntArray([]int64{})))
 	})
 	return cache_Main_calls
 }
@@ -1198,12 +1196,14 @@ func Get_Main_customTailDecoder() r.Value {
 }
 
 func Call_Main_observe(value_0 int64) int64 {
-	return r.Apply(g38a89c.Get_Effect_Unsafe_unsafePerformEffect(), r.Func(func(_ r.Value) r.Value {
+	return r.Apply(g418211.Get_Effect_Unsafe_unsafePerformEffect(), r.Func(func(_ r.Value) r.Value {
 		refMod_ref_1 := Get_Main_calls()
 		refMod_st_1 := r.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
-		refMod_st_1.Val = r.Apply2(g38a89c.Get_Data_Semigroup_concatArray(), refMod_cur_1, r.IntArray([]int64{value_0}))
+		concatArr_arg_2 := refMod_cur_1
+		concatArr_arg_3 := []int64{value_0}
+		refMod_st_1.Val = r.ConcatArrayPair(concatArr_arg_2, r.IntArray(concatArr_arg_3))
 		refMod_val_1 := r.Value{}
 		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
@@ -1271,11 +1271,11 @@ func Rebox_Main_1405234230_1277236813(in *g418211.Constructor_Data_Argonaut_Deco
 	return (*g418211.Constructor_Data_Argonaut_Decode_Class_DecodeJson[r.Value])(unsafe.Pointer(in))
 }
 
-func Rebox_Main_3103076375_138441832(in *g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]) *g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value] {
+func Rebox_Main_3103076375_138441832(in *g418211.Constructor_Data_Tuple_Tuple[string, r.Value]) *g418211.Constructor_Data_Tuple_Tuple[r.Value, r.Value] {
 	if in == nil {
 		return nil
 	}
-	out := &g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{}
+	out := &g418211.Constructor_Data_Tuple_Tuple[r.Value, r.Value]{}
 	out.V0 = r.Str(in.V0)
 	out.V1 = in.V1
 	return out
@@ -1345,7 +1345,6 @@ var GopursRecordKeys_4d61696e_9 = r.InternRecordKeys2("head", "tail")
 package p_2ebadc6dc670c07f42d43139e179a5fd
 
 import (
-	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	_ "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
 	_ "gopurs/output/purescript/p_root"
 )
@@ -1355,7 +1354,6 @@ package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g38a89c "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g328986 "gopurs/output/purescript/p_50d6e9004a2367b31bd6aa0fa25c8646"
 	g346803 "gopurs/output/purescript/p_5d9be6b259bfb8e90d04687f861d2f27"
@@ -1382,7 +1380,7 @@ func Get_Main_main() r.Value {
 			V2 bool
 		}{r.Value{}, g286d37.GRec_Main_1914836579{int64(1), int64(2), int64(3)}, true}
 		_ = __local_var_2_2
-		__local_var_3_3 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))})}))
+		__local_var_3_3 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(2.0))})}))
 		result_4_4 := g286d37.Call_Main_eqEither4___eq(__local_var_3_3, func() r.Value {
 			_v := __local_var_2_2
 			if _v.V2 {
@@ -1391,12 +1389,12 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		_ = result_4_4
-		__local_var_5_5 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_5_5 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_5_5
 		var __t7 string
 		{
 			if __local_var_3_3.Type == 9 && __local_var_3_3.IntVal == 3711209382 {
-				__t7 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_3_3.UnsafePtr).V0).StrVal(), ")")
+				__t7 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_3_3.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_7
 			}
 		}
@@ -1410,7 +1408,7 @@ func Get_Main_main() r.Value {
 			__t7 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_7:
-		message_6_6 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_1914836579(__local_var_2_2.V1)).StrVal(), ")\x0aActual:   ", __t7)
+		message_6_6 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_1914836579(__local_var_2_2.V1)).StrVal(), ")\x0aActual:   ", __t7)
 		__local_var_7_8 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_6_6))
 		_ = __local_var_7_8
 		var __t11 r.Value
@@ -1442,7 +1440,7 @@ func Get_Main_main() r.Value {
 			return true
 		}()
 		_ = result_11_19
-		message_12_22 := r.ConcatString4("Expected: ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_10_18)).StrVal(), "\x0aActual:   ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), actual_9_16).StrVal())
+		message_12_22 := r.ConcatString4("Expected: ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_10_18)).StrVal(), "\x0aActual:   ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), actual_9_16).StrVal())
 		__local_var_13_23 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_12_22))
 		_ = __local_var_13_23
 		var __t25 r.Value
@@ -1461,15 +1459,15 @@ func Get_Main_main() r.Value {
 		refWr_st_30.Mu.Lock()
 		refWr_st_30.Val = r.IntArray([]int64{})
 		refWr_st_30.Mu.Unlock()
-		__local_var_11_31 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-2.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-3.0))})}))
+		__local_var_11_31 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-2.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(-3.0))})}))
 		result_12_32 := g286d37.Call_Main_eqEither4___eq(__local_var_11_31, r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 2887704423, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch{1, "negative probe"}))}}))}}))})
 		_ = result_12_32
-		__local_var_13_33 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_13_33 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_13_33
 		var __t35 string
 		{
 			if __local_var_11_31.Type == 9 && __local_var_11_31.IntVal == 3711209382 {
-				__t35 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_11_31.UnsafePtr).V0).StrVal(), ")")
+				__t35 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_11_31.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_35
 			}
 		}
@@ -1483,7 +1481,7 @@ func Get_Main_main() r.Value {
 			__t35 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_35:
-		message_14_34 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 2887704423, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch{1, "negative probe"}))}}))}).StrVal(), ")\x0aActual:   ", __t35)
+		message_14_34 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 2887704423, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_TypeMismatch{1, "negative probe"}))}}))}).StrVal(), ")\x0aActual:   ", __t35)
 		__local_var_15_36 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_14_34))
 		_ = __local_var_15_36
 		var __t39 r.Value
@@ -1515,7 +1513,7 @@ func Get_Main_main() r.Value {
 			return true
 		}()
 		_ = result_19_47
-		message_20_50 := r.ConcatString4("Expected: ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_18_46)).StrVal(), "\x0aActual:   ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), actual_17_44).StrVal())
+		message_20_50 := r.ConcatString4("Expected: ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_18_46)).StrVal(), "\x0aActual:   ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), actual_17_44).StrVal())
 		__local_var_21_51 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_20_50))
 		_ = __local_var_21_51
 		var __t53 r.Value
@@ -1534,15 +1532,15 @@ func Get_Main_main() r.Value {
 		refWr_st_58.Mu.Lock()
 		refWr_st_58.Val = r.IntArray([]int64{})
 		refWr_st_58.Mu.Unlock()
-		__local_var_19_59 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))})}))
+		__local_var_19_59 := r.Apply(g755870.Get_Main_decodeTracked(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(1.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "c", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(3.0))})}))
 		result_20_60 := g286d37.Call_Main_eqEither4___eq(__local_var_19_59, r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))})
 		_ = result_20_60
-		__local_var_21_61 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_21_61 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_bIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_cIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_21_61
 		var __t63 string
 		{
 			if __local_var_19_59.Type == 9 && __local_var_19_59.IntVal == 3711209382 {
-				__t63 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_19_59.UnsafePtr).V0).StrVal(), ")")
+				__t63 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_19_59.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_63
 			}
 		}
@@ -1556,7 +1554,7 @@ func Get_Main_main() r.Value {
 			__t63 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_63:
-		message_22_62 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}).StrVal(), ")\x0aActual:   ", __t63)
+		message_22_62 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "b", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}).StrVal(), ")\x0aActual:   ", __t63)
 		__local_var_23_64 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_22_62))
 		_ = __local_var_23_64
 		var __t67 r.Value
@@ -1588,7 +1586,7 @@ func Get_Main_main() r.Value {
 			return true
 		}()
 		_ = result_27_75
-		message_28_78 := r.ConcatString4("Expected: ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_26_74)).StrVal(), "\x0aActual:   ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), actual_25_72).StrVal())
+		message_28_78 := r.ConcatString4("Expected: ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_26_74)).StrVal(), "\x0aActual:   ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), actual_25_72).StrVal())
 		__local_var_29_79 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_28_78))
 		_ = __local_var_29_79
 		var __t81 r.Value
@@ -1612,7 +1610,7 @@ func Get_Main_main() r.Value {
 			V1 bool
 		}{int64(0), false}}, true}
 		_ = __local_var_26_85
-		__local_var_27_86 := r.Apply(g328986.Get_Main___json_schema_0(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))})}))
+		__local_var_27_86 := r.Apply(g328986.Get_Main___json_schema_0(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))})}))
 		result_28_87 := g286d37.Call_Main_eqEither1___eq(__local_var_27_86, func() r.Value {
 			_v := __local_var_26_85
 			if _v.V2 {
@@ -1621,11 +1619,11 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		_ = result_28_87
-		__local_var_29_88 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_29 r.Value) r.Value {
+		__local_var_29_88 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_29 r.Value) r.Value {
 			var __t89 r.Value
 			{
 				if v_29.Type == 9 && v_29.IntVal == 930809136 && v_29.UnsafePtr != nil {
-					__t89 = r.Str(r.ConcatString3("(Just ", g38a89c.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_29.UnsafePtr).V0.IntVal), ")"))
+					__t89 = r.Str(r.ConcatString3("(Just ", g418211.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_29.UnsafePtr).V0.IntVal), ")"))
 					goto end_branch_89
 				}
 			}
@@ -1640,12 +1638,12 @@ func Get_Main_main() r.Value {
 			}
 		end_branch_89:
 			return __t89
-		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_29_88
 		var __t92 string
 		{
 			if __local_var_27_86.Type == 9 && __local_var_27_86.IntVal == 3711209382 {
-				__t92 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_27_86.UnsafePtr).V0).StrVal(), ")")
+				__t92 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_27_86.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_92
 			}
 		}
@@ -1659,11 +1657,11 @@ func Get_Main_main() r.Value {
 			__t92 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_92:
-		message_30_90 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_30 r.Value) r.Value {
+		message_30_90 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_30 r.Value) r.Value {
 			var __t91 r.Value
 			{
 				if v_30.Type == 9 && v_30.IntVal == 930809136 && v_30.UnsafePtr != nil {
-					__t91 = r.Str(r.ConcatString3("(Just ", g38a89c.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_30.UnsafePtr).V0.IntVal), ")"))
+					__t91 = r.Str(r.ConcatString3("(Just ", g418211.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_30.UnsafePtr).V0.IntVal), ")"))
 					goto end_branch_91
 				}
 			}
@@ -1678,7 +1676,7 @@ func Get_Main_main() r.Value {
 			}
 		end_branch_91:
 			return __t91
-		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_3800375352(__local_var_26_85.V1)).StrVal(), ")\x0aActual:   ", __t92)
+		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_3800375352(__local_var_26_85.V1)).StrVal(), ")\x0aActual:   ", __t92)
 		__local_var_31_93 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_30_90))
 		_ = __local_var_31_93
 		var __t96 r.Value
@@ -1702,7 +1700,7 @@ func Get_Main_main() r.Value {
 			V1 bool
 		}{int64(0), false}}, true}
 		_ = __local_var_33_100
-		__local_var_34_101 := r.Apply(g328986.Get_Main___json_schema_1(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))}), (&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Get_Data_Argonaut_Core_jsonNull()})}))
+		__local_var_34_101 := r.Apply(g328986.Get_Main___json_schema_1(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "a", gf7c1c4.Data_Argonaut_Core_FromNumber_nativeWorker(r.Float(7.0))}), (&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "b", gf7c1c4.Get_Data_Argonaut_Core_jsonNull()})}))
 		result_35_102 := g286d37.Call_Main_eqEither1___eq(__local_var_34_101, func() r.Value {
 			_v := __local_var_33_100
 			if _v.V2 {
@@ -1711,11 +1709,11 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		_ = result_35_102
-		__local_var_36_103 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_36 r.Value) r.Value {
+		__local_var_36_103 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_36 r.Value) r.Value {
 			var __t104 r.Value
 			{
 				if v_36.Type == 9 && v_36.IntVal == 930809136 && v_36.UnsafePtr != nil {
-					__t104 = r.Str(r.ConcatString3("(Just ", g38a89c.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_36.UnsafePtr).V0.IntVal), ")"))
+					__t104 = r.Str(r.ConcatString3("(Just ", g418211.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_36.UnsafePtr).V0.IntVal), ")"))
 					goto end_branch_104
 				}
 			}
@@ -1730,12 +1728,12 @@ func Get_Main_main() r.Value {
 			}
 		end_branch_104:
 			return __t104
-		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_36_103
 		var __t107 string
 		{
 			if __local_var_34_101.Type == 9 && __local_var_34_101.IntVal == 3711209382 {
-				__t107 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_34_101.UnsafePtr).V0).StrVal(), ")")
+				__t107 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_34_101.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_107
 			}
 		}
@@ -1749,11 +1747,11 @@ func Get_Main_main() r.Value {
 			__t107 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_107:
-		message_37_105 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_37 r.Value) r.Value {
+		message_37_105 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_aIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_bIsSymbol(), r.RecordShape1(g286d37.GopursRecordKeys_4d61696e_1, r.Func(func(v_37 r.Value) r.Value {
 			var __t106 r.Value
 			{
 				if v_37.Type == 9 && v_37.IntVal == 930809136 && v_37.UnsafePtr != nil {
-					__t106 = r.Str(r.ConcatString3("(Just ", g38a89c.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_37.UnsafePtr).V0.IntVal), ")"))
+					__t106 = r.Str(r.ConcatString3("(Just ", g418211.Data_Show_ShowIntImpl((*g418211.Constructor_Data_Maybe_Just[r.Value])(v_37.UnsafePtr).V0.IntVal), ")"))
 					goto end_branch_106
 				}
 			}
@@ -1768,7 +1766,7 @@ func Get_Main_main() r.Value {
 			}
 		end_branch_106:
 			return __t106
-		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_3800375352(__local_var_33_100.V1)).StrVal(), ")\x0aActual:   ", __t107)
+		}))), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_3800375352(__local_var_33_100.V1)).StrVal(), ")\x0aActual:   ", __t107)
 		__local_var_38_108 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_37_105))
 		_ = __local_var_38_108
 		var __t111 r.Value
@@ -1783,15 +1781,15 @@ func Get_Main_main() r.Value {
 		__ffi_effect_arg_114 := result_35_102
 		_dollar___unused_39_109 := gf72fed.Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_113, __ffi_effect_arg_114)
 		_ = _dollar___unused_39_109
-		__local_var_40_115 := r.Apply(g328986.Get_Main___json_schema_2(), g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "outer", g346803.Call_Main_object([]*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]{})})}))
+		__local_var_40_115 := r.Apply(g328986.Get_Main___json_schema_2(), g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{(&g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{1, "outer", g346803.Call_Main_object([]*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]{})})}))
 		result_41_116 := g286d37.Call_Main_eqEither2___eq(__local_var_40_115, r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "outer", r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "required", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}}))})
 		_ = result_41_116
-		__local_var_42_117 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_outerIsSymbol(), g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_requiredIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))))
+		__local_var_42_117 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_outerIsSymbol(), g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_requiredIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))))
 		_ = __local_var_42_117
 		var __t119 string
 		{
 			if __local_var_40_115.Type == 9 && __local_var_40_115.IntVal == 3711209382 {
-				__t119 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_40_115.UnsafePtr).V0).StrVal(), ")")
+				__t119 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(__local_var_40_115.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_119
 			}
 		}
@@ -1805,7 +1803,7 @@ func Get_Main_main() r.Value {
 			__t119 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_119:
-		message_43_118 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "outer", r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "required", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}).StrVal(), ")\x0aActual:   ", __t119)
+		message_43_118 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "outer", r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "required", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))}).StrVal(), ")\x0aActual:   ", __t119)
 		__local_var_44_120 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_43_118))
 		_ = __local_var_44_120
 		var __t123 r.Value
@@ -1858,12 +1856,12 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		_ = result_51_135
-		__local_var_52_136 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_52_136 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_52_136
 		var __t138 string
 		{
 			if actual_49_132.Type == 9 && actual_49_132.IntVal == 3711209382 {
-				__t138 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(actual_49_132.UnsafePtr).V0).StrVal(), ")")
+				__t138 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(actual_49_132.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_138
 			}
 		}
@@ -1877,7 +1875,7 @@ func Get_Main_main() r.Value {
 			__t138 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_138:
-		message_53_137 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_617181510(__local_var_50_134.V1)).StrVal(), ")\x0aActual:   ", __t138)
+		message_53_137 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_617181510(__local_var_50_134.V1)).StrVal(), ")\x0aActual:   ", __t138)
 		__local_var_54_139 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_53_137))
 		_ = __local_var_54_139
 		var __t141 r.Value
@@ -1911,12 +1909,12 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}())
 		_ = result_52_149
-		__local_var_53_150 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_53_150 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_53_150
 		var __t152 string
 		{
 			if actual_50_146.Type == 9 && actual_50_146.IntVal == 3711209382 {
-				__t152 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(actual_50_146.UnsafePtr).V0).StrVal(), ")")
+				__t152 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, (*g418211.Constructor_Data_Either_Left[r.Value, r.Value])(actual_50_146.UnsafePtr).V0).StrVal(), ")")
 				goto end_branch_152
 			}
 		}
@@ -1930,7 +1928,7 @@ func Get_Main_main() r.Value {
 			__t152 = r.Fail[string]("Failed pattern match")
 		}
 	end_branch_152:
-		message_54_151 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_617181510(__local_var_51_148.V1)).StrVal(), ")\x0aActual:   ", __t152)
+		message_54_151 := r.ConcatString4("Expected: (Right ", r.Apply(r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show"), g286d37.BoxRec_Main_617181510(__local_var_51_148.V1)).StrVal(), ")\x0aActual:   ", __t152)
 		__local_var_55_153 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_54_151))
 		_ = __local_var_55_153
 		var __t155 r.Value
@@ -1945,9 +1943,9 @@ func Get_Main_main() r.Value {
 		__ffi_effect_arg_158 := result_52_149
 		_dollar___unused_50_145 := gf72fed.Test_Assert_AssertImpl_runEffectWorker(__ffi_effect_arg_157, __ffi_effect_arg_158)
 		_ = _dollar___unused_50_145
-		__callback_fn_160 := r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show")
+		__callback_fn_160 := r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show")
 		__callback_arg_161 := g286d37.GRec_Main_161955699{int64(41)}
-		__callback_fn_162 := r.RecordGet(g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))})), "show")
+		__callback_fn_162 := r.RecordGet(g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))})), "show")
 		__callback_arg_163 := func() struct {
 			P_tail int64
 		} {
@@ -2062,7 +2060,7 @@ func Get_Main_main() r.Value {
 			return true
 		}()
 		_ = result_59_184
-		message_60_187 := r.ConcatString4("Expected: ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_58_183)).StrVal(), "\x0aActual:   ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), actual_57_181).StrVal())
+		message_60_187 := r.ConcatString4("Expected: ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), r.IntArray(__local_var_58_183)).StrVal(), "\x0aActual:   ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), actual_57_181).StrVal())
 		__local_var_61_188 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_60_187))
 		_ = __local_var_61_188
 		var __t190 r.Value
@@ -2091,15 +2089,15 @@ func Get_Main_main() r.Value {
 			return r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer(&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: _v.V0})}
 		}(), r.Value{Type: 9, IntVal: 3711209382, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Either_Left[r.Value, r.Value]{V0: r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "head", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}}))})
 		_ = result_60_197
-		__local_var_61_198 := g38a89c.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Show_showInt()))}))
+		__local_var_61_198 := g418211.Call_Data_Show_showRecord(r.Value{}, r.Value{}, g1d9169.Call_Data_Show_showRecordFieldsCons(g286d37.Get_Main_headIsSymbol(), g1d9169.Call_Data_Show_showRecordFieldsConsNil(g286d37.Get_Main_tailIsSymbol(), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}), r.Value{Type: 9, IntVal: 1835580986, UnsafePtr: unsafe.Pointer(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Show_showInt()))}))
 		_ = __local_var_61_198
 		var __t200 string
 		if !(__local_var_59_196.V2) {
-			__t200 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, __local_var_59_196.V0).StrVal(), ")")
+			__t200 = r.ConcatString3("(Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, __local_var_59_196.V0).StrVal(), ")")
 		} else {
 			__t200 = r.ConcatString3("(Right ", r.Apply(r.RecordGet(__local_var_61_198, "show"), g286d37.BoxRec_Main_617181510(__local_var_59_196.V1)).StrVal(), ")")
 		}
-		message_62_199 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g38a89c.Constructor_Data_Show_Show[r.Value]](g38a89c.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "head", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}).StrVal(), ")\x0aActual:   ", __t200)
+		message_62_199 := r.ConcatString4("Expected: (Left ", r.Apply(r.CoerceToStruct[g418211.Constructor_Data_Show_Show[r.Value]](g418211.Get_Data_Argonaut_Decode_Error_showJsonDecodeError()).V0, r.Value{Type: 9, IntVal: 1896025177, UnsafePtr: unsafe.Pointer((&g418211.Constructor_Data_Argonaut_Decode_Error_AtKey{1, "head", r.Value{Type: 9, IntVal: 3199441748, UnsafePtr: unsafe.Pointer(nil)}}))}).StrVal(), ")\x0aActual:   ", __t200)
 		__local_var_63_201 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_62_199))
 		_ = __local_var_63_201
 		var __t204 r.Value
@@ -2130,7 +2128,7 @@ func Get_Main_main() r.Value {
 			return true
 		}()
 		_ = result_66_211
-		message_67_214 := r.ConcatString4("Expected: ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), r.IntArray([]int64{})).StrVal(), "\x0aActual:   ", r.Apply2(g38a89c.Get_Data_Show_showArrayImpl(), g38a89c.Get_Data_Show_showIntImpl(), actual_65_209).StrVal())
+		message_67_214 := r.ConcatString4("Expected: ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), r.IntArray([]int64{})).StrVal(), "\x0aActual:   ", r.Apply2(g418211.Get_Data_Show_showArrayImpl(), g418211.Get_Data_Show_showIntImpl(), actual_65_209).StrVal())
 		__local_var_68_215 := r.Apply(g1d9169.Get_Effect_Console_error(), r.Str(message_67_214))
 		_ = __local_var_68_215
 		var __t217 r.Value
@@ -2156,7 +2154,6 @@ func Get_Main_main() r.Value {
 package p_4e7e97e8fdc1dd95fa2ebf24a72517e7
 
 import (
-	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_50d6e9004a2367b31bd6aa0fa25c8646"
 	_ "gopurs/output/purescript/p_5d9be6b259bfb8e90d04687f861d2f27"
@@ -2624,7 +2621,6 @@ package p_5d9be6b259bfb8e90d04687f861d2f27
 
 import (
 	r "gopurs/output/gopurs_runtime"
-	g38a89c "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	g286d37 "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	g328986 "gopurs/output/purescript/p_50d6e9004a2367b31bd6aa0fa25c8646"
 	g418211 "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"
@@ -2635,12 +2631,12 @@ import (
 
 // gopurs-source-v1: 4d61696e2e676f
 
-func Call_Main_object(x_0 []*g38a89c.Constructor_Data_Tuple_Tuple[string, r.Value]) r.Value {
+func Call_Main_object(x_0 []*g418211.Constructor_Data_Tuple_Tuple[string, r.Value]) r.Value {
 	return gf7c1c4.Data_Argonaut_Core_FromObject_nativeWorker(r.Apply(g1d9169.Get_Foreign_Object_runST(), r.Func(func(_ r.Value) r.Value {
-		s_1_0 := r.Apply(g38a89c.Get_Foreign_Object_ST_go__new(), r.Value{})
+		s_1_0 := r.Apply(g418211.Get_Foreign_Object_ST_go__new(), r.Value{})
 		_dollar___unused_2_1 := r.Apply3(gf7c1c4.Get_Control_Monad_ST_Internal_foreach(), r.UncurriedApp2(g328986.Get_Data_Array_fromFoldableImpl(), g418211.Get_Data_Foldable_foldrArray(), r.BoxReboxedStructPtrSlice(x_0, 2339352186, g286d37.Rebox_Main_3103076375_138441832)), r.Func(func(v_2 r.Value) r.Value {
 			return r.Func(func(_ r.Value) r.Value {
-				__local_var_3_2 := r.Apply3(g38a89c.Get_Foreign_Object_ST_poke(), r.NormalizeStringValue((*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value])(v_2.UnsafePtr).V0), (*g38a89c.Constructor_Data_Tuple_Tuple[r.Value, r.Value])(v_2.UnsafePtr).V1, s_1_0)
+				__local_var_3_2 := r.Apply3(g418211.Get_Foreign_Object_ST_poke(), r.NormalizeStringValue((*g418211.Constructor_Data_Tuple_Tuple[r.Value, r.Value])(v_2.UnsafePtr).V0), (*g418211.Constructor_Data_Tuple_Tuple[r.Value, r.Value])(v_2.UnsafePtr).V1, s_1_0)
 				__local_var_4_3 := r.Apply(__local_var_3_2, r.Value{})
 				_ = __local_var_4_3
 				return g1d9169.Get_Data_Unit_unit()
@@ -2705,7 +2701,6 @@ func Call_Main_decodeCustom(value_0 r.Value) struct {
 package p_5d9be6b259bfb8e90d04687f861d2f27
 
 import (
-	_ "gopurs/output/purescript/p_1bfbc810fdd738a457d9152e4afa8b39"
 	_ "gopurs/output/purescript/p_2ebadc6dc670c07f42d43139e179a5fd"
 	_ "gopurs/output/purescript/p_50d6e9004a2367b31bd6aa0fa25c8646"
 	_ "gopurs/output/purescript/p_e4157bb01abe0e181d184f2c4e485760"

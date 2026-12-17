@@ -233,18 +233,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_11_21 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_22
 			arrayEq_rightValue := arrayEq_arg_23
-			arrayEq_left_24 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_24
-			arrayEq_right_24 := arrayEq_rightValue
-			_ = arrayEq_right_24
-			if (len(arrayEq_left_24)) != (len(arrayEq_right_24)) {
-				return false
-			}
-			for arrayEq_index_24 := range arrayEq_left_24 {
-				if ((arrayEq_left_24)[arrayEq_index_24].StrVal()) != ((arrayEq_right_24)[arrayEq_index_24]) {
-					return false
-				}
-			}
+			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
 		_ = result_11_21
@@ -324,18 +313,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_18_49 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_50
 			arrayEq_rightValue := arrayEq_arg_51
-			arrayEq_left_52 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_52
-			arrayEq_right_52 := arrayEq_rightValue
-			_ = arrayEq_right_52
-			if (len(arrayEq_left_52)) != (len(arrayEq_right_52)) {
-				return false
-			}
-			for arrayEq_index_52 := range arrayEq_left_52 {
-				if ((arrayEq_left_52)[arrayEq_index_52].StrVal()) != ((arrayEq_right_52)[arrayEq_index_52]) {
-					return false
-				}
-			}
+			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
 		_ = result_18_49
@@ -419,18 +397,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_24_76 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_77
 			arrayEq_rightValue := arrayEq_arg_78
-			arrayEq_left_79 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_79
-			arrayEq_right_79 := arrayEq_rightValue
-			_ = arrayEq_right_79
-			if (len(arrayEq_left_79)) != (len(arrayEq_right_79)) {
-				return false
-			}
-			for arrayEq_index_79 := range arrayEq_left_79 {
-				if ((arrayEq_left_79)[arrayEq_index_79].StrVal()) != ((arrayEq_right_79)[arrayEq_index_79]) {
-					return false
-				}
-			}
+			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
 		_ = result_24_76
@@ -464,18 +431,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_27_91 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_92
 			arrayEq_rightValue := arrayEq_arg_93
-			arrayEq_left_94 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_94
-			arrayEq_right_94 := arrayEq_rightValue
-			_ = arrayEq_right_94
-			if (len(arrayEq_left_94)) != (len(arrayEq_right_94)) {
-				return false
-			}
-			for arrayEq_index_94 := range arrayEq_left_94 {
-				if ((arrayEq_left_94)[arrayEq_index_94].StrVal()) != ((arrayEq_right_94)[arrayEq_index_94]) {
-					return false
-				}
-			}
+			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
 		_ = result_27_91
@@ -614,18 +570,7 @@ func Get_Main_main() gopurs_runtime.Value {
 		result_41_133 := func() bool {
 			arrayEq_leftValue := arrayEq_arg_134
 			arrayEq_rightValue := arrayEq_arg_135
-			arrayEq_left_136 := gopurs_runtime.ArrayValues(arrayEq_leftValue)
-			_ = arrayEq_left_136
-			arrayEq_right_136 := arrayEq_rightValue
-			_ = arrayEq_right_136
-			if (len(arrayEq_left_136)) != (len(arrayEq_right_136)) {
-				return false
-			}
-			for arrayEq_index_136 := range arrayEq_left_136 {
-				if ((arrayEq_left_136)[arrayEq_index_136].StrVal()) != ((arrayEq_right_136)[arrayEq_index_136]) {
-					return false
-				}
-			}
+			return gopurs_runtime.EqualStrArrayWithValue(arrayEq_rightValue, arrayEq_leftValue)
 			return true
 		}()
 		_ = result_41_133
@@ -720,7 +665,9 @@ func Call_Main_track(calls_0 gopurs_runtime.Value, key_1 string, value_2 int64) 
 		refMod_st_1 := gopurs_runtime.AsEffectRef(refMod_ref_1)
 		refMod_st_1.Mu.Lock()
 		refMod_cur_1 := refMod_st_1.Val
-		refMod_st_1.Val = gopurs_runtime.Apply2(Get_Data_Semigroup_concatArray(), refMod_cur_1, gopurs_runtime.StringArray([]string{key_1}))
+		concatArr_arg_2 := refMod_cur_1
+		concatArr_arg_3 := []string{key_1}
+		refMod_st_1.Val = gopurs_runtime.ConcatArrayPair(concatArr_arg_2, gopurs_runtime.StringArray(concatArr_arg_3))
 		refMod_val_1 := gopurs_runtime.Value{}
 		_ = refMod_val_1
 		refMod_st_1.Mu.Unlock()
