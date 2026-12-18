@@ -142,7 +142,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 ### Compilation
 
-**Faster than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`, and faster end-to-end than `purs → JS` in both `--dev` (opt-in) and release (even with its additional AOT compilation steps compared to JIT JS backends; cold + 3 incremental scenarios across 2,711 modules).**
+**Faster** than [Iris](https://github.com/purefunctor/purescript-iris) in `--dev`, and **faster end-to-end** than `purs → JS` in both `--dev` and release (even with full AOT native compilation compared to JIT JS backends; cold + incremental rebuilds on `b8x`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-dark.svg?v=c3123ad1">
@@ -156,7 +156,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
   <img alt="End-to-end b8x compilation ratio vs purs JS: PS to IR (mu), JS (iris, purs), and Go (gopurs) (lower is better)" src="docs/assets/bench-b8x-ratio-js-light.svg?v=fb07614c">
 </picture>
 
-**Incremental rebuilds (3 single-file edits across 2,711 modules: entry literal, entry structural export, and shared utility):** over 4× faster than [Iris](https://github.com/purefunctor/purescript-iris) and 13× faster than `purs → JS` in `--dev` (and over 2× faster than Iris, over 6× faster than `purs → JS` in release).
+**Incremental rebuilds:** **far faster** than both [Iris](https://github.com/purefunctor/purescript-iris) and `purs → JS` in `--dev` and release.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-b8x-inc-dark.svg?v=f9837034">
@@ -172,7 +172,7 @@ Lower is better. Measured on Apple M4 Pro (macOS arm64, Go 1.27, Node 24 / V8). 
 
 <sub>Source table: [`b8x` JS vs Go vs PHP vs Rust](https://github.com/0x000000000000000000001/altbak.pub#focus-on-b8x-js-vs-go-vs-php-vs-rust-end-to-end-compilation-2711-modules-testmain)<br>Related table: [N projects cold (vs JS host)](https://github.com/0x000000000000000000001/altbak.pub#-to-go)</sub>
 
-**Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)). Faster in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.**
+Written in PureScript (compiled to Rust by [purust](https://github.com/0x000000000000000000001/purust)): **faster** in both `--dev` and release than [`googoo`](https://github.com/i-am-the-slime/iris-go-backend), which is written in Rust.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-googoo-dark.svg?v=e8ce72a4">
