@@ -204,7 +204,7 @@ Compiling PureScript to JavaScript remains essential for the web, but server, CL
 - **Standalone portability**: ship self-contained native binaries with zero runtime dependencies.
 - **Ergonomic, idiomatic Go FFI**: bind ordinary Go functions, `error` returns, `context.Context`, and structs directly, with no runtime boilerplate.
 - **Zero Node.js, zero npm, zero `purs`**: just `gopurs` and Go `1.27+`.
-- **Thoroughly tested (public beta, `v1.7.0`)**: verified through a fixed-point self-hosted bootstrap, the upstream PureScript fixture suite in both Release and Dev profiles, unit/codegen/FFI and Go `-race` suites, CI benchmark guardrails, `gopurs-*` library ports, and runnable example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) · [Publication scope](docs/publication-scope.md)).
+- **Thoroughly tested (`v1.7.0`)**: validated by a self-hosted bootstrap, the upstream PureScript fixture suite, Go `-race` and FFI/codegen suites, `gopurs-*` library ports, CI benchmark guardrails, and runnable example apps ([Quality record](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/archive/quality-0.1.0.md) · [Publication scope](docs/publication-scope.md)).
 
 ![gopurs true multicore parallelism: same PureScript Aff running on single-threaded JS event loop vs multicore Go goroutines verified data-race-free](docs/assets/gopurs-parallel.png)
 
@@ -318,11 +318,11 @@ Your `.go` and `.js` files can live side by side next to the exact same `.purs` 
 
 ```bash
 git clone https://github.com/0x000000000000000000001/gopurs.git && cd gopurs
-# git checkout <tag-or-commit>                # Optional: pin a specific version
+# git checkout <tag-or-commit>                      # Optional: pin a specific version
 npm run build:native                                # Native binary (compiled to Rust via purust)
 bash tools/build/bootstrap-selfhosted.sh --install  # Alternative self-hosted native Go (2-stage fixed point)
-npm ci                                        # Or build the JS host (bin/gopurs.js)
-npm run check:bench-guard                     # Verify compile-time, code-size, alloc & runtime guardrails
+npm ci                                              # Or build the JS host (bin/gopurs.js)
+npm run check:bench-guard                           # Verify compile-time, code-size, alloc & runtime guardrails
 ```
 
 Contributions are very welcome (**AI-assisted contributions accepted**). See [bootstrap](docs/bootstrap.md), [contributing](CONTRIBUTING.md), [testing](https://github.com/0x000000000000000000001/gopurs/blob/main/docs/testing.md#choose-a-targeted-check), [local library dev](docs/development.md#libraries), and [source manifest](https://github.com/0x000000000000000000001/gopurs/blob/main/bootstrap-sources.json).
